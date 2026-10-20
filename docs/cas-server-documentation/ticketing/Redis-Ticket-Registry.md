@@ -15,6 +15,11 @@ Redis integration is enabled by including the following dependency in the WAR ov
 This registry stores tickets in one or more [Redis](https://redis.io/) instances. CAS presents and uses Redis as a
 key/value store that accepts `String` keys and CAS ticket documents as values. The key is started with `CAS_TICKET:`.
 
+Each ticket is a hash whose `body` field holds the ticket as bytes: the compressed JSON of the ticket, with its class in
+the `type` field, or, when tickets are encrypted, the signed and encrypted ticket, which is compressed before it is encrypted.
+The `prefix`, `service` and `attributes` fields are only written when the [search index](Redis-Ticket-Registry-RediSearch.html)
+is available, and `attributes` only for ticket-granting tickets. Reading a ticket fetches only its `body` and `type`.
+
 The Redis ticket registry supports Redis Sentinel, which provides high availability for Redis. In 
 practical terms this means that using Sentinel you can create a Redis deployment that resists 
 without human intervention to certain kind of failures. Redis Sentinel also provides other 
@@ -80,11 +85,13 @@ materializing the ticket when the registry already knows the Redis key being rem
 deletion paths are especially sensitive: scanning Redis, fetching each ticket, deserializing it, 
 and decrypting it just to publish a cache invalidation can be very expensive. For this reason, the registry 
 keeps a per-user index of ticket keys, a sorted set under `CAS_PRINCIPAL_TICKETS:` scored by each ticket's 
-expiration and updated in the same pipelined batch that writes the ticket. Removing all tickets of a user 
+expiration and updated in the same batch that writes the ticket. Removing all tickets of a user 
 reads that index, unlinks the listed keys in batches, invalidates the local cache by canonical key and 
-publishes delete notifications by key, so its cost depends on that user's tickets and not on the size of 
+announces each batch to other nodes in a single notification, so its cost depends on that user's tickets and not on the size of 
 the registry. The index expires with the user's longest-lived ticket, and entries of expired tickets are 
-dropped as new tickets are written. 
+dropped as new tickets are written. The user's single sign-on sessions are kept the same way, in a sorted set of the user's
+ticket-granting tickets under `CAS_PRINCIPAL:`: every active session is listed, whatever the service tracking policy, the set
+lasts as long as the user's longest session, and counting the user's sessions reads it without changing it. 
 
 There are several operational caveats. Redis pub/sub is not durable; a node that is down, 
 disconnected, or misconfigured when a message is published can miss the notification and retain 
@@ -99,8 +106,30 @@ for simpler consistency semantics.
 ## Eviction Policy
 
 Redis manages the internal eviction policy of cached objects via its time-alive settings.
-The timeout is the ticket's `timeToLive` value. So you need to ensure the cache is alive long enough to support the
-individual expiration policy of tickets, and let CAS clean the tickets as part of its own cleaner if necessary.
+A ticket whose expiration policy expires idle tickets is removed by Redis at its idle expiration; any other ticket
+is removed once its `timeToLive` has passed since it was last written. Either way, Redis removes the ticket no later
+than the maximum expiration time its policy allows, such as the hard limit of a ticket-granting ticket, so that tickets
+of users who stay active or tickets that keep being updated do not outlive their policy. Policies that delegate by ticket,
+such as remember-me, apply the policy chosen for each ticket.
+
+Each ticket write, removal and logout is sent to Redis as one batch of commands that costs a single round trip,
+together with the notification that tells other CAS nodes to drop their cached copy; a newly added ticket needs no
+such notification. When native connection sharing is on, which is the default when the connection pool is disabled,
+these batches use the shared connection and do not take connections from the pool.
+
+Operations that go over many tickets read them a thousand at a time: listing tickets, as the ticket registry cleaner
+and the ticket registry endpoints do, fetching a user's sessions, and decoded ticket queries each fetch a thousand tickets
+per round trip over a dedicated connection, so that requests sharing the connection are not held up behind large replies,
+take copies from the local cache when it has them, and do not add what they read to the cache. Removing all tickets of a
+user reads that user's index a thousand entries at a time, and removing all tickets of the registry unlinks them a thousand
+keys at a time.
+Counting sessions and service tickets, as the health indicator does on every check, goes through the search index when
+it is available and otherwise walks the keyspace ten thousand keys per scan call. Counting all tickets reads the number of
+documents the search index keeps, which takes constant time however many tickets the registry holds. So does counting the tickets of a
+service, as limits on the number of access and refresh tokens do for each token issued; without the search index, that
+count reads every ticket. Since Redis removes expired tickets on
+its own, deployments that do not need the ticket registry cleaner to signal the expiration of sessions may turn its
+schedule off to avoid reading the whole registry periodically.
 
 Redis removes expired keys in two ways. Passive expiration happens when CAS accesses a 
 key and Redis notices that its TTL has elapsed; the key is deleted before the command proceeds. 

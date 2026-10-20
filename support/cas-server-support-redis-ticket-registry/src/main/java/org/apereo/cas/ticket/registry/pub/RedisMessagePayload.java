@@ -35,6 +35,8 @@ public class RedisMessagePayload<T extends Serializable> implements Serializable
 
     private final String cacheKey;
 
+    private final List<String> cacheKeys;
+
     public enum RedisMessageTypes {
         /**
          * Message type to add ticket to the cache.

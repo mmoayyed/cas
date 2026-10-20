@@ -39,6 +39,9 @@ class CompressionUtilsTests {
             assertArrayEquals(content, CompressionUtils.inflate(prefixed, 3, raw));
             assertThrows(DataFormatException.class,
                 () -> CompressionUtils.inflate(Arrays.copyOf(deflated, deflated.length / 2), 0, raw));
+            for (val level : List.of(Deflater.BEST_SPEED, Deflater.DEFAULT_COMPRESSION, Deflater.BEST_COMPRESSION)) {
+                assertArrayEquals(content, CompressionUtils.inflate(CompressionUtils.deflate(content, level, raw), 0, raw));
+            }
         }
     }
 

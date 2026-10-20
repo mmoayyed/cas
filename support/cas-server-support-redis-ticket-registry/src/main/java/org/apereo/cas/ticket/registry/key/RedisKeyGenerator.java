@@ -25,6 +25,10 @@ public interface RedisKeyGenerator {
      * The namespace for all CAS principals.
      */
     String REDIS_NAMESPACE_PRINCIPALS = "CAS_PRINCIPAL";
+    /**
+     * The namespace for the per-principal index of ticket keys.
+     */
+    String REDIS_NAMESPACE_PRINCIPAL_TICKETS = "CAS_PRINCIPAL_TICKETS";
 
     /**
      * Redis message topic key used to sync memory cache across nodes.
@@ -92,17 +96,33 @@ public interface RedisKeyGenerator {
     boolean isTicketKeyGenerator();
 
     /**
-     * If no time out value is specified, expire the ticket immediately.
+     * If no time out value is specified, expire the ticket immediately. The time to live is asked for this ticket,
+     * so that policies that delegate by ticket, such as remember-me, answer with the policy that applies to it.
      *
      * @param ticket the ticket
      * @return timeout
      */
     static Long getTicketExpirationInSeconds(final Ticket ticket) {
-        val ttl = ticket.getExpirationPolicy().getTimeToLive();
+        val ttl = ticket.getExpirationPolicy().getTimeToLive(ticket);
         if (ttl > Integer.MAX_VALUE) {
             return (long) Integer.MAX_VALUE;
         }
         return ttl <= 0 ? 1L : ttl;
+    }
+
+    /**
+     * Key of the sorted set that indexes the keys of all tickets issued to a principal.
+     * It lives in its own namespace so that no principal id can produce the key of a principal's sessions.
+     *
+     * @param principal the digested principal id
+     * @return the redis key
+     */
+    static String forPrincipalTickets(final String principal) {
+        return RedisCompositeKey.builder()
+            .namespace(REDIS_NAMESPACE_PRINCIPAL_TICKETS)
+            .id(principal)
+            .build()
+            .toString();
     }
 
     /**

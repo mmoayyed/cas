@@ -52,9 +52,6 @@ import org.springframework.context.annotation.Lazy;
 import org.springframework.context.annotation.ScopedProxyMode;
 import org.springframework.data.redis.connection.MessageListener;
 import org.springframework.data.redis.connection.RedisConnectionFactory;
-import org.springframework.data.redis.core.RedisKeyValueAdapter;
-import org.springframework.data.redis.core.convert.KeyspaceConfiguration;
-import org.springframework.data.redis.core.mapping.RedisMappingContext;
 import org.springframework.data.redis.listener.ChannelTopic;
 import org.springframework.data.redis.listener.RedisMessageListenerContainer;
 import org.springframework.data.redis.listener.Topic;
@@ -281,19 +278,10 @@ public class CasRedisTicketRegistryAutoConfiguration {
                 .supply(Unchecked.supplier(() -> {
                     val redis = casProperties.getTicket().getRegistry().getRedis();
                     val cipher = CoreTicketUtils.newTicketRegistryCipherExecutor(redis.getCrypto(), "redis");
-                    val redisMappingContext = new RedisMappingContext();
-                    val keySpaceConfig = redisMappingContext.getMappingConfiguration().getKeyspaceConfiguration();
-                    for (val redisKeyGenerator : redisKeyGeneratorFactory.getRedisKeyGenerators()) {
-                        val keyspaceSettings = new KeyspaceConfiguration.KeyspaceSettings(RedisTicketDocument.class, redisKeyGenerator.getNamespace());
-                        LOGGER.debug("Adding keyspace [{}]", redisKeyGenerator.getNamespace());
-                        keySpaceConfig.addKeyspaceSettings(keyspaceSettings);
-                    }
-                    val adapter = new RedisKeyValueAdapter(casRedisTemplates.getTicketsRedisTemplate(), redisMappingContext);
-
                     val operations = redisModulesOperations.stream().filter(BeanSupplier::isNotProxy).findFirst();
                     return new RedisTicketRegistry(cipher, ticketSerializationManager, ticketCatalog, applicationContext,
                         casRedisTemplates, redisTicketRegistryCache, redisTicketRegistryMessagePublisher,
-                        operations, redisKeyGeneratorFactory, adapter, casProperties);
+                        operations, redisKeyGeneratorFactory, casProperties);
                 }))
                 .otherwise(() -> new DefaultTicketRegistry(ticketSerializationManager, ticketCatalog, applicationContext))
                 .get();

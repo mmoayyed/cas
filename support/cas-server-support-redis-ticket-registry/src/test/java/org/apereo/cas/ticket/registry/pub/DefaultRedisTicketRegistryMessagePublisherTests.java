@@ -12,6 +12,7 @@ import lombok.val;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
+import org.springframework.data.redis.serializer.JdkSerializationRedisSerializer;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
@@ -50,5 +51,22 @@ class DefaultRedisTicketRegistryMessagePublisherTests {
             assertEquals("cache-key", payload.getCacheKey());
             assertEquals("redis-key", payload.getRedisKey());
         });
+    }
+
+    @Test
+    void verifyInvalidationMessageListsAllCacheKeys() {
+        val redisTemplate = (CasRedisTemplate<String, RedisTicketDocument>) mock(CasRedisTemplate.class);
+        val serializer = new JdkSerializationRedisSerializer();
+        doReturn(serializer).when(redisTemplate).getValueSerializer();
+        val publisher = new DefaultRedisTicketRegistryMessagePublisher(redisTemplate, new PublisherIdentifier(),
+            mock(RedisKeyGeneratorFactory.class), mock(TicketRegistry.class));
+
+        val message = publisher.toInvalidationMessage(List.of("cache-key-1", "cache-key-2"));
+        val payload = (RedisMessagePayload) serializer.deserialize(message);
+        assertNotNull(payload);
+        assertNull(payload.getTicket());
+        assertEquals(RedisMessagePayload.RedisMessageTypes.DELETE, payload.getMessageType());
+        assertEquals(List.of("cache-key-1", "cache-key-2"), payload.getCacheKeys());
+        verify(redisTemplate, never()).convertAndSend(anyString(), any());
     }
 }

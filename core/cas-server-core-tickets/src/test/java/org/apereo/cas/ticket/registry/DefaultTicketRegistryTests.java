@@ -22,6 +22,7 @@ import org.apereo.cas.ticket.serialization.TicketSerializationManager;
 import org.apereo.cas.ticket.tracking.TicketTrackingPolicy;
 import org.apereo.cas.util.CoreTicketUtils;
 import org.apereo.cas.util.cipher.DefaultTicketCipherExecutor;
+import org.apereo.cas.util.serialization.SerializationUtils;
 import lombok.val;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.RepeatedTest;
@@ -157,6 +158,21 @@ class DefaultTicketRegistryTests {
             assertEquals(0, updates.get());
             assertNull(registry.getTicket(tgt.getId()));
             proxyGrantingTickets.forEach(id -> assertNull(registry.getTicket(id)));
+        }
+
+        @RepeatedTest(1)
+        void verifyEncryptedTicketsAreCompressed() throws Throwable {
+            val cipher = CoreTicketUtils.newTicketRegistryCipherExecutor(
+                new EncryptionRandomizedSigningJwtCryptographyProperties(), true, "[tests]");
+            val registry = new DefaultTicketRegistry(cipher, mock(TicketSerializationManager.class), new DefaultTicketCatalog(),
+                mock(ConfigurableApplicationContext.class));
+            val tgt = new TicketGrantingTicketImpl(TestTicketIdentifiers.generate().ticketGrantingTicketId(),
+                CoreAuthenticationTestUtils.getAuthentication(), NeverExpiresExpirationPolicy.INSTANCE);
+            val encrypted = registry.serializeAndEncodeTicket(tgt);
+            val encryptedUncompressed = SerializationUtils.serializeAndEncodeObject(cipher, tgt);
+            assertTrue(encrypted.length < encryptedUncompressed.length);
+            assertEquals(tgt.getId(), registry.decodeAndDeserialize(encrypted).getId());
+            assertEquals(tgt.getId(), registry.decodeAndDeserialize(encryptedUncompressed).getId());
         }
 
         @RepeatedTest(1)

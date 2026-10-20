@@ -43,4 +43,13 @@ public interface RedisTicketRegistryMessagePublisher {
      * @param id the id
      */
     void update(Ticket id);
+
+    /**
+     * Serialize the message that tells other nodes to drop their cached copies of the given entries,
+     * so that the caller can publish it in the same batch as the change it announces.
+     *
+     * @param cacheKeys the cache keys
+     * @return the serialized message
+     */
+    byte[] toInvalidationMessage(List<String> cacheKeys);
 }

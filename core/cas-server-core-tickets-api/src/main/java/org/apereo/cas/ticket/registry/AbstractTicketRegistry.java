@@ -16,6 +16,7 @@ import org.apereo.cas.ticket.TicketGrantingTicket;
 import org.apereo.cas.ticket.proxy.ProxyGrantingTicket;
 import org.apereo.cas.ticket.serialization.TicketSerializationManager;
 import org.apereo.cas.util.CollectionUtils;
+import org.apereo.cas.util.CompressionUtils;
 import org.apereo.cas.util.DigestUtils;
 import org.apereo.cas.util.LoggingUtils;
 import org.apereo.cas.util.crypto.CipherExecutor;
@@ -368,8 +369,24 @@ public abstract class AbstractTicketRegistry implements TicketRegistry {
         return ticket;
     }
 
+    /**
+     * Decrypt the ticket and read it back. The decrypted bytes are the compressed serialized ticket, or, for tickets
+     * encrypted before tickets were compressed, the serialized ticket itself, which starts with the serialization
+     * stream header that compressed data never does.
+     *
+     * @param encodedTicket the encrypted ticket
+     * @return the ticket
+     */
     protected Ticket decodeAndDeserialize(final byte[] encodedTicket) {
-        return SerializationUtils.decodeAndDeserializeObject(encodedTicket, this.cipherExecutor, Ticket.class);
+        val decoded = (byte[]) Objects.requireNonNull(cipherExecutor.decode(encodedTicket));
+        val serialized = isSerializedObject(decoded)
+            ? decoded
+            : FunctionUtils.doUnchecked(() -> CompressionUtils.inflate(decoded, 0, false));
+        return SerializationUtils.deserializeAndCheckObject(serialized, Ticket.class);
+    }
+
+    private static boolean isSerializedObject(final byte[] content) {
+        return content.length > 1 && (short) ((content[0] << Byte.SIZE) | Byte.toUnsignedInt(content[1])) == ObjectStreamConstants.STREAM_MAGIC;
     }
 
     protected Collection<Ticket> decodeTickets(final Collection<Ticket> items) {
@@ -398,8 +415,17 @@ public abstract class AbstractTicketRegistry implements TicketRegistry {
         return toEncodedTicket(ticket, encodedTicketObject);
     }
 
+    /**
+     * Serialize the ticket, compress it and encrypt it. Serialized tickets repeat class descriptors and attribute
+     * names and compress well, while ciphertext does not compress at all, so compressing first is what makes the
+     * encrypted ticket smaller; the signed ciphertext is then several times smaller than that of the serialized ticket.
+     *
+     * @param ticket the ticket
+     * @return the encrypted ticket
+     */
     protected byte[] serializeAndEncodeTicket(final Ticket ticket) {
-        return SerializationUtils.serializeAndEncodeObject(cipherExecutor, ticket);
+        val compressed = CompressionUtils.deflate(SerializationUtils.serialize(ticket), Deflater.DEFAULT_COMPRESSION, false);
+        return (byte[]) cipherExecutor.encode(compressed);
     }
 
     protected Ticket toEncodedTicket(final Ticket ticket, final byte[] encodedTicketObject) throws Exception {

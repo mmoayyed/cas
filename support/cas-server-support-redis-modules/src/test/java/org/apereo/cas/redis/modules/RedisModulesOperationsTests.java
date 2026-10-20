@@ -4,8 +4,10 @@ import module java.base;
 import org.apereo.cas.authentication.CasSSLContext;
 import org.apereo.cas.configuration.CasConfigurationProperties;
 import org.apereo.cas.configuration.model.support.redis.BaseRedisProperties;
+import org.apereo.cas.redis.core.RedisModulesOperations;
 import org.apereo.cas.test.CasTestExtension;
 import org.apereo.cas.util.junit.EnabledIfListeningOnPort;
+import io.lettuce.core.api.sync.RedisCommands;
 import io.lettuce.core.search.arguments.NumericFieldArgs;
 import io.lettuce.core.search.arguments.TextFieldArgs;
 import lombok.val;
@@ -52,8 +54,104 @@ class RedisModulesOperationsTests {
             val indexName = UUID.randomUUID().toString();
             val result = command.ftCreate(indexName,
                 List.of(TextFieldArgs.builder().name("name").build(), NumericFieldArgs.builder().name("id").build()));
-            assertEquals("OK", result);
-            assertTrue(command.ftList().contains(indexName));
+            try {
+                assertEquals("OK", result);
+                assertTrue(command.ftList().contains(indexName));
+            } finally {
+                command.ftDropindex(indexName);
+            }
+        }
+
+        @Test
+        void verifyCountWithoutFetchingDocuments() throws Throwable {
+            val props = new BaseRedisProperties();
+            props.setHost("localhost");
+            props.setPort(6379);
+            val command = LettuceRedisModulesOperations.newRediSearchCommands(props, CasSSLContext.disabled());
+            val operations = new LettuceRedisModulesOperations(command);
+            val prefix = UUID.randomUUID() + ":";
+            val indexName = UUID.randomUUID().toString();
+            operations.createIndexes(indexName, prefix, List.of(new RedisModulesOperations.TagField("kind", ",", false)));
+            val redis = (RedisCommands<String, String>) command;
+            redis.hset(prefix + '1', Map.of("kind", "alpha"));
+            redis.hset(prefix + '2', Map.of("kind", "alpha"));
+            redis.hset(prefix + '3', Map.of("kind", "beta"));
+            try {
+                assertEquals(2, operations.count(indexName, "@kind:{alpha}"));
+                assertEquals(3, operations.count(indexName, "*"));
+                assertEquals(3, operations.countDocuments(indexName));
+                redis.del(prefix + '3');
+                assertEquals(2, operations.countDocuments(indexName));
+            } finally {
+                operations.dropIndex(indexName);
+                redis.del(prefix + '1', prefix + '2', prefix + '3');
+            }
+        }
+
+        @Test
+        void verifySearchReadsOnlyRequestedFieldsThroughCursor() throws Throwable {
+            val props = new BaseRedisProperties();
+            props.setHost("localhost");
+            props.setPort(6379);
+            val command = LettuceRedisModulesOperations.newRediSearchCommands(props, CasSSLContext.disabled());
+            val operations = new LettuceRedisModulesOperations(command);
+            val prefix = UUID.randomUUID() + ":";
+            val indexName = UUID.randomUUID().toString();
+            operations.createIndexes(indexName, prefix, List.of(
+                new RedisModulesOperations.TagField("kind", "|", true),
+                new RedisModulesOperations.TagField("group", "|", false)));
+            val redis = (RedisCommands<String, String>) command;
+            val keys = IntStream.range(0, 2050).mapToObj(index -> prefix + index).toList();
+            keys.forEach(key -> redis.hset(key, Map.of("kind", "alpha", "payload", key)));
+            redis.hset(prefix + "dn", Map.of("kind", "Beta", "group", "cn=admins,ou=Groups|cn=everyone"));
+            try {
+                try (val results = operations.search(indexName, "@kind:{alpha}", List.of("kind"))) {
+                    val documents = results.toList();
+                    assertEquals(keys.size(), documents.size());
+                    assertTrue(documents.stream().allMatch(document -> document.equals(Map.of("kind", "alpha"))));
+                }
+                try (val results = operations.search(indexName, "@kind:{alpha}", List.of("payload"))) {
+                    assertTrue(results.findFirst().orElseThrow().containsKey("payload"));
+                }
+                assertEquals(1, operations.count(indexName, "@group:{CN\\=ADMINS\\,OU\\=GROUPS}"));
+                assertEquals(0, operations.count(indexName, "@group:{cn\\=admins}"));
+                assertEquals(1, operations.count(indexName, "@kind:{Beta}"));
+                try (val results = operations.search(indexName, "@kind:{Beta}", List.of("__key"))) {
+                    assertEquals(List.of(Map.of("__key", prefix + "dn")), results.toList());
+                }
+                assertEquals(0, operations.count(indexName, "@kind:{beta}"));
+
+                operations.dropIndex(indexName);
+                assertFalse(command.ftList().contains(indexName));
+                assertEquals(1L, redis.exists(prefix + "dn"));
+                assertDoesNotThrow(() -> operations.dropIndex(indexName));
+            } finally {
+                operations.dropIndex(indexName);
+                redis.del(keys.toArray(String[]::new));
+                redis.del(prefix + "dn");
+            }
+        }
+
+        @Test
+        void verifyCountDocumentsOverResp2() throws Throwable {
+            val props = new BaseRedisProperties();
+            props.setHost("localhost");
+            props.setPort(6379);
+            props.setProtocolVersion("RESP2");
+            val command = LettuceRedisModulesOperations.newRediSearchCommands(props, CasSSLContext.disabled());
+            val operations = new LettuceRedisModulesOperations(command);
+            val prefix = UUID.randomUUID() + ":";
+            val indexName = UUID.randomUUID().toString();
+            operations.createIndexes(indexName, prefix, List.of(new RedisModulesOperations.TagField("kind", ",", false)));
+            val redis = (RedisCommands<String, String>) command;
+            redis.hset(prefix + '1', Map.of("kind", "alpha"));
+            redis.hset(prefix + '2', Map.of("kind", "beta"));
+            try {
+                assertEquals(2, operations.countDocuments(indexName));
+            } finally {
+                operations.dropIndex(indexName);
+                redis.del(prefix + '1', prefix + '2');
+            }
         }
 
         @Test

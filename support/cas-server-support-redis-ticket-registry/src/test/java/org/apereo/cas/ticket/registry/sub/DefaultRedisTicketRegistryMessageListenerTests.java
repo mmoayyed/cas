@@ -8,6 +8,7 @@ import org.apereo.cas.util.PublisherIdentifier;
 import com.github.benmanes.caffeine.cache.Caffeine;
 import lombok.val;
 import org.junit.jupiter.api.Tag;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 import static org.junit.jupiter.api.Assertions.*;
@@ -38,6 +39,25 @@ class DefaultRedisTicketRegistryMessageListenerTests {
             .build();
         listener.handleMessage(payload, "topic");
         assertNull(cache.getIfPresent("cache-key"));
+    }
+
+    @Test
+    void verifyChangeInBulkDropsEveryCopy() {
+        val cache = Caffeine.newBuilder().<String, Ticket>build();
+        cache.put("cache-key-1", new MockTicketGrantingTicket("casuser"));
+        cache.put("cache-key-2", new MockTicketGrantingTicket("casuser"));
+        val kept = new MockTicketGrantingTicket("casuser");
+        cache.put("cache-key-3", kept);
+        val listener = new DefaultRedisTicketRegistryMessageListener(new PublisherIdentifier(), cache);
+        val payload = RedisMessagePayload.builder()
+            .identifier(new PublisherIdentifier())
+            .messageType(RedisMessagePayload.RedisMessageTypes.DELETE)
+            .cacheKeys(List.of("cache-key-1", "cache-key-2"))
+            .build();
+        listener.handleMessage(payload, "topic");
+        assertNull(cache.getIfPresent("cache-key-1"));
+        assertNull(cache.getIfPresent("cache-key-2"));
+        assertSame(kept, cache.getIfPresent("cache-key-3"));
     }
 
     @ParameterizedTest

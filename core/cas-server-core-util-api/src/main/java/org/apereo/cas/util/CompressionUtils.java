@@ -57,7 +57,21 @@ public class CompressionUtils {
      * @return the deflated bytes
      */
     public static byte[] deflate(final byte[] content, final boolean raw) {
-        try (val deflater = new Deflater(Deflater.BEST_COMPRESSION, raw)) {
+        return deflate(content, Deflater.BEST_COMPRESSION, raw);
+    }
+
+    /**
+     * Deflate bytes with the given compression level, either as raw DEFLATE data (RFC 1951) or wrapped in the ZLIB
+     * format (RFC 1950), which carries a header and a checksum.
+     *
+     * @param content the content
+     * @param level   the compression level, from {@link Deflater#BEST_SPEED} to {@link Deflater#BEST_COMPRESSION},
+     *                or {@link Deflater#DEFAULT_COMPRESSION}
+     * @param raw     true for raw DEFLATE data, false for the ZLIB format
+     * @return the deflated bytes
+     */
+    public static byte[] deflate(final byte[] content, final int level, final boolean raw) {
+        try (val deflater = new Deflater(level, raw)) {
             deflater.setInput(content);
             deflater.finish();
             val output = new ByteArrayOutputStream(content.length);
@@ -130,7 +144,11 @@ public class CompressionUtils {
      */
     public static byte[] inflate(final byte[] content, final int offset, final boolean raw) throws DataFormatException {
         try (val inflater = new Inflater(raw)) {
-            inflater.setInput(Arrays.copyOfRange(content, offset, content.length + 1));
+            if (raw) {
+                inflater.setInput(Arrays.copyOfRange(content, offset, content.length + 1));
+            } else {
+                inflater.setInput(content, offset, content.length - offset);
+            }
             val output = new ByteArrayOutputStream(Math.max(BUFFER_LENGTH, (content.length - offset) * 4));
             val buffer = new byte[BUFFER_LENGTH];
             while (!inflater.finished()) {

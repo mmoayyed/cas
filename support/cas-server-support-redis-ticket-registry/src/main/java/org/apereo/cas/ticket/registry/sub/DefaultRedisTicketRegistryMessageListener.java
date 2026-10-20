@@ -23,6 +23,7 @@ public class DefaultRedisTicketRegistryMessageListener implements RedisTicketReg
 
     /*
      * A change made on another node only drops the copy kept here; the ticket is read from Redis when next needed.
+     * A message names either one cache entry or, for changes made in bulk, all of them.
      * Nodes running an older version still send the ticket with additions and updates, and that copy is not kept.
      */
     @Override
@@ -30,7 +31,10 @@ public class DefaultRedisTicketRegistryMessageListener implements RedisTicketReg
         if (!publisherIdentifier.equals(command.getIdentifier())) {
             LOGGER.trace("Processing Redis message payload [{}] at [{}]", command, publisherIdentifier);
             switch (command.getMessageType()) {
-                case ADD, UPDATE, DELETE -> ticketCache.invalidate(command.getCacheKey());
+                case ADD, UPDATE, DELETE -> {
+                    Optional.ofNullable(command.getCacheKey()).ifPresent(ticketCache::invalidate);
+                    Optional.ofNullable((List<String>) command.getCacheKeys()).ifPresent(ticketCache::invalidateAll);
+                }
                 case DELETE_ALL -> ticketCache.invalidateAll();
             }
         }

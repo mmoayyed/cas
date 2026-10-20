@@ -607,6 +607,15 @@ Guidance for AI coding agents working in the Apereo CAS source tree.
 - localstack scenarios (`configuration-properties-aws`, `simple-mfa-login-aws-ses`, `logging-config-sqs`,
   `audit-aws-firehose`) seed and read AWS resources with `docker exec localstack awslocal ...`; SES mail is read from
   `http://localhost:4566/_aws/ses`.
+- Accessibility: `cas.auditAccessibility(page, name)` returns the serious/critical WCAG 2.1 A/AA violations of a page as
+  `"name: rule"` entries (logging everything), and `cas.assertAccessibility(page, name)` fails on them at once. Feature
+  scenarios call `assertAccessibility` once per page, right after the assertion that proves the page is shown, with a
+  sentence-case page name; scenarios with `variations` check in one variation only. `template-accessibility` collects
+  `auditAccessibility` over all core pages and asserts at the end. Never import `@axe-core/puppeteer` in a scenario.
+- Static template a11y scans give false positives: inputs wrapped by their `<label>`, ids in mutually exclusive
+  `th:if`/`th:unless` branches, targets added by `th:replace` fragments or by JavaScript (palantir wizard). Confirm in
+  the rendered page before fixing. `attributesTable` (success view tabs) and `token` (MFA device dialogs) repeat on
+  purpose: many scenarios select them, and axe does not flag them.
 - `template-accessibility` runs axe-core (`@axe-core/puppeteer`) and fails on serious or critical WCAG 2.1 A/AA
   violations only. Element ids must be unique per page: a duplicate id referenced by `aria-describedby` or `label for`
   is a critical violation (the Google Authenticator page with multiple-device registration on still has two `#token`).
@@ -1768,3 +1777,70 @@ Guidance for AI coding agents working in the Apereo CAS source tree.
 - Reads must not repair the index. A read that removes set members whose record "does not exist" acts on whatever the read saw; with `read-from` sending reads to replicas, and the record and the set on different cluster slots, a lagging replica makes a live device look orphaned and the removal on the primary is permanent. Repair belongs on the explicit `delete(id)`: when the record is missing the owner is unknown, so it scans `CAS_TOKEN_PRINCIPAL:*` in batches and removes members with that id.
 - Remove set members by the raw bytes Redis returned (`executePipelined(..., RedisSerializer.byteArray())` then `sRem`), not by re-serializing a deserialized account; the value serializer is LZ4 over JDK serialization, and a removal only matches if the bytes are identical.
 - Spring Data Redis pipelining works on Lettuce cluster connections (`LettuceClusterConnection` does not override `openPipeline`) and key `SCAN` spans all nodes, so pipelines and scans here are cluster-safe.
+
+## Redis ticket registry
+- Module tests run through `testRedis` (the category task); the plain `test` task is disabled in
+  `tests-conventions.gradle` and filters never fail on no match, so `:test --tests ...` passes while running nothing.
+- Every test in a `BaseTicketRegistryTests` subclass must be `@RepeatedTest`: its `@BeforeEach` takes a `RepetitionInfo`.
+- Ticket writes are one pipelined batch on the raw connection: hash written directly with absent document fields
+  removed by `HDEL`, expiry, the principal's ticket index and, for TGTs, the session set. Do not route writes back
+  through `RedisKeyValueAdapter.put`, which deletes before writing and grows a `CAS_TICKET:<prefix>` set nothing reads.
+  The session set `CAS_PRINCIPAL:<digested principal>` holds the raw UTF-8 keys of the principal's TGTs (prefix `TGT`
+  only, not PGTs), scored by expiry, like the ticket index: every live session is kept whatever the service tracking
+  policy (that setting governs which services a TGT tracks, not sessions), expired members are pruned on write, the
+  key expires via `EXPIREAT NX`+`GT`, `countSessionsFor` is a read-only `ZCOUNT <now> +inf`, and `deleteTicketsFor`
+  `ZREM`s each chunk of keys from both sets. All removals go through `deleteTickets(toDelete, digestedPrincipal)`
+  (`deleteSingleTicket(Ticket)` and logout's `deleteServiceTickets` pass the ticket's principal; only
+  `deleteSingleTicket(String)`, which never reads the ticket, leaves the index entry to expire). The `sessionsRedisTemplate` bean is no longer used by the registry.
+- `countTickets()` with search uses `RedisModulesOperations.countDocuments` = `FT.INFO <index>` `num_docs` (constant time),
+  dispatched through Lettuce `BaseRedisCommands.dispatch` with an `EncodedComplexOutput` (Lettuce 7.8 has no `ftInfo`);
+  the reply is a map with RESP3 and a flat name/value list with RESP2. Implement `ProtocolKeyword` as an anonymous class,
+  not an enum: `Enum.name()` overrides the deprecated `ProtocolKeyword.name()` and trips deprecation lint.
+- The principal index and sessions key on `toPrincipalKey(principalId)`: lower-cased (`Locale.ROOT`), then digested; the base
+  registry matches principals ignoring case on `deleteTicketsFor`. Never key them on the raw principal id.
+- `readTickets` uses a dedicated pooled connection only for batches over 100 keys; search cursors idle out after a minute
+  (`WithCursor` max idle) since RediSearch caps cursors per index. `count` logs search warnings (partial results on timeout).
+- Adding a ticket publishes nothing unless `HSET` added no field (the id already existed), then one `PUBLISH` follows.
+- Redis ticket hash (`RedisTicketDocument`, Lombok `@Value`): `body` bytes = `deflate(JSON)` (zlib, with `type` = ticket class)
+  or, with crypto, `serializeAndEncodeTicket(ticket)` as is (no `type`, no `DefaultEncodedTicket`/JSON/base64); `prefix`,
+  `service`, `attributes` only with search, `attributes` only for TGTs (the only tickets looked up by attribute). Written with raw `HSET` of `toHash()` plus `HDEL` of `getAbsentFieldNames()`;
+  read with `HMGET body type` (`toTicket`), single reads on the shared connection, bulk ones in dedicated batches. No
+  `RedisKeyValueAdapter`/`MappingRedisConverter`. Search lookups load only `__key` and go through `readTickets`.
+- Hot-path compression uses `CompressionUtils.deflate(bytes, Deflater.DEFAULT_COMPRESSION, false)`; the two-argument
+  `deflate(bytes, raw)` is level 9, noticeably slower for little gain on small payloads.
+- `AbstractTicketRegistry.serializeAndEncodeTicket` compresses (zlib) the JDK-serialized ticket before encrypting;
+  `decodeAndDeserialize` inflates unless the decrypted bytes start with the serialization magic (`0xACED`, legacy).
+- Redis tests share one server across Spring contexts and runs: anything a context encrypts with random crypto keys and
+  another context reads (such as the SAML IdP global metadata document) needs fixed keys in the shared base test class.
+- `deleteTicketsFor` reads only `CAS_PRINCIPAL_TICKETS:<digested principal>` (sorted set of ticket keys scored by
+  expiry); it was chosen over Redis search and `SCAN` after benchmarking (1M tickets: 1 ms vs 2 ms vs 19 s). The index
+  needs `EXPIREAT NX` followed by `EXPIREAT GT` (Redis 7+); `GT` alone never sets a TTL on a key without one.
+- `executePipelined` borrows a dedicated connection from the Lettuce pool when the pipeline opens; CAS always builds a
+  pooling client config, so with `pool.enabled=false` that pool is commons-pool's default (8 connections, unbounded wait).
+  Never nest `executePipelined` (the outer one holds a connection while inner writes wait for another).
+- Hot-path writes and deletes go through `RedisTicketRegistry.executeBatch`: Lettuce async commands on
+  `connection.getNativeConnection()` (the shared connection when sharing is on), awaited together with
+  `LettuceFutures.awaitAll` — one round trip, no pooled connection. Cache invalidations for other nodes are a `PUBLISH`
+  inside the same batch, built by `RedisTicketRegistryMessagePublisher.toInvalidationMessage(cacheKeys)`; one message can
+  carry many cache keys. Adding a ticket publishes nothing.
+- Redis expiry of a ticket: idle expiration for `IdleExpirationPolicy`, otherwise `getTimeToLive(ticket)` from now, capped by
+  `toMaximumExpirationTime(ticket)` when that is in the future. Use the ticket-aware `getTimeToLive(ticket)`: delegating
+  policies (remember-me) answer the no-argument form with their default policy.
+- `CasRedisTemplate.scan(pattern)`/`count(pattern)` send `SCAN` without `COUNT` (Redis default 10 keys per call) and
+  `scan` keeps every key in a `distinct()` set; avoid them for whole-keyspace work in the ticket registry. There,
+  `sessionCount`/`serviceTicketCount`/`countTickets` count through the search index (`FT.SEARCH ... LIMIT 0 0`, via
+  `RedisModulesOperations.count`) when it exists, else `SCAN COUNT 10000`; `stream()`, `query(decode)` and
+  `getSessionsFor` scan with `COUNT 1000` and fetch documents one batch of `HGETALL` per 1,000 keys (`readTickets`),
+  using cached copies first and never filling the cache. Keys are not de-duplicated (that would hold the whole keyspace
+  in memory). Bulk batches pass `dedicated=true` to `executeBatch`, which opens a pipeline only to get a pooled connection,
+  so megabyte replies never queue on the shared connection; `executePipelined` is unusable for `HGETALL` because it
+  decodes map replies with the template's LZ4/JDK hash serializers. `deleteTicketsFor` pages the principal index
+  1,000 members at a time; `query` by id reads that one key instead of scanning.
+- The search index is `RedisTicketDocumentTagIndex`: only `prefix`, `service` (case-sensitive) and `attributes` (case-insensitive,
+  one `name=value` tag per value), all TAG fields with separator `\u001F` (service ids and DNs contain commas). Query with
+  `@field:{a | b}` and escape every non-alphanumeric character (`toTagQuery`); values go through `toTag` on both sides (separator
+  removed, stripped, since the index trims tags). Service and attribute tags are digested when crypto is on. Changing the
+  schema needs a new index name plus `dropIndex(<old name>)` at startup, since `createIndexes` skips an existing index.
+- `RedisModulesOperations.search(index, query, fields)` is `FT.AGGREGATE ... LOAD <fields> WITHCURSOR COUNT 1000` read
+  page by page (`FT.CURSOR READ`), never `LIMIT` paging; close the stream so an abandoned cursor is deleted. `LOAD` takes
+  plain field names. Counts use `FT.SEARCH ... LIMIT 0 0` (`count`), including `countTicketsFor(service)`.

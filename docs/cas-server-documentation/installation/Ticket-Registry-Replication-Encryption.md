@@ -25,3 +25,6 @@ when you use the above ticket registries. It requires explicit configuration bef
 Each ticket registry configuration supports a cipher component that needs to be configured by the deployer.
 The settings, algorithms and secret keys used for the cipher may be controlled via CAS settings.
 Refer to the settings allotted for each registry to learn more about ticket encryption.
+
+A ticket is serialized and compressed before it is encrypted and signed, since encrypted data does not compress.
+Tickets encrypted by earlier CAS versions, which did not compress them, can still be read.

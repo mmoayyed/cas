@@ -11,6 +11,7 @@ import org.apereo.cas.util.PublisherIdentifier;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import lombok.val;
+import org.springframework.data.redis.serializer.RedisSerializer;
 
 /**
  * This is {@link DefaultRedisTicketRegistryMessagePublisher}.
@@ -76,6 +77,13 @@ public class DefaultRedisTicketRegistryMessagePublisher implements RedisTicketRe
                 .withRedisKey(redisKey).withCacheKey(cacheKey);
             sendPayload(payload);
         }
+    }
+
+    @Override
+    public byte[] toInvalidationMessage(final List<String> cacheKeys) {
+        val payload = getRedisMessagePayload(RedisMessagePayload.RedisMessageTypes.DELETE).withCacheKeys(new ArrayList<>(cacheKeys));
+        val serializer = (RedisSerializer<Object>) redisTemplate.getValueSerializer();
+        return Objects.requireNonNull(serializer.serialize(payload));
     }
 
     protected void sendPayload(final RedisMessagePayload payload) {
