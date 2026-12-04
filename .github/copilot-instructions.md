@@ -283,6 +283,7 @@ if (ticketGrantingTicket == null || ticketGrantingTicket.isExpired()) {
 - ✅ Documentation updated
 - ✅ Scope is focused and reviewable
 - ✅ No unused imports or trailing whitespace
+- ✅ AI disclosure block in the description, as described under "Pull requests written by agents" in `AGENTS.md`; never tick the human verification box or set `Human-Verified: yes`
 
 ## Useful Gradle Tasks
 

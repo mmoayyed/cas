@@ -186,6 +186,34 @@ When you learn something new, record it in the skill that owns the area, or here
 - A fixed cipher key in a test must have the size the cipher expects: stringable encryption keys default to 512 bits (86 base64url characters) for `A256CBC-HS512`, and a shorter key fails with `DecryptionException`.
 - `DefaultServiceMatchingStrategy` compares service URLs verbatim up to the query and decodes only the query, so `+` and `%20` in parameters still match while an encoded `#` or `/` before the query never does.
 
+## Pull requests written by agents
+
+- When you open a pull request against `apereo/cas`, or write or fill in its description, keep the template's checklist
+  and put this block in the description, with the agent filled in:
+
+  ```markdown
+  # AI Disclosure
+
+  - AI-Generated: yes
+  - Agent: <tool and model, e.g. Claude Code with Claude Opus>
+  - Human-Verified: no
+  ```
+
+- Never tick the "I am a human reviewer, not an AI agent: I built and tested this change locally and reviewed every
+  line of it" box and never write `Human-Verified: yes`, even when the build and tests pass: those lines are the
+  person's statement that they built, tested and read the change, and only that person edits them. Unverified pull
+  requests may be closed automatically without review, so an agent's pull request is only worth opening once a person
+  will build, test and read it.
+- The `PR Triage` workflow (`.github/workflows/pr-triage.yml`, `.github/scripts/pr-triage.mjs`, tests in
+  `pr-triage.test.mjs`) labels pull requests that look unverified. Its signals: `Human-Verified: no`, an unticked box or
+  a removed checklist, agent trailers and emails, web-editor commits, references that do not exist, Java changes without
+  tests, line comments in Java, the author's activity across GitHub and, when configured, a model review of the diff (OpenAI-compatible endpoint; GitHub
+  Models was retired in July 2026). It skips
+  maintainers, drafts and automation accounts (`apereocas-bot`, Dependabot, Renovate, other non-agent bots). The model's
+  verdict only adds points; keep everything taken from the pull request inside the prompt's untrusted block.
+- This applies to pull request descriptions only; hand-off commit messages for the maintainer (`cas-handoff`) need no
+  disclosure.
+
 ## Practical boundaries
 
 - Put new behavior in the narrowest module that already owns that concern; do not skip from `webapp/` straight into backend-specific code when an `api/` or `core/` seam already exists.
