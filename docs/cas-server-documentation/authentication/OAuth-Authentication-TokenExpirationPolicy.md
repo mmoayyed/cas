@@ -44,12 +44,12 @@ The expiration policy of codes can be defined on a per application basis:
 
 ```json
 {
-  "@class" : "org.apereo.cas.support.oauth.services.OAuthRegisteredService",
+  "@class": "org.apereo.cas.support.oauth.services.OAuthRegisteredService",
   "clientId": "clientid",
   "clientSecret": "clientSecret",
-  "serviceId" : "^(https|imaps)://<redirect-uri>.*",
-  "name" : "OAuthService",
-  "id" : 100,
+  "serviceId": "^(https|imaps)://<redirect-uri>.*",
+  "name": "OAuthService",
+  "id": 100,
   "codeExpirationPolicy": {
     "@class": "org.apereo.cas.support.oauth.services.DefaultRegisteredServiceOAuthCodeExpirationPolicy",
     "numberOfUses": 1,
@@ -80,6 +80,10 @@ The expiration policy of access tokens can be defined on a per application basis
   }
 }
 ```
+
+`maxActiveTokens`, when greater than zero, caps the access tokens issued to the application. An ID token issued without
+an access token, for the `id_token` response type or by a [token exchange](OAuth-ProtocolFlow-TokenExchange.html) that
+asks for an ID token, is built from an access token that is never issued or stored, which is neither counted nor refused.
 
 {% endtab %}
 

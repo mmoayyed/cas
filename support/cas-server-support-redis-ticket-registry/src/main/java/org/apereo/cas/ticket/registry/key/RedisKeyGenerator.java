@@ -26,7 +26,8 @@ public interface RedisKeyGenerator {
      */
     String REDIS_NAMESPACE_PRINCIPALS = "CAS_PRINCIPAL";
     /**
-     * The namespace for the per-principal index of ticket keys.
+     * The namespace for the per-principal index of the keys of every ticket issued to the principal, which also lists
+     * the principal's single sign-on sessions; those are kept on their own as well, under the principals namespace.
      */
     String REDIS_NAMESPACE_PRINCIPAL_TICKETS = "CAS_PRINCIPAL_TICKETS";
 

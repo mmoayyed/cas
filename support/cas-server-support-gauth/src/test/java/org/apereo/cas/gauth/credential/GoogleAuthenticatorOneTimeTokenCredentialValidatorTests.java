@@ -15,6 +15,8 @@ import org.apereo.cas.test.CasTestExtension;
 import org.apereo.cas.util.CollectionUtils;
 import lombok.Getter;
 import lombok.val;
+import org.apereo.inspektr.common.web.ClientInfo;
+import org.apereo.inspektr.common.web.ClientInfoHolder;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -24,6 +26,7 @@ import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.context.annotation.Bean;
+import org.springframework.mock.web.MockHttpServletRequest;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
@@ -54,6 +57,10 @@ class GoogleAuthenticatorOneTimeTokenCredentialValidatorTests {
     @Qualifier(OneTimeTokenRepository.BEAN_NAME)
     private OneTimeTokenRepository oneTimeTokenAuthenticatorTokenRepository;
 
+    @Autowired
+    @Qualifier("googleAuthenticatorInstance")
+    private CasGoogleAuthenticator googleAuthenticatorInstance;
+
     @Test
     void verifyTokenAuthz() {
         val acct = getOneTimeTokenAccount();
@@ -67,6 +74,24 @@ class GoogleAuthenticatorOneTimeTokenCredentialValidatorTests {
         googleAuthenticatorAccountRegistry.save(acct);
         assertTrue(validator.isTokenAuthorizedFor(223856, acct));
         assertTrue(googleAuthenticatorAccountRegistry.get(acct.getId()).getScratchCodes().isEmpty());
+    }
+
+    @Test
+    void verifyScratchCodesComparedByExactValue() throws Throwable {
+        val acct = getOneTimeTokenAccount(new ArrayList<>(List.<Number>of(
+            new BigInteger("12345678901234567890123456789012345678" + "0".repeat(87)),
+            BigInteger.ONE.shiftLeft(64).add(BigInteger.valueOf(48)),
+            1.2345678901234567E124,
+            74125896)));
+        acct.setUsername(UUID.randomUUID().toString());
+        googleAuthenticatorAccountRegistry.save(acct);
+        val authentication = CoreAuthenticationTestUtils.getAuthentication(acct.getUsername());
+
+        for (val token : List.of("0", "000000", "48", String.valueOf(Integer.MAX_VALUE))) {
+            assertNull(validator.validate(authentication, new GoogleAuthenticatorTokenCredential(token, acct.getId())), token);
+        }
+        assertNotNull(validator.validate(authentication, new GoogleAuthenticatorTokenCredential("74125896", acct.getId())));
+        assertEquals(3, googleAuthenticatorAccountRegistry.get(acct.getId()).getScratchCodes().size());
     }
 
     @Test
@@ -95,6 +120,31 @@ class GoogleAuthenticatorOneTimeTokenCredentialValidatorTests {
         assertNotNull(validator.validate(CoreAuthenticationTestUtils.getAuthentication(acct.getUsername()), cred));
         assertTrue(googleAuthenticatorAccountRegistry.get(acct.getId()).getScratchCodes().isEmpty());
         assertNotNull(googleAuthenticatorAccountRegistry.get(acct.getId()).getLastUsedDateTime());
+    }
+
+    @Test
+    void verifyAccountsOfOtherTenantsAreNotUsed() throws Throwable {
+        val acct = getOneTimeTokenAccount();
+        acct.setUsername(UUID.randomUUID().toString());
+        acct.setTenant("shire");
+        val repository = mock(OneTimeTokenCredentialRepository.class);
+        when(repository.get(acct.getUsername())).thenReturn((Collection) List.of(acct));
+        when(repository.getForCurrentTenant(anyString())).thenCallRealMethod();
+        val tenantValidator = new GoogleAuthenticatorOneTimeTokenCredentialValidator(googleAuthenticatorInstance,
+            oneTimeTokenAuthenticatorTokenRepository, repository);
+        val authentication = CoreAuthenticationTestUtils.getAuthentication(acct.getUsername());
+        val credential = new GoogleAuthenticatorTokenCredential("123456", acct.getId());
+        val previousClientInfo = ClientInfoHolder.getClientInfo();
+        try {
+            ClientInfoHolder.clear();
+            assertThrows(AccountNotFoundException.class, () -> tenantValidator.validate(authentication, credential));
+            ClientInfoHolder.setClientInfo(ClientInfo.from(new MockHttpServletRequest()).setTenant("other"));
+            assertThrows(AccountNotFoundException.class, () -> tenantValidator.validate(authentication, credential));
+            ClientInfoHolder.getClientInfo().setTenant("SHIRE");
+            assertNotNull(tenantValidator.validate(authentication, credential));
+        } finally {
+            ClientInfoHolder.setClientInfo(previousClientInfo);
+        }
     }
 
     @Test

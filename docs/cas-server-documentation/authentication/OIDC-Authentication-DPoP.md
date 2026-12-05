@@ -26,6 +26,10 @@ The SPA authentication flow with a DPoP token can be summarized as such:
 - The SPA makes the usual token request to CAS but to trigger issue of a DPoP access token the proof JWT must be included in an HTTP request header called *DPoP*.
 - If the DPoP proof is valid and signed with a supported JWS algorithms the token response will appear in the usual format, but with the token type set to *DPoP*.
 
+A DPoP proof does not authenticate the client: it is signed with a key the client picks, so it only proves possession of
+that key. The client still authenticates at the token endpoint as it is registered to, and CAS keeps nothing of the proof
+but the proof itself and the thumbprint of its key; other claims in the proof are ignored.
+
 To access a protected resource with a DPoP token (such as the `profile` endpoint in CAS) the client needs 
 to generate a new DPoP proof, with one additional string claim - `ath`, set to the BASE64URL-encoded 
 SHA-256 hash of the access token value. The `htm` (HTTP method) and `htu` (HTTP URI) claims must match those of the resource.
@@ -112,7 +116,9 @@ The code is not redeemed by such a request, so the client that holds the key can
 DPoP proofs are designed to be used exactly once. Each proof JWT carries a unique `jti` (JWT ID) claim 
 alongside its `iat` timestamp, and any endpoint validating the proof such as the token or profile endpoints 
 are expected to track previously-seen `jti` values and reject a proof whose `jti` has already been presented.
-To enforce single-use DPoP proofs are tracked in the CAS ticket registry as CAS tickets and will auto-expire.
+To enforce single-use DPoP proofs are tracked in the CAS ticket registry as CAS tickets, and each is remembered for as
+long as its `iat` keeps it acceptable, which is twice the allowed clock skew, before it expires on its own. A proof
+presented again within that time is refused, and a proof older than that is refused for its `iat`.
 
 ## Server-Provided Nonces
 

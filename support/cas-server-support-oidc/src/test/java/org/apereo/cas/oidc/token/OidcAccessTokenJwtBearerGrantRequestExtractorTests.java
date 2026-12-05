@@ -11,22 +11,19 @@ import org.apereo.cas.services.UnauthorizedServiceException;
 import org.apereo.cas.support.oauth.OAuth20Constants;
 import org.apereo.cas.support.oauth.OAuth20GrantTypes;
 import org.apereo.cas.support.oauth.OAuth20ResponseTypes;
+import org.apereo.cas.support.oauth.profile.DefaultOAuth20UserProfile;
 import org.apereo.cas.support.oauth.web.response.accesstoken.ext.AccessTokenGrantRequestExtractor;
-import org.apereo.cas.token.JwtBuilder;
 import org.apereo.cas.util.EncodingUtils;
 import org.apereo.cas.util.cipher.BasicIdentifiableKey;
 import com.nimbusds.jose.jwk.RSAKey;
 import com.nimbusds.jwt.JWTClaimsSet;
+import com.nimbusds.jwt.PlainJWT;
 import lombok.val;
 import org.jose4j.jwk.PublicJsonWebKey;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
-import org.pac4j.core.context.WebContext;
-import org.pac4j.core.profile.CommonProfile;
-import org.pac4j.core.profile.ProfileManager;
-import org.pac4j.jee.context.JEEContext;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.mock.web.MockHttpServletRequest;
@@ -48,8 +45,10 @@ class OidcAccessTokenJwtBearerGrantRequestExtractorTests {
         @Qualifier("accessTokenJwtBearerGrantRequestExtractor")
         private AccessTokenGrantRequestExtractor extractor;
 
-        private WebContext webContext;
         private MockHttpServletRequest request;
+
+        private MockHttpServletResponse response;
+
         private OidcRegisteredService registeredService;
 
         @BeforeEach
@@ -58,20 +57,19 @@ class OidcAccessTokenJwtBearerGrantRequestExtractorTests {
             registeredService.setSupportedGrantTypes(Set.of(OAuth20GrantTypes.JWT_BEARER.getType()));
             servicesManager.save(registeredService);
             request = new MockHttpServletRequest();
-            val response = new MockHttpServletResponse();
-            webContext = new JEEContext(request, response);
+            response = new MockHttpServletResponse();
         }
 
         @Test
         void verifyUnknownClientId() throws Throwable {
             request.setParameter(OAuth20Constants.GRANT_TYPE, OAuth20GrantTypes.JWT_BEARER.getType());
             request.setParameter(OAuth20Constants.SCOPE, OidcConstants.StandardScopes.OPENID.getScope());
-            val assertion = JwtBuilder.buildPlain(JWTClaimsSet.parse(Map.of()), Optional.of(registeredService));
+            val assertion = new PlainJWT(JWTClaimsSet.parse(Map.of())).serialize();
             request.setParameter(OAuth20Constants.ASSERTION, assertion);
 
-            assertTrue(extractor.supports(webContext));
+            assertTrue(extractor.supports(request));
             assertEquals(OAuth20ResponseTypes.NONE, extractor.getResponseType());
-            assertThrows(UnauthorizedServiceException.class, () -> extractor.extract(webContext));
+            assertThrows(UnauthorizedServiceException.class, () -> extractor.extract(request, response));
         }
 
         @Test
@@ -79,15 +77,16 @@ class OidcAccessTokenJwtBearerGrantRequestExtractorTests {
             request.setParameter(OAuth20Constants.GRANT_TYPE, OAuth20GrantTypes.JWT_BEARER.getType());
             request.setParameter(OAuth20Constants.SCOPE, OidcConstants.StandardScopes.OPENID.getScope());
             val claims = JWTClaimsSet.parse(Map.of(OAuth20Constants.CLIENT_ID, registeredService.getClientId()));
-            val assertion = JwtBuilder.buildPlain(claims, Optional.of(registeredService));
+            val assertion = new PlainJWT(claims).serialize();
             request.setParameter(OAuth20Constants.ASSERTION, assertion);
-            assertThrows(IllegalArgumentException.class, () -> extractor.extract(webContext));
+            assertThrows(IllegalArgumentException.class, () -> extractor.extract(request, response));
         }
 
         @Test
         void verifyAssertion() throws Throwable {
             request.setParameter(OAuth20Constants.GRANT_TYPE, OAuth20GrantTypes.JWT_BEARER.getType());
-            request.setParameter(OAuth20Constants.SCOPE, OidcConstants.StandardScopes.OPENID.getScope());
+            request.setParameter(OAuth20Constants.SCOPE, String.join(" ", OidcConstants.StandardScopes.OPENID.getScope(),
+                OidcConstants.CLIENT_REGISTRATION_SCOPE, OidcConstants.CLIENT_CONFIGURATION_SCOPE));
 
             val claims = JWTClaimsSet.parse(Map.of(
                 OAuth20Constants.CLAIM_EXP, LocalDateTime.now(Clock.systemUTC()).plusDays(1).toEpochSecond(ZoneOffset.UTC),
@@ -104,16 +103,16 @@ class OidcAccessTokenJwtBearerGrantRequestExtractorTests {
             val signAssertion = EncodingUtils.signJwsRSASha512(jsonWebKey.getPrivateKey(),
                 claims.toString().getBytes(StandardCharsets.UTF_8), Map.of());
             request.setParameter(OAuth20Constants.ASSERTION, new String(signAssertion, StandardCharsets.UTF_8));
-            val staleProfile = new CommonProfile();
-            staleProfile.setId("casuser");
+            val staleProfile = new DefaultOAuth20UserProfile("casuser");
             staleProfile.addAttribute(OAuth20Constants.DPOP_CONFIRMATION, "stale-thumbprint");
-            new ProfileManager(webContext, oidcConfigurationContext.getSessionStore()).save(true, staleProfile, false);
+            storeProfileIntoSession(request, staleProfile);
             request.setAttribute(OAuth20Constants.DPOP_CONFIRMATION, "thumbprint");
-            val tokenRequestContext = extractor.extract(webContext);
+            val tokenRequestContext = extractor.extract(request, response);
             assertNotNull(tokenRequestContext);
             assertNotNull(tokenRequestContext.getAuthentication());
             assertEquals(staleProfile.getId(), tokenRequestContext.getUserProfile().getId());
             assertEquals("thumbprint", tokenRequestContext.getDpopConfirmation());
+            assertEquals(Set.of(OidcConstants.StandardScopes.OPENID.getScope()), tokenRequestContext.getScopes());
         }
     }
 
@@ -128,8 +127,10 @@ class OidcAccessTokenJwtBearerGrantRequestExtractorTests {
         @Qualifier("clientJwksRegistrationStore")
         private ClientJwksRegistrationStore clientJwksRegistrationStore;
 
-        private WebContext webContext;
         private MockHttpServletRequest request;
+
+        private MockHttpServletResponse response;
+
         private OidcRegisteredService registeredService;
 
         @BeforeEach
@@ -138,8 +139,7 @@ class OidcAccessTokenJwtBearerGrantRequestExtractorTests {
             registeredService.setSupportedGrantTypes(Set.of(OAuth20GrantTypes.JWT_BEARER.getType()));
             servicesManager.save(registeredService);
             request = new MockHttpServletRequest();
-            val response = new MockHttpServletResponse();
-            webContext = new JEEContext(request, response);
+            response = new MockHttpServletResponse();
         }
 
         @Test
@@ -165,7 +165,7 @@ class OidcAccessTokenJwtBearerGrantRequestExtractorTests {
             val signAssertion = EncodingUtils.signJwsRSASha512(new BasicIdentifiableKey(jkt, keyPair.getPrivate()),
                 claims.toString().getBytes(StandardCharsets.UTF_8), Map.of());
             request.setParameter(OAuth20Constants.ASSERTION, new String(signAssertion, StandardCharsets.UTF_8));
-            val tokenRequestContext = extractor.extract(webContext);
+            val tokenRequestContext = extractor.extract(request, response);
             assertNotNull(tokenRequestContext);
             assertNotNull(tokenRequestContext.getAuthentication());
         }

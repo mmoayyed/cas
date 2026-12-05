@@ -7,10 +7,11 @@ import org.apereo.cas.support.oauth.OAuth20ResponseModeTypes;
 import org.apereo.cas.support.oauth.services.OAuthRegisteredService;
 import org.apereo.cas.support.oauth.web.response.OAuth20AuthorizationRequest;
 import org.apereo.cas.support.oauth.web.response.accesstoken.ext.AccessTokenRequestContext;
-import org.pac4j.core.context.WebContext;
 import org.springframework.core.Ordered;
 import org.springframework.core.annotation.Order;
 import org.springframework.web.servlet.ModelAndView;
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
 
 /**
  * This is {@link OAuth20AuthorizationResponseBuilder} that attempts to build the callback url
@@ -56,6 +57,18 @@ public interface OAuth20AuthorizationResponseBuilder extends Ordered {
      */
     boolean supports(OAuth20AuthorizationRequest context);
 
+    /**
+     * Verify a pushed authorization request (RFC 9126) before it is stored, as this builder would verify the
+     * authorization request that later refers to it, so the client is told when it pushes the request instead of
+     * being redirected with the error later. Only the builder that will answer that authorization request is asked.
+     *
+     * @param context the pushed authorization request
+     * @return the error response body, with {@code error} and {@code error_description}, or empty when the request is accepted
+     */
+    default Optional<Map<String, Object>> verifyPushedAuthorizationRequest(final AccessTokenRequestContext context) {
+        return Optional.empty();
+    }
+
     @Override
     default int getOrder() {
         return Ordered.LOWEST_PRECEDENCE;
@@ -64,13 +77,14 @@ public interface OAuth20AuthorizationResponseBuilder extends Ordered {
     /**
      * To authorization request.
      *
-     * @param context           the context
+     * @param request           the request
+     * @param response          the response
      * @param authentication    the authentication
      * @param service           the service
      * @param registeredService the registered service
      * @return the oauth authorization request
      */
     Optional<OAuth20AuthorizationRequest.OAuth20AuthorizationRequestBuilder> toAuthorizationRequest(
-        WebContext context, Authentication authentication,
+        HttpServletRequest request, HttpServletResponse response, Authentication authentication,
         Service service, OAuthRegisteredService registeredService);
 }

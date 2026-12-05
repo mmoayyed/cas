@@ -448,6 +448,36 @@ function generateToolbarIcons() {
     historyLink += editablePage;
 
     $("#toolbarIcons").append(`<a target='_blank' rel='noopener' href='${historyLink}'><i class='fa fa-history' aria-hidden='true'></i><span class='visually-hidden'>View commit history on GitHub</span></a>`);
+
+    const markdown = document.querySelector("link[rel='alternate'][type='text/markdown']");
+    if (markdown) {
+        const button = $(`<button type='button' class='page-markdown-copy' title='Copy page as Markdown'><i class='fab fa-markdown' aria-hidden='true'></i><span class='visually-hidden'>Copy page as Markdown</span></button>`);
+        button.on("click", () => copyPageAsMarkdown(button[0], markdown.href));
+        $("#toolbarIcons").append(button);
+    }
+}
+
+function copyPageAsMarkdown(button, href) {
+    const icon = button.querySelector("i");
+    const status = document.getElementById("docs-status");
+    const markdown = fetch(href).then(response => {
+        if (!response.ok) {
+            throw new Error(`Unable to fetch ${href}: ${response.status}`);
+        }
+        return response.text();
+    });
+    const copied = window.ClipboardItem && navigator.clipboard.write
+        ? navigator.clipboard.write([new ClipboardItem({"text/plain": markdown.then(text => new Blob([text], {type: "text/plain"}))})])
+        : markdown.then(text => navigator.clipboard.writeText(text));
+    copied.then(() => {
+        icon.className = "fa fa-check";
+        status.textContent = "Copied the page as Markdown";
+    }).catch(() => {
+        icon.className = "fa fa-triangle-exclamation";
+        status.textContent = "The Markdown copy of this page is not available";
+    }).finally(() => setTimeout(() => {
+        icon.className = "fab fa-markdown";
+    }, 1500));
 }
 
 function generatePageTOC() {
@@ -1530,6 +1560,11 @@ function initializeCasProperties() {
             applyCasPropertyFilter(block);
             return;
         }
+        const linkCopy = target.closest(".cas-property-link-copy");
+        if (linkCopy) {
+            copyCasPropertyText(new URL(linkCopy.dataset.href, window.location.href).href, linkCopy);
+            return;
+        }
         const copy = target.closest(".cas-property-copy");
         if (copy) {
             copyCasPropertyText(copy.closest(".cas-property-snippet").querySelector("code").textContent, copy);
@@ -1845,12 +1880,12 @@ function casSettingRowHtml(doc, text, linkBase = "") {
         `<dt>Default</dt><dd>${doc.defaultValue ? `<code>${casSettingsEscape(doc.defaultValue)}</code>` : "<em>none</em>"}</dd>`,
         doc.module ? `<dt>Module</dt><dd><code>${casSettingsEscape(doc.module)}</code></dd>` : "",
         doc.deprecated ? `<dt>Deprecation</dt><dd><code>${casSettingsEscape(doc.deprecated)}</code>${doc.replacement ? `, replaced by <code>${casSettingsEscape(doc.replacement)}</code>` : ", no replacement"}</dd>` : "",
-        `<dt>Link</dt><dd><a href="${permalink}">${linkBase ? "Open in the settings catalog" : "Link to this setting"}</a></dd>`
+        `<dt>Link</dt><dd class="cas-property-link"><a href="${permalink}">${linkBase ? "Open in the settings catalog" : "Link to this setting"}</a><button type="button" class="cas-property-link-copy" data-href="${casSettingsEscape(permalink)}" aria-label="Copy the link to ${casSettingsEscape(name)}"><i class="fa fa-link" aria-hidden="true"></i><span>Copy link</span></button></dd>`
     ].join("");
     return `<div class="cas-property" data-kind="${doc.kind}" data-name="${casSettingsEscape(name)}" data-default="${casSettingsEscape(doc.defaultValue)}"${doc.duration ? " data-duration" : ""}${doc.deprecated ? " data-deprecated" : ""}>
     <div class="cas-property-head" role="button" tabindex="0" aria-expanded="false">
       <div class="cas-property-key"><code class="cas-property-name" title="${casSettingsEscape(name)}">${highlightCasSetting(name, text)}</code><span class="cas-property-summary">${casSettingsEscape(doc.summary)}</span></div>
-      <div class="cas-property-default">${doc.defaultValue ? `<code>${casSettingsEscape(doc.defaultValue)}</code>` : "<span>no default</span>"}</div>
+      <div class="cas-property-default"${doc.defaultValue ? ` title="${casSettingsEscape(doc.defaultValue)}"` : ""}>${doc.defaultValue ? `<code>${casSettingsEscape(doc.defaultValue)}</code>` : "<span>no default</span>"}</div>
       <div class="cas-property-tags">${tags.join("")}</div>
       <i class="cas-property-chevron" aria-hidden="true"></i>
     </div>

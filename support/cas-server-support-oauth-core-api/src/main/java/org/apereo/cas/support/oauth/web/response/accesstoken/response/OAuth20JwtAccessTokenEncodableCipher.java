@@ -47,14 +47,27 @@ class OAuth20JwtAccessTokenEncodableCipher implements EncodableCipher<String, St
     private final Service service;
     private final String issuer;
     private final boolean forceEncodeAsJwt;
-    private String tokenAudience;
 
+    /**
+     * Encode the token as a JWT, when the client or CAS asks for one, signed or encrypted with the keys of the client
+     * or else with the keys of CAS. A JWT that would be unsigned, because neither signs nor encrypts it, is not issued:
+     * CAS never accepts one back.
+     *
+     * @param value      the token identifier
+     * @param parameters the parameters
+     * @return the encoded token
+     */
     @Override
     public String encode(final String value, final Object[] parameters) {
-        if (registeredService instanceof OAuthRegisteredService && shouldEncodeAsJwt()) {
+        if (registeredService instanceof final OAuthRegisteredService oauthService && shouldEncodeAsJwt()) {
             return FunctionUtils.doUnchecked(() -> {
                 val request = getJwtRequestBuilder();
-                return configurationContext.getAccessTokenJwtBuilder().build(request);
+                val jwt = configurationContext.getAccessTokenJwtBuilder().build(request);
+                if (JwtBuilder.isUnsigned(jwt)) {
+                    throw new IllegalStateException("Token of client [%s] would be issued as an unsigned JWT; turn on signing of its JWT tokens"
+                        .formatted(oauthService.getClientId()));
+                }
+                return jwt;
             });
         }
         return token.getId();
@@ -129,15 +142,15 @@ class OAuth20JwtAccessTokenEncodableCipher implements EncodableCipher<String, St
         return DateTimeUtils.dateOf(authenticationDate.plusSeconds(token.getExpirationPolicy().getTimeToLive()));
     }
 
+    /**
+     * Determine the audience of the JWT access token, the one token introspection reports as well; see
+     * {@link OAuth20Utils#determineAudience(OAuthRegisteredService, OAuth20Token)}. A token issued by a token exchange
+     * carries the target services of the request as its audience, so it is never valid at the resources of the subject token.
+     *
+     * @return the audience
+     */
     protected Set<String> determineServiceAudience() {
-        if (StringUtils.isNotBlank(tokenAudience)) {
-            return Set.of(tokenAudience);
-        }
-        val oauthRegisteredService = (OAuthRegisteredService) registeredService;
-        if (oauthRegisteredService.getAudience().isEmpty()) {
-            return Set.of(token.getClientId());
-        }
-        return oauthRegisteredService.getAudience();
+        return OAuth20Utils.determineAudience((OAuthRegisteredService) registeredService, token);
     }
 
     protected boolean shouldEncodeAsJwt() {

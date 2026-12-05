@@ -34,10 +34,9 @@ dependencies {
     implementation project(":core:cas-server-core-audit-api")
 
     implementation libraries.cqengine
-    implementation libraries.pac4jcore
-    implementation libraries.pac4jcas
     implementation libraries.jose4j
     implementation libraries.nimbus
+    implementation libraries.nimbusoidc
 
     testImplementation project(":support:cas-server-support-oauth-webflow")
     testImplementation project(":core:cas-server-core-notifications")

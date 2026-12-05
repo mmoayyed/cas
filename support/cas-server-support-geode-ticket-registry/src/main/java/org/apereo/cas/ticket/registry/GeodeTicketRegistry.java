@@ -178,6 +178,27 @@ public class GeodeTicketRegistry extends AbstractTicketRegistry implements Dispo
             .filter(Objects::nonNull);
     }
 
+    /**
+     * Count the tickets of each type with a {@code COUNT} query on its region. A region two ticket types share is
+     * counted once.
+     *
+     * @return the number of tickets per prefix
+     */
+    @Override
+    public Map<String, Long> countTicketsByType() {
+        val counts = new TreeMap<String, Long>();
+        val counted = new HashSet<String>();
+        ticketCatalog.findAll().forEach(definition -> {
+            if (getCacheFromMetadata(definition) != null && counted.add(definition.getProperties().getStorageName())) {
+                val count = FunctionUtils.doUnchecked(() -> countTicketsIn(definition, "1=1", ArrayUtils.EMPTY_STRING_ARRAY));
+                if (count != null && count > 0) {
+                    counts.put(definition.getPrefix(), count.longValue());
+                }
+            }
+        });
+        return counts;
+    }
+
     @Override
     public long sessionCount() {
         return FunctionUtils.doUnchecked(() -> countTicketsFor(TicketGrantingTicket.class));
@@ -209,6 +230,36 @@ public class GeodeTicketRegistry extends AbstractTicketRegistry implements Dispo
                 .map(object -> decodeTicket(object.getTicket()))
                 .filter(Objects::nonNull)
                 .filter(ticket -> !ticket.isExpired());
+        });
+    }
+
+    /**
+     * The decoded tickets of one type that belong to a principal are read through the index on the principal of that
+     * type's region, as {@link #getSessionsFor(String)} does for sessions; any other query is answered as every
+     * registry answers it.
+     *
+     * @param criteria the criteria
+     * @return the results
+     */
+    @Override
+    public List<? extends Serializable> query(final TicketRegistryQueryCriteria criteria) {
+        val definition = StringUtils.isBlank(criteria.getType()) ? null : ticketCatalog.find(criteria.getType());
+        if (definition == null || !criteria.isDecode() || StringUtils.isBlank(criteria.getPrincipal())
+            || StringUtils.isNotBlank(criteria.getId())) {
+            return super.query(criteria);
+        }
+        return FunctionUtils.doUnchecked(() -> {
+            val cache = getCacheFromMetadata(definition);
+            val queryString = "SELECT * FROM /%s t WHERE t.principal = $1".formatted(cache.region().getName());
+            val query = cache.cache().getQueryService().newQuery(queryString);
+            val results = (SelectResults<GeodeTicketDocument>) query.execute(digestIdentifier(criteria.getPrincipal()));
+            return results
+                .stream()
+                .map(document -> decodeTicket(document.getTicket()))
+                .filter(Objects::nonNull)
+                .filter(ticket -> !ticket.isExpired())
+                .limit(criteria.getCount() > 0 ? criteria.getCount() : Long.MAX_VALUE)
+                .collect(Collectors.toList());
         });
     }
 
@@ -261,7 +312,10 @@ public class GeodeTicketRegistry extends AbstractTicketRegistry implements Dispo
     private Integer countTicketsFor(final Class<? extends Ticket> clazz,
                                     final String where, final Object[] parameters)
             throws Exception {
-        val metadata = ticketCatalog.findTicketDefinition(clazz).orElseThrow();
+        return countTicketsIn(ticketCatalog.findTicketDefinition(clazz).orElseThrow(), where, parameters);
+    }
+
+    private Integer countTicketsIn(final TicketDefinition metadata, final String where, final Object[] parameters) throws Exception {
         val cache = getCacheFromMetadata(metadata);
         val queryString = "SELECT COUNT(t.id) FROM /%s t WHERE %s"
             .formatted(cache.region().getName(), where);

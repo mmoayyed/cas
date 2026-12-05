@@ -43,9 +43,14 @@ function randomWord() {
 
 function generateRandom(length = 12) {
     const chars = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789";
+    const limit = Math.floor(0x100000000 / chars.length) * chars.length;
+    const buffer = new Uint32Array(1);
     let result = "";
-    for (let i = 0; i < length; i++) {
-        result += chars.charAt(Math.floor(Math.random() * chars.length));
+    while (result.length < length) {
+        crypto.getRandomValues(buffer);
+        if (buffer[0] < limit) {
+            result += chars.charAt(buffer[0] % chars.length);
+        }
     }
     return result;
 }
@@ -373,7 +378,9 @@ function captureAndStoreUsername() {
         $("#fm1 label[for='username']").removeClass("highlight-username");
         if (savedUsername) {
             $("#fm1 input[name='username']").val(savedUsername);
-            $("#fm1 input[name='password']").focus();
+            if (document.documentElement.dataset.casAutofocus !== "false") {
+                $("#fm1 input[name='password']").focus();
+            }
             $("#fm1 label[for='username']").addClass("highlight-username");
         }
     }
@@ -670,7 +677,9 @@ function resourceLoadedSuccessfully() {
         preserveAnchorTagOnForm();
         preventFormResubmission();
         $("#fm1 input[name=\"username\"],[name=\"password\"]").trigger("input");
-        $("#fm1 input[name=\"username\"]").focus();
+        if (document.documentElement.dataset.casAutofocus !== "false") {
+            $("#fm1 input[name=\"username\"]").focus();
+        }
 
         if (rememberUsername && rememberUsername === "true") {
             captureAndStoreUsername();

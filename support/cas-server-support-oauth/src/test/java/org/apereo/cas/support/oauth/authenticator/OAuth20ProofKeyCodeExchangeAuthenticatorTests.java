@@ -1,14 +1,15 @@
 package org.apereo.cas.support.oauth.authenticator;
 
 import module java.base;
+import org.apereo.cas.OAuth20TestUtils;
 import org.apereo.cas.mock.MockTicketGrantingTicket;
 import org.apereo.cas.services.RegisteredServiceTestUtils;
+import org.apereo.cas.support.oauth.OAuth20ClientAuthenticationMethods;
 import org.apereo.cas.support.oauth.OAuth20Constants;
 import org.apereo.cas.support.oauth.OAuth20GrantTypes;
 import org.apereo.cas.support.oauth.OAuth20ResponseTypes;
 import org.apereo.cas.support.oauth.services.OAuthRegisteredService;
 import org.apereo.cas.support.oauth.services.OAuthRegisteredServiceClientSecret;
-import org.apereo.cas.ticket.InvalidTicketException;
 import org.apereo.cas.ticket.code.OAuth20DefaultCode;
 import org.apereo.cas.ticket.expiration.HardTimeoutExpirationPolicy;
 import org.apereo.cas.util.DigestUtils;
@@ -18,17 +19,11 @@ import lombok.val;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
-import org.pac4j.core.context.CallContext;
-import org.pac4j.core.credentials.UsernamePasswordCredentials;
-import org.pac4j.core.credentials.authenticator.Authenticator;
-import org.pac4j.core.exception.CredentialsException;
-import org.pac4j.jee.context.JEEContext;
-import org.pac4j.jee.context.session.JEESessionStore;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.http.HttpHeaders;
 import org.springframework.mock.web.MockHttpServletRequest;
-import org.springframework.mock.web.MockHttpServletResponse;
+import org.springframework.security.authentication.BadCredentialsException;
 import static org.junit.jupiter.api.Assertions.*;
 
 /**
@@ -41,7 +36,7 @@ import static org.junit.jupiter.api.Assertions.*;
 class OAuth20ProofKeyCodeExchangeAuthenticatorTests extends BaseOAuth20AuthenticatorTests {
     @Autowired
     @Qualifier("oauthProofKeyCodeExchangeAuthenticator")
-    private Authenticator authenticator;
+    private OAuth20ClientCredentialsAuthenticator authenticator;
 
     @BeforeEach
     @Override
@@ -62,21 +57,60 @@ class OAuth20ProofKeyCodeExchangeAuthenticatorTests extends BaseOAuth20Authentic
     }
 
     @Test
+    void verifyPublicClientWithAuthenticationMethodNone() throws Throwable {
+        val publicClient = new OAuthRegisteredService();
+        publicClient.setId(RandomUtils.nextLong());
+        publicClient.setName("PKCE-" + UUID.randomUUID());
+        publicClient.setServiceId("https://" + UUID.randomUUID() + ".example.org");
+        publicClient.setClientId(UUID.randomUUID().toString());
+        publicClient.setTokenEndpointAuthenticationMethod(OAuth20ClientAuthenticationMethods.NONE.getType());
+        servicesManager.save(publicClient);
+
+        val hash = EncodingUtils.encodeUrlSafeBase64(DigestUtils.rawDigestSha256("ABCD123"));
+        val ticket = new OAuth20DefaultCode("CODE-%s".formatted(RandomUtils.randomAlphabetic(12)),
+            RegisteredServiceTestUtils.getService(), RegisteredServiceTestUtils.getAuthentication(),
+            new HardTimeoutExpirationPolicy(10),
+            new MockTicketGrantingTicket("casuser"),
+            new ArrayList<>(), hash, "s256", publicClient.getClientId(), new HashMap<>(),
+            OAuth20ResponseTypes.CODE, OAuth20GrantTypes.AUTHORIZATION_CODE);
+        ticketRegistry.addTicket(ticket);
+
+        val request = new MockHttpServletRequest();
+        request.setAttribute(OAuth20Constants.REQUEST_ATTRIBUTE_CLIENT_AUTHENTICATION_REQUEST, Boolean.TRUE);
+        request.addParameter(OAuth20Constants.CLIENT_ID, publicClient.getClientId());
+        request.addParameter(OAuth20Constants.CODE_VERIFIER, "ABCD123");
+        request.addParameter(OAuth20Constants.CODE, ticket.getId());
+        val form = OAuth20ClientAuthenticationToken.CredentialSource.FORM;
+        val profile = authenticator.authenticate(OAuth20TestUtils.newClientAuthenticationToken(request, form, publicClient.getClientId(), "ABCD123"));
+        assertEquals(publicClient.getClientId(), profile.orElseThrow().getId());
+
+        request.addParameter(OAuth20Constants.CLIENT_SECRET, "secret");
+        assertTrue(authenticator.authenticate(OAuth20TestUtils.newClientAuthenticationToken(request, form, publicClient.getClientId(), "ABCD123")).isEmpty());
+
+        val confidential = new MockHttpServletRequest();
+        confidential.setAttribute(OAuth20Constants.REQUEST_ATTRIBUTE_CLIENT_AUTHENTICATION_REQUEST, Boolean.TRUE);
+        confidential.addParameter(OAuth20Constants.CLIENT_ID, service.getClientId());
+        confidential.addParameter(OAuth20Constants.CODE_VERIFIER, "ABCD123");
+        confidential.addParameter(OAuth20Constants.CODE, ticket.getId());
+        service.setTokenEndpointAuthenticationMethod(OAuth20ClientAuthenticationMethods.CLIENT_SECRET_POST.getType());
+        servicesManager.save(service);
+        assertThrows(BadCredentialsException.class,
+            () -> authenticator.authenticate(OAuth20TestUtils.newClientAuthenticationToken(confidential, form, service.getClientId(), "ABCD123")));
+    }
+
+    @Test
     void verifyNoToken() {
-        val credentials = new UsernamePasswordCredentials(serviceWithoutSecret.getClientId(), "ABCD123");
         val request = new MockHttpServletRequest();
         request.addParameter(OAuth20Constants.CLIENT_ID, serviceWithoutSecret.getClientId());
         request.addParameter(OAuth20Constants.CODE_VERIFIER, "ABCD123");
         request.addParameter(OAuth20Constants.CODE, "CODE-UNKNOWN");
-        val ctx = new JEEContext(request, new MockHttpServletResponse());
-        assertThrows(InvalidTicketException.class,
-            () -> authenticator.validate(new CallContext(ctx, new JEESessionStore()), credentials));
+        assertThrows(BadCredentialsException.class,
+            () -> authenticator.authenticate(OAuth20TestUtils.newClientAuthenticationToken(request, serviceWithoutSecret.getClientId(), "ABCD123")));
     }
 
 
     @Test
     void verifyAuthenticationPlainWithoutSecret() throws Throwable {
-        val credentials = new UsernamePasswordCredentials(serviceWithoutSecret.getClientId(), "ABCD123");
         val request = new MockHttpServletRequest();
         val id = "CODE-%s".formatted(RandomUtils.randomAlphabetic(12));
         ticketRegistry.addTicket(new OAuth20DefaultCode(id,
@@ -89,15 +123,13 @@ class OAuth20ProofKeyCodeExchangeAuthenticatorTests extends BaseOAuth20Authentic
         request.addParameter(OAuth20Constants.CLIENT_ID, serviceWithoutSecret.getClientId());
         request.addParameter(OAuth20Constants.CODE_VERIFIER, "ABCD123");
         request.addParameter(OAuth20Constants.CODE, id);
-        val ctx = new JEEContext(request, new MockHttpServletResponse());
-        authenticator.validate(new CallContext(ctx, new JEESessionStore()), credentials);
-        assertNotNull(credentials.getUserProfile());
-        assertEquals(serviceWithoutSecret.getClientId(), credentials.getUserProfile().getId());
+        val credentialsProfile = authenticator.authenticate(OAuth20TestUtils.newClientAuthenticationToken(request, serviceWithoutSecret.getClientId(), "ABCD123"));
+        assertTrue(credentialsProfile.isPresent());
+        assertEquals(serviceWithoutSecret.getClientId(), credentialsProfile.orElseThrow().getId());
     }
 
     @Test
     void verifyAuthenticationPlainWithSecretTransmittedByFormAuthn() throws Throwable {
-        val credentials = new UsernamePasswordCredentials(service.getClientId(), "ABCD123");
         val request = new MockHttpServletRequest();
         val id = "CODE-%s".formatted(RandomUtils.randomAlphabetic(12));
         ticketRegistry.addTicket(
@@ -111,15 +143,13 @@ class OAuth20ProofKeyCodeExchangeAuthenticatorTests extends BaseOAuth20Authentic
         request.addParameter(OAuth20Constants.CODE_VERIFIER, "ABCD123");
         request.addParameter(OAuth20Constants.CLIENT_SECRET, "secret");
         request.addParameter(OAuth20Constants.CODE, id);
-        val ctx = new JEEContext(request, new MockHttpServletResponse());
-        authenticator.validate(new CallContext(ctx, new JEESessionStore()), credentials);
-        assertNotNull(credentials.getUserProfile());
-        assertEquals(service.getClientId(), credentials.getUserProfile().getId());
+        val credentialsProfile = authenticator.authenticate(OAuth20TestUtils.newClientAuthenticationToken(request, service.getClientId(), "ABCD123"));
+        assertTrue(credentialsProfile.isPresent());
+        assertEquals(service.getClientId(), credentialsProfile.orElseThrow().getId());
     }
 
     @Test
     void verifyAuthenticationPlainWithSecretTransmittedByBasicAuthn() throws Throwable {
-        val credentials = new UsernamePasswordCredentials(service.getClientId(), "secret");
         val request = new MockHttpServletRequest();
         val id = "CODE-%s".formatted(RandomUtils.randomAlphabetic(12));
         ticketRegistry.addTicket(
@@ -132,16 +162,14 @@ class OAuth20ProofKeyCodeExchangeAuthenticatorTests extends BaseOAuth20Authentic
         request.addHeader(HttpHeaders.AUTHORIZATION, "Basic " + EncodingUtils.encodeBase64(service.getClientId() + ":secret"));
         request.addParameter(OAuth20Constants.CODE_VERIFIER, "ABCD123");
         request.addParameter(OAuth20Constants.CODE, id);
-        val ctx = new JEEContext(request, new MockHttpServletResponse());
-        authenticator.validate(new CallContext(ctx, new JEESessionStore()), credentials);
-        assertNotNull(credentials.getUserProfile());
-        assertEquals(service.getClientId(), credentials.getUserProfile().getId());
+        val credentialsProfile = authenticator.authenticate(OAuth20TestUtils.newClientAuthenticationToken(request, service.getClientId(), "secret"));
+        assertTrue(credentialsProfile.isPresent());
+        assertEquals(service.getClientId(), credentialsProfile.orElseThrow().getId());
     }
 
     @Test
     void verifyAuthenticationHashedWithoutSecret() throws Throwable {
         val hash = EncodingUtils.encodeUrlSafeBase64(DigestUtils.rawDigestSha256("ABCD123"));
-        val credentials = new UsernamePasswordCredentials(serviceWithoutSecret.getClientId(), "ABCD123");
         val request = new MockHttpServletRequest();
         val ticket = new OAuth20DefaultCode("CODE-%s".formatted(RandomUtils.randomAlphabetic(12)),
             RegisteredServiceTestUtils.getService(), RegisteredServiceTestUtils.getAuthentication(),
@@ -153,16 +181,14 @@ class OAuth20ProofKeyCodeExchangeAuthenticatorTests extends BaseOAuth20Authentic
         request.addParameter(OAuth20Constants.CLIENT_ID, serviceWithoutSecret.getClientId());
         request.addParameter(OAuth20Constants.CODE_VERIFIER, "ABCD123");
         request.addParameter(OAuth20Constants.CODE, ticket.getId());
-        val ctx = new JEEContext(request, new MockHttpServletResponse());
-        authenticator.validate(new CallContext(ctx, new JEESessionStore()), credentials);
-        assertNotNull(credentials.getUserProfile());
-        assertEquals(serviceWithoutSecret.getClientId(), credentials.getUserProfile().getId());
+        val credentialsProfile = authenticator.authenticate(OAuth20TestUtils.newClientAuthenticationToken(request, serviceWithoutSecret.getClientId(), "ABCD123"));
+        assertTrue(credentialsProfile.isPresent());
+        assertEquals(serviceWithoutSecret.getClientId(), credentialsProfile.orElseThrow().getId());
     }
 
     @Test
     void verifyUnknownDigest() throws Throwable {
         val hash = EncodingUtils.encodeUrlSafeBase64(DigestUtils.rawDigestSha256("ABCD123"));
-        val credentials = new UsernamePasswordCredentials(serviceWithoutSecret.getClientId(), "ABCD123");
         val request = new MockHttpServletRequest();
         val ticket = new OAuth20DefaultCode("CODE-%s".formatted(RandomUtils.randomAlphabetic(12)),
             RegisteredServiceTestUtils.getService(), RegisteredServiceTestUtils.getAuthentication(),
@@ -174,15 +200,13 @@ class OAuth20ProofKeyCodeExchangeAuthenticatorTests extends BaseOAuth20Authentic
         request.addParameter(OAuth20Constants.CLIENT_ID, serviceWithoutSecret.getClientId());
         request.addParameter(OAuth20Constants.CODE_VERIFIER, "ABCD123");
         request.addParameter(OAuth20Constants.CODE, ticket.getId());
-        val ctx = new JEEContext(request, new MockHttpServletResponse());
-        assertThrows(CredentialsException.class,
-            () -> authenticator.validate(new CallContext(ctx, new JEESessionStore()), credentials));
+        assertThrows(BadCredentialsException.class,
+            () -> authenticator.authenticate(OAuth20TestUtils.newClientAuthenticationToken(request, serviceWithoutSecret.getClientId(), "ABCD123")));
     }
 
     @Test
     void verifyAuthenticationHashedWithSecretTransmittedByFormAuthn() throws Throwable {
         val hash = EncodingUtils.encodeUrlSafeBase64(DigestUtils.rawDigestSha256("ABCD123"));
-        val credentials = new UsernamePasswordCredentials(service.getClientId(), "ABCD123");
         val request = new MockHttpServletRequest();
         val ticket = new OAuth20DefaultCode("CODE-%s".formatted(RandomUtils.randomAlphabetic(12)),
             RegisteredServiceTestUtils.getService(), RegisteredServiceTestUtils.getAuthentication(),
@@ -195,16 +219,14 @@ class OAuth20ProofKeyCodeExchangeAuthenticatorTests extends BaseOAuth20Authentic
         request.addParameter(OAuth20Constants.CODE_VERIFIER, "ABCD123");
         request.addParameter(OAuth20Constants.CLIENT_SECRET, "secret");
         request.addParameter(OAuth20Constants.CODE, ticket.getId());
-        val ctx = new JEEContext(request, new MockHttpServletResponse());
-        authenticator.validate(new CallContext(ctx, new JEESessionStore()), credentials);
-        assertNotNull(credentials.getUserProfile());
-        assertEquals(service.getClientId(), credentials.getUserProfile().getId());
+        val credentialsProfile = authenticator.authenticate(OAuth20TestUtils.newClientAuthenticationToken(request, service.getClientId(), "ABCD123"));
+        assertTrue(credentialsProfile.isPresent());
+        assertEquals(service.getClientId(), credentialsProfile.orElseThrow().getId());
     }
 
     @Test
     void verifyAuthenticationHashedWithSecretTransmittedByBasicFormAuthn() throws Throwable {
         val hash = EncodingUtils.encodeUrlSafeBase64(DigestUtils.rawDigestSha256("ABCD123"));
-        val credentials = new UsernamePasswordCredentials(service.getClientId(), "ABCD123");
         val request = new MockHttpServletRequest();
         val ticket = new OAuth20DefaultCode("CODE-%s".formatted(RandomUtils.randomAlphabetic(12)),
             RegisteredServiceTestUtils.getService(), RegisteredServiceTestUtils.getAuthentication(),
@@ -216,15 +238,13 @@ class OAuth20ProofKeyCodeExchangeAuthenticatorTests extends BaseOAuth20Authentic
         request.addHeader(HttpHeaders.AUTHORIZATION, "Basic " + EncodingUtils.encodeBase64(service.getClientId() + ":secret"));
         request.addParameter(OAuth20Constants.CODE_VERIFIER, "ABCD123");
         request.addParameter(OAuth20Constants.CODE, ticket.getId());
-        val ctx = new JEEContext(request, new MockHttpServletResponse());
-        authenticator.validate(new CallContext(ctx, new JEESessionStore()), credentials);
-        assertNotNull(credentials.getUserProfile());
-        assertEquals(service.getClientId(), credentials.getUserProfile().getId());
+        val credentialsProfile = authenticator.authenticate(OAuth20TestUtils.newClientAuthenticationToken(request, service.getClientId(), "ABCD123"));
+        assertTrue(credentialsProfile.isPresent());
+        assertEquals(service.getClientId(), credentialsProfile.orElseThrow().getId());
     }
 
     @Test
     void verifyAuthenticationNotHashedCorrectly() throws Throwable {
-        val credentials = new UsernamePasswordCredentials(service.getClientId(), "ABCD123");
         val request = new MockHttpServletRequest();
         val ticket = new OAuth20DefaultCode("CODE-%s".formatted(RandomUtils.randomAlphabetic(12)),
             RegisteredServiceTestUtils.getService(), RegisteredServiceTestUtils.getAuthentication(),
@@ -238,8 +258,7 @@ class OAuth20ProofKeyCodeExchangeAuthenticatorTests extends BaseOAuth20Authentic
         request.addParameter(OAuth20Constants.CODE_VERIFIER, RandomUtils.randomAlphabetic(12));
         request.addParameter(OAuth20Constants.CLIENT_SECRET, "secret");
         request.addParameter(OAuth20Constants.CODE, ticket.getId());
-        val ctx = new JEEContext(request, new MockHttpServletResponse());
-        assertThrows(CredentialsException.class,
-            () -> authenticator.validate(new CallContext(ctx, new JEESessionStore()), credentials));
+        assertThrows(BadCredentialsException.class,
+            () -> authenticator.authenticate(OAuth20TestUtils.newClientAuthenticationToken(request, service.getClientId(), "ABCD123")));
     }
 }

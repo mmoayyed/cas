@@ -13,6 +13,7 @@ import org.apereo.cas.config.CasRedisTicketRegistryAutoConfiguration;
 import org.apereo.cas.redis.core.CasRedisTemplate;
 import org.apereo.cas.services.RegisteredServiceTestUtils;
 import org.apereo.cas.test.CasTestExtension;
+import org.apereo.cas.ticket.AuthenticationAwareTicket;
 import org.apereo.cas.ticket.ProxyGrantingTicketImpl;
 import org.apereo.cas.ticket.ServiceTicket;
 import org.apereo.cas.ticket.Ticket;
@@ -143,6 +144,10 @@ class RedisServerTicketRegistryTests {
 
             val serviceTicketCount = getNewTicketRegistry().serviceTicketCount();
             assertEquals(totalThreads, serviceTicketCount);
+
+            val countsByType = getNewTicketRegistry().countTicketsByType();
+            assertEquals(Long.valueOf(totalThreads), countsByType.get(TicketGrantingTicket.PREFIX));
+            assertEquals(Long.valueOf(totalThreads), countsByType.get(ServiceTicket.PREFIX));
 
             val sessions = getNewTicketRegistry().getSessionsFor(authentication.getPrincipal().getId()).toList();
             assertEquals(totalThreads, sessions.size());
@@ -462,6 +467,18 @@ class RedisServerTicketRegistryTests {
             for (var i = 0; i < 25; i++) {
                 assertEquals(criteria1.getCount(), getNewTicketRegistry().query(criteria1).size());
             }
+            val decodedCriteria = new TicketRegistryQueryCriteria()
+                .setCount(3L)
+                .setDecode(Boolean.TRUE)
+                .setType(TicketGrantingTicket.PREFIX)
+                .setPrincipal(authentication.getPrincipal().getId());
+            assertEquals(decodedCriteria.getCount(), getNewTicketRegistry().query(decodedCriteria).size());
+
+            val otherAuthentication = CoreAuthenticationTestUtils.getAuthentication(UUID.randomUUID().toString());
+            getNewTicketRegistry().addTicket(Stream.generate(() -> new TicketGrantingTicketImpl(
+                    new TicketGrantingTicketIdGenerator(10, StringUtils.EMPTY).getNewTicketId(TicketGrantingTicket.PREFIX),
+                    otherAuthentication, NeverExpiresExpirationPolicy.INSTANCE))
+                .limit(3));
 
             ((Cleanable) getNewTicketRegistry()).clean();
             val criteria2 = new TicketRegistryQueryCriteria()
@@ -470,6 +487,29 @@ class RedisServerTicketRegistryTests {
                 .setPrincipal(authentication.getPrincipal().getId());
             val queryResults = getNewTicketRegistry().query(criteria2);
             assertEquals(5, queryResults.size());
+            assertTrue(queryResults.stream().allMatch(ticket -> ((AuthenticationAwareTicket) ticket).getAuthentication()
+                .getPrincipal().getId().equals(authentication.getPrincipal().getId())));
+            val otherResults = getNewTicketRegistry().query(new TicketRegistryQueryCriteria()
+                .setDecode(Boolean.TRUE)
+                .setType(TicketGrantingTicket.PREFIX)
+                .setPrincipal(otherAuthentication.getPrincipal().getId()));
+            assertEquals(3, otherResults.size());
+        }
+
+        @RepeatedTest(2)
+        void verifyQueryOfPrincipalReturnsOnlyItsTicketsOfType() throws Throwable {
+            val authentication = CoreAuthenticationTestUtils.getAuthentication(UUID.randomUUID().toString());
+            val ticketGrantingTicket = new TicketGrantingTicketImpl(TestTicketIdentifiers.generate().ticketGrantingTicketId(),
+                authentication, NeverExpiresExpirationPolicy.INSTANCE);
+            getNewTicketRegistry().addTicket(ticketGrantingTicket);
+            val serviceTicket = ticketGrantingTicket.grantServiceTicket(TestTicketIdentifiers.generate().serviceTicketId(),
+                RegisteredServiceTestUtils.getService(), NeverExpiresExpirationPolicy.INSTANCE, false, serviceTicketSessionTrackingPolicy);
+            getNewTicketRegistry().addTicket(serviceTicket);
+            val results = getNewTicketRegistry().query(new TicketRegistryQueryCriteria()
+                .setDecode(Boolean.TRUE)
+                .setType(ServiceTicket.PREFIX)
+                .setPrincipal(authentication.getPrincipal().getId().toUpperCase(Locale.ROOT)));
+            assertEquals(List.of(serviceTicket.getId()), results.stream().map(ticket -> ((Ticket) ticket).getId()).toList());
         }
 
         @RepeatedTest(2)

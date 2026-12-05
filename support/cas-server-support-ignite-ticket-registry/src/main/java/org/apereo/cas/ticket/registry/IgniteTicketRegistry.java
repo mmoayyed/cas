@@ -196,6 +196,29 @@ public class IgniteTicketRegistry extends AbstractTicketRegistry implements Disp
         }
     }
 
+    /**
+     * Count the tickets of each type with a {@code COUNT} on its table. A table two ticket types share is counted once.
+     *
+     * @return the number of tickets per prefix
+     */
+    @Override
+    public Map<String, Long> countTicketsByType() {
+        val counts = new TreeMap<String, Long>();
+        val counted = new HashSet<String>();
+        ticketCatalog.findAll().forEach(definition -> {
+            val table = definition.getProperties().getStorageName();
+            if (StringUtils.isNotBlank(table) && counted.add(table)) {
+                try (val rs = ignite.sql().execute(null, "SELECT COUNT(id) AS TOTAL FROM " + table)) {
+                    val count = rs.hasNext() ? rs.next().longValue("TOTAL") : 0;
+                    if (count > 0) {
+                        counts.put(definition.getPrefix(), count);
+                    }
+                }
+            }
+        });
+        return counts;
+    }
+
     @Override
     public long countTickets() {
         return ticketCatalog
@@ -218,6 +241,36 @@ public class IgniteTicketRegistry extends AbstractTicketRegistry implements Disp
             val payloads = new ArrayList<byte[]>();
             resultSet.forEachRemaining(row -> payloads.add(row.bytesValue("ticket")));
             return decodeTickets(payloads);
+        }
+    }
+
+    /**
+     * The decoded tickets of one type that belong to a principal are read through the index on the principal of that
+     * type's table, as {@link #getSessionsFor(String)} does for sessions; any other query is answered as every
+     * registry answers it.
+     *
+     * @param criteria the criteria
+     * @return the results
+     */
+    @Override
+    public List<? extends Serializable> query(final TicketRegistryQueryCriteria criteria) {
+        val definition = StringUtils.isBlank(criteria.getType()) ? null : ticketCatalog.find(criteria.getType());
+        if (definition == null || !criteria.isDecode() || StringUtils.isBlank(criteria.getPrincipal())
+            || StringUtils.isNotBlank(criteria.getId())) {
+            return super.query(criteria);
+        }
+        val sql = "SELECT * FROM %s where principal=?".formatted(definition.getProperties().getStorageName());
+        val payloads = new ArrayList<byte[]>();
+        try (val resultSet = ignite.sql().execute(null, sql, digestIdentifier(criteria.getPrincipal()))) {
+            resultSet.forEachRemaining(row -> payloads.add(row.bytesValue("ticket")));
+        }
+        try (val tickets = decodeTickets(payloads)) {
+            return tickets
+                .map(Ticket.class::cast)
+                .filter(Objects::nonNull)
+                .filter(ticket -> !ticket.isExpired())
+                .limit(criteria.getCount() > 0 ? criteria.getCount() : Long.MAX_VALUE)
+                .collect(Collectors.toList());
         }
     }
 

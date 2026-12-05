@@ -11,14 +11,24 @@ import org.apereo.cas.config.CasStatelessTicketRegistryAutoConfiguration;
 import org.apereo.cas.services.RegisteredServiceTestUtils;
 import org.apereo.cas.ticket.ProxyGrantingTicketImpl;
 import org.apereo.cas.ticket.ProxyTicketImpl;
+import org.apereo.cas.ticket.ServiceTicket;
 import org.apereo.cas.ticket.Ticket;
 import org.apereo.cas.ticket.TicketGrantingTicketImpl;
 import org.apereo.cas.ticket.TransientSessionTicketImpl;
 import org.apereo.cas.ticket.expiration.NeverExpiresExpirationPolicy;
+import org.apereo.cas.ticket.registry.DefaultEncodedTicket;
 import org.apereo.cas.ticket.registry.compact.TicketCompactor;
 import org.apereo.cas.ticket.tracking.TicketTrackingPolicy;
+import org.apereo.cas.util.RandomUtils;
 import org.apereo.cas.util.crypto.CipherExecutor;
 import lombok.val;
+import org.apache.logging.log4j.Level;
+import org.apache.logging.log4j.core.LogEvent;
+import org.apache.logging.log4j.core.LoggerContext;
+import org.apache.logging.log4j.core.appender.AbstractAppender;
+import org.apache.logging.log4j.core.config.LoggerConfig;
+import org.apache.logging.log4j.core.config.Property;
+import org.apache.logging.log4j.core.layout.PatternLayout;
 import org.junit.jupiter.api.Named;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -60,6 +70,7 @@ class StatelessTicketManagementTests extends AbstractCentralAuthenticationServic
         assertTrue(ticketGrantingTicket.isStateless());
         val serviceTicket = getCentralAuthenticationService().grantServiceTicket(ticketGrantingTicket.getId(), service, ctx);
         assertTrue(serviceTicket.isStateless());
+        assertTrue(serviceTicket.getId().length() < TicketCompactor.MAXIMUM_TICKET_LENGTH);
 
         val validatedAssertion = getCentralAuthenticationService().validateServiceTicket(serviceTicket.getId(), service);
         assertNotNull(validatedAssertion);
@@ -82,12 +93,48 @@ class StatelessTicketManagementTests extends AbstractCentralAuthenticationServic
         assertTrue(attributes.containsKey("binaryAttribute"));
     }
 
+    @Test
+    void verifyTicketsLongerThanMaximumLengthAreReported() {
+        val compactor = applicationContext.getBean("serviceTicketCompactor", TicketCompactor.class);
+        val messages = new CopyOnWriteArrayList<String>();
+        final AbstractAppender appender = new AbstractAppender("StatelessTicketManagementTestsAppender",
+            null, PatternLayout.createDefaultLayout(), true, Property.EMPTY_ARRAY) {
+            @Override
+            public void append(final LogEvent event) {
+                messages.add(event.getMessage().getFormattedMessage());
+            }
+        };
+        appender.start();
+        val context = LoggerContext.getContext(false);
+        val loggerConfig = new LoggerConfig(TicketCompactor.class.getName(), Level.WARN, false);
+        loggerConfig.addAppender(appender, Level.WARN, null);
+        context.getConfiguration().addLogger(loggerConfig.getName(), loggerConfig);
+        context.updateLoggers();
+        try {
+            val ticketPrefix = ServiceTicket.PREFIX + '-';
+            val ticketAtLimit = ticketPrefix + RandomUtils.randomAlphanumeric((int) TicketCompactor.MAXIMUM_TICKET_LENGTH - ticketPrefix.length());
+            assertEquals(TicketCompactor.MAXIMUM_TICKET_LENGTH, ticketAtLimit.length());
+            compactor.validate(new DefaultEncodedTicket(ticketAtLimit, ServiceTicket.PREFIX));
+            assertTrue(messages.stream().noneMatch(message -> message.contains(ticketAtLimit)));
+            val longTicket = ticketAtLimit + 'A';
+            compactor.validate(new DefaultEncodedTicket(longTicket, ServiceTicket.PREFIX));
+            assertTrue(messages.stream().anyMatch(message -> message.contains(longTicket)));
+        } finally {
+            context.getConfiguration().removeLogger(loggerConfig.getName());
+            appender.stop();
+            context.updateLoggers();
+        }
+    }
+
     @ParameterizedTest
     @MethodSource("ticketProvider")
     void verifyTicketCompactors(final Ticket ticket) throws Throwable {
         val compactors = applicationContext.getBeansOfType(TicketCompactor.class).values();
         for (val compactor : compactors) {
             if (compactor.getTicketType().isAssignableFrom(ticket.getClass())) {
+                if (compactor.getMaximumTicketLength() > 0) {
+                    assertEquals(TicketCompactor.MAXIMUM_TICKET_LENGTH, compactor.getMaximumTicketLength());
+                }
                 val compacted = compactor.compact(ticket);
                 assertNotNull(compacted);
                 val expanded = compactor.expand(compacted);

@@ -266,6 +266,10 @@ while (( "$#" )); do
             cas)
                 task+="testCAS "
                 ;;
+            mcp|mcpserver)
+                isDockerOnLinux && ./ci/tests/scim/run-scim-server.sh || exit 1
+                task+="testMCP "
+                ;;
             metrics|stats)
                 task+="testMetrics "
                 ;;
@@ -459,8 +463,7 @@ while (( "$#" )); do
             spnego)
                 task+="testSpnego "
                 ;;
-            azure|cosmosdb)
-                isDockerOnLinux && ./ci/tests/cosmosdb/run-cosmosdb-server.sh || exit 1
+            azure)
                 task+="testAzure "
                 ;;
             mssql|mssqlserver)

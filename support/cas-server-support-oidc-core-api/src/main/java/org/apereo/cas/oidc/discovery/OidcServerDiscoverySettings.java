@@ -161,6 +161,9 @@ public class OidcServerDiscoverySettings {
     @JsonProperty("authorization_response_iss_parameter_supported")
     private boolean authorizationResponseIssuerParameterSupported = true;
 
+    @JsonProperty("client_id_metadata_document_supported")
+    private boolean clientIdMetadataDocumentSupported;
+
     @JsonProperty("backchannel_logout_supported")
     private boolean backchannelLogoutSupported;
 
@@ -189,7 +192,7 @@ public class OidcServerDiscoverySettings {
     private Set<String> backchannelTokenDeliveryModesSupported;
 
     @JsonProperty("client_registration_types_supported")
-    private Set<String> clientRegistrationTypesSupported = Set.of("automatic");
+    private Set<String> clientRegistrationTypesSupported = new LinkedHashSet<>();
 
     @JsonProperty("backchannel_authentication_endpoint")
     public String getBackchannelAuthenticationEndpoint() {

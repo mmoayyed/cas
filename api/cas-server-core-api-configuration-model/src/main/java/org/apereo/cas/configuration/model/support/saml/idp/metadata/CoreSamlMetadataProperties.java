@@ -44,7 +44,38 @@ public class CoreSamlMetadataProperties implements Serializable {
     private String cacheExpiration = "PT24H";
 
     /**
-     * Whether valid metadata is required.
+     * How long a failure to load metadata for a service provider is remembered before
+     * the metadata source is consulted again. Requests for that service provider fail
+     * immediately during this period instead of contacting the metadata source every time.
+     * This also bounds how often a cached metadata document that holds a single service provider
+     * is reloaded because it does not contain the requested entity.
+     * A zero duration disables remembering failures.
+     */
+    @DurationCapable
+    private String failureCacheExpiration = "PT1M";
+
+    /**
+     * The shortest time service provider metadata is cached when the metadata itself
+     * asks for a shorter time with its {@code cacheDuration}, so that metadata asking to be cached for
+     * no time at all is not loaded again on every request.
+     */
+    @DurationCapable
+    private String minimumCacheDuration = "PT1M";
+
+    /**
+     * The longest time service provider metadata is cached when the metadata itself
+     * asks for a longer time with its {@code cacheDuration}.
+     */
+    @DurationCapable
+    private String maximumCacheDuration = "P1D";
+
+    /**
+     * Whether metadata must still be within its validity period, given by its {@code validUntil}, to be used.
+     * When turned off, metadata resolvers keep metadata whose {@code validUntil} has passed, such as an expired
+     * aggregate whose entries carry no {@code validUntil} of their own, and signing and encryption keys are still
+     * looked up in such metadata. A service provider whose own metadata entry has passed its {@code validUntil}
+     * is always refused, whatever this setting says. Turning this off removes the protection that {@code validUntil}
+     * gives against stale metadata, such as keys that have since been replaced, and is not recommended.
      */
     private boolean requireValidMetadata = true;
 
@@ -93,9 +124,9 @@ public class CoreSamlMetadataProperties implements Serializable {
     private int keySize = 4096;
 
     /**
-     * When attempting to resolve metadata from sources, particularly URLs,
+     * When fetching metadata over HTTP, such as from URLs or a metadata query server,
      * this setting controls the number of <strong>retry attempts</strong> that CAS should execute
-     * when metadata resolution fails. Setting this value to a zero or negative value
+     * when the request fails. Setting this value to a zero or negative value
      * will disable the retry policy.
      */
     private int maximumRetryAttempts = 3;

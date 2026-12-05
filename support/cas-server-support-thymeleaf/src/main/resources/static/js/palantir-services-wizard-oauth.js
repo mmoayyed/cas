@@ -133,13 +133,8 @@ function createRegisteredServiceOidcTokenExchangePolicy() {
             },
             {
                 value: "org.apereo.cas.support.oauth.services.DefaultRegisteredServiceOAuthTokenExchangePolicy",
-                text: "IMPERSONATION"
-            },
-            {
-                value: "org.apereo.cas.support.oauth.services.DefaultRegisteredServiceOAuthTokenExchangePolicy",
-                text: "DELEGATION"
+                text: "DEFAULT"
             }
-
         ],
         helpText: "Specifies the OAuth token exchange policy type.",
         changeEventHandlers: "handleRegisteredServiceTokenExchangePolicyChange"
@@ -149,7 +144,7 @@ function createRegisteredServiceOidcTokenExchangePolicy() {
         });
 
     createInputField({
-        cssClasses: "hide IMPERSONATION",
+        cssClasses: "hide DefaultRegisteredServiceOAuthTokenExchangePolicy",
         paramType: "org.apereo.cas.support.oauth.services.DefaultRegisteredServiceOAuthTokenExchangePolicy",
         labelTitle: "Allowed Resources (separated by comma)",
         name: "registeredServiceOAuthTokenExchangePolicyAllowedResources",
@@ -162,47 +157,123 @@ function createRegisteredServiceOidcTokenExchangePolicy() {
     });
 
     createInputField({
-        cssClasses: "hide IMPERSONATION",
+        cssClasses: "hide DefaultRegisteredServiceOAuthTokenExchangePolicy",
         paramType: "org.apereo.cas.support.oauth.services.DefaultRegisteredServiceOAuthTokenExchangePolicy",
         labelTitle: "Allowed Audience(s) (separated by comma)",
         name: "registeredServiceOAuthTokenExchangePolicyAllowedAudiences",
         paramName: "tokenExchangePolicy.allowedAudience",
         required: false,
         containerId: "editServiceWizardMenuItemOAuthOidcTokenExchangePolicy",
-        title: "Define the audience allowed for token exchange, separated by comma."
+        title: "Define the audiences allowed for token exchange, as regular expressions separated by comma, each matching a whole audience while ignoring case. Every requested audience must be allowed."
     }).data("renderer", function (value) {
         return ["java.util.HashSet", value.split(",").filter(v => v != null && v !== "")];
     });
 
     createInputField({
-        cssClasses: "hide IMPERSONATION",
+        cssClasses: "hide DefaultRegisteredServiceOAuthTokenExchangePolicy",
+        paramType: "org.apereo.cas.support.oauth.services.DefaultRegisteredServiceOAuthTokenExchangePolicy",
+        labelTitle: "Allowed Subject Client IDs (separated by comma)",
+        name: "registeredServiceOAuthTokenExchangePolicyAllowedSubjectClientIds",
+        paramName: "tokenExchangePolicy.allowedSubjectClientIds",
+        required: false,
+        containerId: "editServiceWizardMenuItemOAuthOidcTokenExchangePolicy",
+        title: "Define the client ids, as regular expressions separated by comma, each matching a whole client id case-sensitively, whose tokens this application may exchange. An application always exchanges its own tokens."
+    }).data("renderer", function (value) {
+        return ["java.util.HashSet", value.split(",").filter(v => v != null && v !== "")];
+    });
+
+    createInputField({
+        cssClasses: "hide DefaultRegisteredServiceOAuthTokenExchangePolicy",
+        paramType: "org.apereo.cas.support.oauth.services.DefaultRegisteredServiceOAuthTokenExchangePolicy",
+        labelTitle: "Allowed Actor Client IDs (separated by comma)",
+        name: "registeredServiceOAuthTokenExchangePolicyAllowedActorClientIds",
+        paramName: "tokenExchangePolicy.allowedActorClientIds",
+        required: false,
+        containerId: "editServiceWizardMenuItemOAuthOidcTokenExchangePolicy",
+        title: "Define the client ids, as regular expressions separated by comma, each matching a whole client id case-sensitively, whose tokens this application may present as the actor token. An application always acts with its own tokens."
+    }).data("renderer", function (value) {
+        return ["java.util.HashSet", value.split(",").filter(v => v != null && v !== "")];
+    });
+
+    createInputField({
+        cssClasses: "hide DefaultRegisteredServiceOAuthTokenExchangePolicy",
         paramType: "org.apereo.cas.support.oauth.services.DefaultRegisteredServiceOAuthTokenExchangePolicy",
         labelTitle: "Allowed Token Types(s) (separated by comma)",
         name: "registeredServiceOAuthTokenExchangePolicyAllowedTokenTypes",
         paramName: "tokenExchangePolicy.allowedTokenTypes",
         required: false,
         containerId: "editServiceWizardMenuItemOAuthOidcTokenExchangePolicy",
-        title: "Define the token types allowed for token exchange, separated by comma."
+        title: "Define the token types allowed for token exchange, as regular expressions separated by comma, each matching a whole token type while ignoring case."
     }).data("renderer", function (value) {
         return ["java.util.HashSet", value.split(",").filter(v => v != null && v !== "")];
     });
 
     createInputField({
-        cssClasses: "hide DELEGATION",
+        cssClasses: "hide DefaultRegisteredServiceOAuthTokenExchangePolicy",
         paramType: "org.apereo.cas.support.oauth.services.DefaultRegisteredServiceOAuthTokenExchangePolicy",
         labelTitle: "Allowed Actor Token Types(s) (separated by comma)",
         name: "registeredServiceOAuthTokenExchangePolicyAllowedActorTokenTypes",
         paramName: "tokenExchangePolicy.allowedActorTokenTypes",
         required: false,
         containerId: "editServiceWizardMenuItemOAuthOidcTokenExchangePolicy",
-        title: "Define the actor token types allowed for token exchange, separated by comma."
+        title: "Define the actor token types allowed for token exchange, as regular expressions separated by comma, each matching a whole token type while ignoring case."
     }).data("renderer", function (value) {
         return ["java.util.HashSet", value.split(",").filter(v => v != null && v !== "")];
     });
 
+    createSelectField({
+        cssClasses: "hide DefaultRegisteredServiceOAuthTokenExchangePolicy",
+        containerId: "editServiceWizardMenuItemOAuthOidcTokenExchangePolicy",
+        labelTitle: "Require Actor Token:",
+        paramName: "tokenExchangePolicy.requireActorToken",
+        paramType: "org.apereo.cas.support.oauth.services.DefaultRegisteredServiceOAuthTokenExchangePolicy",
+        options: [
+            {value: "", text: "UNDEFINED", selected: true},
+            {value: "true", text: "TRUE"},
+            {value: "false", text: "FALSE"}
+        ],
+        helpText: "Specifies whether token exchange is delegation only: a request without an actor token is refused. The device secret of native SSO is not an actor."
+    });
+
+    createSelectField({
+        cssClasses: "hide DefaultRegisteredServiceOAuthTokenExchangePolicy",
+        containerId: "editServiceWizardMenuItemOAuthOidcTokenExchangePolicy",
+        labelTitle: "Allow Refresh Token Subject:",
+        paramName: "tokenExchangePolicy.allowRefreshTokenSubject",
+        paramType: "org.apereo.cas.support.oauth.services.DefaultRegisteredServiceOAuthTokenExchangePolicy",
+        options: [
+            {value: "", text: "UNDEFINED", selected: true},
+            {value: "true", text: "TRUE"},
+            {value: "false", text: "FALSE"}
+        ],
+        helpText: "Specifies whether the application may exchange its own refresh tokens. Refresh tokens of other applications are never exchanged, and exchanging a refresh token does not rotate it."
+    });
+
+    createInputField({
+        cssClasses: "hide DefaultRegisteredServiceOAuthTokenExchangePolicy",
+        paramType: "org.apereo.cas.support.oauth.services.DefaultRegisteredServiceOAuthTokenExchangePolicy",
+        labelTitle: "Allowed Actors Attribute",
+        name: "registeredServiceOAuthTokenExchangePolicyAllowedActorsAttribute",
+        paramName: "tokenExchangePolicy.allowedActorsAttribute",
+        required: false,
+        containerId: "editServiceWizardMenuItemOAuthOidcTokenExchangePolicy",
+        title: "Define the name of the user attribute that lists who may act for that user. An actor token is accepted only when its subject equals one of the values of that attribute of the user the subject token names; a user without the attribute has no one acting for them."
+    });
+
+    createInputField({
+        cssClasses: "hide DefaultRegisteredServiceOAuthTokenExchangePolicy",
+        paramType: "org.apereo.cas.support.oauth.services.DefaultRegisteredServiceOAuthTokenExchangePolicy",
+        labelTitle: "Maximum Time to Live",
+        name: "registeredServiceOAuthTokenExchangePolicyMaxTimeToLive",
+        paramName: "tokenExchangePolicy.maxTimeToLive",
+        required: false,
+        containerId: "editServiceWizardMenuItemOAuthOidcTokenExchangePolicy",
+        title: "Define the longest an exchanged access, ID or refresh token, or the refresh token of native SSO, may live, as an ISO-8601 duration such as PT5M or a number of seconds. Exchanged tokens never outlive the subject token either."
+    });
+
     createMappedInputField({
         header: "Required Actor Token Attributes",
-        cssClasses: "hide DELEGATION",
+        cssClasses: "hide DefaultRegisteredServiceOAuthTokenExchangePolicy",
         containerId: "editServiceWizardMenuItemOAuthOidcTokenExchangePolicy",
         keyField: "tokenExchangePolicyActorTokenAttributeName",
         keyLabel: "Attribute Name",
@@ -210,7 +281,7 @@ function createRegisteredServiceOidcTokenExchangePolicy() {
         valueLabel: "Attribute Value Pattern",
         containerField: "tokenExchangePolicy.requiredActorTokenAttributes",
         multipleValues: true,
-        multipleValuesType: "java.util.HashSet"
+        multipleValuesType: "java.util.ArrayList"
     });
 }
 
@@ -271,7 +342,7 @@ function createRegisteredServiceOidcRefreshTokenExpirationPolicy() {
 }
 
 function handleRegisteredServiceTokenExchangePolicyChange(select) {
-    const type = $(select).find("option:selected").text();
+    const type = getLastWord($(select).val()) || "UNDEFINED";
     $(`#editServiceWizardMenuItemOAuthOidcTokenExchangePolicy .${type}`).show();
     $("#editServiceWizardMenuItemOAuthOidcTokenExchangePolicy [id$='FieldContainer']")
         .not(`.${type}`)
@@ -282,15 +353,11 @@ function handleRegisteredServiceTokenExchangePolicyChange(select) {
     $("#editServiceWizardMenuItemOAuthOidcTokenExchangePolicy [id$='ButtonPanel']")
         .not(`.${type}`)
         .hide();
-    $("#editServiceWizardMenuItemOAuthOidcTokenExchangePolicy [id$='FieldContainer'] input")
-        .val("");
-    $("#editServiceWizardMenuItemOAuthOidcTokenExchangePolicy [id$='MapContainer'] input")
-        .val("");
-    $("#editServiceWizardMenuItemOAuthOidcTokenExchangePolicy [id$='ButtonPanel'] button")
-        .each(function () {
-            const selected = $(this).data("param-selected");
-            if (selected) {
-                $(this).click();
-            }
-        });
+    if (!isPopulatingWizard) {
+        $("#editServiceWizardMenuItemOAuthOidcTokenExchangePolicy [id$='FieldContainer'] input")
+            .val("");
+        $("#editServiceWizardMenuItemOAuthOidcTokenExchangePolicy [id$='MapContainer'] input")
+            .val("");
+        resetWizardSwitches("#editServiceWizardMenuItemOAuthOidcTokenExchangePolicy");
+    }
 }

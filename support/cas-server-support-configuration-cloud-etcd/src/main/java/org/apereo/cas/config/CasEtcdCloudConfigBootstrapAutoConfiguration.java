@@ -29,20 +29,36 @@ public class CasEtcdCloudConfigBootstrapAutoConfiguration {
      */
     public static final String CAS_CONFIGURATION_PREFIX = "cas.spring.cloud.etcd";
 
+    /**
+     * The name of the bean that creates etcd clients.
+     */
+    public static final String BEAN_NAME_CLIENT_FACTORY = "etcdClientFactory";
+
+    /**
+     * Creates a new etcd client every time it is asked for one; whoever asks closes the client once done.
+     * A deployment that needs a client with credentials or TLS overrides this bean. The bean is a factory rather
+     * than a client because Spring Cloud closes the bootstrap context that located the property sources once a refresh
+     * is done, along with every closeable bean in it, while the property source it located is still in use.
+     * Each client receives an executor of its own, so closing one client never affects another.
+     *
+     * @param environment the environment
+     * @return the client factory
+     */
     @Bean
-    @ConditionalOnMissingBean(name = "etcdPropertySourceLocator")
-    public PropertySourceLocator etcdPropertySourceLocator(
-        @Qualifier("etcdClient") final Client etcdClient) {
-        return new EtcdPropertySourceLocator(etcdClient);
+    @ConditionalOnMissingBean(name = BEAN_NAME_CLIENT_FACTORY)
+    public Supplier<Client> etcdClientFactory(final ConfigurableEnvironment environment) {
+        val endpoints = StringUtils.commaDelimitedListToSet(environment.getRequiredProperty(CAS_CONFIGURATION_PREFIX + ".endpoints"));
+        return () -> Client.builder()
+            .endpoints(endpoints.toArray(String[]::new))
+            .executorService(Executors.newVirtualThreadPerTaskExecutor())
+            .build();
     }
 
     @Bean
-    @ConditionalOnMissingBean(name = "etcdClient")
-    public Client etcdClient(final ConfigurableEnvironment environment) {
-        val endpoints = environment.getRequiredProperty(CAS_CONFIGURATION_PREFIX + ".endpoints");
-        return Client.builder()
-            .endpoints(StringUtils.commaDelimitedListToSet(endpoints).toArray(String[]::new))
-            .executorService(Executors.newVirtualThreadPerTaskExecutor())
-            .build();
+    @ConditionalOnMissingBean(name = "etcdPropertySourceLocator")
+    public PropertySourceLocator etcdPropertySourceLocator(
+        @Qualifier(BEAN_NAME_CLIENT_FACTORY)
+        final Supplier<Client> etcdClientFactory) {
+        return new EtcdPropertySourceLocator(etcdClientFactory);
     }
 }

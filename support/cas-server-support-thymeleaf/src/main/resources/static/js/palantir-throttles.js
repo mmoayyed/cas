@@ -17,12 +17,9 @@ async function initializeThrottlesOperations() {
 
     function removeThrottledAttempt(context) {
         const key = context.rowData.key;
-        Swal.fire({
+        PalantirDialogs.confirm({
             title: "Are you sure you want to delete this entry?",
-            text: "Once deleted, you may not be able to recover this entry.",
-            icon: "question",
-            showConfirmButton: true,
-            showDenyButton: true
+            text: "Once deleted, you may not be able to recover this entry."
         })
             .then((result) => {
                 if (result.isConfirmed) {
@@ -44,7 +41,7 @@ async function initializeThrottlesOperations() {
         table: throttlesTable,
         selector: "#throttlesTable tbody tr",
         items: {
-            remove: {name: "Remove Throttled Attempt", icon: contextMenuIcon("mdi-delete")}
+            remove: {name: "Remove Throttled Attempt", write: "throttles", icon: contextMenuIcon("mdi-delete")}
         },
         callback: (key, context) => {
             if (key === "remove") {
@@ -53,21 +50,38 @@ async function initializeThrottlesOperations() {
         }
     });
 
+    let throttlesUsername = "";
+
+    function throttledValue(value) {
+        return `${palantirCode(value ?? "")}`;
+    }
+
+    function showThrottlesUsername(count) {
+        $("#showAllThrottlesButton").prop("hidden", throttlesUsername === "");
+        $("#throttlesUsernameHint").text(throttlesUsername === ""
+            ? "Every throttled attempt is shown; enter a username to see only that username's attempts, matched regardless of case."
+            : `${count} throttled attempt${count === 1 ? "" : "s"} for ${throttlesUsername}. Clear and Release still apply to every attempt.`);
+    }
+
     function fetchThrottledAttempts() {
         throttlesTable.clear();
-        $.get(CasActuatorEndpoints.throttles(), response => {
+        const url = throttlesUsername === ""
+            ? CasActuatorEndpoints.throttles()
+            : `${CasActuatorEndpoints.throttles()}?username=${encodeURIComponent(throttlesUsername)}`;
+        $.get(url, response => {
             for (const record of response) {
                 throttlesTable.row.add({
-                    0: `<code>${record.key}</code>`,
-                    1: `<code>${record.id}</code>`,
-                    2: `<code>${record.value}</code>`,
-                    3: `<code>${record.username}</code>`,
-                    4: `<code>${record.clientIpAddress}</code>`,
-                    5: `<code>${record.expiration}</code>`,
+                    0: throttledValue(record.key),
+                    1: throttledValue(record.id),
+                    2: throttledValue(record.value),
+                    3: throttledValue(record.username),
+                    4: throttledValue(record.clientIpAddress),
+                    5: throttledValue(record.expiration),
                     key: record.key
                 });
             }
             throttlesTable.draw();
+            showThrottlesUsername(response.length);
         }).fail((xhr, status, error) => {
             console.error("Error fetching data:", error);
             displayBanner(xhr);
@@ -77,13 +91,22 @@ async function initializeThrottlesOperations() {
     if (CasActuatorEndpoints.throttles()) {
         fetchThrottledAttempts();
 
+        $("#fmThrottlesUsername").off("submit").on("submit", event => {
+            event.preventDefault();
+            throttlesUsername = String($("#throttlesUsername").val() ?? "").trim();
+            fetchThrottledAttempts();
+        });
+        $("#showAllThrottlesButton").off("click").on("click", () => {
+            $("#throttlesUsername").val("").trigger("input");
+            throttlesUsername = "";
+            fetchThrottledAttempts();
+            $("#throttlesUsername").trigger("focus");
+        });
+
         $("button[name=releaseThrottlesButton]").off().on("click", () =>
-            Swal.fire({
+            PalantirDialogs.confirm({
                 title: "Are you sure you want to release throttled entries?",
-                text: "Released entries, when eligible, will be removed from the authentication throttling store.",
-                icon: "question",
-                showConfirmButton: true,
-                showDenyButton: true
+                text: "Released entries, when eligible, will be removed from the authentication throttling store."
             })
                 .then((result) => {
                     if (result.isConfirmed) {
@@ -100,12 +123,9 @@ async function initializeThrottlesOperations() {
                 }));
 
         $("button[name=clearThrottlesButton]").off().on("click", () =>
-            Swal.fire({
+            PalantirDialogs.confirm({
                 title: "Are you sure you want to clear throttled entries?",
-                text: "All entries will be removed from the authentication throttling store.",
-                icon: "question",
-                showConfirmButton: true,
-                showDenyButton: true
+                text: "All entries will be removed from the authentication throttling store."
             })
                 .then((result) => {
                     if (result.isConfirmed) {

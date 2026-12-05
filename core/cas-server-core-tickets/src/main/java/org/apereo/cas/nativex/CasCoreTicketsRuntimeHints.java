@@ -20,7 +20,7 @@ import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
 import org.springframework.aot.hint.RuntimeHints;
 import org.springframework.beans.factory.DisposableBean;
-import org.springframework.integration.support.locks.LockRegistry;
+import org.springframework.beans.factory.InitializingBean;
 
 /**
  * This is {@link CasCoreTicketsRuntimeHints}.
@@ -39,6 +39,7 @@ public class CasCoreTicketsRuntimeHints implements CasRuntimeHintsRegistrar {
         registerSpringProxyHints(hints, QueueableTicketRegistry.class, TicketRegistry.class);
         registerSpringProxyHints(hints, AutoCloseable.class, DisposableBean.class, TicketRegistry.class);
         registerSpringProxyHints(hints, DisposableBean.class, TicketRegistry.class);
+        registerSpringProxyHints(hints, DisposableBean.class, InitializingBean.class, TicketRegistry.class);
         registerReflectionHintsForMethodsAndFields(hints,
             List.of("org.apereo.cas.config.CasCoreTicketsSchedulingConfiguration$TicketRegistryCleanerScheduler"));
 
@@ -49,8 +50,6 @@ public class CasCoreTicketsRuntimeHints implements CasRuntimeHintsRegistrar {
         val expirationPolicyClasses = findSubclassesInPackage(ExpirationPolicy.class, CentralAuthenticationService.NAMESPACE);
         registerSerializationHints(hints, expirationPolicyClasses);
         registerReflectionHints(hints, expirationPolicyClasses);
-        
-        registerProxyHints(hints, LockRegistry.class);
 
         registerReflectionHints(hints, findSubclassesInPackage(CipherExecutor.class, CentralAuthenticationService.NAMESPACE));
         registerReflectionHints(hints, findSubclassesInPackage(QueueableTicketRegistryMessageReceiver.class, CentralAuthenticationService.NAMESPACE));

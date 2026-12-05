@@ -10,11 +10,11 @@ async function initializeCasEventsOperations() {
             }
         });
 
-        function updateCasEventsTable() {
+        const updateCasEventsTable = PalantirPolling.every("CAS events", () => {
             if (!isPalantirPollingContextActive(Tabs.LOGGING, "#casEvents-tab")) {
-                return;
+                return null;
             }
-            $.ajax({
+            return $.ajax({
                 url: `${CasActuatorEndpoints.events()}`,
                 type: "GET",
                 headers: {
@@ -27,39 +27,30 @@ async function initializeCasEventsOperations() {
                         for (const entry of jsonEvents) {
                             const geoLocation = `${entry?.properties?.geoLatitude ?? ""} ${entry?.properties?.geoLongitude ?? ""} ${entry?.properties?.geoAccuracy ?? ""}`.trim();
                             casEventsTable.row.add({
-                                0: `<code>${entry?.creationTime ?? "N/A"}</code>`,
-                                1: `<code>${getLastWord(entry?.type) ?? "N/A"}</code>`,
-                                2: `<code>${entry?.properties?.eventId ?? "N/A"}</code>`,
-                                3: `<code>${entry?.principalId ?? "N/A"}</code>`,
-                                4: `<code>${entry?.properties?.clientip ?? "N/A"}</code>`,
-                                5: `<code>${entry?.properties?.serverip ?? "N/A"}</code>`,
-                                6: `<code>${entry?.properties?.agent ?? "N/A"}</code>`,
-                                7: `<code>${entry?.properties?.tenant ?? "N/A"}</code>`,
-                                8: `<code>${entry?.properties?.deviceFingerprint ?? "N/A"}</code>`,
-                                9: `<code>${geoLocation.length === 0 ? "N/A" : geoLocation}</code>`
+                                0: `${palantirCode(entry?.creationTime ?? "N/A")}`,
+                                1: `${palantirCode(getLastWord(entry?.type) ?? "N/A")}`,
+                                2: `${palantirCode(entry?.properties?.eventId ?? "N/A")}`,
+                                3: `${palantirCode(entry?.principalId ?? "N/A")}`,
+                                4: `${palantirCode(entry?.properties?.clientip ?? "N/A")}`,
+                                5: `${palantirCode(entry?.properties?.serverip ?? "N/A")}`,
+                                6: `${palantirCode(entry?.properties?.agent ?? "N/A")}`,
+                                7: `${palantirCode(entry?.properties?.tenant ?? "N/A")}`,
+                                8: `${palantirCode(entry?.properties?.deviceFingerprint ?? "N/A")}`,
+                                9: `${palantirCode(geoLocation.length === 0 ? "N/A" : geoLocation)}`
                             });
                         }
                     }
-                    casEventsTable.draw();
+                    casEventsTable.draw(false);
                 },
                 error: (xhr, textStatus, errorThrown) => console.error("Error fetching data:", errorThrown)
             });
-        }
-
-        setInterval(updateCasEventsTable, palantirSettings().refreshInterval);
-        window.addEventListener(palantirPollingContextEvent, updateCasEventsTable);
+        }, {tab: Tabs.LOGGING, panel: "#casEvents-tab", status: "#casEvents-tab"});
         updateCasEventsTable();
     }
 }
 
 async function initializeAuditEventsOperations() {
     if (CasActuatorEndpoints.auditLog()) {
-        function escapeHtml(str) {
-            return String(str).replace(/[&<>"']/g, s => ({
-                "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
-            }[s]));
-        }
-
         function splitAuditResourceParts(value, separator) {
             const parts = [];
             let depth = 0;
@@ -208,7 +199,17 @@ async function initializeAuditEventsOperations() {
 
         function renderAuditAction(action) {
             const type = auditActionType(action);
-            return `<span class="audit-action-tag audit-action-${type}">${escapeHtml(action || "N/A")}</span>`;
+            const text = action || "N/A";
+            return `<span class="audit-action-tag audit-action-${type}" title="${escapePalantirMarkup(text)}">`
+                + `${escapePalantirMarkup(text).replaceAll("_", "_<wbr>")}</span>`;
+        }
+
+        function renderAuditPrincipal(principal) {
+            const parts = String(principal).split(/(?<=[:@.\\/])/).map(part => escapePalantirMarkup(part));
+            return `<span class="audit-principal-value" title="${escapePalantirMarkup(principal)}">
+                        <i class="mdi mdi-account" aria-hidden="true"></i>
+                        <code>${parts.join("<wbr>")}</code>
+                    </span>`;
         }
 
         function renderAuditResourceSummary(data, row) {
@@ -218,7 +219,7 @@ async function initializeAuditEventsOperations() {
                         ${renderAuditJsonValue(row.resourceDetails)}
                     </div>`;
             }
-            return `<code class="audit-resource-value">${escapeHtml(data)}</code>`;
+            return `<code class="audit-resource-value">${escapePalantirMarkup(data)}</code>`;
         }
 
         function normalizeAuditEvent(entry, index) {
@@ -234,6 +235,7 @@ async function initializeAuditEventsOperations() {
                 resourceDetails,
                 action,
                 actionType: auditActionType(action),
+                target: entry?.target ? String(entry.target) : "",
                 date: entry?.whenActionWasPerformed ?? "N/A",
                 clientIpAddress: entry?.clientInfo?.clientIpAddress ?? "N/A",
                 userAgent: entry?.clientInfo?.userAgent ?? "N/A"
@@ -251,13 +253,13 @@ async function initializeAuditEventsOperations() {
                 }
                 return `<dl class="audit-resource-fields">${entries.map(([key, entry]) => `
                     <div class="audit-resource-field">
-                        <dt class="audit-resource-json-key">${escapeHtml(isArray ? `[${key}]` : key)}</dt>
+                        <dt class="audit-resource-json-key">${escapePalantirMarkup(isArray ? `[${key}]` : key)}</dt>
                         <dd class="audit-resource-field-value">${renderAuditJsonValue(entry)}</dd>
                     </div>`).join("")}</dl>`;
             }
             const displayValue = value === null ? "null" : String(value);
             const valueType = value === null ? "null" : typeof value;
-            return `<code class="audit-resource-json-value audit-resource-json-value-${valueType}">${escapeHtml(displayValue)}</code>`;
+            return `<code class="audit-resource-json-value audit-resource-json-value-${valueType}">${escapePalantirMarkup(displayValue)}</code>`;
         }
 
         let auditEventsTable;
@@ -265,21 +267,16 @@ async function initializeAuditEventsOperations() {
 
         function auditActionChartColors(action) {
             const type = auditActionType(action);
-            if (type === "success") {
+            if (type === "success" || type === "failure") {
+                const status = type === "success" ? "UP" : "DOWN";
                 return {
-                    background: "rgba(22, 138, 85, .72)",
-                    border: "#168a55"
-                };
-            }
-            if (type === "failure") {
-                return {
-                    background: "rgba(198, 40, 40, .72)",
-                    border: "#c62828"
+                    background: palantirStatusColor(status, .45),
+                    border: palantirStatusColor(status)
                 };
             }
             return {
-                background: "rgba(79, 143, 217, .72)",
-                border: "#4f8fd9"
+                background: palantirChartColor(1, .45),
+                border: palantirChartColor(1)
             };
         }
 
@@ -298,8 +295,6 @@ async function initializeAuditEventsOperations() {
                     datasets: [{
                         label: "Audit Events",
                         data: [],
-                        borderWidth: 2,
-                        borderRadius: 5,
                         borderSkipped: false,
                         maxBarThickness: 54
                     }]
@@ -334,11 +329,10 @@ async function initializeAuditEventsOperations() {
                             beginAtZero: true,
                             title: {
                                 display: true,
-                                text: "Event count"
+                                text: "Event Count"
                             },
                             ticks: {
-                                precision: 0,
-                                stepSize: 1
+                                precision: 0
                             }
                         }
                     }
@@ -387,12 +381,8 @@ async function initializeAuditEventsOperations() {
             columns: [
                 {
                     data: "principal",
-                    width: "8rem",
-                    render: (data, type) => type === "display" ? `
-                        <span class="audit-principal-value">
-                            <i class="mdi mdi-account" aria-hidden="true"></i>
-                            <code>${escapeHtml(data)}</code>
-                        </span>` : data
+                    width: "10rem",
+                    render: (data, type) => type === "display" ? renderAuditPrincipal(data) : data
                 },
                 {
                     data: "resource",
@@ -405,46 +395,71 @@ async function initializeAuditEventsOperations() {
                     render: (data, type) => type === "display" ? renderAuditAction(data) : data
                 },
                 {
+                    data: "target",
+                    width: "11rem",
+                    render: (data, type) => type === "display" ? palantirAuditTarget(data) : data
+                },
+                {
                     data: "date",
                     width: "10rem",
-                    render: (data, type) => type === "display" ? `<code>${escapeHtml(data)}</code>` : data
+                    render: (data, type) => type === "display" ? `${palantirCode(data)}` : data
                 },
                 {
                     data: "clientIpAddress",
                     width: "6.5rem",
-                    render: (data, type) => type === "display" ? `<code>${escapeHtml(data)}</code>` : data
+                    render: (data, type) => type === "display" ? `${palantirCode(data)}` : data
                 },
                 {
                     data: "userAgent",
                     width: "14rem",
-                    render: (data, type) => type === "display" ? `<span class="audit-user-agent">${escapeHtml(data)}</span>` : data
+                    render: (data, type) => type === "display" ? `<span class="audit-user-agent">${escapePalantirMarkup(data)}</span>` : data
                 }
             ],
             drawCallback: settings => {
                 $("#auditEventsTable tr").addClass("mdc-data-table__row");
                 $("#auditEventsTable td").addClass("mdc-data-table__cell");
+                namePalantirAuditTargetApplications("#auditEventsTable");
                 updateAuditActionsChart();
             }
         });
+        $("#auditEventsTable").off("click.auditTarget").on("click.auditTarget", "[data-audit-application]", openPalantirAuditTargetApplication);
         updateAuditActionsChart();
 
         let auditEventsRequestInFlight = false;
+        let auditEventsRefreshWanted = false;
+        let auditEventsUsername = "";
         const auditEventsRefreshButton = $("#refreshAuditEventsButton");
 
+        function auditPrincipalPattern(username) {
+            return `^${username.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}$`;
+        }
+
+        function showAuditEventsUsername(count) {
+            $("#showAllAuditEventsButton").prop("hidden", auditEventsUsername === "");
+            $("#auditEventsUsernameHint").text(auditEventsUsername === ""
+                ? "The audit records of every username are shown; enter a username to see only that username's records, matched regardless of case."
+                : `${count} audit record${count === 1 ? "" : "s"} for ${auditEventsUsername} in the chosen interval and action.`);
+        }
+
         function updateAuditEventsTable() {
-            if (auditEventsRequestInFlight
-                || !isPalantirPollingContextActive(Tabs.LOGGING, "#auditevents-tab")) {
-                return;
+            if (!isPalantirPollingContextActive(Tabs.LOGGING, "#auditevents-tab")) {
+                return null;
+            }
+            if (auditEventsRequestInFlight) {
+                auditEventsRefreshWanted = true;
+                return null;
             }
 
             const interval = $("#auditEventsIntervalFilter").val();
             const count = $("#auditEventsCountFilter").val();
             const actionFilter = $("#auditEventsActionFilter").val();
+            const username = auditEventsUsername;
+            const principal = username === "" ? "" : `&principal=${encodeURIComponent(auditPrincipalPattern(username))}`;
 
             auditEventsRequestInFlight = true;
             auditEventsRefreshButton.prop("disabled", true);
-            $.ajax({
-                url: `${CasActuatorEndpoints.auditLog()}?interval=${interval}&count=${count}`,
+            return $.ajax({
+                url: `${CasActuatorEndpoints.auditLog()}?interval=${encodeURIComponent(interval)}&count=${encodeURIComponent(count)}${principal}`,
                 type: "GET",
                 headers: {
                     "Content-Type": "application/x-www-form-urlencoded"
@@ -458,29 +473,48 @@ async function initializeAuditEventsOperations() {
                         console.error("Unable to parse audit events:", e);
                         return;
                     }
-                    auditEventsTable.clear();
-                    auditEvents
+                    if (username !== auditEventsUsername) {
+                        return;
+                    }
+                    const shown = auditEvents
                         .map(normalizeAuditEvent)
-                        .filter(entry => actionFilter === "all" || entry.actionType === actionFilter)
-                        .forEach(entry => auditEventsTable.row.add(entry));
-                    auditEventsTable.draw();
+                        .filter(entry => actionFilter === "all" || entry.actionType === actionFilter);
+                    auditEventsTable.clear();
+                    shown.forEach(entry => auditEventsTable.row.add(entry));
+                    auditEventsTable.draw(false);
+                    showAuditEventsUsername(shown.length);
                 },
                 error: (xhr, textStatus, errorThrown) => console.error("Error fetching data:", errorThrown),
                 complete: () => {
                     auditEventsRequestInFlight = false;
                     auditEventsRefreshButton.prop("disabled", false);
+                    if (auditEventsRefreshWanted) {
+                        auditEventsRefreshWanted = false;
+                        updateAuditEventsTable();
+                    }
                 }
             });
         }
+
+        $("#fmAuditEventsUsername").off("submit").on("submit", event => {
+            event.preventDefault();
+            auditEventsUsername = String($("#auditEventsUsername").val() ?? "").trim();
+            updateAuditEventsTable();
+        });
+        $("#showAllAuditEventsButton").off("click").on("click", () => {
+            $("#auditEventsUsername").val("").trigger("input");
+            auditEventsUsername = "";
+            updateAuditEventsTable();
+            $("#auditEventsUsername").trigger("focus");
+        });
 
         $("#auditEventsIntervalFilter, #auditEventsCountFilter, #auditEventsActionFilter").selectmenu({
             change: updateAuditEventsTable
         });
         auditEventsRefreshButton.off("click").on("click", updateAuditEventsTable);
 
-        const auditEventsRefreshInterval = palantirSettings().refreshInterval;
-        setInterval(updateAuditEventsTable, auditEventsRefreshInterval);
-        window.addEventListener(palantirPollingContextEvent, updateAuditEventsTable);
-        updateAuditEventsTable();
+        const refreshAuditEvents = PalantirPolling.every("audit events", updateAuditEventsTable,
+            {tab: Tabs.LOGGING, panel: "#auditevents-tab", status: "#auditevents-tab"});
+        refreshAuditEvents();
     }
 }

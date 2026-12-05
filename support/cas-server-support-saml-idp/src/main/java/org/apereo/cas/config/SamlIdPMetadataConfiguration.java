@@ -59,6 +59,8 @@ import org.apereo.cas.util.spring.boot.ConditionalOnMissingGraalVMNativeImage;
 import com.github.benmanes.caffeine.cache.Cache;
 import com.github.benmanes.caffeine.cache.CacheLoader;
 import com.github.benmanes.caffeine.cache.Caffeine;
+import io.micrometer.core.instrument.binder.MeterBinder;
+import io.micrometer.core.instrument.binder.cache.CaffeineCacheMetrics;
 import lombok.extern.slf4j.Slf4j;
 import lombok.val;
 import org.apache.velocity.app.VelocityEngine;
@@ -151,10 +153,12 @@ class SamlIdPMetadataConfiguration {
             @Qualifier(OpenSamlConfigBean.DEFAULT_BEAN_NAME)
             final ObjectProvider<OpenSamlConfigBean> openSamlConfigBean,
             @Qualifier(AuditableExecution.AUDITABLE_EXECUTION_REGISTERED_SERVICE_ACCESS)
-            final ObjectProvider<AuditableExecution> registeredServiceAccessStrategyEnforcer) {
+            final ObjectProvider<AuditableExecution> registeredServiceAccessStrategyEnforcer,
+            @Qualifier(HttpClient.BEAN_NAME_HTTPCLIENT)
+            final ObjectProvider<HttpClient> httpClient) {
             return new SamlRegisteredServiceCachedMetadataEndpoint(casProperties,
                 defaultSamlRegisteredServiceCachingMetadataResolver, servicesManager,
-                registeredServiceAccessStrategyEnforcer, openSamlConfigBean);
+                registeredServiceAccessStrategyEnforcer, openSamlConfigBean, httpClient);
         }
 
         @Bean
@@ -387,7 +391,7 @@ class SamlIdPMetadataConfiguration {
             final CasConfigurationProperties casProperties) {
             val idp = casProperties.getAuthn().getSamlIdp();
             return Caffeine.newBuilder().initialCapacity(10)
-                .maximumSize(100).expireAfterAccess(Beans.newDuration(idp.getMetadata().getCore().getCacheExpiration())).build();
+                .maximumSize(100).expireAfterWrite(Beans.newDuration(idp.getMetadata().getCore().getCacheExpiration())).build();
         }
 
         @ConditionalOnMissingBean(name = "chainingMetadataResolverCacheLoader")
@@ -420,6 +424,18 @@ class SamlIdPMetadataConfiguration {
             final OpenSamlConfigBean openSamlConfigBean) {
             return new SamlRegisteredServiceDefaultCachingMetadataResolver(
                 casProperties, chainingMetadataResolverCacheLoader, openSamlConfigBean);
+        }
+
+        @ConditionalOnMissingBean(name = "samlRegisteredServiceMetadataCacheMeterBinder")
+        @Bean
+        public MeterBinder samlRegisteredServiceMetadataCacheMeterBinder(
+            @Qualifier(SamlRegisteredServiceCachingMetadataResolver.BEAN_NAME)
+            final ObjectProvider<SamlRegisteredServiceCachingMetadataResolver> defaultSamlRegisteredServiceCachingMetadataResolver) {
+            return registry -> defaultSamlRegisteredServiceCachingMetadataResolver.ifAvailable(resolver -> {
+                if (resolver instanceof final SamlRegisteredServiceDefaultCachingMetadataResolver cachingResolver) {
+                    CaffeineCacheMetrics.monitor(registry, cachingResolver.getCache(), "samlRegisteredServiceMetadata");
+                }
+            });
         }
     }
 

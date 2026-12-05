@@ -4,7 +4,7 @@ const cas = require("../../cas.js");
 
 const ENTITY_ID = "http://localhost:9443/simplesaml/module.php/saml/sp/metadata.php/default-sp";
 const MANAGERS_URL = "https://localhost:8443/cas/actuator/samlIdPRegisteredServiceMetadata/managers";
-const MANAGER_URL = `${MANAGERS_URL}/DynamoDbSamlRegisteredServiceMetadataResolver`;
+const MANAGER_URL = `${MANAGERS_URL}/Amazon%20DynamoDB`;
 const SP_TABLE = "DynamoDbCasSamlMetadata";
 const IDP_TABLE = "DynamoDbCasSamlIdPMetadata";
 
@@ -13,6 +13,7 @@ async function metadataDocuments() {
 }
 
 (async () => {
+    let failed = false;
     await cas.logg("Identity provider and service provider metadata are kept in DynamoDb");
     const idpItems = await cas.dynamoDbScan(IDP_TABLE);
     assert(idpItems.length > 0, "The identity provider metadata must be kept in DynamoDb");
@@ -27,7 +28,7 @@ async function metadataDocuments() {
 
     await cas.logg("The DynamoDb metadata manager is listed, and documents can be fetched and replaced by id");
     const managers = JSON.parse(await cas.doRequest(MANAGERS_URL, "GET", {"Accept": "application/json"}));
-    const manager = managers.find((entry) => entry.name === "DynamoDbSamlRegisteredServiceMetadataResolver");
+    const manager = managers.find((entry) => entry.name === "Amazon DynamoDB");
     assert(manager !== undefined && manager.sourceId === "dynamodb://");
     const stored = JSON.parse(await cas.doRequest(`${MANAGER_URL}/${documents[0].id}`, "GET", {"Accept": "application/json"}));
     assert(stored.entityId === ENTITY_ID && stored.value === documents[0].value);
@@ -51,8 +52,12 @@ async function metadataDocuments() {
         await cas.sleep(3000);
         await cas.assertPageTitle(page, "CAS - Central Authentication Service Log In Successful");
         await cas.assertInnerText(page, "#content div h2", "Log In Successful");
+    } catch (e) {
+        failed = true;
+        throw e;
     } finally {
         await cas.closeBrowser(browser);
+        process.exit(failed ? 1 : 0);
     }
 
     await cas.logg("Removing the service provider metadata document removes it from DynamoDb");

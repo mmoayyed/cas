@@ -19,6 +19,7 @@ import org.apereo.cas.util.lock.DefaultLockRepository;
 import org.apereo.cas.util.lock.LockRepository;
 import org.apereo.cas.util.nativex.CasRuntimeHintsRegistrar;
 import org.apereo.cas.util.spring.ApplicationContextProvider;
+import org.apereo.cas.util.spring.PseudoPlatformTransactionManager;
 import org.apereo.cas.util.spring.beans.BeanCondition;
 import org.apereo.cas.util.spring.beans.BeanContainer;
 import org.apereo.cas.util.spring.beans.BeanSupplier;
@@ -41,7 +42,6 @@ import org.springframework.context.annotation.Primary;
 import org.springframework.context.annotation.ScopedProxyMode;
 import org.springframework.integration.jdbc.lock.JdbcLockRegistry;
 import org.springframework.integration.support.locks.LockRegistry;
-import org.springframework.integration.transaction.PseudoTransactionManager;
 import org.springframework.orm.jpa.JpaTransactionManager;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionOperations;
@@ -72,7 +72,10 @@ public class CasJpaTicketRegistryAutoConfiguration {
             final CasConfigurationProperties casProperties) {
             return BeanSupplier.of(CloseableDataSource.class)
                 .when(CONDITION.given(applicationContext.getEnvironment()))
-                .supply(() -> JpaBeans.newDataSource(casProperties.getTicket().getRegistry().getJpa()))
+                .supply(() -> {
+                    val jpa = casProperties.getTicket().getRegistry().getJpa();
+                    return JpaBeans.newDataSource(new JpaTicketEntityFactory(jpa.getDialect()).withDialectDefaults(jpa));
+                })
                 .otherwiseProxy()
                 .get();
         }
@@ -122,7 +125,8 @@ public class CasJpaTicketRegistryAutoConfiguration {
                             ? Set.of(new JpaTicketEntityFactory(properties.getDialect()).getType().getName())
                             : Set.of())
                         .build();
-                    return jpaBeanFactory.newEntityManagerFactoryBean(ctx, properties);
+                    return jpaBeanFactory.newEntityManagerFactoryBean(ctx,
+                        new JpaTicketEntityFactory(properties.getDialect()).withDialectDefaults(properties));
                 }))
                 .otherwiseProxy()
                 .get();
@@ -141,7 +145,7 @@ public class CasJpaTicketRegistryAutoConfiguration {
             return BeanSupplier.of(PlatformTransactionManager.class)
                 .when(CONDITION.given(applicationContext.getEnvironment()))
                 .supply(() -> new JpaTransactionManager(emf))
-                .otherwise(PseudoTransactionManager::new)
+                .otherwise(PseudoPlatformTransactionManager::new)
                 .get();
         }
     }
@@ -220,6 +224,17 @@ public class CasJpaTicketRegistryAutoConfiguration {
     static class JpaTicketRegistryLockingConfiguration {
         private static final BeanCondition CONDITION_LOCKING = BeanCondition.on("cas.ticket.registry.core.enable-locking").isTrue().evenIfMissing();
 
+        /**
+         * The JDBC lock repository. The container calls {@code afterPropertiesSet} on the returned repository, which on
+         * PostgreSQL appends a conflict hint to the insert query; calling it here as well would append the hint twice
+         * and break every lock. Refresh-scoped beans do not receive {@code afterSingletonsInstantiated}, so that one is
+         * called here.
+         *
+         * @param ticketTransactionManager the ticket transaction manager
+         * @param applicationContext       the application context
+         * @param dataSourceTicket         the ticket data source
+         * @return the lock repository
+         */
         @Bean
         @RefreshScope(proxyMode = ScopedProxyMode.DEFAULT)
         public org.springframework.integration.jdbc.lock.LockRepository jdbcLockRepository(
@@ -234,7 +249,6 @@ public class CasJpaTicketRegistryAutoConfiguration {
                     val repo = new org.springframework.integration.jdbc.lock.DefaultLockRepository(dataSourceTicket);
                     repo.setApplicationContext(applicationContext);
                     repo.setTransactionManager(ticketTransactionManager);
-                    repo.afterPropertiesSet();
                     repo.afterSingletonsInstantiated();
                     return repo;
                 })
@@ -263,7 +277,7 @@ public class CasJpaTicketRegistryAutoConfiguration {
             final LockRegistry jdbcLockRegistry) {
             return BeanSupplier.of(LockRepository.class)
                 .when(CONDITION_LOCKING.given(applicationContext.getEnvironment()))
-                .supply(() -> new DefaultLockRepository(jdbcLockRegistry))
+                .supply(() -> new DefaultLockRepository(jdbcLockRegistry::obtain))
                 .otherwise(LockRepository::noOp)
                 .get();
         }

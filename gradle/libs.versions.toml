@@ -2,7 +2,7 @@
 aceEditor = "1.44.0"
 acmeClient = "5.1.0"
 amazonDax = "2.0.11"
-amazonSdk = "2.57.0"
+amazonSdk = "2.59.13"
 azureInsights = "3.7.10"
 azureKustoLog4j = "1.0.0"
 animateCss = "4.1.1"
@@ -12,49 +12,46 @@ apacheFediz = "1.7.2"
 apacheIgnite = "3.1.0"
 apacheVelocityEngine = "2.4.1"
 apiGuardian = "1.1.2"
-arrow = "19.0.0"
-aspectj = "1.9.25.1"
-authlete = "1.10"
+arrow = "20.0.0"
+aspectj = "1.9.27"
+authlete = "1.11"
 authleteCbor = "1.21"
-awaitility = "4.3.0"
+awaitility = "4.4.0"
 awsmemcached = "1.2.4"
-azureIdentity = "1.18.7"
+azureIdentity = "1.19.0"
 azureMapsGeoLocation = "1.0.0-beta.3"
 azureMapsSearch = "2.0.0-beta.2"
-azuread = "1.26.0"
+azuread = "1.26.1"
 base64Js = "1.5.1"
 bootstrap = "5.3.8"
 bootstrapSelect = "1.13.18"
-bouncycastleProv = "1.86"
-bouncycastlePkix = "1.86"
+bouncycastleProv = "1.87"
+bouncycastlePkix = "1.87"
 bucket4j = "8.10.1"
 caffeine = "3.3.1"
 casClient = "4.1.1"
 cbor = "4.5.6"
-chartJsCore = "4.5.1"
-checkstyle = "14.3.0"
-checkerQual = "4.3.1"
-classgraph = "6.0.0"
+chartJsCore = "4.6.2"
+checkstyle = "14.5.0"
+checkerQual = "4.4.0"
+classgraph = "6.0.2"
 commonsBeans = "1.11.0"
 commonsCli = "1.11.0"
-commonsCodec = "1.22.1"
+commonsCodec = "1.23.0"
 commonsCollections = "4.6.0"
 commonsCollections3 = "3.2.2"
-commonsCompress = "1.28.0"
 commonsIo = "2.22.0"
-commonsJexl = "3.7.1"
-commonsLang = "3.21.0"
+commonsLang = "3.22.0"
 commonsPool = "2.13.1"
 commonsText = "1.15.0"
 commonsValidator = "1.11.0"
-cosmosdb = "4.83.0"
 cqEngine = "3.6.0"
 cryptacular = "1.3.0"
 curator = "5.9.0"
 cytoscapeCoseBilkent = "4.1.0"
-d3Dsv = "3.0.1"
+d3Dsv = "3.0.2"
 d3Sankey = "0.12.3"
-datatables = "3.0.4"
+datatables = "3.1.6"
 dexie = "4.4.4"
 disruptor = "4.0.0"
 dom4j = "2.2.0"
@@ -64,91 +61,89 @@ duoUniversalSdk = "1.4.0"
 eclipseAngusMail = "2.0.5"
 eclipseLink = "5.0.2"
 ehcache3 = "3.12.0"
-errorprone = "2.50.0"
-elasticApm = "1.57.1"
+errorprone = "2.53.0"
+elasticApm = "1.57.2"
 eurekaClient = "2.0.6"
 fingerprintJs = "5.2.0"
-firebaseAdmin = "9.11.0"
+firebaseAdmin = "9.12.0"
 fluentd = "0.3.4"
 fluentdLog4j = "1.0.0"
 fontAwesome = "7.3.0"
-geode = "2.0.3"
-googleApiClient = "2.9.1"
+geode = "2.0.4"
+googleApiClient = "2.9.2"
 googleAuth = "1.5.0"
-googleCloudLogging = "3.40.0"
-googleCloudMonitor = "3.100.0"
-googleCloudSdk = "8.2.4"
+googleCloudLogging = "3.44.0"
+googleCloudMonitor = "3.104.0"
+googleCloudSdk = "8.3.1"
 googleMapsGeoCoding = "2.2.0"
 googleZxing = "3.5.4"
-graalVm = "25.4.4.1.1"
-graalVmMetadataRepository = "1.1.16"
-groovy = "6.0.0"
-grouper = "7.9.0"
-gson = "2.14.0"
-guava = "33.7.2-jre"
+graalVm = "25.6.5.1"
+graalVmMetadataRepository = "1.1.20"
+groovy = "6.0.1"
+grouper = "7.10.0"
+gson = "2.15.0"
+guava = "33.8.0-jre"
 h2 = "2.5.252"
 hazelcast = "5.7.0"
 hazelcastSession = "4.0.0"
 hazelcastJClouds = "3.7.2"
 hazelcastZooKeeper = "4.0.2"
-hibernate = "7.4.13.Final"
-hibernateValidator = "9.1.5.Final"
+hibernate = "7.4.17.Final"
+hibernateValidator = "9.2.0.Final"
 highlightJs = "11.11.1"
 hikari = "7.1.0"
 hotkeysJs = "4.0.1"
 hjson = "3.1.0"
 hsql = "2.7.4"
-httpCore = "5.4.4"
+httpCore = "5.5"
 httpCore4 = "4.4.16"
 httpclient = "5.6.5"
 httpclient4 = "4.5.14"
 hypersistence = "3.16.0"
 influxDb = "1.11.1"
-ipGeoLocation = "3.0.1"
-jackson2 = "2.22.4"
-jackson2DataBind = "2.22.4"
-jackson = "3.2.4"
-jacksonAnnotations = "2.22"
+ipGeoLocation = "3.0.2"
+jackson2 = "2.23.0"
+jackson2DataBind = "2.23.0"
+jackson = "3.3.0"
+jacksonAnnotations = "2.23"
 jacksonAsl = "1.9.13"
-jacksonDataBind = "3.2.4"
-jacoco = "0.8.15"
+jacksonDataBind = "3.3.0"
+jacoco = "0.8.16"
 jakartaActivation = "2.1.4"
 jakartaAnnotationApi = "3.0.0"
 jakartaEl = "6.0.1"
 jakartaElImpl = "6.0.0"
-jakartaJms = "3.1.0"
 jakartaJstl = "3.0.2"
 jakartaServlet = "6.1.0"
-jakartaSoapApi = "3.0.2"
 jakartaValidation = "3.1.1"
 jansi = "2.4.3"
 jasypt = "1.9.3"
 javaMelody = "2.9.0"
 javaParser = "3.28.2"
-javers = "7.11.9"
+javers = "7.13.0"
 jaxbApi = "4.0.5"
 jaxbImpl = "4.0.9"
-jaxbRuntime = "4.0.5"
 jcifs = "1.3.17"
 jclouds = "2.7.0"
 jcloudsGoogleEngine = "1.9.3"
 jcpiAnnotations = "1.0-1"
 jdom = "2.0.6.1"
-jetcd = "0.8.7"
-jetty = "12.1.14"
-jgit = "7.8.0.202609011348-r"
-jodaTime = "2.15.0"
-jool = "0.9.15"
+jetcd = "0.8.8"
+jetty = "12.1.15"
+jgit = "7.8.1.202611041320-r"
+jodaTime = "2.15.1"
+jool = "0.9.16"
 jose4j = "0.9.7"
 jpaPersistenceApi = "3.2.0"
-jquery = "4.0.0"
+jquery = "4.1.0"
 jqueryContextMenu = "2.10.1"
 jqueryUi = "1.14.2"
 jradius = "1.1.5"
+jsDiff = "8.0.4"
 json = "20260814"
-jsonSmart = "2.6.0"
+jsonSmart = "2.6.1"
 jsonassert = "1.5.3"
-jsoup = "1.23.2"
+jsoup = "1.24.1"
 jspecify = "1.0.1"
 jsr305 = "3.0.2"
 jsYaml = "4.3.2"
@@ -162,129 +157,123 @@ kryo = "5.7.1"
 kryoSerializers = "0.45"
 ldaptive = "2.5.1"
 log4j = "2.26.1"
-logback = "1.6.5"
-logbackAccess = "2.0.15"
+logback = "1.6.8"
+logbackAccess = "2.0.16"
 loki = "0.9.43"
 lombok = "1.18.48"
-lucene = "10.5.2"
-lz4 = "1.12.0"
+lucene = "10.6.0"
+lz4 = "1.15.0"
 mailgun = "2.4.2"
-mailjet = "6.0.1"
-mariaDb = "3.5.10"
+mailjet = "6.2.0"
+mariaDb = "4.0.0"
 material = "14.0.0"
-maxmind = "5.2.0"
+maxmind = "5.3.0"
 mdiFont = "7.4.47"
-mermaid = "12.0.0"
-micrometer = "1.18.0-M2"
-micrometerTracing = "1.8.0-M2"
-mockito = "5.24.0"
+mermaid = "12.3.0"
+micrometer = "1.18.0"
+micrometerTracing = "1.8.0"
+mockito = "5.25.0"
 mockitoInline = "5.2.0"
-mongoDriver = "5.13.0"
+mongoDriver = "5.15.0"
 mongoSpringSession = "4.0.0"
-mssqlServer = "13.6.1.jre11"
+mssqlServer = "13.6.3.jre11"
 mustache = "1.16"
 mysql = "26.10.0"
-netbeansLibProfiler = "RELEASE310"
+netbeansLibProfiler = "RELEASE320"
 netflixEventBus = "0.3.0"
-netty = "4.2.19.Final"
+netty = "4.2.21.Final"
 nexmo = "5.6.0"
-nimbusJose = "10.10"
-nimbusOidc = "11.38.2"
+nimbusJose = "10.11"
+nimbusOidc = "11.39"
 normalize = "8.0.1"
 notyf = "3.10.0"
-nullaway = "0.14.2"
-okhttp3 = "5.5.0"
+nullaway = "0.14.4"
+okhttp3 = "5.5.1"
 okio = "3.18.2"
 okioHttp = "2.7.5"
 oktaHttpClient = "8.2.5"
 oktaSdk = "3.0.0"
-opensaml = "5.2.3"
-oracleJdbc = "23.26.3.0.0"
-oshi = "7.7.2"
-otel = "1.67.0"
-pac4j = "6.5.9"
+opensaml = "5.3.0"
+oracleJdbc = "23.26.4.0.0"
+otel = "1.68.0"
+pac4j = "6.7.0"
 permitio = "2.2.5"
-postgresql = "42.7.14"
+postgresql = "42.7.15"
 prometheus = "1.10.0"
 pulsar = "4.2.5"
 pushy = "0.15.6"
-quartz = "2.5.2"
 redisLettuce = "7.9.0.RELEASE"
 retrofit = "3.0.0"
 saajImpl = "3.0.6"
 scimSdkClient = "1.35.0"
-semver = "3.1.0"
 sendGrid = "4.10.3"
-sentry = "8.61.0"
-shibbolethUtilJavaSupport = "9.2.3"
-slackClient = "1.52.0"
+sentry = "8.66.0"
+shibbolethUtilJavaSupport = "9.3.0"
+slackClient = "1.56.0"
 slf4j = "2.0.20"
 snakeYaml = "2.7"
 socketJsClient = "1.5.1"
-splunkLogging = "1.11.11"
-spring = "7.1.0-M2"
-springBoot = "4.2.0-M2"
-springAi = "2.1.0-M1"
-springBootAdmin = "4.1.4"
-springCloudAzure = "7.4.0"
-springCloudBus = "5.1.0-M1"
-springCloudCommons = "5.1.0-M1"
-springCloudConfig = "5.1.0-M1"
-springCloudConsul = "5.1.0-M1"
-springCloudEureka = "5.1.0-M1"
-springCloudKubernetes = "5.1.0-M1"
-springCloudVault = "5.1.0-M1"
-springCloudZookeeper = "5.1.0-M1"
-springDataCassandra = "5.2.0-M2"
-springDataCommons = "4.2.0-M2"
-springDataCosmosDb = "7.4.0"
-springDataMongoDb = "5.2.0-M2"
-springDataRedis = "4.2.0-M2"
-springDoc = "3.1.1"
-springIntegration = "7.2.0-M2"
-springKafka = "4.2.0-M2"
-springRabbit = "4.2.0-M2"
-springSecurity = "7.2.0-M2"
+splunkLogging = "1.11.12"
+spring = "7.1.0"
+springBoot = "4.2.0"
+springAi = "2.1.0"
+springBootAdmin = "4.1.5"
+springCloudAzure = "7.5.0"
+springCloudBus = "5.1.0"
+springCloudCommons = "5.1.0"
+springCloudConfig = "5.1.0"
+springCloudConsul = "5.1.0"
+springCloudEureka = "5.1.0"
+springCloudKubernetes = "5.1.0"
+springCloudVault = "5.1.0"
+springCloudZookeeper = "5.1.0"
+springDataCassandra = "5.2.0"
+springDataCommons = "4.2.0"
+springDataMongoDb = "5.2.0"
+springDataRedis = "4.2.0"
+springDoc = "3.2.1"
+springIntegration = "7.2.0"
+springKafka = "4.2.0"
+springRabbit = "4.2.0"
+springSecurity = "7.2.0"
 springSecurityRsa = "1.1.5"
-springSession = "4.2.0-M1"
-springShell = "4.0.3"
-springWebflow = "4.0.1"
-springWs = "5.1.0-M1"
+springSession = "4.2.0"
+springShell = "4.0.4"
+springWebflow = "4.0.2"
+springWs = "5.1.0"
 spymemcached = "2.12.3"
 stompWebSocket = "2.3.4"
-streamBuffer = "2.1.0"
-swagger = "2.2.55"
-sweetAlert = "11.26.25"
+swagger = "3.0.0"
+sweetAlert = "11.26.26"
 trumbowyg = "2.31.0"
 textEncoding = "0.7.0"
 textMagic = "3.0.50038"
-thymeleaf = "3.1.5.RELEASE"
+thymeleaf = "3.1.7.RELEASE"
 thymeleafDialect = "3.2.0"
-tomcat = "11.0.27"
-tomSelect = "2.6.2"
-twilio = "13.1.0"
-unboundid = "7.0.5"
+tomcat = "11.0.29"
+tomSelect = "2.7.0"
+twilio = "13.2.1"
+unboundid = "7.0.6"
 whatWgFetch = "3.6.20"
-wsApi = "4.0.3"
 wsdl4j = "1.6.3"
-wss4j = "4.0.2"
+wss4j = "4.0.3"
 xmlSec = "4.0.4"
 yubico = "3.1.0"
 yubicoWebauthn = "2.10.1"
 yugabytedb = "42.7.3-yb-7"
 zipkinBrave = "3.5.3"
-zookeeper = "3.9.6"
+zookeeper = "3.10.0"
 zxcvbn = "4.4.2"
 
 #################################################################
 # This section handles Gradle build classpath dependency versions
 #################################################################
 gradleGit = "1.0.0"
-gradleLombok = "9.8.2"
+gradleLombok = "9.8.3"
 gradleNullAway = "3.3.0"
-gradleErrorProne = "5.1.1"
-gradleGraalVmNative = "1.1.16"
-gradleSonarqube = "7.5.0.8588"
+gradleErrorProne = "5.2.0"
+gradleGraalVmNative = "1.1.20"
+gradleSonarqube = "7.6.0.18749"
 gradleNmcpPublishing = "1.6.2"
 gradleJib = "3.5.4"
 
@@ -309,17 +298,14 @@ apm-agent-api = { module = "co.elastic.apm:apm-agent-api", version.ref = "elasti
 apm-agent-attach = { module = "co.elastic.apm:apm-agent-attach", version.ref = "elasticApm" }
 arrow-memory-netty = { module = "org.apache.arrow:arrow-memory-netty", version.ref = "arrow" }
 arrow-memory-unsafe = { module = "org.apache.arrow:arrow-memory-unsafe", version.ref = "arrow" }
-aspectjrt = { module = "org.aspectj:aspectjrt", version.ref = "aspectj" }
 aspectjweaver = { module = "org.aspectj:aspectjweaver", version.ref = "aspectj" }
 authlete-cbor = { module = "com.authlete:cbor", version.ref = "authleteCbor" }
 authlete-sd-jwt = { module = "com.authlete:sd-jwt", version.ref = "authlete" }
 awaitility = { module = "org.awaitility:awaitility", version.ref = "awaitility" }
 aws-core = { module = "software.amazon.awssdk:aws-core", version.ref = "amazonSdk" }
-azure-cosmos = { module = "com.azure:azure-cosmos", version.ref = "cosmosdb" }
 azure-identity = { module = "com.azure:azure-identity", version.ref = "azureIdentity" }
 azure-maps-geolocation = { module = "com.azure:azure-maps-geolocation", version.ref = "azureMapsGeoLocation" }
 azure-maps-search = { module = "com.azure:azure-maps-search", version.ref = "azureMapsSearch" }
-azure-spring-data-cosmos = { module = "com.azure:azure-spring-data-cosmos", version.ref = "springDataCosmosDb" }
 azure-insights-agent = { module = "com.microsoft.azure:applicationinsights-runtime-attach", version.ref = "azureInsights" }
 azure-kusto-log4j = { module = "com.microsoft.azure.kusto:azure-kusto-log4j", version.ref = "azureKustoLog4j" }
 base64-js = { module = "org.webjars.npm:base64-js", version.ref = "base64Js" }
@@ -346,9 +332,7 @@ commons-cli = { module = "commons-cli:commons-cli", version.ref = "commonsCli" }
 commons-codec = { module = "commons-codec:commons-codec", version.ref = "commonsCodec" }
 commons-collections = { module = "commons-collections:commons-collections", version.ref = "commonsCollections3" }
 commons-collections4 = { module = "org.apache.commons:commons-collections4", version.ref = "commonsCollections" }
-commons-compress = { module = "org.apache.commons:commons-compress", version.ref = "commonsCompress" }
 commons-io = { module = "commons-io:commons-io", version.ref = "commonsIo" }
-commons-jexl3 = { module = "org.apache.commons:commons-jexl3", version.ref = "commonsJexl" }
 commons-lang3 = { module = "org.apache.commons:commons-lang3", version.ref = "commonsLang" }
 commons-pool2 = { module = "org.apache.commons:commons-pool2", version.ref = "commonsPool" }
 commons-text = { module = "org.apache.commons:commons-text", version.ref = "commonsText" }
@@ -414,7 +398,6 @@ h2 = { module = "com.h2database:h2", version.ref = "h2" }
 hazelcast-sdk = { module = "com.hazelcast:hazelcast", version.ref = "hazelcast" }
 hazelcast-spring-session = { module = "com.hazelcast.spring:hazelcast-spring-session", version.ref = "hazelcastSession" }
 hazelcast-jclouds = { module = "com.hazelcast:hazelcast-jclouds", version.ref = "hazelcastJClouds" }
-hazelcast-sql = { module = "com.hazelcast:hazelcast-sql", version.ref = "hazelcast" }
 hazelcast-zookeeper = { module = "com.hazelcast:hazelcast-zookeeper", version.ref = "hazelcastZooKeeper" }
 hibernate-ant = { module = "org.hibernate.orm:hibernate-ant", version.ref = "hibernate" }
 hibernate-community-dialects = { module = "org.hibernate.orm:hibernate-community-dialects", version.ref = "hibernate" }
@@ -448,7 +431,6 @@ jackson-dataformat-cbor = { module = "tools.jackson.dataformat:jackson-dataforma
 jackson-dataformat-properties = { module = "tools.jackson.dataformat:jackson-dataformat-properties", version.ref = "jackson" }
 jackson-dataformat-smile = { module = "tools.jackson.dataformat:jackson-dataformat-smile", version.ref = "jackson" }
 jackson-dataformat-xml = { module = "tools.jackson.dataformat:jackson-dataformat-xml", version.ref = "jackson" }
-jackson-dataformat-xml2 = { module = "com.fasterxml.jackson.dataformat:jackson-dataformat-xml", version.ref = "jackson2DataBind" }
 jackson-dataformat-yaml = { module = "tools.jackson.dataformat:jackson-dataformat-yaml", version.ref = "jackson" }
 jackson-datatype-guava = { module = "tools.jackson.datatype:jackson-datatype-guava", version.ref = "jackson" }
 jackson-mapper-asl = { module = "org.codehaus.jackson:jackson-mapper-asl", version.ref = "jacksonAsl" }
@@ -457,16 +439,12 @@ jackson-module-jakarta-xmlbind-annotations = { module = "tools.jackson.module:ja
 jakarta-activation-api = { module = "jakarta.activation:jakarta.activation-api", version.ref = "jakartaActivation" }
 jakarta-annotation-api = { module = "jakarta.annotation:jakarta.annotation-api", version.ref = "jakartaAnnotationApi" }
 jakarta-el-api = { module = "jakarta.el:jakarta.el-api", version.ref = "jakartaEl" }
-jakarta-jms-api = { module = "jakarta.jms:jakarta.jms-api", version.ref = "jakartaJms" }
-jakarta-mail = { module = "org.eclipse.angus:jakarta.mail", version.ref = "eclipseAngusMail" }
 jakarta-persistence-api = { module = "jakarta.persistence:jakarta.persistence-api", version.ref = "jpaPersistenceApi" }
 jakarta-servlet-api = { module = "jakarta.servlet:jakarta.servlet-api", version.ref = "jakartaServlet" }
 jakarta-servlet-jsp-jstl-api = { module = "jakarta.servlet.jsp.jstl:jakarta.servlet.jsp.jstl-api", version.ref = "jakartaJstl" }
 jakarta-transaction-api = { module = "jakarta.transaction:jakarta.transaction-api", version.ref = "jta" }
 jakarta-validation-api = { module = "jakarta.validation:jakarta.validation-api", version.ref = "jakartaValidation" }
 jakarta-xml-bind-api = { module = "jakarta.xml.bind:jakarta.xml.bind-api", version.ref = "jaxbApi" }
-jakarta-xml-soap-api = { module = "jakarta.xml.soap:jakarta.xml.soap-api", version.ref = "jakartaSoapApi" }
-jakarta-xml-ws-api = { module = "jakarta.xml.ws:jakarta.xml.ws-api", version.ref = "wsApi" }
 jansi = { module = "org.fusesource.jansi:jansi", version.ref = "jansi" }
 jasypt = { module = "org.jasypt:jasypt", version.ref = "jasypt" }
 java-driver-core = { module = "org.apache.cassandra:java-driver-core", version.ref = "apacheCassandra" }
@@ -475,7 +453,6 @@ javamelody-spring-boot-starter = { module = "net.bull.javamelody:javamelody-spri
 javaparser-core = { module = "com.github.javaparser:javaparser-core", version.ref = "javaParser" }
 javers-spring-boot-starter-mongo = { module = "org.javers:javers-spring-boot-starter-mongo", version.ref = "javers" }
 jaxb-impl = { module = "com.sun.xml.bind:jaxb-impl", version.ref = "jaxbImpl" }
-jaxws-rt = { module = "com.sun.xml.ws:jaxws-rt", version.ref = "jaxbRuntime" }
 jcifs = { module = "jcifs:jcifs", version.ref = "jcifs" }
 jcip-annotations = { module = "com.github.stephenc.jcip:jcip-annotations", version.ref = "jcpiAnnotations" }
 jclouds-allcompute = { module = "org.apache.jclouds:jclouds-allcompute", version.ref = "jclouds" }
@@ -499,6 +476,7 @@ jradius-dictionary = { module = "net.jradius:jradius-dictionary", version.ref = 
 jradius-extended = { module = "net.jradius:jradius-extended", version.ref = "jradius" }
 jradius-extras = { module = "net.jradius:jradius-extras", version.ref = "jradius" }
 jradius-server = { module = "net.jradius:jradius-server", version.ref = "jradius" }
+jsdiff = { module = "org.webjars.npm:diff", version.ref = "jsDiff" }
 json-smart = { module = "net.minidev:json-smart", version.ref = "jsonSmart" }
 jsonassert = { module = "org.skyscreamer:jsonassert", version.ref = "jsonassert" }
 jsoup = { module = "org.jsoup:jsoup", version.ref = "jsoup" }
@@ -608,12 +586,10 @@ opensaml-xmlsec-impl = { module = "org.opensaml:opensaml-xmlsec-impl", version.r
 opentelemetry-exporter-otlp = { module = "io.opentelemetry:opentelemetry-exporter-otlp", version.ref = "otel" }
 opentelemetry-sdk-autoconfigure = { module = "io.opentelemetry:opentelemetry-sdk-extension-autoconfigure", version.ref = "otel" }
 orgjson = { module = "org.json:json", version.ref = "json" }
-oshi-core = { module = "com.github.oshi:oshi-core", version.ref = "oshi" }
 pac4j-cas = { module = "org.pac4j:pac4j-cas", version.ref = "pac4j" }
 pac4j-core = { module = "org.pac4j:pac4j-core", version.ref = "pac4j" }
 pac4j-http = { module = "org.pac4j:pac4j-http", version.ref = "pac4j" }
 pac4j-jakartaee = { module = "org.pac4j:pac4j-jakartaee", version.ref = "pac4j" }
-pac4j-jwt = { module = "org.pac4j:pac4j-jwt", version.ref = "pac4j" }
 pac4j-oauth = { module = "org.pac4j:pac4j-oauth", version.ref = "pac4j" }
 pac4j-oidc = { module = "org.pac4j:pac4j-oidc", version.ref = "pac4j" }
 pac4j-saml = { module = "org.pac4j:pac4j-saml", version.ref = "pac4j" }
@@ -623,13 +599,11 @@ postgresql = { module = "org.postgresql:postgresql", version.ref = "postgresql" 
 prometheus = { module = "io.prometheus:prometheus-metrics-exposition-formats", version.ref = "prometheus" }
 pulsar-client-api = { module = "org.apache.pulsar:pulsar-client-api", version.ref = "pulsar" }
 pushy = { module = "com.eatthepath:pushy", version.ref = "pushy" }
-quartz = { module = "org.quartz-scheduler:quartz", version.ref = "quartz" }
 retrofit = { module = "com.squareup.retrofit2:retrofit", version.ref = "retrofit" }
 s3 = { module = "software.amazon.awssdk:s3", version.ref = "amazonSdk" }
 saaj-impl = { module = "com.sun.xml.messaging.saaj:saaj-impl", version.ref = "saajImpl" }
 scim-sdk-client = { module = "de.captaingoldfish:scim-sdk-client", version.ref = "scimSdkClient" }
 secretsmanager = { module = "software.amazon.awssdk:secretsmanager", version.ref = "amazonSdk" }
-semver4j = { module = "com.vdurmont:semver4j", version.ref = "semver" }
 sendgrid-java = { module = "com.sendgrid:sendgrid-java", version.ref = "sendGrid" }
 sentry-log4j2 = { module = "io.sentry:sentry-log4j2", version.ref = "sentry" }
 sentry-spring-boot-starter-jakarta = { module = "io.sentry:sentry-spring-boot-4-starter", version.ref = "sentry" }
@@ -670,7 +644,6 @@ spring-boot-session-redis = { module = "org.springframework.boot:spring-boot-ses
 spring-boot-sql = { module = "org.springframework.boot:spring-boot-sql", version.ref = "springBoot" }
 spring-boot-thymeleaf = { module = "org.springframework.boot:spring-boot-thymeleaf", version.ref = "springBoot" }
 spring-boot-transaction = { module = "org.springframework.boot:spring-boot-transaction", version.ref = "springBoot" }
-spring-boot-quartz = { module = "org.springframework.boot:spring-boot-quartz", version.ref = "springBoot" }
 spring-boot-web-server = { module = "org.springframework.boot:spring-boot-web-server", version.ref = "springBoot" }
 spring-boot-webmvc-core = { module = "org.springframework.boot:spring-boot-webmvc", version.ref = "springBoot" }
 spring-boot-webmvc-test = { module = "org.springframework.boot:spring-boot-webmvc-test", version.ref = "springBoot" }
@@ -705,6 +678,7 @@ spring-boot-starter-validation = { module = "org.springframework.boot:spring-boo
 spring-boot-starter-web-sdk = { module = "org.springframework.boot:spring-boot-starter-web", version.ref = "springBoot" }
 spring-boot-starter-web-services = { module = "org.springframework.boot:spring-boot-starter-web-services", version.ref = "springBoot" }
 spring-boot-starter-websocket = { module = "org.springframework.boot:spring-boot-starter-websocket", version.ref = "springBoot" }
+spring-boot-starter-zipkin = { module = "org.springframework.boot:spring-boot-starter-zipkin", version.ref = "springBoot" }
 spring-cloud-azure-starter-actuator = { module = "com.azure.spring:spring-cloud-azure-starter-actuator", version.ref = "springCloudAzure" }
 spring-cloud-azure-starter-keyvault-sdk = { module = "com.azure.spring:spring-cloud-azure-starter-keyvault", version.ref = "springCloudAzure" }
 spring-cloud-azure-starter-keyvault-secrets = { module = "com.azure.spring:spring-cloud-azure-starter-keyvault-secrets", version.ref = "springCloudAzure" }
@@ -746,11 +720,9 @@ spring-expression = { module = "org.springframework:spring-expression", version.
 spring-integration-amqp = { module = "org.springframework.integration:spring-integration-amqp", version.ref = "springIntegration" }
 spring-integration-core = { module = "org.springframework.integration:spring-integration-core", version.ref = "springIntegration" }
 spring-integration-jdbc = { module = "org.springframework.integration:spring-integration-jdbc", version.ref = "springIntegration" }
-spring-integration-jmx = { module = "org.springframework.integration:spring-integration-jmx", version.ref = "springIntegration" }
 spring-integration-redis = { module = "org.springframework.integration:spring-integration-redis", version.ref = "springIntegration" }
 spring-integration-zookeeper = { module = "org.springframework.integration:spring-integration-zookeeper", version.ref = "springIntegration" }
 spring-jdbc = { module = "org.springframework:spring-jdbc", version.ref = "spring" }
-spring-jms = { module = "org.springframework:spring-jms", version.ref = "spring" }
 spring-kafka = { module = "org.springframework.kafka:spring-kafka", version.ref = "springKafka" }
 spring-messaging = { module = "org.springframework:spring-messaging", version.ref = "spring" }
 spring-orm = { module = "org.springframework:spring-orm", version.ref = "spring" }
@@ -779,11 +751,10 @@ spymemcached = { module = "net.spy:spymemcached", version.ref = "spymemcached" }
 sqs = { module = "software.amazon.awssdk:sqs", version.ref = "amazonSdk" }
 ssm = { module = "software.amazon.awssdk:ssm", version.ref = "amazonSdk" }
 stomp-websocket = { module = "org.webjars:stomp-websocket", version.ref = "stompWebSocket" }
-streambuffer = { module = "com.sun.xml.stream.buffer:streambuffer", version.ref = "streamBuffer" }
 sts = { module = "software.amazon.awssdk:sts", version.ref = "amazonSdk" }
 swagger-annotations = { module = "io.swagger.core.v3:swagger-annotations", version.ref = "swagger" }
-swagger-core-jakarta = { module = "io.swagger.core.v3:swagger-core-jakarta", version.ref = "swagger" }
-swagger-jaxrs2-jakarta = { module = "io.swagger.core.v3:swagger-jaxrs2-jakarta", version.ref = "swagger" }
+swagger-core = { module = "io.swagger.core.v3:swagger-core", version.ref = "swagger" }
+swagger-rest = { module = "io.swagger.core.v3:swagger-rest", version.ref = "swagger" }
 swagger-models = { module = "io.swagger.core.v3:swagger-models", version.ref = "swagger" }
 sweetalert2 = { module = "org.webjars.npm:sweetalert2", version.ref = "sweetAlert" }
 trumbowyg = { module = "org.webjars.npm:trumbowyg", version.ref = "trumbowyg" }

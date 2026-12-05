@@ -5,6 +5,7 @@ const os = require("os");
 const fs = require("fs");
 
 (async () => {
+    const sms = await cas.mockSmsServer();
     const browser = await cas.newBrowser(cas.browserOptions());
     const page = await cas.newPage(browser);
 
@@ -14,6 +15,38 @@ const fs = require("fs");
     await cas.sleep(3000);
     await cas.screenshot(page);
     await cas.assertVisibility(page, "div.container-fluid");
+
+    await cas.gotoLogin(page);
+    await cas.assertVisibility(page, "#cas-theme-builder-menu");
+    await cas.click(page, "#cas-theme-builder-menu");
+    await cas.waitForElement(page, "#cas-theme-builder.is-open");
+    await cas.click(page, "#ctb-prop-cas-footer-show");
+    await cas.assertInvisibility(page, "#casFooter");
+    await cas.assertVisibility(page, "#passwordSection .reveal-password");
+    await cas.click(page, "#ctb-prop-cas-login-form-password-reveal-enabled");
+    await cas.assertInvisibility(page, "#passwordSection .reveal-password");
+    await cas.click(page, "#ctb-prop-cas-login-form-password-reveal-enabled");
+    await page.select("#ctb-prop-cas-main-content-position", "bottomright");
+    const position = await page.$eval(".mdc-drawer-app-content", (content) => content.className);
+    assert(position.includes("cas-content-bottom") && position.includes("cas-content-right"), `Unexpected position ${position}`);
+    await cas.type(page, "#ctb-prop-cas-theme-name", "Apereo SSO");
+    assert((await page.title()).startsWith("Apereo SSO"));
+    await cas.click(page, "#ctb-tab-styles");
+    await cas.type(page, "#ctb-style-cas-theme-button-bg", "#0b7a4b");
+    const buttonColor = await page.$eval("#fm1 .mdc-button--raised", (button) => getComputedStyle(button).backgroundColor);
+    assert(buttonColor === "rgb(11, 122, 75)", `Unexpected button color ${buttonColor}`);
+    await cas.click(page, "#ctb-tab-export");
+    await cas.screenshot(page);
+    await cas.assertInnerTextContains(page, "#ctb-output-properties", "cas.footer.show=false");
+    await cas.assertInnerTextContains(page, "#ctb-output-properties", "cas.theme.name=Apereo SSO");
+    await cas.assertInnerTextContains(page, "#ctb-output-css", "--cas-theme-button-bg: #0b7a4b;");
+    await cas.gotoLogin(page);
+    await cas.waitForElement(page, "#cas-theme-builder.is-open");
+    await cas.assertInvisibility(page, "#casFooter");
+    await cas.click(page, "#ctb-reset");
+    await cas.assertVisibility(page, "#casFooter");
+    await cas.assertPageTitle(page, "CAS - Central Authentication Service Login");
+    await cas.click(page, "#cas-theme-builder-close");
 
     await cas.gotoLogin(page);
     await page.focus("#username");
@@ -33,6 +66,9 @@ const fs = require("fs");
 
     const message = await cas.extractFromEmail(browser);
     assert(message === "casuser @ 127.0.0.1");
+    const text = await sms.waitForMessage("13477465342", (msg) => msg.text.startsWith("casuser @ "));
+    assert(text.from === "3477465300");
+    assert(/^casuser @ 127\.0\.0\.1 with TGT-\d+-\S+$/.test(text.text), `Unexpected SMS text ${text.text}`);
     
     await cas.sleep(2000);
     assert (await cas.pageVariable(page, "googleAnalyticsTrackingId") !== null);
@@ -78,4 +114,5 @@ const fs = require("fs");
     await cas.gotoLogout(page);
     await cas.sleep(1000);
     await cas.closeBrowser(browser);
+    await sms.close();
 })();

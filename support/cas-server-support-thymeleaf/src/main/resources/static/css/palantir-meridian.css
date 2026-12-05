@@ -22,24 +22,30 @@ html.palantir-page {
     --palantir-text: #1b2733;
     --palantir-text-2: #3d4a57;
     --palantir-text-muted: #52606d;
-    --palantir-brand: #114377;
-    --palantir-brand-fill: #114377;
-    --palantir-brand-fill-hover: #1a5aa0;
+    --palantir-brand: var(--cas-theme-primary, #114377);
+    --palantir-brand-fill: var(--cas-theme-primary, #114377);
+    --palantir-brand-fill-hover: color-mix(in srgb, var(--palantir-brand-fill), #2471c9 35%);
     --palantir-on-brand: #ffffff;
-    --palantir-accent: #018077;
-    --palantir-accent-hover: #016b63;
+    --palantir-accent: var(--cas-theme-secondary, #018077);
+    --palantir-accent-hover: color-mix(in srgb, var(--palantir-accent) 85%, #000);
     --palantir-on-accent: #ffffff;
-    --palantir-accent-text: #01635c;
+    --palantir-accent-text: color-mix(in srgb, var(--palantir-accent) 78%, #000);
     --palantir-accent-soft: #ddf1ef;
-    --palantir-accent-line: #018077;
-    --palantir-accent-ring: rgba(1, 128, 119, .16);
+    --palantir-accent-line: var(--palantir-accent);
+    --palantir-accent-ring: color-mix(in srgb, var(--palantir-accent) 16%, transparent);
     --palantir-focus: #1678d8;
     --palantir-selected: #e3ecf7;
-    --palantir-hover: rgba(17, 67, 119, .06);
+    --palantir-hover: color-mix(in srgb, var(--palantir-brand) 6%, transparent);
     --palantir-shadow: 0 18px 40px rgba(17, 67, 119, .16);
     --palantir-shadow-soft: 0 1px 2px rgba(17, 67, 119, .06);
     --palantir-scrim: rgba(13, 52, 93, .55);
     --palantir-chart-grid: rgba(17, 39, 64, .1);
+    --palantir-chart-1: #2a9d8f;
+    --palantir-chart-2: #3a86d8;
+    --palantir-chart-3: #8a63d2;
+    --palantir-chart-4: #e08a2c;
+    --palantir-chart-5: #d1495b;
+    --palantir-chart-6: #6c7a89;
     --palantir-step-off: #dfe5ec;
     --palantir-num-off: #eef2f7;
     --palantir-switch-off: #b7c2ce;
@@ -53,9 +59,9 @@ html.palantir-page {
     --palantir-success-line: #3f9f82;
     --palantir-success-text: #168a55;
     --palantir-success-fill: #168a55;
-    --palantir-header: #114377;
+    --palantir-header: var(--palantir-brand);
     --palantir-proto-cas-bg: #e3ecf7;
-    --palantir-proto-cas: #114377;
+    --palantir-proto-cas: var(--palantir-brand);
     --palantir-proto-saml-bg: #e6e9f7;
     --palantir-proto-saml: #26418f;
     --palantir-proto-oidc-bg: #ddf1ef;
@@ -64,6 +70,17 @@ html.palantir-page {
     --palantir-proto-oauth: #11589e;
     --palantir-proto-wsfed-bg: #eceff3;
     --palantir-proto-wsfed: #3f4b57;
+    --palantir-code-bg: #fbfcfe;
+    --palantir-code-gutter: #f1f4f9;
+    --palantir-code-gutter-text: #7b8794;
+    --palantir-code-active: #edf3fa;
+    --palantir-code-selection: #cfe0f3;
+    --palantir-code-text: #3d4a57;
+    --palantir-code-key: #114377;
+    --palantir-code-string: #01635c;
+    --palantir-code-number: #a3330f;
+    --palantir-code-literal: #7a2e91;
+    --palantir-code-guide: #e3e8ee;
     color-scheme: light;
 }
 
@@ -98,6 +115,12 @@ html.palantir-page[data-theme="dark"] {
     --palantir-shadow-soft: 0 1px 2px rgba(0, 0, 0, .3);
     --palantir-scrim: rgba(3, 8, 14, .7);
     --palantir-chart-grid: rgba(196, 210, 224, .14);
+    --palantir-chart-1: #4fc3b4;
+    --palantir-chart-2: #6aaef0;
+    --palantir-chart-3: #ad8cf0;
+    --palantir-chart-4: #f2a95a;
+    --palantir-chart-5: #f07a8a;
+    --palantir-chart-6: #9fb0c1;
     --palantir-step-off: #243b54;
     --palantir-num-off: #1c3047;
     --palantir-switch-off: #3a5674;
@@ -122,6 +145,17 @@ html.palantir-page[data-theme="dark"] {
     --palantir-proto-oauth: #9fd0ff;
     --palantir-proto-wsfed-bg: #28323d;
     --palantir-proto-wsfed: #cdd6df;
+    --palantir-code-bg: #0c1825;
+    --palantir-code-gutter: #0f1d2c;
+    --palantir-code-gutter-text: #6c8299;
+    --palantir-code-active: #13243a;
+    --palantir-code-selection: #1f3b5c;
+    --palantir-code-text: #c4d2e0;
+    --palantir-code-key: #9cc6f2;
+    --palantir-code-string: #7fd9cd;
+    --palantir-code-number: #f2a983;
+    --palantir-code-literal: #d4a6f0;
+    --palantir-code-guide: #1c2e43;
     color-scheme: dark;
 }
 
@@ -231,6 +265,25 @@ html.palantir-page div#dashboard {
     outline-offset: 2px;
 }
 
+/* The main panel takes focus only so the skip link can land on it, and a single-key shortcut pressed after a
+   click is not keyboard navigation: neither draws a ring. Fields keep theirs while they are typed in. */
+#dashboard #palantirMainPanel:focus,
+html[data-palantir-pointer-focus] :focus-visible:not(input, textarea, select, [contenteditable="true"]) {
+    outline: none !important;
+}
+
+/* Text fields never draw the focus ring, which shows as a box inside a rounded search field. A field inside a
+   rounded search field shows focus on that field through :focus-within; a field with a border of its own shows it in
+   the border's color. Checkboxes, radios, switches and buttons keep the ring. */
+#dashboard :is(input:not([type="checkbox"], [type="radio"], [type="range"], [type="file"], [type="button"], [type="submit"], [type="reset"], [type="color"], [type="image"]), textarea, select):focus-visible,
+.ui-dialog.palantir-dialog :is(input:not([type="checkbox"], [type="radio"], [type="range"], [type="file"], [type="button"], [type="submit"], [type="reset"], [type="color"], [type="image"]), textarea, select):focus-visible {
+    outline: none;
+}
+
+:where(#dashboard, .ui-dialog.palantir-dialog) :where(input:not([type="checkbox"], [type="radio"], [type="range"], [type="file"], [type="button"], [type="submit"], [type="reset"], [type="color"], [type="image"]), textarea, select):focus {
+    border-color: var(--palantir-focus);
+}
+
 /* ==========================================================================
    Navigation bar
    ========================================================================== */
@@ -257,6 +310,15 @@ html.palantir-page div#dashboard {
     box-shadow: var(--palantir-shadow-soft);
     white-space: nowrap;
     transition: none;
+}
+
+/*
+ * The CAS sidebar transitions "all" on its items and icons, visibility included, which kept the icons of a closed
+ * menu on screen for the length of the transition. Only colors animate here.
+ */
+#dashboard nav.palantir-nav ul li,
+#dashboard nav.palantir-nav ul li i {
+    transition-property: background-color, color;
 }
 
 #dashboard nav.palantir-nav .sidebar-navigation-head {
@@ -1021,6 +1083,98 @@ html.palantir-page div#dashboard {
     font-size: 17px;
 }
 
+/* The type filter: one pill per type of registered application, with how many there are, on its own line. */
+.palantir-type-filter {
+    display: flex;
+    flex: 1 0 100%;
+    flex-wrap: wrap;
+    gap: 8px;
+}
+
+.palantir-type-filter[hidden] {
+    display: none;
+}
+
+#dashboard .palantir-type-filter button {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    height: 34px;
+    padding: 0 6px 0 14px;
+    border: 1px solid var(--palantir-border-strong);
+    border-radius: 999px;
+    background: var(--palantir-surface);
+    color: var(--palantir-text-2);
+    font-family: var(--mdc-typography-font-family);
+    font-size: 13px;
+    line-height: 1.3;
+    cursor: pointer;
+}
+
+#dashboard .palantir-type-filter button:hover {
+    border-color: var(--palantir-accent);
+    background: var(--palantir-hover);
+}
+
+#dashboard .palantir-type-filter button:focus-visible {
+    outline: 2px solid var(--palantir-focus);
+    outline-offset: 2px;
+}
+
+#dashboard .palantir-type-filter button[aria-pressed="true"] {
+    border-color: var(--palantir-brand-fill);
+    background: var(--palantir-brand-fill);
+    color: var(--palantir-on-brand);
+    font-weight: 500;
+}
+
+.palantir-type-filter__dot {
+    width: 10px;
+    height: 10px;
+    border-radius: 50%;
+    background: var(--palantir-proto-wsfed);
+}
+
+.palantir-type-filter__dot.is-cas {
+    background: var(--palantir-proto-cas);
+}
+
+.palantir-type-filter__dot.is-saml {
+    background: var(--palantir-proto-saml);
+}
+
+.palantir-type-filter__dot.is-oidc {
+    background: var(--palantir-proto-oidc);
+}
+
+.palantir-type-filter__dot.is-oauth {
+    background: var(--palantir-proto-oauth);
+}
+
+.palantir-type-filter__dot.is-other {
+    background: var(--palantir-text-muted);
+}
+
+.palantir-type-filter__count {
+    min-width: 24px;
+    padding: 2px 8px;
+    border-radius: 999px;
+    background: var(--palantir-surface-2);
+    color: var(--palantir-text-2);
+    font-size: 12px;
+    font-weight: 600;
+    text-align: center;
+}
+
+#dashboard .palantir-type-filter button[aria-pressed="true"] .palantir-type-filter__dot {
+    box-shadow: 0 0 0 2px var(--palantir-on-brand);
+}
+
+#dashboard .palantir-type-filter button[aria-pressed="true"] .palantir-type-filter__count {
+    background: color-mix(in srgb, var(--palantir-on-brand) 20%, transparent);
+    color: var(--palantir-on-brand);
+}
+
 /* The New menu: two described choices. */
 #dashboard .palantir-applications-buttons .mdc-menu.mdc-menu-surface {
     min-width: 0 !important;
@@ -1160,6 +1314,14 @@ html.palantir-page div#dashboard {
     line-height: 1.5;
 }
 
+:is(.palantir-application-card-description, .palantir-application-description) p {
+    margin: 0;
+}
+
+:is(.palantir-application-card-description, .palantir-application-description) p + p {
+    margin-top: 4px;
+}
+
 .palantir-application-card-tags {
     display: flex;
     flex-wrap: wrap;
@@ -1169,15 +1331,49 @@ html.palantir-page div#dashboard {
 }
 
 .palantir-application-card-actions {
-    display: flex;
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 8px;
     margin-top: auto;
     padding-top: 14px;
     border-top: 1px solid var(--palantir-divider);
 }
 
+.palantir-application-card-actions .palantir-button {
+    min-width: 0;
+    white-space: nowrap;
+}
+
 .palantir-application-card-actions .palantir-button.is-primary {
-    flex: 1;
+    order: -1;
+    grid-column: 1 / -1;
+}
+
+.palantir-surrogate-accounts {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+    gap: 16px;
+    margin-top: 8px;
+}
+
+.palantir-surrogate-accounts__summary {
+    margin: 0;
+    color: var(--palantir-text-2);
+    font-size: 14px;
+}
+
+.palantir-surrogate-account__avatar {
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+    justify-content: center;
+    width: 40px;
+    height: 40px;
+    border-radius: 50%;
+    background: var(--palantir-accent-soft);
+    color: var(--palantir-accent-text);
+    font-size: 16px;
+    font-weight: 600;
 }
 
 .palantir-applications-hint {
@@ -1187,6 +1383,10 @@ html.palantir-page div#dashboard {
     margin: 8px 0 0;
     color: var(--palantir-text-muted);
     font-size: 13px;
+}
+
+.palantir-chart-card[hidden] {
+    display: none;
 }
 
 .palantir-chart-card {
@@ -1236,6 +1436,9 @@ html.palantir-page .ui-widget-overlay {
 }
 
 .ui-dialog.palantir-dialog .ui-dialog-titlebar .ui-dialog-titlebar-close.ui-button {
+    display: flex;
+    align-items: center;
+    justify-content: center;
     border-color: var(--palantir-border-strong);
     background: var(--palantir-surface);
     color: var(--palantir-text-2);
@@ -1246,6 +1449,396 @@ html.palantir-page .ui-widget-overlay {
     border-color: var(--palantir-border);
     background: var(--palantir-surface);
     color: var(--palantir-text);
+}
+
+/* Rows with actions take keyboard focus; show where it is. */
+html.palantir-page table.dataTable > tbody > tr[tabindex]:focus-visible {
+    outline: 2px solid var(--palantir-focus);
+    outline-offset: -2px;
+}
+
+/* A selected DataTables row, such as an application just saved, takes the theme's selection color. */
+html.palantir-page table.dataTable > tbody > tr.selected > * {
+    box-shadow: inset 0 0 0 9999px var(--palantir-selected);
+    color: var(--palantir-text);
+}
+
+html.palantir-page table.dataTable > tbody > tr.selected > :first-child {
+    box-shadow: inset 3px 0 0 var(--palantir-brand), inset 0 0 0 9999px var(--palantir-selected);
+}
+
+/* ==========================================================================
+   Interrupt inquiry: username, application and button on one row
+   ========================================================================== */
+/* The look-up button sits on the same line as the field it searches with, as tall as the field's box. */
+#dashboard .passwordless-account-search {
+    align-items: end;
+}
+
+#dashboard .passwordless-account-search .passwordless-account-search-button.mdc-button {
+    align-self: end;
+    height: 52px;
+    min-height: 52px;
+}
+
+.passwordless-account-search.interrupt-inquiry-search {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.5fr) auto;
+    align-items: end;
+}
+
+#dashboard .interrupt-inquiry-search .passwordless-account-search-button.mdc-button {
+    align-self: end;
+    height: 52px;
+    min-height: 52px;
+}
+
+#interruptInquirersTable td.mdc-data-table__cell,
+#interruptInquiryDataTable td.mdc-data-table__cell {
+    height: auto;
+    padding-top: 12px;
+    padding-bottom: 12px;
+    overflow: visible;
+    overflow-wrap: anywhere;
+    text-overflow: clip;
+    white-space: normal;
+    vertical-align: top;
+}
+
+@media (max-width: 767px) {
+    .passwordless-account-search.interrupt-inquiry-search {
+        grid-template-columns: minmax(0, 1fr);
+    }
+}
+
+/* ==========================================================================
+   Keyboard shortcuts: the ? overlay and the Settings tab
+   ========================================================================== */
+.palantir-shortcuts {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr));
+    gap: 20px 28px;
+}
+
+.palantir-shortcuts__group h4 {
+    margin: 0 0 6px;
+    color: var(--palantir-text-muted);
+    font-size: 12px;
+    font-weight: 600;
+    letter-spacing: .06em;
+    text-transform: uppercase;
+}
+
+.palantir-shortcuts__list {
+    margin: 0;
+}
+
+.palantir-shortcuts__group.is-pages {
+    grid-column: 1 / -1;
+}
+
+.palantir-shortcuts__group.is-pages .palantir-shortcuts__list {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 200px), 1fr));
+    column-gap: 28px;
+}
+
+.palantir-shortcuts__group.is-pages .palantir-shortcuts__item {
+    grid-template-columns: 32px minmax(0, 1fr);
+}
+
+.palantir-shortcuts__item {
+    display: grid;
+    grid-template-columns: 150px minmax(0, 1fr);
+    align-items: baseline;
+    gap: 12px;
+    padding: 7px 0;
+    border-bottom: 1px solid var(--palantir-divider);
+}
+
+.palantir-shortcuts__item dt {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px;
+    margin: 0;
+    color: var(--palantir-text-muted);
+    font-size: 12px;
+}
+
+.palantir-shortcuts__item dd {
+    margin: 0;
+    color: var(--palantir-text-2);
+    font-size: 14px;
+}
+
+.palantir-shortcuts__or {
+    margin: 0 4px;
+    color: var(--palantir-text-muted);
+    font-size: 12px;
+}
+
+:is(.palantir-shortcuts, .palantir-shortcuts__hint) kbd.key {
+    display: inline-block;
+    min-width: 24px;
+    padding: 1px 7px;
+    border: 1px solid var(--palantir-border-strong);
+    border-bottom-width: 2px;
+    border-radius: 6px;
+    background: var(--palantir-surface-2);
+    color: var(--palantir-text);
+    font: 600 12px/1.6 ui-monospace, SFMono-Regular, Menlo, monospace;
+    text-align: center;
+}
+
+.palantir-shortcuts__hint {
+    margin: 0 0 14px;
+    color: var(--palantir-text-muted);
+    font-size: 14px;
+}
+
+/* ==========================================================================
+   Service history: versions beside a side-by-side diff
+   ========================================================================== */
+.palantir-history-dialog .ui-dialog-content.palantir-history {
+    display: flex;
+    min-height: 0;
+    padding: 16px 20px !important;
+}
+
+.palantir-history__layout {
+    display: grid;
+    flex: 1;
+    grid-template-columns: minmax(300px, 400px) minmax(0, 1fr);
+    gap: 20px;
+    min-height: 0;
+}
+
+.palantir-history__versions,
+.palantir-history__compare {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    min-width: 0;
+    min-height: 0;
+}
+
+.palantir-history__versions {
+    overflow-y: auto;
+}
+
+.palantir-history__hint {
+    margin: 0;
+    color: var(--palantir-text-muted);
+    font-size: 13px;
+}
+
+#entityHistoryTable tbody tr {
+    cursor: pointer;
+}
+
+#entityHistoryTable tbody tr.is-selected > td {
+    background: var(--palantir-selected) !important;
+    box-shadow: inset 3px 0 0 var(--palantir-brand);
+}
+
+#entityHistoryTable tbody tr.is-selected > td + td {
+    box-shadow: none;
+}
+
+.palantir-tag.is-current {
+    border-color: var(--palantir-success-line);
+    color: var(--palantir-success-text);
+}
+
+.palantir-history__toolbar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px 16px;
+}
+
+.palantir-history__against {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    margin: 0;
+    color: var(--palantir-text-muted);
+    font-size: 14px;
+}
+
+.palantir-history__against .ui-selectmenu-button.ui-button {
+    width: 200px !important;
+    margin: 0 !important;
+}
+
+.palantir-history__summary {
+    margin: 0;
+    color: var(--palantir-text-2);
+    font-size: 14px;
+}
+
+.palantir-diff {
+    flex: 1;
+    min-height: 0;
+    overflow: auto;
+    border: 1px solid var(--palantir-border);
+    border-radius: 12px;
+    background: var(--palantir-surface);
+}
+
+.palantir-conflict__message {
+    margin: 0 0 12px;
+}
+
+.palantir-dialog--saving {
+    cursor: progress;
+}
+
+.palantir-dialog--saving .ui-dialog-content,
+.palantir-dialog--saving .ui-dialog-buttonpane {
+    opacity: 0.72;
+    transition: opacity 0.15s ease;
+}
+
+.palantir-conflict__diff {
+    max-height: min(55vh, 520px);
+    overflow: auto;
+    border: 1px solid var(--palantir-border);
+    border-radius: 12px;
+    background: var(--palantir-surface);
+    text-align: left;
+}
+
+.palantir-diff__table {
+    width: 100%;
+    border-collapse: collapse;
+    table-layout: fixed;
+    font: 12.5px/1.55 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+
+.palantir-diff__number-column {
+    width: 48px;
+}
+
+.palantir-diff__table thead th {
+    position: sticky;
+    top: 0;
+    z-index: 1;
+    padding: 8px 12px;
+    border-bottom: 1px solid var(--palantir-border);
+    background: var(--palantir-surface-2);
+    color: var(--palantir-text);
+    font: 600 13px/1.4 inherit;
+    font-family: var(--mdc-typography-font-family, inherit);
+    text-align: left;
+}
+
+.palantir-diff__table thead th + th {
+    border-left: 1px solid var(--palantir-border);
+}
+
+.palantir-diff__table td {
+    padding: 0 8px;
+    vertical-align: top;
+}
+
+.palantir-diff__number {
+    color: var(--palantir-text-muted);
+    text-align: right;
+    user-select: none;
+}
+
+.palantir-diff__table td:nth-child(3) {
+    border-left: 1px solid var(--palantir-border);
+}
+
+.palantir-diff__line {
+    color: var(--palantir-text);
+}
+
+.palantir-diff__text {
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+}
+
+.palantir-diff__table td.is-removed {
+    background: var(--palantir-danger-bg);
+}
+
+.palantir-diff__table td.is-added {
+    background: var(--palantir-success-bg);
+}
+
+.palantir-diff__line.is-empty {
+    background: repeating-linear-gradient(135deg, transparent 0 6px, var(--palantir-divider) 6px 7px);
+}
+
+.palantir-diff__line.is-removed .palantir-diff__word {
+    border-radius: 3px;
+    background: color-mix(in srgb, var(--palantir-danger-line) 30%, transparent);
+    color: inherit;
+}
+
+.palantir-diff__line.is-added .palantir-diff__word {
+    border-radius: 3px;
+    background: color-mix(in srgb, var(--palantir-success-line) 35%, transparent);
+    color: inherit;
+}
+
+.palantir-diff__fold td {
+    padding: 0;
+    background: var(--palantir-tint);
+}
+
+.palantir-diff__unfold {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    width: 100%;
+    padding: 4px 12px;
+    border: 0;
+    background: transparent;
+    color: var(--palantir-brand);
+    font: 500 12px/1.6 var(--mdc-typography-font-family, inherit);
+    cursor: pointer;
+}
+
+.palantir-diff__unfold:hover {
+    background: var(--palantir-hover);
+}
+
+@media (max-width: 900px) {
+    .palantir-history__layout {
+        grid-template-columns: minmax(0, 1fr);
+        grid-template-rows: auto minmax(320px, 1fr);
+    }
+
+    .palantir-history__versions {
+        max-height: 240px;
+    }
+}
+
+/* ==========================================================================
+   Tenant dialog: without the JSON editor, the fields fill the dialog in two columns
+   ========================================================================== */
+#tenantControlsPanel.is-full-width {
+    display: grid;
+    flex: 1 1 auto;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-content: start;
+    column-gap: 24px;
+    min-width: 0 !important;
+    margin-right: 0;
+}
+
+#tenantControlsPanel.is-full-width > :not([id$="FieldContainer"]) {
+    grid-column: 1 / -1;
+}
+
+@media (max-width: 900px) {
+    #tenantControlsPanel.is-full-width {
+        grid-template-columns: minmax(0, 1fr);
+    }
 }
 
 /* ==========================================================================
@@ -1468,6 +2061,11 @@ html.palantir-page .ui-widget-overlay {
     border-radius: 999px;
     background: var(--palantir-surface);
     color: var(--palantir-text-muted);
+}
+
+.registered-service-sections__search:focus-within {
+    border-color: var(--palantir-focus);
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--palantir-focus) 22%, transparent);
 }
 
 .registered-service-sections__search input {
@@ -1841,12 +2439,13 @@ html.palantir-page .swal2-popup.palantir-type-picker-popup {
 
 .palantir-type-picker {
     display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(250px, 1fr));
+    grid-template-columns: repeat(auto-fill, minmax(min(330px, 100%), 1fr));
     gap: 12px;
     text-align: start;
 }
 
 .palantir-type-card {
+    position: relative;
     display: flex;
     flex-direction: column;
     align-items: stretch;
@@ -1871,10 +2470,28 @@ html.palantir-page .swal2-popup.palantir-type-picker-popup {
     box-shadow: 0 0 0 4px var(--palantir-accent-ring);
 }
 
+.palantir-type-card-key {
+    position: absolute;
+    top: 10px;
+    inset-inline-end: 10px;
+    min-width: 22px;
+    padding: 1px 6px;
+    border: 1px solid var(--palantir-border-strong);
+    border-radius: 6px;
+    background: var(--palantir-surface-2);
+    color: var(--palantir-text-muted);
+    font-family: var(--mdc-typography-font-family);
+    font-size: 11px;
+    font-weight: 600;
+    line-height: 18px;
+    text-align: center;
+}
+
 .palantir-type-card-head {
     display: flex;
     align-items: center;
     gap: 12px;
+    padding-inline-end: 24px;
 }
 
 .palantir-type-card-head .palantir-protocol-badge {
@@ -1949,14 +2566,14 @@ html.palantir-page .swal2-container.swal2-backdrop-show {
 
 /* Font sizes for the controls above. jQuery UI's .ui-widget button rule and the shared button rules
    would otherwise outrank the single-class rules and enlarge them inside dialogs and cards. */
-:is(#dashboard, .ui-dialog, .swal2-container) :is(.palantir-button, .palantir-view-switch button,
+:is(#dashboard, .ui-dialog, .swal2-container, .palantir-selection-bar) :is(.palantir-button, .palantir-view-switch button,
     .registered-service-steps__button, .registered-service-sections__link, .registered-service-review__edit,
     .registered-service-review__link, .palantir-type-card, .palantir-icon-button) {
     font-family: var(--mdc-typography-font-family);
     line-height: 1.3;
 }
 
-:is(#dashboard, .ui-dialog) .palantir-button {
+:is(#dashboard, .ui-dialog, .palantir-selection-bar) .palantir-button {
     font-size: 14px;
     white-space: nowrap;
 }
@@ -1985,15 +2602,21 @@ html.palantir-page .swal2-popup.palantir-type-picker-popup .swal2-title {
 }
 
 .palantir-type-card-name code {
-    overflow-wrap: anywhere;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
 }
 
 .ui-dialog .registered-service-sections__search input {
     font-size: 14px;
 }
 
+/* Switches beside the buttons of a dialog, such as Show Configuration and Show Advanced Options when adding an
+   authentication handler, share one size. */
 .registered-service-wizard__options label,
-.registered-service-wizard__options .mdc-switch + label {
+.registered-service-wizard__options .mdc-switch + label,
+[id^="show"][id$="EditorSwitchButtonPanel"] label,
+.ui-dialog-buttonpane [id$="SwitchButtonPanel"] label {
     font-size: 14px;
 }
 
@@ -2157,10 +2780,6 @@ html.palantir-page[data-theme="dark"] .mdc-chip {
     color: var(--palantir-text);
 }
 
-html.palantir-page[data-theme="dark"] .mdc-switch:enabled .mdc-switch__track::before {
-    background: var(--palantir-switch-off);
-}
-
 html.palantir-page[data-theme="dark"] .mdc-data-table,
 html.palantir-page[data-theme="dark"] .mdc-data-table__table,
 html.palantir-page[data-theme="dark"] .mdc-data-table__header-cell,
@@ -2294,7 +2913,19 @@ html.palantir-page[data-theme="dark"] .context-menu-separator {
     border-bottom-color: var(--palantir-border);
 }
 
-/* Notyf */
+/* Notyf: notices are rounded on every screen size; the ripple that colors them stays inside the corners. */
+html.palantir-page .notyf__toast {
+    overflow: hidden;
+    border-radius: 12px;
+}
+
+@media (max-width: 480px) {
+    html.palantir-page .notyf {
+        padding-right: 12px;
+        padding-left: 12px;
+    }
+}
+
 html.palantir-page[data-theme="dark"] .notyf__toast {
     box-shadow: var(--palantir-shadow);
 }
@@ -2653,4 +3284,7174 @@ html.palantir-page[data-theme] #dashboard .palantir-feature-card__name > code {
 
 html.palantir-page[data-theme="dark"] .palantir-feature-card mark {
     color: var(--palantir-warn);
+}
+
+/* Date picker: opened from fields inside dialogs, so it sits above them and the Tom Select fields */
+#ui-datepicker-div.ui-datepicker {
+    z-index: 10002 !important;
+    width: 18em;
+    padding: 8px;
+    border: 1px solid var(--palantir-border);
+    border-radius: 14px;
+    background: var(--palantir-surface-raised, var(--palantir-surface));
+    box-shadow: var(--palantir-shadow);
+    color: var(--palantir-text);
+    font-size: 14px;
+}
+
+#ui-datepicker-div .ui-datepicker-header {
+    border: 0;
+    border-radius: 10px;
+    background: var(--palantir-tint);
+    color: var(--palantir-text);
+}
+
+#ui-datepicker-div .ui-datepicker-title select {
+    border: 1px solid var(--palantir-border-strong);
+    border-radius: 8px;
+    background: var(--palantir-surface);
+    color: var(--palantir-text);
+    font-size: 13px;
+}
+
+#ui-datepicker-div th {
+    color: var(--palantir-text-muted);
+    font-weight: 500;
+}
+
+#ui-datepicker-div td :is(a, span).ui-state-default {
+    border: 1px solid transparent;
+    border-radius: 8px;
+    background: transparent;
+    color: var(--palantir-text);
+    text-align: center;
+}
+
+#ui-datepicker-div td a.ui-state-default:hover {
+    background: var(--palantir-hover);
+}
+
+#ui-datepicker-div td a.ui-state-highlight {
+    border-color: var(--palantir-brand);
+    color: var(--palantir-brand);
+}
+
+#ui-datepicker-div td a.ui-state-active {
+    border-color: var(--palantir-brand-fill);
+    background: var(--palantir-brand-fill);
+    color: var(--palantir-on-brand);
+}
+
+#ui-datepicker-div .ui-datepicker-prev,
+#ui-datepicker-div .ui-datepicker-next {
+    border: 0;
+    background: transparent;
+    cursor: pointer;
+}
+
+/* ==========================================================================
+   Users: everything recorded about one user, one card per source
+   ========================================================================== */
+.palantir-user-lookup__form {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-start;
+    gap: 12px;
+    margin: 0 0 16px;
+}
+
+.registered-service-sections__search.palantir-user-lookup__search {
+    flex: 1 1 320px;
+    max-width: 480px;
+}
+
+.registered-service-sections__search.palantir-user-lookup__search:focus-within {
+    border-color: var(--palantir-focus);
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--palantir-focus) 22%, transparent);
+}
+
+#dashboard .palantir-user-lookup__search input:focus-visible {
+    outline: none;
+}
+
+.palantir-user-lookup__window {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    color: var(--palantir-text-muted);
+    font-size: 14px;
+}
+
+.palantir-user-lookup__window {
+    height: 40px;
+}
+
+.palantir-user-lookup__window .ui-selectmenu-button.ui-button {
+    margin: 0 !important;
+    display: inline-flex;
+    align-items: center;
+    box-sizing: border-box;
+    width: 180px !important;
+    height: 40px;
+    min-height: 40px;
+    padding-top: 0;
+    padding-bottom: 0;
+}
+
+.palantir-user-lookup__form .palantir-button {
+    box-sizing: border-box;
+    height: 40px;
+}
+
+.palantir-user-lookup__summary {
+    margin: 0 0 16px;
+    color: var(--palantir-text-2);
+    font-size: 14px;
+}
+
+.palantir-user-lookup__summary:empty {
+    display: none;
+}
+
+.palantir-user-lookup__grid {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+}
+
+.palantir-user-card {
+    display: block;
+    min-width: 0;
+    border: 1px solid var(--palantir-border);
+    border-radius: 12px;
+    background: var(--palantir-surface);
+    box-shadow: var(--palantir-shadow-soft);
+}
+
+.palantir-user-card[hidden] {
+    display: none;
+}
+
+.palantir-user-card.is-error {
+    border-color: var(--palantir-danger-line);
+}
+
+.palantir-user-card__head {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 12px 16px;
+    border-radius: 12px;
+    cursor: pointer;
+    list-style: none;
+}
+
+.palantir-user-card__head::-webkit-details-marker {
+    display: none;
+}
+
+.palantir-user-card__head:hover {
+    background: var(--palantir-hover);
+}
+
+.palantir-user-card[open] > .palantir-user-card__head {
+    border-bottom: 1px solid var(--palantir-divider);
+    border-radius: 12px 12px 0 0;
+}
+
+.palantir-user-card__head .palantir-user-card__chevron {
+    color: var(--palantir-text-muted);
+    font-size: 20px;
+    transition: transform .15s ease;
+}
+
+.palantir-user-card[open] .palantir-user-card__chevron {
+    transform: rotate(180deg);
+}
+
+.palantir-user-card__head .palantir-user-card__alert {
+    color: var(--palantir-danger-line);
+}
+
+.palantir-user-card__head .mdi {
+    color: var(--palantir-brand);
+    font-size: 18px;
+}
+
+.palantir-user-card__head h4 {
+    flex: 1;
+    margin: 0;
+    color: var(--palantir-text);
+    font-size: 15px;
+    font-weight: 600;
+}
+
+.palantir-user-card__count {
+    min-width: 24px;
+    padding: 1px 8px;
+    border-radius: 999px;
+    background: var(--palantir-tint);
+    color: var(--palantir-brand);
+    font-size: 12px;
+    font-weight: 600;
+    text-align: center;
+}
+
+.palantir-user-card__body {
+    min-width: 0;
+    padding: 8px 16px 12px;
+    overflow-wrap: anywhere;
+}
+
+.palantir-user-card__note {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    margin: 4px 0;
+    color: var(--palantir-text-muted);
+    font-size: 14px;
+}
+
+.palantir-user-card.is-loading .palantir-user-card__note::before {
+    content: "";
+    width: 12px;
+    height: 12px;
+    border: 2px solid var(--palantir-border-strong);
+    border-top-color: var(--palantir-brand);
+    border-radius: 50%;
+    animation: palantir-user-spin .8s linear infinite;
+}
+
+@keyframes palantir-user-spin {
+    to {
+        transform: rotate(360deg);
+    }
+}
+
+.palantir-user-card__note.is-error {
+    color: var(--palantir-danger);
+}
+
+html.palantir-page[data-theme="dark"] .palantir-user-card__note.is-error {
+    color: #f3a6ae;
+}
+
+.palantir-user-card__list {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+.palantir-user-card__list > li {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 8px 0;
+    border-bottom: 1px solid var(--palantir-divider);
+}
+
+.palantir-user-card__list > li:last-child {
+    border-bottom: 0;
+}
+
+.palantir-user-card__row-text {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 0;
+}
+
+.palantir-user-card__primary {
+    color: var(--palantir-text);
+    font-size: 14px;
+    font-weight: 500;
+}
+
+.palantir-user-card__secondary {
+    color: var(--palantir-text-muted);
+    font-size: 12px;
+}
+
+.palantir-user-card code.palantir-user-card__code {
+    color: var(--palantir-text-2);
+    font-size: 12px;
+    word-break: break-all;
+}
+
+.palantir-user-card__list .palantir-button {
+    flex: none;
+}
+
+td.palantir-user-card__resource {
+    max-width: 420px;
+    color: var(--palantir-text-2);
+    word-break: break-all;
+}
+
+.palantir-user-card__message {
+    margin: 6px 0 2px;
+    color: var(--palantir-text);
+    font-size: 14px;
+}
+
+.palantir-user-card__message :is(p, ul, ol, blockquote, pre),
+#interruptInquiryMessageText :is(p, ul, ol, blockquote, pre) {
+    margin: 0 0 4px;
+}
+
+.palantir-user-card__message > :last-child,
+#interruptInquiryMessageText > :last-child {
+    margin-bottom: 0;
+}
+
+/* A link shown as a chip reads as a button: regular weight, underlined only while pointed at. */
+#dashboard a.passwordless-account-chip {
+    font-weight: 500;
+    text-decoration: none;
+}
+
+#dashboard a.passwordless-account-chip:hover span {
+    text-decoration: underline;
+}
+
+/* The interrupt message is prose that may carry its own emphasis, not a short value: it keeps the normal weight. */
+#dashboard #interruptInquiryMessageText {
+    font-weight: 400;
+    line-height: 1.5;
+}
+
+.palantir-user-card__links {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin: 8px 0;
+}
+
+.palantir-user-card__body > .palantir-button {
+    margin: 4px 0;
+}
+
+@media (max-width: 599px) {
+    .palantir-user-lookup__form > * {
+        flex: 1 1 100%;
+        max-width: none;
+    }
+
+    .palantir-user-card__list > li {
+        flex-wrap: wrap;
+    }
+
+    .palantir-user-lookup__window .ui-selectmenu-button.ui-button {
+        flex: 1;
+        width: auto !important;
+    }
+}
+
+/* ==========================================================================
+   Command palette
+   ========================================================================== */
+#dashboard .palantir-nav-search {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    height: 40px;
+    margin: 0;
+    padding: 0 8px 0 12px;
+    border: 1px solid var(--palantir-border);
+    border-radius: 999px;
+    background: var(--palantir-surface);
+    color: var(--palantir-text-muted);
+    font: inherit;
+    font-size: 14px;
+    cursor: pointer;
+}
+
+#dashboard .palantir-nav-search:hover {
+    border-color: var(--palantir-border-strong);
+    background: var(--palantir-hover);
+    color: var(--palantir-brand);
+}
+
+#dashboard .palantir-nav-search .mdi::before {
+    font-size: 19px;
+}
+
+.palantir-nav-search-key,
+.palantir-command-palette__hint kbd {
+    padding: 1px 6px;
+    border: 1px solid var(--palantir-border);
+    border-radius: 6px;
+    background: var(--palantir-surface-2);
+    color: var(--palantir-text-muted);
+    font: 500 11px/1.6 ui-monospace, SFMono-Regular, Menlo, monospace;
+    white-space: nowrap;
+}
+
+@media (max-width: 1199px) and (min-width: 992px) {
+    #dashboard .palantir-nav-search {
+        width: 40px;
+        padding: 0;
+        justify-content: center;
+        border-radius: 50%;
+    }
+
+    #dashboard .palantir-nav-search :is(.palantir-nav-search-label, .palantir-nav-search-key) {
+        display: none;
+    }
+}
+
+html.palantir-page .ui-dialog.palantir-command-palette-dialog {
+    max-width: calc(100vw - 32px);
+}
+
+.palantir-command-palette-dialog .ui-dialog-content.palantir-command-palette {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    padding: 12px 16px 14px !important;
+}
+
+.palantir-command-palette__search {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    height: 46px;
+    margin: 0;
+    padding: 0 14px;
+    border: 1px solid var(--palantir-border-strong);
+    border-radius: 12px;
+    background: var(--palantir-surface);
+    color: var(--palantir-text-muted);
+}
+
+.palantir-command-palette__search:focus-within {
+    border-color: var(--palantir-focus);
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--palantir-focus) 22%, transparent);
+}
+
+.palantir-command-palette__search .mdi::before {
+    font-size: 20px;
+}
+
+.palantir-command-palette__search input {
+    flex: 1;
+    min-width: 0;
+    height: auto !important;
+    padding: 0 !important;
+    border: 0 !important;
+    background: transparent !important;
+    box-shadow: none !important;
+    color: var(--palantir-text);
+    font: inherit;
+    font-size: 16px;
+    outline: none;
+}
+
+/* The palette has a fixed height so it stays centered while its results change; the results fill what the search
+   field and the hint leave, and the menu scrolls itself, as jQuery UI expects when it brings the active entry into view. */
+.palantir-command-palette__results {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    min-height: 0;
+}
+
+.palantir-command-palette__results .ui-autocomplete.palantir-command-palette__menu {
+    position: static !important;
+    flex: 1;
+    min-height: 0;
+    max-height: none;
+    margin: 0;
+    padding: 0;
+    overflow-y: auto;
+    border: 0;
+    background: transparent !important;
+    color: var(--palantir-text);
+    font-family: inherit !important;
+    font-size: inherit !important;
+}
+
+.ui-dialog.palantir-dialog .palantir-command-palette__search input:focus-visible {
+    outline: none;
+}
+
+.palantir-command-palette__category {
+    padding: 10px 10px 4px;
+    color: var(--palantir-text-muted);
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: .06em;
+    text-transform: uppercase;
+}
+
+.palantir-command-palette__menu .ui-menu-item .palantir-command-palette__item {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    margin: 0;
+    padding: 8px 10px;
+    border: 0;
+    border-radius: 8px;
+    color: var(--palantir-text);
+}
+
+html.palantir-page .palantir-command-palette__menu .ui-menu-item .palantir-command-palette__item.ui-state-active {
+    margin: 0;
+    border: 0;
+    background: var(--palantir-selected);
+    color: var(--palantir-text);
+}
+
+.palantir-command-palette__item .mdi {
+    flex: none;
+    color: var(--palantir-brand);
+    font-size: 18px;
+}
+
+.palantir-command-palette__text {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+}
+
+.palantir-command-palette__label {
+    overflow: hidden;
+    font-size: 14px;
+    font-weight: 500;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.palantir-command-palette__detail {
+    overflow: hidden;
+    color: var(--palantir-text-muted);
+    font-size: 12px;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.palantir-command-palette__results[data-empty="true"]::before {
+    content: "Nothing matches. Try a page, an application or a username.";
+    display: block;
+    padding: 12px 10px;
+    color: var(--palantir-text-muted);
+    font-size: 14px;
+}
+
+.palantir-command-palette__hint {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px;
+    margin: 0;
+    color: var(--palantir-text-muted);
+    font-size: 12px;
+}
+
+@media (max-width: 599px) {
+    .palantir-command-palette__hint {
+        display: none;
+    }
+}
+
+@media (forced-colors: active) {
+    .palantir-command-palette__menu .ui-menu-item .palantir-command-palette__item.ui-state-active {
+        outline: 2px solid Highlight;
+    }
+}
+
+.palantir-read-only,
+.palantir-read-only:hover {
+    cursor: not-allowed;
+}
+
+#applicationsTable td {
+    vertical-align: middle;
+}
+
+#applicationsTable td.palantir-application-type {
+    text-align: center;
+    font-size: 18px;
+}
+
+.palantir-application-links {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px 12px;
+    margin-top: 2px;
+    font-size: 12px;
+}
+
+.palantir-saml-metadata-import {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    text-align: left;
+}
+
+.palantir-saml-metadata-import label {
+    margin-top: 8px;
+    color: var(--palantir-text);
+    font-size: 13px;
+    font-weight: 600;
+}
+
+.palantir-saml-metadata-import :is(.swal2-input, .swal2-textarea) {
+    width: 100%;
+    margin: 0;
+}
+
+/* The file field is a drop zone: the file input covers it, invisible, so clicking, keyboard focus and dropping a file
+   all reach the native input, while the zone itself follows the theme of the text fields above it. */
+.palantir-saml-metadata-import .palantir-saml-metadata-import__file {
+    position: relative;
+    display: flex;
+    box-sizing: border-box;
+    align-items: center;
+    gap: 12px;
+    min-height: 64px;
+    margin: 0;
+    padding: 12px 16px;
+    border: 1px dashed var(--palantir-border-strong);
+    border-radius: 12px;
+    background: var(--palantir-surface-2);
+    color: var(--palantir-text-muted);
+    font-size: 13px;
+    font-weight: 400;
+    cursor: pointer;
+    transition: border-color .15s ease, background-color .15s ease;
+}
+
+.palantir-saml-metadata-import .palantir-saml-metadata-import__file:is(:hover, .is-dragover) {
+    border-color: var(--palantir-accent);
+    background: var(--palantir-accent-soft);
+}
+
+.palantir-saml-metadata-import .palantir-saml-metadata-import__file:focus-within {
+    outline: 2px solid var(--palantir-focus);
+    outline-offset: 2px;
+}
+
+.palantir-saml-metadata-import .palantir-saml-metadata-import__file.has-file {
+    border-style: solid;
+    border-color: var(--palantir-accent-line);
+}
+
+.palantir-saml-metadata-import__file-input {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    opacity: 0;
+    cursor: pointer;
+}
+
+.palantir-saml-metadata-import__file .mdi {
+    color: var(--palantir-brand);
+    font-size: 26px;
+    line-height: 1;
+}
+
+.palantir-saml-metadata-import__file-text {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 0;
+}
+
+.palantir-saml-metadata-import__file-text strong {
+    overflow: hidden;
+    color: var(--palantir-text);
+    font-weight: 600;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.palantir-saml-metadata-import .swal2-textarea {
+    font: 12.5px/1.5 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+
+.palantir-saml-metadata-import__hint {
+    margin: 0;
+    color: var(--palantir-text-muted);
+    font-size: 12px;
+}
+
+/* ==========================================================================
+   Metadata health of a SAML2 application: an overall status, then one line per check
+   ========================================================================== */
+.palantir-metadata-health-dialog .ui-dialog-content.palantir-metadata-health {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+    padding: 16px 20px !important;
+}
+
+.palantir-metadata-health__summary {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 10px;
+    margin: 0;
+    color: var(--palantir-text-2);
+    font-size: 14px;
+    overflow-wrap: anywhere;
+}
+
+.palantir-metadata-health__status {
+    padding: 3px 12px;
+    border: 1px solid var(--palantir-border-strong);
+    border-radius: 999px;
+    background: var(--palantir-surface-2);
+    color: var(--palantir-text);
+    font-size: 13px;
+    font-weight: 600;
+}
+
+.palantir-metadata-health__summary[data-status="ok"] .palantir-metadata-health__status {
+    border-color: var(--palantir-success-line);
+    background: var(--palantir-success-bg);
+    color: var(--palantir-success-text);
+}
+
+.palantir-metadata-health__summary[data-status="warn"] .palantir-metadata-health__status {
+    border-color: var(--palantir-warn);
+    background: var(--palantir-warn-bg);
+    color: var(--palantir-warn);
+}
+
+.palantir-metadata-health__summary[data-status="fail"] .palantir-metadata-health__status {
+    border-color: var(--palantir-danger-line);
+    background: var(--palantir-danger-bg);
+    color: var(--palantir-danger);
+}
+
+.palantir-metadata-health__checks {
+    display: flex;
+    flex-direction: column;
+    margin: 0;
+    padding: 0;
+    border: 1px solid var(--palantir-border);
+    border-radius: 12px;
+    list-style: none;
+}
+
+.palantir-metadata-health__checks:empty {
+    display: none;
+}
+
+.palantir-metadata-health__check {
+    display: flex;
+    align-items: flex-start;
+    gap: 12px;
+    padding: 10px 14px;
+    border-top: 1px solid var(--palantir-divider);
+}
+
+.palantir-metadata-health__check:first-child {
+    border-top: 0;
+}
+
+.palantir-metadata-health__check > div {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 0;
+    overflow-wrap: anywhere;
+}
+
+.palantir-metadata-health__check strong {
+    color: var(--palantir-text);
+    font-size: 13px;
+    font-weight: 600;
+}
+
+.palantir-metadata-health__check span {
+    color: var(--palantir-text-2);
+    font-size: 13px;
+}
+
+.palantir-metadata-health__check > .mdi {
+    font-size: 20px;
+    line-height: 1;
+    color: var(--palantir-text-muted);
+}
+
+.palantir-metadata-health__check.is-ok > .mdi {
+    color: var(--palantir-success);
+}
+
+.palantir-metadata-health__check.is-warn > .mdi {
+    color: var(--palantir-warn);
+}
+
+.palantir-metadata-health__check.is-fail > .mdi {
+    color: var(--palantir-danger);
+}
+
+.palantir-metadata-health__metadata summary {
+    color: var(--palantir-brand);
+    font-size: 13px;
+    font-weight: 600;
+    cursor: pointer;
+}
+
+.palantir-metadata-health__metadata pre.ace-editor {
+    height: 360px;
+    margin: 8px 0 0;
+    border-radius: 8px;
+}
+
+.palantir-progress {
+    display: grid;
+    gap: 10px;
+    margin-top: 4px;
+    text-align: left;
+}
+
+.palantir-progress__message {
+    margin: 0;
+    color: var(--palantir-text);
+    font-size: 14px;
+    overflow-wrap: anywhere;
+}
+
+.palantir-progress__track {
+    position: relative;
+    height: 8px;
+    overflow: hidden;
+    border-radius: 999px;
+    background: color-mix(in srgb, var(--palantir-brand) 12%, transparent);
+}
+
+.palantir-progress__bar {
+    display: block;
+    width: 0;
+    height: 100%;
+    border-radius: inherit;
+    background: var(--palantir-brand-fill);
+    transition: width .2s ease;
+}
+
+.palantir-progress__track.is-busy .palantir-progress__bar {
+    position: absolute;
+    width: 35%;
+    animation: palantir-progress-busy 1.4s ease-in-out infinite;
+}
+
+.palantir-progress__detail {
+    margin: 0;
+    color: var(--palantir-text-muted);
+    font-size: 12px;
+    overflow-wrap: anywhere;
+}
+
+@keyframes palantir-progress-busy {
+    from {
+        left: -35%;
+    }
+
+    to {
+        left: 100%;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .palantir-progress__track.is-busy .palantir-progress__bar {
+        left: 0;
+        width: 100%;
+        opacity: .55;
+        animation: none;
+    }
+}
+
+.palantir-code-dialog .palantir-code-dialog__body {
+    position: relative;
+    padding: 0;
+    overflow: hidden;
+}
+
+.palantir-code-dialog__editor {
+    position: absolute;
+    inset: 0;
+}
+
+.palantir-control-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px 12px;
+}
+
+.palantir-control-row > label {
+    margin: 0;
+}
+
+.palantir-control-row .ui-selectmenu-button.ui-button {
+    display: inline-flex;
+    align-items: center;
+    box-sizing: border-box;
+    width: auto !important;
+    min-width: 18em;
+    max-width: 100%;
+    height: 44px;
+    min-height: 44px;
+    margin: 0 !important;
+    padding-top: 0;
+    padding-bottom: 0;
+}
+
+.palantir-control-row .mdc-button.mdc-button--raised {
+    box-sizing: border-box;
+    height: 44px;
+    min-height: 44px;
+    margin: 0;
+}
+
+.ui-dialog.is-populating .ui-dialog-content {
+    pointer-events: none;
+}
+
+.ui-dialog.is-populating .ui-dialog-content::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    z-index: 5;
+    background: color-mix(in srgb, var(--palantir-surface) 55%, transparent);
+}
+
+.palantir-application-select {
+    flex: none;
+    width: 16px;
+    height: 16px;
+    margin: 0 10px 0 0;
+    accent-color: var(--palantir-brand-fill);
+    cursor: pointer;
+    vertical-align: middle;
+}
+
+#applicationsTable td.palantir-application-type {
+    white-space: nowrap;
+}
+
+#applicationsTable tbody tr.is-checked > td {
+    background: var(--palantir-selected);
+}
+
+#applicationsTable tbody tr.is-disabled > td:not(.palantir-application-type) {
+    color: var(--palantir-text-muted);
+}
+
+#applicationsTable tbody tr.is-disabled > td :is(span[serviceId], .palantir-application-description) {
+    text-decoration: line-through;
+    text-decoration-color: color-mix(in srgb, var(--palantir-text-muted) 60%, transparent);
+}
+
+.palantir-status-tag {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    margin-left: 6px;
+    padding: 2px 8px;
+    border-radius: 999px;
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: .02em;
+    text-transform: uppercase;
+    vertical-align: middle;
+    white-space: nowrap;
+}
+
+.palantir-status-tag.is-disabled {
+    border: 1px solid var(--palantir-danger-line);
+    background: var(--palantir-danger-bg);
+    color: var(--palantir-danger);
+}
+
+.palantir-application-card.is-disabled {
+    border-style: dashed;
+}
+
+.palantir-application-card.is-disabled :is(.palantir-application-card-pattern, .palantir-application-card-description,
+    .palantir-protocol-badge) {
+    opacity: .55;
+}
+
+#applicationsCards .palantir-application-card,
+#applicationsTable tbody tr:has(.palantir-application-select) {
+    cursor: pointer;
+}
+
+.palantir-application-card {
+    position: relative;
+}
+
+.palantir-application-card.is-checked {
+    border-color: var(--palantir-brand-fill);
+    box-shadow: 0 0 0 1px var(--palantir-brand-fill);
+    background: color-mix(in srgb, var(--palantir-selected) 55%, var(--palantir-surface));
+}
+
+.palantir-application-card.is-checked::after {
+    content: "\2713";
+    position: absolute;
+    top: -9px;
+    left: -9px;
+    display: grid;
+    width: 22px;
+    height: 22px;
+    place-items: center;
+    border: 2px solid var(--palantir-surface);
+    border-radius: 50%;
+    background: var(--palantir-brand-fill);
+    color: var(--palantir-on-brand);
+    font-size: 12px;
+    font-weight: 700;
+    line-height: 1;
+}
+
+#applicationsTable tbody tr.is-checked > td:first-child {
+    box-shadow: inset 3px 0 0 var(--palantir-brand-fill);
+}
+
+.palantir-application-card:has(.palantir-application-select:focus-visible),
+#applicationsTable tbody tr:has(.palantir-application-select:focus-visible) {
+    outline: 2px solid var(--palantir-focus);
+    outline-offset: 2px;
+}
+
+/* The selection bar floats at the bottom of the window while applications are selected, so it neither pushes the
+   page down when it appears nor scrolls out of reach. It is moved to the body, so that no transformed ancestor
+   turns its fixed position into one that scrolls with the page, and the applications page leaves room for it at
+   its end. */
+.palantir-selection-bar {
+    position: fixed;
+    bottom: calc(var(--palantir-selection-bar-offset, 24px) + env(safe-area-inset-bottom, 0px));
+    left: 50%;
+    z-index: 90;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px 12px;
+    width: max-content;
+    max-width: calc(100vw - 32px);
+    margin: 0;
+    padding: 8px 8px 8px 16px;
+    border: 1px solid var(--palantir-border-strong);
+    border-radius: 16px;
+    background: var(--palantir-surface);
+    box-shadow: var(--palantir-shadow);
+    color: var(--palantir-text);
+    font-size: 14px;
+    font-weight: 500;
+    transform: translateX(-50%);
+    animation: palantir-selection-bar-in .18s ease-out;
+}
+
+.palantir-selection-bar[hidden] {
+    display: none;
+}
+
+/* Notices appear at the bottom center too; while the bar is shown they appear above it rather than over it. */
+body.palantir-has-selection-bar .notyf {
+    padding-bottom: var(--palantir-selection-bar-space, 96px);
+}
+
+body.palantir-has-selection-bar #attribute-tab-0 {
+    padding-bottom: 96px;
+}
+
+@keyframes palantir-selection-bar-in {
+    from {
+        opacity: 0;
+        transform: translate(-50%, 16px);
+    }
+
+    to {
+        opacity: 1;
+        transform: translateX(-50%);
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .palantir-selection-bar {
+        animation: none;
+    }
+}
+
+@media (max-width: 640px) {
+    .palantir-selection-bar {
+        justify-content: center;
+        border-radius: 14px;
+    }
+}
+
+.palantir-selection-bar > .mdi {
+    color: var(--palantir-brand);
+    font-size: 18px;
+}
+
+.palantir-selection-bar__spacer {
+    flex: 1;
+}
+
+.palantir-button.is-danger {
+    border-color: var(--palantir-danger-line);
+    color: var(--palantir-danger);
+}
+
+.palantir-button.is-danger:hover:not(:disabled) {
+    background: var(--palantir-danger-bg);
+}
+
+.mdc-button.palantir-danger-button:not(:disabled) .mdc-button__label {
+    color: var(--palantir-danger);
+}
+
+.palantir-selection-list {
+    max-height: 220px;
+    margin: 8px 0 0;
+    padding-left: 20px;
+    overflow: auto;
+    text-align: left;
+}
+
+.palantir-application-card-tags .palantir-status-tag {
+    margin-left: 0;
+}
+
+/* JSON editor: a start screen of templates, then a focused editor. */
+.palantir-json-editor [hidden] {
+    display: none !important;
+}
+
+.palantir-json-editor__start,
+.palantir-json-editor__work {
+    display: flex;
+    flex: 1 1 auto;
+    flex-direction: column;
+    min-height: 0;
+}
+
+.palantir-json-editor__start {
+    gap: 16px;
+    padding: 20px 24px;
+    background: var(--palantir-bg);
+}
+
+.palantir-json-editor__start-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 12px 16px;
+}
+
+.palantir-json-editor__start-head p {
+    flex: 1 1 320px;
+    margin: 0;
+    color: var(--palantir-text-2);
+    font-size: 14px;
+}
+
+.palantir-json-editor .palantir-type-filter button {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    height: 34px;
+    padding: 0 6px 0 14px;
+    border: 1px solid var(--palantir-border-strong);
+    border-radius: 999px;
+    background: var(--palantir-surface);
+    color: var(--palantir-text-2);
+    font-family: var(--mdc-typography-font-family);
+    font-size: 13px;
+    line-height: 1.3;
+    cursor: pointer;
+}
+
+.palantir-json-editor .palantir-type-filter button:hover {
+    border-color: var(--palantir-accent);
+    background: var(--palantir-hover);
+}
+
+.palantir-json-editor .palantir-type-filter button:focus-visible {
+    outline: 2px solid var(--palantir-focus);
+    outline-offset: 2px;
+}
+
+.palantir-json-editor .palantir-type-filter button[aria-pressed="true"] {
+    border-color: var(--palantir-brand-fill);
+    background: var(--palantir-brand-fill);
+    color: var(--palantir-on-brand);
+    font-weight: 500;
+}
+
+.palantir-json-editor__templates {
+    display: grid;
+    flex: 1 1 auto;
+    grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+    grid-auto-rows: min-content;
+    align-content: start;
+    gap: 12px;
+    min-height: 0;
+    margin: -4px;
+    padding: 4px;
+    overflow-y: auto;
+}
+
+.palantir-template-card {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    min-width: 0;
+    padding: 14px 16px 16px;
+    border: 1px solid var(--palantir-border);
+    border-radius: 14px;
+    background: var(--palantir-surface);
+    color: var(--palantir-text);
+    cursor: pointer;
+}
+
+.palantir-template-card:hover {
+    border-color: var(--palantir-brand);
+}
+
+.palantir-template-card:focus-visible {
+    outline: 2px solid var(--palantir-focus);
+    outline-offset: 2px;
+}
+
+.palantir-template-card[aria-selected="true"] {
+    border-color: var(--palantir-accent-line);
+    box-shadow: 0 0 0 1px var(--palantir-accent-line), 0 0 0 5px var(--palantir-accent-ring);
+}
+
+.palantir-template-card.is-blank {
+    align-items: center;
+    justify-content: center;
+    min-height: 150px;
+    border-style: dashed;
+    border-color: var(--palantir-border-strong);
+    background: transparent;
+    text-align: center;
+}
+
+.palantir-template-card.is-blank .mdi {
+    color: var(--palantir-accent-text);
+    font-size: 28px;
+    line-height: 1;
+}
+
+.palantir-template-card__tags {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-height: 28px;
+}
+
+.palantir-template-card__tags .palantir-protocol-badge {
+    width: auto;
+    min-width: 44px;
+    height: 24px;
+    padding: 0 8px;
+    border-radius: 999px;
+    font-size: 11px;
+}
+
+.palantir-template-card__source {
+    padding: 2px 10px;
+    border-radius: 999px;
+    background: var(--palantir-tint);
+    color: var(--palantir-text-2);
+    font-size: 12px;
+}
+
+.palantir-template-card__title {
+    font-size: 15px;
+    font-weight: 500;
+    line-height: 1.35;
+}
+
+.palantir-template-card__summary {
+    color: var(--palantir-text-2);
+    font-size: 13px;
+    line-height: 1.5;
+}
+
+.palantir-template-card__peek {
+    display: block;
+    overflow: hidden;
+    margin-top: auto;
+    padding: 6px 8px;
+    border: 1px solid var(--palantir-divider);
+    border-radius: 8px;
+    background: var(--palantir-code-bg);
+    color: var(--palantir-code-text);
+    font-size: 12px;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.palantir-template-cards__empty {
+    grid-column: 1 / -1;
+    margin: 0;
+    padding: 24px;
+    color: var(--palantir-text-muted);
+    text-align: center;
+}
+
+.palantir-json-editor__toolbar {
+    display: flex;
+    flex: none;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+    padding: 10px 16px;
+    border-bottom: 1px solid var(--palantir-divider);
+    background: var(--palantir-surface);
+}
+
+.palantir-json-editor__toolbar .palantir-protocol-badge {
+    width: 34px;
+    height: 34px;
+    border-radius: 9px;
+    font-size: 11px;
+}
+
+.palantir-json-editor__name {
+    overflow: hidden;
+    max-width: 320px;
+    margin-left: 4px;
+    font-size: 16px;
+    font-weight: 500;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.palantir-json-editor__id {
+    color: var(--palantir-text-muted);
+    font-size: 13px;
+    font-variant-numeric: tabular-nums;
+}
+
+.palantir-json-editor__divider {
+    width: 1px;
+    height: 22px;
+    margin: 0 6px;
+    background: var(--palantir-border);
+}
+
+.palantir-json-editor__spacer {
+    flex: 1 1 auto;
+}
+
+.ui-dialog .palantir-json-editor__tool {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    height: 32px;
+    padding: 0 10px;
+    border: 1px solid transparent;
+    border-radius: 8px;
+    background: transparent;
+    color: var(--palantir-text-2);
+    font-family: var(--mdc-typography-font-family);
+    font-size: 13px;
+    cursor: pointer;
+}
+
+.ui-dialog .palantir-json-editor__tool:hover {
+    background: var(--palantir-tint);
+    color: var(--palantir-text);
+}
+
+.palantir-json-editor__tool:focus-visible,
+.palantir-json-editor__modes button:focus-visible {
+    outline: 2px solid var(--palantir-focus);
+    outline-offset: 2px;
+}
+
+.palantir-json-editor__tool .mdi {
+    font-size: 17px;
+}
+
+.palantir-json-editor__modes {
+    display: inline-flex;
+    overflow: hidden;
+    border: 1px solid var(--palantir-border-strong);
+    border-radius: 999px;
+}
+
+.ui-dialog .palantir-json-editor__modes button {
+    height: 30px;
+    padding: 0 14px;
+    border: 0;
+    background: var(--palantir-surface);
+    color: var(--palantir-text-2);
+    font-family: var(--mdc-typography-font-family);
+    font-size: 13px;
+    cursor: pointer;
+}
+
+.palantir-json-editor__modes button + button {
+    border-left: 1px solid var(--palantir-border);
+}
+
+.palantir-json-editor__modes button[aria-pressed="true"] {
+    background: var(--palantir-selected);
+    color: var(--palantir-brand);
+    font-weight: 500;
+    cursor: default;
+}
+
+.palantir-json-editor__modes button[aria-pressed="false"]:hover {
+    background: var(--palantir-hover);
+}
+
+.ui-dialog-content pre.palantir-json-editor__code {
+    flex: 1 1 auto;
+    width: 100%;
+    min-height: 0;
+    height: auto;
+    margin: 0;
+    border-radius: 0;
+}
+
+.palantir-json-editor__problem {
+    display: flex;
+    flex: none;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px 10px;
+    padding: 8px 16px;
+    border-top: 1px solid var(--palantir-divider);
+    background: var(--palantir-danger-bg);
+    color: var(--palantir-danger);
+    font-size: 13px;
+}
+
+.palantir-json-editor__problem[data-state="ok"] {
+    background: var(--palantir-success-bg);
+    color: var(--palantir-success);
+}
+
+.palantir-json-editor__problem-icon {
+    font-size: 17px;
+}
+
+.palantir-json-editor__problem-text {
+    flex: 1 1 240px;
+    min-width: 0;
+    overflow-wrap: anywhere;
+}
+
+.palantir-json-editor .palantir-json-editor__problem-show {
+    min-height: 28px;
+    padding: 0 12px;
+    font-size: 12px;
+}
+
+.palantir-json-editor__status {
+    display: flex;
+    flex: none;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px 16px;
+    padding: 6px 16px;
+    border-top: 1px solid var(--palantir-divider);
+    background: var(--palantir-surface);
+    color: var(--palantir-text-muted);
+    font-size: 12px;
+    font-variant-numeric: tabular-nums;
+}
+
+.palantir-json-editor__check[data-state="ok"] {
+    color: var(--palantir-success-text);
+}
+
+.palantir-json-editor__check[data-state="ok"]::before {
+    content: "\2713  ";
+}
+
+.palantir-json-editor__check[data-state="error"] {
+    color: var(--palantir-danger);
+}
+
+.palantir-json-editor__dirty {
+    color: var(--palantir-warn);
+}
+
+.palantir-json-editor__secondary {
+    border-color: transparent;
+    background: transparent;
+}
+
+.palantir-json-editor__note {
+    margin: 0 0 12px;
+    color: var(--palantir-text-2);
+    font-size: 14px;
+}
+
+.ace-palantir {
+    background: var(--palantir-code-bg);
+    color: var(--palantir-code-text);
+}
+
+.ace-palantir .ace_gutter {
+    background: var(--palantir-code-gutter);
+    color: var(--palantir-code-gutter-text);
+}
+
+.ace-palantir .ace_gutter-active-line,
+.ace-palantir .ace_marker-layer .ace_active-line {
+    background: var(--palantir-code-active);
+}
+
+.ace-palantir .ace_cursor {
+    color: var(--palantir-text);
+}
+
+.ace-palantir .ace_marker-layer .ace_selection {
+    background: var(--palantir-code-selection);
+}
+
+.ace-palantir .ace_marker-layer .ace_selected-word {
+    border: 1px solid var(--palantir-code-selection);
+}
+
+.ace-palantir .ace_marker-layer .ace_bracket {
+    border: 1px solid var(--palantir-border-strong);
+}
+
+.ace-palantir .ace_indent-guide {
+    background: linear-gradient(to right, var(--palantir-code-guide) 1px, transparent 1px);
+}
+
+.ace-palantir .ace_variable {
+    color: var(--palantir-code-key);
+}
+
+.ace-palantir .ace_string {
+    color: var(--palantir-code-string);
+}
+
+.ace-palantir .ace_constant.ace_numeric {
+    color: var(--palantir-code-number);
+}
+
+.ace-palantir .ace_constant.ace_language,
+.ace-palantir .ace_constant.ace_language.ace_boolean {
+    color: var(--palantir-code-literal);
+}
+
+.ace-palantir .ace_paren,
+.ace-palantir .ace_punctuation,
+.ace-palantir .ace_text {
+    color: var(--palantir-code-text);
+}
+
+.ace-palantir .ace_invalid {
+    background: var(--palantir-danger-bg);
+    color: var(--palantir-danger);
+}
+
+.ace-palantir .ace_fold {
+    border-color: var(--palantir-code-gutter-text);
+    background: var(--palantir-tint);
+}
+
+.ace-palantir .ace_gutter-cell.ace_error {
+    background: none;
+    color: var(--palantir-danger-line);
+}
+
+.ace-palantir .ace_gutter-cell.ace_error::before {
+    content: "\25CF";
+    position: absolute;
+    left: 6px;
+}
+
+.ace-palantir .palantir-json-editor__problem-line {
+    position: absolute;
+    background: var(--palantir-danger-bg);
+}
+
+@media (max-width: 720px) {
+    .palantir-json-editor__start {
+        padding: 16px;
+    }
+
+    .palantir-json-editor__tool span {
+        display: none;
+    }
+
+    .palantir-json-editor__name {
+        max-width: 160px;
+    }
+}
+
+.swal2-popup .palantir-json-editor__dropped {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 6px;
+    margin: 0 0 8px;
+    padding: 0;
+    list-style: none;
+}
+
+.swal2-popup .palantir-json-editor__dropped code {
+    padding: 2px 8px;
+    border-radius: 6px;
+    background: var(--palantir-tint);
+    color: var(--palantir-text);
+    font-size: 12px;
+}
+
+.palantir-application-links {
+    align-items: center;
+}
+
+.palantir-application-links .palantir-metadata-source {
+    gap: 4px;
+    padding: 1px 8px;
+    background: var(--palantir-proto-saml-bg);
+    color: var(--palantir-proto-saml);
+    font-size: 11px;
+    font-weight: 500;
+}
+
+.palantir-application-links .palantir-metadata-source .mdi {
+    font-size: 13px;
+}
+
+.palantir-settings-reset {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px 24px;
+    margin-top: 24px;
+    padding: 16px;
+    border: 1px solid var(--palantir-border);
+    border-radius: 12px;
+}
+
+.palantir-settings-reset h4 {
+    margin: 0 0 4px;
+    color: var(--palantir-text);
+    font-size: 15px;
+    font-weight: 500;
+}
+
+.palantir-settings-reset p {
+    max-width: 52ch;
+    margin: 0;
+    line-height: 1.5;
+    color: var(--palantir-text-2);
+    font-size: 13px;
+}
+
+.palantir-feature-card.is-off,
+.palantir-feature-card__modules .palantir-tag.is-off {
+    opacity: .7;
+}
+
+.palantir-feature-card__modules .palantir-tag.is-off {
+    background: var(--palantir-surface-2);
+    color: var(--palantir-text-muted);
+    text-decoration: line-through;
+}
+
+.palantir-feature-card__modules .palantir-tag {
+    gap: 6px;
+}
+
+.palantir-feature-state {
+    flex: 0 0 auto;
+    padding: 1px 8px;
+    border-radius: 999px;
+    font-size: 11px;
+    font-weight: 500;
+    text-decoration: none;
+    display: inline-block;
+}
+
+.palantir-feature-state.is-off {
+    background: var(--palantir-surface-2);
+    color: var(--palantir-text-muted);
+}
+
+.palantir-feature-state.is-turning-off {
+    background: var(--palantir-warn-bg);
+    color: var(--palantir-warn);
+}
+
+.palantir-feature-state.is-turning-on {
+    background: var(--palantir-success-bg);
+    color: var(--palantir-success);
+}
+
+.palantir-feature-toggle__note {
+    margin: 0 0 10px;
+    color: var(--palantir-text-2);
+    font-size: 14px;
+}
+
+.palantir-feature-toggle__flags {
+    max-height: 180px;
+    margin: 0 0 12px;
+    padding: 10px 12px;
+    overflow: auto;
+    border-radius: 8px;
+    background: var(--palantir-code-bg);
+    color: var(--palantir-code-text);
+    font-size: 12px;
+    text-align: start;
+}
+
+/* Managing a feature: a switch for the feature itself and one per module, each saying what happens after a restart */
+.palantir-feature-manage {
+    display: grid;
+    gap: 10px;
+    text-align: start;
+}
+
+.palantir-feature-manage__modules {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+    gap: 8px;
+}
+
+.palantir-feature-switch {
+    position: relative;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    margin: 0;
+    padding: 10px 12px;
+    border: 1px solid var(--palantir-divider);
+    border-radius: 10px;
+    background: var(--palantir-surface);
+    cursor: pointer;
+}
+
+.palantir-feature-switch.is-feature {
+    padding: 12px 14px;
+    background: var(--palantir-hover);
+}
+
+.palantir-feature-switch.is-changed.is-off {
+    border-color: var(--palantir-danger-line);
+    background: var(--palantir-danger-bg);
+}
+
+.palantir-feature-switch.is-changed:not(.is-off) {
+    border-color: var(--palantir-success-line);
+    background: var(--palantir-success-bg);
+}
+
+.palantir-feature-switch:has(input:disabled) {
+    opacity: .6;
+    cursor: not-allowed;
+}
+
+.palantir-feature-switch input {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    opacity: 0;
+}
+
+.palantir-feature-switch__track {
+    position: relative;
+    flex: 0 0 auto;
+    width: 38px;
+    height: 22px;
+    border-radius: 999px;
+    background: var(--palantir-toggle-off);
+    transition: background-color .15s ease;
+}
+
+.palantir-feature-switch__track::after {
+    content: "";
+    position: absolute;
+    top: 3px;
+    left: 3px;
+    width: 16px;
+    height: 16px;
+    border-radius: 50%;
+    background: #fff;
+    box-shadow: 0 1px 2px rgba(0, 0, 0, .25);
+    transition: left .15s ease;
+}
+
+.palantir-feature-switch input:checked + .palantir-feature-switch__track {
+    background: var(--palantir-toggle-on);
+}
+
+.palantir-feature-switch input:checked + .palantir-feature-switch__track::after {
+    left: 19px;
+}
+
+.palantir-feature-switch input:focus-visible + .palantir-feature-switch__track {
+    outline: 2px solid var(--palantir-focus);
+    outline-offset: 2px;
+}
+
+.palantir-feature-switch__text {
+    display: grid;
+    min-width: 0;
+}
+
+.palantir-feature-switch__text strong {
+    overflow-wrap: anywhere;
+    color: var(--palantir-text);
+    font-weight: 600;
+}
+
+.palantir-feature-switch__text small {
+    color: var(--palantir-text-muted);
+}
+
+.palantir-feature-manage__summary {
+    margin: 0;
+    padding: 8px 12px;
+    border: 1px solid var(--palantir-divider);
+    border-radius: 8px;
+    color: var(--palantir-text-2);
+    font-size: 14px;
+}
+
+.palantir-feature-manage__summary.has-changes {
+    border-color: var(--palantir-warn);
+    background: var(--palantir-warn-bg);
+    color: var(--palantir-warn);
+}
+
+.palantir-feature-manage__source {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    font-size: 14px;
+}
+
+.palantir-feature-manage__flags summary {
+    color: var(--palantir-brand);
+    font-size: 13px;
+    font-weight: 600;
+    cursor: pointer;
+}
+
+.palantir-feature-manage__flags .palantir-feature-toggle__flags {
+    margin-top: 6px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .palantir-feature-switch__track,
+    .palantir-feature-switch__track::after {
+        transition: none;
+    }
+}
+
+/* A dialog never grows taller than the window, on screens with little height: its content scrolls instead, while
+   the title bar and buttons stay in view. */
+.ui-dialog.palantir-dialog {
+    display: flex;
+    flex-direction: column;
+    max-height: calc(100vh - 32px);
+    max-height: calc(100dvh - 32px);
+}
+
+.ui-dialog.palantir-dialog > .ui-dialog-titlebar,
+.ui-dialog.palantir-dialog > .ui-dialog-buttonpane {
+    flex: none;
+}
+
+.ui-dialog.palantir-dialog > :where(.ui-dialog-content) {
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow: auto;
+}
+
+/* Beside Save in the wizard: the required fields still missing; Save stays disabled until they are filled in. */
+.ui-dialog .registered-service-wizard__hint {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    max-width: 320px;
+    padding: 6px 10px;
+    border: 0;
+    border-radius: 8px;
+    background: transparent;
+    color: var(--palantir-danger);
+    font-family: var(--mdc-typography-font-family);
+    font-size: 13px;
+    text-align: start;
+    cursor: pointer;
+}
+
+.ui-dialog .registered-service-wizard__hint[hidden] {
+    display: none;
+}
+
+.ui-dialog .registered-service-wizard__hint span {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.ui-dialog .registered-service-wizard__hint:hover {
+    background: var(--palantir-danger-bg);
+}
+
+.ui-dialog .registered-service-wizard__hint .mdi {
+    font-size: 16px;
+}
+
+/* A row of a mapped field (key, value, remove): the fields share the width and line up at their boxes, and a value
+   with a script editor keeps its button beside it instead of wrapping below. */
+[data-mapped-input-row="true"] {
+    align-items: flex-end;
+    gap: 8px;
+}
+
+[data-mapped-input-row="true"] > :is(.mdc-text-field, .palantir-code-input-group) {
+    flex: 1 1 0;
+    min-width: 0;
+    margin-bottom: 0 !important;
+}
+
+.cas-ui [data-mapped-input-row="true"] > .palantir-code-input-group {
+    flex-wrap: nowrap;
+    width: auto;
+}
+
+[data-mapped-input-row="true"] > .palantir-code-input-group .palantir-code-editor-button {
+    flex: none;
+    min-width: 0;
+}
+
+/* An outlined select draws its own border; the line ripple belongs to the filled variant and drew a second line
+   under the box. */
+.mdc-select--outlined .mdc-line-ripple {
+    display: none;
+}
+
+/* Material dialogs cover the header and the navigation bar while they are open, like every other dialog. */
+html.palantir-page .mdc-dialog {
+    z-index: 95;
+}
+
+html.palantir-page .mdc-dialog .mdc-dialog__surface {
+    max-height: calc(100dvh - 32px);
+}
+
+/* Application startup: the filter and the expand and collapse buttons share a line, aligned on the filter's box and
+   as tall as it, and the filter is wide enough for long step names. */
+#dashboard .startup-toolbar > div {
+    align-items: flex-end !important;
+}
+
+#dashboard .startup-search-wrap {
+    margin-right: 0;
+}
+
+#dashboard .startup-search-field {
+    width: min(36rem, 100vw - 3rem);
+}
+
+#dashboard .startup-toolbar .startup-toolbar-button.mdc-button {
+    height: 52px;
+    min-height: 52px;
+}
+
+/* Magnifier: a chart drawn again as large as the window, or a diagram that can be zoomed and moved. */
+.palantir-chart-card__header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    margin: 0 0 12px;
+}
+
+.palantir-chart-card__header h3 {
+    margin: 0;
+}
+
+[data-palantir-magnifiable] {
+    cursor: zoom-in;
+}
+
+.palantir-webflow-magnify {
+    margin-left: 8px;
+    vertical-align: middle;
+}
+
+.ui-dialog .palantir-magnifier.ui-dialog-content {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    padding: 8px 16px 16px;
+    overflow: hidden;
+}
+
+.palantir-magnifier__toolbar {
+    display: flex;
+    flex: none;
+    align-items: center;
+    gap: 6px;
+}
+
+.palantir-magnifier__level {
+    min-width: 48px;
+    color: var(--palantir-text-2);
+    font-size: 13px;
+    font-variant-numeric: tabular-nums;
+    text-align: center;
+}
+
+.palantir-magnifier__hint {
+    margin-left: auto;
+    color: var(--palantir-text-muted);
+    font-size: 12px;
+}
+
+.palantir-magnifier__stage {
+    position: relative;
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow: hidden;
+    border: 1px solid var(--palantir-border);
+    border-radius: 12px;
+    background: var(--palantir-surface);
+}
+
+.palantir-magnifier__stage.is-chart {
+    padding: 16px;
+}
+
+.palantir-magnifier__stage.is-diagram {
+    cursor: grab;
+    touch-action: none;
+}
+
+.palantir-magnifier__stage.is-dragging {
+    cursor: grabbing;
+}
+
+.palantir-magnifier__stage:focus-visible {
+    outline: 2px solid var(--palantir-focus);
+    outline-offset: 2px;
+}
+
+.palantir-magnifier__layer {
+    position: absolute;
+    top: 0;
+    left: 0;
+    transform-origin: 0 0;
+}
+
+.palantir-magnifier__layer svg {
+    display: block;
+    max-width: none;
+}
+
+html.palantir-page[data-theme="dark"] .palantir-magnifier__stage.is-diagram {
+    background: #f5f7fb;
+}
+
+.palantir-webflow-markdown__caption {
+    margin: 16px 0 8px;
+}
+
+.palantir-webflow-markdown__code {
+    position: relative;
+}
+
+.palantir-webflow-markdown__copy {
+    position: absolute;
+    top: 8px;
+    right: 8px;
+    z-index: 1;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 32px;
+    height: 32px;
+    padding: 0;
+    border: 1px solid rgba(255, 255, 255, 0.24);
+    border-radius: 6px;
+    background: rgba(255, 255, 255, 0.08);
+    color: rgba(255, 255, 255, 0.85);
+    font-size: 16px;
+    cursor: pointer;
+    transition: background-color 0.15s ease, color 0.15s ease;
+}
+
+.palantir-webflow-markdown__copy:hover {
+    background: rgba(255, 255, 255, 0.18);
+    color: #fff;
+}
+
+.palantir-webflow-markdown__copy:focus-visible {
+    outline: 2px solid var(--palantir-focus, #4c9aff);
+    outline-offset: 2px;
+}
+
+.palantir-webflow-status {
+    margin: 12px 0 0;
+    color: var(--palantir-text-muted);
+    font-size: 13px;
+}
+
+.palantir-webflow-status[hidden] {
+    display: none;
+}
+
+/* ==========================================================================
+   Throttles: show the attempts of one username
+   ========================================================================== */
+.passwordless-account-search.throttles-username-search {
+    grid-template-columns: minmax(0, 28rem) auto auto;
+    justify-content: start;
+}
+
+.throttles-username-search .mdc-button[hidden] {
+    display: none;
+}
+
+.throttles-username-hint {
+    margin: 0 0 16px;
+    color: var(--palantir-text-muted);
+    font-size: 13px;
+}
+
+@media (max-width: 767px) {
+    .passwordless-account-search.throttles-username-search {
+        grid-template-columns: minmax(0, 1fr);
+    }
+}
+
+/* ==========================================================================
+   System metrics: a board of pinned metrics and an explorer for one metric
+   ========================================================================== */
+.palantir-metrics {
+    display: grid;
+    gap: 16px;
+}
+
+.palantir-metrics__toolbar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 10px 12px;
+}
+
+.palantir-metrics__spacer {
+    flex: 1;
+}
+
+.palantir-metrics__status,
+.palantir-metrics__muted {
+    color: var(--palantir-text-muted);
+    font-size: 13px;
+}
+
+.palantir-metrics__tiles {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+    gap: 12px;
+}
+
+.palantir-metrics__tile {
+    display: grid;
+    gap: 6px;
+    align-content: start;
+    min-width: 0;
+    padding: 14px 16px;
+    border: 1px solid var(--palantir-border);
+    border-radius: 12px;
+    background: var(--palantir-surface);
+    color: var(--palantir-text);
+    text-align: left;
+    cursor: pointer;
+    transition: border-color .15s ease, box-shadow .15s ease;
+}
+
+.palantir-metrics__tile:hover {
+    border-color: var(--palantir-border-strong);
+    box-shadow: var(--palantir-shadow-soft);
+}
+
+#dashboard .palantir-metrics__tile-name:focus-visible,
+.palantir-metrics__tile:focus-visible {
+    outline: 2px solid var(--palantir-focus);
+    outline-offset: 2px;
+}
+
+.palantir-metrics__tile.is-warn {
+    border-color: var(--palantir-warn);
+    box-shadow: inset 3px 0 0 var(--palantir-warn);
+}
+
+.palantir-metrics__tile.is-critical {
+    border-color: var(--palantir-danger-line);
+    box-shadow: inset 3px 0 0 var(--palantir-danger-line);
+}
+
+.palantir-metrics__tile.is-warn .palantir-metrics__tile-note {
+    color: var(--palantir-warn);
+}
+
+.palantir-metrics__tile.is-critical .palantir-metrics__tile-note {
+    color: var(--palantir-danger);
+}
+
+.palantir-metrics__tile.is-unavailable .palantir-metrics__tile-number {
+    color: var(--palantir-text-muted);
+}
+
+#dashboard .palantir-metrics__tile--add {
+    place-content: center;
+    justify-items: center;
+    min-height: 120px;
+    border-style: dashed;
+    color: var(--palantir-text-muted);
+    font: inherit;
+    font-size: 13px;
+}
+
+.palantir-metrics__tile-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    min-width: 0;
+}
+
+#dashboard .palantir-metrics__tile-name {
+    min-width: 0;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    cursor: pointer;
+    text-align: left;
+    overflow: hidden;
+    color: var(--palantir-text-muted);
+    font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+    font-size: 12.5px;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+#dashboard .palantir-metrics__tile-remove {
+    width: 28px;
+    height: 28px;
+    flex: none;
+    opacity: 0;
+    transition: opacity .15s ease;
+}
+
+.palantir-metrics__tile:hover .palantir-metrics__tile-name {
+    color: var(--palantir-brand);
+    text-decoration: underline;
+}
+
+.palantir-metrics__tile:hover .palantir-metrics__tile-remove,
+.palantir-metrics__tile:focus-within .palantir-metrics__tile-remove {
+    opacity: 1;
+}
+
+@media (hover: none) {
+    #dashboard .palantir-metrics__tile-remove {
+        opacity: 1;
+    }
+}
+
+.palantir-metrics__tile-tags {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+}
+
+.palantir-metrics__tile-value {
+    display: flex;
+    align-items: end;
+    justify-content: space-between;
+    gap: 8px;
+    min-height: 40px;
+}
+
+.palantir-metrics__tile-number {
+    font-size: 26px;
+    font-weight: 500;
+    font-variant-numeric: tabular-nums;
+    line-height: 1.1;
+    white-space: nowrap;
+}
+
+.palantir-metrics__tile-note {
+    overflow: hidden;
+    color: var(--palantir-text-muted);
+    font-size: 12px;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.palantir-metrics__spark svg {
+    display: block;
+    max-width: 100%;
+}
+
+.palantir-metrics__spark-area {
+    fill: var(--palantir-accent-soft);
+}
+
+.palantir-metrics__spark-line {
+    fill: none;
+    stroke: var(--palantir-accent);
+    stroke-width: 1.6;
+}
+
+.palantir-metrics__spark-dot {
+    fill: var(--palantir-accent);
+}
+
+.palantir-metrics__explorer {
+    display: grid;
+    grid-template-columns: 270px minmax(0, 1fr);
+    min-height: 520px;
+    overflow: hidden;
+    border: 1px solid var(--palantir-border);
+    border-radius: 12px;
+    background: var(--palantir-surface);
+}
+
+.palantir-metrics__explorer[hidden],
+.palantir-metrics__board[hidden] {
+    display: none;
+}
+
+.palantir-metrics__rail {
+    display: grid;
+    grid-template-rows: auto minmax(0, 1fr);
+    gap: 12px;
+    max-height: 72vh;
+    padding: 14px;
+    border-right: 1px solid var(--palantir-divider);
+}
+
+.palantir-metrics__search {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin: 0;
+    padding: 6px 12px;
+    border: 1px solid var(--palantir-border-strong);
+    border-radius: 999px;
+    color: var(--palantir-text-muted);
+}
+
+.palantir-metrics__search:focus-within {
+    border-color: var(--palantir-focus);
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--palantir-focus) 18%, transparent);
+}
+
+.palantir-metrics__search input {
+    width: 100%;
+    min-width: 0;
+    border: 0;
+    outline: 0;
+    background: transparent;
+    color: var(--palantir-text);
+    font: inherit;
+    font-size: 13px;
+}
+
+.palantir-metrics__list {
+    display: grid;
+    align-content: start;
+    gap: 12px;
+    overflow-y: auto;
+}
+
+.palantir-metrics__group {
+    display: grid;
+    gap: 1px;
+}
+
+.palantir-metrics__group-head {
+    display: flex;
+    justify-content: space-between;
+    padding: 4px 8px;
+    color: var(--palantir-text-muted);
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: .07em;
+    text-transform: uppercase;
+}
+
+#dashboard .palantir-metrics__item {
+    overflow: hidden;
+    padding: 5px 10px;
+    border: 0;
+    border-radius: 8px;
+    background: transparent;
+    color: var(--palantir-text);
+    font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+    font-size: 12.5px;
+    text-align: left;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    cursor: pointer;
+}
+
+#dashboard .palantir-metrics__item:hover {
+    background: var(--palantir-hover);
+}
+
+#dashboard .palantir-metrics__item.is-selected {
+    background: var(--palantir-selected);
+    color: var(--palantir-brand);
+    font-weight: 500;
+}
+
+#dashboard .palantir-metrics__item:focus-visible,
+#dashboard .palantir-metrics__chip:focus-visible,
+#dashboard .palantir-metrics__bar:focus-visible {
+    outline: 2px solid var(--palantir-focus);
+    outline-offset: 1px;
+}
+
+.palantir-metrics__detail {
+    display: grid;
+    align-content: start;
+    min-width: 0;
+    padding: 18px 22px;
+}
+
+.palantir-metrics__empty {
+    max-width: 52ch;
+    margin: 48px auto;
+    color: var(--palantir-text-muted);
+    text-align: center;
+}
+
+#metricsDetailBody {
+    display: grid;
+    gap: 14px;
+}
+
+#metricsDetailBody[hidden] {
+    display: none;
+}
+
+.palantir-metrics__title {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px 10px;
+}
+
+.palantir-metrics__title h3 {
+    margin: 0;
+    overflow-wrap: anywhere;
+    font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+    font-size: 17px;
+    font-weight: 500;
+}
+
+.palantir-metrics__unit {
+    padding: 0 6px;
+    border: 1px solid var(--palantir-border-strong);
+    border-radius: 6px;
+    color: var(--palantir-text-muted);
+    font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+    font-size: 11px;
+}
+
+.palantir-metrics__unit[hidden] {
+    display: none;
+}
+
+.palantir-metrics__live {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    margin-left: auto;
+    color: var(--palantir-text-muted);
+    font-size: 12px;
+}
+
+.palantir-metrics__dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: var(--palantir-accent);
+    box-shadow: 0 0 0 3px var(--palantir-accent-soft);
+}
+
+.palantir-metrics__description {
+    margin: 0;
+    color: var(--palantir-text-muted);
+}
+
+.palantir-metrics__filters,
+.palantir-metrics__tags {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px 8px;
+}
+
+#dashboard .palantir-metrics__chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 2px 10px;
+    border: 1px solid transparent;
+    border-radius: 999px;
+    background: var(--palantir-tint);
+    color: var(--palantir-text-muted);
+    font: inherit;
+    font-size: 12px;
+    white-space: nowrap;
+}
+
+#dashboard button.palantir-metrics__chip {
+    cursor: pointer;
+}
+
+#dashboard .palantir-metrics__chip.is-active {
+    border-color: var(--palantir-brand);
+    background: var(--palantir-selected);
+    color: var(--palantir-brand);
+    font-weight: 500;
+}
+
+.palantir-metrics__stats {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+    gap: 12px;
+}
+
+.palantir-metrics__stat {
+    display: grid;
+    gap: 2px;
+    padding: 12px 14px;
+    border: 1px solid var(--palantir-border);
+    border-radius: 12px;
+    background: var(--palantir-surface);
+}
+
+.palantir-metrics__stat.is-derived {
+    border-style: dashed;
+    background: var(--palantir-tint);
+}
+
+.palantir-metrics__stat small {
+    color: var(--palantir-text-muted);
+    font-size: 11px;
+    letter-spacing: .07em;
+    text-transform: uppercase;
+}
+
+.palantir-metrics__stat strong {
+    font-size: 22px;
+    font-weight: 500;
+    font-variant-numeric: tabular-nums;
+}
+
+.palantir-metrics__stat em {
+    min-height: 1em;
+    color: var(--palantir-text-muted);
+    font-size: 12px;
+    font-style: normal;
+}
+
+.palantir-metrics__panels {
+    display: grid;
+    grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr);
+    gap: 14px;
+}
+
+.palantir-metrics__panel {
+    display: grid;
+    align-content: start;
+    gap: 10px;
+    min-width: 0;
+    padding: 12px 14px;
+    border: 1px solid var(--palantir-border);
+    border-radius: 12px;
+}
+
+.palantir-metrics__panel-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    font-size: 13px;
+    font-weight: 500;
+}
+
+.palantir-metrics__chart {
+    position: relative;
+    height: 200px;
+}
+
+.palantir-metrics__bars {
+    display: grid;
+    gap: 4px;
+}
+
+#dashboard .palantir-metrics__bar {
+    display: grid;
+    grid-template-columns: minmax(0, 9rem) minmax(0, 1fr) 4.5rem;
+    align-items: center;
+    gap: 10px;
+    padding: 4px 6px;
+    border: 0;
+    border-radius: 6px;
+    background: transparent;
+    color: var(--palantir-text);
+    font: inherit;
+    font-size: 12px;
+    text-align: left;
+    cursor: pointer;
+}
+
+#dashboard .palantir-metrics__bar:hover {
+    background: var(--palantir-hover);
+}
+
+.palantir-metrics__bar-label {
+    overflow: hidden;
+    font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.palantir-metrics__bar-track i {
+    display: block;
+    height: 10px;
+    border-radius: 4px;
+    background: var(--palantir-brand);
+    opacity: .7;
+}
+
+.palantir-metrics__bar.is-failure .palantir-metrics__bar-track i {
+    background: var(--palantir-danger-line);
+}
+
+.palantir-metrics__bar-value {
+    font-variant-numeric: tabular-nums;
+    text-align: right;
+}
+
+#dashboard .palantir-metrics__bar.is-unavailable {
+    cursor: default;
+}
+
+#dashboard .palantir-metrics__bar.is-unavailable:hover {
+    background: transparent;
+}
+
+.palantir-metrics__bar-unavailable {
+    color: var(--palantir-text-muted);
+    font-style: italic;
+}
+
+#dashboard .palantir-metrics__bar-retry {
+    justify-self: end;
+    padding: 2px 8px;
+    border: 1px solid var(--palantir-divider);
+    border-radius: 999px;
+    background: transparent;
+    color: var(--palantir-brand);
+    font: inherit;
+    font-size: 11.5px;
+    cursor: pointer;
+}
+
+#dashboard .palantir-metrics__bar-retry:hover {
+    background: var(--palantir-hover);
+}
+
+#dashboard .palantir-metrics__bar-retry:disabled {
+    opacity: .6;
+    cursor: progress;
+}
+
+@media (max-width: 960px) {
+    .palantir-metrics__panels {
+        grid-template-columns: minmax(0, 1fr);
+    }
+}
+
+@media (max-width: 767px) {
+    .palantir-metrics__explorer {
+        grid-template-columns: minmax(0, 1fr);
+    }
+
+    .palantir-metrics__rail {
+        max-height: 40vh;
+        border-right: 0;
+        border-bottom: 1px solid var(--palantir-divider);
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .palantir-metrics__tile,
+    #dashboard .palantir-metrics__tile-remove {
+        transition: none;
+    }
+}
+
+#dashboard #systemmetrics-tab .palantir-metrics__item,
+#dashboard #systemmetrics-tab .palantir-metrics__tile-name,
+#dashboard #systemmetrics-tab .palantir-metrics__bar-label {
+    font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+    font-size: 12.5px;
+}
+
+#dashboard #systemmetrics-tab .palantir-metrics__search input {
+    height: auto;
+    padding: 0;
+    font-size: 13px;
+}
+
+/* ==========================================================================
+   Zen mode: the CAS header, the navigation bar and the footer put away
+   ========================================================================== */
+/* The navigation is moved out of view, not removed: the page shortcuts and the search find their
+   destinations through its items, which must keep their boxes to count as visible. */
+html.palantir-page[data-palantir-zen] #app-bar,
+html.palantir-page[data-palantir-zen] footer {
+    display: none !important;
+}
+
+html.palantir-page[data-palantir-zen] .mdc-top-app-bar--fixed-adjust {
+    padding-top: 0 !important;
+}
+
+html.palantir-page[data-palantir-zen] #dashboard:not(.is-nav-open) #palantirNavigation {
+    position: absolute !important;
+    top: 0;
+    left: -10000px;
+    visibility: hidden;
+}
+
+.palantir-zen-exit {
+    position: fixed;
+    top: calc(10px + env(safe-area-inset-top, 0px));
+    right: calc(12px + env(safe-area-inset-right, 0px));
+    z-index: 96;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 4px 12px;
+    border: 1px solid var(--palantir-border-strong);
+    border-radius: 999px;
+    background: var(--palantir-surface);
+    box-shadow: var(--palantir-shadow-soft);
+    color: var(--palantir-text-muted);
+    font: 500 12px/1.4 var(--mdc-typography-font-family, inherit);
+    opacity: .55;
+    cursor: pointer;
+    transition: opacity .15s ease;
+}
+
+.palantir-zen-exit:hover,
+.palantir-zen-exit:focus-visible {
+    opacity: 1;
+    color: var(--palantir-brand);
+}
+
+.palantir-zen-exit:focus-visible {
+    outline: 2px solid var(--palantir-focus);
+    outline-offset: 2px;
+}
+
+.palantir-zen-exit[hidden] {
+    display: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .palantir-zen-exit {
+        transition: none;
+    }
+}
+
+.palantir-history__author {
+    font-weight: 500;
+}
+
+.palantir-history__author.is-system {
+    color: var(--palantir-text-muted);
+    font-weight: 400;
+}
+
+/* ==========================================================================
+   Home: widgets in a four-column grid, drawn from one summary
+   ========================================================================== */
+.palantir-home {
+    display: grid;
+    gap: 14px;
+}
+
+.palantir-home__toolbar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 10px 12px;
+}
+
+#homeUpdated {
+    margin-top: 4px;
+    text-align: center;
+}
+
+@media (min-width: 761px) {
+    .palantir-home__toolbar {
+        height: 0;
+        align-items: flex-start;
+    }
+
+    .palantir-home__customize,
+    .palantir-home__refresh {
+        margin-top: -56px;
+    }
+}
+
+.palantir-home__customize {
+    position: relative;
+    margin-left: auto;
+}
+
+.palantir-home__refresh {
+    margin-left: auto;
+}
+
+.palantir-home__refresh + .palantir-home__customize {
+    margin-left: 0;
+}
+
+#dashboard .palantir-home__refresh.is-refreshing .mdi-refresh,
+#dashboard .palantir-home__action.is-refreshing .mdi-refresh {
+    display: inline-block;
+    animation: palantir-home-refresh 0.9s linear infinite;
+}
+
+/* A card being refreshed keeps its refresh button in view, so the turning icon shows without hovering. */
+#dashboard .palantir-home__action.is-refreshing {
+    opacity: 1;
+}
+
+@keyframes palantir-home-refresh {
+    to {
+        transform: rotate(360deg);
+    }
+}
+
+.palantir-home__customize-menu {
+    position: absolute;
+    z-index: 20;
+    top: calc(100% + 6px);
+    right: 0;
+    display: grid;
+    min-width: 240px;
+    padding: 6px;
+    border: 1px solid var(--palantir-border);
+    border-radius: 10px;
+    background: var(--palantir-surface-raised);
+    box-shadow: var(--palantir-shadow);
+}
+
+.palantir-home__customize-menu[hidden] {
+    display: none;
+}
+
+.palantir-home__customize-heading {
+    margin: 4px 8px 6px;
+    color: var(--palantir-text-muted);
+    font-size: 12px;
+}
+
+#dashboard .palantir-home__customize-item {
+    display: flex;
+    gap: 8px;
+    align-items: center;
+    padding: 7px 8px;
+    border: 0;
+    border-radius: 7px;
+    background: transparent;
+    color: inherit;
+    font: inherit;
+    font-size: 13px;
+    text-align: left;
+    cursor: pointer;
+}
+
+#dashboard .palantir-home__customize-item:hover,
+#dashboard .palantir-home__customize-item:focus-visible {
+    background: var(--palantir-tint);
+}
+
+#dashboard .palantir-home__customize-item.is-reset {
+    margin-top: 4px;
+    border-top: 1px solid var(--palantir-divider);
+    border-radius: 0 0 7px 7px;
+}
+
+.palantir-home__empty {
+    grid-column: 1 / -1;
+    padding: 24px 0;
+    text-align: center;
+}
+
+.palantir-home__endpoints {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 13px;
+    font-variant-numeric: tabular-nums;
+}
+
+.palantir-home__endpoints th {
+    padding: 0 8px 6px 0;
+    color: var(--palantir-text-muted);
+    font-size: 11px;
+    font-weight: 500;
+    letter-spacing: .06em;
+    text-align: right;
+    text-transform: uppercase;
+}
+
+.palantir-home__endpoints td {
+    padding: 6px 8px 6px 0;
+    border-top: 1px solid var(--palantir-divider);
+    text-align: right;
+    white-space: nowrap;
+}
+
+.palantir-home__endpoints th:first-child,
+.palantir-home__endpoints td:first-child {
+    max-width: 0;
+    width: 100%;
+    overflow: hidden;
+    text-align: left;
+    text-overflow: ellipsis;
+}
+
+.palantir-home__endpoints tr.is-failing td:last-child {
+    color: var(--palantir-danger-line);
+    font-weight: 500;
+}
+
+.palantir-home__updated,
+.palantir-home__muted {
+    margin: 0;
+    color: var(--palantir-text-muted);
+    font-size: 13px;
+}
+
+/* Home is being fetched again after it was shown: a thin bar under the toolbar, the widgets stay in place. */
+.palantir-home__progress {
+    height: 3px;
+    margin: 6px 0 -9px;
+}
+
+.palantir-home__progress[hidden] {
+    display: block;
+    visibility: hidden;
+}
+
+/* Nothing to show yet: a message and a bar where the widgets will be. */
+.palantir-home__loading {
+    display: grid;
+    grid-column: 1 / -1;
+    gap: 12px;
+    justify-items: center;
+    padding: 48px 24px;
+    border: 1px dashed var(--palantir-border-strong);
+    border-radius: 18px;
+    color: var(--palantir-text-muted);
+    font-size: 14px;
+}
+
+.palantir-home__loading p {
+    margin: 0;
+}
+
+/* Application Startup: the progress of reading and drawing the steps, and rows out of view left unlaid. */
+.startup-progress {
+    display: grid;
+    gap: 6px;
+    max-width: 480px;
+    margin: 4px 0 14px;
+}
+
+.startup-progress[hidden] {
+    display: none;
+}
+
+#startupTimelineList .startup-step-row.is-leaf {
+    content-visibility: auto;
+    contain-intrinsic-size: auto 46px;
+}
+
+.palantir-home__loading .palantir-progress__track {
+    width: min(360px, 100%);
+}
+
+.palantir-home__grid {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    grid-auto-flow: row dense;
+    gap: 14px;
+    align-items: stretch;
+}
+
+.palantir-home__widget {
+    display: grid;
+    grid-template-rows: auto 1fr;
+    align-content: start;
+    gap: 10px;
+    min-width: 0;
+    padding: 14px 16px;
+    border: 1px solid var(--palantir-border);
+    border-radius: 12px;
+    background: var(--palantir-surface);
+    transition: border-color .15s ease, box-shadow .15s ease, opacity .15s ease;
+}
+
+.palantir-home__widget--span-1 { grid-column: span 1; }
+.palantir-home__widget--span-2 { grid-column: span 2; }
+.palantir-home__widget--span-4 { grid-column: 1 / -1; }
+
+/* A card in the spotlight fills the page and is magnified, text, fields and figures alike; the other cards are put away
+   until it leaves the spotlight, which brings back the usual size. The health chart is drawn on a canvas, so it is
+   not magnified but given more room instead. */
+html.palantir-page {
+    --palantir-spotlight-zoom: 2;
+}
+
+@media (max-width: 1100px) {
+    html.palantir-page {
+        --palantir-spotlight-zoom: 1.5;
+    }
+}
+
+@media (max-width: 640px) {
+    html.palantir-page {
+        --palantir-spotlight-zoom: 1;
+    }
+}
+
+.palantir-home__grid.is-spotlight > .palantir-home__widget.is-spotlight > * {
+    zoom: var(--palantir-spotlight-zoom);
+}
+
+.palantir-home__grid.is-spotlight > .palantir-home__widget.is-spotlight .palantir-home__health {
+    zoom: calc(1 / var(--palantir-spotlight-zoom));
+}
+
+.palantir-home__grid.is-spotlight > :not(.is-spotlight) {
+    display: none;
+}
+
+.palantir-home__grid.is-spotlight > .palantir-home__widget.is-spotlight {
+    grid-column: 1 / -1;
+    min-height: max(420px, calc(100vh - 240px));
+    padding: 20px 24px;
+    gap: 16px;
+}
+
+.palantir-home__widget.is-spotlight :is([data-home-action="earlier"], [data-home-action="later"]),
+.palantir-home__widget.is-spotlight .palantir-home__grip {
+    display: none;
+}
+
+#dashboard .palantir-home__widget.is-spotlight .palantir-home__action {
+    opacity: 1;
+}
+
+#dashboard .palantir-home__widget.is-spotlight [data-home-action="spotlight"] {
+    color: var(--palantir-brand);
+}
+
+.palantir-home__widget.is-spotlight .palantir-home__health {
+    height: min(60vh, 560px) !important;
+}
+
+.palantir-home__widget.is-dragging {
+    opacity: .5;
+}
+
+.palantir-home__widget.is-drop-target {
+    border-color: var(--palantir-brand);
+    box-shadow: 0 0 0 3px var(--palantir-selected);
+}
+
+.palantir-home__widget-head {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    min-width: 0;
+}
+
+.palantir-home__widget-head h3 {
+    flex: 1;
+    min-width: 0;
+    margin: 0;
+    overflow: hidden;
+    font-size: 13px;
+    font-weight: 500;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.palantir-home__grip {
+    color: var(--palantir-text-muted);
+    cursor: grab;
+}
+
+.palantir-home__widget-actions {
+    display: inline-flex;
+    align-items: center;
+    gap: 2px;
+}
+
+#dashboard .palantir-home__action {
+    width: 26px;
+    height: 26px;
+    opacity: 0;
+    transition: opacity .15s ease;
+}
+
+/* Hiding a card is always offered, faintly, so it can be found without hovering; moving appears on hover. */
+#dashboard .palantir-home__action[data-home-action="hide"] {
+    opacity: .55;
+}
+
+#dashboard .palantir-home__widget:hover .palantir-home__action,
+#dashboard .palantir-home__widget:focus-within .palantir-home__action {
+    opacity: 1;
+}
+
+@media (hover: none) {
+    #dashboard .palantir-home__action {
+        opacity: 1;
+    }
+}
+
+#dashboard .palantir-home__title-link {
+    max-width: 100%;
+    margin: 0;
+    padding: 0;
+    overflow: hidden;
+    border: 0;
+    border-radius: 4px;
+    background: transparent;
+    color: inherit;
+    font: inherit;
+    text-align: start;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    cursor: pointer;
+}
+
+#dashboard .palantir-home__title-link:hover {
+    color: var(--palantir-brand);
+    text-decoration: underline;
+}
+
+#dashboard .palantir-home__title-link:focus-visible,
+#dashboard .palantir-home__action:focus-visible {
+    outline: 2px solid var(--palantir-focus);
+    outline-offset: 1px;
+}
+
+.palantir-home__widget-body {
+    display: grid;
+    align-content: start;
+    gap: 8px;
+    min-width: 0;
+}
+
+.palantir-home__status {
+    --palantir-state: var(--palantir-brand);
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 14px 22px;
+    padding: 18px 20px;
+    border: 1px solid var(--palantir-border);
+    border-radius: 14px;
+    background: radial-gradient(120% 160% at 0 0, color-mix(in srgb, var(--palantir-state) 16%, transparent), transparent 62%),
+        var(--palantir-surface);
+    color: var(--palantir-text);
+}
+
+.palantir-home__status.is-up {
+    --palantir-state: var(--palantir-success-fill);
+}
+
+.palantir-home__status.is-attention {
+    --palantir-state: #c99a06;
+}
+
+.palantir-home__status.is-down {
+    --palantir-state: var(--palantir-danger-line);
+}
+
+.palantir-home__status.is-pending,
+.palantir-home__status.is-neutral {
+    --palantir-state: var(--palantir-text-muted);
+}
+
+.palantir-home__beacon {
+    position: relative;
+    display: grid;
+    place-items: center;
+    width: 56px;
+    height: 56px;
+    border-radius: 50%;
+    background: var(--palantir-state);
+    color: #fff;
+    font-size: 26px;
+}
+
+.palantir-home__beacon::before,
+.palantir-home__beacon::after {
+    position: absolute;
+    inset: 0;
+    border: 2px solid var(--palantir-state);
+    border-radius: 50%;
+    content: "";
+    animation: palantir-home-beacon 2.4s ease-out infinite;
+}
+
+.palantir-home__beacon::after {
+    animation-delay: 1.2s;
+}
+
+.palantir-home__status.is-up .palantir-home__beacon::before,
+.palantir-home__status.is-up .palantir-home__beacon::after {
+    animation-duration: 3.6s;
+}
+
+.palantir-home__status.is-neutral .palantir-home__beacon::before,
+.palantir-home__status.is-neutral .palantir-home__beacon::after {
+    animation: none;
+    opacity: 0;
+}
+
+@keyframes palantir-home-beacon {
+    from {
+        opacity: .7;
+        transform: scale(1);
+    }
+    to {
+        opacity: 0;
+        transform: scale(1.8);
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .palantir-home__beacon::before,
+    .palantir-home__beacon::after {
+        animation: none;
+        opacity: 0;
+    }
+}
+
+.palantir-home__status-main {
+    display: grid;
+    gap: 4px;
+    min-width: 0;
+}
+
+.palantir-home__status-title {
+    font-size: 21px;
+    font-weight: 600;
+    letter-spacing: -.01em;
+    line-height: 1.2;
+}
+
+.palantir-home__status-where {
+    margin: 0;
+    color: var(--palantir-text-muted);
+    font-size: 13px;
+    overflow-wrap: anywhere;
+}
+
+.palantir-home__status-where b {
+    color: var(--palantir-text);
+    font-weight: 600;
+}
+
+html.palantir-page #homeGrid .palantir-home__status .palantir-home__status-where > code {
+    color: var(--palantir-text);
+    background: none;
+    font-size: 12.5px;
+}
+
+.palantir-home__facts {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin-top: 6px;
+}
+
+.palantir-home__fact {
+    display: inline-flex;
+    align-items: baseline;
+    gap: 5px;
+    padding: 3px 9px;
+    border: 1px solid var(--palantir-border);
+    border-radius: 8px;
+    background: var(--palantir-tint);
+    font-size: 12.5px;
+    overflow-wrap: anywhere;
+}
+
+.palantir-home__fact small {
+    color: var(--palantir-text-muted);
+    font-size: 10.5px;
+    font-weight: 600;
+    letter-spacing: .05em;
+    text-transform: uppercase;
+}
+
+.palantir-home__checks {
+    display: grid;
+    justify-items: end;
+    gap: 6px;
+}
+
+.palantir-home__checks-count strong {
+    font-size: 30px;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+    line-height: 1;
+}
+
+.palantir-home__checks-count span {
+    color: var(--palantir-text-muted);
+    font-size: 17px;
+}
+
+.palantir-home__segments {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    gap: 4px;
+    max-width: 260px;
+}
+
+.palantir-home__segments i {
+    width: 15px;
+    height: 20px;
+    border-radius: 4px;
+}
+
+.palantir-home__check-tags {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin-top: 4px;
+}
+
+.palantir-home__check-tag {
+    padding: 2px 10px;
+    border-radius: 999px;
+    background: var(--palantir-warn-bg);
+    color: var(--palantir-warn);
+    font-size: 12px;
+    font-weight: 600;
+}
+
+.palantir-home__check-tag.is-down {
+    background: var(--palantir-danger-bg);
+    color: var(--palantir-danger);
+}
+
+@media (max-width: 760px) {
+    .palantir-home__status {
+        grid-template-columns: auto minmax(0, 1fr);
+    }
+
+    .palantir-home__checks {
+        grid-column: 1 / -1;
+        justify-items: start;
+    }
+
+    .palantir-home__segments {
+        justify-content: flex-start;
+    }
+}
+
+.palantir-home__kpi {
+    display: grid;
+    gap: 2px;
+}
+
+.palantir-home__kpi-row {
+    display: flex;
+    align-items: end;
+    justify-content: space-between;
+    gap: 8px;
+}
+
+.palantir-home__kpi strong {
+    font-size: 28px;
+    font-weight: 500;
+    font-variant-numeric: tabular-nums;
+    line-height: 1.15;
+}
+
+.palantir-home__kpi-note {
+    color: var(--palantir-text-muted);
+    font-size: 12px;
+}
+
+.palantir-home__spark svg {
+    display: block;
+    max-width: 100%;
+}
+
+.palantir-home__spark .palantir-metrics__spark-area { fill: var(--palantir-accent-soft); }
+.palantir-home__spark .palantir-metrics__spark-line { fill: none; stroke: var(--palantir-accent); stroke-width: 1.6; }
+.palantir-home__spark .palantir-metrics__spark-dot { fill: var(--palantir-accent); }
+
+.palantir-home__bars {
+    display: grid;
+    gap: 6px;
+}
+
+.palantir-home__type {
+    display: grid;
+    grid-template-columns: minmax(0, 11rem) minmax(0, 1fr) 3rem;
+    align-items: center;
+    gap: 10px;
+    font-size: 12.5px;
+}
+
+.palantir-home__type > span:first-child {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.palantir-home__track i {
+    display: block;
+    height: 10px;
+    border-radius: 4px;
+    background: var(--palantir-accent);
+}
+
+.palantir-home__count {
+    font-variant-numeric: tabular-nums;
+    text-align: right;
+}
+
+@media (max-width: 1100px) {
+    .palantir-home__grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+}
+
+@media (max-width: 640px) {
+    .palantir-home__grid {
+        grid-template-columns: minmax(0, 1fr);
+    }
+
+    .palantir-home__widget--span-2 {
+        grid-column: 1 / -1;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .palantir-home__widget,
+    #dashboard .palantir-home__action {
+        transition: none;
+    }
+
+    #dashboard .palantir-home__refresh.is-refreshing .mdi-refresh,
+    #dashboard .palantir-home__action.is-refreshing .mdi-refresh {
+        animation: none;
+    }
+}
+
+.palantir-home__health {
+    position: relative;
+    min-width: 0;
+}
+
+.palantir-home__meters {
+    display: grid;
+    gap: 14px;
+}
+
+.palantir-home__meter {
+    display: grid;
+    gap: 6px;
+}
+
+.palantir-home__meter-head {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 8px;
+    font-size: 13px;
+}
+
+.palantir-home__meter-head strong {
+    font-size: 20px;
+    font-weight: 500;
+    font-variant-numeric: tabular-nums;
+}
+
+.palantir-home__meter small {
+    color: var(--palantir-text-muted);
+    font-size: 12px;
+}
+
+.palantir-home__meter-track {
+    display: block;
+    height: 10px;
+    overflow: hidden;
+    border-radius: 999px;
+    background: var(--palantir-tint);
+}
+
+.palantir-home__meter-track i {
+    display: block;
+    height: 100%;
+    border-radius: 999px;
+    background: var(--palantir-success-line);
+}
+
+.palantir-home__meter.is-warning .palantir-home__meter-track i {
+    background: #c99a06;
+}
+
+.palantir-home__meter.is-critical .palantir-home__meter-track i {
+    background: var(--palantir-danger-line);
+}
+
+.palantir-home__stats {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+    gap: 10px;
+}
+
+.palantir-home__stat {
+    display: grid;
+    gap: 1px;
+    padding: 10px 12px;
+    border: 1px solid var(--palantir-border);
+    border-radius: 10px;
+}
+
+.palantir-home__stat small {
+    color: var(--palantir-text-muted);
+    font-size: 11px;
+    letter-spacing: .06em;
+    text-transform: uppercase;
+}
+
+.palantir-home__stat strong {
+    font-size: 18px;
+    font-weight: 500;
+    font-variant-numeric: tabular-nums;
+}
+
+.palantir-home__stat span {
+    color: var(--palantir-text-muted);
+    font-size: 12px;
+}
+
+.palantir-home__stat.is-warning {
+    border-color: #c99a06;
+    box-shadow: inset 3px 0 0 #c99a06;
+}
+
+.palantir-home__stat.is-critical {
+    border-color: var(--palantir-danger-line);
+    box-shadow: inset 3px 0 0 var(--palantir-danger-line);
+}
+
+.palantir-home__changes {
+    display: grid;
+    align-content: start;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+.palantir-home__change {
+    display: grid;
+    grid-template-columns: 26px minmax(0, 1fr) auto;
+    gap: 10px;
+    align-items: center;
+    padding: 8px 0;
+    border-top: 1px solid var(--palantir-divider);
+    font-size: 13px;
+}
+
+.palantir-home__change:first-child {
+    border-top: 0;
+}
+
+.palantir-home__change-link {
+    padding: 0;
+    border: 0;
+    background: none;
+    color: var(--palantir-brand);
+    font: inherit;
+    font-weight: 700;
+    text-align: left;
+    cursor: pointer;
+}
+
+.palantir-home__change-link:hover,
+.palantir-home__change-link:focus-visible {
+    text-decoration: underline;
+}
+
+.palantir-home__change-icon {
+    display: grid;
+    width: 26px;
+    height: 26px;
+    place-items: center;
+    border-radius: 7px;
+    background: var(--palantir-tint);
+    color: var(--palantir-brand);
+}
+
+.palantir-home__change.is-created .palantir-home__change-icon {
+    background: var(--palantir-success-bg);
+    color: var(--palantir-success);
+}
+
+.palantir-home__change.is-deleted .palantir-home__change-icon {
+    background: var(--palantir-danger-bg);
+    color: var(--palantir-danger);
+}
+
+.palantir-home__change-text {
+    min-width: 0;
+    overflow-wrap: anywhere;
+}
+
+.palantir-home__change-text b {
+    font-weight: 500;
+}
+
+.palantir-home__change-text small {
+    margin-left: 8px;
+    color: var(--palantir-text-muted);
+    font-size: 12px;
+}
+
+.palantir-home__change time {
+    color: var(--palantir-text-muted);
+    font-size: 12px;
+    white-space: nowrap;
+}
+
+.palantir-home__health-layout {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    align-items: center;
+    gap: 18px;
+}
+
+.palantir-home__ring {
+    width: 132px;
+    --palantir-ring: var(--palantir-success-line);
+}
+
+.palantir-home__ring.is-up {
+    --palantir-ring: #7fd49a;
+}
+
+.palantir-home__ring.is-slow {
+    --palantir-ring: #e0b43a;
+}
+
+.palantir-home__ring.is-down {
+    --palantir-ring: #e06a6a;
+}
+
+.palantir-home__ring svg {
+    display: block;
+    width: 100%;
+    height: auto;
+}
+
+.palantir-home__ring-track {
+    fill: none;
+    stroke: color-mix(in srgb, var(--palantir-ring) 22%, transparent);
+    stroke-width: 14;
+}
+
+.palantir-home__ring-value {
+    fill: none;
+    stroke: var(--palantir-ring);
+    stroke-width: 14;
+}
+
+.palantir-home__ring-status {
+    fill: var(--palantir-text);
+    font-size: 26px;
+    font-weight: 500;
+    text-anchor: middle;
+    dominant-baseline: middle;
+}
+
+.palantir-home__ring-note {
+    fill: var(--palantir-text-muted);
+    font-size: 11px;
+    text-anchor: middle;
+    dominant-baseline: middle;
+}
+
+@media (max-width: 560px) {
+    .palantir-home__health-layout {
+        grid-template-columns: minmax(0, 1fr);
+        justify-items: center;
+    }
+
+    .palantir-home__health-layout .palantir-home__health {
+        width: 100%;
+    }
+}
+
+/* ==========================================================================
+   Record cards: attribute definitions, authentication handlers, single sign-on sessions, Spring sessions and
+   multifactor devices show one card per record.
+   The table of each stays hidden underneath and keeps the search, length and paging controls, which the cards
+   follow. Only the panel's own table is hidden, not the tables of the dialogs inside the panel.
+   ========================================================================== */
+:is(#attributedefinitions-tab, #ssosessions-tab, #springsession-tab, #mfadevices-tab, #authenticationhandlers-tab) > .dt-container > .dt-layout-row.dt-layout-table {
+    display: none !important;
+}
+
+.palantir-record-cards {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 320px), 1fr));
+    gap: 16px;
+    margin: 8px 0 12px;
+}
+
+.palantir-record-card {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+    min-width: 0;
+    padding: 18px 18px 14px;
+    overflow: hidden;
+    border: 1px solid var(--palantir-border);
+    border-radius: 18px;
+    background: var(--palantir-surface);
+    box-shadow: var(--palantir-shadow-soft);
+    transition: border-color .15s ease, box-shadow .15s ease, transform .15s ease;
+}
+
+.palantir-record-card::before {
+    position: absolute;
+    inset: 0 0 auto;
+    height: 3px;
+    background: var(--palantir-proto-wsfed);
+    content: "";
+    opacity: .55;
+}
+
+.palantir-record-card.is-saml::before {
+    background: var(--palantir-proto-saml);
+}
+
+.palantir-record-card.is-oidc::before {
+    background: var(--palantir-proto-oidc);
+}
+
+.palantir-record-card.is-oauth::before {
+    background: var(--palantir-proto-oauth);
+}
+
+.palantir-record-card.is-sso::before {
+    background: var(--palantir-brand);
+}
+
+.palantir-record-card.is-spring::before {
+    background: var(--palantir-success-fill);
+}
+
+.palantir-record-card.is-authn-handler::before {
+    background: var(--palantir-proto-cas);
+}
+
+.palantir-record-card:hover {
+    border-color: var(--palantir-border-strong);
+    box-shadow: 0 8px 24px rgba(17, 67, 119, .08);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+    .palantir-record-card:hover {
+        transform: translateY(-1px);
+    }
+}
+
+.palantir-record-card__head {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    min-width: 0;
+}
+
+.palantir-record-card__head .palantir-protocol-badge {
+    flex-basis: 42px;
+    width: 42px;
+    height: 42px;
+    border-radius: 12px;
+    font-size: 12px;
+}
+
+.palantir-record-card__head .palantir-protocol-badge .mdi::before {
+    font-size: 20px;
+}
+
+.palantir-record-card__title {
+    flex: 1;
+    min-width: 0;
+}
+
+.palantir-record-card__title h4 {
+    margin: 0;
+    overflow: hidden;
+    color: var(--palantir-text);
+    font-family: var(--palantir-mono, ui-monospace, SFMono-Regular, Menlo, Consolas, monospace);
+    font-size: 15px;
+    font-weight: 600;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.palantir-record-card__title p {
+    margin: 2px 0 0;
+    color: var(--palantir-text-muted);
+    font-size: 13px;
+    overflow-wrap: anywhere;
+}
+
+.palantir-record-card__flags {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+.palantir-record-card__flags li {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 3px 10px 3px 7px;
+    border: 1px solid var(--palantir-divider);
+    border-radius: 999px;
+    background: var(--palantir-surface-2);
+    color: var(--palantir-text-muted);
+    font-size: 12px;
+}
+
+.palantir-record-card__flags li .mdi::before {
+    font-size: 14px;
+    opacity: .7;
+}
+
+.palantir-record-card__flags li.is-on {
+    border-color: color-mix(in srgb, var(--palantir-accent) 35%, transparent);
+    background: var(--palantir-accent-soft);
+    color: var(--palantir-accent-text);
+    font-weight: 500;
+}
+
+.palantir-record-card__flags li.is-on .mdi::before {
+    opacity: 1;
+}
+
+.palantir-record-card__details {
+    display: grid;
+    grid-template-columns: minmax(64px, max-content) minmax(0, 1fr);
+    gap: 0;
+    margin: 0;
+    overflow: hidden;
+    border: 1px solid var(--palantir-divider);
+    border-radius: 12px;
+    background: var(--palantir-surface-2);
+}
+
+.palantir-record-card__details > div {
+    display: grid;
+    grid-column: 1 / -1;
+    grid-template-columns: subgrid;
+    align-items: baseline;
+    gap: 12px;
+    padding: 8px 12px;
+}
+
+.palantir-record-card__details > div + div {
+    border-top: 1px solid var(--palantir-divider);
+}
+
+.palantir-record-card__details dt {
+    color: var(--palantir-text-muted);
+    font-size: 12px;
+    font-weight: 500;
+}
+
+.palantir-record-card__details dd {
+    margin: 0;
+    overflow: hidden;
+    color: var(--palantir-text);
+    font-family: var(--palantir-mono, ui-monospace, SFMono-Regular, Menlo, Consolas, monospace);
+    font-size: 13px;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.palantir-record-card__none {
+    margin: 0;
+    padding: 10px 12px;
+    border: 1px dashed var(--palantir-border);
+    border-radius: 12px;
+    color: var(--palantir-text-muted);
+    font-size: 13px;
+}
+
+.palantir-record-card__actions {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-top: auto;
+    padding-top: 12px;
+    border-top: 1px solid var(--palantir-divider);
+}
+
+#dashboard .palantir-record-card__actions .palantir-button {
+    min-height: 34px;
+    padding: 0 14px;
+    font-size: 13px;
+}
+
+#dashboard .palantir-record-card__delete {
+    width: 34px;
+    height: 34px;
+    margin-left: auto;
+    background: transparent;
+    color: var(--palantir-text-muted);
+}
+
+#dashboard .palantir-record-card__delete:hover:not(:disabled) {
+    background: var(--palantir-danger-bg);
+    color: var(--palantir-danger);
+}
+
+html.palantir-page[data-theme="dark"] .palantir-record-card:hover {
+    box-shadow: 0 8px 24px rgba(0, 0, 0, .35);
+}
+
+.palantir-protocol-badge.is-sso {
+    background: var(--palantir-proto-cas-bg);
+    color: var(--palantir-proto-cas);
+}
+
+.palantir-protocol-badge.is-spring {
+    background: var(--palantir-success-bg);
+    color: var(--palantir-success);
+}
+
+.palantir-protocol-badge.is-authn-handler {
+    background: var(--palantir-proto-cas-bg);
+    color: var(--palantir-proto-cas);
+}
+
+.palantir-record-card__apps {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+.palantir-record-card__label {
+    margin: 0 0 -6px;
+    color: var(--palantir-text-muted);
+    font-size: 12px;
+    font-weight: 500;
+}
+
+.palantir-record-card__apps li {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+    color: var(--palantir-text-2);
+    font-size: 13px;
+}
+
+.palantir-record-card__apps li .mdi {
+    color: var(--palantir-text-muted);
+}
+
+.palantir-record-card__apps li span {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.palantir-record-card__apps li.is-more {
+    color: var(--palantir-text-muted);
+}
+
+.palantir-record-card__meter {
+    display: grid;
+    gap: 6px;
+}
+
+.palantir-record-card__meter-label {
+    display: flex;
+    justify-content: space-between;
+    gap: 8px;
+    color: var(--palantir-text-muted);
+    font-size: 12px;
+}
+
+.palantir-record-card__meter-label strong {
+    color: var(--palantir-text);
+    font-weight: 600;
+}
+
+.palantir-record-card__meter-track {
+    height: 6px;
+    overflow: hidden;
+    border-radius: 999px;
+    background: var(--palantir-divider);
+}
+
+.palantir-record-card__meter-fill {
+    height: 100%;
+    border-radius: inherit;
+    background: var(--palantir-success-fill);
+}
+
+.palantir-record-card__meter.is-low .palantir-record-card__meter-fill {
+    background: #d68a00;
+}
+
+.palantir-record-card__meter.is-expired .palantir-record-card__meter-fill {
+    background: var(--palantir-danger-line);
+}
+
+.palantir-record-card:is(.is-sso, .is-mfa) .palantir-record-card__title h4 {
+    font-family: inherit;
+    font-size: 16px;
+}
+
+.palantir-record-card__details dd.is-text {
+    font-family: inherit;
+    white-space: normal;
+}
+
+#ssoSessionsCards {
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 520px), 1fr));
+}
+
+.palantir-record-card__details dd.is-wrap {
+    overflow-wrap: anywhere;
+    white-space: normal;
+}
+
+.palantir-record-card.is-mfa::before {
+    background: var(--palantir-accent);
+}
+
+.palantir-protocol-badge.is-mfa {
+    background: var(--palantir-accent-soft);
+    color: var(--palantir-accent-text);
+}
+
+.palantir-record-card.is-expired {
+    border-style: dashed;
+}
+
+.palantir-record-card.is-expired::before {
+    background: var(--palantir-danger-line);
+}
+
+.palantir-record-card__flags li.is-alert {
+    border-color: var(--palantir-danger-line);
+    background: var(--palantir-danger-bg);
+    color: var(--palantir-danger);
+    font-weight: 500;
+}
+
+/* CAS modules under System Info: a filter, the kinds of module with their counts, and one compact card per module. */
+.palantir-modules__toolbar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 10px 12px;
+    margin: 4px 0 12px;
+}
+
+.palantir-modules__search {
+    display: flex;
+    flex: 1 1 280px;
+    align-items: center;
+    gap: 8px;
+    max-width: 420px;
+    margin: 0;
+    padding: 0 14px;
+    border: 1px solid var(--palantir-border-strong);
+    border-radius: 999px;
+    background: var(--palantir-surface);
+    color: var(--palantir-text-muted);
+}
+
+.palantir-modules__search:focus-within {
+    border-color: var(--palantir-focus);
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--palantir-focus) 18%, transparent);
+}
+
+.palantir-modules__search input {
+    flex: 1;
+    min-width: 0;
+    height: 38px;
+    border: 0;
+    outline: none;
+    background: transparent;
+    color: var(--palantir-text);
+    font: inherit;
+    font-size: 14px;
+}
+
+.palantir-modules__kinds {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+}
+
+#dashboard .palantir-modules__kind {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 5px 12px;
+    border: 1px solid var(--palantir-border);
+    border-radius: 999px;
+    background: var(--palantir-surface);
+    color: var(--palantir-text-2);
+    font: inherit;
+    font-size: 13px;
+    cursor: pointer;
+}
+
+#dashboard .palantir-modules__kind span {
+    color: var(--palantir-text-muted);
+    font-size: 12px;
+}
+
+#dashboard .palantir-modules__kind[aria-pressed="true"] {
+    border-color: var(--palantir-brand-fill);
+    background: var(--palantir-brand-fill);
+    color: var(--palantir-on-brand);
+}
+
+#dashboard .palantir-modules__kind[aria-pressed="true"] span {
+    color: inherit;
+    opacity: .8;
+}
+
+.palantir-modules__count {
+    margin-left: auto;
+    color: var(--palantir-text-muted);
+    font-size: 13px;
+}
+
+.palantir-modules__cards {
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 280px), 1fr));
+    gap: 12px;
+}
+
+.palantir-modules__card {
+    gap: 10px;
+    padding: 14px 16px;
+}
+
+.palantir-modules__card .palantir-record-card__head .palantir-protocol-badge {
+    flex-basis: 36px;
+    width: 36px;
+    height: 36px;
+    border-radius: 10px;
+}
+
+.palantir-modules__card .palantir-record-card__title h4 {
+    font-size: 14px;
+}
+
+.palantir-modules__card .palantir-record-card__title p {
+    overflow: hidden;
+    font-size: 12px;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.palantir-modules__version {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    margin: 0;
+    color: var(--palantir-text-muted);
+    font-family: var(--palantir-mono, ui-monospace, SFMono-Regular, Menlo, Consolas, monospace);
+    font-size: 12px;
+}
+
+.palantir-modules__description {
+    display: -webkit-box;
+    margin: 0;
+    overflow: hidden;
+    color: var(--palantir-text-2);
+    font-size: 13px;
+    line-height: 1.45;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 3;
+}
+
+.palantir-protocol-badge.is-module-support {
+    background: var(--palantir-proto-oidc-bg);
+    color: var(--palantir-proto-oidc);
+}
+
+.palantir-protocol-badge.is-module-core {
+    background: var(--palantir-proto-cas-bg);
+    color: var(--palantir-proto-cas);
+}
+
+.palantir-protocol-badge.is-module-api {
+    background: var(--palantir-proto-saml-bg);
+    color: var(--palantir-proto-saml);
+}
+
+.palantir-protocol-badge.is-module-webapp {
+    background: var(--palantir-proto-oauth-bg);
+    color: var(--palantir-proto-oauth);
+}
+
+.palantir-record-card.is-support::before {
+    background: var(--palantir-proto-oidc);
+}
+
+.palantir-record-card.is-core::before {
+    background: var(--palantir-proto-cas);
+}
+
+.palantir-record-card.is-api::before {
+    background: var(--palantir-proto-saml);
+}
+
+.palantir-record-card.is-webapp::before {
+    background: var(--palantir-proto-oauth);
+}
+
+.palantir-modules__note {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px 10px;
+    margin: 0 0 12px;
+    padding: 10px 14px;
+    border-radius: 12px;
+    background: var(--palantir-tint-2);
+    color: var(--palantir-text-2);
+    font-size: 13px;
+}
+
+.palantir-modules__note > .mdi {
+    color: var(--palantir-brand);
+}
+
+.palantir-modules__note > span {
+    flex: 1 1 320px;
+}
+
+#dashboard .palantir-modules__catalog {
+    padding: 4px 12px;
+    border: 1px solid var(--palantir-brand);
+    border-radius: 999px;
+    background: var(--palantir-surface);
+    color: var(--palantir-brand);
+    font: inherit;
+    font-size: 13px;
+    font-weight: 500;
+    cursor: pointer;
+}
+
+#dashboard .palantir-modules__catalog:hover {
+    background: var(--palantir-hover);
+}
+
+.palantir-modules__footer {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    margin-top: auto;
+}
+
+#dashboard .palantir-modules__toggle {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 3px 10px;
+    border: 1px solid var(--palantir-border);
+    border-radius: 999px;
+    background: transparent;
+    color: var(--palantir-brand);
+    font: inherit;
+    font-size: 12px;
+    cursor: pointer;
+}
+
+#dashboard .palantir-modules__toggle:hover,
+#dashboard .palantir-modules__toggle[aria-expanded="true"] {
+    border-color: var(--palantir-brand);
+    background: var(--palantir-hover);
+}
+
+.palantir-modules__dependency {
+    display: grid;
+    gap: 6px;
+}
+
+.palantir-modules__dependency[hidden] {
+    display: none;
+}
+
+.palantir-modules__formats {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+}
+
+#dashboard .palantir-modules__formats button {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 2px 10px;
+    border: 1px solid var(--palantir-border);
+    border-radius: 999px;
+    background: var(--palantir-surface);
+    color: var(--palantir-text-2);
+    font: inherit;
+    font-size: 12px;
+    cursor: pointer;
+}
+
+#dashboard .palantir-modules__formats button[aria-pressed="true"] {
+    border-color: var(--palantir-brand-fill);
+    background: var(--palantir-brand-fill);
+    color: var(--palantir-on-brand);
+}
+
+#dashboard .palantir-modules__formats .palantir-modules__copy {
+    margin-left: auto;
+    color: var(--palantir-brand);
+}
+
+/* A card showing its dependency takes the whole row, so the declaration reads in full. */
+.palantir-modules__card.is-expanded {
+    grid-column: 1 / -1;
+    border-color: var(--palantir-brand);
+}
+
+#dashboard .palantir-modules__dependency pre {
+    margin: 0;
+    padding: 12px 14px;
+    overflow-x: auto;
+    border: 1px solid var(--palantir-divider);
+    border-radius: 10px;
+    background: var(--palantir-code-bg);
+    color: var(--palantir-code-text);
+    font-size: 13px;
+    line-height: 1.55;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+}
+
+#dashboard .palantir-modules__dependency pre code {
+    padding: 0;
+    background: transparent;
+    color: inherit;
+    font-size: inherit;
+}
+
+/* Spring beans: the scope as a pill, a count of relations under the name, and a row that opens to list what the
+   bean depends on and what uses it. */
+#dashboard #springBeansTable thead th:first-child,
+#dashboard .spring-bean-toggle-cell {
+    width: 52px !important;
+    padding-right: 0;
+    text-align: center;
+}
+
+#dashboard .spring-bean-toggle {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 28px;
+    height: 28px;
+    padding: 0;
+    border: 1px solid var(--palantir-border);
+    border-radius: 50%;
+    background: var(--palantir-surface);
+    color: var(--palantir-text-2);
+    cursor: pointer;
+}
+
+#dashboard .spring-bean-toggle:hover {
+    border-color: var(--palantir-brand);
+    color: var(--palantir-brand);
+}
+
+#dashboard .spring-bean-toggle .mdi::before {
+    transition: transform .15s ease;
+}
+
+#dashboard .spring-bean-toggle[aria-expanded="true"] .mdi::before {
+    transform: rotate(90deg);
+}
+
+#dashboard .spring-bean-counts {
+    display: block;
+    margin-top: 2px;
+    color: var(--palantir-text-muted);
+    font-size: 12px;
+}
+
+#dashboard .spring-bean-scope {
+    display: inline-flex;
+    align-items: center;
+    padding: 2px 10px;
+    border: 1px solid var(--palantir-border);
+    border-radius: 999px;
+    background: var(--palantir-surface-2);
+    color: var(--palantir-text-2);
+    font-size: 12px;
+    font-weight: 500;
+    white-space: nowrap;
+}
+
+#dashboard .spring-bean-scope:not(.scope-singleton) {
+    border-color: color-mix(in srgb, var(--palantir-accent) 35%, transparent);
+    background: var(--palantir-accent-soft);
+    color: var(--palantir-accent-text);
+}
+
+#dashboard #springBeansTable tr.is-expanded > td {
+    border-bottom-color: transparent;
+}
+
+#dashboard #springBeansTable tr.spring-bean-details-row > td {
+    padding: 0 12px 14px 56px;
+    background: var(--palantir-surface);
+}
+
+#dashboard .spring-bean-details {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr));
+    gap: 12px;
+    padding: 12px 14px;
+    border: 1px solid var(--palantir-divider);
+    border-radius: 12px;
+    background: var(--palantir-surface-2);
+}
+
+#dashboard .spring-bean-relations h5 {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    margin: 0 0 8px;
+    color: var(--palantir-text);
+    font-size: 13px;
+    font-weight: 600;
+}
+
+#dashboard .spring-bean-relations h5 span {
+    padding: 0 8px;
+    border-radius: 999px;
+    background: var(--palantir-tint-2);
+    color: var(--palantir-brand);
+    font-size: 12px;
+}
+
+#dashboard .spring-bean-chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+}
+
+#dashboard .spring-bean-chip {
+    max-width: 100%;
+    padding: 3px 10px;
+    overflow: hidden;
+    border: 1px solid var(--palantir-border);
+    border-radius: 999px;
+    background: var(--palantir-surface);
+    color: var(--palantir-brand);
+    font-family: var(--palantir-mono, ui-monospace, SFMono-Regular, Menlo, Consolas, monospace);
+    font-size: 12px;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    cursor: pointer;
+}
+
+#dashboard .spring-bean-chip:hover {
+    border-color: var(--palantir-brand);
+    background: var(--palantir-hover);
+}
+
+#dashboard .spring-bean-none {
+    margin: 0;
+    color: var(--palantir-text-muted);
+    font-size: 13px;
+}
+
+/* Spring conditions: what a condition checks as a coloured pill, with its class name underneath. */
+#dashboard .spring-condition-kind {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 2px 10px 2px 8px;
+    border: 1px solid var(--palantir-border);
+    border-radius: 999px;
+    background: var(--palantir-surface-2);
+    color: var(--palantir-text-2);
+    font-size: 12px;
+    font-weight: 600;
+    white-space: nowrap;
+}
+
+#dashboard .spring-condition-kind .mdi::before {
+    font-size: 14px;
+}
+
+#dashboard .spring-condition-kind.kind-bean {
+    border-color: transparent;
+    background: var(--palantir-proto-cas-bg);
+    color: var(--palantir-proto-cas);
+}
+
+#dashboard .spring-condition-kind.kind-class {
+    border-color: transparent;
+    background: var(--palantir-proto-saml-bg);
+    color: var(--palantir-proto-saml);
+}
+
+#dashboard .spring-condition-kind.kind-property {
+    border-color: transparent;
+    background: var(--palantir-proto-oidc-bg);
+    color: var(--palantir-proto-oidc);
+}
+
+#dashboard .spring-condition-kind.kind-feature {
+    border-color: transparent;
+    background: var(--palantir-warn-bg);
+    color: var(--palantir-warn);
+}
+
+#dashboard .spring-condition-kind:is(.kind-web, .kind-endpoint) {
+    border-color: transparent;
+    background: var(--palantir-proto-oauth-bg);
+    color: var(--palantir-proto-oauth);
+}
+
+#dashboard code.spring-condition-class {
+    display: block;
+    margin-top: 4px;
+    padding: 0;
+    background: transparent;
+    color: var(--palantir-text-muted);
+    font-size: 11px;
+    overflow-wrap: anywhere;
+}
+
+#dashboard .spring-condition-message {
+    color: var(--palantir-text-2);
+    font-size: 13px;
+    line-height: 1.6;
+}
+
+#dashboard .spring-condition-message.is-empty {
+    color: var(--palantir-text-muted);
+    font-style: italic;
+}
+
+#dashboard .spring-condition-annotation {
+    margin-right: 2px;
+    color: var(--palantir-brand);
+    font-family: var(--palantir-mono, ui-monospace, SFMono-Regular, Menlo, Consolas, monospace);
+    font-size: 12px;
+    font-weight: 600;
+}
+
+#dashboard .spring-condition-details {
+    display: inline-block;
+    margin: 0 2px;
+    padding: 0 8px;
+    border-radius: 6px;
+    background: var(--palantir-surface-2);
+    color: var(--palantir-text-2);
+    font-family: var(--palantir-mono, ui-monospace, SFMono-Regular, Menlo, Consolas, monospace);
+    font-size: 12px;
+    overflow-wrap: anywhere;
+}
+
+#dashboard .spring-condition-message code {
+    padding: 0 4px;
+    border-radius: 4px;
+    background: var(--palantir-tint-2);
+    color: var(--palantir-text);
+    font-size: 12px;
+    overflow-wrap: anywhere;
+}
+
+/* A chart's own status line: what it is waiting for, or when its numbers were read. */
+/* The applications of the Top applications chart as buttons under it, to open one from the keyboard too. */
+.palantir-top-applications {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin: 12px 0 0;
+    padding: 0;
+    list-style: none;
+}
+
+#dashboard .palantir-top-applications__item {
+    display: inline-flex;
+    gap: 8px;
+    align-items: center;
+    padding: 4px 10px;
+    border: 1px solid var(--palantir-border);
+    border-radius: 999px;
+    background: transparent;
+    color: inherit;
+    font: inherit;
+    font-size: 12px;
+    cursor: pointer;
+}
+
+#dashboard .palantir-top-applications__item b {
+    font-weight: 500;
+    font-variant-numeric: tabular-nums;
+    color: var(--palantir-text-muted);
+}
+
+#dashboard .palantir-top-applications__item:hover,
+#dashboard .palantir-top-applications__item:focus-visible {
+    border-color: var(--palantir-brand);
+    background: var(--palantir-tint);
+}
+
+#dashboard .palantir-top-applications__item.is-gone {
+    color: var(--palantir-text-muted);
+    text-decoration: line-through;
+}
+
+/* A chart with no data yet is not shown; its card or cell comes back once data arrives. */
+.palantir-chart-empty {
+    display: none !important;
+}
+
+.palantir-sign-ins-chart {
+    position: relative;
+    height: 260px;
+}
+
+.palantir-chart-status {
+    margin: 0 0 4px;
+    color: var(--palantir-text-muted);
+    font-size: 12px;
+    text-align: center;
+}
+
+/* ==========================================================================
+   Application wizard: a field with an action beside it, such as uploading SAML2 metadata next to its location
+   ========================================================================== */
+#editServiceWizardDialog .palantir-wizard-field--with-action {
+    display: flex;
+    align-items: flex-end;
+    gap: 8px;
+}
+
+#editServiceWizardDialog .palantir-wizard-field--with-action > label {
+    flex: 1 1 auto;
+    min-width: 0;
+}
+
+#dashboard .palantir-wizard-field__action,
+#editServiceWizardDialog .palantir-wizard-field__action {
+    flex: 0 0 auto;
+    align-self: flex-end;
+    gap: 6px;
+    height: var(--cas-ui-field-height, 52px);
+    margin-bottom: 0.5rem;
+    border-radius: var(--cas-ui-radius, 8px);
+    white-space: nowrap;
+}
+
+#editServiceWizardDialog .palantir-wizard-field__action[hidden] {
+    display: none;
+}
+
+/* ==========================================================================
+   Users: the attribute release preview and the token card's bulk action
+   ========================================================================== */
+.palantir-user-release {
+    display: grid;
+    gap: 10px;
+}
+
+.palantir-user-release__row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+}
+
+.palantir-user-release__row .palantir-access__field {
+    flex: 1 1 320px;
+    min-width: 0;
+}
+
+.palantir-user-release__table {
+    width: 100%;
+}
+
+.palantir-user-release.is-dialog {
+    text-align: start;
+}
+
+.palantir-user-card__bulk {
+    margin-top: 10px;
+}
+
+/* ==========================================================================
+   Users: SSO sessions and OAuth and OIDC tokens, each drawn as a small card of its own with labelled facts, so an
+   operator reads what a session or token is, where it is used and when it ends at a glance.
+   ========================================================================== */
+.palantir-identity-list {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+}
+
+.palantir-identity-item {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    padding: 14px 16px;
+    border: 1px solid var(--palantir-border);
+    border-left: 3px solid var(--palantir-accent);
+    border-radius: 10px;
+    background: var(--palantir-surface-2);
+}
+
+.palantir-token.is-refresh {
+    border-left-color: var(--palantir-chart-3);
+}
+
+.palantir-identity-item__head {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    min-width: 0;
+}
+
+.palantir-identity-item__icon {
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+    justify-content: center;
+    width: 36px;
+    height: 36px;
+    border-radius: 10px;
+    background: var(--palantir-accent-soft);
+    color: var(--palantir-accent-text);
+    font-size: 20px;
+}
+
+.palantir-token.is-refresh .palantir-identity-item__icon {
+    background: color-mix(in srgb, var(--palantir-chart-3) 18%, transparent);
+    color: var(--palantir-chart-3);
+}
+
+.palantir-identity-item__title {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 0;
+}
+
+.palantir-identity-item__name {
+    color: var(--palantir-text);
+    font-size: 14px;
+    font-weight: 600;
+}
+
+.palantir-identity-item__when {
+    color: var(--palantir-text-muted);
+    font-size: 12px;
+}
+
+.palantir-identity-item__badges {
+    display: inline-flex;
+    flex-wrap: wrap;
+    gap: 6px;
+}
+
+.palantir-identity-badge {
+    display: inline-flex;
+    align-items: center;
+    padding: 2px 8px;
+    border-radius: 999px;
+    background: var(--palantir-tint-2);
+    color: var(--palantir-text-2);
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: 0.02em;
+}
+
+.palantir-identity-badge.is-success {
+    background: var(--palantir-success-bg);
+    color: var(--palantir-success-text);
+}
+
+.palantir-identity-badge.is-success::before {
+    width: 6px;
+    height: 6px;
+    margin-right: 6px;
+    border-radius: 50%;
+    background: var(--palantir-success);
+    content: "";
+}
+
+.palantir-identity-badge.is-accent {
+    background: var(--palantir-accent-soft);
+    color: var(--palantir-accent-text);
+}
+
+.palantir-identity-badge.is-warn {
+    background: var(--palantir-warn-bg);
+    color: var(--palantir-warn);
+}
+
+.palantir-identity-item__action {
+    flex: none;
+}
+
+.palantir-identity-facts {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+    gap: 10px 16px;
+    margin: 0;
+}
+
+.palantir-identity-facts__fact {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 0;
+}
+
+.palantir-identity-facts dt {
+    color: var(--palantir-text-muted);
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+}
+
+.palantir-identity-facts dd {
+    margin: 0;
+    overflow: hidden;
+    color: var(--palantir-text);
+    font-size: 13px;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.palantir-identity-facts dd.is-mono,
+.palantir-identity-item__code {
+    font-family: var(--palantir-mono, ui-monospace, SFMono-Regular, Menlo, monospace);
+}
+
+.palantir-identity-item__section {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+}
+
+.palantir-identity-item__label {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    color: var(--palantir-text-muted);
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+}
+
+.palantir-identity-item__count {
+    padding: 0 7px;
+    border-radius: 999px;
+    background: var(--palantir-tint-2);
+    color: var(--palantir-text-2);
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: 0;
+    text-transform: none;
+}
+
+.palantir-identity-item__chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+}
+
+.palantir-identity-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    max-width: 100%;
+    padding: 3px 10px;
+    overflow: hidden;
+    border: 1px solid var(--palantir-border);
+    border-radius: 999px;
+    background: var(--palantir-surface);
+    color: var(--palantir-text-2);
+    font-size: 12px;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.palantir-identity-chip.is-scope {
+    border-color: var(--palantir-accent-line);
+    background: var(--palantir-accent-soft);
+    color: var(--palantir-accent-text);
+    font-family: var(--palantir-mono, ui-monospace, SFMono-Regular, Menlo, monospace);
+}
+
+.palantir-identity-item__none {
+    color: var(--palantir-text-muted);
+    font-size: 12px;
+    font-style: italic;
+}
+
+.palantir-identity-item__foot {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding-top: 10px;
+    border-top: 1px dashed var(--palantir-divider);
+    min-width: 0;
+}
+
+.palantir-identity-item__code {
+    overflow: hidden;
+    color: var(--palantir-text-2);
+    font-size: 12px;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.palantir-identity-item__copy {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 26px;
+    height: 26px;
+    padding: 0;
+    border: 0;
+    border-radius: 6px;
+    background: transparent;
+    color: var(--palantir-text-muted);
+    cursor: pointer;
+}
+
+.palantir-identity-item__copy:hover,
+.palantir-identity-item__copy:focus-visible {
+    background: var(--palantir-hover);
+    color: var(--palantir-text);
+}
+
+.palantir-identity-item__copy.is-copied {
+    color: var(--palantir-success);
+}
+
+.palantir-device.is-webauthn,
+.palantir-device.is-yubikey {
+    --palantir-device-accent: var(--palantir-chart-3);
+}
+
+.palantir-device.is-duo {
+    --palantir-device-accent: var(--palantir-proto-oauth);
+}
+
+.palantir-device.is-message {
+    --palantir-device-accent: var(--palantir-warn);
+}
+
+.palantir-device.is-webauthn,
+.palantir-device.is-yubikey,
+.palantir-device.is-duo,
+.palantir-device.is-message {
+    border-left-color: var(--palantir-device-accent);
+}
+
+.palantir-device.is-webauthn .palantir-identity-item__icon,
+.palantir-device.is-yubikey .palantir-identity-item__icon,
+.palantir-device.is-duo .palantir-identity-item__icon,
+.palantir-device.is-message .palantir-identity-item__icon {
+    background: color-mix(in srgb, var(--palantir-device-accent) 18%, transparent);
+    color: var(--palantir-device-accent);
+}
+
+.palantir-account__avatar {
+    border-radius: 50%;
+    font-size: 14px;
+    font-weight: 700;
+    letter-spacing: 0.02em;
+}
+
+.palantir-account__contacts {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px 20px;
+}
+
+.palantir-account__contact {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    min-width: 0;
+    color: var(--palantir-text);
+    font-size: 13px;
+    overflow-wrap: anywhere;
+}
+
+.palantir-account__contact .mdi {
+    color: var(--palantir-text-muted);
+    font-size: 16px;
+}
+
+.palantir-token-summary {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    margin-bottom: 14px;
+    color: var(--palantir-text-2);
+    font-size: 13px;
+}
+
+.palantir-token-summary .palantir-user-card__bulk {
+    margin-top: 0;
+}
+
+.palantir-token-client + .palantir-token-client {
+    margin-top: 16px;
+}
+
+.palantir-token-client__head {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-bottom: 8px;
+    color: var(--palantir-text);
+    font-size: 13px;
+    font-weight: 600;
+}
+
+.palantir-token-client__head .mdi {
+    color: var(--palantir-text-muted);
+    font-size: 18px;
+}
+
+@media (max-width: 640px) {
+    .palantir-identity-item__head {
+        flex-wrap: wrap;
+    }
+
+    .palantir-identity-item__action {
+        width: 100%;
+        justify-content: center;
+    }
+}
+
+/* ==========================================================================
+   Switches and checkboxes: every one in Palantir looks like the feature catalog's switches, a pill track that is grey
+   when off and green when on, with a white knob. MDC switches keep their markup, so the scripts that read and set
+   them are unchanged; only how they are drawn changes.
+   ========================================================================== */
+html.palantir-page {
+    --palantir-toggle-off: var(--palantir-text-muted);
+    --palantir-toggle-on: var(--palantir-success-fill);
+}
+
+html.palantir-page[data-theme="dark"] {
+    --palantir-toggle-off: var(--palantir-switch-off);
+}
+
+html.palantir-page .mdc-switch {
+    position: relative;
+    flex: 0 0 auto;
+    width: 38px;
+    min-width: 38px;
+    height: 22px;
+    margin: 0;
+    padding: 0;
+    overflow: visible;
+    border: 0;
+    border-radius: 999px;
+    background: transparent;
+    cursor: pointer;
+    vertical-align: middle;
+}
+
+html.palantir-page .mdc-switch .mdc-switch__track {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    overflow: hidden;
+    border-radius: 999px;
+    background: var(--palantir-toggle-off);
+    transition: background-color .15s ease;
+}
+
+html.palantir-page .mdc-switch.mdc-switch--selected .mdc-switch__track {
+    background: var(--palantir-toggle-on);
+}
+
+html.palantir-page .mdc-switch .mdc-switch__track::before,
+html.palantir-page .mdc-switch .mdc-switch__track::after,
+html.palantir-page .mdc-switch .mdc-switch__handle::before,
+html.palantir-page .mdc-switch .mdc-switch__handle::after,
+html.palantir-page .mdc-switch :is(.mdc-switch__shadow, .mdc-switch__ripple, .mdc-switch__icons, .mdc-switch__focus-ring-wrapper) {
+    display: none !important;
+}
+
+html.palantir-page .mdc-switch .mdc-switch__handle-track {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    transform: none !important;
+    pointer-events: none;
+}
+
+html.palantir-page .mdc-switch .mdc-switch__handle {
+    position: absolute;
+    top: 3px;
+    left: 3px;
+    width: 16px;
+    height: 16px;
+    border-radius: 50%;
+    background: #fff !important;
+    box-shadow: 0 1px 2px rgba(0, 0, 0, .25);
+    transform: none !important;
+    transition: left .15s ease;
+}
+
+html.palantir-page .mdc-switch.mdc-switch--selected .mdc-switch__handle {
+    left: 19px;
+}
+
+html.palantir-page .mdc-switch:disabled {
+    opacity: .6;
+    cursor: not-allowed;
+}
+
+html.palantir-page .mdc-switch:disabled :is(.mdc-switch__track, .mdc-switch__handle) {
+    opacity: 1 !important;
+}
+
+html.palantir-page .mdc-switch:focus-visible {
+    outline: 2px solid var(--palantir-focus);
+    outline-offset: 2px;
+}
+
+html.palantir-page input[type="checkbox"]:not(.palantir-sr-only, [role="switch"]) {
+    flex: 0 0 auto;
+    width: 38px;
+    height: 22px;
+    margin: 0 8px 0 0;
+    border: 0;
+    border-radius: 999px;
+    background: radial-gradient(circle at 11px 50%, #fff 0 7.5px, transparent 8px), var(--palantir-toggle-off);
+    box-shadow: none;
+    cursor: pointer;
+    vertical-align: middle;
+    appearance: none;
+    transition: background-color .15s ease;
+}
+
+html.palantir-page input[type="checkbox"]:not(.palantir-sr-only, [role="switch"]):checked {
+    background: radial-gradient(circle at 27px 50%, #fff 0 7.5px, transparent 8px), var(--palantir-toggle-on);
+}
+
+html.palantir-page input[type="checkbox"]:not(.palantir-sr-only, [role="switch"]):indeterminate {
+    background: radial-gradient(circle at 19px 50%, #fff 0 7.5px, transparent 8px), var(--palantir-toggle-on);
+}
+
+html.palantir-page input[type="checkbox"]:not(.palantir-sr-only, [role="switch"]):disabled {
+    opacity: .6;
+    cursor: not-allowed;
+}
+
+html.palantir-page input[type="checkbox"]:not(.palantir-sr-only, [role="switch"]):focus-visible {
+    outline: 2px solid var(--palantir-focus);
+    outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    html.palantir-page .mdc-switch :is(.mdc-switch__track, .mdc-switch__handle),
+    html.palantir-page input[type="checkbox"] {
+        transition: none;
+    }
+}
+
+/* ==========================================================================
+   Application wizard: suggested values for fields with standard values
+   ========================================================================== */
+/* Field suggestions share the look of the application suggestions of the access check. */
+html.palantir-page .ui-autocomplete:has(.palantir-suggestion) {
+    z-index: 1000;
+    max-width: min(640px, calc(100vw - 32px));
+    max-height: 360px;
+    padding: 6px;
+    overflow-y: auto;
+    border: 1px solid var(--palantir-border);
+    border-radius: 14px;
+    background: var(--palantir-surface-raised, var(--palantir-surface)) !important;
+    box-shadow: 0 18px 40px -16px rgba(15, 23, 42, .35), var(--palantir-shadow-soft);
+    color: var(--palantir-text);
+    font-size: 13px !important;
+}
+
+html.palantir-page .ui-autocomplete .palantir-suggestion .ui-menu-item-wrapper {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    margin: 0;
+    padding: 8px 10px;
+    border: 0;
+    border-radius: 10px;
+    color: var(--palantir-text);
+}
+
+html.palantir-page .ui-autocomplete .palantir-suggestion code {
+    color: var(--palantir-text);
+    font-family: var(--palantir-mono, ui-monospace, SFMono-Regular, Menlo, Consolas, monospace);
+    font-size: 12.5px;
+    font-weight: 600;
+    overflow-wrap: anywhere;
+}
+
+html.palantir-page .ui-autocomplete .palantir-suggestion span {
+    color: var(--palantir-text-muted);
+    font-size: 12px;
+}
+
+html.palantir-page .ui-autocomplete .palantir-suggestion .ui-menu-item-wrapper.ui-state-active,
+html.palantir-page .ui-autocomplete .palantir-suggestion .ui-menu-item-wrapper:hover {
+    margin: 0;
+    border: 0;
+    background: var(--palantir-selected, var(--palantir-surface-2));
+    color: var(--palantir-text);
+}
+
+/* ==========================================================================
+   MFA providers: the providers listed beside the selected one's settings
+   ========================================================================== */
+.palantir-mfa-providers {
+    display: grid;
+    grid-template-columns: minmax(240px, 300px) minmax(0, 1fr);
+    gap: 16px;
+    align-items: start;
+    margin-top: 12px;
+}
+
+.palantir-mfa-providers__list {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    position: sticky;
+    top: 12px;
+}
+
+.palantir-mfa-providers__filter {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 0 14px;
+    border: 1px solid var(--palantir-border);
+    border-radius: 999px;
+    background: var(--palantir-surface);
+    color: var(--palantir-text-muted);
+}
+
+.palantir-mfa-providers__filter input {
+    flex: 1;
+    min-width: 0;
+    padding: 9px 0;
+    border: none;
+    background: transparent;
+    color: var(--palantir-text);
+    font-size: 13px;
+    outline: none;
+}
+
+.palantir-mfa-providers__filter:focus-within {
+    border-color: var(--palantir-focus);
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--palantir-focus) 22%, transparent);
+}
+
+#mfaProvidersList {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+
+.palantir-mfa-providers__item {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    width: 100%;
+    padding: 10px 12px;
+    border: 1px solid var(--palantir-border);
+    border-radius: 12px;
+    background: var(--palantir-surface);
+    color: var(--palantir-text);
+    text-align: left;
+    cursor: pointer;
+    transition: border-color .15s ease, box-shadow .15s ease;
+}
+
+.palantir-mfa-providers__item:hover {
+    border-color: var(--palantir-border-strong);
+}
+
+.palantir-mfa-providers__item.is-selected {
+    border-color: var(--palantir-brand);
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--palantir-brand) 16%, transparent);
+}
+
+.palantir-mfa-providers__item:focus-visible {
+    outline: 2px solid var(--palantir-brand);
+    outline-offset: 2px;
+}
+
+.palantir-mfa-providers__badge {
+    display: grid;
+    flex: none;
+    place-items: center;
+    width: 38px;
+    height: 38px;
+    border-radius: 11px;
+    background: var(--palantir-selected);
+    color: var(--palantir-brand);
+    font-size: 13px;
+    font-weight: 700;
+}
+
+.palantir-mfa-providers__badge.is-large {
+    width: 46px;
+    height: 46px;
+    border-radius: 13px;
+    font-size: 15px;
+}
+
+.palantir-mfa-providers__name {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    min-width: 0;
+}
+
+.palantir-mfa-providers__name strong {
+    font-size: 14px;
+    overflow-wrap: anywhere;
+}
+
+.palantir-mfa-providers__name .palantir-mfa-providers__chip {
+    align-self: flex-start;
+    margin-top: 4px;
+}
+
+.palantir-mfa-providers__name small {
+    color: var(--palantir-text-muted);
+    font-size: 12px;
+}
+
+.palantir-mfa-providers__chip {
+    flex: none;
+    padding: 2px 9px;
+    border: 1px solid var(--palantir-divider);
+    border-radius: 999px;
+    background: var(--palantir-surface-2);
+    color: var(--palantir-text-muted);
+    font-size: 12px;
+    white-space: nowrap;
+}
+
+.palantir-mfa-providers__chip.is-ok {
+    border-color: transparent;
+    background: var(--palantir-success-bg);
+    color: var(--palantir-success);
+}
+
+.palantir-mfa-providers__chip.is-warn {
+    border-color: transparent;
+    background: var(--palantir-warn-bg);
+    color: var(--palantir-warn);
+}
+
+.palantir-mfa-providers__chip.is-alert {
+    border-color: transparent;
+    background: var(--palantir-danger-bg);
+    color: var(--palantir-danger);
+}
+
+.palantir-mfa-providers__detail {
+    min-width: 0;
+    padding: 18px 20px;
+    border: 1px solid var(--palantir-border);
+    border-radius: 16px;
+    background: var(--palantir-surface);
+    box-shadow: var(--palantir-shadow-soft);
+}
+
+.palantir-mfa-providers__head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 12px;
+}
+
+.palantir-mfa-providers__title {
+    display: flex;
+    flex: 1;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 4px 10px;
+    min-width: 200px;
+}
+
+.palantir-mfa-providers__title h3 {
+    flex-basis: 100%;
+    margin: 0;
+    font-size: 18px;
+}
+
+.palantir-mfa-providers__title code {
+    color: var(--palantir-text-muted);
+}
+
+.palantir-mfa-providers__buttons {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+}
+
+.palantir-mfa-providers__facts {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+    gap: 10px;
+    margin: 16px 0 8px;
+}
+
+.palantir-mfa-providers__fact {
+    min-width: 0;
+    padding: 8px 12px;
+    border: 1px solid var(--palantir-divider);
+    border-radius: 10px;
+    background: var(--palantir-surface-2);
+}
+
+.palantir-mfa-providers__fact small {
+    display: block;
+    color: var(--palantir-text-muted);
+    font-size: 11.5px;
+}
+
+.palantir-mfa-providers__fact strong {
+    display: block;
+    overflow: hidden;
+    font-size: 14px;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.palantir-mfa-providers__group {
+    margin-top: 14px;
+}
+
+.palantir-mfa-providers__group h4 {
+    margin: 0 0 4px;
+    color: var(--palantir-text-muted);
+    font-size: 12px;
+    font-weight: 600;
+    letter-spacing: .05em;
+    text-transform: uppercase;
+}
+
+.palantir-mfa-duo {
+    padding: 12px 14px 14px;
+    border: 1px solid var(--palantir-divider);
+    border-radius: 12px;
+}
+
+.palantir-mfa-duo__lookup {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    margin: 8px 0 4px;
+}
+
+.palantir-mfa-duo__lookup .palantir-mfa-providers__filter {
+    flex: 1 1 220px;
+}
+
+.palantir-mfa-duo__status {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    margin-top: 12px;
+    font-size: 13px;
+}
+
+.palantir-mfa-duo__note {
+    margin: 10px 0 0;
+    color: var(--palantir-text-muted);
+    font-size: 12.5px;
+}
+
+.palantir-mfa-duo__note.is-alert {
+    color: var(--palantir-danger, #b3261e);
+}
+
+.palantir-mfa-duo__devices {
+    display: grid;
+    gap: 6px;
+    margin: 4px 0 0;
+    padding: 0;
+    list-style: none;
+}
+
+.palantir-mfa-duo__devices li {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px 8px;
+    font-size: 13px;
+}
+
+.palantir-mfa-duo__devices small {
+    color: var(--palantir-text-muted);
+}
+
+.palantir-mfa-duo__groups {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin-top: 10px;
+}
+
+.palantir-mfa-duo__actions {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    gap: 8px;
+    margin-top: 12px;
+}
+
+.palantir-mfa-duo__edit {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+    gap: 10px;
+    margin-top: 12px;
+}
+
+.palantir-mfa-duo__edit label {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    margin: 0;
+    color: var(--palantir-text-muted);
+    font-size: 12px;
+    font-weight: 500;
+}
+
+#mfaProviderDetail .palantir-mfa-duo__edit :is(input, select) {
+    box-sizing: border-box;
+    width: 100%;
+    height: 38px;
+    margin: 0;
+    padding: 0 12px;
+    border: 1px solid var(--palantir-border);
+    border-radius: 8px;
+    background-color: var(--palantir-surface);
+    box-shadow: none;
+    color: var(--palantir-text);
+    font: inherit;
+    font-size: 13px;
+    line-height: normal;
+}
+
+#mfaProviderDetail .palantir-mfa-duo__edit select {
+    padding-right: 32px;
+    appearance: none;
+    background-image: linear-gradient(45deg, transparent 50%, var(--palantir-text-muted) 50%),
+        linear-gradient(135deg, var(--palantir-text-muted) 50%, transparent 50%);
+    background-position: calc(100% - 17px) 50%, calc(100% - 12px) 50%;
+    background-repeat: no-repeat;
+    background-size: 5px 5px, 5px 5px;
+    cursor: pointer;
+}
+
+#mfaProviderDetail .palantir-mfa-duo__edit :is(input, select):focus {
+    border-color: var(--palantir-focus);
+    outline: none;
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--palantir-focus) 22%, transparent);
+}
+
+.palantir-mfa-duo__edit .palantir-mfa-duo__note,
+.palantir-mfa-duo__edit .palantir-mfa-duo__actions {
+    grid-column: 1 / -1;
+    margin-top: 0;
+}
+
+.palantir-mfa-duo__codes {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(110px, 1fr));
+    gap: 6px;
+    margin: 12px 0 0;
+    padding: 0;
+    list-style: none;
+}
+
+.palantir-mfa-duo__codes code {
+    font-size: 15px;
+    letter-spacing: .04em;
+}
+
+#mfaProviderSettingsTable code {
+    overflow-wrap: anywhere;
+}
+
+.palantir-mfa-providers__description {
+    display: block;
+    margin-top: 2px;
+    color: var(--palantir-text-muted);
+    font-size: 12px;
+}
+
+.palantir-mfa-providers__value {
+    overflow-wrap: anywhere;
+    font-family: var(--palantir-mono, ui-monospace, SFMono-Regular, Menlo, Consolas, monospace);
+    font-size: 12.5px;
+}
+
+#mfaProviderSettingsTable tr.is-changed .palantir-mfa-providers__value {
+    color: var(--palantir-brand);
+    font-weight: 600;
+}
+
+#mfaProviderSettingsTable tr.is-unset .palantir-mfa-providers__value,
+.palantir-mfa-providers__value small {
+    color: var(--palantir-text-muted);
+    font-weight: 400;
+}
+
+#mfaProviderSettingsTable .palantir-mfa-providers__source {
+    max-width: 220px;
+}
+
+#mfaProviderSettingsTable td.palantir-mfa-providers__actions {
+    width: 72px;
+    white-space: nowrap;
+}
+
+.palantir-mfa-providers__row-actions {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 2px;
+    min-width: 0;
+}
+
+
+.palantir-mfa-providers__icon {
+    flex: none;
+    width: 28px;
+    height: 28px;
+}
+
+.palantir-icon-button.palantir-mfa-providers__icon {
+    background: transparent;
+    color: var(--palantir-text-muted);
+}
+
+.palantir-icon-button.palantir-mfa-providers__icon:hover,
+.palantir-icon-button.palantir-mfa-providers__icon:focus-visible {
+    background: var(--palantir-hover);
+    color: var(--palantir-brand);
+}
+
+.palantir-icon-button.palantir-mfa-providers__icon:disabled,
+.palantir-icon-button.palantir-mfa-providers__icon[aria-disabled="true"] {
+    background: transparent;
+    color: var(--palantir-text-muted);
+    opacity: 0.45;
+    cursor: not-allowed;
+}
+
+.palantir-mfa-providers__icon .mdi::before {
+    font-size: 17px;
+}
+
+.palantir-mfa-providers__source {
+    display: inline-block;
+    max-width: 100%;
+    overflow: hidden;
+    padding: 0 6px;
+    border: 1px dashed var(--palantir-border);
+    border-radius: 6px;
+    color: var(--palantir-text-muted);
+    font-size: 11px;
+    text-overflow: ellipsis;
+    vertical-align: middle;
+    white-space: nowrap;
+}
+
+.palantir-mfa-providers__link {
+    margin-left: 8px;
+    padding: 0;
+    border: none;
+    background: none;
+    color: var(--palantir-brand);
+    font-size: 12.5px;
+    cursor: pointer;
+}
+
+.palantir-mfa-providers__link:hover {
+    text-decoration: underline;
+}
+
+.palantir-mfa-providers__link:disabled,
+.palantir-mfa-providers__link[aria-disabled="true"] {
+    color: var(--palantir-text-muted);
+    cursor: not-allowed;
+    text-decoration: none;
+}
+
+.palantir-mfa-providers__footer {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px 16px;
+    margin-top: 14px;
+}
+
+.palantir-mfa-providers__footer .palantir-mfa-providers__link {
+    margin-left: 0;
+}
+
+@media (max-width: 900px) {
+    .palantir-mfa-providers {
+        grid-template-columns: minmax(0, 1fr);
+    }
+
+    .palantir-mfa-providers__list {
+        position: static;
+    }
+
+}
+
+/* ==========================================================================
+   Access check: the verdict, the steps as gates and the reasons behind them
+   ========================================================================== */
+#accessstrategy-tab [hidden] {
+    display: none !important;
+}
+
+.palantir-access {
+    display: grid;
+    grid-template-columns: minmax(280px, 380px) minmax(0, 1fr);
+    gap: 18px;
+    align-items: start;
+}
+
+.palantir-access__side,
+.palantir-access__main {
+    display: grid;
+    gap: 14px;
+    min-width: 0;
+}
+
+.palantir-access__side > *,
+.palantir-access__main > * {
+    min-width: 0;
+}
+
+.palantir-access__card {
+    padding: 18px 20px;
+    border: 1px solid var(--palantir-border);
+    border-radius: 16px;
+    background: var(--palantir-surface);
+    box-shadow: var(--palantir-shadow-soft);
+}
+
+.palantir-access__label {
+    margin: 0 0 8px;
+    color: var(--palantir-text-muted);
+    font-size: 12px;
+    font-weight: 600;
+    letter-spacing: .05em;
+    text-transform: uppercase;
+}
+
+.palantir-access__form {
+    display: grid;
+    gap: 10px;
+}
+
+.palantir-access__form .palantir-access__label:not(:first-child) {
+    margin-top: 8px;
+}
+
+.palantir-access__field {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    height: 44px;
+    margin: 0;
+    padding: 0 14px;
+    border: 1px solid var(--palantir-border-strong);
+    border-radius: 12px;
+    background: var(--palantir-surface);
+    color: var(--palantir-text-muted);
+}
+
+.palantir-access__field:focus-within {
+    border-color: var(--palantir-focus);
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--palantir-focus) 22%, transparent);
+}
+
+.palantir-access__field .mdi::before {
+    font-size: 19px;
+}
+
+:is(#accessstrategy-tab, #userLookupResults) .palantir-access__field input {
+    flex: 1;
+    min-width: 0;
+    height: auto;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    box-shadow: none;
+    color: var(--palantir-text);
+    font: inherit;
+    font-size: 14px;
+    outline: none;
+}
+
+.palantir-access__target-clear {
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+    justify-content: center;
+    width: 26px;
+    height: 26px;
+    padding: 0;
+    border: 0;
+    border-radius: 50%;
+    background: transparent;
+    color: var(--palantir-text-muted);
+    cursor: pointer;
+}
+
+.palantir-access__target-clear[hidden] {
+    display: none;
+}
+
+.palantir-access__target-clear:hover {
+    background: var(--palantir-surface-2);
+    color: var(--palantir-text);
+}
+
+.palantir-access__target-clear .mdi::before {
+    font-size: 17px;
+}
+
+.palantir-access__hint {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-height: 22px;
+    margin: -2px 2px 0;
+    color: var(--palantir-text-muted);
+    font-size: 12.5px;
+    line-height: 1.4;
+}
+
+.palantir-access__hint > .mdi::before {
+    font-size: 16px;
+}
+
+.palantir-access__hint.is-resolved {
+    padding: 8px 10px;
+    border-radius: 10px;
+    background: var(--palantir-surface-2);
+}
+
+.palantir-access__hint.is-shadowed {
+    background: var(--palantir-warn-bg);
+}
+
+.palantir-access__hint.is-shadowed small {
+    color: var(--palantir-warn);
+}
+
+.palantir-access__hint.is-pending {
+    align-items: flex-start;
+    padding: 8px 10px;
+    border-radius: 10px;
+    background: var(--palantir-surface-2);
+    color: var(--palantir-text-2);
+}
+
+.palantir-access__hint.is-pending > .mdi {
+    margin-top: 1px;
+}
+
+.palantir-access__hint .palantir-protocol-badge {
+    flex: 0 0 30px;
+    width: 30px;
+    height: 30px;
+    border-radius: 9px;
+    font-size: 11px;
+    font-weight: 700;
+}
+
+.palantir-access__hint-text {
+    display: grid;
+    flex: 1;
+    min-width: 0;
+}
+
+.palantir-access__hint-choices {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin-top: 6px;
+}
+
+.palantir-access__hint-choices .palantir-button {
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.palantir-access__hint-text :is(strong, small) {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.palantir-access__hint-text strong {
+    color: var(--palantir-text);
+    font-size: 13px;
+}
+
+.palantir-access__hint-text code {
+    overflow-wrap: anywhere;
+    font-size: 12px;
+}
+
+.palantir-access__chip {
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+    padding: 2px 10px;
+    border-radius: 999px;
+    background: var(--palantir-selected);
+    color: var(--palantir-brand);
+    font-size: 12px;
+    font-weight: 600;
+    white-space: nowrap;
+}
+
+.palantir-access__chip.is-passed {
+    background: var(--palantir-success-bg);
+    color: var(--palantir-success);
+}
+
+.palantir-access__chip.is-failed {
+    background: var(--palantir-danger-bg);
+    color: var(--palantir-danger);
+}
+
+.palantir-access__chip.is-warn {
+    background: var(--palantir-warn-bg);
+    color: var(--palantir-warn);
+}
+
+.palantir-access__chip.is-skipped {
+    border: 1px solid var(--palantir-border);
+    background: var(--palantir-surface-2);
+    color: var(--palantir-text-muted);
+}
+
+.palantir-access__chip.is-info {
+    background: var(--palantir-selected);
+    color: var(--palantir-brand);
+}
+
+.palantir-access__switch {
+    margin-top: 4px;
+}
+
+.palantir-access__switch .palantir-feature-switch__text strong {
+    font-size: 14px;
+}
+
+.palantir-access__switch .palantir-feature-switch__text small {
+    color: var(--palantir-text-muted);
+    font-size: 12px;
+    line-height: 1.35;
+}
+
+.palantir-access__problem {
+    margin: 0;
+    color: var(--palantir-danger);
+    font-size: 13px;
+}
+
+.palantir-access__submit {
+    display: flex;
+    margin-top: 6px;
+}
+
+.palantir-access__recent {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+.palantir-access__recent > li {
+    min-width: 0;
+    margin: 0;
+}
+
+.palantir-access__recent > li + li {
+    border-top: 1px solid var(--palantir-divider);
+}
+
+#accessstrategy-tab .palantir-access__recent-item {
+    box-sizing: border-box;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    width: 100%;
+    min-width: 0;
+    height: auto;
+    margin: 0;
+    padding: 9px 8px;
+    border: 0;
+    border-radius: 8px;
+    background: transparent;
+    color: var(--palantir-text-2);
+    font: inherit;
+    font-size: 13.5px;
+    text-align: left;
+    cursor: pointer;
+}
+
+#accessstrategy-tab .palantir-access__recent-item:hover {
+    background: var(--palantir-hover);
+}
+
+#accessstrategy-tab .palantir-access__recent-item > span:first-child {
+    flex: 1 1 auto;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.palantir-access__empty {
+    display: flex;
+    align-items: center;
+    gap: 16px;
+    color: var(--palantir-text-muted);
+}
+
+.palantir-access__empty .mdi::before {
+    color: var(--palantir-brand);
+    font-size: 40px;
+}
+
+.palantir-access__empty p {
+    margin: 0;
+}
+
+.palantir-access__verdict {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 16px;
+    padding: 20px;
+    border: 1px solid var(--palantir-border);
+    border-radius: 16px;
+    background: var(--palantir-surface);
+}
+
+.palantir-access__verdict.is-allowed {
+    border-color: var(--palantir-success-line);
+    background: linear-gradient(135deg, var(--palantir-success-bg), var(--palantir-surface) 70%);
+}
+
+.palantir-access__verdict.is-denied {
+    border-color: var(--palantir-danger-line);
+    background: linear-gradient(135deg, var(--palantir-danger-bg), var(--palantir-surface) 70%);
+}
+
+.palantir-access__verdict.is-unauthenticated {
+    border-color: color-mix(in srgb, var(--palantir-warn) 40%, transparent);
+    background: linear-gradient(135deg, var(--palantir-warn-bg), var(--palantir-surface) 70%);
+}
+
+.palantir-access__verdict.is-unavailable {
+    border-color: var(--palantir-border-strong);
+    background: linear-gradient(135deg, var(--palantir-surface-2), var(--palantir-surface) 70%);
+}
+
+.palantir-access__verdict-icon {
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+    justify-content: center;
+    width: 56px;
+    height: 56px;
+    border-radius: 16px;
+    background: var(--palantir-brand-fill);
+    color: var(--palantir-on-brand);
+}
+
+.palantir-access__verdict-icon .mdi::before {
+    font-size: 30px;
+}
+
+.is-allowed .palantir-access__verdict-icon {
+    background: var(--palantir-success-fill);
+}
+
+.is-denied .palantir-access__verdict-icon {
+    background: var(--palantir-danger-line);
+}
+
+.is-unauthenticated .palantir-access__verdict-icon {
+    background: #b07b00;
+}
+
+.is-unavailable .palantir-access__verdict-icon {
+    background: var(--palantir-text-muted);
+}
+
+.palantir-access__verdict-text {
+    flex: 1 1 260px;
+    min-width: 0;
+}
+
+.palantir-access__verdict-text h3 {
+    margin: 0;
+    font-size: 21px;
+}
+
+.is-allowed .palantir-access__verdict-text h3 {
+    color: var(--palantir-success-text);
+}
+
+.is-denied .palantir-access__verdict-text h3 {
+    color: var(--palantir-danger);
+}
+
+.palantir-access__verdict-text p {
+    margin: 4px 0 0;
+    overflow-wrap: anywhere;
+    color: var(--palantir-text-2);
+}
+
+.palantir-access__verdict-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+}
+
+.palantir-access__flow {
+    display: flex;
+    gap: 22px;
+    margin: 0 -4px;
+    padding: 4px 4px 8px;
+    overflow-x: auto;
+    list-style: none;
+}
+
+.palantir-access__gate {
+    position: relative;
+    display: flex;
+    flex: 1 1 0;
+    flex-direction: column;
+    align-items: center;
+    gap: 4px;
+    min-width: 88px;
+    padding: 12px 8px;
+    border: 1px solid var(--palantir-border);
+    border-radius: 14px;
+    background: var(--palantir-surface-2);
+    text-align: center;
+}
+
+.palantir-access__gate:not(:last-child)::after {
+    content: "\F0142";
+    position: absolute;
+    top: 50%;
+    right: -19px;
+    color: var(--palantir-text-muted);
+    font-family: "Material Design Icons";
+    font-size: 18px;
+    transform: translateY(-50%);
+}
+
+.palantir-access__gate > .mdi::before {
+    font-size: 26px;
+}
+
+.palantir-access__gate-title {
+    font-size: 13px;
+    font-weight: 700;
+    line-height: 1.25;
+}
+
+.palantir-access__gate-outcome {
+    color: var(--palantir-text-muted);
+    font-size: 11.5px;
+}
+
+.palantir-access__gate.is-passed {
+    border-color: color-mix(in srgb, var(--palantir-success-line) 45%, transparent);
+    background: color-mix(in srgb, var(--palantir-success-bg) 60%, var(--palantir-surface));
+}
+
+.palantir-access__gate.is-passed .mdi,
+.palantir-access__reason.is-passed > .mdi,
+.palantir-access__rule.is-passed > .mdi {
+    color: var(--palantir-success-text);
+}
+
+.palantir-access__gate.is-failed {
+    border-color: var(--palantir-danger-line);
+    background: color-mix(in srgb, var(--palantir-danger-bg) 65%, var(--palantir-surface));
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--palantir-danger-line) 14%, transparent);
+}
+
+.palantir-access__gate.is-failed .mdi,
+.palantir-access__reason.is-failed > .mdi,
+.palantir-access__rule.is-failed > .mdi {
+    color: var(--palantir-danger-line);
+}
+
+.palantir-access__gate.is-skipped {
+    opacity: .65;
+}
+
+.palantir-access__gate.is-skipped .mdi,
+.palantir-access__reason.is-skipped > .mdi {
+    color: var(--palantir-text-muted);
+}
+
+.palantir-access__gate.is-info .mdi,
+.palantir-access__reason.is-info > .mdi {
+    color: var(--palantir-focus);
+}
+
+.palantir-access__reasons {
+    display: grid;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+.palantir-access__reasons.is-inner {
+    margin-top: 8px;
+    padding-left: 4px;
+    border-left: 2px solid var(--palantir-divider);
+}
+
+.palantir-access__reason {
+    display: grid;
+    grid-template-columns: 24px minmax(0, 1fr) auto;
+    gap: 10px;
+    align-items: start;
+    padding: 12px 0;
+    border-top: 1px solid var(--palantir-divider);
+}
+
+.palantir-access__reason:first-child {
+    border-top: 0;
+}
+
+.palantir-access__reason > .mdi::before {
+    font-size: 22px;
+}
+
+.palantir-access__reason strong {
+    display: block;
+}
+
+.palantir-access__reason > div > span {
+    color: var(--palantir-text-muted);
+    font-size: 13px;
+}
+
+.palantir-access__rules {
+    display: grid;
+    gap: 6px;
+    margin: 8px 0 0;
+    padding: 0;
+    list-style: none;
+}
+
+.palantir-access__rule {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px 6px;
+    font-size: 13px;
+}
+
+.palantir-access__value {
+    display: inline-block;
+    padding: 1px 8px;
+    border: 1px solid var(--palantir-border);
+    border-radius: 6px;
+    background: var(--palantir-surface-2);
+    font-family: var(--palantir-mono, ui-monospace, SFMono-Regular, Menlo, Consolas, monospace);
+    font-size: 12px;
+}
+
+.palantir-access__value.is-hit {
+    border-color: color-mix(in srgb, var(--palantir-success-line) 45%, transparent);
+    background: var(--palantir-success-bg);
+    color: var(--palantir-success);
+}
+
+.palantir-access__value.is-miss {
+    border-color: color-mix(in srgb, var(--palantir-danger-line) 40%, transparent);
+    background: var(--palantir-danger-bg);
+    color: var(--palantir-danger);
+}
+
+.palantir-access__none {
+    color: var(--palantir-text-muted);
+    font-style: italic;
+}
+
+.palantir-access__attributes,
+.palantir-access__definition {
+    margin-top: 18px;
+}
+
+.palantir-access__definition summary {
+    color: var(--palantir-brand);
+    font-weight: 600;
+    cursor: pointer;
+}
+
+html.palantir-page .ui-autocomplete.palantir-access__suggestions {
+    z-index: 1000;
+    max-height: 360px;
+    padding: 6px;
+    overflow-y: auto;
+    border: 1px solid var(--palantir-border);
+    border-radius: 14px;
+    background: var(--palantir-surface-raised, var(--palantir-surface)) !important;
+    color: var(--palantir-text);
+    font-size: 13px !important;
+    box-shadow: 0 18px 40px -16px rgba(15, 23, 42, .35), var(--palantir-shadow-soft);
+}
+
+.palantir-access__suggestions .palantir-access__suggestions-header {
+    margin: 2px 8px 6px;
+    padding: 0;
+    color: var(--palantir-text-muted);
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: .05em;
+    text-transform: uppercase;
+    opacity: 1;
+    cursor: default;
+}
+
+html.palantir-page .palantir-access__suggestions .ui-menu-item-wrapper {
+    margin: 0;
+    padding: 8px 10px;
+    border: 0;
+    border-radius: 10px;
+    color: var(--palantir-text);
+}
+
+html.palantir-page .palantir-access__suggestions .ui-menu-item-wrapper.ui-state-active,
+html.palantir-page .palantir-access__suggestions .ui-menu-item-wrapper:hover {
+    margin: 0;
+    border: 0;
+    background: var(--palantir-selected, var(--palantir-surface-2));
+    color: var(--palantir-text);
+}
+
+html.palantir-page .palantir-access__suggestions .palantir-access__suggestions-header .ui-menu-item-wrapper {
+    padding: 0;
+    background: transparent;
+}
+
+.palantir-access__suggestion {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    min-width: 0;
+}
+
+.palantir-access__suggestion .palantir-protocol-badge {
+    flex: 0 0 34px;
+    width: 34px;
+    height: 34px;
+    border-radius: 10px;
+    font-size: 12px;
+    font-weight: 700;
+}
+
+.palantir-access__suggestion-text {
+    display: grid;
+    flex: 1;
+    min-width: 0;
+}
+
+.palantir-access__suggestion-text :is(strong, code) {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.palantir-access__suggestion-text strong {
+    font-size: 13.5px;
+    font-weight: 600;
+}
+
+.palantir-access__suggestion-text code {
+    color: var(--palantir-text-muted);
+    font-size: 12px;
+}
+
+.palantir-access__suggestion mark {
+    padding: 0;
+    border-radius: 3px;
+    background: color-mix(in srgb, var(--palantir-focus) 22%, transparent);
+    color: inherit;
+}
+
+.palantir-access__suggestion-meta {
+    display: grid;
+    flex: none;
+    justify-items: end;
+    color: var(--palantir-text-2);
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: .03em;
+}
+
+.palantir-access__suggestion-meta small {
+    color: var(--palantir-text-muted);
+    font-weight: 400;
+    letter-spacing: 0;
+}
+
+@media (max-width: 900px) {
+    .palantir-access {
+        grid-template-columns: minmax(0, 1fr);
+    }
+
+    .palantir-access__flow {
+        flex-direction: column;
+        gap: 18px;
+        overflow-x: visible;
+    }
+
+    .palantir-access__gate {
+        flex: none;
+        flex-direction: row;
+        gap: 10px;
+        text-align: left;
+    }
+
+    .palantir-access__gate-outcome {
+        margin-left: auto;
+    }
+
+    .palantir-access__gate:not(:last-child)::after {
+        content: "\F0140";
+        top: auto;
+        right: auto;
+        bottom: -21px;
+        left: 50%;
+        transform: translateX(-50%);
+    }
+}
+
+/* ==========================================================================
+   Application wizard: chained policies
+   ========================================================================== */
+#editServiceWizardForm .palantir-chain {
+    display: grid;
+    gap: 10px;
+    margin: 12px 0 6px;
+}
+
+#editServiceWizardForm .palantir-chain.is-on {
+    padding: 12px;
+    border: 1px solid var(--palantir-border);
+    border-radius: 14px;
+    background: var(--palantir-surface-2);
+}
+
+#editServiceWizardForm .palantir-chain.is-on + [id$='SelectContainer'] {
+    margin-top: 4px;
+}
+
+#editServiceWizardForm .palantir-chain__switch .palantir-feature-switch__text strong {
+    font-size: 13.5px;
+}
+
+#editServiceWizardForm .palantir-chain__switch .palantir-feature-switch__text small {
+    color: var(--palantir-text-muted);
+    font-size: 12px;
+    line-height: 1.35;
+}
+
+#editServiceWizardForm .palantir-chain__combine {
+    display: inline-flex;
+    flex-wrap: wrap;
+    gap: 4px;
+    justify-self: start;
+    padding: 3px;
+    border: 1px solid var(--palantir-border);
+    border-radius: 10px;
+    background: var(--palantir-surface);
+}
+
+#editServiceWizardForm .palantir-chain__choice {
+    height: auto;
+    margin: 0;
+    padding: 6px 12px;
+    border: 0;
+    border-radius: 8px;
+    background: transparent;
+    color: var(--palantir-text-2);
+    font: inherit;
+    font-size: 13px;
+    cursor: pointer;
+}
+
+#editServiceWizardForm .palantir-chain__choice:hover {
+    background: var(--palantir-hover);
+}
+
+#editServiceWizardForm .palantir-chain__choice.is-active {
+    background: var(--palantir-selected);
+    color: var(--palantir-brand);
+    font-weight: 600;
+}
+
+#editServiceWizardForm .palantir-chain__tabs {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    align-items: center;
+}
+
+#editServiceWizardForm .palantir-chain__tab {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    max-width: 100%;
+    height: auto;
+    margin: 0;
+    padding: 6px 12px 6px 6px;
+    border: 1px solid var(--palantir-border);
+    border-radius: 999px;
+    background: var(--palantir-surface);
+    color: var(--palantir-text-2);
+    font: inherit;
+    font-size: 13px;
+    cursor: pointer;
+}
+
+#editServiceWizardForm .palantir-chain__tab:hover {
+    border-color: var(--palantir-border-strong);
+}
+
+#editServiceWizardForm .palantir-chain__tab.is-active {
+    border-color: var(--palantir-brand);
+    background: var(--palantir-selected);
+    color: var(--palantir-brand);
+    font-weight: 600;
+}
+
+#editServiceWizardForm .palantir-chain__tab.is-json {
+    border-style: dashed;
+}
+
+#editServiceWizardForm .palantir-chain__number {
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+    justify-content: center;
+    width: 22px;
+    height: 22px;
+    border-radius: 50%;
+    background: var(--palantir-surface-2);
+    color: var(--palantir-text-2);
+    font-size: 12px;
+    font-weight: 700;
+}
+
+#editServiceWizardForm .palantir-chain__tab.is-active .palantir-chain__number {
+    background: var(--palantir-brand);
+    color: var(--palantir-on-brand, #fff);
+}
+
+#editServiceWizardForm .palantir-chain__name {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+#editServiceWizardForm .palantir-chain__add {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 32px;
+    height: 32px;
+    margin: 0;
+    padding: 0;
+    border: 1px dashed var(--palantir-border-strong);
+    border-radius: 50%;
+    background: transparent;
+    color: var(--palantir-text-2);
+    cursor: pointer;
+}
+
+#editServiceWizardForm .palantir-chain__add:hover {
+    border-color: var(--palantir-brand);
+    color: var(--palantir-brand);
+}
+
+#editServiceWizardForm .palantir-chain__member {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    margin: 0;
+    padding-top: 10px;
+    border-top: 1px solid var(--palantir-divider);
+    color: var(--palantir-text-2);
+    font-size: 13px;
+}
+
+#editServiceWizardForm .palantir-chain__member.is-json {
+    color: var(--palantir-text-muted);
+}
+
+#editServiceWizardForm .palantir-chain__member-actions {
+    display: inline-flex;
+    gap: 2px;
+}
+
+#editServiceWizardForm .palantir-chain__member-actions .palantir-icon-button {
+    width: 30px;
+    height: 30px;
+    background: transparent;
+}
+
+#editServiceWizardForm .palantir-chain__member-actions .palantir-icon-button:disabled {
+    opacity: .4;
+    cursor: not-allowed;
+}
+
+.swal2-textarea.palantir-chain__json {
+    min-height: 260px;
+    font-family: var(--palantir-mono, ui-monospace, SFMono-Regular, Menlo, Consolas, monospace);
+    font-size: 12.5px;
+}
+
+.palantir-chain__json-note {
+    margin: 0;
+    color: var(--palantir-text-muted);
+    font-size: 13px;
+}
+
+.palantir-access__gate-members {
+    display: inline-flex;
+    flex-wrap: wrap;
+    gap: 3px;
+    justify-content: center;
+}
+
+.palantir-access__gate-member {
+    width: 10px;
+    height: 10px;
+    border-radius: 3px;
+    background: var(--palantir-text-muted);
+}
+
+.palantir-access__gate-member.is-passed {
+    background: var(--palantir-success-fill);
+}
+
+.palantir-access__gate-member.is-failed {
+    background: var(--palantir-danger-line);
+}
+
+.palantir-access__gate-member.is-skipped {
+    background: var(--palantir-border-strong);
+}
+
+/* Rotating the client secrets of an application: the choices, then the new secrets, one per row with a copy button. */
+.palantir-client-secret-rotation {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    text-align: left;
+}
+
+.palantir-client-secret-rotation > label:not(.palantir-feature-switch) {
+    margin-top: 8px;
+    color: var(--palantir-text);
+    font-size: 13px;
+    font-weight: 600;
+}
+
+.palantir-client-secret-rotation .swal2-input {
+    width: 100%;
+    margin: 0;
+}
+
+.palantir-client-secret-rotation__hint {
+    margin: 0;
+    color: var(--palantir-text-muted, var(--palantir-text));
+    font-size: 12px;
+}
+
+.palantir-client-secret-rotation__secrets {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    margin: 12px 0 0;
+    padding: 0;
+    list-style: none;
+    text-align: left;
+}
+
+.palantir-client-secret-rotation__secret {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 4px 8px;
+}
+
+.palantir-client-secret-rotation__secret code {
+    overflow-wrap: anywhere;
+}
+
+.palantir-client-secret-rotation__secret small {
+    grid-column: 1 / -1;
+    color: var(--palantir-text-muted, var(--palantir-text));
+}
+
+/* A lookup on its way inside the panel it fills: a line with a moving bar, what is looked up and Cancel; the tables
+   and cards already shown are dimmed until the answer replaces them. A failed lookup leaves its reason on the line. */
+.palantir-busy {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px 12px;
+    margin: 8px 0 12px;
+    color: var(--palantir-text-muted);
+    font-size: 13px;
+}
+
+.palantir-busy[hidden] {
+    display: none;
+}
+
+.palantir-busy .palantir-busy__track {
+    flex: 1 0 100%;
+    height: 3px;
+}
+
+.palantir-busy__text {
+    min-width: 0;
+    overflow-wrap: anywhere;
+}
+
+.palantir-busy__cancel {
+    padding: 0;
+    border: 0;
+    background: none;
+    color: var(--palantir-brand);
+    font: inherit;
+    text-decoration: underline;
+    cursor: pointer;
+}
+
+.palantir-busy__cancel:focus-visible {
+    outline: 2px solid var(--palantir-focus);
+    outline-offset: 2px;
+}
+
+.palantir-busy.is-error {
+    color: var(--palantir-danger-line);
+}
+
+.palantir-busy.is-error .mdi {
+    font-size: 16px;
+}
+
+.palantir-busy-region.is-loading :is(.dt-container, .palantir-record-cards),
+#delegatedClientsCards.is-loading,
+#editServiceWizardForm.is-loading {
+    opacity: .55;
+    transition: opacity .2s ease;
+}
+
+.mdc-button.is-busy {
+    cursor: progress;
+}
+
+/* How a panel that reads itself again is going: a pill with when it last read, or why it waits, and Pause. */
+.palantir-poll-status {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 8px;
+    margin: 0 0 10px;
+    font-size: 13px;
+}
+
+[data-palantir-poll-status] > .palantir-poll-status {
+    display: inline-flex;
+    margin: 0;
+}
+
+.palantir-poll-status__state {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 4px 12px;
+    border-radius: 999px;
+    background: var(--palantir-surface-2);
+    color: var(--palantir-text-muted);
+}
+
+.palantir-poll-status[data-state="live"] .palantir-poll-status__state {
+    background: var(--palantir-success-bg);
+    color: var(--palantir-success-text);
+}
+
+.palantir-poll-status[data-state="failed"] .palantir-poll-status__state {
+    background: var(--palantir-warn-bg);
+    color: var(--palantir-warn);
+}
+
+.palantir-poll-status__toggle {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 3px 12px;
+    border: 1px solid var(--palantir-border-strong);
+    border-radius: 999px;
+    background: var(--palantir-surface);
+    color: var(--palantir-text);
+    font: inherit;
+    cursor: pointer;
+}
+
+.palantir-poll-status__toggle:hover {
+    background: var(--palantir-hover);
+}
+
+.palantir-poll-status__toggle:focus-visible {
+    outline: 2px solid var(--palantir-focus);
+    outline-offset: 2px;
+}
+
+.palantir-poll-status__toggle[hidden] {
+    display: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .palantir-poll-status__icon.mdi-spin {
+        animation: none;
+    }
+}
+
+/* One application on its own page: the list of applications hides while it shows. */
+#attribute-tab-0.is-showing-detail > :not(.palantir-application-detail) {
+    display: none !important;
+}
+
+.palantir-application-detail {
+    display: flex;
+    flex-direction: column;
+    gap: 18px;
+}
+
+.palantir-application-detail[hidden] {
+    display: none;
+}
+
+.palantir-application-detail__crumbs {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    color: var(--palantir-text-muted);
+    font-size: 13px;
+}
+
+.palantir-link-button {
+    padding: 0;
+    border: 0;
+    background: none;
+    color: var(--palantir-brand);
+    font: inherit;
+    cursor: pointer;
+}
+
+.palantir-link-button:hover {
+    text-decoration: underline;
+}
+
+.palantir-link-button:focus-visible {
+    outline: 2px solid var(--palantir-focus);
+    outline-offset: 2px;
+}
+
+.palantir-application-detail__header {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 16px;
+    padding: 18px 22px;
+    border: 1px solid var(--palantir-border);
+    border-radius: 18px;
+    background: var(--palantir-surface);
+    box-shadow: var(--palantir-shadow-soft);
+}
+
+.palantir-application-detail__title {
+    flex: 1 1 260px;
+    min-width: 0;
+}
+
+.palantir-application-detail__name-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px 10px;
+}
+
+.palantir-application-detail__name-row h2 {
+    margin: 0;
+    font-size: 24px;
+    font-weight: 600;
+    overflow-wrap: anywhere;
+}
+
+.palantir-application-detail__name-row h2:focus {
+    outline: none;
+}
+
+.palantir-application-detail__state {
+    display: inline-flex;
+    flex-wrap: wrap;
+    gap: 6px;
+}
+
+.palantir-application-detail__state .palantir-status-tag {
+    margin-left: 0;
+}
+
+.palantir-status-tag.is-enabled {
+    border: 1px solid var(--palantir-success-line);
+    background: var(--palantir-success-bg);
+    color: var(--palantir-success);
+}
+
+.palantir-application-detail__title p {
+    margin: 4px 0 0;
+    color: var(--palantir-text-muted);
+    font-size: 13px;
+}
+
+.palantir-application-detail__actions {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    gap: 8px;
+}
+
+.palantir-application-detail__cards {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+    gap: 18px;
+    align-items: start;
+}
+
+.palantir-application-detail__card {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    min-width: 0;
+    padding: 18px 22px;
+    border: 1px solid var(--palantir-border);
+    border-radius: 18px;
+    background: var(--palantir-surface);
+    box-shadow: var(--palantir-shadow-soft);
+}
+
+.palantir-application-detail__card[hidden] {
+    display: none;
+}
+
+.palantir-application-detail__card h3 {
+    margin: 0;
+    font-size: 15px;
+    font-weight: 600;
+}
+
+.palantir-application-detail__card h4 {
+    margin: 4px 0 8px;
+    font-size: 13px;
+    font-weight: 600;
+}
+
+.palantir-application-detail__facts {
+    display: grid;
+    grid-template-columns: minmax(110px, auto) minmax(0, 1fr);
+    gap: 10px 12px;
+    margin: 0;
+    font-size: 13px;
+}
+
+.palantir-application-detail__facts dt {
+    color: var(--palantir-text-muted);
+    font-weight: 400;
+}
+
+.palantir-application-detail__facts dd {
+    margin: 0;
+    overflow-wrap: anywhere;
+}
+
+.palantir-application-detail__access,
+.palantir-application-detail__changes {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+    font-size: 13px;
+}
+
+.palantir-application-detail__access {
+    padding-left: 18px;
+    list-style: disc;
+}
+
+.palantir-application-detail__changes strong {
+    font-weight: 600;
+}
+
+.palantir-application-detail__changes .is-muted,
+.palantir-application-detail__when {
+    color: var(--palantir-text-muted);
+}
+
+.palantir-application-detail__when {
+    display: block;
+    font-size: 12px;
+}
+
+.palantir-application-detail__tile {
+    display: flex;
+    flex-direction: column;
+    padding: 12px 14px;
+    border-radius: 12px;
+    background: var(--palantir-surface-2);
+}
+
+.palantir-application-detail__tile[hidden] {
+    display: none;
+}
+
+.palantir-application-detail__tile strong {
+    font-size: 24px;
+    font-weight: 600;
+}
+
+.palantir-application-detail__tile span {
+    color: var(--palantir-text-muted);
+    font-size: 12px;
 }

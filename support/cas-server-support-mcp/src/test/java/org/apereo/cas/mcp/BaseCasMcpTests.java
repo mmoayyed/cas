@@ -64,11 +64,11 @@ import org.apereo.cas.throttle.DefaultAuthenticationThrottlingExecutionPlan;
 import org.apereo.cas.trusted.authentication.api.MultifactorAuthenticationTrustRecord;
 import org.apereo.cas.trusted.authentication.api.MultifactorAuthenticationTrustStorage;
 import org.apereo.cas.util.crypto.CipherExecutor;
+import org.apereo.cas.util.spring.PseudoPlatformTransactionManager;
 import org.apereo.cas.util.spring.boot.SpringBootTestAutoConfigurations;
 import org.apereo.cas.web.support.InMemoryThrottledSubmissionHandlerInterceptor;
 import org.apereo.cas.web.support.ThrottledSubmission;
 import org.apereo.cas.web.support.ThrottledSubmissionsStore;
-import org.apereo.cas.web.support.WebUtils;
 import org.apereo.cas.webauthn.storage.WebAuthnCredentialRepository;
 import com.jayway.jsonpath.JsonPath;
 import com.yubico.data.CredentialRegistration;
@@ -96,14 +96,12 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Import;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.http.MediaType;
-import org.springframework.integration.transaction.PseudoTransactionManager;
 import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.request.RequestPostProcessor;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.web.context.WebApplicationContext;
-import org.springframework.webflow.execution.RequestContext;
 import jakarta.servlet.ServletRequest;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
@@ -124,13 +122,14 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
     "spring.ai.mcp.server.name=Apereo CAS MCP Server",
     "spring.ai.mcp.server.protocol=STREAMABLE",
     "spring.ai.mcp.server.capabilities.resource=true",
-    "spring.ai.mcp.server.capabilities.prompt=false",
+    "spring.ai.mcp.server.capabilities.prompt=true",
     "spring.ai.mcp.server.capabilities.completion=true",
     "cas.monitor.endpoints.json.location=classpath:/McpUserDetails.json",
     "cas.authn.attribute-repository.stub.attributes.mail=casuser@apereo.org",
     "cas.authn.adaptive.policy.require-multifactor.mfa-dummy=198[.]51[.]100[.][0-9]+",
     "cas.authn.throttle.failure.threshold=3",
     "cas.authn.throttle.failure.range-seconds=10",
+    "cas.authn.oauth.core.allowed-resources=https://cas\\\\.example\\\\.org/cas/mcp",
     "cas.authn.throttle.failure.throttle-window-seconds=PT5M"
 })
 public abstract class BaseCasMcpTests {
@@ -141,6 +140,8 @@ public abstract class BaseCasMcpTests {
     protected static final RequestPostProcessor MCP_ADMIN = httpBasic("mcpadmin", "Mellon");
 
     protected static final RequestPostProcessor CAS_USER = httpBasic("casuser", "Mellon");
+
+    protected static final RequestPostProcessor MCP_OPERATOR = httpBasic("mcpoperator", "Mellon");
 
     private static final AtomicLong REQUEST_ID = new AtomicLong();
 
@@ -366,27 +367,27 @@ public abstract class BaseCasMcpTests {
                     return List.copyOf(inquirers);
                 }
             };
-            plan.registerInterruptInquirer(new McpTestInterruptInquirer("FailingInquirer", (authentication, requestContext) -> {
+            plan.registerInterruptInquirer(new McpTestInterruptInquirer("FailingInquirer", (authentication, registeredService, service, credential) -> {
                 throw new IllegalStateException("Interrupt endpoint is unavailable");
             }));
-            plan.registerInterruptInquirer(new McpTestInterruptInquirer("TermsInquirer", (authentication, requestContext) -> {
+            plan.registerInterruptInquirer(new McpTestInterruptInquirer("TermsInquirer", (authentication, registeredService, service, credential) -> {
                 if (!authentication.getPrincipal().getId().startsWith("interrupted-")) {
                     return InterruptResponse.none();
                 }
-                val service = Objects.requireNonNull(WebUtils.getService(requestContext));
-                val credential = Objects.requireNonNull(WebUtils.getCredential(requestContext));
-                return new InterruptResponse("Accept the terms of " + service.getId() + " as " + credential.getId())
+                return new InterruptResponse("Accept the terms of " + Objects.requireNonNull(service).getId()
+                    + " as " + Objects.requireNonNull(credential).getId())
                     .setLinks(Map.of("Terms", "https://terms.example.org"))
                     .setBlock(true)
                     .setInterrupt(true);
             }));
-            plan.registerInterruptInquirer(new McpTestInterruptInquirer("QuietInquirer", (authentication, requestContext) -> InterruptResponse.none()));
+            plan.registerInterruptInquirer(new McpTestInterruptInquirer("QuietInquirer",
+                (authentication, registeredService, service, credential) -> InterruptResponse.none()));
             return plan;
         }
 
         @Bean(name = CasEventRepository.TRANSACTION_MANAGER_EVENTS)
         public PlatformTransactionManager transactionManagerEvents() {
-            return new PseudoTransactionManager();
+            return new PseudoPlatformTransactionManager();
         }
 
         @Bean(name = "authenticationRiskEvaluator")
@@ -522,12 +523,13 @@ public abstract class BaseCasMcpTests {
         @Getter
         private final String name;
 
-        private final BiFunction<Authentication, RequestContext, InterruptResponse> inquiry;
+        private final InterruptInquirer inquiry;
 
         @Override
         public InterruptResponse inquire(final Authentication authentication, final RegisteredService registeredService,
-                                         final Service service, final Credential credential, final RequestContext requestContext) {
-            return inquiry.apply(authentication, requestContext);
+                                         final Service service, final Credential credential)
+                throws Throwable {
+            return inquiry.inquire(authentication, registeredService, service, credential);
         }
     }
 }

@@ -16,6 +16,34 @@ function createOidcRegisteredServiceFields() {
         });
     }
     $registeredServiceUsernameAttributeProvider.selectmenu("refresh");
+
+    const $registeredServiceAttributeReleasePolicy = $("#registeredServiceAttributeReleasePolicy");
+    const scopePolicies = {
+        OidcOpenIdScopeAttributeReleasePolicy: "OPENID SCOPE",
+        OidcProfileScopeAttributeReleasePolicy: "PROFILE SCOPE",
+        OidcEmailScopeAttributeReleasePolicy: "EMAIL SCOPE",
+        OidcAddressScopeAttributeReleasePolicy: "ADDRESS SCOPE",
+        OidcPhoneScopeAttributeReleasePolicy: "PHONE SCOPE",
+        OidcOfflineAccessScopeAttributeReleasePolicy: "OFFLINE ACCESS SCOPE",
+        OidcAssuranceScopeAttributeReleasePolicy: "ASSURANCE SCOPE",
+        OidcCustomScopeAttributeReleasePolicy: "CUSTOM SCOPE",
+        OidcScopeFreeAttributeReleasePolicy: "SCOPE FREE"
+    };
+    Object.entries(scopePolicies)
+        .map(([type, text]) => ({
+            value: `org.apereo.cas.oidc.claims.${type}`,
+            text: text,
+            data: {
+                markerClass: true,
+                serviceClass: "OidcRegisteredService"
+            }
+        }))
+        .filter(option => $registeredServiceAttributeReleasePolicy.find(`option[value="${option.value}"]`).length === 0)
+        .forEach(option => appendOptionsToDropDown({
+            selectElement: $registeredServiceAttributeReleasePolicy,
+            options: [option]
+        }));
+    $registeredServiceAttributeReleasePolicy.selectmenu("refresh");
 }
 
 async function createRegisteredServiceOidcFields() {
@@ -39,52 +67,54 @@ async function createRegisteredServiceOidcFields() {
 
     const features = await fetchCasFeatures();
     if (features.includes("OpenIDConnect")) {
-        await fetchOidcDiscoveryDocument().then(response => {
-            const supportedScopes = response.scopes_supported.map(scope => ({value: scope, text: scope.toUpperCase()}));
-            const supportedGrantTypes = response.grant_types_supported.map(scope => ({
-                value: scope,
-                text: scope.toUpperCase()
-            }));
-            const supportedResponseTypes = response.response_types_supported.map(scope => ({
-                value: scope,
-                text: scope.toUpperCase()
-            }));
+        let discovery = {};
+        try {
+            discovery = await fetchOidcDiscoveryDocument() ?? {};
+        } catch (error) {
+            console.warn("The OpenID Connect discovery document is not available; its choices are not offered", error);
+        }
+        const choices = values => (Array.isArray(values) ? values : []).map(value => ({value: value, text: value.toUpperCase()}));
+        const supportedScopes = choices(discovery.scopes_supported);
+        const supportedGrantTypes = choices(discovery.grant_types_supported);
+        const supportedResponseTypes = choices(discovery.response_types_supported);
 
-            createMultiSelectField({
-                containerId: "editServiceWizardOAuthOidcContainer",
-                labelTitle: "Scope(s):",
-                paramName: "scopes",
-                title: "Define the scope(s) for this OAuth/OpenID Connect relying party.",
-                options: supportedScopes
-            })
-                .data("renderer", function (value) {
-                    return ["java.util.HashSet", value.split(",").filter(v => v != null && v !== "")];
-                });
+        createMultiSelectField({
+            containerId: "editServiceWizardOAuthOidcContainer",
+            labelTitle: "Scope(s):",
+            paramName: "scopes",
+            title: "Define the scope(s) for this OAuth/OpenID Connect relying party.",
+            options: supportedScopes,
+            allowCreateOption: supportedScopes.length === 0
+        })
+            .data("renderer", function (value) {
+                return ["java.util.HashSet", value.split(",").filter(v => v != null && v !== "")];
+            });
 
-            createMultiSelectField({
-                cssClasses: "advanced-option",
-                containerId: "editServiceWizardOAuthOidcContainer",
-                labelTitle: "Grant Type(s):",
-                paramName: "supportedGrantTypes",
-                title: "Define the supported grant type(s) for this OAuth/OpenID Connect relying party, separated by comma (e.g., <code>authorization_code,refresh_token,client_credentials</code>).",
-                options: supportedGrantTypes
-            })
-                .data("renderer", function (value) {
-                    return ["java.util.HashSet", value.split(",").filter(v => v != null && v !== "")];
-                });
+        createMultiSelectField({
+            cssClasses: "advanced-option",
+            containerId: "editServiceWizardOAuthOidcContainer",
+            labelTitle: "Grant Type(s):",
+            paramName: "supportedGrantTypes",
+            title: "Define the supported grant type(s) for this OAuth/OpenID Connect relying party, separated by comma (e.g., <code>authorization_code,refresh_token,client_credentials</code>).",
+            options: supportedGrantTypes,
+            allowCreateOption: supportedGrantTypes.length === 0
+        })
+            .data("renderer", function (value) {
+                return ["java.util.HashSet", value.split(",").filter(v => v != null && v !== "")];
+            });
 
-            createMultiSelectField({
-                cssClasses: "advanced-option",
-                containerId: "editServiceWizardOAuthOidcContainer",
-                labelTitle: "Response Type(s):",
-                paramName: "supportedResponseTypes",
-                title: "Define the supported response type(s) for this OAuth/OpenID Connect relying party, separated by comma (e.g., <code>code,id_token,token</code>).",
-                options: supportedResponseTypes
-            })
-                .data("renderer", function (value) {
-                    return ["java.util.HashSet", value.split(",").filter(v => v != null && v !== "")];
-                });
-        });
+        createMultiSelectField({
+            cssClasses: "advanced-option",
+            containerId: "editServiceWizardOAuthOidcContainer",
+            labelTitle: "Response Type(s):",
+            paramName: "supportedResponseTypes",
+            title: "Define the supported response type(s) for this OAuth/OpenID Connect relying party, separated by comma (e.g., <code>code,id_token,token</code>).",
+            options: supportedResponseTypes,
+            allowCreateOption: supportedResponseTypes.length === 0
+        })
+            .data("renderer", function (value) {
+                return ["java.util.HashSet", value.split(",").filter(v => v != null && v !== "")];
+            });
     }
 
 
@@ -99,6 +129,19 @@ async function createRegisteredServiceOidcFields() {
     })
         .data("renderer", function (value) {
             return ["java.util.HashSet", value.split(",").filter(v => v != null && v !== "")];
+        });
+
+    createInputField({
+        cssClasses: "advanced-option",
+        labelTitle: "Allowed Resources",
+        name: "registeredServiceAllowedResources",
+        paramName: "allowedResources",
+        required: false,
+        containerId: "editServiceWizardOAuthOidcContainer",
+        title: "Define the resource URIs this OAuth/OpenID Connect relying party may request with the <code>resource</code> parameter (RFC 8707), as regular expressions separated by comma. A requested resource must match one in full; requested resources are added to the access token audience."
+    })
+        .data("renderer", function (value) {
+            return ["java.util.HashSet", value.split(",").map(v => v.trim()).filter(v => v !== "")];
         });
 
     createInputField({
@@ -305,7 +348,7 @@ async function createRegisteredServiceOidcFields() {
             {value: "", text: "DEFAULT", selected: true},
             {value: "ping", text: "PING"},
             {value: "push", text: "PUSH"},
-            {value: "pull", text: "POLL"}
+            {value: "poll", text: "POLL"}
         ],
         helpText: "Specify the backchannel token delivery mode for this OpenID Connect relying party."
     });
@@ -319,6 +362,17 @@ async function createRegisteredServiceOidcFields() {
         serviceClass: "class-OidcRegisteredService",
         containerId: "editServiceWizardOAuthOidcContainer",
         title: "Define the backchannel client notification endpoint for this OpenID Connect relying party."
+    });
+
+    createInputField({
+        cssClasses: "advanced-option",
+        labelTitle: "Backchannel Authentication Request Signing Algorithm",
+        name: "registeredServiceBackchannelAuthenticationRequestSigningAlg",
+        paramName: "backchannelAuthenticationRequestSigningAlg",
+        required: false,
+        serviceClass: "class-OidcRegisteredService",
+        containerId: "editServiceWizardOAuthOidcContainer",
+        title: "Define the algorithm this OpenID Connect relying party signs backchannel authentication requests with."
     });
 }
 
@@ -441,6 +495,9 @@ function addRegisteredServiceClientSecretRow(secret = {}) {
     const $expirationDate = $(`#${expirationDateId}`);
     $secret.val(secret.value || "");
     $expirationDate.val(secret.expirationDate || "");
+    if (secret.expiration) {
+        $expirationDate.data("recorded", {date: secret.expirationDate || "", expiration: String(secret.expiration)});
+    }
 
     row.find("input").on("input change", () => generateServiceDefinition());
     $(`#${generateButtonId}`).on("click", () => {
@@ -480,6 +537,13 @@ function buildRegisteredServiceClientSecretsDefinition() {
     })];
 }
 
+/**
+ * The client secrets the wizard shows, each with its expiration. An expiration CAS recorded keeps its exact time and
+ * offset while its date is left as it was, since the date field holds only the day, and so does one the date field
+ * cannot show; choosing another date replaces it.
+ *
+ * @returns {Array<{value: string, expiration: string}>} the secrets
+ */
 function getRegisteredServiceClientSecretRows() {
     return $(".registered-service-client-secret-row")
         .map(function () {
@@ -488,10 +552,12 @@ function getRegisteredServiceClientSecretRows() {
             if (!value) {
                 return null;
             }
-            const expirationDate = $row.find("input.registered-service-client-secret-expiration-date").val()?.trim();
+            const $expirationDate = $row.find("input.registered-service-client-secret-expiration-date");
+            const expirationDate = $expirationDate.val()?.trim();
+            const recorded = $expirationDate.data("recorded");
             return {
                 value,
-                expiration: expirationDate || ""
+                expiration: recorded && recorded.date === expirationDate ? recorded.expiration : expirationDate || ""
             };
         })
         .get()
@@ -536,6 +602,7 @@ function extractRegisteredServiceClientSecrets(serviceDefinition) {
         .filter(secret => secret && secret.value)
         .map(secret => ({
             value: secret.value,
+            expiration: secret.expiration,
             ...parseRegisteredServiceClientSecretExpiration(secret.expiration)
         }));
 }
@@ -548,7 +615,8 @@ function parseRegisteredServiceClientSecretExpiration(expiration) {
     if (/^\d+$/.test(value)) {
         return formatRegisteredServiceClientSecretExpirationDate(new Date(Number(value) * 1000));
     }
-    const isoDate = new Date(value.endsWith("Z") ? value : `${value}Z`);
+    const instant = value.replace(/\[[^\]]*\]$/, "");
+    const isoDate = new Date(/(Z|[+-]\d{2}:?\d{2})$/i.test(instant) ? instant : `${instant}Z`);
     if (!Number.isNaN(isoDate.getTime())) {
         return formatRegisteredServiceClientSecretExpirationDate(isoDate);
     }

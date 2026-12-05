@@ -46,6 +46,7 @@ import lombok.extern.slf4j.Slf4j;
 import lombok.val;
 import org.apache.commons.lang3.BooleanUtils;
 import org.apache.commons.lang3.StringUtils;
+import org.apache.commons.lang3.Strings;
 import org.apache.commons.lang3.tuple.Pair;
 import org.apache.hc.core5.net.URIBuilder;
 import org.jooq.lambda.fi.util.function.CheckedSupplier;
@@ -62,7 +63,6 @@ import org.opensaml.saml.saml2.core.AuthnRequest;
 import org.opensaml.saml.saml2.core.Issuer;
 import org.opensaml.saml.saml2.core.RequestAbstractType;
 import org.opensaml.saml.saml2.core.StatusResponseType;
-import org.pac4j.jee.context.JEEContext;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.servlet.ModelAndView;
@@ -223,9 +223,8 @@ public abstract class AbstractSamlIdPProfileHandlerController extends AbstractCo
 
         val type = properties.getAuthn().getSamlIdp().getCore().getSessionStorageType();
         if (type.isBrowserStorage()) {
-            val context = new JEEContext(request, response);
             val sessionStorage = configurationContext.getSessionStore()
-                .getTrackableSession(context).map(BrowserStorage.class::cast)
+                .getTrackableSession(request).map(BrowserStorage.class::cast)
                 .orElseThrow(() -> new IllegalStateException("Unable to determine trackable session for storage"));
             sessionStorage.setDestinationUrl(urlToRedirectTo);
             return new ModelAndView(CasWebflowConstants.VIEW_ID_BROWSER_STORAGE_WRITE,
@@ -489,7 +488,7 @@ public abstract class AbstractSamlIdPProfileHandlerController extends AbstractCo
                                           final boolean signatureRequired)
             throws Throwable {
         val issuer = SamlIdPUtils.getIssuerFromSamlObject(profileMessage);
-        if (!StringUtils.equals(issuer, adaptor.getEntityId())) {
+        if (!Strings.CS.equals(issuer, adaptor.getEntityId())) {
             throw new SAMLException("SAML profile message issuer does not match the resolved metadata entity");
         }
         if (StringUtils.isBlank(messageId)) {
@@ -499,7 +498,7 @@ public abstract class AbstractSamlIdPProfileHandlerController extends AbstractCo
             throw new SAMLException("SAML profile message must contain an IssueInstant");
         }
         if (StringUtils.isBlank(destination)
-            || !StringUtils.equals(destination, request.getRequestURL().toString())) {
+            || !Strings.CS.equals(destination, request.getRequestURL().toString())) {
             throw new SAMLException("SAML profile message Destination does not match the receiving endpoint");
         }
 
@@ -514,13 +513,13 @@ public abstract class AbstractSamlIdPProfileHandlerController extends AbstractCo
             throw new SAMLException("SAML profile message IssueInstant is outside the accepted time window");
         }
 
-        if (!SAMLBindingSupport.isMessageSigned(messageContext)) {
+        if (SAMLBindingSupport.isMessageSigned(messageContext)) {
+            configurationContext.getSamlObjectSignatureValidator()
+                .verifySamlProfileRequest(profileMessage, adaptor, request, messageContext);
+        } else {
             if (signatureRequired) {
                 throw new SAMLException("SAML profile message must be signed");
             }
-        } else {
-            configurationContext.getSamlObjectSignatureValidator()
-                .verifySamlProfileRequest(profileMessage, adaptor, request, messageContext);
         }
 
         val replayKey = "%s:%s:%s".formatted(profileMessage.getElementQName(), issuer, messageId);
@@ -536,9 +535,10 @@ public abstract class AbstractSamlIdPProfileHandlerController extends AbstractCo
     protected Pair<SamlRegisteredService, SamlRegisteredServiceMetadataAdaptor> getRegisteredServiceAndFacade(
         final AuthnRequest authnRequest, final HttpServletRequest httpServletRequest) {
         val issuer = SamlIdPUtils.getIssuerFromSamlObject(authnRequest);
-        if (httpServletRequest.getAttribute(ResolvedServiceProvider.class.getName()) instanceof final ResolvedServiceProvider resolved
-            && StringUtils.equals(resolved.issuer(), issuer)) {
-            return Pair.of(resolved.registeredService(), resolved.adaptor());
+        if (httpServletRequest.getAttribute(ResolvedServiceProvider.class.getName()) instanceof ResolvedServiceProvider(
+            String iss, SamlRegisteredService service, SamlRegisteredServiceMetadataAdaptor adapt)
+            && Strings.CS.equals(iss, issuer)) {
+            return Pair.of(service, adapt);
         }
         LOGGER.debug("Located issuer [{}] from authentication context", issuer);
 
@@ -605,11 +605,10 @@ public abstract class AbstractSamlIdPProfileHandlerController extends AbstractCo
     protected final Pair<? extends RequestAbstractType, MessageContext> retrieveAuthenticationRequest(
         final HttpServletResponse response, final HttpServletRequest request) {
         LOGGER.info("Received SAML2 callback profile request [{}]", request.getRequestURI());
-        val webContext = new JEEContext(request, response);
         return SamlIdPSessionManager.of(configurationContext.getOpenSamlConfigBean(), configurationContext.getSessionStore())
-            .fetchAndRemove(webContext, AuthnRequest.class)
+            .fetchAndRemove(request, response, AuthnRequest.class)
             .orElseThrow(() -> {
-                val samlAuthnRequestId = webContext.getRequestParameter(SamlIdPConstants.AUTHN_REQUEST_ID).orElse("N/A");
+                val samlAuthnRequestId = StringUtils.defaultIfBlank(request.getParameter(SamlIdPConstants.AUTHN_REQUEST_ID), "N/A");
                 val message = """
                     SAML2 authentication request cannot be determined from the CAS session store for request id %s.
                     This typically means that the original SAML2 authentication request that was submitted to CAS via a SAML2 service provider
@@ -623,9 +622,8 @@ public abstract class AbstractSamlIdPProfileHandlerController extends AbstractCo
 
     protected void storeAuthenticationRequest(final HttpServletRequest request, final HttpServletResponse response,
                                               final Pair<? extends SignableSAMLObject, MessageContext> context) {
-        val webContext = new JEEContext(request, response);
         FunctionUtils.doUnchecked(_ -> SamlIdPSessionManager.of(configurationContext.getOpenSamlConfigBean(),
-            configurationContext.getSessionStore()).store(webContext, context));
+            configurationContext.getSessionStore()).store(request, response, context));
     }
 
     protected String determineProfileBinding(final Pair<? extends RequestAbstractType, MessageContext> authenticationContext,

@@ -1,6 +1,9 @@
 package org.apereo.cas.mcp.audit;
 
 import module java.base;
+import org.apereo.cas.mcp.CasMcpConfirmationInterceptor;
+import org.apereo.cas.mcp.CasMcpOperationNotConfirmedException;
+import org.apereo.cas.mcp.oauth.CasMcpBearerTokenAuthentication;
 import lombok.RequiredArgsConstructor;
 import lombok.val;
 import org.aopalliance.intercept.MethodInterceptor;
@@ -48,6 +51,9 @@ public class CasMcpAuditInterceptor implements MethodInterceptor {
         } catch (final AccessDeniedException | AuthenticationException e) {
             record(invocation, CasMcpOperation.Outcome.DENIED);
             throw e;
+        } catch (final CasMcpOperationNotConfirmedException e) {
+            record(invocation, CasMcpOperation.Outcome.NOT_CONFIRMED);
+            throw e;
         } catch (final Throwable e) {
             record(invocation, CasMcpOperation.Outcome.FAILED);
             throw e;
@@ -58,7 +64,7 @@ public class CasMcpAuditInterceptor implements MethodInterceptor {
         val instance = auditor.getIfAvailable();
         if (instance != null) {
             instance.record(new CasMcpOperation(currentOperator(), operationName(invocation.getMethod()),
-                arguments(invocation), outcome));
+                arguments(invocation), outcome, currentClient()));
         }
     }
 
@@ -67,6 +73,12 @@ public class CasMcpAuditInterceptor implements MethodInterceptor {
         return authentication != null && StringUtils.isNotBlank(authentication.getName())
             ? authentication.getName()
             : PrincipalResolver.UNKNOWN_USER;
+    }
+
+    private static @Nullable String currentClient() {
+        return SecurityContextHolder.getContext().getAuthentication() instanceof final CasMcpBearerTokenAuthentication token
+            ? token.getClientId()
+            : null;
     }
 
     private static String operationName(final Method method) {
@@ -81,12 +93,10 @@ public class CasMcpAuditInterceptor implements MethodInterceptor {
     private static Map<String, String> arguments(final MethodInvocation invocation) {
         val parameters = invocation.getMethod().getParameters();
         val values = invocation.getArguments();
-        val arguments = new LinkedHashMap<String, String>();
-        for (var i = 0; i < parameters.length && i < values.length; i++) {
-            if (values[i] != null) {
-                arguments.put(parameters[i].getName(), StringUtils.abbreviate(String.valueOf(values[i]), MAX_ARGUMENT_LENGTH));
-            }
-        }
-        return arguments;
+        return IntStream.iterate(0, i -> i < parameters.length && i < values.length, i -> i + 1)
+            .filter(i -> values[i] != null && !CasMcpConfirmationInterceptor.isMcpContext(values[i]))
+            .boxed()
+            .collect(Collectors.toMap(i -> parameters[i].getName(),
+                i -> StringUtils.abbreviate(String.valueOf(values[i]), MAX_ARGUMENT_LENGTH), (a, b) -> b, LinkedHashMap::new));
     }
 }

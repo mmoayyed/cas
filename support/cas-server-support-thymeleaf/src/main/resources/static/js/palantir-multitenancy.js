@@ -3,7 +3,7 @@ let reloadTenantsTable = null;
 async function initializeMultitenancyOperations() {
     const tenantsToolbar = document.createElement("div");
     tenantsToolbar.innerHTML = `
-        <button type="button" id="newTenantButton"
+        <button type="button" data-palantir-write="multitenancy" id="newTenantButton"
                 onclick="newTenant()"
                 title="Create New Tenant"
                 class="mdc-button mdc-button--raised">
@@ -36,7 +36,7 @@ async function initializeMultitenancyOperations() {
             view: {name: "View Tenant Definition", icon: contextMenuIcon("mdi-eye")},
             edit: {name: "Edit Tenant", icon: contextMenuIcon("mdi-pencil")},
             duplicate: {name: "Duplicate Tenant", icon: contextMenuIcon("mdi-content-copy")},
-            delete: {name: "Delete Tenant", icon: contextMenuIcon("mdi-delete")}
+            delete: {name: "Delete Tenant", write: "multitenancy", icon: contextMenuIcon("mdi-delete")}
         },
         callback: (key, context) => {
             const tenantId = context.rowData.tenantId;
@@ -52,31 +52,25 @@ async function initializeMultitenancyOperations() {
         }
     });
 
-    function fetchTenants() {
+    const loadTenants = () => $.get(`${CasActuatorEndpoints.multitenancy()}/tenants`, response => {
         tenantsTable.clear();
-        $.get(`${CasActuatorEndpoints.multitenancy()}/tenants`, response => {
-            for (const tenant of Object.values(response)) {
-                tenantsTable.row.add({
-                    0: `<code>${tenant.id}</code>`,
-                    1: `<code>${tenant.description ?? ""}</code>`,
-                    tenantId: tenant.id
-                });
-            }
-            tenantsTable.draw();
-        })
-            .fail((xhr, status, error) => {
-                console.error("Error fetching data:", error);
-                displayBanner(xhr);
+        for (const tenant of Object.values(response)) {
+            tenantsTable.row.add({
+                0: `${palantirCode(tenant.id)}`,
+                1: `${palantirCode(tenant.description ?? "")}`,
+                tenantId: tenant.id
             });
-    }
+        }
+        tenantsTable.draw(false);
+    })
+        .fail((xhr, status, error) => {
+            console.error("Error fetching data:", error);
+            displayBanner(xhr);
+        });
+    const fetchTenants = PalantirPolling.every("tenants", loadTenants, {tab: Tabs.MULTITENANCY, status: "#tenants-tab"});
 
     fetchTenants();
-    reloadTenantsTable = fetchTenants;
-    setInterval(() => {
-        if (currentActiveTab === Tabs.MULTITENANCY.index && document.visibilityState === "visible") {
-            fetchTenants();
-        }
-    }, palantirSettings().refreshInterval);
+    reloadTenantsTable = loadTenants;
 }
 
 function toggleTenantJsonEditorVisibility() {
@@ -88,7 +82,7 @@ function toggleTenantJsonEditorVisibility() {
 
     if (showEditor === "true" || showEditor === true) {
         showElements($editorContainer);
-        $controlsPanel.css({"max-width": "520px"});
+        $controlsPanel.removeClass("is-full-width").css({"max-width": "520px"});
         setTimeout(() => {
             const editor = ace.edit("tenantEditor");
             if (editor) {
@@ -98,7 +92,7 @@ function toggleTenantJsonEditorVisibility() {
         }, 50);
     } else {
         hideElements($editorContainer);
-        $controlsPanel.css({"max-width": "none"});
+        $controlsPanel.addClass("is-full-width").css({"max-width": "none"});
     }
 }
 
@@ -217,7 +211,7 @@ function exportTenants() {
 }
 
 function editTenant(id) {
-    $.get(`${CasActuatorEndpoints.multitenancy()}/tenants/${id}`, response => {
+    $.get(`${CasActuatorEndpoints.multitenancy()}/tenants/${encodeURIComponent(id)}`, response => {
         newTenant(response, {editMode: true});
     }).fail((xhr, status, error) => {
         console.error("Error fetching data:", error);
@@ -226,7 +220,7 @@ function editTenant(id) {
 }
 
 function duplicateTenant(id) {
-    $.get(`${CasActuatorEndpoints.multitenancy()}/tenants/${id}`, response => {
+    $.get(`${CasActuatorEndpoints.multitenancy()}/tenants/${encodeURIComponent(id)}`, response => {
         newTenant(response);
     }).fail((xhr, status, error) => {
         console.error("Error fetching data:", error);
@@ -486,7 +480,7 @@ function newTenant(prefillData = null, options = {}) {
     dialogContainer.dialog({
         title: editMode ? "Edit Tenant" : "New Tenant",
         modal: true,
-        width: 1400,
+        width: Math.min(1400, $(window).width() - 32),
         autoOpen: false,
         position: {
             my: "center top",
@@ -597,7 +591,7 @@ function newTenant(prefillData = null, options = {}) {
             const showEditor = localStorage.getItem("showTenantJsonEditorPreference");
             if (showEditor === "false") {
                 hideElements($("#tenantEditorContainer"));
-                $("#tenantControlsPanel").css({"max-width": "none"});
+                $("#tenantControlsPanel").addClass("is-full-width").css({"max-width": "none"});
             }
         },
         close: function () {
@@ -610,16 +604,13 @@ function newTenant(prefillData = null, options = {}) {
 }
 
 function deleteTenant(id, btn) {
-    Swal.fire({
-        title: `Are you sure you want to delete tenant <strong>${id}</strong>?`,
-        text: "Once removed, you may not be able to revert this.",
-        icon: "question",
-        showConfirmButton: true,
-        showDenyButton: true
+    PalantirDialogs.confirm({
+        title: `Are You Sure You Want to Delete Tenant ${id}?`,
+        text: "Once removed, you may not be able to revert this."
     }).then((result) => {
         if (result.isConfirmed) {
             $.ajax({
-                url: `${CasActuatorEndpoints.multitenancy()}/tenants/${id}`,
+                url: `${CasActuatorEndpoints.multitenancy()}/tenants/${encodeURIComponent(id)}`,
                 method: "DELETE",
                 contentType: "application/json"
             })
@@ -636,7 +627,7 @@ function deleteTenant(id, btn) {
 }
 
 function showTenantDefinition(id) {
-    $.get(`${CasActuatorEndpoints.multitenancy()}/tenants/${id}`, response => {
+    $.get(`${CasActuatorEndpoints.multitenancy()}/tenants/${encodeURIComponent(id)}`, response => {
         let tenantDefinitionDialog = window.mdc.dialog.MDCDialog.attachTo(document.getElementById("tenantDefinitionDialog"));
         const editor = initializeAceEditor("tenantDefinitionDialogEditor", "json");
         editor.setValue(JSON.stringify(response, null, 2));

@@ -1,6 +1,7 @@
 package org.apereo.cas.support.saml.services.idp.metadata.cache;
 
 import module java.base;
+import org.apereo.cas.configuration.CasConfigurationProperties;
 import org.apereo.cas.support.saml.SamlException;
 import org.apereo.cas.support.saml.services.BaseSamlIdPServicesTests;
 import org.apereo.cas.support.saml.services.SamlRegisteredService;
@@ -15,11 +16,12 @@ import org.apache.commons.io.FileUtils;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.opensaml.saml.common.xml.SAMLConstants;
+import org.opensaml.saml.metadata.resolver.ChainingMetadataResolver;
+import org.opensaml.saml.metadata.resolver.impl.LocalDynamicMetadataResolver;
 import org.springframework.core.io.ClassPathResource;
-import org.springframework.core.retry.RetryException;
+import org.springframework.core.io.FileSystemResource;
 import org.springframework.http.MediaType;
 import org.springframework.test.context.TestPropertySource;
-import static org.apereo.cas.util.junit.Assertions.assertThrowsWithRootCause;
 import static org.awaitility.Awaitility.*;
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -39,7 +41,7 @@ class SamlRegisteredServiceDefaultCachingMetadataResolverTests extends BaseSamlI
         aggregateRegisteredService.setId(1000);
         aggregateRegisteredService.setServiceId("https://.+");
 
-        val resolver = getResolver("PT1M");
+        val resolver = getResolver("PT1M", "PT0S");
         try (val webServer = new MockWebServer(new ClassPathResource("aggregate-md.xml"), MediaType.APPLICATION_XML_VALUE)) {
             webServer.start();
 
@@ -47,10 +49,12 @@ class SamlRegisteredServiceDefaultCachingMetadataResolverTests extends BaseSamlI
             val criteriaSet1 = getCriteriaFor("https://issues.shibboleth.net/shibboleth");
             assertNotNull(resolver.resolve(aggregateRegisteredService, criteriaSet1));
             assertTrue(resolver.resolveIfPresent(aggregateRegisteredService, criteriaSet1).isPresent());
+            assertFalse(resolver.getIfPresent(aggregateRegisteredService, criteriaSet1).orElseThrow().isSingleServiceProvider());
 
             val criteriaSet2 = getCriteriaFor("unknown-entity");
-            assertThrowsWithRootCause(RetryException.class, SamlException.class, () -> resolver.resolve(aggregateRegisteredService, criteriaSet2));
+            assertThrows(SamlException.class, () -> resolver.resolve(aggregateRegisteredService, criteriaSet2));
             assertTrue(resolver.resolveIfPresent(aggregateRegisteredService, criteriaSet1).isPresent());
+            assertEquals(1, resolver.getCacheStatistics().loadSuccessCount(), "An aggregate is not reloaded for an entity it does not hold");
         }
     }
 
@@ -69,7 +73,7 @@ class SamlRegisteredServiceDefaultCachingMetadataResolverTests extends BaseSamlI
         assertTrue(resolver.resolveIfPresent(aggregateRegisteredService, criteriaSet1).isPresent());
 
         val criteriaSet2 = getCriteriaFor("unknown-service-provider");
-        assertThrowsWithRootCause(RetryException.class, SamlException.class, () -> resolver.resolve(aggregateRegisteredService, criteriaSet2));
+        assertThrows(SamlException.class, () -> resolver.resolve(aggregateRegisteredService, criteriaSet2));
 
         assertTrue(resolver.resolveIfPresent(aggregateRegisteredService, criteriaSet1).isPresent());
 
@@ -95,9 +99,11 @@ class SamlRegisteredServiceDefaultCachingMetadataResolverTests extends BaseSamlI
         assertTrue(resolver.resolveIfPresent(service, criteriaSet).isPresent());
 
         val criteriaSet2 = getCriteriaFor("unknown-service-provider");
-        assertThrowsWithRootCause(RetryException.class, SamlException.class, () -> resolver.resolve(service, criteriaSet2));
+        assertThrows(SamlException.class, () -> resolver.resolve(service, criteriaSet2));
+        assertThrows(SamlException.class, () -> resolver.resolve(service, criteriaSet2));
 
-        assertFalse(resolver.resolveIfPresent(service, criteriaSet).isPresent());
+        assertTrue(resolver.resolveIfPresent(service, criteriaSet).isPresent());
+        assertEquals(1, resolver.getCacheStatistics().loadSuccessCount());
         resolver.invalidate();
     }
 
@@ -112,7 +118,70 @@ class SamlRegisteredServiceDefaultCachingMetadataResolverTests extends BaseSamlI
         service.setMetadataLocation("classpath:metadata-invalid.xml");
 
         val resolver = getResolver("PT5S");
-        assertThrowsWithRootCause(RetryException.class, SamlException.class, () -> resolver.resolve(service, criteriaSet));
+        assertThrows(SamlException.class, () -> resolver.resolve(service, criteriaSet));
+
+        val missingService = getSamlRegisteredService(2000, "urn:.+", "classpath:missing-metadata.xml");
+        val failures = resolver.getCacheStatistics().loadFailureCount();
+        assertThrows(SamlException.class, () -> resolver.resolve(missingService, criteriaSet));
+        assertThrows(SamlException.class, () -> resolver.resolve(missingService, criteriaSet));
+        assertEquals(failures + 1, resolver.getCacheStatistics().loadFailureCount());
+
+        resolver.invalidate(missingService, criteriaSet);
+        assertThrows(SamlException.class, () -> resolver.resolve(missingService, criteriaSet));
+        assertEquals(failures + 2, resolver.getCacheStatistics().loadFailureCount());
+
+        val entries = resolver.getCachedEntries();
+        assertTrue(entries.stream().anyMatch(entry -> missingService.getName().equals(entry.get("registeredServiceName"))
+            && entry.get("rememberedFailure").toString().contains("classpath:missing-metadata.xml")
+            && !entry.containsKey("cachedInstant")));
+        assertTrue((Long) resolver.getStatistics().get("rememberedFailures") >= 1);
+        resolver.invalidate();
+    }
+
+    @Test
+    void verifyChangedMetadataFileIsReloaded() throws Throwable {
+        val metadataFile = Files.createTempFile("sp-metadata", ".xml").toFile();
+        FileUtils.copyInputStreamToFile(new ClassPathResource("sample-sp.xml").getInputStream(), metadataFile);
+        val entityId = "https://carmenwiki.osu.edu/shibboleth";
+        val service = getSamlRegisteredService(3000, ".+", metadataFile.getCanonicalPath());
+        val resolver = getResolver("PT1H", "PT1M", "PT0S");
+
+        val initial = resolver.resolve(service, getCriteriaFor(entityId));
+        assertEquals(initial.getCachedInstant(), resolver.resolve(service, getCriteriaFor(entityId)).getCachedInstant());
+        assertEquals(1, resolver.getCacheStatistics().loadSuccessCount());
+
+        val entries = resolver.getCachedEntries();
+        assertEquals(1, entries.size());
+        val entry = entries.getFirst();
+        assertEquals(List.of(metadataFile.getCanonicalPath()), entry.get("metadataSourceFiles"));
+        assertEquals(entityId, entry.get("entityId"));
+        assertNotNull(entry.get("expiresIn"));
+        assertEquals(1L, resolver.getStatistics().get("size"));
+        assertEquals(1L, resolver.getStatistics().get("loadSuccessCount"));
+
+        val changedEntityId = "https://changed.example.org/shibboleth";
+        val metadata = FileUtils.readFileToString(metadataFile, StandardCharsets.UTF_8).replace(entityId, changedEntityId);
+        FileUtils.writeStringToFile(metadataFile, metadata, StandardCharsets.UTF_8);
+        assertTrue(metadataFile.setLastModified(metadataFile.lastModified() + 5000));
+
+        val result = resolver.resolve(service, getCriteriaFor(changedEntityId));
+        assertEquals(changedEntityId, result.getEntityDescriptor().orElseThrow().getEntityID());
+        assertEquals(2, resolver.getCacheStatistics().loadSuccessCount());
+        resolver.invalidate();
+    }
+
+    @Test
+    void verifyMetadataFileChangesAreCheckedOncePerInterval() throws Throwable {
+        val metadataFile = Files.createTempFile("sp-metadata", ".xml").toFile();
+        FileUtils.copyInputStreamToFile(new ClassPathResource("sample-sp.xml").getInputStream(), metadataFile);
+        val entityId = "https://carmenwiki.osu.edu/shibboleth";
+        val service = getSamlRegisteredService(3001, ".+", metadataFile.getCanonicalPath());
+        val resolver = getResolver("PT1H", "PT1M", "PT1H");
+
+        val initial = resolver.resolve(service, getCriteriaFor(entityId));
+        assertTrue(metadataFile.setLastModified(metadataFile.lastModified() + 5000));
+        assertEquals(initial.getCachedInstant(), resolver.resolve(service, getCriteriaFor(entityId)).getCachedInstant());
+        assertEquals(1, resolver.getCacheStatistics().loadSuccessCount());
         resolver.invalidate();
     }
 
@@ -125,14 +194,16 @@ class SamlRegisteredServiceDefaultCachingMetadataResolverTests extends BaseSamlI
         service.setServiceId(".+");
         service.setMetadataLocation("classpath:sample-sp.xml");
 
-        val resolver = getResolver("PT5S");
+        val resolver = getResolver("PT5S", "PT0S");
         val criteriaSet1 = getCriteriaFor("https://carmenwiki.osu.edu/shibboleth");
         assertNotNull(resolver.resolve(service, criteriaSet1));
+        assertTrue(resolver.getIfPresent(service, criteriaSet1).orElseThrow().isSingleServiceProvider());
 
         val criteriaSet2 = getCriteriaFor("unknown-service-provider");
-        assertThrowsWithRootCause(RetryException.class, SamlException.class, () -> resolver.resolve(service, criteriaSet2));
+        assertThrows(SamlException.class, () -> resolver.resolve(service, criteriaSet2));
+        assertEquals(2, resolver.getCacheStatistics().loadSuccessCount());
 
-        assertFalse(resolver.resolveIfPresent(service, criteriaSet1).isPresent());
+        assertTrue(resolver.resolveIfPresent(service, criteriaSet1).isPresent());
         resolver.invalidate();
     }
 
@@ -208,7 +279,7 @@ class SamlRegisteredServiceDefaultCachingMetadataResolverTests extends BaseSamlI
         val criteriaSet1 = getCriteriaFor("https://shib-sp-test-preprod.dartmouth.edu/shibboleth");
         val service = getSamlRegisteredService(1, ".*", "https://mdq.incommon.org/entities/{0}");
         val resolver = getResolver("PT5M");
-        assertThrowsWithRootCause(RetryException.class, SamlException.class, () -> resolver.resolve(service, criteriaSet1));
+        assertThrows(SamlException.class, () -> resolver.resolve(service, criteriaSet1));
     }
 
     @Test
@@ -259,7 +330,34 @@ class SamlRegisteredServiceDefaultCachingMetadataResolverTests extends BaseSamlI
         resolver.invalidate();
     }
 
+    @Test
+    void verifyRemovedDynamicMetadataResolverIsDestroyed() throws Throwable {
+        val directory = new FileSystemResource("src/test/resources/md-dir").getFile().getCanonicalPath();
+        val service = getSamlRegisteredService(4000, ".+", directory);
+        val criteriaSet = getCriteriaFor("sp1:example");
+        val resolver = getResolver("PT1H");
+        resolver.setMetadataResolverRetirementDelay(Duration.ZERO);
+
+        val result = resolver.resolve(service, criteriaSet);
+        val chain = (ChainingMetadataResolver) result.getMetadataResolver();
+        val dynamicResolver = (LocalDynamicMetadataResolver) chain.getResolvers().getFirst();
+        assertFalse(dynamicResolver.isDestroyed());
+
+        resolver.invalidate(service, criteriaSet);
+        await().atMost(Duration.ofSeconds(10)).until(dynamicResolver::isDestroyed);
+        assertNotSame(chain, resolver.resolve(service, criteriaSet).getMetadataResolver());
+    }
+
     private SamlRegisteredServiceDefaultCachingMetadataResolver getResolver(final String duration) {
+        return getResolver(duration, "PT1M");
+    }
+
+    private SamlRegisteredServiceDefaultCachingMetadataResolver getResolver(final String duration, final String failureDuration) {
+        return getResolver(duration, failureDuration, "PT5S");
+    }
+
+    private SamlRegisteredServiceDefaultCachingMetadataResolver getResolver(final String duration, final String failureDuration,
+                                                                            final String changeDetectionInterval) {
         val resolutionPlan = new DefaultSamlRegisteredServiceMetadataResolutionPlan();
         val props = casProperties.getAuthn().getSamlIdp();
         resolutionPlan.registerMetadataResolver(
@@ -271,7 +369,11 @@ class SamlRegisteredServiceDefaultCachingMetadataResolverTests extends BaseSamlI
         resolutionPlan.registerMetadataResolver(
             new FileSystemResourceMetadataResolver(props, openSamlConfigBean));
         val cacheLoader = new SamlRegisteredServiceMetadataResolverCacheLoader(openSamlConfigBean, httpClient, resolutionPlan);
-        casProperties.getAuthn().getSamlIdp().getMetadata().getCore().setCacheExpiration(duration);
-        return new SamlRegisteredServiceDefaultCachingMetadataResolver(casProperties, cacheLoader, openSamlConfigBean);
+        val resolverProperties = new CasConfigurationProperties();
+        resolverProperties.getAuthn().getSamlIdp().getMetadata().getCore()
+            .setCacheExpiration(duration)
+            .setFailureCacheExpiration(failureDuration);
+        resolverProperties.getAuthn().getSamlIdp().getMetadata().getFileSystem().setChangeDetectionInterval(changeDetectionInterval);
+        return new SamlRegisteredServiceDefaultCachingMetadataResolver(resolverProperties, cacheLoader, openSamlConfigBean);
     }
 }

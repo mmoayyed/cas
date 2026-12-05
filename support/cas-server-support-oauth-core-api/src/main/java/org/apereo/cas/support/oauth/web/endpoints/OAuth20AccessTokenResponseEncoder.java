@@ -60,9 +60,9 @@ public class OAuth20AccessTokenResponseEncoder {
             .grantType(result.getGrantType().orElse(OAuth20GrantTypes.NONE))
             .userProfile(tokenRequestContext.getUserProfile())
             .requestedTokenType(tokenRequestContext.getRequestedTokenType())
-            .tokenExchangeAudience(tokenRequestContext.getTokenExchangeAudience())
-            .tokenExchangeResource(tokenRequestContext.getTokenExchangeResource())
+            .subjectTokenType(tokenRequestContext.getSubjectTokenType())
             .preAuthorizationCode(tokenRequestContext.getPreAuthorizationCode())
+            .deviceSecret(tokenRequestContext.getDeviceSecret())
             .build();
         val generatedTokenResult = getConfigurationContext().getAccessTokenResponseGenerator().generate(tokenResult);
         val context = new LinkedHashMap<>(generatedTokenResult.getModel());

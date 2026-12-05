@@ -15,6 +15,39 @@ public interface OAuth20Constants {
     String REQUEST_ATTRIBUTE_ACCESS_TOKEN_REQUEST = "oauth.request.access-token";
 
     /**
+     * Internal attribute to indicate that the incoming request authenticates its client, as requests to the token,
+     * revocation, pushed authorization, backchannel authentication and verifiable credential endpoints do.
+     */
+    String REQUEST_ATTRIBUTE_CLIENT_AUTHENTICATION_REQUEST = "oauth.request.client-authentication";
+
+    /**
+     * Internal attribute to indicate that the callback of the login handshake validated a service ticket that comes from a
+     * new login, in which the user presented credentials.
+     */
+    String REQUEST_ATTRIBUTE_NEW_LOGIN = "oauth.request.new-login";
+
+    /**
+     * Internal attribute that holds the profile that client authentication, an access token or the login handshake
+     * established for the request.
+     */
+    String REQUEST_ATTRIBUTE_AUTHENTICATED_PROFILE = "oauth.request.authenticated-profile";
+
+    /**
+     * Profile attribute that records the client of the request that authenticated the profile.
+     */
+    String PROFILE_ATTRIBUTE_CLIENT_ID = "oauthClientId";
+
+    /**
+     * Session attribute that holds the profile of the user that the login handshake authenticated.
+     */
+    String SESSION_ATTRIBUTE_AUTHENTICATED_PROFILE = "oauthAuthenticatedProfile";
+
+    /**
+     * Session attribute that holds the URL of the request that the login handshake resumes after login.
+     */
+    String SESSION_ATTRIBUTE_REQUESTED_URL = "oauthRequestedUrl";
+
+    /**
      * The prompt parameter.
      */
     String PROMPT = "prompt";
@@ -33,6 +66,12 @@ public interface OAuth20Constants {
      * Device code flow device code.
      */
     String DEVICE_CODE = "device_code";
+
+    /**
+     * The device secret of native SSO (OpenID Connect Native SSO for Mobile Apps 1.0), which a client presents with
+     * refresh token requests.
+     */
+    String DEVICE_SECRET = "device_secret";
 
     /**
      * Device code flow refresh interval.
@@ -146,6 +185,16 @@ public interface OAuth20Constants {
     String SCOPE = "scope";
 
     /**
+     * The scope of a token that registers clients, as the initial access token of OpenID Connect dynamic registration.
+     */
+    String CLIENT_REGISTRATION_SCOPE = "client_registration_scope";
+
+    /**
+     * The scope of a token that reads or changes the configuration of a client, as its registration access token.
+     */
+    String CLIENT_CONFIGURATION_SCOPE = "client_configuration_scope";
+
+    /**
      * The code.
      */
     String CODE = "code";
@@ -241,6 +290,11 @@ public interface OAuth20Constants {
     String INVALID_REQUEST = "invalid_request";
 
     /**
+     * The request object of the request cannot be decrypted or verified.
+     */
+    String INVALID_REQUEST_OBJECT = "invalid_request_object";
+
+    /**
      * The invalid grant.
      */
     String INVALID_GRANT = "invalid_grant";
@@ -262,6 +316,12 @@ public interface OAuth20Constants {
      * {@code WWW-Authenticate} challenge.
      */
     String INVALID_TOKEN = "invalid_token";
+
+    /**
+     * The insufficient scope, per RFC 6750, section 3.1: the request requires higher privileges than the access token
+     * provides. It is answered with a 403 and a {@code WWW-Authenticate} challenge that names the scope.
+     */
+    String INSUFFICIENT_SCOPE = "insufficient_scope";
 
     /**
      * The invalid scope.
@@ -374,6 +434,11 @@ public interface OAuth20Constants {
     String TOKEN_TYPE_DPOP = "DPoP";
 
     /**
+     * The token type of a token exchange that issues a token other than an access token (RFC 8693, section 2.2.1).
+     */
+    String TOKEN_TYPE_NOT_APPLICABLE = "N_A";
+
+    /**
      * Client assertion type as jwt bearer.
      */
     String CLIENT_ASSERTION_TYPE_JWT_BEARER = "urn:ietf:params:oauth:client-assertion-type:jwt-bearer";
@@ -442,6 +507,16 @@ public interface OAuth20Constants {
      * The unauthorized client.
      */
     String UNAUTHORIZED_CLIENT = "unauthorized_client";
+
+    /**
+     * The requested resource is invalid, missing, unknown, or malformed.
+     */
+    String INVALID_TARGET = "invalid_target";
+
+    /**
+     * The request can only be granted after the end-user interacts with the authorization server.
+     */
+    String INTERACTION_REQUIRED = "interaction_required";
 
     /**
      * DPoP header.

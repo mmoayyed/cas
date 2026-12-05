@@ -12,6 +12,7 @@ import org.apereo.cas.authentication.principal.ServiceFactory;
 import org.apereo.cas.authentication.principal.WebApplicationService;
 import org.apereo.cas.configuration.CasConfigurationProperties;
 import org.apereo.cas.configuration.features.CasFeatureModule;
+import org.apereo.cas.configuration.support.Beans;
 import org.apereo.cas.logout.slo.SingleLogoutServiceLogoutUrlBuilder;
 import org.apereo.cas.multitenancy.TenantExtractor;
 import org.apereo.cas.notifications.CommunicationsManager;
@@ -43,6 +44,9 @@ import org.apereo.cas.oidc.discovery.webfinger.OidcWebFingerUserInfoRepository;
 import org.apereo.cas.oidc.discovery.webfinger.userinfo.OidcEchoingWebFingerUserInfoRepository;
 import org.apereo.cas.oidc.discovery.webfinger.userinfo.OidcGroovyWebFingerUserInfoRepository;
 import org.apereo.cas.oidc.discovery.webfinger.userinfo.OidcRestfulWebFingerUserInfoRepository;
+import org.apereo.cas.oidc.dynareg.DefaultOidcClientIdMetadataDocumentFetcher;
+import org.apereo.cas.oidc.dynareg.DefaultOidcClientIdMetadataDocumentResolver;
+import org.apereo.cas.oidc.dynareg.OidcClientIdMetadataDocumentResolver;
 import org.apereo.cas.oidc.dynareg.OidcClientRegistrationRequest;
 import org.apereo.cas.oidc.dynareg.OidcClientRegistrationRequestSerializer;
 import org.apereo.cas.oidc.issuer.OidcDefaultIssuerService;
@@ -50,6 +54,7 @@ import org.apereo.cas.oidc.issuer.OidcIssuerService;
 import org.apereo.cas.oidc.jwks.OidcJsonWebKeyCacheKey;
 import org.apereo.cas.oidc.jwks.OidcRegisteredServiceJsonWebKeystoreCacheLoader;
 import org.apereo.cas.oidc.jwks.OidcServiceJsonWebKeystoreCacheExpirationPolicy;
+import org.apereo.cas.oidc.jwks.generator.OidcJsonWebKeystoreGeneratorService;
 import org.apereo.cas.oidc.jwks.register.ClientJwksRegistrationStore;
 import org.apereo.cas.oidc.nativesso.OidcDeviceSecretGenerator;
 import org.apereo.cas.oidc.profile.OidcProfileScopeToAttributesFilter;
@@ -61,6 +66,8 @@ import org.apereo.cas.oidc.scopes.DefaultOidcAttributeReleasePolicyFactory;
 import org.apereo.cas.oidc.scopes.OidcAttributeReleasePolicyFactory;
 import org.apereo.cas.oidc.services.OidcServiceRegistryListener;
 import org.apereo.cas.oidc.services.OidcServicesManagerRegisteredServiceLocator;
+import org.apereo.cas.oidc.ticket.OidcCibaRequest;
+import org.apereo.cas.oidc.ticket.OidcCibaRequestCompactor;
 import org.apereo.cas.oidc.ticket.OidcCibaRequestExpirationPolicyBuilder;
 import org.apereo.cas.oidc.ticket.OidcCibaRequestFactory;
 import org.apereo.cas.oidc.ticket.OidcDefaultCibaRequestFactory;
@@ -75,11 +82,12 @@ import org.apereo.cas.oidc.token.OidcIdTokenSigningAndEncryptionService;
 import org.apereo.cas.oidc.token.OidcJwtAccessTokenCipherExecutor;
 import org.apereo.cas.oidc.token.OidcRegisteredServiceJwtAccessTokenCipherExecutor;
 import org.apereo.cas.oidc.util.OidcRequestSupport;
-import org.apereo.cas.oidc.web.OidcAuthenticationAuthorizeSecurityLogic;
 import org.apereo.cas.oidc.web.OidcAuthorizationModelAndViewBuilder;
 import org.apereo.cas.oidc.web.OidcCallbackAuthorizeViewResolver;
+import org.apereo.cas.oidc.web.OidcCasAuthenticationInterceptor;
 import org.apereo.cas.oidc.web.OidcCasClientRedirectActionBuilder;
 import org.apereo.cas.oidc.web.OidcConsentApprovalViewResolver;
+import org.apereo.cas.oidc.web.OidcRequestObjectDecrypter;
 import org.apereo.cas.oidc.web.OidcRequestParameterResolver;
 import org.apereo.cas.oidc.web.controllers.dynareg.OidcClientRegistrationRequestTranslator;
 import org.apereo.cas.oidc.web.controllers.dynareg.OidcDefaultClientRegistrationRequestTranslator;
@@ -94,16 +102,21 @@ import org.apereo.cas.services.ServiceRegistryListener;
 import org.apereo.cas.services.ServicesManager;
 import org.apereo.cas.services.ServicesManagerRegisteredServiceLocator;
 import org.apereo.cas.support.oauth.OAuth20Constants;
-import org.apereo.cas.support.oauth.authenticator.Authenticators;
-import org.apereo.cas.support.oauth.authenticator.OAuth20AuthenticationClientProvider;
+import org.apereo.cas.support.oauth.authenticator.DefaultOAuth20ClientAuthenticationProvider;
+import org.apereo.cas.support.oauth.authenticator.OAuth20AccessTokenAuthenticator;
 import org.apereo.cas.support.oauth.authenticator.OAuth20CasAuthenticationBuilder;
+import org.apereo.cas.support.oauth.authenticator.OAuth20ClientAuthenticationProvider;
+import org.apereo.cas.support.oauth.authenticator.OAuth20ClientCredentialsAuthenticator;
+import org.apereo.cas.support.oauth.authenticator.OAuth20FormAuthenticationConverter;
 import org.apereo.cas.support.oauth.profile.OAuth20ProfileScopeToAttributesFilter;
 import org.apereo.cas.support.oauth.profile.OAuth20UserProfileDataCreator;
+import org.apereo.cas.support.oauth.validator.CASOAuth20TicketValidator;
 import org.apereo.cas.support.oauth.validator.OAuth20ClientSecretValidator;
 import org.apereo.cas.support.oauth.validator.OAuth20DPoPNonceService;
 import org.apereo.cas.support.oauth.validator.OAuth20ProofOfPossessionValidator;
 import org.apereo.cas.support.oauth.validator.authorization.OAuth20AuthorizationRequestValidator;
 import org.apereo.cas.support.oauth.validator.token.OAuth20TokenRequestValidator;
+import org.apereo.cas.support.oauth.web.OAuth20CasCallbackUrlResolver;
 import org.apereo.cas.support.oauth.web.OAuth20RequestParameterResolver;
 import org.apereo.cas.support.oauth.web.response.OAuth20CasClientRedirectActionBuilder;
 import org.apereo.cas.support.oauth.web.response.accesstoken.OAuth20TokenGenerator;
@@ -146,7 +159,7 @@ import org.apereo.cas.util.spring.beans.BeanSupplier;
 import org.apereo.cas.util.spring.boot.ConditionalOnFeatureEnabled;
 import org.apereo.cas.util.spring.boot.ConditionalOnMissingGraalVMNativeImage;
 import org.apereo.cas.validation.AuthenticationAttributeReleasePolicy;
-import org.apereo.cas.web.SecurityLogicInterceptor;
+import org.apereo.cas.web.CasSessionStore;
 import org.apereo.cas.web.UrlValidator;
 import org.apereo.cas.web.cookie.CasCookieBuilder;
 import org.apereo.cas.web.support.ArgumentExtractor;
@@ -158,14 +171,6 @@ import lombok.val;
 import org.apache.commons.lang3.StringUtils;
 import org.jooq.lambda.Unchecked;
 import org.jose4j.jwk.JsonWebKeySet;
-import org.pac4j.core.config.Config;
-import org.pac4j.core.context.session.SessionStore;
-import org.pac4j.core.credentials.authenticator.Authenticator;
-import org.pac4j.core.credentials.extractor.BearerAuthExtractor;
-import org.pac4j.core.engine.SecurityLogic;
-import org.pac4j.core.http.url.UrlResolver;
-import org.pac4j.http.client.direct.DirectFormClient;
-import org.pac4j.http.client.direct.HeaderClient;
 import org.springframework.beans.factory.FactoryBean;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Qualifier;
@@ -228,33 +233,43 @@ class OidcConfiguration {
         @RefreshScope(proxyMode = ScopedProxyMode.DEFAULT)
         public OAuth20RequestParameterResolver oauthRequestParameterResolver(
             @Qualifier(JwtBuilder.ACCESS_TOKEN_JWT_BUILDER_BEAN_NAME)
-            final JwtBuilder accessTokenJwtBuilder) {
-            return new OidcRequestParameterResolver(accessTokenJwtBuilder);
+            final JwtBuilder accessTokenJwtBuilder,
+            @Qualifier(OidcRequestObjectDecrypter.BEAN_NAME)
+            final OidcRequestObjectDecrypter oidcRequestObjectDecrypter,
+            @Qualifier(OAuth20ClientSecretValidator.BEAN_NAME)
+            final OAuth20ClientSecretValidator oauth20ClientSecretValidator) {
+            return new OidcRequestParameterResolver(accessTokenJwtBuilder, oidcRequestObjectDecrypter, oauth20ClientSecretValidator);
         }
 
         @Bean
         @RefreshScope(proxyMode = ScopedProxyMode.DEFAULT)
-        @ConditionalOnMissingBean(name = "oidcAuthorizationSecurityLogic")
-        public SecurityLogic oidcAuthorizationSecurityLogic(
-            @Qualifier(OAuth20RequestParameterResolver.BEAN_NAME)
-            final OAuth20RequestParameterResolver oauthRequestParameterResolver,
-            @Qualifier(CasCookieBuilder.BEAN_NAME_TICKET_GRANTING_COOKIE_BUILDER)
-            final CasCookieBuilder ticketGrantingTicketCookieGenerator,
-            @Qualifier(TicketRegistry.BEAN_NAME)
-            final TicketRegistry ticketRegistry) {
-            return new OidcAuthenticationAuthorizeSecurityLogic(ticketGrantingTicketCookieGenerator,
-                ticketRegistry, oauthRequestParameterResolver);
+        @ConditionalOnMissingBean(name = OidcRequestObjectDecrypter.BEAN_NAME)
+        public OidcRequestObjectDecrypter oidcRequestObjectDecrypter(
+            @Qualifier("oidcJsonWebKeystoreGeneratorService")
+            final ObjectProvider<OidcJsonWebKeystoreGeneratorService> oidcJsonWebKeystoreGeneratorService,
+            final CasConfigurationProperties casProperties) {
+            return new OidcRequestObjectDecrypter(oidcJsonWebKeystoreGeneratorService::getObject, casProperties);
         }
 
         @Bean
         @RefreshScope(proxyMode = ScopedProxyMode.DEFAULT)
         public HandlerInterceptor requiresAuthenticationAuthorizeInterceptor(
-            @Qualifier("oidcAuthorizationSecurityLogic")
-            final SecurityLogic oidcAuthorizationSecurityLogic,
-            @Qualifier("oauthSecConfig")
-            final Config oauthSecConfig) {
-            val authzConfig = oauthSecConfig.withSecurityLogic(oidcAuthorizationSecurityLogic);
-            return new SecurityLogicInterceptor(authzConfig, Authenticators.CAS_OAUTH_CLIENT);
+            @Qualifier("oauthDistributedSessionStore")
+            final CasSessionStore oauthDistributedSessionStore,
+            @Qualifier(CasCookieBuilder.BEAN_NAME_TICKET_GRANTING_COOKIE_BUILDER)
+            final CasCookieBuilder ticketGrantingTicketCookieGenerator,
+            @Qualifier(TicketRegistry.BEAN_NAME)
+            final TicketRegistry ticketRegistry,
+            @Qualifier(ServicesManager.BEAN_NAME)
+            final ServicesManager servicesManager,
+            @Qualifier(OAuth20RequestParameterResolver.BEAN_NAME)
+            final OAuth20RequestParameterResolver oauthRequestParameterResolver,
+            @Qualifier("casCallbackUrlResolver")
+            final OAuth20CasCallbackUrlResolver casCallbackUrlResolver,
+            @Qualifier("oauthCasClientRedirectActionBuilder")
+            final OAuth20CasClientRedirectActionBuilder oauthCasClientRedirectActionBuilder) {
+            return new OidcCasAuthenticationInterceptor(oauthDistributedSessionStore, ticketGrantingTicketCookieGenerator,
+                ticketRegistry, servicesManager, oauthRequestParameterResolver, casCallbackUrlResolver, oauthCasClientRedirectActionBuilder);
         }
     }
 
@@ -419,21 +434,25 @@ class OidcConfiguration {
         @ConditionalOnMissingBean(name = "oidcCasClientRedirectActionBuilder")
         @RefreshScope(proxyMode = ScopedProxyMode.DEFAULT)
         public OAuth20CasClientRedirectActionBuilder oidcCasClientRedirectActionBuilder(
+            final CasConfigurationProperties casProperties,
             @Qualifier(OAuth20RequestParameterResolver.BEAN_NAME)
             final OAuth20RequestParameterResolver oauthRequestParameterResolver,
             @Qualifier("oidcRequestSupport")
             final OidcRequestSupport oidcRequestSupport) {
-            return new OidcCasClientRedirectActionBuilder(oidcRequestSupport, oauthRequestParameterResolver);
+            return new OidcCasClientRedirectActionBuilder(casProperties.getServer().getLoginUrl(),
+                oidcRequestSupport, oauthRequestParameterResolver);
         }
 
         @Bean
         @RefreshScope(proxyMode = ScopedProxyMode.DEFAULT)
         public OAuth20CasClientRedirectActionBuilder oauthCasClientRedirectActionBuilder(
+            final CasConfigurationProperties casProperties,
             @Qualifier(OAuth20RequestParameterResolver.BEAN_NAME)
             final OAuth20RequestParameterResolver oauthRequestParameterResolver,
             @Qualifier("oidcRequestSupport")
             final OidcRequestSupport oidcRequestSupport) {
-            return new OidcCasClientRedirectActionBuilder(oidcRequestSupport, oauthRequestParameterResolver);
+            return new OidcCasClientRedirectActionBuilder(casProperties.getServer().getLoginUrl(),
+                oidcRequestSupport, oauthRequestParameterResolver);
         }
     }
 
@@ -450,7 +469,7 @@ class OidcConfiguration {
             @Qualifier(TicketFactory.BEAN_NAME)
             final TicketFactory ticketFactory,
             @Qualifier("oauthDistributedSessionStore")
-            final SessionStore oauthDistributedSessionStore,
+            final CasSessionStore oauthDistributedSessionStore,
             final CasConfigurationProperties casProperties) {
             return new OidcConsentApprovalViewResolver(
                 casProperties,
@@ -594,41 +613,8 @@ class OidcConfiguration {
     static class OidcClientConfiguration {
         @Bean
         @RefreshScope(proxyMode = ScopedProxyMode.DEFAULT)
-        public OAuth20AuthenticationClientProvider oidcClientConfigurationAuthenticationClientProvider(
-            @Qualifier(JwtBuilder.ACCESS_TOKEN_JWT_BUILDER_BEAN_NAME)
-            final JwtBuilder accessTokenJwtBuilder,
-            @Qualifier(TicketRegistry.BEAN_NAME)
-            final TicketRegistry ticketRegistry) {
-            return () -> {
-                val accessTokenClient = new HeaderClient();
-                accessTokenClient.setCredentialsExtractor(new BearerAuthExtractor());
-                accessTokenClient.setAuthenticator(new OidcClientConfigurationAccessTokenAuthenticator(
-                    ticketRegistry, accessTokenJwtBuilder));
-                accessTokenClient.setName(OidcConstants.CAS_OAUTH_CLIENT_CONFIG_ACCESS_TOKEN_AUTHN);
-                accessTokenClient.init();
-                return accessTokenClient;
-            };
-        }
-
-        @Bean
-        @RefreshScope(proxyMode = ScopedProxyMode.DEFAULT)
-        public OAuth20AuthenticationClientProvider oidcDynamicRegistrationAuthenticationClientProvider(
-            @Qualifier("oidcDynamicRegistrationAuthenticator")
-            final Authenticator oidcDynamicRegistrationAuthenticator) {
-            return () -> {
-                val registrationClient = new HeaderClient();
-                registrationClient.setCredentialsExtractor(new BearerAuthExtractor());
-                registrationClient.setAuthenticator(oidcDynamicRegistrationAuthenticator);
-                registrationClient.setName(Authenticators.CAS_OAUTH_CLIENT_DYNAMIC_REGISTRATION_AUTHN);
-                registrationClient.init();
-                return registrationClient;
-            };
-        }
-
-        @Bean
-        @RefreshScope(proxyMode = ScopedProxyMode.DEFAULT)
         @ConditionalOnMissingBean(name = "oidcJwtClientProvider")
-        public OAuth20AuthenticationClientProvider oidcJwtClientProvider(
+        public OAuth20ClientAuthenticationProvider oidcJwtClientProvider(
             @Qualifier(OidcIssuerService.BEAN_NAME)
             final OidcIssuerService oidcIssuerService,
             @Qualifier(WebApplicationService.BEAN_NAME_FACTORY)
@@ -649,20 +635,17 @@ class OidcConfiguration {
             final ObjectProvider<ClientJwksRegistrationStore> clientJwksRegistrationStore,
             @Qualifier("oauthRegisteredServiceCipherExecutor")
             final CipherExecutor oauthRegisteredServiceCipherExecutor) {
-            return () -> {
-                val authenticator = new OidcJwtAuthenticator(oidcIssuerService,
-                    servicesManager, registeredServiceAccessStrategyEnforcer,
-                    ticketRegistry, ticketFactory, webApplicationServiceFactory,
-                    casProperties, applicationContext,
-                    oidcServerDiscoverySettings, clientJwksRegistrationStore,
-                    oauthRegisteredServiceCipherExecutor);
-                val privateKeyJwtClient = new DirectFormClient(authenticator);
-                privateKeyJwtClient.setName(OidcConstants.CAS_OAUTH_CLIENT_PRIVATE_KEY_JWT_AUTHN);
-                privateKeyJwtClient.setUsernameParameter(OAuth20Constants.CLIENT_ASSERTION_TYPE);
-                privateKeyJwtClient.setPasswordParameter(OAuth20Constants.CLIENT_ASSERTION);
-                privateKeyJwtClient.init();
-                return privateKeyJwtClient;
-            };
+            val authenticator = new OidcJwtAuthenticator(oidcIssuerService,
+                servicesManager, registeredServiceAccessStrategyEnforcer,
+                ticketRegistry, ticketFactory, webApplicationServiceFactory,
+                casProperties, applicationContext,
+                oidcServerDiscoverySettings, clientJwksRegistrationStore,
+                oauthRegisteredServiceCipherExecutor);
+            return DefaultOAuth20ClientAuthenticationProvider.builder()
+                .name(OidcConstants.CAS_OAUTH_CLIENT_PRIVATE_KEY_JWT_AUTHN)
+                .authenticationConverter(new OAuth20FormAuthenticationConverter(OAuth20Constants.CLIENT_ASSERTION_TYPE, OAuth20Constants.CLIENT_ASSERTION))
+                .authenticator(authenticator)
+                .build();
         }
 
         @Bean
@@ -680,7 +663,7 @@ class OidcConfiguration {
         @Bean
         @RefreshScope(proxyMode = ScopedProxyMode.DEFAULT)
         @ConditionalOnMissingBean(name = "oidcClientAttestationClientProvider")
-        public OAuth20AuthenticationClientProvider oidcClientAttestationClientProvider(
+        public OAuth20ClientAuthenticationProvider oidcClientAttestationClientProvider(
             @Qualifier(TicketRegistry.BEAN_NAME)
             final TicketRegistry ticketRegistry,
             @Qualifier(TicketFactory.BEAN_NAME)
@@ -696,51 +679,34 @@ class OidcConfiguration {
             final OidcClientAttestationChallengeService oidcClientAttestationChallengeService,
             @Qualifier(OAuth20DPoPNonceService.BEAN_NAME)
             final OAuth20DPoPNonceService oauthDPoPNonceService) {
-            return () -> {
-                val authenticator = new OidcClientAttestationAuthenticator(servicesManager,
-                    registeredServiceAccessStrategyEnforcer, ticketRegistry, ticketFactory,
-                    casProperties, oidcServerDiscoverySettings, oidcClientAttestationChallengeService, oauthDPoPNonceService);
-                val client = new HeaderClient();
-                client.setCredentialsExtractor(new OidcClientAttestationAuthenticator.ClientAttestationCredentialsExtractor());
-                client.setAuthenticator(authenticator);
-                client.setName(OidcConstants.CAS_OAUTH_CLIENT_ATTESTATION_AUTHN);
-                client.init();
-                return client;
-            };
-        }
-
-        @Bean
-        @RefreshScope(proxyMode = ScopedProxyMode.DEFAULT)
-        @ConditionalOnMissingBean(name = "oidcAccessTokenAuthenticator")
-        public Authenticator oauthAccessTokenAuthenticator(
-            @Qualifier("oidcTokenSigningAndEncryptionService")
-            final OAuth20TokenSigningAndEncryptionService oidcTokenSigningAndEncryptionService,
-            @Qualifier(JwtBuilder.ACCESS_TOKEN_JWT_BUILDER_BEAN_NAME)
-            final JwtBuilder accessTokenJwtBuilder,
-            @Qualifier(TicketRegistry.BEAN_NAME)
-            final TicketRegistry ticketRegistry,
-            @Qualifier(ServicesManager.BEAN_NAME)
-            final ServicesManager servicesManager) {
-            return new OidcAccessTokenAuthenticator(ticketRegistry,
-                oidcTokenSigningAndEncryptionService, servicesManager, accessTokenJwtBuilder);
+            val authenticator = new OidcClientAttestationAuthenticator(servicesManager,
+                registeredServiceAccessStrategyEnforcer, ticketRegistry, ticketFactory,
+                casProperties, oidcServerDiscoverySettings, oidcClientAttestationChallengeService, oauthDPoPNonceService);
+            return DefaultOAuth20ClientAuthenticationProvider.builder()
+                .name(OidcConstants.CAS_OAUTH_CLIENT_ATTESTATION_AUTHN)
+                .authenticationConverter(new OidcClientAttestationAuthenticator.ClientAttestationAuthenticationConverter())
+                .authenticator(authenticator)
+                .build();
         }
 
         @ConditionalOnMissingBean(name = "oidcDynamicRegistrationAuthenticator")
         @Bean
         @RefreshScope(proxyMode = ScopedProxyMode.DEFAULT)
-        public Authenticator oidcDynamicRegistrationAuthenticator(
+        public OAuth20AccessTokenAuthenticator oidcDynamicRegistrationAuthenticator(
             @Qualifier("oidcTokenSigningAndEncryptionService")
             final OAuth20TokenSigningAndEncryptionService oidcTokenSigningAndEncryptionService,
-            @Qualifier(JwtBuilder.ACCESS_TOKEN_JWT_BUILDER_BEAN_NAME)
-            final JwtBuilder accessTokenJwtBuilder,
-            @Qualifier(TicketRegistry.BEAN_NAME)
-            final TicketRegistry ticketRegistry,
             @Qualifier(ServicesManager.BEAN_NAME)
             final ServicesManager servicesManager) {
-            val authenticator = new OidcAccessTokenAuthenticator(ticketRegistry,
-                oidcTokenSigningAndEncryptionService, servicesManager, accessTokenJwtBuilder);
+            val authenticator = new OidcAccessTokenAuthenticator(oidcTokenSigningAndEncryptionService, servicesManager);
             authenticator.setRequiredScopes(Set.of(OidcConstants.CLIENT_REGISTRATION_SCOPE));
             return authenticator;
+        }
+
+        @ConditionalOnMissingBean(name = "oidcClientConfigurationAuthenticator")
+        @Bean
+        @RefreshScope(proxyMode = ScopedProxyMode.DEFAULT)
+        public OAuth20AccessTokenAuthenticator oidcClientConfigurationAuthenticator() {
+            return new OidcClientConfigurationAccessTokenAuthenticator();
         }
     }
 
@@ -835,7 +801,7 @@ class OidcConfiguration {
             @Qualifier("oauthDistributedSessionCookieGenerator")
             final CasCookieBuilder oauthDistributedSessionCookieGenerator,
             @Qualifier("oauthDistributedSessionStore")
-            final SessionStore oauthDistributedSessionStore,
+            final CasSessionStore oauthDistributedSessionStore,
             @Qualifier("clientRegistrationRequestSerializer")
             final StringSerializer<OidcClientRegistrationRequest> clientRegistrationRequestSerializer,
             @Qualifier(WebApplicationService.BEAN_NAME_FACTORY)
@@ -843,8 +809,10 @@ class OidcConfiguration {
             @Qualifier(CasCookieBuilder.BEAN_NAME_TICKET_GRANTING_COOKIE_BUILDER)
             final CasCookieBuilder ticketGrantingTicketCookieGenerator,
             final ObjectProvider<List<OAuth20TokenRequestValidator>> oauthTokenRequestValidators,
-            @Qualifier("oauthSecConfig")
-            final Config oauthSecConfig,
+            @Qualifier("oauthCasTicketValidator")
+            final CASOAuth20TicketValidator oauthCasTicketValidator,
+            @Qualifier("casCallbackUrlResolver")
+            final OAuth20CasCallbackUrlResolver casCallbackUrlResolver,
             @Qualifier("oidcAccessTokenResponseGenerator")
             final OAuth20AccessTokenResponseGenerator oidcAccessTokenResponseGenerator,
             @Qualifier(TicketRegistry.BEAN_NAME)
@@ -922,7 +890,8 @@ class OidcConfiguration {
                 .casProperties(casProperties)
                 .ticketGrantingTicketCookieGenerator(ticketGrantingTicketCookieGenerator)
                 .oauthDistributedSessionCookieGenerator(oauthDistributedSessionCookieGenerator)
-                .oauthConfig(oauthSecConfig)
+                .casTicketValidator(oauthCasTicketValidator)
+                .casCallbackUrlResolver(casCallbackUrlResolver)
                 .registeredServiceAccessStrategyEnforcer(registeredServiceAccessStrategyEnforcer)
                 .centralAuthenticationService(centralAuthenticationService)
                 .callbackAuthorizeViewResolver(callbackAuthorizeViewResolver)
@@ -960,7 +929,7 @@ class OidcConfiguration {
         @Bean
         @RefreshScope(proxyMode = ScopedProxyMode.DEFAULT)
         @ConditionalOnMissingBean(name = "oidcCasCallbackUrlResolver")
-        public UrlResolver casCallbackUrlResolver(
+        public OAuth20CasCallbackUrlResolver casCallbackUrlResolver(
             @Qualifier(OAuth20RequestParameterResolver.BEAN_NAME)
             final OAuth20RequestParameterResolver oauthRequestParameterResolver,
             final CasConfigurationProperties casProperties) {
@@ -1061,11 +1030,36 @@ class OidcConfiguration {
 
         @Bean
         @RefreshScope(proxyMode = ScopedProxyMode.DEFAULT)
+        @ConditionalOnMissingBean(name = OidcClientIdMetadataDocumentResolver.BEAN_NAME)
+        public OidcClientIdMetadataDocumentResolver oidcClientIdMetadataDocumentResolver(
+            final CasConfigurationProperties casProperties,
+            @Qualifier(ServicesManager.BEAN_NAME)
+            final ServicesManager servicesManager,
+            @Qualifier("oidcClientRegistrationRequestTranslator")
+            final OidcClientRegistrationRequestTranslator oidcClientRegistrationRequestTranslator,
+            @Qualifier("clientRegistrationRequestSerializer")
+            final StringSerializer<OidcClientRegistrationRequest> clientRegistrationRequestSerializer,
+            @Qualifier(HttpClient.BEAN_NAME_HTTPCLIENT)
+            final HttpClient httpClient) {
+            val properties = casProperties.getAuthn().getOidc().getRegistration().getClientIdMetadataDocument();
+            return new DefaultOidcClientIdMetadataDocumentResolver(properties, servicesManager,
+                oidcClientRegistrationRequestTranslator, clientRegistrationRequestSerializer,
+                new DefaultOidcClientIdMetadataDocumentFetcher(httpClient, Beans.newDuration(properties.getTimeout())));
+        }
+
+        @Bean
+        @RefreshScope(proxyMode = ScopedProxyMode.DEFAULT)
         @ConditionalOnMissingBean(name = "oidcClientRegistrationRequestTranslator")
         public OidcClientRegistrationRequestTranslator oidcClientRegistrationRequestTranslator(
+            final CasConfigurationProperties casProperties,
+            @Qualifier(HttpClient.BEAN_NAME_HTTPCLIENT)
+            final HttpClient httpClient,
             @Qualifier(OidcConfigurationContext.BEAN_NAME)
             final ObjectProvider<OidcConfigurationContext> oidcConfigurationContext) {
-            return new OidcDefaultClientRegistrationRequestTranslator(oidcConfigurationContext);
+            val timeout = Beans.newDuration(casProperties.getAuthn().getOidc().getRegistration().getClientIdMetadataDocument().getTimeout());
+            return new OidcDefaultClientRegistrationRequestTranslator(oidcConfigurationContext,
+                new DefaultOidcClientIdMetadataDocumentFetcher(httpClient, timeout,
+                    OidcDefaultClientRegistrationRequestTranslator.MAXIMUM_SECTOR_IDENTIFIER_DOCUMENT_SIZE, false));
         }
 
         @Bean
@@ -1094,7 +1088,7 @@ class OidcConfiguration {
         @ConditionalOnMissingBean(name = "oidcClientAuthenticator")
         @Bean
         @RefreshScope(proxyMode = ScopedProxyMode.DEFAULT)
-        public Authenticator oauthClientAuthenticator(
+        public OAuth20ClientCredentialsAuthenticator oauthClientAuthenticator(
             @Qualifier(OidcServerDiscoverySettings.BEAN_NAME_FACTORY)
             final OidcServerDiscoverySettings oidcServerDiscoverySettings,
             final ConfigurableApplicationContext applicationContext,
@@ -1132,7 +1126,7 @@ class OidcConfiguration {
         @ConditionalOnMissingBean(name = "oidcX509CertificateAuthenticator")
         @Bean
         @RefreshScope(proxyMode = ScopedProxyMode.DEFAULT)
-        public Authenticator oauthX509CertificateAuthenticator(
+        public OAuth20ClientCredentialsAuthenticator oauthX509CertificateAuthenticator(
             @Qualifier(OidcServerDiscoverySettings.BEAN_NAME_FACTORY)
             final OidcServerDiscoverySettings oidcServerDiscoverySettings,
             @Qualifier(OAuth20RequestParameterResolver.BEAN_NAME)
@@ -1159,8 +1153,8 @@ class OidcConfiguration {
         @ConditionalOnMissingBean(name = "pushedAuthorizationIdGenerator")
         @Bean
         @RefreshScope(proxyMode = ScopedProxyMode.DEFAULT)
-        public UniqueTicketIdGenerator pushedAuthorizationIdGenerator() {
-            return new HostNameBasedUniqueTicketIdGenerator();
+        public UniqueTicketIdGenerator pushedAuthorizationIdGenerator(final CasConfigurationProperties casProperties) {
+            return new HostNameBasedUniqueTicketIdGenerator(casProperties.getHost().getName());
         }
 
         @ConditionalOnMissingBean(name = "oidcPushedAuthorizationUriFactory")
@@ -1206,8 +1200,8 @@ class OidcConfiguration {
         @ConditionalOnMissingBean(name = "cibaRequestIdGenerator")
         @Bean
         @RefreshScope(proxyMode = ScopedProxyMode.DEFAULT)
-        public UniqueTicketIdGenerator cibaRequestIdGenerator() {
-            return new HostNameBasedUniqueTicketIdGenerator();
+        public UniqueTicketIdGenerator cibaRequestIdGenerator(final CasConfigurationProperties casProperties) {
+            return new HostNameBasedUniqueTicketIdGenerator(casProperties.getHost().getName());
         }
 
 
@@ -1351,6 +1345,19 @@ class OidcConfiguration {
             @Qualifier(ServicesManager.BEAN_NAME)
             final ServicesManager servicesManager) {
             return new OidcPushedAuthorizationRequestCompactor(ticketFactory, serviceFactory, principalFactory, servicesManager);
+        }
+
+        @Bean
+        @RefreshScope(proxyMode = ScopedProxyMode.DEFAULT)
+        @ConditionalOnMissingBean(name = "oidcCibaRequestTicketCompactor")
+        public TicketCompactor<OidcCibaRequest> oidcCibaRequestTicketCompactor(
+            @Qualifier(TicketFactory.BEAN_NAME)
+            final ObjectProvider<TicketFactory> ticketFactory,
+            @Qualifier(PrincipalFactory.BEAN_NAME)
+            final PrincipalFactory principalFactory,
+            @Qualifier(PrincipalResolver.BEAN_NAME_PRINCIPAL_RESOLVER)
+            final ObjectProvider<PrincipalResolver> principalResolver) {
+            return new OidcCibaRequestCompactor(ticketFactory, principalFactory, principalResolver);
         }
     }
 }

@@ -2,9 +2,12 @@ package org.apereo.cas.ticket.registry;
 
 import module java.base;
 import org.apereo.cas.authentication.principal.Service;
+import org.apereo.cas.ticket.AuthenticationAwareTicket;
 import org.apereo.cas.ticket.Ticket;
 import org.apereo.cas.ticket.TicketGrantingTicket;
 import org.apereo.cas.util.crypto.CipherExecutor;
+import org.apache.commons.lang3.StringUtils;
+import org.apache.commons.lang3.Strings;
 import org.jooq.lambda.Unchecked;
 import org.jspecify.annotations.Nullable;
 
@@ -229,13 +232,25 @@ public interface TicketRegistry {
      * Query the registry and return the results.
      * This operations allows one to interact with the registry
      * in raw form without a lot of post-processing of the ticket objects.
-     * Registry implementations are to decide which criteria options they wish to support.
+     * Registry implementations decide how to answer it best, such as reading only the tickets of the asked type.
+     * By default, every ticket is read and those of the asked type, id and principal that have not expired are kept,
+     * so callers such as the Spring session repository get an answer from every registry.
      *
      * @param criteria the criteria
      * @return the results
      */
     default List<? extends Serializable> query(final TicketRegistryQueryCriteria criteria) {
-        return new ArrayList<>();
+        try (var tickets = getTickets(ticket -> Objects.equals(criteria.getType(), ticket.getPrefix())
+            && (StringUtils.isBlank(criteria.getId()) || Objects.equals(criteria.getId(), ticket.getId()))
+            && !ticket.isExpired()
+            && (StringUtils.isBlank(criteria.getPrincipal())
+                || (ticket instanceof final AuthenticationAwareTicket aware && Optional.ofNullable(aware.getAuthentication())
+                .filter(authentication -> Strings.CI.equals(criteria.getPrincipal(), authentication.getPrincipal().getId()))
+                .isPresent())))) {
+            return tickets
+                .limit(criteria.getCount() > 0 ? criteria.getCount() : Long.MAX_VALUE)
+                .collect(Collectors.toList());
+        }
     }
 
     /**
@@ -259,6 +274,19 @@ public interface TicketRegistry {
     default long countTickets() {
         try (var tickets = stream()) {
             return tickets.count();
+        }
+    }
+
+    /**
+     * Count the tickets of each type in one pass, keyed by ticket prefix, such as {@code TGT} or {@code ST}. Every
+     * kind of ticket the registry holds is counted, whichever module issues it. Registries that can count by type
+     * without reading every ticket should do so.
+     *
+     * @return the number of tickets per prefix
+     */
+    default Map<String, Long> countTicketsByType() {
+        try (var tickets = stream()) {
+            return tickets.collect(Collectors.groupingBy(ticket -> Objects.toString(ticket.getPrefix(), "UNKNOWN"), TreeMap::new, Collectors.counting()));
         }
     }
 

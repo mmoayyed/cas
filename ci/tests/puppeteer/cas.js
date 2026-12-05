@@ -10,6 +10,7 @@ const fs = require("fs");
 const util = require("util");
 const path = require("path");
 const mockServer = require("mock-json-server");
+const express = require("express");
 const {Buffer} = require("buffer");
 const ps = require("ps-node");
 const NodeStaticAuth = require("node-static-auth");
@@ -128,16 +129,38 @@ exports.newBrowser = async (options) => {
     throw "Failed to launch browser after multiple attempts";
 };
 
+/**
+ * Waits for an operation for a bounded time, so a browser that stops answering cannot keep the scenario alive.
+ *
+ * @param operation the promise to wait for
+ * @param description what the operation does, for the log
+ * @param timeout how long to wait, in milliseconds
+ * @returns true if the operation finished in time
+ */
+async function finishesWithin(operation, description, timeout = 15000) {
+    let timer = undefined;
+    const expired = new Promise((resolve) => {
+        timer = setTimeout(() => resolve(false), timeout);
+    });
+    const finished = await Promise.race([operation.then(() => true), expired]);
+    clearTimeout(timer);
+    if (!finished) {
+        await exports.logr(`${description} did not finish within ${timeout / 1000} second(s)`);
+    }
+    return finished;
+}
+
 exports.closeBrowser = async (browser, preClose = () => {}, postClose = () => {}) => {
     try {
         preClose(browser);
-        const pages = await browser.pages();
-        await Promise.all(
-            pages
-                .filter(page => !page.isClosed())
-                .map(page => page.close())
-        );
-        await browser.close();
+        const pagesClosed = await finishesWithin(browser.pages()
+            .then((pages) => Promise.all(pages
+                .filter((page) => !page.isClosed())
+                .map((page) => page.close()))), "Closing browser pages");
+        const browserClosed = pagesClosed && await finishesWithin(browser.close(), "Closing the browser");
+        if (!browserClosed) {
+            browser.process()?.kill("SIGKILL");
+        }
     } finally {
         postClose(browser);
     }
@@ -1179,6 +1202,69 @@ exports.mockJsonServer = async (pathMappings, port = 8000) => {
     return app;
 };
 
+/**
+ * Starts a mock of the REST SMS gateway that CAS calls through cas.sms-provider.rest.url.
+ * Either request style of RestfulSmsSender is accepted: from and to as query parameters
+ * with the text as the raw request body (QUERY_PARAMETERS, the default), or a JSON body
+ * carrying from, to and text (REQUEST_BODY). Every message is recorded and answered with 200.
+ *
+ * @param port the port to listen on; set cas.sms-provider.rest.url=http://localhost:<port>
+ * @returns {Promise<{messages: Array, waitForMessage: Function, clear: Function, close: Function}>}
+ */
+exports.mockSmsServer = async (port = 5617) => {
+    const messages = [];
+    const app = express();
+    app.use(express.text({type: () => true}));
+    app.use((req, res) => {
+        const body = typeof req.body === "string" ? req.body : "";
+        let fields = {from: req.query.from, to: req.query.to, text: body};
+        if (req.query.to === undefined && body.length > 0) {
+            try {
+                const json = JSON.parse(body);
+                fields = {from: json.from, to: json.to, text: json.text};
+            } catch {
+                this.logr(`SMS request body is neither JSON nor accompanied by a recipient: ${body}`);
+            }
+        }
+        const message = {
+            ...fields,
+            method: req.method,
+            path: req.path,
+            authorization: req.get("authorization"),
+            receivedAt: Date.now()
+        };
+        messages.push(message);
+        this.log(`SMS received for ${message.to} from ${message.from}: ${message.text}`);
+        res.sendStatus(200);
+    });
+    const server = await new Promise((resolve, reject) => {
+        const started = app.listen(port, (error) => error ? reject(error) : resolve(started));
+    });
+    await this.log(`Mock SMS server is listening on port ${port}`);
+    return {
+        messages,
+        waitForMessage: async (to, predicate = () => true, timeout = 15000) => {
+            const deadline = Date.now() + timeout;
+            while (Date.now() <= deadline) {
+                const found = messages.find((message) => (to === undefined || message.to === to) && predicate(message));
+                if (found !== undefined) {
+                    return found;
+                }
+                await new Promise((resolve) => setTimeout(resolve, 250));
+            }
+            throw new Error(`No SMS for ${to} matched within ${timeout}ms; received: ${JSON.stringify(messages)}`);
+        },
+        clear: () => {
+            messages.length = 0;
+        },
+        close: async () => {
+            server.closeAllConnections();
+            await new Promise((resolve) => server.close(() => resolve()));
+            await this.log(`Mock SMS server on port ${port} is stopped`);
+        }
+    };
+};
+
 exports.httpServer = async (root,
     port = 5432,
     authEnabled = true,
@@ -1438,18 +1524,39 @@ exports.parseOtpAuthenticationUrl = async (url) => {
     return {
         user: userLabel,
         secret: secret,
-        issuer: issuer || issuerLabel
+        issuer: issuer || issuerLabel,
+        digits: Number(params.get("digits") ?? 6),
+        period: Number(params.get("period") ?? 30)
     };
 };
 
-exports.generateOtp = async (otpConfig) => {
+/**
+ * Generates a TOTP code for an account parsed from its registration URL, waiting for the next time step when the
+ * current code was already handed out. A step offset produces the code of an earlier or later time step instead,
+ * without waiting, for checks of the window CAS accepts; it is remembered as handed out too.
+ *
+ * @param otpConfig the parsed registration URL
+ * @param stepOffset the number of time steps away from now
+ * @returns the code
+ */
+exports.generateOtp = async (otpConfig, stepOffset = 0) => {
+    const step = otpConfig.period ?? 30;
+    const totp = () => speakeasy.totp({
+        secret: otpConfig.secret,
+        encoding: "base32",
+        step: step,
+        digits: otpConfig.digits ?? 6,
+        time: Math.floor(Date.now() / 1000) + (stepOffset * step)
+    });
+    if (stepOffset !== 0) {
+        const code = totp();
+        await this.logb(`Generated OTP ${code} for ${stepOffset} time step(s) away`);
+        USED_OTPS.push(code);
+        return code;
+    }
     let otp = undefined;
     while (otp === undefined || USED_OTPS.includes(otp)) {
-        otp = speakeasy.totp({
-            secret: otpConfig.secret,
-            encoding: "base32",
-            step: 30
-        });
+        otp = totp();
         if (USED_OTPS.includes(otp)) {
             await this.logb(`Generated OTP matches the previous value: ${otp}. Trying again...`);
             await this.sleep(3000);
@@ -1461,13 +1568,33 @@ exports.generateOtp = async (otpConfig) => {
     return otp;
 };
 
+/**
+ * Sets the signature counter of the credentials held by a virtual authenticator, the way a cloned authenticator
+ * would report a counter that does not move forward.
+ *
+ * @param device the virtual authenticator
+ * @param signCount the new counter
+ * @param rpId the relying party of the credentials; the authenticator does not report it for non-resident credentials
+ * @returns the counters the credentials had before
+ */
+exports.setWebAuthnSignCount = async (device, signCount, rpId = "localhost") => {
+    const authenticatorId = device.authenticator.authenticatorId;
+    const {credentials} = await device.client.send("WebAuthn.getCredentials", {authenticatorId});
+    for (const credential of credentials) {
+        await this.log(`Credential ${credential.credentialId} has signature counter ${credential.signCount}; setting it to ${signCount}`);
+        await device.client.send("WebAuthn.removeCredential", {authenticatorId, credentialId: credential.credentialId});
+        await device.client.send("WebAuthn.addCredential", {authenticatorId, credential: {rpId, ...credential, signCount}});
+    }
+    return credentials.map((credential) => credential.signCount);
+};
+
 exports.removeWebAuthnVirtualAuthenticator = async (device) => {
     await device.client.send("WebAuthn.removeVirtualAuthenticator", {
         authenticatorId: device.authenticator.authenticatorId
     });
 };
 
-exports.createWebAuthnVirtualAuthenticator = async (page, protocol = "u2f", hasResidentKey = false) => {
+exports.createWebAuthnVirtualAuthenticator = async (page, protocol = "u2f", hasResidentKey = false, options = {}) => {
     const client = await page.target().createCDPSession();
     await client.send("WebAuthn.enable");
     const authenticator = await client.send("WebAuthn.addVirtualAuthenticator", {
@@ -1476,7 +1603,8 @@ exports.createWebAuthnVirtualAuthenticator = async (page, protocol = "u2f", hasR
             transport: "usb",
             hasResidentKey: hasResidentKey,
             hasUserVerification: true,
-            isUserVerified: true
+            isUserVerified: true,
+            ...options
         }
     });
     await this.logg(`WebAuthn authenticator: ${authenticator}`);

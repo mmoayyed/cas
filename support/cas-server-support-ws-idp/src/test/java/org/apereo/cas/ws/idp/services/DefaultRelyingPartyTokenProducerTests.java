@@ -13,6 +13,7 @@ import org.apereo.cas.ws.idp.WSFederationClaims;
 import org.apereo.cas.ws.idp.web.WSFederationRequest;
 import lombok.val;
 import org.apache.cxf.binding.soap.SoapFault;
+import org.apache.cxf.fediz.core.exception.ProcessingException;
 import org.apache.cxf.interceptor.Fault;
 import org.apache.cxf.ws.security.tokenstore.SecurityToken;
 import org.junit.jupiter.api.Tag;
@@ -91,8 +92,11 @@ class DefaultRelyingPartyTokenProducerTests extends BaseCoreWsSecurityIdentityPr
 
         val assertion = getValidationResult();
         val securityToken = mock(SecurityToken.class);
-        assertThrows(IllegalArgumentException.class, () -> wsFederationRelyingPartyTokenProducer.produce(securityToken, registeredService,
+        val exception = assertThrows(IllegalArgumentException.class, () -> wsFederationRelyingPartyTokenProducer.produce(securityToken, registeredService,
             WSFederationRequest.of(request), request, assertion));
+        val processingException = assertInstanceOf(ProcessingException.class, exception.getCause());
+        assertEquals(ProcessingException.TYPE.BAD_REQUEST, processingException.getType());
+        assertInstanceOf(SoapFault.class, processingException.getCause());
     }
 
 
@@ -119,6 +123,24 @@ class DefaultRelyingPartyTokenProducerTests extends BaseCoreWsSecurityIdentityPr
         val securityToken = mock(SecurityToken.class);
         val result = wsFederationRelyingPartyTokenProducer.produce(securityToken, registeredService,
             WSFederationRequest.of(request), request, assertion);
+        assertEquals("<SecurityToken id=\"abcdefgh123456\"/>", result);
+    }
+
+    @Test
+    void verifyAppliesToDefaultsToRealm() throws Throwable {
+        val request = new MockHttpServletRequest();
+
+        val registeredService = new WSFederationRegisteredService();
+        registeredService.setRealm("CAS");
+        registeredService.setServiceId("http://app.example.org/wsfed-idp");
+        registeredService.setName("WSFED App");
+        registeredService.setId(100);
+        registeredService.setWsdlLocation("classpath:wsdl/ws-trust-1.4-service.wsdl");
+        servicesManager.save(registeredService);
+
+        val securityToken = mock(SecurityToken.class);
+        val result = wsFederationRelyingPartyTokenProducer.produce(securityToken, registeredService,
+            WSFederationRequest.of(request), request, getValidationResult());
         assertEquals("<SecurityToken id=\"abcdefgh123456\"/>", result);
     }
 

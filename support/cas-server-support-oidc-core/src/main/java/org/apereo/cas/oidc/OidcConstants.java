@@ -1,6 +1,7 @@
 package org.apereo.cas.oidc;
 
 import module java.base;
+import org.apereo.cas.support.oauth.OAuth20Constants;
 import lombok.Getter;
 import lombok.RequiredArgsConstructor;
 import org.apache.commons.text.WordUtils;
@@ -327,7 +328,7 @@ public interface OidcConstants {
      * The registration scope assigned to the initial access token,
      * required to register clients.
      */
-    String CLIENT_REGISTRATION_SCOPE = "client_registration_scope";
+    String CLIENT_REGISTRATION_SCOPE = OAuth20Constants.CLIENT_REGISTRATION_SCOPE;
     /**
      * The registration scope assigned to an access token,
      * required to register client JWKS.
@@ -390,14 +391,48 @@ public interface OidcConstants {
      */
     String LIST_FEDERATION_URL = "/list";
     /**
+     * Federation historical keys URL.
+     */
+    String HISTORICAL_KEYS_FEDERATION_URL = "/federation_historical_keys";
+    /**
+     * Federation historical keys content type.
+     */
+    MediaType HISTORICAL_KEYS_CONTENT_TYPE = new MediaType("application", "jwk-set+jwt");
+    /**
+     * Federation trust mark endpoint URL.
+     */
+    String TRUST_MARK_FEDERATION_URL = "/federation_trust_mark";
+    /**
+     * Federation trust mark status endpoint URL.
+     */
+    String TRUST_MARK_STATUS_FEDERATION_URL = "/federation_trust_mark_status";
+    /**
+     * Federation trust marked entities listing endpoint URL.
+     */
+    String TRUST_MARK_LIST_FEDERATION_URL = "/federation_trust_mark_list";
+    /**
+     * Trust mark content type.
+     */
+    MediaType TRUST_MARK_CONTENT_TYPE = new MediaType("application", "trust-mark+jwt");
+    /**
+     * Trust mark status response content type.
+     */
+    MediaType TRUST_MARK_STATUS_RESPONSE_CONTENT_TYPE = new MediaType("application", "trust-mark-status-response+jwt");
+
+    /**
+     * Federation resolve endpoint URL.
+     */
+    String RESOLVE_FEDERATION_URL = "/resolve";
+
+    /**
+     * Resolve response content type.
+     */
+    MediaType RESOLVE_RESPONSE_CONTENT_TYPE = new MediaType("application", "resolve-response+jwt");
+    /**
      * Scope assigned to access token internally
      * to access client config urls and look up relying parties.
      */
-    String CLIENT_CONFIGURATION_SCOPE = "client_configuration_scope";
-    /**
-     * Authenticator used to verify access to client configuration endpoint.
-     */
-    String CAS_OAUTH_CLIENT_CONFIG_ACCESS_TOKEN_AUTHN = "ClientRegistrationClient";
+    String CLIENT_CONFIGURATION_SCOPE = OAuth20Constants.CLIENT_CONFIGURATION_SCOPE;
     /**
      * Authenticator used to verify access using private key jwts.
      */

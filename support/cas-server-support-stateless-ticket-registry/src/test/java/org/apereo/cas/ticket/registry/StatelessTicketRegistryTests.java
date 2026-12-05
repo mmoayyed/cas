@@ -7,6 +7,7 @@ import org.apereo.cas.authentication.DefaultAuthenticationBuilder;
 import org.apereo.cas.authentication.DefaultAuthenticationHandlerExecutionResult;
 import org.apereo.cas.authentication.credential.UsernamePasswordCredential;
 import org.apereo.cas.authentication.principal.Service;
+import org.apereo.cas.authentication.principal.WebApplicationService;
 import org.apereo.cas.config.CasStatelessTicketRegistryAutoConfiguration;
 import org.apereo.cas.services.RegisteredServiceTestUtils;
 import org.apereo.cas.services.ServicesManager;
@@ -27,6 +28,7 @@ import org.apereo.cas.ticket.expiration.TicketGrantingTicketExpirationPolicy;
 import org.apereo.cas.ticket.registry.compact.CompactTicketAuthentication;
 import org.apereo.cas.ticket.tracking.TicketTrackingPolicy;
 import org.apereo.cas.util.RandomUtils;
+import org.apereo.cas.validation.ValidationResponseType;
 import org.apereo.cas.web.flow.BaseWebflowConfigurerTests;
 import lombok.Getter;
 import lombok.val;
@@ -131,6 +133,27 @@ class StatelessTicketRegistryTests extends BaseTicketRegistryTests {
     }
 
     @RepeatedTest(2)
+    void verifyTransientTicketKeepsTheWholeService() throws Throwable {
+        val transientFactory = (TransientSessionTicketFactory) ticketFactory.get(TransientSessionTicket.class);
+        val service = RegisteredServiceTestUtils.getService("https://app.example.org/saml1?id=" + UUID.randomUUID());
+        service.setSource("TARGET");
+        service.setFormat(ValidationResponseType.JSON);
+        service.setTenant("shire");
+        service.getAttributes().put("TARGET", new ArrayList<>(List.of(service.getId())));
+        val addedTicket = newTicketRegistry.addTicket(transientFactory.create(service));
+        val foundTicket = (TransientSessionTicket) newTicketRegistry.getTicket(addedTicket.getId());
+        assertNotNull(foundTicket);
+        val foundService = assertInstanceOf(WebApplicationService.class, foundTicket.getService());
+        assertSame(service.getClass(), foundService.getClass());
+        assertEquals(service.getId(), foundService.getId());
+        assertEquals(service.getOriginalUrl(), foundService.getOriginalUrl());
+        assertEquals("TARGET", foundService.getSource());
+        assertEquals(ValidationResponseType.JSON, foundService.getFormat());
+        assertEquals("shire", foundService.getTenant());
+        assertEquals(List.of(service.getId()), foundService.getAttributes().get("TARGET"));
+    }
+
+    @RepeatedTest(2)
     void verifyTicketGrantingTicketIsFoundByItsStatelessId() throws Throwable {
         val tgt = new TicketGrantingTicketImpl(TestTicketIdentifiers.generate().ticketGrantingTicketId(),
             RegisteredServiceTestUtils.getAuthentication(UUID.randomUUID().toString()), new TicketGrantingTicketExpirationPolicy(5000, 2000));
@@ -183,7 +206,7 @@ class StatelessTicketRegistryTests extends BaseTicketRegistryTests {
             assertEquals(ticket.getCreationTime().toEpochSecond(), foundTicket.getCreationTime().toEpochSecond());
             assertEquals(ticket.getExpirationPolicy().toMaximumExpirationTime(ticket).toEpochSecond(),
                 foundTicket.getExpirationPolicy().toMaximumExpirationTime(foundTicket).toEpochSecond());
-            assertEquals(ticket.getClass(), foundTicket.getClass());
+            assertSame(ticket.getClass(), foundTicket.getClass());
             if (foundTicket instanceof final AuthenticationAwareTicket authenticationAware && authenticationAware.getAuthentication() != null) {
                 val expandedAuthentication = authenticationAware.getAuthentication();
                 assertEquals(authentication.getPrincipal().getId(), expandedAuthentication.getPrincipal().getId());
@@ -200,6 +223,22 @@ class StatelessTicketRegistryTests extends BaseTicketRegistryTests {
         val foundTransientTicket = (TransientSessionTicket) newTicketRegistry.getTicket(newTicketRegistry.addTicket(transientTicket).getId());
         assertEquals("value", foundTransientTicket.getProperties().get("key"));
         assertEquals(List.of("a,b", "c:d"), foundTransientTicket.getProperties().get("keys"));
+    }
+
+    @RepeatedTest(2)
+    void verifyExpandedTicketsKeepTheirTenant() throws Throwable {
+        val tenant = UUID.randomUUID().toString();
+        val authentication = RegisteredServiceTestUtils.getAuthentication(UUID.randomUUID().toString());
+        val service = RegisteredServiceTestUtils.getService("https://apereo.github.io/cas");
+        service.setTenant(tenant);
+        for (val ticket : newTicketsOfEveryType(authentication, service)) {
+            val foundTicket = newTicketRegistry.getTicket(newTicketRegistry.addTicket(ticket).getId());
+            assertNotNull(foundTicket, () -> "Ticket not found: " + ticket.getPrefix());
+            assertEquals(tenant, foundTicket.getTenantId(), () -> "Tenant lost: " + ticket.getPrefix());
+            if (foundTicket instanceof final ServiceAwareTicket serviceAware) {
+                assertEquals(tenant, serviceAware.getService().getTenant());
+            }
+        }
     }
 
     @RepeatedTest(2)
@@ -271,9 +310,13 @@ class StatelessTicketRegistryTests extends BaseTicketRegistryTests {
     }
 
     private List<Ticket> newTicketsOfEveryType(final Authentication authentication) throws Throwable {
-        val service = RegisteredServiceTestUtils.getService("https://apereo.github.io/cas");
+        return newTicketsOfEveryType(authentication, RegisteredServiceTestUtils.getService("https://apereo.github.io/cas"));
+    }
+
+    private List<Ticket> newTicketsOfEveryType(final Authentication authentication, final Service service) throws Throwable {
         val tgt = new TicketGrantingTicketImpl(TestTicketIdentifiers.generate().ticketGrantingTicketId(),
             authentication, new TicketGrantingTicketExpirationPolicy(5000, 2000));
+        tgt.setTenantId(service.getTenant());
         val serviceTicket = (ProxyGrantingTicketIssuerTicket) tgt.grantServiceTicket(UUID.randomUUID().toString(), service,
             new MultiTimeUseOrTimeoutExpirationPolicy.ServiceTicketExpirationPolicy(1, 100), true, TicketTrackingPolicy.noOp());
         val proxyGrantingTicket = serviceTicket.grantProxyGrantingTicket(TestTicketIdentifiers.generate().proxyGrantingTicketId(),

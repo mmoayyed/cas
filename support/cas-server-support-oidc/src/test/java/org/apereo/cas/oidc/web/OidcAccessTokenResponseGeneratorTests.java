@@ -8,7 +8,8 @@ import org.apereo.cas.support.oauth.OAuth20Constants;
 import org.apereo.cas.support.oauth.OAuth20GrantTypes;
 import org.apereo.cas.support.oauth.OAuth20ResponseTypes;
 import org.apereo.cas.support.oauth.OAuth20TokenExchangeTypes;
-import org.apereo.cas.support.oauth.authenticator.Authenticators;
+import org.apereo.cas.support.oauth.profile.DefaultOAuth20UserProfile;
+import org.apereo.cas.support.oauth.validator.token.OAuth20InvalidRequestException;
 import org.apereo.cas.support.oauth.web.response.accesstoken.OAuth20TokenGeneratedResult;
 import org.apereo.cas.support.oauth.web.response.accesstoken.OAuth20TokenHashGenerator;
 import org.apereo.cas.support.oauth.web.response.accesstoken.response.OAuth20AccessTokenResponseResult;
@@ -16,12 +17,6 @@ import lombok.val;
 import org.jose4j.jws.AlgorithmIdentifiers;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
-import org.pac4j.core.profile.CommonProfile;
-import org.pac4j.core.profile.ProfileManager;
-import org.pac4j.jee.context.JEEContext;
-import org.pac4j.jee.context.session.JEESessionStore;
-import org.springframework.mock.web.MockHttpServletRequest;
-import org.springframework.mock.web.MockHttpServletResponse;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
@@ -37,7 +32,7 @@ class OidcAccessTokenResponseGeneratorTests extends AbstractOidcTests {
     void verifyTokenChangeForIdToken() throws Throwable {
         val accessToken = getAccessToken();
 
-        val registeredService = getOidcRegisteredService();
+        val registeredService = getOidcRegisteredService().setEncryptIdToken(false);
         val token = OAuth20TokenGeneratedResult
             .builder()
             .accessToken(accessToken)
@@ -47,16 +42,8 @@ class OidcAccessTokenResponseGeneratorTests extends AbstractOidcTests {
             .grantType(OAuth20GrantTypes.AUTHORIZATION_CODE)
             .build();
 
-        val request = new MockHttpServletRequest();
-        val response = new MockHttpServletResponse();
-        val context = new JEEContext(request, response);
-        val manager = new ProfileManager(context, new JEESessionStore());
 
-        val profile = new CommonProfile();
-        profile.setClientName(Authenticators.CAS_OAUTH_CLIENT_BASIC_AUTHN);
-        profile.setId("casuser");
-
-        manager.save(true, profile, false);
+        val profile = new DefaultOAuth20UserProfile("casuser");
 
         val result = OAuth20AccessTokenResponseResult.builder()
             .service(RegisteredServiceTestUtils.getService())
@@ -72,11 +59,17 @@ class OidcAccessTokenResponseGeneratorTests extends AbstractOidcTests {
         val modelAndView = oidcAccessTokenResponseGenerator.generate(result);
         assertNotNull(modelAndView);
         val modelMap = modelAndView.getModelMap();
-        assertTrue(modelMap.containsKey(OAuth20Constants.ACCESS_TOKEN));
-        assertTrue(modelMap.containsKey(OAuth20Constants.TOKEN_TYPE));
-        assertTrue(modelMap.containsKey(OidcConstants.ID_TOKEN));
-        assertTrue(modelMap.containsKey(OAuth20Constants.ISSUED_TOKEN_TYPE));
+        assertFalse(modelMap.containsKey(OidcConstants.ID_TOKEN));
+        assertEquals(OAuth20Constants.TOKEN_TYPE_NOT_APPLICABLE, modelMap.get(OAuth20Constants.TOKEN_TYPE));
         assertEquals(OAuth20TokenExchangeTypes.ID_TOKEN.getType(), modelMap.get(OAuth20Constants.ISSUED_TOKEN_TYPE));
+        val claims = oidcTokenSigningAndEncryptionService.decode(modelMap.get(OAuth20Constants.ACCESS_TOKEN).toString(), Optional.of(registeredService));
+        assertEquals(registeredService.getClientId(), claims.getStringClaimValue(OAuth20Constants.CLIENT_ID));
+        assertFalse(claims.hasClaim(OidcConstants.CLAIM_AT_HASH));
+        val expiresIn = (Long) modelMap.get(OAuth20Constants.EXPIRES_IN);
+        assertTrue(expiresIn > 0 && expiresIn <= claims.getExpirationTime().getValue() - claims.getIssuedAt().getValue());
+
+        when(accessToken.getScopes()).thenReturn(Set.of(OidcConstants.StandardScopes.PROFILE.getScope()));
+        assertThrows(OAuth20InvalidRequestException.class, () -> oidcAccessTokenResponseGenerator.generate(result));
     }
 
     @Test
@@ -96,16 +89,8 @@ class OidcAccessTokenResponseGeneratorTests extends AbstractOidcTests {
             .grantType(OAuth20GrantTypes.AUTHORIZATION_CODE)
             .build();
 
-        val request = new MockHttpServletRequest();
-        val response = new MockHttpServletResponse();
-        val context = new JEEContext(request, response);
-        val manager = new ProfileManager(context, new JEESessionStore());
 
-        val profile = new CommonProfile();
-        profile.setClientName(Authenticators.CAS_OAUTH_CLIENT_BASIC_AUTHN);
-        profile.setId("casuser");
-
-        manager.save(true, profile, false);
+        val profile = new DefaultOAuth20UserProfile("casuser");
 
         val result = OAuth20AccessTokenResponseResult.builder()
             .service(RegisteredServiceTestUtils.getService())
@@ -144,16 +129,8 @@ class OidcAccessTokenResponseGeneratorTests extends AbstractOidcTests {
             .grantType(OAuth20GrantTypes.AUTHORIZATION_CODE)
             .build();
 
-        val request = new MockHttpServletRequest();
-        val response = new MockHttpServletResponse();
-        val context = new JEEContext(request, response);
-        val manager = new ProfileManager(context, new JEESessionStore());
 
-        val profile = new CommonProfile();
-        profile.setClientName(Authenticators.CAS_OAUTH_CLIENT_BASIC_AUTHN);
-        profile.setId("casuser");
-
-        manager.save(true, profile, false);
+        val profile = new DefaultOAuth20UserProfile("casuser");
 
         val result = OAuth20AccessTokenResponseResult.builder()
             .service(RegisteredServiceTestUtils.getService())
@@ -185,16 +162,8 @@ class OidcAccessTokenResponseGeneratorTests extends AbstractOidcTests {
             .userCode(deviceUserCodeFactory.createDeviceUserCode(devCode.getService()).getId())
             .build();
 
-        val request = new MockHttpServletRequest();
-        val response = new MockHttpServletResponse();
-        val context = new JEEContext(request, response);
-        val manager = new ProfileManager(context, new JEESessionStore());
 
-        val profile = new CommonProfile();
-        profile.setClientName(Authenticators.CAS_OAUTH_CLIENT_BASIC_AUTHN);
-        profile.setId("casuser");
-
-        manager.save(true, profile, false);
+        val profile = new DefaultOAuth20UserProfile("casuser");
 
         val result = OAuth20AccessTokenResponseResult.builder()
             .service(RegisteredServiceTestUtils.getService())
@@ -231,9 +200,7 @@ class OidcAccessTokenResponseGeneratorTests extends AbstractOidcTests {
             .responseType(OAuth20ResponseTypes.CODE)
             .grantType(OAuth20GrantTypes.AUTHORIZATION_CODE)
             .build();
-        val profile = new CommonProfile();
-        profile.setClientName(Authenticators.CAS_OAUTH_CLIENT_BASIC_AUTHN);
-        profile.setId("casuser");
+        val profile = new DefaultOAuth20UserProfile("casuser");
         val result = OAuth20AccessTokenResponseResult.builder()
             .service(RegisteredServiceTestUtils.getService())
             .registeredService(registeredService)
