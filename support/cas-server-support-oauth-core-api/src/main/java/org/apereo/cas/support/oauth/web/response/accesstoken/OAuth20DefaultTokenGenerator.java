@@ -172,6 +172,15 @@ public class OAuth20DefaultTokenGenerator implements OAuth20TokenGenerator {
             .build();
     }
 
+    /**
+     * Prepare the authentication of a token. The user info claims requested with the {@code claims} parameter are kept on
+     * the token itself ({@link org.apereo.cas.ticket.OAuth20Token#getClaims()}) and never become authentication attributes:
+     * their values are whatever the request sent, and authentication attributes are released with, and override, the
+     * attributes of the principal in the user profile, the ID token and JWT access tokens.
+     *
+     * @param tokenRequestContext the token request context
+     * @return the authentication builder
+     */
     protected AuthenticationBuilder prepareAuthentication(final AccessTokenRequestContext tokenRequestContext) {
         val ticketGrantingTicket = tokenRequestContext.getTicketGrantingTicket();
         var existingAuthn = tokenRequestContext.getAuthentication();
@@ -183,9 +192,6 @@ public class OAuth20DefaultTokenGenerator implements OAuth20TokenGenerator {
             .setAuthenticationDate(ZonedDateTime.now(ZoneOffset.UTC))
             .addAttribute(OAuth20Constants.GRANT_TYPE, tokenRequestContext.getGrantType().getType())
             .addAttribute(OAuth20Constants.SCOPE, tokenRequestContext.getScopes());
-
-        val requestedClaims = tokenRequestContext.getClaims().getOrDefault(OAuth20Constants.CLAIMS_USERINFO, new HashMap<>());
-        requestedClaims.forEach(authnBuilder::addAttribute);
         return bindProofOfPossession(authnBuilder, tokenRequestContext);
     }
 

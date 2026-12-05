@@ -143,6 +143,11 @@ These numbers come from a single run on one machine and show orders of magnitude
 - {: .fixed data-area="oidc"} The remembered OAuth/OpenID Connect consent covers the scopes and resources of a pushed
   authorization request, so a later pushed request for more scopes asks for consent again, and the consent page no longer
   approves the request on its own in browsers where IndexedDB is unavailable.
+- {: .fixed data-area="oidc"} The values of the user info claims requested with the `claims` parameter of an OAuth or
+  OpenID Connect authorization request no longer become attributes of the authentication behind the issued tokens. The
+  request, which the user can edit, chose those values, and they were released with, and in place of, the attributes of
+  the user in the user profile, ID tokens and JWT access tokens. The requested claims are still recorded with the token.
+  Tokens issued before the upgrade keep such values until they expire.
 - {: .fixed data-area="oidc"} Token exchange no longer lets the claims an actor token was requested with, through the
   OpenID Connect `claims` parameter, satisfy the `requiredActorTokenAttributes` of the token exchange policy.
 - {: .fixed data-area="general"} Cookies with `SameSite=None`, which includes the default policy, are always marked `Secure`

@@ -489,7 +489,27 @@ class OAuth20DefaultTokenGeneratorTests {
             assertNotNull(mv);
             val id = mv.getModel().get(OAuth20Constants.ACCESS_TOKEN).toString();
             val at = ticketRegistry.getTicket(id, OAuth20AccessToken.class);
-            assertTrue(at.getAuthentication().getAttributes().containsKey("given_name"));
+            assertTrue(at.getClaims().get(OAuth20Constants.CLAIMS_USERINFO).containsKey("given_name"));
+            assertFalse(at.getAuthentication().getAttributes().containsKey("given_name"));
+        }
+
+        @Test
+        void verifyRequestedClaimValuesNeverBecomeAttributes() throws Throwable {
+            val registeredService = getRegisteredService(UUID.randomUUID().toString(), "secret", new LinkedHashSet<>());
+            servicesManager.save(registeredService);
+            val mockRequest = new MockHttpServletRequest(HttpMethod.GET.name(), CONTEXT + OAuth20Constants.ACCESS_TOKEN_URL);
+            val claims = "\"userinfo\": {\"email\": \"forged@example.org\", \"memberOf\": \"admins\", \"scope\": \"forged\"}";
+            mockRequest.addParameter(OAuth20Constants.CLAIMS, claims);
+            val mv = generateAccessTokenResponseAndGetModelAndView(registeredService,
+                RegisteredServiceTestUtils.getAuthentication("casuser"),
+                OAuth20GrantTypes.AUTHORIZATION_CODE, mockRequest);
+            val id = mv.getModel().get(OAuth20Constants.ACCESS_TOKEN).toString();
+            val at = ticketRegistry.getTicket(id, OAuth20AccessToken.class);
+            assertEquals(Set.of("email", "memberOf", "scope"), at.getClaims().get(OAuth20Constants.CLAIMS_USERINFO).keySet());
+            val attributes = at.getAuthentication().getAttributes();
+            assertFalse(attributes.containsKey("email"));
+            assertFalse(attributes.containsKey("memberOf"));
+            assertFalse(attributes.get(OAuth20Constants.SCOPE).contains("forged"));
         }
 
         @Test
