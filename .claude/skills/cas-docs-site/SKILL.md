@@ -3,7 +3,6 @@ name: cas-docs-site
 description: "Edit the CAS documentation site (docs/cas-server-documentation, Jekyll plugins, site.js/site.css, ci/docs/publish.sh, the docs data generator) and release notes: page titles and descriptions, setting links, settings rules, release-notes front matter and tags, Quick Start wizard, sidebar, mobile layout. Use when editing any documentation page or release_notes/RC*.md."
 ---
 
-
 # CAS documentation site
 
 ## Documentation site and release notes

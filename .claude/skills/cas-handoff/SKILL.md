@@ -3,7 +3,6 @@ name: cas-handoff
 description: "Finish and hand off a change in the CAS repository: Checkstyle on changed Java files, no stale .git/index.lock, release-notes and puppeteer cross-checks, and the ready-to-use commit message. Use at the end of every task that changed files in cas-server, before reporting the work as done."
 ---
 
-
 # Handing off CAS work
 
 Run these steps, in order, before reporting the work as done. The rules behind them follow.

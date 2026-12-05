@@ -3,8 +3,6 @@ name: cas-sandbox-verification
 description: "Compile and test CAS changes from a restricted sandbox or remote VM where Gradle, JDK 25 or Maven Central are unavailable: the VM javac/Error Prone compile check, the VM test runner and its stale build dirs, emulators (moto, fakeredis, UnboundID), background-process limits, and fetching specifications. Use whenever Gradle cannot run in the current environment."
 ---
 
-
-
 # Verifying CAS changes from a sandbox
 
 ## Fetching specifications

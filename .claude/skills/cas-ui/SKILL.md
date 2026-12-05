@@ -3,8 +3,6 @@ name: cas-ui
 description: "Change CAS views and presentation: Thymeleaf render path, theme resolution and theme sources, templates and escaping, the theme builder and theme properties, account profile pages, .cas-hero cards, header panels, previewing views without a running CAS. Use when touching templates, static CSS/JS or themes; for the Palantir admin dashboard use cas-palantir."
 ---
 
-
-
 # CAS views, themes and Palantir
 
 ## View and presentation layer

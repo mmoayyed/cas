@@ -3,9 +3,6 @@ name: cas-build-ci
 description: "Gradle build settings (configuration cache, Isolated Projects, build cache, test-category discovery, build flags through CasBuildSettings), the GitHub Actions workflows (tests.yml coverage job, Sonar and Codecov, setup-gradle caching, daemon reuse, CodeQL) and GraalVM native images. Use when changing build logic under buildSrc or gradle/, the root Gradle settings, native image hints, or anything under .github/workflows or ci/; for dependency bundles and what ships in the wars use cas-dependencies."
 ---
 
-
-
-
 # CAS build and CI workflows
 
 ## Gradle build settings

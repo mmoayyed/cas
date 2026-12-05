@@ -3,8 +3,6 @@ name: cas-puppeteer-scenarios
 description: "Write, fix and review the end-to-end puppeteer scenarios under ci/tests/puppeteer/scenarios: script.json properties and variations, browser and cas.js helpers, the server behavior a step should assert (errors, refusals, protocol responses), storage-backend scenarios (JPA, Redis, Mongo, DynamoDB, LDAP, REST, localstack), actuator coverage and multi-server scenarios. Use when writing or changing a scenario script, or cross-checking a change against its scenarios; for run.sh, CI jobs and test servers use cas-puppeteer-runner."
 ---
 
-
-
 # CAS puppeteer scenarios
 
 ## Browser and cas.js helpers

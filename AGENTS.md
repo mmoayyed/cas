@@ -28,10 +28,13 @@ When you learn something new, record it in the skill that owns the area, or here
 | [`cas-jwt`](.claude/skills/cas-jwt/SKILL.md)                                             | Issuing, reading, signing or encrypting JWTs in any module                                                   |
 | [`cas-ldap`](.claude/skills/cas-ldap/SKILL.md)                                           | LDAP modules                                                                                                 |
 | [`cas-mcp-server`](.claude/skills/cas-mcp-server/SKILL.md)                               | `support/cas-server-support-mcp`                                                                             |
+| [`cas-multitenancy`](.claude/skills/cas-multitenancy/SKILL.md) | Tenants: tickets, services, `ClientInfo`, tenant definitions, tenant-scoped records |
 | [`cas-oauth-oidc-authentication`](.claude/skills/cas-oauth-oidc-authentication/SKILL.md) | OAuth/OIDC/UMA client authentication, access-token-protected endpoints, `OAuth20UserProfile`, login callback |
 | [`cas-oauth-oidc`](.claude/skills/cas-oauth-oidc/SKILL.md)                               | `support/cas-server-support-oauth*`, `support/cas-server-support-oidc*`                                      |
+| [`cas-oauth-token-exchange`](.claude/skills/cas-oauth-token-exchange/SKILL.md) | OAuth token exchange (RFC 8693), native SSO |
 | [`cas-oid4vc`](.claude/skills/cas-oid4vc/SKILL.md)                                       | `support/cas-server-support-oidc-vc*`, wallets, SD-JWT/mdoc                                                  |
 | [`cas-oidc-federation`](.claude/skills/cas-oidc-federation/SKILL.md)                     | `support/cas-server-support-oidc-federation`, OpenID Federation                                              |
+| [`cas-palantir-applications`](.claude/skills/cas-palantir-applications/SKILL.md) | Palantir applications table, service wizard, JSON editor (`palantir-services*.js`) |
 | [`cas-palantir`](.claude/skills/cas-palantir/SKILL.md)                                   | Palantir admin dashboard (`palantir/**` templates, `palantir-*.js`, Home overview, metrics)                  |
 | [`cas-passwordless-webauthn`](.claude/skills/cas-passwordless-webauthn/SKILL.md)         | `support/cas-server-support-passwordless*`, `support/cas-server-support-webauthn*`                           |
 | [`cas-protocol`](.claude/skills/cas-protocol/SKILL.md)                                   | Service/proxy validation, SAML 1.1                                                                           |
@@ -121,36 +124,12 @@ When you learn something new, record it in the skill that owns the area, or here
 - When replacing a library that verifies tokens, check what it does when nothing is configured: pac4j's `JwtAuthenticator` with no signature configuration skipped verification and accepted unsigned tokens, which let any `sub` log in through JWT authentication. Token validation in CAS refuses everything when the service defines no signing secret (`TokenAuthenticationSecurity`); keep it that way.
 - Never copy the claims of a JWT the client signs itself (a DPoP proof above all) onto an authenticated profile or principal: grant validators trust the profile's `client_id` and attributes, so such a claim stands in for whatever the client wants it to be. Keep only what CAS verified, such as the key thumbprint.
 - Audit resource resolvers record a service by its id (`DigestUtils.abbreviate(service.getId(), ...)`), never the `Service` object: its attributes hold the headers, cookies and parameters of the request (client credentials, `code_verifier`), and serializing it puts them in the audit trail in clear text. For the same reason `AbstractWebApplicationService` leaves its attributes out of `toString()`, so logging a service does not log the request; keep them out, and log attribute names rather than the attribute map.
-- Multitenancy isolation: every ticket carries the tenant it was created in (`getTenantId()`), taken from the request
-  (`TenantExtractor`: `X-Tenant-Id` header, else the `/tenants/{id}` path; a header naming another tenant than the path is
-  an `UnknownTenantException`, answered with 400 by `ClientInfoThreadLocalFilter`). CAS grants service and proxy tickets only
-  when the granting ticket's tenant equals the requested service's tenant, and validation compares the service ticket's
-  tenant with the validating service's tenant both ways; no tenant only matches no tenant. A cross-tenant refusal is
-  `UnauthorizedSsoServiceException`, never `InvalidTicketException`, which makes the webflow destroy the TGT that is still
-  valid in its own tenant. SSO participation compares the TGT's tenant with the `ClientInfo` tenant, which
-  `TenantRoutingFilter` sets for requests it routes to a tenant by host name (the filter that records `ClientInfo` runs
-  before it, on the original path), and a TGT created without a service takes the `ClientInfo` tenant through the `tenant`
-  authentication attribute. Anything that builds a new `Service` from a request's service (selection strategies,
-  compactors) must copy the tenant over.
-- Per-tenant resources: `TenantDefinition.bindProperties()` binds all of `CasConfigurationProperties` and is costly; never
-  call it per request or per message. Build what a tenant needs once per definition in a Caffeine `weakKeys()` cache keyed
-  by the `TenantDefinition` (identity), as `DefaultCipherExecutorResolver`, `TenantRoutingFilter` and
-  `CasReloadableMessageBundle` do; `DefaultTenantsManager` swaps in new definition instances on reload or save, which drops
-  the old entries. A tenant gets its own cipher only for settings under that cipher's crypto prefix
-  (`containsBindingUnder`), since a cipher built without keys generates random ones. Tenant authentication handlers are
-  built per call: hand them to `DisposableAuthenticationHandlers` rather than destroying them while the request may still
-  use them. Tenant definitions are written back in their stored form (`{cas-cipher}` values and expressions intact), and the
-  multitenancy endpoint masks secret-looking values with `TenantsManager.REDACTED_PROPERTY_VALUE`, which a save keeps as stored.
+- Multitenancy: tickets, SSO, webflow resumes and tenant-scoped records are isolated per tenant, and per-tenant resources are
+  built once per tenant definition; read the `cas-multitenancy` skill before touching tickets, services, `ClientInfo`,
+  tenant definitions or repositories that store tenant-scoped records.
 - A default-typed `ObjectMapper` (`defaultTypingEnabled(true)`) writes a JDK immutable list (`List.of`, `Stream.toList()`,
   `List.copyOf`) as a plain array with no type id, which the same mapper then cannot read back as a `List`; copy into an
   `ArrayList` before writing a root list to a file such as `tenants.json`.
-- Tenant-scoped records are strict: a record with a tenant (`OneTimeTokenAccount`, `ConsentDecision`) counts only in that
-  tenant, and a record without one only outside any tenant (`isAssignedToTenant`). Shared repositories return every
-  tenant's records, so code acting for a user filters them (`OneTimeTokenCredentialRepository.getForCurrentTenant`/
-  `countForCurrentTenant`, `DefaultConsentEngine.findConsentDecision`); admin paths (actuators, MCP) stay unscoped.
-  `ClientFlowExecutionRepository` records the first tenant a webflow runs in and refuses a resume in another named tenant;
-  steps at the urls outside any tenant are allowed and keep the recorded tenant, since provider callbacks may land there. Tenant ids
-  must match `TenantsManager.TENANT_ID_PATTERN`.
 - A string cipher executor (`BaseStringCipherExecutor`) refuses a value whose signature cannot be verified by returning
   null from `decode` rather than throwing. Callers that turn the decoded value into an identity must reject a null or
   blank result themselves; `SimplePrincipal` accepts a null id, so a handler that relied on the exception
@@ -190,6 +169,8 @@ When you learn something new, record it in the skill that owns the area, or here
 
 - Put new behavior in the narrowest module that already owns that concern; do not skip from `webapp/` straight into backend-specific code when an `api/` or `core/` seam already exists.
 - When adding configuration, update the config model class first; otherwise metadata/docs generation will not understand the new property.
+- When a registered service model changes in a way a deployer would configure, make it configurable in Palantir as well
+  (wizard and JSON editor, `cas-palantir-applications` skill).
 - For service-aware logic, look for `ServicesManager.findServiceBy(...)`; for ticket-aware logic, look for `ticketRegistry.getTicket(...)`. Those seams are used repeatedly across `core/` and `support/` and are usually the right integration points.
 - SCIM group members are identified by `value` (the user id, RFC 7643); `$ref` is the user's URI. When merging a group update, match members on `value`, keep the stored member as the server returned it and add each new `value` once: member sub-attributes are immutable, so a PUT that rewrites them (dropping `display` or `$ref`) can be refused with `mutability` (RFC 7644).
 - Treat authentication, tickets, webflow, logout, MFA, and crypto as security-sensitive areas. Match existing CAS utilities and flows instead of introducing parallel mechanisms.

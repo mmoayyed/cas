@@ -3,7 +3,6 @@ name: cas-ticket-registries
 description: "Review and change ticket registries: stateless (compact tickets), queue-backed (Kafka, AMQP, Pulsar, GCP Pub/Sub), JPA (locking, MySQL/Postgres specifics, streams), Hazelcast, Redis (per-principal index, batches, storage format, search index), and multi-node scenario checks. Use when touching support/cas-server-support-*-ticket-registry or ticket compactors."
 ---
 
-
 # Ticket registries
 
 ## Stateless ticket registry review discipline

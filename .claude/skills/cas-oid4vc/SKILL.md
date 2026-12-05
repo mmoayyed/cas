@@ -3,7 +3,6 @@ name: cas-oid4vc
 description: "Review and change verifiable-credential issuance and presentation (OID4VCI, OID4VP, SD-JWT VC, mdoc, DCQL, HAIP, Digital Credentials API, status lists, key attestations) in support/cas-server-support-oidc-vc* and related OIDC code. Use when touching verifiable-credential code, wallet interop (walt.id) or their scenarios."
 ---
 
-
 # OIDC verifiable credentials (OID4VCI / OID4VP)
 
 ## Review approach

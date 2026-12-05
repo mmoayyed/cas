@@ -3,7 +3,6 @@ name: cas-import-pr
 description: "Bring an apereo/cas GitHub pull request onto a local branch without a git identity, keeping the contributor as author, by fetching each non-merge commit as a patch and applying it with git am. Use when asked to review, fix up or test a contributor PR locally."
 ---
 
-
 # Importing a contributor pull request
 
 1. List the PR's commits (`https://api.github.com/repos/apereo/cas/pulls/<n>/commits`) and drop the

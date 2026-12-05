@@ -3,7 +3,6 @@ name: cas-storage-backends
 description: "Backend-specific rules for MongoDB (connection factory, client lifecycle, ticket and service registry documents, indexes, change streams), Redis/Lettuce (pipelines, SCAN, streams), JPA/Hibernate 7 and DynamoDB. Use when touching any MongoDB, Redis, JPA or DynamoDB backed module."
 ---
 
-
 # Storage backends (MongoDB, Redis, JPA, DynamoDB)
 
 ## MongoDB backends (service registry and ticket registry)
