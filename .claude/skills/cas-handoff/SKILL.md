@@ -20,6 +20,8 @@ Run these steps, in order, before reporting the work as done. The rules behind t
 5. Review the change in rounds (rule below): at least four, unless a round finds nothing left to fix. Where subagents
    are available, run each round as a new `cas-reviewer` subagent, give it the round number and the files in scope (not
    earlier findings), check each finding it reports against the code, and fix the confirmed ones before the next round.
+   When the change touches authentication, tickets, sessions, webflow, logout, MFA, protocols, crypto, tokens or
+   tenants, also run the `cas-security-reviewer` subagent once, and treat its confirmed findings the same way.
 6. Add the release-notes entry when the work calls for one (security notes: see "Test, concurrency, and hand-off
    expectations" in AGENTS.md; release-notes format: `cas-docs-site` skill).
 7. Record new, durable lessons in AGENTS.md or in the matching skill under `.claude/skills/`.

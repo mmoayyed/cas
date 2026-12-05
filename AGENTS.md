@@ -10,10 +10,11 @@ Subsystem review discipline, scenario know-how and procedures live in skills und
 Claude Code loads them on demand; other agents should open the file listed below before working in that area. The
 rules in a skill are as binding as the ones in this file. Before reporting any change as done, follow `cas-handoff`.
 When you learn something new, record it in the skill that owns the area, or here when no skill fits.
-Four subagents live in `.claude/agents/`: `cas-reviewer` runs one independent review round of the hand-off,
-`cas-scenario-scout` finds the puppeteer scenarios a change affects, `cas-backport-scout` decides whether a fix goes to
-the maintained lines and what the port takes (all three read-only), and `cas-verifier` compiles, runs Checkstyle and
-the targeted tests and reports only failures (it writes build outputs, never sources).
+Five subagents live in `.claude/agents/`: `cas-reviewer` runs one independent review round of the hand-off,
+`cas-security-reviewer` traces attacker-controlled input through security-sensitive changes, `cas-scenario-scout` finds
+the puppeteer scenarios a change affects, `cas-backport-scout` decides whether a fix goes to the maintained lines and
+what the port takes (these four are read-only), and `cas-verifier` compiles, runs Checkstyle and the targeted tests and
+reports only failures (it writes build outputs, never sources).
 `.claude/settings.json` adds guard rails for Claude Code sessions: hooks in `.claude/hooks/` refuse `git status`/`diff`
 without `--no-optional-locks` and any `git commit`/`push`, flag `synchronized`, inline comments, `@SneakyThrows` and
 caught `RuntimeException`/`Error` in Java lines an edit adds, and stop a session from ending on a stale
