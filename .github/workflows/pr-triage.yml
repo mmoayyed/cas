@@ -4,8 +4,8 @@ name: PR Triage
 # Labels pull requests that show signs that no person built, tested and
 # reviewed them (see "Pull requests written by agents" in AGENTS.md).
 # The content review is optional: it calls an OpenAI-compatible chat
-# completions endpoint when the PR_TRIAGE_MODEL_URL and PR_TRIAGE_MODEL
-# repository variables and the PR_TRIAGE_MODEL_KEY secret are all set.
+# completions endpoint when the PR_TRIAGE_MODEL_URL, PR_TRIAGE_MODEL and
+# PR_TRIAGE_MODEL_KEY repository secrets are all set.
 # Tests: node --test .github/scripts/pr-triage.test.mjs
 # pull_request_target runs with the base repository's workflow and token;
 # it checks out the base branch's script only, never the pull request's
@@ -38,7 +38,7 @@ jobs:
       - name: Triage pull request
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          PR_TRIAGE_MODEL_URL: ${{ vars.PR_TRIAGE_MODEL_URL }}
-          PR_TRIAGE_MODEL: ${{ vars.PR_TRIAGE_MODEL }}
+          PR_TRIAGE_MODEL_URL: ${{ secrets.PR_TRIAGE_MODEL_URL }}
+          PR_TRIAGE_MODEL: ${{ secrets.PR_TRIAGE_MODEL }}
           PR_TRIAGE_MODEL_KEY: ${{ secrets.PR_TRIAGE_MODEL_KEY }}
         run: node .github/scripts/pr-triage.mjs
