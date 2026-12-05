@@ -127,16 +127,9 @@ users kept all their tickets and sessions. The run was repeated with ticket encr
 
 These numbers come from a single run on one machine and show orders of magnitude rather than predict a deployment.
 
-## Other Stuff
+### OAuth & OpenID Connect
+{: .fixed data-area="oidc"}
 
-- {: .fixed} The [Google Cloud Storage service registry](../services/GCP-Storage-Service-Management.html) names its buckets
-  after a prefix that can now be defined with `cas.service-registry.google-cloud-storage.bucket-prefix`{: .cas-setting}
-  (`cas-` by default), since bucket names are unique across all of Google Cloud Storage. Only `.json` objects are read,
-  an object that cannot be read as a service definition is skipped instead of stopping the load or the Pub/Sub listener,
-  definitions are looked up by their exact identifier, renaming a definition no longer leaves its earlier copy behind, and
-  deleting a definition no longer creates its bucket.
-- {: .fixed data-area="authentication"} REST authentication refuses an attempt that the `restAuthenticationPolicy` bean
-  rejects; such an attempt used to go ahead, receive a ticket-granting ticket and skip multifactor authentication.
 - {: .fixed data-area="oidc"} Token revocation requires client authentication from every confidential client, including
   clients without a secret that authenticate with `private_key_jwt` or `tls_client_auth`; only public clients may revoke
   without authenticating.
@@ -150,11 +143,26 @@ These numbers come from a single run on one machine and show orders of magnitude
   Tokens issued before the upgrade keep such values until they expire.
 - {: .fixed data-area="oidc"} Token exchange no longer lets the claims an actor token was requested with, through the
   OpenID Connect `claims` parameter, satisfy the `requiredActorTokenAttributes` of the token exchange policy.
-- {: .fixed data-area="general"} Cookies with `SameSite=None`, which includes the default policy, are always marked `Secure`
-  when they are set and when they are removed, so browsers no longer drop them when the cookie is configured with
-  `secure=false`.
+
+### REST Ticket API
+{: .fixed data-area="protocols"}
+
+- {: .fixed data-area="authentication"} REST authentication refuses an attempt that the `restAuthenticationPolicy` bean
+  rejects; such an attempt used to go ahead, receive a ticket-granting ticket and skip multifactor authentication.
 - {: .fixed data-area="protocols"} The REST service ticket endpoint answers `400` when no service is given, and a service
   ticket id passed where a ticket-granting ticket is expected is treated as an unknown ticket (`404`) instead of failing
   with an internal error.
+
+## Other Stuff
+
+- {: .fixed} The [Google Cloud Storage service registry](../services/GCP-Storage-Service-Management.html) names its buckets
+  after a prefix that can now be defined with `cas.service-registry.google-cloud-storage.bucket-prefix`{: .cas-setting}
+  (`cas-` by default), since bucket names are unique across all of Google Cloud Storage. Only `.json` objects are read,
+  an object that cannot be read as a service definition is skipped instead of stopping the load or the Pub/Sub listener,
+  definitions are looked up by their exact identifier, renaming a definition no longer leaves its earlier copy behind, and
+  deleting a definition no longer creates its bucket.
+- {: .fixed data-area="general"} Cookies with `SameSite=None`, which includes the default policy, are always marked `Secure`
+  when they are set and when they are removed, so browsers no longer drop them when the cookie is configured with
+  `secure=false`.
 
 {% include release-footer.html %}
