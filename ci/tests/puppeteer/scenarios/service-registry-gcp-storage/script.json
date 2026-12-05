@@ -1,0 +1,27 @@
+{
+  "dependencies": "reports,gcp-storage-service-registry",
+  "conditions": {
+    "docker": "true"
+  },
+  "properties": [
+    "--cas.server.name=https://localhost:8443",
+    "--cas.server.prefix=${cas.server.name}/cas",
+
+    "--spring.cloud.gcp.project-id=apereo-cas-gcp",
+    "--spring.cloud.gcp.storage.project-id=apereo-cas-gcp",
+    "--spring.cloud.gcp.storage.host=http://localhost:8100",
+    "--spring.cloud.gcp.storage.credentials.location=file:${TMPDIR}/${SCENARIO}-credentials.json",
+    "--spring.cloud.gcp.pubsub.emulator-host=localhost:8085",
+
+    "--cas.service-registry.google-cloud-storage.bucket-prefix=cas-scenario-",
+    "--cas.service-registry.core.init-from-json=false",
+    "--cas.service-registry.schedule.start-delay=PT2S",
+    "--cas.service-registry.schedule.repeat-interval=PT2S",
+
+    "--cas.monitor.endpoints.endpoint.defaults.access=ANONYMOUS",
+    "--management.endpoints.web.exposure.include=*",
+    "--management.endpoints.access.default=UNRESTRICTED"
+  ],
+  "initScript": "${PWD}/ci/tests/puppeteer/scenarios/${SCENARIO}/init.sh",
+  "exitScript": "${PWD}/ci/tests/puppeteer/scenarios/${SCENARIO}/exit.sh"
+}
