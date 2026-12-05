@@ -323,6 +323,27 @@ collaborate and make progress. Remain positive, optimistic with a healthy attitu
 There may be accidental mistakes or infrastructure mishaps along the way. You're most welcome to ping the pull request and provide an
 explanation and/or comment. In most, if not all, cases the patch is accepted.
 
+## Can I use AI tools?
+
+Yes. Use whatever tools help you, AI coding assistants and agents included. What matters is that a person stands behind
+the pull request: you built the change, ran its tests, read every line of it and can answer questions about it. A pull
+request that nobody has looked at before submitting it asks the reviewers to do that work for you.
+
+If an AI tool or agent wrote any part of the change or its description, say so in the *AI Disclosure* block of the
+pull request template, and set *Human-Verified* to *yes* only once you have checked the change yourself. Agents working
+in the CAS codebase are instructed to fill in this block and to leave the verification to you.
+
+Maintainer time is precious. Pull requests that no person has built, tested and reviewed may be closed
+automatically, without review, whoever or whatever wrote them.
+
+<div class="alert alert-warning">:warning: <strong>Human Verification</strong><p>Pull requests that look unverified are
+labeled <i>Pending: Human Verification</i> with a comment that lists what was found. Signs include an AI disclosure still
+marked as not verified, an unticked verification box or a removed checklist, code edited in the GitHub web editor,
+references to issues or files that do not exist, code changes without tests, a burst of pull requests across many
+projects, and an automated review of the change itself. The label goes away once the pull request is updated and no
+longer shows these signs; pull requests that remain unverified may be closed automatically. Pull requests opened by the
+project's automation accounts, such as dependency updates, are not checked.</p></div>
+
 ## Functional Build
 
 Before you do anything else, make sure you have a [functional build](Build-Process.html).

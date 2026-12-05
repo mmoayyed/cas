@@ -7,6 +7,7 @@ the description of your pull request. **DO NOT** remove the check list.
 
 Please make sure you include the following:
 
+- [ ] I am a human reviewer, not an AI agent: I built and tested this change locally and reviewed every line of it
 - [ ] Brief description of changes applied
 - [ ] Test cases for all modified changes, where applicable
 - [ ] Test cases to demonstrate the problem before the fix, where applicable
@@ -16,6 +17,17 @@ Please make sure you include the following:
 - [ ] Reference any other pull requests that might be related
 
 For more information, please see [this page](https://apereo.github.io/cas/developer/Contributor-Guidelines.html).
+
+# AI Disclosure
+
+If an AI tool or agent wrote any part of this change or its description, keep this block and fill it in; otherwise
+answer `no` and remove the `Agent` line. Set `Human-Verified` to `yes` only after you have built and tested the change
+and read every line of it yourself. Pull requests that are not verified are labeled `Pending: Human Verification` and
+may be closed automatically, without review.
+
+- AI-Generated: <yes|no>
+- Agent: <tool and model>
+- Human-Verified: <yes|no>
 
 # Maintenance Branches
 
@@ -36,8 +48,11 @@ master: https://github.com/apereo/cas/commit/$COMMIT_SHA
 
 # Remember - Important
 
-**DO NOT** keep this template as is when you submit, except for the above checklist. Please 
+**DO NOT** keep this template as is when you submit, except for the above checklist and the AI disclosure. Please
 remove or adjust the description and the criteria here when you submit your pull request.
+
+**DO NOT** submit pull requests that a human has not built, tested and reviewed line by line, whether you or an AI tool
+wrote them. Maintainer time is precious: unreviewed pull requests may be **AUTOMATICALLY CLOSED** without review.
 
 **DO NOT** submit pull requests and patches for possible security issues. 
 See [security policy](https://apereo.github.io/cas/developer/Sec-Vuln-Response.html) for more information.
