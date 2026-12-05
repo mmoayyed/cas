@@ -304,6 +304,28 @@ class RedisServerTicketRegistryTests {
             assertFalse(ticketRedisTemplate.hasKey(sessionsKey));
         }
 
+        @RepeatedTest(2)
+        void verifyExpiryCandidatesAreNotRead() throws Throwable {
+            val ticketGrantingTicket = new TicketGrantingTicketImpl(TestTicketIdentifiers.generate().ticketGrantingTicketId(),
+                CoreAuthenticationTestUtils.getAuthentication(UUID.randomUUID().toString()), new HardTimeoutExpirationPolicy(60));
+            getNewTicketRegistry().addTicket(ticketGrantingTicket);
+            try {
+                val now = ZonedDateTime.now(Clock.systemUTC());
+                try (val tickets = getNewTicketRegistry().stream(TicketRegistryStreamCriteria.builder().expiringBefore(now).build())) {
+                    assertEquals(0, tickets.count());
+                }
+                val later = TicketRegistryStreamCriteria.builder().expiringBefore(now.plusMinutes(5)).build();
+                try (val tickets = getNewTicketRegistry().stream(later)) {
+                    assertTrue(tickets.map(Ticket::getId).anyMatch(ticketGrantingTicket.getId()::equals));
+                }
+                try (val tickets = getNewTicketRegistry().stream(TicketRegistryStreamCriteria.builder().build())) {
+                    assertTrue(tickets.map(Ticket::getId).anyMatch(ticketGrantingTicket.getId()::equals));
+                }
+            } finally {
+                getNewTicketRegistry().deleteTicket(ticketGrantingTicket);
+            }
+        }
+
         private String toRedisKey(final Ticket ticket) {
             return RedisKeyGenerator.REDIS_NAMESPACE_TICKETS + ':' + ticket.getPrefix() + ':'
                 + getNewTicketRegistry().digestIdentifier(ticket.getId());
@@ -510,6 +532,30 @@ class RedisServerTicketRegistryTests {
                 .setType(ServiceTicket.PREFIX)
                 .setPrincipal(authentication.getPrincipal().getId().toUpperCase(Locale.ROOT)));
             assertEquals(List.of(serviceTicket.getId()), results.stream().map(ticket -> ((Ticket) ticket).getId()).toList());
+        }
+
+        @RepeatedTest(2)
+        void verifyQueryOfTypeReturnsOnlyTicketsOfType() throws Throwable {
+            val ticketGrantingTicket = new TicketGrantingTicketImpl(TestTicketIdentifiers.generate().ticketGrantingTicketId(),
+                CoreAuthenticationTestUtils.getAuthentication(UUID.randomUUID().toString()), NeverExpiresExpirationPolicy.INSTANCE);
+            getNewTicketRegistry().addTicket(ticketGrantingTicket);
+            val serviceTicket = ticketGrantingTicket.grantServiceTicket(TestTicketIdentifiers.generate().serviceTicketId(),
+                RegisteredServiceTestUtils.getService(), NeverExpiresExpirationPolicy.INSTANCE, false, serviceTicketSessionTrackingPolicy);
+            getNewTicketRegistry().addTicket(serviceTicket);
+            try {
+                val tickets = getNewTicketRegistry().query(new TicketRegistryQueryCriteria().setDecode(Boolean.TRUE).setType(ServiceTicket.PREFIX));
+                assertTrue(tickets.stream().allMatch(ServiceTicket.class::isInstance));
+                assertTrue(tickets.stream().map(ticket -> ((Ticket) ticket).getId()).anyMatch(serviceTicket.getId()::equals));
+
+                val serviceTicketKey = RedisKeyGenerator.REDIS_NAMESPACE_TICKETS + ':' + ServiceTicket.PREFIX + ':'
+                    + getNewTicketRegistry().digestIdentifier(serviceTicket.getId());
+                val keys = getNewTicketRegistry().query(new TicketRegistryQueryCriteria().setDecode(Boolean.FALSE).setType(ServiceTicket.PREFIX));
+                assertTrue(keys.stream().map(Object::toString).allMatch(key -> key.startsWith(RedisKeyGenerator.REDIS_NAMESPACE_TICKETS
+                    + ':' + ServiceTicket.PREFIX + ':')));
+                assertTrue(keys.contains(serviceTicketKey));
+            } finally {
+                getNewTicketRegistry().deleteTicket(ticketGrantingTicket);
+            }
         }
 
         @RepeatedTest(2)

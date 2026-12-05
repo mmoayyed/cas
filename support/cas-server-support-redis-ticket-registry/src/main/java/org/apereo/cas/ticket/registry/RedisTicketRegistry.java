@@ -239,8 +239,24 @@ public class RedisTicketRegistry extends AbstractTicketRegistry implements Clean
         }
     }
 
+    /**
+     * Read the tickets a page at a time. A request for the tickets whose expiration has already passed, such as the expiry
+     * candidates the ticket registry cleaner asks for on most runs, finds none: Redis removes a ticket once the expiration
+     * it was written with, which follows the ticket's expiration policy, has passed, so such a request reads nothing instead
+     * of the whole registry. Tickets that expire for other reasons, such as running out of uses, are found by the cleaner's
+     * periodic reads of every ticket. A request for tickets that expire at some later instant reads every ticket, as
+     * registries that keep no expiration of their own may, and the caller still checks each ticket for expiration.
+     *
+     * @param criteria the criteria
+     * @return the tickets
+     */
     @Override
     public Stream<? extends Ticket> stream(final TicketRegistryStreamCriteria criteria) {
+        val expiringBefore = criteria.getExpiringBefore();
+        if (expiringBefore != null && !expiringBefore.isAfter(ZonedDateTime.now(Clock.systemUTC()))) {
+            LOGGER.trace("Redis removes tickets once they expire; there are no tickets that expired before [{}]", expiringBefore);
+            return Stream.empty();
+        }
         return readTickets(fetchKeysForTickets().skip(criteria.getFrom()).limit(criteria.getCount()));
     }
 
@@ -522,7 +538,7 @@ public class RedisTicketRegistry extends AbstractTicketRegistry implements Clean
         }
         val keys = StringUtils.isNotBlank(queryCriteria.getId())
             ? Stream.of(redisKeyGenerator.forPrefixAndId(queryCriteria.getType(), digestIdentifier(queryCriteria.getId())))
-            : scanKeys(redisKeyGenerator.forPrefixAndId(queryCriteria.getType(), "*"), READ_BATCH_SIZE);
+            : keysOfType(queryCriteria.getType(), redisKeyGenerator);
         val limitedKeys = queryCriteria.getCount() > 0 ? keys.limit(queryCriteria.getCount()) : keys;
 
         if (queryCriteria.isDecode()) {
@@ -540,6 +556,21 @@ public class RedisTicketRegistry extends AbstractTicketRegistry implements Clean
                 ? limitedKeys.filter(key -> BooleanUtils.isTrue(casRedisTemplates.getTicketsRedisTemplate().hasKey(key))).collect(Collectors.toList())
                 : limitedKeys.collect(Collectors.toList());
         }
+    }
+
+    /**
+     * The keys of the tickets of a type, read a thousand at a time as the stream is consumed: from the search index when it
+     * is available, which lists the documents of that type alone, so that the tickets of other types are never walked;
+     * otherwise from a scan of the keyspace that matches the keys of the type.
+     *
+     * @param type              the ticket prefix
+     * @param redisKeyGenerator the key generator of the ticket type
+     * @return the keys of the tickets of the type
+     */
+    private Stream<String> keysOfType(final String type, final RedisKeyGenerator redisKeyGenerator) {
+        return redisModulesOperations
+            .map(operations -> searchKeys(operations, toTagQuery(RedisTicketDocument.FIELD_NAME_PREFIX, List.of(type))))
+            .orElseGet(() -> scanKeys(redisKeyGenerator.forPrefixAndId(type, "*"), READ_BATCH_SIZE));
     }
 
     /**
@@ -775,11 +806,14 @@ public class RedisTicketRegistry extends AbstractTicketRegistry implements Clean
      * @return the matching tickets that still exist
      */
     private Stream<Ticket> searchTickets(final RedisModulesOperations operations, final String query) {
+        return readTickets(searchKeys(operations, query));
+    }
+
+    private static Stream<String> searchKeys(final RedisModulesOperations operations, final String query) {
         LOGGER.debug("Executing search query [{}]", query);
-        val keys = operations.search(SEARCH_INDEX_NAME, query, List.of(SEARCH_RESULT_KEY))
+        return operations.search(SEARCH_INDEX_NAME, query, List.of(SEARCH_RESULT_KEY))
             .map(document -> document.get(SEARCH_RESULT_KEY))
             .filter(StringUtils::isNotBlank);
-        return readTickets(keys);
     }
 
     private String toServiceQuery(final Service service) {

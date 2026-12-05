@@ -20,7 +20,8 @@ where the configured ticket expiration policy in CAS cannot be a direct one-to-o
 if the policy is too parameterized or has many other dynamic conditions that would not be directly translatable for the ticket registry API.
 
 Each run reads expired tickets in batches. Registries that store when each ticket expires, such as the
-[JPA ticket registry](JPA-Ticket-Registry.html), are asked only for tickets whose expiration time has passed. The first
+[JPA ticket registry](JPA-Ticket-Registry.html), are asked only for tickets whose expiration time has passed; the
+[Redis ticket registry](Redis-Ticket-Registry.html) has none to return, since Redis removes tickets once they expire. The first
 run after startup and every sixtieth run after it (hourly with the default one-minute schedule) read every ticket instead,
 to catch tickets that expire for reasons other than time. Other registries return every ticket on each run, as before;
 every ticket read is still checked against its expiration policy before it is removed.

@@ -123,13 +123,18 @@ per round trip over a dedicated connection, so that requests sharing the connect
 take copies from the local cache when it has them, and do not add what they read to the cache. Removing all tickets of a
 user reads that user's index a thousand entries at a time, and removing all tickets of the registry unlinks them a thousand
 keys at a time.
-Counting sessions and service tickets, as the health indicator does on every check, goes through the search index when
-it is available and otherwise walks the keyspace ten thousand keys per scan call. Counting all tickets reads the number of
-documents the search index keeps, which takes constant time however many tickets the registry holds. So does counting the tickets of a
-service, as limits on the number of access and refresh tokens do for each token issued; without the search index, that
-count reads every ticket. Since Redis removes expired tickets on
-its own, deployments that do not need the ticket registry cleaner to signal the expiration of sessions may turn its
-schedule off to avoid reading the whole registry periodically.
+Ticket queries for one type of ticket, such as listing all access tokens, take the keys of that type from the search
+index when it is available, and otherwise scan the keyspace for them.
+Counting sessions and service tickets, as the health indicator does, and counting the tickets of a service, as limits on
+the number of access and refresh tokens do for each token issued, go through the search index when it is available;
+without it, the first two walk the keyspace ten thousand keys per scan call and the last reads every ticket. Counting all
+tickets reads the number of documents the search index keeps, which takes constant time however many tickets the registry
+holds.
+
+Since Redis removes tickets once they expire, the [ticket registry cleaner](Ticket-Registry-Cleaner.html) finds no ticket
+whose expiration has passed and reads nothing on most of its runs; only its periodic pass over every ticket, which catches
+tickets that expire for other reasons, reads the whole registry. Deployments that do not need the cleaner to signal the
+expiration of sessions may turn its schedule off to avoid that pass.
 
 Redis removes expired keys in two ways. Passive expiration happens when CAS accesses a 
 key and Redis notices that its TTL has elapsed; the key is deleted before the command proceeds. 

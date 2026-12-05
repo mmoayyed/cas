@@ -85,9 +85,13 @@ The [Redis ticket registry](../ticketing/Redis-Ticket-Registry.html) is reworked
   remember-me sessions live by the remember-me policy.
 - Listing and removing many tickets works a thousand tickets at a time, over a dedicated connection, without holding every
   key of the registry in memory.
+- The [ticket registry cleaner](../ticketing/Ticket-Registry-Cleaner.html) no longer reads the whole registry on every run.
+  Redis removes tickets once they expire, so the runs that look only for expired tickets read nothing, and only the
+  cleaner's periodic pass over every ticket, hourly by default, reads the registry.
 - The [search index](../ticketing/Redis-Ticket-Registry-RediSearch.html) holds exact-match tags for only the fields it is
   queried by: the ticket type, the service and, for single sign-on sessions, each attribute value. Lookups by service match
-  the exact service id, lookups by attribute match whole values, and counts read no ticket; counting all tickets reads the
+  the exact service id, lookups by attribute match whole values, listing the tickets of one type reads only that type
+  instead of scanning the registry, and counts read no ticket; counting all tickets reads the
   number of documents the index keeps, which takes constant time. The index is now named `RedisTicketDocumentTagIndex`; the
   previous one is dropped at startup, and Redis indexes the existing tickets again once, in the background.
 - Each ticket is stored as compact binary data. Every ticket registry that
