@@ -20,7 +20,8 @@ whose name starts with the prefix is treated as part of the service registry.
 Only objects whose name ends with `.json` are read as service definitions; other objects in the buckets are left alone.
 An object that cannot be parsed, or that does not describe a service definition, is skipped with a warning in the logs,
 and the remaining definitions are still loaded. Definitions are looked up by the identifier carried in the object name,
-which CAS writes as `<name>-<id>.json`.
+which CAS writes as `<name>-<id>.json`; when a definition is saved under a new name or type, the object of its earlier
+name is removed, so that one definition remains per identifier.
 
 Support is enabled by including the following dependency in the overlay:
 
