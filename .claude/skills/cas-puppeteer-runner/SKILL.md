@@ -27,6 +27,18 @@ Writing the scenario scripts themselves is in the `cas-puppeteer-scenarios` skil
 
 ## CI matrix jobs, caching and retries
 
+- `functional-tests.yml` does not run on pushes or labeled pull requests that only touch `docs/**`, Markdown,
+  `.claude/**` or unit tests (`**/src/test/**`). Its listing job runs `ci/tests/puppeteer/select-scenarios.py` instead of
+  the `puppeteerScenarios` Gradle task: it leaves out scenarios run.sh would skip (disabled, a `conditions.env` variable
+  unset, outside `conditions.runsOn`), and for pushes and pull requests narrows the list to the scenarios the changed
+  files can affect plus `smoke-scenarios.txt`. Core, api, webapp and build files, the puppeteer harness, the workflow
+  itself, a support module every web application includes and any path the script does not know select every scenario;
+  a support module selects scenarios whose `dependencies` (or `instanceN.dependencies`) name it or a module depending on
+  it, parsed from the `build.gradle` files; a `ci/tests/<folder>` change selects scenarios whose files refer to that
+  folder. Scheduled and manual runs run everything. A new place where scenarios read shared files needs a rule there.
+- The listing job lints every selected `script.js` with ESLint and checks every `script.json` with `jq` once; the
+  scenario jobs pass `--nolint` to run.sh. A lint failure fails the listing job but the scenario jobs still run.
+
 - In CI, `run.sh` launches the Gradle build (`bootWar`, or `bootJar` for starter scenarios; native keeps `build` + `nativeCompile`) in the background and runs npm install, ESLint, bootstrap and init scripts while it builds, waiting on the build process only before launching the CAS instance that needs it. Init and bootstrap scripts must therefore never depend on the built artifact, and a fixed `sleep` in them now runs while the build competes for CPU, so poll instead. `PUPPETEER_BUILD_OVERLAP=false` restores the sequential order. `PUPPETEER_BUILD_CTR` is the build timeout in minutes, measured from launch.
 - Scenario matrix jobs in `functional-tests.yml` restore the Gradle User Home with `cache-read-only: true` and do not set `cache: 'gradle'` on `setup-java`; saving from every one of the ~560 jobs cost ~12 s each and churned the Actions cache, and the two actions caching the same directory conflict.
 - The matrix jobs cache the Node.js install under `${{ runner.tool_cache }}/node/<NODE_VERSION_REQUIRED>` with a key that is that exact version, restored before `setup-node` and saved only from the default branch on a miss. A version change in `NODE_CURRENT` or a scenario's `requirements.nodejs` is a new key, so `setup-node` downloads the instructed version; keep those values exact versions (a range would never match the cached directory) and do not add `check-latest`.

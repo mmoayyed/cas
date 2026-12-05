@@ -1,0 +1,6 @@
+# Scenarios that run on every push, in addition to those the changed files select.
+login-success
+ticket-validation-casv3
+oauth2-login-authzcode
+oidc-authzcode-login
+saml2-idp-login

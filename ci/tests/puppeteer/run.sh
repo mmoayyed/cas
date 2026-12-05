@@ -609,8 +609,7 @@ function preparePuppeteerModules() {
       printred "Please run: npx eslint --fix ${scriptPath}"
       exit 1
     fi
-    echo ./scenarios/"${SCENARIO}"/script.json jq >/dev/null
-    if [ $? -ne 0 ]; then
+    if ! jq empty ./scenarios/"${SCENARIO}"/script.json; then
       printred "Found linting errors in scenario configuration; unable to run the scenario [${scenarioName}]"
       exit 1
     fi

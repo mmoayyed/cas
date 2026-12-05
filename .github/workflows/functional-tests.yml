@@ -57,12 +57,22 @@ on:
       - '!**.**.**'
       - '!heroku-*'
       - 'pr-*'
+    paths-ignore:
+      - 'docs/**'
+      - '**/*.md'
+      - '.claude/**'
+      - '**/src/test/**'
   pull_request:
     types: [ labeled ]
     branches:
       - master
       - 'pr-*'
       - '!**.**.**'
+    paths-ignore:
+      - 'docs/**'
+      - '**/*.md'
+      - '.claude/**'
+      - '**/src/test/**'
 
 concurrency:
   group: "workflow = ${{ github.workflow }}, ref = ${{ github.event.ref }}, pr = ${{ github.event.pull_request.id }}"
@@ -103,7 +113,7 @@ jobs:
   puppeteer-scenarios:
     needs: [initialize]
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 15
     permissions:
       actions: read
       contents: read
@@ -116,24 +126,38 @@ jobs:
         uses: actions/checkout@v7
         with:
           persist-credentials: false
-      - name: Set up JDK
-        uses: actions/setup-java@v6
-        with:
-          java-version: ${{ env.JDK_CURRENT }}
-          distribution: ${{ env.JDK_DISTRIBUTION }}
-      - name: Setup Gradle
-        uses: gradle/actions/setup-gradle@v6
-        with:
-          gradle-home-cache-excludes: caches/build-cache-1
-          cache-encryption-key: ${{ secrets.GRADLE_ENCRYPTION_KEY }}
-      - name: List Scenarios
-        uses: nick-fields/retry@v4
-        with:
-          max_attempts: ${{ env.MAX_ATTEMPTS }}
-          retry_on: error
-          timeout_minutes: ${{ env.RETRY_MINUTES }}
-          shell: bash
-          command: ./gradlew --build-cache --configure-on-demand -q puppeteerScenarios > "$RUNNER_TEMP/puppeteer-scenarios.json"
+      # Pushes and pull requests run the scenarios their changes can affect, plus the smoke scenarios;
+      # scheduled and manual runs, and any change select-scenarios.py cannot place, run every scenario.
+      - name: Find Changed Files
+        id: changed-files
+        shell: bash
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          PUSH_BEFORE: ${{ github.event.before }}
+          PULL_REQUEST_BASE: ${{ github.event.pull_request.base.sha }}
+        run: |
+          case "${EVENT_NAME}" in
+            push) base="${PUSH_BEFORE}" ;;
+            pull_request) base="${PULL_REQUEST_BASE}" ;;
+            *) base="" ;;
+          esac
+          if [[ -z "${base}" || "${base}" =~ ^0+$ ]]; then
+            echo "Running every scenario for the ${EVENT_NAME} event"
+          elif git fetch --no-tags --depth=1 origin "${base}" && git diff --name-only "${base}" HEAD > "${RUNNER_TEMP}/changed-files.txt"; then
+            echo "Files changed since ${base}:"
+            cat "${RUNNER_TEMP}/changed-files.txt"
+            echo "file=${RUNNER_TEMP}/changed-files.txt" >> "${GITHUB_OUTPUT}"
+          else
+            echo "Unable to compare with ${base}; running every scenario"
+          fi
+      # Scenarios run.sh would skip on this runner (disabled, missing secrets, outside their run window) get no job.
+      - name: Select Scenarios
+        shell: bash
+        env:
+          CHANGED_FILES: ${{ steps.changed-files.outputs.file }}
+        run: |
+          python3 ./ci/tests/puppeteer/select-scenarios.py ${CHANGED_FILES:+--changed-files "${CHANGED_FILES}"} \
+            > "$RUNNER_TEMP/puppeteer-scenarios.json"
       - name: Select Previously Failed Jobs
         if: ${{ inputs.retryFailedScenarios }}
         shell: bash
@@ -148,12 +172,46 @@ jobs:
             echo "scenarios511=$(jq -c '.[255:511]' "$RUNNER_TEMP/puppeteer-scenarios.json")"
             echo "scenarios766=$(jq -c '.[511:766]' "$RUNNER_TEMP/puppeteer-scenarios.json")"
           } >> "$GITHUB_OUTPUT"
+          total=$(jq length "$RUNNER_TEMP/puppeteer-scenarios.json")
+          if [[ ${total} -gt 766 ]]; then
+            echo "::error::${total} scenarios are selected but the matrix jobs only hold 766; add another matrix job"
+            exit 1
+          fi
+      - name: Set up Nodejs
+        uses: actions/setup-node@v7
+        with:
+          node-version: ${{ env.NODE_CURRENT }}
+          cache: 'npm'
+          cache-dependency-path: ./ci/tests/puppeteer/package.json
+      # Linting runs once here instead of in every scenario job (run.sh --nolint). A lint failure fails this job,
+      # while the scenario jobs still run, so one bad script does not hold back the others.
+      - name: Lint Scenarios
+        shell: bash
+        working-directory: ./ci/tests/puppeteer
+        run: |
+          mapfile -t scenarios < <(jq -r '.[]' "$RUNNER_TEMP/puppeteer-scenarios.json")
+          if [[ ${#scenarios[@]} -eq 0 ]]; then
+            echo "No scenarios to lint"
+            exit 0
+          fi
+          npm install --fetch-timeout 5000 --fetch-retries 3 --fetch-retry-maxtimeout 30000 --no-audit --ignore-scripts
+          failed=0
+          scripts=()
+          for scenario in "${scenarios[@]}"; do
+            if ! jq empty "scenarios/${scenario}/script.json"; then
+              echo "::error file=ci/tests/puppeteer/scenarios/${scenario}/script.json::script.json is not valid JSON"
+              failed=1
+            fi
+            scripts+=("scenarios/${scenario}/script.js")
+          done
+          npx eslint "${scripts[@]}" || failed=1
+          exit ${failed}
 
   ##########################################################################
   puppeteer-tests-255:
     runs-on: ubuntu-latest
     needs: [puppeteer-scenarios]
-    if: ${{ needs.puppeteer-scenarios.outputs.scenarios255 != '[]' }}
+    if: ${{ !cancelled() && needs.puppeteer-scenarios.outputs.scenarios255 != '' && needs.puppeteer-scenarios.outputs.scenarios255 != '[]' }}
     continue-on-error: false
     strategy:
       fail-fast: false
@@ -217,7 +275,7 @@ jobs:
           shell: bash
           command: |
             export RUNNER_OS=${{ runner.os }}
-            ./ci/tests/puppeteer/run.sh --scenario $PWD/ci/tests/puppeteer/scenarios/${{matrix.scenario}}
+            ./ci/tests/puppeteer/run.sh --nolint --scenario $PWD/ci/tests/puppeteer/scenarios/${{matrix.scenario}}
       - name: Docker Prefetch Summary
         if: ${{ always() }}
         continue-on-error: true
@@ -236,7 +294,7 @@ jobs:
   puppeteer-tests-511:
     runs-on: ubuntu-latest
     needs: [puppeteer-scenarios]
-    if: ${{ needs.puppeteer-scenarios.outputs.scenarios511 != '[]' }}
+    if: ${{ !cancelled() && needs.puppeteer-scenarios.outputs.scenarios511 != '' && needs.puppeteer-scenarios.outputs.scenarios511 != '[]' }}
     continue-on-error: false
     strategy:
       fail-fast: false
@@ -300,7 +358,7 @@ jobs:
           shell: bash
           command: |
             export RUNNER_OS=${{ runner.os }}
-            ./ci/tests/puppeteer/run.sh --scenario $PWD/ci/tests/puppeteer/scenarios/${{matrix.scenario}}
+            ./ci/tests/puppeteer/run.sh --nolint --scenario $PWD/ci/tests/puppeteer/scenarios/${{matrix.scenario}}
       - name: Docker Prefetch Summary
         if: ${{ always() }}
         continue-on-error: true
@@ -319,7 +377,7 @@ jobs:
   puppeteer-tests-766:
     runs-on: ubuntu-latest
     needs: [puppeteer-scenarios]
-    if: ${{ needs.puppeteer-scenarios.outputs.scenarios766 != '[]' }}
+    if: ${{ !cancelled() && needs.puppeteer-scenarios.outputs.scenarios766 != '' && needs.puppeteer-scenarios.outputs.scenarios766 != '[]' }}
     continue-on-error: false
     strategy:
       fail-fast: false
@@ -383,7 +441,7 @@ jobs:
           shell: bash
           command: |
             export RUNNER_OS=${{ runner.os }}
-            ./ci/tests/puppeteer/run.sh --scenario $PWD/ci/tests/puppeteer/scenarios/${{matrix.scenario}}
+            ./ci/tests/puppeteer/run.sh --nolint --scenario $PWD/ci/tests/puppeteer/scenarios/${{matrix.scenario}}
       - name: Docker Prefetch Summary
         if: ${{ always() }}
         continue-on-error: true
