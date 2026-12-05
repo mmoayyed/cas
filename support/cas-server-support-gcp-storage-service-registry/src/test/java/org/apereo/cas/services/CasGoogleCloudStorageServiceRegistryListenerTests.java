@@ -14,6 +14,7 @@ import com.google.api.gax.grpc.GrpcTransportChannel;
 import com.google.api.gax.rpc.FixedTransportChannelProvider;
 import com.google.api.gax.rpc.TransportChannelProvider;
 import com.google.auth.ApiKeyCredentials;
+import com.google.cloud.pubsub.v1.AckReplyConsumer;
 import com.google.cloud.pubsub.v1.Publisher;
 import com.google.cloud.pubsub.v1.SubscriptionAdminClient;
 import com.google.cloud.pubsub.v1.SubscriptionAdminSettings;
@@ -47,6 +48,7 @@ import org.springframework.context.ConfigurableApplicationContext;
 import org.springframework.context.annotation.Bean;
 import static org.awaitility.Awaitility.*;
 import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.Mockito.*;
 
 /**
  * This is {@link CasGoogleCloudStorageServiceRegistryListenerTests}.
@@ -125,12 +127,42 @@ class CasGoogleCloudStorageServiceRegistryListenerTests {
         }
     }
 
+    @Test
+    void verifyUnreadableObjectsAreAcknowledged() {
+        val receiver = new CasGoogleCloudServiceRegistryMessageReceiver(servicesManager, storage,
+            new RegisteredServiceJsonSerializer(applicationContext), namingStrategy);
+        val bucket = "listener-" + UUID.randomUUID();
+        val objects = Map.of(
+            "Broken-1.json", "{ \"@class\": \"org.apereo.cas.services.CasRegisteredService\", \"serviceId\": ",
+            "Unknown-2.json", "{ \"@class\": \"org.example.UnknownRegisteredService\", \"id\": 2 }",
+            "notes.txt", "Service definitions are kept in this bucket");
+        try {
+            storage.create(BucketInfo.of(bucket));
+            objects.forEach((name, content) -> storage.create(BlobInfo.newBuilder(bucket, name).build(),
+                content.getBytes(StandardCharsets.UTF_8)));
+            Stream.concat(objects.keySet().stream(), Stream.of("Unnamed.json")).forEach(name -> {
+                for (val type : EventTypes.values()) {
+                    val consumer = mock(AckReplyConsumer.class);
+                    receiver.receiveMessage(buildMessage(bucket, name, type), consumer);
+                    verify(consumer).ack();
+                }
+            });
+        } finally {
+            objects.keySet().forEach(name -> storage.delete(bucket, name));
+            storage.delete(bucket);
+        }
+    }
+
     private static void publishEventForType(final String bucket,
                                             final String name,
                                             final Publisher publisher,
                                             final EventTypes type)
             throws Exception {
-        val message = PubsubMessage.newBuilder()
+        publisher.publish(buildMessage(bucket, name, type)).get();
+    }
+
+    private static PubsubMessage buildMessage(final String bucket, final String name, final EventTypes type) {
+        return PubsubMessage.newBuilder()
             .setData(ByteString.copyFromUtf8("""
                 {
                   "bucket": "%s",
@@ -144,7 +176,6 @@ class CasGoogleCloudStorageServiceRegistryListenerTests {
             .putAttributes("objectGeneration", "1")
             .putAttributes("payloadFormat", "JSON_API_V1")
             .build();
-        publisher.publish(message).get();
     }
 
 

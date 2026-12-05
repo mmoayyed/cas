@@ -50,10 +50,12 @@ public class CasGoogleCloudStorageServiceRegistryAutoConfiguration {
         @Qualifier(RegisteredServiceResourceNamingStrategy.BEAN_NAME)
         final RegisteredServiceResourceNamingStrategy registeredServiceResourceNamingStrategy,
         final ConfigurableApplicationContext applicationContext,
+        final CasConfigurationProperties casProperties,
         final ObjectProvider<List<ServiceRegistryListener>> serviceRegistryListeners) {
         return new GoogleCloudStorageServiceRegistry(applicationContext,
             Optional.ofNullable(serviceRegistryListeners.getIfAvailable()).orElseGet(ArrayList::new),
-            registeredServiceResourceNamingStrategy, storage);
+            registeredServiceResourceNamingStrategy, storage,
+            casProperties.getServiceRegistry().getGoogleCloudStorage());
     }
 
     @Bean

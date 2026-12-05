@@ -118,4 +118,9 @@ These numbers come from a single run on one machine and show orders of magnitude
 
 ## Other Stuff
 
+- {: .fixed} The [Google Cloud Storage service registry](../services/GCP-Storage-Service-Management.html) names its buckets
+  after a prefix that can now be defined with `cas.service-registry.google-cloud-storage.bucket-prefix`{: .cas-setting}
+  (`cas-` by default), since bucket names are unique across all of Google Cloud Storage. Only `.json` objects are read,
+  an object that cannot be read as a service definition is skipped instead of stopping the load or the Pub/Sub listener,
+  definitions are looked up by their exact identifier, and deleting a definition no longer creates its bucket.
 {% include release-footer.html %}

@@ -12,6 +12,16 @@ category: Services
 advantage of Google Cloud Storage to store service and application definitions. Applications are grouped based on type
 and are stored in their own bucket, which are managed and/or created automatically.
 
+Each bucket is named after a common prefix followed by the type of the application, as in `cas-cas-client` or
+`cas-saml2-service-provider` with the default `cas-` prefix. The prefix can be defined through CAS settings. Bucket names are
+unique across all of Google Cloud Storage, so each deployment should choose a prefix of its own. Every bucket of the project
+whose name starts with the prefix is treated as part of the service registry.
+
+Only objects whose name ends with `.json` are read as service definitions; other objects in the buckets are left alone.
+An object that cannot be parsed, or that does not describe a service definition, is skipped with a warning in the logs,
+and the remaining definitions are still loaded. Definitions are looked up by the identifier carried in the object name,
+which CAS writes as `<name>-<id>.json`.
+
 Support is enabled by including the following dependency in the overlay:
 
 {% include_cached casmodule.html group="org.apereo.cas" module="cas-server-support-gcp-storage-service-registry" %}
@@ -25,7 +35,7 @@ please [review this page](https://cloud.google.com/docs/authentication/applicati
 
 ## CAS Configuration
 
-{% include_cached casproperties.html thirdPartyStartsWith="spring.cloud.gcp.storage" %}
+{% include_cached casproperties.html properties="cas.service-registry.google-cloud-storage" thirdPartyStartsWith="spring.cloud.gcp.storage" %}
      
 ## Google Cloud Storage with Pub/Sub Listener
 
@@ -44,7 +54,8 @@ required Pub/Sub infrastructure must exist ahead of time. The Cloud Storage serv
 must also have permission to publish messages to the topic. CAS only consumes messages from the configured 
 subscription; it does not automatically create the topic, subscription, bucket notification, or IAM bindings.
 
-You may configure the bucket to emit supported events such as `OBJECT_FINALIZE` and `OBJECT_DELETE`.
+You may configure the bucket to emit supported events such as `OBJECT_FINALIZE` and `OBJECT_DELETE`. Events for objects
+that are not service definitions, or whose content cannot be read as one, are acknowledged and ignored.
 
 {% include_cached featuretoggles.html features="ServiceRegistry.gcp-storage-pubsub" %}
           

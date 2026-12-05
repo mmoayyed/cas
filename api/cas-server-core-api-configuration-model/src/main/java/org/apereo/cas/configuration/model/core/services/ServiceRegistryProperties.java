@@ -8,6 +8,7 @@ import org.apereo.cas.configuration.model.support.cassandra.serviceregistry.Cass
 import org.apereo.cas.configuration.model.support.dynamodb.DynamoDbServiceRegistryProperties;
 import org.apereo.cas.configuration.model.support.email.EmailProperties;
 import org.apereo.cas.configuration.model.support.gcp.GoogleCloudFirestoreServiceRegistryProperties;
+import org.apereo.cas.configuration.model.support.gcp.GoogleCloudStorageServiceRegistryProperties;
 import org.apereo.cas.configuration.model.support.git.services.GitServiceRegistryProperties;
 import org.apereo.cas.configuration.model.support.jpa.serviceregistry.JpaServiceRegistryProperties;
 import org.apereo.cas.configuration.model.support.ldap.serviceregistry.LdapServiceRegistryProperties;
@@ -110,6 +111,12 @@ public class ServiceRegistryProperties implements Serializable {
      */
     @NestedConfigurationProperty
     private GoogleCloudFirestoreServiceRegistryProperties googleCloudFirestore = new GoogleCloudFirestoreServiceRegistryProperties();
+
+    /**
+     * Properties pertaining to GCP storage service registry.
+     */
+    @NestedConfigurationProperty
+    private GoogleCloudStorageServiceRegistryProperties googleCloudStorage = new GoogleCloudStorageServiceRegistryProperties();
 
     /**
      * Properties pertaining to streaming service registry content over the wire.
