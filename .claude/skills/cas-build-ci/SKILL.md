@@ -1,6 +1,6 @@
 ---
 name: cas-build-ci
-description: "Gradle build logic and CI: configuration and build cache, Isolated Projects, test-category discovery, CasBuildSettings flags, the GitHub Actions workflows (coverage, Sonar, Codecov, CodeQL) and GraalVM native images. Use when changing buildSrc, gradle/, settings.gradle, .github/workflows or ci/; dependency bundles are in cas-dependencies."
+description: "Gradle build logic and CI: configuration and build cache, Isolated Projects, test-category discovery, CasBuildSettings flags, the GitHub Actions workflows (coverage, Sonar, Codecov, CodeQL, PR triage) and GraalVM native images. Use when changing buildSrc, gradle/, settings.gradle, .github/workflows or ci/; dependency bundles are in cas-dependencies."
 ---
 
 # CAS build and CI workflows
@@ -71,6 +71,13 @@ description: "Gradle build logic and CI: configuration and build cache, Isolated
   same code on master and 8.0.x). Bundles must be zipped from inside the bundle root so entries start with `org/…`
   (zipping `build/nmcp/zip/org` from the repo root bakes the path in and Central rejects it); the function verifies the
   parts hold exactly the aggregation's files, and `curl` needs `--fail-with-body` or HTTP errors pass as success.
+- The `PR Triage` workflow (`.github/workflows/pr-triage.yml`, `.github/scripts/pr-triage.mjs`, tests in
+  `pr-triage.test.mjs`) labels pull requests that look unverified. Its signals: `Human-Verified: no`, an unticked box or
+  a removed checklist, agent trailers and emails, web-editor commits, references that do not exist, Java changes without
+  tests, line comments in Java, the author's activity across GitHub and, when configured, a model review of the diff (OpenAI-compatible endpoint; GitHub
+  Models was retired in July 2026). It skips
+  maintainers, drafts and automation accounts (`apereocas-bot`, Dependabot, Renovate, other non-agent bots). The model's
+  verdict only adds points; keep everything taken from the pull request inside the prompt's untrusted block.
 
 ## Native images
 

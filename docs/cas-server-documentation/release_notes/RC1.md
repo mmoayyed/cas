@@ -174,5 +174,9 @@ These numbers come from a single run on one machine and show orders of magnitude
 - {: .fixed data-area="general"} Cookies with `SameSite=None`, which includes the default policy, are always marked `Secure`
   when they are set and when they are removed, so browsers no longer drop them when the cookie is configured with
   `secure=false`.
+- {: .changed data-area="project"} Pull requests to CAS carry an *AI Disclosure* block and ask the contributor to confirm,
+  as a person, that they built, tested and read the change. Pull requests that look like unverified agent output are
+  labeled for human verification with one explanatory comment. See
+  [Can I use AI tools?](../../developer/Contributor-Guidelines.html#can-i-use-ai-tools).
 
 {% include release-footer.html %}

@@ -1,8 +1,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
-    commentBody, descriptionMarkers, evaluate, findReferences, javaCommentDensity, judgementPrompt, parseJudgement,
-    skipReason, webEditorCommits
+    commentBody, descriptionMarkers, evaluate, findReferences, javaCommentDensity, judgementPrompt, judgementRequest,
+    parseJudgement, skipReason, webEditorCommits
 } from "./pr-triage.mjs";
 
 const NOW = new Date("2026-12-03T00:00:00Z");
@@ -162,8 +162,19 @@ test("the model prompt keeps pull request content inside the untrusted block and
     assert.ok(messages[1].content.startsWith("<untrusted_pull_request>"));
     assert.equal(messages[1].content.split("</untrusted_pull_request>").length, 2);
     assert.ok(messages[1].content.endsWith("</untrusted_pull_request>"));
-    assert.ok(messages[1].content.length < 40_000);
+    assert.ok(messages[1].content.length < 30_000);
     assert.match(messages[1].content, /50 files in total/);
+});
+
+test("the model request asks for JSON and low reasoning effort only from gpt-oss models", () => {
+    const groq = judgementRequest("openai/gpt-oss-120b", pr(box(false)), [commit("fix")], []);
+    assert.equal(groq.temperature, 0);
+    assert.deepEqual(groq.response_format, {type: "json_object"});
+    assert.equal(groq.reasoning_effort, "low");
+    assert.equal(groq.messages.length, 2);
+    const other = judgementRequest("llama-3.3-70b-versatile", pr(box(false)), [commit("fix")], []);
+    assert.deepEqual(other.response_format, {type: "json_object"});
+    assert.ok(!("reasoning_effort" in other));
 });
 
 test("the comment carries the marker and lists every reason", () => {

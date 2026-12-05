@@ -34,7 +34,7 @@ caught `RuntimeException`/`Error` in Java lines an edit adds, and stop a session
 | [`cas-actuators`](.claude/skills/cas-actuators/SKILL.md) | Actuator endpoints, management security |
 | [`cas-attribute-consent`](.claude/skills/cas-attribute-consent/SKILL.md) | `support/cas-server-support-consent*` |
 | [`cas-backport`](.claude/skills/cas-backport/SKILL.md) | Run by the maintainer as `/cas-backport`: backport verdicts and cherry-pick commands |
-| [`cas-build-ci`](.claude/skills/cas-build-ci/SKILL.md) | Gradle build logic, `.github/workflows`, `ci/` scripts |
+| [`cas-build-ci`](.claude/skills/cas-build-ci/SKILL.md) | Gradle build logic, `.github/workflows` (incl. PR triage), `ci/` scripts |
 | [`cas-dependencies`](.claude/skills/cas-dependencies/SKILL.md) | `gradle/dependencies.gradle`, `gradle/libs.versions.toml`, bundles, war contents and size |
 | [`cas-docs-site`](.claude/skills/cas-docs-site/SKILL.md) | `docs/**`, release notes, `ci/docs/**` |
 | [`cas-google-authenticator`](.claude/skills/cas-google-authenticator/SKILL.md) | `support/cas-server-support-gauth*` |
@@ -203,13 +203,8 @@ caught `RuntimeException`/`Error` in Java lines an edit adds, and stop a session
   person's statement that they built, tested and read the change, and only that person edits them. Unverified pull
   requests may be closed automatically without review, so an agent's pull request is only worth opening once a person
   will build, test and read it.
-- The `PR Triage` workflow (`.github/workflows/pr-triage.yml`, `.github/scripts/pr-triage.mjs`, tests in
-  `pr-triage.test.mjs`) labels pull requests that look unverified. Its signals: `Human-Verified: no`, an unticked box or
-  a removed checklist, agent trailers and emails, web-editor commits, references that do not exist, Java changes without
-  tests, line comments in Java, the author's activity across GitHub and, when configured, a model review of the diff (OpenAI-compatible endpoint; GitHub
-  Models was retired in July 2026). It skips
-  maintainers, drafts and automation accounts (`apereocas-bot`, Dependabot, Renovate, other non-agent bots). The model's
-  verdict only adds points; keep everything taken from the pull request inside the prompt's untrusted block.
+- The `PR Triage` workflow labels pull requests that look unverified; its signals and the accounts it skips are in
+  the `cas-build-ci` skill.
 - This applies to pull request descriptions only; hand-off commit messages for the maintainer (`cas-handoff`) need no
   disclosure.
 

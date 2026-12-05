@@ -293,7 +293,7 @@ export function judgementPrompt(pr, commits, files) {
     let diff = "";
     for (const file of files) {
         const chunk = `--- ${file.filename} (${file.status}, +${file.additions ?? 0} -${file.deletions ?? 0})\n${file.patch ?? "(patch not available)"}\n`;
-        if (diff.length + chunk.length > 24_000) {
+        if (diff.length + chunk.length > 16_000) {
             diff += `--- ${files.length} files in total; the rest is left out\n`;
             break;
         }
@@ -497,6 +497,27 @@ async function gatherWebEditedFiles(repo, commits) {
 }
 
 /**
+ * Builds the chat completions request for the model review: deterministic, in JSON mode, and with low reasoning effort
+ * for gpt-oss models (such as openai/gpt-oss-120b on Groq), whose reasoning tokens count toward the provider's
+ * per-minute token limit; other models get no reasoning_effort, which not every endpoint accepts.
+ *
+ * @param model the model name
+ * @param pr the pull request
+ * @param commits the pull request's commits
+ * @param files the pull request's files, with their patches
+ * @return the request body
+ */
+export function judgementRequest(model, pr, commits, files) {
+    return {
+        model,
+        temperature: 0,
+        response_format: {type: "json_object"},
+        ...(/gpt-oss/i.test(model) ? {reasoning_effort: "low"} : {}),
+        messages: judgementPrompt(pr, commits, files)
+    };
+}
+
+/**
  * Asks a model behind an OpenAI-compatible chat completions endpoint how likely it is that nobody checked the change.
  * The review is off unless PR_TRIAGE_MODEL_URL (the endpoint), PR_TRIAGE_MODEL (the model name) and
  * PR_TRIAGE_MODEL_KEY (the API key) are all set.
@@ -515,7 +536,7 @@ async function gatherJudgement(pr, commits, files) {
     const response = await fetch(url, {
         method: "POST",
         headers: {"Authorization": `Bearer ${key}`, "Content-Type": "application/json"},
-        body: JSON.stringify({model, temperature: 0, messages: judgementPrompt(pr, commits, files)}),
+        body: JSON.stringify(judgementRequest(model, pr, commits, files)),
         signal: AbortSignal.timeout(90_000)
     });
     const text = await response.text();
