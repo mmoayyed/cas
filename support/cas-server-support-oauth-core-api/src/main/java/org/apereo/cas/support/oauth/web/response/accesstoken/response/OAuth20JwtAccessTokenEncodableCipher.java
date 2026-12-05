@@ -103,6 +103,15 @@ class OAuth20JwtAccessTokenEncodableCipher implements EncodableCipher<String, St
         return new HashMap<>();
     }
 
+    /**
+     * Collect the claims of a JWT access token: the attributes released to the application, along with the protocol
+     * claims of the token. The actor of a token issued by a token exchange ({@code act}, RFC 8693, section 4.1) is read
+     * from the token itself and not from the attributes released to the application, so that a delegated token never
+     * reads as a token issued to its subject directly, whatever the attribute release policy of the application.
+     *
+     * @return the claims
+     * @throws Throwable the throwable
+     */
     protected Map<String, List<Object>> collectClaimsForAccessToken() throws Throwable {
         val activePrincipal = buildPrincipalForAttributeFilter(token, registeredService);
         val principal = configurationContext.getProfileScopeToAttributesFilter()
@@ -120,9 +129,8 @@ class OAuth20JwtAccessTokenEncodableCipher implements EncodableCipher<String, St
             attributesToRelease.put(OAuth20Constants.DPOP_CONFIRMATION, originalAttributes.get(OAuth20Constants.DPOP_CONFIRMATION));
         }
 
-        if (originalAttributes.containsKey(OAuth20Constants.CLAIM_ACT)) {
-            attributesToRelease.put(OAuth20Constants.CLAIM_ACT, originalAttributes.get(OAuth20Constants.CLAIM_ACT));
-        }
+        FunctionUtils.doIfNotNull(token.getAuthentication().getAttributes().get(OAuth20Constants.CLAIM_ACT),
+            actor -> attributesToRelease.put(OAuth20Constants.CLAIM_ACT, actor));
 
         OAuth20Utils.getBoundCertificateThumbprint(token).ifPresent(thumbprint -> {
             val claim = new X509CertificateConfirmation(new Base64URL(thumbprint)).toJWTClaim();

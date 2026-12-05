@@ -221,6 +221,10 @@ description: "CAS OAuth2/OIDC protocol behavior: token endpoint errors, RFC 8707
   client without grant types is left alone), rotation for public clients. Evaluation order does not matter for them:
   OAuth/OIDC services are located only by `OAuth20ServicesManagerRegisteredServiceLocator`, which requires the request's
   `client_id`, so a registered client cannot shadow another application whatever its order.
+- `OidcServiceRegistryListener.reconcile` keeps the assigned attribute release policy (scope-free) when the service's
+  scopes are only `openid` and `device_sso` (`CLAIMLESS_SCOPES`); any claim-bearing scope turns it into the scope
+  policies, and no matching policy means `DenyAllAttributeReleasePolicy`, which also withholds authentication attributes.
+  Adding a scope to a scenario's service can therefore silently change what its tokens carry.
 - Consent for clients that registered themselves (`OidcConsentApprovalViewResolver`): client ID metadata document clients
   always consent; dynamically registered ones (`OidcClientRegistrationUtils.isDynamicallyRegistered`) consent unless the
   client's own `bypassApprovalPrompt` is set, so the global OAuth bypass does not cover them. Both get the redirect host and

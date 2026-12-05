@@ -35,6 +35,13 @@ public class OidcServiceRegistryListener implements ServiceRegistryListener {
     @Serial
     private static final long serialVersionUID = -2492163812728091841L;
 
+    /**
+     * Scopes that release no claims of their own: a service that defines no other scope keeps the attribute release
+     * policy assigned to it, as it would without scopes.
+     */
+    private static final Set<String> CLAIMLESS_SCOPES = Set.of(OidcConstants.StandardScopes.OPENID.getScope(),
+        OidcConstants.StandardScopes.DEVICE_SSO.getScope());
+
     private final OidcAttributeReleasePolicyFactory attributeReleasePolicyFactory;
 
     private static void addAttributeReleasePolicy(
@@ -163,7 +170,7 @@ public class OidcServiceRegistryListener implements ServiceRegistryListener {
         }
 
         val scopeFree = definedServiceScopes.isEmpty()
-            || (definedServiceScopes.size() == 1 && definedServiceScopes.contains(OidcConstants.StandardScopes.OPENID.getScope()))
+            || CLAIMLESS_SCOPES.containsAll(definedServiceScopes)
             || oidcService.getAttributeReleasePolicy() instanceof OidcScopeFreeAttributeReleasePolicy
             || (oidcService.getAttributeReleasePolicy() instanceof final RegisteredServiceChainingAttributeReleasePolicy chain
                 && chain.getPolicies().stream().anyMatch(OidcScopeFreeAttributeReleasePolicy.class::isInstance));

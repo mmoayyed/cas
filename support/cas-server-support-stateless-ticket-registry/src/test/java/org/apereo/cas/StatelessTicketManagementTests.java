@@ -38,6 +38,7 @@ import org.junit.jupiter.params.provider.MethodSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.autoconfigure.ImportAutoConfiguration;
+import static org.awaitility.Awaitility.*;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.junit.jupiter.params.provider.Arguments.arguments;
 
@@ -93,11 +94,16 @@ class StatelessTicketManagementTests extends AbstractCentralAuthenticationServic
         assertTrue(attributes.containsKey("binaryAttribute"));
     }
 
+    /**
+     * Loggers may be asynchronous, as they are with the context selector of {@code cas-server-core-logging-api}, so the
+     * warning reaches the appender on another thread. Both tickets are validated first and the warning for the long ticket
+     * is awaited; since events are delivered in order, a warning for the ticket at the limit would have arrived before it.
+     */
     @Test
     void verifyTicketsLongerThanMaximumLengthAreReported() {
         val compactor = applicationContext.getBean("serviceTicketCompactor", TicketCompactor.class);
         val messages = new CopyOnWriteArrayList<String>();
-        final AbstractAppender appender = new AbstractAppender("StatelessTicketManagementTestsAppender",
+        val appender = new AbstractAppender("StatelessTicketManagementTestsAppender",
             null, PatternLayout.createDefaultLayout(), true, Property.EMPTY_ARRAY) {
             @Override
             public void append(final LogEvent event) {
@@ -115,10 +121,10 @@ class StatelessTicketManagementTests extends AbstractCentralAuthenticationServic
             val ticketAtLimit = ticketPrefix + '-' + RandomUtils.randomAlphanumeric((int) TicketCompactor.MAXIMUM_TICKET_LENGTH - ticketPrefix.length() - 1);
             assertEquals(TicketCompactor.MAXIMUM_TICKET_LENGTH, ticketAtLimit.length());
             compactor.validate(new DefaultEncodedTicket(ticketAtLimit, ticketPrefix));
-            assertTrue(messages.stream().noneMatch(message -> message.contains(ticketPrefix)));
             val longTicket = ticketAtLimit + 'A';
             compactor.validate(new DefaultEncodedTicket(longTicket, ticketPrefix));
-            assertTrue(messages.stream().anyMatch(message -> message.contains(ticketPrefix)));
+            await().atMost(Duration.ofSeconds(10)).until(() -> messages.stream().anyMatch(message -> message.contains(ticketPrefix)));
+            assertEquals(1, messages.stream().filter(message -> message.contains(ticketPrefix)).count());
             assertTrue(messages.stream().noneMatch(message -> message.contains(longTicket)));
         } finally {
             context.getConfiguration().removeLogger(loggerConfig.getName());

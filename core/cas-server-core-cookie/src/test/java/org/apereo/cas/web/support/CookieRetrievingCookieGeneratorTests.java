@@ -221,7 +221,7 @@ class CookieRetrievingCookieGeneratorTests {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"None", "none", ""})
+    @ValueSource(strings = {"None", "none", StringUtils.EMPTY})
     void verifyCookieSameSiteNoneIsAlwaysSecure(final String sameSitePolicy) throws Throwable {
         val ctx = getCookieGenerationContext().setSameSitePolicy(sameSitePolicy).setSecure(false);
         val gen = CookieUtils.buildCookieRetrievingGenerator(new DefaultCasCookieValueManager(

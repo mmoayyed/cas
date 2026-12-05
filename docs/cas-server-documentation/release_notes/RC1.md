@@ -202,8 +202,11 @@ These numbers come from single runs on one machine and show orders of magnitude 
   after a prefix that can now be defined with `cas.service-registry.google-cloud-storage.bucket-prefix`{: .cas-setting}
   (`cas-` by default), since bucket names are unique across all of Google Cloud Storage. Only `.json` objects are read,
   an object that cannot be read as a service definition is skipped instead of stopping the load or the Pub/Sub listener,
-  definitions are looked up by their exact identifier, renaming a definition no longer leaves its earlier copy behind, and
-  deleting a definition no longer creates its bucket.
+  definitions are looked up by their exact identifier, renaming a definition no longer leaves its earlier copy behind,
+  deleting a definition no longer creates its bucket, and a definition without a description can be saved.
+- {: .fixed data-area="oidc"} An OpenID Connect application whose scopes are `openid` and `device_sso` keeps the attribute
+  release policy assigned to it, as one with only the `openid` scope does, instead of releasing no claims at all. A JWT access
+  token issued by a token exchange always carries its actor (`act`), whatever the attribute release policy of the application.
 - {: .fixed data-area="general"} Cookies with `SameSite=None`, which includes the default policy, are always marked `Secure`
   when they are set and when they are removed, so browsers no longer drop them when the cookie is configured with
   `secure=false`.

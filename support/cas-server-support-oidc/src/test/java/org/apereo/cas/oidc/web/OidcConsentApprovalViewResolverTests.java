@@ -188,7 +188,8 @@ class OidcConsentApprovalViewResolverTests extends AbstractOidcTests {
 
     private MockHttpServletRequest newPushedAuthorizationRequest(final OidcRegisteredService registeredService,
                                                                  final DefaultOAuth20UserProfile profile,
-                                                                 final String... scopes) throws Throwable {
+                                                                 final String... scopes)
+            throws Throwable {
         val holder = AccessTokenRequestContext.builder()
             .clientId(registeredService.getClientId())
             .service(RegisteredServiceTestUtils.getService())

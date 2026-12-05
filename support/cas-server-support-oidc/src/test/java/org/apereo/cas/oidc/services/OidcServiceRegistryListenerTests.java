@@ -175,6 +175,21 @@ class OidcServiceRegistryListenerTests extends AbstractOidcTests {
     }
 
     @Test
+    void verifyDeviceSsoScopeKeepsAssignedPolicy() {
+        var service = getOidcRegisteredService();
+        service.getScopes().clear();
+        service.getScopes().addAll(Set.of(OidcConstants.StandardScopes.OPENID.getScope(), OidcConstants.StandardScopes.DEVICE_SSO.getScope()));
+        service.setAttributeReleasePolicy(new ReturnAllowedAttributeReleasePolicy(CollectionUtils.wrapList("cn")));
+        service = (OidcRegisteredService) oidcServiceRegistryListener.postLoad(service);
+        assertInstanceOf(ReturnAllowedAttributeReleasePolicy.class, service.getAttributeReleasePolicy());
+
+        service.getScopes().add(OidcConstants.StandardScopes.PHONE.getScope());
+        service.setAttributeReleasePolicy(new ReturnAllowedAttributeReleasePolicy(CollectionUtils.wrapList("cn")));
+        service = (OidcRegisteredService) oidcServiceRegistryListener.postLoad(service);
+        assertInstanceOf(OidcPhoneScopeAttributeReleasePolicy.class, service.getAttributeReleasePolicy());
+    }
+
+    @Test
     void verifyReleasePolicyStartingWithChain() {
         var service = getOidcRegisteredService();
         service.getScopes().clear();

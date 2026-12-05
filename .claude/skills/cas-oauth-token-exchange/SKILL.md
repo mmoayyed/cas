@@ -32,6 +32,9 @@ General OAuth/OIDC protocol rules (resource indicators, DPoP, request objects) a
   which native SSO sends), else `invalid_target`. Native SSO is cross-client, so the second app's policy lists the first.
   Both policy fields are also Palantir wizard fields (`palantir-services-wizard-oauth.js`, suggestions, and the
   `palantir-services-editor` round trip).
+- The JWT access token reads `act` from the token's own authentication (`OAuth20JwtAccessTokenEncodableCipher
+  .collectClaimsForAccessToken`), never through the authentication attribute release policy: a service whose release
+  policy denies everything still gets `act`, or the delegated token would read as one issued to the subject.
 - A refused actor refuses the exchange (never issue without it), and `OAuth20DefaultTokenGenerator.determineActor` keeps
   the subject token's `act`, nesting it under a new actor (RFC 8693 section 4.1). `act` holds `sub` and `client_id`: the
   base extractor stamps the actor token's client id on the actor authentication (`client_id` attribute; ID-token actors

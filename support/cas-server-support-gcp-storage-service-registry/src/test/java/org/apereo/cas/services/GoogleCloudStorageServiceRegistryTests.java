@@ -77,9 +77,13 @@ class GoogleCloudStorageServiceRegistryTests extends AbstractServiceRegistryTest
     @Test
     void verifyBucketPrefix() {
         val registeredService = buildRegisteredServiceInstance(RandomUtils.nextInt(), CasRegisteredService.class);
+        registeredService.setDescription(null);
         newServiceRegistry.save(registeredService);
         assertNotNull(storage.get(CAS_CLIENT_BUCKET));
         assertEquals(Set.of(registeredService.getId()), loadServiceIds());
+        val metadata = storage.get(CAS_CLIENT_BUCKET, namingStrategy.build(registeredService, "json")).getMetadata();
+        assertEquals(String.valueOf(registeredService.getId()), metadata.get("id"));
+        assertFalse(metadata.containsKey("description"));
     }
 
     @Test

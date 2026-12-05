@@ -61,11 +61,7 @@ public class GoogleCloudStorageServiceRegistry extends AbstractServiceRegistry {
             try (val baos = new ByteArrayOutputStream()) {
                 val blobId = BlobId.of(bucket, filename);
                 val blobInfo = BlobInfo.newBuilder(blobId)
-                    .setMetadata(Map.of(
-                        "name", registeredService.getName(),
-                        "id", String.valueOf(registeredService.getId()),
-                        "description", registeredService.getDescription()
-                    ))
+                    .setMetadata(buildObjectMetadata(registeredService))
                     .setContentEncoding(StandardCharsets.UTF_8.name())
                     .setContentType(MediaType.APPLICATION_JSON_VALUE)
                     .build();
@@ -76,6 +72,21 @@ public class GoogleCloudStorageServiceRegistry extends AbstractServiceRegistry {
                 return registeredService;
             }
         });
+    }
+
+    /**
+     * The metadata of the object that holds a service definition: its name, id and description. A service may have no
+     * name or description, such as one imported or created without them, and only the values it has are kept.
+     *
+     * @param registeredService the registered service
+     * @return the object metadata
+     */
+    protected Map<String, String> buildObjectMetadata(final RegisteredService registeredService) {
+        val metadata = new LinkedHashMap<String, String>();
+        FunctionUtils.doIfNotNull(registeredService.getName(), name -> metadata.put("name", name));
+        metadata.put("id", String.valueOf(registeredService.getId()));
+        FunctionUtils.doIfNotNull(registeredService.getDescription(), description -> metadata.put("description", description));
+        return metadata;
     }
 
     @Override

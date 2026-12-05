@@ -143,6 +143,11 @@ description: "Run and write tests: testcas.sh categories, JUnit tags and module 
   logger waits for `context::isStarted` instead (`CasAppenderTests`): the configuration is assigned before the loggers
   are updated, and the context is marked started only after both. A VM run must put the module's own
   `build/resources/test` first on the class path, or another module's `log4j2-test.xml` wins.
+- `cas-server-core-logging-api` ships `log4j2.component.properties` with `AsyncLoggerContextSelector`, so in any module
+  that has it on the test class path a test appender receives events on another thread. Assert on captured messages
+  only after awaiting the expected one; a `noneMatch` checked right after the call proves nothing. Events arrive in
+  order, so log the event that must not appear first, then await the one that must, then assert on both
+  (`StatelessTicketManagementTests.verifyTicketsLongerThanMaximumLengthAreReported`).
 - `MockWebServer` stops serving for good after a `SocketException` in its worker (`running = false`), while its port
   keeps accepting connections: later requests then hang until the client times out and retries (four 5 s attempts
   through `HttpUtils`). A response the client is entitled to abandon, such as a `304` the server still sends a body with,

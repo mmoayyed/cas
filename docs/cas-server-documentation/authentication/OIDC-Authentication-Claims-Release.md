@@ -70,8 +70,8 @@ the following example to release `userX` as a *claim*:
 }
 ```
 
-A scope-free attribute release policy is activated when the service definition does not specify any scopes, or the only scope that
-the service definition contains is the `openid` scope. A *scope-free* attribute release policy has the ability to process release claims
+A scope-free attribute release policy is activated when the service definition does not specify any scopes, or the only scopes that
+the service definition contains are `openid` and `device_sso`, neither of which releases claims of its own. A *scope-free* attribute release policy has the ability to process release claims
 regardless of the requested scopes, which may prove useful in scenarios where a relying party needs to receive claims and yet
 does not correctly or sufficiently specify a scope in authorization requests.
 
