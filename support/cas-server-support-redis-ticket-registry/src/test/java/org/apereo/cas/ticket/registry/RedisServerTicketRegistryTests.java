@@ -11,6 +11,7 @@ import org.apereo.cas.authentication.principal.WebApplicationService;
 import org.apereo.cas.config.CasRedisCoreAutoConfiguration;
 import org.apereo.cas.config.CasRedisTicketRegistryAutoConfiguration;
 import org.apereo.cas.redis.core.CasRedisTemplate;
+import org.apereo.cas.redis.core.RedisModulesOperations;
 import org.apereo.cas.services.RegisteredServiceTestUtils;
 import org.apereo.cas.test.CasTestExtension;
 import org.apereo.cas.ticket.AuthenticationAwareTicket;
@@ -41,16 +42,33 @@ import org.apereo.cas.util.junit.EnabledIfListeningOnPort;
 import org.apereo.cas.util.serialization.SerializationUtils;
 import org.apereo.cas.util.thread.Cleanable;
 import com.github.benmanes.caffeine.cache.Cache;
+import com.google.common.collect.Iterators;
+import io.lettuce.core.ClientOptions;
+import io.lettuce.core.LettuceFutures;
+import io.lettuce.core.RedisClient;
+import io.lettuce.core.RedisFuture;
+import io.lettuce.core.RedisURI;
+import io.lettuce.core.ScanArgs;
+import io.lettuce.core.ScanIterator;
+import io.lettuce.core.api.StatefulRedisConnection;
+import io.lettuce.core.api.sync.RedisCommands;
+import io.lettuce.core.codec.ByteArrayCodec;
+import io.lettuce.core.output.NestedMultiOutput;
+import io.lettuce.core.protocol.CommandArgs;
+import io.lettuce.core.protocol.ProtocolKeyword;
+import io.lettuce.core.protocol.ProtocolVersion;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import lombok.val;
 import org.apache.commons.lang3.StringUtils;
+import org.apache.commons.lang3.Strings;
 import org.apache.commons.lang3.time.StopWatch;
 import org.jooq.lambda.Unchecked;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.RepeatedTest;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.api.parallel.ResourceLock;
 import org.junitpioneer.jupiter.RetryingTest;
@@ -1057,6 +1075,289 @@ class RedisServerTicketRegistryTests {
             assertTrue(ticket.getServices().isEmpty());
         }
 
+    }
+
+    /**
+     * Temporary measurement, to be removed once the handling of attribute values in the search index is decided: what the
+     * attribute values of single sign-on sessions cost Redis. Runs only with {@code REDIS_ATTRIBUTE_MEASUREMENT=true},
+     * against database 0 with the search index, and empties the registry before and after.
+     */
+    @Nested
+    @EnabledIfEnvironmentVariable(named = "REDIS_ATTRIBUTE_MEASUREMENT", matches = "true")
+    @TestPropertySource(properties = {
+        "cas.ticket.registry.redis.protocol-version=RESP2",
+        "cas.ticket.registry.redis.host=localhost",
+        "cas.ticket.registry.redis.port=6379",
+        "cas.ticket.registry.redis.pool.max-active=64",
+        "cas.ticket.registry.redis.pool.enabled=true",
+        "CasFeatureModule.TicketRegistry.redis-messaging.enabled=false",
+        "cas.ticket.registry.redis.crypto.enabled=false"
+    })
+    @Tag("TicketRegistryTestWithoutEncryption")
+    class AttributeIndexMeasurementPlainTests extends BaseRedisSentinelTicketRegistryTests {
+        @Autowired
+        @Qualifier(RedisModulesOperations.BEAN_NAME)
+        private RedisModulesOperations redisModulesOperations;
+
+        @RepeatedTest(1)
+        void measureAttributeIndex() throws Throwable {
+            new AttributeIndexMeasurement(getNewTicketRegistry(), redisModulesOperations, "off").run();
+        }
+    }
+
+    /**
+     * Temporary measurement, to be removed with {@link AttributeIndexMeasurementPlainTests}, with tickets encrypted.
+     */
+    @Nested
+    @EnabledIfEnvironmentVariable(named = "REDIS_ATTRIBUTE_MEASUREMENT", matches = "true")
+    @TestPropertySource(properties = {
+        "cas.ticket.registry.redis.protocol-version=RESP2",
+        "cas.ticket.registry.redis.host=localhost",
+        "cas.ticket.registry.redis.port=6379",
+        "cas.ticket.registry.redis.pool.max-active=64",
+        "cas.ticket.registry.redis.pool.enabled=true",
+        "CasFeatureModule.TicketRegistry.redis-messaging.enabled=false",
+        "cas.ticket.registry.redis.crypto.enabled=true",
+        "cas.ticket.registry.redis.crypto.encryption.key=BXRiSBWJcRksTizjdaCoLw",
+        "cas.ticket.registry.redis.crypto.signing.key=cAPyoHMrOMWrwydOXzBA-ufZQM-TilnLjbRgMQWlUlwFmy07bOtAgCIdNBma3c5P4ae_JV6n1OpOAYqSh2NkmQ"
+    })
+    @Tag("TicketRegistryTestWithEncryption")
+    class AttributeIndexMeasurementEncryptedTests extends BaseRedisSentinelTicketRegistryTests {
+        @Autowired
+        @Qualifier(RedisModulesOperations.BEAN_NAME)
+        private RedisModulesOperations redisModulesOperations;
+
+        @RepeatedTest(1)
+        void measureAttributeIndex() throws Throwable {
+            new AttributeIndexMeasurement(getNewTicketRegistry(), redisModulesOperations, "on").run();
+        }
+    }
+
+    /**
+     * Adds single sign-on sessions whose principal and authentication carry a directory-like set of attributes, then
+     * measures Redis memory, the size of the search index, the sizes of a session's hash and the time Redis spends
+     * writing a session again, which includes indexing it: first with the attribute values as the registry stores them,
+     * then with each value replaced by a fixed-size hash of its name and lower-cased value, then with no attribute values.
+     * The search index is built again from the stored sessions before each measurement, so that its size does not
+     * include entries that a background collection has not yet reclaimed.
+     *
+     * @param ticketRegistry          the ticket registry
+     * @param redisModulesOperations  the search index operations
+     * @param crypto                  whether tickets are encrypted, for the report
+     */
+    private record AttributeIndexMeasurement(TicketRegistry ticketRegistry, RedisModulesOperations redisModulesOperations, String crypto) {
+        private static final String INDEX_NAME = RedisTicketDocument.class.getSimpleName() + "TagIndex";
+
+        private static final String TAG_SEPARATOR = String.valueOf((char) 0x1F);
+
+        private static final String SESSION_KEYS = RedisKeyGenerator.REDIS_NAMESPACE_TICKETS + ':' + TicketGrantingTicket.PREFIX + ":*";
+
+        private static final int BATCH_SIZE = 1000;
+
+        private static final int GROUPS = 500;
+
+        private static final TicketGrantingTicketIdGenerator ID_GENERATOR = new TicketGrantingTicketIdGenerator(10, StringUtils.EMPTY);
+
+        private static final ProtocolKeyword INDEX_INFO = new ProtocolKeyword() {
+            private final byte[] bytes = toString().getBytes(StandardCharsets.US_ASCII);
+
+            @Override
+            public byte[] getBytes() {
+                return bytes.clone();
+            }
+
+            @Override
+            public String toString() {
+                return "FT.INFO";
+            }
+        };
+
+        void run() throws Exception {
+            val sessions = Integer.parseInt(StringUtils.defaultIfBlank(System.getenv("REDIS_ATTRIBUTE_MEASUREMENT_SESSIONS"), "100000"));
+            val groups = Math.min(GROUPS, Integer.parseInt(StringUtils.defaultIfBlank(System.getenv("REDIS_ATTRIBUTE_MEASUREMENT_GROUPS"), "20")));
+            val client = RedisClient.create(RedisURI.create("localhost", 6379));
+            client.setOptions(ClientOptions.builder().protocolVersion(ProtocolVersion.RESP2).build());
+            try (val connection = client.connect(ByteArrayCodec.INSTANCE)) {
+                val commands = connection.sync();
+                ticketRegistry.deleteAll();
+                rebuildIndex(commands);
+                val baseline = usedMemory(commands);
+                val stopWatch = StopWatch.createStarted();
+                IntStream.range(0, sessions).parallel().forEach(Unchecked.intConsumer(index -> ticketRegistry.addTicket(newSession(index, groups))));
+                LOGGER.info("[crypto: [{}]] Added [{}] sessions with [{}] groups each in [{}] ms", crypto, sessions, groups, stopWatch.getTime());
+
+                val rows = new ArrayList<String>();
+                rows.add(measure(commands, "as stored today", sessions, baseline));
+                rewriteAttributes(connection, true);
+                rebuildIndex(commands);
+                rows.add(measure(commands, "fixed-size hashes", sessions, baseline));
+                rewriteAttributes(connection, false);
+                rebuildIndex(commands);
+                rows.add(measure(commands, "not indexed", sessions, baseline));
+
+                val report = String.join("\n", rows) + "\n";
+                LOGGER.info("Attribute values in the search index, [{}] sessions with [{}] groups:\n[{}]", sessions, groups, report);
+                Files.writeString(Path.of("build", "redis-attribute-measurement.md"), report, StandardOpenOption.CREATE, StandardOpenOption.APPEND);
+            } finally {
+                ticketRegistry.deleteAll();
+                client.shutdown();
+            }
+        }
+
+        private static Ticket newSession(final int index, final int groups) {
+            val user = "user-" + index;
+            val principalAttributes = new LinkedHashMap<String, List<Object>>();
+            principalAttributes.put("uid", List.of(user));
+            principalAttributes.put("cn", List.of("User Number " + index));
+            principalAttributes.put("displayName", List.of("User Number " + index));
+            principalAttributes.put("givenName", List.of("User"));
+            principalAttributes.put("sn", List.of("Number-" + index));
+            principalAttributes.put("mail", List.of(user + "@example.org"));
+            principalAttributes.put("eduPersonPrincipalName", List.of(user + "@example.org"));
+            principalAttributes.put("employeeNumber", List.of(String.valueOf(100_000 + index)));
+            principalAttributes.put("department", List.of("Department " + (index % 50)));
+            principalAttributes.put("title", List.of("Title " + (index % 20)));
+            principalAttributes.put("eduPersonAffiliation", List.of("member", "staff", "employee"));
+            principalAttributes.put("memberOf", ThreadLocalRandom.current().ints(0, GROUPS).distinct().limit(groups)
+                .mapToObj(group -> (Object) "cn=group-%d,ou=groups,dc=example,dc=org".formatted(group))
+                .toList());
+            val authenticationAttributes = new LinkedHashMap<String, List<Object>>();
+            authenticationAttributes.put("credentialType", List.of("UsernamePasswordCredential"));
+            authenticationAttributes.put("authenticationMethod", List.of("LdapAuthenticationHandler"));
+            authenticationAttributes.put("successfulAuthenticationHandlers", List.of("LdapAuthenticationHandler"));
+            authenticationAttributes.put("isFromNewLogin", List.of(Boolean.TRUE));
+            authenticationAttributes.put("longTermAuthenticationRequestTokenUsed", List.of(Boolean.FALSE));
+            authenticationAttributes.put("clientIpAddress", List.of("10.%d.%d.%d".formatted((index >> 16) & 0xFF, (index >> 8) & 0xFF, index & 0xFF)));
+            authenticationAttributes.put("serverIpAddress", List.of("10.0.0.1"));
+            authenticationAttributes.put("userAgent", List.of("Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 "
+                + "(KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"));
+            val authentication = CoreAuthenticationTestUtils.getAuthentication(
+                CoreAuthenticationTestUtils.getPrincipal(user, principalAttributes), authenticationAttributes);
+            return new TicketGrantingTicketImpl(ID_GENERATOR.getNewTicketId(TicketGrantingTicket.PREFIX), authentication,
+                new HardTimeoutExpirationPolicy(28_800));
+        }
+
+        private String measure(final RedisCommands<byte[], byte[]> commands, final String attributeValues,
+                               final int sessions, final long baseline) {
+            val info = indexInfo(commands);
+            val keys = Iterators.partition(ScanIterator.scan(commands, ScanArgs.Builder.matches(SESSION_KEYS).limit(BATCH_SIZE)), BATCH_SIZE).next();
+            val attributesField = toBytes(RedisTicketDocument.FIELD_NAME_ATTRIBUTES);
+            val bodyField = toBytes(RedisTicketDocument.FIELD_NAME_BODY);
+            var hashMemory = 0L;
+            var attributesSize = 0L;
+            var bodySize = 0L;
+            var keyLength = 0L;
+            var values = 0L;
+            for (val key : keys) {
+                hashMemory += Objects.requireNonNullElse(commands.memoryUsage(key), 0L);
+                attributesSize += commands.hstrlen(key, attributesField);
+                bodySize += commands.hstrlen(key, bodyField);
+                keyLength += key.length;
+                values += Optional.ofNullable(commands.hget(key, attributesField))
+                    .map(tags -> StringUtils.split(new String(tags, StandardCharsets.UTF_8), TAG_SEPARATOR).length)
+                    .orElse(0);
+            }
+            var userIndexMemory = 0L;
+            var sessionsMemory = 0L;
+            for (var index = 0; index < keys.size(); index++) {
+                val principal = ticketRegistry.digestIdentifier(("user-" + index).toLowerCase(Locale.ROOT));
+                userIndexMemory += Objects.requireNonNullElse(commands.memoryUsage(toBytes(RedisKeyGenerator.forPrincipalTickets(principal))), 0L);
+                sessionsMemory += Objects.requireNonNullElse(commands.memoryUsage(
+                    toBytes(RedisKeyGenerator.REDIS_NAMESPACE_PRINCIPALS + ':' + principal)), 0L);
+            }
+            commands.configResetstat();
+            keys.forEach(key -> commands.hset(key, commands.hgetall(key)));
+            val hsetMicros = Arrays.stream(StringUtils.split(commands.info("commandstats"), "\r\n"))
+                .filter(line -> line.startsWith("cmdstat_hset:"))
+                .flatMap(line -> Arrays.stream(StringUtils.split(StringUtils.substringAfter(line, ':'), ',')))
+                .filter(entry -> entry.startsWith("usec_per_call="))
+                .map(entry -> StringUtils.substringAfter(entry, '='))
+                .findFirst()
+                .orElse("n/a");
+            val count = keys.size();
+            val row = "| %s | %s | %,d | %s | %s | %s | %,d | %,d | %,d | %.1f | %,d | %,d | %,d | %s |".formatted(
+                crypto, attributeValues, (usedMemory(commands) - baseline) / sessions,
+                info.getOrDefault("total_index_memory_sz_mb", "n/a"), info.getOrDefault("tag_overhead_sz_mb", "n/a"),
+                info.getOrDefault("inverted_sz_mb", "n/a"), hashMemory / count, attributesSize / count, bodySize / count,
+                (double) values / count, keyLength / count, userIndexMemory / count, sessionsMemory / count, hsetMicros);
+            LOGGER.info("[crypto: [{}]] [{}]; index statistics [{}]", crypto, row, info);
+            return row;
+        }
+
+        /**
+         * Rewrite the attribute values of every session: each value replaced by the URL-safe Base64 of the SHA-256 of
+         * its lower-cased name and value, or the field removed.
+         *
+         * @param connection the connection
+         * @param hashed     whether to hash the values rather than remove them
+         */
+        private static void rewriteAttributes(final StatefulRedisConnection<byte[], byte[]> connection, final boolean hashed) throws Exception {
+            val commands = connection.async();
+            val field = toBytes(RedisTicketDocument.FIELD_NAME_ATTRIBUTES);
+            val batches = Iterators.partition(ScanIterator.scan(connection.sync(), ScanArgs.Builder.matches(SESSION_KEYS).limit(BATCH_SIZE)), BATCH_SIZE);
+            while (batches.hasNext()) {
+                val keys = batches.next();
+                val writes = new ArrayList<RedisFuture<?>>();
+                if (hashed) {
+                    val reads = keys.stream().map(key -> commands.hget(key, field)).toList();
+                    LettuceFutures.awaitAll(Duration.ofMinutes(1), reads.toArray(Future[]::new));
+                    for (var index = 0; index < keys.size(); index++) {
+                        val tags = reads.get(index).get();
+                        if (tags != null) {
+                            writes.add(commands.hset(keys.get(index), field, toBytes(toHashedTags(new String(tags, StandardCharsets.UTF_8)))));
+                        }
+                    }
+                } else {
+                    keys.forEach(key -> writes.add(commands.hdel(key, field)));
+                }
+                LettuceFutures.awaitAll(Duration.ofMinutes(1), writes.toArray(Future[]::new));
+            }
+        }
+
+        private static String toHashedTags(final String tags) throws Exception {
+            val digest = MessageDigest.getInstance("SHA-256");
+            return Arrays.stream(StringUtils.split(tags, TAG_SEPARATOR))
+                .map(tag -> Base64.getUrlEncoder().withoutPadding().encodeToString(digest.digest(toBytes(tag.toLowerCase(Locale.ROOT)))))
+                .collect(Collectors.joining(TAG_SEPARATOR));
+        }
+
+        private void rebuildIndex(final RedisCommands<byte[], byte[]> commands) {
+            redisModulesOperations.dropIndex(INDEX_NAME);
+            redisModulesOperations.createIndexes(INDEX_NAME, RedisKeyGenerator.REDIS_NAMESPACE_TICKETS + ':', List.of(
+                new RedisModulesOperations.TagField(RedisTicketDocument.FIELD_NAME_PREFIX, TAG_SEPARATOR, true),
+                new RedisModulesOperations.TagField(RedisTicketDocument.FIELD_NAME_SERVICE, TAG_SEPARATOR, true),
+                new RedisModulesOperations.TagField(RedisTicketDocument.FIELD_NAME_ATTRIBUTES, TAG_SEPARATOR, false)));
+            await().atMost(Duration.ofHours(1)).pollInterval(Duration.ofSeconds(1)).until(() -> {
+                val info = indexInfo(commands);
+                return "0".equals(info.get("indexing")) && Strings.CS.startsWith(info.get("percent_indexed"), "1");
+            });
+        }
+
+        private static Map<String, String> indexInfo(final RedisCommands<byte[], byte[]> commands) {
+            val reply = commands.dispatch(INDEX_INFO, new NestedMultiOutput<>(ByteArrayCodec.INSTANCE),
+                new CommandArgs<>(ByteArrayCodec.INSTANCE).add(INDEX_NAME));
+            val info = new LinkedHashMap<String, String>();
+            for (var index = 0; index + 1 < reply.size(); index += 2) {
+                info.put(toText(reply.get(index)), toText(reply.get(index + 1)));
+            }
+            return info;
+        }
+
+        private static long usedMemory(final RedisCommands<byte[], byte[]> commands) {
+            return Arrays.stream(StringUtils.split(commands.info("memory"), "\r\n"))
+                .filter(line -> line.startsWith("used_memory:"))
+                .map(line -> Long.parseLong(StringUtils.substringAfter(line, ':')))
+                .findFirst()
+                .orElseThrow();
+        }
+
+        private static String toText(final Object value) {
+            return value instanceof final byte[] bytes ? new String(bytes, StandardCharsets.UTF_8) : String.valueOf(value);
+        }
+
+        private static byte[] toBytes(final String value) {
+            return value.getBytes(StandardCharsets.UTF_8);
+        }
     }
 
     private static Map<String, byte[]> readTicketHash(final CasRedisTemplate<String, RedisTicketDocument> template,

@@ -49,6 +49,8 @@ public class HazelcastTicketRegistry extends AbstractTicketRegistry {
 
     private final HazelcastInstance hazelcastInstance;
 
+    private final Map<String, IMap<String, HazelcastTicketDocument>> mapInstances = new ConcurrentHashMap<>();
+
     public HazelcastTicketRegistry(final CipherExecutor cipherExecutor,
                                    final TicketSerializationManager ticketSerializationManager,
                                    final TicketCatalog ticketCatalog,
@@ -200,8 +202,11 @@ public class HazelcastTicketRegistry extends AbstractTicketRegistry {
         val counted = new HashSet<String>();
         ticketCatalog.findAll().forEach(definition -> {
             val map = getTicketMapInstanceByMetadata(definition);
-            if (map != null && counted.add(map.getName()) && !map.isEmpty()) {
-                counts.put(definition.getPrefix(), (long) map.size());
+            if (map != null && counted.add(map.getName())) {
+                val size = map.size();
+                if (size > 0) {
+                    counts.put(definition.getPrefix(), (long) size);
+                }
             }
         });
         return counts;
@@ -492,7 +497,7 @@ public class HazelcastTicketRegistry extends AbstractTicketRegistry {
             return 0;
         }
         val map = getTicketMapInstanceByMetadata(metadata);
-        return map != null && map.remove(key) != null ? 1 : 0;
+        return map != null && Boolean.TRUE.equals(map.executeOnKey(key, new HazelcastTicketDocumentRemovalProcessor())) ? 1 : 0;
     }
 
     private Stream<IMap<String, HazelcastTicketDocument>> getTicketMapInstances(final Class<?> ticketType) {
@@ -509,16 +514,19 @@ public class HazelcastTicketRegistry extends AbstractTicketRegistry {
     }
 
     private @Nullable IMap<String, HazelcastTicketDocument> getTicketMapInstanceByMetadata(final TicketDefinition metadata) {
-        val mapName = metadata.getProperties().getStorageName();
-        LOGGER.debug("Locating map name [{}] for ticket definition [{}]", mapName, metadata);
-        return getTicketMapInstance(mapName);
+        return getTicketMapInstance(metadata.getProperties().getStorageName());
     }
 
+    /**
+     * The map proxy for the name, looked up once and then kept, since every operation of the registry needs one.
+     *
+     * @param mapName the map name
+     * @return the map, or {@code null} when it cannot be obtained
+     */
     private @Nullable IMap<String, HazelcastTicketDocument> getTicketMapInstance(@NonNull final String mapName) {
-        return FunctionUtils.doAndHandle(() -> {
-            val inst = hazelcastInstance.<String, HazelcastTicketDocument>getMap(mapName);
-            LOGGER.debug("Located Hazelcast map instance [{}]", mapName);
-            return inst;
-        });
+        return FunctionUtils.doAndHandle(() -> mapInstances.computeIfAbsent(mapName, name -> {
+            LOGGER.debug("Locating Hazelcast map instance [{}]", name);
+            return hazelcastInstance.getMap(name);
+        }));
     }
 }

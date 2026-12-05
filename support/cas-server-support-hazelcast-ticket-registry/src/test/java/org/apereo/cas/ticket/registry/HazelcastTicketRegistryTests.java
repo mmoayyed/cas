@@ -277,7 +277,9 @@ class HazelcastTicketRegistryTests {
             when(instance.getMap(anyString())).thenReturn(ticketMap);
             when(ticketMap.executeOnKeys(anySet(), any())).thenAnswer(invocation -> ((Collection<String>) invocation.getArgument(0))
                 .stream().collect(Collectors.toMap(Function.identity(), _ -> Boolean.TRUE)));
-            when(ticketMap.remove(anyString())).thenReturn(mock(HazelcastTicketDocument.class));
+            when(ticketMap.executeOnKey(anyString(), any())).thenReturn(Boolean.TRUE);
+            when(ticketMap.getName()).thenReturn("tickets");
+            when(ticketMap.size()).thenReturn(4);
             val registry = new HazelcastTicketRegistry(CipherExecutor.noOp(), ticketSerializationManager, ticketCatalog,
                 applicationContext, instance);
 
@@ -289,7 +291,15 @@ class HazelcastTicketRegistryTests {
             }
             assertEquals(4, registry.deleteTicket(ticketGrantingTicket));
             verify(ticketMap, times(1)).executeOnKeys(anySet(), any());
-            verify(ticketMap, times(1)).remove(anyString());
+            verify(ticketMap, times(1)).executeOnKey(anyString(), any());
+            verify(ticketMap, never()).remove(anyString());
+
+            assertEquals(4, registry.countTicketsByType().values().stream().mapToLong(Long::longValue).sum());
+            verify(ticketMap, never()).isEmpty();
+            ticketCatalog.findAll().stream()
+                .map(definition -> definition.getProperties().getStorageName())
+                .distinct()
+                .forEach(name -> verify(instance, atMost(1)).getMap(name));
         }
 
         @RepeatedTest(1)
