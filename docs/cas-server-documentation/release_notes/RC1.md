@@ -133,7 +133,8 @@ These numbers come from a single run on one machine and show orders of magnitude
   after a prefix that can now be defined with `cas.service-registry.google-cloud-storage.bucket-prefix`{: .cas-setting}
   (`cas-` by default), since bucket names are unique across all of Google Cloud Storage. Only `.json` objects are read,
   an object that cannot be read as a service definition is skipped instead of stopping the load or the Pub/Sub listener,
-  definitions are looked up by their exact identifier, and deleting a definition no longer creates its bucket.
+  definitions are looked up by their exact identifier, renaming a definition no longer leaves its earlier copy behind, and
+  deleting a definition no longer creates its bucket.
 - {: .fixed data-area="authentication"} REST authentication refuses an attempt that the `restAuthenticationPolicy` bean
   rejects; such an attempt used to go ahead, receive a ticket-granting ticket and skip multifactor authentication.
 - {: .fixed data-area="oidc"} Token revocation requires client authentication from every confidential client, including

@@ -72,6 +72,7 @@ public class GoogleCloudStorageServiceRegistry extends AbstractServiceRegistry {
                 serializer.to(baos, registeredService);
                 cloudStorage.create(blobInfo, baos.toByteArray());
                 LOGGER.debug("Added service [{}] to [{}] in bucket [{}]", registeredService.getName(), filename, bucket);
+                removeEarlierDefinitions(registeredService, bucket, filename);
                 return registeredService;
             }
         });
@@ -163,6 +164,29 @@ public class GoogleCloudStorageServiceRegistry extends AbstractServiceRegistry {
                 blob.getName(), blob.getBucket(), e.getMessage());
             return Optional.empty();
         }
+    }
+
+    /**
+     * Remove the objects that hold an earlier definition of the same registered service under another name,
+     * left behind when the service was renamed or its type changed, so that one definition remains per identifier.
+     * An object is removed only when its name and its content both carry the identifier of the service.
+     *
+     * @param registeredService the registered service just saved
+     * @param bucket            the bucket of the saved definition
+     * @param filename          the object name of the saved definition
+     */
+    private void removeEarlierDefinitions(final RegisteredService registeredService, final String bucket, final String filename) {
+        listRegistryBuckets()
+            .flatMap(this::listServiceDefinitions)
+            .filter(blob -> !bucket.equals(blob.getBucket()) || !filename.equals(blob.getName()))
+            .filter(blob -> isServiceDefinitionFor(blob.getName(), registeredService.getId()))
+            .forEach(blob -> readServiceDefinition(blob)
+                .filter(definition -> definition.getId() == registeredService.getId())
+                .ifPresent(_ -> {
+                    LOGGER.debug("Removing [{}] in bucket [{}], an earlier definition of service [{}]",
+                        blob.getName(), blob.getBucket(), registeredService.getId());
+                    blob.delete();
+                }));
     }
 
     private boolean isServiceDefinitionFor(final String objectName, final long id) {

@@ -14,6 +14,7 @@ import com.google.cloud.spring.autoconfigure.storage.GcpStorageAutoConfiguration
 import com.google.cloud.spring.autoconfigure.storage.GcpStorageProperties;
 import com.google.cloud.spring.core.GcpProjectIdProvider;
 import com.google.cloud.spring.core.UserAgentHeaderProvider;
+import com.google.cloud.storage.Blob;
 import com.google.cloud.storage.BlobInfo;
 import com.google.cloud.storage.Storage;
 import com.google.cloud.storage.StorageOptions;
@@ -120,6 +121,25 @@ class GoogleCloudStorageServiceRegistryTests extends AbstractServiceRegistryTest
         assertEquals(second.getServiceId(), newServiceRegistry.findServiceById(123).getServiceId());
         assertNull(newServiceRegistry.findServiceById(1));
         assertNull(newServiceRegistry.findServiceById(23));
+    }
+
+    @Test
+    void verifyRenameLeavesSingleDefinition() {
+        val registeredService = buildRegisteredServiceInstance(RandomUtils.nextInt(), CasRegisteredService.class);
+        registeredService.setName("Before");
+        newServiceRegistry.save(registeredService);
+        registeredService.setName("After");
+        newServiceRegistry.save(registeredService);
+
+        val suffix = "-" + registeredService.getId() + ".json";
+        val objects = storage.list(CAS_CLIENT_BUCKET).streamAll()
+            .map(Blob::getName)
+            .filter(name -> name.endsWith(suffix))
+            .toList();
+        assertEquals(List.of("After" + suffix), objects);
+        val loaded = newServiceRegistry.load();
+        assertEquals(1, loaded.size());
+        assertEquals("After", loaded.iterator().next().getName());
     }
 
     @Test
