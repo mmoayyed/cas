@@ -55,8 +55,8 @@ description: "Review and change ticket registries: stateless (compact tickets), 
 - Service, proxy and proxy-granting tickets store the service tenant right after the service
   (`ServiceTicketCompactor.compactService`/`expandService`, `TENANT_INDEX`), so tenant checks still hold after expansion. The
   TGT compactor writes the ticket's tenant into the compacted authentication's `tenant` attribute, from which the TGT factory
-  restores it, since a TGT's tenant may come from the service rather than that attribute. Format version 2 is still
-  unreleased (8.1.0-RC4), so these fields were added without bumping it. `BaseTicketRegistryTests.verifyTicketsKeepTheirTenant`
+  restores it, since a TGT's tenant may come from the service rather than that attribute. These fields were added to
+  format version 2 before it shipped in 8.1.0-RC4, so they did not bump it. `BaseTicketRegistryTests.verifyTicketsKeepTheirTenant`
   checks that every registry keeps the tenant of TGTs and STs.
 - `getMaximumTicketLength` only drives a warning in `TicketCompactor.validate`. Compactors of tickets that travel in URLs
   or headers (ST, PT, OAuth code, AT, RT, device code, device user code) all use `TicketCompactor.MAXIMUM_TICKET_LENGTH`

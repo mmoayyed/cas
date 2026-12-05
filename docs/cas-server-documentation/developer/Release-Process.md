@@ -168,6 +168,11 @@ export REPOSITORY_PWD="..."
 ./ci/release.sh --release-version "8.0.0-RC1" --next-version "8.0.1-SNAPSHOT"
 ```
 
+- If Maven Central times out while receiving the upload, typically on a slower connection, add `--split` to upload the release
+  as several smaller bundles (200 MB each by default, adjustable through the `SPLIT_BUNDLE_MAX_MB` environment variable).
+  Each bundle becomes its own deployment; combine `--split` with `--publishing-type USER_MANAGED` and publish the
+  deployments together from the Central Portal once all of them are validated.
+
 ## Housekeeping
 
 <div class="alert alert-info">:information_source: <strong>Remember</strong><p>This should be automatically handled if the release is running via GitHub Actions. If you're doing this manually and will be updating the release description, try to be keep consistent and follow the same layout as previous releases.</p></div>

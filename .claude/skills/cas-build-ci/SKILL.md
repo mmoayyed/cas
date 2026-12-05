@@ -70,6 +70,10 @@ description: "Gradle build settings (configuration cache, Isolated Projects, bui
 - The CodeQL job (`analysis.yml`) applies `--no-build-cache --rerun-tasks` after its shared build options so traced
   compilation actually runs. The current `settings.gradle` has no CodeQL-specific `JavaCompile` cache guard. Preserve
   these workflow flags: CodeQL only extracts compilations it observes, so restored or up-to-date outputs empty the scan.
+- `ci/release.sh --split` uploads the release to the Central Publisher API as size-capped bundles (`uploadSplitRelease`,
+  same code on master and 8.0.x). Bundles must be zipped from inside the bundle root so entries start with `org/…`
+  (zipping `build/nmcp/zip/org` from the repo root bakes the path in and Central rejects it); the function verifies the
+  parts hold exactly the aggregation's files, and `curl` needs `--fail-with-body` or HTTP errors pass as success.
 
 ## Native images
 

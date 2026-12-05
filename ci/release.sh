@@ -33,6 +33,10 @@ while (("$#")); do
     splitRelease="true"
     shift 1
     ;;
+  *)
+    echo "Unrecognized option: $1" >&2
+    exit 1
+    ;;
   esac
 done
 
@@ -80,6 +84,75 @@ function snapshot() {
   fi
 }
 
+function uploadSplitRelease {
+  local bundleDir="build/nmcp/zip"
+  local stagingDir="${bundleDir}/staging"
+  local maxBundleMb="${SPLIT_BUNDLE_MAX_MB:-200}"
+  local maxBundleKb=$(( maxBundleMb * 1024 ))
+  local part=0
+  local partKb=0
+  local artifactDir artifactKb listFile zipFile name token deploymentId
+
+  rm -rf "${stagingDir}" "${bundleDir}"/cas-part-*.lst "${bundleDir}"/cas-part-*.zip
+  mkdir -p "${stagingDir}"
+  printgreen "Unzipping ${bundleDir}/aggregation.zip..."
+  if ! unzip -q "${bundleDir}/aggregation.zip" -d "${stagingDir}"; then
+    printred "Unable to unzip ${bundleDir}/aggregation.zip."
+    exit 1
+  fi
+
+  printgreen "Splitting the release into bundles of at most ${maxBundleMb} MB..."
+  while read -r artifactDir; do
+    artifactKb=$(du -sk "${stagingDir}/${artifactDir}" | cut -f1)
+    if [[ ${part} -eq 0 || ( $(( partKb + artifactKb )) -gt ${maxBundleKb} && ${partKb} -gt 0 ) ]]; then
+      part=$(( part + 1 ))
+      partKb=0
+    fi
+    listFile=$(printf "%s/cas-part-%02d.lst" "${bundleDir}" "${part}")
+    echo "${artifactDir}" >> "${listFile}"
+    partKb=$(( partKb + artifactKb ))
+  done < <(cd "${stagingDir}" && find . -type f -name '*.pom' | sed -e 's#^\./##' -e 's#/[^/]*/[^/]*$##' | sort -u)
+
+  for listFile in "${bundleDir}"/cas-part-*.lst; do
+    zipFile="${listFile%.lst}.zip"
+    if ! (cd "${stagingDir}" && xargs zip -rq "../$(basename "${zipFile}")" < "../$(basename "${listFile}")"); then
+      printred "Unable to create ${zipFile}."
+      exit 1
+    fi
+  done
+
+  if ! diff -q \
+      <(cd "${stagingDir}" && find . -type f | sed 's#^\./##' | sort) \
+      <(for zipFile in "${bundleDir}"/cas-part-*.zip; do unzip -Z1 "${zipFile}"; done | grep -v '/$' | sort) >/dev/null; then
+    printred "The split bundles do not hold exactly the files of ${bundleDir}/aggregation.zip."
+    exit 1
+  fi
+  rm -rf "${stagingDir}" "${bundleDir}"/cas-part-*.lst
+  ls -lh "${bundleDir}"/cas-part-*.zip
+
+  if [[ "${publishingType}" == "AUTOMATIC" ]]; then
+    printyellow "Each bundle is a separate deployment that publishes on its own once validated."
+    printyellow "Use --publishing-type USER_MANAGED to publish all of them together from the Central Portal."
+  fi
+
+  token=$(printf "%s:%s" "${REPOSITORY_USER}" "${REPOSITORY_PWD}" | base64 | tr -d '\n')
+  for zipFile in "${bundleDir}"/cas-part-*.zip; do
+    name="Apereo-CAS-${casVersion}-$(basename "${zipFile}" .zip)"
+    printgreen "Uploading ${zipFile} ($(du -h "${zipFile}" | cut -f1)) to Maven Central as ${name}..."
+    deploymentId=$(curl --silent --show-error --fail-with-body \
+      --retry 3 --retry-delay 30 \
+      --request POST \
+      --url "https://central.sonatype.com/api/v1/publisher/upload?publishingType=${publishingType}&name=${name}" \
+      --header "Authorization: Bearer ${token}" \
+      --form "bundle=@${zipFile}")
+    if [ $? -ne 0 ]; then
+      printred "Uploading ${zipFile} failed: ${deploymentId}"
+      exit 1
+    fi
+    printgreen "Created deployment ${deploymentId} for ${name}"
+  done
+}
+
 function publish {
     if [[ "${casVersion}" == *SNAPSHOT* ]]; then
         printred "CAS version ${casVersion} cannot be a SNAPSHOT version"
@@ -97,7 +170,7 @@ function publish {
     printgreen "Publishing type is ${publishingType}"
 
     if [[ "${splitRelease}" == "true" ]]; then
-      printgreen "The release is split into multiple artifacts."
+      printgreen "The release is split into multiple bundles."
       task="nmcpZipAggregation"
     else
       task="publishAggregationToCentralPortal"
@@ -113,41 +186,7 @@ function publish {
     fi
     
     if [[ "${splitRelease}" == "true" ]]; then
-      OUTPUT_DIR="build/nmcp/zip"
-      SOURCE_FILE="build/nmcp/zip/aggregation.zip"
-      printgreen "Unzipping the release artifact ${SOURCE_FILE} to ${OUTPUT_DIR}..."
-      unzip -q ${SOURCE_FILE} -d ${OUTPUT_DIR}
-
-      printgreen "Splitting the release into individual artifacts..."
-      zip -rq "$OUTPUT_DIR/cas-webapp-tomcat.zip" ${OUTPUT_DIR}/org/apereo/cas/cas-server-webapp-tomcat
-      zip -rq "$OUTPUT_DIR/cas-webapp-undertow.zip" ${OUTPUT_DIR}/org/apereo/cas/cas-server-webapp-undertow
-      zip -rq "$OUTPUT_DIR/cas-webapp-jetty.zip" ${OUTPUT_DIR}/org/apereo/cas/cas-server-webapp-jetty
-      zip -rq "$OUTPUT_DIR/cas-webapp.zip" ${OUTPUT_DIR}/org/apereo/cas/cas-server-webapp
-      zip -rq "$OUTPUT_DIR/cas-webapp-config-server.zip" ${OUTPUT_DIR}/org/apereo/cas/cas-server-webapp-config-server
-      zip -rq "$OUTPUT_DIR/cas-rest-of-release.zip" ${OUTPUT_DIR}/org/ \
-        -x "org/apereo/cas/cas-server-webapp-tomcat/*" \
-        -x "org/apereo/cas/cas-server-webapp-undertow/*" \
-        -x "org/apereo/cas/cas-server-webapp-jetty/*" \
-        -x "org/apereo/cas/cas-server-webapp-config-server/*" \
-        -x "org/apereo/cas/cas-server-webapp/*"
-      rm -rf ${SOURCE_FILE} ${OUTPUT_DIR}/org/
-      ls -lh "$OUTPUT_DIR"/cas-*.zip
-
-      TOKEN=$(echo -n "${REPOSITORY_USER}:${REPOSITORY_PWD}" | base64 | tr -d '\n')
-      ZIP_FILES=("$OUTPUT_DIR"/cas-*.zip)
-      for ZIP in "${ZIP_FILES[@]}"; do
-        printgreen "Uploading ${ZIP} to Sonatype's Maven Central..."
-        curl --request POST \
-           --url "https://central.sonatype.com/api/v1/publisher/upload?publishingType=${publishingType}&name=Apereo-CAS-${casVersion}-${ZIP}" \
-           --header "Authorization: Bearer ${TOKEN}" \
-           --form "bundle=@${ZIP}" \
-           --write-out "\nHTTP Status: %{http_code}\n"
-        if [ $? -ne 0 ]; then
-          printred "Publishing Apereo CAS ${casVersion} / ${ZIP} failed."
-          exit 1
-        fi
-        gum spin --spinner dot --title "Waiting for task to complete..." -- sleep 2
-      done
+      uploadSplitRelease
     fi
     printgreen "Uploaded CAS release ${casVersion} successfully."
 
