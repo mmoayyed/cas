@@ -23,6 +23,7 @@ caught `RuntimeException`/`Error` in Java lines an edit adds, and stop a session
 |------------------------------------------------------------------------------------------|--------------------------------------------------------------------------------------------------------------|
 | [`cas-actuators`](.claude/skills/cas-actuators/SKILL.md)                                 | Actuator endpoints, management security                                                                      |
 | [`cas-attribute-consent`](.claude/skills/cas-attribute-consent/SKILL.md)                 | `support/cas-server-support-consent*`                                                                        |
+| [`cas-backport`](.claude/skills/cas-backport/SKILL.md) | Run by the maintainer as `/cas-backport`: backport verdicts and cherry-pick commands |
 | [`cas-build-ci`](.claude/skills/cas-build-ci/SKILL.md)                                   | Gradle build logic, `.github/workflows`, `ci/` scripts                                                       |
 | [`cas-dependencies`](.claude/skills/cas-dependencies/SKILL.md)                           | `gradle/dependencies.gradle`, `gradle/libs.versions.toml`, bundles, war contents and size                    |
 | [`cas-docs-site`](.claude/skills/cas-docs-site/SKILL.md)                                 | `docs/**`, release notes, `ci/docs/**`                                                                       |
