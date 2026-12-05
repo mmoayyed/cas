@@ -106,9 +106,9 @@ public class OidcPushedAuthorizationRequestCompactor implements TicketCompactor<
         fields.add(holder.getService().getId());
         fields.add(StringUtils.defaultString(holder.getClientId()));
         fields.add(StringUtils.defaultString(holder.getRedirectUri()));
-        fields.add(Objects.requireNonNullElse(holder.getResponseType(), OAuth20ResponseTypes.NONE).name());
-        fields.add(Objects.requireNonNullElse(holder.getResponseMode(), OAuth20ResponseModeTypes.NONE).name());
-        fields.add(Objects.requireNonNullElse(holder.getGrantType(), OAuth20GrantTypes.NONE).name());
+        fields.add(CompactTicketCodec.encodeEnum(holder.getResponseType(), OAuth20ResponseTypes.NONE));
+        fields.add(CompactTicketCodec.encodeEnum(holder.getResponseMode(), OAuth20ResponseModeTypes.NONE));
+        fields.add(CompactTicketCodec.encodeEnum(holder.getGrantType(), OAuth20GrantTypes.NONE));
         fields.add(CompactTicketCodec.encodeValues(holder.getScopes()));
         fields.add(StringUtils.defaultString(holder.getCodeChallenge()));
         fields.add(StringUtils.defaultString(holder.getCodeChallengeMethod()));
@@ -150,9 +150,9 @@ public class OidcPushedAuthorizationRequestCompactor implements TicketCompactor<
             .registeredService(registeredService)
             .clientId(clientId)
             .redirectUri(structure.get(REDIRECT_URI_INDEX))
-            .responseType(OAuth20ResponseTypes.valueOf(structure.get(RESPONSE_TYPE_INDEX)))
-            .responseMode(OAuth20ResponseModeTypes.valueOf(structure.get(RESPONSE_MODE_INDEX)))
-            .grantType(OAuth20GrantTypes.valueOf(structure.get(GRANT_TYPE_INDEX)))
+            .responseType(CompactTicketCodec.decodeEnum(structure.get(RESPONSE_TYPE_INDEX), OAuth20ResponseTypes.NONE))
+            .responseMode(CompactTicketCodec.decodeEnum(structure.get(RESPONSE_MODE_INDEX), OAuth20ResponseModeTypes.NONE))
+            .grantType(CompactTicketCodec.decodeEnum(structure.get(GRANT_TYPE_INDEX), OAuth20GrantTypes.NONE))
             .scopes(new LinkedHashSet<>(CompactTicketCodec.decodeValues(structure.get(SCOPES_INDEX))))
             .resources(new LinkedHashSet<>(CompactTicketCodec.decodeValues(structure.get(RESOURCES_INDEX))))
             .codeChallenge(structure.get(CODE_CHALLENGE_INDEX))

@@ -93,6 +93,8 @@ class OidcDefaultPushedAuthorizationRequestFactoryTests extends AbstractOidcTest
         assertEquals(registeredService.getClientId(), request.getService().getId());
         assertEquals(holder.getRedirectUri(), request.getRedirectUri());
         assertEquals(OAuth20ResponseModeTypes.QUERY, request.getResponseMode());
+        assertEquals(OAuth20ResponseTypes.CODE, request.getResponseType());
+        assertEquals(OAuth20GrantTypes.AUTHORIZATION_CODE, request.getGrantType());
         assertEquals(holder.getScopes(), request.getScopes());
         assertEquals(holder.getResources(), request.getResources());
         assertEquals(holder.getCodeChallenge(), request.getCodeChallenge());
@@ -102,5 +104,13 @@ class OidcDefaultPushedAuthorizationRequestFactoryTests extends AbstractOidcTest
         assertFalse(request.getParameters().containsKey(OAuth20Constants.CLIENT_SECRET));
         assertEquals(registeredService.getClientId(), request.getAuthentication().getPrincipal().getId());
         assertEquals(List.of("n-0S6_WzA2Mj"), request.getAuthentication().getAttributes().get(OAuth20Constants.NONCE));
+
+        val defaultsTicket = factory.create(holder.withResponseMode(OAuth20ResponseModeTypes.NONE).withGrantType(OAuth20GrantTypes.NONE));
+        val defaultsCompacted = compactor.compact(defaultsTicket);
+        assertFalse(defaultsCompacted.contains(OAuth20GrantTypes.NONE.name()));
+        val defaultsRequest = factory.toAccessTokenRequest((OidcPushedAuthorizationRequest) compactor.expand(defaultsCompacted));
+        assertEquals(OAuth20ResponseModeTypes.NONE, defaultsRequest.getResponseMode());
+        assertEquals(OAuth20GrantTypes.NONE, defaultsRequest.getGrantType());
+        assertEquals(OAuth20ResponseTypes.CODE, defaultsRequest.getResponseType());
     }
 }

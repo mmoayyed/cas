@@ -164,7 +164,8 @@ These numbers come from a single run on one machine and show orders of magnitude
   tickets by type with one call per ticket map.
 - {: .changed data-area="tickets"} With the [stateless ticket registry](../ticketing/Stateless-Ticket-Registry.html),
   OAuth codes, access tokens and refresh tokens issued for the usual response and grant types are about 35 characters
-  shorter, and the warning logged for an overly long ticket no longer includes the ticket itself.
+  shorter, pushed authorization requests are slightly shorter, and the warning logged for an overly long ticket no longer
+  includes the ticket itself.
 - {: .fixed} The [Google Cloud Storage service registry](../services/GCP-Storage-Service-Management.html) names its buckets
   after a prefix that can now be defined with `cas.service-registry.google-cloud-storage.bucket-prefix`{: .cas-setting}
   (`cas-` by default), since bucket names are unique across all of Google Cloud Storage. Only `.json` objects are read,
