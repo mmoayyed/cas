@@ -9,13 +9,17 @@ Run these steps, in order, before reporting the work as done. The rules behind t
 
 1. Compile what changed, main and test sources, with Error Prone, each changed module on its own class path so a
    missing test dependency shows (see Conventions in AGENTS.md, the `cas-testing` skill and, in a sandbox without
-   Gradle, the `cas-sandbox-verification` skill).
+   Gradle, the `cas-sandbox-verification` skill). Where subagents are available, the `cas-verifier` subagent runs
+   this step, step 2 and the targeted tests, and reports only failures.
 2. Run Checkstyle on every changed Java file (rule below), and fix what it reports; the rules it enforces and the Lombok
    constructions to use instead of hand-written code are in the `cas-java-style` skill.
 3. Run `git --no-optional-locks diff --check`, and check that changed documentation pages (release notes aside) name no
    CAS setting, inline or in `properties` blocks (`cas-docs-site` skill).
-4. Cross-check the puppeteer scenarios that cover the change and update them (`cas-puppeteer-scenarios` skill).
-5. Review the change in rounds (rule below): at least four, unless a round finds nothing left to fix.
+4. Cross-check the puppeteer scenarios that cover the change and update them (`cas-puppeteer-scenarios` skill); where
+   subagents are available, the `cas-scenario-scout` subagent finds them.
+5. Review the change in rounds (rule below): at least four, unless a round finds nothing left to fix. Where subagents
+   are available, run each round as a new `cas-reviewer` subagent, give it the round number and the files in scope (not
+   earlier findings), check each finding it reports against the code, and fix the confirmed ones before the next round.
 6. Add the release-notes entry when the work calls for one (security notes: see "Test, concurrency, and hand-off
    expectations" in AGENTS.md; release-notes format: `cas-docs-site` skill).
 7. Record new, durable lessons in AGENTS.md or in the matching skill under `.claude/skills/`.

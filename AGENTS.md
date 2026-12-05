@@ -10,6 +10,9 @@ Subsystem review discipline, scenario know-how and procedures live in skills und
 Claude Code loads them on demand; other agents should open the file listed below before working in that area. The
 rules in a skill are as binding as the ones in this file. Before reporting any change as done, follow `cas-handoff`.
 When you learn something new, record it in the skill that owns the area, or here when no skill fits.
+Three subagents live in `.claude/agents/`: `cas-reviewer` runs one independent review round of the hand-off,
+`cas-scenario-scout` finds the puppeteer scenarios a change affects (both read-only), and `cas-verifier` compiles,
+runs Checkstyle and the targeted tests and reports only failures (it writes build outputs, never sources).
 
 | Skill                                                                                    | Read when the work touches                                                                                   |
 |------------------------------------------------------------------------------------------|--------------------------------------------------------------------------------------------------------------|
