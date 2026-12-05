@@ -216,7 +216,15 @@ description: "CAS OAuth2/OIDC protocol behavior: token endpoint errors, RFC 8707
   `client_configuration_scope` (the protected registration endpoint takes any token with the registration scope, so a
   registered client holding it could mint registration tokens through a login), `offline_access` only with the
   `refresh_token` grant (`OidcServiceRegistryListener` turns `generateRefreshToken` on for `offline_access` at every
-  load, so the two must agree). The listener also strips the registration scopes from such clients registered earlier.
+  load, so the two must agree). The listener (`reconcileRegisteredClient`) applies the same rules to such clients
+  registered earlier: no registration scopes, `offline_access`/`generateRefreshToken` only with the refresh grant (a
+  client without grant types is left alone), rotation for public clients. Evaluation order does not matter for them:
+  OAuth/OIDC services are located only by `OAuth20ServicesManagerRegisteredServiceLocator`, which requires the request's
+  `client_id`, so a registered client cannot shadow another application whatever its order.
+- Consent for clients that registered themselves (`OidcConsentApprovalViewResolver`): client ID metadata document clients
+  always consent; dynamically registered ones (`OidcClientRegistrationUtils.isDynamicallyRegistered`) consent unless the
+  client's own `bypassApprovalPrompt` is set, so the global OAuth bypass does not cover them. Both get the redirect host and
+  loopback warning (`prepareRedirectHostModel`); the browser remembers an approval per client, user and scopes.
   The registration access token is built directly by the factory and needs no service scope.
 - Secrets of clients CAS registers: `OidcClientRegistrationUtils.usesClientSecret` (blank method or `client_secret_*`);
   `none`, key and certificate methods get none and lose an existing one on update, and the response then has neither

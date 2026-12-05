@@ -16,11 +16,13 @@ import org.apereo.cas.support.oauth.profile.DefaultOAuth20UserProfile;
 import org.apereo.cas.support.oauth.web.response.accesstoken.ext.AccessTokenRequestContext;
 import org.apereo.cas.util.CollectionUtils;
 import lombok.val;
+import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.HttpHeaders;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
+import org.springframework.test.context.TestPropertySource;
 import static org.junit.jupiter.api.Assertions.*;
 
 /**
@@ -228,5 +230,40 @@ class OidcConsentApprovalViewResolverTests extends AbstractOidcTests {
         assertTrue(mv.hasView());
         assertTrue(mv.getModel().containsKey("dynamic"));
         assertTrue(mv.getModel().containsKey("dynamicTime"));
+    }
+
+    @Nested
+    @TestPropertySource(properties = "cas.authn.oauth.core.bypass-approval-prompt=true")
+    class BypassApprovalPromptTests extends AbstractOidcTests {
+        @Test
+        void verifyDynamicallyRegisteredClientsConsent() throws Throwable {
+            val request = new MockHttpServletRequest();
+            request.addHeader(HttpHeaders.USER_AGENT, "MSIE");
+            request.addParameter(OAuth20Constants.REDIRECT_URI, "http://127.0.0.1:3000/callback");
+            val response = new MockHttpServletResponse();
+            storeProfileIntoSession(request, new DefaultOAuth20UserProfile("casTest"));
+
+            val defined = getOidcRegisteredService(UUID.randomUUID().toString(), randomServiceUrl());
+            servicesManager.save(defined);
+            assertFalse(consentApprovalViewResolver.resolve(request, response, defined).hasView());
+
+            val registered = getOidcRegisteredService(UUID.randomUUID().toString(), randomServiceUrl()).markAsDynamicallyRegistered();
+            servicesManager.save(registered);
+            val mv = consentApprovalViewResolver.resolve(request, response, registered);
+            assertTrue(mv.hasView());
+            val model = mv.getModel();
+            assertEquals(Boolean.TRUE, model.get("dynamic"));
+            assertEquals("127.0.0.1", model.get("redirectHost"));
+            assertEquals(Boolean.TRUE, model.get("loopbackRedirect"));
+            assertNull(model.get("clientIdMetadataDocument"));
+
+            registered.setBypassApprovalPrompt(true);
+            assertFalse(consentApprovalViewResolver.resolve(request, response, registered).hasView());
+
+            registered.setBypassApprovalPrompt(false);
+            request.addParameter(OAuth20Constants.BYPASS_APPROVAL_PROMPT, Boolean.TRUE.toString());
+            request.addParameter(OAuth20Constants.SCOPES_APPROVAL_KEY, model.get("approvalKey").toString());
+            assertFalse(consentApprovalViewResolver.resolve(request, response, registered).hasView());
+        }
     }
 }

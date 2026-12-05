@@ -42,6 +42,18 @@ stops working, so a leaked refresh token cannot be replayed once the client has 
 The redirect URIs of a registered client are matched exactly, case included: characters such as `.` and `?` stand for
 themselves, and any number of redirect URIs can be registered. Clients registered with an earlier version keep the
 pattern they were registered with until they update their registration.
+
+Clients registered with an earlier version are brought in line with these rules as CAS loads them: they lose the scopes
+that register or configure clients, lose `offline_access` and refresh tokens unless they registered the `refresh_token`
+grant, and rotate their refresh tokens when they are public.
+
+## Consent
+
+Nobody has reviewed what a client registered for itself, so CAS asks for consent for a dynamically registered client even
+when consent is bypassed globally for all applications; only an administrator who sets the client itself to bypass the
+approval prompt can turn this off. The consent screen says when the client was registered and that the name and logo it
+shows were chosen by the client, names the host the person is sent back to, and warns when that host is on the person's
+own computer, since any program running there could claim such an address.
      
 ## Protected Dynamic Client Registration
 

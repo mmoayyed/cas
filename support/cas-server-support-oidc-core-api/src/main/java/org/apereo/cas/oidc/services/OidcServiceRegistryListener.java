@@ -8,21 +8,23 @@ import org.apereo.cas.oidc.claims.OidcRegisteredServiceAttributeReleasePolicy;
 import org.apereo.cas.oidc.claims.OidcScopeFreeAttributeReleasePolicy;
 import org.apereo.cas.oidc.dynareg.OidcClientIdMetadataDocumentResolver;
 import org.apereo.cas.oidc.scopes.OidcAttributeReleasePolicyFactory;
+import org.apereo.cas.oidc.web.controllers.dynareg.OidcClientRegistrationUtils;
 import org.apereo.cas.services.ChainingAttributeReleasePolicy;
 import org.apereo.cas.services.DenyAllAttributeReleasePolicy;
 import org.apereo.cas.services.OidcRegisteredService;
 import org.apereo.cas.services.RegisteredService;
 import org.apereo.cas.services.RegisteredServiceAttributeReleasePolicy;
 import org.apereo.cas.services.RegisteredServiceChainingAttributeReleasePolicy;
-import org.apereo.cas.services.RegisteredServiceProperty.RegisteredServiceProperties;
 import org.apereo.cas.services.ServiceRegistryListener;
+import org.apereo.cas.support.oauth.OAuth20GrantTypes;
+import org.apereo.cas.support.oauth.util.OAuth20Utils;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import lombok.val;
 
 /**
  * This is {@link OidcServiceRegistryListener}. A client registered dynamically or from a client ID metadata document
- * loses the scopes that register or configure clients, should it carry them from an earlier registration.
+ * is brought in line with the rules CAS registers such clients with, should it come from an earlier registration.
  *
  * @author Misagh Moayyed
  * @since 6.1.0
@@ -83,11 +85,34 @@ public class OidcServiceRegistryListener implements ServiceRegistryListener {
         return registeredService;
     }
 
+    /**
+     * Apply to a client that registered itself the rules CAS registers such clients with today, should it come from an
+     * earlier registration: no scope that registers or configures clients, {@code offline_access} and refresh tokens only
+     * with the {@code refresh_token} grant, and refresh tokens that rotate for a public client. A client without any
+     * grant type is left to its scopes.
+     *
+     * @param oidcService the registered client
+     */
+    protected void reconcileRegisteredClient(final OidcRegisteredService oidcService) {
+        oidcService.getScopes().removeAll(List.of(OidcConstants.CLIENT_REGISTRATION_SCOPE, OidcConstants.CLIENT_CONFIGURATION_SCOPE));
+        val grantTypes = oidcService.getSupportedGrantTypes();
+        if (grantTypes.isEmpty()) {
+            return;
+        }
+        val refreshTokens = grantTypes.contains(OAuth20GrantTypes.REFRESH_TOKEN.getType());
+        if (!refreshTokens) {
+            oidcService.getScopes().remove(OidcConstants.StandardScopes.OFFLINE_ACCESS.getScope());
+            oidcService.setGenerateRefreshToken(false);
+        } else if (OAuth20Utils.isPublicClient(oidcService)) {
+            oidcService.setRenewRefreshToken(true);
+        }
+    }
+
     protected RegisteredService reconcile(final OidcRegisteredService oidcService) {
         LOGGER.trace("Reconciling OpenID Connect scopes and claims for [{}]", oidcService.getServiceId());
-        if (oidcService.getProperties().containsKey(RegisteredServiceProperties.OIDC_DYNAMIC_CLIENT_REGISTRATION.getPropertyName())
+        if (OidcClientRegistrationUtils.isDynamicallyRegistered(oidcService)
             || OidcClientIdMetadataDocumentResolver.isClientIdMetadataDocumentClient(oidcService)) {
-            oidcService.getScopes().removeAll(List.of(OidcConstants.CLIENT_REGISTRATION_SCOPE, OidcConstants.CLIENT_CONFIGURATION_SCOPE));
+            reconcileRegisteredClient(oidcService);
         }
 
         val definedServiceScopes = oidcService.getScopes();

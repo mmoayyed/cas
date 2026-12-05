@@ -11,6 +11,8 @@ import org.apereo.cas.services.OidcRegisteredService;
 import org.apereo.cas.services.RegisteredServiceChainingAttributeReleasePolicy;
 import org.apereo.cas.services.ReturnAllAttributeReleasePolicy;
 import org.apereo.cas.services.ReturnAllowedAttributeReleasePolicy;
+import org.apereo.cas.support.oauth.OAuth20ClientAuthenticationMethods;
+import org.apereo.cas.support.oauth.OAuth20GrantTypes;
 import org.apereo.cas.util.CollectionUtils;
 import lombok.val;
 import org.junit.jupiter.api.Tag;
@@ -122,6 +124,33 @@ class OidcServiceRegistryListenerTests extends AbstractOidcTests {
         registered.setScopes(scopes);
         assertEquals(Set.of(OidcConstants.StandardScopes.OPENID.getScope()),
             ((OidcRegisteredService) oidcServiceRegistryListener.postLoad(registered)).getScopes());
+    }
+
+    @Test
+    void verifyEarlierRegisteredClientsFollowTheirGrantTypes() {
+        val offlineAccess = OidcConstants.StandardScopes.OFFLINE_ACCESS.getScope();
+        val withoutRefreshGrant = getOidcRegisteredService().markAsDynamicallyRegistered();
+        withoutRefreshGrant.setSupportedGrantTypes(new HashSet<>(Set.of(OAuth20GrantTypes.AUTHORIZATION_CODE.getType())));
+        withoutRefreshGrant.getScopes().add(offlineAccess);
+        withoutRefreshGrant.setGenerateRefreshToken(true);
+        val reconciled = (OidcRegisteredService) oidcServiceRegistryListener.postLoad(withoutRefreshGrant);
+        assertFalse(reconciled.isGenerateRefreshToken());
+        assertFalse(reconciled.getScopes().contains(offlineAccess));
+
+        val publicClient = getOidcRegisteredService().markAsDynamicallyRegistered();
+        publicClient.setClientSecrets(new ArrayList<>());
+        publicClient.setTokenEndpointAuthenticationMethod(OAuth20ClientAuthenticationMethods.NONE.getType());
+        publicClient.setSupportedGrantTypes(new HashSet<>(Set.of(OAuth20GrantTypes.AUTHORIZATION_CODE.getType(),
+            OAuth20GrantTypes.REFRESH_TOKEN.getType())));
+        publicClient.getScopes().add(offlineAccess);
+        val reconciledPublicClient = (OidcRegisteredService) oidcServiceRegistryListener.postLoad(publicClient);
+        assertTrue(reconciledPublicClient.isGenerateRefreshToken());
+        assertTrue(reconciledPublicClient.isRenewRefreshToken());
+
+        val defined = getOidcRegisteredService();
+        defined.setSupportedGrantTypes(new HashSet<>(Set.of(OAuth20GrantTypes.AUTHORIZATION_CODE.getType())));
+        defined.getScopes().add(offlineAccess);
+        assertTrue(((OidcRegisteredService) oidcServiceRegistryListener.postLoad(defined)).isGenerateRefreshToken());
     }
 
     @Test

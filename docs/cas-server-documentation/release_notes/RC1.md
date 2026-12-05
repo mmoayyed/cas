@@ -89,11 +89,15 @@ The [Redis ticket registry](../ticketing/Redis-Ticket-Registry.html) is reworked
   Redis removes tickets once they expire, so the runs that look only for expired tickets read nothing, and only the
   cleaner's periodic pass over every ticket, hourly by default, reads the registry.
 - The [search index](../ticketing/Redis-Ticket-Registry-RediSearch.html) holds exact-match tags for only the fields it is
-  queried by: the ticket type, the service and, for single sign-on sessions, each attribute value. Lookups by service match
-  the exact service id, lookups by attribute match whole values, listing the tickets of one type reads only that type
-  instead of scanning the registry, and counts read no ticket; counting all tickets reads the
-  number of documents the index keeps, which takes constant time. The index is now named `RedisTicketDocumentTagIndex`; the
-  previous one is dropped at startup, and Redis indexes the existing tickets again once, in the background.
+  queried by: the ticket type, the service and, for single sign-on sessions, the session identifiers that delegated single
+  logout finds them by. Lookups by service match the exact service id, lookups by attribute match whole values, listing
+  the tickets of one type reads only that type instead of scanning the registry, and counts read no ticket; counting all
+  tickets reads the number of documents the index keeps, which takes constant time. The index is now named
+  `RedisTicketDocumentTagIndex`; the previous one is dropped at startup, and Redis indexes the existing tickets again
+  once, in the background.
+- Ticket keys use a short digest of the ticket identifier, whether tickets are encrypted or not, so that each user's
+  ticket index and sessions stay in the compact encoding of Redis, which needs every entry to be at most 64 bytes long:
+  a user's list with a single entry took about 930 bytes in the larger encoding and about 120 in the compact one.
 - Each ticket is stored as compact binary data. Every ticket registry that
   [encrypts tickets](../installation/Ticket-Registry-Replication-Encryption.html) now compresses them before encrypting
   them, and tickets encrypted by earlier versions can still be read; in Redis, encrypted tickets take several times less
@@ -129,7 +133,24 @@ users kept all their tickets and sessions. The run was repeated with ticket encr
 - Removing every ticket of the registry, an administrative operation, costs about 10 to 23 µs per ticket, mostly in Redis
   removing each key and its document from the search index.
 
-These numbers come from a single run on one machine and show orders of magnitude rather than predict a deployment.
+Indexing every attribute of each single sign-on session was measured separately with 100,000 sessions carrying 41 attribute
+values each, much like a directory would release (ten values unique to the user, twenty group memberships out of 500, and
+the attributes CAS adds at authentication), with the search index built anew before each measurement:
+
+| Measurement, 100,000 sessions                        | Encryption off | Encryption on |
+|------------------------------------------------------|----------------|---------------|
+| Redis memory per session, every attribute            | 5.2 KB         | 21.2 KB       |
+| Redis memory per session, no attribute               | 2.0 KB         | 6.3 KB        |
+| Search index, every attribute                        | 113 MB         | 220 MB        |
+| Search index, no attribute                           | 13 MB          | 21 MB         |
+| Time Redis spends writing a session, every attribute | 3.9 µs         | 7.6 µs        |
+| Time Redis spends writing a session, no attribute    | 3.8 µs         | 3.0 µs        |
+
+Since nothing but delegated single logout looks sessions up by attribute, the index now holds only the session identifiers
+it uses, which cuts the memory of each session by 60 to 70 percent; replacing each value with a fixed-size hash instead
+only helped with encryption on, and cost more memory without it.
+
+These numbers come from single runs on one machine and show orders of magnitude rather than predict a deployment.
 
 ### OAuth & OpenID Connect
 {: .fixed data-area="oidc"}
@@ -147,6 +168,13 @@ These numbers come from a single run on one machine and show orders of magnitude
   Tokens issued before the upgrade keep such values until they expire.
 - {: .fixed data-area="oidc"} Token exchange no longer lets the claims an actor token was requested with, through the
   OpenID Connect `claims` parameter, satisfy the `requiredActorTokenAttributes` of the token exchange policy.
+- {: .fixed data-area="oidc"} Clients registered [dynamically](../authentication/OIDC-Authentication-Dynamic-Registration.html#consent)
+  always ask for consent, even when `cas.authn.oauth.core.bypass-approval-prompt`{: .cas-setting} skips consent for all
+  applications, unless an administrator sets the client itself to bypass the approval prompt. The consent screen says
+  that the client chose its own name and logo, names the host the person is sent back to, and warns when that host is
+  on the person's own computer. Clients registered dynamically or from client ID metadata documents with an earlier
+  version follow the current registration rules as the service registry loads them: refresh tokens and `offline_access`
+  only with the `refresh_token` grant, and refresh token rotation for public clients.
 
 ### REST Ticket API
 {: .fixed data-area="protocols"}

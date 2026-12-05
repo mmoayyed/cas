@@ -7,6 +7,7 @@ import org.apereo.cas.oidc.dynareg.OidcClientIdMetadataDocumentResolver;
 import org.apereo.cas.oidc.ticket.OidcPushedAuthorizationRequest;
 import org.apereo.cas.oidc.ticket.OidcPushedAuthorizationRequestFactory;
 import org.apereo.cas.oidc.util.OidcRequestSupport;
+import org.apereo.cas.oidc.web.controllers.dynareg.OidcClientRegistrationUtils;
 import org.apereo.cas.services.OidcRegisteredService;
 import org.apereo.cas.services.RegisteredServiceProperty.RegisteredServiceProperties;
 import org.apereo.cas.support.oauth.OAuth20Constants;
@@ -50,7 +51,10 @@ public class OidcConsentApprovalViewResolver extends OAuth20ConsentApprovalViewR
     /**
      * Consent is bypassed for pushed authorization requests. With {@code prompt=consent} the end-user must consent
      * even when the service or CAS bypasses the approval prompt, so only the approval just submitted on the consent
-     * view lets the request through; the callback URL of that view still carries {@code prompt=consent}.
+     * view lets the request through; the callback URL of that view still carries {@code prompt=consent}. Clients known
+     * from their client ID metadata document always ask, and so do dynamically registered clients unless an administrator
+     * set the client itself to bypass the approval prompt: no one reviewed what they registered, so CAS bypassing the
+     * approval prompt for all clients does not cover them.
      *
      * @param request  the request
      * @param response the response
@@ -67,7 +71,8 @@ public class OidcConsentApprovalViewResolver extends OAuth20ConsentApprovalViewR
             }
             val prompts = oauthRequestParameterResolver.resolveSupportedPromptValues(request);
             if (prompts.contains(OidcConstants.PROMPT_CONSENT)
-                || OidcClientIdMetadataDocumentResolver.isClientIdMetadataDocumentClient(oidcService)) {
+                || OidcClientIdMetadataDocumentResolver.isClientIdMetadataDocumentClient(oidcService)
+                || (OidcClientRegistrationUtils.isDynamicallyRegistered(oidcService) && !oidcService.isBypassApprovalPrompt())) {
                 return isConsentApprovalSubmitted(request, response, service);
             }
         }
@@ -87,6 +92,16 @@ public class OidcConsentApprovalViewResolver extends OAuth20ConsentApprovalViewR
                                                         final OidcRegisteredService registeredService) {
         model.put("clientIdMetadataDocument", Boolean.TRUE);
         model.put("clientIdHost", URI.create(registeredService.getClientId()).getHost());
+        prepareRedirectHostModel(model, request);
+    }
+
+    /**
+     * The host of the redirect URI, which the client cannot fake, and whether it is on the person's own computer.
+     *
+     * @param model   the model
+     * @param request the request
+     */
+    protected void prepareRedirectHostModel(final Map<String, Object> model, final HttpServletRequest request) {
         Optional.ofNullable(request.getParameter(OAuth20Constants.REDIRECT_URI))
             .map(uri -> FunctionUtils.doAndHandle(() -> URI.create(uri).getHost()))
             .ifPresent(host -> {
@@ -153,13 +168,13 @@ public class OidcConsentApprovalViewResolver extends OAuth20ConsentApprovalViewR
             throws Exception {
         super.prepareApprovalViewModel(model, request, response, service);
         if (service instanceof final OidcRegisteredService oidcRegisteredService) {
-
-            val dynamicRegistrationPropName = RegisteredServiceProperties.OIDC_DYNAMIC_CLIENT_REGISTRATION.getPropertyName();
-            if (oidcRegisteredService.getProperties().containsKey(dynamicRegistrationPropName)) {
-                val dynamic = oidcRegisteredService.getProperties().get(dynamicRegistrationPropName).getBooleanValue();
-                model.put("dynamic", dynamic);
-                model.put("dynamicTime", oidcRegisteredService.getProperties()
-                    .get(RegisteredServiceProperties.OIDC_DYNAMIC_CLIENT_REGISTRATION_DATE.getPropertyName()).getValue(String.class));
+            if (OidcClientRegistrationUtils.isDynamicallyRegistered(oidcRegisteredService)) {
+                model.put("dynamic", Boolean.TRUE);
+                model.put("dynamicTime", Optional.ofNullable(oidcRegisteredService.getProperties()
+                        .get(RegisteredServiceProperties.OIDC_DYNAMIC_CLIENT_REGISTRATION_DATE.getPropertyName()))
+                    .map(property -> property.getValue(String.class))
+                    .orElse(StringUtils.EMPTY));
+                prepareRedirectHostModel(model, request);
             }
             if (OidcClientIdMetadataDocumentResolver.isClientIdMetadataDocumentClient(oidcRegisteredService)) {
                 prepareClientIdMetadataDocumentModel(model, request, oidcRegisteredService);

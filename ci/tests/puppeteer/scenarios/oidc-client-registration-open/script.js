@@ -148,10 +148,13 @@ async function verifyPublicClient() {
             + `&redirect_uri=${redirectUrl}&code_challenge=${codeChallenge}&code_challenge_method=S256&state=1735fd6c43c14`;
         await cas.goto(page, url);
         await cas.loginWith(page);
-        if (await cas.isVisible(page, "#allow")) {
-            await cas.click(page, "#allow");
-            await cas.waitForNavigation(page);
-        }
+        await cas.sleep(1000);
+        await cas.assertVisibility(page, "#dynamic");
+        await cas.assertVisibility(page, "#dynamicName");
+        await cas.assertInnerText(page, "#dynamicRedirectHost", "localhost");
+        await cas.assertVisibility(page, "#dynamicLoopbackRedirect");
+        await cas.click(page, "#allow");
+        await cas.waitForNavigation(page);
         const code = await cas.assertParameter(page, "code");
         const tokenUrl = `https://localhost:8443/cas/oidc/token?grant_type=authorization_code&client_id=${client.client_id}`
             + `&redirect_uri=${redirectUrl}&code=${code}&code_verifier=${codeVerifier}`;

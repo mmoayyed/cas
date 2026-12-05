@@ -57,6 +57,19 @@ public class OidcClientRegistrationUtils {
     }
 
     /**
+     * Whether the client registered itself through dynamic client registration; its name, logo and metadata are its own
+     * and were reviewed by no one.
+     *
+     * @param registeredService the registered service
+     * @return true if the client was dynamically registered
+     */
+    public static boolean isDynamicallyRegistered(final OidcRegisteredService registeredService) {
+        return Optional.ofNullable(registeredService.getProperties().get(RegisteredServiceProperties.OIDC_DYNAMIC_CLIENT_REGISTRATION.getPropertyName()))
+            .map(RegisteredServiceProperty::getBooleanValue)
+            .orElse(Boolean.FALSE);
+    }
+
+    /**
      * Whether a client that authenticates at the token endpoint with the given method uses a client secret: no method,
      * which CAS treats as a secret sent in the request or in HTTP Basic, or one of the {@code client_secret_*} methods.
      * Public clients ({@code none}) and clients that authenticate with keys or certificates are given no secret
