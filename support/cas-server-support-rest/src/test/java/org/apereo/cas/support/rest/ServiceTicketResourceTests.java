@@ -155,6 +155,15 @@ class ServiceTicketResourceTests {
     }
 
     @Test
+    void creationOfSTWithoutService() throws Throwable {
+        val content = this.mockMvc.perform(post(TICKETS_RESOURCE_URL + "/TGT-1"))
+            .andExpect(status().isBadRequest())
+            .andReturn().getResponse().getContentAsString();
+        assertTrue(content.contains("unspecified or unrecognized"));
+        verifyNoInteractions(casMock);
+    }
+
+    @Test
     void creationOfSTWithAuthenticationException() throws Throwable {
         configureCasMockSTCreationToThrowAuthenticationException();
 

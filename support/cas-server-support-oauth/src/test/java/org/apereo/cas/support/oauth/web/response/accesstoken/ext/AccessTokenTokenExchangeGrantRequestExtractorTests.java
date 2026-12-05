@@ -2,12 +2,14 @@ package org.apereo.cas.support.oauth.web.response.accesstoken.ext;
 
 import module java.base;
 import org.apereo.cas.AbstractOAuth20Tests;
+import org.apereo.cas.authentication.CoreAuthenticationTestUtils;
 import org.apereo.cas.services.RegisteredServiceTestUtils;
 import org.apereo.cas.support.oauth.OAuth20Constants;
 import org.apereo.cas.support.oauth.OAuth20GrantTypes;
 import org.apereo.cas.support.oauth.OAuth20ResponseTypes;
 import org.apereo.cas.support.oauth.OAuth20TokenExchangeTypes;
 import org.apereo.cas.support.oauth.profile.DefaultOAuth20UserProfile;
+import org.apereo.cas.support.oauth.services.DefaultRegisteredServiceOAuthTokenExchangePolicy;
 import org.apereo.cas.support.oauth.validator.token.OAuth20InvalidRequestException;
 import org.apereo.cas.support.oauth.validator.token.OAuth20TokenExchangeResolution;
 import org.apereo.cas.support.oauth.web.response.accesstoken.response.OAuth20JwtAccessTokenEncoder;
@@ -229,6 +231,50 @@ class AccessTokenTokenExchangeGrantRequestExtractorTests extends AbstractOAuth20
         assertThrows(IllegalArgumentException.class, () -> extractor.extract(subjectRequest, new MockHttpServletResponse()));
         actorRequest.setParameter(OAuth20Constants.ACTOR_TOKEN, unsigned);
         assertThrows(IllegalArgumentException.class, () -> extractor.extract(actorRequest, new MockHttpServletResponse()));
+    }
+
+    @Test
+    void verifyRequestedClaimsDoNotSatisfyRequiredActorAttributes() throws Throwable {
+        val service = addRegisteredService(Set.of(OAuth20GrantTypes.TOKEN_EXCHANGE));
+        service.setTokenExchangePolicy(new DefaultRegisteredServiceOAuthTokenExchangePolicy()
+            .setRequiredActorTokenAttributes(Map.of("clearance", List.of(".*top-secret.*"))));
+        servicesManager.save(service);
+
+        val subjectToken = getAccessToken(service.getServiceId(), service.getClientId());
+        ticketRegistry.addTicket(subjectToken);
+
+        val requestedClearance = Map.<String, Object>of("essential", true, "value", "top-secret");
+        val requestedClaims = Map.of(OAuth20Constants.CLAIMS_USERINFO, Map.<String, Object>of("clearance", requestedClearance));
+        val claimedActor = getAccessToken(CoreAuthenticationTestUtils.getAuthentication(
+                CoreAuthenticationTestUtils.getPrincipal("actor-" + UUID.randomUUID()),
+                new HashMap<>(Map.of("clearance", List.<Object>of(requestedClearance)))),
+            service.getServiceId(), service.getClientId());
+        when(claimedActor.getClaims()).thenReturn(requestedClaims);
+        ticketRegistry.addTicket(claimedActor);
+
+        val request = new MockHttpServletRequest();
+        request.addParameter(OAuth20Constants.SUBJECT_TOKEN, subjectToken.getId());
+        request.addParameter(OAuth20Constants.SUBJECT_TOKEN_TYPE, OAuth20TokenExchangeTypes.ACCESS_TOKEN.getType());
+        request.addParameter(OAuth20Constants.ACTOR_TOKEN, claimedActor.getId());
+        request.addParameter(OAuth20Constants.ACTOR_TOKEN_TYPE, OAuth20TokenExchangeTypes.ACCESS_TOKEN.getType());
+        request.addParameter(OAuth20Constants.GRANT_TYPE, OAuth20GrantTypes.TOKEN_EXCHANGE.getType());
+        val userProfile = new DefaultOAuth20UserProfile(service.getClientId());
+        userProfile.addAttribute(OAuth20Constants.CLIENT_ID, service.getClientId());
+        storeProfileIntoSession(request, userProfile);
+        assertThrows(OAuth20InvalidRequestException.class, () -> extractor.extract(request, new MockHttpServletResponse()));
+
+        val clearedActorId = "actor-" + UUID.randomUUID();
+        val clearedActor = getAccessToken(CoreAuthenticationTestUtils.getAuthentication(
+                CoreAuthenticationTestUtils.getPrincipal(clearedActorId, Map.of("clearance", List.<Object>of("top-secret"))),
+                new HashMap<>(Map.of("clearance", List.<Object>of(requestedClearance)))),
+            service.getServiceId(), service.getClientId());
+        when(clearedActor.getClaims()).thenReturn(requestedClaims);
+        ticketRegistry.addTicket(clearedActor);
+        request.setParameter(OAuth20Constants.ACTOR_TOKEN, clearedActor.getId());
+        val actorAuthentication = extractor.extract(request, new MockHttpServletResponse()).getActorToken();
+        assertEquals(clearedActorId, actorAuthentication.getPrincipal().getId());
+        assertFalse(actorAuthentication.getAttributes().containsKey("clearance"));
+        assertEquals(List.of(service.getClientId()), actorAuthentication.getAttributes().get(OAuth20Constants.CLIENT_ID));
     }
 
     @Test

@@ -160,7 +160,10 @@ token in the end
 is the same as the subject of the `actor_token` used to make the request. This for example indicates delegation and
 identifies an `admin`
 as the current actor to whom authority has been delegated to act on behalf of a `user`. An actor that the token exchange
-policy does not accept refuses the request; the token is never issued without it.
+policy does not accept refuses the request; the token is never issued without it. The `requiredActorTokenAttributes` are
+matched against the attributes of the actor token's user and authentication, leaving out the claims the actor token was
+requested with through the OpenID Connect `claims` parameter: the application chooses those, so they never stand for
+attributes of the actor.
 
 An application whose token exchanges must always be delegation sets `requireActorToken` in its token exchange policy: a
 request without an `actor_token` would impersonate the subject, and is refused with `invalid_request`. The device secret

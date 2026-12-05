@@ -2,6 +2,7 @@ package org.apereo.cas.support.oauth.web.endpoints;
 
 import module java.base;
 import org.apereo.cas.AbstractOAuth20Tests;
+import org.apereo.cas.support.oauth.OAuth20ClientAuthenticationMethods;
 import org.apereo.cas.support.oauth.OAuth20Constants;
 import org.apereo.cas.support.oauth.util.OAuth20Utils;
 import org.apereo.cas.support.oauth.web.response.accesstoken.response.OAuth20JwtAccessTokenEncoder;
@@ -139,6 +140,21 @@ class OAuth20RevocationEndpointControllerTests extends AbstractOAuth20Tests {
                 .param(OAuth20Constants.TOKEN, accessToken3.getId()))
             .andExpect(status().isOk());
         assertNotNull(ticketRegistry.getTicket(accessToken3.getId()));
+    }
+
+    @Test
+    void verifyConfidentialClientWithoutSecretMustAuthenticate() throws Throwable {
+        val principal = createPrincipal();
+        val service = getRegisteredService(REDIRECT_URI, UUID.randomUUID().toString(), StringUtils.EMPTY, Set.of());
+        service.setTokenEndpointAuthenticationMethod(OAuth20ClientAuthenticationMethods.TLS_CLIENT_AUTH.getType());
+        servicesManager.save(service);
+
+        val accessToken = addAccessToken(principal, service);
+        mockMvc.perform(post(REVOCATION_ENDPOINT)
+                .param(OAuth20Constants.CLIENT_ID, service.getClientId())
+                .param(OAuth20Constants.TOKEN, accessToken.getId()))
+            .andExpect(status().isUnauthorized());
+        assertNotNull(ticketRegistry.getTicket(accessToken.getId()));
     }
 
     @Test

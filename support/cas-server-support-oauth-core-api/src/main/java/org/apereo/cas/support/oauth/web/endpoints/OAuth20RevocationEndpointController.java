@@ -62,7 +62,7 @@ public class OAuth20RevocationEndpointController<T extends OAuth20ConfigurationC
         val registeredService = getRegisteredServiceByClientId(clientId);
         RegisteredServiceAccessStrategyUtils.ensureServiceAccessIsAllowed(registeredService);
         
-        if (OAuth20Utils.doesServiceNeedAuthentication(Objects.requireNonNull(registeredService))) {
+        if (!OAuth20Utils.isPublicClient(Objects.requireNonNull(registeredService))) {
             if (OAuth20Utils.findAuthenticatedUserProfile(request, response, getConfigurationContext().getSessionStore()).isEmpty()) {
                 LOGGER.warn("Service [{}] requests authentication", clientId);
                 return OAuth20Utils.writeError(response, OAuth20Constants.ACCESS_DENIED);

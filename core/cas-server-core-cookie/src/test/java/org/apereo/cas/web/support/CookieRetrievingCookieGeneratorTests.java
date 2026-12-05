@@ -220,6 +220,56 @@ class CookieRetrievingCookieGeneratorTests {
         assertEquals("Lax", cookie.getSameSite());
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = {"None", "none", ""})
+    void verifyCookieSameSiteNoneIsAlwaysSecure(final String sameSitePolicy) throws Throwable {
+        val ctx = getCookieGenerationContext().setSameSitePolicy(sameSitePolicy).setSecure(false);
+        val gen = CookieUtils.buildCookieRetrievingGenerator(new DefaultCasCookieValueManager(
+            CipherExecutorResolver.with(CipherExecutor.noOp()),
+            tenantExtractor,
+            new DirectObjectProvider<>(mock(GeoLocationService.class)),
+            DefaultCookieSameSitePolicy.INSTANCE, new PinnableCookieProperties().setPinToSession(false)), ctx);
+        val context = MockRequestContext.create(applicationContext);
+        gen.addCookie(context.getHttpServletRequest(), context.getHttpServletResponse(), false, "CAS-Cookie-Value");
+        val header = context.getHttpServletResponse().getHeader("Set-Cookie");
+        assertNotNull(header);
+        val attributes = Arrays.stream(header.split(";")).map(String::trim).toList();
+        assertTrue(attributes.contains("SameSite=None"), header);
+        assertTrue(attributes.contains("Secure"), header);
+    }
+
+    @Test
+    void verifyCookieSameSiteLaxHonorsInsecureCookie() throws Throwable {
+        val ctx = getCookieGenerationContext().setSameSitePolicy("Lax").setSecure(false);
+        val gen = CookieUtils.buildCookieRetrievingGenerator(new DefaultCasCookieValueManager(
+            CipherExecutorResolver.with(CipherExecutor.noOp()),
+            tenantExtractor,
+            new DirectObjectProvider<>(mock(GeoLocationService.class)),
+            DefaultCookieSameSitePolicy.INSTANCE, new PinnableCookieProperties().setPinToSession(false)), ctx);
+        val context = MockRequestContext.create(applicationContext);
+        gen.addCookie(context.getHttpServletRequest(), context.getHttpServletResponse(), false, "CAS-Cookie-Value");
+        val header = context.getHttpServletResponse().getHeader("Set-Cookie");
+        assertNotNull(header);
+        val attributes = Arrays.stream(header.split(";")).map(String::trim).toList();
+        assertTrue(attributes.contains("SameSite=Lax"), header);
+        assertFalse(attributes.contains("Secure"), header);
+    }
+
+    @Test
+    void verifyRemoveCookieWithSameSiteNoneIsSecure() {
+        val ctx = getCookieGenerationContext("/cas/").setSameSitePolicy("None").setSecure(false);
+        val gen = CookieUtils.buildCookieRetrievingGenerator(new NoOpCookieValueManager(tenantExtractor), ctx);
+        val response = new MockHttpServletResponse();
+        gen.removeCookie(response);
+        val header = response.getHeader("Set-Cookie");
+        assertNotNull(header);
+        val attributes = Arrays.stream(header.split(";")).map(String::trim).toList();
+        assertTrue(attributes.contains("Max-Age=0"), header);
+        assertTrue(attributes.contains("SameSite=None"), header);
+        assertTrue(attributes.contains("Secure"), header);
+        assertFalse(ctx.isSecure());
+    }
+
     @Test
     void verifyCookieValueByHeader() {
         val context = getCookieGenerationContext();

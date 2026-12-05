@@ -6,6 +6,7 @@ import org.apereo.cas.oidc.OidcConstants;
 import org.apereo.cas.oidc.ticket.OidcPushedAuthorizationRequest;
 import org.apereo.cas.oidc.ticket.OidcPushedAuthorizationRequestFactory;
 import org.apereo.cas.services.DefaultRegisteredServiceProperty;
+import org.apereo.cas.services.OidcRegisteredService;
 import org.apereo.cas.services.RegisteredServiceProperty.RegisteredServiceProperties;
 import org.apereo.cas.services.RegisteredServiceTestUtils;
 import org.apereo.cas.support.oauth.OAuth20Constants;
@@ -153,6 +154,60 @@ class OidcConsentApprovalViewResolverTests extends AbstractOidcTests {
         val mv = consentApprovalViewResolver.resolve(request, response, service);
         assertTrue(mv.hasView());
         assertEquals(3, ((Collection) mv.getModel().get("scopes")).size());
+    }
+
+    @Test
+    void verifyApprovalOfPushedAuthzDoesNotCoverMoreScopes() throws Throwable {
+        val registeredService = getOidcRegisteredService(UUID.randomUUID().toString(), randomServiceUrl());
+        servicesManager.save(registeredService);
+        val profile = new DefaultOAuth20UserProfile("casTest");
+
+        val approvedRequest = newPushedAuthorizationRequest(registeredService, profile,
+            OidcConstants.StandardScopes.OPENID.getScope(), OidcConstants.StandardScopes.EMAIL.getScope());
+        val approvedView = consentApprovalViewResolver.resolve(approvedRequest, new MockHttpServletResponse(), registeredService);
+        assertTrue(approvedView.hasView());
+        val approvalKey = approvedView.getModel().get("approvalKey").toString();
+
+        approvedRequest.addParameter(OAuth20Constants.BYPASS_APPROVAL_PROMPT, Boolean.TRUE.toString());
+        approvedRequest.addParameter(OAuth20Constants.SCOPES_APPROVAL_KEY, approvalKey);
+        assertFalse(consentApprovalViewResolver.resolve(approvedRequest, new MockHttpServletResponse(), registeredService).hasView());
+
+        val widerRequest = newPushedAuthorizationRequest(registeredService, profile,
+            OidcConstants.StandardScopes.OPENID.getScope(), OidcConstants.StandardScopes.EMAIL.getScope(),
+            OidcConstants.StandardScopes.PROFILE.getScope());
+        val widerView = consentApprovalViewResolver.resolve(widerRequest, new MockHttpServletResponse(), registeredService);
+        assertTrue(widerView.hasView());
+        assertNotEquals(approvalKey, widerView.getModel().get("approvalKey"));
+
+        widerRequest.addParameter(OAuth20Constants.BYPASS_APPROVAL_PROMPT, Boolean.TRUE.toString());
+        widerRequest.addParameter(OAuth20Constants.SCOPES_APPROVAL_KEY, approvalKey);
+        assertTrue(consentApprovalViewResolver.resolve(widerRequest, new MockHttpServletResponse(), registeredService).hasView());
+    }
+
+    private MockHttpServletRequest newPushedAuthorizationRequest(final OidcRegisteredService registeredService,
+                                                                 final DefaultOAuth20UserProfile profile,
+                                                                 final String... scopes) throws Throwable {
+        val holder = AccessTokenRequestContext.builder()
+            .clientId(registeredService.getClientId())
+            .service(RegisteredServiceTestUtils.getService())
+            .authentication(RegisteredServiceTestUtils.getAuthentication())
+            .registeredService(registeredService)
+            .grantType(OAuth20GrantTypes.AUTHORIZATION_CODE)
+            .responseType(OAuth20ResponseTypes.CODE)
+            .userProfile(profile)
+            .scopes(new LinkedHashSet<>(List.of(scopes)))
+            .build();
+        val factory = (OidcPushedAuthorizationRequestFactory) defaultTicketFactory.get(OidcPushedAuthorizationRequest.class);
+        val ticket = factory.create(holder);
+        ticketRegistry.addTicket(ticket);
+
+        val request = new MockHttpServletRequest();
+        request.setRequestURI("https://cas.org/something/" + OidcConstants.AUTHORIZE_URL);
+        request.addHeader(HttpHeaders.USER_AGENT, "MSIE");
+        request.addParameter(OAuth20Constants.CLIENT_ID, registeredService.getClientId());
+        request.addParameter(OidcConstants.REQUEST_URI, ticket.getId());
+        storeProfileIntoSession(request, profile);
+        return request;
     }
 
     @Test

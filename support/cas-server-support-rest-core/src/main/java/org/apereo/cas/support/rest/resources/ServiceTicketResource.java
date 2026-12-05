@@ -95,8 +95,10 @@ public class ServiceTicketResource {
             if (authn == null) {
                 throw new InvalidTicketException(tgtId);
             }
-            val service = Objects.requireNonNull(argumentExtractor.extractService(httpServletRequest),
-                "Target service/application is unspecified or unrecognized in the request");
+            val service = argumentExtractor.extractService(httpServletRequest);
+            if (service == null) {
+                throw new BadRestRequestException("Target service/application is unspecified or unrecognized in the request");
+            }
             if (BooleanUtils.toBoolean(httpServletRequest.getParameter(CasProtocolConstants.PARAMETER_RENEW))) {
                 val credential = credentialFactory.fromRequest(httpServletRequest, requestBody);
                 if (credential == null || credential.isEmpty()) {

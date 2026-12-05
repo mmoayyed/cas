@@ -50,6 +50,17 @@ The collection of end-to-end [browser tests based on Puppeteer](../../developer/
 and scenarios. At the moment, total number of jobs stands at approximately `638` distinct scenarios. The overall
 test coverage of the CAS codebase is approximately `95%`.
 
+- {: .changed data-area="project"} Browser tests now cover token exchange actor policies (`allowedActorClientIds`,
+  `requireActorToken`, `allowedActorsAttribute`, `requiredActorTokenAttributes`, nested `act`), `maxTimeToLive`, refresh
+  tokens as subjects, revocation of exchanged tokens and DPoP-bound subject and actor tokens; native SSO refusals (unknown or
+  another session's device secret, logout, consent, `requireActorToken`) and its behaviour with the stateless ticket
+  registry; the scopes given to dynamically registered clients; OAuth token revocation refusals, remembered, denied and
+  renewed OpenID Connect consent, and OpenID Federation relying parties whose trust chain ends at an untrusted or forged
+  trust anchor; OpenID Connect back-channel logout tokens refused by delegated authentication; REST ticket refusals,
+  replay and throttling; SAML2 signing and encryption activated by metadata entity attributes; the attributes of the
+  ticket-granting cookie; the embedded Tomcat remote address filter and basic authentication; and the protocol policy,
+  ticket isolation and encrypted properties of tenants.
+
 ### JSpecify & NullAway
 {: data-area="project"}
 
@@ -123,4 +134,21 @@ These numbers come from a single run on one machine and show orders of magnitude
   (`cas-` by default), since bucket names are unique across all of Google Cloud Storage. Only `.json` objects are read,
   an object that cannot be read as a service definition is skipped instead of stopping the load or the Pub/Sub listener,
   definitions are looked up by their exact identifier, and deleting a definition no longer creates its bucket.
+- {: .fixed data-area="authentication"} REST authentication refuses an attempt that the `restAuthenticationPolicy` bean
+  rejects; such an attempt used to go ahead, receive a ticket-granting ticket and skip multifactor authentication.
+- {: .fixed data-area="oidc"} Token revocation requires client authentication from every confidential client, including
+  clients without a secret that authenticate with `private_key_jwt` or `tls_client_auth`; only public clients may revoke
+  without authenticating.
+- {: .fixed data-area="oidc"} The remembered OAuth/OpenID Connect consent covers the scopes and resources of a pushed
+  authorization request, so a later pushed request for more scopes asks for consent again, and the consent page no longer
+  approves the request on its own in browsers where IndexedDB is unavailable.
+- {: .fixed data-area="oidc"} Token exchange no longer lets the claims an actor token was requested with, through the
+  OpenID Connect `claims` parameter, satisfy the `requiredActorTokenAttributes` of the token exchange policy.
+- {: .fixed data-area="general"} Cookies with `SameSite=None`, which includes the default policy, are always marked `Secure`
+  when they are set and when they are removed, so browsers no longer drop them when the cookie is configured with
+  `secure=false`.
+- {: .fixed data-area="protocols"} The REST service ticket endpoint answers `400` when no service is given, and a service
+  ticket id passed where a ticket-granting ticket is expected is treated as an unknown ticket (`404`) instead of failing
+  with an internal error.
+
 {% include release-footer.html %}

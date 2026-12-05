@@ -38,8 +38,7 @@ public class DefaultTicketRegistrySupport implements TicketRegistrySupport {
         if (StringUtils.isBlank(ticketGrantingTicketId)) {
             return null;
         }
-        val tgt = (TicketGrantingTicket) getTicket(ticketGrantingTicketId);
-        return tgt == null || tgt.isExpired() ? null : tgt;
+        return getTicket(ticketGrantingTicketId) instanceof final TicketGrantingTicket tgt && !tgt.isExpired() ? tgt : null;
     }
 
     @Override
@@ -61,12 +60,9 @@ public class DefaultTicketRegistrySupport implements TicketRegistrySupport {
 
     @Override
     public void updateAuthentication(final String ticketGrantingTicketId, final Authentication authentication) throws Exception {
-        if (StringUtils.isNotBlank(ticketGrantingTicketId)) {
-            val tgt = (TicketGrantingTicket) getTicket(ticketGrantingTicketId);
-            if (tgt != null && !tgt.isExpired()) {
-                tgt.getAuthentication().updateAttributes(authentication);
-                ticketRegistry.updateTicket(tgt);
-            }
+        if (getTicket(ticketGrantingTicketId) instanceof final TicketGrantingTicket tgt && !tgt.isExpired()) {
+            tgt.getAuthentication().updateAttributes(authentication);
+            ticketRegistry.updateTicket(tgt);
         }
     }
 }

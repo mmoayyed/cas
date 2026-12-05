@@ -71,6 +71,19 @@ public class CookieRetrievingCookieGenerator implements Serializable, CasCookieB
         return Boolean.FALSE;
     }
 
+    /**
+     * Whether the same-site value is {@code None}, given either as the configured policy ({@code None})
+     * or as the built cookie attribute ({@code SameSite=None;}). Browsers refuse a {@code SameSite=None}
+     * cookie that is not {@code Secure}, including the cookie that is meant to remove it.
+     *
+     * @param sameSite the configured policy or the built same-site attribute
+     * @return true if the value designates {@code SameSite=None}
+     */
+    private static boolean isSameSiteNone(final String sameSite) {
+        val value = Strings.CI.removeStart(StringUtils.trimToEmpty(sameSite), "SameSite=");
+        return Strings.CI.equals(StringUtils.trim(Strings.CS.removeEnd(value, ";")), "none");
+    }
+
     private static boolean isRememberMeProvidedInRequest(final RequestContext requestContext) {
         val request = WebUtils.getHttpServletRequestFromExternalWebflowContext(requestContext);
         val value = request.getParameter(RememberMeCredential.REQUEST_PARAMETER_REMEMBER_ME);
@@ -134,7 +147,9 @@ public class CookieRetrievingCookieGenerator implements Serializable, CasCookieB
 
     @Override
     public void removeCookie(final HttpServletResponse response) {
-        val cookie = CookieUtils.createSetCookieHeader(null, cookieGenerationContext.withMaxAge(0));
+        val context = cookieGenerationContext.withMaxAge(0);
+        val secure = context.isSecure() || isSameSiteNone(context.getSameSitePolicy());
+        val cookie = CookieUtils.createSetCookieHeader(null, context.withSecure(secure));
         response.addHeader(HttpHeaders.SET_COOKIE, cookie);
         LOGGER.trace("Removed cookie [{}]", getCookieName());
     }
@@ -205,7 +220,7 @@ public class CookieRetrievingCookieGenerator implements Serializable, CasCookieB
         val sameSitePolicy = casCookieValueManager.getCookieSameSitePolicy();
         val sameSiteResult = sameSitePolicy.build(request, response, cookieGenerationContext);
         sameSiteResult.ifPresent(result -> builder.append(' ').append(result));
-        if (cookie.getSecure() || (sameSiteResult.isPresent() && Strings.CI.equals(sameSiteResult.get(), "none"))) {
+        if (cookie.getSecure() || sameSiteResult.filter(CookieRetrievingCookieGenerator::isSameSiteNone).isPresent()) {
             builder.append(" Secure;");
             LOGGER.trace("Marked cookie [{}] as secure as indicated by cookie configuration or the configured same-site policy", cookie.getName());
         }

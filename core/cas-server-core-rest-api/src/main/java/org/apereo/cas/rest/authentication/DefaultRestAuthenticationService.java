@@ -4,6 +4,7 @@ import module java.base;
 import org.apereo.cas.authentication.AuthenticationException;
 import org.apereo.cas.authentication.AuthenticationPolicy;
 import org.apereo.cas.authentication.AuthenticationResult;
+import org.apereo.cas.authentication.AuthenticationResultBuilder;
 import org.apereo.cas.authentication.AuthenticationSystemSupport;
 import org.apereo.cas.authentication.Credential;
 import org.apereo.cas.authentication.MultifactorAuthenticationCredential;
@@ -69,10 +70,14 @@ public class DefaultRestAuthenticationService implements RestAuthenticationServi
         val registeredService = servicesManager.findServiceBy(service);
         val authResult = Optional.ofNullable(
             authenticationSystemSupport.handleInitialAuthenticationTransaction(service, primaryCredentials.toArray(Credential[]::new)));
+        val initialAuthentication = authResult.flatMap(AuthenticationResultBuilder::getInitialAuthentication);
+        if (initialAuthentication.isPresent()
+            && !restAuthenticationPolicy.isSatisfiedBy(initialAuthentication.get(), applicationContext).isSuccess()) {
+            throw new AuthenticationException("Authentication attempt is refused by the REST authentication policy");
+        }
 
         return authResult
             .map(result -> result.getInitialAuthentication()
-                .filter(Unchecked.predicate(authn -> restAuthenticationPolicy.isSatisfiedBy(authn, applicationContext).isSuccess()))
                 .filter(Unchecked.predicate(authn -> {
                     val validationResult = requestedContextValidator.validateAuthenticationContext(request, response, registeredService, authn, service);
                     return !validationResult.isSuccess();
