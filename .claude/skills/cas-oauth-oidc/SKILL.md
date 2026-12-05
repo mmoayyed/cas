@@ -11,6 +11,13 @@ description: "Review and change CAS OAuth2/OIDC protocol behavior: token endpoin
 - Grant-neutral exceptions in `org.apereo.cas.support.oauth.validator.token` map to the RFC 8628 / CIBA Core 1.0 polling errors: `OAuth20AuthorizationPendingException` → `authorization_pending`, `OAuth20ExpiredTokenException` → `expired_token`. Use these for any new polling grant rather than the device-code ones (`UnapprovedOAuth20DeviceUserCodeException`, `ThrottledOAuth20DeviceUserCodeApprovalException`, `InvalidOAuth20DeviceTokenException` → `invalid_grant`). The CIBA validator therefore lets expired and unapproved requests through; the extractor reports them.
 - `TicketRegistry.getTicket(id)` and `getTicket(id, type)` delete an expired ticket and return nothing, so expired and unknown look the same. To report `expired_token`, look the ticket up with `getTicket(id, _ -> true)`, check `isExpired()`, and delete it yourself. That works only while the registry still holds the ticket: the registry cleaner, or a store with native TTL such as Redis, removes it, and from then on it is reported as unknown. Scenarios that assert `expired_token` set `cas.ticket.registry.cleaner.schedule.enabled=false`.
 - `OidcConsentApprovalViewResolver` and `prompt=consent`: the consent view's Allow link is the original authorize URL plus `bypass_approval_prompt` and the approval key, so it still carries `prompt=consent`. Under that prompt, only `isConsentApprovalSubmitted` (a valid approval key) may let the request through; the service-level or global bypass may not. Returning a plain `false` there loops the consent screen forever.
+- Consent decisions are remembered only by the browser: the consent page (`handleScopeApproval` in thymeleaf `cas.js`)
+  keeps the approval key of the latest decision per client and user in IndexedDB and follows the Allow link by itself
+  when the key matches; the server only checks the HMAC key on the Allow link. The key covers client, user, scopes and
+  resources, so more (or fewer) scopes ask again; for `request_uri` requests the OIDC resolver adds the pushed scopes
+  and resources (the query has none). Without IndexedDB the page must ask, never auto-approve. Deny goes to the CAS
+  login page (or the access strategy's `unauthorizedRedirectUrl`), not to the client with `access_denied`.
+  `oidc-debugger-code-login-par` covers this; `oauth2-login-authzcode` covers RFC 7009 revocation refusals.
 
 ## OAuth resource indicators (RFC 8707)
 

@@ -84,6 +84,12 @@ description: "Review and change service registries and the services manager: loo
 - Groovy SSO participation policies and Groovy activation criteria call `resolveScriptIfNeeded()` per evaluation:
   the script is resolved again only when missing, closed (expired from the script cache) or when `groovyScript`
   changed (`resolvedGroovyScript`). Tests prove reuse by swapping in a mock `ExecutableCompiledScript`.
+- The GCP Storage registry keeps one bucket per service type, named `<bucket-prefix><friendly name>` (prefix `cas-` by
+  default; bucket names are global across GCS), and treats every bucket of the project with that prefix as its own. It
+  reads only `.json` objects; an object that does not parse, or is not a service, is skipped with a warning, while storage
+  errors still fail `load()` so the services manager keeps its cache. `findServiceById` matches the id the naming strategy
+  extracts from the object name, never a substring. Its Pub/Sub receiver acknowledges every message it cannot use, or
+  Pub/Sub redelivers it forever.
 - Kafka and Hazelcast replication caches key services by id, name and service id (`buildKey`); the `Mappable`
   default is `toString()`, which changes with every edit.
 - Kafka replication consumers use a group per node named after the publisher id, a new UUID on every start, so the

@@ -2,6 +2,15 @@
 name: cas-scenario-scout
 description: Maps a cas-server change to the puppeteer scenarios that exercise it and says which ones need updating, with evidence. Use at hand-off, before changing behavior a scenario may assert, or when deciding which scenario to extend for new coverage. Read-only.
 tools: Read, Grep, Glob, Bash
+skills:
+  - cas-puppeteer-scenarios
+  - cas-puppeteer-runner
+hooks:
+  PreToolUse:
+    - matcher: "Bash"
+      hooks:
+        - type: command
+          command: "\"$CLAUDE_PROJECT_DIR\"/.claude/hooks/read-only-bash.py"
 ---
 
 You find the end-to-end puppeteer scenarios of the Apereo CAS repository (`cas-server`) that cover a change. You never
@@ -14,7 +23,8 @@ changes with `git --no-optional-locks status` and `git --no-optional-locks diff`
 
 ## How to search
 
-- Read `.claude/skills/cas-puppeteer-scenarios/SKILL.md` and `.claude/skills/cas-puppeteer-runner/SKILL.md` first.
+- `cas-puppeteer-scenarios` and `cas-puppeteer-runner` are loaded with you. A hook allows only read-only shell
+  commands.
 - Scenarios live in `ci/tests/puppeteer/scenarios/<name>/`: `script.json` (the `dependencies` it builds with, the
   `properties` it starts CAS with, `variations`, `initScript`) and `script.js` (the steps and assertions).
 - Search with `git --no-optional-locks grep` (fast and lock-free) for every link between the change and a scenario: the

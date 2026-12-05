@@ -39,7 +39,9 @@ General OAuth/OIDC protocol rules (resource indicators, DPoP, request objects) a
   actors). Per-user actor authorization is the policy's `allowedActorsAttribute` (in `canSubjectTokenActAs`): the
   subject token's principal attribute of that name must list the actor's `sub`, exactly (never authentication
   attributes: the OIDC `claims` request parameter lands there, so a client could name its own actors); `may_act` is
-  not issued or read yet.
+  not issued or read yet. For the same reason `buildActorTokenAuthentication` drops the attributes named by the actor
+  token's requested user info claims (`OAuth20Utils.parseUserInfoRequestClaims`) before `requiredActorTokenAttributes`
+  sees them: `prepareAuthentication` copies those claims, as the client sent them, into the token's authentication.
 - The exchanged token goes through `bindProofOfPossession` like other grants, and the validator's `verifyTokenBinding`
   makes a DPoP-bound subject or actor token need a proof with its key (`invalid_dpop_proof`) and a certificate-bound one
   the client's certificate digest on the profile (`invalid_request`).
@@ -128,4 +130,7 @@ General OAuth/OIDC protocol rules (resource indicators, DPoP, request objects) a
   `OAuth20Utils.resolveAccessToken(ticketRegistry, accessTokenJwtBuilder, value)`, never `ticketRegistry.getTicket(value)`.
 - Tests encode a mock access token as a JWT with `OAuth20JwtAccessTokenEncoder.toEncodableCipher(context, service, token,
   token.getService(), true)` after `servicesManager.save(service)`, which assigns the id the JWT header names. Scenarios:
-  `oauth2-token-exchange`, `oidc-token-exchange` (JWT subjects, another client, native SSO refusals).
+  `oauth2-token-exchange` (also `maxTimeToLive`, refresh token subjects, the revocation cascade checked by introspection),
+  `oidc-token-exchange` (JWT subjects, another client, native SSO refusals), `oidc-token-exchange-delegation` (actor
+  client lists, `requireActorToken`, nested `act`, `allowedActorsAttribute` and `requiredActorTokenAttributes` against
+  the `claims` parameter, DPoP-bound subject and actor tokens).

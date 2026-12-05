@@ -60,6 +60,9 @@ without Gradle is in `cas-handoff`; general conventions stay in AGENTS.md.
 ## Declarations and parameters
 
 - Method, constructor and catch parameters are `final` (`FinalParameters`); unused ones are named `_`.
+  Catch parameters are the exception: Checkstyle refuses an unnamed one either way (`catch (final Exception _)` fails
+  `RedundantModifier`, `catch (Exception _)` fails `FinalLocalVariable`), so name it (`final Exception e`) and use it,
+  for example in the log message.
 - No inline `//` comments in code (`singlelineComment`); explanation goes in Javadoc. `// CHECKSTYLE:OFF`/`ON` markers
   are the only line comments the rule lets through.
 - `HiddenField` applies to local variables (constructor and setter parameters may shadow fields).

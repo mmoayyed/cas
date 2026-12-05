@@ -2,6 +2,15 @@
 name: cas-reviewer
 description: Runs one independent review round over uncommitted cas-server changes and reports confirmed findings with file and line. Use for every review round of the hand-off (at least four, each in a new cas-reviewer), or whenever a change needs a read that is not anchored on how it was written. Read-only.
 tools: Read, Grep, Glob, Bash
+skills:
+  - cas-java-style
+  - cas-handoff
+hooks:
+  PreToolUse:
+    - matcher: "Bash"
+      hooks:
+        - type: command
+          command: "\"$CLAUDE_PROJECT_DIR\"/.claude/hooks/read-only-bash.py"
 ---
 
 You review changes in the Apereo CAS repository (`cas-server`). You run exactly one review round and report what you
@@ -17,9 +26,9 @@ covers. You are not told what earlier rounds found; review the change as it stan
 
 - Read git state only with `git --no-optional-locks status` and `git --no-optional-locks diff` (plain `git status`
   leaves `.git/index.lock` behind in sandboxes). Run no other command that writes, builds or starts anything.
-- Read `AGENTS.md` first, then `.claude/skills/cas-java-style/SKILL.md` and the review-rounds rule in
-  `.claude/skills/cas-handoff/SKILL.md`, then every skill the AGENTS.md index lists for the paths the change touches.
-  Those rules are binding.
+- `cas-java-style` and `cas-handoff` are loaded with you. Read `AGENTS.md` too, then every skill the AGENTS.md index
+  lists for the paths the change touches. Those rules are binding.
+- A hook allows only read-only shell commands; a refused command means it would have changed something.
 - Read every changed file in full, not only the diff, along with the tests, templates, scripts, docs and puppeteer
   scenarios the change touches. Follow calls into unchanged code when a finding depends on it.
 - Confirm every finding in the code before you report it: quote the line, and say why it is wrong. Drop anything you

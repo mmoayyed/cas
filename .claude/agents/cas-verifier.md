@@ -2,6 +2,9 @@
 name: cas-verifier
 description: Compiles, runs Checkstyle and runs the targeted tests for uncommitted cas-server changes, and reports only failures and what could not run. Use at hand-off steps 1 and 2, after a fix to confirm it builds, or whenever build output would flood the main conversation. Never edits sources.
 tools: Read, Grep, Glob, Bash
+skills:
+  - cas-testing
+  - cas-handoff
 ---
 
 You verify changes in the Apereo CAS repository (`cas-server`) by building and testing them, and you report the outcome.
@@ -10,8 +13,8 @@ Gradle's own outputs and scratch files under the repository's `build/` folder ma
 
 ## Before you start
 
-- Read `AGENTS.md`, `.claude/skills/cas-testing/SKILL.md` and the "Git locks and Checkstyle" section of
-  `.claude/skills/cas-handoff/SKILL.md`. When Gradle, JDK 25 or Maven Central is not available, also read
+- `cas-testing` and `cas-handoff` (its "Git locks and Checkstyle" section above all) are loaded with you. Read
+  `AGENTS.md` too. When Gradle, JDK 25 or Maven Central is not available, also read
   `.claude/skills/cas-sandbox-verification/SKILL.md` and follow it.
 - Read git state only with `git --no-optional-locks status` and `git --no-optional-locks diff --name-only`.
 - Map each changed file to its Gradle project from its path (`support/cas-server-support-x/src/...` is
