@@ -10455,3 +10455,151 @@ html.palantir-page .palantir-access__suggestions .palantir-access__suggestions-h
     color: var(--palantir-text-muted);
     font-size: 12px;
 }
+
+/* The OpenID Connect discovery profile at a glance: endpoints, scopes, claims, flows, security and features. Lists
+   are rows of a label and its values, so short lists take one line and nothing is left as an empty column. */
+.palantir-discovery {
+    margin-top: 12px;
+}
+
+.palantir-discovery__status {
+    margin: 0;
+    color: var(--palantir-text-muted);
+    font-size: 13px;
+}
+
+.palantir-discovery__status[hidden],
+.palantir-discovery__cards[hidden],
+.palantir-discovery__card[hidden] {
+    display: none;
+}
+
+.palantir-discovery__cards {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 16px;
+}
+
+.palantir-discovery__card {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    min-width: 0;
+    padding: 16px 20px;
+    border: 1px solid var(--palantir-border);
+    border-radius: 16px;
+    background: var(--palantir-surface);
+}
+
+.palantir-discovery__card.is-wide {
+    grid-column: 1 / -1;
+}
+
+.palantir-discovery__card-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+}
+
+.palantir-discovery__card h4 {
+    margin: 0;
+    font-size: 15px;
+    font-weight: 600;
+}
+
+.palantir-discovery__rows {
+    display: grid;
+    grid-template-columns: minmax(150px, 220px) minmax(0, 1fr);
+    margin: 0;
+    font-size: 13px;
+}
+
+.palantir-discovery__rows dt,
+.palantir-discovery__rows dd {
+    margin: 0;
+    padding: 7px 0;
+    border-top: 1px solid var(--palantir-divider);
+}
+
+.palantir-discovery__rows dt:first-of-type,
+.palantir-discovery__rows dt:first-of-type + dd {
+    border-top: 0;
+}
+
+.palantir-discovery__rows dt {
+    padding-right: 16px;
+    color: var(--palantir-text-muted);
+    font-weight: 400;
+}
+
+.palantir-discovery__rows dd {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    min-width: 0;
+}
+
+.palantir-discovery__rows code {
+    overflow-wrap: anywhere;
+}
+
+.palantir-discovery__rows .palantir-icon-button {
+    flex: 0 0 auto;
+    width: 28px;
+    height: 28px;
+    min-height: 28px;
+}
+
+.palantir-discovery__chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+.palantir-discovery .palantir-tag {
+    padding: 2px 8px;
+    font-size: 12px;
+    line-height: 18px;
+    overflow-wrap: anywhere;
+}
+
+.palantir-discovery__feature {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 2px 8px;
+    border-radius: 999px;
+    font-size: 12px;
+    line-height: 18px;
+}
+
+.palantir-discovery__feature.is-on {
+    background: var(--palantir-success-bg);
+    color: var(--palantir-success);
+}
+
+.palantir-discovery__feature.is-off {
+    background: var(--palantir-surface-2);
+    color: var(--palantir-text-muted);
+}
+
+@media (max-width: 900px) {
+    .palantir-discovery__cards {
+        grid-template-columns: minmax(0, 1fr);
+    }
+}
+
+@media (max-width: 640px) {
+    .palantir-discovery__rows {
+        grid-template-columns: minmax(0, 1fr);
+    }
+
+    .palantir-discovery__rows dd {
+        padding-top: 0;
+        border-top: 0;
+    }
+}

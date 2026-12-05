@@ -621,13 +621,160 @@ function initializeOidcClientSecretRotationOperations() {
     }
 }
 
+/**
+ * The discovery profile of CAS as an OpenID Connect provider at a glance, so the issuer, its endpoints, scopes, claims,
+ * flows and security choices need not be looked for in the whole document: each shows only when the document holds
+ * it, with the issuer and the endpoints ready to copy. View JSON shows the whole document.
+ */
+class PalantirOidcDiscovery {
+    static ENDPOINTS = [
+        ["issuer", "Issuer"],
+        ["authorization_endpoint", "Authorization"],
+        ["token_endpoint", "Token"],
+        ["userinfo_endpoint", "User Info"],
+        ["jwks_uri", "JSON Web Key Set"],
+        ["end_session_endpoint", "End Session"],
+        ["introspection_endpoint", "Introspection"],
+        ["revocation_endpoint", "Revocation"],
+        ["registration_endpoint", "Client Registration"],
+        ["pushed_authorization_request_endpoint", "Pushed Authorization Requests"],
+        ["device_authorization_endpoint", "Device Authorization"],
+        ["backchannel_authentication_endpoint", "Backchannel Authentication"],
+        ["check_session_iframe", "Check Session"]
+    ];
+
+    static FLOWS = [
+        ["response_types_supported", "Response Types"],
+        ["response_modes_supported", "Response Modes"],
+        ["grant_types_supported", "Grant Types"],
+        ["code_challenge_methods_supported", "PKCE Methods"],
+        ["prompt_values_supported", "Prompt Values"],
+        ["acr_values_supported", "Authentication Context Classes"],
+        ["claim_types_supported", "Claim Types"]
+    ];
+
+    static SECURITY = [
+        ["token_endpoint_auth_methods_supported", "Client Authentication"],
+        ["subject_types_supported", "Subject Types"],
+        ["id_token_signing_alg_values_supported", "ID Token Signing"],
+        ["id_token_encryption_alg_values_supported", "ID Token Encryption"],
+        ["userinfo_signing_alg_values_supported", "User Info Signing"],
+        ["request_object_signing_alg_values_supported", "Request Object Signing"],
+        ["introspection_endpoint_auth_methods_supported", "Introspection Authentication"],
+        ["dpop_signing_alg_values_supported", "DPoP Signing"]
+    ];
+
+    static FEATURES = [
+        ["claims_parameter_supported", "Claims Parameter"],
+        ["request_parameter_supported", "Request Objects"],
+        ["request_uri_parameter_supported", "Request URIs"],
+        ["require_pushed_authorization_requests", "Pushed Authorization Required"],
+        ["require_request_uri_registration", "Request URI Registration Required"],
+        ["frontchannel_logout_supported", "Front-Channel Logout"],
+        ["backchannel_logout_supported", "Back-Channel Logout"],
+        ["tls_client_certificate_bound_access_tokens", "Certificate-Bound Access Tokens"],
+        ["authorization_response_iss_parameter_supported", "Issuer in Authorization Responses"],
+        ["backchannel_user_code_parameter_supported", "Backchannel User Codes"]
+    ];
+
+    /**
+     * Show the discovery profile.
+     *
+     * @param profile the discovery document
+     */
+    static render(profile) {
+        const endpoints = PalantirOidcDiscovery.ENDPOINTS.filter(([key]) => typeof profile[key] === "string" && profile[key] !== "");
+        $("#oidcDiscoveryEndpoints").empty().append(endpoints.flatMap(([key, label]) => [
+            $("<dt>", {text: label, title: key}),
+            $("<dd>").append(
+                $("<code>", {text: profile[key]}),
+                $("<button>", {type: "button", class: "palantir-icon-button", "data-discovery-copy": profile[key],
+                    "aria-label": `Copy the ${label} address`, title: "Copy"})
+                    .append($("<i>", {class: "mdi mdi-content-copy", "aria-hidden": "true"})))
+        ]));
+        PalantirOidcDiscovery.chips("#oidcDiscoveryScopes", profile.scopes_supported, "Scopes");
+        PalantirOidcDiscovery.chips("#oidcDiscoveryClaims", profile.claims_supported, "Claims");
+        PalantirOidcDiscovery.groups("#oidcDiscoveryFlows", profile, PalantirOidcDiscovery.FLOWS);
+        PalantirOidcDiscovery.groups("#oidcDiscoverySecurity", profile, PalantirOidcDiscovery.SECURITY);
+        const features = PalantirOidcDiscovery.FEATURES.filter(([key]) => typeof profile[key] === "boolean");
+        $("#oidcDiscoveryFeatures").empty().append(features.map(([key, label]) => $("<li>", {
+            class: `palantir-discovery__feature ${profile[key] ? "is-on" : "is-off"}`, title: key
+        }).append($("<i>", {class: `mdi ${profile[key] ? "mdi-check-circle-outline" : "mdi-minus-circle-outline"}`, "aria-hidden": "true"}),
+            document.createTextNode(`${label}: ${profile[key] ? "Supported" : "Not Supported"}`))));
+        $("#oidcDiscoveryFeaturesTitle").closest("section").prop("hidden", features.length === 0);
+        $("#oidcDiscoveryEndpointsTitle").closest("section").prop("hidden", endpoints.length === 0);
+        $("#oidcDiscoveryStatus").prop("hidden", true);
+        $("#oidcDiscoveryCards").prop("hidden", false);
+    }
+
+    /**
+     * Show the values of a list as chips, with their count in the card's title, or hide the card when the document
+     * does not list them.
+     *
+     * @param selector the list
+     * @param values the values
+     * @param title the title of the card
+     */
+    static chips(selector, values, title) {
+        const list = Array.isArray(values) ? [...values].map(String).sort((first, second) => first.localeCompare(second)) : [];
+        $(selector).empty().append(list.map(value => $("<li>", {class: "palantir-tag", text: value})));
+        const card = $(selector).closest("section");
+        card.prop("hidden", list.length === 0);
+        card.find("h4").text(`${title} (${list.length})`);
+    }
+
+    /**
+     * Show the lists of a card, each by its name with its values as chips, leaving out those the document does not hold.
+     *
+     * @param selector the card's list of groups
+     * @param profile the discovery document
+     * @param entries the keys of the document and their names
+     */
+    static groups(selector, profile, entries) {
+        const present = entries.filter(([key]) => Array.isArray(profile[key]) && profile[key].length > 0);
+        $(selector).empty().append(present.flatMap(([key, label]) => [
+            $("<dt>", {text: label, title: key}),
+            $("<dd>").append($("<ul>", {class: "palantir-discovery__chips"})
+                .append(profile[key].map(value => $("<li>", {class: "palantir-tag", text: String(value)}))))
+        ]));
+        $(selector).closest("section").prop("hidden", present.length === 0);
+    }
+
+    /**
+     * Say that the discovery profile could not be read.
+     */
+    static failed() {
+        $("#oidcDiscoveryCards").prop("hidden", true);
+        $("#oidcDiscoveryStatus").prop("hidden", false).text("The discovery profile could not be read just now.");
+    }
+
+    /**
+     * Wire the copy buttons of the endpoints.
+     */
+    static initialize() {
+        $("#oidcDiscoverySummary").off("click.discovery").on("click.discovery", "[data-discovery-copy]", async event => {
+            try {
+                await navigator.clipboard.writeText(event.currentTarget.dataset.discoveryCopy);
+                notyf.success("Copied.");
+            } catch (error) {
+                console.debug("The endpoint could not be copied", error);
+            }
+        });
+    }
+}
+
 async function initializeOidcProtocolOperations() {
     initializeOidcClientSecretRotationOperations();
     if (CAS_FEATURES.includes("OpenIDConnect")) {
+        PalantirOidcDiscovery.initialize();
         fetchOidcDiscoveryDocument().then(response => {
             highlightElements();
             $("#oidcIssuer").text(response.issuer);
-        }).catch(error => console.error("Error fetching data:", error));
+            PalantirOidcDiscovery.render(response);
+        }).catch(error => {
+            console.error("Error fetching data:", error);
+            PalantirOidcDiscovery.failed();
+        });
 
         $("button[name=oidcOpConfigurationButton]").off().on("click", () => {
             hideBanner();

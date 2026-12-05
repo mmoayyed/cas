@@ -13,9 +13,17 @@
         <div th:replace="~{fragments/consent :: appHeader(${service.name}, ${service.description}, ${service.logo}, #{screen.oauth.confirm.header})}"/>
 
         <div id="dynamic" th:if="${dynamic}"
-             class="my-2 banner banner-warning alert alert-warning d-flex align-items-center">
+             class="my-2 banner banner-warning alert alert-warning d-flex align-items-start">
             <i class="mdi mdi-alert fas fa-exclamation-triangle me-2" aria-hidden="true"></i>
-            <strong th:utext="#{screen.oidc.confirm.dynamic(${dynamicTime})}"/>
+            <div>
+                <strong th:utext="#{screen.oidc.confirm.dynamic(${dynamicTime})}"/>
+                <div id="dynamicName" th:text="#{screen.oidc.confirm.dynamic.name}"/>
+                <div th:if="${redirectHost}">
+                    <span th:text="#{screen.oidc.confirm.cimd.redirect}"/>
+                    <strong><code id="dynamicRedirectHost" th:text="${redirectHost}"/></strong>
+                </div>
+                <div id="dynamicLoopbackRedirect" class="mt-2" th:if="${loopbackRedirect}" th:text="#{screen.oidc.confirm.cimd.loopback}"/>
+            </div>
         </div>
 
         <div id="clientIdMetadataDocument" th:if="${clientIdMetadataDocument}"

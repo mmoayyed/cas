@@ -261,6 +261,12 @@ it the way it does at login, with its signature and validity checks, and when th
 provider publishes expire, warning a month ahead. The metadata that was read is shown. Nothing is registered, stored
 or removed from the metadata cache.
 
+The discovery profile of CAS as an OpenID Connect provider, on the *Protocols* page, shows what relying parties most
+often need from it without opening the whole document: the issuer, every endpoint it publishes with a button to copy
+it, the scopes and claims it offers, the response types, grant types and other flows it supports, the client
+authentication methods and signing and encryption algorithms it accepts, and which optional features are turned on.
+*View JSON* shows the whole document.
+
 *Rotate Client Secrets*, in the menu of an OAuth or OpenID Connect application, replaces every client secret, or only
 the expired ones, with new random secrets that expire after the chosen duration, and shows the new secrets once so they
 can be handed to the application. A public client, without secrets, has nothing to rotate.

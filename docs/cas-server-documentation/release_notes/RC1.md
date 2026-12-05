@@ -159,6 +159,10 @@ These numbers come from a single run on one machine and show orders of magnitude
 
 ## Other Stuff
 
+- {: .new data-area="ui"} [Palantir](../installation/Admin-Dashboard.html) shows the OpenID Connect discovery profile
+  at a glance: the issuer, endpoints ready to copy, scopes, claims, supported flows, security algorithms and methods,
+  and the optional features turned on, with the whole document still a click away.
+
 - {: .changed data-area="tickets"} The [Hazelcast ticket registry](../ticketing/Hazelcast-Ticket-Registry.html) removes a single
   ticket, such as a service ticket once it is validated, without sending the removed ticket back over the network, and counts
   tickets by type with one call per ticket map.

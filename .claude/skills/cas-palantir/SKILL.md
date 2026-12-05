@@ -339,6 +339,13 @@ General view, theme and template rules are in the `cas-ui` skill.
   in a chosen dynamic source via `casConfig/update`; feature conditions are read at startup, so the catalog shows
   pending states from the env endpoint and asks for a restart instead of offering a refresh.
 
+## Protocols
+
+- The OpenID Connect discovery panel (`PalantirOidcDiscovery`, palantir-protocols.js) names the document's keys it
+  shows in its ENDPOINTS, FLOWS, SECURITY and FEATURES lists; a key worth showing goes in one of them, and the rest
+  stays behind View JSON. Lists are label-and-values rows across full-width cards, not label columns in narrow cards. Copy buttons write to the clipboard themselves and never log an
+  error, since puppeteer counts console errors.
+
 ## CAS login
 
 - Palantir's CAS login entry point: see the `cas-web-security` skill.

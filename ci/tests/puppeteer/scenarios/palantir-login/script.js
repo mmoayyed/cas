@@ -298,6 +298,42 @@ async function verifyPollsDoNotPileUp(page) {
 }
 
 /**
+ * The OpenID Connect discovery profile shows its issuer, endpoints, scopes, claims and the rest at a glance, and the
+ * whole document as JSON.
+ *
+ * @param page the puppeteer page
+ */
+async function verifyOidcDiscovery(page) {
+    await cas.separator();
+    await page.evaluate(async () => {
+        PalantirPages.open(Tabs.PROTOCOLS);
+        await initializeDashboardTab(Tabs.PROTOCOLS);
+        $("#protocols-tabs").tabs("option", "active", $("#protocols-tabs > ul > li").index($("#oidcprotocol").parent()));
+        $("#oidc-inner-tabs").tabs("option", "active", $("#oidc-inner-tabs > ul > li").index($("#oidcdiscovery").parent()));
+    });
+    await page.waitForFunction(() => $("#oidcDiscoveryCards").is(":visible"), {timeout: 30000});
+    const profile = await page.evaluate(() => ({
+        issuer: $("#oidcDiscoveryEndpoints dt[title=issuer] + dd code").text(),
+        endpoints: $("#oidcDiscoveryEndpoints dt").toArray().map((term) => term.title),
+        token: $("#oidcDiscoveryEndpoints dt[title=token_endpoint] + dd code").text(),
+        scopes: $("#oidcDiscoveryScopes li").toArray().map((item) => item.textContent),
+        claims: $("#oidcDiscoveryClaims li").length,
+        security: $("#oidcDiscoverySecurity dt").length,
+        features: $("#oidcDiscoveryFeatures li").length
+    }));
+    await cas.log(`Discovery profile: ${JSON.stringify(profile)}`);
+    assert(profile.issuer === "https://localhost:8443/cas/oidc");
+    assert(profile.endpoints.includes("authorization_endpoint") && profile.endpoints.includes("jwks_uri")
+        && profile.token.startsWith("https://localhost:8443/cas/oidc/"));
+    assert(profile.scopes.includes("openid") && profile.claims > 0 && profile.security > 0 && profile.features > 0);
+    await page.click("#oidcOpConfigurationButton");
+    await page.waitForFunction(() => $("#oidcOpConfigurationDialog").is(":visible")
+        && ace.edit("oidcOpConfigurationDialogEditor").getValue().includes("\"issuer\""), {timeout: 10000});
+    await cas.logg("The discovery profile shows its endpoints, scopes, claims and settings, and the whole document as JSON");
+    await page.evaluate(() => $("#oidcOpConfigurationDialog").dialog("close"));
+}
+
+/**
  * A lookup that fills a panel shows that it is busy in the panel, with a way to cancel it, and says in place why it
  * failed, rather than in a pop-up that blocks the dashboard; a panel that reads itself again shows when it last read
  * and can be paused. The failure the lookup is made to report is logged to the console on purpose, so it is not counted
@@ -1015,6 +1051,7 @@ async function verifyShortcutsOverlay(page) {
     await verifyTheme(page);
     await verifyTabs(page);
     await verifyLinks(page);
+    await verifyOidcDiscovery(page);
     await verifyFeatureCatalog(page);
     await verifyPropertyNameEntry(page);
     await verifyAuthenticationHandlerCards(page);

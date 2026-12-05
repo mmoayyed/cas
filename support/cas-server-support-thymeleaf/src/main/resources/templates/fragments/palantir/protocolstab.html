@@ -660,12 +660,41 @@
 
                         <div id="oidcdiscovery-tab">
                             <p>You can examine the discovery profile of CAS as an OpenID Connect Provider (OP).</p>
-                            <div class="d-flex">
-                                <button type="button" name="oidcOpConfigurationButton" id="oidcOpConfigurationButton"
-                                        class="mdc-button mdc-button--raised">
-                                    <span class="mdc-button__label"><i class="mdc-tab__icon mdi mdi-cog" aria-hidden="true"></i>Discovery Profile</span>
-                                </button>
-                            </div>
+                            <!--/* Drawn by PalantirOidcDiscovery in palantir-protocols.js from the discovery document. */-->
+                            <section class="palantir-discovery" id="oidcDiscoverySummary" aria-label="Discovery profile at a glance">
+                                <p class="palantir-discovery__status" id="oidcDiscoveryStatus" role="status" aria-live="polite">Reading the discovery profile…</p>
+                                <div class="palantir-discovery__cards" id="oidcDiscoveryCards" hidden>
+                                    <section class="palantir-discovery__card is-wide" aria-labelledby="oidcDiscoveryEndpointsTitle">
+                                        <header class="palantir-discovery__card-header">
+                                            <h4 id="oidcDiscoveryEndpointsTitle">Endpoints</h4>
+                                            <button type="button" name="oidcOpConfigurationButton" id="oidcOpConfigurationButton" class="palantir-button">
+                                                <i class="mdi mdi-code-json" aria-hidden="true"></i>View JSON
+                                            </button>
+                                        </header>
+                                        <dl class="palantir-discovery__rows" id="oidcDiscoveryEndpoints"></dl>
+                                    </section>
+                                    <section class="palantir-discovery__card" aria-labelledby="oidcDiscoveryScopesTitle">
+                                        <h4 id="oidcDiscoveryScopesTitle">Scopes</h4>
+                                        <ul class="palantir-discovery__chips" id="oidcDiscoveryScopes"></ul>
+                                    </section>
+                                    <section class="palantir-discovery__card" aria-labelledby="oidcDiscoveryClaimsTitle">
+                                        <h4 id="oidcDiscoveryClaimsTitle">Claims</h4>
+                                        <ul class="palantir-discovery__chips" id="oidcDiscoveryClaims"></ul>
+                                    </section>
+                                    <section class="palantir-discovery__card is-wide" aria-labelledby="oidcDiscoveryFlowsTitle">
+                                        <h4 id="oidcDiscoveryFlowsTitle">Flows</h4>
+                                        <dl class="palantir-discovery__rows" id="oidcDiscoveryFlows"></dl>
+                                    </section>
+                                    <section class="palantir-discovery__card is-wide" aria-labelledby="oidcDiscoverySecurityTitle">
+                                        <h4 id="oidcDiscoverySecurityTitle">Security</h4>
+                                        <dl class="palantir-discovery__rows" id="oidcDiscoverySecurity"></dl>
+                                    </section>
+                                    <section class="palantir-discovery__card is-wide" aria-labelledby="oidcDiscoveryFeaturesTitle">
+                                        <h4 id="oidcDiscoveryFeaturesTitle">Features</h4>
+                                        <ul class="palantir-discovery__chips" id="oidcDiscoveryFeatures"></ul>
+                                    </section>
+                                </div>
+                            </section>
 
                             <div id="oidcOpConfigurationDialog" class="palantir-code-dialog__body" title="OpenID Connect Configuration" style="display: none;">
                                 <div class="ace-editor palantir-code-dialog__editor" id="oidcOpConfigurationDialogEditor"></div>
