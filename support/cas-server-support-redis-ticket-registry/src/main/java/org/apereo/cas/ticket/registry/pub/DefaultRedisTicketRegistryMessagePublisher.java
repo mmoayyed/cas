@@ -4,7 +4,6 @@ import module java.base;
 import org.apereo.cas.redis.core.CasRedisTemplate;
 import org.apereo.cas.ticket.Ticket;
 import org.apereo.cas.ticket.registry.RedisTicketDocument;
-import org.apereo.cas.ticket.registry.TicketRegistry;
 import org.apereo.cas.ticket.registry.key.RedisKeyGenerator;
 import org.apereo.cas.ticket.registry.key.RedisKeyGeneratorFactory;
 import org.apereo.cas.util.PublisherIdentifier;
@@ -27,8 +26,6 @@ public class DefaultRedisTicketRegistryMessagePublisher implements RedisTicketRe
     private final PublisherIdentifier publisherIdentifier;
 
     private final RedisKeyGeneratorFactory redisKeyGeneratorFactory;
-
-    private final TicketRegistry ticketRegistry;
         
     @Override
     public void deleteAll() {
@@ -71,8 +68,8 @@ public class DefaultRedisTicketRegistryMessagePublisher implements RedisTicketRe
     private void invalidate(final Ticket ticket) {
         if (ticket != null) {
             val generator = redisKeyGeneratorFactory.getRedisKeyGenerator(ticket.getPrefix()).orElseThrow();
-            val redisKey = generator.forPrefixAndId(ticket.getPrefix(), ticket.getId());
-            val cacheKey = ticketRegistry.digestIdentifier(ticket.getId());
+            val cacheKey = RedisKeyGenerator.digest(ticket.getId());
+            val redisKey = generator.forPrefixAndId(ticket.getPrefix(), cacheKey);
             val payload = getRedisMessagePayload(RedisMessagePayload.RedisMessageTypes.DELETE)
                 .withRedisKey(redisKey).withCacheKey(cacheKey);
             sendPayload(payload);

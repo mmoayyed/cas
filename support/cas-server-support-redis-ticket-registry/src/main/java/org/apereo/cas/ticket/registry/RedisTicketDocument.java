@@ -41,7 +41,8 @@ public class RedisTicketDocument implements Serializable {
     public static final String FIELD_NAME_SERVICE = "service";
 
     /**
-     * Field name to hold the principal/authentication attribute names.
+     * Field name to hold, as tags of the form {@code name=value}, the attributes of a single sign-on session that delegated
+     * single logout finds the session by.
      */
     public static final String FIELD_NAME_ATTRIBUTES = "attributes";
 

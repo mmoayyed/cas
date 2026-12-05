@@ -21,11 +21,15 @@ The index, `RedisTicketDocumentTagIndex`, covers the ticket keys and holds three
 |--------------|----------------------------|----------------------------------------------------------------------------------|
 | `prefix`     | Exactly                    | Counting sessions and service tickets, such as for the health indicator.         |
 | `service`    | Exactly                    | Finding and counting the tickets issued for a service, such as for token limits. |
-| `attributes` | Whole value, ignoring case | Finding the single sign-on sessions that carry an attribute value.               |
+| `attributes` | Whole value, ignoring case | Finding the single sign-on sessions of a delegated single logout request.        |
 
 Each attribute value is a tag of its own, of the form `name=value`, so a lookup matches whole values only. Only
 ticket-granting tickets carry attributes, since only single sign-on sessions are looked up by attribute; service tickets
-and tokens do not repeat them. When tickets
+and tokens do not repeat them. Of those, the index holds only the session identifiers that
+[delegated authentication](../integration/Delegate-Authentication.html) providers send when they log a user out:
+`sid` from OpenID Connect providers and `sessionindex` from SAML2 identity providers. Indexing every attribute made each
+session several times larger in Redis for lookups nothing else makes; looking sessions up by any other attribute reads
+every session, as it does without the search index. When tickets
 are encrypted, the service and the attribute names and values are stored digested. Counts are answered by the index alone,
 and lookups read only the fields needed to rebuild each ticket, a thousand matches at a time through a search cursor.
 

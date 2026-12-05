@@ -71,6 +71,14 @@ public class RedisTicketRegistry extends AbstractTicketRegistry implements Clean
 
     private static final String SEARCH_RESULT_KEY = "__key";
 
+    /**
+     * The attributes of single sign-on sessions that the search index holds: the session identifiers that delegated
+     * single logout finds sessions by, the {@code sid} of an OpenID Connect provider and the {@code sessionindex} of a
+     * SAML2 identity provider. Indexing every attribute value made each session several times larger in Redis and its
+     * index for lookups that nothing else makes; a lookup by any other attribute reads every session instead.
+     */
+    private static final Set<String> SEARCHABLE_ATTRIBUTE_NAMES = Set.of("sid", "sessionindex");
+
     private static final byte[][] TICKET_READ_FIELDS = {
         toBytes(RedisTicketDocument.FIELD_NAME_BODY), toBytes(RedisTicketDocument.FIELD_NAME_TYPE)};
 
@@ -112,6 +120,20 @@ public class RedisTicketRegistry extends AbstractTicketRegistry implements Clean
         this.redisKeyGeneratorFactory = redisKeyGeneratorFactory;
         this.casProperties = casProperties;
         createIndexesIfNecessary();
+    }
+
+    /**
+     * Digest principal ids, service ids and attribute names and values when tickets are encrypted, as the URL-safe Base64
+     * of their SHA-256 digest, a third of the length of the hexadecimal SHA-512 digest, since each is kept in Redis keys,
+     * sorted set members or search index tags; without encryption they are kept as they are. Ticket ids are always
+     * digested, whether tickets are encrypted or not, by {@link RedisKeyGenerator#digest(String)}.
+     *
+     * @param identifier the identifier
+     * @return the digested identifier, or the identifier itself when tickets are not encrypted or it is blank
+     */
+    @Override
+    public String digestIdentifier(final String identifier) {
+        return StringUtils.isBlank(identifier) || !isCipherExecutorEnabled() ? identifier : RedisKeyGenerator.digest(identifier);
     }
 
     /**
@@ -158,7 +180,7 @@ public class RedisTicketRegistry extends AbstractTicketRegistry implements Clean
     @Override
     public long deleteSingleTicket(final Ticket ticket) {
         val redisKeyGenerator = redisKeyGeneratorFactory.getRedisKeyGenerator(ticket.getPrefix()).orElseThrow();
-        val redisTicketsKey = redisKeyGenerator.forPrefixAndId(ticket.getPrefix(), digestIdentifier(ticket.getId()));
+        val redisTicketsKey = redisKeyGenerator.forPrefixAndId(ticket.getPrefix(), RedisKeyGenerator.digest(ticket.getId()));
         val toDelete = new RedisTicketToDelete(redisTicketsKey, redisKeyGenerator.rawKey(redisTicketsKey));
         return deleteTickets(List.of(toDelete), digestPrincipalOf(ticket));
     }
@@ -175,7 +197,7 @@ public class RedisTicketRegistry extends AbstractTicketRegistry implements Clean
             return 0;
         }
         val redisKeyGenerator = redisKeyGeneratorFactory.getRedisKeyGenerator(definition.getPrefix()).orElseThrow();
-        val redisTicketsKey = redisKeyGenerator.forPrefixAndId(definition.getPrefix(), digestIdentifier(ticketId));
+        val redisTicketsKey = redisKeyGenerator.forPrefixAndId(definition.getPrefix(), RedisKeyGenerator.digest(ticketId));
         return deleteTickets(List.of(new RedisTicketToDelete(redisTicketsKey, redisKeyGenerator.rawKey(redisTicketsKey))), null);
     }
 
@@ -198,7 +220,7 @@ public class RedisTicketRegistry extends AbstractTicketRegistry implements Clean
             .map(ticketId -> Optional.ofNullable(ticketCatalog.find(ticketId))
                 .flatMap(definition -> redisKeyGeneratorFactory.getRedisKeyGenerator(definition.getPrefix())
                     .map(generator -> {
-                        val redisKey = generator.forPrefixAndId(definition.getPrefix(), digestIdentifier(ticketId));
+                        val redisKey = generator.forPrefixAndId(definition.getPrefix(), RedisKeyGenerator.digest(ticketId));
                         return new RedisTicketToDelete(redisKey, generator.rawKey(redisKey));
                     })))
             .flatMap(Optional::stream)
@@ -227,7 +249,7 @@ public class RedisTicketRegistry extends AbstractTicketRegistry implements Clean
         return FunctionUtils.doAndHandle(() -> {
             val ticketPrefix = StringUtils.substring(ticketId, 0, ticketId.indexOf(UniqueTicketIdGenerator.SEPARATOR));
             val redisKeyGenerator = redisKeyGeneratorFactory.getRedisKeyGenerator(ticketPrefix).orElseThrow();
-            val redisTicketsKey = redisKeyGenerator.forPrefixAndId(ticketPrefix, digestIdentifier(ticketId));
+            val redisTicketsKey = redisKeyGenerator.forPrefixAndId(ticketPrefix, RedisKeyGenerator.digest(ticketId));
             return getTicketFromRedis(predicate, redisTicketsKey, redisKeyGenerator);
         });
     }
@@ -452,8 +474,9 @@ public class RedisTicketRegistry extends AbstractTicketRegistry implements Clean
 
     /**
      * Find the ticket-granting tickets that carry any of the attribute values through the search index, where each
-     * value is a tag of its own, and read only the fields needed to rebuild each ticket; without the search index,
-     * every ticket is read.
+     * value is a tag of its own, and read only the fields needed to rebuild each ticket. The index holds only the
+     * attributes delegated single logout finds sessions by; a lookup by any other attribute, or without the search
+     * index, reads every ticket.
      *
      * @param queryAttributes the attribute names and the values to look for
      * @return the ticket-granting tickets that carry any of the values and have not expired
@@ -461,6 +484,7 @@ public class RedisTicketRegistry extends AbstractTicketRegistry implements Clean
     @Override
     public Stream<? extends Ticket> getSessionsWithAttributes(final Map<String, List<Object>> queryAttributes) {
         return redisModulesOperations
+            .filter(_ -> SEARCHABLE_ATTRIBUTE_NAMES.containsAll(queryAttributes.keySet()))
             .map(operations -> {
                 val tags = queryAttributes.entrySet()
                     .stream()
@@ -537,7 +561,7 @@ public class RedisTicketRegistry extends AbstractTicketRegistry implements Clean
             return queryTicketsOfPrincipal(queryCriteria, redisKeyGenerator);
         }
         val keys = StringUtils.isNotBlank(queryCriteria.getId())
-            ? Stream.of(redisKeyGenerator.forPrefixAndId(queryCriteria.getType(), digestIdentifier(queryCriteria.getId())))
+            ? Stream.of(redisKeyGenerator.forPrefixAndId(queryCriteria.getType(), RedisKeyGenerator.digest(queryCriteria.getId())))
             : keysOfType(queryCriteria.getType(), redisKeyGenerator);
         val limitedKeys = queryCriteria.getCount() > 0 ? keys.limit(queryCriteria.getCount()) : keys;
 
@@ -743,7 +767,8 @@ public class RedisTicketRegistry extends AbstractTicketRegistry implements Clean
      * JSON of an encoded ticket and encoded as text twice more; otherwise it is the deflated JSON of the ticket,
      * with its type, as bytes. The fields the search index matches on are only written when it is available, and the
      * attributes only for ticket-granting tickets, the only tickets looked up by attribute, so that the many service
-     * tickets and tokens of a session neither repeat its attributes in Redis nor add them to the index.
+     * tickets and tokens of a session neither repeat its attributes in Redis nor add them to the index; of those, only
+     * the attributes that delegated single logout finds sessions by are written.
      *
      * @param ticket the ticket
      * @return the document
@@ -777,22 +802,27 @@ public class RedisTicketRegistry extends AbstractTicketRegistry implements Clean
     }
 
     /**
-     * Encode the attributes of the ticket as tags, one per attribute value, each of the form {@code name=value}
-     * with the name and value digested when the registry encrypts tickets.
+     * Encode the searchable attributes of the ticket, from its authentication and its principal, as tags, one per
+     * attribute value, each of the form {@code name=value} with the name and value digested when the registry encrypts
+     * tickets. Only those attributes are read and digested, rather than every attribute of the session.
      *
      * @param ticket the ticket
      * @return the tags joined by the tag separator, or null when there are none
      */
     private @Nullable String encodeTicketAttributes(final Ticket ticket) {
-        val attributes = (Map<String, Object>) collectAndDigestTicketAttributes(ticket);
-        val tags = attributes
-            .entrySet()
+        if (!(ticket instanceof final AuthenticationAwareTicket aat) || aat.getAuthentication() == null) {
+            return null;
+        }
+        val authentication = aat.getAuthentication();
+        val tags = SEARCHABLE_ATTRIBUTE_NAMES
             .stream()
-            .flatMap(entry -> ((List<Object>) entry.getValue())
-                .stream()
+            .flatMap(name -> Stream.of(authentication.getAttributes().get(name), authentication.getPrincipal().getAttributes().get(name))
                 .filter(Objects::nonNull)
-                .map(value -> toAttributeTag(entry.getKey(), value.toString())))
+                .flatMap(List::stream)
+                .filter(Objects::nonNull)
+                .map(value -> toAttributeTag(digestIdentifier(name), digestIdentifier(value.toString()))))
             .filter(StringUtils::isNotBlank)
+            .distinct()
             .collect(Collectors.joining(SEARCH_TAG_SEPARATOR));
         return StringUtils.defaultIfBlank(tags, null);
     }
@@ -920,7 +950,7 @@ public class RedisTicketRegistry extends AbstractTicketRegistry implements Clean
      * @param announce whether to tell other nodes to drop their cached copy
      */
     private void addOrUpdateTicket(final Ticket ticket, final boolean announce) {
-        val digestedId = digestIdentifier(ticket.getId());
+        val digestedId = RedisKeyGenerator.digest(ticket.getId());
         val redisKeyGenerator = redisKeyGeneratorFactory.getRedisKeyGenerator(ticket.getPrefix()).orElseThrow();
         val redisKey = toBytes(redisKeyGenerator.forPrefixAndId(ticket.getPrefix(), digestedId));
         val ticketDocument = buildTicketAsDocument(ticket);

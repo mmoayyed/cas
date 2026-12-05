@@ -13,12 +13,15 @@ Redis integration is enabled by including the following dependency in the WAR ov
 {% include_cached casmodule.html group="org.apereo.cas" module="cas-server-support-redis-ticket-registry" %}
 
 This registry stores tickets in one or more [Redis](https://redis.io/) instances. CAS presents and uses Redis as a
-key/value store that accepts `String` keys and CAS ticket documents as values. The key is started with `CAS_TICKET:`.
+key/value store that accepts `String` keys and CAS ticket documents as values. Each key starts with `CAS_TICKET:`, followed
+by the ticket type and the URL-safe Base64 SHA-256 digest of the ticket identifier, so that keys stay short and ticket
+identifiers do not appear in Redis, whether tickets are encrypted or not.
 
 Each ticket is a hash whose `body` field holds the ticket as bytes: the compressed JSON of the ticket, with its class in
 the `type` field, or, when tickets are encrypted, the signed and encrypted ticket, which is compressed before it is encrypted.
 The `prefix`, `service` and `attributes` fields are only written when the [search index](Redis-Ticket-Registry-RediSearch.html)
-is available, and `attributes` only for ticket-granting tickets. Reading a ticket fetches only its `body` and `type`.
+is available, and `attributes` only for ticket-granting tickets that carry a session identifier of a delegated single
+logout. Reading a ticket fetches only its `body` and `type`.
 
 The Redis ticket registry supports Redis Sentinel, which provides high availability for Redis. In 
 practical terms this means that using Sentinel you can create a Redis deployment that resists 
@@ -60,10 +63,9 @@ and is intended to reduce Redis reads and ticket deserialization for hot tickets
 treated as authoritative. Ticket lookups may be served from the local cache, but ticket lifecycle 
 operations still need to keep Redis and all node-local caches coherent.
 
-Cache keys are derived from the Redis ticket key format, not simply from the clear 
-ticket id in all cases. This matters when registry cryptography is enabled. In that mode, ticket 
-identifiers and principal identifiers are digested before being used in Redis keys, so the local cache 
-key for a ticket is also the digested form. Any cache invalidation mechanism must use the same canonical 
+Cache keys are derived from the Redis ticket key format, not from the clear ticket id. Ticket
+identifiers are always digested before being used in Redis keys, and principal identifiers are digested as well when
+registry cryptography is enabled, so the local cache key for a ticket is also the digested form. Any cache invalidation mechanism must use the same canonical 
 cache key that the registry uses for reads and writes. Invalidating by the clear ticket id will miss 
 encrypted/digested cache entries and can leave stale tickets alive on other nodes.
 
@@ -91,7 +93,10 @@ announces each batch to other nodes in a single notification, so its cost depend
 the registry. The index expires with the user's longest-lived ticket, and entries of expired tickets are 
 dropped as new tickets are written. The user's single sign-on sessions are kept the same way, in a sorted set of the user's
 ticket-granting tickets under `CAS_PRINCIPAL:`: every active session is listed, whatever the service tracking policy, the set
-lasts as long as the user's longest session, and counting the user's sessions reads it without changing it. 
+lasts as long as the user's longest session, and counting the user's sessions reads it without changing it. Ticket keys
+are kept short so that both sets stay in the compact encoding Redis uses only while every member is at most 64 bytes long;
+in a measurement, a user's set with a single entry took about 930 bytes in the larger encoding and about 120 in the
+compact one.
 
 There are several operational caveats. Redis pub/sub is not durable; a node that is down, 
 disconnected, or misconfigured when a message is published can miss the notification and retain 

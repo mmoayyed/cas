@@ -3,6 +3,8 @@ package org.apereo.cas.ticket.registry.key;
 import module java.base;
 import org.apereo.cas.ticket.Ticket;
 import org.apereo.cas.ticket.TicketCatalog;
+import org.apereo.cas.util.DigestUtils;
+import org.apereo.cas.util.EncodingUtils;
 import com.google.common.base.Splitter;
 import lombok.Getter;
 import lombok.SuperBuilder;
@@ -109,6 +111,19 @@ public interface RedisKeyGenerator {
             return (long) Integer.MAX_VALUE;
         }
         return ttl <= 0 ? 1L : ttl;
+    }
+
+    /**
+     * Digest a value as it is kept in Redis: the URL-safe Base64 of its SHA-256 digest, 43 characters whatever the length
+     * of the value. Ticket ids are always kept this way, so that a ticket key, at most 61 bytes for the ticket prefixes
+     * CAS defines, stays within the 64 bytes up to which Redis keeps the sorted sets that list the keys of a principal's
+     * tickets and sessions in their compact encoding, and so that ticket ids do not appear in Redis.
+     *
+     * @param value the value
+     * @return the digest
+     */
+    static String digest(final String value) {
+        return EncodingUtils.encodeUrlSafeBase64(DigestUtils.rawDigestSha256(value));
     }
 
     /**

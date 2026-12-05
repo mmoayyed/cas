@@ -3,6 +3,7 @@ package org.apereo.cas.ticket.registry;
 import module java.base;
 import org.apereo.cas.configuration.CasConfigurationProperties;
 import org.apereo.cas.ticket.Ticket;
+import org.apereo.cas.ticket.registry.key.RedisKeyGenerator;
 import org.apereo.cas.web.BaseCasRestActuatorEndpoint;
 import com.github.benmanes.caffeine.cache.Cache;
 import io.swagger.v3.oas.annotations.Operation;
@@ -27,15 +28,12 @@ import org.springframework.web.bind.annotation.PathVariable;
 @Endpoint(id = "redisTicketsCache", defaultAccess = Access.NONE)
 public class RedisTicketRegistryCacheEndpoint extends BaseCasRestActuatorEndpoint {
 
-    private final ObjectProvider<TicketRegistry> ticketRegistry;
     private final ObjectProvider<Cache<String, Ticket>> ticketCache;
 
     public RedisTicketRegistryCacheEndpoint(final CasConfigurationProperties casProperties,
                                             final ConfigurableApplicationContext applicationContext,
-                                            final ObjectProvider<TicketRegistry> ticketRegistry,
                                             final ObjectProvider<Cache<String, Ticket>> ticketCache) {
         super(casProperties, applicationContext);
-        this.ticketRegistry = ticketRegistry;
         this.ticketCache = ticketCache;
     }
 
@@ -51,7 +49,7 @@ public class RedisTicketRegistryCacheEndpoint extends BaseCasRestActuatorEndpoin
         + "will force CAS to re-fetch the ticket from Redis and ignore/discard its own cached copy, if any.",
         parameters = @Parameter(name = "ticketId", required = true, description = "The ticket id to invalidate"))
     public ResponseEntity invalidateTicket(@PathVariable final String ticketId) {
-        val id = ticketRegistry.getObject().digestIdentifier(ticketId);
+        val id = RedisKeyGenerator.digest(ticketId);
         val ticketInCache = ticketCache.getObject().getIfPresent(id);
         ticketCache.getObject().invalidate(id);
         return buildResponse(ticketInCache);
@@ -67,7 +65,7 @@ public class RedisTicketRegistryCacheEndpoint extends BaseCasRestActuatorEndpoin
     @Operation(summary = "Fetch the ticket entity from the Redis first-level in-memory CAS cache.",
         parameters = @Parameter(name = "ticketId", required = true, description = "The ticket id to fetch"))
     public ResponseEntity fetchTicket(@PathVariable final String ticketId) {
-        val id = ticketRegistry.getObject().digestIdentifier(ticketId);
+        val id = RedisKeyGenerator.digest(ticketId);
         val ticketInCache = ticketCache.getObject().getIfPresent(id);
         return buildResponse(ticketInCache);
     }

@@ -93,12 +93,9 @@ public class CasRedisTicketRegistryAutoConfiguration {
         public RedisTicketRegistryCacheEndpoint redisTicketRegistryCacheEndpoint(
             final CasConfigurationProperties casProperties,
             final ConfigurableApplicationContext applicationContext,
-            @Qualifier(TicketRegistry.BEAN_NAME)
-            final ObjectProvider<TicketRegistry> ticketRegistry,
             @Qualifier("redisTicketRegistryCache")
             final ObjectProvider<Cache<String, Ticket>> redisTicketRegistryCache) {
-            return new RedisTicketRegistryCacheEndpoint(casProperties, applicationContext,
-                ticketRegistry, redisTicketRegistryCache);
+            return new RedisTicketRegistryCacheEndpoint(casProperties, applicationContext, redisTicketRegistryCache);
         }
 
         @Bean
@@ -157,15 +154,13 @@ public class CasRedisTicketRegistryAutoConfiguration {
         public RedisTicketRegistryMessagePublisher redisTicketRegistryMessagePublisher(
             @Qualifier(RedisKeyGeneratorFactory.BEAN_NAME)
             final RedisKeyGeneratorFactory redisKeyGeneratorFactory,
-            @Qualifier(TicketRegistry.BEAN_NAME)
-            final TicketRegistry ticketRegistry,
             @Qualifier("redisTicketRegistryMessageIdentifier")
             final PublisherIdentifier redisTicketRegistryMessageIdentifier,
             @Qualifier("ticketRedisTemplate")
             final CasRedisTemplate<String, RedisTicketDocument> ticketRedisTemplate) {
             return new DefaultRedisTicketRegistryMessagePublisher(
                 ticketRedisTemplate, redisTicketRegistryMessageIdentifier,
-                redisKeyGeneratorFactory, ticketRegistry);
+                redisKeyGeneratorFactory);
         }
     }
 

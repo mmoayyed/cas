@@ -4,7 +4,6 @@ import module java.base;
 import org.apereo.cas.mock.MockTicketGrantingTicket;
 import org.apereo.cas.redis.core.CasRedisTemplate;
 import org.apereo.cas.ticket.registry.RedisTicketDocument;
-import org.apereo.cas.ticket.registry.TicketRegistry;
 import org.apereo.cas.ticket.registry.key.RedisKeyGenerator;
 import org.apereo.cas.ticket.registry.key.RedisKeyGeneratorFactory;
 import org.apereo.cas.util.PublisherIdentifier;
@@ -32,10 +31,8 @@ class DefaultRedisTicketRegistryMessagePublisherTests {
         when(keyGenerator.forPrefixAndId(anyString(), anyString())).thenReturn("redis-key");
         val keyGeneratorFactory = mock(RedisKeyGeneratorFactory.class);
         when(keyGeneratorFactory.getRedisKeyGenerator(anyString())).thenReturn(Optional.of(keyGenerator));
-        val ticketRegistry = mock(TicketRegistry.class);
-        when(ticketRegistry.digestIdentifier(anyString())).thenReturn("cache-key");
         val publisher = new DefaultRedisTicketRegistryMessagePublisher(redisTemplate, new PublisherIdentifier(),
-            keyGeneratorFactory, ticketRegistry);
+            keyGeneratorFactory);
 
         val ticket = new MockTicketGrantingTicket("casuser");
         publisher.add(ticket);
@@ -48,7 +45,7 @@ class DefaultRedisTicketRegistryMessagePublisherTests {
             val payload = (RedisMessagePayload) value;
             assertNull(payload.getTicket());
             assertEquals(RedisMessagePayload.RedisMessageTypes.DELETE, payload.getMessageType());
-            assertEquals("cache-key", payload.getCacheKey());
+            assertEquals(RedisKeyGenerator.digest(ticket.getId()), payload.getCacheKey());
             assertEquals("redis-key", payload.getRedisKey());
         });
     }
@@ -59,7 +56,7 @@ class DefaultRedisTicketRegistryMessagePublisherTests {
         val serializer = new JdkSerializationRedisSerializer();
         doReturn(serializer).when(redisTemplate).getValueSerializer();
         val publisher = new DefaultRedisTicketRegistryMessagePublisher(redisTemplate, new PublisherIdentifier(),
-            mock(RedisKeyGeneratorFactory.class), mock(TicketRegistry.class));
+            mock(RedisKeyGeneratorFactory.class));
 
         val message = publisher.toInvalidationMessage(List.of("cache-key-1", "cache-key-2"));
         val payload = (RedisMessagePayload) serializer.deserialize(message);
