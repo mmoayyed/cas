@@ -1,6 +1,6 @@
 ---
 name: cas-puppeteer-runner
-description: "How puppeteer scenarios are built, started and retried: ci/tests/puppeteer/run.sh (init and bootstrap scripts, instance builds, linting, properties, exit codes, timeouts), the CI matrix jobs in functional-tests.yml, tests.yml and native-tests.yml (Gradle and Node caches, Docker image prefetch, retries, AOT training), and the test servers and containers under ci/tests/**/run-*.sh. Use when changing run.sh, an init script, a CI scenario job or a test server, or when a scenario fails for reasons outside its script."
+description: "How puppeteer scenarios are built, started and retried: ci/tests/puppeteer/run.sh, init and bootstrap scripts, the scenario CI jobs (caches, image prefetch, retries, AOT training) and the test servers under ci/tests/**/run-*.sh. Use when changing these, or when a scenario fails for reasons outside its script."
 ---
 
 # Puppeteer runner, CI jobs and test servers

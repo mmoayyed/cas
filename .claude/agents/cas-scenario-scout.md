@@ -1,10 +1,8 @@
 ---
 name: cas-scenario-scout
-description: Maps a cas-server change to the puppeteer scenarios that exercise it and says which ones need updating, with evidence. Use at hand-off, before changing behavior a scenario may assert, or when deciding which scenario to extend for new coverage. Read-only.
+description: Finds the puppeteer scenarios under ci/tests/puppeteer/scenarios that exercise a cas-server change and returns JSON verdicts (update needed, should pass, check) with evidence, plus coverage gaps. Use at hand-off or before changing behavior a scenario may assert. Read-only.
 tools: Read, Grep, Glob, Bash
-skills:
-  - cas-puppeteer-scenarios
-  - cas-puppeteer-runner
+model: sonnet
 hooks:
   PreToolUse:
     - matcher: "Bash"
@@ -23,8 +21,9 @@ changes with `git --no-optional-locks status` and `git --no-optional-locks diff`
 
 ## How to search
 
-- `cas-puppeteer-scenarios` and `cas-puppeteer-runner` are loaded with you. A hook allows only read-only shell
-  commands.
+- Read in `.claude/skills/cas-puppeteer-runner/SKILL.md` how `script.json` and `run.sh` work, and search
+  `.claude/skills/cas-puppeteer-scenarios/SKILL.md` for the modules and features the change touches; read a whole
+  section only when it applies. A hook allows only read-only shell commands.
 - Scenarios live in `ci/tests/puppeteer/scenarios/<name>/`: `script.json` (the `dependencies` it builds with, the
   `properties` it starts CAS with, `variations`, `initScript`) and `script.js` (the steps and assertions).
 - Search with `git --no-optional-locks grep` (fast and lock-free) for every link between the change and a scenario: the
@@ -33,12 +32,27 @@ changes with `git --no-optional-locks status` and `git --no-optional-locks diff`
   helper names in `cas.js`. Cast a wide net, then read each candidate's `script.js` to confirm what it asserts.
 - Run no builds or tests: no Gradle, no `run.sh`, no Docker. Read-only commands such as `git grep` are fine.
 
-## Report
+## Output format
 
-1. Scenarios that cover the change: name, the evidence (`path:line` of the dependency, property or assertion), and a
-   verdict: `update needed` (what to change), `should still pass` (why), or `check` (what is uncertain).
-2. Changed behavior no scenario covers, with the existing scenario best suited to extend (extending one is preferred to
-   adding a new one) and the step to add.
-3. Anything you could not determine.
+Reply with one JSON object and nothing else: no prose and no code fence around it. Use exactly the keys below, `[]` for
+an empty list and `null` for a value that does not apply; keep strings short, quoting code or text exactly where
+evidence is asked for. `obstacles` lists everything that got in the way (a command refused by the hook or failing, a
+file, branch, page or tool that was missing, unreachable or stale, a time-out): what happened, what it blocked and what
+you did instead. `not_checked` lists what in scope stays unverified, and why. In the shape below, `a|b` means one of
+the listed values and `...` a string.
 
-Keep it to these three parts.
+Shape:
+
+```json
+{
+  "result": "updates_needed|no_updates",
+  "scenarios": [
+    {"name": "...", "evidence": "path:line", "verdict": "update_needed|should_pass|check", "note": "what to change, or why"}
+  ],
+  "gaps": [{"behavior": "...", "extend": "scenario name", "step": "step to add"}],
+  "obstacles": [{"what": "...", "blocked": "...", "instead": "..."}],
+  "not_checked": ["..."]
+}
+```
+
+Your final message is that JSON object alone: its first character is `{` and its last is `}`.

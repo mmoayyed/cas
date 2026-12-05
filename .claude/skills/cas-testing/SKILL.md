@@ -1,6 +1,6 @@
 ---
 name: cas-testing
-description: "Run and write tests in the CAS Gradle monorepo: testcas.sh categories, JUnit tags, single-module test tasks, fast compile checks, how tests stay correct under JUnit parallel execution (shared registries, ports, pac4j clients, negative assertions), test authentications and principal attributes, and ticket-granting cookies in MockMvc tests. Use when running tests, choosing a test category, writing or fixing a *Tests.java class, or chasing a flaky test."
+description: "Run and write tests: testcas.sh categories, JUnit tags and module test tasks, fast compile checks, parallel-execution safety (shared registries, ports, negative assertions), test authentications, ticket-granting cookies in MockMvc. Use when running tests, writing or fixing a *Tests.java class, or chasing a flaky test."
 ---
 
 # Running and writing CAS tests

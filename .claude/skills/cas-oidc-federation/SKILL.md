@@ -1,6 +1,6 @@
 ---
 name: cas-oidc-federation
-description: "Review and change OpenID Federation 1.0 in CAS (support/cas-server-support-oidc-federation): entity configurations and roles (OP, intermediate, trust anchor), automatic and explicit client registration, trust chain resolution, constraints and metadata policies, federation keys, historical keys and trust anchors, trust marks, the fetch/list/resolve endpoints, federation HTTP limits and the oidc-federation-* scenarios (go-oidfed). Use when touching federation code, its docs or scenarios."
+description: "OpenID Federation 1.0 in CAS (cas-server-support-oidc-federation): entity configurations and roles, automatic and explicit registration, trust chains, constraints and metadata policies, federation and historical keys, trust anchors and marks, federation endpoints, the oidc-federation-* scenarios. Use when touching federation code, docs or scenarios."
 ---
 
 # OpenID Federation

@@ -1,6 +1,6 @@
 ---
 name: cas-service-registries
-description: "Review and change service registries and the services manager: lookups vs loads, caching and URL matching snapshots, loading services at startup and on context refresh, the logout service lookup, replication (Kafka/Hazelcast streams), chaining, the JPA service registry and Javers history tests. Use when touching ServicesManager, ServiceRegistry implementations, registered-service event listeners or support/cas-server-support-*-service-registry*."
+description: "Services manager and service registries: lookups vs loads, caching and URL-matching snapshots, loading at startup and on refresh, the logout service lookup, replication, chaining, the JPA registry. Use when touching ServicesManager, ServiceRegistry implementations, service event listeners or support/cas-server-support-*-service-registry*."
 ---
 
 # Service registries and services manager
@@ -88,8 +88,10 @@ description: "Review and change service registries and the services manager: loo
   default; bucket names are global across GCS), and treats every bucket of the project with that prefix as its own. It
   reads only `.json` objects; an object that does not parse, or is not a service, is skipped with a warning, while storage
   errors still fail `load()` so the services manager keeps its cache. `findServiceById` matches the id the naming strategy
-  extracts from the object name, never a substring. Its Pub/Sub receiver acknowledges every message it cannot use, or
-  Pub/Sub redelivers it forever.
+  extracts from the object name, never a substring. Objects are named `<name>-<id>.json`, so `save` removes the object of
+  an earlier name or type of the same service (name and content both carry its id); stores keyed by id (S3, Firestore,
+  LDAP, JPA) never needed that, and `cas.verifyServiceRegistry`'s rename step caught it. Its Pub/Sub receiver acknowledges
+  every message it cannot use, or Pub/Sub redelivers it forever.
 - Kafka and Hazelcast replication caches key services by id, name and service id (`buildKey`); the `Mappable`
   default is `toString()`, which changes with every edit.
 - Kafka replication consumers use a group per node named after the publisher id, a new UUID on every start, so the

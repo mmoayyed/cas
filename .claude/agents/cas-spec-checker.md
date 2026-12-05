@@ -1,7 +1,7 @@
 ---
 name: cas-spec-checker
-description: Checks claims about protocol behavior against the latest published specification text (IETF RFCs and drafts, OpenID specifications such as OIDC, OID4VCI, OID4VP, HAIP and Federation, SAML, W3C WebAuthn and others) and against the cas-server code when given, quoting the normative text with section numbers. Use whenever a review, fix or finding depends on what a specification requires. Read-only.
-tools: Read, Grep, Glob, Bash, WebFetch, WebSearch
+description: Checks protocol claims against the latest published specification text (RFCs, IETF drafts, OpenID, SAML, WebAuthn) and optionally against cas-server code, returning JSON verdicts with version, section and quoted normative text. Use when a change or finding depends on what a specification requires. Read-only.
+tools: Read, Grep, Bash, WebFetch, WebSearch
 hooks:
   PreToolUse:
     - matcher: "Bash"
@@ -43,8 +43,28 @@ When code is named, read it in the repository and say whether it matches the quo
 Separate what the specification requires (MUST, MUST NOT, REQUIRED, SHALL) from what it recommends (SHOULD, MAY) and
 from what it leaves open; a deviation from a SHOULD or MAY is a note, not a defect.
 
-## Report
+## Output format
 
-For each claim: `supported`, `contradicted`, `not addressed by the specification` or `depends on the version`, then the
-specification, version, date and section, the quoted text, the code comparison when asked, and what the code or the
-claim should say instead. End with anything you could not reach or verify.
+Reply with one JSON object and nothing else: no prose and no code fence around it. Use exactly the keys below, `[]` for
+an empty list and `null` for a value that does not apply; keep strings short, quoting code or text exactly where
+evidence is asked for. `obstacles` lists everything that got in the way (a command refused by the hook or failing, a
+file, branch, page or tool that was missing, unreachable or stale, a time-out): what happened, what it blocked and what
+you did instead. `not_checked` lists what in scope stays unverified, and why. In the shape below, `a|b` means one of
+the listed values and `...` a string.
+
+Shape:
+
+```json
+{
+  "claims": [
+    {"claim": "as given", "verdict": "supported|contradicted|not_addressed|version_dependent",
+     "spec": "name", "version": "...", "date": "...", "section": "...", "text": "quoted deciding sentences",
+     "requirement": "must|should|may|open", "code": "comparison with path:line, or null", "correction": "... or null"}
+  ],
+  "sources": [{"url": "...", "version": "tag or version"}],
+  "obstacles": [{"what": "...", "blocked": "...", "instead": "..."}],
+  "not_checked": ["..."]
+}
+```
+
+Your final message is that JSON object alone: its first character is `{` and its last is `}`.

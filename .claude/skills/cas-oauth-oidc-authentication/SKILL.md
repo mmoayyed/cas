@@ -1,6 +1,6 @@
 ---
 name: cas-oauth-oidc-authentication
-description: "How the OAuth2/OIDC/UMA server authenticates requests without pac4j: servlet-based extension points, client authentication providers (client_secret_*, private_key_jwt, tls_client_auth, attestation), endpoints protected by access tokens (dynamic registration, client configuration, UMA), the OAuth20UserProfile, and the authorization endpoint's CAS login handshake (callbackAuthorize, prompt, max_age). Use when touching interceptors, authenticators, profiles or the login callback in support/cas-server-support-oauth*, oidc* or uma*."
+description: "How the OAuth2/OIDC/UMA server authenticates requests without pac4j: servlet extension points, client authentication providers, access-token-protected endpoints, OAuth20UserProfile, and the authorization endpoint's CAS login handshake (callbackAuthorize, prompt, max_age). Use when touching interceptors, authenticators, profiles or the login callback."
 ---
 
 # OAuth/OIDC request authentication

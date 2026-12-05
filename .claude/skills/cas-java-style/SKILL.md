@@ -1,6 +1,6 @@
 ---
 name: cas-java-style
-description: "Write Java that passes CAS Checkstyle and matches the codebase's Lombok idioms: generate constructors, accessors, builders, equals/hashCode/toString and loggers with Lombok instead of writing them by hand, lombok val/var locals, final parameters, logging, Javadoc and @since tags, import order and import control, banned APIs and annotations, size limits, test naming, and the IntelliJ inspection profile. Use whenever writing or reviewing Java in cas-server, and before running Checkstyle."
+description: "Write Java that passes CAS Checkstyle: Lombok for constructors, accessors, builders and loggers instead of hand-written code, val/var, final parameters, logging, Javadoc and @since, imports, banned APIs, size limits, the IntelliJ inspection profile. Use whenever writing or reviewing Java in cas-server."
 ---
 
 # Java style: Lombok and Checkstyle

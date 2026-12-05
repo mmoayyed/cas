@@ -1,6 +1,6 @@
 ---
 name: cas-puppeteer-scenarios
-description: "Write, fix and review the end-to-end puppeteer scenarios under ci/tests/puppeteer/scenarios: script.json properties and variations, browser and cas.js helpers, the server behavior a step should assert (errors, refusals, protocol responses), storage-backend scenarios (JPA, Redis, Mongo, DynamoDB, LDAP, REST, localstack), actuator coverage and multi-server scenarios. Use when writing or changing a scenario script, or cross-checking a change against its scenarios; for run.sh, CI jobs and test servers use cas-puppeteer-runner."
+description: "Write and review puppeteer scenarios (ci/tests/puppeteer/scenarios): script.json properties and variations, browser and cas.js helpers, the server behavior a step should assert, storage-backend scenarios, actuator coverage, multi-server scenarios. Use when writing or changing a scenario, or cross-checking a change against its scenarios; run.sh and CI are in cas-puppeteer-runner."
 ---
 
 # CAS puppeteer scenarios
@@ -140,6 +140,12 @@ description: "Write, fix and review the end-to-end puppeteer scenarios under ci/
   registry joins the chain and answers in place of the backend, plus a 2 s `cas.service-registry.schedule` and httpbin.
   `service-registry-ldap` (389ds `ldap-server`, `ou=services`, object class `account`) and `service-registry-aws-s3`
   (localstack, `docker exec localstack awslocal s3api`) are the examples.
+- `service-registry-gcp-storage` runs against fake-gcs-server (`ci/tests/gcp/run-gcp-server.sh`, JSON API on
+  `http://localhost:8100`, read and written with `fetch`). The Cloud Storage client needs credentials and asks for an
+  access token before every call, and Spring Cloud GCP has no emulator switch for storage, so `init.sh` writes a throwaway
+  service account key (`openssl` + `jq --rawfile`) whose `token_uri` points at the scenario's `token-server.js` (5620) and
+  passes it as `spring.cloud.gcp.storage.credentials.location`. Pub/Sub gets `spring.cloud.gcp.pubsub.emulator-host`, or
+  its admin clients look for application default credentials too.
 - A property value with a space (`cn=Directory Manager`) goes through `environmentVariables` and `${VAR}` in
   `script.json`, as `password-sync-ldap` does.
 - localstack accepts bucket names real S3 rejects, so a scenario cannot catch an invalid bucket name; assert names in a unit

@@ -10,59 +10,66 @@ Subsystem review discipline, scenario know-how and procedures live in skills und
 Claude Code loads them on demand; other agents should open the file listed below before working in that area. The
 rules in a skill are as binding as the ones in this file. Before reporting any change as done, follow `cas-handoff`.
 When you learn something new, record it in the skill that owns the area, or here when no skill fits.
-Seven subagents live in `.claude/agents/`: `cas-reviewer` runs one independent review round of the hand-off,
-`cas-security-reviewer` traces attacker-controlled input through security-sensitive changes, `cas-scenario-scout` finds
-the puppeteer scenarios a change affects, `cas-backport-scout` decides whether a fix goes to the maintained lines and
-what the port takes, `cas-pr-triage` flags apereo/cas pull requests that no person seems to have verified and drafts the
-response, `cas-spec-checker` checks protocol claims against the latest published specification text (these six are
-read-only), and `cas-verifier` compiles, runs Checkstyle and the targeted tests and
-reports only failures (it writes build outputs, never sources).
+
+Subagents in `.claude/agents/`. Each returns one JSON object (see its "Output format" section) that includes the
+obstacles it met and what it could not check; a hook (`.claude/hooks/read-only-bash.py`) limits their shell to
+read-only commands, plus the build for `cas-verifier`:
+
+- `cas-reviewer`: one independent review round of the hand-off.
+- `cas-security-reviewer`: traces attacker-controlled input through security-sensitive changes.
+- `cas-spec-checker`: checks protocol claims against the latest published specification text.
+- `cas-scenario-scout`: finds the puppeteer scenarios a change affects.
+- `cas-verifier`: compiles, runs Checkstyle and the targeted tests, and reports only failures (writes build outputs,
+  never sources).
+- `cas-backport-scout`: decides whether a fix goes to the maintained lines and what the port takes.
+- `cas-pr-triage`: flags apereo/cas pull requests that no person seems to have verified and drafts the response.
+
 `.claude/settings.json` adds guard rails for Claude Code sessions: hooks in `.claude/hooks/` refuse `git status`/`diff`
 without `--no-optional-locks` and any `git commit`/`push`, flag `synchronized`, inline comments, `@SneakyThrows` and
 caught `RuntimeException`/`Error` in Java lines an edit adds, and stop a session from ending on a stale
-`.git/index.lock`; the read-only subagents may run read-only shell commands only. Hooks run with `python3`.
+`.git/index.lock`; the subagents' shell is limited as described above. Hooks run with `python3`.
 
-| Skill                                                                                    | Read when the work touches                                                                                   |
-|------------------------------------------------------------------------------------------|--------------------------------------------------------------------------------------------------------------|
-| [`cas-actuators`](.claude/skills/cas-actuators/SKILL.md)                                 | Actuator endpoints, management security                                                                      |
-| [`cas-attribute-consent`](.claude/skills/cas-attribute-consent/SKILL.md)                 | `support/cas-server-support-consent*`                                                                        |
+| Skill | Read when the work touches |
+|---|---|
+| [`cas-actuators`](.claude/skills/cas-actuators/SKILL.md) | Actuator endpoints, management security |
+| [`cas-attribute-consent`](.claude/skills/cas-attribute-consent/SKILL.md) | `support/cas-server-support-consent*` |
 | [`cas-backport`](.claude/skills/cas-backport/SKILL.md) | Run by the maintainer as `/cas-backport`: backport verdicts and cherry-pick commands |
-| [`cas-build-ci`](.claude/skills/cas-build-ci/SKILL.md)                                   | Gradle build logic, `.github/workflows`, `ci/` scripts                                                       |
-| [`cas-dependencies`](.claude/skills/cas-dependencies/SKILL.md)                           | `gradle/dependencies.gradle`, `gradle/libs.versions.toml`, bundles, war contents and size                    |
-| [`cas-docs-site`](.claude/skills/cas-docs-site/SKILL.md)                                 | `docs/**`, release notes, `ci/docs/**`                                                                       |
-| [`cas-google-authenticator`](.claude/skills/cas-google-authenticator/SKILL.md)           | `support/cas-server-support-gauth*`                                                                          |
-| [`cas-groovy-scripting`](.claude/skills/cas-groovy-scripting/SKILL.md)                   | `core/cas-server-core-scripting`, Groovy scripts                                                             |
+| [`cas-build-ci`](.claude/skills/cas-build-ci/SKILL.md) | Gradle build logic, `.github/workflows`, `ci/` scripts |
+| [`cas-dependencies`](.claude/skills/cas-dependencies/SKILL.md) | `gradle/dependencies.gradle`, `gradle/libs.versions.toml`, bundles, war contents and size |
+| [`cas-docs-site`](.claude/skills/cas-docs-site/SKILL.md) | `docs/**`, release notes, `ci/docs/**` |
+| [`cas-google-authenticator`](.claude/skills/cas-google-authenticator/SKILL.md) | `support/cas-server-support-gauth*` |
+| [`cas-groovy-scripting`](.claude/skills/cas-groovy-scripting/SKILL.md) | `core/cas-server-core-scripting`, Groovy scripts |
 | [`cas-guidance-pass`](.claude/skills/cas-guidance-pass/SKILL.md) | Run by the maintainer as `/cas-guidance-pass`: re-examine and regroup AGENTS.md and the skills |
-| [`cas-handoff`](.claude/skills/cas-handoff/SKILL.md)                                     | Finishing any task that changed files                                                                        |
-| [`cas-heimdall-authzen`](.claude/skills/cas-heimdall-authzen/SKILL.md)                   | `support/cas-server-support-heimdall*`                                                                       |
-| [`cas-import-pr`](.claude/skills/cas-import-pr/SKILL.md)                                 | Bringing a contributor PR onto a local branch                                                                |
-| [`cas-interrupt-notifications`](.claude/skills/cas-interrupt-notifications/SKILL.md)     | `support/cas-server-support-interrupt*`                                                                      |
-| [`cas-java-style`](.claude/skills/cas-java-style/SKILL.md)                               | Writing or reviewing any Java: Lombok constructions, Checkstyle rules                                        |
-| [`cas-jwt`](.claude/skills/cas-jwt/SKILL.md)                                             | Issuing, reading, signing or encrypting JWTs in any module                                                   |
-| [`cas-ldap`](.claude/skills/cas-ldap/SKILL.md)                                           | LDAP modules                                                                                                 |
-| [`cas-mcp-server`](.claude/skills/cas-mcp-server/SKILL.md)                               | `support/cas-server-support-mcp`                                                                             |
+| [`cas-handoff`](.claude/skills/cas-handoff/SKILL.md) | Finishing any task that changed files |
+| [`cas-heimdall-authzen`](.claude/skills/cas-heimdall-authzen/SKILL.md) | `support/cas-server-support-heimdall*` |
+| [`cas-import-pr`](.claude/skills/cas-import-pr/SKILL.md) | Bringing a contributor PR onto a local branch |
+| [`cas-interrupt-notifications`](.claude/skills/cas-interrupt-notifications/SKILL.md) | `support/cas-server-support-interrupt*` |
+| [`cas-java-style`](.claude/skills/cas-java-style/SKILL.md) | Writing or reviewing any Java: Lombok constructions, Checkstyle rules |
+| [`cas-jwt`](.claude/skills/cas-jwt/SKILL.md) | Issuing, reading, signing or encrypting JWTs in any module |
+| [`cas-ldap`](.claude/skills/cas-ldap/SKILL.md) | LDAP modules |
+| [`cas-mcp-server`](.claude/skills/cas-mcp-server/SKILL.md) | `support/cas-server-support-mcp` |
 | [`cas-multitenancy`](.claude/skills/cas-multitenancy/SKILL.md) | Tenants: tickets, services, `ClientInfo`, tenant definitions, tenant-scoped records |
 | [`cas-oauth-oidc-authentication`](.claude/skills/cas-oauth-oidc-authentication/SKILL.md) | OAuth/OIDC/UMA client authentication, access-token-protected endpoints, `OAuth20UserProfile`, login callback |
-| [`cas-oauth-oidc`](.claude/skills/cas-oauth-oidc/SKILL.md)                               | `support/cas-server-support-oauth*`, `support/cas-server-support-oidc*`                                      |
+| [`cas-oauth-oidc`](.claude/skills/cas-oauth-oidc/SKILL.md) | `support/cas-server-support-oauth*`, `support/cas-server-support-oidc*` |
 | [`cas-oauth-token-exchange`](.claude/skills/cas-oauth-token-exchange/SKILL.md) | OAuth token exchange (RFC 8693), native SSO |
-| [`cas-oid4vc`](.claude/skills/cas-oid4vc/SKILL.md)                                       | `support/cas-server-support-oidc-vc*`, wallets, SD-JWT/mdoc                                                  |
-| [`cas-oidc-federation`](.claude/skills/cas-oidc-federation/SKILL.md)                     | `support/cas-server-support-oidc-federation`, OpenID Federation                                              |
+| [`cas-oid4vc`](.claude/skills/cas-oid4vc/SKILL.md) | `support/cas-server-support-oidc-vc*`, wallets, SD-JWT/mdoc |
+| [`cas-oidc-federation`](.claude/skills/cas-oidc-federation/SKILL.md) | `support/cas-server-support-oidc-federation`, OpenID Federation |
 | [`cas-palantir-applications`](.claude/skills/cas-palantir-applications/SKILL.md) | Palantir applications table, service wizard, JSON editor (`palantir-services*.js`) |
-| [`cas-palantir`](.claude/skills/cas-palantir/SKILL.md)                                   | Palantir admin dashboard (`palantir/**` templates, `palantir-*.js`, Home overview, metrics)                  |
-| [`cas-passwordless-webauthn`](.claude/skills/cas-passwordless-webauthn/SKILL.md)         | `support/cas-server-support-passwordless*`, `support/cas-server-support-webauthn*`                           |
-| [`cas-protocol`](.claude/skills/cas-protocol/SKILL.md)                                   | Service/proxy validation, SAML 1.1                                                                           |
-| [`cas-puppeteer-runner`](.claude/skills/cas-puppeteer-runner/SKILL.md)                   | `ci/tests/puppeteer/run.sh`, init scripts, scenario CI jobs, `ci/tests/**/run-*.sh` test servers             |
-| [`cas-puppeteer-scenarios`](.claude/skills/cas-puppeteer-scenarios/SKILL.md)             | `ci/tests/puppeteer/scenarios/**`, scenario cross-checks                                                     |
-| [`cas-saml`](.claude/skills/cas-saml/SKILL.md)                                           | `support/cas-server-support-saml*` metadata, SAML2 IdP session store                                         |
-| [`cas-sandbox-verification`](.claude/skills/cas-sandbox-verification/SKILL.md)           | Gradle, JDK 25 or Maven Central unavailable; the device VM test runner                                       |
-| [`cas-service-registries`](.claude/skills/cas-service-registries/SKILL.md)               | `ServicesManager`, service loading at startup and refresh, `support/cas-server-support-*-service-registry*`  |
-| [`cas-session-stores`](.claude/skills/cas-session-stores/SKILL.md)                       | `CasSessionStore`, browser storage, the `BROWSER_STORAGE` cookie fallback                                    |
-| [`cas-startup-performance`](.claude/skills/cas-startup-performance/SKILL.md)             | Startup time, eager beans, classpath scanning                                                                |
-| [`cas-storage-backends`](.claude/skills/cas-storage-backends/SKILL.md)                   | MongoDB, Redis, JPA/Hibernate, DynamoDB modules                                                              |
-| [`cas-testing`](.claude/skills/cas-testing/SKILL.md)                                     | Running tests, writing tests, flaky tests                                                                    |
-| [`cas-ticket-registries`](.claude/skills/cas-ticket-registries/SKILL.md)                 | `support/cas-server-support-*-ticket-registry`, ticket compactors                                            |
-| [`cas-ui`](.claude/skills/cas-ui/SKILL.md)                                               | Templates, `static/**`, themes, theme builder                                                                |
-| [`cas-web-security`](.claude/skills/cas-web-security/SKILL.md)                           | `CasWebSecurityConfigurer`, CSRF, authentication entry points                                                |
+| [`cas-palantir`](.claude/skills/cas-palantir/SKILL.md) | Palantir admin dashboard (`palantir/**` templates, `palantir-*.js`, Home overview, metrics) |
+| [`cas-passwordless-webauthn`](.claude/skills/cas-passwordless-webauthn/SKILL.md) | `support/cas-server-support-passwordless*`, `support/cas-server-support-webauthn*` |
+| [`cas-protocol`](.claude/skills/cas-protocol/SKILL.md) | Service/proxy validation, SAML 1.1 |
+| [`cas-puppeteer-runner`](.claude/skills/cas-puppeteer-runner/SKILL.md) | `ci/tests/puppeteer/run.sh`, init scripts, scenario CI jobs, `ci/tests/**/run-*.sh` test servers |
+| [`cas-puppeteer-scenarios`](.claude/skills/cas-puppeteer-scenarios/SKILL.md) | `ci/tests/puppeteer/scenarios/**`, scenario cross-checks |
+| [`cas-saml`](.claude/skills/cas-saml/SKILL.md) | `support/cas-server-support-saml*` metadata, SAML2 IdP session store |
+| [`cas-sandbox-verification`](.claude/skills/cas-sandbox-verification/SKILL.md) | Gradle, JDK 25 or Maven Central unavailable; the device VM test runner |
+| [`cas-service-registries`](.claude/skills/cas-service-registries/SKILL.md) | `ServicesManager`, service loading at startup and refresh, `support/cas-server-support-*-service-registry*` |
+| [`cas-session-stores`](.claude/skills/cas-session-stores/SKILL.md) | `CasSessionStore`, browser storage, the `BROWSER_STORAGE` cookie fallback |
+| [`cas-startup-performance`](.claude/skills/cas-startup-performance/SKILL.md) | Startup time, eager beans, classpath scanning |
+| [`cas-storage-backends`](.claude/skills/cas-storage-backends/SKILL.md) | MongoDB, Redis, JPA/Hibernate, DynamoDB modules |
+| [`cas-testing`](.claude/skills/cas-testing/SKILL.md) | Running tests, writing tests, flaky tests |
+| [`cas-ticket-registries`](.claude/skills/cas-ticket-registries/SKILL.md) | `support/cas-server-support-*-ticket-registry`, ticket compactors |
+| [`cas-ui`](.claude/skills/cas-ui/SKILL.md) | Templates, `static/**`, themes, theme builder |
+| [`cas-web-security`](.claude/skills/cas-web-security/SKILL.md) | `CasWebSecurityConfigurer`, CSRF, authentication entry points |
 
 ## Big picture
 

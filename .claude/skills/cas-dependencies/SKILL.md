@@ -1,6 +1,6 @@
 ---
 name: cas-dependencies
-description: "Add, remove or move libraries in the CAS build and control what ships in the web applications: the bundles in gradle/dependencies.gradle and gradle/libs.versions.toml (which modules get commons, jakarta, spring, jackson2, springmessaging, nimbusoidc, httpclient4 and the like, and the appended-bundle lists), war and starter contents, WebJar trimming, Tomcat, mail, AspectJ and JAXB choices, Spring scheduling instead of Quartz, bootRun JVM settings. Use when touching dependencies, bundles, the wars or war size."
+description: "Add, remove or move libraries: the bundles in gradle/dependencies.gradle and gradle/libs.versions.toml, which modules get them, what ships in the wars and the starter, WebJar trimming, bootRun JVM settings. Use when touching dependencies, bundles, the wars or war size."
 ---
 
 # Dependencies and web application packaging

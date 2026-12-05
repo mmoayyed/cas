@@ -1,6 +1,6 @@
 ---
 name: cas-multitenancy
-description: "Keep CAS multitenancy isolated: the tenant of tickets and services (TenantExtractor, X-Tenant-Id, /tenants/{id}, TenantRoutingFilter), cross-tenant refusals for service and proxy tickets, SSO participation and webflow resumes, tenant-scoped records (MFA devices, consent decisions), per-tenant resources built from TenantDefinition (ciphers, message bundles, authentication handlers) and how tenant definitions are stored and redacted. Use when touching tickets, services, ClientInfo, tenant definitions or repositories that store tenant-scoped records."
+description: "Tenant isolation in CAS: the tenant of tickets, services and requests (X-Tenant-Id, /tenants/{id}, host routing), cross-tenant refusals, SSO and webflow resumes, tenant-scoped records, per-tenant resources built from TenantDefinition. Use when touching tickets, services, ClientInfo, tenant definitions or tenant-scoped repositories."
 ---
 
 # Multitenancy

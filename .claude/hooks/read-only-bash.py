@@ -1,5 +1,8 @@
 #!/usr/bin/env python3
-"""PreToolUse hook for the read-only subagents (cas-reviewer, cas-scenario-scout): allow read-only Bash only.
+"""PreToolUse hook for the read-only subagents: allow read-only Bash only.
+
+With `--build` (cas-verifier) it also allows the build: `./gradlew`, `./testcas.sh`, `java` (the standalone Checkstyle
+jar), `timeout` around an allowed command, removing `.git/*.lock`, and creating or writing files under `build/` only.
 
 Every command of a pipeline or list must start with a read-only program; git is limited to read subcommands; output
 redirection is allowed only to /dev/null. Exit code 2 blocks the call and tells the subagent why.
@@ -56,13 +59,43 @@ def refuse(reason):
     return 2
 
 
+BUILD = "--build" in sys.argv[1:]
+BUILD_PROGRAMS = {"gradlew", "testcas.sh", "java"}
+
+
+def under_build(path):
+    return re.match(r"^(\./)?build/", path) is not None and ".." not in path
+
+
+def build_command(program, words):
+    args = [w for w in words[1:] if not w.startswith("-")]
+    if program in BUILD_PROGRAMS:
+        return True
+    if program == "rm":
+        return bool(args) and all(re.fullmatch(r"(\./)?\.git/[\w.-]*\.lock", a) for a in args)
+    if program in ("mkdir", "tar", "cp"):
+        targets = args[-1:] if program == "cp" else args
+        if program == "tar":
+            names = [w for w in words[1:] if w.startswith("-") and not w.startswith("--") and "f" in w]
+            if not names and len(words) > 1 and not words[1].startswith("-") and "f" in words[1]:
+                names = [words[1]]
+            index = words.index(names[0]) + 1 if names else -1
+            if names and "x" in names[0]:
+                where = words.index("-C") + 1 if "-C" in words else -1
+                return 0 < where < len(words) and under_build(words[where])
+            targets = [words[index]] if 0 < index < len(words) else []
+        return bool(targets) and all(under_build(t) for t in targets)
+    return False
+
+
 def main():
     try:
         command = json.load(sys.stdin).get("tool_input", {}).get("command", "")
     except Exception:
         return 0
-    if re.search(r"(?<![0-9&])>>?(?!\s*/dev/null)(?!&)", re.sub(r"\d?>&\d", "", command)):
-        return refuse("output redirection to a file")
+    for target in re.findall(r"(?<![0-9&])>>?\s*([^\s;&|]+)", re.sub(r"\d?>&\d", "", command)):
+        if target != "/dev/null" and not (BUILD and under_build(target)):
+            return refuse("output redirection to a file")
     for segment in re.split(r"&&|\|\||;|\||\n|\$\(|`", command):
         try:
             words = shlex.split(segment.strip().strip("()"))
@@ -73,6 +106,16 @@ def main():
         if not words:
             continue
         program = words[0].rsplit("/", 1)[-1]
+        if program == "timeout" and BUILD:
+            rest = words[1:]
+            while rest and (rest[0].startswith("-") or re.fullmatch(r"\d+[smhd]?", rest[0])):
+                rest = rest[1:]
+            words = rest
+            if not words:
+                continue
+            program = words[0].rsplit("/", 1)[-1]
+        if BUILD and build_command(program, words):
+            continue
         if program == "xargs":
             rest = [w for w in words[1:] if not w.startswith("-")]
             program = rest[0].rsplit("/", 1)[-1] if rest else "echo"

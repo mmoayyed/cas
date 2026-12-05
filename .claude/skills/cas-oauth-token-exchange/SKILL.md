@@ -1,6 +1,6 @@
 ---
 name: cas-oauth-token-exchange
-description: "Review and change OAuth token exchange (RFC 8693) and OIDC native SSO for mobile apps: subject and actor token resolution (access, refresh, ID and JWT tokens), who may exchange whose tokens (token exchange policy, allowed clients, requireActorToken), targets (resource, audience), requested token types, the act claim, device secrets, proof-of-possession binding, error codes and tests. Use when touching the token exchange grant, its policy on registered services or native SSO."
+description: "OAuth token exchange (RFC 8693) and OIDC native SSO: subject and actor tokens, who may exchange whose tokens (token exchange policy), resources and audiences, requested token types, the act claim, device secrets, proof-of-possession binding, errors. Use when touching the token exchange grant, its policy or native SSO."
 ---
 
 # Token exchange and native SSO
@@ -38,10 +38,10 @@ General OAuth/OIDC protocol rules (resource indicators, DPoP, request objects) a
   get it from the authentication builder), and `determineActor` reads it from there. `iss` waits for E1 (external
   actors). Per-user actor authorization is the policy's `allowedActorsAttribute` (in `canSubjectTokenActAs`): the
   subject token's principal attribute of that name must list the actor's `sub`, exactly (never authentication
-  attributes: the OIDC `claims` request parameter lands there, so a client could name its own actors); `may_act` is
-  not issued or read yet. For the same reason `buildActorTokenAuthentication` drops the attributes named by the actor
-  token's requested user info claims (`OAuth20Utils.parseUserInfoRequestClaims`) before `requiredActorTokenAttributes`
-  sees them: `prepareAuthentication` copies those claims, as the client sent them, into the token's authentication.
+  attributes, which a client can influence); `may_act` is not issued or read yet. `buildActorTokenAuthentication` drops
+  the attributes named by the actor token's requested user info claims (`OAuth20Utils.parseUserInfoRequestClaims`)
+  before `requiredActorTokenAttributes` sees them: tokens issued before 8.2 carry those claims, as the client sent them,
+  in their authentication.
 - The exchanged token goes through `bindProofOfPossession` like other grants, and the validator's `verifyTokenBinding`
   makes a DPoP-bound subject or actor token need a proof with its key (`invalid_dpop_proof`) and a certificate-bound one
   the client's certificate digest on the profile (`invalid_request`).

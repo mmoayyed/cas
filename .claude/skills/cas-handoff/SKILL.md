@@ -1,6 +1,6 @@
 ---
 name: cas-handoff
-description: "Finish and hand off a change in the CAS repository: Checkstyle on changed Java files, no stale .git/index.lock, release-notes and puppeteer cross-checks, and the ready-to-use commit message. Use at the end of every task that changed files in cas-server, before reporting the work as done."
+description: "Finish and hand off a change in cas-server: compile and Checkstyle, the puppeteer cross-check, at least four review rounds (with the review subagents where available), the release-notes entry, no stale .git/index.lock, and the commit message. Use at the end of every task that changed files."
 ---
 
 # Handing off CAS work
@@ -24,8 +24,9 @@ Run these steps, in order, before reporting the work as done. The rules behind t
    tenants, also run the `cas-security-reviewer` subagent once, and treat its confirmed findings the same way.
    When the change or a finding depends on what a specification requires, check it against the latest published text
    with the `cas-spec-checker` subagent.
-6. Add the release-notes entry when the work calls for one (security notes: see "Test, concurrency, and hand-off
-   expectations" in AGENTS.md; release-notes format: `cas-docs-site` skill).
+6. Add a short, high-level entry for the change to the release notes of the release candidate in development
+   (`release_notes/RC<n>.md`): no class names, related changes consolidated, links to the documentation sections; format
+   in the `cas-docs-site` skill, security notes per "Test, concurrency, and hand-off expectations" in AGENTS.md.
 7. Record new, durable lessons in AGENTS.md or in the matching skill under `.claude/skills/`.
 8. Check `ls .git/*.lock` and clear what is left.
 9. End with the commit message (rule below). Say clearly what was not run.

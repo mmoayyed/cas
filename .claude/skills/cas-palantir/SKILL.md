@@ -1,6 +1,6 @@
 ---
 name: cas-palantir
-description: "Change Palantir, the CAS admin dashboard (templates under palantir/, palantir-*.js and palantir-meridian.css): layout and themes, navigation, pages and the command palette, shared script helpers (dialogs, polling, busy states, settings, JSON), forms and widgets (jQuery UI, MDC, DataTables, SweetAlert, Tom Select), escaping server values and session security, lookup pages, MFA pages, the Home overview and metrics, feature toggles and endpoint access. Use when touching Palantir UI code, its Java controllers or its scenarios; for the applications table, service wizard and JSON editor use cas-palantir-applications."
+description: "Palantir, the CAS admin dashboard (palantir/ templates, palantir-*.js, palantir-meridian.css): layout, navigation and command palette, shared script helpers, widgets, escaping server values, lookup, MFA and Home pages, metrics, feature toggles and endpoint access. Use when touching Palantir UI code, controllers or scenarios; the applications pages are in cas-palantir-applications."
 ---
 
 # Palantir admin dashboard

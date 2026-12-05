@@ -1,6 +1,6 @@
 ---
 name: cas-palantir-applications
-description: "Change the applications part of Palantir: the applications table, cards, detail page and menu actions, the registered-service wizard (sections, steps, field builders, type filters, nested and chained policies, suggestions, performance), the JSON editor, drafts and edit guards, history, import, and SAML2 metadata tools. Use when touching palantir-services*.js, the wizard or the registeredServices endpoints it calls, or when a registered service model change must become configurable in Palantir."
+description: "Palantir's applications pages: the applications table, cards and detail page, the registered-service wizard, the JSON editor, drafts, edit guards, history, import and SAML2 metadata tools. Use when touching palantir-services*.js or the registeredServices endpoints, or when a registered service model change must become configurable in Palantir."
 ---
 
 # Palantir applications and service wizard

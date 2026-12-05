@@ -1,6 +1,6 @@
 ---
 name: cas-jwt
-description: "Issue and read JWTs anywhere in CAS (JwtBuilder, JsonWebTokenEncryptor, OAuth/OIDC ID, access and refresh tokens, request objects, token exchange, token authentication, risk/QR tokens, the shell): CAS never issues or accepts unsigned (alg none) JWTs, per-service signing and encryption decisions, and how tests sign. Use when touching JWT creation, parsing, signing or encryption, or OIDC signing algorithms."
+description: "Issue and read JWTs anywhere in CAS (JwtBuilder, the encryptor, OAuth/OIDC tokens, request objects, token exchange, token authentication, the shell): never unsigned (alg none), per-service signing and encryption, signing in tests. Use when creating, parsing, signing or encrypting JWTs."
 ---
 
 # JWTs in CAS

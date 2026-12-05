@@ -1,6 +1,6 @@
 ---
 name: cas-oauth-oidc
-description: "Review and change CAS OAuth2/OIDC protocol behavior: token endpoint error mapping, RFC 8707 resource indicators, discovery metadata, DPoP (RFC 9449) and certificate-bound tokens (RFC 8705), client ID metadata documents, device user code approval, request objects and their keys, client registration, authorization response modes, OIDC logout. Use when touching support/cas-server-support-oauth* or support/cas-server-support-oidc* outside verifiable credentials and federation; for client authentication, access-token-protected endpoints, the authenticated profile and the login handshake, use cas-oauth-oidc-authentication; for token exchange and native SSO, cas-oauth-token-exchange; for OpenID Federation, cas-oidc-federation; for unsigned JWTs, cas-jwt."
+description: "CAS OAuth2/OIDC protocol behavior: token endpoint errors, RFC 8707 resource indicators, discovery, DPoP and certificate-bound tokens, client ID metadata documents, device approval, request objects and keys, client registration, response modes, OIDC logout. Use for support/cas-server-support-oauth* and oidc*; see also cas-oauth-oidc-authentication, cas-oauth-token-exchange, cas-oidc-federation and cas-jwt."
 ---
 
 # OAuth and OpenID Connect
@@ -18,6 +18,12 @@ description: "Review and change CAS OAuth2/OIDC protocol behavior: token endpoin
   and resources (the query has none). Without IndexedDB the page must ask, never auto-approve. Deny goes to the CAS
   login page (or the access strategy's `unauthorizedRedirectUrl`), not to the client with `access_denied`.
   `oidc-debugger-code-login-par` covers this; `oauth2-login-authzcode` covers RFC 7009 revocation refusals.
+
+- Claims requested with the `claims` parameter stay on the token (`OAuth20Token#getClaims`,
+  `OAuth20Utils.parseUserInfoRequestClaims`). Never copy their values into authentication attributes:
+  `OAuth20DefaultTokenGenerator.prepareAuthentication` used to, and the user profile, ID token and JWT access token
+  merge released authentication attributes over the principal's, so the request (which the user can edit) chose the
+  values of the user's claims. `oauth2-login-jwt-at` asserts forged values reach neither the JWT nor the profile.
 
 ## OAuth resource indicators (RFC 8707)
 
