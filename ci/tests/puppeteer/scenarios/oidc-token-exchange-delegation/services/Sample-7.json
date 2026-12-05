@@ -1,0 +1,41 @@
+{
+  "@class": "org.apereo.cas.services.OidcRegisteredService",
+  "name": "clearance",
+  "description": "Requires actors with a clearance attribute, which no user has",
+  "id": 7,
+  "serviceId": "^https://localhost:9859/anything/clearance.*",
+  "clientId": "clearance",
+  "clientSecret": "clearance-secret",
+  "bypassApprovalPrompt": true,
+  "scopes": [
+    "java.util.HashSet",
+    [
+      "openid"
+    ]
+  ],
+  "supportedGrantTypes": [
+    "java.util.HashSet",
+    [
+      "client_credentials",
+      "urn:ietf:params:oauth:grant-type:token-exchange"
+    ]
+  ],
+  "tokenExchangePolicy": {
+    "@class": "org.apereo.cas.support.oauth.services.DefaultRegisteredServiceOAuthTokenExchangePolicy",
+    "allowedActorClientIds": [
+      "java.util.HashSet",
+      [
+        "actor"
+      ]
+    ],
+    "requiredActorTokenAttributes": {
+      "@class": "java.util.HashMap",
+      "clearance": [
+        "java.util.ArrayList",
+        [
+          ".*top-secret.*"
+        ]
+      ]
+    }
+  }
+}

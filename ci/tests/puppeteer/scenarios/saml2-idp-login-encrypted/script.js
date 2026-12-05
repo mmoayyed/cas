@@ -193,7 +193,9 @@ async function verifyEncryptedAssertion(browser, privateKey, entityId, expectedD
 
     const result = decryptElement(encryptedAssertions[0], privateKey);
     await cas.log(`Data encryption algorithm: ${result.dataAlgorithm}, key transport algorithm: ${result.keyAlgorithm}`);
-    assert.equal(result.dataAlgorithm, expectedDataAlgorithm);
+    if (expectedDataAlgorithm !== undefined) {
+        assert.equal(result.dataAlgorithm, expectedDataAlgorithm);
+    }
     assert.equal(result.keyAlgorithm, expectedKeyAlgorithm);
 
     const assertion = child(await cas.parseXML(result.plaintext), "Assertion");
@@ -241,13 +243,34 @@ async function verifyEncryptionOptional(browser) {
     assert.deepEqual(attributesOf(child(assertion, "AttributeStatement")).mail, ["casuser@example.org"]);
 }
 
-async function verifyEncryptionRequired(browser) {
-    const entityId = `${ENTITY_PREFIX}/sp-required`;
+async function verifyEncryptionRequired(browser, entityId = `${ENTITY_PREFIX}/sp-required`) {
     await cas.log(`Checking required encryption for ${entityId}, whose metadata has no encryption key`);
     const {pageUrl, response} = await fetchSamlResponse(browser, entityId);
     await cas.log(`Final page is ${pageUrl}`);
     assert(response === undefined, "No SAML2 response may reach the service provider without encryption");
     assert(pageUrl.startsWith("https://localhost:8443/cas/"));
+}
+
+/*
+ * The Shibboleth encryptAssertions entity attribute asks for encryption on top of the service
+ * (BaseSamlProfileSamlResponseBuilder#encryptAssertionFor): these services all say encryptAssertions=false.
+ */
+async function verifyEntityAttributeEncryption(browser, privateKey) {
+    await cas.log("The encryptAssertions entity attribute encrypts the assertion of a service that does not ask for it");
+    await verifyEncryptedAssertion(browser, privateKey, `${ENTITY_PREFIX}/sp-entity-encrypt`,
+        undefined, `${XMLENC}rsa-oaep-mgf1p`);
+
+    await cas.log("Encryption asked for by the entity attribute is required, so no plain assertion is sent without a key");
+    await verifyEncryptionRequired(browser, `${ENTITY_PREFIX}/sp-entity-encrypt-nokey`);
+
+    const entityId = `${ENTITY_PREFIX}/sp-entity-encrypt-false`;
+    await cas.log(`Checking ${entityId}, whose encryptAssertions entity attribute is false`);
+    const {response} = await fetchSamlResponse(browser, entityId);
+    assertSuccess(response);
+    assert.equal(children(response, "EncryptedAssertion").length, 0);
+    const assertion = child(response, "Assertion");
+    assert(assertion !== undefined, "An entity attribute set to false must not encrypt the assertion");
+    assert.deepEqual(attributesOf(child(assertion, "AttributeStatement")).mail, ["casuser@example.org"]);
 }
 
 async function verifySimpleSamlPhp(browser) {
@@ -279,6 +302,7 @@ async function verifySimpleSamlPhp(browser) {
         await verifyEncryptableAttributes(browser, privateKey);
         await verifyEncryptionOptional(browser);
         await verifyEncryptionRequired(browser);
+        await verifyEntityAttributeEncryption(browser, privateKey);
 
         await cas.removeDirectoryOrFile(path.join(__dirname, "/saml-md"));
     } finally {

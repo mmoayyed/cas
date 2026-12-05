@@ -1,0 +1,41 @@
+{
+  "@class": "org.apereo.cas.services.OidcRegisteredService",
+  "name": "administered",
+  "description": "Requires actors with the admin role",
+  "id": 8,
+  "serviceId": "^https://localhost:9859/anything/administered.*",
+  "clientId": "administered",
+  "clientSecret": "administered-secret",
+  "bypassApprovalPrompt": true,
+  "scopes": [
+    "java.util.HashSet",
+    [
+      "openid"
+    ]
+  ],
+  "supportedGrantTypes": [
+    "java.util.HashSet",
+    [
+      "client_credentials",
+      "urn:ietf:params:oauth:grant-type:token-exchange"
+    ]
+  ],
+  "tokenExchangePolicy": {
+    "@class": "org.apereo.cas.support.oauth.services.DefaultRegisteredServiceOAuthTokenExchangePolicy",
+    "allowedActorClientIds": [
+      "java.util.HashSet",
+      [
+        "actor"
+      ]
+    ],
+    "requiredActorTokenAttributes": {
+      "@class": "java.util.HashMap",
+      "roles": [
+        "java.util.ArrayList",
+        [
+          "admin"
+        ]
+      ]
+    }
+  }
+}

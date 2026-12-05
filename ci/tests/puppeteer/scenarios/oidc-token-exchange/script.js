@@ -1,5 +1,8 @@
 const assert = require("assert");
+const crypto = require("crypto");
 const cas = require("../../cas.js");
+
+const BASE_TOKEN_URL = "https://localhost:8443/cas/oidc/token";
 
 async function exchangeToken(token, fromType, toType, subjectExpiresIn, credentials = "client:secret") {
     const grantType = "urn:ietf:params:oauth:grant-type:token-exchange";
@@ -173,55 +176,82 @@ async function verifyTokenExchangeTypes() {
     });
 }
 
+function deviceSecretHash(deviceSecret) {
+    return crypto.createHash("sha512").update(deviceSecret, "utf8").digest("hex");
+}
+
+function nativeSsoParams(idToken, deviceSecret) {
+    let params = `grant_type=${encodeURIComponent("urn:ietf:params:oauth:grant-type:token-exchange")}`;
+    params += `&scope=${encodeURIComponent("openid profile email")}`;
+    params += `&audience=${encodeURIComponent("https://localhost:8443/cas/oidc")}`;
+    params += `&resource=${encodeURIComponent("https://localhost:9859/anything/backend")}`;
+    params += `&subject_token=${encodeURIComponent(idToken)}`;
+    params += `&subject_token_type=${encodeURIComponent("urn:ietf:params:oauth:token-type:id_token")}`;
+    params += `&actor_token=${encodeURIComponent(deviceSecret)}`;
+    params += `&actor_token_type=${encodeURIComponent("urn:openid:params:token-type:device-secret")}`;
+    return params;
+}
+
+async function refreshWithDeviceSecret(refreshToken, deviceSecret) {
+    return cas.doPost(`${BASE_TOKEN_URL}?grant_type=refresh_token&refresh_token=${refreshToken}&device_secret=${encodeURIComponent(deviceSecret)}`, "", {
+        "Content-Type": "application/json",
+        "Authorization": `Basic ${btoa("client:secret")}`
+    }, (res) => res.data, (error) => {
+        throw `Operation failed to refresh the access token: ${error}`;
+    });
+}
+
+async function obtainNativeSsoTokens(page) {
+    const redirectUri = "https://localhost:9859/anything/app";
+    let url = "https://localhost:8443/cas/oidc/authorize?response_type=code";
+    url += `&redirect_uri=${redirectUri}&client_id=client&scope=${encodeURIComponent("openid email device_sso")}`;
+
+    await cas.goto(page, url);
+    await cas.logPage(page);
+    await cas.sleep(1000);
+    await cas.loginWith(page);
+    await cas.sleep(3000);
+
+    const code = await cas.assertParameter(page, "code");
+    await cas.log(`OAuth code ${code}`);
+
+    let accessTokenParams = "client_id=client&client_secret=secret&grant_type=authorization_code&";
+    accessTokenParams += `redirect_uri=${redirectUri}`;
+    const accessTokenUrl = `${BASE_TOKEN_URL}?${accessTokenParams}&code=${code}`;
+    await cas.log(`Calling ${accessTokenUrl}`);
+
+    return cas.doPost(accessTokenUrl, "", {
+        "Content-Type": "application/json"
+    }, (res) => {
+        assert(res.data.access_token !== undefined);
+        assert(res.data.id_token !== undefined);
+        assert(res.data.device_secret !== undefined);
+        assert(res.data.refresh_token !== undefined);
+        return {
+            id_token: res.data.id_token,
+            access_token: res.data.access_token,
+            refresh_token: res.data.refresh_token,
+            device_secret: res.data.device_secret
+        };
+    }, (error) => {
+        throw `Operation failed to obtain access token: ${error}`;
+    });
+}
+
 async function verifyTokenExchangeNativeSso() {
 
     const browser = await cas.newBrowser(cas.browserOptions());
     try {
         const context = await browser.createBrowserContext();
-        const page = await cas.newPage(context);
-
-        const redirectUri = "https://localhost:9859/anything/app";
-        let url = "https://localhost:8443/cas/oidc/authorize?response_type=code";
-        url += `&redirect_uri=${redirectUri}&client_id=client&scope=${encodeURIComponent("openid email device_sso")}`;
-
-        await cas.goto(page, url);
-        await cas.logPage(page);
-        await cas.sleep(1000);
-        await cas.loginWith(page);
-        await cas.sleep(3000);
-
-        const code = await cas.assertParameter(page, "code");
-        await cas.log(`OAuth code ${code}`);
+        let tokens = await obtainNativeSsoTokens(await cas.newPage(context));
         await context.close();
-
-        let accessTokenParams = "client_id=client&client_secret=secret&grant_type=authorization_code&";
-        accessTokenParams += `redirect_uri=${redirectUri}`;
-
-        const baseTokenUrl = "https://localhost:8443/cas/oidc/token";
-        const accessTokenUrl = `${baseTokenUrl}?${accessTokenParams}&code=${code}`;
-        await cas.log(`Calling ${accessTokenUrl}`);
-
-        let tokens = await cas.doPost(accessTokenUrl, "", {
-            "Content-Type": "application/json"
-        }, (res) => {
-            assert(res.data.access_token !== undefined);
-            assert(res.data.id_token !== undefined);
-            assert(res.data.device_secret !== undefined);
-            assert(res.data.refresh_token !== undefined);
-            return {
-                id_token: res.data.id_token,
-                access_token: res.data.access_token,
-                refresh_token: res.data.refresh_token,
-                device_secret: res.data.device_secret
-            };
-        }, (error) => {
-            throw `Operation failed to obtain access token: ${error}`;
-        });
+        const baseTokenUrl = BASE_TOKEN_URL;
 
         await cas.log("Decoding ID token received from native device SSO...");
         let decoded = await cas.decodeJwt(tokens.id_token);
         assert(decoded.sid !== undefined);
         assert(decoded.ds_hash !== undefined);
+        assert(decoded.ds_hash === deviceSecretHash(tokens.device_secret));
         assert(decoded.sid_ref !== undefined);
         assert(decoded.aud === "client");
         assert(decoded.gender === undefined);
@@ -256,6 +286,18 @@ async function verifyTokenExchangeNativeSso() {
         assert(reissued.device_secret !== tokens.device_secret);
         const reissuedIdToken = await cas.decodeJwt(reissued.id_token);
         assert(reissuedIdToken.ds_hash !== decoded.ds_hash);
+
+        await cas.log("Refreshing with a device secret CAS never issued issues a new one, bound to the refreshed ID token...");
+        const unknownDeviceSecret = `ODS-${crypto.randomBytes(32).toString("hex")}`;
+        const replaced = await refreshWithDeviceSecret(refreshed.refresh_token ?? tokens.refresh_token, unknownDeviceSecret);
+        assert(replaced.device_secret !== undefined);
+        assert(replaced.device_secret !== unknownDeviceSecret);
+        assert(replaced.device_secret !== tokens.device_secret);
+        const replacedIdToken = await cas.decodeJwt(replaced.id_token);
+        assert(replacedIdToken.ds_hash === deviceSecretHash(replaced.device_secret));
+        assert(replacedIdToken.ds_hash !== deviceSecretHash(unknownDeviceSecret));
+        assert(replacedIdToken.ds_hash !== decoded.ds_hash);
+        assert(replacedIdToken.sid_ref !== undefined);
 
         await cas.log("Exchanging the refreshed ID token for access token...");
 
@@ -318,6 +360,52 @@ async function verifyTokenExchangeNativeSso() {
         }, (error) => {
             throw `Refresh token issued by native SSO must be usable: ${error}`;
         });
+
+        await cas.log("Native SSO refuses a device secret the ID token is not bound to, even one issued for the same session");
+        await verifyRefusedExchange(nativeSsoParams(refreshed.id_token, reissued.device_secret), "client2:secret2", "invalid_grant");
+
+        await cas.log("Native SSO asks for interaction when the second app asks for consent");
+        await verifyRefusedExchange(nativeSsoParams(refreshed.id_token, tokens.device_secret), "client3:secret3", "interaction_required");
+
+        await cas.log("The device secret is no actor token, so a policy that requires one refuses native SSO");
+        await verifyRefusedExchange(nativeSsoParams(refreshed.id_token, tokens.device_secret), "client4:secret4", "invalid_request");
+
+        await cas.log("Signing in on another device starts another session, with its own device secret");
+        const otherContext = await browser.createBrowserContext();
+        const otherPage = await cas.newPage(otherContext);
+        const other = await obtainNativeSsoTokens(otherPage);
+        assert(other.device_secret !== tokens.device_secret);
+        assert((await cas.decodeJwt(other.id_token)).ds_hash === deviceSecretHash(other.device_secret));
+
+        await cas.log("Native SSO refuses the device secret of another session");
+        await verifyRefusedExchange(nativeSsoParams(refreshed.id_token, other.device_secret), "client2:secret2", "invalid_grant");
+        await verifyRefusedExchange(nativeSsoParams(other.id_token, tokens.device_secret), "client2:secret2", "invalid_grant");
+
+        await cas.log("Refreshing with the device secret of another session issues a new one");
+        const crossed = await refreshWithDeviceSecret(refreshed.refresh_token ?? tokens.refresh_token, other.device_secret);
+        assert(crossed.device_secret !== undefined);
+        assert(crossed.device_secret !== other.device_secret);
+        const crossedIdToken = await cas.decodeJwt(crossed.id_token);
+        assert(crossedIdToken.ds_hash === deviceSecretHash(crossed.device_secret));
+        assert(crossedIdToken.ds_hash !== deviceSecretHash(other.device_secret));
+
+        await cas.log("Native SSO works in the other session while it lasts");
+        await cas.doPost(`${baseTokenUrl}?${nativeSsoParams(other.id_token, other.device_secret)}`, "", {
+            "Content-Type": "application/json",
+            "Authorization": `Basic ${btoa("client2:secret2")}`
+        }, (res) => {
+            assert(res.data.access_token !== undefined);
+            assert(res.data.id_token !== undefined);
+        }, (error) => {
+            throw `Native SSO must work while the session lasts: ${error}`;
+        });
+
+        await cas.log("Once that session ends, its unexpired ID token and device secret no longer sign in another app");
+        await cas.gotoLogout(otherPage);
+        await cas.sleep(1000);
+        await cas.assertCookie(otherPage, false);
+        await verifyRefusedExchange(nativeSsoParams(other.id_token, other.device_secret), "client2:secret2", "invalid_grant");
+        await otherContext.close();
 
         await cas.log("Exchanging ID token for ID token...");
 

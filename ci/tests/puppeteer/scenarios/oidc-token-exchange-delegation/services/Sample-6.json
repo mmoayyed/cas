@@ -1,0 +1,39 @@
+{
+  "@class": "org.apereo.cas.services.OidcRegisteredService",
+  "name": "probe",
+  "description": "Exchanges tokens of peruser with the actors that the assistants attribute of the user lists, which no user has",
+  "id": 6,
+  "serviceId": "^https://localhost:9859/anything/probe.*",
+  "clientId": "probe",
+  "clientSecret": "probe-secret",
+  "bypassApprovalPrompt": true,
+  "scopes": [
+    "java.util.HashSet",
+    [
+      "openid"
+    ]
+  ],
+  "supportedGrantTypes": [
+    "java.util.HashSet",
+    [
+      "client_credentials",
+      "urn:ietf:params:oauth:grant-type:token-exchange"
+    ]
+  ],
+  "tokenExchangePolicy": {
+    "@class": "org.apereo.cas.support.oauth.services.DefaultRegisteredServiceOAuthTokenExchangePolicy",
+    "allowedSubjectClientIds": [
+      "java.util.HashSet",
+      [
+        "peruser"
+      ]
+    ],
+    "allowedActorClientIds": [
+      "java.util.HashSet",
+      [
+        "actor"
+      ]
+    ],
+    "allowedActorsAttribute": "assistants"
+  }
+}

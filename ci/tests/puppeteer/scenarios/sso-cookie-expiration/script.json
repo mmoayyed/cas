@@ -3,8 +3,40 @@
   "properties": [
     "--cas.server.name=https://localhost:8443",
     "--cas.server.prefix=${cas.server.name}/cas",
-    "--cas.service-registry.core.init-from-json=true",
-    "--cas.tgc.crypto.enabled=false",
-    "--cas.tgc.max-age=PT4H"
+    "--cas.service-registry.core.init-from-json=true"
+  ],
+  "variations": [
+    {
+      "name": "expiration",
+      "properties": [
+        "--cas.tgc.crypto.enabled=false",
+        "--cas.tgc.max-age=PT4H",
+        "--cas.warning-cookie.max-age=PT2H"
+      ]
+    },
+    {
+      "name": "strict",
+      "properties": [
+        "--cas.tgc.same-site-policy=Strict",
+        "--cas.tgc.http-only=false",
+        "--cas.ticket.tgt.remember-me.enabled=true",
+        "--cas.tgc.remember-me-max-age=P1D"
+      ]
+    },
+    {
+      "name": "lax",
+      "properties": [
+        "--cas.tgc.same-site-policy=Lax",
+        "--cas.tgc.path=/cas",
+        "--cas.tgc.pin-to-session=false"
+      ]
+    },
+    {
+      "name": "none-insecure",
+      "properties": [
+        "--cas.tgc.same-site-policy=None",
+        "--cas.tgc.secure=false"
+      ]
+    }
   ]
 }

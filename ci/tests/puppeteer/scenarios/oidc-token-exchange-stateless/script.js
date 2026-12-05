@@ -1,5 +1,8 @@
 const assert = require("assert");
+const crypto = require("crypto");
 const cas = require("../../cas.js");
+
+const TOKEN_URL = "https://localhost:8443/cas/oidc/token";
 
 async function exchangeForJwt(subjectToken, subjectTokenType, actorToken) {
     let params = `grant_type=${encodeURIComponent("urn:ietf:params:oauth:grant-type:token-exchange")}`;
@@ -20,6 +23,88 @@ async function exchangeForJwt(subjectToken, subjectTokenType, actorToken) {
     }, (error) => {
         throw `Operation failed: ${error}`;
     });
+}
+
+async function verifyRefreshTokenIsNotIssued(subjectToken) {
+    let params = `grant_type=${encodeURIComponent("urn:ietf:params:oauth:grant-type:token-exchange")}`;
+    params += `&scope=${encodeURIComponent("openid")}`;
+    params += `&subject_token=${encodeURIComponent(subjectToken)}`;
+    params += `&subject_token_type=${encodeURIComponent("urn:ietf:params:oauth:token-type:access_token")}`;
+    params += `&requested_token_type=${encodeURIComponent("urn:ietf:params:oauth:token-type:refresh_token")}`;
+    await cas.log("A token exchange issues no refresh token with a stateless ticket registry, whose compact tickets cannot keep it");
+    await cas.doPost(`${TOKEN_URL}?${params}`, "", {
+        "Content-Type": "application/json",
+        "Authorization": `Basic ${btoa("client:secret")}`
+    }, (res) => {
+        throw `A refresh token must not be issued by a token exchange with a stateless ticket registry: ${JSON.stringify(res.data)}`;
+    }, (error) => {
+        assert(error.response.status === 400);
+        assert(error.response.data.error === "invalid_request");
+    });
+}
+
+function deviceSecretHash(deviceSecret) {
+    return crypto.createHash("sha512").update(deviceSecret, "utf8").digest("hex");
+}
+
+async function refreshWithDeviceSecret(refreshToken, deviceSecret) {
+    const params = `grant_type=refresh_token&refresh_token=${encodeURIComponent(refreshToken)}&device_secret=${encodeURIComponent(deviceSecret)}`;
+    return cas.doPost(`${TOKEN_URL}?${params}`, "", {
+        "Content-Type": "application/json",
+        "Authorization": `Basic ${btoa("client:secret")}`
+    }, async (res) => {
+        assert(res.data.id_token !== undefined);
+        assert(res.data.device_secret !== undefined, "A stateless ticket registry keeps no device secret, so each refresh must issue a new one");
+        assert(res.data.device_secret !== deviceSecret);
+        const idToken = await cas.decodeJwt(res.data.id_token);
+        assert(idToken.ds_hash === deviceSecretHash(res.data.device_secret));
+        assert(idToken.ds_hash !== deviceSecretHash(deviceSecret));
+        return {
+            refresh_token: res.data.refresh_token ?? refreshToken,
+            device_secret: res.data.device_secret
+        };
+    }, (error) => {
+        throw `Operation failed to refresh the access token: ${error}`;
+    });
+}
+
+async function verifyDeviceSecretIsReissuedOnRefresh() {
+    const browser = await cas.newBrowser(cas.browserOptions());
+    try {
+        const page = await cas.newPage(browser);
+        const redirectUri = "https://localhost:9859/anything/app";
+        let url = "https://localhost:8443/cas/oidc/authorize?response_type=code&client_id=client";
+        url += `&redirect_uri=${redirectUri}&scope=${encodeURIComponent("openid device_sso")}`;
+        await cas.goto(page, url);
+        await cas.sleep(1000);
+        await cas.loginWith(page);
+        await cas.sleep(3000);
+        const code = await cas.assertParameter(page, "code");
+
+        const params = `grant_type=authorization_code&redirect_uri=${redirectUri}&code=${code}`;
+        const tokens = await cas.doPost(`${TOKEN_URL}?${params}`, "", {
+            "Content-Type": "application/json",
+            "Authorization": `Basic ${btoa("client:secret")}`
+        }, async (res) => {
+            assert(res.data.refresh_token !== undefined);
+            assert(res.data.device_secret !== undefined);
+            const idToken = await cas.decodeJwt(res.data.id_token);
+            assert(idToken.ds_hash === deviceSecretHash(res.data.device_secret));
+            return {
+                refresh_token: res.data.refresh_token,
+                device_secret: res.data.device_secret
+            };
+        }, (error) => {
+            throw `Operation failed to obtain access token: ${error}`;
+        });
+
+        await cas.log("A stateless ticket registry records no device secret, so a refresh with a device secret issues a new one");
+        const refreshed = await refreshWithDeviceSecret(tokens.refresh_token, tokens.device_secret);
+        await cas.log("...and so does the next refresh, with the device secret just issued");
+        await refreshWithDeviceSecret(refreshed.refresh_token, refreshed.device_secret);
+    } finally {
+        await cas.closeBrowser(browser);
+    }
 }
 
 (async () => {
@@ -45,4 +130,7 @@ async function exchangeForJwt(subjectToken, subjectTokenType, actorToken) {
     assert(redecoded.sub === "client");
     assert(redecoded.act.sub === "client");
     assert(redecoded.act.act.sub === "client");
+
+    await verifyRefreshTokenIsNotIssued(accessToken);
+    await verifyDeviceSecretIsReissuedOnRefresh();
 })();

@@ -1,0 +1,11 @@
+{
+  "@class" : "org.apereo.cas.support.oauth.services.OAuthRegisteredService",
+  "clientId": "otherclient",
+  "clientSecret": "othersecret",
+  "serviceId" : "^https://localhost:9859/anything/otherclient.*",
+  "name" : "OtherConfidentialClient",
+  "id" : 3,
+  "description": "Confidential client that tries to revoke the tokens of another client",
+  "supportedGrantTypes": [ "java.util.HashSet", [ "client_credentials" ] ],
+  "scopes": [ "java.util.HashSet", [ "read" ] ]
+}

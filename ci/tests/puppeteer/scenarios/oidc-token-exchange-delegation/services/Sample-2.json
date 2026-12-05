@@ -1,0 +1,32 @@
+{
+  "@class": "org.apereo.cas.services.OidcRegisteredService",
+  "name": "actor",
+  "description": "Issues the actor tokens, for itself and for users who sign in to it",
+  "id": 2,
+  "serviceId": "^https://localhost:9859/anything/actor.*",
+  "clientId": "actor",
+  "clientSecret": "actor-secret",
+  "bypassApprovalPrompt": true,
+  "scopes": [
+    "java.util.HashSet",
+    [
+      "openid"
+    ]
+  ],
+  "supportedGrantTypes": [
+    "java.util.HashSet",
+    [
+      "authorization_code",
+      "client_credentials"
+    ]
+  ],
+  "supportedResponseTypes": [
+    "java.util.HashSet",
+    [
+      "code"
+    ]
+  ],
+  "attributeReleasePolicy": {
+    "@class": "org.apereo.cas.services.ReturnAllAttributeReleasePolicy"
+  }
+}

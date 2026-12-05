@@ -1,0 +1,44 @@
+{
+  "@class": "org.apereo.cas.services.OidcRegisteredService",
+  "name": "peruser",
+  "description": "Accepts the actors that the delegates attribute of the user lists",
+  "id": 5,
+  "serviceId": "^https://localhost:9859/anything/peruser.*",
+  "clientId": "peruser",
+  "clientSecret": "peruser-secret",
+  "bypassApprovalPrompt": true,
+  "scopes": [
+    "java.util.HashSet",
+    [
+      "openid"
+    ]
+  ],
+  "supportedGrantTypes": [
+    "java.util.HashSet",
+    [
+      "authorization_code",
+      "client_credentials",
+      "urn:ietf:params:oauth:grant-type:token-exchange"
+    ]
+  ],
+  "supportedResponseTypes": [
+    "java.util.HashSet",
+    [
+      "code"
+    ]
+  ],
+  "attributeReleasePolicy": {
+    "@class": "org.apereo.cas.services.ReturnAllAttributeReleasePolicy"
+  },
+  "tokenExchangePolicy": {
+    "@class": "org.apereo.cas.support.oauth.services.DefaultRegisteredServiceOAuthTokenExchangePolicy",
+    "allowedActorClientIds": [
+      "java.util.HashSet",
+      [
+        "actor",
+        "outsider"
+      ]
+    ],
+    "allowedActorsAttribute": "delegates"
+  }
+}

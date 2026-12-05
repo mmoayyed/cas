@@ -1,6 +1,99 @@
 const cas = require("../../cas.js");
 const assert = require("assert");
 
+function sortedScopes(scope) {
+    return `${scope ?? ""}`.split(" ").filter((value) => value.length > 0).sort().join(" ");
+}
+
+async function registerClient(initialAccessToken, metadata, status = 201) {
+    const body = JSON.stringify({
+        "application_type": "web",
+        "token_endpoint_auth_method": "client_secret_basic",
+        "grant_types": ["client_credentials"],
+        ...metadata
+    }, undefined, 2);
+    await cas.log(`Sending ${body}`);
+    const result = await cas.doRequest("https://localhost:8443/cas/oidc/register", "POST",
+        {
+            "Authorization": `Bearer ${initialAccessToken}`,
+            "Content-Length": body.length,
+            "Content-Type": "application/json"
+        }, status, body);
+    const entity = JSON.parse(result.toString());
+    await cas.log(entity);
+    return entity;
+}
+
+async function requestClientCredentialsToken(client, scope) {
+    const url = `https://localhost:8443/cas/oidc/token?grant_type=client_credentials&scope=${encodeURIComponent(scope)}`;
+    return cas.doPost(url, "", {
+        "Content-Type": "application/json",
+        "Authorization": `Basic ${btoa(`${client.client_id}:${client.client_secret}`)}`
+    }, (res) => {
+        assert(res.data.access_token !== undefined);
+        return res.data;
+    }, (error) => {
+        throw `Client ${client.client_id} must obtain an access token: ${error}`;
+    });
+}
+
+async function verifyRegisteredScopes(initialAccessToken) {
+    await cas.separator();
+    await cas.log("A client that asks for scopes is registered with those scopes only, never the scopes of the token that registered it");
+    const scoped = await registerClient(initialAccessToken, {
+        "client_name": "Scoped Client",
+        "redirect_uris": ["https://apereo.github.io/scoped"],
+        "scope": "openid profile"
+    });
+    assert.equal(sortedScopes(scoped.scope), "openid profile");
+    await cas.doGet(scoped.registration_client_uri, (res) => {
+        assert.equal(res.status, 200);
+        assert.equal(sortedScopes(res.data.scope), "openid profile");
+    }, (error) => {
+        throw `Client configuration must be readable with the registration access token: ${error}`;
+    }, {
+        "Authorization": `Bearer ${scoped.registration_access_token}`
+    });
+
+    await cas.log("A token request for scopes the client did not register is narrowed to the registered ones");
+    const token = await requestClientCredentialsToken(scoped, "openid profile email client_registration_scope client_configuration_scope");
+    assert.equal(sortedScopes(token.scope), "openid profile");
+
+    await cas.log("Such a token cannot register further clients");
+    const body = JSON.stringify({
+        "application_type": "web",
+        "redirect_uris": ["https://apereo.github.io/escalated"],
+        "client_name": "Escalated Client"
+    }, undefined, 2);
+    await cas.doRequest("https://localhost:8443/cas/oidc/register", "POST",
+        {
+            "Authorization": `Bearer ${token.access_token}`,
+            "Content-Length": body.length,
+            "Content-Type": "application/json"
+        }, 403, body, async (res) => {
+            const challenge = String(res.headers["www-authenticate"]);
+            await cas.log(`Challenge for an access token of a registered client: ${challenge}`);
+            assert(challenge.startsWith("Bearer error=\"insufficient_scope\""), challenge);
+        });
+
+    await cas.log("A client that asks for no scope gets every scope discovery advertises, except the registration scopes");
+    const unscoped = await registerClient(initialAccessToken, {
+        "client_name": "Unscoped Client",
+        "redirect_uris": ["https://apereo.github.io/unscoped"]
+    });
+    assert.equal(sortedScopes(unscoped.scope), "address device_sso email openid phone profile uma_authorization uma_protection");
+    const unscopedToken = await requestClientCredentialsToken(unscoped, "openid client_registration_scope client_configuration_scope");
+    assert.equal(sortedScopes(unscopedToken.scope), "openid");
+
+    await cas.log("A client that asks only for the registration scopes is refused");
+    const refused = await registerClient(initialAccessToken, {
+        "client_name": "Registration Scope Client",
+        "redirect_uris": ["https://apereo.github.io/registration"],
+        "scope": "client_registration_scope client_configuration_scope"
+    }, 400);
+    assert.equal(refused.error, "invalid_client_metadata");
+}
+
 (async () => {
     const value = "casuser:Mellon";
     const buff = Buffer.alloc(value.length, value);
@@ -86,4 +179,6 @@ const assert = require("assert");
             await cas.log(`Challenge for a registration access token: ${challenge}`);
             assert(challenge.startsWith("Bearer error=\"insufficient_scope\""), challenge);
         });
+
+    await verifyRegisteredScopes(tokenResponse.access_token);
 })();

@@ -139,6 +139,37 @@ async function verifyGlobalAlgorithms(browser) {
     assert(result.assertionSignature === undefined, "Assertions are not signed by default");
 }
 
+/*
+ * The Shibboleth signResponses and signAssertions entity attributes turn signing on in addition to the service:
+ * SamlProfileSaml2ResponseBuilder#signSamlResponseFor and SamlProfileSamlAssertionBuilder#signAssertion consult
+ * them whenever the service itself does not ask for signing, even when the service says false.
+ */
+async function verifyEntityAttributesOverrideService(browser) {
+    await cas.log("Entity attributes sign the response and the assertion of a service that turns both off");
+    const result = await fetchSamlResponse(browser, `${ENTITY_PREFIX}/sp-entity-attributes`);
+    assert(result.responseSignature !== undefined, "The signResponses entity attribute must sign the response");
+    assert(result.assertionSignature !== undefined, "The signAssertions entity attribute must sign the assertion");
+    assert.equal(result.responseSignature.signatureMethod, RSA_SHA512);
+    assert.equal(result.responseSignature.digestMethod, DIGEST_SHA512);
+    assert.equal(result.assertionSignature.signatureMethod, RSA_SHA512);
+    assert.equal(result.assertionSignature.digestMethod, DIGEST_SHA512);
+}
+
+async function verifyEntityAttributeSignsAssertionOnly(browser) {
+    await cas.log("The signAssertions entity attribute alone signs the assertion and leaves the response as the service says");
+    const result = await fetchSamlResponse(browser, `${ENTITY_PREFIX}/sp-entity-attributes-assertion`);
+    assert(result.responseSignature === undefined, "The response must not be signed");
+    assert(result.assertionSignature !== undefined, "The signAssertions entity attribute must sign the assertion");
+    assert.equal(result.assertionSignature.signatureMethod, RSA_SHA512);
+}
+
+async function verifyEntityAttributesFalse(browser) {
+    await cas.log("Entity attributes whose value is false do not turn signing on");
+    const result = await fetchSamlResponse(browser, `${ENTITY_PREFIX}/sp-entity-attributes-false`);
+    assert(result.responseSignature === undefined, "The response must not be signed");
+    assert(result.assertionSignature === undefined, "The assertion must not be signed");
+}
+
 async function verifyBlockedAlgorithm(browser) {
     await cas.log("The only signature algorithm of the service is also blocked for it, so signing is refused and no response is sent");
     const result = await fetchSamlResponse(browser, `${ENTITY_PREFIX}/sp-blocked`);
@@ -157,6 +188,9 @@ async function verifyBlockedAlgorithm(browser) {
         await verifyServiceAlgorithmsAndBasicCredential(browser);
         await verifyAssertionSigningOnly(browser);
         await verifyGlobalAlgorithms(browser);
+        await verifyEntityAttributesOverrideService(browser);
+        await verifyEntityAttributeSignsAssertionOnly(browser);
+        await verifyEntityAttributesFalse(browser);
         await verifyBlockedAlgorithm(browser);
         await cas.removeDirectoryOrFile(path.join(__dirname, "/saml-md"));
     } finally {

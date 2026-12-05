@@ -813,7 +813,8 @@ function handleScopeApproval(approvalKey, recordKey, dbName) {
                 }
             })
         } else {
-            redirectToApplication();
+            console.info("IndexedDB is not available; approvals cannot be remembered and must be given every time");
+            $("#scopeContainer").removeClass("d-none");
         }
     });
 }

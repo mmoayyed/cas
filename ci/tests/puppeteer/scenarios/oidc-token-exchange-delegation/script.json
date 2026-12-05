@@ -20,6 +20,7 @@
     "--cas.authn.attribute-repository.stub.attributes.lastName=Apereo",
     "--cas.authn.attribute-repository.stub.attributes.displayName=ApereoCAS",
     "--cas.authn.attribute-repository.stub.attributes.roles=admin,user,person",
+    "--cas.authn.attribute-repository.stub.attributes.delegates=actor",
 
     "--cas.service-registry.core.init-from-json=true",
     "--cas.service-registry.json.location=file:${PWD}/ci/tests/puppeteer/scenarios/${SCENARIO}/services"

@@ -7,7 +7,7 @@
   "clientSecret": "secret",
   "bypassApprovalPrompt": true,
   "renewRefreshToken": true,
-  "scopes" : [ "java.util.HashSet", ["openid"]],
+  "scopes" : [ "java.util.HashSet", ["openid", "device_sso"]],
   "supportedGrantTypes": [
     "java.util.HashSet",
     [

@@ -7,6 +7,7 @@ const cas = require("../../cas.js");
 const {FederationRelyingParty, ENTITY_ID, REDIRECT_URI} = require("./rp.js");
 const {RELYING_PARTY_TRUST_MARK, issueRelyingPartyTrustMark} = require("./trust-mark.js");
 const {FederationWallet} = require("./wallet.js");
+const {UntrustedFederation, UNTRUSTED_ENTITY_ID, FORGED_ENTITY_ID, ROGUE_TRUST_ANCHOR} = require("./untrusted-rp.js");
 
 const OP_ENTITY_ID = "https://localhost:8444/cas/oidc";
 const OFFA_ENTITY_ID = "https://localhost";
@@ -110,7 +111,7 @@ async function verifyTrustMarkIssuance(rp) {
 
     const listing = JSON.parse(await cas.doRequest(`${federationEntity.federation_trust_mark_list_endpoint}?${
         new URLSearchParams({trust_mark_type: RELYING_PARTY_TRUST_MARK})}`, "GET", {}, 200));
-    assert.deepEqual(listing.sort(), [ENTITY_ID, OFFA_ENTITY_ID].sort());
+    assert.deepEqual(listing.sort(), [ENTITY_ID, OFFA_ENTITY_ID, UNTRUSTED_ENTITY_ID, FORGED_ENTITY_ID].sort());
 
     const issued = jose.decodeJwt(rp.trustMark);
     assert.equal(issued.iss, TRUST_ANCHOR);
@@ -338,6 +339,57 @@ async function verifyRefusedRequests(rp, op, usedRequest) {
 }
 
 /**
+ * Relying parties outside the federation (untrusted-rp.js) are refused although each sends a request signed with the
+ * keys of its own entity configuration and carries a valid relying party trust mark of the trust anchor: the OP does not
+ * register one whose trust chain ends at a trust anchor it does not trust, nor one that sends a trust chain forged in
+ * the name of its trust anchor (OpenID Federation 1.0, sections 10 and 12.1); the trust anchor neither issues a
+ * subordinate statement about them nor resolves them (sections 8.1 and 8.3).
+ */
+async function verifyUntrustedRelyingParties(untrusted, op) {
+    await cas.log("A relying party whose valid trust chain ends at a trust anchor the OP does not trust is not registered");
+    await untrusted.verifyUntrustedTrustChain();
+    let response = undefined;
+    await cas.doRequest(`${op.authorization_endpoint}?${await untrusted.authorizationRequest(op, UNTRUSTED_ENTITY_ID)}`, "GET", {}, 0,
+        undefined, (res) => {
+            response = res;
+        });
+    await cas.log(`Relying party ${UNTRUSTED_ENTITY_ID} answered with ${response.statusCode}`);
+    assert(response.statusCode >= 400 && response.statusCode !== 503, `Unexpected status ${response.statusCode}`);
+    assert(!(response.headers.location ?? "").startsWith(UNTRUSTED_ENTITY_ID));
+
+    await cas.log("A relying party sending a trust chain forged in the name of the OP's trust anchor is not registered");
+    const forgedTrustChain = await untrusted.forgedTrustChain();
+    const trustAnchorConfiguration = jose.decodeJwt(await cas.doRequest(`${TRUST_ANCHOR}/.well-known/openid-federation`, "GET", {}, 200));
+    const trustAnchorKeys = jose.createLocalJWKSet(trustAnchorConfiguration.jwks);
+    await assert.rejects(jose.jwtVerify(forgedTrustChain[1], trustAnchorKeys), "The forged statement must not verify with the trust anchor keys");
+    const pushed = await untrusted.authorizationRequest(op, FORGED_ENTITY_ID, forgedTrustChain);
+    pushed.set("client_assertion_type", "urn:ietf:params:oauth:client-assertion-type:jwt-bearer");
+    pushed.set("client_assertion", await untrusted.clientAssertion(op, FORGED_ENTITY_ID));
+    let status = 0;
+    const refusedPush = await cas.doRequest(op.pushed_authorization_request_endpoint, "POST",
+        {"Content-Type": "application/x-www-form-urlencoded"}, 0, pushed.toString(), (res) => {
+            status = res.statusCode;
+        });
+    await cas.log(`Pushed request of ${FORGED_ENTITY_ID} answered with ${status}: ${refusedPush}`);
+    assert(status === 400 || status === 401, `Unexpected status ${status}`);
+    const refusal = JSON.parse(refusedPush);
+    assert(refusal.error !== undefined);
+    assert.equal(refusal.request_uri, undefined);
+
+    await cas.log("The trust anchor neither describes nor resolves entities that are not its subordinates");
+    for (const entityId of [UNTRUSTED_ENTITY_ID, FORGED_ENTITY_ID]) {
+        const fetched = await cas.doRequest(`${TRUST_ANCHOR}/fetch?${new URLSearchParams({sub: entityId})}`, "GET", {}, 404);
+        assert.equal(JSON.parse(fetched).error, "not_found");
+        const resolved = await cas.doRequest(`${TRUST_ANCHOR}/resolve?${new URLSearchParams({sub: entityId, trust_anchor: TRUST_ANCHOR})}`,
+            "GET", {}, 400);
+        assert.equal(JSON.parse(resolved).error, "invalid_trust_chain");
+    }
+    const rogue = await cas.doRequest(`${TRUST_ANCHOR}/resolve?${new URLSearchParams({sub: UNTRUSTED_ENTITY_ID, trust_anchor: ROGUE_TRUST_ANCHOR})}`,
+        "GET", {}, 404);
+    assert.equal(JSON.parse(rogue).error, "invalid_trust_anchor");
+}
+
+/**
  * The same request object carrying its trust chain, pushed instead of passed by value; the client assertion is
  * addressed to the OP's entity identifier, as federation PAR requires. Passed by value, the request object travels
  * through the CAS login inside its service URL, which is longer than the 4096 characters CAS matches by default; the
@@ -386,6 +438,8 @@ async function verifyReplayedTrustChain(page, rp, op) {
 (async () => {
     const rp = new FederationRelyingParty(__dirname);
     await rp.start();
+    const untrusted = new UntrustedFederation(__dirname);
+    await untrusted.start();
     const browser = await cas.newBrowser(cas.browserOptions());
     try {
         const page = await cas.newPage(browser);
@@ -408,9 +462,11 @@ async function verifyReplayedTrustChain(page, rp, op) {
         await verifyReplayedTrustChain(page, rp, op);
 
         await verifyRefusedRequests(rp, op, request);
+        await verifyUntrustedRelyingParties(untrusted, op);
         await verifyFederatedPresentation(rp);
     } finally {
         await cas.closeBrowser(browser);
         await rp.stop();
+        await untrusted.stop();
     }
 })();

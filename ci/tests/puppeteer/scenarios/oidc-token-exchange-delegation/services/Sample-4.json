@@ -1,0 +1,33 @@
+{
+  "@class": "org.apereo.cas.services.OidcRegisteredService",
+  "name": "delegator",
+  "description": "Only exchanges tokens with an actor token, issued to itself or to actor",
+  "id": 4,
+  "serviceId": "^https://localhost:9859/anything/delegator.*",
+  "clientId": "delegator",
+  "clientSecret": "delegator-secret",
+  "bypassApprovalPrompt": true,
+  "scopes": [
+    "java.util.HashSet",
+    [
+      "openid"
+    ]
+  ],
+  "supportedGrantTypes": [
+    "java.util.HashSet",
+    [
+      "client_credentials",
+      "urn:ietf:params:oauth:grant-type:token-exchange"
+    ]
+  ],
+  "tokenExchangePolicy": {
+    "@class": "org.apereo.cas.support.oauth.services.DefaultRegisteredServiceOAuthTokenExchangePolicy",
+    "requireActorToken": true,
+    "allowedActorClientIds": [
+      "java.util.HashSet",
+      [
+        "actor"
+      ]
+    ]
+  }
+}

@@ -33,7 +33,7 @@
         "cas.authn.ldap[0].type": "DIRECT",
         "cas.authn.ldap[0].pool-passivator": "none",
         "cas.authn.ldap[0].dn-format": "uid=%s,ou=people,dc=example,dc=org",
-        "cas.authn.ldap[0].ldap-url": "ldap://localhost:11389",
+        "cas.authn.ldap[0].ldap-url": "{cas-cipher}/2fPxvLpXd5wQE7sLdYlPOV70AR3DPCNPBnxnhQt43c=",
         "cas.authn.ldap[0].enhance-with-entry-resolver": "false",
         "cas.authn.ldap[0].additional-attributes": "*,+"
       }
@@ -59,6 +59,28 @@
             "CasClient2"
           ]
         ]
+      }
+    },
+    {
+      "@class": "org.apereo.cas.multitenancy.TenantDefinition",
+      "id": "rivendell",
+      "description": "This is the Rivendell tenant definition, which only speaks CAS v3",
+      "authenticationPolicy": {
+        "@class": "org.apereo.cas.multitenancy.DefaultTenantAuthenticationPolicy",
+        "authenticationHandlers": [
+          "java.util.ArrayList",
+          [
+            "JSON"
+          ]
+        ],
+        "authenticationProtocolPolicy": {
+          "@class": "org.apereo.cas.multitenancy.TenantCasAuthenticationProtocolPolicy",
+          "supportedProtocols": [ "java.util.HashSet", [ "CAS30" ] ]
+        }
+      },
+      "properties": {
+        "@class": "java.util.LinkedHashMap",
+        "cas.authn.attribute-repository.stub.attributes.apitoken": "{cas-cipher}kWZrfSy061DpfFWQ/14FgpQFvY2BmHGQ"
       }
     }
   ]

@@ -1,0 +1,22 @@
+{
+  "@class": "org.apereo.cas.services.OidcRegisteredService",
+  "name": "outsider",
+  "description": "Issues actor tokens that only some token exchange policies list",
+  "id": 3,
+  "serviceId": "^https://localhost:9859/anything/outsider.*",
+  "clientId": "outsider",
+  "clientSecret": "outsider-secret",
+  "bypassApprovalPrompt": true,
+  "scopes": [
+    "java.util.HashSet",
+    [
+      "openid"
+    ]
+  ],
+  "supportedGrantTypes": [
+    "java.util.HashSet",
+    [
+      "client_credentials"
+    ]
+  ]
+}

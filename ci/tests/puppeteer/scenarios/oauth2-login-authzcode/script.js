@@ -44,6 +44,125 @@ async function verifyRefreshWithResource(refreshToken, resource, expectedAudienc
     await verifyAudience(accessToken, expectedAudience);
 }
 
+const revocationUrl = "https://localhost:8443/cas/oauth2.0/revoke";
+
+async function revoke(params, headers = {}) {
+    return cas.doPost(revocationUrl, params, headers,
+        (res) => ({status: res.status, data: res.data}),
+        (error) => {
+            assert(error.response !== undefined, `No response from the revocation endpoint: ${error}`);
+            return {status: error.response.status, data: error.response.data};
+        });
+}
+
+async function isTokenActive(token) {
+    return cas.doGet(`https://localhost:8443/cas/oauth2.0/introspect?token=${token}`,
+        (res) => {
+            assert.equal(res.status, 200);
+            return res.data.active;
+        }, (error) => {
+            throw `Introspection failed: ${error}`;
+        }, {
+            "Authorization": clientCredentials,
+            "Content-Type": "application/json"
+        });
+}
+
+async function requestProfile(accessToken) {
+    return cas.doPost("https://localhost:8443/cas/oauth2.0/profile", new URLSearchParams({"access_token": accessToken}), {},
+        (res) => ({status: res.status, data: res.data}),
+        (error) => {
+            assert(error.response !== undefined, `No response from the profile endpoint: ${error}`);
+            return {status: error.response.status, data: error.response.data};
+        });
+}
+
+async function assertRevoked(accessToken) {
+    assert.equal(await isTokenActive(accessToken), false);
+    const profile = await requestProfile(accessToken);
+    assert.equal(profile.status, 401);
+    assert.equal(profile.data.error, "expired_accessToken");
+}
+
+async function assertNotRevoked(accessToken) {
+    assert.equal(await isTokenActive(accessToken), true);
+    const profile = await requestProfile(accessToken);
+    assert.equal(profile.status, 200);
+    assert.equal(profile.data.id, "casuser");
+}
+
+async function refreshAccessToken(refreshToken) {
+    let accessToken = null;
+    await requestTokens(`client_id=client&client_secret=secret&grant_type=refresh_token&refresh_token=${refreshToken}`, (res) => {
+        accessToken = res.data.access_token;
+    });
+    assert(accessToken !== null);
+    return accessToken;
+}
+
+/**
+ * RFC 7009 token revocation at /oauth2.0/revoke for a confidential OAuth client: client authentication is required,
+ * a client never revokes the token of another client (the answer is still 200, as for an unknown token, so that it
+ * learns nothing about the token), token_type_hint is only a hint, and revoking a refresh token revokes the access
+ * tokens issued with it.
+ */
+async function verifyTokenRevocation(accessToken, refreshToken) {
+    await cas.log("A confidential client that does not authenticate cannot revoke its tokens");
+    let result = await revoke({"client_id": "client", "client_secret": "wrong", "token": accessToken});
+    assert.equal(result.status, 401);
+    result = await revoke({"client_id": "client", "token": accessToken});
+    assert.equal(result.status, 401);
+    await cas.log("An unknown client cannot revoke a token");
+    result = await revoke({"client_id": "unknown", "client_secret": "secret", "token": accessToken});
+    assert.equal(result.status, 401);
+    await assertNotRevoked(accessToken);
+
+    await cas.log("A revocation request without a token is refused");
+    result = await revoke({"client_id": "client", "client_secret": "secret"});
+    assert.equal(result.status, 400);
+    assert.equal(result.data.error, "invalid_request");
+
+    await cas.log("Another confidential client, authenticated, does not revoke a token of this client");
+    result = await revoke({"token": accessToken, "token_type_hint": "access_token"},
+        {"Authorization": `Basic ${Buffer.from("otherclient:othersecret").toString("base64")}`});
+    assert.equal(result.status, 200);
+    await assertNotRevoked(accessToken);
+    await cas.log("A public client, which needs no authentication, does not revoke a token of this client");
+    result = await revoke({"client_id": "pkceclient", "token": refreshToken, "token_type_hint": "refresh_token"});
+    assert.equal(result.status, 200);
+    assert.equal(await isTokenActive(refreshToken), true);
+    await assertNotRevoked(accessToken);
+
+    await cas.log("An unknown token, or an unknown token type hint, is not an error");
+    result = await revoke({"client_id": "client", "client_secret": "secret", "token": "AT-1-unknown", "token_type_hint": "unknown_type"});
+    assert.equal(result.status, 200);
+
+    await cas.log("The token type hint is only a hint: an access token sent as a refresh token is revoked");
+    result = await revoke({"token": accessToken, "token_type_hint": "refresh_token"}, {"Authorization": clientCredentials});
+    assert.equal(result.status, 200);
+    await assertRevoked(accessToken);
+    await cas.log("Revoking an access token leaves the refresh token it was issued with");
+    assert.equal(await isTokenActive(refreshToken), true);
+    const refreshedAccessToken = await refreshAccessToken(refreshToken);
+    await assertNotRevoked(refreshedAccessToken);
+    await cas.log("Revoking the same token again answers 200");
+    result = await revoke({"client_id": "client", "client_secret": "secret", "token": accessToken});
+    assert.equal(result.status, 200);
+
+    await cas.log("Revoking the refresh token revokes the access tokens issued with it");
+    result = await revoke({"client_id": "client", "client_secret": "secret", "token": refreshToken, "token_type_hint": "refresh_token"});
+    assert.equal(result.status, 200);
+    assert.equal(await isTokenActive(refreshToken), false);
+    await assertRevoked(refreshedAccessToken);
+    await requestTokens(`client_id=client&client_secret=secret&grant_type=refresh_token&refresh_token=${refreshToken}`,
+        (res) => {
+            throw `A revoked refresh token should not be redeemed: ${JSON.stringify(res.data)}`;
+        }, (error) => {
+            assert.equal(error.response.status, 400);
+            assert.equal(error.response.data.error, "invalid_grant");
+        });
+}
+
 async function requestPkceCode(page, codeChallenge, codeChallengeMethod) {
     const pkceRedirectUri = "https://localhost:9859/anything/pkce";
     const url = "https://localhost:8443/cas/oauth2.0/authorize?client_id=pkceclient&scope=read&state=P4kc3"
@@ -205,6 +324,8 @@ async function verifyProofKeyCodeExchange(page) {
             throw error;
         });
 
+    await cas.separator();
+    await verifyTokenRevocation(accessToken, refreshToken);
     await cas.separator();
     await verifyProofKeyCodeExchange(page);
 

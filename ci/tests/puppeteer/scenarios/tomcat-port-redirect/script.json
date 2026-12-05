@@ -8,5 +8,22 @@
     "--cas.server.name=https://localhost:8443",
     "--cas.server.prefix=${cas.server.name}/cas"
 
+  ],
+  "variations": [
+    {
+      "name": "remote-addr",
+      "properties": [
+        "--cas.server.tomcat.remote-addr.enabled=true",
+        "--cas.server.tomcat.remote-addr.allowed-client-ip-address-regex=127\\.0\\.0\\.1|0:0:0:0:0:0:0:1",
+        "--cas.server.tomcat.remote-addr.denied-client-ip-address-regex=10\\.6\\.6\\..+"
+      ]
+    },
+    {
+      "name": "basic-authn",
+      "properties": [
+        "--cas.server.tomcat.basic-authn.enabled=true",
+        "--cas.server.tomcat.basic-authn.patterns=/basic-protected"
+      ]
+    }
   ]
 }

@@ -1,0 +1,25 @@
+{
+  "@class" : "org.apereo.cas.services.OidcRegisteredService",
+  "clientId": "client4",
+  "clientSecret": "secret4",
+  "serviceId" : "^https://localhost:9859/anything/delegation.*",
+  "bypassApprovalPrompt": true,
+  "generateRefreshToken": true,
+  "name" : "Sample",
+  "description": "Application whose token exchange policy only allows delegation, with an actor token",
+  "id" : 4,
+  "scopes" : [ "java.util.HashSet", [ "openid", "profile" ] ],
+  "supportedGrantTypes": [ "java.util.HashSet", [ "authorization_code", "refresh_token", "urn:ietf:params:oauth:grant-type:token-exchange" ] ],
+  "tokenExchangePolicy": {
+    "@class": "org.apereo.cas.support.oauth.services.DefaultRegisteredServiceOAuthTokenExchangePolicy",
+    "allowedTokenTypes": [ "java.util.HashSet", [
+      "urn:ietf:params:oauth:token-type:access_token",
+      "urn:ietf:params:oauth:token-type:id_token"
+    ] ],
+    "allowedResources": [ "java.util.HashSet", [
+      "^https://localhost:9859/anything/backend.*"
+    ] ],
+    "allowedSubjectClientIds": [ "java.util.HashSet", [ "client" ] ],
+    "requireActorToken": true
+  }
+}

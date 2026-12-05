@@ -2,66 +2,152 @@
 const cas = require("../../cas.js");
 const assert = require("assert");
 
-(async () => {
-    const browser = await cas.newBrowser(cas.browserOptions());
-    const page = await cas.newPage(browser);
-    await cas.gotoLogout(page);
-    
-    const authzUrl = "https://localhost:8443/cas/oidc/oidcAuthorize";
-    const params = "client_id=client&" +
-        "redirect_uri=https://localhost:9859/post&" +
-        `scope=${encodeURIComponent("openid email profile address phone")}&` +
+const authzUrl = "https://localhost:8443/cas/oidc/oidcAuthorize";
+const redirectUri = "https://localhost:9859/post";
+const authzHeader = `Basic ${Buffer.from("client:secret").toString("base64")}`;
+
+function authorizationParameters(scopes) {
+    return "client_id=client&" +
+        `redirect_uri=${redirectUri}&` +
+        `scope=${encodeURIComponent(scopes)}&` +
         "response_type=code&" +
         "response_mode=form_post&" +
         "nonce=vn4qulthnx";
-    
-    let url = `${authzUrl}?${params}`;
-    let response = await cas.goto(page, url);
-    await cas.sleep(1000);
-    await cas.log(`Status: ${response.status()} ${response.statusText()}`);
-    assert(response.status() === 403);
+}
 
-    const value = "client:secret";
-    const buff = Buffer.alloc(value.length, value);
-    const authzHeader = `Basic ${buff.toString("base64")}`;
-    await cas.log(`Authorization header: ${authzHeader}`);
-
-    const body = await cas.doRequest(`https://localhost:8443/cas/oidc/oidcPushAuthorize?${params}`, "POST", {
+async function pushAuthorizationRequest(scopes) {
+    const body = await cas.doRequest(`https://localhost:8443/cas/oidc/oidcPushAuthorize?${authorizationParameters(scopes)}`, "POST", {
         "Content-Type": "application/x-www-form-urlencoded",
         "User-Agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/51.0.2704.103 Safari/537.36",
         "Authorization": authzHeader
     }, 201);
     const result = JSON.parse(body);
     await cas.log(result);
-    const requestUri = result.request_uri;
-    assert(requestUri !== undefined);
+    assert(result.request_uri !== undefined);
+    return result.request_uri;
+}
 
-    url = `${authzUrl}?client_id=client&request_uri=${requestUri}`;
-    await cas.log(`Going to ${url}`);
-    response = await cas.goto(page, url);
-    await cas.sleep(1000);
-    await cas.log(`Status: ${response.status()} ${response.statusText()}`);
+async function authorizeWithPushedRequest(page, scopes) {
+    const requestUri = await pushAuthorizationRequest(scopes);
+    const url = `${authzUrl}?client_id=client&request_uri=${requestUri}`;
+    await cas.log(`Going to ${url} for scopes ${scopes}`);
+    await cas.goto(page, url);
+    return requestUri;
+}
 
-    await cas.loginWith(page);
-    await cas.sleep(1000);
+async function waitForRedirectUri(page, timeout = 10000) {
+    const start = Date.now();
+    while (!page.url().startsWith(redirectUri) && Date.now() - start < timeout) {
+        await cas.sleep(500);
+    }
+    return page.url().startsWith(redirectUri);
+}
 
-    await cas.click(page, "#allow");
-    await cas.waitForNavigation(page);
-    await cas.sleep(1000);
-    const content = await cas.textContent(page, "body");
-    const payload = JSON.parse(content);
+async function assertCodeDelivered(page) {
+    assert(await waitForRedirectUri(page), `The authorization response was not delivered; page is at ${page.url()}`);
+    await cas.sleep(500);
+    const payload = JSON.parse(await cas.textContent(page, "body"));
     await cas.log(payload);
     assert(payload.form.code !== undefined);
     assert(payload.form.nonce !== undefined);
-    
-    await cas.log(`Attempting to use request_uri ${requestUri}`);
-    url = `${authzUrl}?client_id=client&request_uri=${requestUri}`;
-    await cas.log(`Going to ${url}`);
-    response = await cas.goto(page, url);
+}
+
+async function assertConsentShown(page) {
+    await page.waitForSelector("#allow", {visible: true, timeout: 10000});
+    await cas.assertPageUrlStartsWith(page, authzUrl);
+    await cas.assertVisibility(page, "#scopes");
+}
+
+async function approve(page) {
+    await assertConsentShown(page);
+    await cas.click(page, "#allow");
+    await assertCodeDelivered(page);
+}
+
+/**
+ * Consent decisions are remembered by the browser alone: the consent page keeps the approval key of the last decision
+ * per client and user in IndexedDB (handleScopeApproval in cas.js) and follows the approval link by itself when the key
+ * of the request matches. The approval key covers the scopes and resources of the request, including those of a
+ * pushed authorization request that the authorize URL only refers to with request_uri.
+ */
+async function verifyRememberedConsent(page) {
+    await cas.log("An approved decision is remembered: the same request is answered without asking again");
+    await authorizeWithPushedRequest(page, "openid email profile");
+    await assertCodeDelivered(page);
+    await cas.separator();
+
+    await cas.log("A pushed request for more scopes than were approved asks for consent again");
+    await authorizeWithPushedRequest(page, "openid email profile address phone");
+    await assertConsentShown(page);
+
+    await cas.log("Denying consent delivers no code and remembers nothing");
+    await cas.click(page, "#cancel");
+    await cas.sleep(2000);
+    assert(!page.url().startsWith(redirectUri), `Denied consent reached the client at ${page.url()}`);
+    assert(new URL(page.url()).searchParams.get("code") === null);
+    /*
+     * Without an unauthorized redirect URL on the access strategy of the client, the deny button of the consent page
+     * goes to the CAS login page; CAS does not answer the client with error=access_denied (RFC 6749, section 4.1.2.1).
+     */
+    await cas.assertPageUrlStartsWith(page, "https://localhost:8443/cas/login");
+    await authorizeWithPushedRequest(page, "openid email profile address phone");
+    await approve(page);
+    await cas.separator();
+
+    await cas.log("A remembered decision for more scopes applies to the same scopes only");
+    await authorizeWithPushedRequest(page, "openid email profile address phone");
+    await assertCodeDelivered(page);
+    await authorizeWithPushedRequest(page, "openid email");
+    await assertConsentShown(page);
+}
+
+/**
+ * A browser without IndexedDB cannot remember a decision, so the consent page must ask every time rather than follow
+ * the approval link by itself.
+ */
+async function verifyConsentWithoutBrowserStorage(browser) {
+    const page = await cas.newPage(browser, true);
+    await page.evaluateOnNewDocument(() => {
+        delete window.indexedDB;
+        Object.defineProperty(window, "indexedDB", {
+            configurable: true,
+            get() {
+                return undefined;
+            }
+        });
+    });
+    await cas.log("Without IndexedDB, a decision the browser remembered elsewhere is still asked for");
+    await authorizeWithPushedRequest(page, "openid email profile address phone");
+    assert(await page.evaluate(() => window.indexedDB === undefined), "IndexedDB must be unavailable on this page");
+    await approve(page);
+    await page.close();
+}
+
+(async () => {
+    const browser = await cas.newBrowser(cas.browserOptions());
+    const page = await cas.newPage(browser);
+    await cas.gotoLogout(page);
+
+    const response = await cas.goto(page, `${authzUrl}?${authorizationParameters("openid email profile")}`);
     await cas.sleep(1000);
     await cas.log(`Status: ${response.status()} ${response.statusText()}`);
-    assert(response.status() === 400);
-    
+    assert(response.status() === 403);
+
+    const requestUri = await authorizeWithPushedRequest(page, "openid email profile");
+    await cas.loginWith(page);
+    await cas.sleep(1000);
+    await approve(page);
+
+    await cas.log(`Attempting to use request_uri ${requestUri}`);
+    const reused = await cas.goto(page, `${authzUrl}?client_id=client&request_uri=${requestUri}`);
+    await cas.sleep(1000);
+    await cas.log(`Status: ${reused.status()} ${reused.statusText()}`);
+    assert(reused.status() === 400);
+    await cas.separator();
+
+    await verifyRememberedConsent(page);
+    await cas.separator();
+    await verifyConsentWithoutBrowserStorage(browser);
+
     await cas.closeBrowser(browser);
 })();
-
