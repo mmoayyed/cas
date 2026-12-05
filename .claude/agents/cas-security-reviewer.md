@@ -54,7 +54,7 @@ Look in particular for:
 - a security fix without a test that fails on the vulnerable code and exercises the real trust boundary.
 
 When a finding depends on what a specification requires, name the specification and section so the caller can check the
-latest published text.
+latest published text with the `cas-spec-checker` subagent.
 
 ## Report
 

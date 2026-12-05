@@ -19,6 +19,37 @@ GIT_READ = {"status", "diff", "log", "show", "grep", "ls-files", "ls-tree", "bla
 WRITING_FLAGS = {"sed": ("-i", "--in-place"), "find": ("-delete", "-exec", "-execdir", "-ok", "-fprint")}
 
 
+GH_READ = {"pr": {"view", "diff", "checks", "list", "status"}, "issue": {"view", "list"},
+           "repo": {"view"}, "run": {"view", "list"}, "release": {"view", "list"}}
+GH_API_WRITING = ("-X", "--method", "-f", "-F", "--field", "--raw-field", "--input")
+
+
+def gh_read_only(args):
+    if not args:
+        return False
+    if args[0] == "search":
+        return True
+    if args[0] == "api":
+        return not any(a == flag or a.startswith(flag + "=") or (flag.startswith("-") and len(flag) == 2 and a.startswith(flag))
+                       for a in args[1:] for flag in GH_API_WRITING)
+    return len(args) > 1 and args[1] in GH_READ.get(args[0], set())
+
+
+CURL_WRITING_LONG = ("--output", "--remote-name", "--remote-name-all", "--output-dir", "--upload-file", "--data",
+                     "--form", "--json", "--request", "--dump-header", "--cookie-jar", "--trace", "--create-dirs")
+CURL_WRITING_SHORT = set("oOTdFXDc")
+
+
+def curl_read_only(args):
+    for word in args:
+        if word.startswith("--"):
+            if word.split("=", 1)[0].startswith(CURL_WRITING_LONG):
+                return False
+        elif word.startswith("-") and len(word) > 1 and CURL_WRITING_SHORT & set(word[1:]):
+            return False
+    return True
+
+
 def refuse(reason):
     print("Blocked: this subagent is read-only (%s). Report the finding instead of changing anything." % reason,
           file=sys.stderr)
@@ -46,6 +77,14 @@ def main():
             rest = [w for w in words[1:] if not w.startswith("-")]
             program = rest[0].rsplit("/", 1)[-1] if rest else "echo"
             words = rest or ["echo"]
+        if program == "curl":
+            if not curl_read_only(words[1:]):
+                return refuse("curl writing a file or sending data")
+            continue
+        if program == "gh":
+            if not gh_read_only(words[1:]):
+                return refuse("gh %s" % " ".join(words[1:3]))
+            continue
         if program == "git":
             index = 1
             while index < len(words) and words[index].startswith("-"):
