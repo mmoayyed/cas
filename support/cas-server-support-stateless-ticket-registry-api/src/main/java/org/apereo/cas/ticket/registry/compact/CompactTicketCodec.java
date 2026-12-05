@@ -74,6 +74,31 @@ public class CompactTicketCodec {
         return read(value, 0);
     }
 
+    /**
+     * Encode an enum value by name, leaving the field empty when the value is missing or is the default,
+     * which is what most tickets carry.
+     *
+     * @param <E>          the enum type
+     * @param value        the value
+     * @param defaultValue the default value
+     * @return the encoded field
+     */
+    public static <E extends Enum<E>> String encodeEnum(final @Nullable E value, final E defaultValue) {
+        return value == null || value == defaultValue ? StringUtils.EMPTY : value.name();
+    }
+
+    /**
+     * Decode a field encoded by {@link #encodeEnum(Enum, Enum)}.
+     *
+     * @param <E>          the enum type
+     * @param value        the field
+     * @param defaultValue the default value
+     * @return the enum value
+     */
+    public static <E extends Enum<E>> E decodeEnum(final String value, final E defaultValue) {
+        return StringUtils.isEmpty(value) ? defaultValue : Enum.valueOf(defaultValue.getDeclaringClass(), value);
+    }
+
     private static void append(final StringBuilder builder, final @Nullable String value) {
         val field = Objects.toString(value, StringUtils.EMPTY);
         builder.append(field.length()).append(LENGTH_SEPARATOR).append(field);

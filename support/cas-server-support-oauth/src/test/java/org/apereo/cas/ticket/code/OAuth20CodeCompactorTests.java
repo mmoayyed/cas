@@ -57,6 +57,8 @@ class OAuth20CodeCompactorTests extends AbstractOAuth20Tests {
         limitedCompactors.forEach(compactor -> assertEquals(TicketCompactor.MAXIMUM_TICKET_LENGTH, compactor.getMaximumTicketLength()));
         val compacted = oauth20CodeTicketCompactor.compact(token);
         assertNotNull(compacted);
+        assertEquals(responseType != OAuth20ResponseTypes.CODE, compacted.contains(responseType.name()));
+        assertEquals(grantType != OAuth20GrantTypes.AUTHORIZATION_CODE, compacted.contains(grantType.name()));
         val result = (OAuth20Code) oauth20CodeTicketCompactor.expand(compacted);
         assertNotNull(result);
         assertEquals(result.getClientId(), token.getClientId());

@@ -36,6 +36,17 @@ class CompactTicketCodecTests {
         assertTrue(CompactTicketCodec.decodeValues(StringUtils.EMPTY).isEmpty());
     }
 
+    @Test
+    void verifyDefaultEnumValuesAreLeftEmpty() {
+        assertEquals(StringUtils.EMPTY, CompactTicketCodec.encodeEnum(TimeUnit.SECONDS, TimeUnit.SECONDS));
+        assertEquals(StringUtils.EMPTY, CompactTicketCodec.encodeEnum(null, TimeUnit.SECONDS));
+        assertEquals(TimeUnit.MINUTES.name(), CompactTicketCodec.encodeEnum(TimeUnit.MINUTES, TimeUnit.SECONDS));
+        assertEquals(TimeUnit.SECONDS, CompactTicketCodec.decodeEnum(StringUtils.EMPTY, TimeUnit.SECONDS));
+        assertEquals(TimeUnit.MINUTES, CompactTicketCodec.decodeEnum(TimeUnit.MINUTES.name(), TimeUnit.SECONDS));
+        assertEquals(TimeUnit.SECONDS, CompactTicketCodec.decodeEnum(TimeUnit.SECONDS.name(), TimeUnit.MINUTES));
+        assertThrows(IllegalArgumentException.class, () -> CompactTicketCodec.decodeEnum("UNKNOWN", TimeUnit.SECONDS));
+    }
+
     @ParameterizedTest
     @ValueSource(strings = {StringUtils.EMPTY, "2", "1;1:a", "3;1:a", "2;5:ab", "2;x:a", "2;:a", "2;1a", "2;-1:a", "2;9999999999:a", "2;+1:a"})
     void verifyMalformedValuesAreRejected(final String value) {

@@ -121,15 +121,17 @@ public interface TicketCompactor<T extends Ticket> {
     }
 
     /**
-     * Validate.
+     * Validate the length of the final ticket. The warning names the ticket prefix only, since the ticket id
+     * is a bearer credential; the id itself is logged at debug level.
      *
      * @param finalTicket the final ticket
      * @return the ticket
      */
     default Ticket validate(final EncodedTicket finalTicket) {
         if (getMaximumTicketLength() > 0 && finalTicket.getId().length() > getMaximumTicketLength()) {
-            LOGGER.warn("Final ticket id [{}] length [{}] exceeds [{}] characters",
-                finalTicket.getId(), finalTicket.getId().length(), getMaximumTicketLength());
+            LOGGER.warn("Final [{}] ticket length [{}] exceeds [{}] characters",
+                finalTicket.getPrefix(), finalTicket.getId().length(), getMaximumTicketLength());
+            LOGGER.debug("Final ticket id exceeding the maximum length is [{}]", finalTicket.getId());
         }
         return finalTicket;
     }

@@ -58,8 +58,8 @@ public class OAuth20RefreshTokenCompactor implements TicketCompactor<OAuth20Refr
         fields.add(StringUtils.defaultString(refreshToken.getService().getShortenedId()));
         fields.add(StringUtils.defaultString(refreshToken.getClientId()));
         fields.add(CompactTicketCodec.encodeValues(refreshToken.getScopes()));
-        fields.add(Objects.requireNonNullElse(refreshToken.getResponseType(), OAuth20ResponseTypes.CODE).name());
-        fields.add(Objects.requireNonNullElse(refreshToken.getGrantType(), OAuth20GrantTypes.AUTHORIZATION_CODE).name());
+        fields.add(CompactTicketCodec.encodeEnum(refreshToken.getResponseType(), OAuth20ResponseTypes.CODE));
+        fields.add(CompactTicketCodec.encodeEnum(refreshToken.getGrantType(), OAuth20GrantTypes.AUTHORIZATION_CODE));
         fields.add(OAuth20Utils.toCompactAuthorizationDetails(refreshToken.getAuthorizationDetails()));
         fields.add(CompactTicketCodec.encodeValues(refreshToken.getResources()));
         CompactTicketAuthentication.compact(fields, refreshToken.getAuthentication(), retainedAuthenticationAttributes);
@@ -75,8 +75,8 @@ public class OAuth20RefreshTokenCompactor implements TicketCompactor<OAuth20Refr
         val structure = parse(compactTicket, AUTHENTICATION_INDEX + CompactTicketAuthentication.FIELD_COUNT);
         val service = Objects.requireNonNull(serviceFactory.createService(structure.get(CompactTicketIndexes.SERVICE)));
         val authentication = CompactTicketAuthentication.expand(principalFactory, structure.ticketElements(), AUTHENTICATION_INDEX);
-        val responseType = OAuth20ResponseTypes.valueOf(structure.get(RESPONSE_TYPE_INDEX));
-        val grantType = OAuth20GrantTypes.valueOf(structure.get(GRANT_TYPE_INDEX));
+        val responseType = CompactTicketCodec.decodeEnum(structure.get(RESPONSE_TYPE_INDEX), OAuth20ResponseTypes.CODE);
+        val grantType = CompactTicketCodec.decodeEnum(structure.get(GRANT_TYPE_INDEX), OAuth20GrantTypes.AUTHORIZATION_CODE);
         val factory = (OAuth20RefreshTokenFactory) ticketFactory.getObject().get(getTicketType());
         val refreshToken = factory.create(service, authentication, null,
             CompactTicketCodec.decodeValues(structure.get(SCOPES_INDEX)),

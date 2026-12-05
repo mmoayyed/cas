@@ -67,8 +67,8 @@ public class OAuth20AccessTokenCompactor implements TicketCompactor<OAuth20Acces
         fields.add(StringUtils.defaultString(accessToken.getService().getShortenedId()));
         fields.add(StringUtils.defaultString(accessToken.getClientId()));
         fields.add(CompactTicketCodec.encodeValues(accessToken.getScopes()));
-        fields.add(Objects.requireNonNullElse(accessToken.getResponseType(), OAuth20ResponseTypes.CODE).name());
-        fields.add(Objects.requireNonNullElse(accessToken.getGrantType(), OAuth20GrantTypes.AUTHORIZATION_CODE).name());
+        fields.add(CompactTicketCodec.encodeEnum(accessToken.getResponseType(), OAuth20ResponseTypes.CODE));
+        fields.add(CompactTicketCodec.encodeEnum(accessToken.getGrantType(), OAuth20GrantTypes.AUTHORIZATION_CODE));
         fields.add(CompactTicketCodec.encodeValues(Objects.requireNonNullElseGet(accessToken.getCredentialConfigurationIds(), List::of)));
         fields.add(OAuth20Utils.toCompactAuthorizationDetails(accessToken.getAuthorizationDetails()));
         fields.add(CompactTicketCodec.encodeValues(accessToken.getResources()));
@@ -90,8 +90,8 @@ public class OAuth20AccessTokenCompactor implements TicketCompactor<OAuth20Acces
         val structure = parse(compactTicket, ACTOR_INDEX, 1);
         val service = Objects.requireNonNull(serviceFactory.createService(structure.get(CompactTicketIndexes.SERVICE)));
         val authentication = expandAuthentication(structure.ticketElements());
-        val responseType = OAuth20ResponseTypes.valueOf(structure.get(RESPONSE_TYPE_INDEX));
-        val grantType = OAuth20GrantTypes.valueOf(structure.get(GRANT_TYPE_INDEX));
+        val responseType = CompactTicketCodec.decodeEnum(structure.get(RESPONSE_TYPE_INDEX), OAuth20ResponseTypes.CODE);
+        val grantType = CompactTicketCodec.decodeEnum(structure.get(GRANT_TYPE_INDEX), OAuth20GrantTypes.AUTHORIZATION_CODE);
         val factory = (OAuth20AccessTokenFactory) ticketFactory.getObject().get(getTicketType());
         val accessToken = factory.create(service, authentication, null,
             CompactTicketCodec.decodeValues(structure.get(SCOPES_INDEX)),

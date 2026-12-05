@@ -111,14 +111,15 @@ class StatelessTicketManagementTests extends AbstractCentralAuthenticationServic
         context.getConfiguration().addLogger(loggerConfig.getName(), loggerConfig);
         context.updateLoggers();
         try {
-            val ticketPrefix = ServiceTicket.PREFIX + '-';
-            val ticketAtLimit = ticketPrefix + RandomUtils.randomAlphanumeric((int) TicketCompactor.MAXIMUM_TICKET_LENGTH - ticketPrefix.length());
+            val ticketPrefix = ServiceTicket.PREFIX + RandomUtils.randomAlphanumeric(8);
+            val ticketAtLimit = ticketPrefix + '-' + RandomUtils.randomAlphanumeric((int) TicketCompactor.MAXIMUM_TICKET_LENGTH - ticketPrefix.length() - 1);
             assertEquals(TicketCompactor.MAXIMUM_TICKET_LENGTH, ticketAtLimit.length());
-            compactor.validate(new DefaultEncodedTicket(ticketAtLimit, ServiceTicket.PREFIX));
-            assertTrue(messages.stream().noneMatch(message -> message.contains(ticketAtLimit)));
+            compactor.validate(new DefaultEncodedTicket(ticketAtLimit, ticketPrefix));
+            assertTrue(messages.stream().noneMatch(message -> message.contains(ticketPrefix)));
             val longTicket = ticketAtLimit + 'A';
-            compactor.validate(new DefaultEncodedTicket(longTicket, ServiceTicket.PREFIX));
-            assertTrue(messages.stream().anyMatch(message -> message.contains(longTicket)));
+            compactor.validate(new DefaultEncodedTicket(longTicket, ticketPrefix));
+            assertTrue(messages.stream().anyMatch(message -> message.contains(ticketPrefix)));
+            assertTrue(messages.stream().noneMatch(message -> message.contains(longTicket)));
         } finally {
             context.getConfiguration().removeLogger(loggerConfig.getName());
             appender.stop();
