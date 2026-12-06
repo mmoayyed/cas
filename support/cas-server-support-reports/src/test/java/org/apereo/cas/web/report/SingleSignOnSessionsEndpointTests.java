@@ -8,7 +8,7 @@ import org.apereo.cas.logout.slo.SingleLogoutRequestExecutor;
 import org.apereo.cas.mock.MockTicketGrantingTicket;
 import org.apereo.cas.services.RegisteredServiceTestUtils;
 import org.apereo.cas.ticket.registry.TicketRegistry;
-import org.apereo.cas.ticket.registry.TicketRegistryStreamCriteria;
+import org.apereo.cas.ticket.registry.TicketRegistryQueryCriteria;
 import org.apereo.cas.util.serialization.JacksonObjectMapperFactory;
 import org.apereo.cas.util.spring.DirectObjectProvider;
 import lombok.val;
@@ -159,12 +159,40 @@ class SingleSignOnSessionsEndpointTests extends AbstractCasEndpointTests {
     }
 
     @Test
+    void verifyPagesCountSessionsOnly() throws Throwable {
+        val authentication = CoreAuthenticationTestUtils.getAuthentication(username);
+        for (var i = 0; i < 2; i++) {
+            val result = CoreAuthenticationTestUtils.getAuthenticationResult(authentication);
+            val tgt = centralAuthenticationService.createTicketGrantingTicket(result);
+            centralAuthenticationService.grantServiceTicket(tgt.getId(), RegisteredServiceTestUtils.getService(), result);
+        }
+        mockMvc.perform(get("/actuator/ssoSessions")
+                .accept(MediaType.APPLICATION_JSON)
+                .queryParam("username", username.toUpperCase(Locale.ROOT))
+                .queryParam("count", "2"))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.activeSsoSessions.length()", equalTo(2)));
+        mockMvc.perform(get("/actuator/ssoSessions")
+                .accept(MediaType.APPLICATION_JSON)
+                .queryParam("username", username)
+                .queryParam("from", "2")
+                .queryParam("count", "2"))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.activeSsoSessions.length()", equalTo(1)));
+        mockMvc.perform(get("/actuator/ssoSessions")
+                .accept(MediaType.APPLICATION_JSON)
+                .queryParam("count", "1"))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.activeSsoSessions.length()", equalTo(1)));
+    }
+
+    @Test
     void verifyRegistryIsReadInsideTicketTransaction() {
         val transactionActive = new ArrayList<Boolean>();
         val registry = mock(TicketRegistry.class);
-        when(registry.stream(any(TicketRegistryStreamCriteria.class))).thenAnswer(_ -> {
+        when(registry.query(any(TicketRegistryQueryCriteria.class))).thenAnswer(_ -> {
             transactionActive.add(TransactionSynchronizationManager.isActualTransactionActive());
-            return Stream.empty();
+            return List.of();
         });
         when(registry.getSessionsFor(anyString())).thenAnswer(_ -> {
             transactionActive.add(TransactionSynchronizationManager.isActualTransactionActive());

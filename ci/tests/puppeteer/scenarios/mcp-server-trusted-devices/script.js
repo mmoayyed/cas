@@ -201,4 +201,31 @@ function callToolWithConfirmation(sessionId, name, args, answer, authorization =
     const restored = await callToolWithConfirmation(confirming, "setLogLevel",
         {loggerName: "org.apereo.cas.trusted"}, {action: "accept", content: {confirm: true}});
     assert(JSON.parse(restored.response.result.content[0].text).previousLevel === "TRACE", JSON.stringify(restored.response));
+
+    await cas.separator();
+    await cas.log("Log in again, then revoke all access of the account with one confirmed call");
+    const secondScratch = await cas.fetchGoogleAuthenticatorScratchCode();
+    const secondBrowser = await cas.newBrowser(cas.browserOptions());
+    const secondPage = await cas.newPage(secondBrowser);
+    await cas.gotoLogin(secondPage);
+    await cas.loginWith(secondPage);
+    await cas.type(secondPage, "#token", secondScratch);
+    await cas.pressEnter(secondPage);
+    await cas.waitForNavigation(secondPage);
+    await cas.assertCookie(secondPage);
+    await cas.closeBrowser(secondBrowser);
+    assert((await callTool(operator, "findSessions", {username: "casuser"}, MCP_OPERATOR)).count >= 1);
+    assert((await callTool(operator, "findTrustedDevices", {username: "casuser"}, MCP_OPERATOR)).count === 1);
+
+    const revocation = await callToolWithConfirmation(confirming, "revokeAccountAccess",
+        {username: "casuser", removeMultifactorRegistrations: false}, {action: "accept", content: {confirm: true}});
+    assert(revocation.elicitation !== undefined && revocation.elicitation.message.includes("casuser"), JSON.stringify(revocation));
+    assert(revocation.response.result.isError !== true, JSON.stringify(revocation.response));
+    const access = JSON.parse(revocation.response.result.content[0].text);
+    assert(access.sessions.count >= 1 && access.trustedDevices.removed === 1, JSON.stringify(access));
+    assert(access.oneTimeTokenAccounts === undefined && access.skipped.includes("OAuth/OpenID Connect tokens"), JSON.stringify(access));
+    assert((await callTool(operator, "findSessions", {username: "casuser"}, MCP_OPERATOR)).count === 0);
+    assert((await callTool(operator, "findTrustedDevices", {username: "casuser"}, MCP_OPERATOR)).count === 0);
+    assert((await callTool(operator, "findOneTimeTokenAccounts", {username: "casuser"}, MCP_OPERATOR)).count === 1,
+        "Multifactor authentication devices must be kept unless asked");
 })();

@@ -81,7 +81,7 @@ The [Redis ticket registry](../ticketing/Redis-Ticket-Registry.html) is reworked
   logging out of the latest one let the [unique principal policy](../authentication/Configuring-Authentication-Policy-UniquePrincipal.html)
   allow another login while the other session was still active. Counting a user's sessions no longer writes to Redis.
 - Each ticket write, removal and logout is sent as one batch of commands, together with the notification that tells other
-  nodes to drop their cached copy. Tickets leave Redis no later than the maximum lifetime of their expiration policy, and
+  nodes to drop their cached copy; writing a new ticket no longer asks Redis to remove fields it never had. Tickets leave Redis no later than the maximum lifetime of their expiration policy, and
   remember-me sessions live by the remember-me policy.
 - Listing and removing many tickets works a thousand tickets at a time, over a dedicated connection, without holding every
   key of the registry in memory.
@@ -175,6 +175,23 @@ These numbers come from single runs on one machine and show orders of magnitude 
   on the person's own computer. Clients registered dynamically or from client ID metadata documents with an earlier
   version follow the current registration rules as the service registry loads them: refresh tokens and `offline_access`
   only with the `refresh_token` grant, and refresh token rotation for public clients.
+- {: .fixed data-area="oidc"} An OpenID Connect application whose scopes are `openid` and `device_sso` keeps the attribute
+  release policy assigned to it, as one with only the `openid` scope does, instead of releasing no claims at all. A JWT access
+  token issued by a token exchange always carries its actor (`act`), whatever the attribute release policy of the application.
+### MCP Server
+{: .new data-area="operations"}
+
+The [MCP server](../installation/Admin-MCP-Server.html) offers more tools, prompts and resources:
+
+- {: .new data-area="operations"} `lintServices` checks every registered service at once for clashing definitions, OAuth and
+  OpenID Connect clients that cannot work as registered, and expired or turned-off services; `previewSamlResponse`
+  builds and summarizes the SAML2 response a service provider would receive for a person.
+- {: .new data-area="operations"} Among the tools that change CAS, `rotateSigningKeys` rotates or revokes the OpenID Connect
+  signing keys, and `revokeAccountAccess` takes away the sessions, tokens, trusted devices and, when asked, the multifactor
+  authentication devices of a compromised account in one confirmed call.
+- {: .new data-area="operations"} Prompts walk through onboarding an OpenID Connect client, responding to a compromised account
+  and reviewing the health of the deployment, and the client id of the audit prompt can be completed. The OpenID Connect
+  discovery document and keys and the SAML2 identity provider metadata are offered as resources.
 
 ### REST Ticket API
 {: .fixed data-area="protocols"}
@@ -185,28 +202,35 @@ These numbers come from single runs on one machine and show orders of magnitude 
   ticket id passed where a ticket-granting ticket is expected is treated as an unknown ticket (`404`) instead of failing
   with an internal error.
 
+### Tickets & Sessions
+{: .changed data-area="tickets"}
+
+- {: .changed data-area="tickets"} The [Hazelcast ticket registry](../ticketing/Hazelcast-Ticket-Registry.html) removes a single
+  ticket, such as a service ticket once it is validated, without sending the removed ticket back over the network, and counts
+  tickets by type with one call per ticket map.
+- {: .changed data-area="tickets"} Features that used to read every ticket of the registry now ask it for the tickets of
+  one person or of one type, which registries such as Redis answer from their per-user index or search index: finding or
+  revoking a person's OAuth tokens through the [MCP server](../installation/Admin-MCP-Server.html) (tokens of a client
+  application alone are still found by reading every ticket), the
+  [verifiable credential status lists](../authentication/OIDC-Authentication-Verifiable-Credentials.html#credential-status)
+  and deferred issuance transactions, and listing [single sign-on sessions](../authentication/Configuring-SSO.html), whose
+  pages now count sessions only rather than tickets of every type.
+- {: .changed data-area="tickets"} With the [stateless ticket registry](../ticketing/Stateless-Ticket-Registry.html),
+  OAuth codes, access tokens and refresh tokens issued for the usual response and grant types are about 35 characters
+  shorter, pushed authorization requests are slightly shorter, and the warning logged for an overly long ticket no longer
+  includes the ticket itself.
+
 ## Other Stuff
 
 - {: .new data-area="ui"} [Palantir](../installation/Admin-Dashboard.html) shows the OpenID Connect discovery profile
   at a glance: the issuer, endpoints ready to copy, scopes, claims, supported flows, security algorithms and methods,
   and the optional features turned on, with the whole document still a click away.
-
-- {: .changed data-area="tickets"} The [Hazelcast ticket registry](../ticketing/Hazelcast-Ticket-Registry.html) removes a single
-  ticket, such as a service ticket once it is validated, without sending the removed ticket back over the network, and counts
-  tickets by type with one call per ticket map.
-- {: .changed data-area="tickets"} With the [stateless ticket registry](../ticketing/Stateless-Ticket-Registry.html),
-  OAuth codes, access tokens and refresh tokens issued for the usual response and grant types are about 35 characters
-  shorter, pushed authorization requests are slightly shorter, and the warning logged for an overly long ticket no longer
-  includes the ticket itself.
 - {: .fixed} The [Google Cloud Storage service registry](../services/GCP-Storage-Service-Management.html) names its buckets
   after a prefix that can now be defined with `cas.service-registry.google-cloud-storage.bucket-prefix`{: .cas-setting}
   (`cas-` by default), since bucket names are unique across all of Google Cloud Storage. Only `.json` objects are read,
   an object that cannot be read as a service definition is skipped instead of stopping the load or the Pub/Sub listener,
   definitions are looked up by their exact identifier, renaming a definition no longer leaves its earlier copy behind,
   deleting a definition no longer creates its bucket, and a definition without a description can be saved.
-- {: .fixed data-area="oidc"} An OpenID Connect application whose scopes are `openid` and `device_sso` keeps the attribute
-  release policy assigned to it, as one with only the `openid` scope does, instead of releasing no claims at all. A JWT access
-  token issued by a token exchange always carries its actor (`act`), whatever the attribute release policy of the application.
 - {: .fixed data-area="general"} Cookies with `SameSite=None`, which includes the default policy, are always marked `Secure`
   when they are set and when they are removed, so browsers no longer drop them when the cookie is configured with
   `secure=false`.

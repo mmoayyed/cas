@@ -35,6 +35,8 @@ import org.apereo.cas.mcp.audit.CasMcpOperationAuditResourceResolver;
 import org.apereo.cas.mcp.groups.GrouperGroupMembershipSource;
 import org.apereo.cas.mcp.groups.ScimGroupMembershipSource;
 import org.apereo.cas.mcp.groups.SyncopeGroupMembershipSource;
+import org.apereo.cas.mcp.resources.CasOidcResources;
+import org.apereo.cas.mcp.resources.CasSamlIdPResources;
 import org.apereo.cas.mcp.resources.CasSettingResources;
 import org.apereo.cas.mcp.tools.CasAdministrationTools;
 import org.apereo.cas.mcp.tools.CasAuthenticationRiskTools;
@@ -48,6 +50,7 @@ import org.apereo.cas.mcp.tools.CasInterruptTools;
 import org.apereo.cas.mcp.tools.CasJwtTokenTools;
 import org.apereo.cas.mcp.tools.CasNotificationAdministrationTools;
 import org.apereo.cas.mcp.tools.CasOAuthAdministrationTools;
+import org.apereo.cas.mcp.tools.CasOidcAdministrationTools;
 import org.apereo.cas.mcp.tools.CasOidcFederationTools;
 import org.apereo.cas.mcp.tools.CasOidcTools;
 import org.apereo.cas.mcp.tools.CasOneTimeTokenAdministrationTools;
@@ -57,6 +60,7 @@ import org.apereo.cas.mcp.tools.CasPasswordManagementTools;
 import org.apereo.cas.mcp.tools.CasPasswordlessTools;
 import org.apereo.cas.mcp.tools.CasSamlIdPAdministrationTools;
 import org.apereo.cas.mcp.tools.CasSamlIdPMetadataTools;
+import org.apereo.cas.mcp.tools.CasSamlIdPResponseTools;
 import org.apereo.cas.mcp.tools.CasSurrogateTools;
 import org.apereo.cas.mcp.tools.CasTrustedDeviceAdministrationTools;
 import org.apereo.cas.mcp.tools.CasTrustedDeviceTools;
@@ -84,6 +88,7 @@ import org.apereo.cas.services.ServicesManager;
 import org.apereo.cas.support.saml.services.SamlRegisteredService;
 import org.apereo.cas.support.saml.services.idp.metadata.cache.CachedMetadataResolverResult;
 import org.apereo.cas.support.saml.services.idp.metadata.cache.SamlRegisteredServiceCachingMetadataResolver;
+import org.apereo.cas.support.saml.web.idp.profile.builders.SamlProfileObjectBuilder;
 import org.apereo.cas.syncope.SyncopeUtils;
 import org.apereo.cas.ticket.accesstoken.OAuth20AccessToken;
 import org.apereo.cas.ticket.registry.TicketRegistry;
@@ -181,7 +186,15 @@ class CasMcpAutoConfigurationTests {
         runner.run(context -> {
             val result = context.getBean(CasSamlIdPMetadataTools.class).resolveSamlMetadata("https://sp.example.org");
             assertEquals("The SAML2 identity provider is not configured", result.reason());
+            val preview = context.getBean(CasSamlIdPResponseTools.class).previewSamlResponse("casuser", "https://sp.example.org");
+            assertEquals("The SAML2 identity provider is not configured", preview.reason());
+            assertTrue(context.getBean(CasSamlIdPResources.class).describeMetadata().contains("is not configured"));
         });
+        runner.withClassLoader(new FilteredClassLoader(SamlProfileObjectBuilder.class))
+            .run(context -> {
+                assertTrue(context.containsBean("casSamlIdPResources"));
+                assertFalse(context.containsBean("casSamlIdPResponseTools"));
+            });
     }
 
     @Test
@@ -199,7 +212,13 @@ class CasMcpAutoConfigurationTests {
         runner.run(context -> {
             val result = context.getBean(CasOidcTools.class).listJwksKeys();
             assertEquals("The OpenID Connect keystore is not available", result.reason());
+            assertTrue(context.getBean(CasOidcResources.class).describeJwks().contains("is not available"));
+            assertTrue(context.getBean(CasOidcResources.class).describeDiscovery().contains("is not available"));
+            assertFalse(context.containsBean("casOidcAdministrationTools"));
         });
+        runner.withPropertyValues("CasFeatureModule.AI.mcp-write.enabled=true")
+            .run(context -> assertEquals("Rotating OpenID Connect keys is not available",
+                context.getBean(CasOidcAdministrationTools.class).rotateSigningKeys("rotate", null).reason()));
     }
 
     @Test

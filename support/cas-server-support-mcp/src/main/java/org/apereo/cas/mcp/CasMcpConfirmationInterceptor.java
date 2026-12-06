@@ -24,7 +24,8 @@ import org.springframework.security.access.prepost.PreAuthorize;
  * {@code MCP_OPERATOR} role, inside method security, and asks the person at the MCP client to confirm each call through
  * MCP elicitation before the tool runs. The call goes ahead only when the person accepts and confirms; a declined or
  * dismissed request, or one the client fails to answer, refuses the call. When the client does not support elicitation,
- * the call goes ahead without confirmation and a warning is logged and sent to the client.
+ * the call goes ahead without confirmation and a warning is logged and sent to the client. A tool that makes its change
+ * through other tools that change CAS is confirmed once: the tools it calls run without asking again.
  *
  * @author Misagh Moayyed
  * @since 8.1.0
@@ -52,6 +53,8 @@ public class CasMcpConfirmationInterceptor implements MethodInterceptor {
 
     private static final String LOGGER_NAME = "cas";
 
+    private static final ScopedValue<Boolean> CONFIRMED_CALL = ScopedValue.newInstance();
+
     private static final String UNCONFIRMED_WARNING = "CAS did not ask for confirmation, because the MCP client does not support elicitation: ";
 
     private static final Map<String, Object> REQUESTED_SCHEMA = Map.of(
@@ -65,6 +68,9 @@ public class CasMcpConfirmationInterceptor implements MethodInterceptor {
 
     @Override
     public @Nullable Object invoke(final MethodInvocation invocation) throws Throwable {
+        if (CONFIRMED_CALL.isBound()) {
+            return invocation.proceed();
+        }
         val description = describe(invocation);
         val exchange = Arrays.stream(invocation.getArguments())
             .filter(McpSyncServerExchange.class::isInstance)
@@ -75,11 +81,11 @@ public class CasMcpConfirmationInterceptor implements MethodInterceptor {
             val warning = UNCONFIRMED_WARNING + description;
             LOGGER.warn("[{}]", warning);
             notifyClient(exchange, warning);
-            return invocation.proceed();
+            return ScopedValue.where(CONFIRMED_CALL, Boolean.TRUE).call(invocation::proceed);
         }
         val result = askToConfirm(exchange, description);
         if (result.action() == McpSchema.ElicitResult.Action.ACCEPT && isConfirmed(result.content())) {
-            return invocation.proceed();
+            return ScopedValue.where(CONFIRMED_CALL, Boolean.TRUE).call(invocation::proceed);
         }
         throw new CasMcpOperationNotConfirmedException("The change was not confirmed ("
             + result.action().name().toLowerCase(Locale.ENGLISH) + "), so CAS did not make it: " + description);

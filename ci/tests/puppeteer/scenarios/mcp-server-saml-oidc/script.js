@@ -4,6 +4,7 @@ const jose = require("jose");
 
 const MCP_ENDPOINT = "https://localhost:8443/cas/mcp";
 const MCP_ADMIN = `Basic ${btoa("mcpadmin:Mellon")}`;
+const MCP_OPERATOR = `Basic ${btoa("mcpoperator:Mellon")}`;
 
 let requestId = 0;
 
@@ -220,6 +221,59 @@ async function verifyClientIdMetadataDocuments(sessionId) {
     assert(client.reason !== undefined, "A client id on a loopback address must not be registered");
 }
 
+async function verifyPreviewsResourcesAndPrompts(sessionId) {
+    await cas.separator();
+    await cas.log("Preview the SAML2 response a service provider would receive");
+    const preview = await callTool(sessionId, "previewSamlResponse", {username: "casuser", entityId: "https://sp.example.org/mcp"});
+    assert(preview.reason === undefined, JSON.stringify(preview));
+    assert(preview.nameId !== undefined && preview.issuer === "https://cas.apereo.org/saml/idp", JSON.stringify(preview));
+    assert(preview.audiences.includes("https://sp.example.org/mcp") && preview.destination !== undefined, JSON.stringify(preview));
+    const unknown = await callTool(sessionId, "previewSamlResponse", {username: "casuser", entityId: "https://unknown.example.net/sp"});
+    assert(unknown.reason !== undefined);
+
+    const lint = await callTool(sessionId, "lintServices", {});
+    assert(lint.checkedServices >= 4 && lint.count === lint.findings.length, JSON.stringify(lint));
+
+    await cas.separator();
+    await cas.log("Read the documents CAS publishes as an identity provider as resources");
+    await cas.doRequest("https://localhost:8443/cas/idp/metadata", "GET", {}, 200);
+    const uris = (await send(sessionId, "resources/list", {})).resources.map((resource) => resource.uri);
+    for (const uri of ["cas://oidc/discovery", "cas://oidc/jwks", "cas://saml/idp-metadata"]) {
+        assert(uris.includes(uri), `Resource ${uri} must be listed`);
+    }
+    const discovery = JSON.parse((await send(sessionId, "resources/read", {uri: "cas://oidc/discovery"})).contents[0].text);
+    assert(discovery.issuer === "https://localhost:8443/cas/oidc", JSON.stringify(discovery));
+    const jwks = JSON.parse((await send(sessionId, "resources/read", {uri: "cas://oidc/jwks"})).contents[0].text);
+    assert(jwks.keys.length > 0 && jwks.keys.every((key) => key.d === undefined), "Private key material must not be returned");
+    const metadata = (await send(sessionId, "resources/read", {uri: "cas://saml/idp-metadata"})).contents[0].text;
+    assert(metadata.includes("https://cas.apereo.org/saml/idp"), metadata);
+
+    await cas.separator();
+    await cas.log("List the prompts and complete the client id of the audit prompt");
+    const prompts = (await send(sessionId, "prompts/list", {})).prompts.map((prompt) => prompt.name);
+    for (const name of ["onboardOidcClient", "respondToCompromisedAccount", "deploymentHealthReview"]) {
+        assert(prompts.includes(name), `Prompt ${name} must be listed`);
+    }
+    const health = await send(sessionId, "prompts/get", {name: "deploymentHealthReview"});
+    assert(health.messages[0].content.text.includes("lintServices"));
+    const completion = await send(sessionId, "completion/complete",
+        {ref: {type: "ref/prompt", name: "auditOidcClient"}, argument: {name: "clientId", value: "mcp-"}});
+    assert(completion.completion.values.includes("mcp-client"), JSON.stringify(completion));
+}
+
+async function verifySigningKeyRotation() {
+    await cas.separator();
+    await cas.log("Rotate the OpenID Connect signing keys");
+    const operator = await initialize(MCP_OPERATOR);
+    const rotated = await callTool(operator, "rotateSigningKeys", {action: "rotate"}, MCP_OPERATOR);
+    assert(rotated.keys.some((key) => key.state === "CURRENT") && rotated.keys.some((key) => key.state === "PREVIOUS"),
+        JSON.stringify(rotated));
+    const allowed = ["algorithm", "keyId", "keyType", "state", "use"];
+    assert(rotated.keys.every((key) => Object.keys(key).every((field) => allowed.includes(field))), "Only key metadata may be returned");
+    const refused = await callTool(operator, "rotateSigningKeys", {action: "delete"}, MCP_OPERATOR);
+    assert(refused.reason !== undefined);
+}
+
 (async () => {
     const sessionId = await initialize();
     const tools = (await send(sessionId, "tools/list", {})).tools.map((tool) => tool.name);
@@ -297,4 +351,6 @@ async function verifyClientIdMetadataDocuments(sessionId) {
     await verifyAccessTokens();
     await verifyDPoPAccessTokens();
     await verifyClientIdMetadataDocuments(sessionId);
+    await verifyPreviewsResourcesAndPrompts(sessionId);
+    await verifySigningKeyRotation();
 })();

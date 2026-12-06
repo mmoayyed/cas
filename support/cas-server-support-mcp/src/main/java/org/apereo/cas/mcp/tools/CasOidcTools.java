@@ -177,7 +177,13 @@ public class CasOidcTools {
         return new JwksKeys(issuer, keys.size(), keys, null);
     }
 
-    private static JwksKey describeKey(final JsonWebKey key) {
+    /**
+     * Describe a key of the keystore without its key material.
+     *
+     * @param key the key
+     * @return the key id, type, algorithm, use and rotation state
+     */
+    static JwksKey describeKey(final JsonWebKey key) {
         return new JwksKey(key.getKeyId(), key.getKeyType(), key.getAlgorithm(), key.getUse(),
             OidcJsonWebKeystoreRotationService.JsonWebKeyLifecycleStates.getJsonWebKeyState(key).name());
     }

@@ -185,7 +185,8 @@ public interface TicketRegistry {
     long countSessionsFor(String principalId);
 
     /**
-     * Gets sessions for principal.
+     * Gets sessions for principal, matching the principal id regardless of case, as counting and removing the
+     * principal's tickets do.
      * <p>
      * The returning stream may be bound to an IO channel (such as database connection),
      * so it should be properly closed after usage.
@@ -196,7 +197,7 @@ public interface TicketRegistry {
     default Stream<? extends Ticket> getSessionsFor(final String principalId) {
         return getTickets(ticket -> ticket instanceof final TicketGrantingTicket ticketGrantingTicket
             && !ticket.isExpired()
-            && ticketGrantingTicket.getAuthentication().getPrincipal().getId().equals(principalId));
+            && Strings.CI.equals(ticketGrantingTicket.getAuthentication().getPrincipal().getId(), principalId));
     }
 
     /**

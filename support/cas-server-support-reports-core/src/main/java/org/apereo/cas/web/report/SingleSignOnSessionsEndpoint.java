@@ -8,7 +8,7 @@ import org.apereo.cas.ticket.IdleExpirationPolicy;
 import org.apereo.cas.ticket.Ticket;
 import org.apereo.cas.ticket.TicketGrantingTicket;
 import org.apereo.cas.ticket.registry.TicketRegistry;
-import org.apereo.cas.ticket.registry.TicketRegistryStreamCriteria;
+import org.apereo.cas.ticket.registry.TicketRegistryQueryCriteria;
 import org.apereo.cas.util.DateTimeUtils;
 import org.apereo.cas.util.ISOStandardDateFormat;
 import org.apereo.cas.util.LoggingUtils;
@@ -442,15 +442,32 @@ public class SingleSignOnSessionsEndpoint extends BaseCasRestActuatorEndpoint {
         return sso;
     }
 
-    private Stream<? extends Ticket> getNonExpiredTicketGrantingTickets(
-        final SsoSessionsRequest ssoSessionsRequest) {
-        return ticketRegistryProvider
-            .getObject()
-            .stream(TicketRegistryStreamCriteria.builder()
-                .count(ssoSessionsRequest.getCount())
-                .from(ssoSessionsRequest.getFrom())
-                .build())
-            .filter(ticket -> ticket instanceof TicketGrantingTicket && !ticket.isExpired());
+    /**
+     * The single sign-on sessions the request pages through: those of the user, when one is given, which registries
+     * that keep each user's sessions apart, such as Redis, read without going through other tickets; otherwise the
+     * ticket-granting tickets of the registry, asked for by type, so that the page counts sessions only and other
+     * tickets are not read. The page starts at {@code from} and holds at most {@code count} sessions.
+     *
+     * @param ssoSessionsRequest the request
+     * @return the sessions that have not expired
+     */
+    private Stream<? extends Ticket> getNonExpiredTicketGrantingTickets(final SsoSessionsRequest ssoSessionsRequest) {
+        val registry = ticketRegistryProvider.getObject();
+        val from = Math.max(0, ssoSessionsRequest.getFrom());
+        val count = ssoSessionsRequest.getCount() > 0 ? ssoSessionsRequest.getCount() : Long.MAX_VALUE;
+        final Stream<? extends Ticket> sessions = StringUtils.isNotBlank(ssoSessionsRequest.getUsername())
+            ? registry.getSessionsFor(ssoSessionsRequest.getUsername())
+            : registry.query(new TicketRegistryQueryCriteria()
+                    .setType(TicketGrantingTicket.PREFIX)
+                    .setDecode(true)
+                    .setCount(count < Long.MAX_VALUE - from ? from + count : 0))
+                .stream()
+                .filter(Ticket.class::isInstance)
+                .map(Ticket.class::cast);
+        return sessions
+            .filter(ticket -> ticket instanceof TicketGrantingTicket && !ticket.isExpired())
+            .skip(from)
+            .limit(count);
     }
 
 }

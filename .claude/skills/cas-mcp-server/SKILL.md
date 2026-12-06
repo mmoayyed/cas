@@ -31,9 +31,12 @@ description: "Review and extend the CAS MCP server (support/cas-server-support-m
   user) to the `@Audit`-annotated `CasMcpAuditor`. New tools are covered automatically; never add `@Audit` to tool
   methods (the default audit principal resolver would take the first argument, the person being looked up).
 - Tools summarize; they never return serialized CAS objects (tickets, services' secrets) or attribute values outside
-  findPerson/previewAttributeRelease. Ticket-granting ticket ids are bearer tokens: return
+  findPerson/previewAttributeRelease/previewSamlResponse. Ticket-granting ticket ids are bearer tokens: return
   `CasMcpSessionReferences.of(id)` and accept references back through `CasMcpSessionReferences.resolve` (with the
   username). Service JSON from findService/matchService goes through the secret redaction in `CasServiceManagementTools`.
+- Never scan the ticket registry (`getTickets(predicate)`) for a person's tickets: use `query` by type and principal
+  (`CasOAuthTools.findTokens`, shared by the find and revoke token tools), which Redis answers from its per-user index;
+  re-apply exact matching afterwards, since some registries (the default one, Redis, Hazelcast) match the principal ignoring case.
 - Spring AI's WebMVC Streamable HTTP transport keeps a standalone `GET` stream open without a status or headers until its
   first event, which never comes in CAS; clients that wait for the headers (Antigravity) hang at initialization.
   `CasMcpEventStreamFilter`, added after `AuthorizationFilter` by `casMcpEndpointConfigurer`, answers authenticated `GET`
@@ -108,7 +111,29 @@ description: "Review and extend the CAS MCP server (support/cas-server-support-m
 - The MCP endpoint's HTTP Basic authentication shares CAS's one security filter chain; `CasMcpBasicAuthenticationPostProcessor`
   keeps it to the MCP endpoint, or it would refuse OAuth token requests that authenticate clients with HTTP Basic.
 - Prompts live in `CasMcpPrompts` (`@McpPrompt`, `@McpArg`, `McpSchema.GetPromptResult`, `@PreAuthorize` MCP_ADMIN, not
-  audited); the prompt capability is on in the webapp and in `BaseCasMcpTests`.
+  audited); the prompt capability is on in the webapp and in `BaseCasMcpTests`. Prompt argument completion is
+  `@McpComplete(prompt = NAME)` on a method taking `McpSchema.CompleteRequest.CompleteArgument` (name and value; several
+  `String` parameters all receive the same value); a prompt with several completable arguments switches on
+  `argument.name()`. Usernames are not completed: the only source would be a scan of sessions or attribute repositories.
+- A write tool that combines others (`revokeAccountAccess`) calls the other tool beans through `ObjectProvider`s and lists
+  the parts whose bean is absent as skipped. `CasMcpConfirmationInterceptor` binds a `ScopedValue` while a confirmed (or
+  unconfirmable) operator call runs, so the tools it calls are not confirmed again and do not log the unconfirmed warning;
+  pass them a `null` exchange. Put what the confirmation must show, such as whether MFA devices are removed, in a required
+  parameter: the confirmation message lists the arguments.
+- Tools and resources that read OAuth properties of any registered service without OAuth on the classpath
+  (`lintServices`, prompt completion of client ids) use `PropertyAccessorFactory.forBeanPropertyAccess(service)` with
+  `isReadableProperty`, never `instanceof OAuthRegisteredService` in a core bean.
+- `previewSamlResponse` builds the real response like the `samlPostProfileResponse` actuator: a copy of the service
+  (`BeanUtils.copyProperties`) with encryption off, `SamlRegisteredServiceMetadataAdaptor.get`, an `AuthnRequest` with only
+  an issuer, a `MessageContext` whose `ScratchContext` sets `encodeSamlResponse` to false, the released username and
+  attributes as `AuthenticatedAssertionContext`, and the `samlProfileSamlResponseBuilder` bean; the builder types live in
+  `saml-idp-web` (compileOnly, nested configuration with `@ConditionalOnClass(SamlProfileObjectBuilder.class)`). Bean-level
+  tests mock the builder (`McpFederationTestConfiguration` builds an unsigned OpenSAML response from the assertion) and set
+  `RequestContextHolder` request attributes, since the tool takes the live request and response.
+- Static resources (`cas://oidc/discovery`, `cas://oidc/jwks`, `cas://saml/idp-metadata`) are no-argument `@McpResource`
+  methods in the optional group's configuration; they read what CAS publishes and never generate it (the IdP metadata
+  locator, not the generator; JWKS as `PUBLIC_ONLY`). Discovery is written with a plain `JsonMapper` with `NON_NULL`
+  inclusion so `false` values stay.
 - MCP unit tests carry `@Tag("MCP")` (`./testcas.sh --category mcp`, or `testMCP`); the runtime hints test stays `Native`.
   `testcas.sh` starts the SCIM Docker server (port 9666) for the category; the SCIM group source test runs against it
   (`@EnabledIfListeningOnPort(port = 9666)`, skipped without it), seeding its own user and group.

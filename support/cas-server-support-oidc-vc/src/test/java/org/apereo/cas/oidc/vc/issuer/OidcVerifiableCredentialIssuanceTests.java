@@ -4,11 +4,16 @@ import module java.base;
 import org.apereo.cas.config.CasOidcVerifiableCredentialsAutoConfiguration;
 import org.apereo.cas.config.CasStatelessTicketRegistryAutoConfiguration;
 import org.apereo.cas.oidc.AbstractOidcTests;
+import org.apereo.cas.oidc.OidcConfigurationContext;
 import org.apereo.cas.oidc.OidcConstants;
+import org.apereo.cas.oidc.vc.issuer.deferred.OidcVerifiableCredentialDefaultDeferredIssuanceService;
 import org.apereo.cas.oidc.vc.issuer.deferred.OidcVerifiableCredentialDeferredIssuanceEndpoint;
+import org.apereo.cas.oidc.vc.issuer.status.OidcVerifiableCredentialDefaultStatusListService;
 import org.apereo.cas.oidc.vc.issuer.status.OidcVerifiableCredentialStatusEndpoint;
 import org.apereo.cas.support.oauth.OAuth20Constants;
 import org.apereo.cas.support.oauth.OAuth20GrantTypes;
+import org.apereo.cas.ticket.TransientSessionTicket;
+import org.apereo.cas.ticket.registry.TicketRegistry;
 import org.apereo.cas.util.serialization.JacksonObjectMapperFactory;
 import com.jayway.jsonpath.JsonPath;
 import com.nimbusds.jose.EncryptionMethod;
@@ -52,6 +57,7 @@ import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 import tools.jackson.databind.ObjectMapper;
 import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.Mockito.*;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
@@ -117,6 +123,18 @@ class OidcVerifiableCredentialIssuanceTests extends AbstractOidcTests {
 
     @Autowired
     private ObjectProvider<OidcVerifiableCredentialDeferredIssuanceEndpoint> oidcVerifiableCredentialDeferredIssuanceEndpoint;
+
+    @Test
+    void verifyStatusListsAndTransactionsReadTransientTicketsOnly() {
+        val registry = mock(TicketRegistry.class);
+        val context = mock(OidcConfigurationContext.class);
+        when(context.getTicketRegistry()).thenReturn(registry);
+        assertTrue(new OidcVerifiableCredentialDefaultStatusListService(context).getStatusListUris().isEmpty());
+        assertTrue(new OidcVerifiableCredentialDefaultStatusListService(context).getEntries("casuser").isEmpty());
+        assertTrue(new OidcVerifiableCredentialDefaultDeferredIssuanceService(context).getTransactions(null).isEmpty());
+        verify(registry, times(3)).query(argThat(criteria -> TransientSessionTicket.PREFIX.equals(criteria.getType()) && criteria.isDecode()));
+        verify(registry, never()).getTickets(any());
+    }
 
     @Test
     void verifyIssuedCredentialStatusCanBeChanged() throws Throwable {

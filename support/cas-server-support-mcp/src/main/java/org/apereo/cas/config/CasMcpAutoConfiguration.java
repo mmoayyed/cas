@@ -45,8 +45,11 @@ import org.apereo.cas.mcp.oauth.CasMcpBearerTokenAuthenticationFilter;
 import org.apereo.cas.mcp.oauth.CasMcpProtectedResource;
 import org.apereo.cas.mcp.oauth.CasMcpProtectedResourceMetadataController;
 import org.apereo.cas.mcp.prompts.CasMcpPrompts;
+import org.apereo.cas.mcp.resources.CasOidcResources;
+import org.apereo.cas.mcp.resources.CasSamlIdPResources;
 import org.apereo.cas.mcp.resources.CasServiceResources;
 import org.apereo.cas.mcp.resources.CasSettingResources;
+import org.apereo.cas.mcp.tools.CasAccountAccessAdministrationTools;
 import org.apereo.cas.mcp.tools.CasAdministrationTools;
 import org.apereo.cas.mcp.tools.CasAttributeTools;
 import org.apereo.cas.mcp.tools.CasAuditTools;
@@ -66,6 +69,7 @@ import org.apereo.cas.mcp.tools.CasMultifactorAuthenticationTools;
 import org.apereo.cas.mcp.tools.CasNotificationAdministrationTools;
 import org.apereo.cas.mcp.tools.CasOAuthAdministrationTools;
 import org.apereo.cas.mcp.tools.CasOAuthTools;
+import org.apereo.cas.mcp.tools.CasOidcAdministrationTools;
 import org.apereo.cas.mcp.tools.CasOidcFederationTools;
 import org.apereo.cas.mcp.tools.CasOidcTools;
 import org.apereo.cas.mcp.tools.CasOneTimeTokenAdministrationTools;
@@ -76,10 +80,12 @@ import org.apereo.cas.mcp.tools.CasPasswordlessTools;
 import org.apereo.cas.mcp.tools.CasPersonDirectoryTools;
 import org.apereo.cas.mcp.tools.CasSamlIdPAdministrationTools;
 import org.apereo.cas.mcp.tools.CasSamlIdPMetadataTools;
+import org.apereo.cas.mcp.tools.CasSamlIdPResponseTools;
 import org.apereo.cas.mcp.tools.CasServerStatisticsTools;
 import org.apereo.cas.mcp.tools.CasServiceAccessTools;
 import org.apereo.cas.mcp.tools.CasServiceAdministrationTools;
 import org.apereo.cas.mcp.tools.CasServiceHistoryTools;
+import org.apereo.cas.mcp.tools.CasServiceLintTools;
 import org.apereo.cas.mcp.tools.CasServiceManagementTools;
 import org.apereo.cas.mcp.tools.CasSettingTools;
 import org.apereo.cas.mcp.tools.CasSingleLogoutTools;
@@ -99,9 +105,11 @@ import org.apereo.cas.mcp.tools.CasX509Tools;
 import org.apereo.cas.metadata.CasConfigurationMetadataRepository;
 import org.apereo.cas.multitenancy.TenantsManager;
 import org.apereo.cas.notifications.CommunicationsManager;
+import org.apereo.cas.oidc.discovery.OidcServerDiscoverySettings;
 import org.apereo.cas.oidc.federation.chain.OidcFederationTrustChainResolver;
 import org.apereo.cas.oidc.issuer.OidcIssuerService;
 import org.apereo.cas.oidc.jwks.generator.OidcJsonWebKeystoreGeneratorService;
+import org.apereo.cas.oidc.jwks.rotation.OidcJsonWebKeystoreRotationService;
 import org.apereo.cas.oidc.vc.issuer.deferred.OidcVerifiableCredentialDeferredIssuanceService;
 import org.apereo.cas.oidc.vc.issuer.status.OidcVerifiableCredentialStatusListService;
 import org.apereo.cas.otp.repository.credentials.OneTimeTokenCredentialRepository;
@@ -118,7 +126,9 @@ import org.apereo.cas.support.oauth.validator.OAuth20ProofOfPossessionValidator;
 import org.apereo.cas.support.saml.OpenSamlConfigBean;
 import org.apereo.cas.support.saml.SamlUtils;
 import org.apereo.cas.support.saml.authentication.SamlResponseBuilder;
+import org.apereo.cas.support.saml.idp.metadata.locator.SamlIdPMetadataLocator;
 import org.apereo.cas.support.saml.services.idp.metadata.cache.SamlRegisteredServiceCachingMetadataResolver;
+import org.apereo.cas.support.saml.web.idp.profile.builders.SamlProfileObjectBuilder;
 import org.apereo.cas.syncope.SyncopeUtils;
 import org.apereo.cas.throttle.AuthenticationThrottlingExecutionPlan;
 import org.apereo.cas.ticket.ExpirationPolicyBuilder;
@@ -139,6 +149,7 @@ import io.modelcontextprotocol.server.McpAsyncServer;
 import io.modelcontextprotocol.server.McpSyncServer;
 import lombok.val;
 import org.apache.commons.lang3.Strings;
+import org.opensaml.saml.common.SAMLObject;
 import org.springframework.ai.mcp.annotation.McpResource;
 import org.springframework.ai.mcp.annotation.McpTool;
 import org.springframework.ai.mcp.server.common.autoconfigure.McpServerAutoConfiguration;
@@ -468,6 +479,34 @@ public class CasMcpAutoConfiguration {
             final ObjectProvider<SamlRegisteredServiceCachingMetadataResolver> metadataResolver) {
             return new CasSamlIdPAdministrationTools(servicesManager, metadataResolver);
         }
+
+        @Bean
+        @ConditionalOnMissingBean(name = "casSamlIdPResources")
+        public CasSamlIdPResources casSamlIdPResources(
+            @Qualifier(SamlIdPMetadataLocator.BEAN_NAME)
+            final ObjectProvider<SamlIdPMetadataLocator> samlIdPMetadataLocator) {
+            return new CasSamlIdPResources(samlIdPMetadataLocator);
+        }
+
+        @ConditionalOnClass(SamlProfileObjectBuilder.class)
+        @Configuration(value = "CasMcpSamlIdPResponseConfiguration", proxyBeanMethods = false)
+        static class CasMcpSamlIdPResponseConfiguration {
+            @Bean
+            @ConditionalOnMissingBean(name = "casSamlIdPResponseTools")
+            public CasSamlIdPResponseTools casSamlIdPResponseTools(
+                final ConfigurableApplicationContext applicationContext,
+                @Qualifier(ServicesManager.BEAN_NAME)
+                final ServicesManager servicesManager,
+                @Qualifier(SamlRegisteredServiceCachingMetadataResolver.BEAN_NAME)
+                final ObjectProvider<SamlRegisteredServiceCachingMetadataResolver> metadataResolver,
+                @Qualifier("samlProfileSamlResponseBuilder")
+                final ObjectProvider<SamlProfileObjectBuilder<? extends SAMLObject>> samlProfileSamlResponseBuilder,
+                @Qualifier("casMcpEvaluationContextFactory")
+                final ObjectProvider<CasMcpEvaluationContextFactory> casMcpEvaluationContextFactory) {
+                return new CasSamlIdPResponseTools(servicesManager, metadataResolver, samlProfileSamlResponseBuilder,
+                    casMcpEvaluationContextFactory, applicationContext);
+            }
+        }
     }
 
     @ConditionalOnClass({OidcIssuerService.class, OidcRegisteredService.class})
@@ -486,6 +525,27 @@ public class CasMcpAutoConfiguration {
             @Qualifier("oidcJsonWebKeystoreGeneratorService")
             final ObjectProvider<OidcJsonWebKeystoreGeneratorService> oidcJsonWebKeystoreGeneratorService) {
             return new CasOidcTools(servicesManager, oidcIssuerService, oidcJsonWebKeystoreGeneratorService, casProperties);
+        }
+
+        @Bean
+        @ConditionalOnMissingBean(name = "casOidcResources")
+        public CasOidcResources casOidcResources(
+            @Qualifier(OidcServerDiscoverySettings.BEAN_NAME_FACTORY)
+            final ObjectProvider<OidcServerDiscoverySettings> oidcServerDiscoverySettings,
+            @Qualifier("oidcJsonWebKeystoreGeneratorService")
+            final ObjectProvider<OidcJsonWebKeystoreGeneratorService> oidcJsonWebKeystoreGeneratorService) {
+            return new CasOidcResources(oidcServerDiscoverySettings, oidcJsonWebKeystoreGeneratorService);
+        }
+
+        @Bean
+        @ConditionalOnFeatureEnabled(feature = CasFeatureModule.FeatureCatalog.AI, module = "mcp-write", enabledByDefault = false)
+        @ConditionalOnMissingBean(name = "casOidcAdministrationTools")
+        public CasOidcAdministrationTools casOidcAdministrationTools(
+            @Qualifier(OidcIssuerService.BEAN_NAME)
+            final ObjectProvider<OidcIssuerService> oidcIssuerService,
+            @Qualifier("oidcJsonWebKeystoreRotationService")
+            final ObjectProvider<OidcJsonWebKeystoreRotationService> oidcJsonWebKeystoreRotationService) {
+            return new CasOidcAdministrationTools(oidcIssuerService, oidcJsonWebKeystoreRotationService);
         }
     }
 
@@ -1022,6 +1082,14 @@ public class CasMcpAutoConfiguration {
         }
 
         @Bean
+        @ConditionalOnMissingBean(name = "casServiceLintTools")
+        public CasServiceLintTools casServiceLintTools(
+            @Qualifier(ServicesManager.BEAN_NAME)
+            final ServicesManager servicesManager) {
+            return new CasServiceLintTools(servicesManager);
+        }
+
+        @Bean
         @ConditionalOnMissingBean(name = "casGeoLocationTools")
         public CasGeoLocationTools casGeoLocationTools(
             @Qualifier(GeoLocationService.BEAN_NAME)
@@ -1054,6 +1122,23 @@ public class CasMcpAutoConfiguration {
         }
 
         @Bean
+        @ConditionalOnMissingBean(name = "casAccountAccessAdministrationTools")
+        public CasAccountAccessAdministrationTools casAccountAccessAdministrationTools(
+            @Qualifier(CasAdministrationTools.BEAN_NAME)
+            final ObjectProvider<CasAdministrationTools> casAdministrationTools,
+            @Qualifier("casOAuthAdministrationTools")
+            final ObjectProvider<CasOAuthAdministrationTools> casOAuthAdministrationTools,
+            @Qualifier("casTrustedDeviceAdministrationTools")
+            final ObjectProvider<CasTrustedDeviceAdministrationTools> casTrustedDeviceAdministrationTools,
+            @Qualifier("casWebAuthnAdministrationTools")
+            final ObjectProvider<CasWebAuthnAdministrationTools> casWebAuthnAdministrationTools,
+            @Qualifier("casOneTimeTokenAdministrationTools")
+            final ObjectProvider<CasOneTimeTokenAdministrationTools> casOneTimeTokenAdministrationTools) {
+            return new CasAccountAccessAdministrationTools(casAdministrationTools, casOAuthAdministrationTools,
+                casTrustedDeviceAdministrationTools, casWebAuthnAdministrationTools, casOneTimeTokenAdministrationTools);
+        }
+
+        @Bean
         @Role(BeanDefinition.ROLE_INFRASTRUCTURE)
         @ConditionalOnMissingBean(name = "casMcpConfirmationAdvisor")
         public static Advisor casMcpConfirmationAdvisor() {
@@ -1067,8 +1152,10 @@ public class CasMcpAutoConfiguration {
     static class CasMcpPromptsConfiguration {
         @Bean
         @ConditionalOnMissingBean(name = "casMcpPrompts")
-        public CasMcpPrompts casMcpPrompts() {
-            return new CasMcpPrompts();
+        public CasMcpPrompts casMcpPrompts(
+            @Qualifier(ServicesManager.BEAN_NAME)
+            final ServicesManager servicesManager) {
+            return new CasMcpPrompts(servicesManager);
         }
     }
 }

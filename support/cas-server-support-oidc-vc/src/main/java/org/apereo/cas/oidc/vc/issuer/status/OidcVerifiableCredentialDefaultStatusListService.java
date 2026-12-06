@@ -7,12 +7,12 @@ import org.apereo.cas.oidc.OidcConstants;
 import org.apereo.cas.oidc.vc.issuer.OidcVerifiableCredentialSigningUtils;
 import org.apereo.cas.support.oauth.OAuth20Constants;
 import org.apereo.cas.ticket.ExpirationPolicy;
-import org.apereo.cas.ticket.PropertiesAwareTicket;
 import org.apereo.cas.ticket.Ticket;
 import org.apereo.cas.ticket.TransientSessionTicket;
 import org.apereo.cas.ticket.TransientSessionTicketFactory;
 import org.apereo.cas.ticket.accesstoken.OAuth20AccessToken;
 import org.apereo.cas.ticket.expiration.HardTimeoutExpirationPolicy;
+import org.apereo.cas.ticket.registry.TicketRegistryQueryCriteria;
 import org.apereo.cas.util.CompressionUtils;
 import org.apereo.cas.util.EncodingUtils;
 import org.apereo.cas.util.RandomUtils;
@@ -100,15 +100,12 @@ public class OidcVerifiableCredentialDefaultStatusListService implements OidcVer
         val size = Math.max(1, properties.getSize());
         val statuses = new byte[(size * BITS + Byte.SIZE - 1) / Byte.SIZE];
         var entries = 0;
-        try (val tickets = configurationContext.getTicketRegistry().getTickets(ticket -> isEntryOf(ticket, statusListId))) {
-            for (val ticket : tickets.toList()) {
-                val entry = (TransientSessionTicket) ticket;
-                val index = Long.parseLong(Objects.requireNonNull(entry.getProperty(PROPERTY_INDEX, String.class)));
-                val status = StatusType.valueOf(entry.getProperty(PROPERTY_STATUS, String.class)).getValue();
-                if (index >= 0 && index < size) {
-                    statuses[(int) (index * BITS / Byte.SIZE)] |= (byte) (status << (index * BITS % Byte.SIZE));
-                    entries++;
-                }
+        for (val entry : findEntries(statusListId)) {
+            val index = Long.parseLong(Objects.requireNonNull(entry.getProperty(PROPERTY_INDEX, String.class)));
+            val status = StatusType.valueOf(entry.getProperty(PROPERTY_STATUS, String.class)).getValue();
+            if (index >= 0 && index < size) {
+                statuses[(int) (index * BITS / Byte.SIZE)] |= (byte) (status << (index * BITS % Byte.SIZE));
+                entries++;
             }
         }
         if (entries == 0) {
@@ -139,22 +136,22 @@ public class OidcVerifiableCredentialDefaultStatusListService implements OidcVer
 
     @Override
     public List<StatusEntry> getEntries(final String principal) {
-        try (val tickets = configurationContext.getTicketRegistry().getTickets(ticket -> isEntryOf(ticket, null)
-            && principal.equals(((PropertiesAwareTicket) ticket).getProperty(PROPERTY_PRINCIPAL, String.class)))) {
-            return tickets.map(ticket -> toEntry((TransientSessionTicket) ticket)).toList();
-        }
+        return findEntries(null)
+            .stream()
+            .filter(entry -> principal.equals(entry.getProperty(PROPERTY_PRINCIPAL, String.class)))
+            .map(this::toEntry)
+            .toList();
     }
 
     @Override
     public List<String> getStatusListUris() {
-        try (val tickets = configurationContext.getTicketRegistry().getTickets(ticket -> isEntryOf(ticket, null))) {
-            return tickets
-                .map(ticket -> Objects.requireNonNull(((PropertiesAwareTicket) ticket).getProperty(PROPERTY_STATUS_LIST, String.class)))
-                .distinct()
-                .sorted(Comparator.comparingLong(Long::parseLong))
-                .map(this::toStatusListUri)
-                .toList();
-        }
+        return findEntries(null)
+            .stream()
+            .map(entry -> Objects.requireNonNull(entry.getProperty(PROPERTY_STATUS_LIST, String.class)))
+            .distinct()
+            .sorted(Comparator.comparingLong(Long::parseLong))
+            .map(this::toStatusListUri)
+            .toList();
     }
 
     @Override
@@ -200,6 +197,23 @@ public class OidcVerifiableCredentialDefaultStatusListService implements OidcVer
 
     protected String sign(final JwtClaims claims) throws Throwable {
         return OidcVerifiableCredentialSigningUtils.sign(configurationContext, claims, "statuslist+jwt");
+    }
+
+    /**
+     * Find the status list entries, of one status list or of all, by asking the ticket registry for its transient session
+     * tickets only, which registries that keep tickets apart by type, such as Redis with its search index or JPA with a
+     * table per type, answer without reading every other ticket.
+     *
+     * @param statusListId the status list id, or null for every status list
+     * @return the entries that have not expired
+     */
+    protected List<TransientSessionTicket> findEntries(final @Nullable String statusListId) {
+        return configurationContext.getTicketRegistry()
+            .query(new TicketRegistryQueryCriteria().setType(TransientSessionTicket.PREFIX).setDecode(true))
+            .stream()
+            .filter(ticket -> ticket instanceof final Ticket entry && isEntryOf(entry, statusListId))
+            .map(TransientSessionTicket.class::cast)
+            .toList();
     }
 
     protected Optional<StatusEntry> findEntry(final String statusListId, final long index) {

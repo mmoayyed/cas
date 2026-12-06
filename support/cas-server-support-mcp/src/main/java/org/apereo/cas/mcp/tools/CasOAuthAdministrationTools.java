@@ -5,10 +5,7 @@ import org.apereo.cas.configuration.support.Beans;
 import org.apereo.cas.services.ServicesManager;
 import org.apereo.cas.support.oauth.services.OAuthRegisteredServiceClientSecret;
 import org.apereo.cas.support.oauth.util.OAuth20Utils;
-import org.apereo.cas.ticket.OAuth20Token;
-import org.apereo.cas.ticket.Ticket;
 import org.apereo.cas.ticket.accesstoken.OAuth20AccessToken;
-import org.apereo.cas.ticket.refreshtoken.OAuth20RefreshToken;
 import org.apereo.cas.ticket.registry.TicketRegistry;
 import org.apereo.cas.util.function.FunctionUtils;
 import org.apereo.cas.util.gen.DefaultRandomStringGenerator;
@@ -18,7 +15,6 @@ import io.modelcontextprotocol.server.McpSyncServerExchange;
 import lombok.RequiredArgsConstructor;
 import lombok.val;
 import org.apache.commons.lang3.StringUtils;
-import org.apache.commons.lang3.Strings;
 import org.jspecify.annotations.Nullable;
 import org.springframework.ai.mcp.annotation.McpTool;
 import org.springframework.ai.mcp.annotation.McpToolParam;
@@ -43,7 +39,9 @@ public class CasOAuthAdministrationTools {
     private final ServicesManager servicesManager;
 
     /**
-     * Revoke the OAuth access and refresh tokens of a person, of a client application, or of a person for one client.
+     * Revoke the OAuth access and refresh tokens of a person, of a client application, or of a person for one client,
+     * found the way {@link CasOAuthTools#findOAuthTokens(String, String)} finds them. Tokens that have expired are already
+     * refused, and are left for the ticket registry to remove.
      *
      * @param username the username, optional
      * @param clientId the client id, optional
@@ -68,11 +66,7 @@ public class CasOAuthAdministrationTools {
         if (StringUtils.isAllBlank(username, clientId)) {
             return new RevokedOAuthTokens(username, clientId, 0, 0, "A username or a client id is required");
         }
-        val tokens = new ArrayList<Ticket>();
-        try (val found = ticketRegistry.getTickets(ticket -> (ticket instanceof OAuth20AccessToken || ticket instanceof OAuth20RefreshToken)
-            && matches((OAuth20Token) ticket, username, clientId))) {
-            found.forEach(tokens::add);
-        }
+        val tokens = CasOAuthTools.findTokens(ticketRegistry, username, clientId);
         tokens.forEach(token -> FunctionUtils.doUnchecked(() -> ticketRegistry.deleteTicket(token)));
         val accessTokens = (int) tokens.stream().filter(OAuth20AccessToken.class::isInstance).count();
         return new RevokedOAuthTokens(username, clientId, accessTokens, tokens.size() - accessTokens, null);
@@ -148,13 +142,6 @@ public class CasOAuthAdministrationTools {
         } catch (final Exception e) {
             return null;
         }
-    }
-
-    private static boolean matches(final OAuth20Token token, @Nullable final String username, @Nullable final String clientId) {
-        val authentication = token.getAuthentication();
-        val principal = authentication != null ? authentication.getPrincipal().getId() : null;
-        return (StringUtils.isBlank(clientId) || Strings.CS.equals(token.getClientId(), clientId))
-            && (StringUtils.isBlank(username) || Strings.CS.equals(principal, username));
     }
 
     @JsonInclude(JsonInclude.Include.NON_NULL)

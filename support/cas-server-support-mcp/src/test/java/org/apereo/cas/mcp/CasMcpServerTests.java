@@ -89,14 +89,15 @@ class CasMcpServerTests {
         "findThrottledLogins", "findAttributeSources", "findAttributeDefinitions", "validateServiceDefinition", "explainLogin",
         "explainExpiration", "describeLoginFlow", "previewValidationResponse", "geolocateAddress", "findOAuthTokens",
         "findServiceHistory", "diffServiceVersions", "findAccountStatus", "inspectCertificate", "decodeJwtTicket",
-        "checkAuthorization", "resolveOidcTrustChain", "findVerifiableCredentialStatus", "findGroupMemberships");
+        "checkAuthorization", "resolveOidcTrustChain", "findVerifiableCredentialStatus", "findGroupMemberships", "lintServices",
+        "previewSamlResponse");
 
     private static final List<String> FREE_FORM_TOOLS = List.of("findService", "matchService");
 
     private static final List<String> WRITE_TOOLS = List.of("revokeSessions", "releaseThrottledLogins", "setServiceEnabled",
         "setLogLevel", "revokeOAuthTokens", "revokeConsentDecisions", "removeTrustedDevices", "removeOneTimeTokenAccounts",
         "removeWebAuthnDevices", "rotateClientSecret", "saveServiceDefinition", "refreshSamlMetadata", "unlockAccount",
-        "sendTestNotification");
+        "sendTestNotification", "rotateSigningKeys", "revokeAccountAccess");
 
     private static final List<String> NON_DESTRUCTIVE_WRITE_TOOLS = List.of("setLogLevel", "refreshSamlMetadata", "unlockAccount",
         "sendTestNotification");
@@ -331,7 +332,33 @@ class CasMcpServerTests {
             val sessionId = initialize(MCP_ADMIN);
             val prompts = send(MCP_ADMIN, sessionId, jsonRpcRequest("prompts/list", "{}"));
             assertTrue(JsonPath.<List<String>>read(prompts, "$.result.prompts[*].name").containsAll(List.of(
-                CasMcpPrompts.DIAGNOSE_LOGIN_FAILURE, CasMcpPrompts.ONBOARD_SAML_SERVICE_PROVIDER, CasMcpPrompts.AUDIT_OIDC_CLIENT)), prompts);
+                CasMcpPrompts.DIAGNOSE_LOGIN_FAILURE, CasMcpPrompts.ONBOARD_SAML_SERVICE_PROVIDER, CasMcpPrompts.AUDIT_OIDC_CLIENT,
+                CasMcpPrompts.ONBOARD_OIDC_CLIENT, CasMcpPrompts.RESPOND_TO_COMPROMISED_ACCOUNT, CasMcpPrompts.DEPLOYMENT_HEALTH_REVIEW)), prompts);
+
+            val onboardClient = send(MCP_ADMIN, sessionId, jsonRpcRequest("prompts/get", """
+                {"name":"onboardOidcClient","arguments":{"clientName":"Orders","redirectUris":"https://orders.example.org/callback"}}
+                """));
+            val onboardClientText = JsonPath.<String>read(onboardClient, "$.result.messages[0].content.text");
+            assertTrue(onboardClientText.contains("https://orders.example.org/callback") && onboardClientText.contains("cas://oidc/discovery")
+                && onboardClientText.contains("validateServiceDefinition"), onboardClientText);
+
+            val compromised = send(MCP_ADMIN, sessionId, jsonRpcRequest("prompts/get", """
+                {"name":"respondToCompromisedAccount","arguments":{"username":"casuser"}}
+                """));
+            val compromisedText = JsonPath.<String>read(compromised, "$.result.messages[0].content.text");
+            assertTrue(compromisedText.contains("casuser") && compromisedText.contains("revokeAccountAccess"), compromisedText);
+
+            val health = send(MCP_ADMIN, sessionId, jsonRpcRequest("prompts/get", """
+                {"name":"deploymentHealthReview"}
+                """));
+            val healthText = JsonPath.<String>read(health, "$.result.messages[0].content.text");
+            assertTrue(healthText.contains("lintServices") && healthText.contains("listJwksKeys"), healthText);
+
+            val clientId = registerOidcClient(servicesManager, true);
+            val completion = send(MCP_ADMIN, sessionId, jsonRpcRequest("completion/complete", """
+                {"ref":{"type":"ref/prompt","name":"auditOidcClient"},"argument":{"name":"clientId","value":"%s"}}
+                """.formatted(clientId.substring(0, clientId.length() - 4))));
+            assertTrue(JsonPath.<List<String>>read(completion, "$.result.completion.values").contains(clientId), completion);
 
             val diagnose = send(MCP_ADMIN, sessionId, jsonRpcRequest("prompts/get", """
                 {"name":"diagnoseLoginFailure","arguments":{"username":"casuser","service":"https://app.example.org"}}
@@ -583,6 +610,13 @@ class CasMcpServerTests {
             val definedSetting = JsonPath.<String>read(defined, "$.result.contents[0].text");
             assertEquals(Boolean.TRUE, JsonPath.read(definedSetting, "$.defined"), definedSetting);
             assertFalse(definedSetting.contains("Apereo CAS MCP Server"), definedSetting);
+
+            val resources = send(MCP_ADMIN, sessionId, jsonRpcRequest("resources/list", "{}"));
+            assertTrue(JsonPath.<List<String>>read(resources, "$.result.resources[*].uri").containsAll(
+                List.of("cas://oidc/discovery", "cas://oidc/jwks", "cas://saml/idp-metadata")), resources);
+            val discovery = send(MCP_ADMIN, sessionId, jsonRpcRequest("resources/read", "{\"uri\":\"cas://oidc/discovery\"}"));
+            assertEquals(McpFederationTestConfiguration.OIDC_ISSUER,
+                JsonPath.read(JsonPath.<String>read(discovery, "$.result.contents[0].text"), "$.issuer"), discovery);
 
             val unknown = send(MCP_ADMIN, sessionId, jsonRpcRequest("resources/read", "{\"uri\":\"cas://settings/cas.unknown.setting\"}"));
             val unknownSetting = JsonPath.<String>read(unknown, "$.result.contents[0].text");
@@ -1082,6 +1116,9 @@ class CasMcpServerTests {
             assertFalse(webApplicationContext.containsBean("casTrustedDeviceAdministrationTools"));
             assertFalse(webApplicationContext.containsBean("casOneTimeTokenAdministrationTools"));
             assertFalse(webApplicationContext.containsBean("casWebAuthnAdministrationTools"));
+            List.of("casServiceLintTools", "casSamlIdPResponseTools", "casAccountAccessAdministrationTools", "casOidcAdministrationTools",
+                    "casOidcResources", "casSamlIdPResources")
+                .forEach(bean -> assertFalse(webApplicationContext.containsBean(bean), bean));
             List.of("casTicketExpirationTools", "casWebflowTools", "casValidationTools", "casGeoLocationTools", "casOAuthTools",
                     "casServiceHistoryTools", "casPasswordManagementTools", "casX509Tools", "casJwtTokenTools", "casOidcFederationTools",
                     "casVerifiableCredentialTools", "casGroupMembershipTools", "casServiceAdministrationTools",
@@ -1140,7 +1177,9 @@ class CasMcpServerTests {
                 callToolRequest("saveServiceDefinition", "{\"definition\":\"{}\"}"),
                 callToolRequest("refreshSamlMetadata", "{\"entityId\":\"https://sp.example.org\"}"),
                 callToolRequest("unlockAccount", "{\"username\":\"casuser\"}"),
-                callToolRequest("sendTestNotification", "{\"username\":\"casuser\",\"channel\":\"EMAIL\",\"from\":\"cas@example.org\"}"));
+                callToolRequest("sendTestNotification", "{\"username\":\"casuser\",\"channel\":\"EMAIL\",\"from\":\"cas@example.org\"}"),
+                callToolRequest("rotateSigningKeys", "{\"action\":\"rotate\"}"),
+                callToolRequest("revokeAccountAccess", "{\"username\":\"casuser\",\"removeMultifactorRegistrations\":false}"));
             for (val call : calls) {
                 assertTrue(isToolError(send(MCP_ADMIN, sessionId, call)), call);
             }

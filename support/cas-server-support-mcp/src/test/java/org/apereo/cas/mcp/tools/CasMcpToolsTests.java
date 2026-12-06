@@ -19,9 +19,11 @@ import org.apereo.cas.mcp.audit.CasMcpOperationAuditActionResolver;
 import org.apereo.cas.mcp.audit.CasMcpOperationAuditResourceResolver;
 import org.apereo.cas.mcp.resources.CasServiceResources;
 import org.apereo.cas.mcp.resources.CasSettingResources;
+import org.apereo.cas.oidc.jwks.rotation.OidcJsonWebKeystoreRotationService;
 import org.apereo.cas.otp.repository.credentials.OneTimeTokenCredentialRepository;
 import org.apereo.cas.services.ChainingRegisteredServiceAccessStrategy;
 import org.apereo.cas.services.DefaultRegisteredServiceAccessStrategy;
+import org.apereo.cas.services.DefaultRegisteredServiceExpirationPolicy;
 import org.apereo.cas.services.DefaultRegisteredServiceMultifactorPolicy;
 import org.apereo.cas.services.DefaultRegisteredServiceProperty;
 import org.apereo.cas.services.DefaultRegisteredServiceServiceTicketExpirationPolicy;
@@ -33,10 +35,16 @@ import org.apereo.cas.services.util.RegisteredServiceJsonSerializer;
 import org.apereo.cas.support.events.CasEventRepository;
 import org.apereo.cas.support.events.dao.CasEvent;
 import org.apereo.cas.support.events.ticket.CasTicketGrantingTicketCreatedEvent;
+import org.apereo.cas.support.oauth.OAuth20GrantTypes;
+import org.apereo.cas.support.oauth.OAuth20ResponseTypes;
+import org.apereo.cas.support.oauth.services.OAuthRegisteredService;
 import org.apereo.cas.test.CasTestExtension;
 import org.apereo.cas.ticket.TicketGrantingTicket;
 import org.apereo.cas.ticket.TicketGrantingTicketImpl;
+import org.apereo.cas.ticket.accesstoken.OAuth20AccessToken;
+import org.apereo.cas.ticket.accesstoken.OAuth20DefaultAccessToken;
 import org.apereo.cas.ticket.expiration.NeverExpiresExpirationPolicy;
+import org.apereo.cas.ticket.refreshtoken.OAuth20RefreshToken;
 import org.apereo.cas.ticket.registry.TicketRegistry;
 import org.apereo.cas.trusted.authentication.api.MultifactorAuthenticationTrustRecord;
 import org.apereo.cas.trusted.authentication.api.MultifactorAuthenticationTrustStorage;
@@ -276,6 +284,22 @@ class CasMcpToolsTests extends BaseCasMcpTests {
     @Autowired
     @Qualifier(ServicesManager.BEAN_NAME)
     private ServicesManager servicesManager;
+
+    @Autowired
+    @Qualifier("casServiceLintTools")
+    private CasServiceLintTools casServiceLintTools;
+
+    @Autowired
+    @Qualifier("casAccountAccessAdministrationTools")
+    private CasAccountAccessAdministrationTools casAccountAccessAdministrationTools;
+
+    @Autowired
+    @Qualifier("casOidcAdministrationTools")
+    private CasOidcAdministrationTools casOidcAdministrationTools;
+
+    @Autowired
+    @Qualifier("oidcJsonWebKeystoreRotationService")
+    private OidcJsonWebKeystoreRotationService oidcJsonWebKeystoreRotationService;
 
     @Autowired
     @Qualifier(TicketRegistry.BEAN_NAME)
@@ -591,6 +615,150 @@ class CasMcpToolsTests extends BaseCasMcpTests {
     }
 
     @Test
+    @WithMockUser(roles = {"MCP_ADMIN", "MCP_OPERATOR"})
+    void verifyRevokeAccountAccess() {
+        val username = "casuser-" + UUID.randomUUID();
+        val trustRecord = MultifactorAuthenticationTrustRecord.newInstance(username, "Paris", "device-fingerprint");
+        trustRecord.setId(ThreadLocalRandom.current().nextLong(1, Integer.MAX_VALUE));
+        trustRecord.setRecordKey("record-key-" + username);
+        mfaTrustEngine.save(trustRecord);
+        oneTimeTokenCredentialRepository.save(OneTimeTokenAccount.builder()
+            .id(ThreadLocalRandom.current().nextLong(1, Integer.MAX_VALUE))
+            .username(username)
+            .name("Work phone")
+            .secretKey("secret-otp-key")
+            .validationCode(918273)
+            .scratchCodes(List.of())
+            .registrationDate(ZonedDateTime.now(Clock.systemUTC()))
+            .build());
+        RequestContextHolder.setRequestAttributes(new ServletRequestAttributes(new MockHttpServletRequest(), new MockHttpServletResponse()));
+        try {
+            val kept = casAccountAccessAdministrationTools.revokeAccountAccess(username, false, null, null);
+            assertEquals(1, Objects.requireNonNull(kept.trustedDevices()).removed(), kept::toString);
+            assertNotNull(kept.sessions());
+            assertNotNull(kept.oauthTokens());
+            assertNull(kept.webAuthnDevices());
+            assertNull(kept.oneTimeTokenAccounts());
+            assertTrue(kept.skipped().isEmpty(), kept::toString);
+            assertEquals(1, casOneTimeTokenTools.findOneTimeTokenAccounts(username).count());
+
+            val removed = casAccountAccessAdministrationTools.revokeAccountAccess(username, true, null, null);
+            assertTrue(removed.multifactorRegistrationsRemoved());
+            assertEquals(1, Objects.requireNonNull(removed.oneTimeTokenAccounts()).removed(), removed::toString);
+            assertNotNull(removed.webAuthnDevices());
+            verify(webAuthnCredentialRepository).removeAllRegistrations(username);
+        } finally {
+            RequestContextHolder.resetRequestAttributes();
+        }
+    }
+
+    @Test
+    @WithMockUser(roles = "MCP_OPERATOR")
+    void verifyRotateSigningKeys() {
+        val rotated = casOidcAdministrationTools.rotateSigningKeys("rotate", null);
+        assertNull(rotated.reason(), rotated::toString);
+        assertFalse(rotated.keys().isEmpty());
+        verify(oidcJsonWebKeystoreRotationService, atLeastOnce()).rotate();
+        assertNull(casOidcAdministrationTools.rotateSigningKeys("REVOKE", null).reason());
+        verify(oidcJsonWebKeystoreRotationService, atLeastOnce()).revoke();
+        assertEquals("The action must be rotate or revoke", casOidcAdministrationTools.rotateSigningKeys("delete", null).reason());
+    }
+
+    @Test
+    @WithMockUser(roles = "MCP_ADMIN")
+    void verifyLintServices() {
+        val pattern = "^https://lint-" + UUID.randomUUID() + "\\.example\\.org/.*";
+        val first = RegisteredServiceTestUtils.getRegisteredService(pattern);
+        val second = RegisteredServiceTestUtils.getRegisteredService(pattern);
+        second.setAccessStrategy(new DefaultRegisteredServiceAccessStrategy(false, false));
+        second.setExpirationPolicy(new DefaultRegisteredServiceExpirationPolicy(false, LocalDate.now(ZoneOffset.UTC).minusDays(1)));
+        servicesManager.save(first);
+        servicesManager.save(second);
+
+        val clientId = "client-" + UUID.randomUUID();
+        val client = newOAuthClient(clientId);
+        client.setTokenEndpointAuthenticationMethod("client_secret_basic");
+        client.setClientSecrets(new ArrayList<>());
+        client.setSupportedGrantTypes(new HashSet<>(Set.of(OAuth20GrantTypes.CLIENT_CREDENTIALS.getType())));
+        client.setSupportedResponseTypes(new HashSet<>(Set.of(OAuth20ResponseTypes.CODE.getType())));
+        val duplicate = newOAuthClient(clientId);
+        servicesManager.save(client);
+        servicesManager.save(duplicate);
+
+        val report = casServiceLintTools.lintServices();
+        assertTrue(report.checkedServices() >= 4, report::toString);
+        assertEquals(report.count(), report.findings().size());
+        assertEquals(CasServiceLintTools.SEVERITY_ERROR, report.findings().getFirst().severity(), report::toString);
+        assertLintFinding(report, "DUPLICATE_SERVICE_ID", first.getId(), second.getId());
+        assertLintFinding(report, "DUPLICATE_CLIENT_ID", client.getId(), duplicate.getId());
+        assertLintFinding(report, "CLIENT_WITHOUT_SECRET", client.getId());
+        assertLintFinding(report, "GRANT_RESPONSE_MISMATCH", client.getId());
+        assertLintFinding(report, "EXPIRED_SERVICE", second.getId());
+        assertLintFinding(report, "DISABLED_SERVICE", second.getId());
+        assertTrue(report.findings().stream().noneMatch(finding -> "CLIENT_WITHOUT_SECRET".equals(finding.check())
+            && finding.services().stream().anyMatch(service -> service.id() == duplicate.getId())), report::toString);
+    }
+
+    private static OAuthRegisteredService newOAuthClient(final String clientId) {
+        val client = new OAuthRegisteredService();
+        client.setId(ThreadLocalRandom.current().nextLong(1, Integer.MAX_VALUE));
+        client.setName("Client-" + client.getId());
+        client.setServiceId("^https://client-" + client.getId() + "\\.example\\.org/.*");
+        client.setClientId(clientId);
+        return client;
+    }
+
+    private static void assertLintFinding(final CasServiceLintTools.ServiceLintReport report, final String check, final long... serviceIds) {
+        assertTrue(report.findings().stream()
+            .filter(finding -> check.equals(finding.check()))
+            .anyMatch(finding -> Arrays.stream(serviceIds)
+                .allMatch(id -> finding.services().stream().anyMatch(service -> service.id() == id))), () -> check + ": " + report);
+    }
+
+    @Test
+    @WithMockUser(roles = {"MCP_ADMIN", "MCP_OPERATOR"})
+    void verifyFindAndRevokeOAuthTokensOfPerson() throws Throwable {
+        val username = "casuser-" + UUID.randomUUID();
+        val client = "client-" + UUID.randomUUID();
+        val otherClient = "client-" + UUID.randomUUID();
+        addAccessToken(username, client);
+        addAccessToken(username, otherClient);
+        addAccessToken("someone-" + UUID.randomUUID(), client);
+
+        assertEquals(2, casOAuthTools.findOAuthTokens(username, null).count());
+        assertEquals(0, casOAuthTools.findOAuthTokens(username.toUpperCase(Locale.ROOT), null).count());
+        val ofClient = casOAuthTools.findOAuthTokens(username, client);
+        assertEquals(1, ofClient.count(), ofClient::toString);
+        assertEquals(username, ofClient.tokens().getFirst().principal());
+        assertEquals(2, casOAuthTools.findOAuthTokens(null, client).count());
+
+        val revoked = casOAuthAdministrationTools.revokeOAuthTokens(username, client, null);
+        assertEquals(1, revoked.accessTokens(), revoked::toString);
+        assertEquals(List.of(otherClient), casOAuthTools.findOAuthTokens(username, null).tokens().stream()
+            .map(CasOAuthTools.OAuthTokenSummary::clientId).toList());
+        assertEquals(1, casOAuthTools.findOAuthTokens(null, client).count());
+    }
+
+    @Test
+    void verifyTokensOfPersonAreQueriedByPrincipal() {
+        val registry = mock(TicketRegistry.class);
+        assertTrue(CasOAuthTools.findTokens(registry, "casuser", null).isEmpty());
+        verify(registry).query(argThat(criteria -> OAuth20AccessToken.PREFIX.equals(criteria.getType()) && "casuser".equals(criteria.getPrincipal())));
+        verify(registry).query(argThat(criteria -> OAuth20RefreshToken.PREFIX.equals(criteria.getType()) && "casuser".equals(criteria.getPrincipal())));
+        verify(registry, never()).getTickets(any());
+    }
+
+    private void addAccessToken(final String username, final String clientId) throws Throwable {
+        val authentication = CoreAuthenticationTestUtils.getAuthentication(username);
+        val ticketGrantingTicket = new TicketGrantingTicketImpl(new DefaultUniqueTicketIdGenerator().getNewTicketId(TicketGrantingTicket.PREFIX),
+            authentication, NeverExpiresExpirationPolicy.INSTANCE);
+        val id = new DefaultUniqueTicketIdGenerator().getNewTicketId(OAuth20AccessToken.PREFIX);
+        ticketRegistry.addTicket(new OAuth20DefaultAccessToken(id, RegisteredServiceTestUtils.getService("https://app.example.org/callback"),
+            authentication, NeverExpiresExpirationPolicy.INSTANCE, ticketGrantingTicket, id, Set.of("openid"), clientId, Map.of(),
+            OAuth20ResponseTypes.CODE, OAuth20GrantTypes.AUTHORIZATION_CODE, List.of()));
+    }
+
+    @Test
     @WithMockUser(roles = "MCP_OPERATOR")
     void verifyRevokeOAuthTokensRequiresCriteria() {
         assertEquals("A username or a client id is required", casOAuthAdministrationTools.revokeOAuthTokens(null, null, null).reason());
@@ -611,6 +779,8 @@ class CasMcpToolsTests extends BaseCasMcpTests {
         assertThrows(AccessDeniedException.class, () -> casWebAuthnAdministrationTools.removeWebAuthnDevices("casuser", null));
         assertThrows(AccessDeniedException.class, () -> casOAuthAdministrationTools.revokeOAuthTokens("casuser", null, null));
         assertThrows(AccessDeniedException.class, () -> casOAuthAdministrationTools.rotateClientSecret("client", null, null, null));
+        assertThrows(AccessDeniedException.class, () -> casAccountAccessAdministrationTools.revokeAccountAccess("casuser", false, null, null));
+        assertThrows(AccessDeniedException.class, () -> casOidcAdministrationTools.rotateSigningKeys("rotate", null));
         assertThrows(AccessDeniedException.class, () -> casServiceAdministrationTools.saveServiceDefinition("{}", null));
         assertThrows(AccessDeniedException.class, () -> casSamlIdPAdministrationTools.refreshSamlMetadata("https://sp.example.org", null, null));
         assertThrows(AccessDeniedException.class, () -> casPasswordManagementAdministrationTools.unlockAccount("casuser", null));

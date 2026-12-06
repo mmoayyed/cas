@@ -3,7 +3,10 @@ package org.apereo.cas.mcp.tools;
 import module java.base;
 import org.apereo.cas.mcp.BaseCasMcpTests;
 import org.apereo.cas.mcp.McpFederationTestConfiguration;
+import org.apereo.cas.mcp.resources.CasOidcResources;
+import org.apereo.cas.mcp.resources.CasSamlIdPResources;
 import org.apereo.cas.services.OidcRegisteredService;
+import org.apereo.cas.services.ReturnAllAttributeReleasePolicy;
 import org.apereo.cas.services.ServicesManager;
 import org.apereo.cas.support.saml.services.SamlRegisteredService;
 import org.apereo.cas.test.CasTestExtension;
@@ -14,8 +17,12 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.mock.web.MockHttpServletRequest;
+import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.test.context.support.WithMockUser;
+import org.springframework.web.context.request.RequestContextHolder;
+import org.springframework.web.context.request.ServletRequestAttributes;
 import static org.junit.jupiter.api.Assertions.*;
 
 /**
@@ -44,6 +51,18 @@ class CasMcpFederationToolsTests extends BaseCasMcpTests {
     @Autowired
     @Qualifier(ServicesManager.BEAN_NAME)
     private ServicesManager servicesManager;
+
+    @Autowired
+    @Qualifier("casSamlIdPResponseTools")
+    private CasSamlIdPResponseTools casSamlIdPResponseTools;
+
+    @Autowired
+    @Qualifier("casOidcResources")
+    private CasOidcResources casOidcResources;
+
+    @Autowired
+    @Qualifier("casSamlIdPResources")
+    private CasSamlIdPResources casSamlIdPResources;
 
     private SamlRegisteredService saveSamlService(final String entityId, final String metadataLocation) {
         val service = new SamlRegisteredService();
@@ -172,11 +191,62 @@ class CasMcpFederationToolsTests extends BaseCasMcpTests {
     }
 
     @Test
+    @WithMockUser(roles = "MCP_ADMIN")
+    void verifyPreviewSamlResponse() {
+        val entityId = "https://sp-" + UUID.randomUUID() + ".example.org";
+        val service = saveSamlService(entityId, "https://md.example.org/" + UUID.randomUUID());
+        service.setAttributeReleasePolicy(new ReturnAllAttributeReleasePolicy());
+        service.setEncryptAssertions(true);
+        servicesManager.save(service);
+        RequestContextHolder.setRequestAttributes(new ServletRequestAttributes(new MockHttpServletRequest(), new MockHttpServletResponse()));
+        try {
+            val preview = casSamlIdPResponseTools.previewSamlResponse("casuser", entityId);
+            assertNull(preview.reason(), preview::toString);
+            assertEquals(service.getId(), preview.registeredServiceId());
+            assertEquals(entityId + "/acs", preview.destination());
+            assertEquals(McpFederationTestConfiguration.IDP_ENTITY_ID, preview.issuer());
+            assertEquals("urn:oasis:names:tc:SAML:2.0:status:Success", preview.status());
+            assertEquals("casuser", preview.nameId());
+            assertEquals(List.of(entityId), preview.audiences());
+            assertEquals(entityId + "/acs", preview.recipient());
+            assertEquals(Boolean.TRUE, preview.encryptAssertions());
+            assertEquals(Boolean.FALSE, preview.responseSigned());
+            assertNotNull(preview.notOnOrAfter());
+            assertNotNull(preview.authnContextClass());
+            val mail = Objects.requireNonNull(preview.attributes()).stream()
+                .filter(attribute -> "mail".equals(attribute.name()))
+                .findFirst()
+                .orElseThrow();
+            assertEquals(List.of("casuser@apereo.org"), mail.values());
+            assertTrue(service.isEncryptAssertions(), "The registered service must not be changed by the preview");
+        } finally {
+            RequestContextHolder.resetRequestAttributes();
+        }
+        assertNotNull(casSamlIdPResponseTools.previewSamlResponse("casuser", "https://unknown-" + UUID.randomUUID() + ".example.org").reason());
+    }
+
+    @Test
+    @WithMockUser(roles = "MCP_ADMIN")
+    void verifyProviderDocumentsAsResources() {
+        val discovery = casOidcResources.describeDiscovery();
+        assertTrue(discovery.contains(McpFederationTestConfiguration.OIDC_ISSUER), discovery);
+        assertTrue(discovery.contains("scopes_supported"), discovery);
+        val jwks = casOidcResources.describeJwks();
+        assertTrue(jwks.contains("\"keys\""), jwks);
+        assertFalse(jwks.contains("\"d\""), "Private key material must not be returned");
+        val metadata = casSamlIdPResources.describeMetadata();
+        assertTrue(metadata.contains(McpFederationTestConfiguration.IDP_ENTITY_ID), metadata);
+    }
+
+    @Test
     @WithMockUser(roles = "USER")
     void verifyToolsDenyUsersWithoutRole() {
         assertThrows(AccessDeniedException.class, () -> casSamlIdPMetadataTools.resolveSamlMetadata("https://sp.example.org"));
         assertThrows(AccessDeniedException.class, () -> casOidcTools.findOidcClient("client"));
         assertThrows(AccessDeniedException.class, () -> casOidcTools.listJwksKeys());
         assertThrows(AccessDeniedException.class, () -> casOidcTools.checkOidcClientResource("client", "https://api.example.org/"));
+        assertThrows(AccessDeniedException.class, () -> casSamlIdPResponseTools.previewSamlResponse("casuser", "https://sp.example.org"));
+        assertThrows(AccessDeniedException.class, () -> casOidcResources.describeDiscovery());
+        assertThrows(AccessDeniedException.class, () -> casSamlIdPResources.describeMetadata());
     }
 }

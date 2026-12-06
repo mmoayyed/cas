@@ -27,7 +27,11 @@ const cas = require("../../cas.js");
     });
 
     await cas.logg("Checking for SSO sessions via paging filters");
-    await cas.doGet(`${baseUrl}?type=ALL&from=1&count=2`, (res) => assert(res.status === 200), (err) => {
+    await cas.doGet(`${baseUrl}?type=ALL&from=1&count=2`, (res) => {
+        assert(res.status === 200);
+        assert(Object.keys(res.data.activeSsoSessions).length === 2);
+        assert(res.data.totalSsoSessions === 4);
+    }, (err) => {
         throw err;
     });
 
@@ -40,9 +44,9 @@ const cas = require("../../cas.js");
     });
 
     await cas.logg("Removing all SSO Sessions for single user");
-    await cas.doDelete(`${baseUrl}?type=ALL&usernam=casuser1`);
-    await cas.doDelete(`${baseUrl}?type=ALL&usernam=casuser2`);
-    await cas.doDelete(`${baseUrl}?type=ALL&usernam=casuser3`);
+    await cas.doDelete(`${baseUrl}?type=ALL&username=casuser1`);
+    await cas.doDelete(`${baseUrl}?type=ALL&username=casuser2`);
+    await cas.doDelete(`${baseUrl}?type=ALL&username=casuser3`);
     await cas.doDelete(`${baseUrl}/users/casuser3`);
 
 })();

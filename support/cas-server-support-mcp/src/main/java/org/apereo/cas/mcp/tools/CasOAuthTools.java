@@ -7,6 +7,7 @@ import org.apereo.cas.ticket.OAuth20Token;
 import org.apereo.cas.ticket.accesstoken.OAuth20AccessToken;
 import org.apereo.cas.ticket.refreshtoken.OAuth20RefreshToken;
 import org.apereo.cas.ticket.registry.TicketRegistry;
+import org.apereo.cas.ticket.registry.TicketRegistryQueryCriteria;
 import org.apereo.cas.util.DigestUtils;
 import com.fasterxml.jackson.annotation.JsonInclude;
 import lombok.RequiredArgsConstructor;
@@ -59,17 +60,40 @@ public class CasOAuthTools {
         if (StringUtils.isAllBlank(username, clientId)) {
             return new OAuthTokens(username, clientId, 0, List.of(), "A username or a client id is required");
         }
-        val tokens = new ArrayList<OAuth20Token>();
-        try (val found = ticketRegistry.getTickets(ticket -> (ticket instanceof OAuth20AccessToken || ticket instanceof OAuth20RefreshToken)
-            && !ticket.isExpired() && matches((OAuth20Token) ticket, username, clientId))) {
-            found.map(OAuth20Token.class::cast).forEach(tokens::add);
-        }
+        val tokens = findTokens(ticketRegistry, username, clientId);
         val sorted = tokens.stream()
             .sorted(Comparator.comparing(OAuth20Token::getCreationTime).reversed())
             .limit(MAX_TOKENS)
             .map(CasOAuthTools::summarize)
             .toList();
         return new OAuthTokens(username, clientId, tokens.size(), sorted, null);
+    }
+
+    /**
+     * Find the unexpired access and refresh tokens issued to a person, to a client application, or to a person for one client.
+     * The tokens of a person are asked of the registry by token type and principal, which registries that keep the tickets
+     * of each principal apart, such as Redis, answer without reading the tickets of anyone else; the tokens of a client
+     * alone are found by reading every ticket. The username and client id must match exactly.
+     *
+     * @param ticketRegistry the ticket registry
+     * @param username       the username, optional
+     * @param clientId       the client id, optional
+     * @return the tokens
+     */
+    static List<OAuth20Token> findTokens(final TicketRegistry ticketRegistry, @Nullable final String username, @Nullable final String clientId) {
+        if (StringUtils.isNotBlank(username)) {
+            return Stream.of(OAuth20AccessToken.PREFIX, OAuth20RefreshToken.PREFIX)
+                .map(prefix -> new TicketRegistryQueryCriteria().setType(prefix).setPrincipal(username).setDecode(true))
+                .flatMap(criteria -> ticketRegistry.query(criteria).stream())
+                .filter(OAuth20Token.class::isInstance)
+                .map(OAuth20Token.class::cast)
+                .filter(token -> !token.isExpired() && matches(token, username, clientId))
+                .toList();
+        }
+        try (val found = ticketRegistry.getTickets(ticket -> (ticket instanceof OAuth20AccessToken || ticket instanceof OAuth20RefreshToken)
+            && !ticket.isExpired() && matches((OAuth20Token) ticket, username, clientId))) {
+            return found.map(OAuth20Token.class::cast).toList();
+        }
     }
 
     private static boolean matches(final OAuth20Token token, @Nullable final String username, @Nullable final String clientId) {

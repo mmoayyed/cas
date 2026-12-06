@@ -9,7 +9,8 @@ const CAS_TOOLS = ["evaluateAccess", "evaluateMultifactorTriggers", "findAuditRe
     "listMultifactorProviders", "matchService", "previewAttributeRelease", "previewLogout", "searchServices",
     "findAuthenticationEvents", "findSurrogateAccounts", "searchSettings", "describeDeployment", "findThrottledLogins",
     "findAttributeSources", "findAttributeDefinitions", "validateServiceDefinition", "explainLogin",
-    "explainExpiration", "describeLoginFlow", "previewValidationResponse", "geolocateAddress", "findGroupMemberships"];
+    "explainExpiration", "describeLoginFlow", "previewValidationResponse", "geolocateAddress", "findGroupMemberships",
+    "lintServices"];
 const FREE_FORM_TOOLS = ["findService", "matchService"];
 
 let requestId = 0;
@@ -112,7 +113,7 @@ async function failLogin(username, expectedStatus) {
         "listJwksKeys", "findTrustedDevices",
         "previewInterrupt", "evaluateAuthenticationRisk", "findOneTimeTokenAccounts", "findWebAuthnDevices",
         "findPasswordlessAccount", "listIdentityProviders", "findAuthorizableResources", "findServiceHistory",
-        "inspectCertificate", "resolveOidcTrustChain", "findVerifiableCredentialStatus"]) {
+        "inspectCertificate", "resolveOidcTrustChain", "findVerifiableCredentialStatus", "previewSamlResponse"]) {
         assert(!names.includes(optional), `Tool ${optional} must not be listed without its module`);
     }
     for (const tool of CAS_TOOLS) {
@@ -340,6 +341,10 @@ async function failLogin(username, expectedStatus) {
     assert(completion.completion.values.includes("1001") && completion.completion.values.includes("1002"));
     const resource = await send(MCP_ADMIN, sessionId, "resources/read", {uri: "cas://services/1001"});
     assert(JSON.parse(resource.contents[0].text).id === 1001);
+
+    await cas.log("Check all registered services at once");
+    const lint = JSON.parse((await callTool(MCP_ADMIN, sessionId, "lintServices", {})).text);
+    assert(lint.checkedServices >= 2 && lint.count === lint.findings.length, JSON.stringify(lint));
 
     await cas.separator();
     const surrogates = JSON.parse((await callTool(MCP_ADMIN, sessionId, "findSurrogateAccounts", {username: "casuser"})).text);

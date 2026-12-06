@@ -16,6 +16,7 @@ import org.apereo.cas.ticket.TransientSessionTicket;
 import org.apereo.cas.ticket.TransientSessionTicketFactory;
 import org.apereo.cas.ticket.accesstoken.OAuth20AccessToken;
 import org.apereo.cas.ticket.expiration.HardTimeoutExpirationPolicy;
+import org.apereo.cas.ticket.registry.TicketRegistryQueryCriteria;
 import org.apereo.cas.util.function.FunctionUtils;
 import org.apereo.cas.util.serialization.JacksonObjectMapperFactory;
 import com.nimbusds.jose.jwk.JWK;
@@ -118,12 +119,23 @@ public class OidcVerifiableCredentialDefaultDeferredIssuanceService implements O
         return configurationContext.getTicketRegistry().deleteTicket(transactionId) > 0;
     }
 
+    /**
+     * Find the deferred transactions, of one principal or of all, by asking the ticket registry for its transient session
+     * tickets only, which registries that keep tickets apart by type, such as Redis with its search index, answer without
+     * reading every other ticket.
+     *
+     * @param principal the principal, or null for every principal
+     * @return the transactions that have not expired
+     */
     @Override
     public List<DeferredTransaction> getTransactions(final @Nullable String principal) {
-        try (val tickets = configurationContext.getTicketRegistry().getTickets(ticket -> isTransaction(ticket)
-            && (principal == null || principal.equals(((PropertiesAwareTicket) ticket).getProperty(PROPERTY_PRINCIPAL, String.class))))) {
-            return tickets.map(ticket -> toTransaction((TransientSessionTicket) ticket)).toList();
-        }
+        return configurationContext.getTicketRegistry()
+            .query(new TicketRegistryQueryCriteria().setType(TransientSessionTicket.PREFIX).setDecode(true))
+            .stream()
+            .filter(ticket -> ticket instanceof final Ticket transaction && isTransaction(transaction)
+                && (principal == null || principal.equals(((PropertiesAwareTicket) transaction).getProperty(PROPERTY_PRINCIPAL, String.class))))
+            .map(ticket -> toTransaction((TransientSessionTicket) ticket))
+            .toList();
     }
 
     @Audit(action = AuditableActions.OIDC_VERIFIABLE_CREDENTIAL_DEFERRED_ISSUANCE,
