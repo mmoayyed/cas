@@ -232,6 +232,12 @@ The [MCP server](../installation/Admin-MCP-Server.html) offers more tools, promp
   OAuth codes, access tokens and refresh tokens issued for the usual response and grant types are about 35 characters
   shorter, pushed authorization requests are slightly shorter, and the warning logged for an overly long ticket no longer
   includes the ticket itself.
+- {: .fixed data-area="tickets"} Asked for a user's tickets without decoding them, the ticket registry query endpoint
+  returns only that user's tickets with the Redis registry, which used to return every ticket of the type, and with an
+  encrypted in-memory registry, which used to return none. Asked for a ticket by its identifier and a user, the Redis,
+  Hazelcast and in-memory registries return it only when it belongs to that user.
+- {: .fixed data-area="tickets"} Paging through a user's single sign-on sessions with the Redis ticket registry no longer
+  repeats or skips the sessions that a node holds in its local cache.
 
 ### Palantir
 {: .new data-area="ui"}

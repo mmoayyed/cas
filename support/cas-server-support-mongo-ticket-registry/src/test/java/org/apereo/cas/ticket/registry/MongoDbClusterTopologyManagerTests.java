@@ -3,6 +3,7 @@ package org.apereo.cas.ticket.registry;
 import module java.base;
 import org.apereo.cas.config.CasMongoDbCoreAutoConfiguration;
 import org.apereo.cas.config.CasMongoDbTicketRegistryAutoConfiguration;
+import org.apereo.cas.configuration.model.core.events.MongoDbEventsProperties;
 import org.apereo.cas.configuration.model.support.consent.MongoDbConsentProperties;
 import org.apereo.cas.configuration.model.support.mongo.serviceregistry.MongoDbServiceRegistryProperties;
 import org.apereo.cas.ha.ClusterMember;
@@ -12,6 +13,7 @@ import org.apereo.cas.mongo.MongoDbClusterTopologyManager;
 import org.apereo.cas.mongo.MongoDbConnectionFactory;
 import org.apereo.cas.util.junit.EnabledIfListeningOnPort;
 import lombok.val;
+import org.bson.Document;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -77,6 +79,46 @@ class MongoDbClusterTopologyManagerTests {
                 });
             }
         }
+
+        @Test
+        void verifyEveryClientOfDeploymentIsAsked() throws Exception {
+            val username = "topology-" + UUID.randomUUID();
+            mongoDbTicketRegistryTemplate.executeCommand(new Document("createUser", username)
+                .append("pwd", "secret")
+                .append("roles", List.of(new Document("role", "readWrite").append("db", "cas")))
+                .append("writeConcern", new Document("w", 3).append("wtimeout", 10_000)));
+            try {
+                val restrictedProperties = new MongoDbEventsProperties();
+                restrictedProperties.setClientUri("mongodb://%s:secret@localhost:37019/cas?authSource=cas&replicaSet=rs0".formatted(username));
+                val rootProperties = new MongoDbConsentProperties();
+                rootProperties.setClientUri("mongodb://root:secret@localhost:37019/cas?authSource=admin&replicaSet=rs0");
+                val factory = new MongoDbConnectionFactory();
+                try (val restricted = factory.buildMongoDbClient(restrictedProperties);
+                     val root = factory.buildMongoDbClient(rootProperties)) {
+                    val restrictedOnly = new MongoDbClusterTopologyManager(
+                        () -> List.of(new MongoDbClientRegistry.RegisteredClient(restricted, "Events"))).discoverMembers();
+                    assertEquals(3, restrictedOnly.size());
+                    assertTrue(restrictedOnly.stream().anyMatch(ClusterMember::isStatus));
+                    restrictedOnly.forEach(member -> {
+                        assertFalse(member.getAttributes().containsKey("self"));
+                        assertTrue(Set.of("PRIMARY", "SECONDARY", "UNKNOWN").contains(member.getAttributes().get("state")));
+                        assertEquals(List.of("Events"), member.getAttributes().get("usedBy"));
+                    });
+
+                    val bothClients = new MongoDbClusterTopologyManager(() -> List.of(
+                        new MongoDbClientRegistry.RegisteredClient(restricted, "Events"),
+                        new MongoDbClientRegistry.RegisteredClient(root, "Consent"))).discoverMembers();
+                    assertEquals(3, bothClients.size());
+                    bothClients.forEach(member -> {
+                        assertTrue(member.isStatus());
+                        assertTrue(member.getAttributes().containsKey("self"));
+                        assertEquals(List.of("Consent", "Events"), member.getAttributes().get("usedBy"));
+                    });
+                }
+            } finally {
+                mongoDbTicketRegistryTemplate.executeCommand(new Document("dropUser", username));
+            }
+        }
     }
 
     @Nested
@@ -86,7 +128,7 @@ class MongoDbClusterTopologyManagerTests {
             val properties = new MongoDbConsentProperties();
             properties.setClientUri("mongodb://localhost:1/cas?serverSelectionTimeoutMS=500&connectTimeoutMS=500");
             try (val _ = new MongoDbConnectionFactory().buildMongoDbClient(properties)) {
-                val members = membersAt(new MongoDbClusterTopologyManager(), "localhost:1");
+                val members = membersAt(new MongoDbClusterTopologyManager(MongoDbClientRegistry::registered), "localhost:1");
                 assertEquals(1, members.size());
                 val member = members.getFirst();
                 assertFalse(member.isStatus());
@@ -103,7 +145,7 @@ class MongoDbClusterTopologyManagerTests {
             assertTrue(MongoDbClientRegistry.registered().stream().anyMatch(registered -> client.equals(registered.client())));
             client.close();
             assertTrue(MongoDbClientRegistry.registered().stream().noneMatch(registered -> client.equals(registered.client())));
-            assertTrue(membersAt(new MongoDbClusterTopologyManager(), "localhost:2").isEmpty());
+            assertTrue(membersAt(new MongoDbClusterTopologyManager(MongoDbClientRegistry::registered), "localhost:2").isEmpty());
         }
     }
 }

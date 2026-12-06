@@ -8,6 +8,7 @@ import org.apereo.cas.monitor.Monitorable;
 import org.apereo.cas.redis.core.CasRedisTemplate;
 import org.apereo.cas.redis.core.RedisModulesOperations;
 import org.apereo.cas.ticket.AuthenticationAwareTicket;
+import org.apereo.cas.ticket.ExpirationPolicy;
 import org.apereo.cas.ticket.IdleExpirationPolicy;
 import org.apereo.cas.ticket.ServiceAwareTicket;
 import org.apereo.cas.ticket.ServiceTicket;
@@ -16,6 +17,7 @@ import org.apereo.cas.ticket.TicketCatalog;
 import org.apereo.cas.ticket.TicketDefinition;
 import org.apereo.cas.ticket.TicketGrantingTicket;
 import org.apereo.cas.ticket.UniqueTicketIdGenerator;
+import org.apereo.cas.ticket.expiration.BaseDelegatingExpirationPolicy;
 import org.apereo.cas.ticket.registry.key.RedisKeyGenerator;
 import org.apereo.cas.ticket.registry.key.RedisKeyGeneratorFactory;
 import org.apereo.cas.ticket.registry.pub.RedisTicketRegistryMessagePublisher;
@@ -560,11 +562,21 @@ public class RedisTicketRegistry extends AbstractTicketRegistry implements Clean
         }
     }
 
+    /**
+     * Find the tickets of a type, decoded, or else as the keys that store them. With a principal and no id, the keys come
+     * from the principal's ticket index, which matches the principal regardless of case. With an id, the ticket of that id
+     * is the answer, and with a principal as well it must be indexed for that principal.
+     *
+     * @param queryCriteria the query criteria
+     * @return the tickets, or the keys of the tickets
+     */
     @Override
     public List<? extends Serializable> query(final TicketRegistryQueryCriteria queryCriteria) {
         val redisKeyGenerator = redisKeyGeneratorFactory.getRedisKeyGenerator(queryCriteria.getType()).orElseThrow();
-        if (queryCriteria.isDecode() && StringUtils.isNotBlank(queryCriteria.getPrincipal()) && StringUtils.isBlank(queryCriteria.getId())) {
-            return queryTicketsOfPrincipal(queryCriteria, redisKeyGenerator);
+        if (StringUtils.isNotBlank(queryCriteria.getPrincipal()) && StringUtils.isBlank(queryCriteria.getId())) {
+            return queryCriteria.isDecode()
+                ? queryTicketsOfPrincipal(queryCriteria, redisKeyGenerator)
+                : queryTicketKeysOfPrincipal(queryCriteria, redisKeyGenerator);
         }
         val keys = StringUtils.isNotBlank(queryCriteria.getId())
             ? Stream.of(redisKeyGenerator.forPrefixAndId(queryCriteria.getType(), RedisKeyGenerator.digest(queryCriteria.getId())))
@@ -582,9 +594,12 @@ public class RedisTicketRegistry extends AbstractTicketRegistry implements Clean
             }
         }
         try (limitedKeys) {
-            return StringUtils.isNotBlank(queryCriteria.getId())
+            if (StringUtils.isBlank(queryCriteria.getId())) {
+                return limitedKeys.collect(Collectors.toList());
+            }
+            return StringUtils.isBlank(queryCriteria.getPrincipal())
                 ? limitedKeys.filter(key -> BooleanUtils.isTrue(casRedisTemplates.getTicketsRedisTemplate().hasKey(key))).collect(Collectors.toList())
-                : limitedKeys.collect(Collectors.toList());
+                : limitedKeys.filter(key -> isLiveTicketOfPrincipal(key, toPrincipalKey(queryCriteria.getPrincipal()))).collect(Collectors.toList());
         }
     }
 
@@ -618,9 +633,7 @@ public class RedisTicketRegistry extends AbstractTicketRegistry implements Clean
         if (principal == null) {
             return List.of();
         }
-        val keyPrefix = redisKeyGenerator.forPrefixAndId(queryCriteria.getType(), StringUtils.EMPTY) + ':';
-        val keys = liveMembersOf(RedisKeyGenerator.forPrincipalTickets(principal)).filter(redisKey -> redisKey.startsWith(keyPrefix));
-        try (val tickets = readTickets(keys)) {
+        try (val tickets = readTickets(ticketKeysOfPrincipal(principal, queryCriteria.getType(), redisKeyGenerator))) {
             return tickets
                 .filter(ticket -> ticket instanceof final AuthenticationAwareTicket aat
                     && Strings.CI.equals(queryCriteria.getPrincipal(), aat.getAuthentication().getPrincipal().getId()))
@@ -628,6 +641,59 @@ public class RedisTicketRegistry extends AbstractTicketRegistry implements Clean
                 .limit(queryCriteria.getCount() > 0 ? queryCriteria.getCount() : Long.MAX_VALUE)
                 .collect(Collectors.toList());
         }
+    }
+
+    /**
+     * Find the keys of the tickets of a type that belong to a principal, undecoded, from the principal's ticket index, which
+     * matches the principal regardless of case as the decoded tickets are matched. Members whose ticket is gone, such as
+     * one removed by id alone, are left out, and the number of keys asked for is counted among those that remain.
+     *
+     * @param queryCriteria     the query criteria
+     * @param redisKeyGenerator the key generator of the ticket type
+     * @return the keys of the tickets
+     */
+    private List<String> queryTicketKeysOfPrincipal(final TicketRegistryQueryCriteria queryCriteria,
+                                                    final RedisKeyGenerator redisKeyGenerator) {
+        val principal = toPrincipalKey(queryCriteria.getPrincipal());
+        if (principal == null) {
+            return List.of();
+        }
+        val batches = Iterators.partition(ticketKeysOfPrincipal(principal, queryCriteria.getType(), redisKeyGenerator).iterator(), READ_BATCH_SIZE);
+        return StreamSupport.stream(Spliterators.spliteratorUnknownSize(batches, Spliterator.ORDERED), false)
+            .flatMap(this::existingKeys)
+            .limit(queryCriteria.getCount() > 0 ? queryCriteria.getCount() : Long.MAX_VALUE)
+            .collect(Collectors.toList());
+    }
+
+    private Stream<String> ticketKeysOfPrincipal(final String principal, final String type, final RedisKeyGenerator redisKeyGenerator) {
+        val keyPrefix = redisKeyGenerator.forPrefixAndId(type, StringUtils.EMPTY) + ':';
+        return liveMembersOf(RedisKeyGenerator.forPrincipalTickets(principal)).filter(redisKey -> redisKey.startsWith(keyPrefix));
+    }
+
+    private Stream<String> existingKeys(final List<String> redisKeys) {
+        val replies = executeBatch(commands -> redisKeys.stream().<RedisFuture<?>>map(redisKey -> commands.exists(toBytes(redisKey))).toList(),
+            redisKeys.size() > DEDICATED_READ_SIZE);
+        return IntStream.range(0, replies.size())
+            .filter(index -> replies.get(index) instanceof final Long count && count > 0)
+            .mapToObj(redisKeys::get);
+    }
+
+    /**
+     * Whether the ticket stored under the key exists and is indexed, unexpired, for the principal.
+     *
+     * @param redisKey  the redis key of the ticket
+     * @param principal the principal key, as the principal's ticket index is named
+     * @return true if the ticket belongs to the principal
+     */
+    private boolean isLiveTicketOfPrincipal(final String redisKey, final @Nullable String principal) {
+        if (principal == null) {
+            return false;
+        }
+        val now = Instant.now(Clock.systemUTC()).getEpochSecond();
+        val replies = executeBatch(commands -> List.<RedisFuture<?>>of(
+            commands.exists(toBytes(redisKey)),
+            commands.zscore(toBytes(RedisKeyGenerator.forPrincipalTickets(principal)), toBytes(redisKey))));
+        return toCount(replies) > 0 && replies.getLast() instanceof final Double score && score >= now;
     }
 
     /**
@@ -710,23 +776,25 @@ public class RedisTicketRegistry extends AbstractTicketRegistry implements Clean
 
     private Stream<Ticket> readTicketBatch(final List<String> redisKeys) {
         val cache = ticketCache.getIfAvailable();
-        val cached = new ArrayList<Ticket>();
-        val missing = new ArrayList<String>();
-        redisKeys.forEach(redisKey -> {
+        val tickets = new Ticket[redisKeys.size()];
+        val missing = new ArrayList<Integer>();
+        IntStream.range(0, redisKeys.size()).forEach(index -> {
+            val redisKey = redisKeys.get(index);
             val compositeKey = RedisKeyGenerator.parse(redisKey);
             val cacheKey = redisKeyGeneratorFactory.getRedisKeyGenerator(compositeKey.getPrefix()).orElseThrow().rawKey(redisKey);
             Optional.ofNullable(cache)
                 .map(localCache -> localCache.getIfPresent(cacheKey))
-                .ifPresentOrElse(cached::add, () -> missing.add(redisKey));
+                .ifPresentOrElse(ticket -> tickets[index] = ticket, () -> missing.add(index));
         });
         val replies = missing.isEmpty()
             ? List.of()
-            : executeBatch(commands -> missing.stream().<RedisFuture<?>>map(redisKey -> readTicketFields(commands, redisKey)).toList(),
+            : executeBatch(commands -> missing.stream().<RedisFuture<?>>map(index -> readTicketFields(commands, redisKeys.get(index))).toList(),
                 missing.size() > DEDICATED_READ_SIZE);
-        val fetched = IntStream.range(0, replies.size())
-            .mapToObj(index -> toTicket(missing.get(index), (List<KeyValue<byte[], byte[]>>) replies.get(index)))
-            .filter(Objects::nonNull);
-        return Stream.concat(cached.stream(), fetched);
+        IntStream.range(0, replies.size()).forEach(reply -> {
+            val index = missing.get(reply);
+            tickets[index] = toTicket(redisKeys.get(index), (List<KeyValue<byte[], byte[]>>) replies.get(reply));
+        });
+        return Arrays.stream(tickets).filter(Objects::nonNull);
     }
 
     private static RedisFuture<List<KeyValue<byte[], byte[]>>> readTicketFields(final RedisClusterAsyncCommands<byte[], byte[]> commands,
@@ -1014,7 +1082,7 @@ public class RedisTicketRegistry extends AbstractTicketRegistry implements Clean
      * @return the expiration instant
      */
     private static Instant getTicketExpiration(final Ticket ticket, final Instant now) {
-        val policy = ticket.getExpirationPolicy();
+        val policy = resolveExpirationPolicy(ticket.getExpirationPolicy(), ticket);
         val expiration = policy instanceof final IdleExpirationPolicy iep
             ? iep.getIdleExpirationTime(ticket).toInstant()
             : now.plusSeconds(RedisKeyGenerator.getTicketExpirationInSeconds(ticket));
@@ -1022,6 +1090,24 @@ public class RedisTicketRegistry extends AbstractTicketRegistry implements Clean
             .map(ZonedDateTime::toInstant)
             .filter(instant -> instant.isAfter(now) && instant.isBefore(expiration));
         return maximum.orElse(expiration);
+    }
+
+    /**
+     * The policy that decides when the ticket expires: a delegating policy, such as the remember-me policy of
+     * ticket-granting tickets, hands the ticket to one of its policies, whose idle expiration then applies.
+     *
+     * @param policy the expiration policy of the ticket
+     * @param ticket the ticket
+     * @return the policy that applies to the ticket
+     */
+    private static ExpirationPolicy resolveExpirationPolicy(final ExpirationPolicy policy, final Ticket ticket) {
+        if (policy instanceof final BaseDelegatingExpirationPolicy delegating
+            && ticket instanceof final AuthenticationAwareTicket authenticationAware) {
+            return delegating.getExpirationPolicyFor(authenticationAware)
+                .map(delegate -> resolveExpirationPolicy(delegate, ticket))
+                .orElse(policy);
+        }
+        return policy;
     }
 
     /**

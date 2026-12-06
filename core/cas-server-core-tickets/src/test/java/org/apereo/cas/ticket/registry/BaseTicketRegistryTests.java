@@ -387,9 +387,12 @@ public abstract class BaseTicketRegistryTests {
         assumeTrue(canTicketRegistryIterate(), "Ticket registry %s does not support iteration".formatted(getClass().getName()));
         val first = UUID.randomUUID().toString();
         val second = UUID.randomUUID().toString();
+        val ticketGrantingTicketIds = new ArrayList<String>();
         for (val principal : List.of(first, first, first, second, second)) {
-            ticketRegistry.addTicket(new TicketGrantingTicketImpl(TICKET_GRANTING_TICKET_ID_GENERATOR.getNewTicketId(TicketGrantingTicket.PREFIX),
+            val ticketGrantingTicketId = TICKET_GRANTING_TICKET_ID_GENERATOR.getNewTicketId(TicketGrantingTicket.PREFIX);
+            ticketRegistry.addTicket(new TicketGrantingTicketImpl(ticketGrantingTicketId,
                 CoreAuthenticationTestUtils.getAuthentication(principal), NeverExpiresExpirationPolicy.INSTANCE));
+            ticketGrantingTicketIds.add(ticketGrantingTicketId);
         }
         for (val expected : Map.of(first, 3, second, 2).entrySet()) {
             val results = ticketRegistry.query(new TicketRegistryQueryCriteria()
@@ -399,6 +402,24 @@ public abstract class BaseTicketRegistryTests {
             assertEquals(expected.getValue(), results.size());
             assertTrue(results.stream().allMatch(ticket -> ticket instanceof final TicketGrantingTicket tgt
                 && expected.getKey().equals(tgt.getAuthentication().getPrincipal().getId())));
+            assertEquals(expected.getValue(), ticketRegistry.query(new TicketRegistryQueryCriteria()
+                .setType(TicketGrantingTicket.PREFIX)
+                .setPrincipal(expected.getKey())
+                .setDecode(false)).size(), () -> "Undecoded query of principal. useEncryption[" + useEncryption + ']');
+        }
+        assertEquals(2, ticketRegistry.query(new TicketRegistryQueryCriteria()
+            .setType(TicketGrantingTicket.PREFIX)
+            .setPrincipal(first)
+            .setCount(2)
+            .setDecode(false)).size());
+        for (val decode : List.of(Boolean.TRUE, Boolean.FALSE)) {
+            val criteria = new TicketRegistryQueryCriteria()
+                .setType(TicketGrantingTicket.PREFIX)
+                .setId(ticketGrantingTicketIds.getFirst())
+                .setDecode(decode);
+            assertEquals(1, ticketRegistry.query(criteria.withPrincipal(first)).size());
+            assertEquals(0, ticketRegistry.query(criteria.withPrincipal(second)).size(),
+                () -> "Query of another principal's ticket by id. decode[" + decode + "], useEncryption[" + useEncryption + ']');
         }
     }
 

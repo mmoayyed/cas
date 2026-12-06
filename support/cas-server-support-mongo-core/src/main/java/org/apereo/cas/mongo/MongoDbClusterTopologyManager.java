@@ -7,31 +7,39 @@ import com.mongodb.ReadPreference;
 import com.mongodb.ServerAddress;
 import com.mongodb.client.MongoClient;
 import com.mongodb.client.MongoDatabase;
+import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import lombok.val;
 import org.apache.commons.lang3.StringUtils;
+import org.apache.commons.lang3.Strings;
 import org.bson.Document;
 import org.jspecify.annotations.Nullable;
 
 /**
- * The replica set members of the MongoDB deployments that CAS's MongoDB features connect to, from every client
- * {@link MongoDbConnectionFactory} builds (see {@link MongoDbClientRegistry}). Clients configured with the same servers
- * or SRV host are asked once, deployments are asked all at once, and a member reached through more than one deployment
- * is listed once. Each member lists the features that use it. Commands go to the primary when there is one and to a
- * secondary otherwise; when the replica set status cannot be read, such as without the {@code clusterMonitor} role, the
- * members are listed as the client sees them. A deployment that cannot be asked in time is listed by its configured
- * servers, as down, with the reason; a standalone server or a sharded deployment that answers is not listed.
+ * The replica set members of the MongoDB deployments that CAS's MongoDB features connect to, from the clients it is
+ * given, which are every client {@link MongoDbConnectionFactory} builds (see {@link MongoDbClientRegistry}). Clients
+ * configured with the same servers or SRV host make up one deployment, every client is asked at once, and a member
+ * reached through more than one deployment is listed once. Each member lists the features that use it. Commands go
+ * to the primary when there is one and to a secondary otherwise; when no client of a deployment may read the replica
+ * set status, such as without the {@code clusterMonitor} role, the members are listed as a client sees them. A
+ * deployment that none of its clients could ask in time is listed by its configured servers, as down, with the
+ * reason; a standalone server or a sharded deployment that answers is not listed.
  *
  * @author Misagh Moayyed
  * @since 8.1.0
  */
 @Slf4j
+@RequiredArgsConstructor
 public class MongoDbClusterTopologyManager implements ClusterTopologyManager {
     private static final int MAX_REASON_LENGTH = 200;
 
     private static final Duration PROBE_TIMEOUT = Duration.ofSeconds(10);
 
     private static final String USED_BY = "usedBy";
+
+    private static final String SELF = "self";
+
+    private final Supplier<List<MongoDbClientRegistry.RegisteredClient>> clients;
 
     private static List<String> serversOf(final MongoClient client) {
         val settings = client.getClusterDescription().getClusterSettings();
@@ -47,19 +55,23 @@ public class MongoDbClusterTopologyManager implements ClusterTopologyManager {
     }
 
     /**
-     * One member reached through two deployments: the answer of a deployment that could be asked is kept, with the
-     * features of both.
+     * One member reached through two deployments: a member that is up wins over one that is down, then the replica set
+     * status (which reports {@code self}) over a client's own view; the kept member lists the features of both.
      *
      * @param first  the member found first
      * @param second the same member found again
      * @return the member kept
      */
     private static ClusterMember merge(final ClusterMember first, final ClusterMember second) {
-        val kept = !first.isStatus() && second.isStatus() ? second : first;
+        val kept = rank(second) > rank(first) ? second : first;
         val features = usedBy(first);
         features.addAll(usedBy(second));
         kept.getAttributes().put(USED_BY, List.copyOf(features));
         return kept;
+    }
+
+    private static int rank(final ClusterMember member) {
+        return (member.isStatus() ? 2 : 0) + (member.getAttributes().containsKey(SELF) ? 1 : 0);
     }
 
     @Override
@@ -70,21 +82,28 @@ public class MongoDbClusterTopologyManager implements ClusterTopologyManager {
     @Override
     public List<? extends ClusterMember> discoverMembers() throws Exception {
         val deployments = new LinkedHashMap<String, Deployment>();
-        MongoDbClientRegistry.registered().forEach(registered -> {
+        clients.get().forEach(registered -> {
             val servers = serversOf(registered.client());
-            deployments.computeIfAbsent(String.join(",", servers), _ -> new Deployment(registered.client(), servers, new TreeSet<>()))
-                .usedBy()
-                .add(registered.label());
+            val deployment = deployments.computeIfAbsent(String.join(",", servers),
+                _ -> new Deployment(new ArrayList<>(), servers, new TreeSet<>()));
+            deployment.clients().add(registered.client());
+            deployment.usedBy().add(registered.label());
         });
         val members = new TreeMap<String, ClusterMember>();
         try (val executor = Executors.newVirtualThreadPerTaskExecutor()) {
             val probes = deployments.values()
                 .stream()
-                .map(deployment -> Map.entry(deployment, executor.submit(() -> discover(deployment))))
+                .map(deployment -> {
+                    val usedBy = List.copyOf(deployment.usedBy());
+                    return Map.entry(deployment, deployment.clients()
+                        .stream()
+                        .map(client -> executor.submit(() -> ask(client, usedBy)))
+                        .toList());
+                })
                 .toList();
             val deadline = System.nanoTime() + PROBE_TIMEOUT.toNanos();
             for (val probe : probes) {
-                awaitProbe(probe.getKey(), probe.getValue(), deadline)
+                answerOf(probe.getKey(), probe.getValue(), deadline)
                     .forEach(member -> members.merge(member.getAddress().toLowerCase(Locale.ENGLISH), member,
                         MongoDbClusterTopologyManager::merge));
             }
@@ -93,57 +112,84 @@ public class MongoDbClusterTopologyManager implements ClusterTopologyManager {
     }
 
     /**
-     * The members a probe found, or the deployment listed as down once the deadline passes; the probe is then cancelled.
+     * The members of a deployment from the answers of its clients, all asked at once since the features may connect
+     * with different accounts: the first client that reads the replica set status wins; otherwise the members are listed
+     * as the first client that reached the deployment sees them; the deployment is listed as down only when no client
+     * reached it before the deadline. Clients still asking are cancelled.
      *
      * @param deployment the deployment
-     * @param probe      the probe of the deployment
+     * @param probes     the answers of its clients, in the order the clients were created
      * @param deadline   the deadline, as {@link System#nanoTime()}
      * @return the members
-     * @throws Exception when the probe failed or waiting was interrupted
+     * @throws Exception when waiting was interrupted
      */
-    private List<ClusterMember> awaitProbe(final Deployment deployment, final Future<List<ClusterMember>> probe, final long deadline) throws Exception {
+    private List<ClusterMember> answerOf(final Deployment deployment, final List<Future<Answer>> probes, final long deadline) throws Exception {
+        Answer fallback = null;
+        var reason = "The deployment did not answer within %s seconds".formatted(PROBE_TIMEOUT.toSeconds());
         try {
-            return probe.get(Math.max(0, deadline - System.nanoTime()), TimeUnit.NANOSECONDS);
-        } catch (final TimeoutException e) {
-            probe.cancel(true);
-            LOGGER.trace(e.getMessage(), e);
-            return unavailable(deployment, "The deployment did not answer within %s seconds".formatted(PROBE_TIMEOUT.toSeconds()));
+            for (val probe : probes) {
+                try {
+                    val answer = probe.get(Math.max(0, deadline - System.nanoTime()), TimeUnit.NANOSECONDS);
+                    if (answer.complete()) {
+                        return answer.members();
+                    }
+                    if (fallback == null) {
+                        fallback = answer;
+                    }
+                } catch (final TimeoutException e) {
+                    LOGGER.trace(e.getMessage(), e);
+                } catch (final ExecutionException e) {
+                    val cause = Objects.requireNonNullElse(e.getCause(), e);
+                    LOGGER.debug("Unable to discover the members of the MongoDB deployment used by [{}]: [{}]",
+                        deployment.usedBy(), cause.getMessage());
+                    reason = StringUtils.defaultIfBlank(cause.getMessage(), cause.getClass().getSimpleName());
+                }
+            }
+        } finally {
+            probes.forEach(probe -> probe.cancel(true));
         }
+        return fallback != null ? fallback.members() : unavailable(deployment, reason);
     }
 
-    private List<ClusterMember> discover(final Deployment deployment) {
-        val usedBy = List.copyOf(deployment.usedBy());
-        try {
-            val adminDatabase = deployment.client().getDatabase("admin");
-            val helloResult = adminDatabase.runCommand(new Document("hello", 1), ReadPreference.primaryPreferred());
-            val replicaSetName = helloResult.getString("setName");
-            if (StringUtils.isBlank(replicaSetName)) {
-                return List.of();
-            }
-            val status = readReplicaSetStatus(adminDatabase, replicaSetName);
-            if (status == null) {
-                return seenByClient(deployment, replicaSetName, usedBy);
-            }
-            return status.getList("members", Document.class, List.of())
-                .stream()
-                .<ClusterMember>map(member -> ClusterMember.builder()
-                    .owner(getName())
-                    .id(String.valueOf(member.getInteger("_id")))
-                    .address(member.getString("name"))
-                    .status(member.getDouble("health") == 1)
-                    .responseTime(member.get("pingMs") instanceof final Number pingMs ? pingMs.longValue() : -1)
-                    .description(member.getString("lastHeartbeatMessage"))
-                    .attributes(new LinkedHashMap<>(Map.of(
-                        "replicaSet", replicaSetName,
-                        "state", member.getString("stateStr"),
-                        "self", member.getBoolean("self", false),
-                        USED_BY, usedBy)))
-                    .build())
-                .toList();
-        } catch (final Exception e) {
-            LOGGER.debug("Unable to discover the members of the MongoDB deployment used by [{}]: [{}]", usedBy, e.getMessage());
-            return unavailable(deployment, StringUtils.defaultIfBlank(e.getMessage(), e.getClass().getSimpleName()));
+    /**
+     * Ask a deployment through one client: a standalone server or sharded deployment answers with no members, a replica
+     * set with the members its status reports, or, when the client's account may not read the status, with the members
+     * as the client sees them.
+     *
+     * @param client the client
+     * @param usedBy the features that use the deployment
+     * @return the answer
+     */
+    private Answer ask(final MongoClient client, final List<String> usedBy) {
+        val adminDatabase = client.getDatabase("admin");
+        val helloResult = adminDatabase.runCommand(new Document("hello", 1), ReadPreference.primaryPreferred());
+        val replicaSetName = helloResult.getString("setName");
+        if (StringUtils.isBlank(replicaSetName)) {
+            return new Answer(List.of(), true);
         }
+        val status = readReplicaSetStatus(adminDatabase, replicaSetName);
+        return status != null
+            ? new Answer(membersOf(status, replicaSetName, usedBy), true)
+            : new Answer(seenByClient(client, replicaSetName, usedBy), false);
+    }
+
+    private List<ClusterMember> membersOf(final Document status, final String replicaSetName, final List<String> usedBy) {
+        return status.getList("members", Document.class, List.of())
+            .stream()
+            .<ClusterMember>map(member -> ClusterMember.builder()
+                .owner(getName())
+                .id(String.valueOf(member.getInteger("_id")))
+                .address(member.getString("name"))
+                .status(member.getDouble("health") == 1)
+                .responseTime(member.get("pingMs") instanceof final Number pingMs ? pingMs.longValue() : -1)
+                .description(member.getString("lastHeartbeatMessage"))
+                .attributes(new LinkedHashMap<>(Map.of(
+                    "replicaSet", replicaSetName,
+                    "state", member.getString("stateStr"),
+                    SELF, member.getBoolean(SELF, false),
+                    USED_BY, usedBy)))
+                .build())
+            .toList();
     }
 
     /**
@@ -164,15 +210,16 @@ public class MongoDbClusterTopologyManager implements ClusterTopologyManager {
 
     /**
      * The members of a replica set as the client's own monitoring sees them, for when the replica set status cannot be
-     * read: each server's address, whether the client reaches it, its type and round trip time.
+     * read: each server's address, whether the client reaches it, its state (PRIMARY, SECONDARY, ARBITER, OTHER, GHOST or
+     * UNKNOWN, named as the replica set status names them) and round trip time.
      *
-     * @param deployment     the deployment
+     * @param client         the client
      * @param replicaSetName the replica set
      * @param usedBy         the features that use it
      * @return the members
      */
-    private List<ClusterMember> seenByClient(final Deployment deployment, final String replicaSetName, final List<String> usedBy) {
-        return deployment.client().getClusterDescription().getServerDescriptions()
+    private List<ClusterMember> seenByClient(final MongoClient client, final String replicaSetName, final List<String> usedBy) {
+        return client.getClusterDescription().getServerDescriptions()
             .stream()
             .<ClusterMember>map(server -> ClusterMember.builder()
                 .owner(getName())
@@ -183,7 +230,7 @@ public class MongoDbClusterTopologyManager implements ClusterTopologyManager {
                 .description(Optional.ofNullable(server.getException()).map(Throwable::getMessage).orElse(null))
                 .attributes(new LinkedHashMap<>(Map.of(
                     "replicaSet", replicaSetName,
-                    "state", server.getType().name(),
+                    "state", Strings.CS.removeStart(server.getType().name(), "REPLICA_SET_"),
                     USED_BY, usedBy)))
                 .build())
             .toList();
@@ -213,6 +260,9 @@ public class MongoDbClusterTopologyManager implements ClusterTopologyManager {
             .toList();
     }
 
-    private record Deployment(MongoClient client, List<String> servers, Set<String> usedBy) {
+    private record Deployment(List<MongoClient> clients, List<String> servers, Set<String> usedBy) {
+    }
+
+    private record Answer(List<ClusterMember> members, boolean complete) {
     }
 }

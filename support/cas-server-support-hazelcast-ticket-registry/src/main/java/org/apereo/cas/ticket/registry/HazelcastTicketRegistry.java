@@ -310,9 +310,9 @@ public class HazelcastTicketRegistry extends AbstractTicketRegistry {
     }
 
     /**
-     * Answers a query from the map of the asked ticket type alone: the ticket with the asked id, the tickets of the asked
-     * principal through the principal index, or else every ticket of the map, read a batch at a time. Expired tickets
-     * are left out.
+     * Answers a query from the map of the asked ticket type alone: the ticket with the asked id, if it belongs to the asked
+     * principal, the tickets of the asked principal through the principal index, or else every ticket of the map, read a
+     * batch at a time. Expired tickets are left out.
      *
      * @param criteria the criteria
      * @return the tickets, decoded when asked
@@ -325,6 +325,8 @@ public class HazelcastTicketRegistry extends AbstractTicketRegistry {
         }
         val documents = StringUtils.isNotBlank(criteria.getId())
             ? Stream.ofNullable(ticketMap.get(digestIdentifier(criteria.getId())))
+                .filter(document -> StringUtils.isBlank(criteria.getPrincipal())
+                    || Objects.equals(digestPrincipal(criteria.getPrincipal()), document.getPrincipal()))
             : StringUtils.isNotBlank(criteria.getPrincipal())
                 ? ticketMap.values(Predicates.equal("principal", digestPrincipal(criteria.getPrincipal()))).stream()
                 : streamTicketDocuments(ticketMap);

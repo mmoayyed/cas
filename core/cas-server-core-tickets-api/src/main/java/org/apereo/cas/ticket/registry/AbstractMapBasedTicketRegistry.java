@@ -149,19 +149,34 @@ public abstract class AbstractMapBasedTicketRegistry extends AbstractTicketRegis
         return size;
     }
 
+    /**
+     * Find the tickets of a type, decoded or as they are stored. The principal is matched on the decoded ticket, since a
+     * stored ticket is encoded when tickets are encrypted, and the stored form is returned when decoding is not asked.
+     *
+     * @param criteria the criteria
+     * @return the tickets
+     */
     @Override
     public List<? extends Serializable> query(final TicketRegistryQueryCriteria criteria) {
+        val matchPrincipal = StringUtils.isNotBlank(criteria.getPrincipal());
         return getMapInstance()
             .values()
             .parallelStream()
             .filter(ticket -> criteria.getType().equals(ticket.getPrefix())
                 && (StringUtils.isBlank(criteria.getId()) || digestIdentifier(criteria.getId()).equals(ticket.getId())))
-            .map(ticket -> criteria.isDecode() ? decodeTicket(ticket) : ticket)
-            .filter(ticket -> StringUtils.isBlank(criteria.getPrincipal())
-                || (ticket instanceof final AuthenticationAwareTicket aat
-                    && Strings.CI.equals(criteria.getPrincipal(), aat.getAuthentication().getPrincipal().getId())))
+            .<Ticket>mapMulti((stored, results) -> {
+                val ticket = criteria.isDecode() || matchPrincipal ? decodeTicket(stored) : stored;
+                if (ticket != null && (!matchPrincipal || isTicketOfPrincipal(ticket, criteria.getPrincipal()))) {
+                    results.accept(criteria.isDecode() ? ticket : stored);
+                }
+            })
             .limit(criteria.getCount() > 0 ? criteria.getCount() : Long.MAX_VALUE)
             .collect(Collectors.toList());
+    }
+
+    private static boolean isTicketOfPrincipal(final Ticket ticket, final String principal) {
+        return ticket instanceof final AuthenticationAwareTicket aat && aat.getAuthentication() != null
+            && Strings.CI.equals(principal, aat.getAuthentication().getPrincipal().getId());
     }
 
     /**
