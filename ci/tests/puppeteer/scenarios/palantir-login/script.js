@@ -5,7 +5,8 @@
    palantirOneAtATime, PalantirPolling, PalantirBusy, palantirSettings, forgetPalantirSettings, createInputField, createRegisteredServiceAttributeReleasePolicy,
    createRegisteredServiceAccessStrategy, createRegisteredServiceExpirationPolicy, populateWizardFromServiceDefinition,
    PalantirWizardSuggestions, calculateCvssScore, normalizeHttpExchange, formatMemoryBytes, PalantirStartupTimeline,
-   PalantirModules, PalantirDashboardConfiguration, initializeThrottlesOperations, showSamlMetadataManager, PalantirMetrics, PalantirApplicationAccess, PalantirApplicationDetail, openTopApplication */
+   PalantirModules, PalantirDashboardConfiguration, initializeThrottlesOperations, showSamlMetadataManager, PalantirMetrics, PalantirApplicationAccess, PalantirApplicationDetail, openTopApplication,
+   PalantirCommandPalette, PalantirRestart */
 const assert = require("assert");
 const path = require("path");
 const cas = require("../../cas.js");
@@ -131,6 +132,10 @@ async function verifyLinks(page) {
         && location.hash === "#applications", {timeout: 10000});
     await cas.logg("An application opens on its own page; the breadcrumb, Back and the rail move between it and the list");
     const facts = await page.evaluate(() => {
+        const policy = (name, fields = {}) => ({"@class": `org.apereo.cas.services.${name}RegisteredServiceSingleSignOnParticipationPolicy`, ...fields});
+        const participation = (singleSignOnParticipationPolicy, ssoEnabled = true) => PalantirApplicationDetail.singleSignOn({
+            accessStrategy: {"@class": "org.apereo.cas.services.DefaultRegisteredServiceAccessStrategy", ssoEnabled}, singleSignOnParticipationPolicy
+        });
         const sso = (operator, ...strategies) => PalantirApplicationAccess.singleSignOn({
             "@class": "org.apereo.cas.services.ChainingRegisteredServiceAccessStrategy", operator,
             strategies: ["java.util.ArrayList", strategies.map((ssoEnabled) => ({
@@ -140,12 +145,20 @@ async function verifyLinks(page) {
             andDenied: sso("AND", true, false),
             orAllowed: sso("OR", true, false),
             mapped: PalantirApplicationDetail.attributeNames({"@class": "java.util.TreeMap", cn: "commonName", mail: ["java.util.ArrayList", ["mail"]]}),
-            changed: PalantirApplicationDetail.changed({name: "a"}, {name: "a", theme: "staff"})
+            changed: PalantirApplicationDetail.changed({name: "a"}, {name: "a", theme: "staff"}),
+            none: participation(undefined).tag,
+            never: participation(policy("Never")).tag,
+            strategyOff: participation(policy("AuthenticationDate", {timeValue: 30, timeUnit: "MINUTES"}), false).tag,
+            dated: participation(policy("AuthenticationDate", {timeValue: 30, timeUnit: "MINUTES"})),
+            chained: participation(policy("Chaining", {policies: ["java.util.ArrayList", [policy("Default"), policy("Groovy")]]})).tag
         };
     });
     await cas.log(`Application page facts: ${JSON.stringify(facts)}`);
     assert(facts.andDenied === false && facts.orAllowed === true);
     assert(JSON.stringify(facts.mapped) === JSON.stringify(["cn as commonName", "mail"]) && JSON.stringify(facts.changed) === JSON.stringify(["theme"]));
+    assert(facts.none === "Single Sign-On Allowed" && facts.never === "Single Sign-On Off" && facts.strategyOff === "Single Sign-On Off");
+    assert(facts.dated.tag === "Single Sign-On Conditional" && facts.dated.line.includes("less than 30 minutes old"));
+    assert(facts.chained === "Single Sign-On Decided by Script", "A chain of participation policies counts its script");
     const raced = await page.evaluate(async (serviceId) => {
         const opening = openTopApplication(serviceId);
         PalantirPages.open(Tabs.SYSTEM);
@@ -156,6 +169,13 @@ async function verifyLinks(page) {
     await cas.goto(page, `${DASHBOARD_URL}#applications/${id}`);
     await waitForDashboard(page);
     await page.waitForFunction(() => $("#applicationDetail").is(":visible"), {timeout: 30000});
+    const shown = await page.evaluate(() => ({
+        checkHidden: $("#applicationDetailAccessCheck").prop("hidden"),
+        checkOffered: Boolean(CasActuatorEndpoints.serviceAccess()),
+        tabsHidden: PalantirCommandPalette.isHidden("#applications-tabs")
+    }));
+    assert(shown.checkHidden === !shown.checkOffered, `Check Access for a User shows when access can be checked: ${JSON.stringify(shown)}`);
+    assert(shown.tabsHidden === false, "The command palette still offers the Applications page's tabs while an application page shows");
 
     const cancelled = await page.evaluate(() => {
         const banners = [];
@@ -427,6 +447,64 @@ async function verifyInlineProgress(page, failures) {
     assert(status.paused.state === "paused" && status.paused.runs === 0 && status.resumed === 1);
     assert(status.failed.state === "failed" && status.failed.text.startsWith("Refresh failed"));
     await cas.logg("A panel that reads itself again shows when it last read, can be paused, and shows a failed read");
+}
+
+/**
+ * Restarting CAS shows it going down and coming back, with Palantir's own polls waiting meanwhile, and then offers to
+ * reload. The restart itself and the looks at CAS are stood in for, so CAS keeps running.
+ *
+ * @param page the puppeteer page
+ */
+async function verifyRestartProgress(page) {
+    await cas.separator();
+    if (!await page.evaluate(() => PalantirScripts.ready("system"))) {
+        await cas.logy("The System page is not offered; skipping the restart");
+        return;
+    }
+    const restart = await page.evaluate(async () => {
+        const saved = {POLL: PalantirRestart.POLL, request: PalantirRestart.request, probe: PalantirRestart.probe, reload: PalantirRestart.reload};
+        const states = ["up", "down", "down", "up"];
+        const messages = [];
+        let suspended = null;
+        let reloaded = false;
+        PalantirRestart.POLL = 50;
+        PalantirRestart.request = async () => null;
+        PalantirRestart.probe = async () => {
+            messages.push($(".palantir-progress__message").text());
+            suspended = suspended ?? PalantirPolling.suspended;
+            return states.shift() ?? "up";
+        };
+        PalantirRestart.reload = () => {
+            reloaded = true;
+        };
+        try {
+            const running = PalantirRestart.start();
+            const deadline = Date.now() + 10000;
+            await new Promise((resolve, reject) => {
+                const wait = () => {
+                    if (Swal.isVisible() && Swal.getTitle()?.textContent === "CAS Is Back") {
+                        resolve();
+                    } else if (Date.now() > deadline) {
+                        reject(new Error(`CAS was not reported back: ${messages.join(" | ")}`));
+                    } else {
+                        setTimeout(wait, 50);
+                    }
+                };
+                wait();
+            });
+            const back = {text: Swal.getHtmlContainer().textContent, suspended: PalantirPolling.suspended};
+            Swal.getCancelButton().click();
+            const finished = await running;
+            return {messages: [...new Set(messages)], suspended, back, finished, reloaded, resumed: !PalantirPolling.suspended};
+        } finally {
+            Object.assign(PalantirRestart, saved);
+        }
+    });
+    await cas.log(`Restart: ${JSON.stringify(restart)}`);
+    assert(restart.suspended === true && restart.back.suspended === true && restart.resumed, "Polls wait while CAS restarts");
+    assert(restart.messages.includes("Waiting for CAS to stop…") && restart.messages.includes("CAS has stopped; waiting for it to start again…"));
+    assert(restart.back.text.includes("CAS restarted in") && restart.finished === true && !restart.reloaded);
+    await cas.logg("Restarting CAS shows it stopping and starting again, then offers to reload");
 }
 
 async function waitForDashboard(page) {
@@ -1052,6 +1130,7 @@ async function verifyShortcutsOverlay(page) {
     await verifyTabs(page);
     await verifyLinks(page);
     await verifyOidcDiscovery(page);
+    await verifyRestartProgress(page);
     await verifyFeatureCatalog(page);
     await verifyPropertyNameEntry(page);
     await verifyAuthenticationHandlerCards(page);

@@ -65,11 +65,13 @@ class PalantirCommandPalette {
     }
 
     /**
-     * Whether a sidebar or tab element is hidden by processNavigationTabs or a disabled feature.
+     * Whether a sidebar or tab element is hidden by processNavigationTabs or a disabled feature. A page's own content,
+     * set aside only while an application page shows in its place, still counts as shown: opening it closes that page.
      */
     static isHidden(element) {
         const $element = $(element);
-        return $element.hasClass("hide") || $element.hasClass("d-none") || $element.css("display") === "none";
+        return $element.hasClass("hide") || $element.hasClass("d-none")
+            || $element.css("display") === "none" && $element.parent(".is-showing-detail").length === 0;
     }
 
     /**

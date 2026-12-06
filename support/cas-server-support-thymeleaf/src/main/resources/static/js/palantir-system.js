@@ -1402,25 +1402,160 @@ async function initializeSystemOperations() {
             title: "Are you sure you want to restart the server?",
             text: "Once confirmed, the server will begin restarting. Note that this operation does not support clustered deployments."
         })
-            .then((result) => {
+            .then(result => {
                 if (result.isConfirmed) {
-                    $.ajax({
-                        url: CasActuatorEndpoints.restart(),
-                        type: "POST",
-                        headers: {"Content-Type": "application/json"},
-                        success: response => {
-                            PalantirDialogs.wait(`Restarting CAS`, "Please wait while the CAS server is restarting...");
-                            waitForActuator(CasActuatorEndpoints.info()).then(function () {
-                                Swal.close();
-                            });
-                        },
-                        error: (xhr, status, error) => {
-                            console.error("Error deleting resource:", error);
-                            displayBanner(xhr);
-                        }
-                    });
+                    PalantirRestart.start();
                 }
             });
     });
 }
 
+/**
+ * Restart CAS and follow it going down and coming back, with the time it takes, so the operator knows when Palantir
+ * can be used again. Palantir's own polls wait meanwhile, since every read would fail. CAS counts as down while its
+ * requests fail or a proxy in front of it answers that it is unavailable, and as up once it answers anything else. A
+ * restart CAS finishes between two looks is reported too, as is one that takes longer than usual.
+ */
+class PalantirRestart {
+    static POLL = 1000;
+
+    static TIMEOUT = 3000;
+
+    static QUICK = 90000;
+
+    static PATIENCE = 300000;
+
+    static running = false;
+
+    /**
+     * Ask CAS to restart.
+     *
+     * @returns {Promise<*>} null once CAS accepted, or the failed request
+     */
+    static request() {
+        return new Promise(resolve => $.ajax({
+            url: CasActuatorEndpoints.restart(),
+            type: "POST",
+            headers: {"Content-Type": "application/json"}
+        }).done(() => resolve(null)).fail(xhr => resolve(xhr.status === 0 ? null : xhr)));
+    }
+
+    /**
+     * Look whether CAS answers.
+     *
+     * @returns {Promise<string>} up or down
+     */
+    static async probe() {
+        const controller = new AbortController();
+        const timer = setTimeout(() => controller.abort(), PalantirRestart.TIMEOUT);
+        try {
+            const response = await fetch(`${retrieveDashboardUrl()}/session`, {
+                credentials: "include",
+                redirect: "manual",
+                cache: "no-store",
+                headers: {"Accept": "application/json"},
+                signal: controller.signal
+            });
+            return [502, 503, 504].includes(response.status) ? "down" : "up";
+        } catch (error) {
+            return "down";
+        } finally {
+            clearTimeout(timer);
+        }
+    }
+
+    /**
+     * Restart CAS and follow it until it is back.
+     *
+     * @returns {Promise<boolean>} true once CAS is back, false when it did not accept the restart
+     */
+    static async start() {
+        if (PalantirRestart.running) {
+            return false;
+        }
+        PalantirRestart.running = true;
+        PalantirPolling.suspended = true;
+        const started = Date.now();
+        PalantirProgress.open("Restarting CAS", "Asking CAS to restart…");
+        const refused = await PalantirRestart.request();
+        if (refused) {
+            PalantirProgress.close();
+            PalantirRestart.done();
+            displayBanner(refused);
+            return false;
+        }
+        PalantirProgress.update("Waiting for CAS to stop…");
+        let stopped = false;
+        let patient = true;
+        for (;;) {
+            await new Promise(resolve => setTimeout(resolve, PalantirRestart.POLL));
+            const state = await PalantirRestart.probe();
+            const elapsed = Date.now() - started;
+            if (state === "down" && !stopped) {
+                stopped = true;
+                PalantirProgress.update("CAS has stopped; waiting for it to start again…");
+            } else if (state === "up" && (stopped || elapsed >= PalantirRestart.QUICK)) {
+                await PalantirRestart.finish(started, stopped);
+                return true;
+            }
+            if (patient && stopped && elapsed >= PalantirRestart.PATIENCE) {
+                patient = false;
+                PalantirProgress.update("CAS is taking longer than usual to start; its logs may say why. Reload this page to stop waiting.");
+            }
+        }
+    }
+
+    /**
+     * Say that CAS is back and how long it took, and offer to reload Palantir.
+     *
+     * @param started when the restart was asked for
+     * @param stopped whether CAS was seen down
+     */
+    static async finish(started, stopped) {
+        PalantirProgress.close();
+        const took = PalantirRestart.duration(Date.now() - started);
+        const result = await Swal.fire({
+            icon: stopped ? "success" : "info",
+            titleText: "CAS Is Back",
+            text: stopped
+                ? `CAS restarted in ${took}. Reload Palantir to see it as it is now; you may have to sign in again.`
+                : `CAS answered every time within ${took}; it may have restarted too quickly to notice. Reload Palantir to be sure you see it as it is now.`,
+            showCancelButton: true,
+            confirmButtonText: "Reload",
+            cancelButtonText: "Stay"
+        });
+        PalantirRestart.done();
+        if (result.isConfirmed) {
+            PalantirRestart.reload();
+        }
+    }
+
+    static done() {
+        PalantirRestart.running = false;
+        PalantirPolling.suspended = false;
+        PalantirPolling.beat(true);
+    }
+
+    static reload() {
+        location.reload();
+    }
+
+    /**
+     * Write a duration the way people read it.
+     *
+     * @param milliseconds the duration
+     * @returns {string} the duration, such as 45 seconds or 1 minute 5 seconds
+     */
+    static duration(milliseconds) {
+        const seconds = Math.max(1, Math.round(milliseconds / 1000));
+        const minutes = Math.floor(seconds / 60);
+        const parts = [];
+        if (minutes > 0) {
+            parts.push(`${minutes} ${minutes === 1 ? "minute" : "minutes"}`);
+        }
+        if (seconds % 60 > 0) {
+            parts.push(`${seconds % 60} ${seconds % 60 === 1 ? "second" : "seconds"}`);
+        }
+        return parts.join(" ");
+    }
+}

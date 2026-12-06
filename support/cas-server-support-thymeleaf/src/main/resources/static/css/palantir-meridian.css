@@ -10603,3 +10603,43 @@ html.palantir-page .palantir-access__suggestions .palantir-access__suggestions-h
         border-top: 0;
     }
 }
+
+.palantir-application-detail__access-check {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    padding-top: 12px;
+    border-top: 1px solid var(--palantir-divider);
+}
+
+.palantir-application-detail__access-check[hidden] {
+    display: none;
+}
+
+.palantir-application-detail__access-check label {
+    color: var(--palantir-text-muted);
+    font-size: 12px;
+}
+
+.palantir-application-detail__access-row {
+    display: flex;
+    gap: 8px;
+}
+
+.palantir-application-detail__access-row input {
+    flex: 1 1 auto;
+    min-width: 0;
+    height: 40px;
+    padding: 0 12px;
+    border: 1px solid var(--palantir-border-strong);
+    border-radius: 10px;
+    background: var(--palantir-surface);
+    color: var(--palantir-text);
+    font: inherit;
+    font-size: 14px;
+}
+
+.palantir-application-detail__access-row input:focus-visible {
+    outline: 2px solid var(--palantir-focus);
+    outline-offset: 1px;
+}

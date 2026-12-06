@@ -214,7 +214,8 @@ The [MCP server](../installation/Admin-MCP-Server.html) offers more tools, promp
   application alone are still found by reading every ticket), the
   [verifiable credential status lists](../authentication/OIDC-Authentication-Verifiable-Credentials.html#credential-status)
   and deferred issuance transactions, and listing [single sign-on sessions](../authentication/Configuring-SSO.html), whose
-  pages now count sessions only rather than tickets of every type.
+  pages now count only the sessions of the requested kind and of the exact user id given, rather than tickets of every
+  type.
 - {: .changed data-area="tickets"} With the [stateless ticket registry](../ticketing/Stateless-Ticket-Registry.html),
   OAuth codes, access tokens and refresh tokens issued for the usual response and grant types are about 35 characters
   shorter, pushed authorization requests are slightly shorter, and the warning logged for an overly long ticket no longer
@@ -225,6 +226,10 @@ The [MCP server](../installation/Admin-MCP-Server.html) offers more tools, promp
 - {: .new data-area="ui"} [Palantir](../installation/Admin-Dashboard.html) shows the OpenID Connect discovery profile
   at a glance: the issuer, endpoints ready to copy, scopes, claims, supported flows, security algorithms and methods,
   and the optional features turned on, with the whole document still a click away.
+- {: .new data-area="ui"} Restarting CAS from [Palantir](../installation/Admin-Dashboard.html) follows CAS as it
+  stops and starts again, with the time it takes, and offers to reload once CAS is back. An application's page checks
+  access for a username typed on it, and shows whether the application takes part in single sign-on as its
+  participation policy decides too, including any condition.
 - {: .fixed} The [Google Cloud Storage service registry](../services/GCP-Storage-Service-Management.html) names its buckets
   after a prefix that can now be defined with `cas.service-registry.google-cloud-storage.bucket-prefix`{: .cas-setting}
   (`cas-` by default), since bucket names are unique across all of Google Cloud Storage. Only `.json` objects are read,

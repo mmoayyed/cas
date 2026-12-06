@@ -130,11 +130,14 @@ General view, theme and template rules are in the `cas-ui` skill.
   never `PalantirDialogs.wait`: the panel is marked busy, a line under the form shows a bar, what is looked up and
   Cancel (the request must have `abort()`), the old results stay dimmed, and a failure is reported on that line.
   Clear and redraw the results only once `answered` is true. `PalantirDialogs.wait` is kept for server-wide operations
-  (restart, refresh, import, Groovy cache).
+  (refresh, import, Groovy cache). A restart goes through `PalantirRestart.start()` (palantir-system.js): progress with
+  the elapsed time, `PalantirPolling.suspended` while CAS is away, CAS seen down and up again through `probe()`, then
+  Reload or Stay; tests replace `request`, `probe`, `reload` and `POLL`.
 - A poll that fills a panel passes `status: "#panel"` (and `focus: true` when its run checks the panel itself), so the
   panel shows when it last read, whether it is paused, waiting in the background or failed, with Pause. A run reports
   failure by rejecting or answering `false` (never by catching and finishing normally), and `null` when it read
-  nothing. Every request a run starts is returned or awaited, never left running, and a run that makes several reads
+  nothing; a jQuery request returned as is counts as read once answered, whatever its body, so a body of `false` or
+  `null` is not taken for either. Every request a run starts is returned or awaited, never left running, and a run that makes several reads
   waits for all of them with `palantirAllRead(reads)`. A page's first read goes through the returned run, or through `PalantirPolling.counts(run, started)`, so
   the pill does not wait for the clock. A lookup passes `showing` so a failure names what the old results are of. A panel with a toolbar marks the pill's place with
   `data-palantir-poll-status`.

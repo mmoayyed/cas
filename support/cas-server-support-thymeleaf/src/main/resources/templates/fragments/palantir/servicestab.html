@@ -38,6 +38,15 @@
                 <section class="palantir-application-detail__card" aria-labelledby="applicationDetailAccessTitle">
                     <h3 id="applicationDetailAccessTitle">Access</h3>
                     <ul class="palantir-application-detail__access" id="applicationDetailAccess"></ul>
+                    <form class="palantir-application-detail__access-check" id="applicationDetailAccessCheck" hidden>
+                        <label for="applicationDetailAccessUser">Check Access for a User</label>
+                        <div class="palantir-application-detail__access-row">
+                            <input id="applicationDetailAccessUser" type="text" autocomplete="off" spellcheck="false" placeholder="Username"/>
+                            <button type="submit" class="palantir-button is-primary" data-palantir-write="serviceAccess">
+                                <i class="mdi mdi-shield-check-outline" aria-hidden="true"></i>Check
+                            </button>
+                        </div>
+                    </form>
                 </section>
                 <section class="palantir-application-detail__card" id="applicationDetailActivity" aria-labelledby="applicationDetailActivityTitle">
                     <h3 id="applicationDetailActivityTitle">Activity</h3>

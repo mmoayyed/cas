@@ -13,6 +13,12 @@ Palantir's shell, helpers, widgets and escaping rules are in the `cas-palantir` 
   through `navigateToApplication(id)`, or `openTopApplication(id)` when the application may have been deleted; never
   open the wizard from a link. `PalantirLinks.CLEARED` and `PalantirLinks.LEFT` put the detail away when the page's own
   link is followed or another page is shown, so the rail and Back always show what the address names.
+  Single sign-on on the page comes from `PalantirApplicationDetail.singleSignOn(service)`, which combines the access
+  strategy (`PalantirApplicationAccess.singleSignOn`) with the participation policy
+  (`PalantirApplicationAccess.participation`: always, never, conditional with its condition, or script; a chain counts
+  its strictest policy). *Check Access for a User* calls `PalantirAccessCheck.openFor(id, username)`. While the page
+  shows, the Applications page's own content is hidden by `.is-showing-detail`, which the command palette's `isHidden`
+  does not count as hidden.
 - Per-application menu actions go in the `applicationsTable` context menu items (palantir-services.js) with `write` naming
   the endpoint they change and `visible` deciding which applications get them, dispatched in `applicationActionHandler`;
   e.g. Rotate Client Secrets (`PalantirClientSecretRotation`, palantir-services-actions.js) for OAuth and OIDC apps.

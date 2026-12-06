@@ -50,6 +50,7 @@ class PalantirApplicationDetail {
         $("#applicationDetail").prop("hidden", false);
         $("#applicationDetailName").trigger("focus");
         $("#applicationDetailActivity").prop("hidden", !CasActuatorEndpoints.auditLog() && !CasActuatorEndpoints.entityHistory());
+        $("#applicationDetailAccessCheck").prop("hidden", !CasActuatorEndpoints.serviceAccess());
         PalantirApplicationDetail.countSignIns(id, sequence);
         PalantirApplicationDetail.readChanges(id, sequence);
     }
@@ -96,15 +97,14 @@ class PalantirApplicationDetail {
         const id = String(service.id);
         const protocol = applicationProtocolOf(service["@class"]);
         const disabled = PalantirApplicationAccess.isDisabled(service.accessStrategy);
-        const singleSignOn = PalantirApplicationAccess.singleSignOn(service.accessStrategy);
+        const singleSignOn = PalantirApplicationDetail.singleSignOn(service);
         $("#applicationDetailCrumb").text(service.name ?? `Application ${id}`);
         $("#applicationDetailBadge").attr("class", `palantir-protocol-badge is-${protocol.key}`)
             .attr("title", service["@class"] ?? "").text(protocol.short);
         $("#applicationDetailName").text(service.name ?? `Application ${id}`);
         $("#applicationDetailState").empty().append(
             $("<span>", {class: `palantir-status-tag ${disabled ? "is-disabled" : "is-enabled"}`, text: disabled ? "Disabled" : "Enabled"}),
-            $("<span>", {class: "palantir-tag", text: singleSignOn === null ? "Single Sign-On Decided by Script"
-                : singleSignOn ? "Single Sign-On Allowed" : "Single Sign-On Off"}));
+            $("<span>", {class: "palantir-tag", text: singleSignOn.tag}));
         $("#applicationDetailSummary").text([protocol.label, `ID ${id}`,
             service.evaluationOrder === undefined || service.evaluationOrder === null ? null : `Evaluation Order ${service.evaluationOrder}`]
             .filter(Boolean).join(" · "));
@@ -152,18 +152,39 @@ class PalantirApplicationDetail {
     }
 
     /**
+     * How the application takes part in single sign-on, from its access strategy and its participation policy together:
+     * off when either turns it off, decided by a script when either is a script, and otherwise under the participation
+     * policy's condition, if it has one.
+     *
+     * @param service the application
+     * @returns {{tag: string, line: string}} the tag of the page's header and the line of its access card
+     */
+    static singleSignOn(service) {
+        const allowed = PalantirApplicationAccess.singleSignOn(service.accessStrategy);
+        const participation = PalantirApplicationAccess.participation(service.singleSignOnParticipationPolicy);
+        if (allowed === false || participation.state === "never") {
+            return {tag: "Single Sign-On Off", line: "Enabled, but every sign-in asks for credentials again."};
+        }
+        if (allowed === null || participation.state === "script") {
+            return {tag: "Single Sign-On Decided by Script", line: "Enabled; a script decides whether it takes part in single sign-on."};
+        }
+        if (participation.state === "conditional") {
+            return {tag: "Single Sign-On Conditional", line: `Enabled, and takes part in single sign-on ${participation.condition}.`};
+        }
+        return {tag: "Single Sign-On Allowed", line: "Enabled, and takes part in single sign-on."};
+    }
+
+    /**
      * Who may use the application and how, as its definition says: whether it is enabled and takes part in single
      * sign-on, the attributes it requires, its multifactor providers and the attributes it is given.
      *
      * @param service the application
      * @param disabled whether it is disabled
-     * @param singleSignOn whether it takes part in single sign-on, or null when a script decides
+     * @param singleSignOn how it takes part in single sign-on
      */
     static renderAccess(service, disabled, singleSignOn) {
         const strategy = service.accessStrategy ?? {};
-        const lines = [disabled ? "Disabled: nobody can use it." : singleSignOn === null
-            ? "Enabled; a script decides whether it takes part in single sign-on."
-            : singleSignOn ? "Enabled, and takes part in single sign-on." : "Enabled, but every sign-in asks for credentials again."];
+        const lines = [disabled ? "Disabled: nobody can use it." : singleSignOn.line];
         const kind = PalantirApplicationDetail.policyName(strategy["@class"], "RegisteredServiceAccessStrategy");
         if (kind && kind !== "Default") {
             lines.push(`Access decided by the ${kind} strategy.`);
@@ -330,7 +351,8 @@ class PalantirApplicationDetail {
     }
 
     /**
-     * Wire the page: its breadcrumb and its actions, which do what the same actions of the application's card do.
+     * Wire the page: its breadcrumb, its actions, which do what the same actions of the application's card do, and the
+     * access check for a user, which runs on the access page.
      */
     static initialize() {
         $("#applicationDetailBack").off("click").on("click", () => {
@@ -343,6 +365,16 @@ class PalantirApplicationDetail {
             if (context && applicationActionHandler) {
                 applicationActionHandler(event.currentTarget.dataset.applicationDetailAction, context);
             }
+        });
+        $("#applicationDetailAccessCheck").off("submit").on("submit", event => {
+            event.preventDefault();
+            const id = PalantirApplicationDetail.serviceId;
+            const username = String($("#applicationDetailAccessUser").val() ?? "").trim();
+            if (id === null || username === "") {
+                $("#applicationDetailAccessUser").trigger("focus");
+                return;
+            }
+            PalantirScripts.ready("access").then(ready => ready && PalantirAccessCheck.openFor(id, username));
         });
         $("#applicationDetailAllVersions").off("click").on("click", () => {
             if (PalantirApplicationDetail.serviceId !== null) {

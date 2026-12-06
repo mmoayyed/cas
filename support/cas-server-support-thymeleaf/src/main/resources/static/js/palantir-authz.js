@@ -1576,12 +1576,14 @@ class PalantirAccessCheck {
     }
 
     /**
-     * Open the access check for a registered application, as the applications' menu does.
+     * Open the access check for a registered application, as the applications' menu does, and check it for a user when
+     * one is given, as the application's page does.
      *
      * @param serviceId the application id
-     * @returns {Promise<void>} resolved once the access check shows the application
+     * @param username the user to check, if any
+     * @returns {Promise<void>} resolved once the access check shows the application, or has checked it for the user
      */
-    static async openFor(serviceId) {
+    static async openFor(serviceId, username = null) {
         PalantirPages.open(Tabs.ACCESS_STRATEGY);
         await initializeDashboardTab(Tabs.ACCESS_STRATEGY);
         if ($("#accessstrategy-tabs").tabs("instance")) {
@@ -1591,6 +1593,10 @@ class PalantirAccessCheck {
         const service = registeredServicesById.get(String(serviceId));
         if (service) {
             PalantirAccessCheck.choose(service, true);
+            if (username) {
+                $("#accessUsername").val(username).trigger("input");
+                await PalantirAccessCheck.check();
+            }
         }
     }
 

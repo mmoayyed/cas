@@ -94,10 +94,12 @@ and *Forward* move between the pages shown. An application's menu offers *Copy L
 
 Each application has a page of its own, where every link to an application lands, such as from *Home*, the charts,
 the audit log, the search box or the access check, and which its card's *Details* button opens. It shows the
-application's protocol, whether it is enabled and takes part in single sign-on, its definition, who may use it and
+application's protocol, whether it is enabled and takes part in single sign-on, as both its access strategy and its
+single sign-on participation policy decide, along with any condition the policy sets, its definition, who may use it and
 how, its sign-ins over the last two hours when the audit storage can count them, and its latest changes with who made
 them when the history of application definitions is recorded, with buttons to edit it, check access to it, view its
-history or copy its link. The breadcrumb, the navigation bar or the browser's *Back* return to the list.
+history or copy its link. A username typed under *Check Access for a User* is checked against the application right
+away. The breadcrumb, the navigation bar or the browser's *Back* return to the list.
 
 The search button in the navigation bar, also opened with `Ctrl+K` (`⌘K` on macOS) or `/`, finds any page or
 section of Palantir, including the sections inside a section such as the key rotation of OpenID Connect, a registered application by its name, identifier or service id, and common actions such as
@@ -141,6 +143,10 @@ Under *Multifactor Credential Repositories*, the multifactor section has a card 
 holds and for how many users. *Export* downloads every record as a zip, *Import* takes such a zip or a single JSON
 record, so records can move from one server or repository to another, and *Delete All* removes every record after a
 confirmation. Removing one user's devices is done from the *Users* page or the devices section.
+
+Restarting CAS from the *System* page shows CAS stopping and starting again, with the time it takes, while Palantir's
+own panels wait; once CAS answers again, Palantir offers to reload. It also says so when CAS seems to restart too
+quickly to notice, or takes longer than usual.
 
 *System Metrics* opens on a board of pinned metrics, each with its current value in its own unit, a trend while the
 page is open and a warning when usage passes three quarters or nine tenths; the pins are kept in the browser. The

@@ -77,6 +77,43 @@ class PalantirApplicationAccess {
         return strategy.ssoEnabled !== false;
     }
 
+    /**
+     * Whether a single sign-on participation policy lets the application take part in single sign-on, as CAS decides
+     * it: always without a policy or with the default one, never with the policy that turns it off, under a condition
+     * with a time or attribute policy, and in a chain only as far as every policy in it allows.
+     *
+     * @param policy the participation policy
+     * @returns {{state: string, condition: string}} always, never, conditional or script, and the condition, if any
+     */
+    static participation(policy) {
+        const className = String(policy?.["@class"] ?? "");
+        if (!policy || className.endsWith(".DefaultRegisteredServiceSingleSignOnParticipationPolicy")) {
+            return {state: "always", condition: ""};
+        }
+        if (className.endsWith(".NeverRegisteredServiceSingleSignOnParticipationPolicy")) {
+            return {state: "never", condition: ""};
+        }
+        if (className.includes("Groovy")) {
+            return {state: "script", condition: ""};
+        }
+        if (className.endsWith(".ChainingRegisteredServiceSingleSignOnParticipationPolicy")) {
+            const parts = PalantirApplicationAccess.entries(policy.policies).map(PalantirApplicationAccess.participation);
+            const state = ["never", "script", "conditional"].find(kind => parts.some(part => part.state === kind)) ?? "always";
+            return {state, condition: parts.map(part => part.condition).filter(Boolean).join(" and ")};
+        }
+        const period = `${policy.timeValue ?? 0} ${String(policy.timeUnit ?? "SECONDS").toLowerCase()}`;
+        if (className.endsWith(".AuthenticationDateRegisteredServiceSingleSignOnParticipationPolicy")) {
+            return {state: "conditional", condition: `while the sign-in is less than ${period} old`};
+        }
+        if (className.endsWith(".LastUsedTimeRegisteredServiceSingleSignOnParticipationPolicy")) {
+            return {state: "conditional", condition: `while the session was used in the last ${period}`};
+        }
+        if (className.endsWith(".AttributeBasedRegisteredServiceSingleSignOnParticipationPolicy")) {
+            return {state: "conditional", condition: `for users whose attributes match ${policy.requireAllAttributes ? "all" : "any"} of its rules`};
+        }
+        return {state: "conditional", condition: "when its participation policy allows"};
+    }
+
     static isServiceDisabled(serviceId) {
         return PalantirApplicationAccess.isDisabled(registeredServicesById.get(String(serviceId))?.accessStrategy);
     }

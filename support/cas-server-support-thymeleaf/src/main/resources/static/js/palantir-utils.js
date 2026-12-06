@@ -776,6 +776,8 @@ class PalantirPolling {
 
     static clock = null;
 
+    static suspended = false;
+
     /**
      * Read something again and again.
      *
@@ -851,7 +853,7 @@ class PalantirPolling {
      *        apply are asked again
      */
     static beat(changed = false) {
-        if (document.visibilityState !== "visible") {
+        if (document.visibilityState !== "visible" || PalantirPolling.suspended) {
             return;
         }
         const now = Date.now();
@@ -908,9 +910,10 @@ class PalantirPollStatus {
     });
 
     /**
-     * Follow a read the clock or the page started: on its way until it settles, then read or failed. A read that
-     * answers <code>false</code> failed too, and one that answers <code>null</code> read nothing, such as when its panel
-     * was not shown.
+     * Follow a read the clock or the page started: on its way until it settles, then read or failed. A request CAS
+     * answered counts as read, whatever its body says, even <code>false</code> or <code>null</code>. Any other read that
+     * answers <code>false</code> failed, and one that answers <code>null</code> read nothing, such as when its panel was
+     * not shown.
      *
      * @param poll the poll
      * @param started what the read started, if anything
@@ -920,11 +923,15 @@ class PalantirPollStatus {
         if (!started || typeof started.then !== "function") {
             return started;
         }
+        const request = typeof started.abort === "function" && typeof started.getAllResponseHeaders === "function";
         poll.refreshing = true;
         PalantirPollStatus.render(poll, Date.now());
         return Promise.resolve(started)
             .then(result => {
-                if (result === false) {
+                if (request) {
+                    poll.succeeded = Date.now();
+                    poll.failed = null;
+                } else if (result === false) {
                     poll.failed = Date.now();
                 } else if (result !== null) {
                     poll.succeeded = Date.now();
@@ -1597,27 +1604,6 @@ function displayBanner(error) {
     }
     notyf.dismissAll();
     notyf.error(message);
-}
-
-function waitForActuator(endpoint, intervalMs = 2000) {
-    return new Promise((resolve) => {
-        function poll() {
-            $.ajax({
-                url: endpoint,
-                method: "GET",
-                dataType: "json",
-                timeout: 3000
-            })
-                .done(function (data) {
-                    resolve(data);
-                })
-                .fail(function () {
-                    setTimeout(poll, intervalMs);
-                });
-        }
-
-        poll();
-    });
 }
 
 function highlightElements() {
