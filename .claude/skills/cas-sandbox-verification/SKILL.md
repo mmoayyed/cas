@@ -38,6 +38,13 @@ description: "Compile and test CAS changes from a restricted sandbox or remote V
   resource directories to `/tmp` too: run from the mount, a SAML JPA context did not start within the call's time limit,
   and from local copies it starts in seconds.
 
+- The maintainer may stage part of the work while a session runs: `git checkout -- <file>` then restores the staged
+  copy, not HEAD. Restore a file to HEAD with `git --no-optional-locks show HEAD:<path> > <path>` (the index is left
+  alone) and tell him to stage it again.
+- In a Cowork session the repository's subagents (`.claude/agents/*.md`) are not registered: run each as a
+  general-purpose agent told to `cat .claude/agents/<name>.md` first, follow it, and reach the repository only through
+  `device_bash` with read-only commands; their JSON replies work as defined (2026-12-05).
+
 ## Compile checks without Gradle
 
 - When a scenario was built locally, `webapp/cas-server-webapp-<server>/build/libs/*.war` holds every runtime jar of that

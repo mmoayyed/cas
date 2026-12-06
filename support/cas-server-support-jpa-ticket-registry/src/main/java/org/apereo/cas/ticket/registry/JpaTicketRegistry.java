@@ -424,7 +424,9 @@ public class JpaTicketRegistry extends AbstractTicketRegistry {
     /**
      * Query tickets by type, and optionally by id and principal. The rows are read and collected inside a transaction
      * of the registry: callers such as the ticket registry endpoint run without one, and outside a transaction the
-     * connection goes back to the pool and the result set is closed before it is read.
+     * connection goes back to the pool and the result set is closed before it is read. With encryption every ticket is
+     * stored as an encoded ticket and the type column cannot tell types apart, so the tickets read are kept by the prefix
+     * they carry, and the number asked for is counted among those rather than among the rows.
      *
      * @param criteria the criteria
      * @return the tickets
@@ -449,8 +451,8 @@ public class JpaTicketRegistry extends AbstractTicketRegistry {
             if (StringUtils.isNotBlank(criteria.getPrincipal())) {
                 query.setParameter("principalId", digestIdentifier(criteria.getPrincipal()));
             }
-            if (criteria.getCount() > 0) {
-                query.setMaxResults(Long.valueOf(criteria.getCount()).intValue());
+            if (criteria.getCount() > 0 && !isCipherExecutorEnabled()) {
+                query.setMaxResults((int) Math.min(criteria.getCount(), Integer.MAX_VALUE));
             }
             query.setLockMode(LockModeType.NONE);
             try (val rows = jpaBeanFactory.streamQuery(query)) {
@@ -459,6 +461,8 @@ public class JpaTicketRegistry extends AbstractTicketRegistry {
                     .map(this::toDetachedTicket)
                     .map(ticket -> criteria.isDecode() ? decodeTicket(ticket) : ticket)
                     .filter(Objects::nonNull)
+                    .filter(ticket -> !isCipherExecutorEnabled() || criteria.getType().equals(ticket.getPrefix()))
+                    .limit(criteria.getCount() > 0 ? criteria.getCount() : Long.MAX_VALUE)
                     .collect(Collectors.toList());
             }
         });

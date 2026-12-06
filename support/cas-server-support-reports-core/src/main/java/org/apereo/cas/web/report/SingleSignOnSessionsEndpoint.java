@@ -7,6 +7,7 @@ import org.apereo.cas.logout.slo.SingleLogoutRequestExecutor;
 import org.apereo.cas.ticket.IdleExpirationPolicy;
 import org.apereo.cas.ticket.Ticket;
 import org.apereo.cas.ticket.TicketGrantingTicket;
+import org.apereo.cas.ticket.proxy.ProxyGrantingTicket;
 import org.apereo.cas.ticket.registry.TicketRegistry;
 import org.apereo.cas.ticket.registry.TicketRegistryQueryCriteria;
 import org.apereo.cas.util.DateTimeUtils;
@@ -374,18 +375,14 @@ public class SingleSignOnSessionsEndpoint extends BaseCasRestActuatorEndpoint {
     }
 
     private Stream<Map<String, Object>> getActiveSsoSessions(final SsoSessionsRequest ssoSessionsRequest) {
-        val option = Optional.ofNullable(ssoSessionsRequest.getType()).map(SsoSessionReportOptions::valueOf).orElse(SsoSessionReportOptions.ALL);
+        val option = toReportOption(ssoSessionsRequest);
         return getNonExpiredTicketGrantingTickets(ssoSessionsRequest)
-            .map(TicketGrantingTicket.class::cast)
-            .filter(tgt -> switch (option) {
-                case PROXIED -> tgt.getProxiedBy() != null;
-                case DIRECT -> tgt.getProxiedBy() == null;
-                default -> true;
-            })
-            .filter(tgt -> StringUtils.isBlank(ssoSessionsRequest.getUsername())
-                || Strings.CI.equals(ssoSessionsRequest.getUsername(), tgt.getAuthentication().getPrincipal().getId()))
             .sorted(Comparator.comparing(TicketGrantingTicket::getId))
             .map(tgt -> buildSingleSignOnSessionFromTicketGrantingTicket(option, tgt));
+    }
+
+    private static SsoSessionReportOptions toReportOption(final SsoSessionsRequest ssoSessionsRequest) {
+        return Optional.ofNullable(ssoSessionsRequest.getType()).map(SsoSessionReportOptions::valueOf).orElse(SsoSessionReportOptions.ALL);
     }
 
     private static Map<String, Object> buildSingleSignOnSessionFromTicketGrantingTicket(
@@ -443,29 +440,44 @@ public class SingleSignOnSessionsEndpoint extends BaseCasRestActuatorEndpoint {
     }
 
     /**
-     * The single sign-on sessions the request pages through: those of the user, when one is given, which registries
-     * that keep each user's sessions apart, such as Redis, read without going through other tickets; otherwise the
-     * ticket-granting tickets of the registry, asked for by type, so that the page counts sessions only and other
-     * tickets are not read. The page starts at {@code from} and holds at most {@code count} sessions.
+     * The single sign-on sessions the request pages through: the ticket-granting tickets and the proxy-granting tickets of
+     * the registry, of the user when one is given, asked for by type and principal, which registries that keep tickets
+     * apart by type or by user, such as Redis, answer without reading other tickets. The sessions of the requested kind
+     * (direct, proxied or all) whose user id is exactly the one given, if any, are kept before the page is cut, so that
+     * the page counts those sessions only. The page starts at {@code from} and holds at most {@code count} sessions. The
+     * sessions of a user, which are few, are all asked for, since registries may match the user id regardless of case
+     * before they count; otherwise each type is asked for no more sessions than the page ends with, which the registry
+     * holds in memory, so a deep page costs as much as everything before it, and for all of them when that exceeds what
+     * registries that count results with an integer, such as JPA, accept. Pages follow the order in which the registry returns
+     * sessions, which need not be the same from one request to the next, and a registry that returns expired sessions it
+     * has not removed yet can make a page shorter than {@code count}.
      *
      * @param ssoSessionsRequest the request
      * @return the sessions that have not expired
      */
-    private Stream<? extends Ticket> getNonExpiredTicketGrantingTickets(final SsoSessionsRequest ssoSessionsRequest) {
+    private Stream<TicketGrantingTicket> getNonExpiredTicketGrantingTickets(final SsoSessionsRequest ssoSessionsRequest) {
         val registry = ticketRegistryProvider.getObject();
+        val option = toReportOption(ssoSessionsRequest);
+        val username = ssoSessionsRequest.getUsername();
         val from = Math.max(0, ssoSessionsRequest.getFrom());
         val count = ssoSessionsRequest.getCount() > 0 ? ssoSessionsRequest.getCount() : Long.MAX_VALUE;
-        final Stream<? extends Ticket> sessions = StringUtils.isNotBlank(ssoSessionsRequest.getUsername())
-            ? registry.getSessionsFor(ssoSessionsRequest.getUsername())
-            : registry.query(new TicketRegistryQueryCriteria()
-                    .setType(TicketGrantingTicket.PREFIX)
+        val pageEnd = StringUtils.isBlank(username) && count <= Integer.MAX_VALUE - from ? from + count : 0;
+        return Stream.of(TicketGrantingTicket.PREFIX, ProxyGrantingTicket.PROXY_GRANTING_TICKET_PREFIX)
+            .flatMap(prefix -> registry.query(new TicketRegistryQueryCriteria()
+                    .setType(prefix)
+                    .setPrincipal(username)
                     .setDecode(true)
-                    .setCount(count < Long.MAX_VALUE - from ? from + count : 0))
-                .stream()
-                .filter(Ticket.class::isInstance)
-                .map(Ticket.class::cast);
-        return sessions
-            .filter(ticket -> ticket instanceof TicketGrantingTicket && !ticket.isExpired())
+                    .setCount(pageEnd))
+                .stream())
+            .filter(TicketGrantingTicket.class::isInstance)
+            .map(TicketGrantingTicket.class::cast)
+            .filter(ticket -> !ticket.isExpired())
+            .filter(ticket -> switch (option) {
+                case PROXIED -> ticket.getProxiedBy() != null;
+                case DIRECT -> ticket.getProxiedBy() == null;
+                default -> true;
+            })
+            .filter(ticket -> StringUtils.isBlank(username) || Strings.CS.equals(username, ticket.getAuthentication().getPrincipal().getId()))
             .skip(from)
             .limit(count);
     }

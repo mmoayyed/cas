@@ -7,6 +7,7 @@
     "--cas.server.name=https://localhost:8443",
     "--cas.server.prefix=${cas.server.name}/cas",
     "--cas.service-registry.core.init-from-json=true",
+    "--cas.authn.accept.users=casuser::Mellon,redisbulk::Mellon,redisother::Mellon",
 
     "--cas.monitor.endpoints.endpoint.defaults.access=ANONYMOUS",
 

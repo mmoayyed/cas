@@ -156,6 +156,19 @@ public class OidcClientConfigurationEndpointController extends BaseOidcControlle
         }
     }
 
+    /**
+     * A new client secret that expires at the given date, encrypted the way secrets of registered clients are stored, as
+     * the registration request translator stores the first one.
+     *
+     * @param expirationDate the expiration date
+     * @return the client secret
+     */
+    protected OAuthRegisteredServiceClientSecret newClientSecret(final ZonedDateTime expirationDate) {
+        val clientSecret = getConfigurationContext().getClientSecretGenerator().getNewString();
+        val encodedSecret = getConfigurationContext().getRegisteredServiceCipherExecutor().encode(clientSecret);
+        return new OAuthRegisteredServiceClientSecret(encodedSecret, expirationDate.toEpochSecond());
+    }
+
     protected boolean processClientSecretExpirationIfAny(final OidcRegisteredService service) {
         val clientSecretExp = Beans.newDuration(getConfigurationContext().getCasProperties()
             .getAuthn().getOidc().getRegistration().getClientSecretExpiration()).toSeconds();
@@ -165,19 +178,14 @@ public class OidcClientConfigurationEndpointController extends BaseOidcControlle
 
             val secrets = service.getClientSecrets()
                 .stream()
-                .map(secret -> {
-                    val expired = getConfigurationContext().getClientSecretValidator().isClientSecretExpired(secret, service);
-                    val clientSecretGenerator = getConfigurationContext().getClientSecretGenerator();
-                    return expired
-                        ? new OAuthRegisteredServiceClientSecret(clientSecretGenerator.getNewString(), expirationDate.toEpochSecond())
-                        : secret;
-                })
+                .map(secret -> getConfigurationContext().getClientSecretValidator().isClientSecretExpired(secret, service)
+                    ? newClientSecret(expirationDate)
+                    : secret)
                 .collect(Collectors.toList());
             val dynamicRegistrationPropName = RegisteredServiceProperty.RegisteredServiceProperties.OIDC_DYNAMIC_CLIENT_REGISTRATION.getPropertyName();
             if (secrets.isEmpty() && service.getProperties().containsKey(dynamicRegistrationPropName)
                 && OidcClientRegistrationUtils.usesClientSecret(service.getTokenEndpointAuthenticationMethod())) {
-                val clientSecretGenerator = getConfigurationContext().getClientSecretGenerator().getNewString();
-                secrets.add(new OAuthRegisteredServiceClientSecret(clientSecretGenerator, expirationDate.toEpochSecond()));
+                secrets.add(newClientSecret(expirationDate));
             }
             service.setClientSecrets(secrets);
             return true;

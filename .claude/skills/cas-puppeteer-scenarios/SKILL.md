@@ -122,6 +122,15 @@ description: "Write and review puppeteer scenarios (ci/tests/puppeteer/scenarios
   `carLicense`, `postalCode` on `inetOrgPerson`).
 - CAS Redis templates write values LZ4-compressed and JDK-serialized, so `redis-cli GET` shows nothing readable;
   check `EXISTS` or `--scan` for keys instead.
+- Redis ticket registry checks compute the ticket key in the script: `CAS_TICKET:<prefix>:` plus
+  `crypto.createHash("sha256").update(id).digest("base64url")` (take the TGT id from `ssoSessions/users/<user>`), then
+  read `EXISTS`/`PTTL`; a principal's live sessions are `ZCOUNT CAS_PRINCIPAL:<lower-cased user> <now in s> +inf`, and
+  the search index answers `FT.SEARCH RedisTicketDocumentTagIndex "@attributes:{sessionindex\=<escaped value>}" NOCONTENT`
+  (`redis-ticket-registry-idle-timeout`, `delegated-login-saml2-slo-idp-backchannel`). With
+  `cas.ticket.registry.redis.crypto.enabled`, the user part of `CAS_PRINCIPAL:`/`CAS_PRINCIPAL_TICKETS:` is that same
+  digest of the lower-cased user id, and attribute tag names and values are the digest of the value as it is (`redis-ticket-registry-loadbalanced`,
+  variation `encrypted`). Redis crypto keys at the top level of `script.json` turn encryption on even with
+  `enabled=false`, so keep them inside the variation that wants them; a variation without `properties` is skipped.
 - Storage tests that extend `BaseAcceptableUsagePolicyRepositoryTests` only check that a submitted decision is read back
   when `hasLiveUpdates()` is true; the MongoDb and Redis repositories stored decisions without ever reading them, and
   their tests did not notice. Use a random principal there, since the backend outlives the test.

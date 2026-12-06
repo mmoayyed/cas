@@ -6,6 +6,7 @@ import org.apereo.cas.oidc.OidcConstants;
 import org.apereo.cas.services.DefaultRegisteredServiceExpirationPolicy;
 import org.apereo.cas.services.OidcRegisteredService;
 import org.apereo.cas.support.oauth.OAuth20Constants;
+import org.apereo.cas.support.oauth.services.OAuth20RegisteredServiceCipherExecutor;
 import lombok.val;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Tag;
@@ -206,6 +207,7 @@ class OidcClientConfigurationEndpointControllerTests {
             service.getClientSecrets().forEach(secret -> assertNotEquals(secret.getExpiration(), clientSecretExpiration));
             assertEquals(1, service.getClientSecrets().size());
             val renewedSecret = service.getClientSecrets().getFirst();
+            assertTrue(renewedSecret.getValue().startsWith(OAuth20RegisteredServiceCipherExecutor.ENCRYPTED_VALUE_PREFIX));
             assertNotEquals(originalSecret, oauthRegisteredServiceCipherExecutor.decode(renewedSecret.getValue()));
             assertFalse(renewedSecret.hasClientSecretExpired(service));
         }

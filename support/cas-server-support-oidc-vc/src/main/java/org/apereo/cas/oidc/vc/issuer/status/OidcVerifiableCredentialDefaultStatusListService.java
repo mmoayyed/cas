@@ -201,8 +201,9 @@ public class OidcVerifiableCredentialDefaultStatusListService implements OidcVer
 
     /**
      * Find the status list entries, of one status list or of all, by asking the ticket registry for its transient session
-     * tickets only, which registries that keep tickets apart by type, such as Redis with its search index or JPA with a
-     * table per type, answer without reading every other ticket.
+     * tickets only, which registries that keep tickets apart by type, such as Redis with its search index or JPA by its
+     * type column when tickets are not encrypted, answer without reading every other ticket. The transient session
+     * tickets of the registry, which are short-lived, are held in one list while they are filtered.
      *
      * @param statusListId the status list id, or null for every status list
      * @return the entries that have not expired

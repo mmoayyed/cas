@@ -1,5 +1,5 @@
 {
-  "dependencies": "pac4j-webflow,reports,pac4j-saml",
+  "dependencies": "pac4j-webflow,reports,pac4j-saml,redis-ticket-registry,redis-modules",
   "conditions": {
     "docker": "true"
   },
@@ -49,6 +49,21 @@
     "--management.endpoints.access.default=UNRESTRICTED",
     "--cas.monitor.endpoints.endpoint.defaults.access=ANONYMOUS"
   ],
-  "initScript": "${PWD}/ci/tests/puppeteer/scenarios/${SCENARIO}/init.sh"
+  "variations": [
+    {
+      "name": "default",
+      "properties": [
+        "--CasFeatureModule.TicketRegistry.redis.enabled=false"
+      ]
+    },
+    {
+      "name": "redis",
+      "properties": [
+        "--cas.ticket.registry.redis.host=localhost",
+        "--cas.ticket.registry.redis.port=6379"
+      ]
+    }
+  ],
+  "initScript": "${PWD}/ci/tests/puppeteer/scenarios/${SCENARIO}/init.sh,${PWD}/ci/tests/redis/run-redis-server.sh"
 }
 

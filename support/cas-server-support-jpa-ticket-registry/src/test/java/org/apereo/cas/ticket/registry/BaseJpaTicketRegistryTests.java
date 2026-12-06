@@ -15,6 +15,7 @@ import org.apereo.cas.services.RegisteredServiceTestUtils;
 import org.apereo.cas.support.oauth.OAuth20GrantTypes;
 import org.apereo.cas.support.oauth.OAuth20ResponseTypes;
 import org.apereo.cas.ticket.DefaultSecurityTokenTicketFactory;
+import org.apereo.cas.ticket.ServiceTicket;
 import org.apereo.cas.ticket.Ticket;
 import org.apereo.cas.ticket.TicketGrantingTicket;
 import org.apereo.cas.ticket.TicketGrantingTicketFactory;
@@ -250,6 +251,29 @@ public abstract class BaseJpaTicketRegistryTests extends BaseTicketRegistryTests
             assertFalse(candidates.contains(lasting.getId()));
         } finally {
             newTicketRegistry.deleteTicketsFor(principal);
+        }
+    }
+
+    @RepeatedTest(1)
+    void verifyQueryReturnsOnlyTicketsOfType() throws Throwable {
+        val registry = new JpaTicketRegistry(setupCipherExecutor(), ticketSerializationManager, ticketCatalog,
+            applicationContext, jpaBeanFactory, jpaTicketRegistryTransactionTemplate, casProperties);
+        val principal = UUID.randomUUID().toString();
+        val ticketGrantingTicket = new TicketGrantingTicketImpl(TestTicketIdentifiers.generate().ticketGrantingTicketId(),
+            CoreAuthenticationTestUtils.getAuthentication(principal), NeverExpiresExpirationPolicy.INSTANCE);
+        registry.addTicket(ticketGrantingTicket);
+        val serviceTicket = ticketGrantingTicket.grantServiceTicket(TestTicketIdentifiers.generate().serviceTicketId(),
+            RegisteredServiceTestUtils.getService(), NeverExpiresExpirationPolicy.INSTANCE, false, serviceTicketSessionTrackingPolicy);
+        registry.addTicket(serviceTicket);
+        try {
+            val tickets = registry.query(new TicketRegistryQueryCriteria()
+                .setType(ServiceTicket.PREFIX).setPrincipal(principal).setDecode(true).setCount(1));
+            assertEquals(List.of(serviceTicket.getId()), tickets.stream().map(ticket -> ((Ticket) ticket).getId()).toList());
+            val allTickets = registry.query(new TicketRegistryQueryCriteria()
+                .setType(ServiceTicket.PREFIX).setPrincipal(principal).setDecode(true));
+            assertEquals(List.of(serviceTicket.getId()), allTickets.stream().map(ticket -> ((Ticket) ticket).getId()).toList());
+        } finally {
+            registry.deleteTicketsFor(principal);
         }
     }
 

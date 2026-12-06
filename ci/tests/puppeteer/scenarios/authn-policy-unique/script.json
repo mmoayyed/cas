@@ -1,5 +1,5 @@
 {
-  "dependencies": "core",
+  "dependencies": "core,reports,redis-ticket-registry,redis-modules",
   "conditions": {
     "docker": "true"
   },
@@ -8,7 +8,26 @@
     "--cas.server.prefix=${cas.server.name}/cas",
 
     "--cas.authn.policy.unique-principal.enabled=true",
-    "--cas.service-registry.core.init-from-json=true"
+    "--cas.service-registry.core.init-from-json=true",
+
+    "--cas.monitor.endpoints.endpoint.defaults.access=ANONYMOUS",
+    "--management.endpoints.web.exposure.include=ssoSessions",
+    "--management.endpoints.access.default=UNRESTRICTED"
   ],
-  "initScript": "${PWD}/ci/tests/httpbin/run-httpbin-server.sh"
+  "variations": [
+    {
+      "name": "default",
+      "properties": [
+        "--CasFeatureModule.TicketRegistry.redis.enabled=false"
+      ]
+    },
+    {
+      "name": "redis",
+      "properties": [
+        "--cas.ticket.registry.redis.host=localhost",
+        "--cas.ticket.registry.redis.port=6379"
+      ]
+    }
+  ],
+  "initScript": "${PWD}/ci/tests/httpbin/run-httpbin-server.sh,${PWD}/ci/tests/redis/run-redis-server.sh"
 }

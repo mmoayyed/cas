@@ -60,6 +60,11 @@ test coverage of the CAS codebase is approximately `95%`.
   replay and throttling; SAML2 signing and encryption activated by metadata entity attributes; the attributes of the
   ticket-granting cookie; the embedded Tomcat remote address filter and basic authentication; and the protocol policy,
   ticket isolation and encrypted properties of tenants.
+- {: .changed data-area="project"} Browser tests now cover the reworked Redis ticket registry: every session of a user
+  across two nodes with and without ticket encryption, encrypted registries keeping no user, ticket or service
+  identifier in clear, the unique principal policy, listing and removing more than a thousand sessions of one user,
+  delegated SAML2 back-channel logout through the search index, and the Redis lifetimes of regular, remember-me and
+  long-used sessions.
 
 ### JSpecify & NullAway
 {: data-area="project"}
@@ -75,13 +80,14 @@ during compile time.
 The [Redis ticket registry](../ticketing/Redis-Ticket-Registry.html) is reworked for registries that hold millions of tickets:
 
 - Every ticket issued to a user is listed in a per-user index, so removing all tickets of a user, or looking up a user's tickets
-  of one type, reads that index instead of scanning the registry. Users are matched regardless of case.
+  of one type, reads that index instead of scanning the registry. Users are matched regardless of case, except when a
+  user's single sign-on sessions are listed, which returns only the sessions of that exact user id.
 - Every single sign-on session of a user is kept in the user's session list, whatever the service tracking policy. With the
   default policy, the list used to hold only the latest session, so a user signed in on two devices showed one session, and
   logging out of the latest one let the [unique principal policy](../authentication/Configuring-Authentication-Policy-UniquePrincipal.html)
   allow another login while the other session was still active. Counting a user's sessions no longer writes to Redis.
 - Each ticket write, removal and logout is sent as one batch of commands, together with the notification that tells other
-  nodes to drop their cached copy; writing a new ticket no longer asks Redis to remove fields it never had. Tickets leave Redis no later than the maximum lifetime of their expiration policy, and
+  nodes to drop their cached copy. Tickets leave Redis no later than the maximum lifetime of their expiration policy, and
   remember-me sessions live by the remember-me policy.
 - Listing and removing many tickets works a thousand tickets at a time, over a dedicated connection, without holding every
   key of the registry in memory.
@@ -98,6 +104,8 @@ The [Redis ticket registry](../ticketing/Redis-Ticket-Registry.html) is reworked
 - Ticket keys use a short digest of the ticket identifier, whether tickets are encrypted or not, so that each user's
   ticket index and sessions stay in the compact encoding of Redis, which needs every entry to be at most 64 bytes long:
   a user's list with a single entry took about 930 bytes in the larger encoding and about 120 in the compact one.
+- The locks taken on tickets are kept under the same digest of the ticket identifier, so ticket identifiers no longer
+  appear in Redis, even briefly.
 - Each ticket is stored as compact binary data. Every ticket registry that
   [encrypts tickets](../installation/Ticket-Registry-Replication-Encryption.html) now compresses them before encrypting
   them, and tickets encrypted by earlier versions can still be read; in Redis, encrypted tickets take several times less
@@ -178,6 +186,10 @@ These numbers come from single runs on one machine and show orders of magnitude 
 - {: .fixed data-area="oidc"} An OpenID Connect application whose scopes are `openid` and `device_sso` keeps the attribute
   release policy assigned to it, as one with only the `openid` scope does, instead of releasing no claims at all. A JWT access
   token issued by a token exchange always carries its actor (`act`), whatever the attribute release policy of the application.
+- {: .fixed data-area="oidc"} A client secret that the [client configuration endpoint](../authentication/OIDC-Authentication-Dynamic-Registration.html)
+  renews once it expires, or adds to a dynamically registered client that has none, is stored encrypted like the secret
+  issued at registration; it used to be stored as plain text in the service registry.
+
 ### MCP Server
 {: .new data-area="operations"}
 

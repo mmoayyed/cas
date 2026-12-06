@@ -1,5 +1,8 @@
 const cas = require("../../cas.js");
 const assert = require("assert");
+const crypto = require("crypto");
+
+const SERVICE = "https://localhost:9859/anything/cas";
 
 async function removeAllSessions() {
     await cas.logg("Removing all SSO Sessions");
@@ -135,9 +138,175 @@ async function testOidcApplication() {
     await removeAllSessions();
 }
 
+/**
+ * The key the Redis ticket registry keeps a ticket-granting ticket under: CAS_TICKET:TGT: followed by the URL-safe
+ * Base64 SHA-256 digest of the ticket id (RedisKeyGenerator.digest).
+ */
+function redisTicketGrantingTicketKey(ticketGrantingTicket) {
+    return `CAS_TICKET:TGT:${crypto.createHash("sha256").update(ticketGrantingTicket, "utf8").digest("base64url")}`;
+}
+
+async function redisCli(...args) {
+    return cas.dockerExec("redis_server_master", ["redis-cli", ...args]);
+}
+
+/**
+ * Milliseconds until Redis drops the ticket-granting ticket: -2 once the key is gone, -1 for a key without expiration.
+ */
+async function redisTimeToLive(ticketGrantingTicket) {
+    return parseInt(await redisCli("PTTL", redisTicketGrantingTicketKey(ticketGrantingTicket)), 10);
+}
+
+async function existsInRedis(ticketGrantingTicket) {
+    return (await redisCli("EXISTS", redisTicketGrantingTicketKey(ticketGrantingTicket))) === "1";
+}
+
+/**
+ * The sessions of the principal that Redis still counts as live: the members of CAS_PRINCIPAL:<principal>, scored by the
+ * expiration of their ticket-granting ticket in epoch seconds, from now on, as countSessionsFor counts them.
+ */
+async function liveSessionsInRedis(principal = "casuser") {
+    const now = Math.floor(Date.now() / 1000);
+    return parseInt(await redisCli("ZCOUNT", `CAS_PRINCIPAL:${principal}`, `${now}`, "+inf"), 10);
+}
+
+async function ssoSessionsFor(principal = "casuser") {
+    return cas.doGet(`https://localhost:8443/cas/actuator/ssoSessions/users/${principal}`,
+        (res) => res.data.activeSsoSessions, (error) => {
+            throw error;
+        }, {"Accept": "application/json"});
+}
+
+/**
+ * A remember-me session lives by the remember-me policy (hard timeout of 60 seconds), not by the regular five-second
+ * idle timeout, in CAS and in Redis, while a regular session opened next to it ends after five idle seconds.
+ */
+async function testRememberMeSession() {
+    await removeAllSessions();
+    const regularTimeout = 5000;
+    const rememberMeTimeout = 60000;
+    const browser = await cas.newBrowser(cas.browserOptions());
+    try {
+        const rememberedPage = await cas.newPage(await browser.createBrowserContext());
+        await cas.gotoLogin(rememberedPage);
+        await cas.click(rememberedPage, "#rememberMeButton");
+        await cas.loginWith(rememberedPage);
+        await cas.assertCookie(rememberedPage);
+
+        const regularPage = await cas.newPage(await browser.createBrowserContext());
+        await cas.gotoLogin(regularPage);
+        await cas.loginWith(regularPage);
+        await cas.assertCookie(regularPage);
+
+        const sessions = await ssoSessionsFor();
+        assert.equal(sessions.length, 2, `Expected two SSO sessions, found ${JSON.stringify(sessions)}`);
+        const remembered = sessions.find((session) => session.remember_me === true)?.ticket_granting_ticket;
+        const regular = sessions.find((session) => session.remember_me === false)?.ticket_granting_ticket;
+        assert(remembered !== undefined && regular !== undefined);
+
+        let ttl = await redisTimeToLive(remembered);
+        await cas.log(`Remember-me session ${remembered} expires from Redis in ${ttl} ms`);
+        assert(ttl > regularTimeout && ttl <= rememberMeTimeout, `Unexpected Redis expiration of the remember-me session: ${ttl} ms`);
+        const regularTtlAfterLogin = await redisTimeToLive(regular);
+        await cas.log(`Regular session ${regular} expires from Redis in ${regularTtlAfterLogin} ms`);
+
+        await cas.log("Waiting past the regular timeout...");
+        await cas.sleep(regularTimeout + 1500);
+        const regularKeyAfterTimeout = await existsInRedis(regular);
+        const liveSessionsAfterTimeout = await liveSessionsInRedis();
+
+        await cas.log("The remember-me session must still be there");
+        await cas.gotoLogin(rememberedPage);
+        await cas.assertCookie(rememberedPage);
+        await cas.assertPageTitle(rememberedPage, "CAS - Central Authentication Service Log In Successful");
+        ttl = await redisTimeToLive(remembered);
+        await cas.log(`Remember-me session ${remembered} now expires from Redis in ${ttl} ms`);
+        assert(ttl > regularTimeout, `The remember-me session must outlive the regular timeout in Redis, yet expires in ${ttl} ms`);
+
+        await cas.log("The regular session must be gone");
+        await cas.gotoLogin(regularPage);
+        await cas.assertCookie(regularPage, false);
+        const remaining = await ssoSessionsFor();
+        assert.equal(remaining.length, 1, `Expected only the remember-me session, found ${JSON.stringify(remaining)}`);
+        assert.equal(remaining[0].ticket_granting_ticket, remembered);
+
+        /*
+         * The regular session leaves Redis at its own idle timeout too: the registry resolves the policy the remember-me
+         * policy delegates to, and takes its idle expiration, so the session is gone from Redis and from the principal's
+         * live sessions as soon as CAS ends it.
+         */
+        assert(regularTtlAfterLogin > 0 && regularTtlAfterLogin <= regularTimeout + 500,
+            `The regular session must expire from Redis within ${regularTimeout} ms, yet expires in ${regularTtlAfterLogin} ms`);
+        assert.equal(regularKeyAfterTimeout, false, "The regular session must be gone from Redis after its idle timeout");
+        assert.equal(liveSessionsAfterTimeout, 1, "Redis must count only the remember-me session as live");
+    } finally {
+        await cas.closeBrowser(browser);
+        await removeAllSessions();
+    }
+}
+
+/**
+ * A session that stays in use ends at the maximum lifetime of its policy (15 seconds), although it is never idle for its
+ * idle timeout (12 seconds), and leaves Redis at that time: the Redis expiration of the ticket-granting ticket follows its
+ * idle expiration, capped by its maximum expiration.
+ */
+async function testMaximumLifetime() {
+    await removeAllSessions();
+    const maximumLifetime = 15000;
+    const idleTimeout = 12000;
+    const browser = await cas.newBrowser(cas.browserOptions());
+    try {
+        const page = await cas.newPage(await browser.createBrowserContext());
+        await cas.gotoLogin(page);
+        await cas.loginWith(page);
+        const loggedInAt = Date.now();
+        await cas.assertCookie(page);
+        const sessions = await ssoSessionsFor();
+        assert.equal(sessions.length, 1, `Expected one SSO session, found ${JSON.stringify(sessions)}`);
+        const ticketGrantingTicket = sessions[0].ticket_granting_ticket;
+
+        await cas.log("Asking for service tickets to keep the SSO session in use...");
+        let lastUsedAt = loggedInAt;
+        while (Date.now() - loggedInAt < maximumLifetime - 4000) {
+            lastUsedAt = Date.now();
+            await cas.gotoLogin(page, SERVICE);
+            await cas.assertTicketParameter(page);
+            const elapsed = Date.now() - loggedInAt;
+            const ttl = await redisTimeToLive(ticketGrantingTicket);
+            await cas.log(`${elapsed} ms after login, the ticket-granting ticket expires from Redis in ${ttl} ms`);
+            assert(ttl > 0, `The ticket-granting ticket must be in Redis while the session is in use, yet its time to live is ${ttl}`);
+            assert(ttl <= maximumLifetime - elapsed + 1000,
+                `The ticket-granting ticket must expire from Redis by its maximum lifetime, yet expires in ${ttl} ms, ${elapsed} ms after login`);
+            await cas.sleep(1500);
+        }
+
+        await cas.sleep(Math.max(0, maximumLifetime + 1500 - (Date.now() - loggedInAt)));
+        assert(Date.now() - lastUsedAt < idleTimeout, "The session must not have been idle for its idle timeout");
+        await cas.log("The maximum lifetime has passed while the session was in use; the session must be gone");
+        assert.equal(await existsInRedis(ticketGrantingTicket), false, "The ticket-granting ticket must be gone from Redis");
+        assert.equal(await liveSessionsInRedis(), 0, "Redis must count no live session");
+        assert.equal((await ssoSessionsFor()).length, 0);
+        await cas.gotoLogin(page, SERVICE);
+        await cas.assertTicketParameter(page, false);
+        await cas.assertCookie(page, false);
+    } finally {
+        await cas.closeBrowser(browser);
+        await removeAllSessions();
+    }
+}
+
 (async () => {
-    await testCasApplication();
-    await cas.separator();
-    await testOidcApplication();
+    switch (process.env.SCENARIO_VARIATION) {
+    case "remember-me":
+        await testRememberMeSession();
+        break;
+    case "maximum-lifetime":
+        await testMaximumLifetime();
+        break;
+    default:
+        await testCasApplication();
+        await cas.separator();
+        await testOidcApplication();
+    }
 })();
 

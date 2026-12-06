@@ -27,9 +27,30 @@
     
     "--CasFeatureModule.TicketRegistry.redis-messaging.enabled=false",
     "--cas.ticket.registry.redis.host=localhost",
-    "--cas.ticket.registry.redis.port=6379",
-
-    "--cas.ticket.tgt.timeout.max-time-to-live-in-seconds=PT5S"
+    "--cas.ticket.registry.redis.port=6379"
+  ],
+  "variations": [
+    {
+      "name": "idle-timeout",
+      "properties": [
+        "--cas.ticket.tgt.timeout.max-time-to-live-in-seconds=PT5S"
+      ]
+    },
+    {
+      "name": "remember-me",
+      "properties": [
+        "--cas.ticket.tgt.timeout.max-time-to-live-in-seconds=PT5S",
+        "--cas.ticket.tgt.remember-me.enabled=true",
+        "--cas.ticket.tgt.remember-me.time-to-kill-in-seconds=PT60S"
+      ]
+    },
+    {
+      "name": "maximum-lifetime",
+      "properties": [
+        "--cas.ticket.tgt.primary.max-time-to-live-in-seconds=PT15S",
+        "--cas.ticket.tgt.primary.time-to-kill-in-seconds=PT12S"
+      ]
+    }
   ],
   "initScript": "${PWD}/ci/tests/redis/run-redis-server.sh,${PWD}/ci/tests/httpbin/run-httpbin-server.sh"
 }

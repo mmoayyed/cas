@@ -304,7 +304,11 @@ public class RedisTicketRegistry extends AbstractTicketRegistry implements Clean
 
     /**
      * Read the principal's sessions, the keys of its ticket-granting tickets scored by their expiration, a thousand
-     * live sessions at a time, and read the tickets in batches of the same size.
+     * live sessions at a time, and read the tickets in batches of the same size. The sessions are kept under the
+     * principal id regardless of case, so that counting and removing them matches every spelling of it, while the
+     * sessions handed out here are those of the principal id exactly, as the default registry returns them: a session
+     * carries its ticket-granting ticket, and listing it for another principal whose id only differs in case, such
+     * as on the account profile page, would disclose it.
      *
      * @param principalId the principal id
      * @return the ticket-granting tickets of the principal that have not expired
@@ -315,7 +319,9 @@ public class RedisTicketRegistry extends AbstractTicketRegistry implements Clean
             .flatMap(this::toSessionsKey)
             .map(sessionsKey -> {
                 val keys = liveMembersOf(sessionsKey).filter(this::isTicketGrantingTicketKey);
-                return readTickets(keys).filter(ticket -> !ticket.isExpired());
+                return readTickets(keys).filter(ticket -> !ticket.isExpired()
+                    && ticket instanceof final AuthenticationAwareTicket aat && aat.getAuthentication() != null
+                    && Strings.CS.equals(aat.getAuthentication().getPrincipal().getId(), principalId));
             })
             .orElseGet(Stream::empty);
     }
@@ -936,11 +942,12 @@ public class RedisTicketRegistry extends AbstractTicketRegistry implements Clean
     }
 
     /**
-     * Write the ticket and everything that tracks it in one batch: the ticket hash, fields of a previous
-     * version that this one no longer has, the ticket expiration, the principal's ticket index, the
+     * Write the ticket and everything that tracks it in one batch: the ticket hash, for an update the fields of a
+     * previous version that this one no longer has, the ticket expiration, the principal's ticket index, the
      * principal's sessions for ticket-granting tickets and, for an update, the message that tells other nodes
-     * to drop their cached copy. A new ticket needs no such message, since no node can have cached it yet; a ticket
-     * added again under an id that exists, which adds no new field to its hash, is announced once the batch returns.
+     * to drop their cached copy. A new ticket needs neither, since it has no previous version and no node can have
+     * cached it yet; a ticket added again under an id that exists, whose hash then gains fewer new fields than were
+     * written, has those fields removed and is announced in a second batch once the first returns.
      * Fields left from a previous version of the ticket are removed only where they can differ: the type, which
      * an encrypted body does not have, and the fields of the search index, when it is available.
      * The hash is written with the fields of the document as bytes, without the type hints and the keyspace set
@@ -968,7 +975,7 @@ public class RedisTicketRegistry extends AbstractTicketRegistry implements Clean
         val replies = executeBatch(commands -> {
             val futures = new ArrayList<RedisFuture<?>>();
             futures.add(commands.hset(redisKey, hash));
-            if (absentFields.length > 0) {
+            if (announce && absentFields.length > 0) {
                 futures.add(commands.hdel(redisKey, absentFields));
             }
             futures.add(commands.pexpireat(redisKey, expiration.toEpochMilli()));
@@ -984,9 +991,12 @@ public class RedisTicketRegistry extends AbstractTicketRegistry implements Clean
             }
             return futures;
         });
-        if (!announce && toCount(replies) == 0) {
+        if (!announce && toCount(replies) < hash.size() && (absentFields.length > 0 || messagePublisher.getIfAvailable() != null)) {
             executeBatch(commands -> {
                 val futures = new ArrayList<RedisFuture<?>>();
+                if (absentFields.length > 0) {
+                    futures.add(commands.hdel(redisKey, absentFields));
+                }
                 publishInvalidation(commands, futures, List.of(digestedId));
                 return futures;
             });

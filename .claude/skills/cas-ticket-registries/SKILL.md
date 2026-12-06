@@ -248,6 +248,10 @@ description: "Review and change ticket registries: stateless (compact tickets), 
 - `getSessionsWithAttributes` binds the ticket type and values; attribute names stay in the JSON paths as quoted literals
   (bound on Postgres via `->`, which is matched with `jsonb_exists` rather than the `?` operator Hibernate would read as a
   parameter). `build/jpa-ticket-registry-run.sh` runs the module against MySQL, MariaDB and Postgres in turn.
+- JPA `query(criteria)` with encryption on: every row's type column is the encoded-ticket class, so the SQL type filter
+  matches every ticket; the decoded tickets are kept by `getPrefix()` and the count is applied after that filter, never
+  as `setMaxResults` (callers such as the SSO sessions endpoint, the MCP token tools and the OIDC-VC services rely on
+  `query` returning one type only).
 - JPA registry streams (`stream`, `getSessionsFor`, `getTicketsFor`, and `getTickets(predicate)` on top of `stream`) read
   lazily only inside a ticket transaction (the ticket `EntityManagerFactory` is bound,
   `JpaTicketRegistry.streamTickets`). Outside one, MySQL fails on the first row with "Operation not allowed after
@@ -305,3 +309,10 @@ description: "Review and change ticket registries: stateless (compact tickets), 
 - Search index `RedisTicketDocumentTagIndex`: TAG fields only, separator `\u001F` (service ids and DNs contain commas): `prefix` and `service` case-sensitive, `attributes` case-insensitive with one `name=value` tag per value, only for `SEARCHABLE_ATTRIBUTE_NAMES` (`sid`, `sessionindex`: delegated single logout; indexing every attribute measured 3x the session memory), and `getSessionsWithAttributes` searches only when every queried name is one of them, else `super` reads every session; digested with encryption. Query `@field:{a | b}` with every non-alphanumeric escaped (`toTagQuery`). Changing the schema needs a new index name and `dropIndex(<old name>)` at startup. Lookups are `FT.AGGREGATE ... LOAD __key WITHCURSOR COUNT 1000` (one-minute max idle; RediSearch caps cursors per index), then `readTickets`; close the stream. `query` by type without a principal takes its keys from `@prefix:{type}` (`keysOfType`), falling back to `SCAN MATCH` without search.
 - Counts: all tickets from `RedisModulesOperations.countDocuments` (`FT.INFO num_docs`, constant time, dispatched through Lettuce since 7.8 has no `ftInfo`; RESP2 list or RESP3 map; implement `ProtocolKeyword` as an anonymous class, not an enum, which trips deprecation lint); per type and per service through `FT.SEARCH ... LIMIT 0 0`; `countTicketsByType` counts each catalog prefix that way. Without search, counts scan with `COUNT 10000`.
 - The 2M-ticket benchmark of `deleteTicketsFor` (about 4 ms per user, independent of registry size) is written up in the release notes; it was a temporary test, gated by an environment variable since Gradle does not forward `-D` system properties to test JVMs.
+- Locks on tickets (`casTicketRegistryLockRepository`) are taken under `RedisKeyGenerator.digest(lockKey)`: Spring
+  Integration's `RedisLockRegistry` stores `cas-RedisLockRegistry:<key>` as given, and every key is a ticket id (TGT, PGT,
+  ST, and each ticket the cleaner removes), which would otherwise sit in Redis in clear while held (`RedisTicketRegistryLockRepositoryTests`). Scenarios:
+  `redis-ticket-registry-loadbalanced` (two nodes, `plain`/`encrypted` variations, per-user session list and index),
+  `redis-ticket-service-registry` (1,100 TGTs of one user, listing and removal past one read batch),
+  `redis-ticket-registry-idle-timeout` (idle, remember-me and maximum-lifetime TTLs), `authn-policy-unique` and
+  `delegated-login-saml2-slo-idp-backchannel` (each with `default` and `redis` variations).

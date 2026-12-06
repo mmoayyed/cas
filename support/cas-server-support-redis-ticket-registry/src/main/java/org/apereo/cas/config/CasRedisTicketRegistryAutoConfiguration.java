@@ -306,6 +306,16 @@ public class CasRedisTicketRegistryAutoConfiguration {
                 .get();
         }
 
+        /**
+         * Lock repository whose locks live in Redis under the digest of the lock key, as ticket keys do. Every lock is taken
+         * on a ticket id (ticket-granting, proxy-granting and service tickets, and each ticket the cleaner removes). The
+         * Redis lock registry keeps a lock under its key as given, so without the digest those ticket ids would be written
+         * to Redis in clear while their locks are held, even when tickets are encrypted.
+         *
+         * @param applicationContext                 the application context
+         * @param casTicketRegistryRedisLockRegistry the Redis lock registry
+         * @return the lock repository
+         */
         @Bean
         @RefreshScope(proxyMode = ScopedProxyMode.DEFAULT)
         public LockRepository casTicketRegistryLockRepository(
@@ -314,7 +324,7 @@ public class CasRedisTicketRegistryAutoConfiguration {
             final LockRegistry casTicketRegistryRedisLockRegistry) {
             return BeanSupplier.of(LockRepository.class)
                 .when(CONDITION_LOCKING.given(applicationContext.getEnvironment()))
-                .supply(() -> new DefaultLockRepository(casTicketRegistryRedisLockRegistry::obtain))
+                .supply(() -> new DefaultLockRepository(lockKey -> casTicketRegistryRedisLockRegistry.obtain(RedisKeyGenerator.digest(lockKey.toString()))))
                 .otherwise(LockRepository::noOp)
                 .get();
         }

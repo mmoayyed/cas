@@ -7,8 +7,12 @@ import org.apereo.cas.configuration.CasConfigurationProperties;
 import org.apereo.cas.logout.slo.SingleLogoutRequestExecutor;
 import org.apereo.cas.mock.MockTicketGrantingTicket;
 import org.apereo.cas.services.RegisteredServiceTestUtils;
+import org.apereo.cas.ticket.ProxyGrantingTicketImpl;
+import org.apereo.cas.ticket.expiration.NeverExpiresExpirationPolicy;
+import org.apereo.cas.ticket.proxy.ProxyGrantingTicket;
 import org.apereo.cas.ticket.registry.TicketRegistry;
 import org.apereo.cas.ticket.registry.TicketRegistryQueryCriteria;
+import org.apereo.cas.util.DefaultUniqueTicketIdGenerator;
 import org.apereo.cas.util.serialization.JacksonObjectMapperFactory;
 import org.apereo.cas.util.spring.DirectObjectProvider;
 import lombok.val;
@@ -168,7 +172,7 @@ class SingleSignOnSessionsEndpointTests extends AbstractCasEndpointTests {
         }
         mockMvc.perform(get("/actuator/ssoSessions")
                 .accept(MediaType.APPLICATION_JSON)
-                .queryParam("username", username.toUpperCase(Locale.ROOT))
+                .queryParam("username", username)
                 .queryParam("count", "2"))
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.activeSsoSessions.length()", equalTo(2)));
@@ -184,6 +188,23 @@ class SingleSignOnSessionsEndpointTests extends AbstractCasEndpointTests {
                 .queryParam("count", "1"))
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.activeSsoSessions.length()", equalTo(1)));
+
+        val proxyGrantingTicket = new ProxyGrantingTicketImpl(
+            new DefaultUniqueTicketIdGenerator().getNewTicketId(ProxyGrantingTicket.PROXY_GRANTING_TICKET_PREFIX),
+            RegisteredServiceTestUtils.getService(UUID.randomUUID().toString()), null, authentication, NeverExpiresExpirationPolicy.INSTANCE);
+        ticketRegistry.addTicket(proxyGrantingTicket);
+        mockMvc.perform(get("/actuator/ssoSessions")
+                .accept(MediaType.APPLICATION_JSON)
+                .queryParam("type", SingleSignOnSessionsEndpoint.SsoSessionReportOptions.PROXIED.getType()))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.activeSsoSessions[?(@.ticket_granting_ticket == '%s')]".formatted(proxyGrantingTicket.getId())).exists());
+        mockMvc.perform(get("/actuator/ssoSessions")
+                .accept(MediaType.APPLICATION_JSON)
+                .queryParam("type", SingleSignOnSessionsEndpoint.SsoSessionReportOptions.PROXIED.getType())
+                .queryParam("count", "1"))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.activeSsoSessions.length()", equalTo(1)))
+            .andExpect(jsonPath("$.activeSsoSessions[0].is_proxied", equalTo(true)));
     }
 
     @Test
@@ -202,7 +223,7 @@ class SingleSignOnSessionsEndpointTests extends AbstractCasEndpointTests {
             applicationContext.getBean(CasConfigurationProperties.class), new DirectObjectProvider<>(mock(SingleLogoutRequestExecutor.class)));
         endpoint.getSsoSessions(new SingleSignOnSessionsEndpoint.SsoSessionsRequest());
         endpoint.getSsoSessionsForUser(username);
-        assertEquals(List.of(true, true), transactionActive);
+        assertEquals(List.of(true, true, true), transactionActive);
     }
 
     @Test

@@ -28,6 +28,23 @@
     "--cas.tgc.crypto.encryption.key=u696jJnPvm1DHLR7yVCSKMMzzoPoFxJZW4-MP1CkM5w",
     "--cas.tgc.crypto.signing.key=zPdNCd0R1oMR0ClzEqZzapkte8rO0tNvygYjmHoUhitAu6CBscwMC3ZTKy8tleTKiQ6GVcuiQQgxfd1nSKxf7w"
   ],
+  "variations": [
+    {
+      "name": "plain",
+      "properties": [
+        "--cas.ticket.tgt.core.service-tracking-policy=MOST_RECENT"
+      ]
+    },
+    {
+      "name": "encrypted",
+      "properties": [
+        "--cas.ticket.tgt.core.service-tracking-policy=ALL",
+        "--cas.ticket.registry.redis.crypto.enabled=true",
+        "--cas.ticket.registry.redis.crypto.encryption.key=9lt91N0nw8JGyUiGitLRJg",
+        "--cas.ticket.registry.redis.crypto.signing.key=stgcOPneSZr6KAjntYXly5zfG005A16-b7g25XfYtDSYJzpl1oLsHfhE0YH_SuOUXv2xX6WdSP-W93vsmSRt4g"
+      ]
+    }
+  ],
   "jvmArgs": "-Djava.net.preferIPv4Stack=true -Djava.net.preferIPv4Addresses=true",
   "bootstrapScript": "${PWD}/ci/tests/puppeteer/scenarios/${SCENARIO}/bootstrap.sh",
   "instances": 2,
