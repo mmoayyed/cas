@@ -847,20 +847,36 @@ select + span[role="combobox"] {
 }
 
 .registered-service-client-secret-row {
-    gap: .5rem;
-    flex-wrap: wrap;
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr));
+    align-items: end;
+    gap: .75rem 1rem;
+    padding-top: .5rem;
+}
+
+.registered-service-client-secret-row + .registered-service-client-secret-row {
+    margin-top: .5rem;
+    padding-top: 1rem;
+    border-top: 1px solid var(--palantir-divider, #e3e8ee);
+}
+
+.registered-service-client-secret-field {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: end;
+    column-gap: 8px;
 }
 
 .registered-service-client-secret-row .mdc-text-field {
-    min-width: 12rem;
-    flex: 1 1 12rem;
+    margin: 0;
 }
 
-.registered-service-client-secret-row .registered-service-client-secret-action {
-    flex: 0 0 auto;
-    height: 3.5rem;
-    min-height: 3.5rem;
-    min-width: 4.25rem;
+.registered-service-client-secret-action.is-remove {
+    color: var(--palantir-danger, #b42318) !important;
+}
+
+.registered-service-client-secrets-add {
+    margin-top: .75rem;
 }
 
 .thread-dump-stack-summary {

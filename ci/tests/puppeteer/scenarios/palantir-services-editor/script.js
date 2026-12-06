@@ -148,6 +148,7 @@ async function inspectWizard(page, serviceClass, hideAdvanced) {
         const expected = (entry.protocolFields ?? [])
             .map((field) => typeof field === "string" ? {selector: field} : field);
         const seen = new Set();
+        let secretAligned = false;
 
         for (const section of RegisteredServiceSections.sections()) {
             const classes = [...section.header.classList];
@@ -178,6 +179,15 @@ async function inspectWizard(page, serviceClass, hideAdvanced) {
             if (!$(section.panel).is(":visible")) {
                 errors.push(`Hidden selected panel: ${section.key}`);
             }
+            const secret = $(section.panel).find("input.registered-service-client-secret-value:visible")[0];
+            if (secret) {
+                const generate = secret.closest(".registered-service-client-secret-field")?.querySelector(".registered-service-client-secret-action");
+                const secretBox = secret.getBoundingClientRect();
+                const generateBox = generate?.getBoundingClientRect();
+                secretAligned = Boolean(generateBox)
+                    && Math.abs((secretBox.top + secretBox.height / 2) - (generateBox.top + generateBox.height / 2)) <= 2
+                    && generateBox.left >= secretBox.right;
+            }
             for (const {selector} of expected) {
                 if ($(section.panel).find(selector).is(":visible")) {
                     seen.add(selector);
@@ -205,6 +215,9 @@ async function inspectWizard(page, serviceClass, hideAdvanced) {
             } else if (!seen.has(selector)) {
                 errors.push(`Unreachable protocol field: ${selector}`);
             }
+        }
+        if (expected.some(({selector}) => selector === "input.registered-service-client-secret-value") && !secretAligned) {
+            errors.push("The client secret's button was not seen lined up with its field");
         }
         if ($("input[data-param-name='properties'][data-mapped-field-role='key']").first().val() !== "wizard.setting") {
             errors.push("Saved properties were not populated");

@@ -389,11 +389,8 @@ function createRegisteredServiceClientSecretsField(containerId) {
             <div id="${rowsId}"></div>
             <button type="button"
                     id="${addButtonId}"
-                    title="Add Client Secret"
-                    class="mdc-button mdc-button--raised mdc-button--round add-row mt-2">
-                <span class="mdc-button__label">
-                    <i class="mdc-tab__icon mdi mdi-plus-thick" aria-hidden="true"></i>
-                </span>
+                    class="palantir-button registered-service-client-secrets-add">
+                <i class="mdi mdi-plus" aria-hidden="true"></i>Add Client Secret
             </button>
         </section>`;
     $(`#${containerId}`).append($(html));
@@ -416,24 +413,33 @@ function createRegisteredServiceClientSecretsField(containerId) {
     addRegisteredServiceClientSecretRow();
 }
 
-function createClientSecretTextField({id, label, type = "text", cssClasses = "", title = ""}) {
+/**
+ * A text field of a client secret row, with its button, if any, next to the field and lined up with its input.
+ *
+ * @param options the field's id, label, input type, classes and title, and the markup of its button
+ * @returns {string} the markup
+ */
+function createClientSecretTextField({id, label, type = "text", cssClasses = "", title = "", action = ""}) {
     return `
-        <label for="${id}"
-               class="mdc-text-field mdc-text-field--outlined mdc-text-field--with-trailing-icon control-label mb-2 ${cssClasses}">
-            <span class="mdc-notched-outline">
-                <span class="mdc-notched-outline__leading"></span>
-                <span class="mdc-notched-outline__notch">
-                    <span class="mdc-floating-label">${label}</span>
+        <div class="registered-service-client-secret-field">
+            <label for="${id}"
+                   class="mdc-text-field mdc-text-field--outlined mdc-text-field--with-trailing-icon control-label ${cssClasses}">
+                <span class="mdc-notched-outline">
+                    <span class="mdc-notched-outline__leading"></span>
+                    <span class="mdc-notched-outline__notch">
+                        <span class="mdc-floating-label">${label}</span>
+                    </span>
+                    <span class="mdc-notched-outline__trailing"></span>
                 </span>
-                <span class="mdc-notched-outline__trailing"></span>
-            </span>
-            <input class="mdc-text-field__input form-control ${cssClasses}"
-                   id="${id}"
-                   name="${id}"
-                   type="${type}"
-                   title="${title}"
-                   autocomplete="off"/>
-        </label>`;
+                <input class="mdc-text-field__input form-control ${cssClasses}"
+                       id="${id}"
+                       name="${id}"
+                       type="${type}"
+                       title="${title}"
+                       autocomplete="off"/>
+            </label>
+            ${action}
+        </div>`;
 }
 
 function initializeRegisteredServiceClientSecretDatePicker($input) {
@@ -459,33 +465,34 @@ function addRegisteredServiceClientSecretRow(secret = {}) {
     const generateButtonId = `registeredServiceClientSecretGenerate${rowIndex}`;
 
     const row = $(`
-        <div class="registered-service-client-secret-row d-flex align-items-start justify-content-between pt-2" id="${rowId}">
+        <div class="registered-service-client-secret-row" id="${rowId}">
             ${createClientSecretTextField({
                 id: secretId,
                 label: "Client Secret",
                 type: "password",
                 cssClasses: "registered-service-client-secret-value",
-                title: "Define a client secret for this OAuth/OpenID Connect relying party."
+                title: "Define a client secret for this OAuth/OpenID Connect relying party.",
+                action: `<button class="mdc-button mdc-input-group-append mdc-icon-button registered-service-client-secret-action"
+                                 id="${generateButtonId}"
+                                 type="button"
+                                 title="Generate a client secret">
+                             <i class="mdi mdi-refresh" aria-hidden="true"></i>
+                             <span class="sr-only">Generate Client Secret</span>
+                         </button>`
             })}
-            <button class="mdc-button mdc-button--unelevated mdc-input-group-append mdc-icon-button mr-2 registered-service-client-secret-action"
-                    id="${generateButtonId}"
-                    type="button"
-                    title="Generate Client Secret">
-                <i class="mdi mdi-refresh" aria-hidden="true"></i>
-                <span class="sr-only">Generate</span>
-            </button>
             ${createClientSecretTextField({
                 id: expirationDateId,
                 label: "Expiration Date",
                 cssClasses: "jquery-datepicker registered-service-client-secret-expiration-date",
-                title: "Select the client secret expiration date. Leave empty for no expiration."
+                title: "Select the client secret expiration date. Leave empty for no expiration.",
+                action: `<button class="mdc-button mdc-input-group-append mdc-icon-button registered-service-client-secret-action is-remove"
+                                 id="${removeButtonId}"
+                                 type="button"
+                                 title="Remove this client secret">
+                             <i class="mdi mdi-minus" aria-hidden="true"></i>
+                             <span class="sr-only">Remove Client Secret</span>
+                         </button>`
             })}
-            <button type="button"
-                    id="${removeButtonId}"
-                    title="Remove Client Secret"
-                    class="mdc-button mdc-button--raised btn btn-link mdc-button--inline-row registered-service-client-secret-action">
-                <i class="mdi mdi-minus-thick" aria-hidden="true"></i>
-            </button>
         </div>`);
 
     decoratePalantirInputIcons(row[0]);

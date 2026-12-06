@@ -10371,11 +10371,11 @@ html.palantir-page .palantir-access__suggestions .palantir-access__suggestions-h
 
 @media (min-width: 1200px) {
     .palantir-application-detail__cards {
-        grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr) minmax(0, 0.8fr);
+        grid-template-columns: minmax(0, 1.3fr) minmax(0, 1.2fr) minmax(0, 0.8fr);
     }
 
     .palantir-application-detail__cards:has(> .palantir-application-detail__card[hidden]) {
-        grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr);
+        grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr);
     }
 }
 
@@ -10637,15 +10637,17 @@ html.palantir-page .palantir-access__suggestions .palantir-access__suggestions-h
 
 .palantir-application-detail__as {
     display: flex;
-    align-items: flex-start;
+    align-items: center;
     gap: 6px;
     min-width: 0;
     color: var(--palantir-text-2);
 }
 
 .palantir-application-detail__as .mdi {
+    flex: none;
     color: var(--palantir-text-muted);
-    line-height: 1.4;
+    font-size: 14px;
+    line-height: 1;
 }
 
 .palantir-application-detail__as code {

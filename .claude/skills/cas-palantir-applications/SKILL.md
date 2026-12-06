@@ -23,6 +23,9 @@ Palantir's shell, helpers, widgets and escaping rules are in the `cas-palantir` 
   `applicationCardsSelection` in step (as `clearApplicationRowSelection` does), or the tbody observer redraws every card
   and drops the focus. The page's access card is built from sections (`renderAccess`), never prose lines; attribute
   pairs use the subgrid list `palantir-application-detail__pairs`.
+- A wizard field's own button (generate, remove) sits next to the field's `<label class="mdc-text-field">`, never
+  inside it (a button inside a label joins the input's accessible name), in a two-column grid with `align-items: end`
+  so it lines up with the input rather than its label (`.registered-service-client-secret-field`).
 - Per-application menu actions go in the `applicationsTable` context menu items (palantir-services.js) with `write` naming
   the endpoint they change and `visible` deciding which applications get them, dispatched in `applicationActionHandler`;
   e.g. Rotate Client Secrets (`PalantirClientSecretRotation`, palantir-services-actions.js) for OAuth and OIDC apps.
