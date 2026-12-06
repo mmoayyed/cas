@@ -59,6 +59,50 @@ const serviceRegistry = {
     }
 };
 
+async function definitionObjects(id) {
+    const objects = [];
+    for (const bucket of (await bucketNames()).filter((name) => name.startsWith(BUCKET_PREFIX))) {
+        for (const name of (await objectNames(bucket)).filter((objectName) => objectName.endsWith(`-${id}.json`))) {
+            objects.push(`${bucket}/${name}`);
+        }
+    }
+    return objects;
+}
+
+/**
+ * Objects are named after the service, so a rename writes a new object: the object of the earlier name must be removed
+ * by the same save. Deleting a definition only removes its object, and must not create a bucket on the way.
+ */
+async function verifyStorageObjectsOnRenameAndDelete() {
+    const actuator = "https://localhost:8443/cas/actuator/registeredServices";
+    const headers = {"Accept": "application/json", "Content-Type": "application/json"};
+    const definition = (name) => JSON.stringify({
+        "@class": "org.apereo.cas.services.CasRegisteredService",
+        "serviceId": "^https://localhost:9859/anything/storage.*",
+        "name": name,
+        "id": 1004,
+        "evaluationOrder": 1004
+    });
+
+    await cas.logg("Saving a definition writes one object named after the service");
+    await cas.doRequest(`${actuator}/import`, "POST", headers, 201, definition("Storage Service"));
+    assert.deepStrictEqual(await definitionObjects(1004), [`${REGISTRY_BUCKET}/StorageService-1004.json`]);
+
+    await cas.logg("Renaming the definition replaces its object; no object of the old name is left behind");
+    await cas.doRequest(`${actuator}/import`, "POST", headers, 201, definition("Renamed Storage Service"));
+    assert.deepStrictEqual(await definitionObjects(1004), [`${REGISTRY_BUCKET}/RenamedStorageService-1004.json`]);
+
+    await cas.logg("Deleting the definition removes its object and creates no bucket");
+    const expectedBuckets = [DEFAULT_PREFIX_BUCKET, REGISTRY_BUCKET].sort();
+    assert.deepStrictEqual((await bucketNames()).sort(), expectedBuckets);
+    await cas.doRequest(`${actuator}/1004`, "DELETE", headers, 200);
+    assert.deepStrictEqual(await definitionObjects(1004), []);
+    assert.deepStrictEqual((await bucketNames()).sort(), expectedBuckets);
+    await cas.sleep(6000);
+    assert.deepStrictEqual((await bucketNames()).sort(), expectedBuckets, "A reload after the deletion must not create a bucket");
+    assert.deepStrictEqual(await definitionObjects(1004), []);
+}
+
 (async () => {
     await cas.logg(`Objects that are not service definitions sit next to the definitions in ${REGISTRY_BUCKET}`);
     for (const [name, content] of Object.entries(UNREADABLE_OBJECTS)) {
@@ -75,6 +119,7 @@ const serviceRegistry = {
     }));
 
     await cas.verifyServiceRegistry(serviceRegistry);
+    await verifyStorageObjectsOnRenameAndDelete();
 
     await cas.logg("Unreadable objects did not keep other definitions from loading and were left in place");
     const names = await objectNames(REGISTRY_BUCKET);

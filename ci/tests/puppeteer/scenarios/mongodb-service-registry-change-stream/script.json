@@ -1,5 +1,5 @@
 {
-  "dependencies": "mongo-service-registry",
+  "dependencies": "mongo-service-registry,reports",
   "conditions": {
     "docker": "true"
   },
@@ -12,7 +12,11 @@
 
     "--cas.service-registry.mongo.client-uri=mongodb://root:secret@localhost:37017,localhost:37018,localhost:37019/cas?authSource=admin&replicaSet=rs0",
     "--cas.service-registry.mongo.drop-collection=true",
-    "--cas.service-registry.mongo.change-stream.quiet-period=PT1S"
+    "--cas.service-registry.mongo.change-stream.quiet-period=PT1S",
+
+    "--management.endpoints.web.exposure.include=clusterTopology",
+    "--management.endpoint.clusterTopology.access=UNRESTRICTED",
+    "--cas.monitor.endpoints.endpoint.clusterTopology.access=ANONYMOUS"
   ],
   "initScript": "${PWD}/ci/tests/puppeteer/scenarios/${SCENARIO}/init.sh"
 }

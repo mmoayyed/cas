@@ -538,7 +538,7 @@ async function verifyExpiredServiceTickets() {
     }
 }
 
-async function pushAuthorizationRequest(state, nonce) {
+async function pushAuthorizationRequest(state, nonce, parameters = {}) {
     const credentials = Buffer.from(`${OIDC_CLIENT_ID}:${OIDC_CLIENT_SECRET}`).toString("base64");
     const response = await request("POST", `${CAS_PREFIX}/oidc/oidcPushAuthorize`, {
         body: new URLSearchParams({
@@ -547,7 +547,8 @@ async function pushAuthorizationRequest(state, nonce) {
             scope: "openid",
             response_type: "code",
             state,
-            nonce
+            nonce,
+            ...parameters
         }).toString(),
         headers: {
             "Content-Type": "application/x-www-form-urlencoded",
@@ -581,6 +582,63 @@ async function verifyPushedAuthorizationRequest(context) {
     await cas.goto(page, `${CAS_PREFIX}/oidc/authorize?client_id=${OIDC_CLIENT_ID}&request_uri=${encodeURIComponent(tamper(requestUri))}`);
     await cas.sleep(1000);
     assert(!page.url().startsWith(OIDC_REDIRECT_URI), page.url());
+    await cas.gotoLogout(page);
+}
+
+/**
+ * A pushed request for the form_post response mode, which the stateless request URI keeps by name since it is not the
+ * default: the authorization response must reach the redirect URI as a form POST, with nothing in the query. Nothing
+ * listens on the redirect URI, so the browser's POST is answered here and its form read.
+ */
+async function verifyPushedAuthorizationRequestWithFormPost(context) {
+    const state = crypto.randomUUID();
+    const nonce = crypto.randomUUID();
+    const requestUri = await pushAuthorizationRequest(state, nonce, {response_mode: "form_post"});
+    await cas.log(`Pushed authorization request URI for form_post is ${requestUri.length} characters`);
+    assert(requestUri.startsWith("OPAR-"), requestUri);
+
+    const page = await cas.newPage(context);
+    const delivered = [];
+    await page.setRequestInterception(true);
+    page.on("request", async (interceptedRequest) => {
+        if (interceptedRequest.url().startsWith(OIDC_REDIRECT_URI)) {
+            delivered.push({
+                method: interceptedRequest.method(),
+                url: interceptedRequest.url(),
+                form: new URLSearchParams(interceptedRequest.postData() ?? "")
+            });
+            await interceptedRequest.respond({status: 200, contentType: "text/html", body: "<html><body>Received</body></html>"});
+        } else if (!interceptedRequest.isInterceptResolutionHandled()) {
+            await interceptedRequest.continue();
+        }
+    });
+    await cas.goto(page, `${CAS_PREFIX}/oidc/authorize?client_id=${OIDC_CLIENT_ID}&request_uri=${encodeURIComponent(requestUri)}`);
+    await cas.sleep(1000);
+    await cas.loginWith(page, "loaduser4", "Mellon");
+    await cas.sleep(2000);
+
+    await cas.log(`Requests to the redirect URI: ${JSON.stringify(delivered.map((entry) => `${entry.method} ${entry.url}`))}`);
+    assert.equal(delivered.length, 1, "The authorization response must reach the redirect URI once");
+    const [authorizationResponse] = delivered;
+    assert.equal(authorizationResponse.method, "POST");
+    assert.equal(new URL(authorizationResponse.url).search, "", `The authorization response must not travel in the query: ${authorizationResponse.url}`);
+    assert.equal(authorizationResponse.form.get("state"), state);
+    assert.equal(authorizationResponse.form.get("nonce"), nonce);
+    const code = authorizationResponse.form.get("code");
+    assert(code !== null, `No code in the posted form ${authorizationResponse.form}`);
+
+    const tokens = await exchangeAuthorizationCode(code);
+    assert.equal(tokens.status, 200, JSON.stringify(tokens.body));
+    assert(tokens.body.id_token !== undefined);
+    /*
+     * The ID token carries the nonce of the request (OpenID Connect Core, section 3.1.3.6), which the stateless
+     * authorization code keeps among its authentication attributes.
+     */
+    const idToken = JSON.parse(Buffer.from(tokens.body.id_token.split(".")[1], "base64url").toString());
+    assert.equal(idToken.nonce, nonce, "The ID token must carry the nonce of the authorization request");
+    const profile = await fetchUserProfile(tokens.body.access_token);
+    assert.equal(profile.status, 200);
+    assert.equal(profile.body.sub, "loaduser4");
     await cas.gotoLogout(page);
 }
 
@@ -671,6 +729,7 @@ async function closeBrowser(browser) {
         ["Delegation to an external SAML2 identity provider", verifyDelegatedSamlIdentityProvider],
         ["Simple multifactor authentication", (context) => verifySimpleMultifactorAuthentication(context, browser)],
         ["Pushed authorization request", verifyPushedAuthorizationRequest],
+        ["Pushed authorization request answered by form post", verifyPushedAuthorizationRequestWithFormPost],
         ["Unhappy paths", verifyUnhappyPaths]
     ];
     try {

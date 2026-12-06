@@ -157,6 +157,19 @@ async function verifyMoreThanOneReadBatch() {
     const ticketsOfUser = await actuator(`ticketRegistry/query?type=TGT&principal=${BULK_USER}&decode=true&count=0`);
     assertSameIds(ticketsOfUser.map((ticket) => ticket.id), bulkTickets);
 
+    /*
+     * Undecoded, the query answers with the Redis keys of the user's ticket-granting tickets, taken from the user's
+     * ticket index (CAS_PRINCIPAL_TICKETS:<user>) and matched regardless of case, as decoded tickets are: exactly the
+     * keys of that user, never those of another user, and at most count of them.
+     */
+    await cas.logg(`Listing the ticket-granting ticket keys of ${BULK_USER} through the user's ticket index`);
+    assertSameIds(await actuator(`ticketRegistry/query?type=TGT&principal=${BULK_USER}&decode=false&count=0`), bulkKeys);
+    assertSameIds(await actuator(`ticketRegistry/query?type=TGT&principal=${BULK_USER.toUpperCase()}&decode=false&count=0`), bulkKeys);
+    assertSameIds(await actuator(`ticketRegistry/query?type=TGT&principal=${OTHER_USER}&decode=false&count=0`), otherKeys);
+    const someKeysOfUser = await actuator(`ticketRegistry/query?type=TGT&principal=${BULK_USER}&decode=false&count=10`);
+    assert.equal(someKeysOfUser.length, 10);
+    assert(someKeysOfUser.every((key) => bulkKeys.includes(key)), `Keys of another user are listed for ${BULK_USER}`);
+
     await cas.logg(`Listing the sessions of ${BULK_USER} through the user's sessions`);
     const sessionsOfUser = await actuator(`ssoSessions/users/${BULK_USER}`);
     assertSameIds(sessionsOfUser.activeSsoSessions.map((session) => session.ticket_granting_ticket), bulkTickets);
@@ -165,6 +178,18 @@ async function verifyMoreThanOneReadBatch() {
     const sessionsPage = await actuator(`ssoSessions?type=ALL&username=${BULK_USER}&from=0&count=${2 * BULK_TOTAL}`);
     assertSameIds(sessionsPage.activeSsoSessions.map((session) => session.ticket_granting_ticket), bulkTickets);
     assert.equal(sessionsPage.totalSsoSessions, keysBefore.length + BULK_TOTAL + OTHER_TOTAL);
+
+    /*
+     * The sessions of a user are all read and then paged, so pages past the first read batch of 1000 hold what they
+     * ask for, and the last page what is left.
+     */
+    await cas.logg(`Paging through the sessions of ${BULK_USER} past one read batch`);
+    for (const [from, count, expected] of [[5, 5, 5], [995, 10, 10], [BULK_TOTAL - 5, 10, 5], [BULK_TOTAL, 10, 0]]) {
+        const page = await actuator(`ssoSessions?type=ALL&username=${BULK_USER}&from=${from}&count=${count}`);
+        assert.equal(page.activeSsoSessions.length, expected, `Page from ${from} of ${count} sessions`);
+        assert(page.activeSsoSessions.every((session) => bulkTickets.includes(session.ticket_granting_ticket)));
+        assert.equal(page.totalSsoSessions, keysBefore.length + BULK_TOTAL + OTHER_TOTAL);
+    }
 
     /*
      * One session is logged out on its own (count=1); the endpoint then removes every other ticket of the user with
@@ -176,6 +201,7 @@ async function verifyMoreThanOneReadBatch() {
     await assertUserTicketsInRedis(BULK_USER, bulkKeys, 0);
     assert.equal((await actuator(`ssoSessions/users/${BULK_USER}`)).activeSsoSessions.length, 0);
     assert.equal((await actuator(`ticketRegistry/query?type=TGT&principal=${BULK_USER}&decode=true&count=0`)).length, 0);
+    assert.equal((await actuator(`ticketRegistry/query?type=TGT&principal=${BULK_USER}&decode=false&count=0`)).length, 0);
     const keysAfter = await actuator("ticketRegistry/query?type=TGT&decode=false&count=0");
     assert.equal(keysAfter.length, keysBefore.length + OTHER_TOTAL);
     assert(!keysAfter.some((key) => bulkKeys.includes(key)), `Tickets of ${BULK_USER} are still listed`);
@@ -189,6 +215,52 @@ async function verifyMoreThanOneReadBatch() {
     const removedOther = await actuator(`ssoSessions/users/${OTHER_USER}`, "DELETE");
     assert.equal(removedOther.deleted, OTHER_TOTAL);
     await assertUserTicketsInRedis(OTHER_USER, otherKeys, 0);
+}
+
+/*
+ * Pages through the single sign-on sessions while the registry holds the sessions of casuser created above and nothing
+ * else. SingleSignOnSessionsEndpoint asks the registry for the first from + count ticket-granting tickets, skips the first
+ * from of them (0-based), keeps count and sorts the page by ticket id; totalSsoSessions is the registry's sessionCount(),
+ * the number of ticket-granting tickets whatever the page asks for. The sessions of one user are all read, then paged
+ * the same way.
+ *
+ * Pages follow the order in which the registry returns the tickets: the search index for all sessions, the user's
+ * sessions sorted set for one user. RedisTicketRegistry.readTicketBatch keeps the order of the keys whether a ticket
+ * comes from its local cache, which keeps a ticket for 30 seconds after it is written, or from Redis; every other
+ * session is evicted from the cache first, so that each page mixes both and consecutive pages must still be disjoint.
+ */
+async function verifySessionPaging(ticketIds) {
+    await cas.logg("Evicting every other session from the local ticket cache");
+    for (const id of ticketIds.filter((_, index) => index % 2 === 0)) {
+        await cas.doRequest(`${CAS_URL}/actuator/redisTicketsCache/${id}`, "DELETE", {"Accept": "application/json"}, 0);
+    }
+    const sessionKeys = await actuator("ticketRegistry/query?type=TGT&decode=false&count=0");
+    assert.equal(sessionKeys.length, ticketIds.length, "The registry must hold the sessions of casuser only");
+
+    await cas.logg("Paging through all sessions, ten at a time");
+    const pages = [];
+    for (const from of [0, 10, 20]) {
+        const page = await actuator(`ssoSessions?type=ALL&from=${from}&count=10`);
+        assert.equal(page.totalSsoSessions, ticketIds.length);
+        pages.push(page.activeSsoSessions.map((session) => session.ticket_granting_ticket));
+    }
+    assert.equal(pages[0].length, 10);
+    assert.equal(pages[1].length, 10);
+    assert.equal(pages[2].length, 0);
+    assertSameIds([...pages[0], ...pages[1]], ticketIds);
+
+    await cas.logg("Paging through the sessions of casuser, five at a time");
+    const userPages = [];
+    for (const from of [0, 5, 15]) {
+        const page = await actuator(`ssoSessions?type=ALL&username=casuser&from=${from}&count=5`);
+        assert.equal(page.totalSsoSessions, ticketIds.length);
+        assert.equal(page.activeSsoSessions.length, 5, `Page of casuser sessions from ${from}`);
+        assert(page.activeSsoSessions.every((session) => session.authenticated_principal === "casuser"));
+        userPages.push(page.activeSsoSessions.map((session) => session.ticket_granting_ticket));
+    }
+    assert(userPages.flat().every((id) => ticketIds.includes(id)), "Sessions of casuser that were not created are listed");
+    assert.equal(new Set([...userPages[0], ...userPages[1]]).size, 10, "Consecutive pages of casuser sessions overlap");
+    assert.equal((await actuator("ssoSessions?type=ALL&username=casuser&from=20&count=5")).activeSsoSessions.length, 0);
 }
 
 (async () => {
@@ -274,6 +346,7 @@ async function verifyMoreThanOneReadBatch() {
             });
     }
 
+    await verifySessionPaging(ticketIds);
     await verifyMoreThanOneReadBatch();
 })();
 

@@ -295,6 +295,65 @@ async function testMaximumLifetime() {
     }
 }
 
+/**
+ * The number of access tokens for the service that the search index of the Redis ticket registry holds: tickets are tagged
+ * with the id of their service, which for an access token is the redirect URI it was asked for, and the tag query escapes
+ * every character that is not a letter, a digit or an underscore (RedisTicketRegistry.toTagQuery).
+ */
+async function accessTokensInRedisFor(service) {
+    const escaped = service.replace(/[^A-Za-z0-9_]/g, (character) => `\\${character}`);
+    const output = await redisCli("FT.SEARCH", "RedisTicketDocumentTagIndex", `@service:{${escaped}} @prefix:{AT}`, "LIMIT", "0", "0");
+    return parseInt(output.split("\n")[0], 10);
+}
+
+/**
+ * An application whose access token policy allows two active tokens gets two access tokens for its code and is refused
+ * the third, as OAuth20DefaultAccessTokenFactory counts the tickets issued for the service through the Redis search index.
+ * The factory only applies the limit while the single sign-on session the code was issued from is alive (it lives for 15
+ * seconds here), so the session is checked after the third request. Tickets of casuser left by an earlier attempt, access
+ * tokens included, are removed first through the user's ticket index.
+ */
+async function testMaximumActiveAccessTokens() {
+    await removeAllSessions();
+    await cas.doRequest("https://localhost:8443/cas/actuator/ssoSessions/users/casuser", "DELETE", {"Accept": "application/json"}, 200);
+    const redirectUri = "https://localhost:9859/anything/limitedaccesstoken";
+    assert.equal(await accessTokensInRedisFor(redirectUri), 0);
+    const browser = await cas.newBrowser(cas.browserOptions());
+    try {
+        const page = await cas.newPage(await browser.createBrowserContext());
+        await cas.goto(page, "https://localhost:8443/cas/oidc/oidcAuthorize?response_type=code"
+            + `&client_id=client3&scope=${encodeURIComponent("openid profile")}&redirect_uri=${redirectUri}&nonce=3d3a7457f9ad3`);
+        await cas.loginWith(page);
+        await cas.sleep(2000);
+        if (await cas.isVisible(page, "#allow")) {
+            await cas.click(page, "#allow");
+            await cas.waitForNavigation(page);
+        }
+        const code = await cas.assertParameter(page, "code");
+        const accessTokenUrl = "https://localhost:8443/cas/oidc/token?grant_type=authorization_code"
+            + `&client_id=client3&client_secret=secret3&redirect_uri=${redirectUri}&code=${code}`;
+        for (let i = 0; i < 2; i++) {
+            const payload = await cas.doPost(accessTokenUrl, "", {"Content-Type": "application/json"},
+                (res) => res.data, (error) => {
+                    throw `Operation failed to obtain access token: ${error}`;
+                });
+            assert(payload.access_token !== undefined);
+        }
+        await cas.doPost(accessTokenUrl, "", {"Content-Type": "application/json"}, (res) => {
+            throw `Operation must fail to obtain access token but it succeeded: ${JSON.stringify(res.data)}`;
+        }, (error) => {
+            assert.equal(error.response.status, 400);
+            assert.equal(error.response.data.error, "invalid_grant");
+        });
+        assert.equal((await ssoSessionsFor()).length, 1, "The single sign-on session must still be alive");
+        assert.equal(await accessTokensInRedisFor(redirectUri), 2);
+    } finally {
+        await cas.closeBrowser(browser);
+        await removeAllSessions();
+        await cas.doRequest("https://localhost:8443/cas/actuator/ssoSessions/users/casuser", "DELETE", {"Accept": "application/json"}, 0);
+    }
+}
+
 (async () => {
     switch (process.env.SCENARIO_VARIATION) {
     case "remember-me":
@@ -302,6 +361,8 @@ async function testMaximumLifetime() {
         break;
     case "maximum-lifetime":
         await testMaximumLifetime();
+        await cas.separator();
+        await testMaximumActiveAccessTokens();
         break;
     default:
         await testCasApplication();

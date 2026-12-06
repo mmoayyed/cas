@@ -244,6 +244,20 @@ async function verifyProofKeyCodeExchange(page) {
     await cas.loginWith(page);
     await cas.sleep(1000);
     await cas.assertVisibility(page, "#resources");
+
+    await cas.log("Denying consent answers the client with access_denied and the state of the request, without a code");
+    await cas.click(page, "#cancel");
+    await cas.sleep(2000);
+    await cas.assertPageUrlStartsWith(page, redirectUri);
+    assert(await cas.assertParameter(page, "error") === "access_denied");
+    assert(await cas.assertParameter(page, "state") === "9qa3");
+    assert(new URL(page.url()).searchParams.get("code") === null);
+    await cas.separator();
+
+    await cas.log("A denied request asks for consent again");
+    await cas.goto(page, url);
+    await cas.sleep(1000);
+    await cas.assertVisibility(page, "#resources");
     await cas.assertInnerTextContains(page, "#resources", apiResource);
     await cas.assertInnerTextContains(page, "#resources", reportsResource);
     await cas.click(page, "#allow");

@@ -1,6 +1,30 @@
 const cas = require("../../cas.js");
 const assert = require("assert");
 
+function sortedScopes(scope) {
+    return `${scope ?? ""}`.split(" ").filter((value) => value.length > 0).sort().join(" ");
+}
+
+async function saveService(definition) {
+    const body = JSON.stringify(definition, undefined, 2);
+    const result = await cas.doRequest("https://localhost:8443/cas/actuator/registeredServices", "POST",
+        {
+            "Accept": "application/json",
+            "Content-Length": body.length,
+            "Content-Type": "application/json"
+        }, 200, body);
+    const saved = JSON.parse(result.toString());
+    await cas.log(saved);
+    return saved;
+}
+
+function serviceProperty(value) {
+    return {
+        "@class": "org.apereo.cas.services.DefaultRegisteredServiceProperty",
+        "values": ["java.util.HashSet", [value]]
+    };
+}
+
 (async () => {
     await cas.doDelete("https://localhost:8443/cas/actuator/registeredServices", 200);
     const jwkPayload = await cas.createJwk();
@@ -109,6 +133,7 @@ const assert = require("assert");
             });
 
         await verifyPublicClient();
+        await verifyGlobalApprovalPromptBypass();
     } finally {
         await cas.doDelete("https://localhost:8443/cas/actuator/registeredServices", 200);
     }
@@ -183,6 +208,86 @@ async function verifyPublicClient() {
         const reusedStatus = await cas.doPost(`${refreshUrl}&refresh_token=${refreshToken}`, "", headers,
             (res) => res.status, (error) => error.response?.status);
         assert(reusedStatus >= 400, `A rotated refresh token must not be accepted again, but got ${reusedStatus}`);
+    } finally {
+        await cas.closeBrowser(browser);
+    }
+}
+
+async function verifyGlobalApprovalPromptBypass() {
+    await cas.separator();
+    await cas.log("The approval prompt is bypassed for all applications, which covers applications defined by an administrator only");
+    await saveService({
+        "@class": "org.apereo.cas.services.OidcRegisteredService",
+        "clientId": "static-client",
+        "clientSecret": "secret",
+        "serviceId": "^https://localhost:9859/anything/static",
+        "name": "Static Client",
+        "scopes": ["java.util.HashSet", ["openid", "profile"]],
+        "supportedGrantTypes": ["java.util.HashSet", ["authorization_code"]],
+        "supportedResponseTypes": ["java.util.HashSet", ["code"]]
+    });
+
+    await cas.log("A client registered dynamically by an earlier version, with settings CAS no longer gives such clients");
+    const legacyClientId = "legacy-registered-client";
+    await saveService({
+        "@class": "org.apereo.cas.services.OidcRegisteredService",
+        "clientId": legacyClientId,
+        "clientSecret": "secret",
+        "serviceId": "^https://localhost:9859/anything/legacy",
+        "name": "Legacy Registered Client",
+        "scopes": ["java.util.HashSet", ["openid", "profile", "offline_access", "client_registration_scope", "client_configuration_scope"]],
+        "supportedGrantTypes": ["java.util.HashSet", ["authorization_code", "client_credentials"]],
+        "supportedResponseTypes": ["java.util.HashSet", ["code"]],
+        "generateRefreshToken": true,
+        "properties": {
+            "@class": "java.util.HashMap",
+            "oidcDynamicClientRegistration": serviceProperty("true"),
+            "oidcDynamicClientRegistrationDate": serviceProperty("2025-01-15T10:00:00")
+        }
+    });
+
+    await cas.log("Once CAS loads it again, it loses the registration scopes, offline_access and refresh tokens it has no refresh_token grant for");
+    const scope = "openid profile offline_access client_registration_scope client_configuration_scope";
+    const tokenUrl = `https://localhost:8443/cas/oidc/token?grant_type=client_credentials&scope=${encodeURIComponent(scope)}`;
+    let reconciled = undefined;
+    for (let attempt = 1; attempt <= 30 && reconciled === undefined; attempt++) {
+        const data = await cas.doPost(tokenUrl, "", {
+            "Content-Type": "application/json",
+            "Authorization": `Basic ${btoa(`${legacyClientId}:secret`)}`
+        }, (res) => res.data, (error) => {
+            throw `The earlier registered client must obtain an access token: ${error}`;
+        });
+        if (sortedScopes(data.scope) === "openid profile") {
+            reconciled = data;
+        } else {
+            await cas.log(`Attempt ${attempt}: the client is not loaded again yet and was given ${data.scope}`);
+            await cas.sleep(2000);
+        }
+    }
+    assert(reconciled !== undefined, "An earlier registered client must lose the registration scopes and offline_access once loaded again");
+    assert(reconciled.refresh_token === undefined, "An earlier registered client without the refresh_token grant must not receive a refresh token");
+
+    const browser = await cas.newBrowser(cas.browserOptions());
+    try {
+        const page = await cas.newPage(browser);
+        await cas.log("An application defined by an administrator skips consent");
+        await cas.goto(page, "https://localhost:8443/cas/oidc/authorize?response_type=code&client_id=static-client&scope=openid%20profile"
+            + "&redirect_uri=https://localhost:9859/anything/static&state=8ff2b3a1c2d34");
+        await cas.loginWith(page);
+        await cas.sleep(2000);
+        await cas.assertPageUrlStartsWith(page, "https://localhost:9859/anything/static");
+        await cas.assertParameter(page, "code");
+
+        await cas.log("A dynamically registered client, here one registered by an earlier version, still asks for consent");
+        await cas.goto(page, `https://localhost:8443/cas/oidc/authorize?response_type=code&client_id=${legacyClientId}&scope=openid%20profile`
+            + "&redirect_uri=https://localhost:9859/anything/legacy&state=5ae0d6f7b8c94");
+        await cas.sleep(2000);
+        await cas.assertVisibility(page, "#dynamic");
+        await cas.assertInnerText(page, "#dynamicRedirectHost", "localhost");
+        await cas.click(page, "#allow");
+        await cas.waitForNavigation(page);
+        await cas.assertPageUrlStartsWith(page, "https://localhost:9859/anything/legacy");
+        await cas.assertParameter(page, "code");
     } finally {
         await cas.closeBrowser(browser);
     }

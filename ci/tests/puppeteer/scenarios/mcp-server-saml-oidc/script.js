@@ -207,6 +207,58 @@ async function verifyDPoPAccessTokens() {
         });
 }
 
+async function introspect(accessToken) {
+    const credentials = `${encodeURIComponent("mcp-agent")}:${encodeURIComponent("mcp-agent+secret%value&1")}`;
+    const body = await cas.doRequest(`https://localhost:8443/cas/oidc/introspect?token=${accessToken}`, "GET", {
+        "Authorization": `Basic ${btoa(credentials)}`,
+        "Content-Type": "application/json",
+        "Accept": "application/json"
+    }, 200);
+    return JSON.parse(body);
+}
+
+/**
+ * Finds the tokens of a person by username, which must match exactly as session lookups do, then revokes them: they must
+ * be gone from the registry, refused by the MCP endpoint and reported inactive by introspection.
+ */
+async function verifyTokensOfPerson() {
+    await cas.separator();
+    const accessToken = await requestAccessToken("openid mcp:read");
+    const bearer = `Bearer ${accessToken}`;
+    await initialize(bearer);
+    assert((await introspect(accessToken)).active === true);
+
+    await cas.log("Find the tokens of a person by username");
+    const admin = await initialize();
+    const found = await callTool(admin, "findOAuthTokens", {username: "casuser"});
+    assert(found.count >= 1 && found.tokens.length === Math.min(found.count, 100), JSON.stringify(found));
+    assert(found.tokens.every((token) => token.principal === "casuser" && token.clientId === "mcp-agent"
+        && token.kind === "ACCESS_TOKEN" && token.reference.startsWith("token:")), JSON.stringify(found));
+    assert(!JSON.stringify(found).includes(accessToken), "Tokens must never be returned");
+    const forClient = await callTool(admin, "findOAuthTokens", {username: "casuser", clientId: "mcp-agent"});
+    assert(forClient.count === found.count, JSON.stringify(forClient));
+
+    await cas.log("Usernames match exactly, as they do when sessions are looked up");
+    const otherCase = await callTool(admin, "findOAuthTokens", {username: "CASUSER"});
+    assert(otherCase.count === 0 && otherCase.reason === undefined, JSON.stringify(otherCase));
+
+    const operator = await initialize(MCP_OPERATOR);
+    const notRevoked = await callTool(operator, "revokeOAuthTokens", {username: "CASUSER"}, MCP_OPERATOR);
+    assert(notRevoked.accessTokens === 0 && notRevoked.refreshTokens === 0, JSON.stringify(notRevoked));
+    assert((await introspect(accessToken)).active === true, "Revoking another spelling of the username must leave the tokens alone");
+
+    await cas.log("Revoke the tokens of the person");
+    const revoked = await callTool(operator, "revokeOAuthTokens", {username: "casuser"}, MCP_OPERATOR);
+    assert(revoked.accessTokens === found.count && revoked.refreshTokens === 0 && revoked.reason === undefined, JSON.stringify(revoked));
+    assert((await callTool(admin, "findOAuthTokens", {username: "casuser"})).count === 0);
+    assert((await introspect(accessToken)).active === false, "A revoked token must be reported inactive");
+    await cas.doRequest(MCP_ENDPOINT, "POST", mcpHeaders(undefined, bearer), 401, jsonRpc("initialize", {}), async (res) => {
+        const challenge = String(res.headers["www-authenticate"]);
+        await cas.log(`Challenge: ${challenge}`);
+        assert(challenge.startsWith("Bearer error=\"invalid_token\""), challenge);
+    });
+}
+
 async function verifyClientIdMetadataDocuments(sessionId) {
     await cas.separator();
     const configuration = JSON.parse(await cas.doRequest("https://localhost:8443/cas/oidc/.well-known/openid-configuration",
@@ -350,6 +402,7 @@ async function verifySigningKeyRotation() {
 
     await verifyAccessTokens();
     await verifyDPoPAccessTokens();
+    await verifyTokensOfPerson();
     await verifyClientIdMetadataDocuments(sessionId);
     await verifyPreviewsResourcesAndPrompts(sessionId);
     await verifySigningKeyRotation();

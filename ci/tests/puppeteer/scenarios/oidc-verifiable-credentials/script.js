@@ -5,6 +5,7 @@ const path = require("path");
 const jwkToPem = require("jwk-to-pem");
 const jose = require("jose");
 const zlib = require("zlib");
+const crypto = require("crypto");
 
 const key = JSON.parse(fs.readFileSync(path.join(__dirname, "/keystore.json"))).keys[0];
 const privateKey = jwkToPem(key, {private: true});
@@ -216,7 +217,35 @@ async function createPublicKey() {
     await verifyEncryptedIssuance(url, accessToken);
     await verifyDeferredIssuance(url, accessToken);
     await verifyStatusManagement(decoded);
+    if (process.env.SCENARIO_VARIATION === "redis") {
+        await verifyStoredInRedis(decoded, accessToken);
+    }
 })();
+
+/**
+ * With the Redis ticket registry, the status list entry of the credential and the access token are Redis hashes under
+ * CAS_TICKET:<prefix>:<URL-safe Base64 SHA-256 of the ticket id> (RedisKeyGenerator.digest), so a variation that fell
+ * back to the default registry fails here. The entry is the transient session ticket TST-vcstatus-<list>-<index>, which
+ * expires from Redis with the credential, 30 days after issuance, by its HardTimeoutExpirationPolicy, and keeps that
+ * expiration when its status changes. The variation runs without the local ticket cache, so every step above read the
+ * tickets back from Redis.
+ */
+async function verifyStoredInRedis(decoded, accessToken) {
+    const redisKey = (prefix, id) => `CAS_TICKET:${prefix}:${crypto.createHash("sha256").update(id, "utf8").digest("base64url")}`;
+    const redis = async (...args) => cas.dockerExec("redis_server_master", ["redis-cli", ...args]);
+
+    const uri = decoded.status.status_list.uri;
+    const entryKey = redisKey("TST", `TST-vcstatus-${uri.substring(uri.lastIndexOf("/") + 1)}-${decoded.status.status_list.idx}`);
+    assert.equal(await redis("EXISTS", entryKey), "1", "The status list entry must be kept in Redis");
+    const validity = (decoded.exp - decoded.iat) * 1000;
+    const timeToLive = parseInt(await redis("PTTL", entryKey), 10);
+    assert(timeToLive > validity - 10 * 60 * 1000 && timeToLive <= validity,
+        `The status list entry must expire from Redis with the credential, yet expires in ${timeToLive} ms`);
+
+    if (accessToken.startsWith("AT-")) {
+        assert.equal(await redis("EXISTS", redisKey("AT", accessToken)), "1", "The access token must be kept in Redis");
+    }
+}
 
 /**
  * Reads the status of a credential from its published status list: two bits per entry, least significant first,

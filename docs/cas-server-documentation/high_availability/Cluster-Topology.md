@@ -24,7 +24,7 @@ cluster state from the perspective of the underlying distributed system.
 
 Cluster topology support is available for the following features:
 
-- [MongoDb](../monitoring/Configuring-Monitoring-MongoDb.html), for every feature that stores its data in MongoDb
+- [MongoDb](../monitoring/Configuring-Monitoring-MongoDb.html), for the features that store their data in MongoDb
 - [Redis Ticket Registry](../ticketing/Redis-Ticket-Registry.html)
 - [Hazelcast Ticket Registry](../ticketing/Hazelcast-Ticket-Registry.html)
 - [Apache Ignite Ticket Registry](../ticketing/Ignite-Ticket-Registry.html)
@@ -42,15 +42,16 @@ itself: its vendor and version, its naming contexts and, where the server shares
 compared to the others. For Active Directory, the site of each domain controller is reported and the other domain
 controllers of the domain are listed as members as well. Servers found through DNS SRV records are included.
 
-With any feature that stores its data in MongoDb included, such as the
-[MongoDb ticket registry](../ticketing/MongoDb-Ticket-Registry.html), the
-[MongoDb service registry](../services/MongoDb-Service-Management.html), attribute consent or multifactor
-authentication devices, the MongoDb members are the replica set members of every MongoDb deployment that CAS connects
-to. Deployments that several features reach through the same servers are asked once, and each member is listed once,
-with its replica set, its state and the features that use it. When the database account CAS uses may not read the
-replica set status, the members are listed as CAS sees them, with whether they answer and how fast. A deployment that
-cannot be reached in time is listed by the servers it is configured with, marked as unavailable, with the reason. A standalone server or a sharded deployment that
-answers is not listed.
+With any feature that stores its data in MongoDb included, such as the [MongoDb ticket
+registry](../ticketing/MongoDb-Ticket-Registry.html), the [MongoDb service
+registry](../services/MongoDb-Service-Management.html), attribute consent or multifactor authentication devices, the
+MongoDb members are the replica set members of every MongoDb deployment that these features connect to. Server-side
+HTTP sessions and the MongoDb configuration source keep their own connections and are not included. When several
+features reach a deployment through the same servers, each of their connections is asked at the same time, and each
+member is listed once, with its replica set, its state and the features that use it. When none of the database
+accounts these features use may read the replica set status, the members are listed as CAS sees them, with whether
+they answer and how fast. A deployment that none of them reaches in time is listed by the servers it is configured
+with, marked as unavailable, with the reason. A standalone server or a sharded deployment that answers is not listed.
 
 ## Custom Cluster Topology
 

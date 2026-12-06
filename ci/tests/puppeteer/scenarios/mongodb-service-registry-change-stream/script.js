@@ -65,5 +65,17 @@ async function verifyService(page, service, authorized) {
     assert(deleted.trim() === "1");
     await verifyService(page, changedService, false);
 
+    await cas.logg("The cluster topology lists the replica set members the service registry uses");
+    await cas.doGet("https://localhost:8443/cas/actuator/clusterTopology/topology",
+        (res) => {
+            const members = res.data.filter((member) => member.owner === "MongoDB");
+            assert(members.length === 3);
+            assert(members.every((member) => member.status === true));
+            assert(members.every((member) => member.attributes.replicaSet === "rs0"));
+            assert(members.every((member) => member.attributes.usedBy.includes("Service Registry")));
+        }, (error) => {
+            throw error;
+        }, {"Content-Type": "application/json"});
+
     await cas.closeBrowser(browser);
 })();

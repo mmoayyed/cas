@@ -16,7 +16,8 @@ description: "CAS OAuth2/OIDC protocol behavior: token endpoint errors, RFC 8707
   when the key matches; the server only checks the HMAC key on the Allow link. The key covers client, user, scopes and
   resources, so more (or fewer) scopes ask again; for `request_uri` requests the OIDC resolver adds the pushed scopes
   and resources (the query has none). Without IndexedDB the page must ask, never auto-approve. Deny (`#cancel`) is the
-  same authorize URL with `deny_approval_prompt` and the same approval key (`deniedApprovalUrl`); with a valid key
+  same authorize URL with `deny_approval_prompt` and a separate denial key (HMAC over `deny/` + the approval input, so a
+  logged deny URL never approves) in `approval_key` (`deniedApprovalUrl`); with a valid denial key
   `OAuth20AuthorizeEndpointController.redirectToCallbackWithConsentDenied` reads the request as a grant would (PAR,
   request object) and sends `access_denied` + `state` to its validated redirect URI through the builder that would have
   answered (response mode, JARM, RFC 9207 `iss`; fragment by default for token response types), never to the access
@@ -216,9 +217,11 @@ description: "CAS OAuth2/OIDC protocol behavior: token endpoint errors, RFC 8707
   instance); any clone or translation failure is `400 invalid_client_metadata`. GET renews an expired secret on a clone
   too, falling back to the cached instance only when it cannot be cloned.
 - Scopes of clients CAS registers (DCR and client ID metadata documents, both through the translator): the requested
-  `scope` within `discovery.scopes`, all of them when none is asked, never `client_registration_scope` or
+  `scope` within `discovery.scopes`, all of them except the UMA scopes (`REQUESTED_ONLY_SCOPES`) when none is asked,
+  never `client_registration_scope` or
   `client_configuration_scope` (the protected registration endpoint takes any token with the registration scope, so a
-  registered client holding it could mint registration tokens through a login), `offline_access` only with the
+  registered client holding it could mint registration tokens through a login; `OAuth20Utils.withoutUnregisteredPrivilegedScopes`
+  withholds these and the UMA scopes at authorize, CIBA, JWT bearer and pre-authorized code unless the service lists them), `offline_access` only with the
   `refresh_token` grant (`OidcServiceRegistryListener` turns `generateRefreshToken` on for `offline_access` at every
   load, so the two must agree). The listener (`reconcileRegisteredClient`) applies the same rules to such clients
   registered earlier: no registration scopes, `offline_access`/`generateRefreshToken` only with the refresh grant (a

@@ -12,6 +12,10 @@
 
     "--cas.authn.oidc.registration.dynamic-client-registration-mode=OPEN",
     "--cas.authn.oidc.registration.client-secret-expiration=PT2S",
+
+    "--cas.authn.oauth.core.bypass-approval-prompt=true",
+    "--cas.service-registry.schedule.start-delay=PT5S",
+    "--cas.service-registry.schedule.repeat-interval=PT5S",
     
     "--cas.service-registry.core.init-from-json=false",
     

@@ -125,15 +125,24 @@ async function verifyLinks(page) {
     assert(detail.name === detail.expected && detail.pattern === detail.expectedPattern);
     assert(detail.actions.includes("editWizard") && detail.actions.includes("copyLink") && detail.access > 0);
     assert(detail.sections[0] === "Status" && detail.copy === detail.expectedPattern, `The access card is in sections: ${JSON.stringify(detail)}`);
-    await page.click("#applicationDetailBack");
-    await page.waitForFunction(() => $("#applicationDetail").is(":hidden") && location.hash === "#applications", {timeout: 10000});
-    const returned = await page.evaluate(() => {
+    const focusedApplication = () => page.evaluate(() => {
         const active = document.activeElement;
         const card = active?.closest(".palantir-application-card");
         const row = active?.closest("#applicationsTable tbody tr");
         return card ? card.dataset.serviceId : row ? String($("#applicationsTable").DataTable().row(row).data()?.serviceId) : null;
     });
+    await page.click("#applicationDetailBack");
+    await page.waitForFunction(() => $("#applicationDetail").is(":hidden") && location.hash === "#applications", {timeout: 10000});
+    const returned = await focusedApplication();
     assert(returned === id, `Leaving an application's page puts the focus back on its card: ${returned}`);
+    await page.goBack();
+    await page.waitForFunction((serviceId) => location.hash === `#applications/${serviceId}` && $("#applicationDetail").is(":visible"),
+        {timeout: 10000}, id);
+    await page.goForward();
+    await page.waitForFunction(() => $("#applicationDetail").is(":hidden") && location.hash === "#applications", {timeout: 10000});
+    await cas.sleep(500);
+    const forward = await focusedApplication();
+    assert(forward === id, `Going Forward to the list puts the focus back on the application's card: ${forward}`);
     await page.goBack();
     await page.waitForFunction((serviceId) => location.hash === `#applications/${serviceId}` && $("#applicationDetail").is(":visible"),
         {timeout: 10000}, id);

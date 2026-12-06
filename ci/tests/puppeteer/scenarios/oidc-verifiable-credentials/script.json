@@ -1,5 +1,5 @@
 {
-  "dependencies": "oidc-vc",
+  "dependencies": "oidc-vc,redis-ticket-registry,redis-modules",
   "conditions": {
     "docker": "true"
   },
@@ -48,5 +48,21 @@
     "--cas.authn.oidc.vc.issuer.credential-configurations.myorg.claims.student_id.mandatory=true",
     "--cas.authn.oidc.vc.issuer.credential-configurations.myorg.claims.student_id.disclosable=true"
   ],
-  "initScript": "${PWD}/ci/tests/httpbin/run-httpbin-server.sh"
+  "variations": [
+    {
+      "name": "default",
+      "properties": [
+        "--CasFeatureModule.TicketRegistry.redis.enabled=false"
+      ]
+    },
+    {
+      "name": "redis",
+      "properties": [
+        "--cas.ticket.registry.redis.host=localhost",
+        "--cas.ticket.registry.redis.port=6379",
+        "--cas.ticket.registry.redis.cache.cache-size=0"
+      ]
+    }
+  ],
+  "initScript": "${PWD}/ci/tests/httpbin/run-httpbin-server.sh,${PWD}/ci/tests/redis/run-redis-server.sh"
 }

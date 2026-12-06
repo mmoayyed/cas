@@ -2,21 +2,23 @@
 const cas = require("../../cas.js");
 const assert = require("assert");
 
-const authzUrl = "https://localhost:8443/cas/oidc/oidcAuthorize";
+const issuer = "https://localhost:8443/cas/oidc";
+const authzUrl = `${issuer}/oidcAuthorize`;
 const redirectUri = "https://localhost:9859/post";
 const authzHeader = `Basic ${Buffer.from("client:secret").toString("base64")}`;
 
-function authorizationParameters(scopes) {
+function authorizationParameters(scopes, state = "st4te") {
     return "client_id=client&" +
         `redirect_uri=${redirectUri}&` +
         `scope=${encodeURIComponent(scopes)}&` +
         "response_type=code&" +
         "response_mode=form_post&" +
+        `state=${encodeURIComponent(state)}&` +
         "nonce=vn4qulthnx";
 }
 
-async function pushAuthorizationRequest(scopes) {
-    const body = await cas.doRequest(`https://localhost:8443/cas/oidc/oidcPushAuthorize?${authorizationParameters(scopes)}`, "POST", {
+async function pushAuthorizationRequest(scopes, state = "st4te") {
+    const body = await cas.doRequest(`https://localhost:8443/cas/oidc/oidcPushAuthorize?${authorizationParameters(scopes, state)}`, "POST", {
         "Content-Type": "application/x-www-form-urlencoded",
         "User-Agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/51.0.2704.103 Safari/537.36",
         "Authorization": authzHeader
@@ -27,8 +29,8 @@ async function pushAuthorizationRequest(scopes) {
     return result.request_uri;
 }
 
-async function authorizeWithPushedRequest(page, scopes) {
-    const requestUri = await pushAuthorizationRequest(scopes);
+async function authorizeWithPushedRequest(page, scopes, state = "st4te") {
+    const requestUri = await pushAuthorizationRequest(scopes, state);
     const url = `${authzUrl}?client_id=client&request_uri=${requestUri}`;
     await cas.log(`Going to ${url} for scopes ${scopes}`);
     await cas.goto(page, url);
@@ -43,13 +45,32 @@ async function waitForRedirectUri(page, timeout = 10000) {
     return page.url().startsWith(redirectUri);
 }
 
-async function assertCodeDelivered(page) {
+async function readFormPostResponse(page) {
     assert(await waitForRedirectUri(page), `The authorization response was not delivered; page is at ${page.url()}`);
     await cas.sleep(500);
     const payload = JSON.parse(await cas.textContent(page, "body"));
     await cas.log(payload);
-    assert(payload.form.code !== undefined);
-    assert(payload.form.nonce !== undefined);
+    return payload.form;
+}
+
+async function assertCodeDelivered(page) {
+    const form = await readFormPostResponse(page);
+    assert(form.code !== undefined);
+    assert(form.nonce !== undefined);
+    assert(form.iss === issuer, `Unexpected issuer ${form.iss}`);
+}
+
+/**
+ * Denying consent answers the client with error=access_denied (RFC 6749, section 4.1.2.1; OpenID Connect Core 1.0,
+ * section 3.1.2.6) through the response mode of the pushed request, here form_post, with the state of the pushed
+ * request and the issuer (RFC 9207), and without a code.
+ */
+async function assertAccessDenied(page, state) {
+    const form = await readFormPostResponse(page);
+    assert(form.error === "access_denied", `Unexpected error ${form.error}`);
+    assert(form.state === state, `Unexpected state ${form.state}`);
+    assert(form.iss === issuer, `Unexpected issuer ${form.iss}`);
+    assert(form.code === undefined);
 }
 
 async function assertConsentShown(page) {
@@ -77,19 +98,13 @@ async function verifyRememberedConsent(page) {
     await cas.separator();
 
     await cas.log("A pushed request for more scopes than were approved asks for consent again");
-    await authorizeWithPushedRequest(page, "openid email profile address phone");
+    const deniedState = "d3n!ed st4te";
+    await authorizeWithPushedRequest(page, "openid email profile address phone", deniedState);
     await assertConsentShown(page);
 
-    await cas.log("Denying consent delivers no code and remembers nothing");
+    await cas.log("Denying consent answers the client with access_denied, delivers no code and remembers nothing");
     await cas.click(page, "#cancel");
-    await cas.sleep(2000);
-    assert(!page.url().startsWith(redirectUri), `Denied consent reached the client at ${page.url()}`);
-    assert(new URL(page.url()).searchParams.get("code") === null);
-    /*
-     * Without an unauthorized redirect URL on the access strategy of the client, the deny button of the consent page
-     * goes to the CAS login page; CAS does not answer the client with error=access_denied (RFC 6749, section 4.1.2.1).
-     */
-    await cas.assertPageUrlStartsWith(page, "https://localhost:8443/cas/login");
+    await assertAccessDenied(page, deniedState);
     await authorizeWithPushedRequest(page, "openid email profile address phone");
     await approve(page);
     await cas.separator();

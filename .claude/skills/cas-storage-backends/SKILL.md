@@ -17,10 +17,12 @@ description: "Backend-specific rules for MongoDB (connection factory, client lif
   `MongoDbClientRegistry.create`, which remembers it weakly with a label from its properties class ("Ticket Registry",
   "Consent") and drops it when a cluster listener sees it closed. `MongoDbClusterTopologyManager` (bean
   `mongoDbClusterTopologyManager` in `CasMongoDbCoreAutoConfiguration`, toggle Monitoring/mongo) asks each distinct seed
-  list or SRV host once, in parallel under a 10-second deadline, with `primaryPreferred` (a replica set without a
-  primary still answers), merges members by address with a `usedBy` list, falls back to the client's
-  `ClusterDescription` when `replSetGetStatus` is refused (no `clusterMonitor` role), and lists an unreachable or late
-  deployment as down. Labels come from the properties class name, with overrides in `LABELS` for names that read badly. A client built outside the factory (Spring Boot's own `MongoClient` for `session-mongo`, the
+  list or SRV host in parallel under a 10-second deadline, with `primaryPreferred` (a replica set without a primary still
+  answers), asking every client of the deployment at once and keeping the first that may run `replSetGetStatus`
+  (features can use different accounts; a slow client no longer starves the others), merges members by address with a `usedBy` list, falls back to a client's `ClusterDescription` (states
+  named as `replSetGetStatus` names them) when no client has the `clusterMonitor` role, and lists an unreachable or late
+  deployment as down. The manager takes its clients as a `Supplier` (the bean passes `MongoDbClientRegistry::registered`),
+  so tests can probe an isolated set instead of every client of the test JVM. Labels come from the properties class name, with overrides in `LABELS` for names that read badly. A client built outside the factory (Spring Boot's own `MongoClient` for `session-mongo`, the
   cloud-config bootstrap template) is not seen; build new clients through the factory so they are.
 - `MongoDbConnectionFactory.buildMongoDbClient` has two branches and they are not equivalent. The
   `client-uri` branch applies the connection string and nothing else: no `CasSSLContext`, no

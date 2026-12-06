@@ -76,14 +76,28 @@ async function verifyRegisteredScopes(initialAccessToken) {
             assert(challenge.startsWith("Bearer error=\"insufficient_scope\""), challenge);
         });
 
-    await cas.log("A client that asks for no scope gets every scope discovery advertises, except the registration scopes");
+    await cas.log("A client that asks for no scope gets every scope discovery advertises, except the registration and UMA scopes");
     const unscoped = await registerClient(initialAccessToken, {
         "client_name": "Unscoped Client",
         "redirect_uris": ["https://apereo.github.io/unscoped"]
     });
-    assert.equal(sortedScopes(unscoped.scope), "address device_sso email openid phone profile uma_authorization uma_protection");
+    assert.equal(sortedScopes(unscoped.scope), "address device_sso email openid phone profile");
     const unscopedToken = await requestClientCredentialsToken(unscoped, "openid client_registration_scope client_configuration_scope");
     assert.equal(sortedScopes(unscopedToken.scope), "openid");
+
+    await cas.log("Such a client is refused a UMA protection or authorization token: the UMA scopes are dropped from its token");
+    const umaToken = await requestClientCredentialsToken(unscoped, "openid uma_protection uma_authorization");
+    assert.equal(sortedScopes(umaToken.scope), "openid");
+
+    await cas.log("A client that asks for the UMA protection scope, as a UMA resource server does, is registered with it");
+    const resourceServer = await registerClient(initialAccessToken, {
+        "client_name": "UMA Resource Server",
+        "redirect_uris": ["https://apereo.github.io/uma"],
+        "scope": "openid uma_protection"
+    });
+    assert.equal(sortedScopes(resourceServer.scope), "openid uma_protection");
+    const protectionToken = await requestClientCredentialsToken(resourceServer, "uma_protection uma_authorization");
+    assert.equal(sortedScopes(protectionToken.scope), "uma_protection");
 
     await cas.log("A client that asks only for the registration scopes is refused");
     const refused = await registerClient(initialAccessToken, {

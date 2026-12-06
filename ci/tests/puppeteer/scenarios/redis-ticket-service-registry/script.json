@@ -14,7 +14,7 @@
     "--management.health.redis.enabled=true",
     "--management.health.redisHealthIndicator.enabled=true",
 
-    "--management.endpoints.web.exposure.include=health,ssoSessions,ticketRegistry",
+    "--management.endpoints.web.exposure.include=health,ssoSessions,ticketRegistry,redisTicketsCache",
     "--management.endpoint.health.show-details=always",
     "--management.endpoints.access.default=UNRESTRICTED",
     

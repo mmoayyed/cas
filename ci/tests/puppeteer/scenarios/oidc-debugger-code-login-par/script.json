@@ -12,6 +12,7 @@
     "--cas.authn.oidc.jwks.file-system.jwks-file=file:${#systemProperties['java.io.tmpdir']}/keystore.jwks",
 
     "--cas.authn.oidc.discovery.require-pushed-authorization-requests=true",
+    "--cas.authn.oidc.discovery.authorization-response-issuer-parameter-supported=true",
     "--cas.authn.oidc.par.max-time-to-live-in-seconds=PT30S",
     "--cas.authn.oidc.par.number-of-uses=1",
     
