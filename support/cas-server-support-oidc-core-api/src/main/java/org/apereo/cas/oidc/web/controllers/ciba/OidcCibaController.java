@@ -211,7 +211,7 @@ public class OidcCibaController extends BaseOidcController {
         }
         val registeredService = findRegisteredService(requestedContext);
         val cibaRequestContext = requestedContext.withScope(
-            OAuth20Utils.withoutUnregisteredClientRegistrationScopes(registeredService, requestedContext.getScope()));
+            OAuth20Utils.withoutUnregisteredPrivilegedScopes(registeredService, requestedContext.getScope()));
         val requestObjectError = validateRequestObject(request, registeredService);
         if (requestObjectError != null) {
             return badCibaRequest(requestObjectError);

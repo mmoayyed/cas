@@ -8,6 +8,8 @@ import org.apereo.cas.support.oauth.profile.DefaultOAuth20UserProfile;
 import org.apereo.cas.support.oauth.services.OAuthRegisteredService;
 import lombok.val;
 import org.apache.commons.lang3.StringUtils;
+import org.apache.hc.core5.http.NameValuePair;
+import org.apache.hc.core5.net.URIBuilder;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -67,6 +69,60 @@ class OAuth20ConsentApprovalViewResolverTests extends AbstractOAuth20Tests {
         request.addParameter(OAuth20Constants.SCOPES_APPROVAL_KEY, model.get("approvalKey").toString());
         modelAndView = consentApprovalViewResolver.resolve(request, response, registeredService);
         assertFalse(modelAndView.hasView());
+    }
+
+    /**
+     * The deny link returns to the authorization request, never to the unauthorized URL of the access strategy, with the
+     * denial flag and a denial key in place of the approval flag and key; only that key makes the request a denial, and
+     * it does not approve the request when sent with the approval flag.
+     */
+    @Test
+    void verifyDenialLinkCarriesDenialKey() throws Throwable {
+        request.setMethod(HttpMethod.GET.name());
+        request.setRequestURI("/cas/oauth2.0/authorize");
+        request.setQueryString("client_id=" + registeredService.getClientId() + "&state=a+b&"
+            + OAuth20Constants.BYPASS_APPROVAL_PROMPT + "=true&" + OAuth20Constants.SCOPES_APPROVAL_KEY + "=stale");
+        val model = consentApprovalViewResolver.resolve(request, response, registeredService).getModel();
+        val approvalKey = model.get("approvalKey").toString();
+        val deniedUrl = model.get("deniedApprovalUrl").toString();
+        assertTrue(deniedUrl.startsWith("http://localhost/cas/oauth2.0/authorize?"), deniedUrl);
+        assertTrue(deniedUrl.contains("state=a%20b"), deniedUrl);
+        assertTrue(deniedUrl.contains(OAuth20Constants.DENY_APPROVAL_PROMPT + "=true"), deniedUrl);
+        val denialKey = new URIBuilder(deniedUrl).getQueryParams().stream()
+            .filter(param -> OAuth20Constants.SCOPES_APPROVAL_KEY.equals(param.getName()))
+            .map(NameValuePair::getValue)
+            .findFirst()
+            .orElseThrow();
+        assertNotEquals(approvalKey, denialKey);
+        assertFalse(deniedUrl.contains(approvalKey), deniedUrl);
+        assertFalse(deniedUrl.contains(OAuth20Constants.BYPASS_APPROVAL_PROMPT), deniedUrl);
+        assertFalse(deniedUrl.contains("stale"), deniedUrl);
+        assertFalse(model.get("callbackUrl").toString().contains(OAuth20Constants.DENY_APPROVAL_PROMPT));
+
+        val denial = new MockHttpServletRequest();
+        storeProfileIntoSession(denial, new DefaultOAuth20UserProfile("casuser"));
+        denial.addParameter(OAuth20Constants.DENY_APPROVAL_PROMPT, Boolean.TRUE.toString());
+        assertFalse(consentApprovalViewResolver.isConsentApprovalDenied(denial, response, registeredService));
+        denial.addParameter(OAuth20Constants.SCOPES_APPROVAL_KEY, "forged");
+        assertFalse(consentApprovalViewResolver.isConsentApprovalDenied(denial, response, registeredService));
+        denial.setParameter(OAuth20Constants.SCOPES_APPROVAL_KEY, approvalKey);
+        assertFalse(consentApprovalViewResolver.isConsentApprovalDenied(denial, response, registeredService));
+        denial.setParameter(OAuth20Constants.SCOPES_APPROVAL_KEY, denialKey);
+        assertTrue(consentApprovalViewResolver.isConsentApprovalDenied(denial, response, registeredService));
+
+        val approvalFromDenial = new MockHttpServletRequest();
+        approvalFromDenial.setMethod(HttpMethod.GET.name());
+        approvalFromDenial.setRequestURI("/cas/oauth2.0/authorize");
+        storeProfileIntoSession(approvalFromDenial, new DefaultOAuth20UserProfile("casuser"));
+        approvalFromDenial.addParameter(OAuth20Constants.BYPASS_APPROVAL_PROMPT, Boolean.TRUE.toString());
+        approvalFromDenial.addParameter(OAuth20Constants.SCOPES_APPROVAL_KEY, denialKey);
+        assertTrue(consentApprovalViewResolver.resolve(approvalFromDenial, response, registeredService).hasView());
+
+        val otherUser = new MockHttpServletRequest();
+        storeProfileIntoSession(otherUser, new DefaultOAuth20UserProfile("otheruser"));
+        otherUser.addParameter(OAuth20Constants.DENY_APPROVAL_PROMPT, Boolean.TRUE.toString());
+        otherUser.addParameter(OAuth20Constants.SCOPES_APPROVAL_KEY, denialKey);
+        assertFalse(consentApprovalViewResolver.isConsentApprovalDenied(otherUser, response, registeredService));
     }
 
     @Test

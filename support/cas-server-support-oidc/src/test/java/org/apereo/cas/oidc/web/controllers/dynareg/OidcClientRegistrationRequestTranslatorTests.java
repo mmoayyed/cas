@@ -2,7 +2,9 @@ package org.apereo.cas.oidc.web.controllers.dynareg;
 
 import module java.base;
 import org.apereo.cas.oidc.AbstractOidcTests;
+import org.apereo.cas.oidc.OidcConstants;
 import org.apereo.cas.oidc.dynareg.OidcClientRegistrationRequest;
+import org.apereo.cas.support.oauth.OAuth20Constants;
 import lombok.val;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Tag;
@@ -45,6 +47,23 @@ class OidcClientRegistrationRequestTranslatorTests {
             registrationRequest.setPolicyUri("https://github.com/apereo.can");
             assertThrows(IllegalArgumentException.class,
                 () -> oidcClientRegistrationRequestTranslator.translate(registrationRequest, Optional.empty()));
+        }
+
+        @Test
+        void verifyUmaScopesOnlyWhenRequested() throws Throwable {
+            val umaScopes = Set.of(OAuth20Constants.UMA_PROTECTION_SCOPE, OAuth20Constants.UMA_AUTHORIZATION_SCOPE);
+            assertTrue(casProperties.getAuthn().getOidc().getDiscovery().getScopes().containsAll(umaScopes));
+
+            val registrationRequest = new OidcClientRegistrationRequest();
+            registrationRequest.setRedirectUris(List.of("https://apereo.github.io/uma"));
+            val unscoped = oidcClientRegistrationRequestTranslator.translate(registrationRequest, Optional.empty());
+            assertTrue(unscoped.getScopes().contains(OidcConstants.StandardScopes.OPENID.getScope()));
+            assertTrue(unscoped.getScopes().contains(OidcConstants.StandardScopes.PROFILE.getScope()));
+            assertTrue(unscoped.getScopes().stream().noneMatch(umaScopes::contains));
+
+            registrationRequest.setScope("openid uma_protection");
+            val scoped = oidcClientRegistrationRequestTranslator.translate(registrationRequest, Optional.empty());
+            assertEquals(Set.of(OidcConstants.StandardScopes.OPENID.getScope(), OAuth20Constants.UMA_PROTECTION_SCOPE), scoped.getScopes());
         }
     }
 }

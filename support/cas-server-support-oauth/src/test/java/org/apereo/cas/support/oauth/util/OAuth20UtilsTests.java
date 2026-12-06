@@ -50,14 +50,27 @@ class OAuth20UtilsTests extends AbstractOAuth20Tests {
         registeredService.setClientId(UUID.randomUUID().toString());
         registeredService.setScopes(Set.of("openid", "profile"));
         val requested = Set.of("openid", OAuth20Constants.CLIENT_REGISTRATION_SCOPE, OAuth20Constants.CLIENT_CONFIGURATION_SCOPE);
-        assertEquals(Set.of("openid"), OAuth20Utils.withoutUnregisteredClientRegistrationScopes(registeredService, requested));
+        assertEquals(Set.of("openid"), OAuth20Utils.withoutUnregisteredPrivilegedScopes(registeredService, requested));
 
         registeredService.getScopes().add(OAuth20Constants.CLIENT_CONFIGURATION_SCOPE);
         assertEquals(Set.of("openid", OAuth20Constants.CLIENT_CONFIGURATION_SCOPE),
-            OAuth20Utils.withoutUnregisteredClientRegistrationScopes(registeredService, requested));
+            OAuth20Utils.withoutUnregisteredPrivilegedScopes(registeredService, requested));
 
         val ordinary = Set.of("openid", "profile");
-        assertSame(ordinary, OAuth20Utils.withoutUnregisteredClientRegistrationScopes(registeredService, ordinary));
+        assertSame(ordinary, OAuth20Utils.withoutUnregisteredPrivilegedScopes(registeredService, ordinary));
+    }
+
+    @Test
+    void verifyUmaScopesNeedRegistration() {
+        val registeredService = new OAuthRegisteredService();
+        registeredService.setClientId(UUID.randomUUID().toString());
+        registeredService.setScopes(new HashSet<>(Set.of("openid")));
+        val requested = Set.of("openid", OAuth20Constants.UMA_PROTECTION_SCOPE, OAuth20Constants.UMA_AUTHORIZATION_SCOPE);
+        assertEquals(Set.of("openid"), OAuth20Utils.withoutUnregisteredPrivilegedScopes(registeredService, requested));
+
+        registeredService.getScopes().add(OAuth20Constants.UMA_PROTECTION_SCOPE);
+        assertEquals(Set.of("openid", OAuth20Constants.UMA_PROTECTION_SCOPE),
+            OAuth20Utils.withoutUnregisteredPrivilegedScopes(registeredService, requested));
     }
 
     @Test

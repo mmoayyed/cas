@@ -90,8 +90,8 @@ public class OAuth20Utils {
 
     private static final String X509_CERTIFICATE_REQUEST_ATTRIBUTE = "jakarta.servlet.request.X509Certificate";
 
-    private static final Set<String> CLIENT_REGISTRATION_SCOPES = Set.of(OAuth20Constants.CLIENT_REGISTRATION_SCOPE,
-        OAuth20Constants.CLIENT_CONFIGURATION_SCOPE);
+    private static final Set<String> PRIVILEGED_SCOPES = Set.of(OAuth20Constants.CLIENT_REGISTRATION_SCOPE,
+        OAuth20Constants.CLIENT_CONFIGURATION_SCOPE, OAuth20Constants.UMA_PROTECTION_SCOPE, OAuth20Constants.UMA_AUTHORIZATION_SCOPE);
 
     private static final String BASIC_AUTHORIZATION_PREFIX = "Basic ";
 
@@ -1230,19 +1230,21 @@ public class OAuth20Utils {
     }
 
     /**
-     * The requested scopes without the client registration and client configuration scopes the application is not
-     * registered with. Those scopes let a token register or manage clients, so an application that asks for them
+     * The requested scopes without the privileged scopes the application is not registered with: the client registration
+     * and client configuration scopes, which let a token register or manage clients, and the UMA protection and
+     * authorization scopes, which let a token use the UMA APIs on behalf of the user. An application that asks for them
      * without being registered with them, such as a client registered dynamically, must not be granted them, whichever
-     * endpoint or grant it uses.
+     * endpoint or grant it uses; the consent view shows only the scopes of the application, so the user never approves
+     * them either.
      *
      * @param registeredService the registered service
      * @param scopes            the requested scopes
      * @return the scopes that may be granted
      */
-    public static Set<String> withoutUnregisteredClientRegistrationScopes(final OAuthRegisteredService registeredService,
+    public static Set<String> withoutUnregisteredPrivilegedScopes(final OAuthRegisteredService registeredService,
                                                                           final Set<String> scopes) {
         val withheld = scopes.stream()
-            .filter(scope -> CLIENT_REGISTRATION_SCOPES.contains(scope) && !registeredService.getScopes().contains(scope))
+            .filter(scope -> PRIVILEGED_SCOPES.contains(scope) && !registeredService.getScopes().contains(scope))
             .collect(Collectors.toSet());
         if (withheld.isEmpty()) {
             return scopes;

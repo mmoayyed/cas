@@ -64,7 +64,9 @@ test coverage of the CAS codebase is approximately `95%`.
   across two nodes with and without ticket encryption, encrypted registries keeping no user, ticket or service
   identifier in clear, the unique principal policy, listing and removing more than a thousand sessions of one user,
   delegated SAML2 back-channel logout through the search index, and the Redis lifetimes of regular, remember-me and
-  long-used sessions.
+  long-used sessions. They also cover denying OAuth consent, the UMA scopes of self-registered clients, Hazelcast
+  service ticket validation across nodes, pushed authorization requests with `form_post` on the stateless registry,
+  Google Cloud Storage service registry renames, and the MCP server's token tools.
 
 ### JSpecify & NullAway
 {: data-area="project"}
@@ -88,7 +90,8 @@ The [Redis ticket registry](../ticketing/Redis-Ticket-Registry.html) is reworked
   allow another login while the other session was still active. Counting a user's sessions no longer writes to Redis.
 - Each ticket write, removal and logout is sent as one batch of commands, together with the notification that tells other
   nodes to drop their cached copy. Tickets leave Redis no later than the maximum lifetime of their expiration policy, and
-  remember-me sessions live by the remember-me policy.
+  remember-me sessions live by the remember-me policy, while other sessions live by the policy for sessions without
+  remember-me, expiring at its idle timeout instead of at the maximum lifetime of that policy.
 - Listing and removing many tickets works a thousand tickets at a time, over a dedicated connection, without holding every
   key of the registry in memory.
 - The [ticket registry cleaner](../ticketing/Ticket-Registry-Cleaner.html) no longer reads the whole registry on every run.
@@ -189,6 +192,16 @@ These numbers come from single runs on one machine and show orders of magnitude 
 - {: .fixed data-area="oidc"} A client secret that the [client configuration endpoint](../authentication/OIDC-Authentication-Dynamic-Registration.html)
   renews once it expires, or adds to a dynamically registered client that has none, is stored encrypted like the secret
   issued at registration; it used to be stored as plain text in the service registry.
+- {: .fixed data-area="oidc"} Denying consent answers the client with `access_denied` and its `state` at the validated
+  redirect URI, in the response mode of the request (including JARM, and with `iss` when enabled), instead of sending the
+  user to the application's unauthorized URL or the login page. The deny link carries its own key, which cannot be used
+  to approve the request.
+- {: .fixed data-area="oidc"} Clients that register [dynamically](../authentication/OIDC-Authentication-Dynamic-Registration.html)
+  or through a client ID metadata document without asking for scopes no longer receive `uma_protection` and
+  `uma_authorization`. An application that is not registered with these UMA scopes is not granted them when it asks for
+  them in an authorization request, as is already the case for the client registration scopes.
+- {: .fixed data-area="oidc"} With the [stateless ticket registry](../ticketing/Stateless-Ticket-Registry.html), the ID
+  token issued for an authorization code carries the `nonce` of the authorization request.
 
 ### MCP Server
 {: .new data-area="operations"}

@@ -7,7 +7,6 @@ import org.apereo.cas.support.oauth.services.OAuthRegisteredService;
 import org.apereo.cas.support.oauth.util.OAuth20Utils;
 import org.apereo.cas.support.oauth.web.OAuth20RequestParameterResolver;
 import org.apereo.cas.util.DigestUtils;
-import org.apereo.cas.util.function.FunctionUtils;
 import org.apereo.cas.util.http.HttpRequestUtils;
 import org.apereo.cas.web.CasSessionStore;
 import lombok.RequiredArgsConstructor;
@@ -32,6 +31,8 @@ import jakarta.servlet.http.HttpServletResponse;
 @RequiredArgsConstructor
 public class OAuth20ConsentApprovalViewResolver implements ConsentApprovalViewResolver {
     private static final String APPROVAL_KEY_SALT = UUID.randomUUID().toString();
+
+    private static final String DENIAL_KEY_PREFIX = "deny/";
 
     protected final CasConfigurationProperties casProperties;
 
@@ -70,11 +71,41 @@ public class OAuth20ConsentApprovalViewResolver implements ConsentApprovalViewRe
         if (approvalSubmitted) {
             val approvalKey = Optional.ofNullable(request.getParameter(OAuth20Constants.SCOPES_APPROVAL_KEY))
                 .orElseThrow(() -> new IllegalArgumentException("Unknown approval key"));
-            val supportedScopes = resolveSupportedScopes(request, service);
-            val approvalEntry = buildApprovalEntry(request, response, service, supportedScopes, resolveRequestedResources(request));
-            return Strings.CS.equals(approvalEntry.approvalKey(), approvalKey);
+            return isApprovalKeyValid(request, response, service, approvalKey);
         }
         return false;
+    }
+
+    /**
+     * The denial flag counts only with the denial key computed for this client, user and scopes, which the deny link of
+     * the consent view carries, so a link that was not issued to this user is not a denial. The denial key differs from
+     * the approval key, so a deny link, once in a browser history or an access log, cannot be turned into an approval.
+     *
+     * @param request  the request
+     * @param response the response
+     * @param service  the service
+     * @return true if consent was denied for this request
+     */
+    @Override
+    public boolean isConsentApprovalDenied(final HttpServletRequest request, final HttpServletResponse response,
+                                           final OAuthRegisteredService service) {
+        val approvalDenied = Optional.ofNullable(request.getParameter(OAuth20Constants.DENY_APPROVAL_PROMPT))
+            .map(BooleanUtils::toBoolean).orElse(Boolean.FALSE);
+        return approvalDenied && Optional.ofNullable(request.getParameter(OAuth20Constants.SCOPES_APPROVAL_KEY))
+            .filter(StringUtils::isNotBlank)
+            .map(denialKey -> Strings.CS.equals(resolveApprovalEntry(request, response, service).denialKey(), denialKey))
+            .orElse(Boolean.FALSE);
+    }
+
+    private boolean isApprovalKeyValid(final HttpServletRequest request, final HttpServletResponse response,
+                                       final OAuthRegisteredService service, final String approvalKey) {
+        return Strings.CS.equals(resolveApprovalEntry(request, response, service).approvalKey(), approvalKey);
+    }
+
+    private ApprovalEntry resolveApprovalEntry(final HttpServletRequest request, final HttpServletResponse response,
+                                               final OAuthRegisteredService service) {
+        val supportedScopes = resolveSupportedScopes(request, service);
+        return buildApprovalEntry(request, response, service, supportedScopes, resolveRequestedResources(request));
     }
 
     /**
@@ -82,6 +113,9 @@ public class OAuth20ConsentApprovalViewResolver implements ConsentApprovalViewRe
      * is rebuilt with every parameter it carries: the query is read as a browser form-encodes it, with {@code +} as a space,
      * so scopes and state come back unchanged, and a {@code POST} keeps the parameters of its body. An approval flag and key
      * that the request already carries are replaced, so a stale key is never read back instead of the new one.
+     * The denial returns to the same authorization request with the denial flag and the denial key instead of the approval
+     * flag and key, so the authorization endpoint answers the client with {@code access_denied} at the redirect URI that request
+     * was validated with; the view never links to an address of its own for it.
      *
      * @param request  the request
      * @param response the response
@@ -95,12 +129,11 @@ public class OAuth20ConsentApprovalViewResolver implements ConsentApprovalViewRe
             throws Exception {
         val url = buildApprovalCallbackUrl(request);
         LOGGER.trace("Requesting URL to call back: [{}]", url);
+        url.removeParameter(OAuth20Constants.DENY_APPROVAL_PROMPT);
         url.setParameter(OAuth20Constants.BYPASS_APPROVAL_PROMPT, Boolean.TRUE.toString());
 
         val model = new HashMap<String, Object>();
         model.put("service", service);
-        FunctionUtils.doIfNotNull(service.getAccessStrategy().getUnauthorizedRedirectUrl(),
-            u -> model.put("deniedApprovalUrl", u));
 
         val supportedScopes = resolveSupportedScopes(request, service);
         val resources = resolveRequestedResources(request);
@@ -113,6 +146,12 @@ public class OAuth20ConsentApprovalViewResolver implements ConsentApprovalViewRe
 
         url.setParameter(OAuth20Constants.SCOPES_APPROVAL_KEY, approvalEntry.approvalKey());
         model.put("callbackUrl", url.toString());
+
+        val deniedUrl = buildApprovalCallbackUrl(request)
+            .removeParameter(OAuth20Constants.BYPASS_APPROVAL_PROMPT)
+            .setParameter(OAuth20Constants.DENY_APPROVAL_PROMPT, Boolean.TRUE.toString())
+            .setParameter(OAuth20Constants.SCOPES_APPROVAL_KEY, approvalEntry.denialKey());
+        model.put("deniedApprovalUrl", deniedUrl.toString());
 
         prepareApprovalViewModel(model, request, response, service);
         return getApprovalModelAndView(model);
@@ -147,7 +186,8 @@ public class OAuth20ConsentApprovalViewResolver implements ConsentApprovalViewRe
 
     /**
      * The approval key covers the client, the user, the scopes and the requested resources; without resources, the key
-     * is the one issued before resources were part of it, so decisions remembered earlier still apply.
+     * is the one issued before resources were part of it, so decisions remembered earlier still apply. The denial key
+     * covers the same and is computed apart from it, so that neither key can stand for the other.
      *
      * @param request         the request
      * @param response        the response
@@ -173,7 +213,8 @@ public class OAuth20ConsentApprovalViewResolver implements ConsentApprovalViewRe
         val approvalKey = resources.isEmpty() ? scopesKey : scopesKey + '/' + String.join(",", resources);
         val encodedApprovalKey = DigestUtils.sha512Hmac(secretKey, approvalKey);
         val recordKey = String.format("%s/%s", service.getClientId(), profile.getId());
-        return new ApprovalEntry(DigestUtils.sha512(recordKey), encodedApprovalKey);
+        val encodedDenialKey = DigestUtils.sha512Hmac(secretKey, DENIAL_KEY_PREFIX + approvalKey);
+        return new ApprovalEntry(DigestUtils.sha512(recordKey), encodedApprovalKey, encodedDenialKey);
     }
 
     protected ModelAndView getApprovalModelAndView(final Map<String, Object> model) {
@@ -191,6 +232,6 @@ public class OAuth20ConsentApprovalViewResolver implements ConsentApprovalViewRe
             throws Exception {
     }
 
-    private record ApprovalEntry(String recordKey, String approvalKey) {
+    private record ApprovalEntry(String recordKey, String approvalKey, String denialKey) {
     }
 }

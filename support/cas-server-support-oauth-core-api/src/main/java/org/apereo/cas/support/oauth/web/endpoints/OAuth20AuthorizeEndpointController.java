@@ -11,6 +11,8 @@ import org.apereo.cas.authentication.principal.Service;
 import org.apereo.cas.services.RegisteredServiceAccessStrategyUtils;
 import org.apereo.cas.support.oauth.OAuth20Constants;
 import org.apereo.cas.support.oauth.OAuth20GrantTypes;
+import org.apereo.cas.support.oauth.OAuth20ResponseModeTypes;
+import org.apereo.cas.support.oauth.OAuth20ResponseTypes;
 import org.apereo.cas.support.oauth.events.OAuth20AuthorizationRequestEvent;
 import org.apereo.cas.support.oauth.events.OAuth20AuthorizationResponseEvent;
 import org.apereo.cas.support.oauth.profile.OAuth20UserProfile;
@@ -52,6 +54,9 @@ import jakarta.servlet.http.HttpServletResponse;
 @Slf4j
 @Tag(name = "OAuth")
 public class OAuth20AuthorizeEndpointController<T extends OAuth20ConfigurationContext> extends BaseOAuth20Controller<T> {
+    private static final Set<OAuth20ResponseTypes> FRAGMENT_RESPONSE_TYPES = EnumSet.of(OAuth20ResponseTypes.TOKEN,
+        OAuth20ResponseTypes.ID_TOKEN, OAuth20ResponseTypes.IDTOKEN_TOKEN, OAuth20ResponseTypes.TOKEN_IDTOKEN);
+
     public OAuth20AuthorizeEndpointController(final T oAuthConfigurationContext) {
         super(oAuthConfigurationContext);
     }
@@ -113,7 +118,11 @@ public class OAuth20AuthorizeEndpointController<T extends OAuth20ConfigurationCo
         }
 
         if (isRequestAuthenticated(request, response, registeredService)) {
-            val mv = getConfigurationContext().getConsentApprovalViewResolver().resolve(request, response, registeredService);
+            val consentApprovalViewResolver = getConfigurationContext().getConsentApprovalViewResolver();
+            if (consentApprovalViewResolver.isConsentApprovalDenied(request, response, registeredService)) {
+                return redirectToCallbackWithConsentDenied(registeredService, request, response);
+            }
+            val mv = consentApprovalViewResolver.resolve(request, response, registeredService);
             if (mv != null && !mv.isEmpty() && mv.hasView()) {
                 LOGGER.debug("Redirecting to consent-approval view with model [{}]", mv.getModel());
                 return mv;
@@ -202,6 +211,58 @@ public class OAuth20AuthorizeEndpointController<T extends OAuth20ConfigurationCo
     }
 
     /**
+     * Answer the client with {@code access_denied} when the end-user denied the authorization request on the consent view
+     * (RFC 6749, sections 4.1.2.1 and 4.2.2.1; OpenID Connect Core 1.0, section 3.1.2.6). The authorization request is read
+     * as it would be to grant it, so the error goes to the redirect URI of that request (of the pushed authorization request
+     * or the request object when there is one), with its {@code state}, through the response builder that would have
+     * answered it: the response mode, a JWT response and the issuer of RFC 9207 apply as they do to a granted request. A
+     * response type that returns tokens from the authorization endpoint answers in the fragment unless another response
+     * mode was requested. A redirect URI that is not registered for the client is never followed.
+     *
+     * @param registeredService the registered service
+     * @param request           the request
+     * @param response          the response
+     * @return the model and view
+     */
+    protected ModelAndView redirectToCallbackWithConsentDenied(final OAuthRegisteredService registeredService,
+                                                               final HttpServletRequest request,
+                                                               final HttpServletResponse response) {
+        try {
+            val profile = verifyAndReturnAuthenticatedProfile(request, response);
+            val service = getConfigurationContext().getAuthenticationBuilder().buildService(registeredService, request, false);
+            val authentication = getConfigurationContext().getAuthenticationBuilder().build(profile, registeredService, request, service);
+            val registeredBuilders = getAuthorizationResponseBuilders();
+            val authzRequest = buildAuthorizationRequest(registeredBuilders, registeredService, request, response, service, authentication);
+            val requested = Optional.ofNullable(authzRequest.getAccessTokenRequest())
+                .orElseGet(Unchecked.supplier(() -> prepareAccessTokenRequestContext(authzRequest,
+                    registeredService, request, response, service, authentication)));
+            val redirectUri = requested.getRedirectUri();
+            if (StringUtils.isBlank(redirectUri) || !OAuth20Utils.checkCallbackValid(registeredService, redirectUri)) {
+                LOGGER.warn("Redirect URI [{}] is not registered for client [{}]; the denial is not sent to it", redirectUri, registeredService.getClientId());
+                return OAuth20Utils.produceUnauthorizedErrorView(HttpStatus.FORBIDDEN);
+            }
+            val parameters = new LinkedHashMap<String, String>();
+            parameters.put(OAuth20Constants.ERROR, OAuth20Constants.ACCESS_DENIED);
+            parameters.put(OAuth20Constants.ERROR_DESCRIPTION, "The end-user denied the authorization request");
+            CollectionUtils.firstElement(requested.getAuthentication().getAttributes().get(OAuth20Constants.STATE))
+                .ifPresent(state -> parameters.put(OAuth20Constants.STATE, state.toString()));
+            val fragmentByDefault = requested.getResponseMode() == OAuth20ResponseModeTypes.NONE
+                && FRAGMENT_RESPONSE_TYPES.contains(requested.getResponseType());
+            val responseMode = fragmentByDefault ? OAuth20ResponseModeTypes.FRAGMENT : requested.getResponseMode();
+            val builder = registeredBuilders
+                .stream()
+                .filter(responseBuilder -> responseBuilder.supports(authzRequest))
+                .findFirst()
+                .orElseThrow(() -> new IllegalArgumentException("Unable to locate a builder for the authorization response"));
+            LOGGER.debug("End-user denied the authorization request of client [{}]; redirecting to [{}]", registeredService.getClientId(), redirectUri);
+            return builder.build(registeredService, responseMode, redirectUri, parameters);
+        } catch (final Throwable e) {
+            LoggingUtils.error(LOGGER, e);
+            return OAuth20Utils.produceUnauthorizedErrorView(HttpStatus.FORBIDDEN);
+        }
+    }
+
+    /**
      * Bind the authorization request to a DPoP key (RFC 9449, section 10): the {@code dpop_jkt} thumbprint, or the key of a
      * verified DPoP proof that came with a pushed authorization request, is kept as an authentication attribute and travels
      * with the authorization code, whose token request must then carry a DPoP proof made with that key.
@@ -244,19 +305,8 @@ public class OAuth20AuthorizeEndpointController<T extends OAuth20ConfigurationCo
         final HttpServletRequest request, final HttpServletResponse response, final Service service,
         final Authentication authentication) {
 
-        val registeredBuilders = getConfigurationContext().getOauthAuthorizationResponseBuilders().getObject();
-
-        val authzRequest = registeredBuilders
-            .stream()
-            .filter(BeanSupplier::isNotProxy)
-            .sorted(OrderComparator.INSTANCE)
-            .map(builder -> toAuthorizationRequest(registeredService, request, response, service, authentication, builder))
-            .filter(Objects::nonNull)
-            .filter(Optional::isPresent)
-            .findFirst()
-            .orElseThrow(() -> new IllegalArgumentException("Unable to build authorization request"))
-            .orElseThrow()
-            .build();
+        val registeredBuilders = getAuthorizationResponseBuilders();
+        val authzRequest = buildAuthorizationRequest(registeredBuilders, registeredService, request, response, service, authentication);
 
         val requested = Optional.ofNullable(authzRequest.getAccessTokenRequest())
             .orElseGet(Unchecked.supplier(() -> prepareAccessTokenRequestContext(authzRequest,
@@ -265,8 +315,6 @@ public class OAuth20AuthorizeEndpointController<T extends OAuth20ConfigurationCo
 
         val result = registeredBuilders
             .stream()
-            .filter(BeanSupplier::isNotProxy)
-            .sorted(OrderComparator.INSTANCE)
             .filter(builder -> builder.supports(authzRequest))
             .findFirst()
             .map(Unchecked.function(builder -> {
@@ -294,9 +342,34 @@ public class OAuth20AuthorizeEndpointController<T extends OAuth20ConfigurationCo
         return result;
     }
 
+    private List<OAuth20AuthorizationResponseBuilder> getAuthorizationResponseBuilders() {
+        return getConfigurationContext().getOauthAuthorizationResponseBuilders().getObject()
+            .stream()
+            .filter(BeanSupplier::isNotProxy)
+            .sorted(OrderComparator.INSTANCE)
+            .toList();
+    }
+
+    private static OAuth20AuthorizationRequest buildAuthorizationRequest(
+        final List<OAuth20AuthorizationResponseBuilder> registeredBuilders,
+        final OAuthRegisteredService registeredService,
+        final HttpServletRequest request, final HttpServletResponse response, final Service service,
+        final Authentication authentication) {
+        return registeredBuilders
+            .stream()
+            .map(builder -> toAuthorizationRequest(registeredService, request, response, service, authentication, builder))
+            .filter(Objects::nonNull)
+            .filter(Optional::isPresent)
+            .findFirst()
+            .orElseThrow(() -> new IllegalArgumentException("Unable to build authorization request"))
+            .orElseThrow()
+            .build();
+    }
+
     /**
-     * The requested scopes that the authorization may grant to the application: all of them, except the client
-     * registration and client configuration scopes the application is not registered with. OpenID Connect clients can
+     * The requested scopes that the authorization may grant to the application: all of them, except the privileged
+     * scopes the application is not registered with: the client registration and client configuration scopes, which
+     * would let it register or manage clients, and the UMA protection and authorization scopes. OpenID Connect clients can
      * also be authorized here, and those scopes would let them register or manage clients.
      *
      * @param registeredService the registered service
@@ -304,7 +377,7 @@ public class OAuth20AuthorizeEndpointController<T extends OAuth20ConfigurationCo
      * @return the scopes to grant
      */
     protected Set<String> narrowRequestedScopes(final OAuthRegisteredService registeredService, final Set<String> scopes) {
-        return OAuth20Utils.withoutUnregisteredClientRegistrationScopes(registeredService, scopes);
+        return OAuth20Utils.withoutUnregisteredPrivilegedScopes(registeredService, scopes);
     }
 
     protected AccessTokenRequestContext prepareAccessTokenRequestContext(

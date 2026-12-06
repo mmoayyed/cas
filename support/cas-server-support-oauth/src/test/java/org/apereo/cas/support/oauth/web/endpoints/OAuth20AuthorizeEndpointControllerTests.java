@@ -592,6 +592,66 @@ class OAuth20AuthorizeEndpointControllerTests extends AbstractOAuth20Tests {
         assertNotNull(getModelAndView(result).getModel().get("approvalKey"));
     }
 
+    /**
+     * Denying consent answers the client with {@code access_denied} and the state at the redirect URI of the request, in the
+     * query for the code flow (RFC 6749, section 4.1.2.1), and never through the unauthorized URL of the access strategy.
+     */
+    @Test
+    void verifyCodeDeniedRedirectsToClientWithError() throws Throwable {
+        val service = getOAuthRegisteredService(REDIRECT_URI, SERVICE_NAME);
+        service.setBypassApprovalPrompt(false);
+        service.setAccessStrategy(new DefaultRegisteredServiceAccessStrategy()
+            .setUnauthorizedRedirectUrl(URI.create("https://unauthorized.example.org")));
+        servicesManager.save(service);
+
+        val redirectUrl = getRedirectUrl(denyConsent(service, OAuth20ResponseTypes.CODE));
+        assertNotNull(redirectUrl);
+        assertRedirectBaseUrl(redirectUrl, REDIRECT_URI);
+        val uri = URI.create(redirectUrl);
+        assertNull(uri.getRawFragment(), redirectUrl);
+        assertEquals(OAuth20Constants.ACCESS_DENIED, getParameterValue(uri.getRawQuery(), OAuth20Constants.ERROR));
+        assertEquals(STATE, getParameterValue(uri.getRawQuery(), OAuth20Constants.STATE));
+        assertNull(getRedirectParameterValue(redirectUrl, OAuth20Constants.CODE));
+    }
+
+    /**
+     * The implicit flow answers the denial in the fragment (RFC 6749, section 4.2.2.1), and issues no access token.
+     */
+    @Test
+    void verifyTokenDeniedRedirectsToClientWithErrorInFragment() throws Throwable {
+        val service = getOAuthRegisteredService(REDIRECT_URI, SERVICE_NAME);
+        service.setBypassApprovalPrompt(false);
+        servicesManager.save(service);
+
+        val redirectUrl = getRedirectUrl(denyConsent(service, OAuth20ResponseTypes.TOKEN));
+        assertNotNull(redirectUrl);
+        assertRedirectBaseUrl(redirectUrl, REDIRECT_URI);
+        val uri = URI.create(redirectUrl);
+        assertNull(uri.getRawQuery(), redirectUrl);
+        assertEquals(OAuth20Constants.ACCESS_DENIED, getParameterValue(uri.getRawFragment(), OAuth20Constants.ERROR));
+        assertEquals(STATE, getParameterValue(uri.getRawFragment(), OAuth20Constants.STATE));
+        assertNull(getRedirectParameterValue(redirectUrl, OAuth20Constants.ACCESS_TOKEN));
+    }
+
+    /**
+     * A denial counts only with the denial key the consent view issued for this user; otherwise the consent view is shown
+     * again and nothing goes to the redirect URI.
+     */
+    @Test
+    void verifyDenialRequiresDenialKey() throws Throwable {
+        val service = getOAuthRegisteredService(REDIRECT_URI, SERVICE_NAME);
+        service.setBypassApprovalPrompt(false);
+        servicesManager.save(service);
+
+        val mockRequest = newConsentRequest(service, OAuth20ResponseTypes.CODE);
+        assertEquals(OAuth20Constants.CONFIRM_VIEW, getModelAndView(performAuthorizeRequest(mockRequest)).getViewName());
+        mockRequest.addParameter(OAuth20Constants.DENY_APPROVAL_PROMPT, Boolean.TRUE.toString());
+        mockRequest.addParameter(OAuth20Constants.SCOPES_APPROVAL_KEY, "forged");
+        val result = performAuthorizeRequest(mockRequest);
+        assertEquals(OAuth20Constants.CONFIRM_VIEW, getModelAndView(result).getViewName());
+        assertNull(getRedirectUrl(result));
+    }
+
     @Test
     void verifyTokenRedirectToClientApprovedWithJwtToken() throws Throwable {
 
@@ -658,6 +718,56 @@ class OAuth20AuthorizeEndpointControllerTests extends AbstractOAuth20Tests {
         service.setClientId(UUID.randomUUID().toString());
         service.setAttributeReleasePolicy(new ReturnAllowedAttributeReleasePolicy(List.of(FIRST_NAME_ATTRIBUTE)));
         return service;
+    }
+
+    private MockHttpServletRequest newConsentRequest(final OAuthRegisteredService service,
+                                                     final OAuth20ResponseTypes responseType) throws Throwable {
+        val mockRequest = new MockHttpServletRequest(HttpMethod.GET.name(), CONTEXT + OAuth20Constants.AUTHORIZE_URL);
+        mockRequest.addHeader(HttpHeaders.USER_AGENT, "MSIE");
+        mockRequest.setParameter(OAuth20Constants.CLIENT_ID, service.getClientId());
+        mockRequest.setParameter(OAuth20Constants.REDIRECT_URI, REDIRECT_URI);
+        mockRequest.setParameter(OAuth20Constants.RESPONSE_TYPE, responseType.getType());
+        mockRequest.setParameter(OAuth20Constants.STATE, STATE);
+        mockRequest.setServerName(CAS_SERVER);
+        mockRequest.setServerPort(CAS_PORT);
+        mockRequest.setScheme(CAS_SCHEME);
+        mockRequest.setContextPath(StringUtils.EMPTY);
+        configureAuthorizeSessionReplication();
+        mockRequest.setSession(new MockHttpSession());
+        seedAuthorizeRequest(mockRequest, new MockHttpServletResponse(), buildCasProfile());
+        return mockRequest;
+    }
+
+    /**
+     * Ask for consent with the authorization request as a browser sends it, then follow the deny link of the consent view
+     * as it is: the authorization request again, with the denial flag and the approval key of the view instead of the
+     * approval flag.
+     *
+     * @param service      the service
+     * @param responseType the response type
+     * @return the result of following the deny link
+     * @throws Throwable the throwable
+     */
+    private MvcResult denyConsent(final OAuthRegisteredService service, final OAuth20ResponseTypes responseType) throws Throwable {
+        val cookies = new LinkedHashMap<String, Cookie>();
+        Arrays.stream(newConsentRequest(service, responseType).getCookies()).forEach(cookie -> cookies.put(cookie.getName(), cookie));
+        val authorizeUrl = "%s://%s/cas%s/%s?client_id=%s&redirect_uri=%s&response_type=%s&state=%s".formatted(
+            CAS_SCHEME, CAS_SERVER, OAuth20Constants.BASE_OAUTH20_URL, OAuth20Constants.AUTHORIZE_URL,
+            service.getClientId(), URLEncoder.encode(REDIRECT_URI, StandardCharsets.UTF_8), responseType.getType(), STATE);
+
+        val modelAndView = getModelAndView(performWithCookies(authorizeUrl, cookies));
+        assertEquals(OAuth20Constants.CONFIRM_VIEW, modelAndView.getViewName());
+        val approvalKey = modelAndView.getModel().get("approvalKey").toString();
+        val deniedUrl = modelAndView.getModel().get("deniedApprovalUrl").toString();
+        assertTrue(deniedUrl.startsWith(authorizeUrl.substring(0, authorizeUrl.indexOf('?') + 1)), deniedUrl);
+        assertEquals(Boolean.TRUE.toString(), getRedirectParameterValue(deniedUrl, OAuth20Constants.DENY_APPROVAL_PROMPT));
+        val denialKey = getRedirectParameterValue(deniedUrl, OAuth20Constants.SCOPES_APPROVAL_KEY);
+        assertNotNull(denialKey);
+        assertNotEquals(approvalKey, denialKey);
+        assertEquals(REDIRECT_URI, getRedirectParameterValue(deniedUrl, OAuth20Constants.REDIRECT_URI));
+        assertEquals(STATE, getRedirectParameterValue(deniedUrl, OAuth20Constants.STATE));
+        assertNull(getRedirectParameterValue(deniedUrl, OAuth20Constants.BYPASS_APPROVAL_PROMPT));
+        return performWithCookies(deniedUrl, cookies);
     }
 
     private void approve(final MockHttpServletRequest request, final MvcResult result) {

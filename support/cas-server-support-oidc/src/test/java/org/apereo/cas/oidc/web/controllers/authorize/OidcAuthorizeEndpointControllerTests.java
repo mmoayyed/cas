@@ -4,16 +4,26 @@ import module java.base;
 import org.apereo.cas.mock.MockTicketGrantingTicket;
 import org.apereo.cas.oidc.AbstractOidcTests;
 import org.apereo.cas.oidc.OidcConstants;
+import org.apereo.cas.oidc.jwks.OidcJsonWebKeyCacheKey;
+import org.apereo.cas.oidc.jwks.OidcJsonWebKeyUsage;
+import org.apereo.cas.services.OidcRegisteredService;
 import org.apereo.cas.support.oauth.OAuth20Constants;
+import org.apereo.cas.support.oauth.OAuth20ResponseModeTypes;
 import org.apereo.cas.support.oauth.OAuth20ResponseTypes;
 import org.apereo.cas.support.oauth.profile.DefaultOAuth20UserProfile;
 import org.apereo.cas.support.oauth.profile.OAuth20UserProfile;
 import org.apereo.cas.ticket.TicketGrantingTicket;
 import org.apereo.cas.ticket.accesstoken.OAuth20AccessToken;
+import org.apereo.cas.util.jwt.JsonWebTokenSigner;
+import org.apereo.cas.web.flow.CasWebflowConstants;
+import com.jayway.jsonpath.JsonPath;
+import com.nimbusds.jwt.JWTClaimsSet;
 import lombok.val;
 import org.apache.commons.lang3.StringUtils;
 import org.apereo.inspektr.common.web.ClientInfo;
 import org.apereo.inspektr.common.web.ClientInfoHolder;
+import org.jose4j.jwk.PublicJsonWebKey;
+import org.jose4j.jwt.JwtClaims;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Tag;
@@ -27,6 +37,7 @@ import org.springframework.mock.web.MockHttpSession;
 import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.web.servlet.MvcResult;
 import org.springframework.web.servlet.view.RedirectView;
+import jakarta.servlet.http.Cookie;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 
@@ -82,6 +93,150 @@ class OidcAuthorizeEndpointControllerTests {
             assertNull(decorated.getResponse().getHeader(HttpHeaders.LOCATION));
         }
 
+    }
+
+    /**
+     * Denying consent answers the client with {@code access_denied} at the redirect URI of the authorization request, as
+     * granting it would: the pushed authorization request or the request object decides the redirect URI, the state and
+     * the response mode, and the issuer is sent as in any other authorization response (RFC 9207).
+     */
+    @Nested
+    @TestPropertySource(properties = "cas.authn.oidc.discovery.authorization-response-issuer-parameter-supported=true")
+    class ConsentDenialRequests extends AbstractOidcTests {
+        private static final String ISSUER = "https://sso.example.org/cas/oidc";
+
+        private static final String STATE = "D3n!ed state";
+
+        @Test
+        void verifyDeniedPushedAuthorizationRequest() throws Throwable {
+            val id = UUID.randomUUID().toString();
+            val service = getOidcRegisteredService(id);
+            service.setBypassApprovalPrompt(false);
+            servicesManager.save(service);
+
+            val pushed = mockMvc.perform(post("/cas/oidc/" + OidcConstants.PUSHED_AUTHORIZE_URL)
+                    .param(OAuth20Constants.CLIENT_ID, id)
+                    .param(OAuth20Constants.CLIENT_SECRET, service.getClientSecrets().getFirst().getValue())
+                    .param(OAuth20Constants.REDIRECT_URI, "https://oauth.example.org/pushed")
+                    .param(OAuth20Constants.RESPONSE_TYPE, OAuth20ResponseTypes.CODE.getType())
+                    .param(OAuth20Constants.RESPONSE_MODE, OAuth20ResponseModeTypes.FORM_POST.getType())
+                    .param(OAuth20Constants.SCOPE, "openid profile")
+                    .param(OAuth20Constants.STATE, STATE)
+                    .with(withHttpRequestProcessor()))
+                .andReturn();
+            assertEquals(HttpStatus.CREATED.value(), pushed.getResponse().getStatus());
+            val requestUri = JsonPath.read(pushed.getResponse().getContentAsString(), "$.request_uri").toString();
+
+            val session = seedAuthenticatedSession(id);
+            val authorizeUrl = "https://sso.example.org/cas/oidc/%s?client_id=%s&request_uri=%s".formatted(
+                OidcConstants.AUTHORIZE_URL, id, URLEncoder.encode(requestUri, StandardCharsets.UTF_8));
+            val result = followDenialLink(authorizeUrl, session);
+
+            val modelAndView = Objects.requireNonNull(result.getModelAndView());
+            assertEquals(CasWebflowConstants.VIEW_ID_POST_RESPONSE, modelAndView.getViewName());
+            assertEquals("https://oauth.example.org/pushed", modelAndView.getModel().get("originalUrl"));
+            val parameters = (Map<?, ?>) modelAndView.getModel().get("parameters");
+            assertEquals(OAuth20Constants.ACCESS_DENIED, parameters.get(OAuth20Constants.ERROR));
+            assertEquals(STATE, parameters.get(OAuth20Constants.STATE));
+            assertEquals(ISSUER, parameters.get(OidcConstants.ISS));
+            assertFalse(parameters.containsKey(OAuth20Constants.CODE));
+        }
+
+        @Test
+        void verifyDeniedRequestObject() throws Throwable {
+            val id = UUID.randomUUID().toString();
+            val service = getOidcRegisteredService(id);
+            service.setBypassApprovalPrompt(false);
+            servicesManager.save(service);
+
+            val claims = new JWTClaimsSet.Builder()
+                .issuer(id)
+                .audience(ISSUER)
+                .claim(OAuth20Constants.CLIENT_ID, id)
+                .claim(OAuth20Constants.REDIRECT_URI, "https://oauth.example.org/request-object")
+                .claim(OAuth20Constants.RESPONSE_TYPE, OAuth20ResponseTypes.CODE.getType())
+                .claim(OAuth20Constants.SCOPE, "openid profile")
+                .claim(OAuth20Constants.STATE, STATE)
+                .build();
+            val session = seedAuthenticatedSession(id);
+            val authorizeUrl = "https://sso.example.org/cas/oidc/%s?client_id=%s&response_type=code&scope=openid&request=%s".formatted(
+                OidcConstants.AUTHORIZE_URL, id, signWithServiceKey(service, claims));
+            val redirectUrl = followDenialLink(authorizeUrl, session).getResponse().getRedirectedUrl();
+            assertNotNull(redirectUrl);
+            val uri = URI.create(redirectUrl);
+            assertEquals("https://oauth.example.org/request-object", uri.getScheme() + "://" + uri.getAuthority() + uri.getPath());
+            val parameters = Arrays.stream(uri.getRawQuery().split("&"))
+                .map(entry -> entry.split("=", 2))
+                .collect(Collectors.toMap(entry -> entry[0], entry -> URLDecoder.decode(entry[1], StandardCharsets.UTF_8)));
+            assertEquals(OAuth20Constants.ACCESS_DENIED, parameters.get(OAuth20Constants.ERROR));
+            assertEquals(STATE, parameters.get(OAuth20Constants.STATE));
+            assertEquals(ISSUER, parameters.get(OidcConstants.ISS));
+            assertFalse(parameters.containsKey(OAuth20Constants.CODE));
+        }
+
+        private BrowserSession seedAuthenticatedSession(final String clientId) throws Throwable {
+            val session = new MockHttpSession();
+            val request = getHttpRequestForEndpoint(OidcConstants.AUTHORIZE_URL);
+            request.setContextPath("/cas");
+            request.setSession(session);
+            val response = new MockHttpServletResponse();
+            val ticket = new MockTicketGrantingTicket("casuser");
+            ticketRegistry.addTicket(ticket);
+            val profile = new DefaultOAuth20UserProfile("casuser", OAuth20UserProfile.BASIC_PROFILE_HANDLER_NAME);
+            profile.addAttribute(TicketGrantingTicket.class.getName(), ticket.getId());
+            profile.addAttribute(OAuth20Constants.PROFILE_ATTRIBUTE_CLIENT_ID, clientId);
+            oauthDistributedSessionStore.set(request, response, OAuth20Constants.SESSION_ATTRIBUTE_AUTHENTICATED_PROFILE, profile);
+            ClientInfoHolder.setClientInfo(ClientInfo.from(request));
+            assertNotNull(ticketGrantingTicketCookieGenerator.addCookie(request, response, ticket.getId()));
+            return new BrowserSession(session, List.of(response.getCookies()));
+        }
+
+        /**
+         * Open the authorization request as a browser does, which shows the consent view, and follow its deny link as it is.
+         *
+         * @param authorizeUrl the authorization request
+         * @param session      the session of the user
+         * @return the result of the deny link
+         * @throws Exception the exception
+         */
+        private MvcResult followDenialLink(final String authorizeUrl, final BrowserSession session) throws Exception {
+            val consent = perform(authorizeUrl, session);
+            val modelAndView = Objects.requireNonNull(consent.getModelAndView());
+            assertEquals(OidcConstants.CONFIRM_VIEW, modelAndView.getViewName());
+            val deniedUrl = modelAndView.getModel().get("deniedApprovalUrl").toString();
+            assertTrue(deniedUrl.startsWith(authorizeUrl.substring(0, authorizeUrl.indexOf('?') + 1)), deniedUrl);
+            assertTrue(deniedUrl.contains(OAuth20Constants.DENY_APPROVAL_PROMPT + "=true"), deniedUrl);
+            assertTrue(deniedUrl.contains(OAuth20Constants.SCOPES_APPROVAL_KEY + '='), deniedUrl);
+            assertFalse(deniedUrl.contains(modelAndView.getModel().get("approvalKey").toString()), deniedUrl);
+            return perform(deniedUrl, session);
+        }
+
+        private MvcResult perform(final String url, final BrowserSession session) throws Exception {
+            return mockMvc.perform(get(URI.create(url))
+                    .session(session.session())
+                    .cookie(session.cookies().toArray(Cookie[]::new))
+                    .header(HttpHeaders.USER_AGENT, "MSIE")
+                    .with(withHttpRequestProcessor()))
+                .andReturn();
+        }
+
+        private String signWithServiceKey(final OidcRegisteredService service, final JWTClaimsSet claims) throws Exception {
+            val serviceJsonWebKeys = oidcServiceJsonWebKeystoreCache.get(new OidcJsonWebKeyCacheKey(service, OidcJsonWebKeyUsage.SIGNING));
+            val jsonWebKey = (PublicJsonWebKey) serviceJsonWebKeys.orElseThrow().getJsonWebKeys()
+                .stream()
+                .filter(key -> !OidcJsonWebKeyUsage.ENCRYPTION.is(key))
+                .findFirst()
+                .orElseThrow();
+            return JsonWebTokenSigner
+                .builder()
+                .key(jsonWebKey.getPrivateKey())
+                .algorithm(jsonWebKey.getAlgorithm())
+                .build()
+                .sign(JwtClaims.parse(claims.toString()));
+        }
+
+        private record BrowserSession(MockHttpSession session, List<Cookie> cookies) {
+        }
     }
 
     @Nested

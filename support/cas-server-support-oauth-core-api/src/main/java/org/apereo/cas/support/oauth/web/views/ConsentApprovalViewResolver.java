@@ -25,4 +25,18 @@ public interface ConsentApprovalViewResolver {
      * @throws Exception the exception
      */
     ModelAndView resolve(HttpServletRequest request, HttpServletResponse response, OAuthRegisteredService service) throws Exception;
+
+    /**
+     * Whether the end-user denied the authorization request on the consent view, which the request proves with the
+     * approval key of that view.
+     *
+     * @param request  the request
+     * @param response the response
+     * @param service  the service
+     * @return true if consent was denied for this request
+     */
+    default boolean isConsentApprovalDenied(final HttpServletRequest request, final HttpServletResponse response,
+                                            final OAuthRegisteredService service) {
+        return false;
+    }
 }

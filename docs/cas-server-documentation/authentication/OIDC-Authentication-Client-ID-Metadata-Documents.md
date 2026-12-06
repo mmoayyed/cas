@@ -53,7 +53,8 @@ The client is then an ordinary public client of CAS: it must use PKCE, and its r
 - The client may not use a shared secret: `token_endpoint_auth_method` is `none`, its default, or `private_key_jwt`
   with keys published inline in `jwks`. `client_secret` and `client_secret_expires_at` are refused.
 - The client is given the scopes its `scope` lists that the discovery document advertises, or every advertised scope
-  when it lists none, but never `client_registration_scope` or `client_configuration_scope`.
+  other than `uma_protection` and `uma_authorization` when it lists none, but never `client_registration_scope` or
+  `client_configuration_scope`.
 - Only the `authorization_code` and `refresh_token` grants and the `code` response type are accepted. Refresh tokens
   are issued only to clients that list the `refresh_token` grant, and a public client receives a new refresh token on
   every refresh while the one it used stops working.

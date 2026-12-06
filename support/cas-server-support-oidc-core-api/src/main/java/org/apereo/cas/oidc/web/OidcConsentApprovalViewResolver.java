@@ -80,6 +80,22 @@ public class OidcConsentApprovalViewResolver extends OAuth20ConsentApprovalViewR
     }
 
     /**
+     * A pushed authorization request is answered with JSON, never with a redirect (RFC 9126, sections 2.2 and 2.3), so it
+     * cannot carry a denial; the authorization request that refers to it with {@code request_uri} can.
+     *
+     * @param request  the request
+     * @param response the response
+     * @param service  the service
+     * @return true if consent was denied for this request
+     */
+    @Override
+    public boolean isConsentApprovalDenied(final HttpServletRequest request, final HttpServletResponse response,
+                                           final OAuthRegisteredService service) {
+        return !OidcRequestSupport.isRequestForEndpoint(request, OidcConstants.PUSHED_AUTHORIZE_URL)
+            && super.isConsentApprovalDenied(request, response, service);
+    }
+
+    /**
      * Clients known from their client ID metadata document have not been reviewed by anyone, so the consent view names
      * the host of the client id and of the redirect URI, which the client cannot fake, next to the name the client chose,
      * and warns when the redirect URI is on the person's own computer: any local program can claim such an address.

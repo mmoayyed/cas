@@ -15,6 +15,7 @@ import org.apereo.cas.services.OidcRegisteredService;
 import org.apereo.cas.services.OidcSubjectTypes;
 import org.apereo.cas.services.PairwiseOidcRegisteredServiceUsernameAttributeProvider;
 import org.apereo.cas.support.oauth.OAuth20ClientAuthenticationMethods;
+import org.apereo.cas.support.oauth.OAuth20Constants;
 import org.apereo.cas.support.oauth.OAuth20GrantTypes;
 import org.apereo.cas.support.oauth.OAuth20ResponseTypes;
 import org.apereo.cas.support.oauth.services.OAuthRegisteredServiceClientSecret;
@@ -37,8 +38,8 @@ import tools.jackson.databind.ObjectMapper;
  * it updates, which may be the very instance the services manager hands out, is changed, so that a refused update leaves
  * the client as it was. The {@code sector_identifier_uri} of a client is fetched with the protections of client ID
  * metadata documents: public addresses only, no redirects, a single attempt, a bounded size and a timeout. A client is
- * given the scopes it asks for that discovery advertises, or all of them when it asks for none, but never the scopes that
- * register or configure clients, and {@code offline_access} only with the {@code refresh_token} grant.
+ * given the scopes it asks for that discovery advertises or, when it asks for none, all of them except the UMA scopes;
+ * never the scopes that register or configure clients, and {@code offline_access} only with the {@code refresh_token} grant.
  *
  * @author Misagh Moayyed
  * @since 6.6.0
@@ -59,6 +60,8 @@ public class OidcDefaultClientRegistrationRequestTranslator implements OidcClien
     private static final int PAIRWISE_SUBJECT_SALT_LENGTH = 32;
 
     private static final Set<String> REGISTRATION_SCOPES = Set.of(OidcConstants.CLIENT_REGISTRATION_SCOPE, OidcConstants.CLIENT_CONFIGURATION_SCOPE);
+
+    private static final Set<String> REQUESTED_ONLY_SCOPES = Set.of(OAuth20Constants.UMA_PROTECTION_SCOPE, OAuth20Constants.UMA_AUTHORIZATION_SCOPE);
 
     private final ObjectProvider<OidcConfigurationContext> configurationContext;
 
@@ -193,6 +196,16 @@ public class OidcDefaultClientRegistrationRequestTranslator implements OidcClien
         FunctionUtils.doIfNotNull(registrationRequest.getTlsClientAuthSubjectDn(), registeredService::setTlsClientAuthSubjectDn);
     }
 
+    /**
+     * The scopes of a client that registers itself: those it asks for that discovery advertises, or all of them when it
+     * asks for none, except the UMA scopes, which let a token use the UMA protection and authorization APIs and are given
+     * only to a client that asks for them, as UMA resource servers and clients do. The scopes that register or configure
+     * clients are never given, and {@code offline_access} only with the {@code refresh_token} grant.
+     *
+     * @param registrationRequest the registration request
+     * @param grantTypes          the grant types of the client
+     * @return the scopes of the client
+     */
     private Set<String> determineScopes(final OidcClientRegistrationRequest registrationRequest, final Collection<String> grantTypes) {
         val discovery = configurationContext.getObject().getCasProperties().getAuthn().getOidc().getDiscovery();
         val scopes = new HashSet<>(discovery.getScopes());
@@ -202,6 +215,8 @@ public class OidcDefaultClientRegistrationRequestTranslator implements OidcClien
         }
         if (StringUtils.isNotBlank(registrationRequest.getScope())) {
             scopes.retainAll(List.of(registrationRequest.getScope().trim().split("\\s+")));
+        } else {
+            scopes.removeAll(REQUESTED_ONLY_SCOPES);
         }
         return scopes;
     }

@@ -163,6 +163,11 @@ public interface OAuth20Constants {
     String BYPASS_APPROVAL_PROMPT = "bypass_approval_prompt";
 
     /**
+     * The end-user denied the authorization request on the consent view.
+     */
+    String DENY_APPROVAL_PROMPT = "deny_approval_prompt";
+
+    /**
      * The authorization details parameter.
      */
     String AUTHORIZATION_DETAILS = "authorization_details";

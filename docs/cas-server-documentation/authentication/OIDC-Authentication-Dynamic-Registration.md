@@ -30,7 +30,8 @@ changes its authentication method to one of these loses its secret, and a method
 advertise is refused.
 
 A client is given the scopes it asks for in its `scope` metadata that the discovery document advertises, or every
-advertised scope when it asks for none; a request none of whose scopes can be granted is refused. The scopes that
+advertised scope other than the UMA scopes, `uma_protection` and `uma_authorization`, when it asks for none; a client
+that needs a UMA scope must ask for it. A request none of whose scopes can be granted is refused. The scopes that
 register or configure clients, `client_registration_scope` and `client_configuration_scope`, are never given to a
 registered client, so it cannot obtain a token that registers further clients. The registration response lists the
 scopes, grant types and response types the client was given.

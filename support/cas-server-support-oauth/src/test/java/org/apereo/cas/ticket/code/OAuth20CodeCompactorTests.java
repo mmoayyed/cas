@@ -73,6 +73,8 @@ class OAuth20CodeCompactorTests extends AbstractOAuth20Tests {
         assertEquals(2, result.getResources().size());
         assertEquals(token.getAuthentication().getAttributes().get(OAuth20Constants.DPOP_JKT),
             result.getAuthentication().getAttributes().get(OAuth20Constants.DPOP_JKT));
+        assertEquals(token.getAuthentication().getAttributes().get(OAuth20Constants.NONCE),
+            result.getAuthentication().getAttributes().get(OAuth20Constants.NONCE));
 
     }
 
@@ -83,7 +85,8 @@ class OAuth20CodeCompactorTests extends AbstractOAuth20Tests {
 
         return Stream.of(
             Arguments.of(service, RegisteredServiceTestUtils.getAuthentication("casuser",
-                    Map.of(OAuth20Constants.DPOP_JKT, List.of("NzbLsXh8uDCcd-6MNwXF4W_7noWXFZAfHkxZsRGC9Xs"))),
+                    Map.of(OAuth20Constants.DPOP_JKT, List.of("NzbLsXh8uDCcd-6MNwXF4W_7noWXFZAfHkxZsRGC9Xs"),
+                        OAuth20Constants.NONCE, List.of("n-0S6_WzA2Mj"))),
                 tgt, Set.of("Scope1", "Scope2"), "code-challenge", "plain",
                 "clientid-code", Map.of(), OAuth20ResponseTypes.CODE, OAuth20GrantTypes.AUTHORIZATION_CODE),
             Arguments.of(service, authentication,
