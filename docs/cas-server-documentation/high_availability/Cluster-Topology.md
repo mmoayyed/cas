@@ -24,7 +24,7 @@ cluster state from the perspective of the underlying distributed system.
 
 Cluster topology support is available for the following features:
 
-- [MongoDb Ticket Registry](../ticketing/MongoDb-Ticket-Registry.html)
+- [MongoDb](../monitoring/Configuring-Monitoring-MongoDb.html), for every feature that stores its data in MongoDb
 - [Redis Ticket Registry](../ticketing/Redis-Ticket-Registry.html)
 - [Hazelcast Ticket Registry](../ticketing/Hazelcast-Ticket-Registry.html)
 - [Apache Ignite Ticket Registry](../ticketing/Ignite-Ticket-Registry.html)
@@ -41,6 +41,16 @@ their pooled connections are on it, whether it answers and when it last failed t
 itself: its vendor and version, its naming contexts and, where the server shares it, how far its replica has come
 compared to the others. For Active Directory, the site of each domain controller is reported and the other domain
 controllers of the domain are listed as members as well. Servers found through DNS SRV records are included.
+
+With any feature that stores its data in MongoDb included, such as the
+[MongoDb ticket registry](../ticketing/MongoDb-Ticket-Registry.html), the
+[MongoDb service registry](../services/MongoDb-Service-Management.html), attribute consent or multifactor
+authentication devices, the MongoDb members are the replica set members of every MongoDb deployment that CAS connects
+to. Deployments that several features reach through the same servers are asked once, and each member is listed once,
+with its replica set, its state and the features that use it. When the database account CAS uses may not read the
+replica set status, the members are listed as CAS sees them, with whether they answer and how fast. A deployment that
+cannot be reached in time is listed by the servers it is configured with, marked as unavailable, with the reason. A standalone server or a sharded deployment that
+answers is not listed.
 
 ## Custom Cluster Topology
 

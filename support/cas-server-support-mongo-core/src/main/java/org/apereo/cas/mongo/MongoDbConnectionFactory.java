@@ -14,7 +14,6 @@ import com.mongodb.ReadPreference;
 import com.mongodb.ServerAddress;
 import com.mongodb.WriteConcern;
 import com.mongodb.client.MongoClient;
-import com.mongodb.client.MongoClients;
 import com.mongodb.client.MongoCollection;
 import com.mongodb.connection.ConnectionPoolSettings;
 import com.mongodb.connection.SocketSettings;
@@ -294,7 +293,7 @@ public class MongoDbConnectionFactory {
                 })
                 .retryWrites(mongo.isRetryWrites());
         }
-        return MongoClients.create(settingsBuilder.build());
+        return MongoDbClientRegistry.create(settingsBuilder, mongo);
     }
 
     /**

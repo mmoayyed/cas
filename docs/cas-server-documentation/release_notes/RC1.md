@@ -265,5 +265,9 @@ The [MCP server](../installation/Admin-MCP-Server.html) offers more tools, promp
   [Can I use AI tools?](../../developer/Contributor-Guidelines.html#can-i-use-ai-tools).
 - {: .fixed data-area="ui"} The menu, language and notification controls of the CAS header no longer show a white border
   when they are hovered, clicked or selected; keyboard focus highlights them instead.
+- {: .changed} The [cluster topology](../high_availability/Cluster-Topology.html) lists the
+  MongoDb replica set members of every feature that stores its data in MongoDb, not only the ticket registry: each member
+  is listed once with the features that use it, and a deployment that cannot be reached is shown as unavailable with the
+  reason.
 
 {% include release-footer.html %}
