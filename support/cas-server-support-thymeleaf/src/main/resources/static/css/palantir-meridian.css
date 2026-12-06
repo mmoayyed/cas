@@ -650,6 +650,17 @@ html[data-palantir-pointer-focus] :focus-visible:not(input, textarea, select, [c
     cursor: pointer;
 }
 
+/* The resources drawer and the notifications of the CAS header open over the whole page, so they sit above Palantir's
+   sticky navigation bar and its full-screen panel on narrow screens, as they do above the CAS top app bar elsewhere. */
+html.palantir-page .cas-drawer + .mdc-drawer-scrim {
+    z-index: 1180;
+}
+
+html.palantir-page .cas-drawer.mdc-drawer,
+html.palantir-page .mdc-dialog.cas-notification-dialog {
+    z-index: 1190;
+}
+
 /* Narrow screens: a full-screen panel. Closed, it hides with visibility: see navigationsidebar.html. */
 @media (max-width: 991px) {
     #dashboard nav.palantir-nav,
@@ -10358,6 +10369,16 @@ html.palantir-page .palantir-access__suggestions .palantir-access__suggestions-h
     align-items: start;
 }
 
+@media (min-width: 1200px) {
+    .palantir-application-detail__cards {
+        grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr) minmax(0, 0.8fr);
+    }
+
+    .palantir-application-detail__cards:has(> .palantir-application-detail__card[hidden]) {
+        grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr);
+    }
+}
+
 .palantir-application-detail__card {
     display: flex;
     flex-direction: column;
@@ -10381,56 +10402,301 @@ html.palantir-page .palantir-access__suggestions .palantir-access__suggestions-h
 }
 
 .palantir-application-detail__card h4 {
-    margin: 4px 0 8px;
-    font-size: 13px;
+    margin: 6px 0 10px;
+    color: var(--palantir-text-muted);
+    font-size: 11px;
     font-weight: 600;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
 }
 
 .palantir-application-detail__facts {
-    display: grid;
-    grid-template-columns: minmax(110px, auto) minmax(0, 1fr);
-    gap: 10px 12px;
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
     margin: 0;
     font-size: 13px;
 }
 
-.palantir-application-detail__facts dt {
+.palantir-application-detail__fact {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    min-width: 0;
+}
+
+.palantir-application-detail__facts dt,
+.palantir-application-detail__section h4 {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    margin: 0;
     color: var(--palantir-text-muted);
-    font-weight: 400;
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
 }
 
 .palantir-application-detail__facts dd {
     margin: 0;
+    line-height: 1.5;
     overflow-wrap: anywhere;
 }
 
-.palantir-application-detail__access,
+.palantir-application-detail__facts dd.is-code {
+    display: flex;
+    align-items: flex-start;
+    gap: 6px;
+    padding: 6px 6px 6px 10px;
+    border-radius: 10px;
+    background: var(--palantir-surface-2);
+}
+
+.palantir-application-detail__facts dd.is-code code {
+    flex: 1;
+    min-width: 0;
+    padding-top: 2px;
+    background: none;
+    color: var(--palantir-text);
+    font-family: var(--palantir-mono, ui-monospace, SFMono-Regular, Menlo, Consolas, monospace);
+    font-size: 12px;
+    word-break: break-all;
+}
+
+.palantir-application-detail__copy {
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+    justify-content: center;
+    width: 28px;
+    height: 28px;
+    padding: 0;
+    border: 0;
+    border-radius: 8px;
+    background: none;
+    color: var(--palantir-text-muted);
+    cursor: pointer;
+}
+
+.palantir-application-detail__copy:hover {
+    background: var(--palantir-hover);
+    color: var(--palantir-brand);
+}
+
+.palantir-application-detail__copy:focus-visible {
+    outline: 2px solid var(--palantir-focus);
+    outline-offset: 1px;
+}
+
+.palantir-application-detail__long {
+    display: -webkit-box;
+    overflow: hidden;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 3;
+    line-clamp: 3;
+}
+
+.palantir-application-detail__long.is-expanded {
+    display: block;
+    overflow: visible;
+}
+
+.palantir-application-detail__expand,
+.palantir-application-detail__more {
+    align-self: flex-start;
+    font-size: 13px;
+    font-weight: 500;
+}
+
+.palantir-application-detail__expand[hidden] {
+    display: none;
+}
+
+.palantir-application-detail__more {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    margin-top: 4px;
+}
+
+.palantir-application-detail__contact {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 2px 8px;
+}
+
+.palantir-application-detail__contact a {
+    color: var(--palantir-brand);
+}
+
+.palantir-application-detail__access {
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+    font-size: 13px;
+}
+
+.palantir-application-detail__section {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    min-width: 0;
+}
+
+.palantir-application-detail__section p {
+    margin: 0;
+}
+
+.palantir-application-detail__count {
+    padding: 1px 7px;
+    border-radius: 999px;
+    background: var(--palantir-surface-2);
+    color: var(--palantir-text-2);
+    font-size: 11px;
+    letter-spacing: 0;
+}
+
+.palantir-application-detail__status,
+.palantir-application-detail__chips,
+.palantir-application-detail__pairs {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+.palantir-application-detail__status li {
+    display: flex;
+    align-items: flex-start;
+    gap: 8px;
+    line-height: 1.45;
+}
+
+.palantir-application-detail__status .mdi {
+    font-size: 18px;
+    line-height: 1;
+}
+
+.palantir-application-detail__status .is-on .mdi {
+    color: var(--palantir-success);
+}
+
+.palantir-application-detail__status .is-off .mdi {
+    color: var(--palantir-danger);
+}
+
+.palantir-application-detail__chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+}
+
+.palantir-application-detail__chips li {
+    max-width: 100%;
+    padding: 3px 10px;
+    border-radius: 999px;
+    background: var(--palantir-tint-2);
+    color: var(--palantir-brand);
+    font-size: 12px;
+    overflow-wrap: anywhere;
+}
+
+.palantir-application-detail__chips code,
+.palantir-application-detail__pairs code {
+    background: none;
+    color: inherit;
+    font-family: var(--palantir-mono, ui-monospace, SFMono-Regular, Menlo, Consolas, monospace);
+    font-size: 12px;
+}
+
+.palantir-application-detail__pairs {
+    display: grid;
+    grid-template-columns: minmax(0, max-content) minmax(0, 1fr);
+    border: 1px solid var(--palantir-divider);
+    border-radius: 12px;
+}
+
+.palantir-application-detail__pairs > li {
+    display: grid;
+    grid-column: 1 / -1;
+    grid-template-columns: subgrid;
+    align-items: center;
+    gap: 12px;
+    padding: 8px 12px;
+}
+
+.palantir-application-detail__pairs > li + li {
+    border-top: 1px solid var(--palantir-divider);
+}
+
+.palantir-application-detail__name {
+    color: var(--palantir-text);
+    font-weight: 500;
+    overflow-wrap: anywhere;
+}
+
+.palantir-application-detail__as {
+    display: flex;
+    align-items: flex-start;
+    gap: 6px;
+    min-width: 0;
+    color: var(--palantir-text-2);
+}
+
+.palantir-application-detail__as .mdi {
+    color: var(--palantir-text-muted);
+    line-height: 1.4;
+}
+
+.palantir-application-detail__as code {
+    min-width: 0;
+    overflow-wrap: anywhere;
+}
+
+.palantir-application-detail .is-muted {
+    color: var(--palantir-text-muted);
+}
+
 .palantir-application-detail__changes {
     display: flex;
     flex-direction: column;
-    gap: 10px;
+    gap: 0;
     margin: 0;
-    padding: 0;
+    padding: 0 0 0 14px;
+    border-left: 2px solid var(--palantir-divider);
     list-style: none;
     font-size: 13px;
 }
 
-.palantir-application-detail__access {
-    padding-left: 18px;
-    list-style: disc;
+.palantir-application-detail__changes li {
+    position: relative;
+    padding: 0 0 12px;
+    line-height: 1.45;
+}
+
+.palantir-application-detail__changes li::before {
+    position: absolute;
+    top: 5px;
+    left: -22px;
+    width: 10px;
+    height: 10px;
+    border: 2px solid var(--palantir-surface);
+    border-radius: 50%;
+    background: var(--palantir-brand);
+    content: "";
+}
+
+.palantir-application-detail__changes li.is-muted::before {
+    background: var(--palantir-border-strong);
 }
 
 .palantir-application-detail__changes strong {
     font-weight: 600;
 }
 
-.palantir-application-detail__changes .is-muted,
-.palantir-application-detail__when {
-    color: var(--palantir-text-muted);
-}
-
 .palantir-application-detail__when {
     display: block;
+    color: var(--palantir-text-muted);
     font-size: 12px;
 }
 

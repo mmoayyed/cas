@@ -56,14 +56,49 @@ class PalantirApplicationDetail {
     }
 
     /**
-     * Show the list of applications again.
+     * Show the list of applications again. Going back to the list puts the focus back on the application's card, or its
+     * row in the table, so the keyboard carries on from where it left.
+     *
+     * @param returnFocus whether the list is shown again, rather than another page
      */
-    static close() {
+    static close(returnFocus = false) {
+        const id = PalantirApplicationDetail.serviceId;
         PalantirApplicationDetail.serviceId = null;
         PalantirApplicationDetail.listed = null;
         PalantirApplicationDetail.sequence++;
         $(`#attribute-tab-${Tabs.APPLICATIONS.index}`).removeClass("is-showing-detail");
         $("#applicationDetail").prop("hidden", true);
+        if (returnFocus && id !== null) {
+            PalantirApplicationDetail.focusListed(id);
+        }
+    }
+
+    /**
+     * Focus an application in the list: the Details button of its card, or its row in the table, whichever is shown.
+     *
+     * @param id the application's id
+     * @returns {boolean} true when it is on the list as shown and was focused
+     */
+    static focusListed(id) {
+        const card = $("#applicationsCards .palantir-application-card")
+            .filter((_, element) => element.dataset.serviceId === String(id))
+            .find("[data-application-action='details']")
+            .filter(":visible")
+            .first();
+        let target = card;
+        if (target.length === 0 && $.fn.dataTable.isDataTable("#applicationsTable")) {
+            target = $($("#applicationsTable").DataTable().rows((_, data) => String(data?.serviceId) === String(id), {page: "current"}).nodes())
+                .filter(":visible")
+                .first();
+            if (target.length > 0 && !target.is("[tabindex]")) {
+                target.attr("tabindex", "-1");
+            }
+        }
+        if (target.length === 0) {
+            return false;
+        }
+        target[0].focus();
+        return true;
     }
 
     /**
@@ -118,21 +153,21 @@ class PalantirApplicationDetail {
             }).append($("<i>", {class: `mdi ${action.icon}`, "aria-hidden": "true"}), action.label)));
         PalantirApplicationDetail.renderFacts("#applicationDetailDefinition", PalantirApplicationDetail.definition(service));
         PalantirApplicationDetail.renderAccess(service, disabled, singleSignOn);
+        PalantirApplicationDetail.clampLongText();
     }
 
     /**
      * What the definition says about the application, as label and value pairs, leaving out what it does not set.
      *
      * @param service the application
-     * @returns {Array<{label: string, value: string, code: boolean}>} the facts
+     * @returns {Array<{label: string, value: string, code: boolean, long: boolean, contacts: Array}>} the facts
      */
     static definition(service) {
         const contacts = (PalantirApplicationDetail.entries(service.contacts) ?? [])
-            .map(contact => [contact?.name, contact?.email].filter(Boolean).join(" · "))
-            .filter(Boolean);
+            .filter(contact => contact?.name || contact?.email);
         return [
             {label: "Service Pattern", value: service.serviceId, code: true},
-            {label: "Description", value: describePalantirDescription(service.description)},
+            {label: "Description", value: describePalantirDescription(service.description), long: true},
             {label: "Client ID", value: service.clientId, code: true},
             {label: "Metadata", value: service.metadataLocation, code: true},
             {label: "Theme", value: service.theme},
@@ -140,15 +175,54 @@ class PalantirApplicationDetail {
                 .replace(/_(\w)/g, (_, letter) => letter.toUpperCase())) : null},
             {label: "Information URL", value: service.informationUrl, code: true},
             {label: "Privacy URL", value: service.privacyUrl, code: true},
-            {label: "Contacts", value: contacts.join(", ")}
+            {label: "Contacts", value: contacts.length > 0 ? contacts.length : null, contacts}
         ].filter(fact => fact.value !== undefined && fact.value !== null && String(fact.value).trim() !== "");
     }
 
+    /**
+     * Draw facts as a label above each value: a value to copy, such as a pattern or a URL, in a box with a copy button,
+     * a long text clamped to a few lines, and contacts one to a line with their email address as a link.
+     *
+     * @param selector the list of facts
+     * @param facts the facts, as {@link PalantirApplicationDetail.definition} gives them
+     */
     static renderFacts(selector, facts) {
-        $(selector).empty().append(facts.flatMap(fact => [
-            $("<dt>", {text: fact.label}),
-            $("<dd>").append(fact.code ? $("<code>", {text: String(fact.value)}) : document.createTextNode(String(fact.value)))
-        ]));
+        $(selector).empty().append(facts.map(fact => {
+            const value = $("<dd>");
+            if (fact.code) {
+                value.addClass("is-code").append(
+                    $("<code>", {text: String(fact.value)}),
+                    $("<button>", {
+                        type: "button", class: "palantir-application-detail__copy",
+                        title: `Copy the ${fact.label.replace(/\b(?!ID\b|URL\b)[A-Z]/g, letter => letter.toLowerCase())}`,
+                        "aria-label": `Copy ${fact.label}`, "data-application-detail-copy": String(fact.value)
+                    }).append($("<i>", {class: "mdi mdi-content-copy", "aria-hidden": "true"})));
+            } else if (fact.contacts) {
+                value.append(fact.contacts.map(contact => $("<span>", {class: "palantir-application-detail__contact"}).append(
+                    contact.name ? $("<span>", {text: contact.name}) : null,
+                    contact.email ? $("<a>", {href: `mailto:${contact.email}`, text: contact.email}) : null)));
+            } else {
+                value.append(fact.long
+                    ? [$("<span>", {class: "palantir-application-detail__long", text: String(fact.value)}),
+                        $("<button>", {type: "button", class: "palantir-link-button palantir-application-detail__expand",
+                            "aria-expanded": "false", text: "Show More"})]
+                    : document.createTextNode(String(fact.value)));
+            }
+            return $("<div>", {class: "palantir-application-detail__fact"}).append($("<dt>", {text: fact.label}), value);
+        }));
+    }
+
+    /**
+     * Offer to show all of a long text clamped to a few lines only where it does not fit; the page measures again when
+     * the window changes size, and a text not laid out yet keeps its button.
+     */
+    static clampLongText() {
+        requestAnimationFrame(() => {
+            $("#applicationDetail .palantir-application-detail__long:not(.is-expanded)").each((_, text) => {
+                const fits = text.clientHeight > 0 && text.scrollHeight <= text.clientHeight + 1;
+                $(text).next(".palantir-application-detail__expand").prop("hidden", fits);
+            });
+        });
     }
 
     /**
@@ -175,8 +249,9 @@ class PalantirApplicationDetail {
     }
 
     /**
-     * Who may use the application and how, as its definition says: whether it is enabled and takes part in single
-     * sign-on, the attributes it requires, its multifactor providers and the attributes it is given.
+     * Who may use the application and how, as its definition says, in short sections: whether it can be used and takes
+     * part in single sign-on, the attributes it requires with their values, its multifactor providers and the
+     * attributes it is given, with the names they are given as.
      *
      * @param service the application
      * @param disabled whether it is disabled
@@ -184,28 +259,54 @@ class PalantirApplicationDetail {
      */
     static renderAccess(service, disabled, singleSignOn) {
         const strategy = service.accessStrategy ?? {};
-        const lines = [disabled ? "Disabled: nobody can use it." : singleSignOn.line];
+        const section = (title, count, ...content) => $("<section>", {class: "palantir-application-detail__section"})
+            .append($("<h4>", {text: title}).append(count === null ? null : $("<span>", {class: "palantir-application-detail__count", text: count})),
+                ...content);
+        const chips = (values, code = false) => $("<ul>", {class: "palantir-application-detail__chips"})
+            .append(values.map(value => $("<li>").append(code ? $("<code>", {text: value}) : document.createTextNode(value))));
+        const state = disabled
+            ? {icon: "mdi-cancel", tone: "is-off", text: "Disabled: nobody can use it."}
+            : {icon: singleSignOn.tag === "Single Sign-On Allowed" ? "mdi-check-circle-outline" : "mdi-information-outline",
+                tone: singleSignOn.tag === "Single Sign-On Off" ? "is-off" : "is-on", text: singleSignOn.line};
+        const sections = [section("Status", null, $("<ul>", {class: "palantir-application-detail__status"}).append(
+            $("<li>", {class: state.tone}).append($("<i>", {class: `mdi ${state.icon}`, "aria-hidden": "true"}), $("<span>", {text: state.text}))))];
         const kind = PalantirApplicationDetail.policyName(strategy["@class"], "RegisteredServiceAccessStrategy");
         if (kind && kind !== "Default") {
-            lines.push(`Access decided by the ${kind} strategy.`);
+            sections.push(section("Access Strategy", null, chips([kind])));
         }
-        const required = Object.entries(strategy.requiredAttributes ?? {})
-            .filter(([name]) => name !== "@class")
-            .map(([name, values]) => `${name} is ${(PalantirApplicationDetail.entries(values) ?? []).join(" or ") || "present"}`);
+        const required = Object.entries(strategy.requiredAttributes ?? {}).filter(([name]) => name !== "@class");
         if (required.length > 0) {
-            lines.push(`Requires ${required.join("; ")}.`);
+            sections.push(section("Required Attributes", required.length, $("<ul>", {class: "palantir-application-detail__pairs"}).append(required.map(([name, values]) => {
+                const accepted = (PalantirApplicationDetail.entries(values) ?? []).map(String);
+                return $("<li>").append($("<code>", {class: "palantir-application-detail__name", text: name}),
+                    accepted.length > 0 ? chips(accepted, true) : $("<span>", {class: "is-muted", text: "Any value"}));
+            }))));
         }
-        const providers = PalantirApplicationDetail.entries(service.multifactorPolicy?.multifactorAuthenticationProviders) ?? [];
+        const providers = (PalantirApplicationDetail.entries(service.multifactorPolicy?.multifactorAuthenticationProviders) ?? []).map(String);
         if (providers.length > 0) {
-            lines.push(`Multifactor authentication with ${providers.join(", ")}.`);
+            sections.push(section("Multifactor", null, chips(providers)));
         }
         const release = service.attributeReleasePolicy;
         if (release) {
-            const allowed = PalantirApplicationDetail.attributeNames(release.allowedAttributes);
+            const mappings = PalantirApplicationDetail.attributeMappings(release.allowedAttributes);
             const policy = PalantirApplicationDetail.policyName(release["@class"], "AttributeReleasePolicy");
-            lines.push(allowed.length > 0 ? `Receives ${allowed.join(", ")}.` : `Attributes released by the ${policy} policy.`);
+            if (mappings.length === 0) {
+                sections.push(section("Released Attributes", null, $("<p>", {class: "is-muted", text: `Decided by the ${policy} policy.`})));
+            } else if (mappings.every(mapping => mapping.as.length === 0)) {
+                sections.push(section("Released Attributes", mappings.length, chips(mappings.map(mapping => mapping.name), true)));
+            } else {
+                sections.push(section("Released Attributes", mappings.length, $("<ul>", {class: "palantir-application-detail__pairs is-mapped"})
+                    .append(mappings.map(mapping => $("<li>").append(
+                        $("<code>", {class: "palantir-application-detail__name", text: mapping.name}),
+                        mapping.as.length > 0
+                            ? $("<span>", {class: "palantir-application-detail__as"}).append(
+                                $("<i>", {class: "mdi mdi-arrow-right", "aria-hidden": "true"}),
+                                $("<span>", {class: "palantir-sr-only", text: "released as"}),
+                                $("<code>", {text: mapping.as.join(", "), title: mapping.as.join(", ")}))
+                            : $("<span>", {class: "is-muted", text: "Same name"}))))));
+            }
         }
-        $("#applicationDetailAccess").empty().append(lines.map(line => $("<li>", {text: line})));
+        $("#applicationDetailAccess").empty().append(sections);
     }
 
     /**
@@ -222,21 +323,21 @@ class PalantirApplicationDetail {
     }
 
     /**
-     * The attributes a release policy names: a list of names, or a map of names to the names they are released as.
+     * The attributes a release policy names, each with the names it is released as when it is renamed.
      *
-     * @param value the list or the map
-     * @returns {string[]} each name, with the name it is released as when it is renamed
+     * @param value the list, or the map of names to the names they are released as
+     * @returns {Array<{name: string, as: string[]}>} each attribute
      */
-    static attributeNames(value) {
+    static attributeMappings(value) {
         if (value !== null && typeof value === "object" && !Array.isArray(value)) {
             return Object.entries(value)
                 .filter(([name]) => name !== "@class")
-                .map(([name, mapped]) => {
-                    const names = (PalantirApplicationDetail.entries(mapped) ?? []).filter(entry => typeof entry === "string" && entry !== name);
-                    return names.length > 0 ? `${name} as ${names.join(", ")}` : name;
-                });
+                .map(([name, mapped]) => ({
+                    name,
+                    as: (PalantirApplicationDetail.entries(mapped) ?? []).filter(entry => typeof entry === "string" && entry !== name)
+                }));
         }
-        return (PalantirApplicationDetail.entries(value) ?? []).filter(entry => typeof entry === "string");
+        return (PalantirApplicationDetail.entries(value) ?? []).filter(entry => typeof entry === "string").map(name => ({name, as: []}));
     }
 
     /**
@@ -356,7 +457,7 @@ class PalantirApplicationDetail {
      */
     static initialize() {
         $("#applicationDetailBack").off("click").on("click", () => {
-            PalantirApplicationDetail.close();
+            PalantirApplicationDetail.close(true);
             PalantirLinks.shown(Tabs.APPLICATIONS);
         });
         $("#applicationDetailActions").off("click").on("click", "[data-application-detail-action]", event => {
@@ -375,6 +476,25 @@ class PalantirApplicationDetail {
                 return;
             }
             PalantirScripts.ready("access").then(ready => ready && PalantirAccessCheck.openFor(id, username));
+        });
+        $("#applicationDetailDefinition").off("click").on("click", "[data-application-detail-copy]", async event => {
+            try {
+                await navigator.clipboard.writeText(event.currentTarget.dataset.applicationDetailCopy);
+                notyf.success("Copied.");
+            } catch (error) {
+                console.debug("The value could not be copied", error);
+                notyf.error("This browser did not allow copying.");
+            }
+        }).on("click", ".palantir-application-detail__expand", event => {
+            const button = $(event.currentTarget);
+            const expanded = button.attr("aria-expanded") !== "true";
+            button.prev(".palantir-application-detail__long").toggleClass("is-expanded", expanded);
+            button.attr("aria-expanded", String(expanded)).text(expanded ? "Show Less" : "Show More");
+        });
+        $(window).off("resize.palantirApplicationDetail").on("resize.palantirApplicationDetail", () => {
+            if (PalantirApplicationDetail.shown()) {
+                PalantirApplicationDetail.clampLongText();
+            }
         });
         $("#applicationDetailAllVersions").off("click").on("click", () => {
             if (PalantirApplicationDetail.serviceId !== null) {

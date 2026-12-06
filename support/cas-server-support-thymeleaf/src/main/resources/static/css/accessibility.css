@@ -13,10 +13,18 @@
     transform: none;
 }
 
-#app-bar :is(button, select, a):is(:hover, :focus-visible) {
-    outline: 2px solid white;
-    outline-offset: 1px;
-    box-shadow: 0 0 0 4px #17212b;
+/*
+ * Header controls draw no ring when hovered, clicked or selected; keyboard focus lights up the icon buttons and
+ * links instead, and the language selector keeps the focus style of every select.
+ */
+#app-bar :is(button, select, a):focus {
+    outline: none;
+}
+
+#app-bar :is(button, a):focus-visible {
+    outline: none;
+    background-color: rgba(255, 255, 255, 0.24);
+    box-shadow: none;
 }
 
 #attribute-tabs [role="tab"]:is(:hover, :focus-visible),

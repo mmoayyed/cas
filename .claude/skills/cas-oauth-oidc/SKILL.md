@@ -15,9 +15,13 @@ description: "CAS OAuth2/OIDC protocol behavior: token endpoint errors, RFC 8707
   keeps the approval key of the latest decision per client and user in IndexedDB and follows the Allow link by itself
   when the key matches; the server only checks the HMAC key on the Allow link. The key covers client, user, scopes and
   resources, so more (or fewer) scopes ask again; for `request_uri` requests the OIDC resolver adds the pushed scopes
-  and resources (the query has none). Without IndexedDB the page must ask, never auto-approve. Deny goes to the CAS
-  login page (or the access strategy's `unauthorizedRedirectUrl`), not to the client with `access_denied`.
-  `oidc-debugger-code-login-par` covers this; `oauth2-login-authzcode` covers RFC 7009 revocation refusals.
+  and resources (the query has none). Without IndexedDB the page must ask, never auto-approve. Deny (`#cancel`) is the
+  same authorize URL with `deny_approval_prompt` and the same approval key (`deniedApprovalUrl`); with a valid key
+  `OAuth20AuthorizeEndpointController.redirectToCallbackWithConsentDenied` reads the request as a grant would (PAR,
+  request object) and sends `access_denied` + `state` to its validated redirect URI through the builder that would have
+  answered (response mode, JARM, RFC 9207 `iss`; fragment by default for token response types), never to the access
+  strategy's `unauthorizedRedirectUrl`. `oidc-debugger-code-login-par` (form_post, `iss`) and `oauth2-login-authzcode`
+  (query) cover it; the latter also covers RFC 7009 revocation refusals.
 
 - Claims requested with the `claims` parameter stay on the token (`OAuth20Token#getClaims`,
   `OAuth20Utils.parseUserInfoRequestClaims`). Never copy their values into authentication attributes:

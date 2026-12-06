@@ -94,8 +94,12 @@ General view, theme and template rules are in the `cas-ui` skill.
   `PalantirTheme.chartColors`, not `Chart.defaults`.
 - Pages are named by their stable key (`Tabs.X.key`, rail `data-page`), not their index: show one with
   `PalantirPages.open(Tabs.X)`, check it with `PalantirPages.available`, and never click a rail item by
-  `data-tab-index`. Links are `#<key>` and `#<key>/<detail>` (`PalantirLinks`); a page with details registers a
-  handler in `PalantirLinks.DETAILS` and calls `PalantirLinks.shown(tab, detail)` when it shows one. Inner jQuery UI
+  `data-tab-index`. Links are `#<key>`, `#<key>/<detail>` and `#<key>/<tab>/<inner tab>` (`PalantirLinks`); a page with
+  details registers a handler in `PalantirLinks.DETAILS` and calls `PalantirLinks.shown(tab, detail)` when it shows one.
+  A tab's name in a link is its label slug without the page's name (`PalantirLinks.slug`); give a short or stable one
+  with `data-palantir-link` on the `<li>`, keep names unique within a row and never numeric (on a page with details,
+  the rest of a link is a detail unless every name in it matches a tab). Switching panels replaces the address (`panelChanged`), so scenarios compare a page's
+  link with `PalantirLinks.parse(location.hash).tab`, not `#<key>`. Inner jQuery UI
   tabs are remembered by panel id (`palantirInnerTabIndex`).
 
 ## Scripts and shared helpers

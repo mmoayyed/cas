@@ -233,7 +233,8 @@ The [MCP server](../installation/Admin-MCP-Server.html) offers more tools, promp
   shorter, pushed authorization requests are slightly shorter, and the warning logged for an overly long ticket no longer
   includes the ticket itself.
 
-## Other Stuff
+### Palantir
+{: .new data-area="ui"}
 
 - {: .new data-area="ui"} [Palantir](../installation/Admin-Dashboard.html) shows the OpenID Connect discovery profile
   at a glance: the issuer, endpoints ready to copy, scopes, claims, supported flows, security algorithms and methods,
@@ -242,6 +243,13 @@ The [MCP server](../installation/Admin-MCP-Server.html) offers more tools, promp
   stops and starts again, with the time it takes, and offers to reload once CAS is back. An application's page checks
   access for a username typed on it, and shows whether the application takes part in single sign-on as its
   participation policy decides too, including any condition.
+- {: .new data-area="ui"} [Palantir](../installation/Admin-Dashboard.html) links can land on a panel of a page, such
+  as `#protocols/oidc/discovery`, and the address follows the panel shown. An application's page lays out its
+  definition and access in short sections, with required and released attributes side by side with their values, and
+  leaving it puts the focus back on the application it came from.
+
+## Other Stuff
+
 - {: .fixed} The [Google Cloud Storage service registry](../services/GCP-Storage-Service-Management.html) names its buckets
   after a prefix that can now be defined with `cas.service-registry.google-cloud-storage.bucket-prefix`{: .cas-setting}
   (`cas-` by default), since bucket names are unique across all of Google Cloud Storage. Only `.json` objects are read,
@@ -255,5 +263,7 @@ The [MCP server](../installation/Admin-MCP-Server.html) offers more tools, promp
   as a person, that they built, tested and read the change. Pull requests that look like unverified agent output are
   labeled for human verification with one explanatory comment. See
   [Can I use AI tools?](../../developer/Contributor-Guidelines.html#can-i-use-ai-tools).
+- {: .fixed data-area="ui"} The menu, language and notification controls of the CAS header no longer show a white border
+  when they are hovered, clicked or selected; keyboard focus highlights them instead.
 
 {% include release-footer.html %}

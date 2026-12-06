@@ -18,7 +18,11 @@ Palantir's shell, helpers, widgets and escaping rules are in the `cas-palantir` 
   (`PalantirApplicationAccess.participation`: always, never, conditional with its condition, or script; a chain counts
   its strictest policy). *Check Access for a User* calls `PalantirAccessCheck.openFor(id, username)`. While the page
   shows, the Applications page's own content is hidden by `.is-showing-detail`, which the command palette's `isHidden`
-  does not count as hidden.
+  does not count as hidden. Going back to the list closes it with `close(true)`, which focuses the application's card or
+  row (`focusListed`); leaving for another page uses `close()`. Code that changes the row selection by hand keeps
+  `applicationCardsSelection` in step (as `clearApplicationRowSelection` does), or the tbody observer redraws every card
+  and drops the focus. The page's access card is built from sections (`renderAccess`), never prose lines; attribute
+  pairs use the subgrid list `palantir-application-detail__pairs`.
 - Per-application menu actions go in the `applicationsTable` context menu items (palantir-services.js) with `write` naming
   the endpoint they change and `visible` deciding which applications get them, dispatched in `applicationActionHandler`;
   e.g. Rotate Client Secrets (`PalantirClientSecretRotation`, palantir-services-actions.js) for OAuth and OIDC apps.

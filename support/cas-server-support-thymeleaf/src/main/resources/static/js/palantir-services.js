@@ -1116,6 +1116,7 @@ function clearApplicationRowSelection() {
         $("#applicationsTable").DataTable().rows(".selected").nodes().to$().removeClass("selected");
     }
     $("#applicationsCards .palantir-application-card.is-selected").removeClass("is-selected");
+    applicationCardsSelection = selectedApplicationRows();
 }
 
 /**

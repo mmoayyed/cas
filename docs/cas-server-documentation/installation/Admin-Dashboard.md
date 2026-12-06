@@ -88,15 +88,20 @@ and other clients that authenticate each request themselves, such as with basic 
 not asked for a token.
 
 Every page has a link, such as `/palantir/dashboard#system`, and so do applications and users:
-`#applications/42` opens the page of application 42, and `#users/casuser` looks that user up. The
-link of the page shown is in the address bar, so it can be copied and pasted into a ticket, and the browser's *Back*
-and *Forward* move between the pages shown. An application's menu offers *Copy Link*.
+`#applications/42` opens the page of application 42, and `#users/casuser` looks that user up. A link can also land
+on one panel of a page, with a name for each row of tabs on the way, such as `#system/metrics` or
+`#protocols/oidc/discovery`; a tab's name is usually its label in lower case with dashes, without the name of its
+page, and a few tabs have a shorter one, such as `oidc`. A link that names no panel of a row shows its first tab. The
+link of the page shown is in the address bar, and follows the panel shown, so it can be copied and pasted into a
+ticket, and the browser's *Back* and *Forward* move between the pages shown. An application's menu offers *Copy Link*.
+Leaving an application's page for the list puts the focus back on that application's card or row.
 
 Each application has a page of its own, where every link to an application lands, such as from *Home*, the charts,
 the audit log, the search box or the access check, and which its card's *Details* button opens. It shows the
 application's protocol, whether it is enabled and takes part in single sign-on, as both its access strategy and its
-single sign-on participation policy decide, along with any condition the policy sets, its definition, who may use it and
-how, its sign-ins over the last two hours when the audit storage can count them, and its latest changes with who made
+single sign-on participation policy decide, along with any condition the policy sets, its definition with buttons to
+copy its patterns and addresses, who may use it and how (the attributes it requires and their values, its multifactor
+providers, and the attributes it releases with the names they are released as), its sign-ins over the last two hours when the audit storage can count them, and its latest changes with who made
 them when the history of application definitions is recorded, with buttons to edit it, check access to it, view its
 history or copy its link. A username typed under *Check Access for a User* is checked against the application right
 away. The breadcrumb, the navigation bar or the browser's *Back* return to the list.

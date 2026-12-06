@@ -28,6 +28,10 @@
 
             <p class="cas-consent-question" th:text="#{screen.oauth.confirm.message(${service.name})}"/>
             <div class="cas-consent-actions">
+                <a class="mdc-button mdc-button--outline btn btn-outline-secondary button-cancel"
+                   id="cancel" name="cancel" th:href="@{${deniedApprovalUrl}}">
+                    <span class="mdc-button__label" th:text="#{screen.oauth.confirm.deny}">Cancel</span>
+                </a>
                 <a class="mdc-button mdc-button--raised btn btn-primary drop-button" id="allow" th:href="@{${callbackUrl}}">
                     <span class="mdc-button__label" th:text="#{screen.oauth.confirm.allow}">Allow</span>
                 </a>

@@ -82,13 +82,13 @@ async function verifyLinks(page) {
         return;
     }
     await page.evaluate(() => PalantirPages.open(Tabs.SYSTEM));
-    await page.waitForFunction(() => location.hash === "#system" && currentActiveTab === Tabs.SYSTEM.index, {timeout: 10000});
+    await page.waitForFunction(() => PalantirLinks.parse(location.hash).tab === Tabs.SYSTEM && currentActiveTab === Tabs.SYSTEM.index, {timeout: 10000});
     await page.evaluate(() => PalantirPages.open(Tabs.APPLICATIONS));
     await page.waitForFunction(() => location.hash === "#applications" && currentActiveTab === Tabs.APPLICATIONS.index, {timeout: 10000});
     const remembered = await page.evaluate(() => localStorage.getItem("PalantirSelectedTab"));
     assert(remembered === "applications", `The page shown last is remembered as ${remembered}`);
     await page.goBack();
-    await page.waitForFunction(() => location.hash === "#system" && currentActiveTab === Tabs.SYSTEM.index, {timeout: 10000});
+    await page.waitForFunction(() => PalantirLinks.parse(location.hash).tab === Tabs.SYSTEM && currentActiveTab === Tabs.SYSTEM.index, {timeout: 10000});
     await page.goForward();
     await page.waitForFunction(() => location.hash === "#applications" && currentActiveTab === Tabs.APPLICATIONS.index, {timeout: 10000});
     await cas.logg("Showing pages puts their links in the address, and Back and Forward move between them");
@@ -115,13 +115,25 @@ async function verifyLinks(page) {
         pattern: $("#applicationDetailDefinition dd code").first().text(),
         expectedPattern: registeredServicesById.get(serviceId)?.serviceId ?? "",
         actions: $("#applicationDetailActions [data-application-detail-action]").toArray().map((button) => button.dataset.applicationDetailAction),
-        access: $("#applicationDetailAccess li").length
+        access: $("#applicationDetailAccess li").length,
+        sections: $("#applicationDetailAccess .palantir-application-detail__section > h4").map(function () {
+            return this.firstChild?.textContent ?? "";
+        }).get(),
+        copy: $("#applicationDetailDefinition [data-application-detail-copy]").first().attr("data-application-detail-copy")
     }), id);
     await cas.log(`Application detail: ${JSON.stringify(detail)}`);
     assert(detail.name === detail.expected && detail.pattern === detail.expectedPattern);
     assert(detail.actions.includes("editWizard") && detail.actions.includes("copyLink") && detail.access > 0);
+    assert(detail.sections[0] === "Status" && detail.copy === detail.expectedPattern, `The access card is in sections: ${JSON.stringify(detail)}`);
     await page.click("#applicationDetailBack");
     await page.waitForFunction(() => $("#applicationDetail").is(":hidden") && location.hash === "#applications", {timeout: 10000});
+    const returned = await page.evaluate(() => {
+        const active = document.activeElement;
+        const card = active?.closest(".palantir-application-card");
+        const row = active?.closest("#applicationsTable tbody tr");
+        return card ? card.dataset.serviceId : row ? String($("#applicationsTable").DataTable().row(row).data()?.serviceId) : null;
+    });
+    assert(returned === id, `Leaving an application's page puts the focus back on its card: ${returned}`);
     await page.goBack();
     await page.waitForFunction((serviceId) => location.hash === `#applications/${serviceId}` && $("#applicationDetail").is(":visible"),
         {timeout: 10000}, id);
@@ -144,7 +156,7 @@ async function verifyLinks(page) {
         return {
             andDenied: sso("AND", true, false),
             orAllowed: sso("OR", true, false),
-            mapped: PalantirApplicationDetail.attributeNames({"@class": "java.util.TreeMap", cn: "commonName", mail: ["java.util.ArrayList", ["mail"]]}),
+            mapped: PalantirApplicationDetail.attributeMappings({"@class": "java.util.TreeMap", cn: "commonName", mail: ["java.util.ArrayList", ["mail"]]}),
             changed: PalantirApplicationDetail.changed({name: "a"}, {name: "a", theme: "staff"}),
             none: participation(undefined).tag,
             never: participation(policy("Never")).tag,
@@ -155,7 +167,7 @@ async function verifyLinks(page) {
     });
     await cas.log(`Application page facts: ${JSON.stringify(facts)}`);
     assert(facts.andDenied === false && facts.orAllowed === true);
-    assert(JSON.stringify(facts.mapped) === JSON.stringify(["cn as commonName", "mail"]) && JSON.stringify(facts.changed) === JSON.stringify(["theme"]));
+    assert(JSON.stringify(facts.mapped) === JSON.stringify([{name: "cn", as: ["commonName"]}, {name: "mail", as: []}]) && JSON.stringify(facts.changed) === JSON.stringify(["theme"]));
     assert(facts.none === "Single Sign-On Allowed" && facts.never === "Single Sign-On Off" && facts.strategyOff === "Single Sign-On Off");
     assert(facts.dated.tag === "Single Sign-On Conditional" && facts.dated.line.includes("less than 30 minutes old"));
     assert(facts.chained === "Single Sign-On Decided by Script", "A chain of participation policies counts its script");
@@ -163,9 +175,9 @@ async function verifyLinks(page) {
         const opening = openTopApplication(serviceId);
         PalantirPages.open(Tabs.SYSTEM);
         await opening;
-        return {tab: currentActiveTab, hash: location.hash};
+        return {tab: currentActiveTab, hash: location.hash, page: PalantirLinks.parse(location.hash).tab?.key};
     }, id);
-    assert(raced.tab === 1 && raced.hash === "#system", `Moving on while an application is read keeps the newer page: ${JSON.stringify(raced)}`);
+    assert(raced.tab === 1 && raced.page === "system", `Moving on while an application is read keeps the newer page: ${JSON.stringify(raced)}`);
     await cas.goto(page, `${DASHBOARD_URL}#applications/${id}`);
     await waitForDashboard(page);
     await page.waitForFunction(() => $("#applicationDetail").is(":visible"), {timeout: 30000});
@@ -192,11 +204,69 @@ async function verifyLinks(page) {
     assert(cancelled.selected === 0 && !cancelled.detail, `Going back to Applications shows the list, with no application selected: ${JSON.stringify(cancelled)}`);
     await cas.logg("Following a link to Applications stops an application that was still being looked for");
 
+    await verifyPanelLinks(page);
+
     await cas.goto(page, `${DASHBOARD_URL}#system`);
     await waitForDashboard(page);
     await page.waitForFunction(() => currentActiveTab === Tabs.SYSTEM.index, {timeout: 30000});
     await page.evaluate(() => PalantirPages.open(Tabs.APPLICATIONS));
     await page.waitForFunction(() => currentActiveTab === Tabs.APPLICATIONS.index, {timeout: 10000});
+}
+
+/**
+ * A link can name a panel of a page, one name for each row of tabs on the way to it, and switching panels keeps the
+ * page's link up to date, leaving out the first tab of a row, which the page shows anyway.
+ *
+ * @param page the puppeteer page
+ */
+async function verifyPanelLinks(page) {
+    const parsed = await page.evaluate(() => ({
+        application: PalantirLinks.parse("#applications/42").detail,
+        metrics: PalantirLinks.parse("#system/metrics").panels.length,
+        unknown: PalantirLinks.parse("#system/nothing-here")
+    }));
+    assert(parsed.application === "42" && parsed.metrics === 1 && parsed.unknown.panels.length === 0 && parsed.unknown.detail === null,
+        `Links name panels or details: ${JSON.stringify(parsed)}`);
+
+    await page.evaluate(() => {
+        location.hash = "#system/metrics";
+    });
+    await page.waitForFunction(() => currentActiveTab === Tabs.SYSTEM.index && $("#systemmetrics-tab").is(":visible")
+        && location.hash === "#system/metrics", {timeout: 10000});
+    await page.evaluate(() => PalantirPages.open(Tabs.APPLICATIONS));
+    await page.waitForFunction(() => currentActiveTab === Tabs.APPLICATIONS.index, {timeout: 10000});
+    await page.evaluate(() => PalantirPages.open(Tabs.SYSTEM));
+    await page.waitForFunction(() => $("#systemmetrics-tab").is(":visible") && location.hash === "#system/metrics", {timeout: 10000});
+    await page.evaluate(() => {
+        location.hash = "#system";
+    });
+    await page.waitForFunction(() => $("#systeminfo-tab").is(":visible") && location.hash === "#system", {timeout: 10000});
+    const switched = await page.evaluate(() => {
+        const length = history.length;
+        $("#system-tabs").tabs("option", "active", $("#system-tabs > ul > li").index($("#prometheusmetricstab").closest("li")));
+        const prometheus = location.hash;
+        $("#system-tabs").tabs("option", "active", 0);
+        return {prometheus, first: location.hash, added: history.length - length};
+    });
+    await cas.log(`Panel links: ${JSON.stringify(switched)}`);
+    assert(switched.prometheus === "#system/prometheus" && switched.first === "#system" && switched.added === 0);
+    await cas.logg("A link lands on a panel of a page, and switching panels keeps the link up to date");
+
+    const oidc = await page.evaluate(() => PalantirPages.available(Tabs.PROTOCOLS));
+    if (!oidc) {
+        await cas.logy("The Protocols page is not offered; skipping the link to the discovery profile");
+        return;
+    }
+    await cas.goto(page, `${DASHBOARD_URL}#protocols/oidc/discovery`);
+    await waitForDashboard(page);
+    await page.waitForFunction(() => currentActiveTab === Tabs.PROTOCOLS.index, {timeout: 30000});
+    const offered = await page.evaluate(() => $("#oidcprotocol").closest("li").is(":visible"));
+    if (!offered) {
+        await cas.logy("OpenID Connect is not offered; skipping the link to the discovery profile");
+        return;
+    }
+    await page.waitForFunction(() => $("#oidcdiscovery-tab").is(":visible") && location.hash === "#protocols/oidc/discovery", {timeout: 30000});
+    await cas.logg("A link to the OpenID Connect discovery profile opens it");
 }
 
 /**

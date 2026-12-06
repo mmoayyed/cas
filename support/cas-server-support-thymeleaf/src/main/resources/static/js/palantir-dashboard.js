@@ -92,9 +92,10 @@ class PalantirPages {
 
 /**
  * Links to what Palantir shows, to paste into a ticket or a message: #applications for a page, #applications/42 for
- * an application and #users/casuser for a user. Showing a page or an application puts its link in the address bar,
- * as an entry of the browser history, so Back and Forward move between them; opening a link, or going Back or
- * Forward, shows what it names.
+ * an application, #users/casuser for a user and #protocols/oidc/discovery for a panel of a page, one name for each row
+ * of tabs on the way to it. Showing a page or an application puts its link in the address bar, as an entry of the
+ * browser history, so Back and Forward move between them; switching panels on a page keeps its link up to date without
+ * adding entries. Opening a link, or going Back or Forward, shows what it names.
  */
 class PalantirLinks {
     static following = null;
@@ -108,7 +109,7 @@ class PalantirLinks {
         applications: () => {
             palantirApplicationNavigation++;
             if (typeof PalantirApplicationDetail !== "undefined") {
-                PalantirApplicationDetail.close();
+                PalantirApplicationDetail.close(true);
             }
         },
         users: () => {
@@ -139,27 +140,206 @@ class PalantirLinks {
     };
 
     /**
-     * What a link names: the page and what on it, if anything.
+     * What a link names: the page and what on it, if anything. On a page that shows something on its own, such as an
+     * application, the rest of a link names panels only when every name in it is a tab, and is what the page shows
+     * otherwise. Any other page lands on the panels the link names, as far as they are found.
      *
      * @param hash the fragment of the link
-     * @returns {{tab: PalantirDashboardTab|null, detail: string|null}} the page and the detail
+     * @returns {{tab: PalantirDashboardTab|null, detail: string|null, panels: Array}} the page, the detail and the
+     *          tabs on the way to the panel, each as its row and its tab
      */
     static parse(hash) {
         const text = String(hash ?? "").replace(/^#/, "");
         const separator = text.indexOf("/");
         const page = separator < 0 ? text : text.slice(0, separator);
-        let detail = separator < 0 ? "" : text.slice(separator + 1);
+        const rest = separator < 0 ? "" : text.slice(separator + 1);
+        const found = Tabs.byKey(page);
+        const tab = found && found.index < Tabs.SETTINGS.index ? found : null;
+        const segments = rest.split("/").filter(segment => segment !== "");
+        const panels = tab && segments.length > 0 ? PalantirLinks.panelsAt(tab, segments) : [];
+        if (tab && panels.length > 0 && (panels.length === segments.length || !PalantirLinks.DETAILS[tab.key])) {
+            return {tab, detail: null, panels};
+        }
+        if (!tab || !PalantirLinks.DETAILS[tab.key]) {
+            return {tab, detail: null, panels};
+        }
+        let detail = rest;
         try {
             detail = decodeURIComponent(detail);
         } catch (error) {
             detail = "";
         }
-        const tab = Tabs.byKey(page);
-        return {tab: tab && tab.index < Tabs.SETTINGS.index ? tab : null, detail: detail.trim() === "" ? null : detail};
+        return {tab, detail: detail.trim() === "" ? null : detail, panels: []};
     }
 
-    static fragment(tab, detail = null) {
-        return `#${Tabs.of(tab).key}${detail === null || detail === undefined || detail === "" ? "" : `/${encodeURIComponent(String(detail))}`}`;
+    static fragment(tab, detail = null, panels = []) {
+        const page = `#${Tabs.of(tab).key}`;
+        if (detail !== null && detail !== undefined && detail !== "") {
+            return `${page}/${encodeURIComponent(String(detail))}`;
+        }
+        return [page, ...panels.map(panel => encodeURIComponent(panel))].join("/");
+    }
+
+    /**
+     * The name of a tab in a link: its <code>data-palantir-link</code>, or its label in lower case with dashes, without
+     * the name of the page it is on, so System Metrics on the System page is <code>metrics</code>.
+     *
+     * @param tab the page
+     * @param item the tab, a list item of a row of jQuery UI tabs
+     * @returns {string} the name
+     */
+    static slug(tab, item) {
+        const own = item.dataset?.palantirLink;
+        if (own) {
+            return own.toLowerCase();
+        }
+        const anchor = $(item).find("a").first();
+        const label = String(anchor.data("palantir-search-label") ?? $(item).data("palantir-search-label") ?? anchor.text());
+        const slug = label.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "");
+        const word = Tabs.of(tab).key.replace(/s$/, "");
+        const shorter = slug.replace(new RegExp(`^${word}s?-|-${word}s?$`), "");
+        return shorter === "" ? slug : shorter;
+    }
+
+    static rows(container) {
+        return $(container).find(".jqueryui-tabs").filter((_, row) => $(row).parentsUntil(container, ".jqueryui-tabs").length === 0);
+    }
+
+    static panelOf(item) {
+        const href = String($(item).find("a").first().attr("href") ?? "");
+        return href.startsWith("#") ? document.getElementById(href.slice(1)) : null;
+    }
+
+    /**
+     * The tabs on the way to the panel a link names, as far as they are found on the page.
+     *
+     * @param tab the page
+     * @param segments the names, one for each row of tabs
+     * @returns {Array<{row: HTMLElement, item: HTMLElement}>} the row and the tab of each name found
+     */
+    static panelsAt(tab, segments) {
+        const steps = [];
+        let container = document.getElementById(`attribute-tab-${tab.index}`);
+        for (const segment of segments) {
+            let wanted = segment;
+            try {
+                wanted = decodeURIComponent(segment);
+            } catch (error) {
+                return steps;
+            }
+            wanted = wanted.toLowerCase();
+            let step = null;
+            PalantirLinks.rows(container).each((_, row) => {
+                const item = $(row).find("> ul > li").toArray().find(entry => PalantirLinks.slug(tab, entry) === wanted);
+                if (!step && item) {
+                    step = {row, item};
+                }
+            });
+            const panel = step ? PalantirLinks.panelOf(step.item) : null;
+            if (!panel) {
+                return steps;
+            }
+            steps.push(step);
+            container = panel;
+        }
+        return steps;
+    }
+
+    /**
+     * The names of the panels shown on a page, for its link: one for each row of tabs on the way down, leaving out the
+     * last ones while they are the first tab of their row, which the page shows anyway.
+     *
+     * @param tab the page
+     * @returns {string[]} the names
+     */
+    static panelsShown(tab) {
+        const shown = [];
+        let container = document.getElementById(`attribute-tab-${tab.index}`);
+        while (container) {
+            const row = PalantirLinks.rows(container).filter((_, entry) => Boolean($(entry).data("ui-tabs")) && $(entry).is(":visible")).first();
+            if (row.length === 0) {
+                break;
+            }
+            const items = row.find("> ul > li");
+            const item = items.eq(row.tabs("option", "active"));
+            if (item.length === 0) {
+                break;
+            }
+            shown.push({name: PalantirLinks.slug(tab, item[0]), first: items.filter(":visible").first()[0] === item[0]});
+            container = PalantirLinks.panelOf(item);
+        }
+        while (shown.length > 0 && shown.at(-1).first) {
+            shown.pop();
+        }
+        return shown.map(entry => entry.name);
+    }
+
+    /**
+     * Show the panels a link names, one row of tabs at a time, stopping at a tab that is not offered here, and the first
+     * tab of every row below them, which is what a link that names no more of them was copied from, rather than the
+     * panel the browser remembered.
+     *
+     * @param tab the page
+     * @param panels the tabs on the way to the panel
+     */
+    static showPanels(tab, panels) {
+        let container = document.getElementById(`attribute-tab-${tab.index}`);
+        for (const {row, item} of panels) {
+            const tabs = $(row);
+            if (!tabs.data("ui-tabs") || !tabs.is(":visible") || !$(item).is(":visible")) {
+                return;
+            }
+            PalantirLinks.activate(tabs, item);
+            container = PalantirLinks.panelOf(item);
+        }
+        while (container) {
+            const tabs = PalantirLinks.rows(container).filter((_, entry) => Boolean($(entry).data("ui-tabs")) && $(entry).is(":visible")).first();
+            const item = tabs.find("> ul > li").filter(":visible").first();
+            if (item.length === 0) {
+                return;
+            }
+            PalantirLinks.activate(tabs, item[0]);
+            container = PalantirLinks.panelOf(item);
+        }
+    }
+
+    static activate(tabs, item) {
+        const index = tabs.find("> ul > li").index(item);
+        if (tabs.tabs("option", "active") !== index) {
+            tabs.tabs("option", "active", index);
+        }
+    }
+
+    /**
+     * Keep the link of the page shown up to date as its panels are switched, without adding to the browser history;
+     * a link that names something on the page, such as an application, is left as it is.
+     *
+     * @param event the activation of a row of tabs
+     */
+    static panelChanged(event) {
+        const tab = Tabs.byIndex(currentActiveTab);
+        if (event.target !== event.currentTarget || !tab || tab.index >= Tabs.SETTINGS.index
+            || $(event.target).closest(`#attribute-tab-${tab.index}`).length === 0) {
+            return;
+        }
+        PalantirLinks.track(tab);
+    }
+
+    /**
+     * Put the panels shown on a page in its link, when the address names that page and nothing on it, such as when the
+     * page is shown again with the panel it was left on.
+     *
+     * @param tab the page shown
+     */
+    static track(tab) {
+        const current = PalantirLinks.parse(location.hash);
+        if (!tab || current.tab !== tab || current.detail !== null) {
+            return;
+        }
+        const fragment = PalantirLinks.fragment(tab, null, PalantirLinks.panelsShown(tab));
+        if (location.hash !== fragment) {
+            history.replaceState(null, "", fragment);
+        }
     }
 
     /**
@@ -218,7 +398,7 @@ class PalantirLinks {
      * @returns {Promise<boolean>} true when the link named a page that is offered here
      */
     static async follow(hash) {
-        const {tab, detail} = PalantirLinks.parse(hash);
+        const {tab, detail, panels} = PalantirLinks.parse(hash);
         if (!tab || !PalantirPages.available(tab)) {
             return false;
         }
@@ -239,6 +419,9 @@ class PalantirLinks {
                 await PalantirLinks.DETAILS[tab.key](detail);
             } else if (detail === null && PalantirLinks.CLEARED[tab.key]) {
                 PalantirLinks.CLEARED[tab.key]();
+            }
+            if (PalantirLinks.following === following && detail === null) {
+                PalantirLinks.showPanels(tab, panels);
             }
         } finally {
             if (PalantirLinks.following === following) {
@@ -269,6 +452,7 @@ class PalantirLinks {
     static bind() {
         window.removeEventListener("popstate", PalantirLinks.onPopState);
         window.addEventListener("popstate", PalantirLinks.onPopState);
+        $(document).off("tabsactivate.palantirLinks").on("tabsactivate.palantirLinks", ".jqueryui-tabs", PalantirLinks.panelChanged);
     }
 
     /**
@@ -278,7 +462,7 @@ class PalantirLinks {
     static onPopState() {
         const shown = Tabs.byIndex(currentActiveTab);
         if ($(".ui-dialog:visible").length > 0 && shown) {
-            history.pushState(null, "", PalantirLinks.fragment(shown));
+            history.pushState(null, "", PalantirLinks.fragment(shown, null, PalantirLinks.panelsShown(shown)));
             return;
         }
         PalantirLinks.follow(location.hash);
@@ -484,6 +668,7 @@ function activateDashboardTab(idx) {
                         refreshActiveClusterTab();
                     }
                     if (currentActiveTab === tabIndex) {
+                        PalantirLinks.track(Tabs.byIndex(tabIndex));
                         PalantirPanelFocus.into(`#attribute-tab-${tabIndex}`);
                     }
                     if (currentActiveTab === Tabs.HOME.index && typeof PalantirHome !== "undefined") {

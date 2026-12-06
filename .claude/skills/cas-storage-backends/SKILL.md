@@ -13,6 +13,15 @@ description: "Backend-specific rules for MongoDB (connection factory, client lif
   (registry, `MongoDbTicketDocument`, `MongoDbTicketRegistryFacilitator`, catalog provider).
   Findings in the core factory apply to all ~19 `*-mongo` support modules at once; findings in a
   registry usually do not generalize.
+- Cluster topology covers every Mongo feature, not a single registry: `buildMongoDbClient` creates each client through
+  `MongoDbClientRegistry.create`, which remembers it weakly with a label from its properties class ("Ticket Registry",
+  "Consent") and drops it when a cluster listener sees it closed. `MongoDbClusterTopologyManager` (bean
+  `mongoDbClusterTopologyManager` in `CasMongoDbCoreAutoConfiguration`, toggle Monitoring/mongo) asks each distinct seed
+  list or SRV host once, in parallel under a 10-second deadline, with `primaryPreferred` (a replica set without a
+  primary still answers), merges members by address with a `usedBy` list, falls back to the client's
+  `ClusterDescription` when `replSetGetStatus` is refused (no `clusterMonitor` role), and lists an unreachable or late
+  deployment as down. Labels come from the properties class name, with overrides in `LABELS` for names that read badly. A client built outside the factory (Spring Boot's own `MongoClient` for `session-mongo`, the
+  cloud-config bootstrap template) is not seen; build new clients through the factory so they are.
 - `MongoDbConnectionFactory.buildMongoDbClient` has two branches and they are not equivalent. The
   `client-uri` branch applies the connection string and nothing else: no `CasSSLContext`, no
   `ZonedDateTimeCodecProvider`, no pool/socket/server settings, no read or write concern, no

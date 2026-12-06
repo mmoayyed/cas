@@ -59,7 +59,7 @@ description: "Change CAS views and presentation: Thymeleaf render path, theme re
   `static/`, the message bundle at the module's `messages`, and template caching off.
 - WebAuthn and consent screens use `.cas-hero` (centered card with `.cas-hero-icon`) and `fragments/consent.html`
   (`appHeader`, `permission`). Puppeteer relies on `#cibaContainer h1` reading the CIBA header text, `#status` holding the
-  WebAuthn title, and the ids `#allow`, `#deny`, `#cancel`, `#scopes`, `#userInfoClaims`, `#informationUrl`, `#privacyUrl`,
+  WebAuthn title, and the ids `#allow`, `#cancel` (OAuth/OIDC consent deny), `#scopes`, `#userInfoClaims`, `#informationUrl`, `#privacyUrl`,
   per-scope/claim ids, `#registerButton`, `#registerDiscoverableCredentialButton`, `#residentKeysPanel`, `#device-*`; keep
   them. Iterate with `th:block th:each` around a `th:replace` (replace runs before each on the same element), and index SpEL
   maps with `.get(key)`: `map[key]` treats `key` as a literal. Global `.mdi:before` pins icons to 20px, so size icons on `::before`.

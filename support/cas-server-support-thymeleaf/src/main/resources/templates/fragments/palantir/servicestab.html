@@ -37,7 +37,7 @@
                 </section>
                 <section class="palantir-application-detail__card" aria-labelledby="applicationDetailAccessTitle">
                     <h3 id="applicationDetailAccessTitle">Access</h3>
-                    <ul class="palantir-application-detail__access" id="applicationDetailAccess"></ul>
+                    <div class="palantir-application-detail__access" id="applicationDetailAccess"></div>
                     <form class="palantir-application-detail__access-check" id="applicationDetailAccessCheck" hidden>
                         <label for="applicationDetailAccessUser">Check Access for a User</label>
                         <div class="palantir-application-detail__access-row">
@@ -56,7 +56,9 @@
                     <div id="applicationDetailChanges" hidden>
                         <h4>Recent Changes</h4>
                         <ol class="palantir-application-detail__changes" id="applicationDetailChangeList"></ol>
-                        <button type="button" class="palantir-link-button" id="applicationDetailAllVersions">View All Versions</button>
+                        <button type="button" class="palantir-link-button palantir-application-detail__more" id="applicationDetailAllVersions">
+                            <i class="mdi mdi-history" aria-hidden="true"></i>View All Versions
+                        </button>
                     </div>
                 </section>
             </div>
