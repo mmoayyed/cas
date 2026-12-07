@@ -154,6 +154,7 @@ class PalantirApplicationDetail {
                 ...(action.write ? {"data-palantir-write": action.write} : {})
             }).append($("<i>", {class: `mdi ${action.icon}`, "aria-hidden": "true"}), action.label)));
         PalantirApplicationDetail.renderFacts("#applicationDetailDefinition", PalantirApplicationDetail.definition(service));
+        PalantirApplicationChecks.render(service);
         PalantirApplicationDetail.renderAccess(service, disabled, singleSignOn);
         PalantirApplicationDetail.clampLongText();
     }

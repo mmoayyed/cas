@@ -66,7 +66,8 @@ test coverage of the CAS codebase is approximately `95%`.
   delegated SAML2 back-channel logout through the search index, and the Redis lifetimes of regular, remember-me and
   long-used sessions. They also cover denying OAuth consent, the UMA scopes of self-registered clients, Hazelcast
   service ticket validation across nodes, pushed authorization requests with `form_post` on the stateless registry,
-  Google Cloud Storage service registry renames, and the MCP server's token tools.
+  Google Cloud Storage service registry renames, the MCP server's token tools, and `prompt=none` requests of OpenID
+  Connect applications that ask for consent.
 
 ### JSpecify & NullAway
 {: data-area="project"}
@@ -203,8 +204,9 @@ These numbers come from single runs on one machine and show orders of magnitude 
 - {: .fixed data-area="oidc"} An OpenID Connect authorization request with `prompt=none` for an application that would ask
   for consent is answered with [`consent_required`](../authentication/OIDC-Authentication-Clients-ScopeApproval.html#silent-requests)
   at the validated redirect URI, instead of showing the consent screen. Applications that renew sessions silently should
-  bypass the approval prompt, since consent remembered by the browser no longer applies to such requests. The `prompt` of
-  a request object or a pushed authorization request is honored as if it were sent as a parameter, except `prompt=login`.
+  bypass the approval prompt, since consent remembered by the browser no longer applies to such requests. The `prompt` and
+  `max_age` of a request object or a pushed authorization request are honored as if they were sent as parameters,
+  including a fresh login asked for with `prompt=login` or `max_age=0`.
 - {: .fixed data-area="oidc"} The consent screen of a dynamically registered client names the host of the redirect URI of
   a pushed authorization request or a request object. A refused dynamic registration is logged as a warning without a
   stack trace.
@@ -286,6 +288,11 @@ The [MCP server](../installation/Admin-MCP-Server.html) offers more tools, promp
   [verifiable credentials](../authentication/OIDC-Authentication-Verifiable-Credentials.html#credential-status) issued
   to a user, with their status, on the Authentication page, where one can be suspended, revoked or reinstated, and on
   the Users page.
+- {: .new data-area="ui"} [Palantir](../installation/Admin-Dashboard.html) shows which application CAS uses for an
+  address: *Application Matching* on the Access page lists every application whose pattern matches it, in evaluation
+  order, with the one CAS uses and the ones it never reaches, as the applications endpoint now answers. The applications
+  list points out definitions worth a second look, such as a catch-all pattern, plain HTTP, the same pattern as an
+  application evaluated first or an expired application, and two selected applications can be compared field by field.
 
 ## Other Stuff
 

@@ -34,6 +34,10 @@
                 <section class="palantir-application-detail__card" aria-labelledby="applicationDetailDefinitionTitle">
                     <h3 id="applicationDetailDefinitionTitle">Definition</h3>
                     <dl class="palantir-application-detail__facts" id="applicationDetailDefinition"></dl>
+                    <div class="palantir-application-detail__checks" id="applicationDetailChecks" hidden>
+                        <h4>Checks</h4>
+                        <ul id="applicationDetailCheckList"></ul>
+                    </div>
                 </section>
                 <section class="palantir-application-detail__card" aria-labelledby="applicationDetailAccessTitle">
                     <h3 id="applicationDetailAccessTitle">Access</h3>
@@ -162,6 +166,9 @@
                 <span class="palantir-selection-bar__spacer"></span>
                 <button type="button" class="palantir-button" name="clearServiceSelection">
                     <i class="mdi mdi-close" aria-hidden="true"></i>Clear Selection
+                </button>
+                <button type="button" class="palantir-button" name="compareSelectedServices" hidden>
+                    <i class="mdi mdi-compare-horizontal" aria-hidden="true"></i>Compare
                 </button>
                 <button type="button" class="palantir-button" name="exportSelectedServices">
                     <i class="mdi mdi-export" aria-hidden="true"></i>Export Selected
@@ -1166,6 +1173,31 @@
                             <div id="entityHistoryDiff" class="palantir-diff"></div>
                         </section>
                     </div>
+                </div>
+
+                <div id="compareApplicationsDialog" class="palantir-compare hide" title="Compare Applications">
+                    <header class="palantir-compare__toolbar">
+                        <div class="palantir-type-filter" id="compareApplicationsViews" role="group" aria-label="Show">
+                            <button type="button" data-compare-view="changed" aria-pressed="true">Changed Only</button>
+                            <button type="button" data-compare-view="all" aria-pressed="false">All Fields</button>
+                            <button type="button" data-compare-view="json" aria-pressed="false">JSON Diff</button>
+                        </div>
+                        <p id="compareApplicationsSummary" class="palantir-compare__summary" role="status" aria-live="polite"></p>
+                    </header>
+                    <section id="compareApplicationsFields" aria-label="Fields">
+                        <table id="compareApplicationsTable" class="mdc-data-table__table table table-striped noborder">
+                            <thead>
+                            <tr class="mdc-data-table__header-row">
+                                <th class="mdc-data-table__header-cell" role="columnheader" scope="col">Field</th>
+                                <th class="mdc-data-table__header-cell" role="columnheader" scope="col">First</th>
+                                <th class="mdc-data-table__header-cell" role="columnheader" scope="col">Second</th>
+                            </tr>
+                            </thead>
+                            <tbody class="mdc-data-table__content">
+                            </tbody>
+                        </table>
+                    </section>
+                    <div id="compareApplicationsDiff" class="palantir-diff" hidden></div>
                 </div>
 
                 <div class="mdc-dialog modal" id="viewEntityChangelogDialog" role="alertdialog"

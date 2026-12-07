@@ -2209,5 +2209,6 @@ async function initializeAccessStrategyOperations() {
     });
     PalantirAccessCheck.bind();
     PalantirAccessCheck.showRecent();
+    PalantirApplicationMatcher.initialize();
     await PalantirAccessCheck.loadApplications();
 }

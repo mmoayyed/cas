@@ -28,8 +28,9 @@ Palantir's shell, helpers, widgets and escaping rules are in the `cas-palantir` 
   `entityHistory/registeredServices/{id}?limit=CHANGES+1`, the extra version describing the oldest one shown.
 - Application checks (`PalantirApplicationChecks`, palantir-services-checks.js) are made in the browser from the
   definitions in `registeredServicesById`: catch-all (the pattern, as its regex matching strategy applies it and
-  ignoring case as CAS does, matches `PROBE`; compiled once per `registeredServicesVersion`), plain HTTP (other than
-  localhost, a group of local hosts or a port group after one), same matching strategy and pattern as a CAS application evaluated first (order, name, id; CAS
+  ignoring case as CAS does, matches `PROBE`; compiled once per `registeredServicesVersion`), plain HTTP (the scheme before the
+  pattern's first `://`, compiled alone, accepts `http`, and the host after it is not only localhost, 127.0.0.1 or
+  [::1], alone or as a group, whatever port follows), same matching strategy and pattern as a CAS application evaluated first (order, name, id; CAS
   applications only: other protocols' locators pick by client id, SAML2 metadata or WS-Federation realm), expired (zone-less dates read as UTC, as CAS does; CAS still
   matches it and refuses sign-ins) and undocumented. SAML2 entity ids are not checked as
   addresses, and a pattern the browser cannot compile is skipped. Cards show `tag(service)`, *Needs a Look*

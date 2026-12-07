@@ -12,6 +12,7 @@
         <div class="jqueryui-tabs" id="accessstrategy-tabs">
             <ul>
                 <li><a id="accessStrategy" href="#accessstrategy-tab">Application Access Check</a></li>
+                <li class="d-none" data-palantir-requires="registeredServices" data-palantir-link="matching"><a id="applicationMatching" href="#applicationmatching-tab">Application Matching</a></li>
                 <li><a id="heimdall" href="#heimdall-tab">Heimdall Authorization</a></li>
             </ul>
 
@@ -97,6 +98,42 @@
                         <pre class="ace-editor ace-relative w-100 h-100" id="accessStrategyEditor"></pre>
                     </section>
                 </details>
+            </div>
+
+            <div id="applicationmatching-tab">
+                <p>Find every application whose pattern matches an address, in the order CAS evaluates them, and the one
+                    CAS uses for it.</p>
+
+                <section class="palantir-matching">
+                    <form id="fmApplicationMatching" class="palantir-access__card palantir-matching__form" onsubmit="return false;" novalidate>
+                        <label class="palantir-access__field palantir-matching__field">
+                            <i class="mdi mdi-link-variant" aria-hidden="true"></i>
+                            <span class="palantir-sr-only">Service URL or entity id</span>
+                            <input id="applicationMatchingService" type="text" autocomplete="off" spellcheck="false"
+                                   aria-describedby="applicationMatchingHint" placeholder="Service URL or entity id"/>
+                        </label>
+                        <div class="palantir-type-filter palantir-matching__as" id="applicationMatchingAs" role="group"
+                             aria-label="Send the address as">
+                            <button type="button" data-matching-as="service" aria-pressed="true">Service URL</button>
+                            <button type="button" data-matching-as="entityId" aria-pressed="false">SAML2 Entity ID</button>
+                        </div>
+                        <button type="submit" id="applicationMatchingButton" class="palantir-button is-primary">
+                            <i class="mdi mdi-routes" aria-hidden="true"></i>Find Matches
+                        </button>
+                        <p id="applicationMatchingHint" class="palantir-access__hint palantir-matching__hint">
+                            For an OAuth or OpenID Connect client, type the address with its <code>client_id</code>, as
+                            CAS receives it.</p>
+                    </form>
+
+                    <div id="applicationMatchingResults" class="palantir-matching__results" aria-live="polite">
+                        <div class="palantir-access__card palantir-access__empty">
+                            <i class="mdi mdi-routes" aria-hidden="true"></i>
+                            <p>Type the address an application sends to CAS. Each application that matches it is listed with
+                                its evaluation order, and whether CAS uses it, evaluates another one first, or passes it
+                                over for this request.</p>
+                        </div>
+                    </div>
+                </section>
             </div>
 
             <div id="heimdall-tab">

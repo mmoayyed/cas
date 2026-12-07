@@ -468,6 +468,7 @@ class PalantirApplicationSelection {
         bar.find("button[name=enableSelectedServices]")
             .prop("disabled", !writable || !selectedIds.some(id => PalantirApplicationAccess.isServiceDisabled(id)));
         bar.find(".palantir-selection-bar__count").text(`${total} application${total === 1 ? "" : "s"} selected`);
+        bar.find("button[name=compareSelectedServices]").prop("hidden", total !== 2);
     }
 
     /**
@@ -650,6 +651,8 @@ class PalantirApplicationSelection {
                 event => PalantirApplicationSelection.toggleFromClick(event));
         $("#applicationsSelectAll").off("click.palantirSort keydown.palantirSort")
             .on("click.palantirSort keydown.palantirSort", event => event.stopPropagation());
+        $("button[name=compareSelectedServices]").off("click").on("click", () =>
+            PalantirApplicationCompare.open([...PalantirApplicationSelection.selected]));
         $("button[name=exportSelectedServices]").off("click").on("click", () => PalantirApplicationSelection.exportSelected());
         $("button[name=disableSelectedServices]").off("click").on("click", () => PalantirApplicationAccess.changeSelected(true));
         $("button[name=enableSelectedServices]").off("click").on("click", () => PalantirApplicationAccess.changeSelected(false));

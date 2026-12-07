@@ -28,13 +28,21 @@ description: "CAS OAuth2/OIDC protocol behavior: token endpoint errors, RFC 8707
   loaded, so browser-remembered approvals do not renew silently (Misagh's choice: strict server-side). Plain OAuth keeps
   the view. Client ID metadata document clients always get `consent_required`. `oidc-authzcode-login-prompt-none` covers
   it (client `consentclient`).
-- Prompt sources: `OidcRequestParameterResolver.resolveRequestedPromptValues` adds the prompt of the request object and of
-  the pushed request (`holder.getParameters()` keeps the pushed form fields, its `request` JWT included; read once per
-  HTTP request, only for the client it was issued to) to the query/form values, but never `login` from those: the loop
-  break after a fresh login strips `prompt=login` from the authorize URL (`OidcCallbackAuthorizeViewResolver`), which a
-  JWT or pushed request cannot be stripped of. `max_age` is still read from the URL only. The callback resolver unions the
-  prompts of the saved URL and of the callback request (which carries `request` and `request_uri`); without that,
-  `prompt=none` from a JWT would loop through gateway logins.
+- Prompt sources: `OAuth20RequestParameterResolver.resolveEmbeddedRequestParameter` (OIDC override) reads a parameter
+  of the request object, else of the pushed request (`holder.getParameters()` keeps the pushed form fields, its `request`
+  JWT included; read once per HTTP request, only for the client it was issued to). `resolveRequestedPromptValues` adds
+  the embedded prompt to the query/form values except `login`: the loop break after a fresh login strips `prompt=login`
+  / `max_age=0` from the authorize URL (`OidcCallbackAuthorizeViewResolver`), which a JWT or pushed request cannot be
+  stripped of. Embedded `prompt=login`/`max_age=0` are handled instead by `OidcEmbeddedFreshLogin` session records
+  (key: digest of client + `request_uri` or request object; `pending:`/`met:` + epoch second; older than 10 minutes counts
+  as absent): `OidcCasAuthenticationInterceptor.preHandle` records the request, the callback marks it met after a new
+  login (`REQUEST_ATTRIBUTE_NEW_LOGIN`), the profile is usable when the record is met or the profile's
+  `authenticationDate` is at or after it (that date is missing when the authentication attribute release policy leaves
+  it out, hence the callback mark), the redirect action builder sends `renew`, and the OIDC authorize controller removes
+  the record on grant and on error answers. Embedded `max_age` > 0 is compared with the authentication date (interceptor, builder, callback).
+  Under `prompt=none` an embedded fresh login or exceeded `max_age` is `login_required`, else gateway logins loop.
+  `getJwtRequestClaim` with `Object.class` returns the raw claim (numeric `max_age`). The callback resolver unions the
+  prompts of the saved URL and of the callback request (which carries `request` and `request_uri`).
 - `request_uri` is bound to `client_id`: `OidcPushedAuthorizationRequestValidator` records `invalid_request` (no
   callback) on a mismatch or an unknown/expired URI, `OidcPushedAuthorizationRequestUriResponseBuilder.toAuthorizationRequest`
   refuses a pushed request of another client, and `OidcConsentApprovalViewResolver.resolvePushedAuthorizationRequest`

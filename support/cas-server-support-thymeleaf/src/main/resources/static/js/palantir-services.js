@@ -1074,6 +1074,8 @@ const APPLICATION_TYPES = [
 
 let applicationTypeFilter = storedApplicationTypeFilter();
 
+let applicationChecksOnly = false;
+
 let applicationCardsSelection = "";
 
 /**
@@ -1317,10 +1319,11 @@ function setApplicationTypeFilter(type) {
 }
 
 /**
- * List the types of the registered applications, with how many of each, as the choices of the type filter.
+ * List the types of the registered applications, with how many of each, as the choices of the type filter, and
+ * Needs a Look when an application has a check.
  *
- * The filter is hidden while the registry holds a single type, and a chosen type that no application has any more
- * falls back to all.
+ * The filter is hidden while the registry holds a single type and no application has a check; a chosen type that no
+ * application has any more falls back to all, and Needs a Look turns off once no application has a check.
  */
 function updateApplicationTypeFilter() {
     const counts = new Map();
@@ -1333,13 +1336,22 @@ function updateApplicationTypeFilter() {
     }
     const choices = [{key: "all", label: "All", count: registeredServicesById.size}]
         .concat(APPLICATION_TYPES.filter(type => counts.has(type.key)).map(type => ({...type, count: counts.get(type.key)})));
+    const flagged = PalantirApplicationChecks.count();
+    if (flagged === 0) {
+        applicationChecksOnly = false;
+    }
+    const checks = flagged === 0 ? "" : `
+            <button type="button" class="palantir-type-filter__checks" data-application-checks aria-pressed="${applicationChecksOnly}"
+                    title="Applications with a check worth a second look">
+                <i class="mdi mdi-stethoscope" aria-hidden="true"></i>Needs a Look<span class="palantir-type-filter__count">${flagged}</span>
+            </button>`;
     $("#applicationsTypeFilter")
         .html(choices.map(choice => `
             <button type="button" data-application-type="${choice.key}" aria-pressed="${choice.key === applicationTypeFilter}">
                 ${choice.key === "all" ? "" : `<span class="palantir-type-filter__dot is-${choice.key}" aria-hidden="true"></span>`}
                 ${escapePalantirMarkup(choice.label)}<span class="palantir-type-filter__count">${choice.count}</span>
-            </button>`).join(""))
-        .prop("hidden", counts.size < 2);
+            </button>`).join("") + checks)
+        .prop("hidden", counts.size < 2 && flagged === 0);
 }
 
 /**
@@ -1347,14 +1359,25 @@ function updateApplicationTypeFilter() {
  */
 function initializeApplicationTypeFilter() {
     if (!$.fn.dataTable.ext.search.some(search => search.palantirApplicationType)) {
-        const search = (settings, data, index, rowData) => applicationTypeFilter === "all"
-            || new $.fn.dataTable.Api(settings).table().node().id !== "applicationsTable"
-            || applicationProtocolOf(registeredServicesById.get(String(rowData?.serviceId))?.["@class"]).key === applicationTypeFilter;
+        const search = (settings, data, index, rowData) => {
+            if (new $.fn.dataTable.Api(settings).table().node().id !== "applicationsTable") {
+                return true;
+            }
+            const service = registeredServicesById.get(String(rowData?.serviceId));
+            return (applicationTypeFilter === "all" || applicationProtocolOf(service?.["@class"]).key === applicationTypeFilter)
+                && (!applicationChecksOnly || PalantirApplicationChecks.of(service).length > 0);
+        };
         search.palantirApplicationType = true;
         $.fn.dataTable.ext.search.push(search);
     }
     $("#applicationsTypeFilter").off("click").on("click", "button[data-application-type]", event => {
         setApplicationTypeFilter(String($(event.currentTarget).data("application-type")));
+    }).on("click", "button[data-application-checks]", event => {
+        applicationChecksOnly = !applicationChecksOnly;
+        $(event.currentTarget).attr("aria-pressed", String(applicationChecksOnly));
+        if ($.fn.dataTable.isDataTable("#applicationsTable")) {
+            $("#applicationsTable").DataTable().draw();
+        }
     });
 }
 
@@ -1396,6 +1419,10 @@ function renderApplicationCards() {
         if (service.clientId) {
             tags.push(`<span class="palantir-tag">Client ${escapePalantirMarkup(service.clientId)}</span>`);
         }
+        const checks = PalantirApplicationChecks.tag(service);
+        if (checks) {
+            tags.unshift(checks);
+        }
         const selected = node && node.classList.contains("selected");
         const disabled = PalantirApplicationAccess.isDisabled(service.accessStrategy);
         if (disabled) {
@@ -1434,9 +1461,9 @@ function renderApplicationCards() {
     });
     if (cards.length === 0) {
         const searching = table.search() !== "";
-        const filtered = applicationTypeFilter !== "all";
+        const filtered = applicationTypeFilter !== "all" || applicationChecksOnly;
         const message = searching || filtered
-            ? `No application matches ${searching && filtered ? "that search and type" : searching ? "that search" : "that type"}.`
+            ? `No application matches ${searching && filtered ? "that search and filter" : searching ? "that search" : "that filter"}.`
             : "No applications are registered yet.";
         container.html(`<p class="palantir-empty-state">${message}</p>`);
     } else {

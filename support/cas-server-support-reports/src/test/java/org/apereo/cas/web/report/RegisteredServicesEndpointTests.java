@@ -187,6 +187,54 @@ class RegisteredServicesEndpointTests extends AbstractCasEndpointTests {
             .andExpect(jsonPath("$.error").value("The definition has no serviceId"));
     }
 
+    /**
+     * Every application whose pattern matches is listed in evaluation order: the one CAS picks, the ones after it as
+     * shadowed; a service nothing matches has no selection, and a missing or blank service, or one CAS does not accept,
+     * is refused.
+     */
+    @Test
+    void verifyMatchingServices() throws Throwable {
+        val prefix = "urn:matching:" + UUID.randomUUID();
+        val specific = RegisteredServiceTestUtils.getRegisteredService("^" + prefix + ":app:.*");
+        specific.setEvaluationOrder(10);
+        servicesManager.save(specific);
+        val broad = RegisteredServiceTestUtils.getRegisteredService("^" + prefix + ":.*");
+        broad.setEvaluationOrder(20);
+        servicesManager.save(broad);
+        val unrelated = RegisteredServiceTestUtils.getRegisteredService("^" + prefix + ":other:.*");
+        unrelated.setEvaluationOrder(5);
+        servicesManager.save(unrelated);
+
+        mockMvc.perform(get("/actuator/registeredServices/matches")
+                .queryParam("service", prefix + ":app:login")
+                .accept(MediaType.APPLICATION_JSON))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.service").value(prefix + ":app:login"))
+            .andExpect(jsonPath("$.selected.id").value(specific.getId()))
+            .andExpect(jsonPath("$.matches.length()").value(2))
+            .andExpect(jsonPath("$.matches[0].id").value(specific.getId()))
+            .andExpect(jsonPath("$.matches[0].result").value("SELECTED"))
+            .andExpect(jsonPath("$.matches[0].evaluationOrder").value(10))
+            .andExpect(jsonPath("$.matches[0].internal").value(false))
+            .andExpect(jsonPath("$.matches[1].id").value(broad.getId()))
+            .andExpect(jsonPath("$.matches[1].result").value("SHADOWED"));
+
+        mockMvc.perform(get("/actuator/registeredServices/matches")
+                .queryParam("service", "urn:matching:" + UUID.randomUUID())
+                .accept(MediaType.APPLICATION_JSON))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.selected").doesNotExist())
+            .andExpect(jsonPath("$.matches.length()").value(0));
+        mockMvc.perform(get("/actuator/registeredServices/matches").queryParam("service", " ").accept(MediaType.APPLICATION_JSON))
+            .andExpect(status().isBadRequest());
+        mockMvc.perform(get("/actuator/registeredServices/matches").queryParam("service", "https://user@example.org/")
+                .accept(MediaType.APPLICATION_JSON))
+            .andExpect(status().isBadRequest())
+            .andExpect(jsonPath("$.error").exists());
+        mockMvc.perform(get("/actuator/registeredServices/matches").accept(MediaType.APPLICATION_JSON))
+            .andExpect(status().isBadRequest());
+    }
+
     @Test
     void verifyExportUnknownService() throws Throwable {
         mockMvc.perform(get("/actuator/registeredServices/export/{id}", Long.MAX_VALUE)

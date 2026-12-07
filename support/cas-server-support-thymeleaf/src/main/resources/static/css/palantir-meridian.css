@@ -1105,7 +1105,8 @@ html.palantir-page .mdc-dialog.cas-notification-dialog {
     display: none;
 }
 
-#dashboard .palantir-type-filter button {
+#dashboard .palantir-type-filter button,
+.palantir-compare-dialog .palantir-type-filter button {
     display: inline-flex;
     align-items: center;
     gap: 8px;
@@ -1121,17 +1122,20 @@ html.palantir-page .mdc-dialog.cas-notification-dialog {
     cursor: pointer;
 }
 
-#dashboard .palantir-type-filter button:hover {
+#dashboard .palantir-type-filter button:hover,
+.palantir-compare-dialog .palantir-type-filter button:hover {
     border-color: var(--palantir-accent);
     background: var(--palantir-hover);
 }
 
-#dashboard .palantir-type-filter button:focus-visible {
+#dashboard .palantir-type-filter button:focus-visible,
+.palantir-compare-dialog .palantir-type-filter button:focus-visible {
     outline: 2px solid var(--palantir-focus);
     outline-offset: 2px;
 }
 
-#dashboard .palantir-type-filter button[aria-pressed="true"] {
+#dashboard .palantir-type-filter button[aria-pressed="true"],
+.palantir-compare-dialog .palantir-type-filter button[aria-pressed="true"] {
     border-color: var(--palantir-brand-fill);
     background: var(--palantir-brand-fill);
     color: var(--palantir-on-brand);
@@ -4364,6 +4368,10 @@ html.palantir-page .palantir-command-palette__menu .ui-menu-item .palantir-comma
 }
 
 .palantir-selection-bar[hidden] {
+    display: none;
+}
+
+.palantir-selection-bar .palantir-button[hidden] {
     display: none;
 }
 
@@ -9449,6 +9457,164 @@ html.palantir-page .ui-autocomplete .palantir-suggestion .ui-menu-item-wrapper:h
     margin: 0;
 }
 
+/* Application Matching (Access page): the address, then each matching application in evaluation order. */
+.palantir-matching {
+    display: grid;
+    gap: 16px;
+}
+
+.palantir-matching__form {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 12px;
+}
+
+.palantir-matching__field {
+    flex: 1 1 320px;
+}
+
+.palantir-matching__field input {
+    flex: 1;
+    min-width: 0;
+    border: 0;
+    outline: 0;
+    background: transparent;
+    color: var(--palantir-text);
+}
+
+.palantir-matching__hint {
+    flex-basis: 100%;
+    margin: 0;
+}
+
+.palantir-matching__as {
+    flex: 0 0 auto;
+}
+
+.palantir-matching__summary {
+    margin: 0 0 12px;
+    color: var(--palantir-text-2);
+}
+
+.palantir-matching__list {
+    display: grid;
+    gap: 8px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+.palantir-matching__row {
+    display: grid;
+    grid-template-columns: 36px 36px minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 12px;
+    padding: 10px 12px;
+    border: 1px solid var(--palantir-border);
+    border-radius: 12px;
+    background: var(--palantir-surface);
+}
+
+.palantir-matching__row.is-selected {
+    border-color: var(--palantir-success-line);
+}
+
+.palantir-matching__row.is-shadowed,
+.palantir-matching__row.is-passed {
+    background: var(--palantir-surface-2);
+}
+
+.palantir-matching__place {
+    color: var(--palantir-text-muted);
+    font-size: 13px;
+    font-weight: 600;
+    text-align: center;
+}
+
+.palantir-matching__row .palantir-protocol-badge {
+    flex-basis: 36px;
+    width: 36px;
+    height: 36px;
+    border-radius: 10px;
+    font-size: 11px;
+}
+
+.palantir-matching__what {
+    display: grid;
+    gap: 2px;
+    min-width: 0;
+}
+
+.palantir-matching__name {
+    justify-self: start;
+    font-weight: 600;
+}
+
+.palantir-matching__facts {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px 12px;
+    color: var(--palantir-text-muted);
+    font-size: 12px;
+}
+
+.palantir-matching__facts .is-off {
+    color: var(--palantir-danger);
+    font-weight: 600;
+}
+
+.palantir-matching__pattern {
+    overflow: hidden;
+    color: var(--palantir-text-2);
+    font-size: 12px;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.palantir-matching__note {
+    color: var(--palantir-text-muted);
+    font-size: 12px;
+}
+
+.palantir-matching__result {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 4px 10px;
+    border-radius: 999px;
+    background: var(--palantir-tint-2);
+    color: var(--palantir-text-2);
+    font-size: 12px;
+    font-weight: 600;
+    white-space: nowrap;
+}
+
+.palantir-matching__result.is-selected {
+    background: var(--palantir-success-bg);
+    color: var(--palantir-success);
+}
+
+.palantir-matching__result.is-shadowed {
+    background: var(--palantir-warn-bg);
+    color: var(--palantir-warn);
+}
+
+@media (max-width: 599px) {
+    .palantir-matching__row {
+        grid-template-columns: 28px minmax(0, 1fr);
+    }
+
+    .palantir-matching__row .palantir-protocol-badge {
+        display: none;
+    }
+
+    .palantir-matching__result {
+        grid-column: 2;
+        justify-self: start;
+    }
+}
+
 .palantir-access__verdict {
     display: flex;
     flex-wrap: wrap;
@@ -10667,6 +10833,81 @@ html.palantir-page .palantir-access__suggestions .palantir-access__suggestions-h
 
 .palantir-application-detail .is-muted {
     color: var(--palantir-text-muted);
+}
+
+.palantir-application-detail__checks {
+    margin-top: 16px;
+}
+
+.palantir-application-detail__checks ul {
+    display: grid;
+    gap: 8px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+.palantir-application-detail__checks li {
+    display: flex;
+    align-items: flex-start;
+    gap: 10px;
+    padding: 10px 12px;
+    border-radius: 12px;
+    background: var(--palantir-tint-2);
+    color: var(--palantir-text-2);
+    font-size: 13px;
+}
+
+.palantir-application-detail__checks li.is-warning {
+    background: var(--palantir-warn-bg);
+    color: var(--palantir-warn);
+}
+
+.palantir-application-detail__checks li .mdi::before {
+    font-size: 18px;
+}
+
+.palantir-application-detail__checks li div {
+    display: grid;
+    gap: 2px;
+}
+
+.palantir-check-tag {
+    gap: 6px;
+}
+
+.palantir-check-tag.is-warning {
+    background: var(--palantir-warn-bg);
+    color: var(--palantir-warn);
+}
+
+#dashboard .palantir-type-filter button.palantir-type-filter__checks:not([aria-pressed="true"]) {
+    color: var(--palantir-warn);
+}
+
+/* Compare Applications: the views, the summary, then the fields or the JSON difference. */
+.palantir-compare-dialog .ui-dialog-content.palantir-compare {
+    padding: 16px 20px !important;
+}
+
+.palantir-compare__toolbar {
+    display: grid;
+    gap: 10px;
+    margin-bottom: 12px;
+}
+
+.palantir-compare__summary {
+    margin: 0;
+    color: var(--palantir-text-2);
+}
+
+html.palantir-page #compareApplicationsTable > tbody > tr.is-changed > td {
+    box-shadow: inset 0 0 0 9999px var(--palantir-warn-bg);
+    color: var(--palantir-warn);
+}
+
+#compareApplicationsTable td {
+    overflow-wrap: anywhere;
 }
 
 .palantir-application-detail__changes {

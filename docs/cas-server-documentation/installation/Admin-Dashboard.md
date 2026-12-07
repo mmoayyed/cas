@@ -107,6 +107,12 @@ them when the history of application definitions is recorded, with buttons to ed
 history or copy its link. A username typed under *Check Access for a User* is checked against the application right
 away. The breadcrumb, the navigation bar or the browser's *Back* return to the list.
 
+The application list and pages also point out definitions worth a second look: a pattern that matches every address,
+one that allows plain HTTP to a host other than the server itself, a CAS application with the same pattern as one CAS
+evaluates first (so CAS never uses the later one), an expired application, and one with neither a description nor
+contacts. These checks are made from the definitions the dashboard reads; *Needs a Look* narrows the list to the
+applications that have one, their cards name them, and an application's page lists them with what each means.
+
 The search button in the navigation bar, also opened with `Ctrl+K` (`⌘K` on macOS) or `/`, finds any page or
 section of Palantir, including the sections inside a section such as the key rotation of OpenID Connect, a registered application by its name, identifier or service id, and common actions such as
 creating an application, switching the theme, opening the settings or signing out. Arrow keys move through the matches and
@@ -300,7 +306,9 @@ default strategy while the application is disabled, and left as it was once it i
 selected by clicking their card or row, and clicked again to deselect them, with Shift to select a range, or all of
 those the search and type filter show at once, and the selection exported,
 as a zip of their definitions that *Import* accepts, disabled or enabled together (those already in that state are
-left alone), or deleted together; *Delete All* removes every application from the service registry after the operator confirms. Once an action
+left alone), compared when two are selected, or deleted together; *Delete All* removes every application from the
+service registry after the operator confirms. *Compare* reads both definitions again and shows the fields they differ
+in, every field side by side, or the difference of their JSON. Once an action
 succeeds for every selected application, the selection is cleared; if it fails for any of them, the selection is kept
 so the action can be tried again.
 
@@ -316,6 +324,16 @@ user signed in, and the access strategy's activation and required and rejected a
 that decides by other means), each required or rejected attribute with the values it names next to the user's values,
 the user's attributes and the application's definition, with links to open the application or edit its access
 strategy. The last checks are kept in the browser, without passwords.
+
+*Application Matching*, next to the access check, lists every application whose pattern matches an address, in the
+order CAS evaluates them, and says which one CAS uses for it, which ones it never reaches because an application
+evaluated earlier is used, and which ones it passes over for that request, such as a client it finds by its client id.
+CAS does the matching itself, with each application's matching strategy. The address can be sent as a service URL or
+as the entity id of a SAML2 service provider; for an OAuth or OpenID Connect client, the address carries its client id,
+as CAS receives it at sign-in. Applications not active in this environment and those CAS uses for its own requests are
+not listed, though one of those can be the one CAS uses. Each match names its evaluation order and pattern, its
+matching strategy when it is not the default full match, says when the application is disabled, and opens the application's page. The link `#access/matching` opens
+it.
 
 *Duplicate Application* opens a copy of an application in the wizard as a new application, named after the original,
 with its service id left empty and, where the application has them, a new client id and secret. When the wizard or the

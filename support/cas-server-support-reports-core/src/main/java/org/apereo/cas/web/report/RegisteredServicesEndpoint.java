@@ -1,6 +1,7 @@
 package org.apereo.cas.web.report;
 
 import module java.base;
+import org.apereo.cas.authentication.principal.Service;
 import org.apereo.cas.configuration.CasConfigurationProperties;
 import org.apereo.cas.services.CacheableServicesManager;
 import org.apereo.cas.services.ChainingServicesManager;
@@ -8,6 +9,7 @@ import org.apereo.cas.services.RegisteredService;
 import org.apereo.cas.services.RegisteredServiceProperty;
 import org.apereo.cas.services.ServicesManager;
 import org.apereo.cas.services.ServicesManagerConfigurationContext;
+import org.apereo.cas.services.UnauthorizedServiceException;
 import org.apereo.cas.services.util.RegisteredServiceJsonSerializer;
 import org.apereo.cas.services.util.RegisteredServiceYamlSerializer;
 import org.apereo.cas.util.CollectionUtils;
@@ -146,6 +148,79 @@ public class RegisteredServicesEndpoint extends BaseCasRestActuatorEndpoint {
         val services = servicesManager.getObject().findServiceBy(registeredService ->
             registeredService.getClass().getSimpleName().equalsIgnoreCase(type));
         return ResponseEntity.ok(MAPPER.writeValueAsString(services));
+    }
+
+    /**
+     * The applications whose pattern matches a service, in the order CAS evaluates them, with the one CAS picks for it.
+     * Each match is marked {@code SELECTED} when it is the one CAS picks, {@code SHADOWED} when an application
+     * evaluated before it is picked, and {@code PASSED_OVER} when CAS does not pick it for this request though it comes
+     * first, or CAS picks none of them, such as an OAuth or OpenID Connect client that is found by its client id. The
+     * other parameters of the request, such as {@code entityId} or {@code client_id}, reach the service as they do at
+     * sign-in, so they help find the application the same way. Applications not active in this environment, expired ones that are deleted
+     * once expired, and applications internal to CAS are not listed; the selected application says whether it is
+     * internal to CAS.
+     *
+     * @param service the service URL or entity id
+     * @return the selected application and the matches, or {@code 400} when no service is given or CAS refuses it
+     */
+    @Operation(summary = "List the applications whose pattern matches a service, in evaluation order, and the one CAS picks",
+        parameters = {
+            @Parameter(name = "service", required = true, in = ParameterIn.QUERY, description = "The service URL or entity id"),
+            @Parameter(name = "entityId", in = ParameterIn.QUERY, description = "The entity id of a SAML2 service provider, to find it as at sign-in")
+        })
+    @GetMapping(path = "/matches", produces = MediaType.APPLICATION_JSON_VALUE)
+    public ResponseEntity<Map<String, Object>> findMatchingServices(@RequestParam("service") final String service) {
+        if (StringUtils.isBlank(service)) {
+            return ResponseEntity.badRequest().build();
+        }
+        val requested = createRequestedService(service);
+        if (requested.isEmpty()) {
+            return ResponseEntity.badRequest().body(Map.<String, Object>of("error", "CAS does not accept this address as a service"));
+        }
+        val manager = servicesManager.getObject();
+        val selected = manager.findServiceBy(requested.get());
+        val matches = manager.getAllServices()
+            .stream()
+            .filter(RegisteredServiceProperty.RegisteredServiceProperties.INTERNAL_SERVICE_DEFINITION::isNotAssignedTo)
+            .filter(registeredService -> registeredService.matches(requested.get()))
+            .toList();
+        val position = selected == null ? -1 : matches.stream().map(RegisteredService::getId).toList().indexOf(selected.getId());
+        val described = IntStream.range(0, matches.size())
+            .mapToObj(index -> {
+                val result = index == position ? "SELECTED" : position >= 0 && index > position ? "SHADOWED" : "PASSED_OVER";
+                val entry = describeMatchingService(matches.get(index));
+                entry.put("result", result);
+                return entry;
+            })
+            .toList();
+        val body = new LinkedHashMap<String, Object>();
+        body.put("service", service);
+        body.put("selected", selected == null ? null : describeMatchingService(selected));
+        body.put("matches", described);
+        return ResponseEntity.ok(body);
+    }
+
+    private Optional<Service> createRequestedService(final String service) {
+        try {
+            return Optional.ofNullable(configurationContext.getObject().getServiceFactory().createService(service));
+        } catch (final UnauthorizedServiceException e) {
+            LOGGER.debug("Service [{}] is refused: [{}]", service, e.getMessage());
+            return Optional.empty();
+        }
+    }
+
+    private static Map<String, Object> describeMatchingService(final RegisteredService registeredService) {
+        val entry = new LinkedHashMap<String, Object>();
+        entry.put("id", registeredService.getId());
+        entry.put("name", registeredService.getName());
+        entry.put("type", registeredService.getClass().getName());
+        entry.put("friendlyName", registeredService.getFriendlyName());
+        entry.put("serviceId", registeredService.getServiceId());
+        entry.put("evaluationOrder", registeredService.getEvaluationOrder());
+        entry.put("matchingStrategy", Optional.ofNullable(registeredService.getMatchingStrategy())
+            .map(strategy -> strategy.getClass().getSimpleName()).orElse(null));
+        entry.put("internal", !RegisteredServiceProperty.RegisteredServiceProperties.INTERNAL_SERVICE_DEFINITION.isNotAssignedTo(registeredService));
+        return entry;
     }
 
     /**

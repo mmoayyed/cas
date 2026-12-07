@@ -1,7 +1,7 @@
 /* global $, CAS_FEATURES, CasActuatorEndpoints, isPopulatingWizard,
    currentActiveTab, registeredServicesById, PalantirServiceHistory, Swal, applicationActionHandler,
    applicationRowContext, fetchServices, notyf, PalantirApplicationAccess, Tabs, PalantirApplicationSelection,
-   importServiceFiles, importServiceFile, palantirParseJson, PalantirScripts */
+   importServiceFiles, importServiceFile, palantirParseJson, PalantirScripts, PalantirLinks, PalantirApplicationChecks */
 const assert = require("assert");
 const fs = require("fs");
 const os = require("os");
@@ -662,6 +662,122 @@ async function removeLeftoverApplications(page, names) {
 }
 
 /**
+ * Two applications with the same pattern: checks flag the one CAS evaluates second, the Needs a Look filter keeps it,
+ * Compare shows how the two differ, and Application Matching on the Access page lists both in evaluation order, the
+ * first used by CAS and the second shadowed, each opening its application page.
+ *
+ * @param page the puppeteer page
+ */
+async function verifyMatchingChecksAndCompare(page) {
+    await cas.separator();
+    const names = ["MatchExampleFirst", "MatchExampleSecond"];
+    await removeLeftoverApplications(page, names);
+    const ids = await page.evaluate(async (applications) => {
+        const created = [];
+        for (const [index, name] of applications.entries()) {
+            const response = await fetch(CasActuatorEndpoints.registeredServices(), {
+                method: "POST",
+                headers: {"Content-Type": "application/json", "Accept": "application/json"},
+                body: JSON.stringify({
+                    "@class": "org.apereo.cas.services.CasRegisteredService",
+                    serviceId: "^https://matching.example.org/.*",
+                    name,
+                    evaluationOrder: 100 + index,
+                    ...(index === 0 ? {description: "The application CAS uses"} : {})
+                })
+            });
+            created.push((await response.json()).id);
+        }
+        return created;
+    }, names);
+    try {
+        await openApplications(page);
+        await page.evaluate(() => fetchServices());
+        await page.waitForFunction((created) => created.every((id) => registeredServicesById.has(String(id))), {timeout: 30000}, ids);
+
+        const checks = await page.evaluate((created) => {
+            const keys = (service) => PalantirApplicationChecks.of(service).map((check) => check.key);
+            return {
+                first: keys(registeredServicesById.get(String(created[0]))),
+                second: keys(registeredServicesById.get(String(created[1]))),
+                crafted: keys({
+                    "@class": "org.apereo.cas.services.CasRegisteredService", id: -1, serviceId: "^(https|http)://.*",
+                    expirationPolicy: {"@class": "org.apereo.cas.services.DefaultRegisteredServiceExpirationPolicy", expirationDate: "2020-01-01T00:00:00Z"}
+                }),
+                saml: keys({"@class": "org.apereo.cas.support.saml.services.SamlRegisteredService", id: -2,
+                    serviceId: "http://sp.example.org/shibboleth", description: "A service provider"}),
+                chip: $("#applicationsTypeFilter button[data-application-checks]").length
+            };
+        }, ids);
+        await cas.log(`Application checks: ${JSON.stringify(checks)}`);
+        assert(checks.first.length === 0, `The application CAS evaluates first passes: ${checks.first}`);
+        assert(JSON.stringify(checks.second) === JSON.stringify(["samePattern", "undocumented"]));
+        assert(JSON.stringify(checks.crafted) === JSON.stringify(["catchAll", "plainHttp", "expired", "undocumented"]));
+        assert(checks.saml.length === 0, "A SAML entity id is not checked as an address");
+        assert(checks.chip === 1, "The applications list offers Needs a Look");
+
+        await page.evaluate(() => $("#applicationsTypeFilter button[data-application-checks]").trigger("click"));
+        const flagged = await page.evaluate(() => {
+            const shown = PalantirApplicationSelection.shown();
+            return {shown, checked: shown.every((id) => PalantirApplicationChecks.of(registeredServicesById.get(id)).length > 0)};
+        });
+        await page.evaluate(() => $("#applicationsTypeFilter button[data-application-checks]").trigger("click"));
+        assert(flagged.checked && flagged.shown.includes(String(ids[1])) && !flagged.shown.includes(String(ids[0])),
+            `Needs a Look keeps only the applications with a check: ${JSON.stringify(flagged.shown)}`);
+        await cas.logg("Checks flag the application with the same pattern as one CAS evaluates first");
+
+        await page.evaluate((created) => {
+            PalantirApplicationSelection.clear();
+            created.forEach((id) => PalantirApplicationSelection.set(String(id), true));
+        }, ids);
+        await page.waitForFunction(() => !$("button[name=compareSelectedServices]").prop("hidden"), {timeout: 10000});
+        await page.click("button[name=compareSelectedServices]");
+        await page.waitForFunction(() => $("#compareApplicationsDialog").dialog("instance") !== undefined
+            && $("#compareApplicationsDialog").dialog("isOpen") && $("#compareApplicationsSummary").text().includes("differ"), {timeout: 30000});
+        const compared = await page.evaluate(() => ({
+            summary: $("#compareApplicationsSummary").text(),
+            changed: $("#compareApplicationsTable").DataTable().rows().data().toArray().map((row) => row.label)
+        }));
+        await cas.log(`Compare: ${JSON.stringify(compared)}`);
+        assert(["Name", "Description", "Evaluation Order"].every((label) => compared.changed.includes(label))
+            && !compared.changed.includes("Service Pattern"), `Only the fields that differ are listed: ${compared.changed}`);
+        await page.click("#compareApplicationsViews [data-compare-view=json]");
+        await page.waitForFunction(() => $("#compareApplicationsDiff").is(":visible")
+            && $("#compareApplicationsDiff .palantir-diff__table").length === 1, {timeout: 10000});
+        await page.evaluate(() => {
+            $("#compareApplicationsDialog").dialog("close");
+            PalantirApplicationSelection.clear();
+        });
+        await cas.logg("Compare shows the fields two applications differ in, and their JSON difference");
+
+        assert(await page.evaluate(() => PalantirLinks.follow("#access/matching")), "Palantir offers Application Matching");
+        await page.waitForFunction(() => $("#applicationmatching-tab").is(":visible"), {timeout: 30000});
+        await cas.type(page, "#applicationMatchingService", "https://matching.example.org/app");
+        await page.click("#applicationMatchingButton");
+        await page.waitForFunction(() => $("#applicationMatchingResults .palantir-matching__row").length > 0, {timeout: 30000});
+        const matched = await page.evaluate(() => ({
+            summary: $(".palantir-matching__summary").text(),
+            rows: $("#applicationMatchingResults .palantir-matching__row").toArray().map((row) => ({
+                id: $(row).find("[data-matching-open]").attr("data-matching-open"),
+                result: $(row).find(".palantir-matching__result").text().trim()
+            }))
+        }));
+        await cas.log(`Application matching: ${JSON.stringify(matched)}`);
+        const first = matched.rows.findIndex((row) => row.id === String(ids[0]));
+        const second = matched.rows.findIndex((row) => row.id === String(ids[1]));
+        assert(first >= 0 && second > first, "Both applications match, in evaluation order");
+        assert(matched.rows[first].result === "Used by CAS" && matched.rows[second].result === "Shadowed");
+        assert(matched.summary.includes("CAS uses MatchExampleFirst"));
+        await page.click(`#applicationMatchingResults [data-matching-open="${ids[1]}"]`);
+        await page.waitForFunction(() => $("#applicationDetail").is(":visible")
+            && $("#applicationDetailCheckList").text().includes("Same Pattern"), {timeout: 30000});
+        await cas.logg("Application Matching lists both applications in order and opens the shadowed one, whose page names its check");
+    } finally {
+        await removeLeftoverApplications(page, names);
+    }
+}
+
+/**
  * Open the Applications page and wait until its table is built. A new visit lands on Home, and the applications
  * steps of this scenario need the table, the cards and the applications loaded.
  *
@@ -696,12 +812,13 @@ async function openApplications(page) {
 
     await waitForDashboard(page);
     await removeLeftoverApplications(page, ["HistoryExample", "ImportExample", "BulkExampleOne", "BulkExampleTwo", "BulkExampleThree",
-        "MultiImportOne", "MultiImportTwo", "MultiImportThree"]);
+        "MultiImportOne", "MultiImportTwo", "MultiImportThree", "MatchExampleFirst", "MatchExampleSecond"]);
     await openApplications(page);
     await verifyServiceHistory(page);
     await verifyServiceImport(page, failures);
     await verifyApplicationBulkActions(page);
     await verifyEnableKeepsChain(page);
+    await verifyMatchingChecksAndCompare(page);
 
     if (failures.length > 0) {
         await cas.logr(`Browser reported ${failures.length} error(s):`);
