@@ -5,9 +5,9 @@ const cas = require("../../cas.js");
 const state = "40W6nJCYWnnPplmAo13Icy";
 const nonce = "yYxIingpZy";
 
-async function login(page, redirectUrl, params, prompt = "none") {
+async function login(page, redirectUrl, params, prompt = "none", clientId = "client") {
     let authzUrl = "https://localhost:8443/cas/oidc/authorize?";
-    authzUrl += "response_type=code&client_id=client&scope=openid";
+    authzUrl += `response_type=code&client_id=${clientId}&scope=openid`;
     authzUrl += `&prompt=${prompt}&redirect_uri=${redirectUrl}&nonce=${nonce}&state=${state}`;
 
     if (params !== undefined) {
@@ -85,5 +85,17 @@ async function login(page, redirectUrl, params, prompt = "none") {
     payload = JSON.parse(content);
     assert(payload.form.code !== undefined);
     assert(payload.form.state === state);
+
+    await cas.log("prompt=none for a client that must ask for consent sends consent_required without the consent page");
+    await login(page, redirectUrl, "response_mode=form_post", "none", "consentclient");
+    await cas.sleep(2000);
+    await cas.logPage(page);
+    await cas.assertElementDoesNotExist(page, "#allow");
+    await page.waitForSelector("body pre", { visible: true });
+    content = await cas.textContent(page, "body pre");
+    payload = JSON.parse(content);
+    assert(payload.form.error === "consent_required");
+    assert(payload.form.state === state);
+    assert(payload.form.code === undefined);
     await cas.closeBrowser(browser);
 })();

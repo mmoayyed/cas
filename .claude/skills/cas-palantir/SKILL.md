@@ -272,6 +272,18 @@ General view, theme and template rules are in the `cas-ui` skill.
   `client_id` or `entityId` alone is enough to name an application. The sorted application list is cached per
   `registeredServicesVersion`; bump it after changing `registeredServicesById`. Recent checks live in
   `localStorage["PalantirAccessChecks"]`, never with passwords.
+- Application Matching (`PalantirApplicationMatcher`, palantir-access-matching.js; access bundle, tab
+  `#applicationmatching-tab`, link `#access/matching`, needs `registeredServices`) asks
+  `registeredServices/matches?service=` and never matches in the browser: the endpoint answers `{service, selected,
+  matches}`, the matches being the active, non-internal applications whose `matches(service)` is true, in evaluation
+  order, each `SELECTED` (what `findServiceBy` picks), `SHADOWED` (after it) or `PASSED_OVER` (before it, or every
+  match when CAS picks none of them: nothing, or an application outside the matches such as an OAuth client found by
+  client id or an internal one), the row's note saying which. A selected application outside the matches is
+  shown first, without a place; `internal: true` marks one of CAS's own applications, which has no link. The address
+  goes as `service`, plus `entityId` when sent as a SAML2 entity id (the factory copies request parameters and the
+  address's own query parameters, such as `client_id`, into the service attributes the locators read). Answers are
+  parsed with `palantirParseJson`. A URL the service factory refuses (user info, no host) answers 400. Each other row
+  opens the application through `openTopApplication`.
 - Each card is a source in `PalantirUserLookup.sources()`; a source with `counted: false` (the attribute release
   preview) shows no count and is left out of the summary. Token ids are bearer tokens: the tokens card keeps them in
   `PalantirUserLookup.tokens` and puts only an index and a masked id in the page.

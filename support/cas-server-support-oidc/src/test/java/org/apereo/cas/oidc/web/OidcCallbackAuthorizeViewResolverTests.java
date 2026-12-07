@@ -4,11 +4,23 @@ import module java.base;
 import org.apereo.cas.CasProtocolConstants;
 import org.apereo.cas.oidc.AbstractOidcTests;
 import org.apereo.cas.oidc.OidcConstants;
+import org.apereo.cas.oidc.ticket.OidcPushedAuthorizationRequest;
+import org.apereo.cas.oidc.ticket.OidcPushedAuthorizationRequestFactory;
+import org.apereo.cas.services.RegisteredServiceTestUtils;
 import org.apereo.cas.support.oauth.OAuth20Constants;
+import org.apereo.cas.support.oauth.OAuth20GrantTypes;
 import org.apereo.cas.support.oauth.OAuth20ResponseModeTypes;
+import org.apereo.cas.support.oauth.OAuth20ResponseTypes;
 import org.apereo.cas.support.oauth.profile.DefaultOAuth20UserProfile;
+import org.apereo.cas.support.oauth.web.response.accesstoken.ext.AccessTokenRequestContext;
+import org.apereo.cas.util.RandomUtils;
 import org.apereo.cas.util.http.HttpRequestUtils;
 import org.apereo.cas.web.flow.CasWebflowConstants;
+import com.nimbusds.jose.JWSAlgorithm;
+import com.nimbusds.jose.JWSHeader;
+import com.nimbusds.jose.crypto.MACSigner;
+import com.nimbusds.jwt.JWTClaimsSet;
+import com.nimbusds.jwt.SignedJWT;
 import lombok.val;
 import org.apache.hc.core5.net.URIBuilder;
 import org.junit.jupiter.api.Tag;
@@ -141,6 +153,66 @@ class OidcCallbackAuthorizeViewResolverTests extends AbstractOidcTests {
         val refused = callbackAuthorizeViewResolver.resolve(unregistered, new MockHttpServletResponse(), null, url);
         assertFalse(refused.getView() instanceof RedirectView);
         assertEquals(OidcConstants.LOGIN_REQUIRED, refused.getModel().get(OAuth20Constants.ERROR));
+    }
+
+    /**
+     * The authorize URL of a request object carries no prompt; the callback carries the request object, whose
+     * {@code prompt=none} is answered with {@code login_required} at its redirect URI instead of another gateway login.
+     */
+    @Test
+    void verifyPromptNoneOfRequestObjectWithoutProfile() throws Throwable {
+        val registeredService = getOidcRegisteredService(UUID.randomUUID().toString(), "^https://client\\.example\\.org/cb.*");
+        registeredService.setClientSecrets(new ArrayList<>());
+        registeredService.setClientSecret(RandomUtils.randomAlphanumeric(64));
+        servicesManager.save(registeredService);
+        val claims = new JWTClaimsSet.Builder()
+            .claim(OAuth20Constants.CLIENT_ID, registeredService.getClientId())
+            .claim(OAuth20Constants.REDIRECT_URI, "https://client.example.org/cb")
+            .claim(OAuth20Constants.STATE, "s1")
+            .claim(OAuth20Constants.PROMPT, OidcConstants.PROMPT_NONE)
+            .build();
+        val jwt = new SignedJWT(new JWSHeader(JWSAlgorithm.HS256), claims);
+        jwt.sign(new MACSigner(registeredService.getClientSecret().getBytes(StandardCharsets.UTF_8)));
+
+        val request = new MockHttpServletRequest();
+        request.addParameter(OAuth20Constants.CLIENT_ID, registeredService.getClientId());
+        request.addParameter(OAuth20Constants.REQUEST, jwt.serialize());
+        val url = "https://cas.org/something?" + OAuth20Constants.CLIENT_ID + '=' + registeredService.getClientId();
+        val mv = callbackAuthorizeViewResolver.resolve(request, new MockHttpServletResponse(), null, url);
+        assertEquals("https://client.example.org/cb", assertInstanceOf(RedirectView.class, mv.getView()).getUrl());
+        assertEquals(OidcConstants.LOGIN_REQUIRED, mv.getModel().get(OAuth20Constants.ERROR));
+        assertEquals("s1", mv.getModel().get(OAuth20Constants.STATE));
+    }
+
+    /**
+     * The {@code prompt=none} of a pushed authorization request is answered with {@code login_required} at the redirect
+     * URI and with the state of the pushed request, which the authorize URL does not carry.
+     */
+    @Test
+    void verifyPromptNoneOfPushedAuthorizationRequestWithoutProfile() throws Throwable {
+        val registeredService = getOidcRegisteredService(UUID.randomUUID().toString(), "^https://client\\.example\\.org/cb.*");
+        servicesManager.save(registeredService);
+        val holder = AccessTokenRequestContext.builder()
+            .clientId(registeredService.getClientId())
+            .service(RegisteredServiceTestUtils.getService())
+            .authentication(RegisteredServiceTestUtils.getAuthentication("casuser", Map.of(OAuth20Constants.STATE, List.of("s2"))))
+            .registeredService(registeredService)
+            .grantType(OAuth20GrantTypes.AUTHORIZATION_CODE)
+            .responseType(OAuth20ResponseTypes.CODE)
+            .redirectUri("https://client.example.org/cb")
+            .build();
+        holder.getParameters().put(OAuth20Constants.PROMPT, OidcConstants.PROMPT_NONE);
+        val ticket = ((OidcPushedAuthorizationRequestFactory) defaultTicketFactory.get(OidcPushedAuthorizationRequest.class)).create(holder);
+        ticketRegistry.addTicket(ticket);
+
+        val request = new MockHttpServletRequest();
+        request.addParameter(OAuth20Constants.CLIENT_ID, registeredService.getClientId());
+        request.addParameter(OidcConstants.REQUEST_URI, ticket.getId());
+        val url = "https://cas.org/something?" + OAuth20Constants.CLIENT_ID + '=' + registeredService.getClientId();
+        val mv = callbackAuthorizeViewResolver.resolve(request, new MockHttpServletResponse(), null, url);
+        assertEquals("https://client.example.org/cb", assertInstanceOf(RedirectView.class, mv.getView()).getUrl());
+        assertEquals(OidcConstants.LOGIN_REQUIRED, mv.getModel().get(OAuth20Constants.ERROR));
+        assertEquals("s2", mv.getModel().get(OAuth20Constants.STATE));
     }
 
     @Test

@@ -237,8 +237,13 @@ class OidcConfiguration {
             @Qualifier(OidcRequestObjectDecrypter.BEAN_NAME)
             final OidcRequestObjectDecrypter oidcRequestObjectDecrypter,
             @Qualifier(OAuth20ClientSecretValidator.BEAN_NAME)
-            final OAuth20ClientSecretValidator oauth20ClientSecretValidator) {
-            return new OidcRequestParameterResolver(accessTokenJwtBuilder, oidcRequestObjectDecrypter, oauth20ClientSecretValidator);
+            final OAuth20ClientSecretValidator oauth20ClientSecretValidator,
+            @Qualifier(TicketRegistry.BEAN_NAME)
+            final ObjectProvider<TicketRegistry> ticketRegistry,
+            @Qualifier(TicketFactory.BEAN_NAME)
+            final ObjectProvider<TicketFactory> ticketFactory) {
+            return new OidcRequestParameterResolver(accessTokenJwtBuilder, oidcRequestObjectDecrypter, oauth20ClientSecretValidator,
+                ticketRegistry, ticketFactory);
         }
 
         @Bean

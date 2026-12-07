@@ -196,6 +196,18 @@ These numbers come from single runs on one machine and show orders of magnitude 
   redirect URI, in the response mode of the request (including JARM, and with `iss` when enabled), instead of sending the
   user to the application's unauthorized URL or the login page. The deny link carries its own key, which cannot be used
   to approve the request.
+- {: .fixed data-area="oidc"} A [pushed authorization request](../authentication/OIDC-Authentication-PAR.html) can only be
+  used by the client it was issued to. An authorization request that named another client could be answered from the
+  pushed request after the consent and access strategy of the named client were applied; it is now refused with an error
+  page.
+- {: .fixed data-area="oidc"} An OpenID Connect authorization request with `prompt=none` for an application that would ask
+  for consent is answered with [`consent_required`](../authentication/OIDC-Authentication-Clients-ScopeApproval.html#silent-requests)
+  at the validated redirect URI, instead of showing the consent screen. Applications that renew sessions silently should
+  bypass the approval prompt, since consent remembered by the browser no longer applies to such requests. The `prompt` of
+  a request object or a pushed authorization request is honored as if it were sent as a parameter, except `prompt=login`.
+- {: .fixed data-area="oidc"} The consent screen of a dynamically registered client names the host of the redirect URI of
+  a pushed authorization request or a request object. A refused dynamic registration is logged as a warning without a
+  stack trace.
 - {: .fixed data-area="oidc"} Clients that register [dynamically](../authentication/OIDC-Authentication-Dynamic-Registration.html)
   or through a client ID metadata document without asking for scopes no longer receive `uma_protection` and
   `uma_authorization`. An application that is not registered with these UMA scopes is not granted them when it asks for

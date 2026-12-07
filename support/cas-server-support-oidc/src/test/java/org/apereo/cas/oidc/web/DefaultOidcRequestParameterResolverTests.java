@@ -10,12 +10,19 @@ import org.apereo.cas.oidc.jwks.OidcJsonWebKeyUsage;
 import org.apereo.cas.oidc.jwks.generator.OidcJsonWebKeystoreGeneratorService;
 import org.apereo.cas.oidc.jwks.generator.OidcJsonWebKeystoreModifiedEvent;
 import org.apereo.cas.oidc.jwks.rotation.OidcJsonWebKeystoreRotatedEvent;
+import org.apereo.cas.oidc.ticket.OidcPushedAuthorizationRequest;
+import org.apereo.cas.oidc.ticket.OidcPushedAuthorizationRequestFactory;
+import org.apereo.cas.services.RegisteredServiceTestUtils;
 import org.apereo.cas.support.oauth.OAuth20Constants;
+import org.apereo.cas.support.oauth.OAuth20GrantTypes;
+import org.apereo.cas.support.oauth.OAuth20ResponseTypes;
 import org.apereo.cas.support.oauth.validator.OAuth20ClientSecretValidator;
+import org.apereo.cas.support.oauth.web.response.accesstoken.ext.AccessTokenRequestContext;
 import org.apereo.cas.token.JwtBuilder;
 import org.apereo.cas.util.RandomUtils;
 import org.apereo.cas.util.crypto.CipherExecutor;
 import org.apereo.cas.util.jwt.JsonWebTokenSigner;
+import org.apereo.cas.util.spring.DirectObjectProvider;
 import com.nimbusds.jose.JWSAlgorithm;
 import com.nimbusds.jose.JWSHeader;
 import com.nimbusds.jose.crypto.MACSigner;
@@ -62,7 +69,8 @@ class DefaultOidcRequestParameterResolverTests extends AbstractOidcTests {
 
         val request = new MockHttpServletRequest();
         request.addParameter(OAuth20Constants.SCOPE, "openid UniversityDegree UnknownScope");
-        val scopes = new OidcRequestParameterResolver(jwtBuilder, mock(OidcRequestObjectDecrypter.class), mock(OAuth20ClientSecretValidator.class))
+        val scopes = new OidcRequestParameterResolver(jwtBuilder, mock(OidcRequestObjectDecrypter.class), mock(OAuth20ClientSecretValidator.class),
+            new DirectObjectProvider<>(ticketRegistry), new DirectObjectProvider<>(defaultTicketFactory))
             .resolveRequestScopes(request);
         assertEquals(Set.of(OidcConstants.StandardScopes.OPENID.getScope(), "UniversityDegree"), scopes);
     }
@@ -181,7 +189,8 @@ class DefaultOidcRequestParameterResolverTests extends AbstractOidcTests {
         val validator = mock(OAuth20ClientSecretValidator.class);
         when(validator.getCipherExecutor()).thenReturn(CipherExecutor.noOpOfSerializableToString());
         when(validator.isClientSecretExpired(any(), any())).thenReturn(Boolean.FALSE);
-        val resolver = new OidcRequestParameterResolver(oidcAccessTokenJwtBuilder, mock(OidcRequestObjectDecrypter.class), validator);
+        val resolver = new OidcRequestParameterResolver(oidcAccessTokenJwtBuilder, mock(OidcRequestObjectDecrypter.class), validator,
+            new DirectObjectProvider<>(ticketRegistry), new DirectObjectProvider<>(defaultTicketFactory));
         assertTrue(resolver.isRequestObjectVerified(requestWith(service.getClientId(), requestObject)));
 
         when(validator.isClientSecretExpired(any(), any())).thenReturn(Boolean.TRUE);
@@ -208,6 +217,56 @@ class DefaultOidcRequestParameterResolverTests extends AbstractOidcTests {
 
         val sameClient = requestWith(service.getClientId(), signWithSecret(JWSAlgorithm.HS256, service.getClientSecret(), service.getClientId()));
         assertTrue(oauthRequestParameterResolver.isRequestObjectVerified(sameClient));
+    }
+
+    /**
+     * The prompt of a request object takes part in the request (OpenID Connect Core 1.0, section 6.3.3), except
+     * {@code login}, which CAS can only take off the authorize URL once the end-user logged in again.
+     */
+    @Test
+    void verifyPromptOfRequestObject() throws Throwable {
+        val service = getOidcRegisteredService(UUID.randomUUID().toString());
+        service.setClientSecrets(new ArrayList<>());
+        service.setClientSecret(RandomUtils.randomAlphanumeric(64));
+        servicesManager.save(service);
+        val claims = new JWTClaimsSet.Builder(requestObjectClaims(service.getClientId()))
+            .claim(OAuth20Constants.PROMPT, "none login")
+            .build();
+        val jwt = new SignedJWT(new JWSHeader(JWSAlgorithm.HS256), claims);
+        jwt.sign(new MACSigner(service.getClientSecret().getBytes(StandardCharsets.UTF_8)));
+        assertEquals(Set.of(OidcConstants.PROMPT_NONE),
+            oauthRequestParameterResolver.resolveSupportedPromptValues(requestWith(service.getClientId(), jwt.serialize())));
+    }
+
+    /**
+     * The prompt of a pushed authorization request takes part in the authorization request that refers to it (RFC 9126,
+     * section 4), but only for the client the pushed request was issued to.
+     */
+    @Test
+    void verifyPromptOfPushedAuthorizationRequest() throws Throwable {
+        val service = getOidcRegisteredService(UUID.randomUUID().toString());
+        servicesManager.save(service);
+        val holder = AccessTokenRequestContext.builder()
+            .clientId(service.getClientId())
+            .service(RegisteredServiceTestUtils.getService())
+            .authentication(RegisteredServiceTestUtils.getAuthentication())
+            .registeredService(service)
+            .grantType(OAuth20GrantTypes.AUTHORIZATION_CODE)
+            .responseType(OAuth20ResponseTypes.CODE)
+            .build();
+        holder.getParameters().put(OAuth20Constants.PROMPT, "consent login");
+        val ticket = ((OidcPushedAuthorizationRequestFactory) defaultTicketFactory.get(OidcPushedAuthorizationRequest.class)).create(holder);
+        ticketRegistry.addTicket(ticket);
+
+        val request = new MockHttpServletRequest();
+        request.addParameter(OAuth20Constants.CLIENT_ID, service.getClientId());
+        request.addParameter(OidcConstants.REQUEST_URI, ticket.getId());
+        assertEquals(Set.of(OidcConstants.PROMPT_CONSENT), oauthRequestParameterResolver.resolveSupportedPromptValues(request));
+
+        val otherClient = new MockHttpServletRequest();
+        otherClient.addParameter(OAuth20Constants.CLIENT_ID, UUID.randomUUID().toString());
+        otherClient.addParameter(OidcConstants.REQUEST_URI, ticket.getId());
+        assertTrue(oauthRequestParameterResolver.resolveSupportedPromptValues(otherClient).isEmpty());
     }
 
     /**

@@ -57,5 +57,20 @@ class OidcPushedAuthorizationRequestValidatorTests extends AbstractOidcTests {
         assertTrue(oidcPushedAuthorizationRequestValidator.supports(request, response));
         assertTrue(oidcPushedAuthorizationRequestValidator.validate(request, response));
         assertEquals(0, oidcPushedAuthorizationRequestValidator.getOrder());
+        assertNull(request.getAttribute(OAuth20Constants.ERROR));
+
+        val otherClient = getOidcRegisteredService(UUID.randomUUID().toString());
+        servicesManager.save(otherClient);
+        val otherRequest = new MockHttpServletRequest();
+        otherRequest.addParameter(OAuth20Constants.CLIENT_ID, otherClient.getClientId());
+        otherRequest.addParameter(OidcConstants.REQUEST_URI, ticket.getId());
+        assertFalse(oidcPushedAuthorizationRequestValidator.validate(otherRequest, response));
+        assertEquals(OAuth20Constants.INVALID_REQUEST, otherRequest.getAttribute(OAuth20Constants.ERROR));
+
+        val unknownRequest = new MockHttpServletRequest();
+        unknownRequest.addParameter(OAuth20Constants.CLIENT_ID, holder.getClientId());
+        unknownRequest.addParameter(OidcConstants.REQUEST_URI, "urn:unknown");
+        assertFalse(oidcPushedAuthorizationRequestValidator.validate(unknownRequest, response));
+        assertEquals(OAuth20Constants.INVALID_REQUEST, unknownRequest.getAttribute(OAuth20Constants.ERROR));
     }
 }

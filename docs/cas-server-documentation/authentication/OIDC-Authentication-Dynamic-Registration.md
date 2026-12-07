@@ -54,7 +54,8 @@ Nobody has reviewed what a client registered for itself, so CAS asks for consent
 when consent is bypassed globally for all applications; only an administrator who sets the client itself to bypass the
 approval prompt can turn this off. The consent screen says when the client was registered and that the name and logo it
 shows were chosen by the client, names the host the person is sent back to, and warns when that host is on the person's
-own computer, since any program running there could claim such an address.
+own computer, since any program running there could claim such an address. For a pushed authorization request or a request
+object, that host is the one of the redirect URI the request carries.
      
 ## Protected Dynamic Client Registration
 

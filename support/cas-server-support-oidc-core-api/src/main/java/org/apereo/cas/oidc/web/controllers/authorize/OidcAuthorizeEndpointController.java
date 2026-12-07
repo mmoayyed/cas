@@ -5,6 +5,7 @@ import org.apereo.cas.oidc.OidcConfigurationContext;
 import org.apereo.cas.oidc.OidcConstants;
 import org.apereo.cas.oidc.util.OidcRequestSupport;
 import org.apereo.cas.support.oauth.OAuth20Constants;
+import org.apereo.cas.support.oauth.services.OAuthRegisteredService;
 import org.apereo.cas.support.oauth.util.OAuth20Utils;
 import org.apereo.cas.support.oauth.web.endpoints.OAuth20AuthorizeEndpointController;
 import io.swagger.v3.oas.annotations.Operation;
@@ -70,5 +71,32 @@ public class OidcAuthorizeEndpointController extends OAuth20AuthorizeEndpointCon
                                           final HttpServletResponse response)
             throws Throwable {
         return handleRequest(request, response);
+    }
+
+    /**
+     * Answer the client with {@code consent_required} instead of the consent view when the request asks for
+     * {@code prompt=none}, since no consent user interface may then be displayed (OpenID Connect Core 1.0, sections
+     * 3.1.2.1 and 3.1.2.6). Approvals that the browser remembers are not consulted: a client that renews silently
+     * must be registered to skip consent.
+     *
+     * @param registeredService the registered service
+     * @param request           the request
+     * @param response          the response
+     * @param consentView       the consent view
+     * @return the model and view
+     */
+    @Override
+    protected ModelAndView presentConsentApprovalView(final OAuthRegisteredService registeredService,
+                                                      final HttpServletRequest request,
+                                                      final HttpServletResponse response,
+                                                      final ModelAndView consentView) {
+        val prompts = getConfigurationContext().getRequestParameterResolver().resolveSupportedPromptValues(request);
+        if (prompts.contains(OidcConstants.PROMPT_NONE)) {
+            LOGGER.debug("Client [{}] needs consent of the end-user, which prompt [{}] does not allow to ask for",
+                registeredService.getClientId(), OidcConstants.PROMPT_NONE);
+            return redirectToCallbackWithError(registeredService, request, response, OidcConstants.CONSENT_REQUIRED,
+                "The end-user must consent to the authorization request");
+        }
+        return super.presentConsentApprovalView(registeredService, request, response, consentView);
     }
 }

@@ -166,6 +166,7 @@ class OidcDynamicClientRegistrationEndpointControllerTests {
         @ParameterizedTest
         @ValueSource(strings = {
             "\"token_endpoint_auth_method\": \"client_secret_unknown\"",
+            "\"token_endpoint_auth_method\": \"attest_jwt_client_auth\"",
             "\"scope\": \"client_registration_scope client_configuration_scope\""
         })
         void verifyUnsupportedMetadataIsRefused(final String metadata) throws Throwable {
@@ -513,6 +514,36 @@ class OidcDynamicClientRegistrationEndpointControllerTests {
                 new MockHttpServletResponse(), registeredService, new OidcClientRegistrationRequest());
             assertSame(resolvedToken, accessToken);
             verify(registry).getTicket(storedToken.getId(), OAuth20AccessToken.class);
+        }
+    }
+
+    @Nested
+    @TestPropertySource(properties = {
+        "cas.authn.oidc.registration.dynamic-client-registration-enabled=true",
+        "cas.authn.oidc.registration.dynamic-client-registration-mode=PROTECTED",
+        "cas.authn.oidc.client-attestation.trust-anchors=classpath:client-attestation-root.pem"
+    })
+    class ClientAttestationTests extends AbstractOidcTests {
+        @Test
+        void verifyAttestationClientAuthenticationRegisters() throws Throwable {
+            val accessToken = getAccessToken(UUID.randomUUID().toString(), Set.of(OidcConstants.CLIENT_REGISTRATION_SCOPE));
+            ticketRegistry.addTicket(accessToken);
+            val registrationReq = """
+                {
+                   "redirect_uris": ["https://wallet.example.org/callback"],
+                   "token_endpoint_auth_method": "attest_jwt_client_auth"
+                }
+                """;
+            mockMvc
+                .perform(post("/cas/oidc/" + OidcConstants.REGISTRATION_URL)
+                    .accept(MediaType.APPLICATION_JSON)
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .with(withHttpRequestProcessor())
+                    .header(HttpHeaders.AUTHORIZATION, "Bearer %s".formatted(accessToken.getId()))
+                    .content(registrationReq))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.token_endpoint_auth_method").value("attest_jwt_client_auth"))
+                .andExpect(jsonPath("$.client_secret").doesNotExist());
         }
     }
 }

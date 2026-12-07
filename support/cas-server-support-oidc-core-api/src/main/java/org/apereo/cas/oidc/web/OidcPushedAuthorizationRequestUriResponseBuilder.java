@@ -75,6 +75,8 @@ public class OidcPushedAuthorizationRequestUriResponseBuilder extends BaseOAuth2
      * An authorization request that refers to a pushed request with {@code request_uri} is built from the pushed
      * request alone (RFC 9126, section 4), including its {@code authorization_details} and {@code issuer_state},
      * so the builder that answers it is chosen by what was pushed rather than by the parameters of the authorize URL.
+     * The pushed request must have been issued to the client the authorization request is evaluated for, whose consent
+     * and access strategy were applied; a pushed request of another client is refused.
      */
     @Override
     public Optional<OAuth20AuthorizationRequest.OAuth20AuthorizationRequestBuilder> toAuthorizationRequest(
@@ -94,6 +96,9 @@ public class OidcPushedAuthorizationRequestUriResponseBuilder extends BaseOAuth2
             .map(Unchecked.function(uri -> {
                 val factory = (OidcPushedAuthorizationRequestFactory) configurationContext.getTicketFactory().get(OidcPushedAuthorizationRequest.class);
                 val pushAuthzTicket = configurationContext.getTicketRegistry().getTicket(uri, OidcPushedAuthorizationRequest.class);
+                if (!StringUtils.equals(factory.toAccessTokenRequest(pushAuthzTicket).getClientId(), registeredService.getClientId())) {
+                    throw new IllegalArgumentException("Pushed authorization request was not issued to client " + registeredService.getClientId());
+                }
                 FunctionUtils.doIf(pushAuthzTicket.isExpired(), Unchecked.consumer(r -> configurationContext.getTicketRegistry().deleteTicket(pushAuthzTicket)),
                     Unchecked.consumer(r -> configurationContext.getTicketRegistry().updateTicket(pushAuthzTicket))).accept(pushAuthzTicket);
                 val tgt = configurationContext.fetchTicketGrantingTicketFrom(request, response);

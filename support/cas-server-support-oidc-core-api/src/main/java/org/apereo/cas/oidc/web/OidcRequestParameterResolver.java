@@ -1,12 +1,20 @@
 package org.apereo.cas.oidc.web;
 
 import module java.base;
+import org.apereo.cas.oidc.OidcConstants;
 import org.apereo.cas.oidc.discovery.OidcServerDiscoverySettingsFactory;
+import org.apereo.cas.oidc.ticket.OidcPushedAuthorizationRequest;
+import org.apereo.cas.oidc.ticket.OidcPushedAuthorizationRequestFactory;
 import org.apereo.cas.services.RegisteredService;
+import org.apereo.cas.support.oauth.OAuth20Constants;
 import org.apereo.cas.support.oauth.services.OAuthRegisteredService;
 import org.apereo.cas.support.oauth.validator.OAuth20ClientSecretValidator;
 import org.apereo.cas.support.oauth.web.DefaultOAuth20RequestParameterResolver;
+import org.apereo.cas.support.oauth.web.response.accesstoken.ext.AccessTokenRequestContext;
+import org.apereo.cas.ticket.TicketFactory;
+import org.apereo.cas.ticket.registry.TicketRegistry;
 import org.apereo.cas.token.JwtBuilder;
+import org.apereo.cas.util.function.FunctionUtils;
 import org.apereo.cas.util.spring.SpringExpressionLanguageValueResolver;
 import com.nimbusds.jose.JWSAlgorithm;
 import com.nimbusds.jose.crypto.MACSigner;
@@ -19,6 +27,7 @@ import lombok.val;
 import org.apache.commons.lang3.StringUtils;
 import org.jooq.lambda.Unchecked;
 import org.jspecify.annotations.Nullable;
+import org.springframework.beans.factory.ObjectProvider;
 import jakarta.servlet.http.HttpServletRequest;
 
 /**
@@ -29,15 +38,119 @@ import jakarta.servlet.http.HttpServletRequest;
  */
 @Slf4j
 public class OidcRequestParameterResolver extends DefaultOAuth20RequestParameterResolver {
+    private static final String PUSHED_REQUEST_ATTRIBUTE = OidcRequestParameterResolver.class.getName() + ".pushedAuthorizationRequest";
+
     private final OidcRequestObjectDecrypter requestObjectDecrypter;
 
     private final OAuth20ClientSecretValidator clientSecretValidator;
 
+    private final ObjectProvider<TicketRegistry> ticketRegistry;
+
+    private final ObjectProvider<TicketFactory> ticketFactory;
+
     public OidcRequestParameterResolver(final JwtBuilder jwtBuilder, final OidcRequestObjectDecrypter requestObjectDecrypter,
-                                        final OAuth20ClientSecretValidator clientSecretValidator) {
+                                        final OAuth20ClientSecretValidator clientSecretValidator,
+                                        final ObjectProvider<TicketRegistry> ticketRegistry,
+                                        final ObjectProvider<TicketFactory> ticketFactory) {
         super(jwtBuilder);
         this.requestObjectDecrypter = requestObjectDecrypter;
         this.clientSecretValidator = clientSecretValidator;
+        this.ticketRegistry = ticketRegistry;
+        this.ticketFactory = ticketFactory;
+    }
+
+    /**
+     * The prompt values of the authorization request: those of the authorize URL or form, and those of the request object,
+     * or of the pushed authorization request that the request refers to with {@code request_uri}, which take part in the
+     * request as its other parameters do (OpenID Connect Core 1.0, section 6.3.3; RFC 9101, section 5; RFC 9126,
+     * section 4). {@code prompt=login} is honored only on the authorize request itself: once the end-user logged in again,
+     * CAS takes it off the authorize URL to resume the request, which it cannot do for a request object or a pushed
+     * request, so honoring it there would ask for a login again and again.
+     *
+     * @param request the request
+     * @return the prompt values
+     */
+    @Override
+    public Set<String> resolveRequestedPromptValues(final HttpServletRequest request) {
+        val values = super.resolveRequestedPromptValues(request);
+        Stream.of(resolveRequestObjectPrompt(request), resolvePushedAuthorizationRequestPrompt(request))
+            .flatMap(Optional::stream)
+            .map(value -> StringUtils.split(value, ' '))
+            .flatMap(Arrays::stream)
+            .filter(value -> !OidcConstants.PROMPT_LOGIN.equalsIgnoreCase(value))
+            .forEach(values::add);
+        return values;
+    }
+
+    private Optional<String> resolveRequestObjectPrompt(final HttpServletRequest request) {
+        return Optional.ofNullable(request.getParameter(OAuth20Constants.REQUEST))
+            .filter(StringUtils::isNotBlank)
+            .filter(_ -> isRequestParameterSupported(request))
+            .map(requestObject -> FunctionUtils.doAndHandle(
+                () -> resolveJwtRequestParameter(request, requestObject, OAuth20Constants.PROMPT, String.class),
+                _ -> null).get());
+    }
+
+    /**
+     * The prompt of the pushed authorization request that the request refers to: its request object's, else its own.
+     *
+     * @param request the request
+     * @return the prompt
+     */
+    private Optional<String> resolvePushedAuthorizationRequestPrompt(final HttpServletRequest request) {
+        return resolvePushedAuthorizationRequest(request)
+            .map(holder -> FunctionUtils.doAndHandle(() -> {
+                val pushedRequestObject = Objects.toString(holder.getParameters().get(OAuth20Constants.REQUEST), StringUtils.EMPTY);
+                val prompt = StringUtils.isNotBlank(pushedRequestObject)
+                    ? resolveJwtRequestParameter(pushedRequestObject, holder.getRegisteredService(), OAuth20Constants.PROMPT, String.class)
+                    : null;
+                return StringUtils.defaultIfBlank(prompt, Objects.toString(holder.getParameters().get(OAuth20Constants.PROMPT), StringUtils.EMPTY));
+            }, e -> {
+                LOGGER.debug("Unable to read the prompt of the pushed authorization request: [{}]", e.getMessage());
+                return null;
+            }).get())
+            .filter(StringUtils::isNotBlank);
+    }
+
+    /**
+     * The pushed authorization request that the request refers to with {@code request_uri}, when it was issued to the
+     * client named by the {@code client_id} of the request; a pushed request of another client is never used. It is read
+     * once per HTTP request.
+     *
+     * @param request the request
+     * @return the pushed authorization request
+     */
+    @Override
+    public Optional<AccessTokenRequestContext> resolvePushedAuthorizationRequest(final HttpServletRequest request) {
+        val cached = request.getAttribute(PUSHED_REQUEST_ATTRIBUTE);
+        if (cached instanceof final AccessTokenRequestContext holder) {
+            return Optional.of(holder);
+        }
+        if (cached != null) {
+            return Optional.empty();
+        }
+        val pushedRequest = readPushedAuthorizationRequest(request);
+        request.setAttribute(PUSHED_REQUEST_ATTRIBUTE, pushedRequest.<Object>map(holder -> holder).orElse(Boolean.FALSE));
+        return pushedRequest;
+    }
+
+    private Optional<AccessTokenRequestContext> readPushedAuthorizationRequest(final HttpServletRequest request) {
+        val registry = ticketRegistry.getIfAvailable();
+        val factory = ticketFactory.getIfAvailable();
+        if (registry == null || factory == null) {
+            return Optional.empty();
+        }
+        val clientId = Objects.toString(request.getParameter(OAuth20Constants.CLIENT_ID), StringUtils.EMPTY);
+        return Optional.ofNullable(request.getParameter(OidcConstants.REQUEST_URI))
+            .filter(StringUtils::isNotBlank)
+            .map(requestUri -> FunctionUtils.doAndHandle(() -> {
+                val pushedRequest = registry.getTicket(requestUri, OidcPushedAuthorizationRequest.class);
+                return ((OidcPushedAuthorizationRequestFactory) factory.get(OidcPushedAuthorizationRequest.class)).toAccessTokenRequest(pushedRequest);
+            }, e -> {
+                LOGGER.debug("Unable to read pushed authorization request [{}]: [{}]", requestUri, e.getMessage());
+                return null;
+            }).get())
+            .filter(holder -> clientId.equals(holder.getClientId()));
     }
 
     /**

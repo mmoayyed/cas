@@ -54,6 +54,17 @@ You may turn off scope approval requests per client application by using the `by
 An authorization request that carries `prompt=consent` still asks the user for consent, even when approvals are bypassed for the
 application or globally.
 
+## Silent Requests
+
+An authorization request that carries `prompt=none`, in its parameters, its request object or its pushed authorization
+request, never shows the consent screen. When the application would ask the user
+for consent, CAS answers the application with the `consent_required` error at its redirect URI instead, as
+the [OpenID Connect specification](https://openid.net/specs/openid-connect-core-1_0.html#AuthError) describes. Approvals
+remembered by the browser are kept on the consent screen itself, so they cannot be used for such requests: an application that
+renews its sessions silently, for example in a hidden frame, should be set to bypass the approval prompt. Clients known from
+their [client ID metadata document](OIDC-Authentication-Client-ID-Metadata-Documents.html) always ask for consent, so they
+always receive `consent_required` for such requests.
+
 ## Custom
 
 For more advanced scenarios, you can design your own resolver and register it with the CAS at runtime:

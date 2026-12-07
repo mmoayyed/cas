@@ -5,11 +5,14 @@ import org.apereo.cas.oidc.OidcConstants;
 import org.apereo.cas.oidc.util.OidcRequestSupport;
 import org.apereo.cas.services.ServicesManager;
 import org.apereo.cas.support.oauth.OAuth20Constants;
+import org.apereo.cas.support.oauth.OAuth20ResponseModeTypes;
 import org.apereo.cas.support.oauth.profile.OAuth20UserProfile;
 import org.apereo.cas.support.oauth.util.OAuth20Utils;
 import org.apereo.cas.support.oauth.web.OAuth20RequestParameterResolver;
+import org.apereo.cas.support.oauth.web.response.accesstoken.ext.AccessTokenRequestContext;
 import org.apereo.cas.support.oauth.web.response.callback.OAuth20AuthorizationModelAndViewBuilder;
 import org.apereo.cas.support.oauth.web.views.OAuth20CallbackAuthorizeViewResolver;
+import org.apereo.cas.util.CollectionUtils;
 import org.apereo.cas.util.function.FunctionUtils;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -43,17 +46,33 @@ public class OidcCallbackAuthorizeViewResolver implements OAuth20CallbackAuthori
 
     private final OAuth20RequestParameterResolver oauthRequestParameterResolver;
 
+    /**
+     * Resume the authorization request after the login handshake. Its prompt values are those of the authorize URL and,
+     * since the callback carries the request object and {@code request_uri} of the request, those of its request object
+     * or pushed authorization request.
+     *
+     * @param request  the callback request
+     * @param response the response
+     * @param profile  the profile, if any
+     * @param url      the authorize URL
+     * @return the model and view
+     */
     @Override
     public ModelAndView resolve(final HttpServletRequest request, final HttpServletResponse response,
                                 final @Nullable OAuth20UserProfile profile, final String url) {
-        val prompt = oauthRequestParameterResolver.resolveSupportedPromptValues(url);
+        val prompt = new HashSet<>(oauthRequestParameterResolver.resolveSupportedPromptValues(url));
+        prompt.addAll(oauthRequestParameterResolver.resolveSupportedPromptValues(request));
         if (prompt.contains(OidcConstants.PROMPT_NONE)) {
             val validatedProfile = request.getAttribute(OAuth20Constants.REQUEST_ATTRIBUTE_AUTHENTICATED_PROFILE) != null ? profile : null;
             if (validatedProfile != null && !isFreshLoginRequired(prompt, url, validatedProfile)) {
                 LOGGER.trace("Redirecting to URL [{}] without prompting for login", url);
                 return OAuth20CallbackAuthorizeViewResolver.asDefault().resolve(request, response, validatedProfile, url);
             }
-            val originalRedirectUrl = oauthRequestParameterResolver.resolveRequestParameter(request, OAuth20Constants.REDIRECT_URI);
+            val pushedRequest = oauthRequestParameterResolver.resolvePushedAuthorizationRequest(request);
+            val originalRedirectUrl = pushedRequest
+                .map(AccessTokenRequestContext::getRedirectUri)
+                .filter(StringUtils::isNotBlank)
+                .or(() -> oauthRequestParameterResolver.resolveRequestParameter(request, OAuth20Constants.REDIRECT_URI));
             if (originalRedirectUrl.isEmpty()) {
                 val model = new HashMap<String, String>();
                 model.put(OAuth20Constants.ERROR, OidcConstants.LOGIN_REQUIRED);
@@ -61,7 +80,11 @@ public class OidcCallbackAuthorizeViewResolver implements OAuth20CallbackAuthori
             }
             val parameters = new LinkedHashMap<String, String>();
             parameters.put(OAuth20Constants.ERROR, OidcConstants.LOGIN_REQUIRED);
-            oauthRequestParameterResolver.resolveRequestParameter(request, OAuth20Constants.STATE)
+            pushedRequest
+                .map(AccessTokenRequestContext::getAuthentication)
+                .flatMap(authentication -> CollectionUtils.firstElement(authentication.getAttributes().get(OAuth20Constants.STATE)))
+                .map(Object::toString)
+                .or(() -> oauthRequestParameterResolver.resolveRequestParameter(request, OAuth20Constants.STATE))
                 .ifPresent(state -> parameters.put(OAuth20Constants.STATE, state));
             val clientId = oauthRequestParameterResolver.resolveRequestParameter(request, OAuth20Constants.CLIENT_ID).orElse(StringUtils.EMPTY);
             val registeredService = OAuth20Utils.getRegisteredOAuthServiceByClientId(servicesManager, clientId);
@@ -74,7 +97,10 @@ public class OidcCallbackAuthorizeViewResolver implements OAuth20CallbackAuthori
                 model.put(OAuth20Constants.ERROR, OidcConstants.LOGIN_REQUIRED);
                 return new ModelAndView(new JacksonJsonView(), model);
             }
-            val responseType = oauthRequestParameterResolver.resolveResponseModeType(request);
+            val responseType = pushedRequest
+                .map(AccessTokenRequestContext::getResponseMode)
+                .filter(mode -> mode != OAuth20ResponseModeTypes.NONE)
+                .orElseGet(() -> oauthRequestParameterResolver.resolveResponseModeType(request));
             return FunctionUtils.doUnchecked(() -> {
                 LOGGER.warn("Unable to detect authenticated user profile for prompt-less login attempts. Redirecting to URL [{}]", redirect);
                 return authorizationModelAndViewBuilder.build(registeredService, responseType, redirect, parameters);

@@ -347,6 +347,10 @@ public interface OidcConstants {
      */
     String LOGIN_REQUIRED = "login_required";
     /**
+     * Indicates consent of the end-user is required and could not be asked for.
+     */
+    String CONSENT_REQUIRED = "consent_required";
+    /**
      * The confirm/consent view.
      */
     String CONFIRM_VIEW = "oidcConfirmView";

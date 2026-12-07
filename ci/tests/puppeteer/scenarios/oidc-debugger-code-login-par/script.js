@@ -157,7 +157,7 @@ async function verifyConsentWithoutBrowserStorage(browser) {
     const reused = await cas.goto(page, `${authzUrl}?client_id=client&request_uri=${requestUri}`);
     await cas.sleep(1000);
     await cas.log(`Status: ${reused.status()} ${reused.statusText()}`);
-    assert(reused.status() === 400);
+    assert(reused.status() === 401);
     await cas.separator();
 
     await verifyRememberedConsent(page);

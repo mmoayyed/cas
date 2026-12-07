@@ -24,6 +24,11 @@ typically would produce a `request_uri` as such:
 ```
 
 The `request_uri` parameter could then be submitted back to CAS' authorization endpoint to restore and resume the request.
+A `request_uri` can only be used by the client it was issued to: an authorization request whose `client_id` names another
+client, or that refers to an unknown, expired or already used `request_uri`, is refused with an error page, and nothing is
+sent to either client. The `prompt` of the pushed
+request applies to the authorization request as if it were sent there, except `prompt=login`, which CAS honors only on the
+authorization endpoint itself.
 
 A pushed authorization request may bind the authorization code to the client's DPoP key, with the `dpop_jkt` parameter or a
 `DPoP` proof header. See [DPoP authorization code binding](OIDC-Authentication-DPoP.html#authorization-code-binding).

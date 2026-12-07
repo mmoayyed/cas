@@ -6,6 +6,7 @@ import org.apereo.cas.support.oauth.OAuth20GrantTypes;
 import org.apereo.cas.support.oauth.OAuth20ResponseModeTypes;
 import org.apereo.cas.support.oauth.OAuth20ResponseTypes;
 import org.apereo.cas.support.oauth.services.OAuthRegisteredService;
+import org.apereo.cas.support.oauth.web.response.accesstoken.ext.AccessTokenRequestContext;
 import org.apereo.cas.util.http.HttpRequestUtils;
 import org.apache.commons.lang3.tuple.Pair;
 import org.slf4j.Logger;
@@ -299,6 +300,17 @@ public interface OAuth20RequestParameterResolver {
      */
     default Set<String> resolveSupportedPromptValues(final HttpServletRequest request) {
         return resolveSupportedPromptValues(HttpRequestUtils.getFullRequestUrl(request));
+    }
+
+    /**
+     * The pushed authorization request that the request refers to with {@code request_uri} (RFC 9126, section 4), when it
+     * was issued to the client of the request. Plain OAuth has no pushed authorization requests.
+     *
+     * @param request the request
+     * @return the pushed authorization request
+     */
+    default Optional<AccessTokenRequestContext> resolvePushedAuthorizationRequest(final HttpServletRequest request) {
+        return Optional.empty();
     }
 
     /**

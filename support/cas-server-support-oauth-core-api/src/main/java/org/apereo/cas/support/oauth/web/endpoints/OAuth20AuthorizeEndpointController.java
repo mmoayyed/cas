@@ -120,12 +120,12 @@ public class OAuth20AuthorizeEndpointController<T extends OAuth20ConfigurationCo
         if (isRequestAuthenticated(request, response, registeredService)) {
             val consentApprovalViewResolver = getConfigurationContext().getConsentApprovalViewResolver();
             if (consentApprovalViewResolver.isConsentApprovalDenied(request, response, registeredService)) {
-                return redirectToCallbackWithConsentDenied(registeredService, request, response);
+                return redirectToCallbackWithError(registeredService, request, response,
+                    OAuth20Constants.ACCESS_DENIED, "The end-user denied the authorization request");
             }
             val mv = consentApprovalViewResolver.resolve(request, response, registeredService);
             if (mv != null && !mv.isEmpty() && mv.hasView()) {
-                LOGGER.debug("Redirecting to consent-approval view with model [{}]", mv.getModel());
-                return mv;
+                return presentConsentApprovalView(registeredService, request, response, mv);
             }
         }
 
@@ -211,22 +211,44 @@ public class OAuth20AuthorizeEndpointController<T extends OAuth20ConfigurationCo
     }
 
     /**
-     * Answer the client with {@code access_denied} when the end-user denied the authorization request on the consent view
-     * (RFC 6749, sections 4.1.2.1 and 4.2.2.1; OpenID Connect Core 1.0, section 3.1.2.6). The authorization request is read
-     * as it would be to grant it, so the error goes to the redirect URI of that request (of the pushed authorization request
-     * or the request object when there is one), with its {@code state}, through the response builder that would have
-     * answered it: the response mode, a JWT response and the issuer of RFC 9207 apply as they do to a granted request. A
-     * response type that returns tokens from the authorization endpoint answers in the fragment unless another response
-     * mode was requested. A redirect URI that is not registered for the client is never followed.
+     * Present the consent view to the end-user, who must approve the authorization request before it is granted.
      *
      * @param registeredService the registered service
      * @param request           the request
      * @param response          the response
+     * @param consentView       the consent view
      * @return the model and view
      */
-    protected ModelAndView redirectToCallbackWithConsentDenied(final OAuthRegisteredService registeredService,
-                                                               final HttpServletRequest request,
-                                                               final HttpServletResponse response) {
+    protected ModelAndView presentConsentApprovalView(final OAuthRegisteredService registeredService,
+                                                      final HttpServletRequest request,
+                                                      final HttpServletResponse response,
+                                                      final ModelAndView consentView) {
+        LOGGER.debug("Redirecting to consent-approval view with model [{}]", consentView.getModel());
+        return consentView;
+    }
+
+    /**
+     * Answer the client with an error instead of granting the authorization request, such as {@code access_denied} when
+     * the end-user denied it on the consent view (RFC 6749, sections 4.1.2.1 and 4.2.2.1; OpenID Connect Core 1.0, section
+     * 3.1.2.6). The authorization request is read as it would be to grant it, so the error goes to the redirect URI of that
+     * request (of the pushed authorization request or the request object when there is one), with its {@code state},
+     * through the response builder that would have answered it: the response mode, a JWT response and the issuer of
+     * RFC 9207 apply as they do to a granted request. A response type that returns tokens from the authorization endpoint
+     * answers in the fragment unless another response mode was requested. A redirect URI that is not registered for the
+     * client is never followed.
+     *
+     * @param registeredService the registered service
+     * @param request           the request
+     * @param response          the response
+     * @param error             the error code
+     * @param description       the error description
+     * @return the model and view
+     */
+    protected ModelAndView redirectToCallbackWithError(final OAuthRegisteredService registeredService,
+                                                       final HttpServletRequest request,
+                                                       final HttpServletResponse response,
+                                                       final String error,
+                                                       final String description) {
         try {
             val profile = verifyAndReturnAuthenticatedProfile(request, response);
             val service = getConfigurationContext().getAuthenticationBuilder().buildService(registeredService, request, false);
@@ -238,12 +260,13 @@ public class OAuth20AuthorizeEndpointController<T extends OAuth20ConfigurationCo
                     registeredService, request, response, service, authentication)));
             val redirectUri = requested.getRedirectUri();
             if (StringUtils.isBlank(redirectUri) || !OAuth20Utils.checkCallbackValid(registeredService, redirectUri)) {
-                LOGGER.warn("Redirect URI [{}] is not registered for client [{}]; the denial is not sent to it", redirectUri, registeredService.getClientId());
+                LOGGER.warn("Redirect URI [{}] is not registered for client [{}]; the error [{}] is not sent to it",
+                    redirectUri, registeredService.getClientId(), error);
                 return OAuth20Utils.produceUnauthorizedErrorView(HttpStatus.FORBIDDEN);
             }
             val parameters = new LinkedHashMap<String, String>();
-            parameters.put(OAuth20Constants.ERROR, OAuth20Constants.ACCESS_DENIED);
-            parameters.put(OAuth20Constants.ERROR_DESCRIPTION, "The end-user denied the authorization request");
+            parameters.put(OAuth20Constants.ERROR, error);
+            parameters.put(OAuth20Constants.ERROR_DESCRIPTION, description);
             CollectionUtils.firstElement(requested.getAuthentication().getAttributes().get(OAuth20Constants.STATE))
                 .ifPresent(state -> parameters.put(OAuth20Constants.STATE, state.toString()));
             val fragmentByDefault = requested.getResponseMode() == OAuth20ResponseModeTypes.NONE
@@ -254,7 +277,7 @@ public class OAuth20AuthorizeEndpointController<T extends OAuth20ConfigurationCo
                 .filter(responseBuilder -> responseBuilder.supports(authzRequest))
                 .findFirst()
                 .orElseThrow(() -> new IllegalArgumentException("Unable to locate a builder for the authorization response"));
-            LOGGER.debug("End-user denied the authorization request of client [{}]; redirecting to [{}]", registeredService.getClientId(), redirectUri);
+            LOGGER.debug("Answering the authorization request of client [{}] with [{}] at [{}]", registeredService.getClientId(), error, redirectUri);
             return builder.build(registeredService, responseMode, redirectUri, parameters);
         } catch (final Throwable e) {
             LoggingUtils.error(LOGGER, e);

@@ -93,6 +93,10 @@ class OidcPushedAuthorizationRequestUriResponseBuilderTests extends AbstractOidc
         val cookie = ticketGrantingTicketCookieGenerator.addCookie(request, response, tgt.getId());
         request.setCookies(cookie);
 
+        val otherService = getOidcRegisteredService(UUID.randomUUID().toString());
+        assertThrows(IllegalArgumentException.class, () -> oidcPushedAuthorizationRequestResponseBuilder.toAuthorizationRequest(request, response,
+            holder.getAuthentication(), holder.getService(), otherService));
+
         authzRequest = oidcPushedAuthorizationRequestResponseBuilder.toAuthorizationRequest(request, response,
             holder.getAuthentication(), holder.getService(), holder.getRegisteredService()).get().build();
         val accessTokenRequest = authzRequest.getAccessTokenRequest();

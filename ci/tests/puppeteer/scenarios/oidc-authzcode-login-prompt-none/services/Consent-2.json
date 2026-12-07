@@ -1,0 +1,13 @@
+{
+  "@class": "org.apereo.cas.services.OidcRegisteredService",
+  "clientId": "consentclient",
+  "clientSecret": "secret",
+  "serviceId": "^https://.*",
+  "name": "Consent",
+  "id": 2,
+  "bypassApprovalPrompt": false,
+  "description": "Client that asks for consent",
+  "evaluationOrder": 2,
+  "scopes" : [ "java.util.HashSet", [ "openid" ] ],
+  "supportedResponseTypes": [ "java.util.HashSet", [ "code" ] ]
+}

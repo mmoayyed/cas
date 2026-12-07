@@ -145,8 +145,8 @@ class OidcConsentApprovalViewResolverTests extends AbstractOidcTests {
         val request = new MockHttpServletRequest();
         request.setRequestURI("https://cas.org/something/" + OidcConstants.AUTHORIZE_URL);
         request.addHeader(HttpHeaders.USER_AGENT, "MSIE");
+        request.addParameter(OAuth20Constants.CLIENT_ID, registeredService.getClientId());
         request.addParameter(OidcConstants.REQUEST_URI, ticket.getId());
-
 
         val response = new MockHttpServletResponse();
         storeProfileIntoSession(request, profile);
@@ -186,6 +186,19 @@ class OidcConsentApprovalViewResolverTests extends AbstractOidcTests {
         assertTrue(consentApprovalViewResolver.resolve(widerRequest, new MockHttpServletResponse(), registeredService).hasView());
     }
 
+    @Test
+    void verifyRedirectHostOfPushedAuthz() throws Throwable {
+        val registeredService = getOidcRegisteredService(UUID.randomUUID().toString(), randomServiceUrl()).markAsDynamicallyRegistered();
+        servicesManager.save(registeredService);
+        val request = newPushedAuthorizationRequest(registeredService, new DefaultOAuth20UserProfile("casTest"),
+            OidcConstants.StandardScopes.OPENID.getScope());
+        request.addParameter(OAuth20Constants.REDIRECT_URI, "http://127.0.0.1:3000/callback");
+        val mv = consentApprovalViewResolver.resolve(request, new MockHttpServletResponse(), registeredService);
+        assertTrue(mv.hasView());
+        assertEquals("app.example.org", mv.getModel().get("redirectHost"));
+        assertEquals(Boolean.FALSE, mv.getModel().get("loopbackRedirect"));
+    }
+
     private MockHttpServletRequest newPushedAuthorizationRequest(final OidcRegisteredService registeredService,
                                                                  final DefaultOAuth20UserProfile profile,
                                                                  final String... scopes)
@@ -198,6 +211,7 @@ class OidcConsentApprovalViewResolverTests extends AbstractOidcTests {
             .grantType(OAuth20GrantTypes.AUTHORIZATION_CODE)
             .responseType(OAuth20ResponseTypes.CODE)
             .userProfile(profile)
+            .redirectUri("https://app.example.org/callback")
             .scopes(new LinkedHashSet<>(List.of(scopes)))
             .build();
         val factory = (OidcPushedAuthorizationRequestFactory) defaultTicketFactory.get(OidcPushedAuthorizationRequest.class);

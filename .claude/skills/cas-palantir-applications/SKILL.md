@@ -26,6 +26,19 @@ Palantir's shell, helpers, widgets and escaping rules are in the `cas-palantir` 
   `attributeRules(strategy)`, which walks chained strategies (nested ones too) and labels each member; a strategy with
   `requireAllAttributes: false` says one required attribute is enough. Recent changes ask
   `entityHistory/registeredServices/{id}?limit=CHANGES+1`, the extra version describing the oldest one shown.
+- Application checks (`PalantirApplicationChecks`, palantir-services-checks.js) are made in the browser from the
+  definitions in `registeredServicesById`: catch-all (the pattern, as its regex matching strategy applies it and
+  ignoring case as CAS does, matches `PROBE`; compiled once per `registeredServicesVersion`), plain HTTP (other than
+  localhost, a group of local hosts or a port group after one), same matching strategy and pattern as a CAS application evaluated first (order, name, id; CAS
+  applications only: other protocols' locators pick by client id, SAML2 metadata or WS-Federation realm), expired (zone-less dates read as UTC, as CAS does; CAS still
+  matches it and refuses sign-ins) and undocumented. SAML2 entity ids are not checked as
+  addresses, and a pattern the browser cannot compile is skipped. Cards show `tag(service)`, *Needs a Look*
+  (`applicationChecksOnly`, not remembered) joins the type filter's search, and the page lists them in
+  `#applicationDetailChecks`. There is no per-application PKCE setting, so no PKCE check.
+- *Compare* (`PalantirApplicationCompare`, palantir-services-compare.js) shows in the selection bar only with exactly
+  two applications selected, reads both definitions again, and draws Changed Only and All Fields in a DataTable
+  (`palantirTextColumn` cells) or the JSON difference through `PalantirServiceHistory.compare`/`table`. Its dialog lives
+  outside `#dashboard`, so its filter buttons are styled through `.palantir-compare-dialog`.
 - A wizard field's own button (generate, remove) sits next to the field's `<label class="mdc-text-field">`, never
   inside it (a button inside a label joins the input's accessible name), in a two-column grid with `align-items: end`
   so it lines up with the input rather than its label (`.registered-service-client-secret-field`).

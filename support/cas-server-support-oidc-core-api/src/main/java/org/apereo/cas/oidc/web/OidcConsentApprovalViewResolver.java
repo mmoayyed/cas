@@ -22,7 +22,6 @@ import org.apereo.cas.web.CasSessionStore;
 import lombok.extern.slf4j.Slf4j;
 import lombok.val;
 import org.apache.commons.lang3.StringUtils;
-import org.jooq.lambda.Unchecked;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
@@ -112,13 +111,18 @@ public class OidcConsentApprovalViewResolver extends OAuth20ConsentApprovalViewR
     }
 
     /**
-     * The host of the redirect URI, which the client cannot fake, and whether it is on the person's own computer.
+     * The host of the redirect URI, which the client cannot fake, and whether it is on the person's own computer. The
+     * redirect URI is the one the response goes to: of the pushed authorization request when the request refers to one
+     * with {@code request_uri} (RFC 9126, section 4), else of the request object, else of the authorize URL.
      *
      * @param model   the model
      * @param request the request
      */
     protected void prepareRedirectHostModel(final Map<String, Object> model, final HttpServletRequest request) {
-        Optional.ofNullable(request.getParameter(OAuth20Constants.REDIRECT_URI))
+        resolvePushedAuthorizationRequest(request)
+            .map(AccessTokenRequestContext::getRedirectUri)
+            .filter(StringUtils::isNotBlank)
+            .or(() -> oauthRequestParameterResolver.resolveRequestParameter(request, OAuth20Constants.REDIRECT_URI))
             .map(uri -> FunctionUtils.doAndHandle(() -> URI.create(uri).getHost()))
             .ifPresent(host -> {
                 model.put("redirectHost", host);
@@ -158,7 +162,15 @@ public class OidcConsentApprovalViewResolver extends OAuth20ConsentApprovalViewR
         return resources;
     }
 
-    private Optional<AccessTokenRequestContext> resolvePushedAuthorizationRequest(final HttpServletRequest request) {
+    /**
+     * The pushed authorization request the request refers to with {@code request_uri}, when it was issued to the client
+     * of the request: the pushed request of another client is never part of this client's consent.
+     *
+     * @param request the request
+     * @return the pushed authorization request
+     */
+    protected Optional<AccessTokenRequestContext> resolvePushedAuthorizationRequest(final HttpServletRequest request) {
+        val clientId = oauthRequestParameterResolver.resolveRequestParameter(request, OAuth20Constants.CLIENT_ID).orElse(StringUtils.EMPTY);
         return Optional.ofNullable(request.getParameter(OidcConstants.REQUEST_URI))
             .filter(StringUtils::isNotBlank)
             .map(uri -> FunctionUtils.doAndHandle(() -> {
@@ -168,7 +180,8 @@ public class OidcConsentApprovalViewResolver extends OAuth20ConsentApprovalViewR
             }, e -> {
                 LOGGER.debug("Unable to read pushed authorization request [{}]: [{}]", uri, e.getMessage());
                 return null;
-            }).get());
+            }).get())
+            .filter(holder -> StringUtils.equals(holder.getClientId(), clientId));
     }
 
     @Override
@@ -200,16 +213,13 @@ public class OidcConsentApprovalViewResolver extends OAuth20ConsentApprovalViewR
 
             val requestedScopes = oauthRequestParameterResolver.resolveRequestedScopes(request);
             val userInfoClaims = oauthRequestParameterResolver.resolveUserInfoRequestClaims(request);
-            Optional.ofNullable(request.getParameter(OidcConstants.REQUEST_URI)).ifPresent(Unchecked.consumer(uri -> {
-                val authzRequest = ticketRegistry.getTicket(uri, OidcPushedAuthorizationRequest.class);
-                val uriFactory = (OidcPushedAuthorizationRequestFactory) ticketFactory.get(OidcPushedAuthorizationRequest.class);
-                val holder = uriFactory.toAccessTokenRequest(authzRequest);
+            resolvePushedAuthorizationRequest(request).ifPresent(holder -> {
                 userInfoClaims.addAll(holder.getClaims().keySet());
                 requestedScopes.addAll(holder.getScopes());
                 val resources = new TreeSet<>(holder.getResources());
                 resources.addAll(resolveRequestedResources(request));
                 model.put("resources", resources);
-            }));
+            });
             supportedScopes.retainAll(requestedScopes);
             supportedScopes.add(OidcConstants.StandardScopes.OPENID.getScope());
             model.put("scopes", supportedScopes);

@@ -18,11 +18,32 @@ description: "CAS OAuth2/OIDC protocol behavior: token endpoint errors, RFC 8707
   and resources (the query has none). Without IndexedDB the page must ask, never auto-approve. Deny (`#cancel`) is the
   same authorize URL with `deny_approval_prompt` and a separate denial key (HMAC over `deny/` + the approval input, so a
   logged deny URL never approves) in `approval_key` (`deniedApprovalUrl`); with a valid denial key
-  `OAuth20AuthorizeEndpointController.redirectToCallbackWithConsentDenied` reads the request as a grant would (PAR,
+  `OAuth20AuthorizeEndpointController.redirectToCallbackWithError` reads the request as a grant would (PAR,
   request object) and sends `access_denied` + `state` to its validated redirect URI through the builder that would have
   answered (response mode, JARM, RFC 9207 `iss`; fragment by default for token response types), never to the access
   strategy's `unauthorizedRedirectUrl`. `oidc-debugger-code-login-par` (form_post, `iss`) and `oauth2-login-authzcode`
   (query) cover it; the latter also covers RFC 7009 revocation refusals.
+- `prompt=none` and consent: `OidcAuthorizeEndpointController.presentConsentApprovalView` answers `consent_required`
+  through `redirectToCallbackWithError` whenever the consent view would be shown; the page (and so IndexedDB) is never
+  loaded, so browser-remembered approvals do not renew silently (Misagh's choice: strict server-side). Plain OAuth keeps
+  the view. Client ID metadata document clients always get `consent_required`. `oidc-authzcode-login-prompt-none` covers
+  it (client `consentclient`).
+- Prompt sources: `OidcRequestParameterResolver.resolveRequestedPromptValues` adds the prompt of the request object and of
+  the pushed request (`holder.getParameters()` keeps the pushed form fields, its `request` JWT included; read once per
+  HTTP request, only for the client it was issued to) to the query/form values, but never `login` from those: the loop
+  break after a fresh login strips `prompt=login` from the authorize URL (`OidcCallbackAuthorizeViewResolver`), which a
+  JWT or pushed request cannot be stripped of. `max_age` is still read from the URL only. The callback resolver unions the
+  prompts of the saved URL and of the callback request (which carries `request` and `request_uri`); without that,
+  `prompt=none` from a JWT would loop through gateway logins.
+- `request_uri` is bound to `client_id`: `OidcPushedAuthorizationRequestValidator` records `invalid_request` (no
+  callback) on a mismatch or an unknown/expired URI, `OidcPushedAuthorizationRequestUriResponseBuilder.toAuthorizationRequest`
+  refuses a pushed request of another client, and `OidcConsentApprovalViewResolver.resolvePushedAuthorizationRequest`
+  ignores one. Before this, a mismatch made the validator return false silently, the interceptor treated the request as
+  not an authorization request, and the code was built from the other client's pushed request. The refusal is the 401
+  error view (`errorWithCallBack=false`), which `oidc-debugger-code-login-par` asserts for a reused `request_uri`; unit
+  coverage is `OidcAuthorizeEndpointControllerTests.verifyPushedRequestOfAnotherClientIsRefused` and the validator and
+  builder tests. `resolvePushedAuthorizationRequest` (resolver interface, OIDC override) is the client-bound, per-request
+  cached lookup; `OidcCallbackAuthorizeViewResolver` uses it to send `login_required` to the pushed redirect URI.
 
 - Claims requested with the `claims` parameter stay on the token (`OAuth20Token#getClaims`,
   `OAuth20Utils.parseUserInfoRequestClaims`). Never copy their values into authentication attributes:
@@ -235,7 +256,9 @@ description: "CAS OAuth2/OIDC protocol behavior: token endpoint errors, RFC 8707
 - Consent for clients that registered themselves (`OidcConsentApprovalViewResolver`): client ID metadata document clients
   always consent; dynamically registered ones (`OidcClientRegistrationUtils.isDynamicallyRegistered`) consent unless the
   client's own `bypassApprovalPrompt` is set, so the global OAuth bypass does not cover them. Both get the redirect host and
-  loopback warning (`prepareRedirectHostModel`); the browser remembers an approval per client, user and scopes.
+  loopback warning (`prepareRedirectHostModel`, which reads the pushed request's redirect URI, else the request object's,
+  else the query's); the browser remembers an approval per client, user and scopes. Refused registrations
+  (`IllegalArgumentException` from the translator) log a warning without a stack trace; anything else logs an error.
   The registration access token is built directly by the factory and needs no service scope.
 - Secrets of clients CAS registers: `OidcClientRegistrationUtils.usesClientSecret` (blank method or `client_secret_*`);
   `none`, key and certificate methods get none and lose an existing one on update, and the response then has neither

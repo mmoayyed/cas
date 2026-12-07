@@ -22,6 +22,7 @@ import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import lombok.extern.slf4j.Slf4j;
 import lombok.val;
+import org.apache.commons.lang3.StringUtils;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
@@ -74,8 +75,9 @@ public class OidcDynamicClientRegistrationEndpointController extends BaseOidcCon
             return new ResponseEntity<>(body, HttpStatus.BAD_REQUEST);
         }
         try {
-            val registrationRequest = (OidcClientRegistrationRequest) getConfigurationContext()
-                .getClientRegistrationRequestSerializer().from(jsonInput);
+            val registrationRequest = Optional.ofNullable((OidcClientRegistrationRequest) getConfigurationContext()
+                    .getClientRegistrationRequestSerializer().from(jsonInput))
+                .orElseThrow(() -> new IllegalArgumentException("Client metadata cannot be read"));
             LOGGER.debug("Received client registration request [{}]", registrationRequest);
             val registeredService = getConfigurationContext().getClientRegistrationRequestTranslator()
                 .translate(registrationRequest, Optional.empty());
@@ -90,11 +92,19 @@ public class OidcDynamicClientRegistrationEndpointController extends BaseOidcCon
             val encodedAccessToken = cipher.encode(accessToken.getId());
             clientResponse.setRegistrationAccessToken(encodedAccessToken);
             return new ResponseEntity<>(clientResponse, HttpStatus.CREATED);
+        } catch (final IllegalArgumentException e) {
+            LOGGER.warn("Client registration request is refused: [{}]", StringUtils.replaceChars(e.getMessage(), "\r\n", "  "));
+            LOGGER.debug(e.getMessage(), e);
+            return refuseClientMetadata();
         } catch (final Throwable e) {
             LoggingUtils.error(LOGGER, e);
-            val map = OAuth20Utils.getErrorResponseBody("invalid_client_metadata", "Unable to accept client metadata");
-            return new ResponseEntity<>(map, HttpStatus.BAD_REQUEST);
+            return refuseClientMetadata();
         }
+    }
+
+    private static ResponseEntity<Map<String, Object>> refuseClientMetadata() {
+        val map = OAuth20Utils.getErrorResponseBody("invalid_client_metadata", "Unable to accept client metadata");
+        return new ResponseEntity<>(map, HttpStatus.BAD_REQUEST);
     }
 
     protected OAuth20AccessToken generateRegistrationAccessToken(

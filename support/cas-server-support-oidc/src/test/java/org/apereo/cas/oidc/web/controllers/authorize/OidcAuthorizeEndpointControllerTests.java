@@ -36,6 +36,7 @@ import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.mock.web.MockHttpSession;
 import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.web.servlet.MvcResult;
+import org.springframework.web.servlet.ModelAndView;
 import org.springframework.web.servlet.view.RedirectView;
 import jakarta.servlet.http.Cookie;
 import static org.junit.jupiter.api.Assertions.*;
@@ -165,13 +166,106 @@ class OidcAuthorizeEndpointControllerTests {
             assertNotNull(redirectUrl);
             val uri = URI.create(redirectUrl);
             assertEquals("https://oauth.example.org/request-object", uri.getScheme() + "://" + uri.getAuthority() + uri.getPath());
-            val parameters = Arrays.stream(uri.getRawQuery().split("&"))
-                .map(entry -> entry.split("=", 2))
-                .collect(Collectors.toMap(entry -> entry[0], entry -> URLDecoder.decode(entry[1], StandardCharsets.UTF_8)));
+            val parameters = getQueryParameters(uri);
             assertEquals(OAuth20Constants.ACCESS_DENIED, parameters.get(OAuth20Constants.ERROR));
             assertEquals(STATE, parameters.get(OAuth20Constants.STATE));
             assertEquals(ISSUER, parameters.get(OidcConstants.ISS));
             assertFalse(parameters.containsKey(OAuth20Constants.CODE));
+        }
+
+        @Test
+        void verifyPromptNoneAnswersConsentRequired() throws Throwable {
+            val id = UUID.randomUUID().toString();
+            val service = getOidcRegisteredService(id);
+            service.setBypassApprovalPrompt(false);
+            servicesManager.save(service);
+
+            val session = seedAuthenticatedSession(id);
+            val authorizeUrl = "https://sso.example.org/cas/oidc/%s?client_id=%s&redirect_uri=%s&response_type=code&scope=openid&prompt=none&state=%s"
+                .formatted(OidcConstants.AUTHORIZE_URL, id, URLEncoder.encode("https://oauth.example.org/silent", StandardCharsets.UTF_8),
+                    URLEncoder.encode(STATE, StandardCharsets.UTF_8));
+            val result = perform(authorizeUrl, session);
+            assertNotEquals(OidcConstants.CONFIRM_VIEW, Optional.ofNullable(result.getModelAndView()).map(ModelAndView::getViewName).orElse(null));
+            val redirectUrl = result.getResponse().getRedirectedUrl();
+            assertNotNull(redirectUrl);
+            val uri = URI.create(redirectUrl);
+            assertEquals("https://oauth.example.org/silent", uri.getScheme() + "://" + uri.getAuthority() + uri.getPath());
+            val parameters = getQueryParameters(uri);
+            assertEquals(OidcConstants.CONSENT_REQUIRED, parameters.get(OAuth20Constants.ERROR));
+            assertEquals(STATE, parameters.get(OAuth20Constants.STATE));
+            assertEquals(ISSUER, parameters.get(OidcConstants.ISS));
+            assertFalse(parameters.containsKey(OAuth20Constants.CODE));
+        }
+
+        @Test
+        void verifyPromptNoneOfRequestObjectAnswersConsentRequired() throws Throwable {
+            val id = UUID.randomUUID().toString();
+            val service = getOidcRegisteredService(id);
+            service.setBypassApprovalPrompt(false);
+            servicesManager.save(service);
+
+            val claims = new JWTClaimsSet.Builder()
+                .issuer(id)
+                .audience(ISSUER)
+                .claim(OAuth20Constants.CLIENT_ID, id)
+                .claim(OAuth20Constants.REDIRECT_URI, "https://oauth.example.org/request-object")
+                .claim(OAuth20Constants.RESPONSE_TYPE, OAuth20ResponseTypes.CODE.getType())
+                .claim(OAuth20Constants.SCOPE, "openid profile")
+                .claim(OAuth20Constants.STATE, STATE)
+                .claim(OAuth20Constants.PROMPT, OidcConstants.PROMPT_NONE)
+                .build();
+            val session = seedAuthenticatedSession(id);
+            val authorizeUrl = "https://sso.example.org/cas/oidc/%s?client_id=%s&response_type=code&scope=openid&request=%s".formatted(
+                OidcConstants.AUTHORIZE_URL, id, signWithServiceKey(service, claims));
+            val redirectUrl = perform(authorizeUrl, session).getResponse().getRedirectedUrl();
+            assertNotNull(redirectUrl);
+            val uri = URI.create(redirectUrl);
+            assertEquals("https://oauth.example.org/request-object", uri.getScheme() + "://" + uri.getAuthority() + uri.getPath());
+            val parameters = getQueryParameters(uri);
+            assertEquals(OidcConstants.CONSENT_REQUIRED, parameters.get(OAuth20Constants.ERROR));
+            assertEquals(STATE, parameters.get(OAuth20Constants.STATE));
+            assertFalse(parameters.containsKey(OAuth20Constants.CODE));
+        }
+
+        @Test
+        void verifyPushedRequestOfAnotherClientIsRefused() throws Throwable {
+            val pusherId = UUID.randomUUID().toString();
+            val pusher = getOidcRegisteredService(pusherId);
+            servicesManager.save(pusher);
+            val trustedId = UUID.randomUUID().toString();
+            val trusted = getOidcRegisteredService(trustedId);
+            trusted.setBypassApprovalPrompt(true);
+            servicesManager.save(trusted);
+
+            val pushed = mockMvc.perform(post("/cas/oidc/" + OidcConstants.PUSHED_AUTHORIZE_URL)
+                    .param(OAuth20Constants.CLIENT_ID, pusherId)
+                    .param(OAuth20Constants.CLIENT_SECRET, pusher.getClientSecrets().getFirst().getValue())
+                    .param(OAuth20Constants.REDIRECT_URI, "https://oauth.example.org/pusher")
+                    .param(OAuth20Constants.RESPONSE_TYPE, OAuth20ResponseTypes.CODE.getType())
+                    .param(OAuth20Constants.SCOPE, "openid profile")
+                    .param(OAuth20Constants.STATE, STATE)
+                    .with(withHttpRequestProcessor()))
+                .andReturn();
+            assertEquals(HttpStatus.CREATED.value(), pushed.getResponse().getStatus());
+            val requestUri = JsonPath.read(pushed.getResponse().getContentAsString(), "$.request_uri").toString();
+
+            val session = seedAuthenticatedSession(trustedId);
+            val authorizeUrl = "https://sso.example.org/cas/oidc/%s?client_id=%s&request_uri=%s".formatted(
+                OidcConstants.AUTHORIZE_URL, trustedId, URLEncoder.encode(requestUri, StandardCharsets.UTF_8));
+            val result = perform(authorizeUrl, session);
+            val redirectUrl = Objects.toString(result.getResponse().getRedirectedUrl(), StringUtils.EMPTY);
+            assertFalse(redirectUrl.startsWith("https://oauth.example.org/pusher"), redirectUrl);
+            assertFalse(redirectUrl.contains(OAuth20Constants.CODE + '='), redirectUrl);
+            Optional.ofNullable(result.getModelAndView()).ifPresent(modelAndView -> {
+                assertNotEquals(CasWebflowConstants.VIEW_ID_POST_RESPONSE, modelAndView.getViewName());
+                assertNotEquals("https://oauth.example.org/pusher", modelAndView.getModel().get("originalUrl"));
+            });
+        }
+
+        private static Map<String, String> getQueryParameters(final URI uri) {
+            return Arrays.stream(uri.getRawQuery().split("&"))
+                .map(entry -> entry.split("=", 2))
+                .collect(Collectors.toMap(entry -> entry[0], entry -> URLDecoder.decode(entry[1], StandardCharsets.UTF_8)));
         }
 
         private BrowserSession seedAuthenticatedSession(final String clientId) throws Throwable {
