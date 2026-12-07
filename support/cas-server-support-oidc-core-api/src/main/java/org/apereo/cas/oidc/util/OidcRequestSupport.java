@@ -7,6 +7,7 @@ import org.apereo.cas.oidc.OidcConstants;
 import org.apereo.cas.support.oauth.OAuth20Constants;
 import org.apereo.cas.support.oauth.profile.OAuth20UserProfile;
 import org.apereo.cas.support.oauth.util.OAuth20Utils;
+import org.apereo.cas.support.oauth.web.OAuth20RequestParameterResolver;
 import org.apereo.cas.ticket.registry.TicketRegistrySupport;
 import org.apereo.cas.util.CollectionUtils;
 import org.apereo.cas.util.function.FunctionUtils;
@@ -240,6 +241,83 @@ public class OidcRequestSupport {
     public boolean isCasAuthenticationOldForMaxAgeAuthorizationRequest(final HttpServletRequest request) {
         return isCasAuthenticationAvailable(request)
             .filter(a -> isCasAuthenticationOldForMaxAgeAuthorizationRequest(request, a))
+            .isPresent();
+    }
+
+    /**
+     * Whether the request object of the authorization request, or the pushed authorization request it refers to, asks for a
+     * fresh login with {@code prompt=login} or {@code max_age=0}. Unlike the same values on the authorize URL, these cannot be
+     * removed from the request once the end-user logged in again, so such a login is recorded instead
+     * (see {@link OidcEmbeddedFreshLogin}).
+     *
+     * @param request           the request
+     * @param parameterResolver the parameter resolver
+     * @return true or false
+     */
+    public static boolean isFreshLoginRequestedByEmbeddedRequest(final HttpServletRequest request,
+                                                                 final OAuth20RequestParameterResolver parameterResolver) {
+        val loginPrompt = parameterResolver.resolveEmbeddedRequestParameter(request, OAuth20Constants.PROMPT)
+            .map(value -> Arrays.stream(StringUtils.split(value, ' ')).anyMatch(OidcConstants.PROMPT_LOGIN::equalsIgnoreCase))
+            .orElse(Boolean.FALSE);
+        return loginPrompt || getEmbeddedMaxAge(request, parameterResolver).filter(maxAge -> maxAge == 0).isPresent();
+    }
+
+    /**
+     * The {@code max_age} of the request object of the authorization request, or of the pushed authorization request it
+     * refers to.
+     *
+     * @param request           the request
+     * @param parameterResolver the parameter resolver
+     * @return the max age, or {@code -1} when it is not a number
+     */
+    public static Optional<Long> getEmbeddedMaxAge(final HttpServletRequest request,
+                                                   final OAuth20RequestParameterResolver parameterResolver) {
+        return parameterResolver.resolveEmbeddedRequestParameter(request, OidcConstants.MAX_AGE)
+            .map(value -> NumberUtils.toLong(StringUtils.trim(value), -1));
+    }
+
+    /**
+     * Whether the authentication behind the profile exceeds the {@code max_age} of the request object of the authorization
+     * request, or of the pushed authorization request it refers to.
+     *
+     * @param request           the request
+     * @param parameterResolver the parameter resolver
+     * @param profile           the profile
+     * @return true or false
+     */
+    public static boolean isAuthenticationOlderThanEmbeddedMaxAge(final HttpServletRequest request,
+                                                                  final OAuth20RequestParameterResolver parameterResolver,
+                                                                  final OAuth20UserProfile profile) {
+        return getAuthenticationDate(profile)
+            .filter(authenticationDate -> isAuthenticationOlderThanEmbeddedMaxAge(request, parameterResolver, authenticationDate))
+            .isPresent();
+    }
+
+    /**
+     * Whether the authentication date exceeds the {@code max_age} of the request object of the authorization request, or
+     * of the pushed authorization request it refers to.
+     *
+     * @param request            the request
+     * @param parameterResolver  the parameter resolver
+     * @param authenticationDate the authentication date
+     * @return true or false
+     */
+    public static boolean isAuthenticationOlderThanEmbeddedMaxAge(final HttpServletRequest request,
+                                                                  final OAuth20RequestParameterResolver parameterResolver,
+                                                                  final ZonedDateTime authenticationDate) {
+        return isOlderThanMaxAge(authenticationDate, getEmbeddedMaxAge(request, parameterResolver));
+    }
+
+    /**
+     * Whether the authentication behind the profile happened at or after the given instant, to the second.
+     *
+     * @param profile the profile
+     * @param instant the instant
+     * @return true or false
+     */
+    public static boolean isAuthenticatedSince(final OAuth20UserProfile profile, final Instant instant) {
+        return getAuthenticationDate(profile)
+            .filter(authenticationDate -> authenticationDate.toEpochSecond() >= instant.getEpochSecond())
             .isPresent();
     }
 

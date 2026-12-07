@@ -17,8 +17,9 @@ function authorizationParameters(scopes, state = "st4te") {
         "nonce=vn4qulthnx";
 }
 
-async function pushAuthorizationRequest(scopes, state = "st4te") {
-    const body = await cas.doRequest(`https://localhost:8443/cas/oidc/oidcPushAuthorize?${authorizationParameters(scopes, state)}`, "POST", {
+async function pushAuthorizationRequest(scopes, state = "st4te", extraParameters = "") {
+    const parameters = `${authorizationParameters(scopes, state)}${extraParameters ? `&${extraParameters}` : ""}`;
+    const body = await cas.doRequest(`https://localhost:8443/cas/oidc/oidcPushAuthorize?${parameters}`, "POST", {
         "Content-Type": "application/x-www-form-urlencoded",
         "User-Agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/51.0.2704.103 Safari/537.36",
         "Authorization": authzHeader
@@ -117,6 +118,20 @@ async function verifyRememberedConsent(page) {
 }
 
 /**
+ * prompt=login in a pushed request cannot be removed from it once the end-user logged in again: CAS asks for a login
+ * despite the single sign-on session, and the request then resumes without asking again.
+ */
+async function verifyPushedFreshLogin(page) {
+    await cas.log("prompt=login in a pushed request asks for a fresh login once");
+    const requestUri = await pushAuthorizationRequest("openid email profile", "st4te", "prompt=login");
+    await cas.goto(page, `${authzUrl}?client_id=client&request_uri=${requestUri}`);
+    await cas.sleep(1000);
+    await cas.assertVisibility(page, "#username");
+    await cas.loginWith(page);
+    await assertCodeDelivered(page);
+}
+
+/**
  * A browser without IndexedDB cannot remember a decision, so the consent page must ask every time rather than follow
  * the approval link by itself.
  */
@@ -158,6 +173,9 @@ async function verifyConsentWithoutBrowserStorage(browser) {
     await cas.sleep(1000);
     await cas.log(`Status: ${reused.status()} ${reused.statusText()}`);
     assert(reused.status() === 401);
+    await cas.separator();
+
+    await verifyPushedFreshLogin(page);
     await cas.separator();
 
     await verifyRememberedConsent(page);

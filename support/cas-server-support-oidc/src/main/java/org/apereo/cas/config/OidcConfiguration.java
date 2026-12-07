@@ -430,9 +430,11 @@ class OidcConfiguration {
             @Qualifier("oauthAuthorizationModelAndViewBuilder")
             final OAuth20AuthorizationModelAndViewBuilder oauthAuthorizationModelAndViewBuilder,
             @Qualifier(ServicesManager.BEAN_NAME)
-            final ServicesManager servicesManager) {
+            final ServicesManager servicesManager,
+            @Qualifier("oauthDistributedSessionStore")
+            final CasSessionStore oauthDistributedSessionStore) {
             return new OidcCallbackAuthorizeViewResolver(servicesManager,
-                oauthAuthorizationModelAndViewBuilder, oauthRequestParameterResolver);
+                oauthAuthorizationModelAndViewBuilder, oauthRequestParameterResolver, oauthDistributedSessionStore);
         }
 
         @Bean

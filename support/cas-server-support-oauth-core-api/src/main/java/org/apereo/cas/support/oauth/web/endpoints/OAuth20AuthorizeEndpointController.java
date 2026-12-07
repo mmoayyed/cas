@@ -198,6 +198,7 @@ public class OAuth20AuthorizeEndpointController<T extends OAuth20ConfigurationCo
             accessResult.throwExceptionIfNeeded();
 
             val modelAndView = buildAuthorizationForRequest(registeredService, request, response, service, authentication);
+            removeAnsweredSessionAttributes(request, response);
             return Optional.ofNullable(modelAndView)
                 .filter(ModelAndView::hasView)
                 .orElseGet(() -> {
@@ -278,11 +279,31 @@ public class OAuth20AuthorizeEndpointController<T extends OAuth20ConfigurationCo
                 .findFirst()
                 .orElseThrow(() -> new IllegalArgumentException("Unable to locate a builder for the authorization response"));
             LOGGER.debug("Answering the authorization request of client [{}] with [{}] at [{}]", registeredService.getClientId(), error, redirectUri);
-            return builder.build(registeredService, responseMode, redirectUri, parameters);
+            val answer = builder.build(registeredService, responseMode, redirectUri, parameters);
+            removeAnsweredSessionAttributes(request, response);
+            return answer;
         } catch (final Throwable e) {
             LoggingUtils.error(LOGGER, e);
             return OAuth20Utils.produceUnauthorizedErrorView(HttpStatus.FORBIDDEN);
         }
+    }
+
+    /**
+     * Remove the session attributes that only served the authorization request just answered, as named by
+     * {@link OAuth20Constants#REQUEST_ATTRIBUTE_ANSWERED_SESSION_ATTRIBUTES}.
+     *
+     * @param request  the request
+     * @param response the response
+     */
+    protected void removeAnsweredSessionAttributes(final HttpServletRequest request, final HttpServletResponse response) {
+        val sessionStore = getConfigurationContext().getSessionStore();
+        Optional.ofNullable(request.getAttribute(OAuth20Constants.REQUEST_ATTRIBUTE_ANSWERED_SESSION_ATTRIBUTES))
+            .filter(Collection.class::isInstance)
+            .map(value -> (Collection<?>) value)
+            .stream()
+            .flatMap(names -> names.stream().map(Object::toString))
+            .filter(key -> sessionStore.get(request, key).isPresent())
+            .forEach(key -> sessionStore.set(request, response, key, null));
     }
 
     /**

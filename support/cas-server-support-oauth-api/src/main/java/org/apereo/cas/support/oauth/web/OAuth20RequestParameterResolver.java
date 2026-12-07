@@ -314,6 +314,18 @@ public interface OAuth20RequestParameterResolver {
     }
 
     /**
+     * A parameter that the authorization request carries in its request object, or in the pushed authorization request it
+     * refers to with {@code request_uri}, rather than in its URL or form. Plain OAuth reads none.
+     *
+     * @param request the request
+     * @param name    the parameter name
+     * @return the parameter value
+     */
+    default Optional<String> resolveEmbeddedRequestParameter(final HttpServletRequest request, final String name) {
+        return Optional.empty();
+    }
+
+    /**
      * Is the provided parameter name on the query string.
      *
      * @param request the request

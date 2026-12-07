@@ -38,8 +38,11 @@ description: "CAS OAuth2/OIDC protocol behavior: token endpoint errors, RFC 8707
   as absent): `OidcCasAuthenticationInterceptor.preHandle` records the request, the callback marks it met after a new
   login (`REQUEST_ATTRIBUTE_NEW_LOGIN`), the profile is usable when the record is met or the profile's
   `authenticationDate` is at or after it (that date is missing when the authentication attribute release policy leaves
-  it out, hence the callback mark), the redirect action builder sends `renew`, and the OIDC authorize controller removes
-  the record on grant and on error answers. Embedded `max_age` > 0 is compared with the authentication date (interceptor, builder, callback).
+  it out, hence the callback mark), the redirect action builder sends `renew`. The interceptor names the record in the
+  `REQUEST_ATTRIBUTE_ANSWERED_SESSION_ATTRIBUTES` request attribute, and `OAuth20AuthorizeEndpointController` (both
+  `/oauth2.0/authorize` and `/oidc/authorize`) removes those session attributes on grant and on error answers.
+  Request-object claims read as `String` accept numbers and booleans (`max_age` is a JSON number); reading them with
+  `getStringClaim` used to throw from the callback URL resolver. Embedded `max_age` > 0 is compared with the authentication date (interceptor, builder, callback).
   Under `prompt=none` an embedded fresh login or exceeded `max_age` is `login_required`, else gateway logins loop.
   `getJwtRequestClaim` with `Object.class` returns the raw claim (numeric `max_age`). The callback resolver unions the
   prompts of the saved URL and of the callback request (which carries `request` and `request_uri`).

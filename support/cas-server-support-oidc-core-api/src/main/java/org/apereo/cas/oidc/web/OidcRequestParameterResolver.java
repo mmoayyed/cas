@@ -63,9 +63,9 @@ public class OidcRequestParameterResolver extends DefaultOAuth20RequestParameter
      * The prompt values of the authorization request: those of the authorize URL or form, and those of the request object,
      * or of the pushed authorization request that the request refers to with {@code request_uri}, which take part in the
      * request as its other parameters do (OpenID Connect Core 1.0, section 6.3.3; RFC 9101, section 5; RFC 9126,
-     * section 4). {@code prompt=login} is honored only on the authorize request itself: once the end-user logged in again,
-     * CAS takes it off the authorize URL to resume the request, which it cannot do for a request object or a pushed
-     * request, so honoring it there would ask for a login again and again.
+     * section 4). These prompt values leave out the {@code prompt=login} of a request object or pushed request: CAS takes
+     * {@code prompt=login} off the authorize URL to resume the request after a fresh login, which it cannot do for those,
+     * so their fresh login is handled through session records instead ({@link org.apereo.cas.oidc.util.OidcEmbeddedFreshLogin}).
      *
      * @param request the request
      * @return the prompt values
@@ -73,8 +73,7 @@ public class OidcRequestParameterResolver extends DefaultOAuth20RequestParameter
     @Override
     public Set<String> resolveRequestedPromptValues(final HttpServletRequest request) {
         val values = super.resolveRequestedPromptValues(request);
-        Stream.of(resolveRequestObjectPrompt(request), resolvePushedAuthorizationRequestPrompt(request))
-            .flatMap(Optional::stream)
+        resolveEmbeddedRequestParameter(request, OAuth20Constants.PROMPT).stream()
             .map(value -> StringUtils.split(value, ' '))
             .flatMap(Arrays::stream)
             .filter(value -> !OidcConstants.PROMPT_LOGIN.equalsIgnoreCase(value))
@@ -82,31 +81,41 @@ public class OidcRequestParameterResolver extends DefaultOAuth20RequestParameter
         return values;
     }
 
-    private Optional<String> resolveRequestObjectPrompt(final HttpServletRequest request) {
+    /**
+     * A parameter of the request object of the request, else of the pushed authorization request that the request refers
+     * to with {@code request_uri} (its request object's, else its own), when it was issued to the client of the request.
+     *
+     * @param request the request
+     * @param name    the parameter name
+     * @return the parameter value
+     */
+    @Override
+    public Optional<String> resolveEmbeddedRequestParameter(final HttpServletRequest request, final String name) {
+        return resolveRequestObjectParameter(request, name)
+            .or(() -> resolvePushedAuthorizationRequestParameter(request, name));
+    }
+
+    private Optional<String> resolveRequestObjectParameter(final HttpServletRequest request, final String name) {
         return Optional.ofNullable(request.getParameter(OAuth20Constants.REQUEST))
             .filter(StringUtils::isNotBlank)
             .filter(_ -> isRequestParameterSupported(request))
             .map(requestObject -> FunctionUtils.doAndHandle(
-                () -> resolveJwtRequestParameter(request, requestObject, OAuth20Constants.PROMPT, String.class),
-                _ -> null).get());
+                () -> resolveJwtRequestParameter(request, requestObject, name, Object.class),
+                _ -> null).get())
+            .map(Object::toString)
+            .filter(StringUtils::isNotBlank);
     }
 
-    /**
-     * The prompt of the pushed authorization request that the request refers to: its request object's, else its own.
-     *
-     * @param request the request
-     * @return the prompt
-     */
-    private Optional<String> resolvePushedAuthorizationRequestPrompt(final HttpServletRequest request) {
+    private Optional<String> resolvePushedAuthorizationRequestParameter(final HttpServletRequest request, final String name) {
         return resolvePushedAuthorizationRequest(request)
             .map(holder -> FunctionUtils.doAndHandle(() -> {
                 val pushedRequestObject = Objects.toString(holder.getParameters().get(OAuth20Constants.REQUEST), StringUtils.EMPTY);
-                val prompt = StringUtils.isNotBlank(pushedRequestObject)
-                    ? resolveJwtRequestParameter(pushedRequestObject, holder.getRegisteredService(), OAuth20Constants.PROMPT, String.class)
+                val value = StringUtils.isNotBlank(pushedRequestObject)
+                    ? resolveJwtRequestParameter(pushedRequestObject, holder.getRegisteredService(), name, Object.class)
                     : null;
-                return StringUtils.defaultIfBlank(prompt, Objects.toString(holder.getParameters().get(OAuth20Constants.PROMPT), StringUtils.EMPTY));
+                return Objects.toString(value, Objects.toString(holder.getParameters().get(name), StringUtils.EMPTY));
             }, e -> {
-                LOGGER.debug("Unable to read the prompt of the pushed authorization request: [{}]", e.getMessage());
+                LOGGER.debug("Unable to read [{}] of the pushed authorization request: [{}]", name, e.getMessage());
                 return null;
             }).get())
             .filter(StringUtils::isNotBlank);

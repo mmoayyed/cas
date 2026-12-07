@@ -524,6 +524,12 @@ public interface OAuth20Constants {
     String INTERACTION_REQUIRED = "interaction_required";
 
     /**
+     * Request attribute: the session attributes, a collection of their names, that only serve the authorization request
+     * being processed and that the authorization endpoint removes once it answers the request, granted or refused.
+     */
+    String REQUEST_ATTRIBUTE_ANSWERED_SESSION_ATTRIBUTES = "oauthAnsweredSessionAttributes";
+
+    /**
      * DPoP header.
      */
     String DPOP = "DPoP";

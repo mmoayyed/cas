@@ -480,6 +480,10 @@ public class DefaultOAuth20RequestParameterResolver implements OAuth20RequestPar
         return List.of("*");
     }
 
+    /**
+     * A claim of the request object as the requested type: an array or collection of its values, the raw claim for
+     * {@code Object}, or a string, which a number or boolean claim such as {@code max_age} is read as.
+     */
     private static <T> @Nullable T getJwtRequestClaim(final JWTClaimsSet jwt, final String name, final Class<T> clazz) throws Exception {
         if (clazz.isArray()) {
             val values = getJwtRequestClaimValues(jwt, name);
@@ -487,6 +491,13 @@ public class DefaultOAuth20RequestParameterResolver implements OAuth20RequestPar
         }
         if (Collection.class.isAssignableFrom(clazz)) {
             return clazz.cast(getJwtRequestClaimValues(jwt, name));
+        }
+        if (Object.class.equals(clazz)) {
+            return clazz.cast(jwt.getClaim(name));
+        }
+        val claim = jwt.getClaim(name);
+        if (String.class.equals(clazz) && (claim instanceof Number || claim instanceof Boolean)) {
+            return clazz.cast(claim.toString());
         }
         return clazz.cast(jwt.getStringClaim(name));
     }

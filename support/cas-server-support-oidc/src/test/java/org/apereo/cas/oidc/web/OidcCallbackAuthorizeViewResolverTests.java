@@ -6,6 +6,7 @@ import org.apereo.cas.oidc.AbstractOidcTests;
 import org.apereo.cas.oidc.OidcConstants;
 import org.apereo.cas.oidc.ticket.OidcPushedAuthorizationRequest;
 import org.apereo.cas.oidc.ticket.OidcPushedAuthorizationRequestFactory;
+import org.apereo.cas.oidc.util.OidcEmbeddedFreshLogin;
 import org.apereo.cas.services.RegisteredServiceTestUtils;
 import org.apereo.cas.support.oauth.OAuth20Constants;
 import org.apereo.cas.support.oauth.OAuth20GrantTypes;
@@ -213,6 +214,52 @@ class OidcCallbackAuthorizeViewResolverTests extends AbstractOidcTests {
         assertEquals("https://client.example.org/cb", assertInstanceOf(RedirectView.class, mv.getView()).getUrl());
         assertEquals(OidcConstants.LOGIN_REQUIRED, mv.getModel().get(OAuth20Constants.ERROR));
         assertEquals("s2", mv.getModel().get(OAuth20Constants.STATE));
+
+        holder.getParameters().put(OidcConstants.MAX_AGE, "0");
+        val freshLoginTicket = ((OidcPushedAuthorizationRequestFactory) defaultTicketFactory.get(OidcPushedAuthorizationRequest.class)).create(holder);
+        ticketRegistry.addTicket(freshLoginTicket);
+        val freshLoginRequest = new MockHttpServletRequest();
+        freshLoginRequest.addParameter(OAuth20Constants.CLIENT_ID, registeredService.getClientId());
+        freshLoginRequest.addParameter(OidcConstants.REQUEST_URI, freshLoginTicket.getId());
+        val profile = new DefaultOAuth20UserProfile("casuser");
+        freshLoginRequest.setAttribute(OAuth20Constants.REQUEST_ATTRIBUTE_AUTHENTICATED_PROFILE, profile);
+        val refused = callbackAuthorizeViewResolver.resolve(freshLoginRequest, new MockHttpServletResponse(), profile, url);
+        assertEquals(OidcConstants.LOGIN_REQUIRED, refused.getModel().get(OAuth20Constants.ERROR));
+    }
+
+    /**
+     * The callback of a new login meets the fresh login that a pushed request asked for, whether or not the profile carries
+     * its authentication date.
+     */
+    @Test
+    void verifyNewLoginMeetsFreshLoginOfPushedAuthorizationRequest() throws Throwable {
+        val registeredService = getOidcRegisteredService(UUID.randomUUID().toString(), "^https://client\\.example\\.org/cb.*");
+        servicesManager.save(registeredService);
+        val holder = AccessTokenRequestContext.builder()
+            .clientId(registeredService.getClientId())
+            .service(RegisteredServiceTestUtils.getService())
+            .authentication(RegisteredServiceTestUtils.getAuthentication())
+            .registeredService(registeredService)
+            .grantType(OAuth20GrantTypes.AUTHORIZATION_CODE)
+            .responseType(OAuth20ResponseTypes.CODE)
+            .redirectUri("https://client.example.org/cb")
+            .build();
+        holder.getParameters().put(OAuth20Constants.PROMPT, OidcConstants.PROMPT_LOGIN);
+        val ticket = ((OidcPushedAuthorizationRequestFactory) defaultTicketFactory.get(OidcPushedAuthorizationRequest.class)).create(holder);
+        ticketRegistry.addTicket(ticket);
+
+        val request = new MockHttpServletRequest();
+        request.addParameter(OAuth20Constants.CLIENT_ID, registeredService.getClientId());
+        request.addParameter(OidcConstants.REQUEST_URI, ticket.getId());
+        val response = new MockHttpServletResponse();
+        OidcEmbeddedFreshLogin.recordRequested(request, response, oauthDistributedSessionStore);
+        val profile = new DefaultOAuth20UserProfile("casuser");
+        assertFalse(OidcEmbeddedFreshLogin.isMet(request, oauthDistributedSessionStore, profile));
+
+        request.setAttribute(OAuth20Constants.REQUEST_ATTRIBUTE_NEW_LOGIN, Boolean.TRUE);
+        val url = "https://cas.org/something?" + OAuth20Constants.CLIENT_ID + '=' + registeredService.getClientId();
+        assertInstanceOf(RedirectView.class, callbackAuthorizeViewResolver.resolve(request, response, profile, url).getView());
+        assertTrue(OidcEmbeddedFreshLogin.isMet(request, oauthDistributedSessionStore, profile));
     }
 
     @Test

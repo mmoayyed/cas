@@ -40,8 +40,9 @@ class PalantirApplicationChecks {
         }
         const expired = PalantirApplicationChecks.expiredOn(service);
         if (expired) {
+            const on = expired.date.toLocaleDateString(undefined, {dateStyle: "medium", ...(expired.utc ? {timeZone: "UTC"} : {})});
             checks.push({key: "expired", label: "Expired", tone: "is-warning", icon: "mdi-calendar-remove-outline",
-                detail: `Expired on ${expired.toLocaleDateString(undefined, {dateStyle: "medium"})}; CAS refuses sign-ins to it.`});
+                detail: `Expired on ${on}; CAS refuses sign-ins to it.`});
         }
         if (PalantirApplicationChecks.undocumented(service)) {
             checks.push({key: "undocumented", label: "Undocumented", tone: "is-info", icon: "mdi-text-box-remove-outline",
@@ -212,10 +213,13 @@ class PalantirApplicationChecks {
     /**
      * When the application expired, if its expiration date has passed. A date and time without a zone, in ISO form or as
      * <code>MM/dd/yyyy HH:mm</code> or <code>MM/dd/yyyy hh:mm a</code>, is read as UTC, as CAS reads it, and a zone name
-     * after the offset is set aside.
+     * after the offset is set aside. A date alone, <code>yyyy-MM-dd</code> as the wizard saves it or
+     * <code>MM/dd/yyyy</code>, takes the server's time of day in CAS, so it counts as expired only once that whole UTC
+     * day has passed; a date or date-time without a zone is shown as written, in UTC.
      *
      * @param service the application's definition
-     * @returns {Date|null} the expiration date, or null
+     * @returns {{date: Date, utc: boolean}|null} the expiration date, and whether it was written without a zone and is
+     *          shown in UTC, or null
      */
     static expiredOn(service) {
         const value = service.expirationPolicy?.expirationDate;
@@ -223,13 +227,20 @@ class PalantirApplicationChecks {
             return null;
         }
         const text = String(value).trim();
+        const iso = /^(\d{4})-(\d{2})-(\d{2})$/.exec(text);
+        const slashed = /^(\d{1,2})\/(\d{1,2})\/(\d{4})$/.exec(text);
+        if (iso || slashed) {
+            const [year, month, day] = iso ? [iso[1], iso[2], iso[3]] : [slashed[3], slashed[1], slashed[2]];
+            const start = new Date(Date.UTC(Number(year), Number(month) - 1, Number(day)));
+            return Number.isNaN(start.getTime()) || start.getTime() + 86400000 > Date.now() ? null : {date: start, utc: true};
+        }
         const american = /^(\d{1,2})\/(\d{1,2})\/(\d{4})\s+(\d{1,2}):(\d{2})(?:\s*([AP]M))?$/i.exec(text);
         const local = /T\d{2}:\d{2}/.test(text) && !/(Z|[+-]\d{2}:?\d{2})(\[.*\])?$/i.test(text);
         const hour = american ? Number(american[4]) % (american[6] ? 12 : 24) + (/^PM$/i.test(american[6] ?? "") ? 12 : 0) : 0;
         const date = american
             ? new Date(Date.UTC(Number(american[3]), Number(american[1]) - 1, Number(american[2]), hour, Number(american[5])))
             : new Date(local ? `${text}Z` : text.replace(/\[.*\]$/, ""));
-        return Number.isNaN(date.getTime()) || date.getTime() > Date.now() ? null : date;
+        return Number.isNaN(date.getTime()) || date.getTime() > Date.now() ? null : {date, utc: Boolean(american) || local};
     }
 
     /**

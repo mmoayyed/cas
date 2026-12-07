@@ -231,11 +231,14 @@ class DefaultOidcRequestParameterResolverTests extends AbstractOidcTests {
         servicesManager.save(service);
         val claims = new JWTClaimsSet.Builder(requestObjectClaims(service.getClientId()))
             .claim(OAuth20Constants.PROMPT, "none login")
+            .claim(OidcConstants.MAX_AGE, 300)
             .build();
         val jwt = new SignedJWT(new JWSHeader(JWSAlgorithm.HS256), claims);
         jwt.sign(new MACSigner(service.getClientSecret().getBytes(StandardCharsets.UTF_8)));
-        assertEquals(Set.of(OidcConstants.PROMPT_NONE),
-            oauthRequestParameterResolver.resolveSupportedPromptValues(requestWith(service.getClientId(), jwt.serialize())));
+        val request = requestWith(service.getClientId(), jwt.serialize());
+        assertEquals(Set.of(OidcConstants.PROMPT_NONE), oauthRequestParameterResolver.resolveSupportedPromptValues(request));
+        assertEquals("none login", oauthRequestParameterResolver.resolveEmbeddedRequestParameter(request, OAuth20Constants.PROMPT).orElseThrow());
+        assertEquals("300", oauthRequestParameterResolver.resolveEmbeddedRequestParameter(request, OidcConstants.MAX_AGE).orElseThrow());
     }
 
     /**
@@ -255,6 +258,7 @@ class DefaultOidcRequestParameterResolverTests extends AbstractOidcTests {
             .responseType(OAuth20ResponseTypes.CODE)
             .build();
         holder.getParameters().put(OAuth20Constants.PROMPT, "consent login");
+        holder.getParameters().put(OidcConstants.MAX_AGE, "0");
         val ticket = ((OidcPushedAuthorizationRequestFactory) defaultTicketFactory.get(OidcPushedAuthorizationRequest.class)).create(holder);
         ticketRegistry.addTicket(ticket);
 
@@ -262,6 +266,7 @@ class DefaultOidcRequestParameterResolverTests extends AbstractOidcTests {
         request.addParameter(OAuth20Constants.CLIENT_ID, service.getClientId());
         request.addParameter(OidcConstants.REQUEST_URI, ticket.getId());
         assertEquals(Set.of(OidcConstants.PROMPT_CONSENT), oauthRequestParameterResolver.resolveSupportedPromptValues(request));
+        assertEquals("0", oauthRequestParameterResolver.resolveEmbeddedRequestParameter(request, OidcConstants.MAX_AGE).orElseThrow());
 
         val otherClient = new MockHttpServletRequest();
         otherClient.addParameter(OAuth20Constants.CLIENT_ID, UUID.randomUUID().toString());

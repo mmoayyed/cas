@@ -11,7 +11,8 @@ import jakarta.servlet.http.HttpServletRequest;
 
 /**
  * This is {@link OidcCasClientRedirectActionBuilder}, which asks CAS to act as a gateway for {@code prompt=none}, and to
- * renew the credentials for {@code prompt=login}, {@code max_age=0}, or when the single sign-on session is older than {@code max_age}.
+ * renew the credentials for {@code prompt=login}, {@code max_age=0}, or when the single sign-on session is older than {@code max_age},
+ * whether the authorize URL, the request object or the pushed authorization request carries them.
  *
  * @author Misagh Moayyed
  * @since 5.0.0
@@ -38,11 +39,20 @@ public class OidcCasClientRedirectActionBuilder extends OAuth20DefaultCasClientR
         if (prompts.contains(OidcConstants.PROMPT_NONE)) {
             gateway = true;
         } else if (prompts.contains(OidcConstants.PROMPT_LOGIN) || OidcRequestSupport.isZeroMaxAgeAuthorizationRequest(request)
-            || oidcRequestSupport.isCasAuthenticationOldForMaxAgeAuthorizationRequest(request)) {
+            || oidcRequestSupport.isCasAuthenticationOldForMaxAgeAuthorizationRequest(request)
+            || OidcRequestSupport.isFreshLoginRequestedByEmbeddedRequest(request, parameterResolver)
+            || isCasAuthenticationOlderThanEmbeddedMaxAge(request)) {
             renew = true;
         }
         val url = build(serviceUrl, renew, gateway);
         LOGGER.debug("Final redirect url is [{}]", url);
         return url;
+    }
+
+    private boolean isCasAuthenticationOlderThanEmbeddedMaxAge(final HttpServletRequest request) {
+        return oidcRequestSupport.isCasAuthenticationAvailable(request)
+            .filter(authentication -> OidcRequestSupport.isAuthenticationOlderThanEmbeddedMaxAge(request,
+                parameterResolver, authentication.getAuthenticationDate()))
+            .isPresent();
     }
 }

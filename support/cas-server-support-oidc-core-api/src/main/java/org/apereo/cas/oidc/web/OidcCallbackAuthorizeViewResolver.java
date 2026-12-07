@@ -2,6 +2,7 @@ package org.apereo.cas.oidc.web;
 
 import module java.base;
 import org.apereo.cas.oidc.OidcConstants;
+import org.apereo.cas.oidc.util.OidcEmbeddedFreshLogin;
 import org.apereo.cas.oidc.util.OidcRequestSupport;
 import org.apereo.cas.services.ServicesManager;
 import org.apereo.cas.support.oauth.OAuth20Constants;
@@ -14,6 +15,7 @@ import org.apereo.cas.support.oauth.web.response.callback.OAuth20AuthorizationMo
 import org.apereo.cas.support.oauth.web.views.OAuth20CallbackAuthorizeViewResolver;
 import org.apereo.cas.util.CollectionUtils;
 import org.apereo.cas.util.function.FunctionUtils;
+import org.apereo.cas.web.CasSessionStore;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import lombok.val;
@@ -46,10 +48,13 @@ public class OidcCallbackAuthorizeViewResolver implements OAuth20CallbackAuthori
 
     private final OAuth20RequestParameterResolver oauthRequestParameterResolver;
 
+    private final CasSessionStore sessionStore;
+
     /**
      * Resume the authorization request after the login handshake. Its prompt values are those of the authorize URL and,
      * since the callback carries the request object and {@code request_uri} of the request, those of its request object
-     * or pushed authorization request.
+     * or pushed authorization request. A new login meets the fresh login that the request object or pushed request asked
+     * for, which is recorded in the session ({@link OidcEmbeddedFreshLogin}).
      *
      * @param request  the callback request
      * @param response the response
@@ -60,11 +65,15 @@ public class OidcCallbackAuthorizeViewResolver implements OAuth20CallbackAuthori
     @Override
     public ModelAndView resolve(final HttpServletRequest request, final HttpServletResponse response,
                                 final @Nullable OAuth20UserProfile profile, final String url) {
+        if (Boolean.TRUE.equals(request.getAttribute(OAuth20Constants.REQUEST_ATTRIBUTE_NEW_LOGIN))
+            && OidcRequestSupport.isFreshLoginRequestedByEmbeddedRequest(request, oauthRequestParameterResolver)) {
+            OidcEmbeddedFreshLogin.recordMet(request, response, sessionStore);
+        }
         val prompt = new HashSet<>(oauthRequestParameterResolver.resolveSupportedPromptValues(url));
         prompt.addAll(oauthRequestParameterResolver.resolveSupportedPromptValues(request));
         if (prompt.contains(OidcConstants.PROMPT_NONE)) {
             val validatedProfile = request.getAttribute(OAuth20Constants.REQUEST_ATTRIBUTE_AUTHENTICATED_PROFILE) != null ? profile : null;
-            if (validatedProfile != null && !isFreshLoginRequired(prompt, url, validatedProfile)) {
+            if (validatedProfile != null && !isFreshLoginRequired(request, prompt, url, validatedProfile)) {
                 LOGGER.trace("Redirecting to URL [{}] without prompting for login", url);
                 return OAuth20CallbackAuthorizeViewResolver.asDefault().resolve(request, response, validatedProfile, url);
             }
@@ -123,16 +132,21 @@ public class OidcCallbackAuthorizeViewResolver implements OAuth20CallbackAuthori
      * {@code max_age=0}, or a {@code max_age} that the authentication behind the profile exceeds. Under {@code prompt=none}
      * such a request is answered with {@code login_required}; resuming it would send the browser back to the login handshake
      * without end, since the gateway login only reuses the single sign-on session (OpenID Connect Core, section 3.1.2.6).
+     * The request object or pushed authorization request that the callback carries counts as the authorize URL does.
      *
+     * @param request the callback request
      * @param prompt  the prompt values of the request
      * @param url     the url of the request
      * @param profile the profile
      * @return true or false
      */
-    protected boolean isFreshLoginRequired(final Set<String> prompt, final String url, final OAuth20UserProfile profile) {
+    protected boolean isFreshLoginRequired(final HttpServletRequest request, final Set<String> prompt,
+                                           final String url, final OAuth20UserProfile profile) {
         return prompt.contains(OidcConstants.PROMPT_LOGIN)
             || OidcRequestSupport.isZeroMaxAgeAuthorizationRequest(url)
-            || OidcRequestSupport.isCasAuthenticationOldForMaxAgeAuthorizationRequest(url, profile);
+            || OidcRequestSupport.isCasAuthenticationOldForMaxAgeAuthorizationRequest(url, profile)
+            || OidcRequestSupport.isFreshLoginRequestedByEmbeddedRequest(request, oauthRequestParameterResolver)
+            || OidcRequestSupport.isAuthenticationOlderThanEmbeddedMaxAge(request, oauthRequestParameterResolver, profile);
     }
 
 }

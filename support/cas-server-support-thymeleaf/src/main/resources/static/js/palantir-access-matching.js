@@ -33,6 +33,8 @@ class PalantirApplicationMatcher {
 
     static sentAs = "service";
 
+    static sequence = 0;
+
     /**
      * Offer the tab when the applications endpoint is there, and wire the form and the links to each application.
      */
@@ -62,7 +64,9 @@ class PalantirApplicationMatcher {
     }
 
     /**
-     * Ask CAS which applications match an address, showing the lookup on the panel, and draw the answer.
+     * Ask CAS which applications match an address, showing the lookup on the panel, and draw the answer once the
+     * applications page's scripts, which tell whether an application is disabled, are loaded. An answer overtaken by a
+     * newer lookup meanwhile is dropped.
      *
      * @param service the address an application sends to CAS
      * @returns {Promise<boolean>} true once CAS answered
@@ -83,6 +87,11 @@ class PalantirApplicationMatcher {
             })
         });
         if (!answered) {
+            return false;
+        }
+        const sequence = ++PalantirApplicationMatcher.sequence;
+        await PalantirScripts.ready("applications");
+        if (sequence !== PalantirApplicationMatcher.sequence) {
             return false;
         }
         PalantirApplicationMatcher.shown = service;

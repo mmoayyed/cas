@@ -6,6 +6,7 @@ import org.apereo.cas.oidc.AbstractOidcTests;
 import org.apereo.cas.oidc.OidcConstants;
 import org.apereo.cas.oidc.jwks.OidcJsonWebKeyCacheKey;
 import org.apereo.cas.oidc.jwks.OidcJsonWebKeyUsage;
+import org.apereo.cas.oidc.util.OidcEmbeddedFreshLogin;
 import org.apereo.cas.services.OidcRegisteredService;
 import org.apereo.cas.support.oauth.OAuth20Constants;
 import org.apereo.cas.support.oauth.OAuth20ResponseModeTypes;
@@ -15,6 +16,7 @@ import org.apereo.cas.support.oauth.profile.OAuth20UserProfile;
 import org.apereo.cas.ticket.TicketGrantingTicket;
 import org.apereo.cas.ticket.accesstoken.OAuth20AccessToken;
 import org.apereo.cas.util.jwt.JsonWebTokenSigner;
+import org.apereo.cas.validation.CasProtocolViewFactory;
 import org.apereo.cas.web.flow.CasWebflowConstants;
 import com.jayway.jsonpath.JsonPath;
 import com.nimbusds.jwt.JWTClaimsSet;
@@ -28,6 +30,11 @@ import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Qualifier;
+import org.springframework.boot.test.context.TestConfiguration;
+import org.springframework.context.ConfigurableApplicationContext;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Import;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
@@ -37,7 +44,9 @@ import org.springframework.mock.web.MockHttpSession;
 import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.web.servlet.MvcResult;
 import org.springframework.web.servlet.ModelAndView;
+import org.springframework.web.servlet.View;
 import org.springframework.web.servlet.view.RedirectView;
+import org.springframework.web.util.UriUtils;
 import jakarta.servlet.http.Cookie;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
@@ -97,11 +106,27 @@ class OidcAuthorizeEndpointControllerTests {
     }
 
     /**
+     * The view that answers a client with a form posted to its redirect URI, as {@code CasValidationAutoConfiguration}
+     * defines it outside of tests, so that a {@code form_post} response renders here as it does in CAS.
+     */
+    @TestConfiguration(value = "PostResponseViewTestConfiguration", proxyBeanMethods = false)
+    static class PostResponseViewTestConfiguration {
+        @Bean
+        public View casPostResponseView(
+            @Qualifier(CasProtocolViewFactory.BEAN_NAME_THYMELEAF_VIEW_FACTORY)
+            final CasProtocolViewFactory casProtocolViewFactory,
+            final ConfigurableApplicationContext applicationContext) {
+            return casProtocolViewFactory.create(applicationContext, "protocol/" + CasWebflowConstants.VIEW_ID_POST_RESPONSE);
+        }
+    }
+
+    /**
      * Denying consent answers the client with {@code access_denied} at the redirect URI of the authorization request, as
      * granting it would: the pushed authorization request or the request object decides the redirect URI, the state and
      * the response mode, and the issuer is sent as in any other authorization response (RFC 9207).
      */
     @Nested
+    @Import(PostResponseViewTestConfiguration.class)
     @TestPropertySource(properties = "cas.authn.oidc.discovery.authorization-response-issuer-parameter-supported=true")
     class ConsentDenialRequests extends AbstractOidcTests {
         private static final String ISSUER = "https://sso.example.org/cas/oidc";
@@ -183,7 +208,7 @@ class OidcAuthorizeEndpointControllerTests {
             val session = seedAuthenticatedSession(id);
             val authorizeUrl = "https://sso.example.org/cas/oidc/%s?client_id=%s&redirect_uri=%s&response_type=code&scope=openid&prompt=none&state=%s"
                 .formatted(OidcConstants.AUTHORIZE_URL, id, URLEncoder.encode("https://oauth.example.org/silent", StandardCharsets.UTF_8),
-                    URLEncoder.encode(STATE, StandardCharsets.UTF_8));
+                    UriUtils.encodeQueryParam(STATE, StandardCharsets.UTF_8));
             val result = perform(authorizeUrl, session);
             assertNotEquals(OidcConstants.CONFIRM_VIEW, Optional.ofNullable(result.getModelAndView()).map(ModelAndView::getViewName).orElse(null));
             val redirectUrl = result.getResponse().getRedirectedUrl();
@@ -195,6 +220,45 @@ class OidcAuthorizeEndpointControllerTests {
             assertEquals(STATE, parameters.get(OAuth20Constants.STATE));
             assertEquals(ISSUER, parameters.get(OidcConstants.ISS));
             assertFalse(parameters.containsKey(OAuth20Constants.CODE));
+        }
+
+        /**
+         * The request object asks for a fresh login, which a new login met; the record of it is removed once the request
+         * is answered, here denied, so the same request object asks for a login again.
+         */
+        @Test
+        void verifyFreshLoginRecordIsRemovedOnceAnswered() throws Throwable {
+            val id = UUID.randomUUID().toString();
+            val service = getOidcRegisteredService(id);
+            service.setBypassApprovalPrompt(false);
+            servicesManager.save(service);
+
+            val claims = new JWTClaimsSet.Builder()
+                .issuer(id)
+                .audience(ISSUER)
+                .claim(OAuth20Constants.CLIENT_ID, id)
+                .claim(OAuth20Constants.REDIRECT_URI, "https://oauth.example.org/request-object")
+                .claim(OAuth20Constants.RESPONSE_TYPE, OAuth20ResponseTypes.CODE.getType())
+                .claim(OAuth20Constants.SCOPE, "openid profile")
+                .claim(OAuth20Constants.STATE, STATE)
+                .claim(OAuth20Constants.PROMPT, OidcConstants.PROMPT_LOGIN)
+                .build();
+            val requestObject = signWithServiceKey(service, claims);
+            val session = seedAuthenticatedSession(id);
+            val sessionRequest = new MockHttpServletRequest();
+            sessionRequest.setSession(session.session());
+            sessionRequest.addParameter(OAuth20Constants.CLIENT_ID, id);
+            sessionRequest.addParameter(OAuth20Constants.REQUEST, requestObject);
+            val key = OidcEmbeddedFreshLogin.getKey(sessionRequest).orElseThrow();
+            OidcEmbeddedFreshLogin.recordMet(sessionRequest, new MockHttpServletResponse(), oauthDistributedSessionStore);
+            assertTrue(oauthDistributedSessionStore.get(sessionRequest, key).isPresent());
+
+            val authorizeUrl = "https://sso.example.org/cas/oidc/%s?client_id=%s&response_type=code&scope=openid&request=%s".formatted(
+                OidcConstants.AUTHORIZE_URL, id, requestObject);
+            val redirectUrl = followDenialLink(authorizeUrl, session).getResponse().getRedirectedUrl();
+            assertNotNull(redirectUrl);
+            assertEquals(OAuth20Constants.ACCESS_DENIED, getQueryParameters(URI.create(redirectUrl)).get(OAuth20Constants.ERROR));
+            assertTrue(oauthDistributedSessionStore.get(sessionRequest, key).isEmpty());
         }
 
         @Test

@@ -2,8 +2,10 @@ package org.apereo.cas.oidc.web;
 
 import module java.base;
 import org.apereo.cas.oidc.OidcConstants;
+import org.apereo.cas.oidc.util.OidcEmbeddedFreshLogin;
 import org.apereo.cas.oidc.util.OidcRequestSupport;
 import org.apereo.cas.services.ServicesManager;
+import org.apereo.cas.support.oauth.OAuth20Constants;
 import org.apereo.cas.support.oauth.profile.OAuth20UserProfile;
 import org.apereo.cas.support.oauth.web.OAuth20CasAuthenticationInterceptor;
 import org.apereo.cas.support.oauth.web.OAuth20CasCallbackUrlResolver;
@@ -15,6 +17,7 @@ import org.apereo.cas.web.cookie.CasCookieBuilder;
 import lombok.extern.slf4j.Slf4j;
 import lombok.val;
 import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
 
 /**
  * This is {@link OidcCasAuthenticationInterceptor}, which also refuses the profile in the session for an authorization
@@ -37,13 +40,52 @@ public class OidcCasAuthenticationInterceptor extends OAuth20CasAuthenticationIn
             requestParameterResolver, callbackUrlResolver, casClientRedirectActionBuilder);
     }
 
+    /**
+     * Record when a request object or pushed authorization request first asked for a fresh login, before the profile in the
+     * session is looked at; see {@link #isAuthenticationUsable(HttpServletRequest, OAuth20UserProfile)}. The authorization
+     * endpoint removes the record once it answers the request.
+     *
+     * @param request  the request
+     * @param response the response
+     * @param handler  the handler
+     * @return true or false
+     * @throws Exception the exception
+     */
+    @Override
+    public boolean preHandle(final HttpServletRequest request, final HttpServletResponse response, final Object handler) throws Exception {
+        if (OidcRequestSupport.isFreshLoginRequestedByEmbeddedRequest(request, requestParameterResolver)) {
+            OidcEmbeddedFreshLogin.recordRequested(request, response, sessionStore);
+            OidcEmbeddedFreshLogin.getKey(request).ifPresent(key ->
+                request.setAttribute(OAuth20Constants.REQUEST_ATTRIBUTE_ANSWERED_SESSION_ATTRIBUTES, List.of(key)));
+        }
+        return super.preHandle(request, response, handler);
+    }
+
+    /**
+     * The profile in the session is not used when the authorization request asks for a fresh login, or for a login more
+     * recent than its {@code max_age}. On the authorize URL, {@code prompt=login} and {@code max_age=0} are removed once the
+     * end-user logged in again. Those of a request object or a pushed authorization request cannot be removed: they are
+     * met by the login that follows the record {@link #preHandle} makes in the session ({@link OidcEmbeddedFreshLogin}),
+     * so the request resumes after that login, and on the consent view, without asking again (OpenID Connect Core 1.0,
+     * sections 3.1.2.1 and 6.3.3; RFC 9126, section 4).
+     *
+     * @param request the request
+     * @param profile the profile
+     * @return true or false
+     */
     @Override
     protected boolean isAuthenticationUsable(final HttpServletRequest request, final OAuth20UserProfile profile) {
         val prompts = requestParameterResolver.resolveSupportedPromptValues(request);
         LOGGER.debug("Located OpenID Connect prompts from request as [{}]", prompts);
         if (prompts.contains(OidcConstants.PROMPT_LOGIN) || OidcRequestSupport.isZeroMaxAgeAuthorizationRequest(request)
-            || OidcRequestSupport.isCasAuthenticationOldForMaxAgeAuthorizationRequest(request, profile)) {
+            || OidcRequestSupport.isCasAuthenticationOldForMaxAgeAuthorizationRequest(request, profile)
+            || OidcRequestSupport.isAuthenticationOlderThanEmbeddedMaxAge(request, requestParameterResolver, profile)) {
             LOGGER.debug("Authorization request asks for a fresh login; the profile in the session is not used");
+            return false;
+        }
+        if (OidcRequestSupport.isFreshLoginRequestedByEmbeddedRequest(request, requestParameterResolver)
+            && !OidcEmbeddedFreshLogin.isMet(request, sessionStore, profile)) {
+            LOGGER.debug("Request object or pushed authorization request asks for a fresh login that has not happened yet");
             return false;
         }
         return super.isAuthenticationUsable(request, profile);

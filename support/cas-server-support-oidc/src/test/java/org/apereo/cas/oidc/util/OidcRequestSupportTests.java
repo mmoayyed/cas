@@ -147,4 +147,54 @@ class OidcRequestSupportTests extends AbstractOidcTests {
         request.setAttribute(OAuth20Constants.REQUEST_ATTRIBUTE_AUTHENTICATED_PROFILE, requestProfile);
         assertSame(requestProfile, OidcRequestSupport.isAuthenticationProfileAvailable(request, response, sessionStore).orElseThrow());
     }
+
+    /**
+     * The fresh login that a request object or pushed request asks for is met once the callback of a new login marks its
+     * record, or by an authentication made at or after the record; a stale record counts as absent and is replaced.
+     */
+    @Test
+    void verifyEmbeddedFreshLoginRecords() {
+        val request = new MockHttpServletRequest();
+        request.addParameter(OAuth20Constants.CLIENT_ID, "client");
+        request.addParameter(OidcConstants.REQUEST_URI, "urn:ietf:params:oauth:request_uri:1");
+        val response = new MockHttpServletResponse();
+        val sessionStore = new DefaultCasSessionStore("Test");
+        val earlier = new DefaultOAuth20UserProfile("casuser");
+        earlier.addAuthenticationAttribute(CasProtocolConstants.VALIDATION_CAS_MODEL_ATTRIBUTE_NAME_AUTHENTICATION_DATE,
+            ZonedDateTime.now(Clock.systemUTC()).minusMinutes(1));
+        val undated = new DefaultOAuth20UserProfile("casuser");
+        assertFalse(OidcEmbeddedFreshLogin.isMet(request, sessionStore, earlier));
+
+        OidcEmbeddedFreshLogin.recordRequested(request, response, sessionStore);
+        assertFalse(OidcEmbeddedFreshLogin.isMet(request, sessionStore, earlier));
+        assertFalse(OidcEmbeddedFreshLogin.isMet(request, sessionStore, undated));
+        val later = new DefaultOAuth20UserProfile("casuser");
+        later.addAuthenticationAttribute(CasProtocolConstants.VALIDATION_CAS_MODEL_ATTRIBUTE_NAME_AUTHENTICATION_DATE,
+            ZonedDateTime.now(Clock.systemUTC()).plusSeconds(1));
+        assertTrue(OidcEmbeddedFreshLogin.isMet(request, sessionStore, later));
+
+        OidcEmbeddedFreshLogin.recordMet(request, response, sessionStore);
+        assertTrue(OidcEmbeddedFreshLogin.isMet(request, sessionStore, undated));
+        val otherClient = new MockHttpServletRequest();
+        otherClient.addParameter(OAuth20Constants.CLIENT_ID, "other");
+        otherClient.addParameter(OidcConstants.REQUEST_URI, "urn:ietf:params:oauth:request_uri:1");
+        otherClient.setSession(request.getSession());
+        assertFalse(OidcEmbeddedFreshLogin.isMet(otherClient, sessionStore, undated));
+
+        val key = OidcEmbeddedFreshLogin.getKey(request).orElseThrow();
+        sessionStore.set(request, response, key, null);
+        assertFalse(OidcEmbeddedFreshLogin.isMet(request, sessionStore, undated));
+
+        val stale = Instant.now(Clock.systemUTC()).minus(OidcEmbeddedFreshLogin.RECORD_LIFETIME).minusSeconds(60);
+        sessionStore.set(request, response, key, "met:" + stale.getEpochSecond());
+        assertFalse(OidcEmbeddedFreshLogin.isMet(request, sessionStore, undated));
+        OidcEmbeddedFreshLogin.recordRequested(request, response, sessionStore);
+        assertTrue(sessionStore.get(request, key).orElseThrow().toString().startsWith("pending:"));
+
+        val byValue = new MockHttpServletRequest();
+        byValue.addParameter(OAuth20Constants.CLIENT_ID, "client");
+        byValue.addParameter(OAuth20Constants.REQUEST, "eyJhbGciOiJIUzI1NiJ9.e30.c2lnbmF0dXJl");
+        assertNotEquals(key, OidcEmbeddedFreshLogin.getKey(byValue).orElseThrow());
+        assertTrue(OidcEmbeddedFreshLogin.getKey(new MockHttpServletRequest()).isEmpty());
+    }
 }

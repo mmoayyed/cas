@@ -31,7 +31,7 @@ Palantir's shell, helpers, widgets and escaping rules are in the `cas-palantir` 
   ignoring case as CAS does, matches `PROBE`; compiled once per `registeredServicesVersion`), plain HTTP (the scheme before the
   pattern's first `://`, compiled alone, accepts `http`, and the host after it is not only localhost, 127.0.0.1 or
   [::1], alone or as a group, whatever port follows), same matching strategy and pattern as a CAS application evaluated first (order, name, id; CAS
-  applications only: other protocols' locators pick by client id, SAML2 metadata or WS-Federation realm), expired (zone-less dates read as UTC, as CAS does; CAS still
+  applications only: other protocols' locators pick by client id, SAML2 metadata or WS-Federation realm), expired (zone-less date-times read as UTC, as CAS does; a date alone, `yyyy-MM-dd` or `MM/dd/yyyy`, only after its whole UTC day and shown as that date; CAS still
   matches it and refuses sign-ins) and undocumented. SAML2 entity ids are not checked as
   addresses, and a pattern the browser cannot compile is skipped. Cards show `tag(service)`, *Needs a Look*
   (`applicationChecksOnly`, not remembered) joins the type filter's search, and the page lists them in

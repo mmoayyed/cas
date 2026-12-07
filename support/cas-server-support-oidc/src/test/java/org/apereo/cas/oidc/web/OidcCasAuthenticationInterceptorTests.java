@@ -5,12 +5,24 @@ import org.apereo.cas.CasProtocolConstants;
 import org.apereo.cas.mock.MockTicketGrantingTicket;
 import org.apereo.cas.oidc.AbstractOidcTests;
 import org.apereo.cas.oidc.OidcConstants;
+import org.apereo.cas.oidc.ticket.OidcPushedAuthorizationRequest;
+import org.apereo.cas.oidc.ticket.OidcPushedAuthorizationRequestFactory;
+import org.apereo.cas.services.RegisteredServiceTestUtils;
 import org.apereo.cas.support.oauth.OAuth20Constants;
+import org.apereo.cas.support.oauth.OAuth20GrantTypes;
+import org.apereo.cas.support.oauth.OAuth20ResponseTypes;
 import org.apereo.cas.support.oauth.profile.DefaultOAuth20UserProfile;
 import org.apereo.cas.support.oauth.profile.OAuth20UserProfile;
 import org.apereo.cas.support.oauth.web.OAuth20CasCallbackUrlResolver;
+import org.apereo.cas.support.oauth.web.response.accesstoken.ext.AccessTokenRequestContext;
 import org.apereo.cas.ticket.TicketGrantingTicket;
+import org.apereo.cas.util.RandomUtils;
 import org.apereo.cas.web.cookie.CasCookieBuilder;
+import com.nimbusds.jose.JWSAlgorithm;
+import com.nimbusds.jose.JWSHeader;
+import com.nimbusds.jose.crypto.MACSigner;
+import com.nimbusds.jwt.JWTClaimsSet;
+import com.nimbusds.jwt.SignedJWT;
 import lombok.val;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
@@ -96,10 +108,92 @@ class OidcCasAuthenticationInterceptorTests extends AbstractOidcTests {
         assertEquals(profile.getId(), ((OAuth20UserProfile) request.getAttribute(OAuth20Constants.REQUEST_ATTRIBUTE_AUTHENTICATED_PROFILE)).getId());
     }
 
+    /**
+     * {@code prompt=login} of a pushed authorization request cannot be removed from it once the end-user logged in again:
+     * the login is met by an authentication at or after the instant the request first asked for it.
+     */
+    @Test
+    void verifyPromptLoginOfPushedAuthorizationRequest() throws Throwable {
+        val clientId = pushAuthorizationRequest(Map.of(OAuth20Constants.PROMPT, OidcConstants.PROMPT_LOGIN));
+        when(cookieBuilder.retrieveCookieValue(request)).thenReturn(ticketGrantingTicket.getId());
+        storeProfileIntoSession(request, profileAuthenticatedAt(clientId, ZonedDateTime.now(Clock.systemUTC()).minusSeconds(30)));
+        val interceptor = newInterceptor();
+        assertRedirectsToLogin(interceptor);
+        assertTrue(response.getHeader(HttpHeaders.LOCATION).contains(CasProtocolConstants.PARAMETER_RENEW + "=true"));
+
+        storeProfileIntoSession(request, profileAuthenticatedAt(clientId, ZonedDateTime.now(Clock.systemUTC()).plusSeconds(1)));
+        response = new MockHttpServletResponse();
+        assertTrue(interceptor.preHandle(request, response, new Object()));
+        response = new MockHttpServletResponse();
+        assertTrue(interceptor.preHandle(request, response, new Object()));
+    }
+
+    @Test
+    void verifyMaxAgeOfPushedAuthorizationRequest() throws Throwable {
+        val clientId = pushAuthorizationRequest(Map.of(OidcConstants.MAX_AGE, "5"));
+        when(cookieBuilder.retrieveCookieValue(request)).thenReturn(ticketGrantingTicket.getId());
+        storeProfileIntoSession(request, profileAuthenticatedAt(clientId, ZonedDateTime.now(Clock.systemUTC()).minusSeconds(30)));
+        assertRedirectsToLogin(newInterceptor());
+
+        storeProfileIntoSession(request, profileAuthenticatedAt(clientId, ZonedDateTime.now(Clock.systemUTC())));
+        response = new MockHttpServletResponse();
+        assertTrue(newInterceptor().preHandle(request, response, new Object()));
+    }
+
+    /**
+     * A request object sent by value carries {@code max_age} as a JSON number; an authentication older than it is not used,
+     * and the login it leads to renews the credentials.
+     */
+    @Test
+    void verifyNumericMaxAgeOfRequestObject() throws Throwable {
+        val service = getOidcRegisteredService(UUID.randomUUID().toString());
+        service.setClientSecrets(new ArrayList<>());
+        service.setClientSecret(RandomUtils.randomAlphanumeric(64));
+        servicesManager.save(service);
+        val claims = new JWTClaimsSet.Builder()
+            .claim(OAuth20Constants.CLIENT_ID, service.getClientId())
+            .claim(OidcConstants.MAX_AGE, 0)
+            .build();
+        val jwt = new SignedJWT(new JWSHeader(JWSAlgorithm.HS256), claims);
+        jwt.sign(new MACSigner(service.getClientSecret().getBytes(StandardCharsets.UTF_8)));
+        request.addParameter(OAuth20Constants.CLIENT_ID, service.getClientId());
+        request.addParameter(OAuth20Constants.REQUEST, jwt.serialize());
+        when(cookieBuilder.retrieveCookieValue(request)).thenReturn(ticketGrantingTicket.getId());
+        storeProfileIntoSession(request, profileAuthenticatedAt(service.getClientId(), ZonedDateTime.now(Clock.systemUTC()).minusSeconds(30)));
+        assertRedirectsToLogin(newInterceptor());
+        assertTrue(response.getHeader(HttpHeaders.LOCATION).contains(CasProtocolConstants.PARAMETER_RENEW + "=true"));
+    }
+
     @Test
     void verifyLoadNoProfileWhenNoTgtAvailable() throws Throwable {
         storeProfileIntoSession(request, new DefaultOAuth20UserProfile("casuser"));
         assertRedirectsToLogin(newInterceptor());
+    }
+
+    private String pushAuthorizationRequest(final Map<String, String> parameters) throws Throwable {
+        val service = getOidcRegisteredService(UUID.randomUUID().toString());
+        servicesManager.save(service);
+        val holder = AccessTokenRequestContext.builder()
+            .clientId(service.getClientId())
+            .service(RegisteredServiceTestUtils.getService())
+            .authentication(RegisteredServiceTestUtils.getAuthentication())
+            .registeredService(service)
+            .grantType(OAuth20GrantTypes.AUTHORIZATION_CODE)
+            .responseType(OAuth20ResponseTypes.CODE)
+            .build();
+        holder.getParameters().putAll(parameters);
+        val ticket = ((OidcPushedAuthorizationRequestFactory) defaultTicketFactory.get(OidcPushedAuthorizationRequest.class)).create(holder);
+        ticketRegistry.addTicket(ticket);
+        request.addParameter(OAuth20Constants.CLIENT_ID, service.getClientId());
+        request.addParameter(OidcConstants.REQUEST_URI, ticket.getId());
+        return service.getClientId();
+    }
+
+    private static OAuth20UserProfile profileAuthenticatedAt(final String clientId, final ZonedDateTime authenticationDate) {
+        val profile = new DefaultOAuth20UserProfile("casuser");
+        profile.addAttribute(OAuth20Constants.PROFILE_ATTRIBUTE_CLIENT_ID, clientId);
+        profile.addAuthenticationAttribute(CasProtocolConstants.VALIDATION_CAS_MODEL_ATTRIBUTE_NAME_AUTHENTICATION_DATE, authenticationDate);
+        return profile;
     }
 
     private OidcCasAuthenticationInterceptor newInterceptor() {
