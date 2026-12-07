@@ -94,6 +94,37 @@ class EntityHistoryEndpointTests extends BaseEntityHistoryTests {
     }
 
     /**
+     * A limit returns only the latest versions, newest first; without one, or with one that is not positive, every
+     * version is returned.
+     */
+    @Test
+    void verifyHistoryLimit() throws Throwable {
+        val service = RegisteredServiceTestUtils.getRegisteredService(UUID.randomUUID().toString());
+        servicesManager.save(service);
+        service.setDescription("Second");
+        servicesManager.save(service);
+        service.setDescription("Third");
+        servicesManager.save(service);
+        val history = objectVersionRepository.getHistory(service);
+        assertEquals(3, history.size());
+        assertEquals(history.subList(0, 2).stream().map(HistoricalEntity::id).toList(),
+            objectVersionRepository.getHistory(service, 2).stream().map(HistoricalEntity::id).toList());
+
+        mockMvc.perform(get("/actuator/entityHistory/registeredServices/" + service.getId())
+                .queryParam("limit", "2")
+                .accept(MediaType.APPLICATION_JSON))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.length()").value(2))
+            .andExpect(jsonPath("$[0].id").value(history.getFirst().id()))
+            .andExpect(jsonPath("$[1].id").value(history.get(1).id()));
+        mockMvc.perform(get("/actuator/entityHistory/registeredServices/" + service.getId())
+                .queryParam("limit", "0")
+                .accept(MediaType.APPLICATION_JSON))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.length()").value(3));
+    }
+
+    /**
      * A change made by a signed-in user names that user as its author; a change made with nobody signed in names CAS.
      * The history the endpoint answers carries the author of each version.
      */

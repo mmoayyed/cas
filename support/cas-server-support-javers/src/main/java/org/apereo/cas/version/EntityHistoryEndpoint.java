@@ -20,6 +20,7 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 
 /**
  * This is {@link EntityHistoryEndpoint}.
@@ -43,19 +44,26 @@ public class EntityHistoryEndpoint extends BaseCasRestActuatorEndpoint {
     }
 
     /**
-     * History by service id as list.
+     * History by service id as list, newest first.
      *
-     * @param id the id
+     * @param id    the id
+     * @param limit how many of the latest versions to return, or all of them when absent or not positive
      * @return the list
      */
     @GetMapping(path = "/registeredServices/{id}", produces = MediaType.APPLICATION_JSON_VALUE)
-    @Operation(summary = "Get history for a service by id", parameters = @Parameter(
-        description = "The service numeric id",
-        name = "id", required = true, in = ParameterIn.PATH))
-    public List<HistoricalEntity> historyByServiceId(@PathVariable final long id) {
+    @Operation(summary = "Get history for a service by id", parameters = {
+        @Parameter(description = "The service numeric id", name = "id", required = true, in = ParameterIn.PATH),
+        @Parameter(description = "How many of the latest versions to return; all of them when absent",
+            name = "limit", in = ParameterIn.QUERY)
+    })
+    public List<HistoricalEntity> historyByServiceId(@PathVariable final long id,
+                                                     @RequestParam(required = false) final Integer limit) {
         val registeredService = servicesManager.getObject().findServiceBy(id);
         RegisteredServiceAccessStrategyUtils.ensureServiceAccessIsAllowed(registeredService);
-        return objectVersionRepository.getObject().getHistory(registeredService);
+        val repository = objectVersionRepository.getObject();
+        return limit != null && limit > 0
+            ? repository.getHistory(registeredService, limit)
+            : repository.getHistory(registeredService);
     }
 
     /**

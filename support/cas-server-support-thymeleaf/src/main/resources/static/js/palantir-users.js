@@ -256,6 +256,17 @@ class PalantirUserLookup {
                 render: (reports, username) => PalantirUserLookup.interruptCard(reports[0], username)
             },
             {
+                key: "credentials",
+                title: "Verifiable Credentials",
+                icon: "mdi-card-account-details-outline",
+                available: PalantirAvailability.USER_LOOKUP.credentials,
+                load: async username => {
+                    const entries = await PalantirUserLookup.get(`${CasActuatorEndpoints.oidcVcStatus()}/${encodeURIComponent(username)}`);
+                    return Array.isArray(entries) ? entries : [];
+                },
+                render: (entries, username) => PalantirUserLookup.credentialsCard(entries, username)
+            },
+            {
                 key: "throttles",
                 title: "Throttled Attempts",
                 icon: "mdi-timer-lock",
@@ -859,6 +870,28 @@ class PalantirUserLookup {
     }
 
     /**
+     * The verifiable credentials of a user that carry a status: each one's configuration, status, client and expiry, and,
+     * when the Authentication page is offered, a button to change their status there.
+     *
+     * @param entries the status list entries
+     * @param username the user
+     * @returns {string} the card's content
+     */
+    static credentialsCard(entries, username) {
+        const labels = {VALID: "Valid", SUSPENDED: "Suspended", INVALID: "Revoked"};
+        const rows = entries.map(entry => ({
+            primary: entry.credentialConfigurationId,
+            secondary: [labels[entry.status] ?? entry.status, `through ${entry.clientId}`,
+                Number(entry.expiresAt) > 0 ? `expires ${PalantirUserLookup.when(new Date(Number(entry.expiresAt) * 1000).toISOString())}` : null]
+        }));
+        const manage = PalantirPages.available(Tabs.AUTHENTICATION) ? `
+            <button type="button" class="palantir-button" data-user-navigate="credentials" data-username="${escapePalantirMarkup(username)}">
+                <i class="mdi mdi-open-in-app" aria-hidden="true"></i>Manage in Verifiable Credentials
+            </button>` : "";
+        return `${PalantirUserLookup.list(rows)}${manage}`;
+    }
+
+    /**
      * Draw records as a list of rows: a primary line, a muted secondary line, an optional code line and
      * an optional action button.
      *
@@ -1161,6 +1194,12 @@ async function initializeUserLookupOperations() {
         const username = event.currentTarget.dataset.username;
         if (await PalantirScripts.ready("authentication")) {
             await openInterruptInquiry(username);
+        }
+    });
+    $("#userLookupResults").on("click", "[data-user-navigate=credentials]", async event => {
+        const username = event.currentTarget.dataset.username;
+        if (await PalantirScripts.ready("authentication")) {
+            await PalantirCredentialStatus.openFor(username);
         }
     });
     $("#userLookupResults").on("click", "[data-user-release]", async event => {

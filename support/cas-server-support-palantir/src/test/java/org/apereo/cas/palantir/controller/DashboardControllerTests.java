@@ -201,6 +201,7 @@ class DashboardControllerTests {
             .andExpect(jsonPath("$.generated").exists())
             .andExpect(jsonPath("$.sections.server.version").exists())
             .andExpect(jsonPath("$.sections.server.uptimeSeconds").isNumber())
+            .andExpect(jsonPath("$.sections.server.contextStarted").value(Instant.ofEpochMilli(applicationContext.getStartupDate()).toString()))
             .andExpect(jsonPath("$.sections.server.host").value(InetAddressUtils.getCasServerHostName()));
 
         val user = new UsernamePasswordAuthenticationToken("casuser", "password",

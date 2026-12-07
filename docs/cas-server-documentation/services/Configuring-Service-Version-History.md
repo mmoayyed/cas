@@ -42,3 +42,6 @@ configuration to point to the MongoDb instance and the rest is handled by CAS au
 The following endpoints are provided by CAS:
 
 {% include_cached actuators.html endpoints="entityHistory" %}
+
+The history of a service lists its versions newest first; asking for a limit returns only that many of the latest
+versions, which is enough to show what changed lately without reading the whole history.

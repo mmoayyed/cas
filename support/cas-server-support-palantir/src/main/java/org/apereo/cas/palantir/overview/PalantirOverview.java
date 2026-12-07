@@ -248,6 +248,7 @@ public class PalantirOverview implements DisposableBean {
         server.put("host", InetAddressUtils.getCasServerHostName());
         server.put("java", Runtime.version().toString());
         server.put("started", Instant.ofEpochMilli(runtime.getStartTime()).toString());
+        server.put("contextStarted", Instant.ofEpochMilli(applicationContext.getStartupDate()).toString());
         server.put("uptimeSeconds", runtime.getUptime() / 1000);
         return server;
     }

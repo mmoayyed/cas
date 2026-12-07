@@ -253,6 +253,10 @@ description: "Write and review puppeteer scenarios (ci/tests/puppeteer/scenarios
 - `qrauthn-login` logs in over a STOMP callback; `connectAndLogin` returns a promise that settles when that
   callback's assertions finish, and the browser is closed only after it, or the assertions hit a detached frame.
 
+- Metrics of a timed method (`metrics/org.apereo.cas.ticket.registry.TicketRegistry.<method>`) answer 404 until the
+  method has run once, so a scenario may only ask for methods its own steps call. `ssoSessions` reads through
+  `TicketRegistry.query`, not `stream`; `actuator-endpoint-reports` and `actuator-endpoint-management` check `query`.
+
 ## Multi-server scenarios
 
 - `oidc-federation-end2end` runs a CAS trust anchor (8443) and a CAS OP (8444) with two relying parties: go-oidfed OFFA

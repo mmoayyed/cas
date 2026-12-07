@@ -26,6 +26,17 @@ public interface EntityHistoryRepository {
     List<HistoricalEntity> getHistory(Object object);
 
     /**
+     * Gets the latest versions of an entity, newest first.
+     *
+     * @param object the entity
+     * @param limit  how many versions to return at most
+     * @return the history
+     */
+    default List<HistoricalEntity> getHistory(final Object object, final int limit) {
+        return getHistory(object).stream().limit(limit).toList();
+    }
+
+    /**
      * Format changes as string.
      *
      * @param object the instance

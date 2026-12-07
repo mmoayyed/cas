@@ -640,6 +640,8 @@ class PalantirOidcDiscovery {
         ["pushed_authorization_request_endpoint", "Pushed Authorization Requests"],
         ["device_authorization_endpoint", "Device Authorization"],
         ["backchannel_authentication_endpoint", "Backchannel Authentication"],
+        ["challenge_endpoint", "Attestation Challenge"],
+        ["status_list_aggregation_endpoint", "Status List Aggregation"],
         ["check_session_iframe", "Check Session"]
     ];
 
@@ -650,17 +652,30 @@ class PalantirOidcDiscovery {
         ["code_challenge_methods_supported", "PKCE Methods"],
         ["prompt_values_supported", "Prompt Values"],
         ["acr_values_supported", "Authentication Context Classes"],
-        ["claim_types_supported", "Claim Types"]
+        ["claim_types_supported", "Claim Types"],
+        ["backchannel_token_delivery_modes_supported", "Backchannel Token Delivery"]
     ];
 
     static SECURITY = [
         ["token_endpoint_auth_methods_supported", "Client Authentication"],
+        ["token_endpoint_auth_signing_alg_values_supported", "Client Authentication Signing"],
         ["subject_types_supported", "Subject Types"],
         ["id_token_signing_alg_values_supported", "ID Token Signing"],
         ["id_token_encryption_alg_values_supported", "ID Token Encryption"],
+        ["id_token_encryption_enc_values_supported", "ID Token Content Encryption"],
         ["userinfo_signing_alg_values_supported", "User Info Signing"],
+        ["userinfo_encryption_alg_values_supported", "User Info Encryption"],
+        ["userinfo_encryption_enc_values_supported", "User Info Content Encryption"],
         ["request_object_signing_alg_values_supported", "Request Object Signing"],
+        ["request_object_encryption_alg_values_supported", "Request Object Encryption"],
+        ["request_object_encryption_enc_values_supported", "Request Object Content Encryption"],
         ["introspection_endpoint_auth_methods_supported", "Introspection Authentication"],
+        ["introspection_signing_alg_values_supported", "Introspection Signing"],
+        ["introspection_encryption_alg_values_supported", "Introspection Encryption"],
+        ["introspection_encryption_enc_values_supported", "Introspection Content Encryption"],
+        ["backchannel_authentication_request_signing_alg_values_supported", "Backchannel Request Signing"],
+        ["client_attestation_signing_alg_values_supported", "Client Attestation Signing"],
+        ["client_attestation_pop_signing_alg_values_supported", "Client Attestation Proof Signing"],
         ["dpop_signing_alg_values_supported", "DPoP Signing"]
     ];
 
@@ -671,7 +686,13 @@ class PalantirOidcDiscovery {
         ["require_pushed_authorization_requests", "Pushed Authorization Required"],
         ["require_request_uri_registration", "Request URI Registration Required"],
         ["frontchannel_logout_supported", "Front-Channel Logout"],
+        ["frontchannel_logout_session_supported", "Front-Channel Logout Sessions"],
         ["backchannel_logout_supported", "Back-Channel Logout"],
+        ["backchannel_logout_session_supported", "Back-Channel Logout Sessions"],
+        ["native_sso_supported", "Native Single Sign-On"],
+        ["verified_claims_supported", "Verified Claims"],
+        ["pre-authorized_grant_anonymous_access_supported", "Anonymous Pre-Authorized Grants"],
+        ["client_id_metadata_document_supported", "Client ID Metadata Documents"],
         ["tls_client_certificate_bound_access_tokens", "Certificate-Bound Access Tokens"],
         ["authorization_response_iss_parameter_supported", "Issuer in Authorization Responses"],
         ["backchannel_user_code_parameter_supported", "Backchannel User Codes"]

@@ -100,8 +100,9 @@ Each application has a page of its own, where every link to an application lands
 the audit log, the search box or the access check, and which its card's *Details* button opens. It shows the
 application's protocol, whether it is enabled and takes part in single sign-on, as both its access strategy and its
 single sign-on participation policy decide, along with any condition the policy sets, its definition with buttons to
-copy its patterns and addresses, who may use it and how (the attributes it requires and their values, its multifactor
-providers, and the attributes it releases with the names they are released as), its sign-ins over the last two hours when the audit storage can count them, and its latest changes with who made
+copy its patterns and addresses, who may use it and how (the attributes it requires or rejects and their values, for
+each strategy of a chain, its multifactor providers, and the attributes it releases with the names they are released
+as), its sign-ins over the last two hours when the audit storage can count them, and its latest changes with who made
 them when the history of application definitions is recorded, with buttons to edit it, check access to it, view its
 history or copy its link. A username typed under *Check Access for a User* is checked against the application right
 away. The breadcrumb, the navigation bar or the browser's *Back* return to the list.
@@ -114,7 +115,8 @@ replaces it, and with the match chosen last marked, so `Enter` opens it again; t
 
 The *Users* page gathers what CAS holds about one user: single sign-on sessions, registered multifactor devices,
 trusted devices, attribute consent decisions, resolved attributes, accounts the user may impersonate, the passwordless
-account, password history, throttled login attempts, the interrupt the user would see at login and recent audit events, over the last day, week or month. Each source that has something
+account, password history, throttled login attempts, the interrupt the user would see at login, the verifiable
+credentials issued to the user and recent audit events, over the last day, week or month. Each source that has something
 recorded for the user gets a card, which expands to show its records and its usual actions, such as ending a session,
 removing a device or revoking a consent decision; the first card starts expanded. A source is only consulted when the
 actuator endpoint behind it is enabled and exposed, and the page itself is hidden when none of them is. OAuth and
@@ -150,8 +152,9 @@ record, so records can move from one server or repository to another, and *Delet
 confirmation. Removing one user's devices is done from the *Users* page or the devices section.
 
 Restarting CAS from the *System* page shows CAS stopping and starting again, with the time it takes, while Palantir's
-own panels wait; once CAS answers again, Palantir offers to reload. It also says so when CAS seems to restart too
-quickly to notice, or takes longer than usual.
+own panels wait; once CAS answers again, Palantir offers to reload. A restart that finishes between two looks is
+recognized by when CAS last started; Palantir also says so when CAS seems to restart too quickly to notice, or takes
+longer than usual.
 
 *System Metrics* opens on a board of pinned metrics, each with its current value in its own unit, a trend while the
 page is open and a warning when usage passes three quarters or nine tenths; the pins are kept in the browser. The
@@ -167,6 +170,15 @@ again, after a confirmation.
 The authentication section lists, under *Interrupts*, which [interrupt](../webflow/Webflow-Customization-Interrupt.html)
 a user would see at login, optionally signing in to a given application: the message, links and data of the interrupt,
 whether it blocks the login, and what each interrupt source answered.
+
+Under *Verifiable Credentials*, the authentication section lists the
+[verifiable credentials](../authentication/OIDC-Authentication-Verifiable-Credentials.html#credential-status) issued to a user
+that carry a status, until they expire: each one's name, as the issuer metadata gives it, its status, the application
+it was issued through and when it expires, with its identifiers and status list entry under *Details*. The list can be
+narrowed by status. A valid credential can be suspended or revoked, a suspended one reinstated or revoked, and a revoked
+one reinstated; revoking and reinstating a revoked credential ask first. Wallets and verifiers see the change the next
+time they read the status list. The link `#authentication/credentials` opens it.
+
 Under *Impersonation*, it shows the accounts a user may [impersonate](../authentication/Surrogate-Authentication.html)
 as cards, or says that the user may impersonate any account or none. When attribute resolution is available, each card
 can fetch the attributes of its account, which opens attribute resolution with that account filled in.

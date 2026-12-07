@@ -122,6 +122,28 @@ class MongoDbClusterTopologyManagerTests {
     }
 
     @Nested
+    @EnabledIfListeningOnPort(port = 27017)
+    class StandaloneServerTests {
+        @Test
+        void verifyStandaloneServerIsListed() throws Exception {
+            val properties = new MongoDbConsentProperties();
+            properties.setClientUri("mongodb://root:secret@localhost:27017/admin");
+            try (val client = new MongoDbConnectionFactory().buildMongoDbClient(properties)) {
+                val members = new MongoDbClusterTopologyManager(
+                    () -> List.of(new MongoDbClientRegistry.RegisteredClient(client, "Consent"))).discoverMembers();
+                assertEquals(1, members.size());
+                val member = members.getFirst();
+                assertEquals("MongoDB", member.getOwner());
+                assertEquals("localhost:27017", member.getAddress());
+                assertTrue(member.isStatus());
+                assertEquals("STANDALONE", member.getAttributes().get("state"));
+                assertFalse(member.getAttributes().containsKey("replicaSet"));
+                assertEquals(List.of("Consent"), member.getAttributes().get("usedBy"));
+            }
+        }
+    }
+
+    @Nested
     class UnreachableServerTests {
         @Test
         void verifyUnreachableDeployment() throws Exception {

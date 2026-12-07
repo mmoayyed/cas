@@ -1244,8 +1244,13 @@ class PalantirProgress {
 
     static detail = "";
 
+    static message = "";
+
+    static percent = null;
+
     /**
-     * Open the dialog.
+     * Open the dialog. The dialog shows what is happening once it has opened, which is the latest message reported by
+     * then: the work may already have moved on, such as a request that was answered before the dialog finished opening.
      *
      * @param title what the work is
      * @param message what is happening first
@@ -1256,6 +1261,8 @@ class PalantirProgress {
         PalantirProgress.stop();
         PalantirProgress.started = Date.now();
         PalantirProgress.detail = detail;
+        PalantirProgress.message = message;
+        PalantirProgress.percent = percent;
         Swal.fire({
             titleText: title,
             html: `
@@ -1271,19 +1278,21 @@ class PalantirProgress {
             showConfirmButton: false,
             didOpen: popup => {
                 $(popup).find(".palantir-progress__track").attr("aria-label", title);
-                PalantirProgress.update(message, percent);
+                PalantirProgress.update(PalantirProgress.message, PalantirProgress.percent);
             }
         });
         PalantirProgress.timer = setInterval(() => PalantirProgress.tick(), 1000);
     }
 
     /**
-     * Say what is happening and how far along it is.
+     * Say what is happening and how far along it is. Both are kept for the dialog to show once it has opened.
      *
      * @param message what is happening
      * @param percent how far along it is, from 0 to 100, or null when only the server knows and it is busy
      */
     static update(message, percent = null) {
+        PalantirProgress.message = message;
+        PalantirProgress.percent = percent;
         const progress = $(Swal.getHtmlContainer()).find(".palantir-progress");
         if (progress.length === 0) {
             return;

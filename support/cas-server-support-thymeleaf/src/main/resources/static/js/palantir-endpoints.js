@@ -310,6 +310,10 @@ class CasActuatorEndpoints {
         return this.endpoints().interrupts;
     }
 
+    static oidcVcStatus() {
+        return this.endpoints().oidcvcstatus || this.endpoints().oidcVcStatus;
+    }
+
     static startup() {
         return this.endpoints().startup;
     }
@@ -405,6 +409,7 @@ class PalantirAvailability {
         passwordless: () => Boolean(CasActuatorEndpoints.passwordless()),
         passwordHistory: () => Boolean(CasActuatorEndpoints.passwordManagement()),
         interrupts: () => Boolean(CasActuatorEndpoints.interrupts()),
+        credentials: () => Boolean(CasActuatorEndpoints.oidcVcStatus()),
         throttles: () => Boolean(CasActuatorEndpoints.throttles()),
         activity: () => Boolean(CasActuatorEndpoints.auditLog())
     });

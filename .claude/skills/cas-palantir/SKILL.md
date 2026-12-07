@@ -17,6 +17,12 @@ General view, theme and template rules are in the `cas-ui` skill.
   the settings choice, Chart.js defaults and the `palantir:theme-changed` event. Never set `Chart.defaults.borderColor` or
   `backgroundColor`: Chart.js only applies its dataset palette while both keep their stock values; theme the grid through
   `Chart.defaults.scale.grid.color` and `Chart.defaults.scale.border.color`.
+- In Palantir the CAS header (`#app-bar`, an MDC fixed top app bar) is positioned absolute, so it scrolls away and
+  Palantir's sticky navigation bar is the one bar left on screen; the narrow-screen navigation panel starts at the very
+  top (`inset: 0`), never below a header height.
+- Palantir sees an actuator endpoint only through the links Spring Boot resolves, so an endpoint declared with
+  `defaultAccess = Access.NONE` (such as `oidcVcStatus`) stays hidden, with its tab, until access is granted
+  (`management.endpoint.<id>.access` or `management.endpoints.access.default`), whatever `exposure.include` says.
 - Palantir's navigation (`fragments/palantir/navigationsidebar.html`) is a top bar: Applications, grouped menus (Identity,
   Sessions, Platform) and the theme, settings and sign-out buttons. Only destinations may be `<li>` (scripts treat every
   `nav.sidebar-navigation ul li` as one and count them with `:visible`; polling also stops when a destination is not
@@ -135,8 +141,10 @@ General view, theme and template rules are in the `cas-ui` skill.
   Cancel (the request must have `abort()`), the old results stay dimmed, and a failure is reported on that line.
   Clear and redraw the results only once `answered` is true. `PalantirDialogs.wait` is kept for server-wide operations
   (refresh, import, Groovy cache). A restart goes through `PalantirRestart.start()` (palantir-system.js): progress with
-  the elapsed time, `PalantirPolling.suspended` while CAS is away, CAS seen down and up again through `probe()`, then
-  Reload or Stay; tests replace `request`, `probe`, `reload` and `POLL`.
+  the elapsed time, `PalantirPolling.suspended` while CAS is away, CAS seen down and up again through `probe()` (which
+  answers `{state, started}`, `started` being the overview's `server.contextStarted`, the application context's start
+  time: a restart through the actuator keeps the JVM, so `server.started` does not change), a new start time counting
+  as restarted, then Reload or Stay; tests replace `request`, `probe`, `reload` and `POLL`.
 - A poll that fills a panel passes `status: "#panel"` (and `focus: true` when its run checks the panel itself), so the
   panel shows when it last read, whether it is paused, waiting in the background or failed, with Pause. A run reports
   failure by rejecting or answering `false` (never by catching and finishing normally), and `null` when it read
@@ -179,6 +187,9 @@ General view, theme and template rules are in the `cas-ui` skill.
   `update(message, percent)` with `null` for "busy" (an animated bar; the server reports no progress), `close()`.
   Import uses it: real upload percentages from `xhr.upload` progress events, busy while CAS imports, busy while the table
   refreshes. Start busy rather than at 0%: intercepting proxies (and Playwright routes) deliver no upload events.
+  SweetAlert2 calls `didOpen` after the popup has opened, so an `update` made right after `open` (a request answered at
+  once) would be overwritten by the first message; the dialog keeps the latest message and percent and `didOpen` shows
+  those. Any Swal content filled in `didOpen` needs the same care.
 - jQuery UI tooltips (one `$(document).tooltip`) close on `mouseleave` or jQuery's `remove` event; markup replaced
   with `innerHTML` (the wizard step bar, toolbars) fires neither, so `closeOrphanedTooltips` watches the targets of open
   tooltips and closes those detached or hidden. Prefer `$(x).html(...)` for new redraws anyway.
@@ -230,6 +241,13 @@ General view, theme and template rules are in the `cas-ui` skill.
   `passwordless-account-*` classes: search form, banner message, result card, detail/capability grids, chips, and a
   DataTable per list; reveal its inner tab with `showElements($("#<id>").parent())` only when its endpoint exists.
   The Users page links to it with `openInterruptInquiry(username)` (`data-user-navigate`, not `data-user-action`).
+- Verifiable credentials (`PalantirCredentialStatus`, palantir-credential-status.js, authentication bundle; tab
+  `#credentialstatus-tab`, link `#authentication/credentials`) read `oidcVcStatus/{principal}` and POST
+  `oidcVcStatus/{statusListId}/{index}` with `{status}` (VALID, SUSPENDED, INVALID); credentials are keyed by
+  `statusListId/index`, named from the issuer metadata's `credential_metadata.display` (read once, optional), and the
+  client is named from `registeredServicesById` when it is loaded. Revoking, and reinstating a revoked credential, ask
+  first; the maintainer chose to allow reinstating a revoked one. The Users page card links to it with
+  `data-user-navigate="credentials"`; the `oidc-verifiable-credentials` scenario drives it.
 - To send the user from one page to a lookup on another (an impersonation card's *Fetch Attributes* opening attribute
   resolution, `resolveSurrogateAccountAttributes` in `palantir-authn.js`): click the rail item, `await
   initializeDashboardTab(Tabs.X)`, select the inner jQuery UI tab, set the field and float its MDC label (the

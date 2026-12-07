@@ -13,6 +13,8 @@ class PalantirApplicationDetail {
 
     static sequence = 0;
 
+    static CHANGES = 3;
+
     static ACTIONS = [
         {key: "accessCheck", label: "Check Access", icon: "mdi-shield-account-outline", write: "serviceAccess",
             applies: () => Boolean(CasActuatorEndpoints.serviceAccess())},
@@ -271,16 +273,37 @@ class PalantirApplicationDetail {
         const sections = [section("Status", null, $("<ul>", {class: "palantir-application-detail__status"}).append(
             $("<li>", {class: state.tone}).append($("<i>", {class: `mdi ${state.icon}`, "aria-hidden": "true"}), $("<span>", {text: state.text}))))];
         const kind = PalantirApplicationDetail.policyName(strategy["@class"], "RegisteredServiceAccessStrategy");
-        if (kind && kind !== "Default") {
+        if (PalantirApplicationAccess.isChain(strategy)) {
+            const members = (PalantirApplicationAccess.entries(strategy.strategies) ?? [])
+                .map(member => PalantirApplicationDetail.policyName(member?.["@class"], "RegisteredServiceAccessStrategy") || "Unknown");
+            sections.push(section("Access Strategy", null, chips(members), $("<p>", {
+                class: "is-muted",
+                text: PalantirApplicationAccess.isAndChain(strategy) ? "All of these must allow access." : "Any one of these is enough to allow access."
+            })));
+        } else if (kind && kind !== "Default") {
             sections.push(section("Access Strategy", null, chips([kind])));
         }
-        const required = Object.entries(strategy.requiredAttributes ?? {}).filter(([name]) => name !== "@class");
-        if (required.length > 0) {
-            sections.push(section("Required Attributes", required.length, $("<ul>", {class: "palantir-application-detail__pairs"}).append(required.map(([name, values]) => {
-                const accepted = (PalantirApplicationDetail.entries(values) ?? []).map(String);
-                return $("<li>").append($("<code>", {class: "palantir-application-detail__name", text: name}),
-                    accepted.length > 0 ? chips(accepted, true) : $("<span>", {class: "is-muted", text: "Any value"}));
-            }))));
+        const pairs = list => $("<ul>", {class: "palantir-application-detail__pairs"}).append(list.map(({name, values}) =>
+            $("<li>").append($("<code>", {class: "palantir-application-detail__name", text: name}),
+                values.length > 0 ? chips(values, true) : $("<span>", {class: "is-muted", text: "No Values: Never Matches"}))));
+        const rules = PalantirApplicationDetail.attributeRules(strategy);
+        const notes = {
+            required: rule => rule.required.length > 1 && !rule.all ? "Any one of these is enough." : null,
+            rejected: rule => rule.rejected.length > 1
+                ? rule.all ? "Access is refused only when all of these match." : "Any one of these refuses access."
+                : null
+        };
+        for (const [key, title] of [["required", "Required Attributes"], ["rejected", "Rejected Attributes"]]) {
+            const groups = rules.filter(rule => rule[key].length > 0);
+            if (groups.length > 0) {
+                sections.push(section(title, groups.reduce((total, rule) => total + rule[key].length, 0), ...groups.flatMap(rule => {
+                    const note = notes[key](rule);
+                    return [
+                        rule.label ? $("<p>", {class: "palantir-application-detail__group", text: rule.label}) : null,
+                        pairs(rule[key]),
+                        note ? $("<p>", {class: "is-muted", text: note}) : null];
+                })));
+            }
         }
         const providers = (PalantirApplicationDetail.entries(service.multifactorPolicy?.multifactorAuthenticationProviders) ?? []).map(String);
         if (providers.length > 0) {
@@ -303,10 +326,40 @@ class PalantirApplicationDetail {
                                 $("<i>", {class: "mdi mdi-arrow-right", "aria-hidden": "true"}),
                                 $("<span>", {class: "palantir-sr-only", text: "released as"}),
                                 $("<code>", {text: mapping.as.join(", "), title: mapping.as.join(", ")}))
-                            : $("<span>", {class: "is-muted", text: "Same name"}))))));
+                            : $("<span>", {class: "is-muted", text: "Same Name"}))))));
             }
         }
         $("#applicationDetailAccess").empty().append(sections);
+    }
+
+    /**
+     * The attributes an access strategy requires and rejects, with the values it accepts or refuses, for each strategy
+     * of a chain, nested chains included, named by their place in it. As CAS evaluates them, an attribute listed without
+     * values never matches, and both lists match only when all of their attributes do, unless the strategy does not
+     * require all attributes, when one is enough.
+     *
+     * @param strategy the access strategy
+     * @param label where the strategy sits in a chain, if it does
+     * @returns {Array<{label: string, required: Array, rejected: Array, all: boolean}>} the rules of each strategy that
+     *          names attributes, each attribute with its values, and whether all attributes of a list must match
+     */
+    static attributeRules(strategy, label = "") {
+        if (PalantirApplicationAccess.isChain(strategy)) {
+            return (PalantirApplicationAccess.entries(strategy.strategies) ?? []).flatMap((member, index) => {
+                const kind = PalantirApplicationDetail.policyName(member?.["@class"], "RegisteredServiceAccessStrategy");
+                const place = `Strategy ${index + 1}${kind ? ` · ${kind}` : ""}`;
+                return PalantirApplicationDetail.attributeRules(member, label ? `${label} › ${place}` : place);
+            });
+        }
+        const named = key => Object.entries(strategy?.[key] ?? {})
+            .filter(([name]) => name !== "@class")
+            .map(([name, values]) => ({name, values: (PalantirApplicationDetail.entries(values) ?? []).map(String)}));
+        const required = named("requiredAttributes");
+        const rejected = named("rejectedAttributes");
+        if (required.length === 0 && rejected.length === 0) {
+            return [];
+        }
+        return [{label, required, rejected, all: strategy.requireAllAttributes !== false}];
     }
 
     /**
@@ -408,6 +461,7 @@ class PalantirApplicationDetail {
         try {
             const history = await $.ajax({
                 url: `${CasActuatorEndpoints.entityHistory()}/registeredServices/${encodeURIComponent(id)}`,
+                data: {limit: PalantirApplicationDetail.CHANGES + 1},
                 headers: {"Accept": "application/json"}
             });
             if (sequence !== PalantirApplicationDetail.sequence) {
@@ -419,7 +473,7 @@ class PalantirApplicationDetail {
                 list.append($("<li>", {class: "is-muted", text: "No changes are recorded for this application."}));
                 return;
             }
-            versions.slice(0, 3).forEach((version, index) => {
+            versions.slice(0, PalantirApplicationDetail.CHANGES).forEach((version, index) => {
                 const previous = versions[index + 1];
                 const parts = previous ? PalantirApplicationDetail.changed(previous.entity, version.entity) : [];
                 const what = previous ? parts.length > 0 ? `changed ${parts.join(", ")}` : "saved it unchanged" : "created it";

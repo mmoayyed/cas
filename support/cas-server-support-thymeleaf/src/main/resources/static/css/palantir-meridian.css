@@ -223,6 +223,12 @@ html.palantir-page[data-theme="dark"] .mdc-top-app-bar {
     border-bottom: 1px solid var(--palantir-border);
 }
 
+/* The CAS header scrolls away with the page in Palantir, so Palantir's own navigation bar, which sticks to the top,
+   is the one bar left on screen as the page scrolls. */
+html.palantir-page #app-bar.mdc-top-app-bar--fixed {
+    position: absolute;
+}
+
 html.palantir-page[data-theme="dark"] .cas-footer {
     border-top: 1px solid var(--palantir-border);
     color: var(--palantir-text-2);
@@ -674,7 +680,6 @@ html.palantir-page .mdc-dialog.cas-notification-dialog {
         margin: 0;
         padding: 16px;
         overflow-y: auto;
-        top: 64px;
         border: 0;
         border-radius: 0;
         visibility: hidden;
@@ -760,12 +765,6 @@ html.palantir-page .mdc-dialog.cas-notification-dialog {
 }
 
 @media (max-width: 599px) {
-    #dashboard nav.palantir-nav,
-    #dashboard nav.palantir-nav:hover,
-    #dashboard nav.palantir-nav:focus-within {
-        top: 56px;
-    }
-
     #dashboard nav.palantir-nav .palantir-nav-menu ul {
         grid-template-columns: minmax(0, 1fr);
     }
@@ -2944,6 +2943,10 @@ html.palantir-page[data-theme="dark"] .notyf__toast {
 /* Code, keyboard keys and highlighted blocks */
 html.palantir-page[data-theme="dark"] #dashboard :not(pre) > code {
     color: #f4a3c9;
+}
+
+html.palantir-page[data-theme="dark"] #dashboard :is(.palantir-application-detail, .palantir-credentials) :not(pre) > code {
+    color: inherit;
 }
 
 html.palantir-page[data-theme="dark"] .shortcut-item kbd.key {
@@ -10548,6 +10551,13 @@ html.palantir-page .palantir-access__suggestions .palantir-access__suggestions-h
     margin: 0;
 }
 
+.palantir-application-detail__group {
+    margin: 4px 0 -2px;
+    color: var(--palantir-text-2);
+    font-size: 12px;
+    font-weight: 600;
+}
+
 .palantir-application-detail__count {
     padding: 1px 7px;
     border-radius: 999px;
@@ -10910,4 +10920,351 @@ html.palantir-page .palantir-access__suggestions .palantir-access__suggestions-h
 .palantir-application-detail__access-row input:focus-visible {
     outline: 2px solid var(--palantir-focus);
     outline-offset: 1px;
+}
+
+/* Verifiable credentials on the Authentication page: a summary with status filter chips, then one card per credential
+   with its status, the application it was issued through, its expiry, its status changes and its identifiers. */
+.palantir-credentials__results[hidden],
+.palantir-credentials__empty[hidden],
+.palantir-credentials__filter[hidden] {
+    display: none;
+}
+
+.palantir-credentials__summary {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px 16px;
+    margin-bottom: 14px;
+}
+
+.palantir-credentials__summary p {
+    margin: 0;
+    color: var(--palantir-text-2);
+    font-size: 14px;
+}
+
+.palantir-credentials__summary strong {
+    color: var(--palantir-text);
+    font-weight: 600;
+}
+
+.palantir-credentials__filter {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+}
+
+.palantir-credentials__chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    height: 32px;
+    padding: 0 12px;
+    border: 1px solid var(--palantir-border);
+    border-radius: 999px;
+    background: var(--palantir-surface);
+    color: var(--palantir-text-2);
+    font: inherit;
+    font-size: 13px;
+    cursor: pointer;
+}
+
+.palantir-credentials__chip:hover:not(:disabled) {
+    border-color: var(--palantir-brand);
+    color: var(--palantir-brand);
+}
+
+.palantir-credentials__chip[aria-pressed="true"] {
+    border-color: var(--palantir-brand);
+    background: var(--palantir-tint-2);
+    color: var(--palantir-brand);
+    font-weight: 600;
+}
+
+.palantir-credentials__chip:disabled {
+    opacity: .5;
+    cursor: default;
+}
+
+.palantir-credentials__chip:focus-visible {
+    outline: 2px solid var(--palantir-focus);
+    outline-offset: 2px;
+}
+
+.palantir-credentials__chip-count {
+    min-width: 20px;
+    padding: 0 6px;
+    border-radius: 999px;
+    background: var(--palantir-surface-2);
+    font-size: 12px;
+    text-align: center;
+}
+
+.palantir-credentials__list {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 420px), 1fr));
+    align-items: start;
+    gap: 14px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+.palantir-credentials__card {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+    min-width: 0;
+    padding: 18px 20px;
+    border: 1px solid var(--palantir-border);
+    border-left: 4px solid var(--palantir-success);
+    border-radius: 16px;
+    background: var(--palantir-surface);
+    box-shadow: var(--palantir-shadow-soft);
+}
+
+.palantir-credentials__card.is-suspended {
+    border-left-color: var(--palantir-warn);
+}
+
+.palantir-credentials__card.is-revoked {
+    border-left-color: var(--palantir-danger);
+}
+
+.palantir-credentials__card.is-revoked .palantir-credentials__title h3 {
+    color: var(--palantir-text-2);
+}
+
+.palantir-credentials__head {
+    display: flex;
+    align-items: flex-start;
+    gap: 12px;
+}
+
+.palantir-credentials__badge {
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+    justify-content: center;
+    width: 40px;
+    height: 40px;
+    border-radius: 12px;
+    background: var(--palantir-tint-2);
+    color: var(--palantir-brand);
+    font-size: 22px;
+}
+
+.palantir-credentials__title {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 0;
+}
+
+.palantir-credentials__title h3 {
+    margin: 0;
+    color: var(--palantir-text);
+    font-size: 16px;
+    font-weight: 600;
+    overflow-wrap: anywhere;
+}
+
+.palantir-credentials__kind {
+    color: var(--palantir-text-muted);
+    font-size: 12px;
+}
+
+.palantir-credentials__status {
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+    gap: 4px;
+    padding: 3px 10px;
+    border: 1px solid var(--palantir-success-line);
+    border-radius: 999px;
+    background: var(--palantir-success-bg);
+    color: var(--palantir-success);
+    font-size: 12px;
+    font-weight: 600;
+}
+
+.palantir-credentials__status.is-suspended {
+    border-color: var(--palantir-warn);
+    background: var(--palantir-warn-bg);
+    color: var(--palantir-warn);
+}
+
+.palantir-credentials__status.is-revoked {
+    border-color: var(--palantir-danger-line);
+    background: var(--palantir-danger-bg);
+    color: var(--palantir-danger);
+}
+
+.palantir-credentials__meta {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    margin: 0;
+    padding: 0;
+    color: var(--palantir-text-2);
+    font-size: 13px;
+    list-style: none;
+}
+
+.palantir-credentials__meta li {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+    overflow-wrap: anywhere;
+}
+
+.palantir-credentials__meta .mdi {
+    color: var(--palantir-text-muted);
+    font-size: 16px;
+}
+
+.palantir-credentials__meta strong {
+    color: var(--palantir-text);
+    font-weight: 500;
+}
+
+.palantir-credentials__meta .is-expired {
+    color: var(--palantir-danger);
+}
+
+.palantir-credentials__foot {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px 12px;
+    padding-top: 12px;
+    border-top: 1px solid var(--palantir-divider);
+}
+
+.palantir-credentials__actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-left: auto;
+}
+
+.palantir-credentials__details {
+    flex: 1 1 auto;
+    align-self: center;
+    font-size: 13px;
+}
+
+.palantir-credentials__details[open] {
+    flex-basis: 100%;
+    order: 2;
+}
+
+.palantir-credentials__details summary {
+    display: inline-flex;
+    align-items: center;
+    gap: 2px;
+    color: var(--palantir-brand);
+    font-weight: 500;
+    list-style: none;
+    cursor: pointer;
+}
+
+.palantir-credentials__details summary::-webkit-details-marker {
+    display: none;
+}
+
+.palantir-credentials__details summary .mdi {
+    font-size: 18px;
+    transition: transform .15s ease;
+}
+
+.palantir-credentials__details[open] summary .mdi {
+    transform: rotate(90deg);
+}
+
+.palantir-credentials__details summary:focus-visible {
+    outline: 2px solid var(--palantir-focus);
+    outline-offset: 2px;
+}
+
+.palantir-credentials__details dl {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    margin: 10px 0 0;
+}
+
+.palantir-credentials__fact {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    min-width: 0;
+}
+
+.palantir-credentials__fact dt {
+    color: var(--palantir-text-muted);
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: .06em;
+    text-transform: uppercase;
+}
+
+.palantir-credentials__fact dd {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    margin: 0;
+    color: var(--palantir-text);
+}
+
+.palantir-credentials__fact code {
+    flex: 1;
+    min-width: 0;
+    padding: 6px 10px;
+    border-radius: 8px;
+    background: var(--palantir-surface-2);
+    color: var(--palantir-text);
+    font-family: var(--palantir-mono, ui-monospace, SFMono-Regular, Menlo, Consolas, monospace);
+    font-size: 12px;
+    overflow-wrap: anywhere;
+}
+
+.palantir-credentials__copy {
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+    justify-content: center;
+    width: 28px;
+    height: 28px;
+    padding: 0;
+    border: 0;
+    border-radius: 8px;
+    background: none;
+    color: var(--palantir-text-muted);
+    cursor: pointer;
+}
+
+.palantir-credentials__copy:hover {
+    background: var(--palantir-hover);
+    color: var(--palantir-brand);
+}
+
+.palantir-credentials__copy:focus-visible {
+    outline: 2px solid var(--palantir-focus);
+    outline-offset: 1px;
+}
+
+.palantir-credentials__empty {
+    margin: 0;
+    padding: 28px 20px;
+    border: 1px dashed var(--palantir-border);
+    border-radius: 16px;
+    color: var(--palantir-text-muted);
+    font-size: 14px;
+    text-align: center;
 }

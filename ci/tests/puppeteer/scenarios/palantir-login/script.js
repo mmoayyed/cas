@@ -171,7 +171,17 @@ async function verifyLinks(page) {
             never: participation(policy("Never")).tag,
             strategyOff: participation(policy("AuthenticationDate", {timeValue: 30, timeUnit: "MINUTES"}), false).tag,
             dated: participation(policy("AuthenticationDate", {timeValue: 30, timeUnit: "MINUTES"})),
-            chained: participation(policy("Chaining", {policies: ["java.util.ArrayList", [policy("Default"), policy("Groovy")]]})).tag
+            chained: participation(policy("Chaining", {policies: ["java.util.ArrayList", [policy("Default"), policy("Groovy")]]})).tag,
+            rules: PalantirApplicationDetail.attributeRules({
+                "@class": "org.apereo.cas.services.ChainingRegisteredServiceAccessStrategy", operator: "OR",
+                strategies: ["java.util.ArrayList", [
+                    {"@class": "org.apereo.cas.services.DefaultRegisteredServiceAccessStrategy",
+                        requiredAttributes: {"@class": "java.util.HashMap", memberOf: ["java.util.HashSet", ["staff"]]}},
+                    {"@class": "org.apereo.cas.services.ChainingRegisteredServiceAccessStrategy", strategies: ["java.util.ArrayList", [
+                        {"@class": "org.apereo.cas.services.DefaultRegisteredServiceAccessStrategy", requireAllAttributes: false,
+                            requiredAttributes: {"@class": "java.util.HashMap", cn: ["java.util.HashSet", ["casuser"]], mail: []},
+                            rejectedAttributes: {"@class": "java.util.HashMap", locked: ["java.util.HashSet", ["true"]]}}]]}]]
+            }).map((rule) => ({label: rule.label, required: rule.required.map((entry) => entry.name), rejected: rule.rejected.length, all: rule.all}))
         };
     });
     await cas.log(`Application page facts: ${JSON.stringify(facts)}`);
@@ -180,6 +190,10 @@ async function verifyLinks(page) {
     assert(facts.none === "Single Sign-On Allowed" && facts.never === "Single Sign-On Off" && facts.strategyOff === "Single Sign-On Off");
     assert(facts.dated.tag === "Single Sign-On Conditional" && facts.dated.line.includes("less than 30 minutes old"));
     assert(facts.chained === "Single Sign-On Decided by Script", "A chain of participation policies counts its script");
+    assert(JSON.stringify(facts.rules) === JSON.stringify([
+        {label: "Strategy 1 · Default", required: ["memberOf"], rejected: 0, all: true},
+        {label: "Strategy 2 · Chaining › Strategy 1 · Default", required: ["cn", "mail"], rejected: 1, all: false}
+    ]), `Chained access strategies show each member's attribute rules: ${JSON.stringify(facts.rules)}`);
     const raced = await page.evaluate(async (serviceId) => {
         const opening = openTopApplication(serviceId);
         PalantirPages.open(Tabs.SYSTEM);
@@ -411,20 +425,32 @@ async function verifyOidcDiscovery(page) {
         $("#oidc-inner-tabs").tabs("option", "active", $("#oidc-inner-tabs > ul > li").index($("#oidcdiscovery").parent()));
     });
     await page.waitForFunction(() => $("#oidcDiscoveryCards").is(":visible"), {timeout: 30000});
-    const profile = await page.evaluate(() => ({
-        issuer: $("#oidcDiscoveryEndpoints dt[title=issuer] + dd code").text(),
-        endpoints: $("#oidcDiscoveryEndpoints dt").toArray().map((term) => term.title),
-        token: $("#oidcDiscoveryEndpoints dt[title=token_endpoint] + dd code").text(),
-        scopes: $("#oidcDiscoveryScopes li").toArray().map((item) => item.textContent),
-        claims: $("#oidcDiscoveryClaims li").length,
-        security: $("#oidcDiscoverySecurity dt").length,
-        features: $("#oidcDiscoveryFeatures li").length
-    }));
+    const profile = await page.evaluate(async () => {
+        const published = await $.get(`${PalantirDashboardConfiguration.casServerPrefix()}/oidc/.well-known/openid-configuration`);
+        const ignored = ["scopes_supported", "claims_supported", "trust_frameworks_supported", "evidence_supported",
+            "documents_supported", "documents_validation_methods_supported", "documents_verification_methods_supported",
+            "electronic_records_supported", "claims_in_verified_claims_supported", "client_registration_types_supported"];
+        return {
+            missing: Object.entries(published)
+                .filter(([key, value]) => (key.endsWith("_supported") && Array.isArray(value) && value.length > 0) || typeof value === "boolean")
+                .map(([key]) => key)
+                .filter((key) => !ignored.includes(key))
+                .filter((key) => $(`#oidcDiscoveryFlows dt[title="${key}"], #oidcDiscoverySecurity dt[title="${key}"], #oidcDiscoveryFeatures li[title="${key}"]`).length === 0),
+            issuer: $("#oidcDiscoveryEndpoints dt[title=issuer] + dd code").text(),
+            endpoints: $("#oidcDiscoveryEndpoints dt").toArray().map((term) => term.title),
+            token: $("#oidcDiscoveryEndpoints dt[title=token_endpoint] + dd code").text(),
+            scopes: $("#oidcDiscoveryScopes li").toArray().map((item) => item.textContent),
+            claims: $("#oidcDiscoveryClaims li").length,
+            security: $("#oidcDiscoverySecurity dt").length,
+            features: $("#oidcDiscoveryFeatures li").length
+        };
+    });
     await cas.log(`Discovery profile: ${JSON.stringify(profile)}`);
     assert(profile.issuer === "https://localhost:8443/cas/oidc");
     assert(profile.endpoints.includes("authorization_endpoint") && profile.endpoints.includes("jwks_uri")
         && profile.token.startsWith("https://localhost:8443/cas/oidc/"));
     assert(profile.scopes.includes("openid") && profile.claims > 0 && profile.security > 0 && profile.features > 0);
+    assert(profile.missing.length === 0, `Every list and feature of the discovery profile is shown: ${profile.missing.join(", ")}`);
     await page.click("#oidcOpConfigurationButton");
     await page.waitForFunction(() => $("#oidcOpConfigurationDialog").is(":visible")
         && ace.edit("oidcOpConfigurationDialogEditor").getValue().includes("\"issuer\""), {timeout: 10000});
@@ -542,21 +568,20 @@ async function verifyRestartProgress(page) {
     }
     const restart = await page.evaluate(async () => {
         const saved = {POLL: PalantirRestart.POLL, request: PalantirRestart.request, probe: PalantirRestart.probe, reload: PalantirRestart.reload};
-        const states = ["up", "down", "down", "up"];
-        const messages = [];
-        let suspended = null;
-        let reloaded = false;
-        PalantirRestart.POLL = 50;
-        PalantirRestart.request = async () => null;
-        PalantirRestart.probe = async () => {
-            messages.push($(".palantir-progress__message").text());
-            suspended = suspended ?? PalantirPolling.suspended;
-            return states.shift() ?? "up";
-        };
-        PalantirRestart.reload = () => {
-            reloaded = true;
-        };
-        try {
+        const run = async (looks) => {
+            const messages = [];
+            let suspended = null;
+            let reloaded = false;
+            PalantirRestart.POLL = 50;
+            PalantirRestart.request = async () => null;
+            PalantirRestart.probe = async () => {
+                messages.push($(".palantir-progress__message").text());
+                suspended = suspended ?? PalantirPolling.suspended;
+                return looks.shift() ?? {state: "up", started: null};
+            };
+            PalantirRestart.reload = () => {
+                reloaded = true;
+            };
             const running = PalantirRestart.start();
             const deadline = Date.now() + 10000;
             await new Promise((resolve, reject) => {
@@ -574,15 +599,25 @@ async function verifyRestartProgress(page) {
             const back = {text: Swal.getHtmlContainer().textContent, suspended: PalantirPolling.suspended};
             Swal.getCancelButton().click();
             const finished = await running;
-            return {messages: [...new Set(messages)], suspended, back, finished, reloaded, resumed: !PalantirPolling.suspended};
+            return {messages: [...new Set(messages)], suspended, back, finished, reloaded, resumed: !PalantirPolling.suspended, left: looks.length};
+        };
+        try {
+            const stopped = await run([{state: "up", started: "A"}, {state: "up", started: "A"}, {state: "down", started: null},
+                {state: "down", started: null}, {state: "up", started: null}]);
+            const quick = await run([{state: "up", started: "A"}, {state: "up", started: "A"}, {state: "up", started: "B"},
+                {state: "up", started: "B"}]);
+            return {stopped, quick};
         } finally {
             Object.assign(PalantirRestart, saved);
         }
     });
     await cas.log(`Restart: ${JSON.stringify(restart)}`);
-    assert(restart.suspended === true && restart.back.suspended === true && restart.resumed, "Polls wait while CAS restarts");
-    assert(restart.messages.includes("Waiting for CAS to stop…") && restart.messages.includes("CAS has stopped; waiting for it to start again…"));
-    assert(restart.back.text.includes("CAS restarted in") && restart.finished === true && !restart.reloaded);
+    const {stopped, quick} = restart;
+    assert(stopped.suspended === true && stopped.back.suspended === true && stopped.resumed, "Polls wait while CAS restarts");
+    assert(stopped.messages.includes("Waiting for CAS to stop…") && stopped.messages.includes("CAS has stopped; waiting for it to start again…"));
+    assert(stopped.back.text.includes("CAS restarted in") && stopped.finished === true && !stopped.reloaded);
+    assert(quick.back.text.includes("CAS restarted in") && quick.left === 1 && quick.resumed,
+        `A restart finished between two looks is recognized by the new start time: ${JSON.stringify(quick)}`);
     await cas.logg("Restarting CAS shows it stopping and starting again, then offers to reload");
 }
 

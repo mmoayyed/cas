@@ -1414,7 +1414,9 @@ async function initializeSystemOperations() {
  * Restart CAS and follow it going down and coming back, with the time it takes, so the operator knows when Palantir
  * can be used again. Palantir's own polls wait meanwhile, since every read would fail. CAS counts as down while its
  * requests fail or a proxy in front of it answers that it is unavailable, and as up once it answers anything else. A
- * restart CAS finishes between two looks is reported too, as is one that takes longer than usual.
+ * restart CAS finishes between two looks is recognized by the start time of its application context, which the
+ * overview gives and which changes with every restart, or else after a while; one that takes longer than usual is
+ * reported too.
  */
 class PalantirRestart {
     static POLL = 1000;
@@ -1441,24 +1443,28 @@ class PalantirRestart {
     }
 
     /**
-     * Look whether CAS answers.
+     * Look whether CAS answers, and when its application context started, when the session still lets Palantir read it.
      *
-     * @returns {Promise<string>} up or down
+     * @returns {Promise<{state: string, started: string|null}>} up or down, and the start time, if read
      */
     static async probe() {
         const controller = new AbortController();
         const timer = setTimeout(() => controller.abort(), PalantirRestart.TIMEOUT);
         try {
-            const response = await fetch(`${retrieveDashboardUrl()}/session`, {
+            const response = await fetch(`${retrieveDashboardUrl()}/overview?sections=server`, {
                 credentials: "include",
                 redirect: "manual",
                 cache: "no-store",
                 headers: {"Accept": "application/json"},
                 signal: controller.signal
             });
-            return [502, 503, 504].includes(response.status) ? "down" : "up";
+            if ([502, 503, 504].includes(response.status)) {
+                return {state: "down", started: null};
+            }
+            const overview = response.ok ? await response.json().catch(() => null) : null;
+            return {state: "up", started: overview?.sections?.server?.contextStarted ?? null};
         } catch (error) {
-            return "down";
+            return {state: "down", started: null};
         } finally {
             clearTimeout(timer);
         }
@@ -1477,6 +1483,7 @@ class PalantirRestart {
         PalantirPolling.suspended = true;
         const started = Date.now();
         PalantirProgress.open("Restarting CAS", "Asking CAS to restart…");
+        const before = (await PalantirRestart.probe()).started;
         const refused = await PalantirRestart.request();
         if (refused) {
             PalantirProgress.close();
@@ -1489,13 +1496,14 @@ class PalantirRestart {
         let patient = true;
         for (;;) {
             await new Promise(resolve => setTimeout(resolve, PalantirRestart.POLL));
-            const state = await PalantirRestart.probe();
+            const {state, started: now} = await PalantirRestart.probe();
             const elapsed = Date.now() - started;
+            const replaced = before !== null && now !== null && now !== before;
             if (state === "down" && !stopped) {
                 stopped = true;
                 PalantirProgress.update("CAS has stopped; waiting for it to start again…");
-            } else if (state === "up" && (stopped || elapsed >= PalantirRestart.QUICK)) {
-                await PalantirRestart.finish(started, stopped);
+            } else if (state === "up" && (stopped || replaced || elapsed >= PalantirRestart.QUICK)) {
+                await PalantirRestart.finish(started, stopped || replaced);
                 return true;
             }
             if (patient && stopped && elapsed >= PalantirRestart.PATIENCE) {
@@ -1509,7 +1517,7 @@ class PalantirRestart {
      * Say that CAS is back and how long it took, and offer to reload Palantir.
      *
      * @param started when the restart was asked for
-     * @param stopped whether CAS was seen down
+     * @param stopped whether CAS was seen down, or seen started again
      */
     static async finish(started, stopped) {
         PalantirProgress.close();

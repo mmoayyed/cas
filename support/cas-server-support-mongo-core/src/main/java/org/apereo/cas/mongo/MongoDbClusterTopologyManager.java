@@ -7,6 +7,7 @@ import com.mongodb.ReadPreference;
 import com.mongodb.ServerAddress;
 import com.mongodb.client.MongoClient;
 import com.mongodb.client.MongoDatabase;
+import com.mongodb.connection.ServerDescription;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import lombok.val;
@@ -16,14 +17,15 @@ import org.bson.Document;
 import org.jspecify.annotations.Nullable;
 
 /**
- * The replica set members of the MongoDB deployments that CAS's MongoDB features connect to, from the clients it is
- * given, which are every client {@link MongoDbConnectionFactory} builds (see {@link MongoDbClientRegistry}). Clients
- * configured with the same servers or SRV host make up one deployment, every client is asked at once, and a member
- * reached through more than one deployment is listed once. Each member lists the features that use it. Commands go
- * to the primary when there is one and to a secondary otherwise; when no client of a deployment may read the replica
- * set status, such as without the {@code clusterMonitor} role, the members are listed as a client sees them. A
+ * The members of the MongoDB deployments that CAS's MongoDB features connect to, from the clients it is given, which
+ * are every client {@link MongoDbConnectionFactory} builds (see {@link MongoDbClientRegistry}). Clients configured
+ * with the same servers or SRV host make up one deployment, every client is asked at once, and a member reached
+ * through more than one deployment is listed once. Each member lists the features that use it. Commands go to the
+ * primary when there is one and to a secondary otherwise; when no client of a deployment may read the replica set
+ * status, such as without the {@code clusterMonitor} role, the members are listed as a client sees them. A
  * deployment that none of its clients could ask in time is listed by its configured servers, as down, with the
- * reason; a standalone server or a sharded deployment that answers is not listed.
+ * reason. A standalone server is listed as the only member of its deployment, and a sharded deployment by the
+ * routers the clients connect to.
  *
  * @author Misagh Moayyed
  * @since 8.1.0
@@ -152,9 +154,10 @@ public class MongoDbClusterTopologyManager implements ClusterTopologyManager {
     }
 
     /**
-     * Ask a deployment through one client: a standalone server or sharded deployment answers with no members, a replica
-     * set with the members its status reports, or, when the client's account may not read the status, with the members
-     * as the client sees them.
+     * Ask a deployment through one client: a replica set answers with the members its status reports or, when the
+     * client's account may not read the status, with the members as the client sees them; a standalone server or a
+     * sharded deployment, which has no replica set status, answers with the servers the client connects to (the server,
+     * or the routers of the sharded deployment) as the client sees them.
      *
      * @param client the client
      * @param usedBy the features that use the deployment
@@ -165,7 +168,7 @@ public class MongoDbClusterTopologyManager implements ClusterTopologyManager {
         val helloResult = adminDatabase.runCommand(new Document("hello", 1), ReadPreference.primaryPreferred());
         val replicaSetName = helloResult.getString("setName");
         if (StringUtils.isBlank(replicaSetName)) {
-            return new Answer(List.of(), true);
+            return new Answer(seenByClient(client, null, usedBy), true);
         }
         val status = readReplicaSetStatus(adminDatabase, replicaSetName);
         return status != null
@@ -209,16 +212,17 @@ public class MongoDbClusterTopologyManager implements ClusterTopologyManager {
     }
 
     /**
-     * The members of a replica set as the client's own monitoring sees them, for when the replica set status cannot be
-     * read: each server's address, whether the client reaches it, its state (PRIMARY, SECONDARY, ARBITER, OTHER, GHOST or
-     * UNKNOWN, named as the replica set status names them) and round trip time.
+     * The servers of a deployment as the client's own monitoring sees them, for a standalone server, a sharded deployment,
+     * or a replica set whose status cannot be read: each server's address, whether the client reaches it, its state
+     * (PRIMARY, SECONDARY, ARBITER, OTHER, GHOST, as the replica set status names them, or STANDALONE, SHARD_ROUTER,
+     * LOAD_BALANCER, UNKNOWN) and round trip time.
      *
      * @param client         the client
-     * @param replicaSetName the replica set
+     * @param replicaSetName the replica set, or null for a standalone server or a sharded deployment
      * @param usedBy         the features that use it
      * @return the members
      */
-    private List<ClusterMember> seenByClient(final MongoClient client, final String replicaSetName, final List<String> usedBy) {
+    private List<ClusterMember> seenByClient(final MongoClient client, final @Nullable String replicaSetName, final List<String> usedBy) {
         return client.getClusterDescription().getServerDescriptions()
             .stream()
             .<ClusterMember>map(server -> ClusterMember.builder()
@@ -228,12 +232,17 @@ public class MongoDbClusterTopologyManager implements ClusterTopologyManager {
                 .status(server.isOk())
                 .responseTime(server.isOk() ? TimeUnit.NANOSECONDS.toMillis(server.getRoundTripTimeNanos()) : -1)
                 .description(Optional.ofNullable(server.getException()).map(Throwable::getMessage).orElse(null))
-                .attributes(new LinkedHashMap<>(Map.of(
-                    "replicaSet", replicaSetName,
-                    "state", Strings.CS.removeStart(server.getType().name(), "REPLICA_SET_"),
-                    USED_BY, usedBy)))
+                .attributes(attributesOf(server, replicaSetName, usedBy))
                 .build())
             .toList();
+    }
+
+    private static Map<String, Object> attributesOf(final ServerDescription server, final @Nullable String replicaSetName, final List<String> usedBy) {
+        val attributes = new LinkedHashMap<String, Object>();
+        Optional.ofNullable(replicaSetName).ifPresent(name -> attributes.put("replicaSet", name));
+        attributes.put("state", Strings.CS.removeStart(server.getType().name(), "REPLICA_SET_"));
+        attributes.put(USED_BY, usedBy);
+        return attributes;
     }
 
     /**

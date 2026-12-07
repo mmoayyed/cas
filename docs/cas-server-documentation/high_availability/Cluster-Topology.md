@@ -45,13 +45,15 @@ controllers of the domain are listed as members as well. Servers found through D
 With any feature that stores its data in MongoDb included, such as the [MongoDb ticket
 registry](../ticketing/MongoDb-Ticket-Registry.html), the [MongoDb service
 registry](../services/MongoDb-Service-Management.html), attribute consent or multifactor authentication devices, the
-MongoDb members are the replica set members of every MongoDb deployment that these features connect to. Server-side
-HTTP sessions and the MongoDb configuration source keep their own connections and are not included. When several
-features reach a deployment through the same servers, each of their connections is asked at the same time, and each
-member is listed once, with its replica set, its state and the features that use it. When none of the database
-accounts these features use may read the replica set status, the members are listed as CAS sees them, with whether
-they answer and how fast. A deployment that none of them reaches in time is listed by the servers it is configured
-with, marked as unavailable, with the reason. A standalone server or a sharded deployment that answers is not listed.
+MongoDb members are the servers of every MongoDb deployment that these features connect to: the members of a replica
+set, a standalone server, or the routers of a sharded deployment. Server-side HTTP sessions and the MongoDb
+configuration source keep their own connections and are not included. When several features reach a deployment through
+the same servers, each of their connections is asked at the same time, and each member is listed once, with its
+replica set, its state and the features that use it. When none of the database accounts these features use may read
+the replica set status, the members are listed as CAS sees them, with whether they answer and how fast. A deployment
+that none of them reaches in time is listed by the servers it is configured with, marked as unavailable, with the
+reason. A standalone server and the routers of a sharded deployment are listed as CAS sees them, with their role,
+whether they answer and how fast.
 
 ## Custom Cluster Topology
 

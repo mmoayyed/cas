@@ -10,6 +10,7 @@ import org.javers.core.metamodel.object.CdoSnapshot;
 import org.javers.core.metamodel.object.InstanceId;
 import org.javers.core.metamodel.object.SnapshotType;
 import org.javers.repository.jql.QueryBuilder;
+import org.javers.shadow.Shadow;
 import org.springframework.security.authentication.AnonymousAuthenticationToken;
 import org.springframework.security.core.context.SecurityContextHolder;
 
@@ -108,8 +109,15 @@ public class JaversEntityHistoryRepository implements EntityHistoryRepository {
 
     @Override
     public List<HistoricalEntity> getHistory(final Object object) {
-        val query = QueryBuilder.byInstance(object).build();
-        val shadows = javers.findShadows(query);
+        return toHistory(javers.findShadows(QueryBuilder.byInstance(object).build()));
+    }
+
+    @Override
+    public List<HistoricalEntity> getHistory(final Object object, final int limit) {
+        return toHistory(javers.findShadows(QueryBuilder.byInstance(object).limit(limit).build()));
+    }
+
+    private static List<HistoricalEntity> toHistory(final List<Shadow<Object>> shadows) {
         return shadows
             .stream()
             .filter(shadow -> shadow.get() != null)

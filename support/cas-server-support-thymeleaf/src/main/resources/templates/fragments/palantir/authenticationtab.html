@@ -18,6 +18,7 @@
                 <li class="d-none" data-palantir-requires="impersonation"><a id="surrogacy" href="#surrogacy-tab">Impersonation</a></li>
                 <li class="d-none" data-palantir-requires="passwordless"><a id="passwordless" href="#passwordlessauthn-tab">Passwordless Authentication</a></li>
                 <li class="d-none" data-palantir-requires="interrupts"><a id="interrupts" href="#interrupts-tab">Interrupts</a></li>
+                <li class="d-none" data-palantir-requires="oidcVcStatus" data-palantir-link="credentials"><a id="credentialstatus" href="#credentialstatus-tab">Verifiable Credentials</a></li>
               </ul>
 
 
@@ -500,6 +501,51 @@
                                 </div>
                             </section>
                         </div>
+                    </section>
+                </section>
+            </div>
+
+            <div id="credentialstatus-tab">
+                <section class="passwordless-account-panel palantir-credentials">
+                    <p>
+                        Find the verifiable credentials issued to a user that carry a status, and suspend, revoke or
+                        reinstate one. Wallets and verifiers see the change the next time they read the status list.
+                    </p>
+
+                    <form id="fmCredentialStatus" class="passwordless-account-search mt-3" onsubmit="return false;">
+                        <label for="credentialStatusUsername"
+                               class="mdc-text-field mdc-text-field--outlined mdc-text-field--with-leading-icon passwordless-account-search-field">
+                            <i class="mdi mdi-account-search mdc-text-field__icon mdc-text-field__icon--leading"
+                               aria-hidden="true"></i>
+                            <input class="mdc-text-field__input form-control" type="text"
+                                   name="credentialStatusUsername" id="credentialStatusUsername"
+                                   autocomplete="off" aria-labelledby="credentialStatusUsernameLabel" required/>
+                            <span class="mdc-notched-outline">
+                                <span class="mdc-notched-outline__leading"></span>
+                                <span class="mdc-notched-outline__notch">
+                                    <span class="mdc-floating-label" id="credentialStatusUsernameLabel">Username</span>
+                                </span>
+                                <span class="mdc-notched-outline__trailing"></span>
+                            </span>
+                        </label>
+                        <button type="submit" id="credentialStatusLookupButton"
+                                class="mdc-button mdc-button--raised passwordless-account-search-button">
+                            <span class="mdc-button__label">
+                                <i class="mdc-tab__icon mdi mdi-magnify" aria-hidden="true"></i>
+                                Look Up
+                            </span>
+                        </button>
+                    </form>
+
+                    <section id="credentialStatusResults" class="palantir-credentials__results mt-4"
+                             aria-label="Verifiable credentials" hidden>
+                        <header class="palantir-credentials__summary">
+                            <p id="credentialStatusSummary" aria-live="polite"></p>
+                            <div id="credentialStatusFilter" class="palantir-credentials__filter" role="group"
+                                 aria-label="Show credentials"></div>
+                        </header>
+                        <ul id="credentialStatusList" class="palantir-credentials__list"></ul>
+                        <p id="credentialStatusEmpty" class="palantir-credentials__empty" hidden></p>
                     </section>
                 </section>
             </div>

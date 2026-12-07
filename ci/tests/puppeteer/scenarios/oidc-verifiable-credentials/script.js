@@ -1,3 +1,4 @@
+/* global $, PalantirLinks, PalantirPages, Tabs, currentActiveTab, isDashboardTabInitialized */
 const cas = require("../../cas.js");
 const assert = require("assert");
 const fs = require("fs");
@@ -216,6 +217,7 @@ async function createPublicKey() {
 
     await verifyEncryptedIssuance(url, accessToken);
     await verifyDeferredIssuance(url, accessToken);
+    await verifyPalantirCredentials(decoded);
     await verifyStatusManagement(decoded);
     if (process.env.SCENARIO_VARIATION === "redis") {
         await verifyStoredInRedis(decoded, accessToken);
@@ -256,6 +258,58 @@ async function publishedStatusOf(uri, index) {
     const list = await cas.decodeJwt(token, true);
     const bytes = zlib.inflateSync(Buffer.from(list.payload.status_list.lst, "base64url"));
     return (bytes[Math.floor(index / 4)] >> ((index % 4) * 2)) & 0x03;
+}
+
+/**
+ * Palantir's Verifiable Credentials panel lists the credential for casuser, suspends it and reinstates it, and the
+ * published status list follows each change; the credential is valid again afterwards for the steps that follow.
+ */
+async function verifyPalantirCredentials(decoded) {
+    const uri = decoded.status.status_list.uri;
+    const index = decoded.status.status_list.idx;
+    const key = `${uri.substring(uri.lastIndexOf("/") + 1)}/${index}`;
+    const dashboard = "https://localhost:8443/cas/palantir/dashboard";
+    const browser = await cas.newBrowser(cas.browserOptions());
+    try {
+        const page = await cas.newPage(browser);
+        await cas.goto(page, dashboard);
+        if (await cas.isVisible(page, "#username")) {
+            await cas.loginWith(page, "casadmin", "password");
+            await cas.goto(page, dashboard);
+        }
+        await page.waitForFunction(() => {
+            const dashboard = document.querySelector("#dashboard");
+            return dashboard !== null && !dashboard.classList.contains("d-none") && typeof PalantirLinks === "function"
+                && isDashboardTabInitialized(currentActiveTab) && PalantirPages.available(Tabs.AUTHENTICATION);
+        }, {timeout: 60000});
+        assert(await page.evaluate(() => PalantirLinks.follow("#authentication/credentials")), "Palantir offers the Authentication page");
+        await page.waitForFunction(() => $("#credentialstatus-tab").is(":visible"), {timeout: 30000});
+        await cas.type(page, "#credentialStatusUsername", "casuser");
+        await page.click("#credentialStatusLookupButton");
+        const card = `#credentialStatusList [data-credential-key="${key}"]`;
+        await page.waitForSelector(card, {timeout: 30000});
+        const shown = await page.evaluate((selector) => ({
+            status: $(selector).find(".palantir-credentials__status").text().trim(),
+            actions: $(selector).find("[data-credential-status]").map((_, button) => button.dataset.credentialStatus).get(),
+            summary: $("#credentialStatusSummary").text()
+        }), card);
+        await cas.log(`Palantir credential: ${JSON.stringify(shown)}`);
+        assert(shown.status === "Valid" && JSON.stringify(shown.actions) === JSON.stringify(["SUSPENDED", "INVALID"]));
+        assert(shown.summary.includes("issued to casuser"));
+
+        await page.$eval(`${card} [data-credential-status="SUSPENDED"]`, (button) => button.click());
+        await page.waitForFunction((selector) => $(selector).find(".palantir-credentials__status").text().trim() === "Suspended",
+            {timeout: 30000}, card);
+        assert(await publishedStatusOf(uri, index) === 2);
+
+        await page.$eval(`${card} [data-credential-status="VALID"]`, (button) => button.click());
+        await page.waitForFunction((selector) => $(selector).find(".palantir-credentials__status").text().trim() === "Valid",
+            {timeout: 30000}, card);
+        assert(await publishedStatusOf(uri, index) === 0);
+        await cas.logg("Palantir suspends and reinstates a verifiable credential");
+    } finally {
+        await cas.closeBrowser(browser);
+    }
 }
 
 /**

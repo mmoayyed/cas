@@ -22,7 +22,10 @@ Palantir's shell, helpers, widgets and escaping rules are in the `cas-palantir` 
   row (`focusListed`); leaving for another page uses `close()`. Code that changes the row selection by hand keeps
   `applicationCardsSelection` in step (as `clearApplicationRowSelection` does), or the tbody observer redraws every card
   and drops the focus. The page's access card is built from sections (`renderAccess`), never prose lines; attribute
-  pairs use the subgrid list `palantir-application-detail__pairs`.
+  pairs use the subgrid list `palantir-application-detail__pairs`. Required and rejected attributes come from
+  `attributeRules(strategy)`, which walks chained strategies (nested ones too) and labels each member; a strategy with
+  `requireAllAttributes: false` says one required attribute is enough. Recent changes ask
+  `entityHistory/registeredServices/{id}?limit=CHANGES+1`, the extra version describing the oldest one shown.
 - A wizard field's own button (generate, remove) sits next to the field's `<label class="mdc-text-field">`, never
   inside it (a button inside a label joins the input's accessible name), in a two-column grid with `align-items: end`
   so it lines up with the input rather than its label (`.registered-service-client-secret-field`).

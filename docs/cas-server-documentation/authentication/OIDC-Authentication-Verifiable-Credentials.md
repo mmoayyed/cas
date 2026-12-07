@@ -1085,6 +1085,9 @@ changes the status of one, to revoke, suspend or reinstate it:
 
 {% include_cached actuators.html endpoints="oidcVcStatus" casModule="cas-server-support-oidc-vc" %}
 
+The [admin dashboard](../installation/Admin-Dashboard.html) offers the same under *Authentication*, as
+*Verifiable Credentials*, and lists a user's credentials on the page that gathers what CAS holds about a user.
+
 Key attestations and wallet attestations that carry a `status` claim are still accepted with a warning; their status lists are
 not fetched.
 

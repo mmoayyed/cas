@@ -259,13 +259,21 @@ The [MCP server](../installation/Admin-MCP-Server.html) offers more tools, promp
   at a glance: the issuer, endpoints ready to copy, scopes, claims, supported flows, security algorithms and methods,
   and the optional features turned on, with the whole document still a click away.
 - {: .new data-area="ui"} Restarting CAS from [Palantir](../installation/Admin-Dashboard.html) follows CAS as it
-  stops and starts again, with the time it takes, and offers to reload once CAS is back. An application's page checks
+  stops and starts again, with the time it takes, recognizes a restart finished between two looks by when CAS last
+  started, and offers to reload once CAS is back. An application's page checks
   access for a username typed on it, and shows whether the application takes part in single sign-on as its
   participation policy decides too, including any condition.
 - {: .new data-area="ui"} [Palantir](../installation/Admin-Dashboard.html) links can land on a panel of a page, such
   as `#protocols/oidc/discovery`, and the address follows the panel shown. An application's page lays out its
-  definition and access in short sections, with required and released attributes side by side with their values, and
-  leaving it puts the focus back on the application it came from.
+  definition and access in short sections, with required, rejected and released attributes side by side with their
+  values, also for each strategy of a chained access strategy, reads only the latest versions of its change history,
+  and leaving it puts the focus back on the application it came from. The
+  [service change history](../services/Configuring-Service-Version-History.html) endpoint can return only the latest
+  versions of a service.
+- {: .new data-area="ui"} [Palantir](../installation/Admin-Dashboard.html) lists the
+  [verifiable credentials](../authentication/OIDC-Authentication-Verifiable-Credentials.html#credential-status) issued
+  to a user, with their status, on the Authentication page, where one can be suspended, revoked or reinstated, and on
+  the Users page.
 
 ## Other Stuff
 
@@ -285,9 +293,9 @@ The [MCP server](../installation/Admin-MCP-Server.html) offers more tools, promp
 - {: .fixed data-area="ui"} The menu, language and notification controls of the CAS header no longer show a white border
   when they are hovered, clicked or selected; keyboard focus highlights them instead.
 - {: .changed} The [cluster topology](../high_availability/Cluster-Topology.html) lists the
-  MongoDb replica set members of the features that store their data in MongoDb, not only the ticket registry: each member
-  is listed once with the features that use it, and a deployment that cannot be reached is shown as unavailable with the
-  reason. Server-side HTTP sessions and the MongoDb configuration source, which keep their own connections, are not
+  MongoDb servers of the features that store their data in MongoDb, not only the ticket registry, and of every kind of
+  deployment: replica set members, standalone servers and the routers of sharded deployments. Each server is listed once
+  with the features that use it, and a deployment that cannot be reached is shown as unavailable with the reason. Server-side HTTP sessions and the MongoDb configuration source, which keep their own connections, are not
   included.
 
 {% include release-footer.html %}

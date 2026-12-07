@@ -1714,4 +1714,5 @@ async function initializeAuthenticationOperations() {
     }
 
     initializeInterruptInquiry();
+    PalantirCredentialStatus.initialize();
 }

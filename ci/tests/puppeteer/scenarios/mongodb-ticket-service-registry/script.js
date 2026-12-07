@@ -128,6 +128,19 @@ async function verifyTicketsEncryptedAtRest(baseUrl) {
             throw error;
         }, {"Content-Type": "application/json"});
 
+    await cas.logg("The cluster topology lists the standalone MongoDb server the registries use");
+    await cas.doGet(`${baseUrl}/clusterTopology/topology`, async (res) => {
+        const members = res.data.filter((member) => member.owner === "MongoDB");
+        assert(members.length === 1);
+        assert(members[0].address === "localhost:27017");
+        assert(members[0].status === true);
+        assert(members[0].attributes.state === "STANDALONE");
+        assert(members[0].attributes.usedBy.includes("Ticket Registry"));
+        assert(members[0].attributes.usedBy.includes("Service Registry"));
+    }, async (err) => {
+        throw err;
+    }, {"Content-Type": "application/json"});
+
     await cas.logg("Querying registry for ticket-granting tickets");
     await cas.doGet(`${baseUrl}/ticketRegistry/query?type=TGT&count=10`, async (res) => {
         assert(res.status === 200);

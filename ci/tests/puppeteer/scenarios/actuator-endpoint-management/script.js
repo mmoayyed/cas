@@ -68,7 +68,7 @@ const cas = require("../../cas.js");
     const ticketMetrics = [
         "addTicket",
         "getTicket",
-        "stream"
+        "query"
     ];
     for (let i = 0; i < ticketMetrics.length; i++) {
         const url = `${baseUrl}metrics/org.apereo.cas.ticket.registry.TicketRegistry.${ticketMetrics[i]}`;
