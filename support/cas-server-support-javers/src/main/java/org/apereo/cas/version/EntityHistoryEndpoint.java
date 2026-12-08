@@ -15,6 +15,7 @@ import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.boot.actuate.endpoint.Access;
 import org.springframework.boot.actuate.endpoint.annotation.Endpoint;
 import org.springframework.context.ConfigurableApplicationContext;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -91,6 +92,30 @@ public class EntityHistoryEndpoint extends BaseCasRestActuatorEndpoint {
             .map(RegisteredService.class::cast)
             .filter(service -> service.getId() == id)
             .findFirst()
+            .map(service -> ResponseEntity.ok(manager.save(service)))
+            .orElseGet(() -> ResponseEntity.notFound().build());
+    }
+
+    /**
+     * Restore a deleted registered service as it was just before it was deleted, from its history.
+     *
+     * @param id the service id
+     * @return the restored service; not found when no deletion of that service is recorded, or conflict when a
+     *     service with that id exists
+     */
+    @PostMapping(path = "/registeredServices/{id}/restore", produces = MediaType.APPLICATION_JSON_VALUE)
+    @Operation(summary = "Restore a deleted registered service from its last version in history", parameters =
+        @Parameter(description = "The service numeric id", name = "id", required = true, in = ParameterIn.PATH))
+    public ResponseEntity<RegisteredService> restoreDeletedServiceById(@PathVariable final long id) {
+        val manager = servicesManager.getObject();
+        if (manager.findServiceBy(id) != null) {
+            return ResponseEntity.status(HttpStatus.CONFLICT).build();
+        }
+        return objectVersionRepository.getObject().getDeletedVersion(String.valueOf(id))
+            .map(HistoricalEntity::entity)
+            .filter(RegisteredService.class::isInstance)
+            .map(RegisteredService.class::cast)
+            .filter(service -> service.getId() == id)
             .map(service -> ResponseEntity.ok(manager.save(service)))
             .orElseGet(() -> ResponseEntity.notFound().build());
     }

@@ -26,6 +26,7 @@ class PalantirUserLookup {
 
     static ACTION_ENDPOINTS = {
         "end-session": "ssoSessions",
+        "end-all-sessions": "ssoSessions",
         "revoke-token": "oauthTokens",
         "revoke-all-tokens": "oauthTokens",
         "remove-mfa-device": "mfaDevices",
@@ -417,10 +418,23 @@ class PalantirUserLookup {
                         <code class="palantir-identity-item__code" title="${escapePalantirMarkup(ticket)}">${escapePalantirMarkup(PalantirUserLookup.maskToken(ticket))}</code>
                         <button type="button" class="palantir-identity-item__copy" data-user-copy="${escapePalantirMarkup(ticket)}"
                                 title="Copy Ticket" aria-label="Copy Ticket"><i class="mdi mdi-content-copy" aria-hidden="true"></i></button>
+                        ${PalantirEntityLinks.linkable("ticket", ticket) ? `<button type="button" class="palantir-identity-item__copy" data-palantir-open="ticket"
+                                data-palantir-target="${escapePalantirMarkup(ticket)}" title="Look this ticket up on the Tickets page" aria-label="Look Up in Tickets">
+                            <i class="mdi mdi-ticket-confirmation-outline" aria-hidden="true"></i></button>` : ""}
                     </footer>
                 </article>`;
         });
-        return `<div class="palantir-identity-list">${cards.join("")}</div>`;
+        return `
+            <div class="palantir-token-summary">
+                <span class="palantir-token-summary__text">
+                    <strong>${PalantirUserLookup.count(sessions.length, "session")}</strong>
+                </span>
+                <button type="button" class="palantir-button is-danger palantir-user-card__bulk" data-user-action="end-all-sessions"
+                        data-palantir-write="ssoSessions">
+                    <i class="mdi mdi-logout-variant" aria-hidden="true"></i>End All Sessions
+                </button>
+            </div>
+            <div class="palantir-identity-list">${cards.join("")}</div>`;
     }
 
     /**
@@ -657,7 +671,10 @@ class PalantirUserLookup {
         } catch (error) {
             shown = url;
         }
-        return `<span class="palantir-identity-chip" title="${escapePalantirMarkup(url)}"><i class="mdi mdi-web" aria-hidden="true"></i>${escapePalantirMarkup(shown)}</span>`;
+        const chip = `<i class="mdi mdi-web" aria-hidden="true"></i>${escapePalantirMarkup(shown)}`;
+        return PalantirEntityLinks.linkable("service", url)
+            ? PalantirEntityLinks.link("service", url, chip, "palantir-identity-chip is-link")
+            : `<span class="palantir-identity-chip" title="${escapePalantirMarkup(url)}">${chip}</span>`;
     }
 
     /**
@@ -1101,6 +1118,11 @@ class PalantirUserLookup {
             "end-session": {
                 title: "End This SSO Session?",
                 url: () => `${CasActuatorEndpoints.ssoSessions()}/${encodeURIComponent(data.ticket)}`
+            },
+            "end-all-sessions": {
+                title: `End Every SSO Session of ${PalantirUserLookup.currentUsername}?`,
+                text: "The user is signed out of single sign-on everywhere, and has to sign in again to every application.",
+                url: () => `${CasActuatorEndpoints.ssoSessions()}/users/${encodeURIComponent(PalantirUserLookup.currentUsername)}`
             },
             "remove-mfa-device": {
                 title: "Remove This MFA Device?",

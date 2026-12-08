@@ -92,17 +92,18 @@ class PalantirPages {
 
 /**
  * Links to what Palantir shows, to paste into a ticket or a message: #applications for a page, #applications/42 for
- * an application, #users/casuser for a user and #protocols/oidc/discovery for a panel of a page, one name for each row
- * of tabs on the way to it. Showing a page or an application puts its link in the address bar, as an entry of the
- * browser history, so Back and Forward move between them; switching panels on a page keeps its link up to date without
- * adding entries. Opening a link, or going Back or Forward, shows what it names.
+ * an application, #users/casuser for a user, #tenants/acme for a tenant and #protocols/oidc/discovery for a panel of a
+ * page, one name for each row of tabs on the way to it. Showing a page or an application puts its link in the address
+ * bar, as an entry of the browser history, so Back and Forward move between them; switching panels on a page keeps its
+ * link up to date without adding entries. Opening a link, or going Back or Forward, shows what it names.
  */
 class PalantirLinks {
     static following = null;
 
     static DETAILS = {
         applications: id => navigateToApplication(id),
-        users: username => lookUpPalantirUser(username)
+        users: username => lookUpPalantirUser(username),
+        tenants: id => typeof showPalantirTenant === "function" ? showPalantirTenant(id) : null
     };
 
     static CLEARED = {
@@ -115,6 +116,11 @@ class PalantirLinks {
         users: () => {
             if (typeof PalantirUserLookup !== "undefined") {
                 PalantirUserLookup.clear();
+            }
+        },
+        tenants: () => {
+            if (typeof showPalantirTenant === "function") {
+                showPalantirTenant(null);
             }
         }
     };
@@ -453,6 +459,7 @@ class PalantirLinks {
         window.removeEventListener("popstate", PalantirLinks.onPopState);
         window.addEventListener("popstate", PalantirLinks.onPopState);
         $(document).off("tabsactivate.palantirLinks").on("tabsactivate.palantirLinks", ".jqueryui-tabs", PalantirLinks.panelChanged);
+        PalantirEntityLinks.bind();
     }
 
     /**
@@ -991,6 +998,266 @@ async function updateNavigationSidebar() {
 }
 
 let palantirApplicationNavigation = 0;
+
+/**
+ * Bring deleted applications back from the service history, as they were just before they were deleted, under their
+ * own ids. Deletions are recorded one application at a time, so applications removed with Delete All cannot come back
+ * this way.
+ */
+class PalantirApplicationRestore {
+    /**
+     * Whether deleted applications can be restored here: the service history is recorded and may be written to.
+     *
+     * @returns {boolean} true when they can
+     */
+    static available() {
+        return Boolean(CasActuatorEndpoints.entityHistory()) && CasActuatorEndpoints.writable("entityHistory");
+    }
+
+    /**
+     * Restore deleted applications one by one, then read the applications again if their page was opened.
+     *
+     * @param ids the ids of the deleted applications
+     * @returns {Promise<{restored: string[], failed: string[]}>} the ids restored and those that could not be
+     */
+    static async restore(ids) {
+        const restored = [];
+        const failed = [];
+        for (const id of ids) {
+            try {
+                await $.ajax({
+                    url: `${CasActuatorEndpoints.entityHistory()}/registeredServices/${encodeURIComponent(id)}/restore`,
+                    type: "POST",
+                    headers: {"Accept": "application/json"}
+                });
+                restored.push(String(id));
+            } catch (xhr) {
+                console.debug(`Application ${id} could not be restored`, xhr);
+                failed.push(String(id));
+            }
+        }
+        if (restored.length > 0 && typeof fetchServices === "function") {
+            await fetchServices(() => updateNavigationSidebar());
+        }
+        return {restored, failed};
+    }
+
+    /**
+     * Say that applications were deleted, with Undo when they can be restored, and restore them if asked.
+     *
+     * @param options <code>ids</code> and <code>names</code> of the deleted applications, the <code>title</code>,
+     *        <code>text</code> and <code>icon</code> of the message
+     * @returns {Promise<boolean>} true when applications were restored
+     */
+    static async deleted({ids, names, title, text = "", icon = "success"}) {
+        const undo = ids.length > 0 && PalantirApplicationRestore.available();
+        const answer = await Swal.fire({
+            icon,
+            titleText: title,
+            text: undo ? [text, `Undo brings ${ids.length === 1 ? "it" : "them"} back as ${ids.length === 1 ? "it was" : "they were"} before.`]
+                .filter(Boolean).join(" ") : text,
+            showDenyButton: undo,
+            denyButtonText: "Undo",
+            confirmButtonText: "Close"
+        });
+        if (!answer.isDenied) {
+            return false;
+        }
+        return PalantirApplicationRestore.run(ids, names);
+    }
+
+    /**
+     * Restore applications and say how it went.
+     *
+     * @param ids the ids of the deleted applications
+     * @param names their names, in the same order
+     * @returns {Promise<boolean>} true when applications were restored
+     */
+    static async run(ids, names) {
+        PalantirDialogs.wait(`Restoring ${ids.length === 1 ? names[0] : `${ids.length} Applications`}`,
+            "CAS is saving the deleted applications again from the service history…");
+        const {restored, failed} = await PalantirApplicationRestore.restore(ids);
+        const nameOf = id => names[ids.map(String).indexOf(String(id))] ?? id;
+        if (failed.length === 0) {
+            await PalantirDialogs.done(`${restored.length === 1 ? nameOf(restored[0]) : `${restored.length} Applications`} Restored`);
+        } else {
+            await PalantirDialogs.error(restored.length === 0 ? "Nothing Could Be Restored" : `${restored.length} of ${ids.length} Applications Restored`,
+                `These could not be restored: ${failed.map(nameOf).join(", ")}. Their deletion may not be recorded in the service history, `
+                + "or an application with the same id exists again.");
+        }
+        return restored.length > 0;
+    }
+}
+
+/**
+ * Links from what one page shows to the page about it: a username opens the Users page and looks the user up, a
+ * service URL opens the application it matches, a ticket-granting ticket opens the Tickets page and looks the ticket
+ * up, and a tenant opens the Multitenancy page on that tenant. A link is drawn only when the page it opens is offered
+ * here, and is plain text otherwise. Users and tenants keep their own address, so they can be opened in a new tab or
+ * copied; a ticket never goes into the address, since it signs its user in.
+ */
+class PalantirEntityLinks {
+    static KINDS = {
+        user: {
+            tab: () => Tabs.USERS,
+            available: () => true,
+            href: value => PalantirLinks.fragment(Tabs.USERS, value),
+            title: value => `Open ${value} on the Users page`
+        },
+        service: {
+            tab: () => Tabs.APPLICATIONS,
+            available: () => Boolean(CasActuatorEndpoints.registeredServices()),
+            href: () => PalantirLinks.fragment(Tabs.APPLICATIONS),
+            title: value => `Open the application that ${value} matches`
+        },
+        ticket: {
+            tab: () => Tabs.TICKETS,
+            available: () => Boolean(CasActuatorEndpoints.ticketRegistry()),
+            href: () => PalantirLinks.fragment(Tabs.TICKETS),
+            title: () => "Look this ticket up on the Tickets page"
+        },
+        tenant: {
+            tab: () => Tabs.MULTITENANCY,
+            available: () => Boolean(CasActuatorEndpoints.multitenancy()),
+            href: value => PalantirLinks.fragment(Tabs.MULTITENANCY, value),
+            title: value => `Open tenant ${value} on the Multitenancy page`
+        }
+    };
+
+    /**
+     * Whether a value can be linked: it is there, and the page it opens is offered here.
+     *
+     * @param kind user, service, ticket or tenant
+     * @param value what is linked
+     * @returns {boolean} true when it can be linked
+     */
+    static linkable(kind, value) {
+        const text = String(value ?? "").trim();
+        const entry = PalantirEntityLinks.KINDS[kind];
+        return Boolean(entry) && text !== "" && text !== "N/A" && entry.available() && PalantirPages.available(entry.tab());
+    }
+
+    /**
+     * A link to the page about a value, around the given markup, or the markup alone when the value cannot be linked.
+     *
+     * @param kind user, service, ticket or tenant
+     * @param value what is linked
+     * @param content the markup shown, the value as text when not given
+     * @param style more classes for the link, such as to draw it as a chip
+     * @returns {string} the markup
+     */
+    static link(kind, value, content = null, style = "") {
+        const shown = content ?? escapePalantirMarkup(value);
+        if (!PalantirEntityLinks.linkable(kind, value)) {
+            return shown;
+        }
+        const entry = PalantirEntityLinks.KINDS[kind];
+        const text = String(value).trim();
+        return `<a class="palantir-entity-link ${style}" href="${escapePalantirMarkup(entry.href(text))}" data-palantir-open="${kind}"
+                   data-palantir-target="${escapePalantirMarkup(text)}" title="${escapePalantirMarkup(entry.title(text))}">${shown}</a>`;
+    }
+
+    static user(username, content = null) {
+        return PalantirEntityLinks.link("user", username, content);
+    }
+
+    static service(url, content = null) {
+        return PalantirEntityLinks.link("service", url, content);
+    }
+
+    static ticket(id, content = null) {
+        return PalantirEntityLinks.link("ticket", id, content);
+    }
+
+    static tenant(id, content = null) {
+        return PalantirEntityLinks.link("tenant", id, content);
+    }
+
+    /**
+     * Open the page about a value, as its link does.
+     *
+     * @param kind user, service, ticket or tenant
+     * @param value what is linked
+     * @returns {Promise<void>} resolved once it is shown
+     */
+    static async open(kind, value) {
+        if (kind === "service") {
+            await PalantirEntityLinks.openService(value);
+        } else if (kind === "ticket") {
+            await PalantirEntityLinks.openTicket(value);
+        } else if (kind === "user" || kind === "tenant") {
+            const fragment = PalantirEntityLinks.KINDS[kind].href(value);
+            if (location.hash !== fragment) {
+                history.pushState(null, "", fragment);
+            }
+            await PalantirLinks.follow(fragment);
+        }
+    }
+
+    /**
+     * Open the application a service URL matches, as CAS would choose it when that service asks for a ticket.
+     *
+     * @param url the service URL
+     * @returns {Promise<void>} resolved once it is shown, or said that nothing matches
+     */
+    static async openService(url) {
+        let answer = null;
+        try {
+            answer = await $.ajax({
+                url: `${CasActuatorEndpoints.registeredServices()}/matches`,
+                data: {service: url},
+                dataType: "json",
+                headers: {"Accept": "application/json"}
+            });
+        } catch (xhr) {
+            console.debug(`The application of ${url} could not be found`, xhr);
+            PalantirDialogs.error("The Application Could Not Be Found", xhr);
+            return;
+        }
+        const id = answer?.selected?.id;
+        if (id === undefined || id === null) {
+            notyf.error(`No registered application matches ${url}.`);
+            return;
+        }
+        if (answer.selected.internal === true) {
+            notyf.success(`CAS uses one of its own applications for ${url}.`);
+            return;
+        }
+        await navigateToApplication(String(id));
+    }
+
+    /**
+     * Open the Tickets page and look a ticket up there, leaving the ticket out of the address.
+     *
+     * @param id the ticket id
+     * @returns {Promise<void>} resolved once it is looked up
+     */
+    static async openTicket(id) {
+        if (currentActiveTab !== Tabs.TICKETS.index || !isDashboardTabInitialized(Tabs.TICKETS)) {
+            PalantirPages.open(Tabs.TICKETS);
+        }
+        await initializeDashboardTab(Tabs.TICKETS);
+        if (currentActiveTab === Tabs.TICKETS.index && typeof lookUpPalantirTicket === "function") {
+            await lookUpPalantirTicket(id);
+        }
+    }
+
+    /**
+     * Follow links with a plain click; a click with a modifier key, or with the middle button, opens what the link
+     * names in a new tab, as browsers do.
+     */
+    static bind() {
+        $(document).off("click.palantirEntityLinks").on("click.palantirEntityLinks", "[data-palantir-open]", event => {
+            if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) {
+                return;
+            }
+            event.preventDefault();
+            event.stopPropagation();
+            const target = $(event.currentTarget);
+            PalantirEntityLinks.open(String(target.data("palantir-open")), String(target.attr("data-palantir-target") ?? ""));
+        });
+    }
+}
 
 /**
  * Show a registered service on its own page on the applications tab, revealing that tab first, with its row selected

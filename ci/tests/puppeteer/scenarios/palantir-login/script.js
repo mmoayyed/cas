@@ -6,7 +6,7 @@
    createRegisteredServiceAccessStrategy, createRegisteredServiceExpirationPolicy, populateWizardFromServiceDefinition,
    PalantirWizardSuggestions, calculateCvssScore, normalizeHttpExchange, formatMemoryBytes, PalantirStartupTimeline,
    PalantirModules, PalantirDashboardConfiguration, initializeThrottlesOperations, showSamlMetadataManager, PalantirMetrics, PalantirApplicationAccess, PalantirApplicationDetail, openTopApplication,
-   PalantirCommandPalette, PalantirRestart */
+   PalantirCommandPalette, PalantirRestart, palantirBasicCredentials */
 const assert = require("assert");
 const path = require("path");
 const cas = require("../../cas.js");
@@ -451,6 +451,9 @@ async function verifyOidcDiscovery(page) {
         && profile.token.startsWith("https://localhost:8443/cas/oidc/"));
     assert(profile.scopes.includes("openid") && profile.claims > 0 && profile.security > 0 && profile.features > 0);
     assert(profile.missing.length === 0, `Every list and feature of the discovery profile is shown: ${profile.missing.join(", ")}`);
+    const credentials = await page.evaluate(() => palantirBasicCredentials("my client", "s3cr:t é"));
+    assert(credentials === `Basic ${Buffer.from("my+client:s3cr%3At+%C3%A9").toString("base64")}`,
+        `The OIDC tester sends form-encoded client credentials: ${credentials}`);
     await page.click("#oidcOpConfigurationButton");
     await page.waitForFunction(() => $("#oidcOpConfigurationDialog").is(":visible")
         && ace.edit("oidcOpConfigurationDialogEditor").getValue().includes("\"issuer\""), {timeout: 10000});

@@ -4,6 +4,7 @@ import module java.base;
 import org.apereo.cas.configuration.CasConfigurationProperties;
 import org.apereo.cas.services.DefaultRegisteredServiceAccessStrategy;
 import org.apereo.cas.services.DenyAllAttributeReleasePolicy;
+import org.apereo.cas.services.RegisteredService;
 import org.apereo.cas.services.RegisteredServiceTestUtils;
 import org.apereo.cas.services.ReturnAllowedAttributeReleasePolicy;
 import org.apereo.cas.services.ServiceRegistry;
@@ -243,6 +244,34 @@ class EntityHistoryEndpointTests extends BaseEntityHistoryTests {
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.description").value("Updated service"));
         assertEquals(updated.entity(), serviceRegistry.findServiceById(service.getId()));
+    }
+
+    /**
+     * A deleted service comes back as it was just before its deletion, under its own id; a service that exists, or
+     * one whose deletion is not recorded, is not restored.
+     */
+    @Test
+    void verifyRestoreDeletedService() throws Throwable {
+        val service = RegisteredServiceTestUtils.getRegisteredService(UUID.randomUUID().toString());
+        service.setDescription("Before deleting");
+        servicesManager.save(service);
+        servicesManager.delete(service);
+        assertNull(servicesManager.findServiceBy(service.getId()));
+        assertEquals("Before deleting", ((RegisteredService) objectVersionRepository.getDeletedVersion(String.valueOf(service.getId()))
+            .orElseThrow().entity()).getDescription());
+
+        mockMvc.perform(post("/actuator/entityHistory/registeredServices/{id}/restore", service.getId())
+                .accept(MediaType.APPLICATION_JSON))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.id").value(service.getId()))
+            .andExpect(jsonPath("$.description").value("Before deleting"));
+        assertEquals(service.getServiceId(), servicesManager.findServiceBy(service.getId()).getServiceId());
+        assertEquals(service.getServiceId(), serviceRegistry.findServiceById(service.getId()).getServiceId());
+
+        mockMvc.perform(post("/actuator/entityHistory/registeredServices/{id}/restore", service.getId()))
+            .andExpect(status().isConflict());
+        mockMvc.perform(post("/actuator/entityHistory/registeredServices/{id}/restore", Long.MAX_VALUE - 1))
+            .andExpect(status().isNotFound());
     }
 
     @Test

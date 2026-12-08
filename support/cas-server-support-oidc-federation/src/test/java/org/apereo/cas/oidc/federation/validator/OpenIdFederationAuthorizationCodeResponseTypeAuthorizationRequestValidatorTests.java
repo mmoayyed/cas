@@ -706,11 +706,11 @@ class OpenIdFederationAuthorizationCodeResponseTypeAuthorizationRequestValidator
         return Pair.of(automaticRegistrationInterceptor.preHandle(request, response, new Object()), response);
     }
 
-    private MockHttpServletRequestBuilder authorize(final String clientId) {
+    private static MockHttpServletRequestBuilder authorize(final String clientId) {
         return authorize(AUTHORIZE_URL, clientId);
     }
 
-    private MockHttpServletRequestBuilder authorize(final String uri, final String clientId) {
+    private static MockHttpServletRequestBuilder authorize(final String uri, final String clientId) {
         return get(URI.create(uri))
             .param(OAuth20Constants.CLIENT_ID, clientId)
             .param(OAuth20Constants.REDIRECT_URI, REDIRECT_URI)

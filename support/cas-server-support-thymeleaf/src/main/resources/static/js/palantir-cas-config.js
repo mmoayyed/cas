@@ -507,7 +507,7 @@ function reloadConfigurationTable(response) {
             <div class="mdc-chip" role="row">
                 <div class="mdc-chip__ripple"></div>
                 <span role="gridcell">
-                  <span class="mdc-chip__text">${source.name}</span>
+                  <span class="mdc-chip__text">${escapePalantirMarkup(source.name)}</span>
                 </span>
             </div>
         `.trim();

@@ -755,7 +755,7 @@ class OidcWellKnownFederationEndpointControllerTests {
             }
         }
 
-        private MockHttpServletRequestBuilder authenticatedRequest(final String subject, final String clientAssertion) {
+        private static MockHttpServletRequestBuilder authenticatedRequest(final String subject, final String clientAssertion) {
             return post(TRUST_MARK_URL).contentType(MediaType.APPLICATION_FORM_URLENCODED)
                 .param("trust_mark_type", MEMBER_TRUST_MARK_TYPE)
                 .param("sub", subject)

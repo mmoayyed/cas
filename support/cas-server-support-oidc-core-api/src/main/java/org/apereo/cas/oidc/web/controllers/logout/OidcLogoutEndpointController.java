@@ -170,7 +170,7 @@ public class OidcLogoutEndpointController extends BaseOidcController {
      * @param idToken the ID token hint
      * @return the client id
      */
-    private String readClientIdFromIdTokenHint(final String idToken) {
+    private static String readClientIdFromIdTokenHint(final String idToken) {
         try {
             return Objects.requireNonNull(StringUtils.trimToNull(OAuth20Utils.extractClientIdFromToken(idToken)),
                 "ID token hint names no client");

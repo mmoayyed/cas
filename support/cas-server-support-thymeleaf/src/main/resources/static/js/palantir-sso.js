@@ -122,7 +122,9 @@ function ssoSessionCard(session) {
     const rememberMe = String(session.remember_me) === "true";
     const method = [].concat(authentication.authenticationMethod ?? authentication.successfulAuthenticationHandlers ?? [])[0];
     const clientIp = authentication.clientIpAddress?.[0];
-    const details = [["Signed In", palantirRecordWhen(date), "is-text"], ["Method", method, ""], ["Ticket", ticket, "is-wrap"]]
+    const principal = session.authenticated_principal;
+    const details = [["User", principal, "", PalantirEntityLinks.user(principal)], ["Signed In", palantirRecordWhen(date), "is-text"],
+        ["Method", method, ""], ["Ticket", ticket, "is-wrap", PalantirEntityLinks.ticket(ticket)]]
         .filter(([, value]) => value !== undefined && value !== null && String(value).trim() !== "");
     const shown = applications.slice(0, 3);
     return `
@@ -144,11 +146,11 @@ function ssoSessionCard(session) {
             ${shown.length > 0 ? `
                 <p class="palantir-record-card__label">Applications</p>
                 <ul class="palantir-record-card__apps">
-                    ${shown.map(url => `<li title="${escape(url)}"><i class="mdi mdi-web" aria-hidden="true"></i><span>${escape(url)}</span></li>`).join("")}
+                    ${shown.map(url => `<li title="${escape(url)}"><i class="mdi mdi-web" aria-hidden="true"></i>${PalantirEntityLinks.service(url, `<span>${escape(url)}</span>`)}</li>`).join("")}
                     ${applications.length > shown.length ? `<li class="is-more">and ${applications.length - shown.length} more</li>` : ""}
                 </ul>` : ""}
-            ${details.length > 0 ? `<dl class="palantir-record-card__details">${details.map(([label, value, style]) => `
-                <div><dt>${label}</dt><dd class="${style}" title="${escape(value)}">${escape(value)}</dd></div>`).join("")}</dl>` : ""}
+            ${details.length > 0 ? `<dl class="palantir-record-card__details">${details.map(([label, value, style, markup]) => `
+                <div><dt>${label}</dt><dd class="${style}" title="${escape(value)}">${markup ?? escape(value)}</dd></div>`).join("")}</dl>` : ""}
             <footer class="palantir-record-card__actions">
                 <button type="button" class="palantir-button" data-sso-action="view">
                     <i class="mdi mdi-account-eye-outline" aria-hidden="true"></i>Details

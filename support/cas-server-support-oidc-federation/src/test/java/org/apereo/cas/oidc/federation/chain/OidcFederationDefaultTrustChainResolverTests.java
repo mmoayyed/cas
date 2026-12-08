@@ -850,7 +850,7 @@ class OidcFederationDefaultTrustChainResolverTests {
                 .when(retriever).fetchEntityConfiguration(new EntityID(TRUST_ANCHOR));
         }
 
-        private String historicalKeys(final RSAKey signingKey, final Map<String, Object> key) throws Exception {
+        private static String historicalKeys(final RSAKey signingKey, final Map<String, Object> key) throws Exception {
             val claims = new JWTClaimsSet.Builder()
                 .issuer(TRUST_ANCHOR)
                 .issueTime(new Date())
@@ -1280,7 +1280,7 @@ class OidcFederationDefaultTrustChainResolverTests {
             return resolver;
         }
 
-        private TrustChain trustChain(final EntityStatement leaf, final EntityStatement trustAnchor) {
+        private static TrustChain trustChain(final EntityStatement leaf, final EntityStatement trustAnchor) {
             val chain = mock(TrustChain.class);
             when(chain.getLeafConfiguration()).thenReturn(leaf);
             when(chain.getTrustAnchorEntityID()).thenReturn(trustAnchor.getEntityID());
@@ -1288,7 +1288,7 @@ class OidcFederationDefaultTrustChainResolverTests {
             return chain;
         }
 
-        private EntityStatement relyingParty(final List<Map<String, String>> trustMarks) throws Exception {
+        private static EntityStatement relyingParty(final List<Map<String, String>> trustMarks) throws Exception {
             return entityConfiguration(RELYING_PARTY, generateKey("rp"), trustMarks == null ? Map.of() : Map.of("trust_marks", trustMarks));
         }
 

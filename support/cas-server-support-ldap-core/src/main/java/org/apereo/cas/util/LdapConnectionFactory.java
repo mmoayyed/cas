@@ -246,7 +246,7 @@ public class LdapConnectionFactory implements Closeable {
         return false;
     }
 
-    private boolean logAndReturnSuccessFlag(final String operation, final Result response) {
+    private static boolean logAndReturnSuccessFlag(final String operation, final Result response) {
         val success = response.isSuccess();
         val logLevel = success ? LOGGER.atDebug() : LOGGER.atError();
         logLevel.log("{} result code [{}], message: [{}]",

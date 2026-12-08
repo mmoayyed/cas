@@ -21,15 +21,22 @@ function removeIdentityProvider(idp, type) {
                         )
                     })
                         .done(function (data, textStatus, jqXHR) {
-                            if (data.length === 0) {
-                                Swal.fire("Error", `
-                                No configuration entries could be found for the identity provider ${idp}.
-                                Are you sure it's managed via a dynamic configuration source?
-                                `, "error");
+                            const providers = [...new Map((Array.isArray(data) ? data : []).map(entry => {
+                                const prefix = String(entry.name ?? "").match(/^(.*?\[\d+\])/)?.[1] ?? "";
+                                return [`${prefix}|${entry.propertySource}`, {prefix, propertySource: entry.propertySource}];
+                            }).filter(([, provider]) => provider.prefix !== "")).values()];
+                            if (providers.length === 0) {
+                                PalantirDialogs.error("Identity Provider Not Found", `No configuration entries could be found for the identity provider ${idp}. `
+                                    + "Is it managed through a dynamic configuration source?");
                                 return;
                             }
-                            if (data.length === 1) {
-                                const group = `${data[0].name.match(/^(.*?\[\d+\])/)[1].replace("[", "\\[").replace("]", "\\]")}.*`;
+                            if (providers.length > 1) {
+                                PalantirDialogs.error("Identity Provider Defined More Than Once", `The identity provider ${idp} is defined by `
+                                    + `${providers.length} configuration groups (${providers.map(provider => provider.prefix).join(", ")}); remove it from the configuration instead.`);
+                                return;
+                            }
+                            if (providers.length === 1) {
+                                const group = `${providers[0].prefix.replace("[", "\\[").replace("]", "\\]")}.*`;
                                 $.ajax({
                                     url: `${CasActuatorEndpoints.casConfig()}/retrieve`,
                                     method: "POST",
@@ -37,7 +44,7 @@ function removeIdentityProvider(idp, type) {
                                     data: JSON.stringify(
                                         {
                                             name: group,
-                                            propertySource: data[0].propertySource
+                                            propertySource: providers[0].propertySource
                                         }
                                     )
                                 })
@@ -69,7 +76,7 @@ function removeIdentityProvider(idp, type) {
                                             })
                                             .catch(jqXHR => {
                                                 displayBanner(jqXHR);
-                                                Swal.fire("Error", "At least one delete request failed.", "error");
+                                                PalantirDialogs.error("Identity Provider Not Fully Removed", "At least one delete request failed.");
                                             });
                                     })
                                     .fail(function (jqXHR, textStatus, errorThrown) {
@@ -151,6 +158,7 @@ function configureSaml2ClientMetadataButtons() {
             remove: {
                 name: "Remove Identity Provider",
                 icon: contextMenuIcon("mdi-delete"),
+                write: "casConfig",
                 visible: context => PalantirDashboardConfiguration.mutablePropertySourcesAvailable()
                     && CasActuatorEndpoints.casConfig()
                     && context.clientName

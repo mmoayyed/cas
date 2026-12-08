@@ -303,6 +303,14 @@ The [MCP server](../installation/Admin-MCP-Server.html) offers more tools, promp
   order, with the one CAS uses and the ones it never reaches, as the applications endpoint now answers. The applications
   list points out definitions worth a second look, such as a catch-all pattern, plain HTTP, the same pattern as an
   application evaluated first or an expired application, and two selected applications can be compared field by field.
+- {: .new data-area="ui"} [Palantir](../installation/Admin-Dashboard.html) ends all of a user's single sign-on sessions
+  from the Users page, and brings deleted applications back from the
+  [service change history](../services/Configuring-Service-Version-History.html), with *Undo* right after deleting
+  them. Usernames, service URLs, tenants and ticket-granting tickets link to their own pages across the dashboard, and
+  cleaning the ticket registry asks first.
+- {: .fixed data-area="ui"} [Palantir](../installation/Admin-Dashboard.html) sends OpenID Connect client credentials
+  in the encoding the token endpoint expects, filters audit records by their action before counting them, refreshes
+  Heimdall only while it is shown, and escapes values from CAS in more of its messages.
 
 ## Other Stuff
 

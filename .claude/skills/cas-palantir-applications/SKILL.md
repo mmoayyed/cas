@@ -81,6 +81,10 @@ Palantir's shell, helpers, widgets and escaping rules are in the `cas-palantir` 
   `#entityHistoryTable` (latest first, row data carries `serviceId`/`revisionId`/`index`), a side-by-side diff drawn with
   the jsdiff webjar (global `Diff`) over JSON with sorted keys, the right side always the selected version; restore goes
   through `PalantirServiceHistory.restore` from the footer and the row context menu.
+- A deleted application comes back through `PalantirApplicationRestore` (palantir-dashboard.js), which posts
+  `entityHistory/registeredServices/{id}/restore` (409 when the id exists again, 404 without a recorded deletion).
+  Deleting offers Undo through `PalantirApplicationRestore.deleted`; Home's latest changes offer Restore for cluster
+  deletions. Delete All isn't recorded by the Javers aspect, so it can't be undone.
 - `fetchServices` returns a promise that resolves with `true` once the table holds the applications, or `false` when
   they could not be read; never race it against a timer. After a change, call `PalantirApplicationSelection.reload()`,
   which tells the operator when the change was saved but the list could not be read again. Navigation to an application

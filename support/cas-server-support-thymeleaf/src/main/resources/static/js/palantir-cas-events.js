@@ -30,11 +30,11 @@ async function initializeCasEventsOperations() {
                                 0: `${palantirCode(entry?.creationTime ?? "N/A")}`,
                                 1: `${palantirCode(getLastWord(entry?.type) ?? "N/A")}`,
                                 2: `${palantirCode(entry?.properties?.eventId ?? "N/A")}`,
-                                3: `${palantirCode(entry?.principalId ?? "N/A")}`,
+                                3: PalantirEntityLinks.user(entry?.principalId, palantirCode(entry?.principalId ?? "N/A")),
                                 4: `${palantirCode(entry?.properties?.clientip ?? "N/A")}`,
                                 5: `${palantirCode(entry?.properties?.serverip ?? "N/A")}`,
                                 6: `${palantirCode(entry?.properties?.agent ?? "N/A")}`,
-                                7: `${palantirCode(entry?.properties?.tenant ?? "N/A")}`,
+                                7: PalantirEntityLinks.tenant(entry?.properties?.tenant, palantirCode(entry?.properties?.tenant ?? "N/A")),
                                 8: `${palantirCode(entry?.properties?.deviceFingerprint ?? "N/A")}`,
                                 9: `${palantirCode(geoLocation.length === 0 ? "N/A" : geoLocation)}`
                             });
@@ -186,12 +186,20 @@ async function initializeAuditEventsOperations() {
             }
         }
 
+        const AUDIT_FAILURE = "fail|deny|denied|error|exception|unauthori[sz]ed|invalid";
+        const AUDIT_SUCCESS = "success|succeed|grant|allow|valid";
+        const AUDIT_ACTION_PATTERNS = {
+            failure: `(${AUDIT_FAILURE})`,
+            success: `^(?!.*(${AUDIT_FAILURE})).*(${AUDIT_SUCCESS})`,
+            unknown: `^(?!.*(${AUDIT_FAILURE}|${AUDIT_SUCCESS}))`
+        };
+
         function auditActionType(action) {
             const value = String(action ?? "").toLowerCase();
-            if (/(fail|failure|failed|deny|denied|error|exception|unauthori[sz]ed|invalid)/i.test(value)) {
+            if (new RegExp(AUDIT_FAILURE, "i").test(value)) {
                 return "failure";
             }
-            if (/(success|successful|succeed|succeeded|grant|granted|allow|allowed|valid)/i.test(value)) {
+            if (new RegExp(AUDIT_SUCCESS, "i").test(value)) {
                 return "success";
             }
             return "unknown";
@@ -208,7 +216,7 @@ async function initializeAuditEventsOperations() {
             const parts = String(principal).split(/(?<=[:@.\\/])/).map(part => escapePalantirMarkup(part));
             return `<span class="audit-principal-value" title="${escapePalantirMarkup(principal)}">
                         <i class="mdi mdi-account" aria-hidden="true"></i>
-                        <code>${parts.join("<wbr>")}</code>
+                        ${PalantirEntityLinks.user(principal, `<code>${parts.join("<wbr>")}</code>`)}
                     </span>`;
         }
 
@@ -454,12 +462,18 @@ async function initializeAuditEventsOperations() {
             const count = $("#auditEventsCountFilter").val();
             const actionFilter = $("#auditEventsActionFilter").val();
             const username = auditEventsUsername;
-            const principal = username === "" ? "" : `&principal=${encodeURIComponent(auditPrincipalPattern(username))}`;
+            const filters = {interval, count};
+            if (username !== "") {
+                filters.principal = auditPrincipalPattern(username);
+            }
+            if (AUDIT_ACTION_PATTERNS[actionFilter]) {
+                filters.actionPerformed = AUDIT_ACTION_PATTERNS[actionFilter];
+            }
 
             auditEventsRequestInFlight = true;
             auditEventsRefreshButton.prop("disabled", true);
             return $.ajax({
-                url: `${CasActuatorEndpoints.auditLog()}?interval=${encodeURIComponent(interval)}&count=${encodeURIComponent(count)}${principal}`,
+                url: `${CasActuatorEndpoints.auditLog()}?${$.param(filters)}`,
                 type: "GET",
                 headers: {
                     "Content-Type": "application/x-www-form-urlencoded"

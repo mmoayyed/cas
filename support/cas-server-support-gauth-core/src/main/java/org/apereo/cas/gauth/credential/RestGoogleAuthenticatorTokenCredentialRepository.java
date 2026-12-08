@@ -369,7 +369,7 @@ public class RestGoogleAuthenticatorTokenCredentialRepository extends BaseGoogle
         return content == null ? 0 : MAPPER.readValue(JsonValue.readHjson(content).toString(), Long.class);
     }
 
-    private @Nullable String fetchRequiredContent(final HttpExecutionRequest exec, final String username) {
+    private static @Nullable String fetchRequiredContent(final HttpExecutionRequest exec, final String username) {
         HttpResponse response = null;
         try {
             response = HttpUtils.execute(exec);

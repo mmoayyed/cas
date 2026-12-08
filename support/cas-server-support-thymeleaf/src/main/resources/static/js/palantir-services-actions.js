@@ -532,7 +532,8 @@ class PalantirApplicationSelection {
         const more = names.length > 8 ? `<li>and ${names.length - 8} more</li>` : "";
         const result = await Swal.fire({
             titleText: `Delete ${ids.length} Application${ids.length === 1 ? "" : "s"}?`,
-            html: `<p>These applications are removed from the service registry. This cannot be undone.</p>
+            html: `<p>These applications are removed from the service registry. ${PalantirApplicationRestore.available()
+                ? "They can be restored from the service history afterwards." : "This cannot be undone."}</p>
                    <ul class="palantir-selection-list">${listed}${more}</ul>`,
             icon: "warning",
             showCancelButton: true,
@@ -563,10 +564,13 @@ class PalantirApplicationSelection {
         if (failed.length === 0) {
             PalantirApplicationSelection.clear();
         }
-        const deleted = ids.length - failed.length;
-        Swal.fire({
+        const deletedIds = ids.filter((id, index) => !failed.includes(names[index]));
+        const deleted = deletedIds.length;
+        await PalantirApplicationRestore.deleted({
+            ids: deletedIds,
+            names: deletedIds.map(id => names[ids.indexOf(id)]),
             icon: failed.length === 0 ? "success" : "warning",
-            titleText: `${deleted} Application${deleted === 1 ? "" : "s"} Deleted`,
+            title: `${deleted} Application${deleted === 1 ? "" : "s"} Deleted`,
             text: failed.length === 0 ? "" : `These were not deleted and stay selected: ${failed.join(", ")}.`
         });
     }

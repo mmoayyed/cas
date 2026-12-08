@@ -1252,7 +1252,7 @@ async function initializeHeimdallOperations() {
             displayBanner(xhr);
         });
         const fetchHeimdallResources = PalantirPolling.every("Heimdall resources", loadHeimdallResources,
-            {tab: Tabs.ACCESS_STRATEGY, status: "#heimdall-tab"});
+            {tab: Tabs.ACCESS_STRATEGY, panel: "#heimdall-tab", status: "#heimdall-tab"});
 
         fetchHeimdallResources();
         reloadHeimdallResourcesTable = loadHeimdallResources;

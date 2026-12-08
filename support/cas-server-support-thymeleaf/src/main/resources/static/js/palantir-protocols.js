@@ -886,16 +886,16 @@ async function initializeOidcProtocolOperations() {
 
             fetchOidcDiscoveryDocument().then(oidcConfiguration => {
 
-                const clientId = $("#oidcProtocolClientId").val();
-                const clientSecret = $("#oidcProtocolClientSecret").val();
-                const scopes = encodeURIComponent($("#oidcProtocolScopes").val());
+                const clientId = String($("#oidcProtocolClientId").val() ?? "");
+                const clientSecret = String($("#oidcProtocolClientSecret").val() ?? "");
+                const scopes = String($("#oidcProtocolScopes").val() ?? "").trim();
 
                 $.ajax({
-                    url: `${oidcConfiguration.token_endpoint}?grant_type=client_credentials&scope=${encodeURIComponent(scopes)}`,
+                    url: oidcConfiguration.token_endpoint,
                     type: "POST",
+                    data: scopes === "" ? {grant_type: "client_credentials"} : {grant_type: "client_credentials", scope: scopes},
                     headers: {
-                        "Content-Type": "application/json",
-                        "Authorization": `Basic ${btoa(`${clientId}:${clientSecret}`)}`
+                        "Authorization": palantirBasicCredentials(clientId, clientSecret)
                     },
                     success: (response, textStatus, xhr) => {
 
@@ -1423,4 +1423,17 @@ async function initializeSAML2ProtocolOperations() {
             hideElements("#saml2ConfigurationPropsPanel");
         }
     }
+}
+
+/**
+ * The Basic authorization header of an OAuth client, as RFC 6749 (section 2.3.1) asks: the client id and secret are
+ * form-encoded before they are joined and encoded in Base64, so characters outside Latin-1 and the colon survive.
+ *
+ * @param clientId the client id
+ * @param clientSecret the client secret
+ * @returns {string} the header value
+ */
+function palantirBasicCredentials(clientId, clientSecret) {
+    const encode = value => encodeURIComponent(value).replace(/%20/g, "+");
+    return `Basic ${btoa(`${encode(clientId)}:${encode(clientSecret)}`)}`;
 }

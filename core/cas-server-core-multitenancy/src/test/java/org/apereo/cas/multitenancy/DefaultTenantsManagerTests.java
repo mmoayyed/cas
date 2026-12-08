@@ -89,9 +89,6 @@ class DefaultTenantsManagerTests {
         @Qualifier(TenantsManager.BEAN_NAME)
         private TenantsManager tenantsManager;
 
-        @Autowired
-        private CasConfigurationProperties casProperties;
-
         @Test
         void verifyOperation() {
             val id = UUID.randomUUID().toString();
@@ -107,6 +104,25 @@ class DefaultTenantsManagerTests {
             assertTrue(definition.isPresent());
             assertTrue(tenantsManager.delete(id));
         }
+    }
+
+    /**
+     * Reads the tenants file directly, so it has a file of its own: tests run concurrently, and a test sharing the file
+     * could have it half written at the moment it is read.
+     */
+    @Nested
+    @SpringBootTest(classes = BaseMultitenancyTests.SharedTestConfiguration.class)
+    @TestPropertySource(properties = {
+        "cas.multitenancy.core.enabled=true",
+        "cas.multitenancy.json.location=file://${java.io.tmpdir}/StoredTenants-${random.uuid}.json"
+    })
+    class StoredTenantsTests {
+        @Autowired
+        @Qualifier(TenantsManager.BEAN_NAME)
+        private TenantsManager tenantsManager;
+
+        @Autowired
+        private CasConfigurationProperties casProperties;
 
         @Test
         void verifyStoredValuesAreWrittenBack() throws Exception {

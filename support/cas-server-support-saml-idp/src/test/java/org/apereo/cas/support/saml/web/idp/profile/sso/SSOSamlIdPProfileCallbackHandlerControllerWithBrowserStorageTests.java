@@ -136,9 +136,9 @@ class SSOSamlIdPProfileCallbackHandlerControllerWithBrowserStorageTests extends 
         return mockMvc.perform(builder).andReturn();
     }
 
-    private MockHttpServletRequestBuilder callbackRequest(final MockHttpServletRequest request,
-                                                          final MockHttpServletResponse response,
-                                                          final MockHttpServletRequestBuilder builder) {
+    private static MockHttpServletRequestBuilder callbackRequest(final MockHttpServletRequest request,
+                                                                 final MockHttpServletResponse response,
+                                                                 final MockHttpServletRequestBuilder builder) {
         if (request.getSession(false) instanceof final MockHttpSession session) {
             builder.session(session);
         }

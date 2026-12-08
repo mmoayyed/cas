@@ -911,7 +911,7 @@ class OidcVerifiableCredentialPresentationResponseEndpointControllerTests extend
         return bindCredential(material, nonce, JWSAlgorithm.ES256, new ECDSASigner(material.holderKey()));
     }
 
-    private String bindCredential(final CredentialMaterial material, final String nonce, final String audience) throws Exception {
+    private static String bindCredential(final CredentialMaterial material, final String nonce, final String audience) throws Exception {
         val header = new JWSHeader.Builder(JWSAlgorithm.ES256)
             .type(new JOSEObjectType("kb+jwt"))
             .build();
@@ -948,7 +948,7 @@ class OidcVerifiableCredentialPresentationResponseEndpointControllerTests extend
         return keyBindingClaims(material, nonce, verifierClientId());
     }
 
-    private JWTClaimsSet keyBindingClaims(final CredentialMaterial material, final String nonce, final String audience) {
+    private static JWTClaimsSet keyBindingClaims(final CredentialMaterial material, final String nonce, final String audience) {
         val unboundSdJwt = new SDJWT(material.credentialJwt(), material.disclosures());
         return new JWTClaimsSet.Builder()
             .issueTime(new Date())
@@ -1053,7 +1053,7 @@ class OidcVerifiableCredentialPresentationResponseEndpointControllerTests extend
             .param("state", state));
     }
 
-    private String buildVpToken(final String presentation) throws Exception {
+    private static String buildVpToken(final String presentation) throws Exception {
         return MAPPER.writeValueAsString(Map.of(CREDENTIAL_QUERY_ID, List.of(presentation)));
     }
 

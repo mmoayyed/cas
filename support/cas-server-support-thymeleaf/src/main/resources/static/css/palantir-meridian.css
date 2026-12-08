@@ -6946,6 +6946,31 @@ html.palantir-page #homeGrid .palantir-home__status .palantir-home__status-where
     text-decoration: underline;
 }
 
+.palantir-home__change-restore {
+    display: inline-flex;
+    align-items: center;
+    gap: 3px;
+    margin-left: 8px;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: var(--palantir-brand);
+    font: inherit;
+    font-size: 12px;
+    font-weight: 600;
+    cursor: pointer;
+}
+
+.palantir-home__change-restore:hover,
+.palantir-home__change-restore:focus-visible {
+    text-decoration: underline;
+}
+
+.palantir-home__change-restore:disabled {
+    color: var(--palantir-text-muted);
+    cursor: default;
+}
+
 .palantir-home__change-icon {
     display: grid;
     width: 26px;
@@ -7339,6 +7364,12 @@ html.palantir-page[data-theme="dark"] .palantir-record-card:hover {
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
+}
+
+.palantir-record-card__apps li > .palantir-entity-link {
+    display: flex;
+    min-width: 0;
+    overflow: hidden;
 }
 
 .palantir-record-card__apps li.is-more {
@@ -11508,4 +11539,34 @@ html.palantir-page #compareApplicationsTable > tbody > tr.is-changed > td {
     color: var(--palantir-text-muted);
     font-size: 14px;
     text-align: center;
+}
+
+.palantir-entity-link {
+    color: inherit;
+    text-decoration: underline;
+    text-decoration-color: var(--palantir-accent-line, currentColor);
+    text-decoration-style: dotted;
+    text-underline-offset: 3px;
+    cursor: pointer;
+}
+
+.palantir-entity-link:hover,
+.palantir-entity-link:focus-visible {
+    color: var(--palantir-brand);
+    text-decoration-color: currentColor;
+    text-decoration-style: solid;
+}
+
+.palantir-entity-link code {
+    color: inherit;
+}
+
+.palantir-identity-chip.is-link {
+    text-decoration: none;
+}
+
+.palantir-identity-chip.is-link:hover,
+.palantir-identity-chip.is-link:focus-visible {
+    border-color: var(--palantir-brand);
+    color: var(--palantir-brand);
 }

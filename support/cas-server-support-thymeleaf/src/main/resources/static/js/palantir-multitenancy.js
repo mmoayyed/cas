@@ -36,6 +36,7 @@ async function initializeMultitenancyOperations() {
             view: {name: "View Tenant Definition", icon: contextMenuIcon("mdi-eye")},
             edit: {name: "Edit Tenant", icon: contextMenuIcon("mdi-pencil")},
             duplicate: {name: "Duplicate Tenant", icon: contextMenuIcon("mdi-content-copy")},
+            link: {name: "Copy Link", icon: contextMenuIcon("mdi-link-variant")},
             delete: {name: "Delete Tenant", write: "multitenancy", icon: contextMenuIcon("mdi-delete")}
         },
         callback: (key, context) => {
@@ -46,6 +47,8 @@ async function initializeMultitenancyOperations() {
                 editTenant(tenantId);
             } else if (key === "duplicate") {
                 duplicateTenant(tenantId);
+            } else if (key === "link") {
+                PalantirLinks.copy(Tabs.MULTITENANCY, tenantId);
             } else if (key === "delete") {
                 deleteTenant(tenantId, context.$row);
             }
@@ -638,4 +641,28 @@ function showTenantDefinition(id) {
         console.error("Error fetching data:", error);
         displayBanner(xhr);
     });
+}
+
+/**
+ * Show one tenant, as its link names it: the list narrowed to that tenant, and its definition. Without a tenant, the
+ * whole list is shown again.
+ *
+ * @param id the tenant id, or null for every tenant
+ */
+function showPalantirTenant(id) {
+    if (!$.fn.dataTable.isDataTable("#tenantsTable")) {
+        return;
+    }
+    const table = $("#tenantsTable").DataTable();
+    const tabs = $("#tenancy-tabs");
+    if (tabs.data("ui-tabs")) {
+        tabs.tabs("option", "active", 0);
+    }
+    table.search("");
+    if (id === null || id === undefined || id === "") {
+        table.column(0).search("").draw(false);
+        return;
+    }
+    table.column(0).search(`^${$.fn.dataTable.util.escapeRegex(String(id))}$`, true, false).draw(false);
+    showTenantDefinition(id);
 }

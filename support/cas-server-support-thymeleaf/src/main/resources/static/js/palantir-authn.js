@@ -1567,12 +1567,14 @@ async function initializeAuthenticationOperations() {
                 data: {service: service},
                 statusCode: {
                     200: () => {
-                        Swal.fire("Success", `Password reset instructions have been sent for <strong>${username}</strong>.`, "success");
+                        PalantirDialogs.done("Password Reset Sent", `Password reset instructions have been sent for ${username}.`);
                     }
                 },
                 error: (xhr) => {
-                    const body = xhr.responseText || "An unknown error occurred.";
-                    Swal.fire("Error", `Failed to send password reset for <strong>${username}</strong>.<br/>${palantirCode(body)}`, "error");
+                    if (xhr?.statusText !== "palantir-read-only") {
+                        PalantirDialogs.error("Password Reset Could Not Be Sent",
+                            `Failed to send password reset for ${username}. ${xhr.responseText || "An unknown error occurred."}`);
+                    }
                 }
             });
         });

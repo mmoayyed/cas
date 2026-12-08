@@ -142,6 +142,10 @@ description: "Write and review puppeteer scenarios (ci/tests/puppeteer/scenarios
 - The `mfa-gauth-login-trusted-devices-storage` outage check needs the storage to report itself unavailable when its
   backend is down (`MultifactorAuthenticationTrustStorage.isAvailable`): the webflow then skips trusted devices and asks
   for the token. JPA checks a connection; Redis pings.
+- Without a service registry module, CAS falls back to an in-memory registry that is not in `serviceRegistryExecutionPlan`,
+  so the scheduled loader is a no-op whatever `cas.service-registry.schedule` says. A scenario that needs applications
+  loaded again (service registry listeners such as the OIDC reconciliation run on load) lists them with `GET
+  /actuator/registeredServices`, which calls `ServicesManager.load()` (`oidc-client-registration-open`).
 - Service registry scenarios call `cas.verifyServiceRegistry(backend)` (in `cas.js`), passing `insert(definition)` (write
   straight into the backend, bypassing CAS) and `contains(id)`. It checks load (scheduled reload picks up the external
   definition), save through the `registeredServices` actuator, rename, and delete, each confirmed in the backend and after a

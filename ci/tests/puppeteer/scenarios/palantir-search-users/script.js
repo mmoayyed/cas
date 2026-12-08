@@ -1,7 +1,7 @@
 /* global $, CAS_FEATURES, CasActuatorEndpoints, currentActiveTab,
    registeredServicesById, PalantirUserLookup, Tabs, PalantirCommandPalette, PalantirAccessCheck, PalantirAvailability,
    Swal,
-   PalantirAttributeRelease, initializeDashboardTab, PalantirScripts */
+   PalantirAttributeRelease, initializeDashboardTab, PalantirScripts, lookUpPalantirUser, PalantirEntityLinks, ace */
 const assert = require("assert");
 const cas = require("../../cas.js");
 
@@ -316,6 +316,9 @@ async function verifySessionAndTokenCards(page, failures) {
             ticketShown: sessionView.find(".palantir-identity-item__code").text().includes(ticket),
             ticketCopied: sessionView.find("[data-user-copy]").attr("data-user-copy") === ticket,
             end: sessionView.find("[data-user-action='end-session']").text().trim(),
+            endAll: sessionView.find("[data-user-action='end-all-sessions']").text().trim(),
+            endAllWrite: sessionView.find("[data-user-action='end-all-sessions']").attr("data-palantir-write"),
+            sessionCount: sessionView.find(".palantir-token-summary__text").text().trim(),
             clients: tokenView.find(".palantir-token-client__name").toArray().map((name) => name.textContent.trim()),
             kinds: tokenView.find(".palantir-token .palantir-identity-item__name").toArray().map((name) => name.textContent.trim()),
             scopes: tokenView.find(".palantir-identity-chip.is-scope").length,
@@ -330,6 +333,8 @@ async function verifySessionAndTokenCards(page, failures) {
     assert(JSON.stringify(drawn.badges) === JSON.stringify(["Active", "Remember Me"]));
     assert(JSON.stringify(drawn.applications) === JSON.stringify(["app.example.org/home"]));
     assert(drawn.ends.length > 0 && !drawn.ticketShown && drawn.ticketCopied && drawn.end === "End Session");
+    assert(drawn.endAll === "End All Sessions" && drawn.endAllWrite === "ssoSessions" && drawn.sessionCount === "1 session",
+        `A user's sessions can all be ended at once: ${JSON.stringify(drawn)}`);
     assert(JSON.stringify(drawn.clients) === JSON.stringify(["client-one", "client-two"]));
     assert(JSON.stringify(drawn.kinds) === JSON.stringify(["Access Token", "Refresh Token", "Access Token"]));
     assert(drawn.scopes === 4 && drawn.grant === "Authorization Code" && !drawn.secretShown);
@@ -366,6 +371,95 @@ async function verifySessionAndTokenCards(page, failures) {
     failures.push(...failures.splice(before).filter((failure) => !/^response: 404 GET .*\/actuator\//.test(failure)
         && !/status of 404/.test(failure)));
     await cas.logg("Passwordless accounts and MFA devices are drawn as cards with labelled facts");
+}
+
+/**
+ * Sign casuser in twice from another browser, then end every SSO session of casuser from the Users page: the page
+ * asks first, naming the user, and CAS holds no session of casuser afterwards.
+ *
+ * @param browser the puppeteer browser
+ * @param page the puppeteer page
+ */
+async function verifyEndAllSessions(browser, page) {
+    await cas.separator();
+    if (!await page.evaluate(() => Boolean(CasActuatorEndpoints.ssoSessions()))) {
+        await cas.logy("The SSO sessions endpoint is not available; skipping");
+        return;
+    }
+    for (let attempt = 0; attempt < 2; attempt++) {
+        const context = await browser.createBrowserContext();
+        const other = await cas.newPage(context);
+        await cas.gotoLogin(other);
+        await cas.loginWith(other);
+        await context.close();
+    }
+    const before = await page.evaluate(async () => (await $.get(`${CasActuatorEndpoints.ssoSessions()}/users/casuser`)).activeSsoSessions?.length ?? 0);
+    assert(before >= 2, `casuser has SSO sessions to end: ${before}`);
+    await verifySessionLinks(page);
+    await page.evaluate(() => lookUpPalantirUser("casuser"));
+    const button = "#userLookupResults [data-user-source='sessions'] [data-user-action='end-all-sessions']";
+    await page.waitForSelector(button, {timeout: 30000});
+    await page.$eval(button, (element) => element.click());
+    await page.waitForFunction(() => Swal.isVisible() && Swal.getTitle()?.textContent === "End Every SSO Session of casuser?", {timeout: 10000});
+    await page.click(".swal2-confirm");
+    await page.waitForFunction(() => $("#userLookupResults [data-user-action='end-session']").length === 0, {timeout: 30000});
+    const after = await page.evaluate(async () => (await $.get(`${CasActuatorEndpoints.ssoSessions()}/users/casuser`)).activeSsoSessions?.length ?? 0);
+    assert(after === 0, `Every SSO session of casuser is ended: ${after}`);
+    await cas.logg(`Ended all ${before} SSO sessions of casuser from the Users page`);
+}
+
+/**
+ * Follow the links of an SSO session on the Users page: its ticket opens the Tickets page and looks the ticket up there
+ * without putting it in the address, and a service URL opens the application CAS picks for it. A tenant is plain text
+ * here, since the Multitenancy page is not offered.
+ *
+ * @param page the puppeteer page
+ */
+async function verifySessionLinks(page) {
+    await page.evaluate(() => lookUpPalantirUser("casuser"));
+    const link = "#userLookupResults [data-user-source='sessions'] [data-palantir-open='ticket']";
+    await page.waitForSelector(link, {timeout: 30000});
+    const ticket = await page.$eval(link, (element) => element.dataset.palantirTarget);
+    assert(ticket.startsWith("TGT-"), `The session links its ticket: ${ticket}`);
+    await page.$eval(link, (element) => element.click());
+    await page.waitForFunction((id) => currentActiveTab === Tabs.TICKETS.index && $("#ticket").val() === id
+        && ace.edit("ticketEditor").getValue().includes(id), {timeout: 30000}, ticket);
+    const address = await page.evaluate(() => location.hash);
+    assert(address === "#tickets", `The ticket stays out of the address: ${address}`);
+    await cas.logg("The ticket of an SSO session opens the Tickets page and is looked up there");
+
+    const service = "https://portal.example.org/one/home";
+    const chip = await page.evaluate((url) => PalantirUserLookup.serviceChip(url), service);
+    assert(chip.includes("data-palantir-open=\"service\""), `A service chip opens its application: ${chip}`);
+    await page.evaluate((markup) => $("<div id='palantirLinkCheck'>").html(markup).appendTo("body"), chip);
+    await page.$eval("#palantirLinkCheck [data-palantir-open='service']", (element) => element.click());
+    await page.waitForFunction(() => currentActiveTab === Tabs.APPLICATIONS.index && location.hash === "#applications/1", {timeout: 30000});
+    await page.evaluate(() => $("#palantirLinkCheck").remove());
+    await cas.logg(`${service} opens the application CAS picks for it, Portal with id 1`);
+
+    const tenant = await page.evaluate(() => PalantirEntityLinks.tenant("acme"));
+    assert(tenant === "acme", `A tenant is plain text without the Multitenancy page: ${tenant}`);
+}
+
+/**
+ * Follow a username in the audit log to the Users page, which looks that user up under its own address.
+ *
+ * @param page the puppeteer page
+ */
+async function verifyAuditUserLink(page) {
+    await cas.separator();
+    if (!await page.evaluate(() => Boolean(CasActuatorEndpoints.auditLog()))) {
+        await cas.logy("Audit log endpoint is not available; skipping");
+        return;
+    }
+    const link = "#auditEventsTable a[data-palantir-open='user']";
+    await page.waitForSelector(link, {visible: true, timeout: 30000});
+    const username = await page.$eval(link, (element) => element.dataset.palantirTarget);
+    await page.click(link);
+    await page.waitForFunction((user) => currentActiveTab === Tabs.USERS.index
+        && location.hash === `#users/${encodeURIComponent(user)}` && $("#userLookupUsername").val() === user
+        && $("#userLookupResults .palantir-user-card").length > 0, {timeout: 30000}, username);
+    await cas.logg(`The audit record of ${username} opens ${username} on the Users page`);
 }
 
 /**
@@ -560,6 +654,17 @@ async function verifyAuditEventsUsername(page) {
     assert(principals.every((principal) => principal === "casadmin"));
     await page.click("#showAllAuditEventsButton");
     await page.waitForFunction(() => $("#auditEventsUsername").val() === "" && !$("#showAllAuditEventsButton").is(":visible"), {timeout: 15000});
+    await page.evaluate(() => $("#auditEventsActionFilter").val("success").selectmenu("refresh"));
+    const [filtered] = await Promise.all([
+        page.waitForResponse((answer) => answer.url().includes("actionPerformed="), {timeout: 30000}),
+        page.click("#refreshAuditEventsButton")
+    ]);
+    assert(filtered.status() === 200);
+    const actions = (await filtered.json()).map((entry) => String(entry.actionPerformed));
+    await cas.log(`Successful actions only: ${[...new Set(actions)].join(", ")}`);
+    assert(actions.length > 0 && actions.every((action) => !/fail|deny|denied|error|exception|unauthori[sz]ed|invalid/i.test(action)),
+        "The action filter is applied by CAS before it counts the records");
+    await page.evaluate(() => $("#auditEventsActionFilter").val("all").selectmenu("refresh"));
 }
 
 /**
@@ -775,11 +880,13 @@ async function waitForApplications(page) {
     await verifyCommandPalette(page);
     await verifyUserLookup(page, failures);
     await verifySessionAndTokenCards(page, failures);
+    await verifyEndAllSessions(browser, page);
     await verifyInterruptInquiry(page);
     await verifyImpersonationAccounts(page);
     await verifyThrottlesUsername(page);
     await verifyConsentUsername(page);
     await verifyAuditEventsUsername(page);
+    await verifyAuditUserLink(page);
     await verifyCredentialRepositories(page);
     await verifyAccessCheck(page, failures);
 

@@ -44,4 +44,7 @@ The following endpoints are provided by CAS:
 {% include_cached actuators.html endpoints="entityHistory" %}
 
 The history of a service lists its versions newest first; asking for a limit returns only that many of the latest
-versions, which is enough to show what changed lately without reading the whole history.
+versions, which is enough to show what changed lately without reading the whole history. A deleted service can be
+restored from its history, under its own id and as it was just before it was deleted, as long as no service with that
+id exists again and its deletion is among the latest ones recorded. Services removed all at once, rather than one by one, are not recorded as deleted and cannot be
+restored this way.

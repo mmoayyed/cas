@@ -452,7 +452,7 @@ document.addEventListener("DOMContentLoaded", () => {
         const index = selectSidebarMenuButton(this);
         activateDashboardTab(index);
     });
-    notyf = new Notyf({
+    notyf = palantirTextNotifications(new Notyf({
         duration: 3000,
         ripple: true,
         dismissable: true,
@@ -460,8 +460,27 @@ document.addEventListener("DOMContentLoaded", () => {
             x: "center",
             y: "bottom"
         }
-    });
+    }));
 
     initializePalantir();
 });
                                                                          
+
+/**
+ * Notyf puts its messages on the page as markup, while Palantir's messages are text that often carries values from
+ * CAS, such as an application's name or a service URL, so every message is escaped on its way in.
+ *
+ * @param notifications the Notyf instance
+ * @returns {object} the notifications Palantir uses, with text messages
+ */
+function palantirTextNotifications(notifications) {
+    const text = options => typeof options === "object" && options !== null
+        ? {...options, message: escapePalantirMarkup(options.message ?? "")}
+        : escapePalantirMarkup(options);
+    return {
+        success: options => notifications.success(text(options)),
+        error: options => notifications.error(text(options)),
+        dismiss: notification => notifications.dismiss(notification),
+        dismissAll: () => notifications.dismissAll()
+    };
+}

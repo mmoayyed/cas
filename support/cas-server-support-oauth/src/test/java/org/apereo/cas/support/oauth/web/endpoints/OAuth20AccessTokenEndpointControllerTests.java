@@ -654,8 +654,8 @@ class OAuth20AccessTokenEndpointControllerTests {
                 attributes, ZonedDateTime.now(ZoneOffset.UTC));
         }
 
-        private MockHttpServletRequestBuilder exchangeWithProof(final OAuthRegisteredService service, final String subjectToken,
-                                                                @Nullable final String proof) {
+        private static MockHttpServletRequestBuilder exchangeWithProof(final OAuthRegisteredService service, final String subjectToken,
+                                                                       @Nullable final String proof) {
             val builder = post("/cas" + CONTEXT + OAuth20Constants.ACCESS_TOKEN_URL)
                 .param(OAuth20Constants.CLIENT_ID, service.getClientId())
                 .param(OAuth20Constants.CLIENT_SECRET, service.getClientSecrets().getFirst().getValue())
@@ -824,9 +824,9 @@ class OAuth20AccessTokenEndpointControllerTests {
             return JsonPath.read(result.getResponse().getContentAsString(), "$.access_token").toString();
         }
 
-        private MockHttpServletRequestBuilder exchangeRequest(final OAuthRegisteredService requester, final String subjectToken,
-                                                              final OAuth20TokenExchangeTypes subjectTokenType, final String actorToken,
-                                                              final OAuth20TokenExchangeTypes requestedTokenType, final String audience) {
+        private static MockHttpServletRequestBuilder exchangeRequest(final OAuthRegisteredService requester, final String subjectToken,
+                                                                     final OAuth20TokenExchangeTypes subjectTokenType, final String actorToken,
+                                                                     final OAuth20TokenExchangeTypes requestedTokenType, final String audience) {
             return post("/cas" + CONTEXT + OAuth20Constants.ACCESS_TOKEN_URL)
                 .param(OAuth20Constants.CLIENT_ID, requester.getClientId())
                 .param(OAuth20Constants.CLIENT_SECRET, requester.getClientSecrets().getFirst().getValue())

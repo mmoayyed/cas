@@ -213,6 +213,12 @@ async function verifyPublicClient() {
     }
 }
 
+/**
+ * Applications defined by an administrator skip consent when it is bypassed for all applications, while clients that
+ * registered themselves, including one registered by an earlier version, still ask for it. Without a service registry
+ * of its own, CAS keeps applications in memory and does not reload them on a schedule, so the earlier registration is
+ * loaded again by listing the applications, as a scheduled reload of a persistent registry would.
+ */
 async function verifyGlobalApprovalPromptBypass() {
     await cas.separator();
     await cas.log("The approval prompt is bypassed for all applications, which covers applications defined by an administrator only");
@@ -251,6 +257,7 @@ async function verifyGlobalApprovalPromptBypass() {
     const tokenUrl = `https://localhost:8443/cas/oidc/token?grant_type=client_credentials&scope=${encodeURIComponent(scope)}`;
     let reconciled = undefined;
     for (let attempt = 1; attempt <= 30 && reconciled === undefined; attempt++) {
+        await cas.doRequest("https://localhost:8443/cas/actuator/registeredServices", "GET", {"Accept": "application/json"}, 200);
         const data = await cas.doPost(tokenUrl, "", {
             "Content-Type": "application/json",
             "Authorization": `Basic ${btoa(`${legacyClientId}:secret`)}`

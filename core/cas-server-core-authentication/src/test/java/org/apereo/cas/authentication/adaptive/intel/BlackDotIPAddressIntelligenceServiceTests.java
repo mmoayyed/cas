@@ -120,7 +120,7 @@ class BlackDotIPAddressIntelligenceServiceTests {
         return new BlackDotIPAddressIntelligenceService(tenantExtractor, propertiesFor(webServer));
     }
 
-    private AdaptiveAuthenticationProperties propertiesFor(final MockWebServer webServer) {
+    private static AdaptiveAuthenticationProperties propertiesFor(final MockWebServer webServer) {
         val properties = new AdaptiveAuthenticationProperties();
         val blackDot = properties.getIpIntel().getBlackDot();
         blackDot.setEmailAddress("cas@apereo.org");

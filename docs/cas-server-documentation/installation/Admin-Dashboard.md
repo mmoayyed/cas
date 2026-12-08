@@ -87,13 +87,19 @@ CSRF token, which Palantir sends on its own; a change made with the session but 
 and other clients that authenticate each request themselves, such as with basic authentication or a bearer token, are
 not asked for a token.
 
-Every page has a link, such as `/palantir/dashboard#system`, and so do applications and users:
-`#applications/42` opens the page of application 42, and `#users/casuser` looks that user up. A link can also land
+Every page has a link, such as `/palantir/dashboard#system`, and so do applications, users and tenants:
+`#applications/42` opens the page of application 42, `#users/casuser` looks that user up and `#tenants/acme` shows
+that tenant. A link can also land
 on one panel of a page, with a name for each row of tabs on the way, such as `#system/metrics` or
 `#protocols/oidc/discovery`; a tab's name is usually its label in lower case with dashes, without the name of its
 page, and a few tabs have a shorter one, such as `oidc`. A link that names no panel of a row shows its first tab. The
 link of the page shown is in the address bar, and follows the panel shown, so it can be copied and pasted into a
-ticket, and the browser's *Back* and *Forward* move between the pages shown. An application's menu offers *Copy Link*.
+ticket, and the browser's *Back* and *Forward* move between the pages shown. The menus of an application and of a
+tenant offer *Copy Link*. Pages link to one another too: a username in single sign-on sessions, throttled attempts,
+consent decisions, events and audit records opens it on the *Users* page, a service URL of a session or consent
+decision opens the application CAS uses for it, a tenant in the events opens it on the *Multitenancy* page, and a
+session's ticket-granting ticket is looked up on the *Tickets* page. A ticket is never put in the address, since it
+signs its user in.
 Leaving an application's page for the list puts the focus back on that application's card or row.
 
 Each application has a page of its own, where every link to an application lands, such as from *Home*, the charts,
@@ -124,7 +130,8 @@ trusted devices, attribute consent decisions, resolved attributes, accounts the 
 account, password history, throttled login attempts, the interrupt the user would see at login, the verifiable
 credentials issued to the user and recent audit events, over the last day, week or month. Each source that has something
 recorded for the user gets a card, which expands to show its records and its usual actions, such as ending a session,
-removing a device or revoking a consent decision; the first card starts expanded. A source is only consulted when the
+removing a device or revoking a consent decision, or ending all of the user's sessions at once; the first card starts
+expanded. A source is only consulted when the
 actuator endpoint behind it is enabled and exposed, and the page itself is hidden when none of them is. OAuth and
 OpenID Connect tokens load with the other cards: the ticket registry is asked for that user's tokens only, which
 registries backed by a database or a cache look up by user. The attribute release preview picks its application the way the access check does:
@@ -307,7 +314,10 @@ selected by clicking their card or row, and clicked again to deselect them, with
 those the search and type filter show at once, and the selection exported,
 as a zip of their definitions that *Import* accepts, disabled or enabled together (those already in that state are
 left alone), compared when two are selected, or deleted together; *Delete All* removes every application from the
-service registry after the operator confirms. *Compare* reads both definitions again and shows the fields they differ
+service registry after the operator confirms. When the [history of application definitions](../services/Configuring-Service-Version-History.html)
+is recorded, deleting applications offers *Undo*, which brings them back as they were, and the latest changes on
+*Home* offer to restore an application deleted earlier; applications removed with *Delete All* cannot be restored.
+Cleaning the ticket registry of expired tickets asks first, then says how many tickets were removed. *Compare* reads both definitions again and shows the fields they differ
 in, every field side by side, or the difference of their JSON. Once an action
 succeeds for every selected application, the selection is cleared; if it fails for any of them, the selection is kept
 so the action can be tried again.

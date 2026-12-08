@@ -32,6 +32,8 @@ public class JaversEntityHistoryRepository implements EntityHistoryRepository {
 
     private static final int MAX_SNAPSHOTS = 500;
 
+    private static final int DELETED_SHADOWS = 5;
+
     private final Javers javers;
 
     /**
@@ -115,6 +117,29 @@ public class JaversEntityHistoryRepository implements EntityHistoryRepository {
     @Override
     public List<HistoricalEntity> getHistory(final Object object, final int limit) {
         return toHistory(javers.findShadows(QueryBuilder.byInstance(object).limit(limit).build()));
+    }
+
+    /**
+     * The last version of a deleted entity. The deletion is looked up among the latest recorded deletions, which name
+     * the entity's type, and the entity's history then gives its state before the deletion, the deletion itself
+     * recording no state.
+     *
+     * @param id the entity's identifier
+     * @return the version, or empty when no recent deletion of an entity with that identifier is recorded
+     */
+    @Override
+    public Optional<HistoricalEntity> getDeletedVersion(final String id) {
+        return javers.findSnapshots(QueryBuilder.anyDomainObject().withSnapshotType(SnapshotType.TERMINAL).limit(MAX_SNAPSHOTS).build())
+            .stream()
+            .filter(snapshot -> snapshot.getGlobalId() instanceof final InstanceId instance && id.equals(String.valueOf(instance.getCdoId())))
+            .findFirst()
+            .flatMap(terminal -> {
+                val instance = (InstanceId) terminal.getGlobalId();
+                val shadows = javers.<Object>findShadows(QueryBuilder.byInstanceId(instance.getCdoId(), instance.getTypeName())
+                    .limit(DELETED_SHADOWS).build());
+                return toHistory(shadows.stream().filter(shadow -> !shadow.getCommitId().equals(terminal.getCommitId())).toList())
+                    .stream().findFirst();
+            });
     }
 
     private static List<HistoricalEntity> toHistory(final List<Shadow<Object>> shadows) {

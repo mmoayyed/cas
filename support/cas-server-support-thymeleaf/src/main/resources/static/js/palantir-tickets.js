@@ -1,3 +1,6 @@
+let palantirTicketDefinitions = null;
+let palantirTicketCatalog = null;
+
 async function initializeTicketsOperations() {
     const ticketEditor = initializeAceEditor("ticketEditor");
     ticketEditor.setReadOnly(true);
@@ -27,23 +30,32 @@ async function initializeTicketsOperations() {
         }
     });
 
-    $("button#cleanTicketsButton").off().on("click", () => {
+    $("button#cleanTicketsButton").off().on("click", async () => {
         hideBanner();
-        if (CasActuatorEndpoints.ticketRegistry()) {
-            $.ajax({
-                url: `${CasActuatorEndpoints.ticketRegistry()}/clean`,
-                type: "DELETE",
-                success: response => {
-                    ticketEditor.setValue(JSON.stringify(response, null, 2));
-                    ticketEditor.gotoLine(1);
-                },
-                error: (xhr, status, error) => {
-                    console.error(`Error: ${status} / ${error} / ${xhr.responseText}`);
-                    displayBanner(xhr);
-                }
-            });
+        if (!CasActuatorEndpoints.ticketRegistry()) {
+            return;
         }
-
+        const answer = await PalantirDialogs.confirm({
+            title: "Clean the Ticket Registry?",
+            text: "CAS removes every expired ticket from the registry now, as its scheduled cleaner does.",
+            confirmButtonText: "Clean",
+            denyButtonText: "Cancel"
+        });
+        if (!answer.isConfirmed) {
+            return;
+        }
+        PalantirDialogs.wait("Cleaning the Ticket Registry", "CAS is removing expired tickets…");
+        try {
+            const response = await $.ajax({url: `${CasActuatorEndpoints.ticketRegistry()}/clean`, type: "DELETE"});
+            const removed = Number(response?.removed ?? 0);
+            await PalantirDialogs.done(`${removed.toLocaleString()} ${removed === 1 ? "Ticket" : "Tickets"} Removed`,
+                `The registry held ${Number(response?.total ?? 0).toLocaleString()} tickets before the cleaning.`);
+        } catch (xhr) {
+            Swal.close();
+            if (xhr?.statusText !== "palantir-read-only") {
+                PalantirDialogs.error("The Ticket Registry Could Not Be Cleaned", xhr);
+            }
+        }
     });
 
     function ticketCardText(value, fallback = "Not available") {
@@ -165,13 +177,13 @@ async function initializeTicketsOperations() {
             }));
         }
 
-        const ticketDefinitions = new mdc.select.MDCSelect(document.getElementById("ticketDefinitionsSelect"));
-        ticketDefinitions.selectedIndex = 0;
+        palantirTicketDefinitions = palantirTicketDefinitions ?? new mdc.select.MDCSelect(document.getElementById("ticketDefinitionsSelect"));
+        palantirTicketDefinitions.selectedIndex = 0;
     }
 
     const ticketRegistryEndpoint = CasActuatorEndpoints.ticketRegistry();
     if (ticketRegistryEndpoint) {
-        $.get(`${ticketRegistryEndpoint}/ticketCatalog`, renderTicketCatalog)
+        palantirTicketCatalog = $.get(`${ticketRegistryEndpoint}/ticketCatalog`, renderTicketCatalog)
             .fail((xhr, status, error) => {
                 console.error("Error fetching data:", error);
                 $("#ticketCatalogCards").empty();
@@ -226,4 +238,31 @@ async function initializeTicketsOperations() {
         setTicketCardsStatus("#ticketExpirationPoliciesStatus", "mdi-timer-off-outline",
             "The ticket expiration policies endpoint is unavailable.");
     }
+}
+
+/**
+ * Look a ticket up on the Ticket Registry tab, as if its id was entered there with its type, the definition whose
+ * prefix the id starts with, chosen.
+ *
+ * @param id the ticket id
+ * @returns {Promise<void>} resolved once the lookup was started
+ */
+async function lookUpPalantirTicket(id) {
+    try {
+        await palantirTicketCatalog;
+    } catch (error) {
+        console.debug("The ticket catalog could not be read", error);
+    }
+    const tabs = $("#tickets-tabs");
+    if (tabs.data("ui-tabs")) {
+        tabs.tabs("option", "active", 0);
+    }
+    const ticket = String(id);
+    const prefixes = $("#ticketDefinitions li").toArray().map(item => String($(item).attr("data-value") ?? ""));
+    const index = prefixes.findIndex(prefix => prefix !== "" && ticket.startsWith(`${prefix}-`));
+    if (palantirTicketDefinitions && index >= 0) {
+        palantirTicketDefinitions.selectedIndex = index;
+    }
+    $("#ticket").val(ticket).trigger("input");
+    $("#searchTicketButton").trigger("click");
 }

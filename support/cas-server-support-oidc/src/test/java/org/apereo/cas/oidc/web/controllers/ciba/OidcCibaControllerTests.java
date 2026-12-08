@@ -234,12 +234,12 @@ class OidcCibaControllerTests extends AbstractOidcTests {
         }
     }
 
-    private MockHttpServletRequestBuilder cibaRequest(final OidcRegisteredService registeredService, @Nullable final String requestObject) {
+    private static MockHttpServletRequestBuilder cibaRequest(final OidcRegisteredService registeredService, @Nullable final String requestObject) {
         return cibaRequest(registeredService, requestObject, true);
     }
 
-    private MockHttpServletRequestBuilder cibaRequest(final OidcRegisteredService registeredService, @Nullable final String requestObject,
-                                                      final boolean withClientId) {
+    private static MockHttpServletRequestBuilder cibaRequest(final OidcRegisteredService registeredService, @Nullable final String requestObject,
+                                                             final boolean withClientId) {
         val request = post("/cas/" + OidcConstants.BASE_OIDC_URL + '/' + OidcConstants.CIBA_URL)
             .secure(true)
             .with(withHttpRequestProcessor())

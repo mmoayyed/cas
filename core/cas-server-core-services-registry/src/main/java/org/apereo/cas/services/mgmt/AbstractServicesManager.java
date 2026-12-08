@@ -607,7 +607,7 @@ public abstract class AbstractServicesManager implements IndexableServicesManage
         return null;
     }
 
-    private @Nullable RegisteredService checkServiceExpirationPolicyIfAny(
+    private static @Nullable RegisteredService checkServiceExpirationPolicyIfAny(
         @Nullable final RegisteredService registeredService) {
         if (registeredService == null || RegisteredServiceAccessStrategyUtils.ensureServiceIsNotExpired(registeredService)) {
             return registeredService;

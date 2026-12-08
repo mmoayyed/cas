@@ -63,7 +63,7 @@ class MongoDbSamlRegisteredServiceMetadataResolverTests extends BaseMongoDbSamlM
         assertTrue(metadataManager.findByName(storedDocument.getName()).isEmpty());
     }
 
-    private SamlMetadataDocument documentFor(final String entityId) throws Exception {
+    private static SamlMetadataDocument documentFor(final String entityId) throws Exception {
         val metadata = IOUtils.toString(new ClassPathResource("sp-metadata.xml").getInputStream(), StandardCharsets.UTF_8);
         return SamlMetadataDocument.builder()
             .name(RandomUtils.randomAlphabetic(8))

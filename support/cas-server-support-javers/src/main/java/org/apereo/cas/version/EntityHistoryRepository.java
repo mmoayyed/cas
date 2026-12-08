@@ -45,6 +45,16 @@ public interface EntityHistoryRepository {
     String getChangelog(Object object);
 
     /**
+     * The last version of a deleted entity, as it was just before it was deleted, so it can be saved again.
+     *
+     * @param id the entity's identifier
+     * @return the version, or empty when no deletion of an entity with that identifier is recorded
+     */
+    default Optional<HistoricalEntity> getDeletedVersion(final String id) {
+        return Optional.empty();
+    }
+
+    /**
      * Record that an entity was deleted, so its history ends with the deletion.
      *
      * @param object the deleted entity

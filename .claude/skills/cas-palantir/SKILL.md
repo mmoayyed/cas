@@ -60,6 +60,11 @@ General view, theme and template rules are in the `cas-ui` skill.
 - A page whose link can name something (`PalantirLinks.DETAILS`) also clears it when its bare link is followed
   (`PalantirLinks.CLEARED`), so Back to `#users` shows no user; decide whether an application exists from its own
   read, never from the list read earlier.
+- Link a username, service URL, ticket-granting ticket or tenant to its page with `PalantirEntityLinks`
+  (palantir-dashboard.js: `user`, `service`, `ticket`, `tenant`, or `link(kind, value, content, classes)`); it draws
+  plain markup when that page isn't offered, and one delegated handler follows `[data-palantir-open]` (a button can
+  carry it too). A service URL opens the application `registeredServices/matches` selects. Tickets never go into the
+  address (`#tickets` only, looked up with `lookUpPalantirTicket`); tenants have `#tenants/<id>`.
 - `PalantirPanelFocus` (palantir-utils.js) focuses the first usable text field of a page or inner tab when it is shown;
   don't add per-page focus calls on activation. Mark a better field `data-palantir-autofocus`, or keep a region out with
   `data-palantir-no-autofocus`. Esc in a page field blurs it. A scenario that presses single-key shortcuts after switching
@@ -211,6 +216,8 @@ General view, theme and template rules are in the `cas-ui` skill.
 
 ## Escaping server values and session security
 
+- `notyf` messages are text: `palantirTextNotifications` (palantir.js) escapes every message, since Notyf sets them
+  with `innerHTML`; don't pre-escape them or pass markup.
 - Markup that CAS sends to be shown as HTML (interrupt messages) goes through `sanitizePalantirHtml` (palantir-utils.js:
   inert parse, allow-listed tags without attributes, http/https/mailto links only); use `palantirHtmlText` for plain-text
   cells. Never put such markup in the page with `.html()` directly.
@@ -310,6 +317,10 @@ General view, theme and template rules are in the `cas-ui` skill.
   Repository summaries go through `PalantirCredentialRepositories.summary(repository, fresh)`, shared by the provider
   overview and the repository cards. Archive imports go through `BaseCasRestActuatorEndpoint.importArchive` and answer
   `{imported, skipped}`, with 422 when nothing was stored and 413 when the archive is too large.
+- An actuator endpoint whose operations all take selectors is listed only by its templated links, keyed
+  `<id>-<selector>` (`oidcVcStatus-principal`, `duoAccountStatus-username`), never by its plain id. Its
+  `CasActuatorEndpoints` helper must find the link by that prefix and strip the trailing templates, or every check on it
+  (the page's tab, `PalantirAvailability`, the Users page) quietly reports the endpoint missing.
 - Duo account tools (MFA › Providers, Duo only): `duoAccountStatus` (selector-only, so its link may be listed as
   `duoAccountStatus-username`; `CasActuatorEndpoints.duoAccountStatus()` strips the template) and `duoAdmin` (GET user,
   POST `bypassCodes`, PUT user with status, firstName, lastName, email; writes carry `data-palantir-write="duoAdmin"`).

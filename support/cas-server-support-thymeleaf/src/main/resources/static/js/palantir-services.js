@@ -522,10 +522,13 @@ async function initializeServiceButtons() {
 
     function deleteService(context) {
         const serviceId = context.rowData.serviceId;
+        const name = registeredServicesById.get(String(serviceId))?.name ?? String(serviceId);
         if (CasActuatorEndpoints.registeredServices()) {
             PalantirDialogs.confirm({
-                title: "Are you sure you want to delete this entry?",
-                text: "Once deleted, you may not be able to recover this entry."
+                title: `Delete ${name}?`,
+                text: PalantirApplicationRestore.available()
+                    ? "It is removed from the service registry, and can be restored from the service history afterwards."
+                    : "It is removed from the service registry. Once deleted, you may not be able to recover it."
             })
                 .then((result) => {
                     if (result.isConfirmed) {
@@ -536,6 +539,7 @@ async function initializeServiceButtons() {
                             success: async () => {
                                 $("#applicationsTable").DataTable().row(context.$row).remove().draw();
                                 await fetchServices(() => updateNavigationSidebar());
+                                await PalantirApplicationRestore.deleted({ids: [String(serviceId)], names: [name], title: `${name} Deleted`});
                             },
                             error: (xhr, status, error) => {
                                 console.error("Error deleting resource:", error);
@@ -899,7 +903,7 @@ function renderRegisteredServices(services, callback) {
         }
 
         applicationsTable.row.add({
-            0: `${PalantirApplicationSelection.checkbox(service.id, service.name ?? service.id)}<i serviceId='${service.id}' title='${serviceClass}' class='mdi ${icon}'></i>`,
+            0: `${PalantirApplicationSelection.checkbox(service.id, service.name ?? service.id)}<i serviceId='${escapePalantirMarkup(service.id)}' title='${escapePalantirMarkup(serviceClass)}' class='mdi ${icon}'></i>`,
             1: `${serviceDetails}`,
             2: `${serviceIdDetails}`,
             3: `<span serviceId='${service.id}' class="text-wrap palantir-application-description">${renderPalantirDescription(service.description)}</span>`,

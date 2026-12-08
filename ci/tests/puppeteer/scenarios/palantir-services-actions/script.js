@@ -577,12 +577,26 @@ async function verifyApplicationBulkActions(page) {
     assert(!remaining[0] && !remaining[1] && remaining[2]);
     await cleared("Deleting");
 
-    await page.evaluate(async (id) => {
+    assert(await page.evaluate(() => $(".swal2-deny").is(":visible") && $(".swal2-deny").text() === "Undo"),
+        "Deleting applications offers to undo it, since the service history records the deletions");
+    await page.click(".swal2-deny");
+    await page.waitForFunction(() => $(".swal2-title").text() === "2 Applications Restored", {timeout: 60000});
+    const restored = await page.evaluate(async (created) => {
+        const response = await fetch(CasActuatorEndpoints.registeredServices(), {headers: {"Accept": "application/json"}});
+        const registered = new Set((await response.json())[1].map((service) => String(service.id)));
+        return created.map((id) => registered.has(String(id)));
+    }, ids);
+    await cas.logg(`After Undo, the applications registered again: ${restored.join(", ")}`);
+    assert(restored.every(Boolean), "Undo restores the deleted applications from the service history");
+
+    await page.evaluate(async (created) => {
         Swal.close();
         $("#applicationsTable").DataTable().search("").draw();
-        await fetch(`${CasActuatorEndpoints.registeredServices()}/${id}`, {method: "DELETE", headers: {"Content-Type": "application/json"}});
+        for (const id of created) {
+            await fetch(`${CasActuatorEndpoints.registeredServices()}/${id}`, {method: "DELETE", headers: {"Content-Type": "application/json"}});
+        }
         fetchServices();
-    }, ids[2]);
+    }, ids);
 }
 
 /**

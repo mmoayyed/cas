@@ -411,8 +411,8 @@ class OAuth20ProofOfPossessionValidatorTests extends AbstractOidcTests {
         return mockMvc.perform(codeRequest(registeredService, code, dpopProof));
     }
 
-    private MockHttpServletRequestBuilder codeRequest(final OidcRegisteredService registeredService, final String code,
-                                                      @Nullable final String dpopProof) {
+    private static MockHttpServletRequestBuilder codeRequest(final OidcRegisteredService registeredService, final String code,
+                                                             @Nullable final String dpopProof) {
         return tokenRequest(registeredService, dpopProof)
             .param(OAuth20Constants.GRANT_TYPE, OAuth20GrantTypes.AUTHORIZATION_CODE.getType())
             .param(OAuth20Constants.REDIRECT_URI, "https://oauth.example.org")
@@ -427,7 +427,7 @@ class OAuth20ProofOfPossessionValidatorTests extends AbstractOidcTests {
             .param(OAuth20Constants.REFRESH_TOKEN, refreshToken));
     }
 
-    private MockHttpServletRequestBuilder tokenRequest(final OidcRegisteredService registeredService, @Nullable final String dpopProof) {
+    private static MockHttpServletRequestBuilder tokenRequest(final OidcRegisteredService registeredService, @Nullable final String dpopProof) {
         val request = post("/cas/" + OidcConstants.BASE_OIDC_URL + '/' + OidcConstants.TOKEN_URL)
             .with(withHttpRequestProcessor())
             .contentType(MediaType.APPLICATION_FORM_URLENCODED)
@@ -472,7 +472,7 @@ class OAuth20ProofOfPossessionValidatorTests extends AbstractOidcTests {
             .header(HttpHeaders.AUTHORIZATION, OAuth20Constants.TOKEN_TYPE_DPOP + ' ' + accessToken.getValue()));
     }
 
-    private MockHttpServletRequestBuilder profileRequest(final String dpopProof) {
+    private static MockHttpServletRequestBuilder profileRequest(final String dpopProof) {
         return post("/cas/" + OidcConstants.BASE_OIDC_URL + '/' + OidcConstants.PROFILE_URL)
             .with(withHttpRequestProcessor())
             .contentType(MediaType.APPLICATION_FORM_URLENCODED)

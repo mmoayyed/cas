@@ -63,18 +63,24 @@ async function initializeThrottlesOperations() {
             : `${count} throttled attempt${count === 1 ? "" : "s"} for ${throttlesUsername}. Clear and Release still apply to every attempt.`);
     }
 
+    let throttlesLookup = 0;
+
     function fetchThrottledAttempts() {
-        throttlesTable.clear();
+        const lookup = ++throttlesLookup;
         const url = throttlesUsername === ""
             ? CasActuatorEndpoints.throttles()
             : `${CasActuatorEndpoints.throttles()}?username=${encodeURIComponent(throttlesUsername)}`;
         $.get(url, response => {
+            if (lookup !== throttlesLookup) {
+                return;
+            }
+            throttlesTable.clear();
             for (const record of response) {
                 throttlesTable.row.add({
                     0: throttledValue(record.key),
                     1: throttledValue(record.id),
                     2: throttledValue(record.value),
-                    3: throttledValue(record.username),
+                    3: PalantirEntityLinks.user(record.username, throttledValue(record.username)),
                     4: throttledValue(record.clientIpAddress),
                     5: throttledValue(record.expiration),
                     key: record.key
@@ -83,6 +89,9 @@ async function initializeThrottlesOperations() {
             throttlesTable.draw();
             showThrottlesUsername(response.length);
         }).fail((xhr, status, error) => {
+            if (lookup !== throttlesLookup) {
+                return;
+            }
             console.error("Error fetching data:", error);
             displayBanner(xhr);
         });

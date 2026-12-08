@@ -310,8 +310,18 @@ class CasActuatorEndpoints {
         return this.endpoints().interrupts;
     }
 
+    /**
+     * The verifiable credential status endpoint. Every operation of it takes a selector, the user or the status list and
+     * index, so CAS lists it only by its templated links, such as <code>oidcVcStatus-principal</code>; the link without
+     * its templates is returned.
+     *
+     * @returns {string|undefined} the endpoint's address
+     */
     static oidcVcStatus() {
-        return this.endpoints().oidcvcstatus || this.endpoints().oidcVcStatus;
+        const links = this.endpoints();
+        const key = Object.keys(links).find(name => name.toLowerCase() === "oidcvcstatus"
+            || name.toLowerCase().startsWith("oidcvcstatus-"));
+        return key === undefined ? undefined : String(links[key]).replace(/(\/\{[^}]+\})+$/, "");
     }
 
     static startup() {

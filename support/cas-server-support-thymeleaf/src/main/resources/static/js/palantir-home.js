@@ -160,6 +160,18 @@ class PalantirHome {
                 }
             })
             .on("click", "[data-home-application]", event => openTopApplication(event.currentTarget.dataset.homeApplication))
+            .on("click", "[data-home-restore]", async event => {
+                const {homeRestore: id, homeRestoreName: name} = event.currentTarget.dataset;
+                const answer = await PalantirDialogs.confirm({
+                    title: `Restore ${name}?`,
+                    text: "It is saved again, under its own id, as it was just before it was deleted.",
+                    confirmButtonText: "Restore",
+                    denyButtonText: "Cancel"
+                });
+                if (answer.isConfirmed && await PalantirApplicationRestore.run([id], [name])) {
+                    await PalantirHome.refresh({fresh: true});
+                }
+            })
             .on("click", "[data-home-page]", event => {
                 const page = PalantirHome.PAGES[event.currentTarget.dataset.homePage];
                 if (page) {
@@ -1066,12 +1078,31 @@ class PalantirHome {
                     .append(PalantirHome.changedApplication(change))
                     .append(document.createTextNode(` ${verbs[change.action] ?? change.action} by `))
                     .append($("<b>", {text: change.author}))
-                    .append(change.type ? $("<small>", {text: change.type}) : null))
+                    .append(change.type ? $("<small>", {text: change.type}) : null)
+                    .append(PalantirHome.restorable(change, cluster)
+                        ? $("<button>", {type: "button", class: "palantir-home__change-restore", "data-home-restore": String(change.id),
+                            "data-home-restore-name": change.name || String(change.id), "data-palantir-write": "entityHistory",
+                            title: `Restore ${change.name || change.id} as it was before it was deleted`})
+                            .append($("<i>", {class: "mdi mdi-restore", "aria-hidden": "true"}), "Restore")
+                        : null))
                 .append($("<time>", {datetime: change.when, title: when.toLocaleString(), text: PalantirHome.ago(when)})));
         });
         return [list, PalantirHome.muted(cluster
             ? "Changes made on any CAS server, from the service history."
             : "Changes made on this server since it started.")];
+    }
+
+    /**
+     * Whether a change is the deletion of an application that is gone and can be brought back from the shared service
+     * history.
+     *
+     * @param change the change
+     * @param cluster whether the changes come from the service history
+     * @returns {boolean} true when it can be restored
+     */
+    static restorable(change, cluster) {
+        return cluster && change.action === "deleted" && change.exists === false && /^\d+$/.test(String(change.id ?? ""))
+            && PalantirApplicationRestore.available();
     }
 
     /**

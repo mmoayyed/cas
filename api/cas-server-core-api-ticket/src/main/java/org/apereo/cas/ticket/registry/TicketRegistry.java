@@ -60,7 +60,7 @@ public interface TicketRegistry {
      * @param clazz    The expected class of the ticket we wish to retrieve.
      * @return the requested ticket.
      */
-    <T extends Ticket> @Nullable T getTicket(String ticketId, Class<T> clazz);
+    <T extends Ticket> @Nullable T getTicket(@Nullable String ticketId, Class<T> clazz);
 
     /**
      * Retrieve a ticket from the registry.

@@ -92,7 +92,7 @@ class JpaSamlIdPMetadataGeneratorTests {
                 contentOf(samlIdPMetadataLocator.resolveEncryptionKey(registeredService)));
         }
 
-        private String contentOf(final Resource resource) throws Exception {
+        private static String contentOf(final Resource resource) throws Exception {
             return resource.getContentAsString(StandardCharsets.UTF_8);
         }
     }

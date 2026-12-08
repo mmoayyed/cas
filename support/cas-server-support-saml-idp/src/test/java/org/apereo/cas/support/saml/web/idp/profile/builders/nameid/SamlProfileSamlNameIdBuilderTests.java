@@ -382,9 +382,9 @@ class SamlProfileSamlNameIdBuilderTests extends BaseSamlIdPConfigurationTests {
         assertEquals("casuser", result.getValue());
     }
 
-    private SamlProfileBuilderContext buildContextForRequestedFormat(final String requestedFormat,
-                                                                     final String requiredFormat,
-                                                                     final List<String> supportedFormats) {
+    private static SamlProfileBuilderContext buildContextForRequestedFormat(final String requestedFormat,
+                                                                            final String requiredFormat,
+                                                                            final List<String> supportedFormats) {
         val authnRequest = mock(AuthnRequest.class);
         val issuer = mock(Issuer.class);
         when(issuer.getValue()).thenReturn("https://sp.example.org");

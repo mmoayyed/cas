@@ -723,7 +723,8 @@ class OAuth20AuthorizeEndpointControllerTests extends AbstractOAuth20Tests {
     }
 
     private MockHttpServletRequest newConsentRequest(final OAuthRegisteredService service,
-                                                     final OAuth20ResponseTypes responseType) throws Throwable {
+                                                     final OAuth20ResponseTypes responseType)
+            throws Throwable {
         val mockRequest = new MockHttpServletRequest(HttpMethod.GET.name(), CONTEXT + OAuth20Constants.AUTHORIZE_URL);
         mockRequest.addHeader(HttpHeaders.USER_AGENT, "MSIE");
         mockRequest.setParameter(OAuth20Constants.CLIENT_ID, service.getClientId());
@@ -772,7 +773,7 @@ class OAuth20AuthorizeEndpointControllerTests extends AbstractOAuth20Tests {
         return performWithCookies(deniedUrl, cookies);
     }
 
-    private void approve(final MockHttpServletRequest request, final MvcResult result) {
+    private static void approve(final MockHttpServletRequest request, final MvcResult result) {
         val modelAndView = getModelAndView(result);
         assertEquals(OAuth20Constants.CONFIRM_VIEW, modelAndView.getViewName());
         request.addParameter(OAuth20Constants.BYPASS_APPROVAL_PROMPT, Boolean.TRUE.toString());

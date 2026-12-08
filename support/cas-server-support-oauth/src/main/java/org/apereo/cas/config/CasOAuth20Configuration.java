@@ -1718,6 +1718,17 @@ class CasOAuth20Configuration {
                 return new OAuth20CodeCompactor(ticketFactory, serviceFactory, principalFactory, retainedAttributes);
             }
 
+            /**
+             * Compactor of stateless access tokens. Besides the proof-of-possession bindings, it keeps the nonce of the
+             * authorization request: the ID token is built from the access token read back from its compact form, and
+             * must carry that nonce (OpenID Connect Core 1.0, section 3.1.3.6).
+             *
+             * @param casProperties    the CAS properties
+             * @param ticketFactory    the ticket factory
+             * @param principalFactory the principal factory
+             * @param serviceFactory   the service factory
+             * @return the ticket compactor
+             */
             @Bean
             @RefreshScope(proxyMode = ScopedProxyMode.DEFAULT)
             @ConditionalOnMissingBean(name = "oauth20AccessTokenTicketCompactor")
@@ -1732,6 +1743,7 @@ class CasOAuth20Configuration {
                 val retainedAttributes = new LinkedHashSet<>(CompactTicketAuthentication.getRetainedAuthenticationAttributes(casProperties));
                 retainedAttributes.add(OAuth20Constants.DPOP_CONFIRMATION);
                 retainedAttributes.add(OAuth20Constants.X509_CERTIFICATE_DIGEST);
+                retainedAttributes.add(OAuth20Constants.NONCE);
                 return new OAuth20AccessTokenCompactor(ticketFactory, serviceFactory, principalFactory, retainedAttributes);
             }
 

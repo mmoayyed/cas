@@ -101,8 +101,8 @@ async function initializeConsentOperations() {
                 for (const source of response) {
                     consentTable.row.add({
                         0: `${palantirCode(source.decision.id)}`,
-                        1: `${palantirCode(source.decision.principal)}`,
-                        2: `${palantirCode(source.decision.service)}`,
+                        1: PalantirEntityLinks.user(source.decision.principal, palantirCode(source.decision.principal)),
+                        2: PalantirEntityLinks.service(source.decision.service, palantirCode(source.decision.service)),
                         3: `<code></code>`,
                         4: `${palantirCode(source.decision.createdDate)}`,
                         5: `${palantirCode(source.decision.options)}`,
@@ -139,21 +139,28 @@ async function initializeConsentOperations() {
         $("button[name=exportAllConsent]").off().on("click", () => {
             if (CasActuatorEndpoints.attributeConsent()) {
                 fetch(`${CasActuatorEndpoints.attributeConsent()}/export`, {
-                    credentials: 'include'
+                    credentials: "include"
                 })
-                    .then(response => {
-                        const filename = response.headers.get("filename");
-                        response.blob().then(blob => {
-                            const link = document.createElement("a");
-                            link.href = window.URL.createObjectURL(blob);
-                            link.download = filename;
-                            document.body.appendChild(link);
-                            link.click();
-                            document.body.removeChild(link);
-                        });
-
+                    .then(async response => {
+                        if (!response.ok) {
+                            PalantirDialogs.error("Consent Decisions Could Not Be Exported",
+                                `CAS answered ${response.status}${response.statusText ? ` ${response.statusText}` : ""}.`);
+                            return;
+                        }
+                        const filename = response.headers.get("filename") || "consent.zip";
+                        const blob = await response.blob();
+                        const link = document.createElement("a");
+                        link.href = window.URL.createObjectURL(blob);
+                        link.download = filename;
+                        document.body.appendChild(link);
+                        link.click();
+                        document.body.removeChild(link);
+                        window.URL.revokeObjectURL(link.href);
                     })
-                    .catch(error => console.error("Error fetching file:", error));
+                    .catch(error => {
+                        console.debug("The consent decisions could not be exported", error);
+                        PalantirDialogs.error("Consent Decisions Could Not Be Exported", error);
+                    });
             }
         });
     }
