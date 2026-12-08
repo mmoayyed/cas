@@ -90,6 +90,8 @@ public class OAuth20Utils {
 
     private static final String X509_CERTIFICATE_REQUEST_ATTRIBUTE = "jakarta.servlet.request.X509Certificate";
 
+    private static final String CODE_CHALLENGE_METHOD_S256 = "S256";
+
     private static final Set<String> PRIVILEGED_SCOPES = Set.of(OAuth20Constants.CLIENT_REGISTRATION_SCOPE,
         OAuth20Constants.CLIENT_CONFIGURATION_SCOPE, OAuth20Constants.UMA_PROTECTION_SCOPE, OAuth20Constants.UMA_AUTHORIZATION_SCOPE);
 
@@ -751,6 +753,25 @@ public class OAuth20Utils {
         return !doesServiceNeedAuthentication(registeredService)
             && (StringUtils.isBlank(authenticationMethod)
             || Strings.CI.equals(authenticationMethod, OAuth20ClientAuthenticationMethods.NONE.getType()));
+    }
+
+    /**
+     * Whether an authorization code request uses the proof key for code exchange that its client needs: a public client
+     * must send a code challenge made with {@code S256} (OAuth 2.1, section 4.1.1; RFC 9700, section 2.1.1), since nothing
+     * else ties the code to it; a confidential client may send none, or use any method CAS supports. The method is compared
+     * exactly, since method names are case-sensitive (RFC 7636, section 4.3) and the authorization endpoint keeps only exact
+     * matches of the supported methods on the code: {@code s256} would leave the code bound as {@code plain}.
+     *
+     * @param registeredService   the registered service
+     * @param codeChallenge       the code challenge of the request, if any
+     * @param codeChallengeMethod the code challenge method of the request, if any
+     * @return true when the request may proceed
+     */
+    public boolean isProofKeyForCodeExchangeAcceptable(final OAuthRegisteredService registeredService,
+                                                       @Nullable final String codeChallenge,
+                                                       @Nullable final String codeChallengeMethod) {
+        return !isPublicClient(registeredService)
+            || (StringUtils.isNotBlank(codeChallenge) && Strings.CS.equals(codeChallengeMethod, CODE_CHALLENGE_METHOD_S256));
     }
 
     /**

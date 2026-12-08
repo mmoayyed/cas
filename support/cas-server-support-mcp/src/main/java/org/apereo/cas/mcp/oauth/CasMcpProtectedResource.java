@@ -24,8 +24,9 @@ public record CasMcpProtectedResource(String resource, String metadataUrl) {
     public static final String SCOPE_READ = "mcp:read";
 
     /**
-     * The scope an access token needs, in addition to {@link #SCOPE_READ}, for its person to be granted the role of the
-     * tools that change CAS. It is advertised only when those tools are turned on.
+     * The scope an access token needs for its person to be granted the role of the tools that change CAS. It includes
+     * {@link #SCOPE_READ}: a token granted {@code mcp:write} alone may use the MCP server as one granted {@code mcp:read}
+     * does. It is advertised only when those tools are turned on.
      */
     public static final String SCOPE_WRITE = "mcp:write";
 
@@ -33,6 +34,17 @@ public record CasMcpProtectedResource(String resource, String metadataUrl) {
      * The well-known path of protected resource metadata, followed by the path of the MCP endpoint.
      */
     public static final String WELL_KNOWN_PATH = "/.well-known/oauth-protected-resource";
+
+    /**
+     * Whether the scopes of an access token let it use the MCP server: {@link #SCOPE_READ}, or {@link #SCOPE_WRITE},
+     * which includes it (MCP authorization, scope challenge handling).
+     *
+     * @param scopes the scopes of the access token
+     * @return true or false
+     */
+    public static boolean grantsRead(final Collection<String> scopes) {
+        return scopes.contains(SCOPE_READ) || scopes.contains(SCOPE_WRITE);
+    }
 
     /**
      * Describe the MCP endpoint of this CAS server, under the CAS server prefix.

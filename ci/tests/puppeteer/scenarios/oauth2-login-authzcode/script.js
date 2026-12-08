@@ -194,25 +194,31 @@ async function redeemPkceCode(code, codeVerifier, expectedStatus) {
 }
 
 async function verifyProofKeyCodeExchange(page) {
-    await cas.log("PKCE with the plain method on the OAuth endpoints, for a public client");
+    await cas.log("A public client asking for a code with the plain method, or without PKCE, is refused with invalid_request");
+    const pkceRedirectUri = "https://localhost:9859/anything/pkce";
     const plainVerifier = crypto.randomBytes(32).toString("base64url");
-    const plainCode = await requestPkceCode(page, plainVerifier, "plain");
-    await cas.log("A code issued with a challenge is not redeemed without a verifier");
-    await redeemPkceCode(plainCode, undefined, 401);
-    await cas.log("A code issued with a challenge is not redeemed with a verifier that does not match it");
-    await redeemPkceCode(plainCode, crypto.randomBytes(32).toString("base64url"), 401);
-    await redeemPkceCode(plainCode, plainVerifier, 200);
-    await cas.log("A redeemed code is not redeemed again, even with its verifier");
-    await redeemPkceCode(plainCode, plainVerifier, 401);
+    for (const pkce of [`&code_challenge=${plainVerifier}&code_challenge_method=plain`, ""]) {
+        await cas.goto(page, "https://localhost:8443/cas/oauth2.0/authorize?client_id=pkceclient&scope=read&state=P4kc3"
+            + `&response_type=code&redirect_uri=${pkceRedirectUri}${pkce}`);
+        await cas.sleep(1000);
+        await cas.assertPageUrlStartsWith(page, pkceRedirectUri);
+        assert(await cas.assertParameter(page, "error") === "invalid_request");
+    }
     await cas.separator();
 
-    await cas.log("PKCE with the S256 method on the OAuth endpoints");
+    await cas.log("PKCE with the S256 method on the OAuth endpoints, for a public client");
     const s256Verifier = crypto.randomBytes(32).toString("base64url");
     const s256Challenge = crypto.createHash("sha256").update(s256Verifier).digest("base64url");
     const s256Code = await requestPkceCode(page, s256Challenge, "S256");
+    await cas.log("A code issued with a challenge is not redeemed without a verifier");
+    await redeemPkceCode(s256Code, undefined, 401);
+    await cas.log("A code issued with a challenge is not redeemed with a verifier that does not match it");
+    await redeemPkceCode(s256Code, crypto.randomBytes(32).toString("base64url"), 401);
     await cas.log("The challenge itself is not accepted as the verifier of an S256 challenge");
     await redeemPkceCode(s256Code, s256Challenge, 401);
     await redeemPkceCode(s256Code, s256Verifier, 200);
+    await cas.log("A redeemed code is not redeemed again, even with its verifier");
+    await redeemPkceCode(s256Code, s256Verifier, 401);
 }
 
 (async () => {

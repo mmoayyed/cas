@@ -12,6 +12,7 @@ const assert = require("assert");
         "redirect_uri=https%3A%2F%2Foidcdebugger.com%2Fdebug&" +
         `scope=${encodeURIComponent("openid email profile address phone")}&` +
         "response_type=code&" +
+        "code_challenge=E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM&code_challenge_method=S256&" +
         "response_mode=fragment&" +
         `state=${encodeURIComponent(state)}&` +
         "nonce=vn4qulthnx";

@@ -70,7 +70,9 @@ description: "Gradle build logic and CI: configuration and build cache, Isolated
 - `ci/release.sh --split` uploads the release to the Central Publisher API as size-capped bundles (`uploadSplitRelease`,
   same code on master and 8.0.x). Bundles must be zipped from inside the bundle root so entries start with `org/…`
   (zipping `build/nmcp/zip/org` from the repo root bakes the path in and Central rejects it); the function verifies the
-  parts hold exactly the aggregation's files, and `curl` needs `--fail-with-body` or HTTP errors pass as success.
+  parts hold exactly the aggregation's files, and `curl` needs `--fail-with-body` or HTTP errors pass as success. Uploads
+  go over HTTP/1.1 with `--retry-all-errors` and 100 MB parts: from a slow uplink, 120–190 MB parts drew repeated 408s and
+  an HTTP/2 stream reset (curl 92), which plain `--retry` does not retry.
 - The `PR Triage` workflow (`.github/workflows/pr-triage.yml`, `.github/scripts/pr-triage.mjs`, tests in
   `pr-triage.test.mjs`) labels pull requests that look unverified. Its signals: `Human-Verified: no`, an unticked box or
   a removed checklist, agent trailers and emails, web-editor commits, references that do not exist, Java changes without

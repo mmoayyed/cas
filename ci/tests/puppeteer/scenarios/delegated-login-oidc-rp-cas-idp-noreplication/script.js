@@ -11,6 +11,7 @@ const cas = require("../../cas.js");
         "redirect_uri=https%3A%2F%2Flocalhost%3A9859%2Fanything%2F1&" +
         `scope=${encodeURIComponent("openid email profile address phone")}&` +
         "response_type=code&" +
+        "code_challenge=E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM&code_challenge_method=S256&" +
         "response_mode=form_post&" +
         "nonce=vn4qulthnx";
     await cas.goto(page, url);

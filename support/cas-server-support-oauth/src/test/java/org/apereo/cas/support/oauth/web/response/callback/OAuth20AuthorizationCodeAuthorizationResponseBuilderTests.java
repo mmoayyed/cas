@@ -65,4 +65,26 @@ class OAuth20AuthorizationCodeAuthorizationResponseBuilderTests extends Abstract
             .build();
         assertTrue(oauthAuthorizationCodeResponseBuilder.supports(authzRequest));
     }
+
+    /**
+     * A pushed authorization request of a public client is refused unless it carries a code challenge made with S256.
+     */
+    @Test
+    void verifyPushedRequestOfPublicClientNeedsS256CodeChallenge() {
+        val publicClient = getRegisteredService("example", CLIENT_SECRET, new LinkedHashSet<>());
+        publicClient.setClientSecrets(new ArrayList<>());
+        val withoutChallenge = AccessTokenRequestContext.builder()
+            .clientId(publicClient.getClientId())
+            .registeredService(publicClient)
+            .responseType(OAuth20ResponseTypes.CODE)
+            .build();
+        assertEquals(OAuth20Constants.INVALID_REQUEST,
+            oauthAuthorizationCodeResponseBuilder.verifyPushedAuthorizationRequest(withoutChallenge).orElseThrow().get(OAuth20Constants.ERROR));
+        val withChallenge = withoutChallenge
+            .withCodeChallenge("E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM")
+            .withCodeChallengeMethod("S256");
+        assertTrue(oauthAuthorizationCodeResponseBuilder.verifyPushedAuthorizationRequest(withChallenge).isEmpty());
+        val confidential = getRegisteredService("example", CLIENT_SECRET, new LinkedHashSet<>());
+        assertTrue(oauthAuthorizationCodeResponseBuilder.verifyPushedAuthorizationRequest(withoutChallenge.withRegisteredService(confidential)).isEmpty());
+    }
 }

@@ -74,9 +74,19 @@ public class AccessTokenRefreshTokenGrantRequestExtractor extends AccessTokenAut
             .withDeviceSecret(deviceSecret));
     }
     
+    /**
+     * A refresh token is redeemed once, and a new one issued in its place, when the application renews refresh tokens,
+     * and always for a public client, whose refresh tokens must rotate (OAuth 2.1, section 4.3.1; RFC 9700, section
+     * 4.14.2), whatever its own setting says.
+     *
+     * @param token             the token being exchanged
+     * @param registeredService the registered service
+     * @return true if the refresh token is replaced
+     */
     @Override
     protected boolean isTokenRedeemedOnce(final OAuth20Token token, final OAuthRegisteredService registeredService) {
-        return registeredService.isGenerateRefreshToken() && registeredService.isRenewRefreshToken();
+        return registeredService.isGenerateRefreshToken()
+            && (registeredService.isRenewRefreshToken() || OAuth20Utils.isPublicClient(registeredService));
     }
 
     @Override

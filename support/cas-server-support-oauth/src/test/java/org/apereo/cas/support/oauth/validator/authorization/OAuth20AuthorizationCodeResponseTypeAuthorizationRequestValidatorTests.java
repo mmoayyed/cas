@@ -90,6 +90,43 @@ class OAuth20AuthorizationCodeResponseTypeAuthorizationRequestValidatorTests ext
         assertTrue(validator.supports(request, response));
     }
 
+    /**
+     * A public client must send a code challenge made with S256 (OAuth 2.1, section 4.1.1); the refusal goes back to the
+     * client as invalid_request.
+     */
+    @Test
+    void verifyPublicClientNeedsS256CodeChallenge() throws Throwable {
+        val service = addRegisteredService("https://.+", UUID.randomUUID().toString());
+        service.setClientSecrets(new ArrayList<>());
+        servicesManager.save(service);
+        val validator = getValidator(servicesManager);
+        val request = new MockHttpServletRequest();
+        request.addParameter(OAuth20Constants.CLIENT_ID, service.getClientId());
+        request.addParameter(OAuth20Constants.REDIRECT_URI, "https://oauth.example.org");
+        request.addParameter(OAuth20Constants.RESPONSE_TYPE, OAuth20ResponseTypes.CODE.getType());
+        val response = new MockHttpServletResponse();
+        assertTrue(validator.supports(request, response));
+        assertFalse(validator.validate(request, response));
+        assertEquals(OAuth20Constants.INVALID_REQUEST, request.getAttribute(OAuth20Constants.ERROR));
+        assertEquals(Boolean.TRUE, request.getAttribute(OAuth20Constants.ERROR_WITH_CALLBACK));
+
+        request.addParameter(OAuth20Constants.CODE_CHALLENGE, "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM");
+        request.addParameter(OAuth20Constants.CODE_CHALLENGE_METHOD, "plain");
+        assertFalse(validator.validate(request, response));
+        request.setParameter(OAuth20Constants.CODE_CHALLENGE_METHOD, "s256");
+        assertFalse(validator.validate(request, response));
+        request.setParameter(OAuth20Constants.CODE_CHALLENGE_METHOD, " S256");
+        assertFalse(validator.validate(request, response));
+        request.setParameter(OAuth20Constants.CODE_CHALLENGE_METHOD, "S256");
+        assertTrue(validator.validate(request, response));
+
+        val confidential = addRegisteredService("https://.+", UUID.randomUUID().toString());
+        request.setParameter(OAuth20Constants.CLIENT_ID, confidential.getClientId());
+        request.removeParameter(OAuth20Constants.CODE_CHALLENGE);
+        request.removeParameter(OAuth20Constants.CODE_CHALLENGE_METHOD);
+        assertTrue(validator.validate(request, response));
+    }
+
     @Test
     void verifyRequestedResources() throws Throwable {
         val service = addRegisteredService("https://.+", UUID.randomUUID().toString());

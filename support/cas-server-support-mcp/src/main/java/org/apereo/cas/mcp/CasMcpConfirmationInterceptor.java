@@ -78,9 +78,8 @@ public class CasMcpConfirmationInterceptor implements MethodInterceptor {
             .findFirst()
             .orElse(null);
         if (exchange == null || !supportsElicitation(exchange)) {
-            val warning = UNCONFIRMED_WARNING + description;
-            LOGGER.warn("[{}]", warning);
-            notifyClient(exchange, warning);
+            LOGGER.warn("MCP tool [{}] runs unconfirmed: the client cannot be asked for confirmation", title(invocation.getMethod()));
+            notifyClient(exchange, UNCONFIRMED_WARNING + description);
             return ScopedValue.where(CONFIRMED_CALL, Boolean.TRUE).call(invocation::proceed);
         }
         val result = askToConfirm(exchange, description);
@@ -146,12 +145,24 @@ public class CasMcpConfirmationInterceptor implements MethodInterceptor {
         }
     }
 
-    private static String describe(final MethodInvocation invocation) {
-        val method = invocation.getMethod();
+    private static String title(final Method method) {
         val tool = AnnotatedElementUtils.findMergedAnnotation(method, McpTool.class);
-        val title = tool != null
+        return tool != null
             ? StringUtils.defaultIfBlank(tool.title(), StringUtils.defaultIfBlank(tool.name(), method.getName()))
             : method.getName();
+    }
+
+    /**
+     * The change a tool call would make, for the person asked to confirm it: the title of the tool and its arguments,
+     * abbreviated. It goes to the MCP client only; the CAS log names the tool without its arguments, which may hold
+     * personal data or service definitions.
+     *
+     * @param invocation the invocation
+     * @return the description
+     */
+    private static String describe(final MethodInvocation invocation) {
+        val method = invocation.getMethod();
+        val title = title(method);
         val parameters = method.getParameters();
         val values = invocation.getArguments();
         val arguments = IntStream.iterate(0, index -> index < parameters.length && index < values.length, index -> index + 1)

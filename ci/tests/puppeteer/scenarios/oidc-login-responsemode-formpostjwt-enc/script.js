@@ -7,7 +7,7 @@ const fs = require("fs");
     const browser = await cas.newBrowser(cas.browserOptions());
     const page = await cas.newPage(browser);
     const redirectUri = "https://localhost:9859/post";
-    const url = `https://localhost:8443/cas/oidc/oidcAuthorize?state=1001&client_id=client&redirect_uri=${encodeURIComponent(redirectUri)}&scope=${encodeURIComponent("openid profile")}&response_type=code&nonce=vn4qulthnx`;
+    const url = `https://localhost:8443/cas/oidc/oidcAuthorize?state=1001&client_id=client&redirect_uri=${encodeURIComponent(redirectUri)}&scope=${encodeURIComponent("openid profile")}&response_type=code&code_challenge=E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM&code_challenge_method=S256&nonce=vn4qulthnx`;
     await cas.goto(page, url);
 
     await cas.loginWith(page);

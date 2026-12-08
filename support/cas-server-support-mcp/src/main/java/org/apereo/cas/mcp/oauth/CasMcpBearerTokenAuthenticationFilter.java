@@ -64,12 +64,12 @@ import jakarta.servlet.http.HttpServletResponse;
  * must have been issued for the MCP endpoint as a resource or audience, and the application it was issued to must still
  * be allowed. Such a token is refused with {@code 401 invalid_token}. A sender-constrained token is accepted as
  * {@link #verifyProofOfPossession(HttpServletRequest, HttpServletResponse, String, OAuth20AccessToken)} describes. A valid
- * token without the {@code mcp:read} scope is refused with {@code 403 insufficient_scope}, and so is a call to a tool that
+ * token without the {@code mcp:read} scope, or the {@code mcp:write} scope that includes it, is refused with {@code 403 insufficient_scope}, and so is a call to a tool that
  * changes CAS with a token without the {@code mcp:write} scope, as {@link #isOperatorToolCallWithoutScope(byte[], OAuth20AccessToken)}
  * describes, so that clients ask the person to authorize that scope (step-up authorization). Every refusal carries a
  * challenge in the scheme the token was presented with, which names the protected resource metadata. The caller is
  * granted the {@code MCP_ADMIN} and {@code MCP_OPERATOR} roles as {@link #grantRoles(OAuth20AccessToken)} describes;
- * without them the caller may connect and list tools, and tool calls are refused. The security context is kept in a
+ * without them the caller may connect but is listed no tools, and tool calls are refused. The security context is kept in a
  * request attribute only, so that asynchronous dispatches of the same request see it, and never in the HTTP session:
  * every request must present the token again.
  *
@@ -140,7 +140,7 @@ public class CasMcpBearerTokenAuthenticationFilter extends OncePerRequestFilter 
             challenge(response, proofOfPossessionError);
             return;
         }
-        if (!accessToken.getScopes().contains(CasMcpProtectedResource.SCOPE_READ)) {
+        if (!CasMcpProtectedResource.grantsRead(accessToken.getScopes())) {
             reject(request, response, HttpStatus.FORBIDDEN, OAuth20Constants.INSUFFICIENT_SCOPE,
                 "The access token does not grant the %s scope".formatted(CasMcpProtectedResource.SCOPE_READ));
             return;

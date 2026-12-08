@@ -87,7 +87,7 @@ function snapshot() {
 function uploadSplitRelease {
   local bundleDir="build/nmcp/zip"
   local stagingDir="${bundleDir}/staging"
-  local maxBundleMb="${SPLIT_BUNDLE_MAX_MB:-200}"
+  local maxBundleMb="${SPLIT_BUNDLE_MAX_MB:-100}"
   local maxBundleKb=$(( maxBundleMb * 1024 ))
   local part=0
   local partKb=0
@@ -139,8 +139,8 @@ function uploadSplitRelease {
   for zipFile in "${bundleDir}"/cas-part-*.zip; do
     name="Apereo-CAS-${casVersion}-$(basename "${zipFile}" .zip)"
     printgreen "Uploading ${zipFile} ($(du -h "${zipFile}" | cut -f1)) to Maven Central as ${name}..."
-    deploymentId=$(curl --silent --show-error --fail-with-body \
-      --retry 3 --retry-delay 30 \
+    deploymentId=$(curl --silent --show-error --fail-with-body --http1.1 \
+      --retry 3 --retry-all-errors --retry-delay 30 \
       --request POST \
       --url "https://central.sonatype.com/api/v1/publisher/upload?publishingType=${publishingType}&name=${name}" \
       --header "Authorization: Bearer ${token}" \

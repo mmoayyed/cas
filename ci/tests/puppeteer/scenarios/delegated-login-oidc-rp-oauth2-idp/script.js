@@ -11,7 +11,7 @@ const cas = require("../../cas.js");
         const redirectUri = "https://localhost:9859/anything/1";
         const url = "https://localhost:8443/cas/oidc/oidcAuthorize?" +
             `client_id=client&redirect_uri=${decodeURIComponent(redirectUri)}&` +
-            "scope=openid%20email%20profile%20address%20phone&response_type=code";
+            "scope=openid%20email%20profile%20address%20phone&response_type=code&code_challenge=E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM&code_challenge_method=S256";
 
         await cas.goto(page, url);
 

@@ -18,6 +18,7 @@ import org.apereo.cas.support.oauth.profile.DefaultOAuth20UserProfile;
 import org.apereo.cas.support.oauth.profile.OAuth20UserProfile;
 import org.apereo.cas.support.oauth.services.DefaultRegisteredServiceOAuthAccessTokenExpirationPolicy;
 import org.apereo.cas.support.oauth.services.OAuthRegisteredService;
+import org.apereo.cas.support.oauth.services.OAuthRegisteredServiceClientSecret;
 import org.apereo.cas.ticket.TicketGrantingTicket;
 import org.apereo.cas.ticket.accesstoken.OAuth20AccessToken;
 import org.apereo.cas.ticket.code.OAuth20Code;
@@ -716,6 +717,7 @@ class OAuth20AuthorizeEndpointControllerTests extends AbstractOAuth20Tests {
         service.setName(name);
         service.setServiceId(serviceId);
         service.setClientId(UUID.randomUUID().toString());
+        service.setClientSecrets(List.of(OAuthRegisteredServiceClientSecret.withoutExpiration(CLIENT_SECRET)));
         service.setAttributeReleasePolicy(new ReturnAllowedAttributeReleasePolicy(List.of(FIRST_NAME_ATTRIBUTE)));
         return service;
     }

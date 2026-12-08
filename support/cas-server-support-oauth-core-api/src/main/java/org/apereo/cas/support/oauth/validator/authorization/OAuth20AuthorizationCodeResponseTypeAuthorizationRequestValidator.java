@@ -7,6 +7,7 @@ import org.apereo.cas.authentication.principal.WebApplicationService;
 import org.apereo.cas.services.ServicesManager;
 import org.apereo.cas.support.oauth.OAuth20Constants;
 import org.apereo.cas.support.oauth.OAuth20ResponseTypes;
+import org.apereo.cas.support.oauth.services.OAuthRegisteredService;
 import org.apereo.cas.support.oauth.util.OAuth20Utils;
 import org.apereo.cas.support.oauth.web.OAuth20RequestParameterResolver;
 import lombok.Getter;
@@ -39,6 +40,15 @@ public class OAuth20AuthorizationCodeResponseTypeAuthorizationRequestValidator e
             registeredServiceAccessStrategyEnforcer, requestParameterResolver);
     }
 
+    /**
+     * The client must be allowed the response type, and a public client that asks for an authorization code must send a
+     * code challenge made with {@code S256} (OAuth 2.1, section 4.1.1); otherwise the client is answered with
+     * {@code invalid_request} at its redirect URI.
+     *
+     * @param request  the request
+     * @param response the response
+     * @return true if the request is valid
+     */
     @Override
     public boolean validate(final HttpServletRequest request, final HttpServletResponse response) {
         val clientIdResult = requestParameterResolver.resolveRequestParameter(request, OAuth20Constants.CLIENT_ID);
@@ -53,9 +63,20 @@ public class OAuth20AuthorizationCodeResponseTypeAuthorizationRequestValidator e
                     setErrorDetails(request, OAuth20Constants.UNAUTHORIZED_CLIENT, msg, true);
                     return false;
                 }
+                if (getSupportedResponseTypes().contains(OAuth20ResponseTypes.CODE) && !isProofKeyForCodeExchangeAcceptable(request, registeredService)) {
+                    LOGGER.warn("Public client [{}] asked for an authorization code without an S256 code challenge", registeredService.getClientId());
+                    setErrorDetails(request, OAuth20Constants.INVALID_REQUEST, "Public clients must send a code challenge made with S256", true);
+                    return false;
+                }
                 return true;
             })
             .orElse(false);
+    }
+
+    private boolean isProofKeyForCodeExchangeAcceptable(final HttpServletRequest request, final OAuthRegisteredService registeredService) {
+        val codeChallenge = requestParameterResolver.resolveRequestParameter(request, OAuth20Constants.CODE_CHALLENGE).orElse(null);
+        val codeChallengeMethod = requestParameterResolver.resolveRequestParameter(request, OAuth20Constants.CODE_CHALLENGE_METHOD).orElse(null);
+        return OAuth20Utils.isProofKeyForCodeExchangeAcceptable(registeredService, codeChallenge, codeChallengeMethod);
     }
 
     @Override

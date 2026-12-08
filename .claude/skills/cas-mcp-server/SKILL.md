@@ -178,3 +178,16 @@ description: "Review and extend the CAS MCP server (support/cas-server-support-m
 - `CasOidcTools.checkOidcClientResource` reuses `RegisteredServiceOAuthResourceMatcher` (`isValidResource`,
   `findAllowedResource`) so the tool and the protocol endpoints decide resource indicators the same way; new tools are
   added to `CasMcpServerTests.CAS_TOOLS` and to the optional-tool lists of the `mcp-server-*` scenarios.
+- Tool lists are filtered per caller (`CasMcpToolListFilter`, an SDK `McpSyncListFilter`): operator tools (from
+  `CasMcpBearerTokenAuthenticationFilter.findOperatorTools`) need `ROLE_MCP_OPERATOR`, every other tool `ROLE_MCP_ADMIN`.
+  Spring AI 2.1 wires it through `org.springframework.ai.mcp.customizer.McpServerCustomizer` beans whose type argument must
+  match exactly: `McpServerCustomizer<McpServer.SyncSpecification<?>>` adds the filter, and
+  `McpServerCustomizer<WebMvcStreamableServerTransportProvider.Builder>` sets the context extractor that puts the request's
+  Spring Security `Authentication` in the `McpTransportContext` (empty by default; without it every tool is listed). The
+  legacy SDK filters tools only, not prompts or resources. Hidden tools stay callable by name, so `@PreAuthorize` remains the check.
+- `mcp:write` includes `mcp:read` (`CasMcpProtectedResource.grantsRead`); the MCP spec asks resource servers to honor
+  scope hierarchies. The server version defaults to the CAS version (`CasMcpServerVersionPostProcessor`, only when Spring
+  AI's `1.0.0` default is left). The unconfirmed-write warning goes to the client with the arguments and to the CAS log
+  with the tool name only.
+- Operator tools are listed only to `MCP_OPERATOR`, so a client holding an `mcp:read`-only token never sees them and never
+  triggers the `insufficient_scope` step-up; the docs tell clients to ask for `mcp:write` up front.

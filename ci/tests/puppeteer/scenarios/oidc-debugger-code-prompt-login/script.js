@@ -11,6 +11,7 @@ const assert = require("assert");
         "redirect_uri=https://localhost:9859/post&" +
         `scope=${encodeURIComponent("openid email profile address phone")}&` +
         "response_type=code&" +
+        "code_challenge=E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM&code_challenge_method=S256&" +
         "response_mode=form_post&" +
         "nonce=vn4qulthnx";
     await cas.log(`First attempt: navigating to ${url}`);

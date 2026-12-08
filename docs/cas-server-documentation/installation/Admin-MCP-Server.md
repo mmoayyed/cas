@@ -27,7 +27,12 @@ requests, so it answers `GET` requests that open a stream of server-initiated me
 the specification allows; clients then rely on the responses to their requests alone. Messages the transport cannot
 accept, such as a request without a session, are refused with a JSON-RPC error response. The server name, version,
 instructions, transport protocol and endpoint path along with the capabilities advertised to clients can be adjusted via
-CAS settings.
+CAS settings. Unless a version is set, the server reports the version of CAS.
+
+Streamable HTTP sessions live in the memory of the CAS node that started them. When CAS runs as a cluster, route the
+requests of an MCP session to the same node, for example with a load balancer that keeps requests carrying the same
+`Mcp-Session-Id` header on one node; a request that reaches another node is refused as one for an unknown session, and the
+client has to connect again.
 
 {% include_cached casproperties.html thirdPartyStartsWith="spring.ai.mcp.server" %}
 
@@ -39,10 +44,12 @@ JSON, JDBC, LDAP or JAAS user details sources.
 
 {% include_cached casproperties.html thirdPartyStartsWith="spring.security.user" %}
 
-Authenticated users may initialize a session and list the available tools. Calling a tool additionally requires
+Authenticated users may initialize a session and list tools. Calling a tool additionally requires
 the `ROLE_MCP_ADMIN` role/authority, and calling one of the [tools that change CAS](#tools-that-change-cas) requires
-the `ROLE_MCP_OPERATOR` role/authority. A tool call made by a user without the required role is answered with an error
-result and the tool is not executed.
+the `ROLE_MCP_OPERATOR` role/authority. With the default synchronous Streamable HTTP transport, each user is listed only
+the tools their roles let them call, so a user without either role is listed none; other transports list every tool.
+A tool call made by a user without the required role, by name, is answered with an error result and the tool is not
+executed.
 
 Every tool call and resource read is recorded in the [audit log](../audits/Audits.html) under the MCP user who made it,
 with the action `MCP_TOOL_CALL_SUCCESS`, `MCP_TOOL_CALL_DENIED`, `MCP_TOOL_CALL_NOT_CONFIRMED` or `MCP_TOOL_CALL_FAILED` and,
@@ -108,11 +115,11 @@ Otherwise the request is refused with `401` and `error="invalid_token"`, or `err
 DPoP proof; a proof without the expected nonce is answered with `error="use_dpop_nonce"` and a fresh nonce in the `DPoP-Nonce`
 header. Challenges answer in the scheme the token was presented with, and a `DPoP` challenge lists the accepted proof algorithms.
 The protected resource metadata lists those algorithms as well and, when CAS issues certificate-bound access tokens, says so. A
-DPoP proof names the URL of the request, so behind a proxy or load balancer CAS must see the external URL of the MCP endpoint. A token without the `mcp:read` scope is refused with
-`403` and `error="insufficient_scope"`. When the [tools that change CAS](#tools-that-change-cas) are turned on, the protected
+DPoP proof names the URL of the request, so behind a proxy or load balancer CAS must see the external URL of the MCP endpoint. A token that grants neither `mcp:read` nor `mcp:write`,
+which includes it, is refused with `403` and `error="insufficient_scope"`. When the [tools that change CAS](#tools-that-change-cas) are turned on, the protected
 resource metadata also lists the `mcp:write` scope.
 
-Like a Basic user, the person behind a token may connect and list tools, but only calls tools with the `MCP_ADMIN` role. With
+Like a Basic user, the person behind a token may connect, and is listed and may call only the tools of the roles they are granted. With
 an access token, the role is granted only to people whose principal attributes match all the attributes and regular expressions
 defined in CAS settings. These are the attributes CAS resolves for the person when the token is used, through its attribute
 repositories, so the role does not depend on the attributes released to the client and follows changes to the person's attributes. No attributes are defined by default, so tokens grant nobody the role until you define them. The audit
@@ -121,12 +128,15 @@ record of a call made with a token also names the OAuth client.
 The `MCP_OPERATOR` role, which the tools that change CAS require, is granted to the person behind a token only when the token
 also carries the `mcp:write` scope and the person's attributes match a separate set of attributes and regular expressions,
 which is empty by default. A token that carries `mcp:write` grants nothing more without those attributes, and a person with
-those attributes cannot change CAS with a token issued for `mcp:read` only. When such a person calls a tool that changes CAS
+those attributes cannot change CAS with a token issued for `mcp:read` only. A token issued for `mcp:write` alone may also
+call the tools that only read, since `mcp:write` includes `mcp:read`. When such a person calls a tool that changes CAS
 with a token that lacks `mcp:write`, the request is refused with `403` and `error="insufficient_scope"`, naming both scopes,
 so that MCP clients ask the person to authorize the larger scope and try again
 ([step-up authorization](https://modelcontextprotocol.io/specification/2025-11-25/basic/authorization#scope-challenge-handling)).
-Clients are first asked for `mcp:read` only, and ask for `mcp:write` when they need it. Add `mcp:write` to the scopes of the discovery
-document and to the applications that may change CAS, in the same way as `mcp:read`.
+Since tools that change CAS are listed only to callers who hold `MCP_OPERATOR`, a client holding a token for `mcp:read`
+only does not see them; clients that should offer those tools must ask for `mcp:write` when the person first authorizes
+them. Add `mcp:write` to the scopes of the discovery document and to the applications that may change CAS, in the same
+way as `mcp:read`.
 
 {% include_cached casproperties.html properties="cas.mcp.oauth" %}
 
@@ -140,8 +150,9 @@ which the MCP authorization specification recommends, or register through
 
 ## Tools
 
-The following tools are available. All tools are read-only and are advertised to clients with the
-`readOnlyHint` annotation. When the requested object cannot be found, the result says why in a `reason` field, except for
+The following tools only read, and are advertised to clients with the `readOnlyHint` annotation; the
+[tools that change CAS](#tools-that-change-cas) are not, and those that remove or overwrite data are advertised as
+destructive. When the requested object cannot be found, the result says why in a `reason` field, except for
 `findService` and `matchService`, which return nothing.
 
 | Tool                          | Parameters                                                                               | Description                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
@@ -316,7 +327,8 @@ The request travels on the response stream of the tool call itself, so the clien
 which CAS sets to two minutes.
 
 Clients that do not declare the elicitation capability when they connect cannot be asked. For those, the tool runs
-without confirmation, as before, and CAS logs a warning and sends it to the client as a log message. Elicitation lets the
+without confirmation, as before, and CAS sends a warning to the client as a log message and logs that the tool ran
+unconfirmed, naming the tool but not its arguments. Elicitation lets the
 person stay in control of what an agent does, but it is not an access control: role checks still decide who may call these
 tools, and a client could answer on its own.
 

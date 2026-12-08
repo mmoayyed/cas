@@ -216,6 +216,12 @@ These numbers come from single runs on one machine and show orders of magnitude 
   them in an authorization request, as is already the case for the client registration scopes.
 - {: .fixed data-area="oidc"} With the [stateless ticket registry](../ticketing/Stateless-Ticket-Registry.html), the ID
   token issued for an authorization code carries the `nonce` of the authorization request.
+- {: .changed data-area="oidc"} As OAuth 2.1 and the MCP authorization specification require, a public client must use
+  [PKCE](../authentication/OAuth-ProtocolFlow-AuthorizationCode.html) with `S256`: its authorization requests, and pushed
+  authorization requests, without such a code challenge are refused with `invalid_request`. The refresh tokens of a public
+  client always rotate, whatever the client's own setting says. The OpenID Connect discovery document lists only `S256` as
+  a code challenge method by default, and authorization responses carry the `iss` parameter of RFC 9207 by default
+  (`cas.authn.oidc.discovery.authorization-response-issuer-parameter-supported`{: .cas-setting}).
 
 ### MCP Server
 {: .new data-area="operations"}
@@ -231,6 +237,10 @@ The [MCP server](../installation/Admin-MCP-Server.html) offers more tools, promp
 - {: .new data-area="operations"} Prompts walk through onboarding an OpenID Connect client, responding to a compromised account
   and reviewing the health of the deployment, and the client id of the audit prompt can be completed. The OpenID Connect
   discovery document and keys and the SAML2 identity provider metadata are offered as resources.
+- {: .changed data-area="operations"} Each MCP client is listed only the tools its roles let it call, so tools that change
+  CAS are no longer offered to callers who cannot run them. An access token granted `mcp:write` alone may also use the
+  tools that only read, since `mcp:write` includes `mcp:read`. The server reports the CAS version, and a tool that runs
+  without confirmation is logged without its arguments.
 
 ### REST Ticket API
 {: .fixed data-area="protocols"}

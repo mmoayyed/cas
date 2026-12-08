@@ -33,6 +33,8 @@ import org.apereo.cas.mcp.CasMcpEvaluationContextFactory;
 import org.apereo.cas.mcp.CasMcpEventStreamFilter;
 import org.apereo.cas.mcp.CasMcpGroupMembershipSource;
 import org.apereo.cas.mcp.CasMcpSaml1ResponseRenderer;
+import org.apereo.cas.mcp.CasMcpServerVersionPostProcessor;
+import org.apereo.cas.mcp.CasMcpToolListFilter;
 import org.apereo.cas.mcp.audit.CasMcpAuditInterceptor;
 import org.apereo.cas.mcp.audit.CasMcpAuditor;
 import org.apereo.cas.mcp.audit.CasMcpOperationAuditActionResolver;
@@ -146,15 +148,18 @@ import org.apereo.cas.web.support.ThrottledSubmissionsStore;
 import org.apereo.cas.webauthn.storage.WebAuthnCredentialRepository;
 import com.google.errorprone.annotations.CanIgnoreReturnValue;
 import io.modelcontextprotocol.server.McpAsyncServer;
+import io.modelcontextprotocol.server.McpServer;
 import io.modelcontextprotocol.server.McpSyncServer;
 import lombok.val;
 import org.apache.commons.lang3.Strings;
 import org.opensaml.saml.common.SAMLObject;
 import org.springframework.ai.mcp.annotation.McpResource;
 import org.springframework.ai.mcp.annotation.McpTool;
+import org.springframework.ai.mcp.customizer.McpServerCustomizer;
 import org.springframework.ai.mcp.server.common.autoconfigure.McpServerAutoConfiguration;
 import org.springframework.ai.mcp.server.common.autoconfigure.annotations.McpServerSpecificationFactoryAutoConfiguration;
 import org.springframework.ai.mcp.server.common.autoconfigure.properties.McpServerStreamableHttpProperties;
+import org.springframework.ai.mcp.server.webmvc.transport.WebMvcStreamableServerTransportProvider;
 import org.springframework.aop.Advisor;
 import org.springframework.aop.support.ComposablePointcut;
 import org.springframework.aop.support.DefaultPointcutAdvisor;
@@ -162,6 +167,7 @@ import org.springframework.aop.support.annotation.AnnotationMatchingPointcut;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.beans.factory.config.BeanDefinition;
+import org.springframework.beans.factory.config.BeanPostProcessor;
 import org.springframework.boot.LazyInitializationExcludeFilter;
 import org.springframework.boot.autoconfigure.AutoConfiguration;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnClass;
@@ -202,6 +208,12 @@ public class CasMcpAutoConfiguration {
     @ConditionalOnMissingBean(name = "casMcpLazyInitializationExcludeFilter")
     public static LazyInitializationExcludeFilter casMcpLazyInitializationExcludeFilter() {
         return LazyInitializationExcludeFilter.forBeanTypes(McpSyncServer.class, McpAsyncServer.class);
+    }
+
+    @Bean
+    @ConditionalOnMissingBean(name = "casMcpServerVersionPostProcessor")
+    public static BeanPostProcessor casMcpServerVersionPostProcessor() {
+        return new CasMcpServerVersionPostProcessor();
     }
 
     @Bean
@@ -427,6 +439,23 @@ public class CasMcpAutoConfiguration {
                 return this;
             }
         };
+    }
+
+    @Configuration(value = "CasMcpToolListConfiguration", proxyBeanMethods = false)
+    static class CasMcpToolListConfiguration {
+        @Bean
+        @ConditionalOnMissingBean(name = "casMcpTransportContextCustomizer")
+        public McpServerCustomizer<WebMvcStreamableServerTransportProvider.Builder> casMcpTransportContextCustomizer() {
+            return builder -> builder.contextExtractor(CasMcpToolListFilter::toTransportContext);
+        }
+
+        @Bean
+        @ConditionalOnMissingBean(name = "casMcpToolListCustomizer")
+        public McpServerCustomizer<McpServer.SyncSpecification<?>> casMcpToolListCustomizer(
+            final ConfigurableApplicationContext applicationContext) {
+            return specification -> specification.addToolFilter(
+                new CasMcpToolListFilter(CasMcpBearerTokenAuthenticationFilter.findOperatorTools(applicationContext.getBeanFactory())));
+        }
     }
 
     @ConditionalOnClass(ConsentRepository.class)

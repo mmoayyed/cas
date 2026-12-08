@@ -169,7 +169,7 @@ export REPOSITORY_PWD="..."
 ```
 
 - If Maven Central times out while receiving the upload, typically on a slower connection, add `--split` to upload the release
-  as several smaller bundles (200 MB each by default, adjustable through the `SPLIT_BUNDLE_MAX_MB` environment variable).
+  as several smaller bundles (100 MB each by default, adjustable through the `SPLIT_BUNDLE_MAX_MB` environment variable).
   Each bundle becomes its own deployment; combine `--split` with `--publishing-type USER_MANAGED` and publish the
   deployments together from the Central Portal once all of them are validated.
 

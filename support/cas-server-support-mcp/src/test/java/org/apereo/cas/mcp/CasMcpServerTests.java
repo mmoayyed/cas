@@ -33,6 +33,7 @@ import org.apereo.cas.ticket.accesstoken.OAuth20AccessToken;
 import org.apereo.cas.ticket.accesstoken.OAuth20DefaultAccessToken;
 import org.apereo.cas.ticket.expiration.NeverExpiresExpirationPolicy;
 import org.apereo.cas.ticket.registry.TicketRegistry;
+import org.apereo.cas.util.CasVersion;
 import org.apereo.cas.util.DefaultUniqueTicketIdGenerator;
 import org.apereo.cas.util.RandomUtils;
 import org.apereo.cas.util.function.FunctionUtils;
@@ -51,6 +52,7 @@ import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.springframework.ai.mcp.server.common.autoconfigure.properties.McpServerProperties;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -133,6 +135,21 @@ class CasMcpServerTests {
         @Autowired
         @Qualifier(CasEventRepository.BEAN_NAME)
         private CasEventRepository casEventRepository;
+
+        @Test
+        void verifyServerVersionIsCasVersion() {
+            try (val version = mockStatic(CasVersion.class)) {
+                version.when(CasVersion::getVersion).thenReturn("8.2.0");
+                val processor = new CasMcpServerVersionPostProcessor();
+                val properties = new McpServerProperties();
+                properties.setVersion(CasMcpServerVersionPostProcessor.DEFAULT_VERSION);
+                processor.postProcessBeforeInitialization(properties, "mcpServerProperties");
+                assertEquals("8.2.0", properties.getVersion());
+                properties.setVersion("2.0.0-custom");
+                processor.postProcessBeforeInitialization(properties, "mcpServerProperties");
+                assertEquals("2.0.0-custom", properties.getVersion());
+            }
+        }
 
         @Test
         void verifyEndpointRequiresAuthentication() throws Throwable {
@@ -228,7 +245,7 @@ class CasMcpServerTests {
             val token = bearer(newAccessToken(ticketRegistry, clientId, Set.of("mcp:read"),
                 Set.of("https://cas.example.org:8443/cas/mcp"), Map.of("memberOf", List.of("mcp-admins")), Map.of()));
             val sessionId = initialize(token);
-            assertFalse(JsonPath.<List<String>>read(send(token, sessionId, jsonRpcRequest("tools/list", "{}")),
+            assertTrue(JsonPath.<List<String>>read(send(token, sessionId, jsonRpcRequest("tools/list", "{}")),
                 "$.result.tools[*].name").isEmpty());
             assertTrue(isToolError(send(token, sessionId, callToolRequest("findPerson", "{\"username\":\"casuser\"}"))));
         }
@@ -793,7 +810,7 @@ class CasMcpServerTests {
         @Test
         void verifyToolsRequireRole() throws Throwable {
             val sessionId = initialize(CAS_USER);
-            assertTrue(listTools(CAS_USER).containsAll(CAS_TOOLS));
+            assertTrue(listTools(CAS_USER).isEmpty());
             val calls = List.of(
                 callToolRequest("findService", "{\"serviceId\":1}"),
                 callToolRequest("matchService", "{\"service\":\"https://mcp.example.org\"}"),
@@ -1146,6 +1163,13 @@ class CasMcpServerTests {
         private TicketRegistry ticketRegistry;
 
         @Test
+        void verifyWriteToolsAreListedToOperatorsOnly() throws Throwable {
+            val administratorTools = listTools(MCP_ADMIN);
+            assertTrue(administratorTools.contains("findPerson"), administratorTools::toString);
+            assertTrue(WRITE_TOOLS.stream().noneMatch(administratorTools::contains), administratorTools::toString);
+        }
+
+        @Test
         void verifyWriteToolsAreListed() throws Throwable {
             val response = send(MCP_OPERATOR, initialize(MCP_OPERATOR), jsonRpcRequest("tools/list", "{}"));
             val tools = JsonPath.<List<String>>read(response, "$.result.tools[*].name");
@@ -1157,6 +1181,10 @@ class CasMcpServerTests {
                 assertFalse(JsonPath.<List<Object>>read(response, prefix + ".outputSchema").isEmpty(), tool);
                 assertEquals(List.of(), JsonPath.read(response, prefix + ".inputSchema.properties.exchange"), response);
                 assertEquals(List.of(), JsonPath.read(response, prefix + ".inputSchema.properties.request"), response);
+            }
+            for (val tool : List.of("revokeAccountAccess", "unlockAccount")) {
+                val prefix = "$.result.tools[?(@.name == '%s')]".formatted(tool);
+                assertEquals(List.of(true), JsonPath.read(response, prefix + ".annotations.openWorldHint"), response);
             }
         }
 
@@ -1240,6 +1268,10 @@ class CasMcpServerTests {
             assertFalse(isToolError(allowed), allowed);
             assertEquals("INFO", JsonPath.read(allowed, "$.result.structuredContent.level"), allowed);
             assertTrue(isToolError(send(operator, initialize(operator), callToolRequest("findPerson", "{\"username\":\"casuser\"}"))));
+
+            val writer = bearer(newAccessToken(ticketRegistry, clientId, Set.of("mcp:write"), Set.of(RESOURCE), Map.of(), Map.of()));
+            val written = send(writer, initialize(writer), callToolRequest("setLogLevel", logger));
+            assertFalse(isToolError(written), written);
 
             val reader = bearer(newAccessToken(ticketRegistry, clientId, Set.of("mcp:read"), Set.of(RESOURCE), Map.of(), Map.of()));
             val readerSession = initialize(reader);

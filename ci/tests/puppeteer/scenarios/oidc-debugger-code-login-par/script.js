@@ -12,6 +12,7 @@ function authorizationParameters(scopes, state = "st4te") {
         `redirect_uri=${redirectUri}&` +
         `scope=${encodeURIComponent(scopes)}&` +
         "response_type=code&" +
+        "code_challenge=E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM&code_challenge_method=S256&" +
         "response_mode=form_post&" +
         `state=${encodeURIComponent(state)}&` +
         "nonce=vn4qulthnx";

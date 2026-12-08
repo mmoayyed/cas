@@ -63,6 +63,7 @@ import org.apereo.cas.throttle.ConcurrentThrottledSubmissionsStore;
 import org.apereo.cas.throttle.DefaultAuthenticationThrottlingExecutionPlan;
 import org.apereo.cas.trusted.authentication.api.MultifactorAuthenticationTrustRecord;
 import org.apereo.cas.trusted.authentication.api.MultifactorAuthenticationTrustStorage;
+import org.apereo.cas.util.CasVersion;
 import org.apereo.cas.util.crypto.CipherExecutor;
 import org.apereo.cas.util.spring.PseudoPlatformTransactionManager;
 import org.apereo.cas.util.spring.boot.SpringBootTestAutoConfigurations;
@@ -75,6 +76,7 @@ import com.yubico.data.CredentialRegistration;
 import lombok.Getter;
 import lombok.RequiredArgsConstructor;
 import lombok.val;
+import org.apache.commons.lang3.StringUtils;
 import org.apereo.inspektr.audit.AuditActionContext;
 import org.apereo.inspektr.audit.AuditTrailManager;
 import org.junit.jupiter.api.BeforeEach;
@@ -194,6 +196,8 @@ public abstract class BaseCasMcpTests {
                 .content(initialize))
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.result.serverInfo.name").value("Apereo CAS MCP Server"))
+            .andExpect(jsonPath("$.result.serverInfo.version")
+                .value(StringUtils.defaultIfBlank(CasVersion.getVersion(), CasMcpServerVersionPostProcessor.DEFAULT_VERSION)))
             .andExpect(jsonPath("$.result.capabilities.tools").exists())
             .andReturn();
         val sessionId = result.getResponse().getHeader(MCP_SESSION_ID);

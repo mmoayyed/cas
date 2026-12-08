@@ -37,7 +37,7 @@ public class CasPasswordManagementAdministrationTools {
         title = "Unlock Account",
         generateOutputSchema = true,
         annotations = @McpTool.McpAnnotations(readOnlyHint = false, destructiveHint = false,
-            idempotentHint = true, openWorldHint = false))
+            idempotentHint = true, openWorldHint = true))
     @PreAuthorize("hasRole('MCP_OPERATOR')")
     public UnlockedAccount unlockAccount(
         @McpToolParam(description = "The username of the person")

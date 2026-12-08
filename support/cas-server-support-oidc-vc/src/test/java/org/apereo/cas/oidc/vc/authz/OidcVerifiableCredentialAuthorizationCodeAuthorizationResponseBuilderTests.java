@@ -14,6 +14,8 @@ import org.apereo.cas.support.oauth.profile.DefaultOAuth20UserProfile;
 import org.apereo.cas.support.oauth.profile.OAuth20UserProfile;
 import org.apereo.cas.ticket.TicketGrantingTicket;
 import org.apereo.cas.ticket.code.OAuth20Code;
+import org.apereo.cas.util.DigestUtils;
+import org.apereo.cas.util.EncodingUtils;
 import org.apereo.cas.util.JsonUtils;
 import com.jayway.jsonpath.JsonPath;
 import lombok.val;
@@ -66,10 +68,10 @@ class OidcVerifiableCredentialAuthorizationCodeAuthorizationResponseBuilderTests
     @Test
     void verifyOperation() throws Exception {
         val registeredService = registerService(null, false);
-        val codeChallenge = UUID.randomUUID().toString();
-        val code = authorizeForCode(registeredService, codeChallenge);
+        val codeVerifier = UUID.randomUUID().toString();
+        val code = authorizeForCode(registeredService, codeVerifier);
 
-        exchangeForToken(registeredService, code, codeChallenge)
+        exchangeForToken(registeredService, code, codeVerifier)
             .andExpect(status().isOk())
             .andExpect(jsonPath("$." + OAuth20Constants.ACCESS_TOKEN).exists())
             .andExpect(jsonPath("$." + OidcConstants.C_NONCE).doesNotExist())
@@ -81,21 +83,27 @@ class OidcVerifiableCredentialAuthorizationCodeAuthorizationResponseBuilderTests
     @Test
     void verifyConfidentialClientIsSupported() throws Exception {
         val registeredService = registerService(null, true);
-        val codeChallenge = UUID.randomUUID().toString();
-        val code = authorizeForCode(registeredService, codeChallenge);
+        val codeVerifier = UUID.randomUUID().toString();
+        val code = authorizeForCode(registeredService, codeVerifier);
 
-        exchangeForToken(registeredService, code, codeChallenge)
+        exchangeForToken(registeredService, code, codeVerifier)
             .andExpect(status().isOk())
             .andExpect(jsonPath("$." + OAuth20Constants.AUTHORIZATION_DETAILS).exists())
             .andExpect(jsonPath("$." + OAuth20Constants.AUTHORIZATION_DETAILS + "[0].credential_identifiers").isArray());
     }
 
     @Test
-    void verifyRequestWithoutPkceIsSupported() throws Exception {
-        val registeredService = registerService(null, false);
+    void verifyRequestWithoutPkceIsSupportedForConfidentialClients() throws Exception {
+        val registeredService = registerService(null, true);
         val code = authorizeForCode(registeredService, null);
         val oauthCode = ticketRegistry.getTicket(code, OAuth20Code.class);
         assertFalse(oauthCode.getAuthorizationDetails().isEmpty());
+
+        val publicService = registerService(null, false);
+        val redirectedUrl = authorize(publicService, StringUtils.EMPTY);
+        val params = UriComponentsBuilder.fromUri(URI.create(redirectedUrl)).build().getQueryParams();
+        assertEquals(OAuth20Constants.INVALID_REQUEST, params.getFirst(OAuth20Constants.ERROR));
+        assertNull(params.getFirst(OAuth20Constants.CODE));
     }
 
     @Test
@@ -110,10 +118,10 @@ class OidcVerifiableCredentialAuthorizationCodeAuthorizationResponseBuilderTests
     @Test
     void verifyPolicyWithoutCredentialTypesAllowsTheCredential() throws Exception {
         val registeredService = registerService(Set.of(), false);
-        val codeChallenge = UUID.randomUUID().toString();
-        val code = authorizeForCode(registeredService, codeChallenge);
+        val codeVerifier = UUID.randomUUID().toString();
+        val code = authorizeForCode(registeredService, codeVerifier);
 
-        exchangeForToken(registeredService, code, codeChallenge)
+        exchangeForToken(registeredService, code, codeVerifier)
             .andExpect(status().isOk())
             .andExpect(jsonPath("$." + OAuth20Constants.AUTHORIZATION_DETAILS).exists());
     }
@@ -192,9 +200,9 @@ class OidcVerifiableCredentialAuthorizationCodeAuthorizationResponseBuilderTests
     }
 
     private String authorizeForCode(final OidcRegisteredService registeredService,
-                                    @Nullable final String codeChallenge)
+                                    @Nullable final String codeVerifier)
             throws Exception {
-        val redirectedUrl = authorize(registeredService, codeChallenge);
+        val redirectedUrl = authorize(registeredService, codeVerifier);
         val code = UriComponentsBuilder.fromUri(URI.create(redirectedUrl))
             .build()
             .getQueryParams()
@@ -204,7 +212,7 @@ class OidcVerifiableCredentialAuthorizationCodeAuthorizationResponseBuilderTests
     }
 
     private String authorize(final OidcRegisteredService registeredService,
-                             @Nullable final String codeChallenge)
+                             @Nullable final String codeVerifier)
             throws Exception {
         return authorize(registeredService, builder -> {
             builder.param(OAuth20Constants.ISSUER_STATE, UUID.randomUUID().toString())
@@ -212,9 +220,9 @@ class OidcVerifiableCredentialAuthorizationCodeAuthorizationResponseBuilderTests
                 .param(OAuth20Constants.REDIRECT_URI, "https://oauth.example.org")
                 .param(OAuth20Constants.AUTHORIZATION_DETAILS,
                     JsonUtils.render(List.of(OidcVerifiableCredentialAuthorizationDetails.builder().credentialConfigurationId("myorg").build())));
-            if (StringUtils.isNotBlank(codeChallenge)) {
-                builder.param(OAuth20Constants.CODE_CHALLENGE, codeChallenge)
-                    .param(OAuth20Constants.CODE_CHALLENGE_METHOD, "plain");
+            if (StringUtils.isNotBlank(codeVerifier)) {
+                builder.param(OAuth20Constants.CODE_CHALLENGE, EncodingUtils.encodeUrlSafeBase64(DigestUtils.rawDigestSha256(codeVerifier)))
+                    .param(OAuth20Constants.CODE_CHALLENGE_METHOD, "S256");
             }
         });
     }

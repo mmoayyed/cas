@@ -327,3 +327,16 @@ description: "CAS OAuth2/OIDC protocol behavior: token endpoint errors, RFC 8707
   `^(https|imaps)://.*` service, so do not report it as an open redirect
   (`OidcLogoutEndpointControllerTests.verifyPostLogoutRedirectToAnotherRegisteredApplication`).
 - OpenID Federation: see the `cas-oidc-federation` skill. Unsigned JWTs and token signing rules shared with other modules: see the `cas-jwt` skill.
+- Public clients (`OAuth20Utils.isPublicClient`: no secret, method blank or `none`) must use S256 PKCE
+  (`OAuth20Utils.isProofKeyForCodeExchangeAcceptable`): checked by `OAuth20AuthorizationCodeResponseTypeAuthorizationRequestValidator`
+  (only when its supported response types include `code`, so the implicit `token` subclass is exempt; error with callback)
+  and, for PAR, by `OAuth20AuthorizationCodeAuthorizationResponseBuilder.verifyPushedAuthorizationRequest` (the VC builder
+  falls back to it). Puppeteer scenarios with public clients send the RFC 7636 example challenge
+  (`E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM`, verifier `dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk`). Discovery lists only
+  S256 by default; an unsupported method in a request becomes blank and is checked as `plain` for confidential clients.
+  Refresh tokens of public clients always rotate (`AccessTokenRefreshTokenGrantRequestExtractor.isTokenRedeemedOnce`).
+  RFC 9207 `iss` is on by default.
+  Compare the method exactly (`Strings.CS`): the authorize endpoint keeps only exact matches of the supported methods on
+  the code, so a check that ignores case lets `s256` through and the code ends up checked as `plain`. Test helpers that
+  build services without a secret (cleared `clientSecrets`, bare `new OAuthRegisteredService()`) make public clients, so
+  their code-flow requests need an S256 challenge (`EncodingUtils.encodeUrlSafeBase64(DigestUtils.rawDigestSha256(verifier))`).

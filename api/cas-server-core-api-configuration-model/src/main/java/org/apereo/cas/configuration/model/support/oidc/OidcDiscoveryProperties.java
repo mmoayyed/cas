@@ -38,9 +38,10 @@ public class OidcDiscoveryProperties implements Serializable {
 
     /**
      * Parameter indicating whether the authorization server provides the {@code iss}
-     * parameter in the authorization response.
+     * parameter in the authorization response (RFC 9207),
+     * so that clients can tell which authorization server answered them.
      */
-    private boolean authorizationResponseIssuerParameterSupported;
+    private boolean authorizationResponseIssuerParameterSupported = true;
 
     /**
      * Boolean value indicating server support for mutual-TLS client certificate-bound access tokens. 
@@ -218,9 +219,11 @@ public class OidcDiscoveryProperties implements Serializable {
         "ES512", "HS256", "HS384", "HS512").toList();
 
     /**
-     * List of PKCE code challenge methods supported.
+     * List of PKCE code challenge methods supported. Only {@code S256} is listed by default, as OAuth 2.1
+     * and MCP clients expect; {@code plain} may be added back for older confidential clients. Public clients
+     * must always use {@code S256}, so {@code S256} must stay in this list: without it, their codes could never be redeemed.
      */
-    private List<String> codeChallengeMethodsSupported = Stream.of("plain", "S256").toList();
+    private List<String> codeChallengeMethodsSupported = Stream.of("S256").toList();
 
     /**
      * List of ACR values supported.

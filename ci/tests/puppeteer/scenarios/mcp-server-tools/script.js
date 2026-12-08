@@ -354,10 +354,10 @@ async function failLogin(username, expectedStatus) {
     assert(noSurrogates.count === 0);
 
     await cas.separator();
-    await cas.log("Users without the MCP_ADMIN role may list tools, but must not be able to call them");
+    await cas.log("Users without the MCP_ADMIN role see no tools listed, and cannot call them by name either");
     const userSessionId = await initialize(MCP_USER);
     const userTools = await send(MCP_USER, userSessionId, "tools/list", {});
-    assert(userTools.tools.length >= CAS_TOOLS.length);
+    assert(userTools.tools.length === 0, `No tools must be listed for users without a role: ${JSON.stringify(userTools.tools)}`);
     for (const call of [
         {name: "findService", args: {serviceId: 1001}},
         {name: "findPerson", args: {username: "casuser"}},

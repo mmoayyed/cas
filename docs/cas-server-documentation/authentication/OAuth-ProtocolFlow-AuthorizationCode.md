@@ -24,10 +24,10 @@ token. This way if the code is intercepted, it will not be useful since the toke
 
 The authorization code type at the authorization endpoint `/oauth2.0/authorize` is able to accept the following parameters to activate PKCE:
 
-| Parameter               | Description                                                                       |
-|-------------------------|-----------------------------------------------------------------------------------|
-| `code_challenge`        | The code challenge generated using the method below.                              |
-| `code_challenge_method` | `plain`, `S256`. This parameter is optional, where `plain` is assumed by default. |
+| Parameter               | Description                                                                                                                      |
+|-------------------------|----------------------------------------------------------------------------------------------------------------------------------|
+| `code_challenge`        | The code challenge generated using the method below.                                                                             |
+| `code_challenge_method` | `S256`, or `plain` when enabled. Public clients must send `S256`; confidential clients may leave it out, and `plain` is assumed. |
 
 The `/oauth2.0/accessToken`  endpoint is able to accept the following parameters to activate PKCE:
 
@@ -42,4 +42,14 @@ If the verifier matches the expected value, then the CAS can continue on as norm
 
 A public client defines no client secret, and either names no token endpoint authentication method or names `none`;
 it sends its `client_id` and `code_verifier` without a secret, and uses its refresh tokens the same way.
+
+As OAuth 2.1 requires, a public client **must** use PKCE with `S256`: an authorization request, or a pushed authorization
+request, from a public client without a `code_challenge` made with `S256` is refused with `invalid_request`. Confidential
+clients may still leave PKCE out. CAS advertises only `S256` as a supported method by default; `plain` can be added back
+for older confidential clients.
+
+The refresh tokens of a public client always rotate: every refresh returns a new refresh token, and the one that was used
+stops working, whatever the client's own refresh token settings say. Under a stateless ticket registry a used refresh
+token cannot be marked as consumed, so it stays valid until it expires; such deployments should keep refresh tokens of
+public clients short-lived or bind them to the client with DPoP.
 

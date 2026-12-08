@@ -67,6 +67,24 @@ public class OAuth20AuthorizationCodeAuthorizationResponseBuilder extends BaseOA
         return Strings.CI.equals(context.getResponseType(), OAuth20ResponseTypes.CODE.getType());
     }
 
+    /**
+     * A pushed authorization request of a public client without a code challenge made with {@code S256} is refused with
+     * {@code invalid_request} when it is pushed, as the authorization endpoint would refuse it (OAuth 2.1, section 4.1.1).
+     *
+     * @param context the pushed authorization request
+     * @return the error response body, or empty
+     */
+    @Override
+    public Optional<Map<String, Object>> verifyPushedAuthorizationRequest(final AccessTokenRequestContext context) {
+        if (!OAuth20Utils.isProofKeyForCodeExchangeAcceptable(context.getRegisteredService(),
+            context.getCodeChallenge(), context.getCodeChallengeMethod())) {
+            LOGGER.warn("Public client [{}] pushed an authorization request without an S256 code challenge", context.getClientId());
+            return Optional.of(OAuth20Utils.getErrorResponseBody(OAuth20Constants.INVALID_REQUEST,
+                "Public clients must send a code challenge made with S256"));
+        }
+        return Optional.empty();
+    }
+
     protected ModelAndView buildCallbackViewViaRedirectUri(final AccessTokenRequestContext holder,
                                                            final Ticket code)
             throws Exception {

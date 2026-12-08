@@ -53,7 +53,7 @@ public class CasAccountAccessAdministrationTools {
         title = "Revoke Account Access",
         generateOutputSchema = true,
         annotations = @McpTool.McpAnnotations(readOnlyHint = false, destructiveHint = true,
-            idempotentHint = true, openWorldHint = false))
+            idempotentHint = true, openWorldHint = true))
     @PreAuthorize("hasRole('MCP_OPERATOR')")
     public AccountAccessRevocation revokeAccountAccess(
         @McpToolParam(description = "The username (principal id) of the person")

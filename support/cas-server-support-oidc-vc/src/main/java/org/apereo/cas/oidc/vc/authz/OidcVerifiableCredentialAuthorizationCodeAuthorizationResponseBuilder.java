@@ -91,7 +91,7 @@ public class OidcVerifiableCredentialAuthorizationCodeAuthorizationResponseBuild
             return Optional.of(OAuth20Utils.getErrorResponseBody(OAuth20Constants.INVALID_AUTHORIZATION_DETAILS,
                 "None of the requested credentials can be issued to this client"));
         }
-        return Optional.empty();
+        return super.verifyPushedAuthorizationRequest(context);
     }
 
     @Override
