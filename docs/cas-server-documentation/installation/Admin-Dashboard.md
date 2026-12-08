@@ -144,13 +144,14 @@ typing a name, service id, client id or id suggests the matching applications.
 the page has the whole window, while the keyboard shortcuts and the search keep working. The browser remembers the
 choice, and a small button at the top right leaves zen mode.
 
-The *Throttles* page lists every throttled login attempt, or only those of one username, matched regardless of case.
-The *Consent* page and the audit events likewise show the consent decisions or the audit records of one username.
-The *Consent* page imports one consent decision, or an archive of them as its *Export* writes it, and the
-*Multitenancy* page imports tenants as its *Export* writes them; an imported decision or tenant replaces one with the
-same id. *Export* leaves out the secret values of a tenant, such as passwords, so importing keeps the values CAS holds
-for a tenant it already has, and leaves them out of a new one. A logger can be reset to the level it inherits from its
-parent, and the thread dump on the *Tasks* page can be downloaded as text, the way the JVM prints it.
+The *Throttles* page lists every throttled login attempt, or only those of one username, matched regardless of case. The
+*Consent* page and the audit events likewise show the consent decisions or the audit records of one username. The
+*Consent* page imports one consent decision, or an archive of them as its *Export* writes it, and the *Multitenancy*
+page imports tenants as its *Export* writes them; an imported decision or tenant replaces one with the same id. *Export*
+leaves out the secret values of a tenant, such as passwords, so importing keeps the values CAS holds for a tenant it
+already has, and leaves them out of a new one. A logger can be reset to the level it inherits from its parent, a new
+logger's name is suggested from the loggers CAS knows, and the thread dump on the *Tasks* page can be downloaded as
+text, the way the JVM prints it.
 
 The multifactor section lists the [multifactor authentication providers](../mfa/Configuring-Multifactor-Authentication.html)
 CAS registers by rank, each with how it is doing: for Duo Security, whether Duo answers and how quickly, from the Duo

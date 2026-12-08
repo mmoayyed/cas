@@ -316,6 +316,10 @@ The [MCP server](../installation/Admin-MCP-Server.html) offers more tools, promp
   [service change history](../services/Configuring-Service-Version-History.html), with *Undo* right after deleting
   them. Usernames, service URLs, tenants and ticket-granting tickets link to their own pages across the dashboard, and
   cleaning the ticket registry asks first.
+- {: .new data-area="ui"} [Palantir](../installation/Admin-Dashboard.html) imports consent decisions and tenants, resets
+  a logger to the level it inherits, suggests logger names, downloads the thread dump, and its search checks access,
+  finds the application for an address, looks tickets up and ends a user's sessions. The consent endpoint imports an
+  archive of decisions as its export writes it, and refuses a document that is not a consent decision.
 - {: .fixed data-area="ui"} [Palantir](../installation/Admin-Dashboard.html) sends OpenID Connect client credentials
   in the encoding the token endpoint expects, filters audit records by their action before counting them, refreshes
   Heimdall only while it is shown, and escapes values from CAS in more of its messages.

@@ -11581,11 +11581,30 @@ html.palantir-page #compareApplicationsTable > tbody > tr.is-changed > td {
     color: var(--palantir-brand);
 }
 
+#loggersTable :is(th, td).palantir-logger-level-column {
+    box-sizing: border-box;
+    width: 15rem;
+    overflow: visible;
+    white-space: nowrap;
+    resize: none;
+}
+
+#loggersTable td:first-child {
+    white-space: normal;
+    overflow-wrap: anywhere;
+}
+
 .palantir-logger-level {
     display: inline-flex;
     align-items: center;
     gap: 4px;
-    white-space: nowrap;
+}
+
+.palantir-logger-level select.palantir {
+    flex: none;
+    width: 9.5rem;
+    min-width: 9.5rem;
+    max-width: 9.5rem;
 }
 
 .palantir-logger-reset {

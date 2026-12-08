@@ -83,6 +83,9 @@ General view, theme and template rules are in the `cas-ui` skill.
   Entries for the text typed itself (a username, an address, a ticket id) come from `typedEntries`; a ticket id is
   never remembered (`isSecret`: ticket ids and JWT-shaped tokens; an entry with `remembered: false`).
 - Save a file the browser built or fetched with `savePalantirFile(blob, name)` (palantir-utils.js).
+- Suggestions in a SweetAlert input: a jQuery UI autocomplete with `appendTo: popup` (in `didOpen`) and
+  `palantir-suggestion` items, as `suggestPalantirLoggerNames` does; appended to the body, the menu (z-index 1000)
+  hides behind the dialog. Enter on a highlighted suggestion fills it and confirms the dialog.
 - Palantir's DataTables use `table-layout: fixed`, so a percentage or `1%` width does not size a column to its content.
   A column holding controls (a select plus a button) gets a class (`columnDefs` `className`) with an explicit
   border-box width that fits the controls plus the cell padding, `overflow: visible`, and the controls fixed widths;

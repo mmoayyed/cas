@@ -350,7 +350,7 @@ async function verifyThreadDumpDownload(page) {
 
 /**
  * Reset a logger to the level it inherits from the Loggers panel: Palantir sends no level for the logger, and the
- * root logger, which has no parent, offers no reset.
+ * root logger, which has no parent, offers no reset. Naming a new logger suggests the loggers CAS knows.
  *
  * @param page the puppeteer page
  */
@@ -375,6 +375,16 @@ async function verifyLoggerReset(page) {
     assert(response.ok(), `Resetting ${logger} answered ${response.status()}`);
     assert(JSON.parse(response.request().postData()).configuredLevel === null);
     await cas.logg(`${logger} is reset to the level it inherits`);
+
+    await page.click("#newLoggerButton");
+    await page.waitForSelector(".swal2-input", {visible: true, timeout: 10000});
+    await page.type(".swal2-input", "org.apereo.cas.web");
+    await page.waitForSelector(".swal2-popup .ui-autocomplete .palantir-suggestion", {visible: true, timeout: 10000});
+    const suggested = await page.$$eval(".swal2-popup .ui-autocomplete .palantir-suggestion code", (codes) => codes.map((code) => code.textContent));
+    assert(suggested.length > 0 && suggested.every((name) => name.toLowerCase().includes("org.apereo.cas.web")), suggested.join(", "));
+    await cas.logg(`A new logger's name suggests ${suggested.length} loggers CAS knows, such as ${suggested[0]}`);
+    await page.click(".swal2-deny");
+    await page.waitForFunction(() => !Swal.isVisible(), {timeout: 10000});
 }
 
 /**

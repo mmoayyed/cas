@@ -13,8 +13,7 @@ async function initializeLoggingOperations() {
         pageLength: 25,
         autoWidth: false,
         columnDefs: [
-            {width: "90%", targets: 0},
-            {width: "10%", targets: 1}
+            {className: "palantir-logger-level-column", targets: 1}
         ],
         drawCallback: settings => {
             $("#loggersTable tr").addClass("mdc-data-table__row");
@@ -121,14 +120,21 @@ async function initializeLoggingOperations() {
                     confirmButtonText: "Create Logger",
                     denyButtonText: "Cancel",
                     title: "What's the Name of the New Logger?",
-                    text: "The new logger will only be effective at runtime and will not be persisted."
+                    text: "The new logger will only be effective at runtime and will not be persisted. "
+                        + "Pick one of the loggers CAS knows, or type any name.",
+                    didOpen: popup => suggestPalantirLoggerNames(Swal.getInput(), popup)
                 })
                     .then((result) => {
-                        if (result.isConfirmed) {
-                            addLoggerToTable({name: result.value, level: "INFO"});
-                            loggersTable.draw();
-                            handleLoggerLevelSelectionChange();
-                            loggersTable.search(result.value).draw();
+                        const name = String(result.value ?? "").trim();
+                        if (result.isConfirmed && name !== "") {
+                            const listed = loggersTable.rows().data().toArray()
+                                .some(row => $("<div>").html(String(row[0])).text() === name);
+                            if (!listed) {
+                                addLoggerToTable({name, level: "INFO"});
+                                loggersTable.draw();
+                                handleLoggerLevelSelectionChange();
+                            }
+                            loggersTable.search(name).draw();
                         }
                     }));
             handleLoggerLevelSelectionChange();
@@ -285,4 +291,68 @@ async function initializeLoggingOperations() {
         hideElements($("#loggingDataStreamOps").parent());
     }
 
+}
+
+let palantirKnownLoggers = null;
+
+/**
+ * The loggers CAS knows, with their levels, as the loggers endpoint lists them, read once.
+ *
+ * @returns {Promise<Array<{value: string, description: string}>>} the loggers, sorted by name; none when they cannot be read
+ */
+function palantirLoggerNames() {
+    if (palantirKnownLoggers === null) {
+        palantirKnownLoggers = CasActuatorEndpoints.loggers()
+            ? Promise.resolve($.get(CasActuatorEndpoints.loggers()))
+                .then(response => Object.entries(response?.loggers ?? {})
+                    .filter(([name]) => name !== "ROOT")
+                    .map(([name, levels]) => ({
+                        value: name,
+                        description: levels?.configuredLevel ? `Set to ${levels.configuredLevel}` : `Inherits ${levels?.effectiveLevel ?? "its parent's level"}`
+                    }))
+                    .sort((first, second) => first.value.localeCompare(second.value)))
+                .catch(error => {
+                    console.debug("The loggers CAS knows could not be read", error);
+                    palantirKnownLoggers = null;
+                    return [];
+                })
+            : Promise.resolve([]);
+    }
+    return palantirKnownLoggers;
+}
+
+/**
+ * Suggest the loggers CAS knows as a logger name is typed, those starting with the text first; any other name can
+ * still be typed.
+ *
+ * @param input the name field
+ * @param popup the dialog the suggestions show in
+ */
+function suggestPalantirLoggerNames(input, popup) {
+    if (!input) {
+        return;
+    }
+    $(input).attr("autocomplete", "off").autocomplete({
+        delay: 0,
+        minLength: 1,
+        appendTo: popup,
+        source: async (request, respond) => {
+            const term = String(request.term ?? "").trim().toLowerCase();
+            const loggers = await palantirLoggerNames();
+            const starting = loggers.filter(logger => logger.value.toLowerCase().startsWith(term));
+            const containing = loggers.filter(logger => !logger.value.toLowerCase().startsWith(term) && logger.value.toLowerCase().includes(term));
+            respond([...starting, ...containing].slice(0, 50));
+        },
+        focus: () => false,
+        select: (event, ui) => {
+            input.value = ui.item.value;
+            return false;
+        }
+    });
+    $(input).autocomplete("instance")._renderItem = (list, item) => $("<li>")
+        .addClass("palantir-suggestion")
+        .append($("<div>")
+            .append($("<code>").text(item.value))
+            .append($("<span>").text(item.description)))
+        .appendTo(list);
 }
