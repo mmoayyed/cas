@@ -22,7 +22,8 @@ import org.springframework.security.core.context.SecurityContextHolder;
  * This is {@link CasMcpAuditInterceptor}. It wraps every MCP tool and resource method, outside method security so that
  * denied calls are recorded too, and hands each call to the {@link CasMcpAuditor}: who called, which operation, with which
  * arguments, and whether it succeeded, was denied or failed. A tool that calls other tools, such as explainLogin, is
- * recorded once: calls made while an audited call is running on the same thread are not recorded again.
+ * recorded once: calls made while an audited call is running on the same thread are not recorded again, nor are those
+ * made on another thread that the audited call hands its work to with {@link #carryAuditedCall(ScopedValue.Carrier)}.
  *
  * @author Misagh Moayyed
  * @since 8.1.0
@@ -34,6 +35,17 @@ public class CasMcpAuditInterceptor implements MethodInterceptor {
     private static final ScopedValue<Boolean> AUDITED_CALL = ScopedValue.newInstance();
 
     private final ObjectProvider<CasMcpAuditor> auditor;
+
+    /**
+     * Add the audited call running on the current thread, if any, to the bindings of work that is handed to another thread,
+     * so that the tools called there are not recorded again. Scoped values are not inherited by threads of an executor.
+     *
+     * @param carrier the bindings of the work
+     * @return the bindings, with the audited call when one is running
+     */
+    public static ScopedValue.Carrier carryAuditedCall(final ScopedValue.Carrier carrier) {
+        return AUDITED_CALL.isBound() ? carrier.where(AUDITED_CALL, AUDITED_CALL.get()) : carrier;
+    }
 
     @Override
     public @Nullable Object invoke(final MethodInvocation invocation) throws Throwable {

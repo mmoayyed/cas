@@ -758,8 +758,10 @@ class OAuth20AuthorizeEndpointControllerTests extends AbstractOAuth20Tests {
             CAS_SCHEME, CAS_SERVER, OAuth20Constants.BASE_OAUTH20_URL, OAuth20Constants.AUTHORIZE_URL,
             service.getClientId(), URLEncoder.encode(REDIRECT_URI, StandardCharsets.UTF_8), responseType.getType(), STATE);
 
-        val modelAndView = getModelAndView(performWithCookies(authorizeUrl, cookies));
-        assertEquals(OAuth20Constants.CONFIRM_VIEW, modelAndView.getViewName());
+        val consent = performWithCookies(authorizeUrl, cookies);
+        val modelAndView = getModelAndView(consent);
+        assertEquals(OAuth20Constants.CONFIRM_VIEW, modelAndView.getViewName(), () -> "%s %s %s".formatted(
+            consent.getResponse().getStatus(), consent.getResponse().getRedirectedUrl(), modelAndView.getModel()));
         val approvalKey = modelAndView.getModel().get("approvalKey").toString();
         val deniedUrl = modelAndView.getModel().get("deniedApprovalUrl").toString();
         assertTrue(deniedUrl.startsWith(authorizeUrl.substring(0, authorizeUrl.indexOf('?') + 1)), deniedUrl);

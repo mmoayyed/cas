@@ -150,6 +150,7 @@ public class OidcMultifactorAuthenticationTrigger implements MultifactorAuthenti
             return claims;
         }
         return getServiceQueryParameter(request, OAuth20Constants.CLAIMS)
+            .map(EncodingUtils::urlDecode)
             .map(OidcMultifactorAuthenticationTrigger::readRequestedClaims)
             .orElseGet(Map::of);
     }

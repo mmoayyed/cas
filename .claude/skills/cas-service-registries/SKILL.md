@@ -44,7 +44,8 @@ description: "Services manager and service registries: lookups vs loads, caching
 
 - Git-backed registries select the exact local branch ref and read its committed tree. Keep offline loads on the same
   tree-reading path. JGit short-name checkout can select a tag and detach HEAD, and a working-directory scan includes
-  uncommitted files.
+  uncommitted files. `GitRepositoryBuilder` (also used for SAML2 metadata) creates a missing local branch of an existing
+  clone from `origin/<branch>`, as native `git checkout` does, and otherwise fails instead of keeping the current branch.
 - The initial services load runs on `ApplicationReadyEvent`, asynchronously. Never move an `@Async` listener back to
   `ContextRefreshedEvent`: Spring Boot's `ClearCachesApplicationListener` closes the launcher class loader's nested jars
   on that event, and the async thread then fails with `Zip file closed` (4 of 5 starts of an executable Tomcat war).

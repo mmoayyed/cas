@@ -26,23 +26,17 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import lombok.val;
 import org.apache.commons.lang3.StringUtils;
-import org.apache.commons.lang3.Strings;
 import org.jspecify.annotations.Nullable;
-import org.springframework.ai.mcp.annotation.McpTool;
-import org.springframework.beans.factory.ListableBeanFactory;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
-import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.web.context.RequestAttributeSecurityContextRepository;
 import org.springframework.security.web.context.SecurityContextRepository;
 import org.springframework.security.web.util.matcher.RequestMatcher;
-import org.springframework.util.ClassUtils;
-import org.springframework.util.ReflectionUtils;
 import org.springframework.web.filter.OncePerRequestFilter;
 import tools.jackson.core.JacksonException;
 import tools.jackson.databind.json.JsonMapper;
@@ -96,8 +90,6 @@ public class CasMcpBearerTokenAuthenticationFilter extends OncePerRequestFilter 
      * for the larger scope (step-up authorization).
      */
     public static final String MCP_OPERATOR_STEP_UP = "MCP_OPERATOR_STEP_UP";
-
-    private static final String MCP_PACKAGE = "org.apereo.cas.mcp.";
 
     private static final JsonMapper MAPPER = JacksonObjectMapperFactory.builder().defaultTypingEnabled(false).build().toJsonMapper();
 
@@ -171,29 +163,6 @@ public class CasMcpBearerTokenAuthenticationFilter extends OncePerRequestFilter 
         strategy.setContext(context);
         securityContextRepository.saveContext(context, forwardedRequest, response);
         filterChain.doFilter(forwardedRequest, response);
-    }
-
-    /**
-     * The names of the tools that change CAS, which require the {@code MCP_OPERATOR} role, among the MCP tools of CAS
-     * defined in the application context.
-     *
-     * @param beanFactory the bean factory
-     * @return the tool names
-     */
-    public static Set<String> findOperatorTools(final ListableBeanFactory beanFactory) {
-        return Arrays.stream(beanFactory.getBeanNamesForType(Object.class, false, false))
-            .map(name -> beanFactory.getType(name, false))
-            .filter(Objects::nonNull)
-            .map(ClassUtils::getUserClass)
-            .filter(type -> type.getName().startsWith(MCP_PACKAGE))
-            .flatMap(type -> Arrays.stream(ReflectionUtils.getUniqueDeclaredMethods(type)))
-            .filter(method -> Optional.ofNullable(method.getAnnotation(PreAuthorize.class))
-                .filter(authorize -> Strings.CS.contains(authorize.value(), Strings.CS.removeStart(ROLE_MCP_OPERATOR, "ROLE_")))
-                .isPresent())
-            .flatMap(method -> Optional.ofNullable(method.getAnnotation(McpTool.class))
-                .map(tool -> StringUtils.defaultIfBlank(tool.name(), method.getName()))
-                .stream())
-            .collect(Collectors.toUnmodifiableSet());
     }
 
     /**

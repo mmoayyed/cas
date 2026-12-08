@@ -5,6 +5,8 @@ import org.apereo.cas.audit.AuditableExecution;
 import org.apereo.cas.authentication.principal.PrincipalFactoryUtils;
 import org.apereo.cas.configuration.CasConfigurationProperties;
 import org.apereo.cas.configuration.model.support.oidc.OidcProperties;
+import org.apereo.cas.oidc.claims.OidcAttributeToScopeClaimMapper;
+import org.apereo.cas.oidc.claims.OidcDefaultAttributeToScopeClaimMapper;
 import org.apereo.cas.oidc.discovery.OidcServerDiscoverySettings;
 import org.apereo.cas.oidc.issuer.OidcIssuerService;
 import org.apereo.cas.oidc.jwks.generator.OidcJsonWebKeystoreGeneratorService;
@@ -146,6 +148,11 @@ public class McpFederationTestConfiguration {
     @Bean(name = OidcAttributeReleasePolicyFactory.BEAN_NAME)
     public OidcAttributeReleasePolicyFactory oidcAttributeReleasePolicyFactory(final CasConfigurationProperties casProperties) {
         return new DefaultOidcAttributeReleasePolicyFactory(casProperties);
+    }
+
+    @Bean(name = OidcAttributeToScopeClaimMapper.DEFAULT_BEAN_NAME)
+    public OidcAttributeToScopeClaimMapper oidcAttributeToScopeClaimMapper(final CasConfigurationProperties casProperties) {
+        return new OidcDefaultAttributeToScopeClaimMapper(casProperties.getAuthn().getOidc().getCore().getClaimsMap());
     }
 
     @Bean(name = OAuth20ProfileScopeToAttributesFilter.BEAN_NAME)

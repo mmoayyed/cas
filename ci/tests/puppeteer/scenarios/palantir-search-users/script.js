@@ -192,7 +192,8 @@ async function verifyPaletteActions(page) {
     assert(first === `Find Application for ${service}`, `First match was ${first}`);
     await page.keyboard.press("Enter");
     await page.waitForFunction((url) => currentActiveTab === Tabs.ACCESS_STRATEGY.index
-        && PalantirApplicationMatcher.shown === url && $("#applicationMatchingService").val() === url, {timeout: 30000}, service);
+        && typeof PalantirApplicationMatcher !== "undefined" && PalantirApplicationMatcher.shown === url
+        && $("#applicationMatchingService").val() === url, {timeout: 30000}, service);
     await cas.logg(`The command palette finds the application CAS uses for ${service}`);
 
     const ticket = "TGT-1-abcdefghijklmnopqrstuvwxyz-palantir";
@@ -460,7 +461,7 @@ async function verifyEndAllSessions(browser, page) {
 /**
  * Revoke every consent decision of casuser from the Users page: the consent card counts the decisions, offers one
  * Revoke per decision and one to revoke them all, which asks first, naming the user, and then asks CAS to delete the
- * decisions of that user in one request.
+ * decisions of that user in one request. A decision imported for casuser beforehand is gone afterwards.
  *
  * @param page the puppeteer page
  */
@@ -486,15 +487,33 @@ async function verifyRevokeAllConsent(page) {
     assert(drawn.count === "2 decisions" && drawn.revokeAll === "Revoke All Decisions" && drawn.revokeAllWrite === "attributeConsent");
     assert(JSON.stringify(drawn.revokes) === JSON.stringify(["casuser/1", "casuser/2"]));
 
+    const imported = await page.evaluate(async () => {
+        const decision = {
+            "@class": "org.apereo.cas.consent.ConsentDecision",
+            id: Date.now(),
+            principal: "casuser",
+            service: "https://localhost:9859/anything/palantir-consent",
+            options: "ATTRIBUTE_NAME",
+            reminder: 14,
+            reminderTimeUnit: "DAYS",
+            attributes: ""
+        };
+        const xhr = $.ajax({url: `${CasActuatorEndpoints.attributeConsent()}/import`, type: "POST",
+            contentType: "application/json", data: JSON.stringify(decision)});
+        try {
+            await xhr;
+        } catch (error) {
+            console.debug("The consent decision was not imported", error);
+        }
+        return xhr.status;
+    });
+    const before = await page.evaluate(async () => (await $.get(`${CasActuatorEndpoints.attributeConsent()}/casuser`)).length);
+    await cas.log(`Imported a consent decision for casuser: ${imported}; casuser has ${before}`);
+    assert(imported === 201 && before >= 1, `casuser has a consent decision to revoke: ${imported}, ${before}`);
+
     await page.evaluate(() => lookUpPalantirUser("casuser"));
     await page.waitForFunction(() => PalantirUserLookup.currentUsername === "casuser"
         && $("#userLookupResults .palantir-user-card.is-loading").length === 0, {timeout: 60000});
-    await page.evaluate(() => {
-        const card = $("#userLookupResults [data-user-source='consent']");
-        card.prop("hidden", false).append(PalantirUserLookup.consentDecisions([
-            {decision: {id: 1, principal: "casuser", service: "https://app.example.org"}, attributes: {}}
-        ]));
-    });
     const button = "#userLookupResults [data-user-source='consent'] [data-user-action='revoke-all-consent']";
     await page.waitForSelector(button, {timeout: 10000});
     await page.$eval(button, (element) => element.click());
@@ -507,7 +526,7 @@ async function verifyRevokeAllConsent(page) {
     assert(response.ok(), `CAS deletes every consent decision of casuser: ${response.status()}`);
     const after = await page.evaluate(async () => (await $.get(`${CasActuatorEndpoints.attributeConsent()}/casuser`)).length);
     assert(after === 0, `casuser has no consent decision left: ${after}`);
-    await cas.logg("Revoked every consent decision of casuser from the Users page");
+    await cas.logg(`Revoked all ${before} consent decisions of casuser from the Users page`);
 }
 
 /**

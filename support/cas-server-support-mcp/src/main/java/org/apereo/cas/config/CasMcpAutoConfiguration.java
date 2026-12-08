@@ -471,7 +471,7 @@ public class CasMcpAutoConfiguration {
         public McpServerCustomizer<McpServer.SyncSpecification<?>> casMcpToolListCustomizer(
             final ConfigurableApplicationContext applicationContext) {
             return specification -> specification.addToolFilter(
-                new CasMcpToolListFilter(CasMcpBearerTokenAuthenticationFilter.findOperatorTools(applicationContext.getBeanFactory())));
+                new CasMcpToolListFilter(CasMcpToolListFilter.findOperatorTools(applicationContext.getBeanFactory())));
         }
     }
 
@@ -656,7 +656,7 @@ public class CasMcpAutoConfiguration {
                     val filter = new CasMcpBearerTokenAuthenticationFilter(matcher, protectedResource,
                         casProperties.getMcp().getOauth(), ticketRegistry.getObject(), servicesManager.getObject(), accessTokenJwtBuilder,
                         principalResolver.getObject(), oauthProofOfPossessionValidator,
-                        CasMcpBearerTokenAuthenticationFilter.findOperatorTools(applicationContext.getBeanFactory()));
+                        CasMcpToolListFilter.findOperatorTools(applicationContext.getBeanFactory()));
                     http.addFilterBefore(filter, BasicAuthenticationFilter.class)
                         .exceptionHandling(customizer -> customizer.defaultAuthenticationEntryPointFor(
                             new CasMcpAuthenticationEntryPoint(matcher, protectedResource), matcher));

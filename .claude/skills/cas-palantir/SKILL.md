@@ -97,7 +97,9 @@ General view, theme and template rules are in the `cas-ui` skill.
   layout sets `deviceScriptsDisabled`, so fragments/scripts.html leaves out fingerprintjs and dexie.
 - Suggestions in a SweetAlert input: a jQuery UI autocomplete with `appendTo: popup` (in `didOpen`) and
   `palantir-suggestion` items, as `suggestPalantirLoggerNames` does; appended to the body, the menu (z-index 1000)
-  hides behind the dialog. Enter on a highlighted suggestion fills it and confirms the dialog.
+  hides behind the dialog. Enter on a highlighted suggestion fills it and confirms the dialog. The open menu covers the
+  dialog's buttons, so a scenario closes it (`$(Swal.getInput()).autocomplete("close")`) before clicking one; otherwise the
+  click can land on a suggestion and leave the dialog open (`palantir-login`).
 - Palantir's DataTables use `table-layout: fixed`, so a percentage or `1%` width does not size a column to its content.
   A column holding controls (a select plus a button) gets a class (`columnDefs` `className`) with an explicit
   border-box width that fits the controls plus the cell padding, `overflow: visible`, and the controls fixed widths;

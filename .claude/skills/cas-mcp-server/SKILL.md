@@ -105,7 +105,8 @@ description: "Review and extend the CAS MCP server (support/cas-server-support-m
   exchange from recorded arguments. `spring.ai.mcp.server.request-timeout` bounds the wait.
 - Set `readOnlyHint` and `openWorldHint` explicitly on every tool (`openWorldHint` defaults to true). Read-only tools with
   `openWorldHint = true` run under `CasMcpDeadlineInterceptor` (advisor at `PRE_AUTHORIZE + 2`) on a virtual thread bounded
-  by `cas.mcp.tool-timeout`; it carries the security context, request attributes, `ClientInfo` and locale over, and a tool
+  by `cas.mcp.tool-timeout`; it carries the security context, request attributes, `ClientInfo`, locale and the audited call
+  (`CasMcpAuditInterceptor.carryAuditedCall`: scoped values never reach executor threads) over, and a tool
   called from another tool under a deadline runs inline. Descriptions of tools that return strings people or applications
   control (usernames, user agents, client names, messages) end with `CasMcpToolDescriptions.UNTRUSTED_DATA`.
 - List change notifications stay off (`spring.ai.mcp.server.{tool,resource,prompt}-change-notification=false`): `GET`
@@ -187,8 +188,12 @@ description: "Review and extend the CAS MCP server (support/cas-server-support-m
   `findAllowedResource`) so the tool and the protocol endpoints decide resource indicators the same way; new tools are
   added to `CasMcpServerTests.CAS_TOOLS` and to the optional-tool lists of the `mcp-server-*` scenarios.
 - Tool lists are filtered per caller (`CasMcpToolListFilter`, an SDK `McpSyncListFilter`): operator tools (from
-  `CasMcpBearerTokenAuthenticationFilter.findOperatorTools`) need `ROLE_MCP_OPERATOR` or the `MCP_OPERATOR_STEP_UP`
-  authority, every other tool `ROLE_MCP_ADMIN`.
+  `CasMcpToolListFilter.findOperatorTools`) need `ROLE_MCP_OPERATOR` or the `MCP_OPERATOR_STEP_UP`
+  authority, every other tool `ROLE_MCP_ADMIN`. The tool list configuration is built in every deployment, so nothing it
+  calls may live in a class that uses OAuth or OIDC types (`compileOnly` here): a static helper on
+  `CasMcpBearerTokenAuthenticationFilter` stopped CAS from starting without OAuth (`NoClassDefFoundError: OAuth20Token`).
+  Reading its `static final String` constants is fine, since they are inlined. `CasMcpServerTests` loads the filter
+  through a class loader that hides the OAuth classes to check this.
   Spring AI 2.1 wires it through `org.springframework.ai.mcp.customizer.McpServerCustomizer` beans whose type argument must
   match exactly: `McpServerCustomizer<McpServer.SyncSpecification<?>>` adds the filter, and
   `McpServerCustomizer<WebMvcStreamableServerTransportProvider.Builder>` sets the context extractor that puts the request's
@@ -210,4 +215,4 @@ description: "Review and extend the CAS MCP server (support/cas-server-support-m
   `@McpComplete(prompt = ...)` per prompt and switch on `argument.name()`.
 - `previewOidcClaims` calls the real `OAuth20ProfileScopeToAttributesFilter` with a null token (only userinfo claims read
   it) and per-scope policies from `OidcAttributeReleasePolicyFactory.resolvePolicies`; the MCP tests stub both beans in
-  `McpFederationTestConfiguration`.
+  `McpFederationTestConfiguration`, plus `oidcAttributeToScopeClaimMapper`, which scope release policies look up by name.

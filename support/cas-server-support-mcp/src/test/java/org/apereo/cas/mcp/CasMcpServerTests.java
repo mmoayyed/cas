@@ -58,6 +58,7 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.springframework.ai.mcp.server.common.autoconfigure.properties.McpServerProperties;
+import org.springframework.beans.factory.ListableBeanFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -1218,6 +1219,44 @@ class CasMcpServerTests {
                 new TestingAuthenticationToken("casuser", null, CasMcpBearerTokenAuthenticationFilter.ROLE_MCP_ADMIN)));
             assertFalse(filter.isVisible(administrator, operatorTool));
             assertTrue(filter.isVisible(administrator, readTool));
+        }
+
+        /**
+         * The tool list filter is built whether or not OAuth is deployed, so finding the operator tools must not load
+         * the OAuth classes, which are missing from deployments without OAuth.
+         */
+        @Test
+        void verifyOperatorToolsAreFoundWithoutOAuth() throws Throwable {
+            val parent = getClass().getClassLoader();
+            val withoutOAuth = new ClassLoader(parent) {
+                @Override
+                protected Class<?> loadClass(final String name, final boolean resolve) throws ClassNotFoundException {
+                    if (name.startsWith("org.apereo.cas.support.oauth.") || name.startsWith("org.apereo.cas.ticket.OAuth20")
+                        || name.startsWith("org.apereo.cas.ticket.accesstoken.")) {
+                        throw new ClassNotFoundException(name);
+                    }
+                    if (!name.startsWith("org.apereo.cas.mcp.")) {
+                        return super.loadClass(name, resolve);
+                    }
+                    val loaded = findLoadedClass(name);
+                    if (loaded != null) {
+                        return loaded;
+                    }
+                    try (val input = parent.getResourceAsStream(name.replace('.', '/') + ".class")) {
+                        if (input == null) {
+                            throw new ClassNotFoundException(name);
+                        }
+                        val bytes = input.readAllBytes();
+                        return defineClass(name, bytes, 0, bytes.length);
+                    } catch (final IOException e) {
+                        throw new ClassNotFoundException(name, e);
+                    }
+                }
+            };
+            val filter = withoutOAuth.loadClass(CasMcpToolListFilter.class.getName());
+            val tools = filter.getMethod("findOperatorTools", ListableBeanFactory.class).invoke(null, webApplicationContext);
+            assertEquals(CasMcpToolListFilter.findOperatorTools(webApplicationContext), tools);
+            assertTrue(WRITE_TOOLS.stream().allMatch(((Set<?>) tools)::contains), tools::toString);
         }
 
         @Test

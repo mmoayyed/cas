@@ -250,11 +250,12 @@ The [MCP server](../installation/Admin-MCP-Server.html) offers more tools, promp
 - {: .new data-area="operations"} Prompts walk through onboarding an OpenID Connect client, responding to a compromised account
   and reviewing the health of the deployment, and the client id of the audit prompt can be completed. The OpenID Connect
   discovery document and keys and the SAML2 identity provider metadata are offered as resources.
-- {: .changed data-area="operations"} Each MCP client is listed only the tools its roles let it call, so tools that change
-  CAS are no longer offered to callers who cannot run them; a person who could run them is still offered them with a
-  token that lacks `mcp:write`, so that clients ask for that scope. An access token granted `mcp:write` alone may also use the
-  tools that only read, since `mcp:write` includes `mcp:read`. The server reports the CAS version, and a tool that runs
-  without confirmation is logged without its arguments.
+- {: .changed data-area="operations"} Each MCP client is listed only the tools its roles let it call, whether or not
+  OAuth is part of the deployment, so tools that change CAS are no longer offered to callers who cannot run them; a
+  person who could run them is still offered them with a token that lacks `mcp:write`, so that clients ask for that
+  scope. An access token granted `mcp:write` alone may also use the tools that only read, since `mcp:write` includes
+  `mcp:read`. The server reports the CAS version, and a tool that runs without confirmation is logged without its
+  arguments.
 - {: .new data-area="operations"} `previewOidcClaims` shows, for a person and an OpenID Connect client, what each scope
   releases and the claims the client would receive. Webflows, multifactor authentication providers, the saved versions
   of a registered service and the health of CAS are offered as resources, and the application URL of the prompt that

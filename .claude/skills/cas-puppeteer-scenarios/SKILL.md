@@ -7,6 +7,9 @@ description: "Write and review puppeteer scenarios (ci/tests/puppeteer/scenarios
 
 ## Browser and cas.js helpers
 
+- A `page.waitForFunction` predicate that names a class or function of a lazily loaded Palantir bundle guards it with
+  `typeof X !== "undefined"`: the page can become current before its bundle has run, and the `ReferenceError` the
+  predicate throws then stops puppeteer's polling, so the wait times out (`palantir-search-users`, `PalantirApplicationMatcher`).
 - Drive jQuery UI select menus in dialogs through the widget (`selectmenu("open")`, then the `menuWidget()`'s `menu("focus", null, item)` and `menu("select", $.Event("click", {target}))`), not with a coordinate click on the item, which misses when the dialog scrolls; then wait for the result with `page.waitForFunction` rather than asserting at once.
 - `cas.newPage(browser)` returns the browser's first tab when one exists; it opens a new one only with `cas.newPage(browser, true)`. A helper that takes a page, intercepts its requests and closes it must force a new page, or it closes the scenario's main page and later calls fail with "Attempted to use detached Frame" (`saml2-idp-login-acs-signed`).
 - After a redirect to a `custom://` scheme, the tab stops taking keyboard input in CI (most likely Chrome's tab-modal external-protocol prompt): `cas.type` and `cas.pressEnter` report success but the form is never submitted, so a later `cas.loginWith` times out while navigation still works and CAS logs nothing. Continue on a fresh tab (`cas.newPage(context, true)`) after a custom-scheme step (`oidc-logout`).

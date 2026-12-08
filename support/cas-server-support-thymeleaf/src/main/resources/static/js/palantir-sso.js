@@ -161,13 +161,14 @@ function springSessionCard(session) {
     let meter = "";
     if (maxInactive !== null && maxInactive > 0 && idle !== null) {
         const left = Math.max(0, maxInactive - idle);
-        const share = Math.round(left / maxInactive * 100);
-        const state = left === 0 ? "is-expired" : share <= 20 ? "is-low" : "";
+        const expired = left < 1000;
+        const share = expired ? 0 : Math.round(left / maxInactive * 100);
+        const state = expired ? "is-expired" : share <= 20 ? "is-low" : "";
         meter = `
             <div class="palantir-record-card__meter ${state}">
                 <div class="palantir-record-card__meter-label">
-                    <span>${left === 0 ? "Idle for longer than allowed" : "Expires if idle for"}</span>
-                    <strong>${left === 0 ? "Expired" : PalantirDurations.clock(left)}</strong>
+                    <span>${expired ? "Idle for longer than allowed" : "Expires if idle for"}</span>
+                    <strong>${expired ? "Expired" : PalantirDurations.clock(left)}</strong>
                 </div>
                 <div class="palantir-record-card__meter-track" role="progressbar" aria-label="Time left before the session expires"
                      aria-valuemin="0" aria-valuemax="100" aria-valuenow="${share}">

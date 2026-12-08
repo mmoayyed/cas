@@ -484,6 +484,8 @@ async function verifyLoggerReset(page) {
     const suggested = await page.$$eval(".swal2-popup .ui-autocomplete .palantir-suggestion code", (codes) => codes.map((code) => code.textContent));
     assert(suggested.length > 0 && suggested.every((name) => name.toLowerCase().includes("org.apereo.cas.web")), suggested.join(", "));
     await cas.logg(`A new logger's name suggests ${suggested.length} loggers CAS knows, such as ${suggested[0]}`);
+    await page.evaluate(() => $(Swal.getInput()).autocomplete("close"));
+    await page.waitForSelector(".swal2-popup .ui-autocomplete", {hidden: true, timeout: 10000});
     await page.click(".swal2-deny");
     await page.waitForFunction(() => !Swal.isVisible(), {timeout: 10000});
 }

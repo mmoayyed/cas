@@ -7,9 +7,16 @@ import io.modelcontextprotocol.server.McpSyncListFilter;
 import io.modelcontextprotocol.spec.McpSchema;
 import lombok.RequiredArgsConstructor;
 import lombok.val;
+import org.apache.commons.lang3.StringUtils;
+import org.apache.commons.lang3.Strings;
+import org.springframework.ai.mcp.annotation.McpTool;
+import org.springframework.beans.factory.ListableBeanFactory;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.GrantedAuthority;
 import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.util.ClassUtils;
+import org.springframework.util.ReflectionUtils;
 import org.springframework.web.servlet.function.ServerRequest;
 
 /**
@@ -31,7 +38,33 @@ public class CasMcpToolListFilter implements McpSyncListFilter<McpSchema.Tool> {
      */
     public static final String AUTHENTICATION = CasMcpToolListFilter.class.getName() + ".authentication";
 
+    private static final String MCP_PACKAGE = "org.apereo.cas.mcp.";
+
     private final Set<String> operatorTools;
+
+    /**
+     * The names of the tools that change CAS, which require the {@code MCP_OPERATOR} role, among the MCP tools of CAS
+     * defined in the application context.
+     *
+     * @param beanFactory the bean factory
+     * @return the tool names
+     */
+    public static Set<String> findOperatorTools(final ListableBeanFactory beanFactory) {
+        return Arrays.stream(beanFactory.getBeanNamesForType(Object.class, false, false))
+            .map(name -> beanFactory.getType(name, false))
+            .filter(Objects::nonNull)
+            .map(ClassUtils::getUserClass)
+            .filter(type -> type.getName().startsWith(MCP_PACKAGE))
+            .flatMap(type -> Arrays.stream(ReflectionUtils.getUniqueDeclaredMethods(type)))
+            .filter(method -> Optional.ofNullable(method.getAnnotation(PreAuthorize.class))
+                .filter(authorize -> Strings.CS.contains(authorize.value(),
+                    Strings.CS.removeStart(CasMcpBearerTokenAuthenticationFilter.ROLE_MCP_OPERATOR, "ROLE_")))
+                .isPresent())
+            .flatMap(method -> Optional.ofNullable(method.getAnnotation(McpTool.class))
+                .map(tool -> StringUtils.defaultIfBlank(tool.name(), method.getName()))
+                .stream())
+            .collect(Collectors.toUnmodifiableSet());
+    }
 
     /**
      * The transport context of an MCP request: the authentication of its caller, when there is one.
