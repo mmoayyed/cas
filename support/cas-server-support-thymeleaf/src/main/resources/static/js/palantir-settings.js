@@ -102,10 +102,7 @@ async function initializePalantirActuatorsTable() {
         ],
         order: [[1, "asc"]],
         lengthChange: false,
-        drawCallback: settings => {
-            $("#palantirActuatorsTable tr").addClass("mdc-data-table__row");
-            $("#palantirActuatorsTable td").addClass("mdc-data-table__cell");
-        }
+        drawCallback: () => decoratePalantirTableRows("#palantirActuatorsTable")
     });
 
 

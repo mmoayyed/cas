@@ -15,10 +15,7 @@ async function initializeLoggingOperations() {
         columnDefs: [
             {className: "palantir-logger-level-column", targets: 1}
         ],
-        drawCallback: settings => {
-            $("#loggersTable tr").addClass("mdc-data-table__row");
-            $("#loggersTable td").addClass("mdc-data-table__cell");
-        }
+        drawCallback: () => decoratePalantirTableRows("#loggersTable")
     });
 
     function loggerLevelClass(level) {

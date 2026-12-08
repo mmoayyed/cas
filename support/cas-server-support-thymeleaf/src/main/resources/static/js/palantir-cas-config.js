@@ -171,14 +171,6 @@ async function toggleConfigPropertyEncryption(operation, name, propertySource) {
     }
 }
 
-function deleteConfigPropertyValue(button, name) {
-    if (PalantirDashboardConfiguration.mutablePropertySourcesAvailable() && CasActuatorEndpoints.casConfig()) {
-        const mutableConfigurationTable = $("#mutableConfigurationTable").DataTable();
-        const currentRow = mutableConfigurationTable.row($(button).closest("tr"));
-        deleteConfigPropertyValueFromRow(currentRow, $(button).data("source"), name);
-    }
-}
-
 function updateConfigPropertyValueFromRow(currentRow, propertySource, name, value) {
     if (PalantirDashboardConfiguration.mutablePropertySourcesAvailable() && CasActuatorEndpoints.casConfig()) {
         openNewConfigurationPropertyDialog({
@@ -187,15 +179,6 @@ function updateConfigPropertyValueFromRow(currentRow, propertySource, name, valu
             propertySource: configPropertySourceName(propertySource),
             updateEntry: true
         });
-    }
-}
-
-function updateConfigPropertyValue(button, name) {
-    if (PalantirDashboardConfiguration.mutablePropertySourcesAvailable() && CasActuatorEndpoints.casConfig()) {
-        const mutableConfigurationTable = $("#mutableConfigurationTable").DataTable();
-        const currentRow = mutableConfigurationTable.row($(button).closest("tr"));
-        const rowData = currentRow.data();
-        updateConfigPropertyValueFromRow(currentRow, $(button).data("source"), name, $(rowData[2]).text());
     }
 }
 
@@ -837,10 +820,7 @@ function initializeGroovyScriptCacheManagerOperations() {
                     : data
             }
         ],
-        drawCallback: () => {
-            $("#groovyScriptCacheTable tr").addClass("mdc-data-table__row");
-            $("#groovyScriptCacheTable td").addClass("mdc-data-table__cell");
-        }
+        drawCallback: () => decoratePalantirTableRows("#groovyScriptCacheTable")
     });
 
     function fetchGroovyScriptResource(entry) {
@@ -967,7 +947,11 @@ function initializeGroovyScriptCacheManagerOperations() {
     }
 }
 
-async function initializeConfigurationOperations() {
+/**
+ * Build the tables of the configuration CAS runs with and of the properties that can be changed at runtime,
+ * and load them from the environment endpoint.
+ */
+function initializeEnvironmentTables() {
     const configurationTable = $("#configurationTable").DataTable({
         deferRender: true,
         pageLength: 10,
@@ -977,8 +961,7 @@ async function initializeConfigurationOperations() {
         ],
         order: [0, "asc"],
         drawCallback: settings => {
-            $("#configurationTable tr").addClass("mdc-data-table__row");
-            $("#configurationTable td").addClass("mdc-data-table__cell");
+            decoratePalantirTableRows("#configurationTable");
 
             const api = settings.api;
             const rows = api.rows({page: "current"}).nodes();
@@ -1066,8 +1049,7 @@ async function initializeConfigurationOperations() {
         ],
         order: [0, "asc"],
         drawCallback: settings => {
-            $("#mutableConfigurationTable tr").addClass("mdc-data-table__row");
-            $("#mutableConfigurationTable td").addClass("mdc-data-table__cell");
+            decoratePalantirTableRows("#mutableConfigurationTable");
 
             const api = settings.api;
             const rows = api.rows({page: "current"}).nodes();
@@ -1127,30 +1109,6 @@ async function initializeConfigurationOperations() {
         }
     });
 
-    function encryptOrDecryptConfig(op) {
-        hideBanner();
-        hideElements("#configEncryptionResult");
-
-        const form = document.getElementById("fmConfigEncryption");
-        if (!form.reportValidity()) {
-            return false;
-        }
-        const configValue = $("#configValue").val();
-        if (CasActuatorEndpoints.casConfig()) {
-            $.post({
-                url: `${CasActuatorEndpoints.casConfig()}/${op}`,
-                data: configValue,
-                contentType: "text/plain"
-            }, data => {
-                $("#configEncryptionResult pre code").text(data);
-                highlightElements("#configEncryptionResult");
-                showElements("#configEncryptionResult");
-            }).fail((xhr, status, error) => {
-                displayBanner(xhr);
-                hideElements("#configEncryptionResult");
-            });
-        }
-    }
 
     configurationTable.clear();
     mutableConfigurationTable.clear();
@@ -1177,7 +1135,12 @@ async function initializeConfigurationOperations() {
             displayBanner(xhr);
         });
     }
+}
 
+/**
+ * Build the table of the configuration properties beans bind, and load it.
+ */
+function initializeConfigPropsTable() {
     const configPropsTable = $("#configPropsTable").DataTable({
         deferRender: true,
         pageLength: 10,
@@ -1187,8 +1150,7 @@ async function initializeConfigurationOperations() {
         ],
         order: [0, "asc"],
         drawCallback: settings => {
-            $("#configPropsTable tr").addClass("mdc-data-table__row");
-            $("#configPropsTable td").addClass("mdc-data-table__cell");
+            decoratePalantirTableRows("#configPropsTable");
 
             const api = settings.api;
             const rows = api.rows({page: "current"}).nodes();
@@ -1267,7 +1229,14 @@ async function initializeConfigurationOperations() {
             displayBanner(xhr);
         });
     }
+}
 
+/**
+ * Build the Spring beans table, filtered as typed, and load it the first time its panel is shown.
+ *
+ * @returns {Function} what loads the beans when their panel is shown
+ */
+function initializeSpringBeans() {
     let springBeansEntries = [];
     const springBeansTable = $("#springBeansTable").DataTable({
         deferRender: true,
@@ -1333,10 +1302,7 @@ async function initializeConfigurationOperations() {
                 render: data => Array.isArray(data) ? data.join(" ") : ""
             }
         ],
-        drawCallback: settings => {
-            $("#springBeansTable tr").addClass("mdc-data-table__row");
-            $("#springBeansTable td").addClass("mdc-data-table__cell");
-        }
+        drawCallback: () => decoratePalantirTableRows("#springBeansTable")
     });
 
     /**
@@ -1412,6 +1378,16 @@ async function initializeConfigurationOperations() {
         hideSpringBeansTab();
     }
 
+    return loadSpringBeans;
+}
+
+/**
+ * Build the tables of the auto-configuration conditions that matched and that did not, and load them the first time
+ * their panel is shown.
+ *
+ * @returns {Function} what loads the conditions when their panel is shown
+ */
+function initializeSpringConditions() {
     let springConditionsEntries = {positive: [], negative: []};
     const createSpringConditionsTable = (selector, positive) => $(selector).DataTable({
         deferRender: true,
@@ -1446,10 +1422,7 @@ async function initializeConfigurationOperations() {
                 render: (data, type) => type === "display" ? springConditionMessage(data) : data
             }
         ],
-        drawCallback: settings => {
-            $(`${selector} tr`).addClass("mdc-data-table__row");
-            $(`${selector} td`).addClass("mdc-data-table__cell");
-        }
+        drawCallback: () => decoratePalantirTableRows(selector)
     });
     const springConditionsPositiveTable = createSpringConditionsTable("#springConditionsPositiveTable", true);
     const springConditionsNegativeTable = createSpringConditionsTable("#springConditionsNegativeTable", false);
@@ -1492,6 +1465,40 @@ async function initializeConfigurationOperations() {
     if (!CasActuatorEndpoints.conditions()) {
         hideSpringConditionsTab();
     }
+
+    return loadSpringConditions;
+}
+
+function encryptOrDecryptConfig(op) {
+    hideBanner();
+    hideElements("#configEncryptionResult");
+
+    const form = document.getElementById("fmConfigEncryption");
+    if (!form.reportValidity()) {
+        return false;
+    }
+    const configValue = $("#configValue").val();
+    if (CasActuatorEndpoints.casConfig()) {
+        $.post({
+            url: `${CasActuatorEndpoints.casConfig()}/${op}`,
+            data: configValue,
+            contentType: "text/plain"
+        }, data => {
+            $("#configEncryptionResult pre code").text(data);
+            highlightElements("#configEncryptionResult");
+            showElements("#configEncryptionResult");
+        }).fail((xhr, status, error) => {
+            displayBanner(xhr);
+            hideElements("#configEncryptionResult");
+        });
+    }
+}
+
+async function initializeConfigurationOperations() {
+    initializeEnvironmentTables();
+    initializeConfigPropsTable();
+    const loadSpringBeans = initializeSpringBeans();
+    const loadSpringConditions = initializeSpringConditions();
 
     initializeGroovyScriptCacheManagerOperations();
 

@@ -88,17 +88,6 @@ async function initializeScheduledTasksOperations() {
         return `at ${className}.${methodName}(${location})`;
     }
 
-    function applyMdcDataTableControls(selector) {
-        const wrapper = $(selector).closest(".dataTables_wrapper, .dt-container");
-        wrapper.find(".dataTables_filter input, .dt-search input")
-            .addClass("mdc-text-field__input form-control palantir-datatable-search-input")
-            .attr("aria-label", "Search table");
-        wrapper.find(".dataTables_length select, .dt-length select")
-            .addClass("mdc-select__native-control form-select");
-        wrapper.find(".paginate_button, .dt-paging-button")
-            .addClass("mdc-button mdc-button--outlined");
-    }
-
     function showThreadStack(stackKey) {
         const thread = threadDumpStacks.get(stackKey);
         if (!thread) {
@@ -171,8 +160,7 @@ async function initializeScheduledTasksOperations() {
         ],
         initComplete: () => applyMdcDataTableControls("#threadDumpTable"),
         drawCallback: settings => {
-            $("#threadDumpTable tr").addClass("mdc-data-table__row");
-            $("#threadDumpTable td").addClass("mdc-data-table__cell");
+            decoratePalantirTableRows("#threadDumpTable");
             applyMdcDataTableControls("#threadDumpTable");
         }
     });
@@ -234,17 +222,16 @@ async function initializeScheduledTasksOperations() {
             {
                 data: "lastExecution",
                 width: "10%",
-                render: (data, type) => type === "display" ? formatScheduledTaskTime(data) : data
+                render: (data, type) => type === "display" ? escapePalantirMarkup(palantirLocalTime(data) ?? "-") : data
             },
             {
                 data: "nextExecution",
                 width: "10%",
-                render: (data, type) => type === "display" ? formatScheduledTaskTime(data) : data
+                render: (data, type) => type === "display" ? escapePalantirMarkup(palantirLocalTime(data) ?? "-") : data
             }
         ],
         drawCallback: settings => {
-            $("#scheduledTasksTable tr").addClass("mdc-data-table__row");
-            $("#scheduledTasksTable td").addClass("mdc-data-table__cell");
+            decoratePalantirTableRows("#scheduledTasksTable");
             applyMdcDataTableControls("#scheduledTasksTable");
         }
     });
@@ -260,39 +247,12 @@ async function initializeScheduledTasksOperations() {
         return `<code class="scheduled-task-target" title="${escapePalantirMarkup(value)}">${escapePalantirMarkup(value)}</code>`;
     }
 
-    function renderOptionalCode(value) {
-        return value === undefined || value === null || value === "" ? "-" : `${palantirCode(value)}`;
-    }
-
     function formatScheduledTaskDuration(value) {
-        if (value === undefined || value === null || value === "") {
-            return "-";
+        const millis = PalantirDurations.millis(value);
+        if (millis === null) {
+            return value === undefined || value === null || value === "" ? "-" : escapePalantirMarkup(value);
         }
-        const duration = Number(value);
-        if (!Number.isFinite(duration)) {
-            return escapePalantirMarkup(value);
-        }
-        if (duration === 0) {
-            return "0 ms";
-        }
-        if (duration % 3_600_000 === 0) {
-            return `${duration / 3_600_000} h`;
-        }
-        if (duration % 60_000 === 0) {
-            return `${duration / 60_000} min`;
-        }
-        if (duration % 1_000 === 0) {
-            return `${duration / 1_000} s`;
-        }
-        return `${duration} ms`;
-    }
-
-    function formatScheduledTaskTime(value) {
-        if (!value) {
-            return "-";
-        }
-        const date = new Date(value);
-        return Number.isNaN(date.getTime()) ? escapePalantirMarkup(value) : escapePalantirMarkup(date.toLocaleString());
+        return PalantirDurations.exact(millis);
     }
 
     function scheduledTaskStatusClass(status) {
@@ -317,16 +277,6 @@ async function initializeScheduledTasksOperations() {
         return `<span class="scheduled-task-status ${scheduledTaskStatusClass(value)}" title="${escapePalantirMarkup(title)}">
                     ${escapePalantirMarkup(value)}
                 </span>`;
-    }
-
-    function renderScheduledTaskException(exception) {
-        if (!exception) {
-            return "-";
-        }
-        const message = exception.message ? `: ${exception.message}` : "";
-        return `<code class="scheduled-task-exception" title="${escapePalantirMarkup(exception.type)}${escapePalantirMarkup(message)}">
-                    ${escapePalantirMarkup(exception.type)}${escapePalantirMarkup(message)}
-                </code>`;
     }
 
     function toScheduledTaskRow(groupName, task) {

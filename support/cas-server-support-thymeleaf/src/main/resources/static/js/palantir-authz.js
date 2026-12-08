@@ -1194,8 +1194,7 @@ async function initializeHeimdallOperations() {
         autoWidth: false,
         layout: {topStart: heimdallToolbar},
         drawCallback: settings => {
-            $("#heimdallResourcesTable tr").addClass("mdc-data-table__row");
-            $("#heimdallResourcesTable td").addClass("mdc-data-table__cell");
+            decoratePalantirTableRows("#heimdallResourcesTable");
 
             const api = settings.api;
             const rows = api.rows({page: "current"}).nodes();
@@ -2202,10 +2201,7 @@ async function initializeAccessStrategyOperations() {
     PalantirAccessCheck.editor.setReadOnly(true);
     PalantirAccessCheck.attributesTable = $("#accessStrategyAttributesTable").DataTable({
         pageLength: 10,
-        drawCallback: () => {
-            $("#accessStrategyAttributesTable tr").addClass("mdc-data-table__row");
-            $("#accessStrategyAttributesTable td").addClass("mdc-data-table__cell");
-        }
+        drawCallback: () => decoratePalantirTableRows("#accessStrategyAttributesTable")
     });
     PalantirAccessCheck.bind();
     PalantirAccessCheck.showRecent();

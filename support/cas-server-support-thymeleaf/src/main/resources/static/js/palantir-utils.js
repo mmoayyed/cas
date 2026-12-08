@@ -1583,6 +1583,167 @@ function palantirRecordWhen(date) {
 }
 
 /**
+ * Give the rows and cells a data table drew the Material look the dashboard's tables share.
+ *
+ * @param {string|Element} table the table, or a selector of it
+ */
+function decoratePalantirTableRows(table) {
+    $(table).find("tr").addClass("mdc-data-table__row");
+    $(table).find("td").addClass("mdc-data-table__cell");
+}
+
+/**
+ * Give the search box, page length menu and paging buttons around a data table the Material look of the dashboard.
+ *
+ * @param {string|Element} selector the table, or a selector of it
+ */
+function applyMdcDataTableControls(selector) {
+    const wrapper = $(selector).closest(".dataTables_wrapper, .dt-container");
+    wrapper.find(".dataTables_filter input, .dt-search input")
+        .addClass("mdc-text-field__input form-control palantir-datatable-search-input")
+        .attr("aria-label", "Search table");
+    wrapper.find(".dataTables_length select, .dt-length select")
+        .addClass("mdc-select__native-control form-select");
+    wrapper.find(".paginate_button, .dt-paging-button")
+        .addClass("mdc-button mdc-button--outlined");
+}
+
+/**
+ * A time the server reports, as the browser shows times: the value itself when it is not a time.
+ *
+ * @param value the time, as text or milliseconds since the epoch
+ * @returns {string|null} the time as the browser shows it, or null when there is no value
+ */
+function palantirLocalTime(value) {
+    if (value === undefined || value === null || value === "") {
+        return null;
+    }
+    const date = new Date(value);
+    return Number.isNaN(date.getTime()) ? String(value) : date.toLocaleString();
+}
+
+/**
+ * Durations as servers report them and as Palantir shows them. A duration arrives as a number in a unit the caller
+ * names, or as an ISO-8601 duration such as PT1H30M or P1DT2H; each format takes milliseconds.
+ */
+class PalantirDurations {
+    static ISO_8601 = /^P(?:(\d+(?:\.\d+)?)D)?(?:T(?:(\d+(?:\.\d+)?)H)?(?:(\d+(?:\.\d+)?)M)?(?:(\d+(?:\.\d+)?)S)?)?$/;
+
+    /**
+     * The milliseconds a duration counts.
+     *
+     * @param value a number in the given unit, or an ISO-8601 duration
+     * @param unit the milliseconds one of the number counts: 1 for milliseconds, 1000 for seconds
+     * @returns {number|null} the milliseconds, or null when the value is not a duration
+     */
+    static millis(value, unit = 1) {
+        if (value === undefined || value === null || value === "") {
+            return null;
+        }
+        if (typeof value === "string" && /^P/i.test(value.trim())) {
+            const match = value.trim().toUpperCase().match(PalantirDurations.ISO_8601);
+            if (!match || match.slice(1).every(part => part === undefined)) {
+                return null;
+            }
+            const [days, hours, minutes, seconds] = match.slice(1).map(part => Number(part ?? 0));
+            return (((days * 24 + hours) * 60 + minutes) * 60 + seconds) * 1000;
+        }
+        const number = Number(value);
+        return Number.isFinite(number) ? number * unit : null;
+    }
+
+    /**
+     * A short duration, such as a request: 250 ms, 1.25 s.
+     *
+     * @param millis the milliseconds
+     * @returns {string} the duration
+     */
+    static short(millis) {
+        return millis < 1000 ? `${Math.round(millis)} ms` : `${(millis / 1000).toFixed(2)} s`;
+    }
+
+    /**
+     * A duration measured in nanoseconds, such as a span of a trace: 800 ns, 12.5 us, 3.2 ms, 1.25 s.
+     *
+     * @param value the nanoseconds
+     * @returns {string} the duration, or N/A when the value is not a number
+     */
+    static nanos(value) {
+        const nanos = Number(value);
+        if (!Number.isFinite(nanos)) {
+            return "N/A";
+        }
+        if (nanos < 1_000) {
+            return `${Math.round(nanos)} ns`;
+        }
+        if (nanos < 1_000_000) {
+            return `${(nanos / 1_000).toFixed(1)} us`;
+        }
+        if (nanos < 1_000_000_000) {
+            return `${(nanos / 1_000_000).toFixed(1)} ms`;
+        }
+        return `${(nanos / 1_000_000_000).toFixed(2)} s`;
+    }
+
+    /**
+     * A duration of a session, to the second: 45s, 12m 5s, 2h 30m.
+     *
+     * @param millis the milliseconds
+     * @returns {string} the duration
+     */
+    static clock(millis) {
+        const seconds = Math.floor(millis / 1000);
+        if (seconds < 60) {
+            return `${Math.round(seconds)}s`;
+        }
+        const minutes = Math.floor(seconds / 60);
+        const remainingSeconds = Math.round(seconds % 60);
+        if (minutes < 60) {
+            return remainingSeconds > 0 ? `${minutes}m ${remainingSeconds}s` : `${minutes}m`;
+        }
+        const hours = Math.floor(minutes / 60);
+        const remainingMinutes = minutes % 60;
+        return remainingMinutes > 0 ? `${hours}h ${remainingMinutes}m` : `${hours}h`;
+    }
+
+    /**
+     * A long duration, such as how long a server has been up: 12 min, 3 h 5 min, 2 d 4 h.
+     *
+     * @param millis the milliseconds
+     * @returns {string} the duration
+     */
+    static span(millis) {
+        const seconds = millis / 1000;
+        const days = Math.floor(seconds / 86400);
+        const hours = Math.floor(seconds % 86400 / 3600);
+        const minutes = Math.floor(seconds % 3600 / 60);
+        return days > 0 ? `${days} d ${hours} h` : hours > 0 ? `${hours} h ${minutes} min` : `${minutes} min`;
+    }
+
+    /**
+     * A configured duration, in the largest unit it is a whole number of: 0 ms, 1500 ms, 30 s, 5 min, 2 h.
+     *
+     * @param millis the milliseconds
+     * @returns {string} the duration
+     */
+    static exact(millis) {
+        if (millis === 0) {
+            return "0 ms";
+        }
+        if (millis % 3_600_000 === 0) {
+            return `${millis / 3_600_000} h`;
+        }
+        if (millis % 60_000 === 0) {
+            return `${millis / 60_000} min`;
+        }
+        if (millis % 1_000 === 0) {
+            return `${millis / 1_000} s`;
+        }
+        return `${millis} ms`;
+    }
+}
+
+/**
  * Put a card view where a table sits, and show what to do before anything is searched.
  *
  * @param {string} tableId the table the cards stand in for

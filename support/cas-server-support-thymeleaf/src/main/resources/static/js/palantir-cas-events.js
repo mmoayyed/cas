@@ -4,10 +4,7 @@ async function initializeCasEventsOperations() {
         deferRender: true,
             pageLength: 10,
             autoWidth: false,
-            drawCallback: settings => {
-                $("#casEventsTable tr").addClass("mdc-data-table__row");
-                $("#casEventsTable td").addClass("mdc-data-table__cell");
-            }
+            drawCallback: () => decoratePalantirTableRows("#casEventsTable")
         });
 
         const casEvents = new PalantirCasEvents();
@@ -484,8 +481,7 @@ async function initializeAuditEventsOperations() {
                 }
             ],
             drawCallback: settings => {
-                $("#auditEventsTable tr").addClass("mdc-data-table__row");
-                $("#auditEventsTable td").addClass("mdc-data-table__cell");
+                decoratePalantirTableRows("#auditEventsTable");
                 namePalantirAuditTargetApplications("#auditEventsTable");
                 updateAuditActionsChart();
             }

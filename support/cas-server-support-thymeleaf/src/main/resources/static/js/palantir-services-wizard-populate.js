@@ -14,16 +14,225 @@ function populateWizardFromServiceDefinition(definition, options = {}) {
     const $wizardDialog = $("#editServiceWizardDialog").closest(".ui-dialog");
     $wizardDialog.addClass("is-populating").attr("aria-busy", "true");
 
-    // Set flag to prevent generateServiceDefinition from running during population
     isPopulatingWizard = true;
 
+    $("form#editServiceWizardForm input[data-param-name], form#editServiceWizardForm textarea[data-param-name]").each(function () {
+        const $input = $(this);
+        const paramName = $input.data("param-name");
+
+        if (!paramName) {
+            return;
+        }
+        if (paramName === "clientSecrets" && $input.attr("id") === "registeredServiceClientSecrets") {
+            return;
+        }
+        if (paramName === "contacts") {
+            return;
+        }
+
+        if ($input.closest("[id$='MapContainer']").length > 0) {
+            return;
+        }
+
+        const reader = $input.data("reader");
+        const setting = PalantirWizardFieldValues.getNestedValue(serviceDefinition, paramName);
+        const value = typeof reader === "function" ? reader(setting) : setting;
+
+        if (value !== undefined && value !== null) {
+            const stringValue = PalantirWizardFieldValues.arrayToString(value);
+            $input.val(stringValue);
+
+            if (paramName === "description") {
+                setDescriptionEditorValue(stringValue);
+            }
+
+            if (stringValue.length > 0) {
+                PalantirWizardFieldValues.floatMdcTextFieldLabel($input);
+            }
+        }
+    });
+
+    populateRegisteredServiceContacts(serviceDefinition, PalantirWizardFieldValues.floatMdcTextFieldLabel);
+
+    $("form#editServiceWizardForm select[data-param-name]").each(function () {
+        const $select = $(this);
+        const paramName = $select.data("param-name");
+
+        if (!paramName) {
+            return;
+        }
+
+        let value = PalantirWizardFieldValues.getNestedValue(serviceDefinition, paramName);
+
+        if (value !== undefined && value !== null) {
+            if (typeof value === "object" && value["@class"]) {
+                value = value["@class"];
+            }
+
+            PalantirWizardFieldValues.setSelectValue($select, value);
+        }
+    });
+
+    $("form#editServiceWizardForm select.jqueryui-multiselectmenu[data-param-name]").each(function () {
+        const $select = $(this);
+        const paramName = $select.data("param-name");
+
+        if (!paramName) {
+            return;
+        }
+
+        let value = PalantirWizardFieldValues.getNestedValue(serviceDefinition, paramName);
+
+        if (value !== undefined && value !== null) {
+            const arrayValue = PalantirWizardFieldValues.arrayToString(value);
+            PalantirWizardFieldValues.setMultiSelectValue($select, arrayValue);
+        }
+    });
+
+    $("form#editServiceWizardForm input[type='hidden'][data-param-name]").each(function () {
+        const $input = $(this);
+        const paramName = $input.data("param-name");
+        const inputId = $input.attr("id");
+
+        if (!paramName || !inputId) {
+            return;
+        }
+
+        const value = PalantirWizardFieldValues.getNestedValue(serviceDefinition, paramName);
+
+        if (value !== undefined && value !== null) {
+            PalantirWizardFieldValues.setSwitchButtonValue(inputId, value);
+        }
+    });
+
+    setTimeout(() => {
+        const mappedFieldContainers = new Set();
+
+        if (serviceDefinition.attributeReleasePolicy && serviceDefinition.attributeReleasePolicy.allowedAttributes) {
+            const policyClass = serviceDefinition.attributeReleasePolicy["@class"];
+            const policyShortName = getLastWord(policyClass);
+
+            $("form#editServiceWizardForm [id$='MapContainer']").each(function () {
+                const $container = $(this);
+                const $inputs = $container.find("input[data-param-name='attributeReleasePolicy.allowedAttributes']");
+
+                if ($inputs.length > 0 && $container.hasClass(policyShortName)) {
+                    const containerKey = `attributeReleasePolicy.allowedAttributes:${$container.attr("id")}`;
+                    if (!mappedFieldContainers.has(containerKey)) {
+                        mappedFieldContainers.add(containerKey);
+                        PalantirWizardFieldValues.populateMappedField("attributeReleasePolicy.allowedAttributes",
+                            serviceDefinition.attributeReleasePolicy.allowedAttributes, policyClass);
+                        return false;
+                    }
+                }
+            });
+        }
+
+        $("form#editServiceWizardForm [id$='MapContainer']").each(function () {
+            const $container = $(this);
+
+            if (isWizardContainerSwitchedOff($container[0])) {
+                return;
+            }
+
+            const $inputs = $container.find("input[data-param-name]");
+
+            if ($inputs.length > 0) {
+                const paramName = $inputs.first().data("param-name");
+                const containerKey = `${paramName}:${$container.attr("id")}`;
+                if (paramName && !mappedFieldContainers.has(containerKey)) {
+                    mappedFieldContainers.add(containerKey);
+                    const mapData = PalantirWizardFieldValues.getNestedValue(serviceDefinition, paramName);
+                    if (mapData) {
+                        const policy = paramName.includes(".") ? serviceDefinition[paramName.split(".")[0]] : null;
+                        const policyClass = policy !== null && typeof policy === "object" && !Array.isArray(policy)
+                            ? policy["@class"] ?? null
+                            : null;
+                        PalantirWizardFieldValues.populateMappedField(paramName, mapData, policyClass);
+                    }
+                }
+            }
+        });
+    }, 0);
+
+    const serviceClass = serviceDefinition["@class"];
+    if (serviceClass) {
+        if (serviceClass.includes("OAuthRegisteredService") || serviceClass.includes("OidcRegisteredService")) {
+            if (typeof populateRegisteredServiceClientSecrets === "function") {
+                populateRegisteredServiceClientSecrets(serviceDefinition);
+            }
+            if (serviceDefinition.supportedGrantTypes) {
+                const $grantTypes = $("select#registeredServiceSupportedGrantTypes");
+                PalantirWizardFieldValues.setMultiSelectValue($grantTypes, PalantirWizardFieldValues.arrayToString(serviceDefinition.supportedGrantTypes));
+            }
+            if (serviceDefinition.supportedResponseTypes) {
+                const $responseTypes = $("select#registeredServiceSupportedResponseTypes");
+                PalantirWizardFieldValues.setMultiSelectValue($responseTypes, PalantirWizardFieldValues.arrayToString(serviceDefinition.supportedResponseTypes));
+            }
+            if (serviceDefinition.scopes) {
+                const $scopes = $("select#registeredServiceScopes");
+                PalantirWizardFieldValues.setMultiSelectValue($scopes, PalantirWizardFieldValues.arrayToString(serviceDefinition.scopes));
+            }
+        }
+
+        if (serviceClass.includes("SamlRegisteredService")) {
+            if (serviceDefinition.attributeNameFormats) {
+                PalantirWizardFieldValues.populateMappedField("attributeNameFormats", serviceDefinition.attributeNameFormats);
+            }
+            if (serviceDefinition.attributeFriendlyNames) {
+                PalantirWizardFieldValues.populateMappedField("attributeFriendlyNames", serviceDefinition.attributeFriendlyNames);
+            }
+            if (serviceDefinition.attributeValueTypes) {
+                PalantirWizardFieldValues.populateMappedField("attributeValueTypes", serviceDefinition.attributeValueTypes);
+            }
+        }
+    }
+
+    setTimeout(() => {
+        isPopulatingWizard = false;
+
+        $("form#editServiceWizardForm input[data-param-name]").each(function () {
+            const $input = $(this);
+            const value = $input.val();
+            if (value && value.length > 0) {
+                $input.parent().removeClass("missing-required-field");
+                if (this.setCustomValidity) {
+                    this.setCustomValidity("");
+                }
+            }
+        });
+
+        generateServiceDefinition();
+        $wizardDialog.removeClass("is-populating").removeAttr("aria-busy");
+        PalantirWizardChains.render(true);
+        if (typeof options.done === "function") {
+            options.done();
+        }
+        if (options.focus === false) {
+            return;
+        }
+
+        setTimeout(() => {
+            const $firstInput = $("form#editServiceWizardForm input[data-param-name]:visible").first();
+            if ($firstInput.length > 0) {
+                $firstInput.trigger("focus");
+            }
+        }, 300);
+    }, 0);
+}
+
+/**
+ * Read values out of an application definition and put them into the fields of the application wizard: text fields,
+ * menus, multiple choice menus, switches and mapped fields.
+ */
+class PalantirWizardFieldValues {
     /**
      * Extracts a nested value from an object using dot notation path
      * @param {Object} obj - The object to extract from
      * @param {string} path - Dot notation path (e.g., "accessStrategy.enabled")
      * @returns {*} The value at the path, or undefined if not found
      */
-    function getNestedValue(obj, path) {
+    static getNestedValue(obj, path) {
         if (!obj || !path) {
             return undefined;
         }
@@ -44,7 +253,7 @@ function populateWizardFromServiceDefinition(definition, options = {}) {
      * @param {*} value - The value to convert
      * @returns {string} Comma-separated string or original value as string
      */
-    function arrayToString(value) {
+    static arrayToString(value) {
         if (Array.isArray(value)) {
             if (value.length === 2 && typeof value[0] === "string" && value[0].startsWith("java.util.") && Array.isArray(value[1])) {
                 return value[1].join(",");
@@ -59,32 +268,25 @@ function populateWizardFromServiceDefinition(definition, options = {}) {
      * Also removes the missing-required-field class and clears validation errors
      * @param {jQuery} $input - The input element
      */
-    function floatMdcTextFieldLabel($input) {
+    static floatMdcTextFieldLabel($input) {
         const textFieldEl = $input.closest(".mdc-text-field")[0];
         if (textFieldEl) {
-            // Add the floating label class
             textFieldEl.classList.add("mdc-text-field--label-floating");
 
-            // Handle the notched outline
             const notchedOutline = textFieldEl.querySelector(".mdc-notched-outline");
             if (notchedOutline) {
                 notchedOutline.classList.add("mdc-notched-outline--notched");
             }
 
-            // Re-attach the MDC text field to update its state
             try {
                 const mdcTextField = mdc.textField.MDCTextField.attachTo(textFieldEl);
-                // Force layout update
                 mdcTextField.layout();
             } catch (e) {
-                // Component may already be attached, which is fine
             }
         }
 
-        // Remove the missing-required-field class from parent if value is set
         if ($input.val() && $input.val().length > 0) {
             $input.parent().removeClass("missing-required-field");
-            // Clear any custom validity
             if ($input[0] && $input[0].setCustomValidity) {
                 $input[0].setCustomValidity("");
             }
@@ -96,18 +298,16 @@ function populateWizardFromServiceDefinition(definition, options = {}) {
      * @param {jQuery} $select - The select element
      * @param {string} value - The value to set
      */
-    function setSelectValue($select, value) {
+    static setSelectValue($select, value) {
         if (!$select.length || value === undefined || value === null) {
             return;
         }
 
-        // Convert booleans to strings
         let stringValue = value;
         if (typeof value === "boolean") {
             stringValue = value.toString();
         }
 
-        // Try to find the option with exact match, then uppercase, then lowercase
         let $option = $select.find(`option[value="${stringValue}"]`);
         if ($option.length === 0) {
             $option = $select.find(`option[value="${stringValue.toString().toUpperCase()}"]`);
@@ -124,7 +324,6 @@ function populateWizardFromServiceDefinition(definition, options = {}) {
             try {
                 $select.selectmenu("refresh");
             } catch (e) {
-                // Selectmenu not initialized yet
             }
 
             const handlerNames = $select.data("change-handler");
@@ -144,7 +343,7 @@ function populateWizardFromServiceDefinition(definition, options = {}) {
      * @param {jQuery} $select - The select element
      * @param {Array|string} values - The values to set
      */
-    function setMultiSelectValue($select, values) {
+    static setMultiSelectValue($select, values) {
         if (!$select.length) {
             return;
         }
@@ -169,7 +368,7 @@ function populateWizardFromServiceDefinition(definition, options = {}) {
      * @param {string} buttonId - The button ID (without Button suffix)
      * @param {boolean} value - The value to set
      */
-    function setSwitchButtonValue(buttonId, value) {
+    static setSwitchButtonValue(buttonId, value) {
         const $input = $(`input#${buttonId}`);
         const $button = $(`button#${buttonId}Button`);
 
@@ -190,7 +389,7 @@ function populateWizardFromServiceDefinition(definition, options = {}) {
      * @param {Object} mapData - The map data object
      * @param {string} policyClassName - Optional: the policy class name to find the correct container
      */
-    function populateMappedField(containerFieldName, mapData, policyClassName = null) {
+    static populateMappedField(containerFieldName, mapData, policyClassName = null) {
         if (!mapData || typeof mapData !== "object") {
             return;
         }
@@ -200,39 +399,34 @@ function populateWizardFromServiceDefinition(definition, options = {}) {
             return;
         }
 
-        // Find inputs matching the param name
         let $inputs = $(`form#editServiceWizardForm input[data-param-name="${containerFieldName}"]`);
         if ($inputs.length === 0) {
             return;
         }
 
-        // If a policy class name is provided, find the container that matches
         let $container = null;
         if (policyClassName) {
             const policyShortName = getLastWord(policyClassName);
-            // Find a container that has the policy class in its CSS classes
             $inputs.each(function () {
                 const $potentialContainer = $(this).closest("[id$='MapContainer']");
                 if ($potentialContainer.hasClass(policyShortName) ||
                     $potentialContainer.find(`.${policyShortName}`).length > 0 ||
                     $potentialContainer.closest(`.${policyShortName}`).length > 0) {
                     $container = $potentialContainer;
-                    return false; // break
+                    return false;
                 }
             });
         }
 
-        // Fallback: find a policy-enabled container or the first container
         if (!$container || !$container.length) {
             const $firstKeyInput = $inputs.first();
             $container = $firstKeyInput.closest("[id$='MapContainer']");
 
-            // Inactive sidebar sections may hide an otherwise enabled container
             $inputs.each(function () {
                 const $potentialContainer = $(this).closest("[id$='MapContainer']");
                 if (!isWizardContainerSwitchedOff($potentialContainer[0])) {
                     $container = $potentialContainer;
-                    return false; // break
+                    return false;
                 }
             });
         }
@@ -246,20 +440,20 @@ function populateWizardFromServiceDefinition(definition, options = {}) {
         function mapFieldValueToString(value, role) {
             if (typeof value === "object" && value !== null && !Array.isArray(value)) {
                 if (role && role !== "value") {
-                    return value[role] !== undefined ? arrayToString(value[role]) : "";
+                    return value[role] !== undefined ? PalantirWizardFieldValues.arrayToString(value[role]) : "";
                 }
                 if (value["@class"]) {
                     if (value.pattern) {
                         return value.pattern;
                     }
                     if (value.values) {
-                        return arrayToString(value.values);
+                        return PalantirWizardFieldValues.arrayToString(value.values);
                     }
                     return JSON.stringify(value);
                 }
-                return arrayToString(value);
+                return PalantirWizardFieldValues.arrayToString(value);
             }
-            return arrayToString(value);
+            return PalantirWizardFieldValues.arrayToString(value);
         }
 
         entries.forEach(([key, value], index) => {
@@ -273,7 +467,7 @@ function populateWizardFromServiceDefinition(definition, options = {}) {
                 const $keyInput = $row.find(`input[data-param-name="${containerFieldName}"][data-mapped-field-role='key']`).first();
                 if ($keyInput.length > 0) {
                     $keyInput.val(key).trigger("input");
-                    floatMdcTextFieldLabel($keyInput);
+                    PalantirWizardFieldValues.floatMdcTextFieldLabel($keyInput);
                 }
 
                 $row.find(`input[data-param-name="${containerFieldName}"][data-mapped-field-role]`)
@@ -292,237 +486,13 @@ function populateWizardFromServiceDefinition(definition, options = {}) {
                             $input.removeAttr("data-mapped-value-type data-mapped-value-key");
                         }
                         $input.val(valueStr).trigger("input");
-                        floatMdcTextFieldLabel($input);
+                        PalantirWizardFieldValues.floatMdcTextFieldLabel($input);
                     });
             }
         });
     }
-
-    // Populate all input fields
-    $("form#editServiceWizardForm input[data-param-name], form#editServiceWizardForm textarea[data-param-name]").each(function () {
-        const $input = $(this);
-        const paramName = $input.data("param-name");
-
-        if (!paramName) {
-            return;
-        }
-        if (paramName === "clientSecrets" && $input.attr("id") === "registeredServiceClientSecrets") {
-            return;
-        }
-        if (paramName === "contacts") {
-            return;
-        }
-
-        // Skip if this is part of a mapped field (handled separately)
-        if ($input.closest("[id$='MapContainer']").length > 0) {
-            return;
-        }
-
-        const reader = $input.data("reader");
-        const setting = getNestedValue(serviceDefinition, paramName);
-        const value = typeof reader === "function" ? reader(setting) : setting;
-
-        if (value !== undefined && value !== null) {
-            const stringValue = arrayToString(value);
-            $input.val(stringValue);
-
-            // Special handling for description field with WYSIWYG editor
-            if (paramName === "description") {
-                setDescriptionEditorValue(stringValue);
-            }
-
-            // Float the label if we have a value
-            if (stringValue.length > 0) {
-                floatMdcTextFieldLabel($input);
-            }
-        }
-    });
-
-    populateRegisteredServiceContacts(serviceDefinition, floatMdcTextFieldLabel);
-
-    // Populate select fields
-    $("form#editServiceWizardForm select[data-param-name]").each(function () {
-        const $select = $(this);
-        const paramName = $select.data("param-name");
-
-        if (!paramName) {
-            return;
-        }
-
-        let value = getNestedValue(serviceDefinition, paramName);
-
-        if (value !== undefined && value !== null) {
-            // Handle objects with @class property
-            if (typeof value === "object" && value["@class"]) {
-                value = value["@class"];
-            }
-
-            setSelectValue($select, value);
-        }
-    });
-
-    // Populate multi-select fields (TomSelect)
-    $("form#editServiceWizardForm select.jqueryui-multiselectmenu[data-param-name]").each(function () {
-        const $select = $(this);
-        const paramName = $select.data("param-name");
-
-        if (!paramName) {
-            return;
-        }
-
-        let value = getNestedValue(serviceDefinition, paramName);
-
-        if (value !== undefined && value !== null) {
-            const arrayValue = arrayToString(value);
-            setMultiSelectValue($select, arrayValue);
-        }
-    });
-
-    // Populate switch buttons (hidden inputs with corresponding buttons)
-    $("form#editServiceWizardForm input[type='hidden'][data-param-name]").each(function () {
-        const $input = $(this);
-        const paramName = $input.data("param-name");
-        const inputId = $input.attr("id");
-
-        if (!paramName || !inputId) {
-            return;
-        }
-
-        const value = getNestedValue(serviceDefinition, paramName);
-
-        if (value !== undefined && value !== null) {
-            setSwitchButtonValue(inputId, value);
-        }
-    });
-
-    setTimeout(() => {
-        const mappedFieldContainers = new Set();
-
-        // First, handle attributeReleasePolicy.allowedAttributes specially
-        // because it needs to find the right container based on the policy class
-        if (serviceDefinition.attributeReleasePolicy && serviceDefinition.attributeReleasePolicy.allowedAttributes) {
-            const policyClass = serviceDefinition.attributeReleasePolicy["@class"];
-            const policyShortName = getLastWord(policyClass);
-
-            // Find the container with the matching policy class
-            $("form#editServiceWizardForm [id$='MapContainer']").each(function () {
-                const $container = $(this);
-                const $inputs = $container.find("input[data-param-name='attributeReleasePolicy.allowedAttributes']");
-
-                if ($inputs.length > 0 && $container.hasClass(policyShortName)) {
-                    const containerKey = `attributeReleasePolicy.allowedAttributes:${$container.attr("id")}`;
-                    if (!mappedFieldContainers.has(containerKey)) {
-                        mappedFieldContainers.add(containerKey);
-                        populateMappedField("attributeReleasePolicy.allowedAttributes",
-                            serviceDefinition.attributeReleasePolicy.allowedAttributes, policyClass);
-                        return false; // break
-                    }
-                }
-            });
-        }
-
-        // Then handle other mapped fields
-        $("form#editServiceWizardForm [id$='MapContainer']").each(function () {
-            const $container = $(this);
-
-            // Skip disabled policy containers, including when their sidebar section is inactive
-            if (isWizardContainerSwitchedOff($container[0])) {
-                return;
-            }
-
-            const $inputs = $container.find("input[data-param-name]");
-
-            if ($inputs.length > 0) {
-                const paramName = $inputs.first().data("param-name");
-                // Create a unique key based on paramName and container ID to avoid conflicts
-                const containerKey = `${paramName}:${$container.attr("id")}`;
-                if (paramName && !mappedFieldContainers.has(containerKey)) {
-                    mappedFieldContainers.add(containerKey);
-                    const mapData = getNestedValue(serviceDefinition, paramName);
-                    if (mapData) {
-                        // Pass the attribute release policy class if applicable
-                        const policy = paramName.includes(".") ? serviceDefinition[paramName.split(".")[0]] : null;
-                        const policyClass = policy !== null && typeof policy === "object" && !Array.isArray(policy)
-                            ? policy["@class"] ?? null
-                            : null;
-                        populateMappedField(paramName, mapData, policyClass);
-                    }
-                }
-            }
-        });
-    }, 0);
-
-    // Handle special cases for different service types
-    const serviceClass = serviceDefinition["@class"];
-    if (serviceClass) {
-        // OAuth/OIDC specific fields
-        if (serviceClass.includes("OAuthRegisteredService") || serviceClass.includes("OidcRegisteredService")) {
-            if (typeof populateRegisteredServiceClientSecrets === "function") {
-                populateRegisteredServiceClientSecrets(serviceDefinition);
-            }
-            if (serviceDefinition.supportedGrantTypes) {
-                const $grantTypes = $("select#registeredServiceSupportedGrantTypes");
-                setMultiSelectValue($grantTypes, arrayToString(serviceDefinition.supportedGrantTypes));
-            }
-            if (serviceDefinition.supportedResponseTypes) {
-                const $responseTypes = $("select#registeredServiceSupportedResponseTypes");
-                setMultiSelectValue($responseTypes, arrayToString(serviceDefinition.supportedResponseTypes));
-            }
-            if (serviceDefinition.scopes) {
-                const $scopes = $("select#registeredServiceScopes");
-                setMultiSelectValue($scopes, arrayToString(serviceDefinition.scopes));
-            }
-        }
-
-        // SAML specific fields
-        if (serviceClass.includes("SamlRegisteredService")) {
-            if (serviceDefinition.attributeNameFormats) {
-                populateMappedField("attributeNameFormats", serviceDefinition.attributeNameFormats);
-            }
-            if (serviceDefinition.attributeFriendlyNames) {
-                populateMappedField("attributeFriendlyNames", serviceDefinition.attributeFriendlyNames);
-            }
-            if (serviceDefinition.attributeValueTypes) {
-                populateMappedField("attributeValueTypes", serviceDefinition.attributeValueTypes);
-            }
-        }
-    }
-
-    setTimeout(() => {
-        isPopulatingWizard = false;
-
-        // Clean up any missing-required-field classes on fields that have values
-        $("form#editServiceWizardForm input[data-param-name]").each(function () {
-            const $input = $(this);
-            const value = $input.val();
-            if (value && value.length > 0) {
-                $input.parent().removeClass("missing-required-field");
-                if (this.setCustomValidity) {
-                    this.setCustomValidity("");
-                }
-            }
-        });
-
-        generateServiceDefinition();
-        $wizardDialog.removeClass("is-populating").removeAttr("aria-busy");
-        PalantirWizardChains.render(true);
-        if (typeof options.done === "function") {
-            options.done();
-        }
-        if (options.focus === false) {
-            return;
-        }
-
-        // Focus on the first visible input field after dialog is fully ready
-        // Use a longer timeout to ensure MDC dialog animation is complete
-        setTimeout(() => {
-            const $firstInput = $("form#editServiceWizardForm input[data-param-name]:visible").first();
-            if ($firstInput.length > 0) {
-                $firstInput.trigger("focus");
-            }
-        }, 300);
-    }, 0);
 }
+
 
 /**
  * The contacts the wizard's three contact tabs hold while a definition is generated, by tab, so the details of one

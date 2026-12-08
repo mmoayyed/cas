@@ -668,13 +668,6 @@ class PalantirHome {
         return Number.isFinite(value) ? new Intl.NumberFormat().format(value) : "—";
     }
 
-    static duration(seconds) {
-        const days = Math.floor(seconds / 86400);
-        const hours = Math.floor(seconds % 86400 / 3600);
-        const minutes = Math.floor(seconds % 3600 / 60);
-        return days > 0 ? `${days} d ${hours} h` : hours > 0 ? `${hours} h ${minutes} min` : `${minutes} min`;
-    }
-
     static time(value) {
         const date = new Date(value);
         return Number.isNaN(date.getTime()) ? "" : date.toLocaleTimeString([], {hour: "2-digit", minute: "2-digit"});
@@ -737,7 +730,7 @@ class PalantirHome {
             .append($("<span>", {class: "palantir-home__beacon", "aria-hidden": "true"}).append($("<i>", {class: `mdi ${icon}`})));
         const running = $("<p>", {class: "palantir-home__status-where"})
             .append(document.createTextNode("Running for "))
-            .append($("<b>", {text: PalantirHome.duration(server.uptimeSeconds)}));
+            .append($("<b>", {text: PalantirDurations.span(server.uptimeSeconds * 1000)}));
         if (server.host) {
             running.append(document.createTextNode(" on ")).append($("<code>", {text: server.host, title: "The host the login page footer shows"}));
         }

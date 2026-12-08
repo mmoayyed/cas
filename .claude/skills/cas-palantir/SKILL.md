@@ -186,6 +186,18 @@ General view, theme and template rules are in the `cas-ui` skill.
 - Polled tables redraw with `draw(false)` so paging survives a refresh, and each poll is wrapped in `palantirOneAtATime`
   (palantir-utils.js) so a slow endpoint never gets a second request while the first is on its way; a reload after a
   change calls the unwrapped function. Every value in an actuator URL path or query goes through `encodeURIComponent`.
+- Durations and times use the shared helpers in palantir-utils.js, never a page's own formatter: `PalantirDurations.millis(value,
+  unit)` reads a number in the given unit or an ISO-8601 duration (`PT1H30M`, `P1DT2H`) and answers milliseconds or
+  null, and `short` (requests), `nanos` (trace spans), `clock` (sessions), `span` (uptime) and `exact` (configured
+  intervals) format milliseconds; `palantirLocalTime(value)` shows a server time. A data table decorates its rows with
+  `decoratePalantirTableRows(selector)` in its `drawCallback` and its search, length and paging controls with
+  `applyMdcDataTableControls(selector)`.
+- A page initializer stays short: a part of the page with its own tables and state is a class with static state, a
+  static `initialize()` that builds its tables and static methods that read and draw (the System page:
+  `PalantirSystemCharts`, `PalantirSystemInfo`, `PalantirHttpActivity`, `PalantirHeapDump`, `PalantirLiveMemory`), or a
+  function that builds it and returns what loads it later (`initializeSpringBeans()` on the Configuration page). Move
+  nested functions out with the scope analysis (espree and eslint-scope): a nested function is movable when it reads
+  none of its parent's variables, and references are rewritten from the scope's references, never by text search.
 - Definition JSON is read with `palantirParseJson` and written with `palantirStringifyJson` (palantir-utils.js), never
   plain `JSON.parse`/`JSON.stringify`: ids above 2^53 are kept as their digits and written back as numbers. A field
   that produces such an id registers it with `palantirLargeId`; digit strings that were text stay text.

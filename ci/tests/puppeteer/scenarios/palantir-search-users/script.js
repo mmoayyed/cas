@@ -458,6 +458,59 @@ async function verifyEndAllSessions(browser, page) {
 }
 
 /**
+ * Revoke every consent decision of casuser from the Users page: the consent card counts the decisions, offers one
+ * Revoke per decision and one to revoke them all, which asks first, naming the user, and then asks CAS to delete the
+ * decisions of that user in one request.
+ *
+ * @param page the puppeteer page
+ */
+async function verifyRevokeAllConsent(page) {
+    await cas.separator();
+    if (!await page.evaluate(() => Boolean(CasActuatorEndpoints.attributeConsent()))) {
+        await cas.logy("Attribute consent endpoint is not available; skipping");
+        return;
+    }
+    const drawn = await page.evaluate(() => {
+        const view = $(`<div>${PalantirUserLookup.consentDecisions([
+            {decision: {id: 1, principal: "casuser", service: "https://app.example.org", createdDate: new Date().toISOString()}, attributes: {mail: ["casuser@example.org"]}},
+            {decision: {id: 2, principal: "casuser", service: "https://other.example.org", createdDate: new Date().toISOString()}, attributes: {}}
+        ])}</div>`);
+        return {
+            count: view.find(".palantir-token-summary__text").text().trim(),
+            revokeAll: view.find("[data-user-action='revoke-all-consent']").text().trim(),
+            revokeAllWrite: view.find("[data-user-action='revoke-all-consent']").attr("data-palantir-write"),
+            revokes: view.find("[data-user-action='revoke-consent']").toArray().map((button) => `${button.dataset.principal}/${button.dataset.id}`)
+        };
+    });
+    await cas.log(`Consent decisions card: ${JSON.stringify(drawn)}`);
+    assert(drawn.count === "2 decisions" && drawn.revokeAll === "Revoke All Decisions" && drawn.revokeAllWrite === "attributeConsent");
+    assert(JSON.stringify(drawn.revokes) === JSON.stringify(["casuser/1", "casuser/2"]));
+
+    await page.evaluate(() => lookUpPalantirUser("casuser"));
+    await page.waitForFunction(() => PalantirUserLookup.currentUsername === "casuser"
+        && $("#userLookupResults .palantir-user-card.is-loading").length === 0, {timeout: 60000});
+    await page.evaluate(() => {
+        const card = $("#userLookupResults [data-user-source='consent']");
+        card.prop("hidden", false).append(PalantirUserLookup.consentDecisions([
+            {decision: {id: 1, principal: "casuser", service: "https://app.example.org"}, attributes: {}}
+        ]));
+    });
+    const button = "#userLookupResults [data-user-source='consent'] [data-user-action='revoke-all-consent']";
+    await page.waitForSelector(button, {timeout: 10000});
+    await page.$eval(button, (element) => element.click());
+    await page.waitForFunction(() => Swal.isVisible() && Swal.getTitle()?.textContent === "Revoke Every Consent Decision of casuser?", {timeout: 10000});
+    const [response] = await Promise.all([
+        page.waitForResponse((answer) => answer.request().method() === "DELETE"
+            && answer.url().toLowerCase().endsWith("/attributeconsent/casuser"), {timeout: 30000}),
+        page.click(".swal2-confirm")
+    ]);
+    assert(response.ok(), `CAS deletes every consent decision of casuser: ${response.status()}`);
+    const after = await page.evaluate(async () => (await $.get(`${CasActuatorEndpoints.attributeConsent()}/casuser`)).length);
+    assert(after === 0, `casuser has no consent decision left: ${after}`);
+    await cas.logg("Revoked every consent decision of casuser from the Users page");
+}
+
+/**
  * Follow the links of an SSO session on the Users page: its ticket opens the Tickets page and looks the ticket up there
  * without putting it in the address, and a service URL opens the application CAS picks for it. A tenant is plain text
  * here, since the Multitenancy page is not offered.
@@ -969,6 +1022,7 @@ async function waitForApplications(page) {
     await verifyUserLookup(page, failures);
     await verifySessionAndTokenCards(page, failures);
     await verifyEndAllSessions(browser, page);
+    await verifyRevokeAllConsent(page);
     await verifyInterruptInquiry(page);
     await verifyImpersonationAccounts(page);
     await verifyThrottlesUsername(page);

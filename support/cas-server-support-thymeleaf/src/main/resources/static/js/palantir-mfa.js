@@ -577,8 +577,7 @@ class PalantirMfaProviders {
                 }
             },
             drawCallback: settings => {
-                $("#mfaProviderSettingsTable tr").addClass("mdc-data-table__row");
-                $("#mfaProviderSettingsTable td").addClass("mdc-data-table__cell");
+                decoratePalantirTableRows("#mfaProviderSettingsTable");
                 const api = settings.api;
                 const rows = api.rows({page: "current"}).nodes();
                 let last = null;
@@ -1059,8 +1058,7 @@ async function initializeMultifactorOperations() {
             {visible: false, targets: 8}
         ],
         drawCallback: function () {
-            $("#mfaDevicesTable tr").addClass("mdc-data-table__row");
-            $("#mfaDevicesTable td").addClass("mdc-data-table__cell");
+            decoratePalantirTableRows("#mfaDevicesTable");
             renderPalantirRecordCards(this.api(), "mfaDevicesCards", mfaDeviceCard,
                 username => `No multifactor devices are registered for ${username}.`);
         }
@@ -1173,10 +1171,7 @@ async function initializeTrustedMultifactorOperations() {
         columnDefs: [
             {visible: false, targets: 7}
         ],
-        drawCallback: settings => {
-            $("#mfaTrustedDevicesTable tr").addClass("mdc-data-table__row");
-            $("#mfaTrustedDevicesTable td").addClass("mdc-data-table__cell");
-        }
+        drawCallback: () => decoratePalantirTableRows("#mfaTrustedDevicesTable")
     });
 
     function removeMfaTrustedDevice(context) {

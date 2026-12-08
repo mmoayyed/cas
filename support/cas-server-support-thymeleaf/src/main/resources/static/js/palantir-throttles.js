@@ -9,10 +9,7 @@ async function initializeThrottlesOperations() {
             {width: "10%", targets: 4},
             {width: "20%", targets: 5}
         ],
-        drawCallback: settings => {
-            $("#throttlesTable tr").addClass("mdc-data-table__row");
-            $("#throttlesTable td").addClass("mdc-data-table__cell");
-        }
+        drawCallback: () => decoratePalantirTableRows("#throttlesTable")
     });
 
     function removeThrottledAttempt(context) {

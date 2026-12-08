@@ -32,7 +32,8 @@ class PalantirUserLookup {
         "remove-mfa-device": "mfaDevices",
         "remove-trusted-device": "multifactorTrustedDevices",
         "remove-throttle": "throttles",
-        "revoke-consent": "attributeConsent"
+        "revoke-consent": "attributeConsent",
+        "revoke-all-consent": "attributeConsent"
     };
 
     /**
@@ -100,16 +101,7 @@ class PalantirUserLookup {
                 available: PalantirAvailability.USER_LOOKUP.consent,
                 load: async username => await PalantirUserLookup.get(
                     `${CasActuatorEndpoints.attributeConsent()}/${encodeURIComponent(username)}`) ?? [],
-                render: entries => PalantirUserLookup.list(entries.map(entry => ({
-                    primary: entry.decision?.service,
-                    secondary: [PalantirUserLookup.when(entry.decision?.createdDate),
-                        PalantirUserLookup.count(Object.keys(entry.attributes ?? {}).length, "attribute")],
-                    action: {
-                        name: "revoke-consent",
-                        label: "Revoke",
-                        data: {principal: entry.decision?.principal, id: entry.decision?.id}
-                    }
-                })))
+                render: entries => PalantirUserLookup.consentDecisions(entries)
             },
             {
                 key: "attributes",
@@ -139,10 +131,7 @@ class PalantirUserLookup {
                     const table = $("#userLookupAttributesTable").DataTable({
                         pageLength: 10,
                         autoWidth: false,
-                        drawCallback: () => {
-                            $("#userLookupAttributesTable tr").addClass("mdc-data-table__row");
-                            $("#userLookupAttributesTable td").addClass("mdc-data-table__cell");
-                        }
+                        drawCallback: () => decoratePalantirTableRows("#userLookupAttributesTable")
                     });
                     for (const [name, values] of attributes) {
                         table.row.add({
@@ -331,8 +320,7 @@ class PalantirUserLookup {
                             {targets: 3, className: "palantir-user-card__resource"}
                         ],
                         drawCallback: () => {
-                            $("#userLookupActivityTable tr").addClass("mdc-data-table__row");
-                            $("#userLookupActivityTable td").addClass("mdc-data-table__cell");
+                            decoratePalantirTableRows("#userLookupActivityTable");
                             namePalantirAuditTargetApplications("#userLookupActivityTable");
                         }
                     });
@@ -435,6 +423,37 @@ class PalantirUserLookup {
                 </button>
             </div>
             <div class="palantir-identity-list">${cards.join("")}</div>`;
+    }
+
+    /**
+     * Draw the consent decisions of the user, one per application, each with its own Revoke and one to revoke them
+     * all.
+     *
+     * @param entries the consent decisions of the user, each with the attributes it was given for
+     * @returns {string} the markup
+     */
+    static consentDecisions(entries) {
+        const rows = entries.map(entry => ({
+            primary: entry.decision?.service,
+            secondary: [PalantirUserLookup.when(entry.decision?.createdDate),
+                PalantirUserLookup.count(Object.keys(entry.attributes ?? {}).length, "attribute")],
+            action: {
+                name: "revoke-consent",
+                label: "Revoke",
+                data: {principal: entry.decision?.principal, id: entry.decision?.id}
+            }
+        }));
+        return `
+            <div class="palantir-token-summary">
+                <span class="palantir-token-summary__text">
+                    <strong>${PalantirUserLookup.count(entries.length, "decision")}</strong>
+                </span>
+                <button type="button" class="palantir-button is-danger palantir-user-card__bulk" data-user-action="revoke-all-consent"
+                        data-palantir-write="attributeConsent">
+                    <i class="mdi mdi-cancel" aria-hidden="true"></i>Revoke All Decisions
+                </button>
+            </div>
+            ${PalantirUserLookup.list(rows)}`;
     }
 
     /**
@@ -1145,6 +1164,11 @@ class PalantirUserLookup {
                 text: "The application can no longer use it, and has to ask the user again.",
                 urls: () => [PalantirUserLookup.tokens.get(data.token)].filter(Boolean)
                     .map(token => `${CasActuatorEndpoints.oauthTokens()}/${encodeURIComponent(token)}`)
+            },
+            "revoke-all-consent": {
+                title: `Revoke Every Consent Decision of ${PalantirUserLookup.currentUsername}?`,
+                text: "The user is asked for consent again the next time an application asks for their attributes.",
+                url: () => `${CasActuatorEndpoints.attributeConsent()}/${encodeURIComponent(PalantirUserLookup.currentUsername)}`
             },
             "revoke-all-tokens": {
                 title: `Revoke Every Token of ${PalantirUserLookup.currentUsername}?`,

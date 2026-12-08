@@ -218,14 +218,6 @@ function renderVulnerabilitySeverityBreakdown(vulnerabilities) {
     showElements($("#casVulnerabilitiesSeverityBreakdown"));
 }
 
-function formatDependencyTimestamp(value) {
-    if (!value) {
-        return "";
-    }
-    const date = new Date(value);
-    return Number.isNaN(date.getTime()) ? String(value) : date.toLocaleString();
-}
-
 function dependenciesVulnerabilitiesEndpoint() {
     const endpoint = CasActuatorEndpoints.dependencies();
     return endpoint ? `${endpoint.replace(/\/$/, "")}/vulnerabilities` : undefined;
@@ -262,4 +254,275 @@ function hideDependenciesTab() {
 
 function hideVulnerabilitiesTab() {
     setSystemJqueryTabAvailable("#casvulnerabilitiestab", "#casvulnerabilities-tab", false);
+}
+
+/**
+ * The System Info panel: what the info endpoint reports, the CAS modules, the dependencies and their known
+ * vulnerabilities. The info endpoint is read once for every reader that asks at the same time.
+ */
+class PalantirSystemInfo {
+    static systemDataRequest = null;
+
+    static dependenciesLoaded = false;
+
+    static vulnerabilitiesLoaded = false;
+
+    static systemTable = null;
+
+    static casDependenciesTable = null;
+
+    static casVulnerabilitiesTable = null;
+
+    /**
+     * Build the tables of this part of the System page.
+     */
+    static initialize() {
+        PalantirSystemInfo.systemTable = $("#systemTable").DataTable({
+            deferRender: true,
+            pageLength: 10,
+            autoWidth: false,
+            drawCallback: () => decoratePalantirTableRows("#systemTable")
+        });
+
+        PalantirSystemInfo.casDependenciesTable = $("#casDependenciesTable").DataTable({
+            deferRender: true,
+            pageLength: 10,
+            autoWidth: false,
+            order: [[1, "asc"]],
+            columns: [
+                {
+                    data: "groupId",
+                    width: "28%",
+                    render: (data, type) => type === "display" ? `${palantirCode(data)}` : data
+                },
+                {
+                    data: "artifactId",
+                    width: "26%",
+                    render: (data, type) => type === "display" ? `${palantirCode(data)}` : data
+                },
+                {
+                    data: "version",
+                    width: "12%",
+                    render: (data, type) => type === "display" ? renderDependencyVersion(data) : data
+                },
+                {
+                    data: "source",
+                    width: "34%",
+                    render: (data, type) => type === "display" ? `${palantirCode(data)}` : data
+                }
+            ],
+            initComplete: () => applyMdcDataTableControls("#casDependenciesTable"),
+            drawCallback: settings => {
+                decoratePalantirTableRows("#casDependenciesTable");
+                applyMdcDataTableControls("#casDependenciesTable");
+            }
+        });
+
+        PalantirSystemInfo.casVulnerabilitiesTable = $("#casVulnerabilitiesTable").DataTable({
+            deferRender: true,
+            pageLength: 10,
+            autoWidth: false,
+            order: [[6, "desc"]],
+            columns: [
+                {
+                    data: "id",
+                    width: "14%",
+                    render: (data, type) => type === "display" ? renderVulnerabilityId(data) : data
+                },
+                {
+                    data: "severity",
+                    width: "12%",
+                    className: "text-start cas-vulnerability-severity-column",
+                    render: (data, type) => {
+                        if (type === "display") {
+                            return renderVulnerabilitySeverity(data);
+                        }
+                        return Number.isFinite(data?.score) ? data.score : data?.label ?? "";
+                    }
+                },
+                {
+                    data: "dependency.groupId",
+                    width: "15%",
+                    render: (data, type) => type === "display" ? `${palantirCode(data)}` : data
+                },
+                {
+                    data: "dependency.artifactId",
+                    width: "15%",
+                    render: (data, type) => type === "display" ? `${palantirCode(data)}` : data
+                },
+                {
+                    data: "dependency.version",
+                    width: "10%",
+                    render: (data, type) => type === "display" ? renderDependencyVersion(data) : data
+                },
+                {
+                    data: "dependency.source",
+                    width: "22%",
+                    render: (data, type) => type === "display" ? `${palantirCode(data)}` : data
+                },
+                {
+                    data: "modified",
+                    width: "12%",
+                    render: (data, type) => type === "display" ? escapePalantirMarkup(palantirLocalTime(data) ?? "") : data
+                }
+            ],
+            initComplete: () => applyMdcDataTableControls("#casVulnerabilitiesTable"),
+            drawCallback: settings => {
+                decoratePalantirTableRows("#casVulnerabilitiesTable");
+                applyMdcDataTableControls("#casVulnerabilitiesTable");
+            }
+        });
+    }
+
+    /**
+     * Read the info actuator, coalescing concurrent readers onto one request.
+     *
+     * The memory chart and the system information table are refreshed together and both need this
+     * payload; without coalescing each refresh issued the same request twice.
+     *
+     * @param callback invoked with the info payload when it arrives
+     * @returns {Promise<void>} resolved once the callback has run, or immediately when the
+     *     endpoint is unavailable
+     */
+    static async fetchSystemData(callback) {
+        if (!CasActuatorEndpoints.info()) {
+            return;
+        }
+        if (!PalantirSystemInfo.systemDataRequest) {
+            PalantirSystemInfo.systemDataRequest = $.get(CasActuatorEndpoints.info())
+                .fail((xhr, status, error) => {
+                    console.error("Error fetching data:", error);
+                    displayBanner(xhr);
+                })
+                .always(() => queueMicrotask(() => PalantirSystemInfo.systemDataRequest = null));
+        }
+        try {
+            callback(await PalantirSystemInfo.systemDataRequest);
+        } catch (e) {
+            console.debug("Unable to read system data", e);
+        }
+    }
+
+    /**
+     * Load what the shown tab under System Info lists: the modules, the dependencies or the vulnerabilities.
+     *
+     * @returns {Promise<void>} resolved once it is loaded
+     */
+    static async refreshActiveSystemInfoTab() {
+        const tabs = $("#system-info-tabs");
+        if (!tabs.data("ui-tabs")) {
+            return;
+        }
+        const panel = tabs.find("> ul > li").eq(tabs.tabs("option", "active")).find("a").attr("href");
+        if (panel === "#casmodules-tab") {
+            await PalantirModules.load();
+        } else if (panel === "#casdependencies-tab") {
+            await PalantirSystemInfo.refreshDependencies();
+        } else if (panel === "#casvulnerabilities-tab") {
+            await PalantirSystemInfo.refreshVulnerabilities();
+        }
+    }
+
+    static async refreshDependencies() {
+        if (PalantirSystemInfo.dependenciesLoaded) {
+            return;
+        }
+        if (!CasActuatorEndpoints.dependencies()) {
+            hideDependenciesTab();
+            return;
+        }
+        return new Promise(resolve => {
+            $.get(CasActuatorEndpoints.dependencies(), response => {
+                setSystemJqueryTabAvailable("#casdependenciestab", "#casdependencies-tab", true);
+                const dependencies = Array.isArray(response) ? response : [];
+                PalantirSystemInfo.casDependenciesTable.clear();
+                dependencies
+                    .map(normalizeDependency)
+                    .forEach(dependency => PalantirSystemInfo.casDependenciesTable.row.add(dependency));
+                PalantirSystemInfo.casDependenciesTable.draw();
+                PalantirSystemInfo.casDependenciesTable.columns.adjust();
+                PalantirSystemInfo.dependenciesLoaded = true;
+                resolve();
+            }).fail((xhr, status, error) => {
+                console.error("Error fetching dependency data:", error);
+                hideDependenciesTab();
+                resolve();
+            });
+        });
+    }
+
+    static async refreshVulnerabilities() {
+        if (PalantirSystemInfo.vulnerabilitiesLoaded) {
+            return;
+        }
+        const endpoint = dependenciesVulnerabilitiesEndpoint();
+        if (!endpoint) {
+            hideVulnerabilitiesTab();
+            return;
+        }
+        $("#casVulnerabilitiesStatus").empty();
+        $("#casvulnerabilities-tab").addClass("is-loading");
+        $("#casVulnerabilitiesTable").closest(".dt-container, table").attr("aria-busy", "true");
+        return new Promise(resolve => {
+            $.get(endpoint, response => {
+                setSystemJqueryTabAvailable("#casvulnerabilitiestab", "#casvulnerabilities-tab", true);
+                const vulnerabilities = Array.isArray(response.vulnerabilities) ? response.vulnerabilities : [];
+                PalantirSystemInfo.casVulnerabilitiesTable.clear();
+                const vulnerabilityRows = [];
+                vulnerabilities.forEach(vulnerability => {
+                    const details = vulnerability.details ?? {};
+                    const row = {
+                        id: details.id ?? vulnerability.id ?? "",
+                        modified: details.modified ?? vulnerability.modified ?? "",
+                        severity: normalizeVulnerabilitySeverity(details.severity ?? vulnerability.severity),
+                        dependency: normalizeDependency(vulnerability.dependency)
+                    };
+                    vulnerabilityRows.push(row);
+                    PalantirSystemInfo.casVulnerabilitiesTable.row.add(row);
+                });
+                PalantirSystemInfo.casVulnerabilitiesTable.draw();
+                PalantirSystemInfo.casVulnerabilitiesTable.columns.adjust();
+                renderVulnerabilitySeverityBreakdown(vulnerabilityRows);
+                const errors = Array.isArray(response.errors) ? response.errors : [];
+                $("#casVulnerabilitiesStatus").text(errors.length > 0 ? errors.join("; ") : "");
+                PalantirSystemInfo.vulnerabilitiesLoaded = true;
+                $("#casvulnerabilities-tab").removeClass("is-loading");
+                PalantirSystemInfo.casVulnerabilitiesTable.columns.adjust();
+                $("#casVulnerabilitiesTable").closest(".dt-container, table").removeAttr("aria-busy");
+                updateNavigationSidebar();
+                resolve();
+            }).fail((xhr, status, error) => {
+                console.error("Error fetching dependency vulnerability data:", error);
+                $("#casVulnerabilitiesStatus").empty();
+                $("#casvulnerabilities-tab").removeClass("is-loading");
+                $("#casVulnerabilitiesTable").closest(".dt-container, table").removeAttr("aria-busy");
+                hideVulnerabilitiesTab();
+                updateNavigationSidebar();
+                resolve();
+            });
+        });
+    }
+
+    static async configureSystemInfo() {
+        await PalantirSystemInfo.fetchSystemData(response => {
+            const shown = {...response};
+            if (CasActuatorEndpoints.casModules()) {
+                delete shown.casModules;
+            }
+            const flattened = flattenJSON(shown);
+            PalantirSystemInfo.systemTable.clear();
+
+            for (const [key, value] of Object.entries(flattened)) {
+                PalantirSystemInfo.systemTable.row.add({
+                    0: `${palantirCode(key)}`,
+                    1: `${palantirCode(value)}`
+                });
+            }
+            PalantirSystemInfo.systemTable.draw();
+
+            $("#casServerPrefix").text(PalantirDashboardConfiguration.casServerPrefix());
+            $("#casServerHost").text(response.server["host"]);
+            highlightElements("#casServerPrefix, #casServerHost");
+        });
+    }
 }

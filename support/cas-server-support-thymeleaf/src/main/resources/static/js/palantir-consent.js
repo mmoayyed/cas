@@ -3,10 +3,7 @@ async function initializeConsentOperations() {
         const consentAttributesTable = $("#consentAttributesTable").DataTable({
             pageLength: 10,
             autoWidth: false,
-            drawCallback: settings => {
-                $("#consentAttributesTable tr").addClass("mdc-data-table__row");
-                $("#consentAttributesTable td").addClass("mdc-data-table__cell");
-            }
+            drawCallback: () => decoratePalantirTableRows("#consentAttributesTable")
         });
 
         const consentTable = $("#consentTable").DataTable({
@@ -16,10 +13,7 @@ async function initializeConsentOperations() {
                 {visible: false, targets: 0},
                 {visible: false, targets: 3},
             ],
-            drawCallback: settings => {
-                $("#consentTable tr").addClass("mdc-data-table__row");
-                $("#consentTable td").addClass("mdc-data-table__cell");
-            }
+            drawCallback: () => decoratePalantirTableRows("#consentTable")
         });
         consentTable.clear();
 

@@ -2,10 +2,7 @@ async function initializePersonDirectoryOperations() {
     const personDirectoryTable = $("#personDirectoryTable").DataTable({
         pageLength: 10,
         autoWidth: false,
-        drawCallback: () => {
-            $("#personDirectoryTable tr").addClass("mdc-data-table__row");
-            $("#personDirectoryTable td").addClass("mdc-data-table__cell");
-        }
+        drawCallback: () => decoratePalantirTableRows("#personDirectoryTable")
     });
 
     const attrDefToolbar = document.createElement("div");
@@ -53,8 +50,7 @@ async function initializePersonDirectoryOperations() {
             topStart: attrDefToolbar
         },
         drawCallback: function () {
-            $("#attributeDefinitionsTable tr").addClass("mdc-data-table__row");
-            $("#attributeDefinitionsTable td").addClass("mdc-data-table__cell");
+            decoratePalantirTableRows("#attributeDefinitionsTable");
             renderAttributeDefinitionCards(this.api());
         }
     });
@@ -86,10 +82,7 @@ async function initializePersonDirectoryOperations() {
                     : data
             }
         ],
-        drawCallback: () => {
-            $("#attributeRepositoriesTable tr").addClass("mdc-data-table__row");
-            $("#attributeRepositoriesTable td").addClass("mdc-data-table__cell");
-        }
+        drawCallback: () => decoratePalantirTableRows("#attributeRepositoriesTable")
     });
 
     const attributeRepositoryConfigTable = $("#attributeRepositoryConfigTable").DataTable({
@@ -110,10 +103,7 @@ async function initializePersonDirectoryOperations() {
                     : formatAttributeRepositoryConfigValue(data)
             }
         ],
-        drawCallback: () => {
-            $("#attributeRepositoryConfigTable tr").addClass("mdc-data-table__row");
-            $("#attributeRepositoryConfigTable td").addClass("mdc-data-table__cell");
-        }
+        drawCallback: () => decoratePalantirTableRows("#attributeRepositoryConfigTable")
     });
 
     $("#attributeRepositoryConfigDialog").dialog({

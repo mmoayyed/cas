@@ -48,7 +48,7 @@ class PalantirStartupTimeline {
             const response = await $.get(CasActuatorEndpoints.startup());
             const events = response?.timeline?.events ?? [];
             PalantirStartupTimeline.steps = events.map(event => {
-                const ms = PalantirStartupTimeline.millis(event.duration);
+                const ms = PalantirDurations.millis(event.duration) ?? 0;
                 return {
                     id: event.startupStep.id,
                     parentId: event.startupStep.parentId,
@@ -82,14 +82,6 @@ class PalantirStartupTimeline {
         updateNavigationSidebar();
     }
 
-    static millis(duration) {
-        const match = String(duration ?? "").match(/PT(?:(\d+)H)?(?:(\d+)M)?(?:([\d.]+)S)?/);
-        if (!match) {
-            return 0;
-        }
-        return ((Number(match[1] || 0) * 60 + Number(match[2] || 0)) * 60 + Number(match[3] || 0)) * 1000;
-    }
-
     static speed(ms) {
         if (ms < 10) {
             return "fastest";
@@ -101,10 +93,6 @@ class PalantirStartupTimeline {
             return "medium";
         }
         return ms < 1000 ? "slow" : "slowest";
-    }
-
-    static duration(ms) {
-        return ms < 1000 ? `${Math.round(ms)} ms` : `${(ms / 1000).toFixed(2)} s`;
     }
 
     /**
@@ -177,7 +165,7 @@ class PalantirStartupTimeline {
             + `<div class="startup-step-info"><span class="startup-step-name">${escapePalantirMarkup(step.name)}</span>`
             + `<span class="startup-step-index">#${escapePalantirMarkup(step.id)}</span>`
             + (children > 0 ? `<span class="startup-children-count">${children} ${children === 1 ? "child" : "children"}</span>` : "")
-            + `</div><span class="startup-duration-badge ${step.speed}">${PalantirStartupTimeline.duration(step.ms)}</span></div>`
+            + `</div><span class="startup-duration-badge ${step.speed}">${PalantirDurations.short(step.ms)}</span></div>`
             + (tags ? `<div class="startup-step-tags" style="padding-left:${depth * 28 + 36}px">${tags}</div>` : "")
             + (children > 0 ? "<div class=\"startup-children\"></div>" : "")
             + "</div>";

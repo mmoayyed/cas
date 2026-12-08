@@ -138,7 +138,8 @@ trusted devices, attribute consent decisions, resolved attributes, accounts the 
 account, password history, throttled login attempts, the interrupt the user would see at login, the verifiable
 credentials issued to the user and recent audit events, over the last day, week or month. Each source that has something
 recorded for the user gets a card, which expands to show its records and its usual actions, such as ending a session,
-removing a device or revoking a consent decision, or ending all of the user's sessions at once; the first card starts
+removing a device or revoking a consent decision, or ending all of the user's sessions or revoking all of the
+user's consent decisions at once; the first card starts
 expanded. A source is only consulted when the
 actuator endpoint behind it is enabled and exposed, and the page itself is hidden when none of them is. OAuth and
 OpenID Connect tokens load with the other cards: the ticket registry is asked for that user's tokens only, which

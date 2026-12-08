@@ -22,34 +22,11 @@ function removeSpringSession(id) {
 }
 
 function formatSpringSessionDuration(value) {
-    if (value === undefined || value === null || value === "") {
-        return "&mdash;";
+    const millis = PalantirDurations.millis(value, 1000);
+    if (millis === null) {
+        return value === undefined || value === null || value === "" ? "&mdash;" : escapePalantirMarkup(value);
     }
-    if (typeof value === "string" && value.startsWith("PT")) {
-        const match = value.match(/PT(?:(\d+)H)?(?:(\d+)M)?(?:(\d+(?:\.\d+)?)S)?/);
-        if (match) {
-            const seconds = (Number(match[1] ?? 0) * 3600)
-                + (Number(match[2] ?? 0) * 60)
-                + Number(match[3] ?? 0);
-            return formatSpringSessionDuration(seconds);
-        }
-        return escapePalantirMarkup(value);
-    }
-    const seconds = Number(value);
-    if (!Number.isFinite(seconds)) {
-        return escapePalantirMarkup(value);
-    }
-    if (seconds < 60) {
-        return `${Math.round(seconds)}s`;
-    }
-    const minutes = Math.floor(seconds / 60);
-    const remainingSeconds = Math.round(seconds % 60);
-    if (minutes < 60) {
-        return remainingSeconds > 0 ? `${minutes}m ${remainingSeconds}s` : `${minutes}m`;
-    }
-    const hours = Math.floor(minutes / 60);
-    const remainingMinutes = minutes % 60;
-    return remainingMinutes > 0 ? `${hours}h ${remainingMinutes}m` : `${hours}h`;
+    return PalantirDurations.clock(millis);
 }
 
 function formatSpringSessionIdleTime(session) {
@@ -179,8 +156,8 @@ function springSessionCard(session) {
     const created = palantirRecordDate(session.creationTime);
     const accessed = palantirRecordDate(session.lastAccessedTime);
     const attributes = springSessionAttributes(session).length;
-    const maxInactive = palantirSessionSeconds(springSessionMaxInactiveInterval(session));
-    const idle = accessed ? Math.max(0, Math.floor((Date.now() - accessed.getTime()) / 1000)) : null;
+    const maxInactive = PalantirDurations.millis(springSessionMaxInactiveInterval(session), 1000);
+    const idle = accessed ? Math.max(0, Date.now() - accessed.getTime()) : null;
     let meter = "";
     if (maxInactive !== null && maxInactive > 0 && idle !== null) {
         const left = Math.max(0, maxInactive - idle);
@@ -190,7 +167,7 @@ function springSessionCard(session) {
             <div class="palantir-record-card__meter ${state}">
                 <div class="palantir-record-card__meter-label">
                     <span>${left === 0 ? "Idle for longer than allowed" : "Expires if idle for"}</span>
-                    <strong>${left === 0 ? "Expired" : formatSpringSessionDuration(left)}</strong>
+                    <strong>${left === 0 ? "Expired" : PalantirDurations.clock(left)}</strong>
                 </div>
                 <div class="palantir-record-card__meter-track" role="progressbar" aria-label="Time left before the session expires"
                      aria-valuemin="0" aria-valuemax="100" aria-valuenow="${share}">
@@ -229,18 +206,6 @@ function springSessionCard(session) {
         </article>`;
 }
 
-function palantirSessionSeconds(value) {
-    if (value === undefined || value === null || value === "") {
-        return null;
-    }
-    if (typeof value === "string" && value.startsWith("PT")) {
-        const match = value.match(/PT(?:(\d+)H)?(?:(\d+)M)?(?:(\d+(?:\.\d+)?)S)?/);
-        return match ? Number(match[1] ?? 0) * 3600 + Number(match[2] ?? 0) * 60 + Number(match[3] ?? 0) : null;
-    }
-    const seconds = Number(value);
-    return Number.isFinite(seconds) ? seconds : null;
-}
-
 function renderSpringSessionDetails(session, springSessionDetailsTable) {
     springSessionDetailsTable.clear();
     if (session) {
@@ -258,27 +223,20 @@ async function initializeSsoSessionOperations() {
     const ssoSessionApplicationsTable = $("#ssoSessionApplicationsTable").DataTable({
         pageLength: 10,
         autoWidth: false,
-        drawCallback: settings => {
-            $("#ssoSessionApplicationsTable tr").addClass("mdc-data-table__row");
-            $("#ssoSessionApplicationsTable td").addClass("mdc-data-table__cell");
-        }
+        drawCallback: () => decoratePalantirTableRows("#ssoSessionApplicationsTable")
     });
 
     const ssoSessionDetailsTable = $("#ssoSessionDetailsTable").DataTable({
         pageLength: 10,
         autoWidth: false,
-        drawCallback: settings => {
-            $("#ssoSessionDetailsTable tr").addClass("mdc-data-table__row");
-            $("#ssoSessionDetailsTable td").addClass("mdc-data-table__cell");
-        }
+        drawCallback: () => decoratePalantirTableRows("#ssoSessionDetailsTable")
     });
 
     const springSessionsTable = $("#springSessionsTable").DataTable({
         pageLength: 10,
         autoWidth: false,
         drawCallback: function () {
-            $("#springSessionsTable tr").addClass("mdc-data-table__row");
-            $("#springSessionsTable td").addClass("mdc-data-table__cell");
+            decoratePalantirTableRows("#springSessionsTable");
             renderPalantirRecordCards(this.api(), "springSessionsCards", springSessionCard,
                 username => `No Spring sessions were found for ${username}.`);
         }
@@ -287,10 +245,7 @@ async function initializeSsoSessionOperations() {
     const springSessionDetailsTable = $("#springSessionDetailsTable").DataTable({
         pageLength: 10,
         autoWidth: false,
-        drawCallback: settings => {
-            $("#springSessionDetailsTable tr").addClass("mdc-data-table__row");
-            $("#springSessionDetailsTable td").addClass("mdc-data-table__cell");
-        }
+        drawCallback: () => decoratePalantirTableRows("#springSessionDetailsTable")
     });
 
     const springSessionsById = new Map();
@@ -303,8 +258,7 @@ async function initializeSsoSessionOperations() {
             {visible: false, targets: 6, render: palantirTextColumn}
         ],
         drawCallback: function () {
-            $("#ssoSessionsTable tr").addClass("mdc-data-table__row");
-            $("#ssoSessionsTable td").addClass("mdc-data-table__cell");
+            decoratePalantirTableRows("#ssoSessionsTable");
             renderPalantirRecordCards(this.api(), "ssoSessionsCards", ssoSessionCard,
                 username => username === "" ? "Every single sign-on session was removed." : `No single sign-on sessions were found for ${username}.`);
         }

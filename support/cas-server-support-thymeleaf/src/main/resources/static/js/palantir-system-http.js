@@ -14,48 +14,8 @@ function getHeaderValue(headers, name) {
 }
 
 function formatHttpExchangeDuration(value) {
-    const millis = parseHttpExchangeDuration(value);
-    if (!Number.isFinite(millis)) {
-        return "N/A";
-    }
-    if (millis < 1000) {
-        return `${Math.round(millis)} ms`;
-    }
-    return `${(millis / 1000).toFixed(2)} s`;
-}
-
-function formatNanosDuration(value) {
-    const nanos = Number(value);
-    if (!Number.isFinite(nanos)) {
-        return "N/A";
-    }
-    if (nanos < 1_000) {
-        return `${Math.round(nanos)} ns`;
-    }
-    if (nanos < 1_000_000) {
-        return `${(nanos / 1_000).toFixed(1)} us`;
-    }
-    if (nanos < 1_000_000_000) {
-        return `${(nanos / 1_000_000).toFixed(1)} ms`;
-    }
-    return `${(nanos / 1_000_000_000).toFixed(2)} s`;
-}
-
-function parseHttpExchangeDuration(value) {
-    if (typeof value === "number") {
-        return value;
-    }
-    if (typeof value !== "string" || value.length === 0) {
-        return null;
-    }
-    const match = value.match(/^PT(?:(\d+(?:\.\d+)?)H)?(?:(\d+(?:\.\d+)?)M)?(?:(\d+(?:\.\d+)?)S)?$/);
-    if (!match) {
-        return null;
-    }
-    const hours = Number(match[1] ?? 0);
-    const minutes = Number(match[2] ?? 0);
-    const seconds = Number(match[3] ?? 0);
-    return ((hours * 3600) + (minutes * 60) + seconds) * 1000;
+    const millis = PalantirDurations.millis(value);
+    return millis === null ? "N/A" : PalantirDurations.short(millis);
 }
 
 function getHttpExchangePath(uri) {
@@ -230,7 +190,7 @@ function normalizeHttpExchange(exchange, index) {
     const status = Number(exchange.response?.status ?? 0);
     const path = getHttpExchangePath(exchange.request?.uri);
     const traceId = getHttpExchangeTraceId(exchange);
-    const duration = parseHttpExchangeDuration(exchange.timeTaken);
+    const duration = PalantirDurations.millis(exchange.timeTaken);
 
     return {
         id: `http-exchange-${index}`,
@@ -368,17 +328,6 @@ function renderHeaderEntries(headers) {
                 ${palantirCode(renderedValue)}
             </div>`;
     }).join("");
-}
-
-function applyMdcDataTableControls(selector) {
-    const wrapper = $(selector).closest(".dataTables_wrapper, .dt-container");
-    wrapper.find(".dataTables_filter input, .dt-search input")
-        .addClass("mdc-text-field__input form-control palantir-datatable-search-input")
-        .attr("aria-label", "Search table");
-    wrapper.find(".dataTables_length select, .dt-length select")
-        .addClass("mdc-select__native-control form-select");
-    wrapper.find(".paginate_button, .dt-paging-button")
-        .addClass("mdc-button mdc-button--outlined");
 }
 
 function renderHttpExchangeDetails(entry) {
@@ -586,7 +535,7 @@ function renderHttpTraceTimeline(spans, durationNanos) {
                 <div class="http-trace-span-track" aria-label="${escapePalantirMarkup(span.name)} duration">
                     <span class="http-trace-span-bar" style="left:${left}%;width:${width}%"></span>
                 </div>
-                <div class="http-trace-span-duration">${escapePalantirMarkup(formatNanosDuration(span.durationNanos))}</div>
+                <div class="http-trace-span-duration">${escapePalantirMarkup(PalantirDurations.nanos(span.durationNanos))}</div>
             </div>`;
     }).join("");
 }
@@ -623,8 +572,8 @@ function renderHttpTraceSpanTable(spans) {
                         <td class="mdc-data-table__cell">${escapePalantirMarkup(span.serviceName)}</td>
                         <td class="mdc-data-table__cell">${escapePalantirMarkup(span.kind)}</td>
                         <td class="mdc-data-table__cell">${palantirCode(span.startEpochNanos)}</td>
-                        <td class="mdc-data-table__cell">${escapePalantirMarkup(formatNanosDuration(span.relativeStartNanos))}</td>
-                        <td class="mdc-data-table__cell">${escapePalantirMarkup(formatNanosDuration(span.durationNanos))}</td>
+                        <td class="mdc-data-table__cell">${escapePalantirMarkup(PalantirDurations.nanos(span.relativeStartNanos))}</td>
+                        <td class="mdc-data-table__cell">${escapePalantirMarkup(PalantirDurations.nanos(span.durationNanos))}</td>
                         <td class="mdc-data-table__cell">${renderHttpTraceStatus(span.status, span.error)}</td>
                         <td class="mdc-data-table__cell">${renderHttpTraceError(span.error)}</td>
                     </tr>
@@ -660,7 +609,7 @@ function renderHttpTraceDialogContent(detail) {
                 </div>
                 <div>
                     <span class="http-trace-dialog-label">Duration</span>
-                    <strong>${escapePalantirMarkup(formatNanosDuration(durationNanos))}</strong>
+                    <strong>${escapePalantirMarkup(PalantirDurations.nanos(durationNanos))}</strong>
                 </div>
                 <div>
                     <span class="http-trace-dialog-label">Status</span>
@@ -819,4 +768,381 @@ function renderHttpMappingValues(values, cssClass = "") {
         return "-";
     }
     return entries.map(value => `<code class="${cssClass}" title="${escapePalantirMarkup(value)}">${escapePalantirMarkup(value)}</code>`).join(" ");
+}
+
+/**
+ * The HTTP panels of the System page: the recent exchanges with their filters, the traces and the request mappings,
+ * which are read the first time their panel is shown.
+ */
+class PalantirHttpActivity {
+    static httpExchangeEntries = [];
+
+    static httpTraceEntries = [];
+
+    static httpExchangesControlsInitialized = false;
+
+    static httpTracesControlsInitialized = false;
+
+    static httpRequestMappingsTable = null;
+
+    static httpExchangesTable = null;
+
+    static httpTracesTable = null;
+
+    static httpRequestMappingsLoaded = false;
+
+    /**
+     * Build the tables of this part of the System page.
+     */
+    static initialize() {
+        PalantirHttpActivity.httpRequestMappingsTable = $("#httpRequestMappingsTable").DataTable({
+            deferRender: true,
+            pageLength: 25,
+            autoWidth: false,
+            order: [[1, "asc"]],
+            columns: [
+                {
+                    data: "methods",
+                    width: "9rem",
+                    render: (data, type) => type === "display" ? renderHttpMappingMethods(data) : toArray(data).join(" ")
+                },
+                {
+                    data: "patterns",
+                    width: "24rem",
+                    render: (data, type) => type === "display"
+                        ? renderHttpMappingValues(data, "http-request-mapping-pattern")
+                        : toArray(data).join(" ")
+                },
+                {
+                    data: "handler",
+                    width: "34rem",
+                    render: (data, type) => type === "display"
+                        ? `<code class="http-request-mapping-handler" title="${escapePalantirMarkup(data)}">${escapePalantirMarkup(data)}</code>`
+                        : data
+                },
+                {
+                    data: "consumes",
+                    width: "12rem",
+                    render: (data, type) => type === "display" ? renderHttpMappingValues(data) : toArray(data).join(" ")
+                },
+                {
+                    data: "produces",
+                    width: "12rem",
+                    render: (data, type) => type === "display" ? renderHttpMappingValues(data) : toArray(data).join(" ")
+                }
+            ],
+            initComplete: () => applyMdcDataTableControls("#httpRequestMappingsTable"),
+            drawCallback: settings => {
+                decoratePalantirTableRows("#httpRequestMappingsTable");
+                applyMdcDataTableControls("#httpRequestMappingsTable");
+            }
+        });
+
+        PalantirHttpActivity.httpExchangesTable = $("#httpExchangesTable").DataTable({
+            deferRender: true,
+            pageLength: 10,
+            autoWidth: false,
+            order: [[0, "desc"]],
+            columns: [
+                {
+                    data: "timestampMs",
+                    className: "text-start",
+                    width: "10rem",
+                    render: (data, type, row) => type === "display" ? escapePalantirMarkup(row.time) : data
+                },
+                {
+                    data: "method",
+                    width: "6.5rem",
+                    render: (data, type) => type === "display"
+                        ? `<span class="http-exchange-method method-${escapePalantirMarkup(String(data).toLowerCase())}">${escapePalantirMarkup(data)}</span>`
+                        : data
+                },
+                {
+                    data: "path",
+                    width: "65rem",
+                    render: (data, type) => type === "display"
+                        ? `<code class="http-exchange-path">${escapePalantirMarkup(data)}</code>`
+                        : data
+                },
+                {
+                    data: "status",
+                    width: "6rem",
+                    render: (data, type) => {
+                        if (type !== "display") {
+                            return data;
+                        }
+                        const statusClass = data >= 500 ? "server-error"
+                            : data >= 400 ? "client-error"
+                                : data >= 300 ? "redirect"
+                                    : data >= 200 ? "success"
+                                        : "informational";
+                        return `<span class="http-exchange-status status-${statusClass}">${escapePalantirMarkup(data)}</span>`;
+                    }
+                },
+                {
+                    data: "duration",
+                    width: "7rem",
+                    render: (data, type, row) => type === "display" ? escapePalantirMarkup(row.durationLabel) : data
+                }
+            ],
+            drawCallback: () => decoratePalantirTableRows("#httpExchangesTable")
+        });
+
+        initializeDataTableContextMenu({
+            table: PalantirHttpActivity.httpExchangesTable,
+            selector: "#httpExchangesTable tbody tr",
+            items: {
+                details: {name: "Toggle Details", icon: contextMenuIcon("mdi-table-eye")}
+            },
+            callback: (key, context) => {
+                if (key === "details") {
+                    if (context.row.child.isShown()) {
+                        context.row.child.hide();
+                        context.$row.removeClass("shown");
+                    } else {
+                        context.row.child(renderHttpExchangeDetails(context.row.data())).show();
+                        context.$row.addClass("shown");
+                        context.$row.next("tr").addClass("http-exchange-details-row");
+                    }
+                }
+            }
+        });
+
+        PalantirHttpActivity.httpTracesTable = $("#httpTracesTable").DataTable({
+            deferRender: true,
+            pageLength: 10,
+            autoWidth: false,
+            order: [[0, "desc"]],
+            columns: [
+                {
+                    data: "startedAtMs",
+                    width: "13%",
+                    className: "dt-left",
+                    render: (data, type, row) => type === "display" ? escapePalantirMarkup(row.startedAtLabel) : data
+                },
+                {
+                    data: "traceId",
+                    width: "19%",
+                    render: (data, type) => type === "display"
+                        ? `<code class="http-trace-id">${escapePalantirMarkup(data)}</code>`
+                        : data
+                },
+                {
+                    data: "rootSpan",
+                    width: "18%",
+                    render: (data, type) => type === "display"
+                        ? renderHttpTraceRootSpan(data)
+                        : data
+                },
+                {
+                    data: "method",
+                    width: "7%",
+                    render: (data, type) => type === "display"
+                        ? renderHttpTraceMethod(data)
+                        : data
+                },
+                {
+                    data: "url",
+                    width: "21%",
+                    render: (data, type) => type === "display"
+                        ? `<code class="http-trace-url">${escapePalantirMarkup(data || "N/A")}</code>`
+                        : data
+                },
+                {
+                    data: "spanCount",
+                    width: "5%",
+                    className: "text-end"
+                },
+                {
+                    data: "durationNanos",
+                    width: "8%",
+                    className: "text-end",
+                    render: (data, type) => type === "display" ? escapePalantirMarkup(PalantirDurations.nanos(data)) : data
+                },
+                {
+                    data: "status",
+                    width: "9%",
+                    render: (data, type, row) => type === "display" ? renderHttpTraceStatus(data, row.error) : data
+                }
+            ],
+            createdRow: (row, data) => {
+                if (data.error) {
+                    $(row).addClass("http-trace-row-error");
+                }
+            },
+            initComplete: () => applyMdcDataTableControls("#httpTracesTable"),
+            drawCallback: settings => {
+                decoratePalantirTableRows("#httpTracesTable");
+                applyMdcDataTableControls("#httpTracesTable");
+            }
+        });
+
+        initializeDataTableContextMenu({
+            table: PalantirHttpActivity.httpTracesTable,
+            selector: "#httpTracesTable tbody tr",
+            items: {
+                details: {name: "Open Trace Details", icon: contextMenuIcon("mdi-open-in-new")}
+            },
+            callback: (key, context) => {
+                if (key === "details") {
+                    openHttpTraceDialog(context.rowData.traceId);
+                }
+            }
+        });
+
+        if (!CasActuatorEndpoints.httpTraces()) {
+            setHttpTracesUnavailable();
+        }
+    }
+
+    static async configureHttpRequestResponses() {
+        PalantirHttpActivity.configureHttpExchangeControls();
+        if (!CasActuatorEndpoints.httpExchanges()) {
+            hideHttpExchangesTab();
+            return;
+        }
+        await PalantirHttpActivity.refreshHttpExchanges();
+    }
+
+    static async configureHttpTraces() {
+        PalantirHttpActivity.configureHttpTraceControls();
+        await PalantirHttpActivity.refreshHttpTraces();
+    }
+
+    static configureHttpExchangeControls() {
+        if (PalantirHttpActivity.httpExchangesControlsInitialized) {
+            return;
+        }
+        PalantirHttpActivity.httpExchangesControlsInitialized = true;
+        $("#httpExchangesMethodFilter, #httpExchangesStatusFilter").selectmenu({
+            width: "100%",
+            change: function () {
+                $(this).selectmenu("close");
+                PalantirHttpActivity.renderHttpExchanges();
+            }
+        });
+    }
+
+    static renderHttpExchanges() {
+        const filtered = PalantirHttpActivity.httpExchangeEntries.filter(httpExchangeMatchesFilters);
+        if (replacePalantirTableRows(PalantirHttpActivity.httpExchangesTable, filtered, true)) {
+            PalantirHttpActivity.httpExchangesTable.columns.adjust();
+        }
+    }
+
+    static async refreshHttpExchanges() {
+        if ($("#httpExchangesTable tbody tr.shown").length > 0) {
+            return;
+        }
+        return new Promise(resolve => {
+            $.get(CasActuatorEndpoints.httpExchanges(), response => {
+                setHttpExchangesAvailable();
+                PalantirHttpActivity.httpExchangeEntries = (response.exchanges ?? [])
+                    .map(normalizeHttpExchange)
+                    .filter(httpExchangeShouldBeDisplayed)
+                    .sort((a, b) => b.timestampMs - a.timestampMs);
+                updateHttpExchangeMethodOptions(PalantirHttpActivity.httpExchangeEntries);
+                PalantirHttpActivity.renderHttpExchanges();
+                updateHttpExchangeCharts(PalantirHttpActivity.httpExchangeEntries);
+                resolve();
+            }).fail((xhr, status, error) => {
+                console.error("Error fetching HTTP exchanges data:", error);
+                if (xhr.status === 404 || xhr.status === 405) {
+                    hideHttpExchangesTab();
+                } else {
+                    $("#httpExchangesStatus").text("Unable to load HTTP exchanges.");
+                    displayBanner(xhr);
+                }
+                resolve();
+            });
+        });
+    }
+
+    static renderHttpTraces() {
+        const entries = $("#httpTracesErrorsOnly").val() === "true"
+            ? PalantirHttpActivity.httpTraceEntries.filter(entry => entry.error)
+            : PalantirHttpActivity.httpTraceEntries;
+        if (replacePalantirTableRows(PalantirHttpActivity.httpTracesTable, entries, true)) {
+            PalantirHttpActivity.httpTracesTable.columns.adjust();
+        }
+    }
+
+    static async refreshHttpTraces() {
+        if (!CasActuatorEndpoints.httpTraces()) {
+            setHttpTracesUnavailable();
+            return;
+        }
+        return new Promise(resolve => {
+            $.get(CasActuatorEndpoints.httpTraces(), response => {
+                setHttpTracesAvailable();
+                PalantirHttpActivity.httpTraceEntries = (Array.isArray(response) ? response : response.traces ?? response.summaries ?? [])
+                    .map(normalizeHttpTraceSummary)
+                    .sort((a, b) => b.startedAtMs - a.startedAtMs);
+                PalantirHttpActivity.renderHttpTraces();
+                resolve();
+            }).fail((xhr, status, error) => {
+                console.error("Error fetching HTTP traces data:", error);
+                if (xhr.status === 404 || xhr.status === 405) {
+                    setHttpTracesUnavailable();
+                } else {
+                    displayBanner(xhr);
+                }
+                resolve();
+            });
+        });
+    }
+
+    static configureHttpTraceControls() {
+        if (PalantirHttpActivity.httpTracesControlsInitialized) {
+            return;
+        }
+        PalantirHttpActivity.httpTracesControlsInitialized = true;
+        $("#refreshHttpTracesButton").off("click").on("click", () => PalantirHttpActivity.refreshHttpTraces());
+        $("#httpTracesErrorsOnly").off("change").on("change", () => PalantirHttpActivity.renderHttpTraces());
+    }
+
+    static renderHttpRequestMappings(entries) {
+        PalantirHttpActivity.httpRequestMappingsTable.clear();
+        entries.forEach(entry => PalantirHttpActivity.httpRequestMappingsTable.row.add(entry));
+        PalantirHttpActivity.httpRequestMappingsTable.draw();
+        PalantirHttpActivity.httpRequestMappingsTable.columns.adjust();
+    }
+
+    static async refreshHttpRequestMappings() {
+        if (!CasActuatorEndpoints.mappings()) {
+            hideElements($("#httprequestsmappingstab").parent());
+            return;
+        }
+        return new Promise(resolve => {
+            $.get(CasActuatorEndpoints.mappings(), response => {
+                const entries = getHttpRequestMappingEntries(response);
+                PalantirHttpActivity.renderHttpRequestMappings(entries);
+                resolve();
+            }).fail((xhr, status, error) => {
+                console.error("Error fetching HTTP request mappings:", error);
+                hideElements($("#httprequestsmappingstab").parent());
+                if (xhr.status !== 404 && xhr.status !== 405) {
+                    displayBanner(xhr);
+                }
+                resolve();
+            });
+        });
+    }
+
+    /**
+     * Load the web endpoint mappings the first time that panel is shown.
+     *
+     * The mappings actuator returns every handler registered in the application, which is one of
+     * the largest payloads the dashboard can ask for. It used to be fetched on every System refresh
+     * whether or not anyone was looking at it.
+     *
+     * @returns {Promise<void>} resolved once the mappings have been rendered
+     */
+    static async loadHttpRequestMappings() {
+        if (PalantirHttpActivity.httpRequestMappingsLoaded) {
+            return;
+        }
+        PalantirHttpActivity.httpRequestMappingsLoaded = true;
+        await PalantirHttpActivity.refreshHttpRequestMappings();
+    }
 }

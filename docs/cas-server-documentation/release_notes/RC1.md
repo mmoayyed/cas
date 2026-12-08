@@ -292,6 +292,9 @@ The [MCP server](../installation/Admin-MCP-Server.html) offers more tools, promp
   Hazelcast and in-memory registries return it only when it belongs to that user.
 - {: .fixed data-area="tickets"} Paging through a user's single sign-on sessions with the Redis ticket registry no longer
   repeats or skips the sessions that a node holds in its local cache.
+- {: .fixed data-area="tickets"} Cookies with `SameSite=None`, which includes the default policy, are always marked `Secure`
+  when they are set and when they are removed, so browsers no longer drop them when the cookie is configured with
+  `secure=false`.
 
 ### Palantir
 {: .new data-area="ui"}
@@ -321,7 +324,7 @@ The [MCP server](../installation/Admin-MCP-Server.html) offers more tools, promp
   list points out definitions worth a second look, such as a catch-all pattern, plain HTTP, the same pattern as an
   application evaluated first or an expired application, and two selected applications can be compared field by field.
 - {: .new data-area="ui"} [Palantir](../installation/Admin-Dashboard.html) ends all of a user's single sign-on sessions
-  from the Users page, and brings deleted applications back from the
+  and revokes all of a user's consent decisions from the Users page, and brings deleted applications back from the
   [service change history](../services/Configuring-Service-Version-History.html), with *Undo* right after deleting
   them. Usernames, service URLs, tenants and ticket-granting tickets link to their own pages across the dashboard, and
   cleaning the ticket registry asks first.
@@ -339,6 +342,8 @@ The [MCP server](../installation/Admin-MCP-Server.html) offers more tools, promp
   lookups and protocol tests in progress in their panels, says when pages that are read once were read with a way to
   read them again, uses the same pop-ups for every outcome, labels logger levels in colors that keep their contrast in
   both themes, stacks the log panes on narrow screens, and keeps the keyboard on a table after a row is removed.
+- {: .fixed data-area="ui"} [Palantir](../installation/Admin-Dashboard.html) offers the heap dump download also when
+  HTTP exchanges are not recorded, and says when the download fails.
 - {: .fixed data-area="ui"} [Palantir](../installation/Admin-Dashboard.html) sends OpenID Connect client credentials
   in the encoding the token endpoint expects, filters audit records by their action before counting them, refreshes
   Heimdall only while it is shown, and escapes values from CAS in more of its messages.
@@ -351,9 +356,6 @@ The [MCP server](../installation/Admin-MCP-Server.html) offers more tools, promp
   an object that cannot be read as a service definition is skipped instead of stopping the load or the Pub/Sub listener,
   definitions are looked up by their exact identifier, renaming a definition no longer leaves its earlier copy behind,
   deleting a definition no longer creates its bucket, and a definition without a description can be saved.
-- {: .fixed data-area="general"} Cookies with `SameSite=None`, which includes the default policy, are always marked `Secure`
-  when they are set and when they are removed, so browsers no longer drop them when the cookie is configured with
-  `secure=false`.
 - {: .changed data-area="project"} Pull requests to CAS carry an *AI Disclosure* block and ask the contributor to confirm,
   as a person, that they built, tested and read the change. Pull requests that look like unverified agent output are
   labeled for human verification with one explanatory comment. See

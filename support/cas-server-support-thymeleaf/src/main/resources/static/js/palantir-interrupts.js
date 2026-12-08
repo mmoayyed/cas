@@ -190,10 +190,7 @@ function initializeInterruptInquiry() {
             {targets: columns, render: renderInterruptInquiryCell},
             ...widths.map((width, target) => ({targets: target, width: width}))
         ],
-        drawCallback: () => {
-            $(`#${id} tr`).addClass("mdc-data-table__row");
-            $(`#${id} td`).addClass("mdc-data-table__cell");
-        }
+        drawCallback: () => decoratePalantirTableRows(`#${id}`)
     });
     interruptInquiryDataTable = $("#interruptInquiryDataTable").DataTable(
         tableOptions("interruptInquiryDataTable", "The interrupt carries no data.", [0, 1]));

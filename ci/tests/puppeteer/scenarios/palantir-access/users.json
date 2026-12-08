@@ -1,0 +1,16 @@
+[
+  {
+    "username": "casadmin",
+    "password": "{noop}password",
+    "authorities": [
+      "ROLE_ADMIN"
+    ]
+  },
+  {
+    "username": "casviewer",
+    "password": "{noop}Mellon",
+    "authorities": [
+      "ROLE_USER"
+    ]
+  }
+]

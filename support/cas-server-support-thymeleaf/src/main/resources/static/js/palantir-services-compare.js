@@ -58,10 +58,7 @@ class PalantirApplicationCompare {
                     {data: "second", render: palantirTextColumn, orderable: false}
                 ],
                 createdRow: (row, data) => $(row).toggleClass("is-changed", data.changed),
-                drawCallback: () => {
-                    $("#compareApplicationsTable tr").addClass("mdc-data-table__row");
-                    $("#compareApplicationsTable td").addClass("mdc-data-table__cell");
-                }
+                drawCallback: () => decoratePalantirTableRows("#compareApplicationsTable")
             });
             $("#compareApplicationsViews").off("click").on("click", "button[data-compare-view]", event => {
                 PalantirApplicationCompare.view = event.currentTarget.dataset.compareView;

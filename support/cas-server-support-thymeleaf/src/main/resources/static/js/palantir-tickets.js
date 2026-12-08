@@ -52,7 +52,7 @@ async function initializeTicketsOperations() {
                 `The registry held ${Number(response?.total ?? 0).toLocaleString()} tickets before the cleaning.`);
         } catch (xhr) {
             Swal.close();
-            if (xhr?.statusText !== "palantir-read-only") {
+            if (xhr?.statusText !== PALANTIR_READ_ONLY) {
                 PalantirDialogs.error("The Ticket Registry Could Not Be Cleaned", xhr);
             }
         }

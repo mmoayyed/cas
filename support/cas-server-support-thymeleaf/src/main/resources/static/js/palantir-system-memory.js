@@ -279,3 +279,271 @@ function renderLiveMemoryPoolRow(pool) {
             </div>`
     };
 }
+
+/**
+ * The heap dump panel: download a heap dump, or have CAS analyze one it takes now or one uploaded from a file, and
+ * list the classes that retain the most memory.
+ */
+class PalantirHeapDump {
+    static heapDumpAnalysisEntries = [];
+
+    static heapDumpClassesTable = null;
+
+    /**
+     * Build the tables of this part of the System page.
+     */
+    static initialize() {
+        PalantirHeapDump.heapDumpClassesTable = $("#heapDumpClassesTable").DataTable({
+            deferRender: true,
+            pageLength: 10,
+            autoWidth: false,
+            order: [[0, "asc"]],
+            columns: [
+                {data: "rank", width: "3rem", className: "text-end text-muted"},
+                {
+                    data: "className",
+                    render: (data, type) => type === "display"
+                        ? `${palantirCode(data)}`
+                        : data
+                },
+                {
+                    data: "instances",
+                    className: "text-end",
+                    render: (data, type) => type === "display"
+                        ? formatNumber(data)
+                        : data
+                },
+                {
+                    data: "retained",
+                    width: "22rem",
+                    render: (data, type, row) => type === "display"
+                        ? renderHeapDumpRetainedCell(row)
+                        : data
+                },
+                {
+                    data: "averageShallowSize",
+                    className: "text-end",
+                    render: (data, type) => type === "display"
+                        ? formatMemoryBytes(data)
+                        : data
+                },
+                {
+                    data: "averageRetainedSize",
+                    className: "text-end",
+                    render: (data, type) => type === "display"
+                        ? formatMemoryBytes(data)
+                        : data
+                },
+                {
+                    data: "retainedToShallowRatio",
+                    className: "text-end",
+                    render: (data, type) => type === "display"
+                        ? formatHeapDumpRatio(data)
+                        : data
+                }
+            ],
+            drawCallback: () => decoratePalantirTableRows("#heapDumpClassesTable")
+        });
+    }
+
+    static renderHeapDumpClasses(entries) {
+        const filtered = entries.slice(0, 50);
+        const maxRetained = Math.max(...filtered.map(entry => entry.retained), 0);
+
+        PalantirHeapDump.heapDumpClassesTable.clear();
+        filtered.forEach((entry, index) => {
+            const width = maxRetained > 0 ? Math.max(2, (entry.retained / maxRetained) * 100) : 0;
+            PalantirHeapDump.heapDumpClassesTable.row.add({
+                rank: index + 1,
+                className: entry.className,
+                instances: entry.instances,
+                retained: entry.retained,
+                retainedWidth: width,
+                averageShallowSize: entry.averageShallowSize,
+                averageRetainedSize: entry.averageRetainedSize,
+                retainedToShallowRatio: entry.retainedToShallowRatio
+            });
+        });
+        PalantirHeapDump.heapDumpClassesTable.draw();
+        PalantirHeapDump.heapDumpClassesTable.columns.adjust();
+    }
+
+    static async refreshHeapDumpAnalysis(file = null) {
+        if (!CasActuatorEndpoints.heapDumpAnalysis()) {
+            hideElements($("#heapDumpAnalysisContainer"));
+            return;
+        }
+        if (!CasActuatorEndpoints.writable("heapDumpAnalysis")) {
+            notyf.dismissAll();
+            notyf.error(palantirReadOnlyMessage("heapDumpAnalysis"));
+            return;
+        }
+        PalantirHeapDump.heapDumpClassesTable.clear();
+        const refreshButton = $("#refreshHeapDumpAnalysisButton, #analyzeHeapDumpFileButton");
+        refreshButton.prop("disabled", true);
+        showHeapDumpAnalysisProgress(file === null
+            ? "CAS is taking a heap dump and analyzing it..."
+            : `Uploading ${file.name} for analysis...`, 30);
+
+        try {
+            const response = file === null ? await analyzeCurrentHeap() : await analyzeHeapDumpFile(file);
+            updateHeapDumpAnalysisProgress("Rendering heap dump analysis...", 85);
+            PalantirHeapDump.heapDumpAnalysisEntries = getHeapDumpAnalysisEntries(response)
+                .map(normalizeHeapDumpEntry)
+                .filter(entry => entry.className && entry.retained > 0)
+                .sort((a, b) => b.retained - a.retained);
+
+            if (PalantirHeapDump.heapDumpAnalysisEntries.length === 0) {
+                $("#heapDumpAnalysisStatus").text("Heap dump analysis returned no class histogram data.");
+                PalantirHeapDump.renderHeapDumpClasses(PalantirHeapDump.heapDumpAnalysisEntries);
+                PalantirDialogs.info("No Results", "Heap dump analysis returned no class histogram data.");
+                return;
+            }
+
+            const totalObjects = getHeapDumpTotalObjects(response, PalantirHeapDump.heapDumpAnalysisEntries);
+            const totalBytes = getHeapDumpTotalBytes(response, PalantirHeapDump.heapDumpAnalysisEntries);
+            $("#heapDumpClassesSummary").text(`${formatNumber(totalObjects)} objects · ${formatMemoryBytes(totalBytes)}`);
+            response.bigObjects === true
+                ? showElements($("#heapDumpBigObjectsBadge"))
+                : hideElements($("#heapDumpBigObjectsBadge"));
+            response.collectionBloat === true
+                ? showElements($("#heapDumpCollectionBloatBadge"))
+                : hideElements($("#heapDumpCollectionBloatBadge"));
+            PalantirHeapDump.renderHeapDumpClasses(PalantirHeapDump.heapDumpAnalysisEntries);
+            $("#heapDumpAnalysisStatus").text(`Updated ${new Date().toLocaleTimeString()}`);
+            showElements($("#heapDumpAnalysisContainer"));
+            updateHeapDumpAnalysisProgress("Done.", 100);
+            Swal.close();
+        } catch (error) {
+            console.debug("Unable to fetch heap dump analysis data", error);
+            $("#heapDumpAnalysisStatus").text("Unable to analyze heap dump.");
+            PalantirDialogs.error("The Heap Dump Could Not Be Analyzed", getHeapDumpAnalysisErrorMessage(error));
+        } finally {
+            refreshButton.prop("disabled", false);
+        }
+    }
+
+    /**
+     * Save a heap dump CAS takes now as a file.
+     */
+    static configureHeapDumpDownload() {
+        $("#downloadHeapDumpButton").off("click").on("click", async () => {
+            const button = $("#downloadHeapDumpButton").prop("disabled", true);
+            try {
+                const response = await fetch(CasActuatorEndpoints.heapDump(), {credentials: "include"});
+                if (!response.ok) {
+                    throw new Error(`The heap dump endpoint answered ${response.status}`);
+                }
+                savePalantirFile(await response.blob(), "heapdump");
+            } catch (error) {
+                console.error("The heap dump could not be downloaded:", error);
+                notyf.error("The heap dump could not be downloaded.");
+            } finally {
+                button.prop("disabled", false);
+            }
+        });
+    }
+
+    static async configureHeapDumpAnalysis() {
+        PalantirHeapDump.configureHeapDumpDownload();
+        if (!CasActuatorEndpoints.heapDumpAnalysis()) {
+            hideElements($("#heapDumpAnalysisContainer"));
+            return;
+        }
+
+        showElements($("#heapDumpAnalysisContainer"));
+        $("#refreshHeapDumpAnalysisButton").off("click").on("click", () => PalantirHeapDump.refreshHeapDumpAnalysis());
+        $("#analyzeHeapDumpFileButton").off("click").on("click", () => $("#analyzeHeapDumpFileInput").val("").trigger("click"));
+        $("#analyzeHeapDumpFileInput").off("change").on("change", event => {
+            const file = event.target.files?.[0];
+            if (file) {
+                PalantirHeapDump.refreshHeapDumpAnalysis(file);
+            }
+        });
+
+        if (PalantirHeapDump.heapDumpAnalysisEntries.length === 0) {
+            PalantirHeapDump.heapDumpClassesTable.clear().draw();
+        }
+    }
+}
+
+/**
+ * Live memory: the heap and non-heap use and the memory pools, from the metrics endpoint.
+ */
+class PalantirLiveMemory {
+    static liveMemoryPoolsTable = null;
+
+    /**
+     * Build the tables of this part of the System page.
+     */
+    static initialize() {
+        PalantirLiveMemory.liveMemoryPoolsTable = $("#systemLiveMemoryPoolsTable").DataTable({
+            pageLength: 10,
+            autoWidth: false,
+            drawCallback: () => decoratePalantirTableRows("#systemLiveMemoryPoolsTable")
+        });
+    }
+
+    static async configureLiveMemory() {
+        if (!CasActuatorEndpoints.metrics()) {
+            PalantirLiveMemory.liveMemoryPoolsTable.clear().draw();
+            hideElements($("#systemLiveMemoryContainer"));
+            return;
+        }
+        if (!$("#systemLiveMemoryContainer").is(":visible") && PalantirLiveMemory.liveMemoryPoolsTable.data().count() > 0) {
+            return;
+        }
+
+        const [heapUsed, heapCommitted, heapMax, nonHeapUsed, nonHeapCommitted, nonHeapMax, poolNames] = await Promise.all([
+            getMemoryMetricValue("jvm.memory.used", ["area:heap"]),
+            getMemoryMetricValue("jvm.memory.committed", ["area:heap"]),
+            getMemoryMetricValue("jvm.memory.max", ["area:heap"]),
+            getMemoryMetricValue("jvm.memory.used", ["area:nonheap"]),
+            getMemoryMetricValue("jvm.memory.committed", ["area:nonheap"]),
+            getMemoryMetricValue("jvm.memory.max", ["area:nonheap"]),
+            getMemoryPoolNames()
+        ]);
+
+        const summaryCards = [
+            renderLiveMemoryCard("Heap Memory", "mdi-database", "heap", {
+                used: heapUsed,
+                committed: heapCommitted,
+                max: heapMax
+            }, "Heap usage"),
+            renderLiveMemoryCard("Non-Heap Memory", "mdi-memory", "nonheap", {
+                used: nonHeapUsed,
+                committed: nonHeapCommitted,
+                max: nonHeapMax
+            }, "Metaspace, code cache, and JIT buffers")
+        ].filter(card => card.length > 0);
+
+        const poolMetrics = await Promise.all(poolNames.map(async name => {
+            const [used, committed, max] = await Promise.all([
+                getMemoryMetricValue("jvm.memory.used", [`id:${name}`]),
+                getMemoryMetricValue("jvm.memory.committed", [`id:${name}`]),
+                getMemoryMetricValue("jvm.memory.max", [`id:${name}`])
+            ]);
+            return {name, used, committed, max};
+        }));
+        const pools = poolMetrics.filter(pool => Number.isFinite(pool.used));
+
+        if (summaryCards.length === 0 && pools.length === 0) {
+            PalantirLiveMemory.liveMemoryPoolsTable.clear().draw();
+            hideElements($("#systemLiveMemoryContainer"));
+            return;
+        }
+
+        $("#systemLiveMemorySummary").html(summaryCards.join(""));
+        showElements($("#systemLiveMemoryContainer"));
+        if (pools.length > 0) {
+            showElements($("#systemLiveMemoryPoolsSection"));
+            PalantirLiveMemory.liveMemoryPoolsTable.clear();
+            pools.forEach(pool => PalantirLiveMemory.liveMemoryPoolsTable.row.add(renderLiveMemoryPoolRow(pool)));
+            PalantirLiveMemory.liveMemoryPoolsTable.draw();
+            PalantirLiveMemory.liveMemoryPoolsTable.columns.adjust();
+        } else {
+            PalantirLiveMemory.liveMemoryPoolsTable.clear().draw();
+            hideElements($("#systemLiveMemoryPoolsSection"));
+        }
+    }
+}

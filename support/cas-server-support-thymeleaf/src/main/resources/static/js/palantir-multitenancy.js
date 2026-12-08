@@ -29,10 +29,7 @@ async function initializeMultitenancyOperations() {
         layout: {
             topStart: tenantsToolbar
         },
-        drawCallback: settings => {
-            $("#tenantsTable tr").addClass("mdc-data-table__row");
-            $("#tenantsTable td").addClass("mdc-data-table__cell");
-        }
+        drawCallback: () => decoratePalantirTableRows("#tenantsTable")
     });
 
     initializeDataTableContextMenu({

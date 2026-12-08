@@ -246,6 +246,203 @@ function openNewAuthenticationHandlerDialog() {
     flexContainer.append(controlsPanel, editorContainer);
     dialogContainer.append(flexContainer);
 
+    createAuthenticationHandlerFields(controlsPanel);
+    restoreAuthnHandlerSwitch("showAuthnHandlerEditor", "showAuthnHandlerEditorPreference");
+    restoreAuthnHandlerSwitch("showAuthnHandlerAdvancedOptions", "showAuthnHandlerAdvancedOptionsPreference");
+
+    const alwaysShowClones = [];
+    $("#addAuthenticationHandlerDialogFields").children().each(function () {
+        const $clone = $(this).clone(true);
+        hideElements($clone.find("[id$='checkBoxPanel']"));
+        $clone.find("[id$='checkBoxPanel']").empty();
+        if ($clone.find(".always-show").length > 0 || $clone.hasClass("always-show")) {
+            showElements($clone.find("[id$='SwitchButtonPanel']"));
+            alwaysShowClones.push($clone);
+        } else {
+            controlsPanel.append($clone);
+        }
+    });
+    const $detachedFields = $("#addAuthenticationHandlerDialogFields").detach();
+
+    dialogContainer.appendTo("body");
+
+    createAuthenticationHandlerDiscoveryFields();
+
+    dialogContainer.dialog({
+        position: {
+            my: "center top",
+            at: "center top+100",
+            of: window
+        },
+        autoOpen: false,
+        modal: true,
+        width: 1500,
+        height: "auto",
+        title: "New Authentication Handler",
+        buttons: {
+            "Add Authentication Handler": function () {
+                const $dialog = $(this);
+                const editor = ace.edit("authnHandlerEditor");
+                const editorContent = editor ? editor.getValue().trim() : "";
+                function submitAuthenticationHandler(propertySource) {
+                    const payload = [];
+                    editorContent.split(/\r?\n/).forEach(line => {
+                        line = line.trim();
+                        if (!line || line.startsWith("#") || line.startsWith("!")) {
+                            return;
+                        }
+                        const idx = line.indexOf("=");
+                        if (idx === -1) {
+                            return;
+                        }
+                        const entry = {
+                            name: line.substring(0, idx).trim(),
+                            value: line.substring(idx + 1).trim()
+                        };
+                        if (propertySource) {
+                            entry.propertySource = propertySource;
+                        }
+                        payload.push(entry);
+                    });
+
+                    $.ajax({
+                        url: `${CasActuatorEndpoints.casConfig()}/update`,
+                        method: "POST",
+                        contentType: "application/json",
+                        data: JSON.stringify(payload),
+                        success: response => {
+                            $dialog.dialog("close");
+                            $.get(CasActuatorEndpoints.env(), async res => {
+                                reloadPalantirConfigurationTable(res);
+                                refreshCasServerConfiguration(`New Authentication Handler Created`);
+                            })
+                                .fail((xhr) => {
+                                    displayBanner(xhr);
+                                });
+                        },
+                        error: (xhr, status, error) => {
+                            console.error(`Error: ${status} / ${error} / ${xhr.responseText}`);
+                            displayBanner(xhr);
+                        }
+                    });
+                }
+
+                if (PalantirDashboardConfiguration.mutablePropertySources().length === 1) {
+                    submitAuthenticationHandler(PalantirDashboardConfiguration.mutablePropertySources()[0]);
+                } else {
+                    Swal.fire({
+                        title: "Which Property Source Should Receive the Configuration?",
+                        input: "select",
+                        icon: "question",
+                        inputOptions: PalantirDashboardConfiguration.mutablePropertySources(),
+                        inputPlaceholder: "Choose a property source...",
+                        showCancelButton: true
+                    }).then((result) => {
+                        if (result.isConfirmed) {
+                            submitAuthenticationHandler(PalantirDashboardConfiguration.mutablePropertySources()[Number(result.value)]);
+                        }
+                    });
+                }
+            },
+            Cancel: function () {
+                $(this).dialog("close");
+            }
+        },
+        open: function () {
+            const maxHeight = $(window).height() - 250;
+            $(this).css({
+                "max-height": maxHeight + "px",
+                "overflow-y": "auto",
+                "overflow-x": "visible"
+            });
+            $(this).closest(".ui-dialog").css("overflow", "visible");
+
+            const $buttonPane = $(this).closest(".ui-dialog").find(".ui-dialog-buttonpane");
+            $buttonPane.css({"display": "flex", "align-items": "center"});
+            const $togglesContainer = $("<div>", {
+                css: {"display": "flex", "align-items": "center", "margin-right": "auto"}
+            });
+            for (const $clone of alwaysShowClones) {
+                $togglesContainer.append($clone);
+            }
+            $buttonPane.prepend($togglesContainer);
+
+            $("#addAuthenticationHandlerDialog .jqueryui-selectmenu").selectmenu({
+                width: "70%",
+                change: function (event, ui) {
+                    if ($(this).attr("id") === "authenticationHandlerType") {
+                        handleAuthenticationHandlerTypeChange(ui.item.value);
+                    } else if ($(this).attr("id") === "ldapAuthenticationHandlerType") {
+                        const handlerType = $("#authenticationHandlerType").val();
+                        handleAuthenticationHandlerSubtypeChange(handlerType, ui.item.value);
+                    } else if ($(this).attr("id") === "jdbcAuthenticationHandlerType") {
+                        const handlerType = $("#authenticationHandlerType").val();
+                        handleAuthenticationHandlerSubtypeChange(handlerType, ui.item.value);
+                    }
+                    generateAuthnHandlerConfiguration();
+                }
+            });
+            cas.init("#addAuthenticationHandlerDialog");
+            cas.init(".ui-dialog-buttonpane");
+            $("#addAuthenticationHandlerDialog .jqueryui-selectmenu").each(function () {
+                $(this).closest("label").css({
+                    "display": "flex",
+                    "align-items": "center",
+                    "white-space": "nowrap"
+                }).contents().filter(function () {
+                    return this.nodeType === 3;
+                }).wrap("<span style='min-width: 200px; width: 200px; display: inline-block;'></span>");
+            });
+            $("#addAuthenticationHandlerDialog .jqueryui-multiselectmenu").each(function () {
+                $(this).closest("[id$='SelectContainer']").css({
+                    "display": "flex",
+                    "align-items": "center"
+                });
+                $(this).closest("[id$='SelectContainer']").find("label").css({
+                    "min-width": "200px",
+                    "width": "200px"
+                });
+                $(this).next(".ts-wrapper").css("flex", "1");
+            });
+            const currentType = $("#authenticationHandlerType").val();
+            handleAuthenticationHandlerTypeChange(currentType);
+
+            const authnEditor = initializeAceEditor("authnHandlerEditor", "properties");
+            authnEditor.setReadOnly(true);
+
+            $("#addAuthenticationHandlerDialog").on("input", "input[data-param-name]", function () {
+                generateAuthnHandlerConfiguration();
+            });
+            $("#addAuthenticationHandlerDialog").on("change", "input[data-switch-btn]", function () {
+                generateAuthnHandlerConfiguration();
+            });
+
+            $("#addAuthenticationHandlerDialog input[data-param-name]").each(function () {
+                $(this).data("default-value", $(this).val() || "");
+            });
+            $("#addAuthenticationHandlerDialog select.jqueryui-selectmenu").each(function () {
+                $(this).data("default-value", $(this).val() || "");
+            });
+
+            toggleAuthnHandlerEditorVisibility();
+            toggleAuthnHandlerAdvancedOptions();
+            generateAuthnHandlerConfiguration();
+        },
+        close: function () {
+            $("#authenticationhandlers-tab").append($detachedFields);
+            $(this).dialog("destroy").remove();
+        }
+    });
+    dialogContainer.dialog("open");
+}
+
+/**
+ * Add the fields of the authentication handler dialog for each source this server supports: the source and its type,
+ * then the settings of LDAP and of JDBC handlers, each marked with the sources and types it applies to.
+ *
+ * @param controlsPanel the panel the fields go in
+ */
+function createAuthenticationHandlerFields(controlsPanel) {
     const availableHandlers = [];
     if (CAS_FEATURES.includes("LDAP.authentication")) {
         availableHandlers.push({value: "LDAP", text: "LDAP & ACTIVE DIRECTORY"});
@@ -683,52 +880,31 @@ function openNewAuthenticationHandlerDialog() {
         cssClasses: "JDBC hide advanced-option",
         paramName: "credential-criteria"
     });
+}
 
-
-    const savedEditorPref = localStorage.getItem("showAuthnHandlerEditorPreference");
-    if (savedEditorPref !== null) {
-        const $editorInput = $("#addAuthenticationHandlerDialogFields #showAuthnHandlerEditor");
-        $editorInput.val(savedEditorPref);
-        const $editorBtn = $("#addAuthenticationHandlerDialogFields #showAuthnHandlerEditorButton");
-        if (savedEditorPref === "true") {
-            $editorBtn.removeClass("mdc-switch--unselected").addClass("mdc-switch--selected");
-            $editorBtn.attr("aria-checked", "true");
-        } else {
-            $editorBtn.removeClass("mdc-switch--selected").addClass("mdc-switch--unselected");
-            $editorBtn.attr("aria-checked", "false");
-        }
+/**
+ * Put a switch of the authentication handler dialog in the state chosen last time.
+ *
+ * @param id the id of the switch's input
+ * @param preference the browser storage key that holds the state chosen last time
+ */
+function restoreAuthnHandlerSwitch(id, preference) {
+    const saved = localStorage.getItem(preference);
+    if (saved === null) {
+        return;
     }
+    $(`#addAuthenticationHandlerDialogFields #${id}`).val(saved);
+    const button = $(`#addAuthenticationHandlerDialogFields #${id}Button`);
+    button.toggleClass("mdc-switch--selected", saved === "true")
+        .toggleClass("mdc-switch--unselected", saved !== "true")
+        .attr("aria-checked", saved === "true" ? "true" : "false");
+}
 
-    const savedAdvancedPref = localStorage.getItem("showAuthnHandlerAdvancedOptionsPreference");
-    if (savedAdvancedPref !== null) {
-        const $advancedInput = $("#addAuthenticationHandlerDialogFields #showAuthnHandlerAdvancedOptions");
-        $advancedInput.val(savedAdvancedPref);
-        const $advancedBtn = $("#addAuthenticationHandlerDialogFields #showAuthnHandlerAdvancedOptionsButton");
-        if (savedAdvancedPref === "true") {
-            $advancedBtn.removeClass("mdc-switch--unselected").addClass("mdc-switch--selected");
-            $advancedBtn.attr("aria-checked", "true");
-        } else {
-            $advancedBtn.removeClass("mdc-switch--selected").addClass("mdc-switch--unselected");
-            $advancedBtn.attr("aria-checked", "false");
-        }
-    }
-
-    const alwaysShowClones = [];
-    $("#addAuthenticationHandlerDialogFields").children().each(function () {
-        const $clone = $(this).clone(true);
-        hideElements($clone.find("[id$='checkBoxPanel']"));
-        $clone.find("[id$='checkBoxPanel']").empty();
-        if ($clone.find(".always-show").length > 0 || $clone.hasClass("always-show")) {
-            showElements($clone.find("[id$='SwitchButtonPanel']"));
-            alwaysShowClones.push($clone);
-        } else {
-            controlsPanel.append($clone);
-        }
-    });
-    const $detachedFields = $("#addAuthenticationHandlerDialogFields").detach();
-
-    dialogContainer.appendTo("body");
-
+/**
+ * Add the fields of the authentication handler dialog whose choices come from the discovery profile: the JDBC driver
+ * and dialect, and the attributes to retrieve. A choice not offered can be typed in.
+ */
+function createAuthenticationHandlerDiscoveryFields() {
     CasDiscoveryProfile.fetchIfNeeded()
         .done(() => {
             const attrOptions = CasDiscoveryProfile.availableAttributes().map(attr => ({
@@ -813,218 +989,52 @@ function openNewAuthenticationHandlerDialog() {
                 showElements($("#authnHandlerJdbcDialectSelectContainer"));
             }
         });
-
-    function handleAuthenticationHandlerSubtypeChange(handlerType, subtype) {
-        const combo = `${handlerType}-${subtype}`;
-        hideElements($("#addAuthenticationHandlerDialog [id$='FieldContainer'], #addAuthenticationHandlerDialog [id$='SwitchButtonPanel']")
-            .not(`.${handlerType}`)
-            .not(`.${combo}`)
-            .not(".always-show"));
-        showElements($(`#addAuthenticationHandlerDialog .${combo}`));
-        showElements($(`#addAuthenticationHandlerDialog [id$='FieldContainer'].${handlerType}`));
-        showElements($(`#addAuthenticationHandlerDialog [id$='SwitchButtonPanel'].${handlerType}`));
-        showElements($(`#addAuthenticationHandlerDialog [id$='SelectContainer'].${handlerType}`));
-        toggleAuthnHandlerAdvancedOptions();
-        generateAuthnHandlerConfiguration();
-    }
-
-    function handleAuthenticationHandlerTypeChange(type) {
-        showElements($(`#addAuthenticationHandlerDialog .${type}`));
-        hideElements($("#addAuthenticationHandlerDialog [id$='SelectContainer']")
-            .not(`.${type}`)
-            .not(".always-show"));
-        hideElements($("#addAuthenticationHandlerDialog [id$='FieldContainer']"));
-        hideElements($("#addAuthenticationHandlerDialog [id$='SwitchButtonPanel']")
-            .not(".always-show"));
-
-        if (type === "LDAP") {
-            showElements($(`#addAuthenticationHandlerDialog [id$='FieldContainer'].${type}`));
-            showElements($(`#addAuthenticationHandlerDialog [id$='SwitchButtonPanel'].${type}`));
-            showElements($(`#addAuthenticationHandlerDialog [id$='SelectContainer'].${type}`));
-            const subtype = $("#ldapAuthenticationHandlerType").val();
-            if (subtype) {
-                handleAuthenticationHandlerSubtypeChange(type, subtype);
-            }
-        } else if (type === "JDBC") {
-            showElements($(`#addAuthenticationHandlerDialog [id$='FieldContainer'].${type}`));
-            showElements($(`#addAuthenticationHandlerDialog [id$='SwitchButtonPanel'].${type}`));
-            showElements($(`#addAuthenticationHandlerDialog [id$='SelectContainer'].${type}`));
-            const subtype = $("#jdbcAuthenticationHandlerType").val();
-            if (subtype) {
-                handleAuthenticationHandlerSubtypeChange(type, subtype);
-            }
-        }
-        toggleAuthnHandlerAdvancedOptions();
-        generateAuthnHandlerConfiguration();
-    }
-
-    dialogContainer.dialog({
-        position: {
-            my: "center top",
-            at: "center top+100",
-            of: window
-        },
-        autoOpen: false,
-        modal: true,
-        width: 1500,
-        height: "auto",
-        title: "New Authentication Handler",
-        buttons: {
-            "Add Authentication Handler": function () {
-                const $dialog = $(this);
-                const editor = ace.edit("authnHandlerEditor");
-                const editorContent = editor ? editor.getValue().trim() : "";
-                function submitAuthenticationHandler(propertySource) {
-                    const payload = [];
-                    editorContent.split(/\r?\n/).forEach(line => {
-                        line = line.trim();
-                        if (!line || line.startsWith("#") || line.startsWith("!")) {
-                            return;
-                        }
-                        const idx = line.indexOf("=");
-                        if (idx === -1) {
-                            return;
-                        }
-                        const entry = {
-                            name: line.substring(0, idx).trim(),
-                            value: line.substring(idx + 1).trim()
-                        };
-                        if (propertySource) {
-                            entry.propertySource = propertySource;
-                        }
-                        payload.push(entry);
-                    });
-
-                    $.ajax({
-                        url: `${CasActuatorEndpoints.casConfig()}/update`,
-                        method: "POST",
-                        contentType: "application/json",
-                        data: JSON.stringify(payload),
-                        success: response => {
-                            $dialog.dialog("close");
-                            $.get(CasActuatorEndpoints.env(), async res => {
-                                reloadPalantirConfigurationTable(res);
-                                refreshCasServerConfiguration(`New Authentication Handler Created`);
-                            })
-                                .fail((xhr) => {
-                                    displayBanner(xhr);
-                                });
-                        },
-                        error: (xhr, status, error) => {
-                            console.error(`Error: ${status} / ${error} / ${xhr.responseText}`);
-                            displayBanner(xhr);
-                        }
-                    });
-                }
-
-                if (PalantirDashboardConfiguration.mutablePropertySources().length === 1) {
-                    submitAuthenticationHandler(PalantirDashboardConfiguration.mutablePropertySources()[0]);
-                } else {
-                    Swal.fire({
-                        title: "Which Property Source Should Receive the Configuration?",
-                        input: "select",
-                        icon: "question",
-                        inputOptions: PalantirDashboardConfiguration.mutablePropertySources(),
-                        inputPlaceholder: "Choose a property source...",
-                        showCancelButton: true
-                    }).then((result) => {
-                        if (result.isConfirmed) {
-                            submitAuthenticationHandler(PalantirDashboardConfiguration.mutablePropertySources()[Number(result.value)]);
-                        }
-                    });
-                }
-            },
-            Cancel: function () {
-                $(this).dialog("close");
-            }
-        },
-        open: function () {
-            const maxHeight = $(window).height() - 250;
-            $(this).css({
-                "max-height": maxHeight + "px",
-                "overflow-y": "auto",
-                "overflow-x": "visible"
-            });
-            $(this).closest(".ui-dialog").css("overflow", "visible");
-
-            const $buttonPane = $(this).closest(".ui-dialog").find(".ui-dialog-buttonpane");
-            $buttonPane.css({"display": "flex", "align-items": "center"});
-            const $togglesContainer = $("<div>", {
-                css: {"display": "flex", "align-items": "center", "margin-right": "auto"}
-            });
-            for (const $clone of alwaysShowClones) {
-                $togglesContainer.append($clone);
-            }
-            $buttonPane.prepend($togglesContainer);
-
-            $("#addAuthenticationHandlerDialog .jqueryui-selectmenu").selectmenu({
-                width: "70%",
-                change: function (event, ui) {
-                    if ($(this).attr("id") === "authenticationHandlerType") {
-                        handleAuthenticationHandlerTypeChange(ui.item.value);
-                    } else if ($(this).attr("id") === "ldapAuthenticationHandlerType") {
-                        const handlerType = $("#authenticationHandlerType").val();
-                        handleAuthenticationHandlerSubtypeChange(handlerType, ui.item.value);
-                    } else if ($(this).attr("id") === "jdbcAuthenticationHandlerType") {
-                        const handlerType = $("#authenticationHandlerType").val();
-                        handleAuthenticationHandlerSubtypeChange(handlerType, ui.item.value);
-                    }
-                    generateAuthnHandlerConfiguration();
-                }
-            });
-            cas.init("#addAuthenticationHandlerDialog");
-            cas.init(".ui-dialog-buttonpane");
-            $("#addAuthenticationHandlerDialog .jqueryui-selectmenu").each(function () {
-                $(this).closest("label").css({
-                    "display": "flex",
-                    "align-items": "center",
-                    "white-space": "nowrap"
-                }).contents().filter(function () {
-                    return this.nodeType === 3;
-                }).wrap("<span style='min-width: 200px; width: 200px; display: inline-block;'></span>");
-            });
-            $("#addAuthenticationHandlerDialog .jqueryui-multiselectmenu").each(function () {
-                $(this).closest("[id$='SelectContainer']").css({
-                    "display": "flex",
-                    "align-items": "center"
-                });
-                $(this).closest("[id$='SelectContainer']").find("label").css({
-                    "min-width": "200px",
-                    "width": "200px"
-                });
-                $(this).next(".ts-wrapper").css("flex", "1");
-            });
-            const currentType = $("#authenticationHandlerType").val();
-            handleAuthenticationHandlerTypeChange(currentType);
-
-            const authnEditor = initializeAceEditor("authnHandlerEditor", "properties");
-            authnEditor.setReadOnly(true);
-
-            $("#addAuthenticationHandlerDialog").on("input", "input[data-param-name]", function () {
-                generateAuthnHandlerConfiguration();
-            });
-            $("#addAuthenticationHandlerDialog").on("change", "input[data-switch-btn]", function () {
-                generateAuthnHandlerConfiguration();
-            });
-
-            $("#addAuthenticationHandlerDialog input[data-param-name]").each(function () {
-                $(this).data("default-value", $(this).val() || "");
-            });
-            $("#addAuthenticationHandlerDialog select.jqueryui-selectmenu").each(function () {
-                $(this).data("default-value", $(this).val() || "");
-            });
-
-            toggleAuthnHandlerEditorVisibility();
-            toggleAuthnHandlerAdvancedOptions();
-            generateAuthnHandlerConfiguration();
-        },
-        close: function () {
-            $("#authenticationhandlers-tab").append($detachedFields);
-            $(this).dialog("destroy").remove();
-        }
-    });
-    dialogContainer.dialog("open");
 }
+
+function handleAuthenticationHandlerSubtypeChange(handlerType, subtype) {
+    const combo = `${handlerType}-${subtype}`;
+    hideElements($("#addAuthenticationHandlerDialog [id$='FieldContainer'], #addAuthenticationHandlerDialog [id$='SwitchButtonPanel']")
+        .not(`.${handlerType}`)
+        .not(`.${combo}`)
+        .not(".always-show"));
+    showElements($(`#addAuthenticationHandlerDialog .${combo}`));
+    showElements($(`#addAuthenticationHandlerDialog [id$='FieldContainer'].${handlerType}`));
+    showElements($(`#addAuthenticationHandlerDialog [id$='SwitchButtonPanel'].${handlerType}`));
+    showElements($(`#addAuthenticationHandlerDialog [id$='SelectContainer'].${handlerType}`));
+    toggleAuthnHandlerAdvancedOptions();
+    generateAuthnHandlerConfiguration();
+}
+
+function handleAuthenticationHandlerTypeChange(type) {
+    showElements($(`#addAuthenticationHandlerDialog .${type}`));
+    hideElements($("#addAuthenticationHandlerDialog [id$='SelectContainer']")
+        .not(`.${type}`)
+        .not(".always-show"));
+    hideElements($("#addAuthenticationHandlerDialog [id$='FieldContainer']"));
+    hideElements($("#addAuthenticationHandlerDialog [id$='SwitchButtonPanel']")
+        .not(".always-show"));
+
+    if (type === "LDAP") {
+        showElements($(`#addAuthenticationHandlerDialog [id$='FieldContainer'].${type}`));
+        showElements($(`#addAuthenticationHandlerDialog [id$='SwitchButtonPanel'].${type}`));
+        showElements($(`#addAuthenticationHandlerDialog [id$='SelectContainer'].${type}`));
+        const subtype = $("#ldapAuthenticationHandlerType").val();
+        if (subtype) {
+            handleAuthenticationHandlerSubtypeChange(type, subtype);
+        }
+    } else if (type === "JDBC") {
+        showElements($(`#addAuthenticationHandlerDialog [id$='FieldContainer'].${type}`));
+        showElements($(`#addAuthenticationHandlerDialog [id$='SwitchButtonPanel'].${type}`));
+        showElements($(`#addAuthenticationHandlerDialog [id$='SelectContainer'].${type}`));
+        const subtype = $("#jdbcAuthenticationHandlerType").val();
+        if (subtype) {
+            handleAuthenticationHandlerSubtypeChange(type, subtype);
+        }
+    }
+    toggleAuthnHandlerAdvancedOptions();
+    generateAuthnHandlerConfiguration();
+}
+
 
 function reloadAuthenticationHandlersTable() {
     const authenticationHandlersTable = $("#authenticationHandlersTable").DataTable();
@@ -1324,8 +1334,7 @@ async function initializeAuthenticationOperations() {
         },
         order: [],
         drawCallback: function () {
-            $("#authenticationHandlersTable tr").addClass("mdc-data-table__row");
-            $("#authenticationHandlersTable td").addClass("mdc-data-table__cell");
+            decoratePalantirTableRows("#authenticationHandlersTable");
             renderAuthenticationHandlerCards(this.api());
         }
     });
@@ -1571,7 +1580,7 @@ async function initializeAuthenticationOperations() {
                     }
                 },
                 error: (xhr) => {
-                    if (xhr?.statusText !== "palantir-read-only") {
+                    if (xhr?.statusText !== PALANTIR_READ_ONLY) {
                         PalantirDialogs.error("Password Reset Could Not Be Sent",
                             `Failed to send password reset for ${username}. ${xhr.responseText || "An unknown error occurred."}`);
                     }
@@ -1583,10 +1592,7 @@ async function initializeAuthenticationOperations() {
             pageLength: 10,
             autoWidth: false,
             order: [[0, "asc"]],
-            drawCallback: () => {
-                $("#pmPasswordHistoryTable tr").addClass("mdc-data-table__row");
-                $("#pmPasswordHistoryTable td").addClass("mdc-data-table__cell");
-            }
+            drawCallback: () => decoratePalantirTableRows("#pmPasswordHistoryTable")
         });
 
         let pmPasswordHistoryShown = null;
@@ -1666,10 +1672,7 @@ async function initializeAuthenticationOperations() {
                     render: palantirTextColumn
                 }
             ],
-            drawCallback: () => {
-                $("#passwordlessAccountAttributesTable tr").addClass("mdc-data-table__row");
-                $("#passwordlessAccountAttributesTable td").addClass("mdc-data-table__cell");
-            }
+            drawCallback: () => decoratePalantirTableRows("#passwordlessAccountAttributesTable")
         });
 
         $("#fmPasswordlessAccount").off("submit.passwordless").on("submit.passwordless", event => {

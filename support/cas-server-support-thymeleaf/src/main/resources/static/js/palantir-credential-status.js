@@ -323,7 +323,7 @@ class PalantirCredentialStatus {
             return true;
         } catch (xhr) {
             buttons.prop("disabled", false);
-            if (xhr?.statusText !== "palantir-read-only") {
+            if (xhr?.statusText !== PALANTIR_READ_ONLY) {
                 PalantirDialogs.error(`${name} Could Not Be ${verb.title}`,
                     xhr?.status === 404 ? "CAS no longer has this credential; it may have expired." : xhr);
             }

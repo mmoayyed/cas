@@ -100,7 +100,10 @@ description: "Write and review puppeteer scenarios (ci/tests/puppeteer/scenarios
   `palantir-search-users` (command palette, user lookup, interrupt inquiry, throttles), `palantir-services-editor` (wizard,
   plain editor, edit conflicts, MFA policy), `palantir-services-saml` (metadata import and health), `palantir-services-actions`
   (history, compare, restore, duplicate, import, bulk actions) and `palantir-system` (read-only endpoints, modules, metrics,
-  sign-ins). Add a new Palantir check to the scenario of its area, with only the modules that area needs.
+  sign-ins), and `palantir-access` signs in as users of `cas.monitor.endpoints.json.location` (an administrator and one
+  without `ROLE_ADMIN`) with every endpoint `READ_ONLY`, and ends the session by deleting the cookies; the dashboard
+  notices within one session check (15 seconds). Add a new Palantir check to the scenario of its area, with only the
+  modules that area needs.
 
 ## Storage backend scenarios (service registry, SAML2 metadata, MFA devices, consent)
 

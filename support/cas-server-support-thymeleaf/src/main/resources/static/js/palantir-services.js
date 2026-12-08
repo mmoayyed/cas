@@ -17,8 +17,7 @@ async function initializeServicesOperations() {
             row.classList.toggle("is-checked", PalantirApplicationSelection.has(data.serviceId));
         },
         drawCallback: settings => {
-            $("#applicationsTable tr").addClass("mdc-data-table__row");
-            $("#applicationsTable td").addClass("mdc-data-table__cell");
+            decoratePalantirTableRows("#applicationsTable");
             PalantirApplicationSelection.refresh();
         }
     });
@@ -33,10 +32,7 @@ async function initializeServicesOperations() {
         columnDefs: [
             {visible: false, type: "num", targets: 3}
         ],
-        drawCallback: settings => {
-            $("#entityHistoryTable tr").addClass("mdc-data-table__row");
-            $("#entityHistoryTable td").addClass("mdc-data-table__cell");
-        }
+        drawCallback: () => decoratePalantirTableRows("#entityHistoryTable")
     });
 
     initializeApplicationCards();

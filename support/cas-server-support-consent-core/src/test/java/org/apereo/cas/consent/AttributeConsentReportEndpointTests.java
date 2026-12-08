@@ -75,6 +75,23 @@ class AttributeConsentReportEndpointTests extends AbstractCasEndpointTests {
     }
 
     @Test
+    void verifyRevokeAllDecisions() throws Throwable {
+        val uid = UUID.randomUUID().toString();
+        consentRepository.storeConsentDecision(consentDecisionBuilder.build(RegisteredServiceTestUtils.getService("https://app.example.org"),
+            RegisteredServiceTestUtils.getRegisteredService("https://app.example.org"), uid, CoreAuthenticationTestUtils.getAttributes()));
+        consentRepository.storeConsentDecision(consentDecisionBuilder.build(RegisteredServiceTestUtils.getService("https://other.example.org"),
+            RegisteredServiceTestUtils.getRegisteredService("https://other.example.org"), uid, CoreAuthenticationTestUtils.getAttributes()));
+        assertEquals(2, consentRepository.findConsentDecisions(uid).size());
+
+        mockMvc.perform(delete("/actuator/attributeConsent/{principal}", uid)
+                .with(csrf())
+                .accept(MediaType.APPLICATION_JSON))
+            .andExpect(status().isOk())
+            .andExpect(content().string("true"));
+        assertTrue(consentRepository.findConsentDecisions(uid).isEmpty());
+    }
+
+    @Test
     void verifyImportOperation() throws Throwable {
         val uid = UUID.randomUUID().toString();
         val toSave = consentDecisionBuilder.build(RegisteredServiceTestUtils.getService(),

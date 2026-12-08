@@ -939,10 +939,7 @@ async function initializeOidcProtocolOperations() {
                         className: "dt-left"
                     }
                 ],
-                drawCallback: () => {
-                    $("#oidcConfigurationPropsTable tr").addClass("mdc-data-table__row");
-                    $("#oidcConfigurationPropsTable td").addClass("mdc-data-table__cell");
-                }
+                drawCallback: () => decoratePalantirTableRows("#oidcConfigurationPropsTable")
             });
             oidcConfigurationPropsTable.clear();
             initializeProtocolConfigurationPropertiesContextMenu(
@@ -978,10 +975,7 @@ async function initializeOidcProtocolOperations() {
             const oidcClientJwksTable = $("#oidcClientJwksTable").DataTable({
                 pageLength: 10,
                 autoWidth: false,
-                drawCallback: settings => {
-                    $("#oidcClientJwksTable tr").addClass("mdc-data-table__row");
-                    $("#oidcClientJwksTable td").addClass("mdc-data-table__cell");
-                }
+                drawCallback: () => decoratePalantirTableRows("#oidcClientJwksTable")
             });
 
             function deleteOidcClientJwksEntry(context) {
@@ -1194,10 +1188,7 @@ async function initializeSAML2ProtocolOperations() {
             const saml2MetadataManagerEntriesTable = $("#saml2MetadataManagerEntriesTable").DataTable({
                 pageLength: 10,
                 autoWidth: false,
-                drawCallback: settings => {
-                    $("#saml2MetadataManagerEntriesTable tr").addClass("mdc-data-table__row");
-                    $("#saml2MetadataManagerEntriesTable td").addClass("mdc-data-table__cell");
-                }
+                drawCallback: () => decoratePalantirTableRows("#saml2MetadataManagerEntriesTable")
             });
 
             const saml2MetadataManagerEntryEditor = initializeAceEditor("saml2MetadataManagerEntryDialogEditor", "xml", {useWorker: false});
@@ -1369,10 +1360,7 @@ async function initializeSAML2ProtocolOperations() {
                         className: "dt-left"
                     }
                 ],
-                drawCallback: () => {
-                    $("#saml2ConfigurationPropsTable tr").addClass("mdc-data-table__row");
-                    $("#saml2ConfigurationPropsTable td").addClass("mdc-data-table__cell");
-                }
+                drawCallback: () => decoratePalantirTableRows("#saml2ConfigurationPropsTable")
             });
             saml2ConfigurationPropsTable.clear();
             initializeProtocolConfigurationPropertiesContextMenu(
