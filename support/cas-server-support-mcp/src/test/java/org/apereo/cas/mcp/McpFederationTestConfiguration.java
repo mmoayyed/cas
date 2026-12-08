@@ -2,13 +2,18 @@ package org.apereo.cas.mcp;
 
 import module java.base;
 import org.apereo.cas.audit.AuditableExecution;
+import org.apereo.cas.authentication.principal.PrincipalFactoryUtils;
 import org.apereo.cas.configuration.CasConfigurationProperties;
 import org.apereo.cas.configuration.model.support.oidc.OidcProperties;
 import org.apereo.cas.oidc.discovery.OidcServerDiscoverySettings;
 import org.apereo.cas.oidc.issuer.OidcIssuerService;
 import org.apereo.cas.oidc.jwks.generator.OidcJsonWebKeystoreGeneratorService;
 import org.apereo.cas.oidc.jwks.rotation.OidcJsonWebKeystoreRotationService;
+import org.apereo.cas.oidc.profile.OidcProfileScopeToAttributesFilter;
+import org.apereo.cas.oidc.scopes.DefaultOidcAttributeReleasePolicyFactory;
+import org.apereo.cas.oidc.scopes.OidcAttributeReleasePolicyFactory;
 import org.apereo.cas.services.ServicesManager;
+import org.apereo.cas.support.oauth.profile.OAuth20ProfileScopeToAttributesFilter;
 import org.apereo.cas.support.oauth.validator.DefaultOAuth20DPoPNonceService;
 import org.apereo.cas.support.oauth.validator.DefaultOAuth20ProofOfPossessionValidator;
 import org.apereo.cas.support.oauth.validator.OAuth20ProofOfPossessionValidator;
@@ -65,6 +70,7 @@ import org.opensaml.xmlsec.signature.KeyInfo;
 import org.opensaml.xmlsec.signature.X509Data;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.test.context.TestConfiguration;
+import org.springframework.context.ConfigurableApplicationContext;
 import org.springframework.context.annotation.Bean;
 import org.springframework.core.io.ByteArrayResource;
 import org.springframework.core.io.ClassPathResource;
@@ -135,6 +141,21 @@ public class McpFederationTestConfiguration {
         when(rotationService.rotate()).thenReturn(keystore);
         when(rotationService.revoke()).thenReturn(keystore);
         return rotationService;
+    }
+
+    @Bean(name = OidcAttributeReleasePolicyFactory.BEAN_NAME)
+    public OidcAttributeReleasePolicyFactory oidcAttributeReleasePolicyFactory(final CasConfigurationProperties casProperties) {
+        return new DefaultOidcAttributeReleasePolicyFactory(casProperties);
+    }
+
+    @Bean(name = OAuth20ProfileScopeToAttributesFilter.BEAN_NAME)
+    public OAuth20ProfileScopeToAttributesFilter profileScopeToAttributesFilter(
+        final CasConfigurationProperties casProperties,
+        @Qualifier(OidcAttributeReleasePolicyFactory.BEAN_NAME)
+        final OidcAttributeReleasePolicyFactory oidcAttributeReleasePolicyFactory,
+        final ConfigurableApplicationContext applicationContext) {
+        return new OidcProfileScopeToAttributesFilter(PrincipalFactoryUtils.newPrincipalFactory(), casProperties,
+            oidcAttributeReleasePolicyFactory, applicationContext);
     }
 
     @Bean(name = OidcServerDiscoverySettings.BEAN_NAME_FACTORY)

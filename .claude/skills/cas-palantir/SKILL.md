@@ -83,6 +83,11 @@ General view, theme and template rules are in the `cas-ui` skill.
   Entries for the text typed itself (a username, an address, a ticket id) come from `typedEntries`; a ticket id is
   never remembered (`isSecret`: ticket ids and JWT-shaped tokens; an entry with `remembered: false`).
 - Save a file the browser built or fetched with `savePalantirFile(blob, name)` (palantir-utils.js).
+- Palantir's DataTables use `table-layout: fixed`, so a percentage or `1%` width does not size a column to its content.
+  A column holding controls (a select plus a button) gets a class (`columnDefs` `className`) with an explicit
+  border-box width that fits the controls plus the cell padding, `overflow: visible`, and the controls fixed widths;
+  the text column beside it wraps (the loggers' level column). Check such a layout with the real DataTables, MDC and
+  Bootstrap stylesheets, not a bare table.
 - To look at Palantir without a running CAS: render `palantir/casPalantirDashboardView` with Thymeleaf, the layout dialect,
   OGNL and a stub `#cas` expression object (jars from a built war; SpEL `?:` inside `${}` and `T(...)` need rewriting for
   OGNL), serve `static/` with the webjars (npm for those not in the war), and stub the actuator URLs in Playwright.

@@ -2,6 +2,7 @@ package org.apereo.cas.mcp.oauth;
 
 import module java.base;
 import org.apereo.cas.configuration.CasConfigurationProperties;
+import org.apereo.cas.oidc.discovery.OidcServerDiscoverySettingsFactory;
 import lombok.val;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.Strings;
@@ -21,14 +22,14 @@ public record CasMcpProtectedResource(String resource, String metadataUrl) {
     /**
      * The scope an access token needs to use the MCP server.
      */
-    public static final String SCOPE_READ = "mcp:read";
+    public static final String SCOPE_READ = OidcServerDiscoverySettingsFactory.MCP_READ_SCOPE;
 
     /**
      * The scope an access token needs for its person to be granted the role of the tools that change CAS. It includes
      * {@link #SCOPE_READ}: a token granted {@code mcp:write} alone may use the MCP server as one granted {@code mcp:read}
      * does. It is advertised only when those tools are turned on.
      */
-    public static final String SCOPE_WRITE = "mcp:write";
+    public static final String SCOPE_WRITE = OidcServerDiscoverySettingsFactory.MCP_WRITE_SCOPE;
 
     /**
      * The well-known path of protected resource metadata, followed by the path of the MCP endpoint.

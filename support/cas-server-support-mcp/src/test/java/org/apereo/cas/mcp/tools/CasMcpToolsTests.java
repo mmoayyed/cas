@@ -17,6 +17,7 @@ import org.apereo.cas.mcp.audit.CasMcpAuditor;
 import org.apereo.cas.mcp.audit.CasMcpOperation;
 import org.apereo.cas.mcp.audit.CasMcpOperationAuditActionResolver;
 import org.apereo.cas.mcp.audit.CasMcpOperationAuditResourceResolver;
+import org.apereo.cas.mcp.resources.CasDeploymentResources;
 import org.apereo.cas.mcp.resources.CasServiceResources;
 import org.apereo.cas.mcp.resources.CasSettingResources;
 import org.apereo.cas.oidc.jwks.rotation.OidcJsonWebKeystoreRotationService;
@@ -324,6 +325,10 @@ class CasMcpToolsTests extends BaseCasMcpTests {
     @Autowired
     @Qualifier("casServiceResources")
     private CasServiceResources casServiceResources;
+
+    @Autowired
+    @Qualifier("casDeploymentResources")
+    private CasDeploymentResources casDeploymentResources;
 
     @Autowired
     @Qualifier(ThrottledSubmissionsStore.BEAN_NAME)
@@ -1832,6 +1837,12 @@ class CasMcpToolsTests extends BaseCasMcpTests {
             () -> casLoginExplanationTools.explainLogin("casuser", "https://mcp.example.org", null, null, null));
         assertThrows(AccessDeniedException.class, () -> casServiceResources.describeService("1"));
         assertThrows(AccessDeniedException.class, () -> casServiceResources.completeServiceId("1"));
+        assertThrows(AccessDeniedException.class, () -> casServiceResources.describeServiceHistory("1"));
+        assertThrows(AccessDeniedException.class, () -> casServiceResources.completeServiceHistoryId("1"));
+        assertThrows(AccessDeniedException.class, () -> casDeploymentResources.describeWebflow("login"));
+        assertThrows(AccessDeniedException.class, () -> casDeploymentResources.completeFlowId("lo"));
+        assertThrows(AccessDeniedException.class, () -> casDeploymentResources.describeMultifactorProviders());
+        assertThrows(AccessDeniedException.class, () -> casDeploymentResources.describeHealth());
         assertThrows(AccessDeniedException.class, () -> casSettingResources.completeSettingName("cas.server"));
         assertThrows(AccessDeniedException.class, () -> casTicketExpirationTools.explainExpiration(null));
         assertThrows(AccessDeniedException.class, () -> casWebflowTools.describeLoginFlow(null, null));

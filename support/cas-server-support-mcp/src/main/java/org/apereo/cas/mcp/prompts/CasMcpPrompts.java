@@ -1,6 +1,7 @@
 package org.apereo.cas.mcp.prompts;
 
 import module java.base;
+import org.apereo.cas.mcp.CasMcpEvaluationContextFactory;
 import org.apereo.cas.services.ServicesManager;
 import io.modelcontextprotocol.spec.McpSchema;
 import lombok.RequiredArgsConstructor;
@@ -18,7 +19,9 @@ import org.springframework.security.access.prepost.PreAuthorize;
  * This is {@link CasMcpPrompts}, the prompts the MCP server offers: ready-made instructions that walk an agent through a
  * common troubleshooting or onboarding task with the tools of CAS. Prompts only suggest which tools to call; they change
  * nothing, and the tools they name keep their own role checks. The client id argument of the audit prompt is completed
- * from the registered OAuth and OpenID Connect clients, read by property name so OAuth support may be left out of the build.
+ * from the registered OAuth and OpenID Connect clients, read by property name so OAuth support may be left out of the build,
+ * and the application URL of the prompt that diagnoses a failed login from the URL each registered service's expression
+ * starts with.
  *
  * @author Misagh Moayyed
  * @since 8.1.0
@@ -276,6 +279,34 @@ public class CasMcpPrompts {
             .filter(clientId -> Strings.CI.startsWith(clientId, term))
             .sorted()
             .distinct()
+            .toList();
+        return new McpSchema.CompleteResult.CompleteCompletion(matches.stream().limit(MAX_COMPLETIONS).toList(),
+            matches.size(), matches.size() > MAX_COMPLETIONS);
+    }
+
+    /**
+     * Complete the application URL of the prompt that diagnoses a failed login. Registered services name their
+     * applications with regular expressions, so each is offered by the URL its expression starts with, as
+     * {@link CasMcpEvaluationContextFactory#applicationUrlOf(String)} finds it; services whose expression does not start
+     * with an HTTP or HTTPS URL, such as a catch-all, are not offered. The username is not completed.
+     *
+     * @param argument the argument being completed
+     * @return the matching application URLs
+     */
+    @McpComplete(prompt = DIAGNOSE_LOGIN_FAILURE)
+    @PreAuthorize("hasRole('MCP_ADMIN')")
+    public McpSchema.CompleteResult.CompleteCompletion completeServiceUrl(final McpSchema.CompleteRequest.CompleteArgument argument) {
+        if (!"service".equals(argument.name())) {
+            return new McpSchema.CompleteResult.CompleteCompletion(List.of(), 0, false);
+        }
+        val term = StringUtils.trimToEmpty(argument.value());
+        val matches = servicesManager.getAllServices()
+            .stream()
+            .flatMap(service -> CasMcpEvaluationContextFactory.applicationUrlOf(service.getServiceId())
+                .filter(url -> Strings.CI.contains(url, term) || Strings.CI.contains(service.getName(), term))
+                .stream())
+            .distinct()
+            .sorted()
             .toList();
         return new McpSchema.CompleteResult.CompleteCompletion(matches.stream().limit(MAX_COMPLETIONS).toList(),
             matches.size(), matches.size() > MAX_COMPLETIONS);

@@ -29,8 +29,8 @@ import java.net.Proxy;
  * accepted, the body must be served as JSON and be at most {@value #MAXIMUM_DOCUMENT_SIZE} bytes, unless another limit is
  * given, and the request has a timeout. The same protections apply to other documents a client points CAS to, such as
  * its sector identifier document, which need not be served as JSON, since such files are often hosted as plain text.
- * TLS follows the CAS HTTP client, so its trust store settings apply. An outbound HTTP proxy configured through system
- * properties resolves the host itself, which bypasses the address check; do not route these requests through one.
+ * TLS follows the CAS HTTP client, so its trust store settings apply. Requests that require an outbound proxy are
+ * refused because the proxy would select the destination address.
  *
  * @author Misagh Moayyed
  * @since 8.1.0

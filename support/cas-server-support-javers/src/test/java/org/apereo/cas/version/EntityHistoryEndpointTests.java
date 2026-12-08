@@ -3,6 +3,7 @@ package org.apereo.cas.version;
 import module java.base;
 import org.apereo.cas.configuration.CasConfigurationProperties;
 import org.apereo.cas.services.DefaultRegisteredServiceAccessStrategy;
+import org.apereo.cas.services.DefaultRegisteredServiceExpirationPolicy;
 import org.apereo.cas.services.DenyAllAttributeReleasePolicy;
 import org.apereo.cas.services.RegisteredService;
 import org.apereo.cas.services.RegisteredServiceTestUtils;
@@ -272,6 +273,32 @@ class EntityHistoryEndpointTests extends BaseEntityHistoryTests {
             .andExpect(status().isConflict());
         mockMvc.perform(post("/actuator/entityHistory/registeredServices/{id}/restore", Long.MAX_VALUE - 1))
             .andExpect(status().isNotFound());
+    }
+
+    /**
+     * A service the registry holds is never replaced, even one the services manager does not return, such as an
+     * expired service that is to be deleted once expired.
+     */
+    @Test
+    void verifyRestoreKeepsRegisteredService() throws Throwable {
+        val service = RegisteredServiceTestUtils.getRegisteredService(UUID.randomUUID().toString());
+        service.setDescription("Deleted");
+        servicesManager.save(service);
+        servicesManager.delete(service);
+
+        val expired = RegisteredServiceTestUtils.getRegisteredService(UUID.randomUUID().toString());
+        expired.setId(service.getId());
+        expired.setDescription("Expired");
+        val expiration = new DefaultRegisteredServiceExpirationPolicy();
+        expiration.setDeleteWhenExpired(true);
+        expiration.setExpirationDate(ZonedDateTime.now(ZoneOffset.UTC).minusDays(2).toString());
+        expired.setExpirationPolicy(expiration);
+        serviceRegistry.save(expired);
+        assertNull(servicesManager.findServiceBy(service.getId()));
+
+        mockMvc.perform(post("/actuator/entityHistory/registeredServices/{id}/restore", service.getId()))
+            .andExpect(status().isConflict());
+        assertEquals("Expired", serviceRegistry.findServiceById(service.getId()).getDescription());
     }
 
     @Test

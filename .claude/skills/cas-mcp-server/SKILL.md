@@ -31,7 +31,7 @@ description: "Review and extend the CAS MCP server (support/cas-server-support-m
   user) to the `@Audit`-annotated `CasMcpAuditor`. New tools are covered automatically; never add `@Audit` to tool
   methods (the default audit principal resolver would take the first argument, the person being looked up).
 - Tools summarize; they never return serialized CAS objects (tickets, services' secrets) or attribute values outside
-  findPerson/previewAttributeRelease/previewSamlResponse. Ticket-granting ticket ids are bearer tokens: return
+  findPerson/previewAttributeRelease/previewSamlResponse/previewOidcClaims. Ticket-granting ticket ids are bearer tokens: return
   `CasMcpSessionReferences.of(id)` and accept references back through `CasMcpSessionReferences.resolve` (with the
   username). Service JSON from findService/matchService goes through the secret redaction in `CasServiceManagementTools`.
 - Never scan the ticket registry (`getTickets(predicate)`) for a person's tickets: use `query` by type and principal
@@ -191,3 +191,13 @@ description: "Review and extend the CAS MCP server (support/cas-server-support-m
   with the tool name only.
 - Operator tools are listed only to `MCP_OPERATOR`, so a client holding an `mcp:read`-only token never sees them and never
   triggers the `insufficient_scope` step-up; the docs tell clients to ask for `mcp:write` up front.
+- `mcp:read`/`mcp:write` need no discovery setting: `OidcServerDiscoverySettingsFactory.resolveScopesSupported` adds them when
+  the `AI.mcp-oauth` (and `AI.mcp-write`) features are registered, and `CasMcpProtectedResource` reuses its constants. Tests
+  share the static feature registry across contexts, so assert only presence of `mcp:write`, never absence.
+- Resources reuse tools through `ObjectProvider` (`CasServiceResources`, `CasDeploymentResources`); keep URI templates on
+  distinct prefixes (`cas://service-history/{id}`, not `cas://services/{id}/history`). `cas://health` runs each health
+  contributor on a virtual thread with a deadline (`SLOW`), like Palantir's overview. Prompt completions get one
+  `@McpComplete(prompt = ...)` per prompt and switch on `argument.name()`.
+- `previewOidcClaims` calls the real `OAuth20ProfileScopeToAttributesFilter` with a null token (only userinfo claims read
+  it) and per-scope policies from `OidcAttributeReleasePolicyFactory.resolvePolicies`; the MCP tests stub both beans in
+  `McpFederationTestConfiguration`.

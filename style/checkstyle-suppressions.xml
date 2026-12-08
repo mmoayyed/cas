@@ -41,4 +41,5 @@
     <suppress checks="." files="ci/checks/.+\.java"/>
     <suppress checks="." files="buildSrc/src/main/groovy/*.groovy"/>
     <suppress checks="." files=".*[/\\]buildSrc[/\\].*"/>
+
 </suppressions>

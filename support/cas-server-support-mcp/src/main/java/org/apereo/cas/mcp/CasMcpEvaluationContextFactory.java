@@ -17,6 +17,7 @@ import org.apereo.cas.util.function.FunctionUtils;
 import lombok.RequiredArgsConstructor;
 import lombok.val;
 import org.apache.commons.lang3.StringUtils;
+import org.apache.commons.lang3.Strings;
 import org.apereo.inspektr.common.web.ClientInfo;
 import org.apereo.inspektr.common.web.ClientInfoHolder;
 import org.jspecify.annotations.Nullable;
@@ -72,6 +73,28 @@ public class CasMcpEvaluationContextFactory {
             () -> "Unable to resolve a principal for " + username);
         val authentication = DefaultAuthenticationBuilder.newInstance().setPrincipal(principal).build();
         return new CasMcpEvaluationContext(service, registeredService, principal, credential, authentication);
+    }
+
+    /**
+     * The URL a registered service's regular expression starts with: the literal part before the first wildcard or group,
+     * such as {@code https://app.example.org/} for {@code ^https://app\.example\.org/.*}, with escaped characters
+     * unescaped. Tools use it to evaluate an application by a URL its registration matches, since an expression is not a
+     * URL the service factory accepts.
+     *
+     * @param serviceId the regular expression of the registered service
+     * @return the URL, or empty when the expression does not start with an HTTP or HTTPS URL, such as a catch-all
+     */
+    public static Optional<String> applicationUrlOf(final String serviceId) {
+        val expression = Strings.CS.removeStart(StringUtils.trimToEmpty(serviceId), "^")
+            .replace("\\.", ".")
+            .replace("\\/", "/")
+            .replace("\\:", ":")
+            .replace("\\-", "-");
+        val end = StringUtils.indexOfAny(expression, "*+?[](){}|$\\");
+        val url = Strings.CS.removeEnd(end >= 0 ? expression.substring(0, end) : expression, ".");
+        return Strings.CI.startsWithAny(url, "https://", "http://") && !Strings.CI.equalsAny(url, "https://", "http://")
+            ? Optional.of(url)
+            : Optional.empty();
     }
 
     /**

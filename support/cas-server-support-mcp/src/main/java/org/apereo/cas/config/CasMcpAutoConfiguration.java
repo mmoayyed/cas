@@ -47,6 +47,7 @@ import org.apereo.cas.mcp.oauth.CasMcpBearerTokenAuthenticationFilter;
 import org.apereo.cas.mcp.oauth.CasMcpProtectedResource;
 import org.apereo.cas.mcp.oauth.CasMcpProtectedResourceMetadataController;
 import org.apereo.cas.mcp.prompts.CasMcpPrompts;
+import org.apereo.cas.mcp.resources.CasDeploymentResources;
 import org.apereo.cas.mcp.resources.CasOidcResources;
 import org.apereo.cas.mcp.resources.CasSamlIdPResources;
 import org.apereo.cas.mcp.resources.CasServiceResources;
@@ -112,6 +113,7 @@ import org.apereo.cas.oidc.federation.chain.OidcFederationTrustChainResolver;
 import org.apereo.cas.oidc.issuer.OidcIssuerService;
 import org.apereo.cas.oidc.jwks.generator.OidcJsonWebKeystoreGeneratorService;
 import org.apereo.cas.oidc.jwks.rotation.OidcJsonWebKeystoreRotationService;
+import org.apereo.cas.oidc.scopes.OidcAttributeReleasePolicyFactory;
 import org.apereo.cas.oidc.vc.issuer.deferred.OidcVerifiableCredentialDeferredIssuanceService;
 import org.apereo.cas.oidc.vc.issuer.status.OidcVerifiableCredentialStatusListService;
 import org.apereo.cas.otp.repository.credentials.OneTimeTokenCredentialRepository;
@@ -124,6 +126,7 @@ import org.apereo.cas.services.OidcRegisteredService;
 import org.apereo.cas.services.ServiceRegistry;
 import org.apereo.cas.services.ServicesManager;
 import org.apereo.cas.support.events.CasEventRepository;
+import org.apereo.cas.support.oauth.profile.OAuth20ProfileScopeToAttributesFilter;
 import org.apereo.cas.support.oauth.validator.OAuth20ProofOfPossessionValidator;
 import org.apereo.cas.support.saml.OpenSamlConfigBean;
 import org.apereo.cas.support.saml.SamlUtils;
@@ -406,8 +409,21 @@ public class CasMcpAutoConfiguration {
         @Qualifier(ServicesManager.BEAN_NAME)
         final ServicesManager servicesManager,
         @Qualifier("casServiceManagementTools")
-        final ObjectProvider<CasServiceManagementTools> casServiceManagementTools) {
-        return new CasServiceResources(servicesManager, casServiceManagementTools);
+        final ObjectProvider<CasServiceManagementTools> casServiceManagementTools,
+        @Qualifier("casServiceHistoryTools")
+        final ObjectProvider<CasServiceHistoryTools> casServiceHistoryTools) {
+        return new CasServiceResources(servicesManager, casServiceManagementTools, casServiceHistoryTools);
+    }
+
+    @Bean
+    @ConditionalOnMissingBean(name = "casDeploymentResources")
+    public CasDeploymentResources casDeploymentResources(
+        final ConfigurableApplicationContext applicationContext,
+        @Qualifier("casWebflowTools")
+        final ObjectProvider<CasWebflowTools> casWebflowTools,
+        @Qualifier("casMultifactorAuthenticationTools")
+        final ObjectProvider<CasMultifactorAuthenticationTools> casMultifactorAuthenticationTools) {
+        return new CasDeploymentResources(applicationContext, casWebflowTools, casMultifactorAuthenticationTools);
     }
 
     @Bean
@@ -552,8 +568,16 @@ public class CasMcpAutoConfiguration {
             @Qualifier(OidcIssuerService.BEAN_NAME)
             final ObjectProvider<OidcIssuerService> oidcIssuerService,
             @Qualifier("oidcJsonWebKeystoreGeneratorService")
-            final ObjectProvider<OidcJsonWebKeystoreGeneratorService> oidcJsonWebKeystoreGeneratorService) {
-            return new CasOidcTools(servicesManager, oidcIssuerService, oidcJsonWebKeystoreGeneratorService, casProperties);
+            final ObjectProvider<OidcJsonWebKeystoreGeneratorService> oidcJsonWebKeystoreGeneratorService,
+            @Qualifier("casMcpEvaluationContextFactory")
+            final ObjectProvider<CasMcpEvaluationContextFactory> casMcpEvaluationContextFactory,
+            @Qualifier(OAuth20ProfileScopeToAttributesFilter.BEAN_NAME)
+            final ObjectProvider<OAuth20ProfileScopeToAttributesFilter> profileScopeToAttributesFilter,
+            @Qualifier(OidcAttributeReleasePolicyFactory.BEAN_NAME)
+            final ObjectProvider<OidcAttributeReleasePolicyFactory> oidcAttributeReleasePolicyFactory,
+            final ConfigurableApplicationContext applicationContext) {
+            return new CasOidcTools(servicesManager, oidcIssuerService, oidcJsonWebKeystoreGeneratorService, casProperties,
+                casMcpEvaluationContextFactory, profileScopeToAttributesFilter, oidcAttributeReleasePolicyFactory, applicationContext);
         }
 
         @Bean

@@ -27,7 +27,21 @@ import org.springframework.context.ConfigurableApplicationContext;
  */
 @RequiredArgsConstructor
 public class OidcServerDiscoverySettingsFactory implements FactoryBean<OidcServerDiscoverySettings> {
+    /**
+     * The scope an access token needs to use the CAS MCP server.
+     */
+    public static final String MCP_READ_SCOPE = "mcp:read";
+
+    /**
+     * The scope an access token needs to use the tools of the CAS MCP server that change CAS.
+     */
+    public static final String MCP_WRITE_SCOPE = "mcp:write";
+
     private static final String CLIENT_REGISTRATION_TYPE_AUTOMATIC = "automatic";
+
+    private static final String MCP_OAUTH_FEATURE = "mcp-oauth";
+
+    private static final String MCP_WRITE_FEATURE = "mcp-write";
 
     protected final CasConfigurationProperties casProperties;
 
@@ -179,21 +193,53 @@ public class OidcServerDiscoverySettingsFactory implements FactoryBean<OidcServe
 
     /**
      * Scopes CAS supports: the configured discovery scopes, plus the {@code scope} of every verifiable credential
-     * configuration. OpenID4VCI 1.0 section 5.1.2 lets a wallet request a credential by that scope instead of
-     * authorization details, so the scope is advertised and kept when an authorization request carries it, rather
-     * than having to be repeated among the discovery scopes.
+     * configuration, plus the scopes of the CAS MCP server when MCP clients may present access tokens to it. OpenID4VCI
+     * 1.0 section 5.1.2 lets a wallet request a credential by that scope instead of authorization details, and MCP clients
+     * ask for the scope the MCP server names in its protected resource metadata, so these scopes are advertised and kept
+     * when an authorization request carries them, rather than having to be repeated among the discovery scopes:
+     * {@code mcp:read} when MCP access tokens are turned on, and {@code mcp:write} as well when the MCP tools that change
+     * CAS are turned on.
      *
      * @param casProperties the CAS properties
      * @return the supported scopes
      */
     public static List<String> resolveScopesSupported(final CasConfigurationProperties casProperties) {
-        val oidc = casProperties.getAuthn().getOidc();
-        val credentialScopes = oidc.getVc().getIssuer().getCredentialConfigurations()
+        return Stream.of(casProperties.getAuthn().getOidc().getDiscovery().getScopes().stream(),
+                resolveCredentialScopes(casProperties), resolveMcpScopes())
+            .flatMap(Function.identity())
+            .distinct()
+            .toList();
+    }
+
+    /**
+     * Supported scopes that a client registering itself gets only when it asks for them: the scopes of verifiable
+     * credential configurations that are not among the discovery scopes, which a wallet asks for by name, and
+     * {@code mcp:write}, which lets a token use the MCP tools that change CAS and so follows least privilege.
+     *
+     * @param casProperties the CAS properties
+     * @return the scopes given only on request
+     */
+    public static Set<String> resolveRequestedOnlyScopes(final CasConfigurationProperties casProperties) {
+        val discoveryScopes = casProperties.getAuthn().getOidc().getDiscovery().getScopes();
+        return Stream.concat(resolveCredentialScopes(casProperties).filter(Predicate.not(discoveryScopes::contains)), Stream.of(MCP_WRITE_SCOPE))
+            .collect(Collectors.toCollection(LinkedHashSet::new));
+    }
+
+    private static Stream<String> resolveCredentialScopes(final CasConfigurationProperties casProperties) {
+        return casProperties.getAuthn().getOidc().getVc().getIssuer().getCredentialConfigurations()
             .values()
             .stream()
             .map(OidcVerifiableCredentialConfigurationProperties::getScope)
             .filter(StringUtils::isNotBlank);
-        return Stream.concat(oidc.getDiscovery().getScopes().stream(), credentialScopes).distinct().toList();
+    }
+
+    private static Stream<String> resolveMcpScopes() {
+        if (!CasFeatureModule.FeatureCatalog.AI.isRegistered(MCP_OAUTH_FEATURE)) {
+            return Stream.empty();
+        }
+        return CasFeatureModule.FeatureCatalog.AI.isRegistered(MCP_WRITE_FEATURE)
+            ? Stream.of(MCP_READ_SCOPE, MCP_WRITE_SCOPE)
+            : Stream.of(MCP_READ_SCOPE);
     }
 
     @Override

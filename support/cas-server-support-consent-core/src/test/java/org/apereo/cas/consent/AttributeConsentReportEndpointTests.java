@@ -15,6 +15,7 @@ import org.springframework.boot.autoconfigure.ImportAutoConfiguration;
 import org.springframework.http.MediaType;
 import org.springframework.test.context.TestPropertySource;
 import tools.jackson.databind.ObjectMapper;
+import static org.junit.jupiter.api.Assertions.*;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
@@ -85,5 +86,35 @@ class AttributeConsentReportEndpointTests extends AbstractCasEndpointTests {
                 .content(content)
                 .contentType(MediaType.APPLICATION_JSON))
             .andExpect(status().isCreated());
+        mockMvc.perform(post("/actuator/attributeConsent/import")
+                .with(csrf())
+                .content("{\"palantir\":\"not a consent decision\"}")
+                .contentType(MediaType.APPLICATION_JSON))
+            .andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void verifyImportArchive() throws Throwable {
+        val uid = UUID.randomUUID().toString();
+        val decision = consentDecisionBuilder.build(RegisteredServiceTestUtils.getService(),
+            RegisteredServiceTestUtils.getRegisteredService(), uid,
+            CoreAuthenticationTestUtils.getAttributes());
+        val bytes = new ByteArrayOutputStream();
+        try (val zip = new ZipOutputStream(bytes)) {
+            zip.putNextEntry(new ZipEntry(uid + ".json"));
+            zip.write(MAPPER.writeValueAsBytes(decision));
+            zip.closeEntry();
+        }
+        val archive = bytes.toByteArray();
+        assertTrue(consentRepository.findConsentDecisions(uid).isEmpty());
+
+        mockMvc.perform(post("/actuator/attributeConsent/import")
+                .with(csrf())
+                .content(archive)
+                .contentType("application/zip"))
+            .andExpect(status().isCreated())
+            .andExpect(jsonPath("$.imported").value(1))
+            .andExpect(jsonPath("$.skipped").value(0));
+        assertEquals(1, consentRepository.findConsentDecisions(uid).size());
     }
 }

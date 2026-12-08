@@ -1,12 +1,15 @@
 package org.apereo.cas.mcp.tools;
 
 import module java.base;
+import org.apereo.cas.configuration.CasConfigurationProperties;
 import org.apereo.cas.mcp.BaseCasMcpTests;
 import org.apereo.cas.mcp.McpFederationTestConfiguration;
 import org.apereo.cas.mcp.resources.CasOidcResources;
 import org.apereo.cas.mcp.resources.CasSamlIdPResources;
+import org.apereo.cas.oidc.discovery.OidcServerDiscoverySettingsFactory;
 import org.apereo.cas.services.OidcRegisteredService;
 import org.apereo.cas.services.ReturnAllAttributeReleasePolicy;
+import org.apereo.cas.services.ReturnAllowedAttributeReleasePolicy;
 import org.apereo.cas.services.ServicesManager;
 import org.apereo.cas.support.saml.services.SamlRegisteredService;
 import org.apereo.cas.test.CasTestExtension;
@@ -51,6 +54,9 @@ class CasMcpFederationToolsTests extends BaseCasMcpTests {
     @Autowired
     @Qualifier(ServicesManager.BEAN_NAME)
     private ServicesManager servicesManager;
+
+    @Autowired
+    private CasConfigurationProperties casProperties;
 
     @Autowired
     @Qualifier("casSamlIdPResponseTools")
@@ -144,6 +150,43 @@ class CasMcpFederationToolsTests extends BaseCasMcpTests {
         assertTrue(definition.contains("\"clientSecrets\":\"<redacted>\""), definition);
         assertTrue(definition.contains(clientId), definition);
         assertNotNull(casOidcTools.findOidcClient("unknown-" + UUID.randomUUID()).reason());
+    }
+
+    @Test
+    @WithMockUser(roles = "MCP_ADMIN")
+    void verifyPreviewOidcClaims() {
+        assertTrue(OidcServerDiscoverySettingsFactory.resolveScopesSupported(casProperties).contains("mcp:read"));
+        val scopeFree = saveOidcClient(Set.of("openid"));
+        val preview = casOidcTools.previewOidcClaims("casuser", scopeFree.getClientId(), "openid profile mcp:read unknown-scope");
+        assertNull(preview.reason());
+        assertEquals("casuser", preview.subject());
+        assertEquals(List.of("casuser@apereo.org"), Objects.requireNonNull(preview.claims()).get("mail"));
+        assertEquals(Boolean.TRUE, preview.claimsInIdToken());
+        val outcomes = Objects.requireNonNull(preview.scopes()).stream()
+            .collect(Collectors.toMap(CasOidcTools.ScopeClaims::scope, CasOidcTools.ScopeClaims::outcome));
+        assertEquals(Map.of("openid", CasOidcTools.ScopeOutcome.CLIENT_POLICY, "profile", CasOidcTools.ScopeOutcome.CLIENT_POLICY,
+            "mcp:read", CasOidcTools.ScopeOutcome.CLIENT_POLICY, "unknown-scope", CasOidcTools.ScopeOutcome.NOT_SUPPORTED), outcomes);
+
+        val scoped = saveOidcClient(Set.of("openid", "email"));
+        val registered = casOidcTools.previewOidcClaims("casuser", scoped.getClientId(), null);
+        assertEquals(List.of("email", "openid"), Objects.requireNonNull(registered.scopes()).stream().map(CasOidcTools.ScopeClaims::scope).toList());
+        val unregistered = casOidcTools.previewOidcClaims("casuser", scoped.getClientId(), "profile");
+        assertEquals(CasOidcTools.ScopeOutcome.NOT_REGISTERED, Objects.requireNonNull(unregistered.scopes()).getFirst().outcome());
+        assertTrue(Objects.requireNonNull(unregistered.claims()).isEmpty());
+
+        assertNotNull(casOidcTools.previewOidcClaims("casuser", "unknown-" + UUID.randomUUID(), null).reason());
+    }
+
+    private OidcRegisteredService saveOidcClient(final Set<String> scopes) {
+        val service = new OidcRegisteredService();
+        service.setId(ThreadLocalRandom.current().nextLong(1, Integer.MAX_VALUE));
+        service.setName("OIDC-" + service.getId());
+        service.setServiceId("https://oidc-" + UUID.randomUUID() + "\\.example\\.org/.*");
+        service.setClientId("client-" + UUID.randomUUID());
+        service.setScopes(new HashSet<>(scopes));
+        service.setAttributeReleasePolicy(new ReturnAllowedAttributeReleasePolicy(List.of("mail")));
+        servicesManager.save(service);
+        return service;
     }
 
     @Test
@@ -244,6 +287,7 @@ class CasMcpFederationToolsTests extends BaseCasMcpTests {
         assertThrows(AccessDeniedException.class, () -> casSamlIdPMetadataTools.resolveSamlMetadata("https://sp.example.org"));
         assertThrows(AccessDeniedException.class, () -> casOidcTools.findOidcClient("client"));
         assertThrows(AccessDeniedException.class, () -> casOidcTools.listJwksKeys());
+        assertThrows(AccessDeniedException.class, () -> casOidcTools.previewOidcClaims("casuser", "client", null));
         assertThrows(AccessDeniedException.class, () -> casOidcTools.checkOidcClientResource("client", "https://api.example.org/"));
         assertThrows(AccessDeniedException.class, () -> casSamlIdPResponseTools.previewSamlResponse("casuser", "https://sp.example.org"));
         assertThrows(AccessDeniedException.class, () -> casOidcResources.describeDiscovery());

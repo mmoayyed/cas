@@ -2,11 +2,18 @@ package org.apereo.cas.mcp.tools;
 
 import module java.base;
 import org.apereo.cas.configuration.CasConfigurationProperties;
+import org.apereo.cas.mcp.CasMcpEvaluationContextFactory;
+import org.apereo.cas.oidc.OidcConstants;
+import org.apereo.cas.oidc.discovery.OidcServerDiscoverySettingsFactory;
 import org.apereo.cas.oidc.issuer.OidcIssuerService;
 import org.apereo.cas.oidc.jwks.generator.OidcJsonWebKeystoreGeneratorService;
 import org.apereo.cas.oidc.jwks.rotation.OidcJsonWebKeystoreRotationService;
+import org.apereo.cas.oidc.scopes.OidcAttributeReleasePolicyFactory;
 import org.apereo.cas.services.OidcRegisteredService;
+import org.apereo.cas.services.RegisteredServiceAttributeReleasePolicyContext;
+import org.apereo.cas.services.RegisteredServiceUsernameProviderContext;
 import org.apereo.cas.services.ServicesManager;
+import org.apereo.cas.support.oauth.profile.OAuth20ProfileScopeToAttributesFilter;
 import org.apereo.cas.support.oauth.services.OAuthRegisteredService;
 import org.apereo.cas.support.oauth.services.RegisteredServiceOAuthResourceMatcher;
 import org.apereo.cas.util.function.FunctionUtils;
@@ -21,6 +28,7 @@ import org.jspecify.annotations.Nullable;
 import org.springframework.ai.mcp.annotation.McpTool;
 import org.springframework.ai.mcp.annotation.McpToolParam;
 import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.context.ConfigurableApplicationContext;
 import org.springframework.security.access.prepost.PreAuthorize;
 
 /**
@@ -38,6 +46,14 @@ public class CasOidcTools {
     private final ObjectProvider<OidcJsonWebKeystoreGeneratorService> oidcJsonWebKeystoreGeneratorService;
 
     private final CasConfigurationProperties casProperties;
+
+    private final ObjectProvider<CasMcpEvaluationContextFactory> evaluationContextFactory;
+
+    private final ObjectProvider<OAuth20ProfileScopeToAttributesFilter> profileScopeToAttributesFilter;
+
+    private final ObjectProvider<OidcAttributeReleasePolicyFactory> attributeReleasePolicyFactory;
+
+    private final ConfigurableApplicationContext applicationContext;
 
     /**
      * Find an OAuth or OpenID Connect client registration by its client id.
@@ -198,6 +214,100 @@ public class CasOidcTools {
             .orElse(null);
     }
 
+    /**
+     * Preview the claims CAS would release to an OpenID Connect client for a person and a set of scopes. Each scope is
+     * reported with what happens to it: a scope CAS does not support is dropped from authorization requests; when the
+     * client lists no scopes beyond {@code openid}, its own attribute release policy decides the claims of every other
+     * scope; otherwise a scope the client is not registered for releases nothing, and the claims of the other scopes
+     * come from the policy CAS assigns to that scope. The person is resolved for the URL the client's redirect URI
+     * expression starts with, or the CAS server when it does not start with one. The released claims are what the scope
+     * filter of the userinfo endpoint and ID token lets through for all the scopes together, before claim names and
+     * values are mapped; whether the ID token carries them for flows other than {@code response_type=id_token} depends
+     * on the CAS setting or the client setting that forces it.
+     *
+     * @param username the username of the person
+     * @param clientId the client id of the OpenID Connect client
+     * @param scopes   the scopes, separated by spaces; the scopes the client is registered for when blank
+     * @return the claims per scope and the released claims
+     */
+    @McpTool(description = "Preview the OpenID Connect claims CAS would release to a client for a person: for each scope, "
+        + "whether CAS supports it, whether the client is registered for it and which claims it releases, then the claims "
+        + "and values the userinfo endpoint and ID token would carry for all the scopes together, the subject, and whether "
+        + "the ID token carries these claims for the authorization code flow. Without scopes, the scopes the client is "
+        + "registered for are used.",
+        title = "Preview OpenID Connect Claims",
+        generateOutputSchema = true,
+        annotations = @McpTool.McpAnnotations(readOnlyHint = true, destructiveHint = false,
+            idempotentHint = true, openWorldHint = false))
+    @PreAuthorize("hasRole('MCP_ADMIN')")
+    public OidcClaimsPreview previewOidcClaims(
+        @McpToolParam(description = "The username of the person")
+        final String username,
+        @McpToolParam(description = "The client id of the OpenID Connect client")
+        final String clientId,
+        @McpToolParam(description = "The scopes, separated by spaces, such as 'openid profile email'; the scopes the client "
+            + "is registered for when blank", required = false)
+        @Nullable final String scopes) {
+        val builder = OidcClaimsPreview.builder().username(username).clientId(clientId);
+        if (!(findClient(clientId) instanceof final OidcRegisteredService client)) {
+            return builder.reason("No OpenID Connect client is registered with client id " + clientId).build();
+        }
+        val requestedScopes = StringUtils.isNotBlank(scopes)
+            ? new LinkedHashSet<>(List.of(StringUtils.split(scopes)))
+            : new LinkedHashSet<>(sorted(client.getScopes()));
+        val serviceUrl = CasMcpEvaluationContextFactory.applicationUrlOf(client.getServiceId())
+            .orElseGet(() -> casProperties.getServer().getPrefix());
+        val context = evaluationContextFactory.getObject().build(username, serviceUrl);
+        val principal = context.principal();
+        val supportedScopes = OidcServerDiscoverySettingsFactory.resolveScopesSupported(casProperties);
+        val clientScopes = client.getScopes();
+        val scopeFree = clientScopes.isEmpty() || Set.of(OidcConstants.StandardScopes.OPENID.getScope()).containsAll(clientScopes);
+        val policies = attributeReleasePolicyFactory.getObject().resolvePolicies(client);
+        val scopeClaims = requestedScopes.stream()
+            .map(scope -> {
+                if (!supportedScopes.contains(scope)) {
+                    return new ScopeClaims(scope, ScopeOutcome.NOT_SUPPORTED, List.of());
+                }
+                if (scopeFree) {
+                    return new ScopeClaims(scope, ScopeOutcome.CLIENT_POLICY, List.of());
+                }
+                if (!clientScopes.contains(scope)) {
+                    return new ScopeClaims(scope, ScopeOutcome.NOT_REGISTERED, List.of());
+                }
+                val policy = policies.get(scope);
+                if (policy == null) {
+                    return new ScopeClaims(scope, ScopeOutcome.NO_CLAIMS, List.of());
+                }
+                val releaseContext = RegisteredServiceAttributeReleasePolicyContext.builder()
+                    .registeredService(client)
+                    .service(context.service())
+                    .principal(principal)
+                    .applicationContext(applicationContext)
+                    .build();
+                val claims = FunctionUtils.doUnchecked(() -> policy.getAttributes(releaseContext));
+                return new ScopeClaims(scope, claims.isEmpty() ? ScopeOutcome.NO_CLAIMS : ScopeOutcome.RELEASED, sorted(claims.keySet()));
+            })
+            .toList();
+        val effectiveScopes = requestedScopes.stream().filter(supportedScopes::contains).collect(Collectors.toCollection(LinkedHashSet::new));
+        val released = FunctionUtils.doUnchecked(() -> profileScopeToAttributesFilter.getObject()
+            .filter(context.service(), principal, client, effectiveScopes, null));
+        val claims = released != null ? new TreeMap<>(released.getAttributes()) : new TreeMap<String, List<Object>>();
+        val usernameContext = RegisteredServiceUsernameProviderContext.builder()
+            .registeredService(client)
+            .service(context.service())
+            .principal(principal)
+            .releasingAttributes(claims)
+            .applicationContext(applicationContext)
+            .build();
+        val subject = FunctionUtils.doUnchecked(() -> client.getUsernameAttributeProvider().resolveUsername(usernameContext));
+        return builder
+            .subject(subject)
+            .scopes(scopeClaims)
+            .claims(claims)
+            .claimsInIdToken(casProperties.getAuthn().getOidc().getIdToken().isIncludeIdTokenClaims() || client.isIncludeIdTokenClaims())
+            .build();
+    }
+
     private static String describeClientJwks(final String jwks) {
         if (StringUtils.isBlank(jwks)) {
             return "NONE";
@@ -230,6 +340,43 @@ public class CasOidcTools {
                                 @Nullable String matchedBy, @Nullable List<String> allowedResources,
                                 @Nullable List<String> casAllowedResources, @Nullable List<String> audience,
                                 @Nullable String reason) {
+    }
+
+    @Builder
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    public record OidcClaimsPreview(String username, String clientId, @Nullable String subject, @Nullable List<ScopeClaims> scopes,
+                                    @Nullable Map<String, List<Object>> claims, @Nullable Boolean claimsInIdToken,
+                                    @Nullable String reason) {
+    }
+
+    public record ScopeClaims(String scope, ScopeOutcome outcome, List<String> claims) {
+    }
+
+    /**
+     * What happens to a scope of an authorization request.
+     */
+    public enum ScopeOutcome {
+        /**
+         * The scope releases claims.
+         */
+        RELEASED,
+        /**
+         * The scope is accepted but releases no claims, such as {@code openid} or {@code offline_access}.
+         */
+        NO_CLAIMS,
+        /**
+         * CAS does not support the scope and drops it from authorization requests.
+         */
+        NOT_SUPPORTED,
+        /**
+         * The client is not registered for the scope, so it releases nothing.
+         */
+        NOT_REGISTERED,
+        /**
+         * The client lists no scopes beyond {@code openid}, so its own attribute release policy decides the claims rather
+         * than the policy of each scope.
+         */
+        CLIENT_POLICY
     }
 
     @JsonInclude(JsonInclude.Include.NON_NULL)

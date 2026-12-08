@@ -135,13 +135,17 @@ so that MCP clients ask the person to authorize the larger scope and try again
 ([step-up authorization](https://modelcontextprotocol.io/specification/2025-11-25/basic/authorization#scope-challenge-handling)).
 Since tools that change CAS are listed only to callers who hold `MCP_OPERATOR`, a client holding a token for `mcp:read`
 only does not see them; clients that should offer those tools must ask for `mcp:write` when the person first authorizes
-them. Add `mcp:write` to the scopes of the discovery document and to the applications that may change CAS, in the same
-way as `mcp:read`.
+them. Add `mcp:write` to the scopes of the applications that may change CAS, in the same way as `mcp:read`.
 
 {% include_cached casproperties.html properties="cas.mcp.oauth" %}
 
-The OpenID Connect provider only issues scopes it supports, so add `mcp:read` to the scopes of the OpenID Connect discovery
-document and to the scopes of the applications that may call the MCP server.
+The OpenID Connect provider only issues scopes it supports. While MCP clients may present access tokens, CAS supports
+`mcp:read`, and `mcp:write` too when the [tools that change CAS](#tools-that-change-cas) are turned on: both are advertised
+by the OpenID Connect discovery document, accepted in authorization requests and shown on the consent page without being
+listed among the discovery scopes; the consent page explains what each lets the application do. Applications registered by an
+administrator list `mcp:read`, or `mcp:write`, among their scopes. A client that registers itself, with [dynamic client
+registration](../authentication/OIDC-Authentication-Dynamic-Registration.html) or a client ID metadata document, and asks for
+no scope is given `mcp:read` with the other supported scopes, but `mcp:write` only when it asks for it.
 
 MCP clients usually have no prior relationship with CAS. Besides applications registered by an administrator, they
 can identify themselves with [client ID metadata documents](../authentication/OIDC-Authentication-Client-ID-Metadata-Documents.html),
@@ -242,6 +246,7 @@ server only when the corresponding module is present, and each group can be turn
 | `findOidcClient`                 | [OpenID Connect](../authentication/OIDC-Authentication.html)                                | `clientId` (string)                                                                                  | Summarize an OAuth or OpenID Connect client registration: redirect URI pattern, grant and response types, scopes, audience, allowed resource indicators, client authentication, token settings, issuer and ID token settings. Client secrets are never returned.                                                                                  |
 | `checkOidcClientResource`        | [OpenID Connect](../authentication/OIDC-Authentication.html)                                | `clientId`, `resource` (string)                                                                      | Check whether a client may request a resource with the RFC 8707 `resource` parameter: whether it is an absolute URI without a fragment, the allowed resource expression it fully matches, or why it would be refused with `invalid_target`, whether the client or the allowed resources in the OAuth settings allowed it, and the token audience. |
 | `listJwksKeys`                   | [OpenID Connect](../authentication/OIDC-Authentication.html)                                | none                                                                                                 | List the keys of the CAS OpenID Connect keystore with their key id, type, algorithm, use and rotation state. Key material is never returned.                                                                                                                                                                                                      |
+| `previewOidcClaims`              | [OpenID Connect](../authentication/OIDC-Authentication.html)                                | `username`, `clientId`, `scopes` (optional, separated by spaces)                                     | Preview the claims a client would receive for a person: for each scope, whether CAS supports it, whether the client is registered for it and its claims, then the claims and values released for all the scopes, the subject, and whether the ID token carries them. Without scopes, those of the client are used.                                |
 | `previewSamlResponse`            | [SAML2 identity provider](../authentication/Configuring-SAML2-Authentication.html)          | `username`, `entityId` (string)                                                                      | Build the SAML2 response a service provider would receive for a person, through the identity provider's own response builder, and summarize it: the NameID and its format, the attributes with their values, the audience, the assertion consumer service URL, the validity window, the authentication context class, whether the response and the assertion are signed and whether the assertion would be encrypted. No XML is returned, and the person does not log in. |
 | `findTrustedDevices`             | [Trusted devices](../mfa/Multifactor-TrustedDevice-Authentication.html)                     | `username` (string)                                                                                  | Return the devices a person has registered as trusted for multifactor authentication: the device name, the multifactor authentication provider, when it was registered, when it expires and whether it has expired. Device fingerprints and record keys are never returned.                                                                       |
 | `findSurrogateAccounts`          | [Surrogate authentication](../authentication/Surrogate-Authentication.html)                 | `username` (string), `service` (optional)                                                            | Return the accounts a person may impersonate, optionally for an application, and whether the person may impersonate any account.                                                                                                                                                                                                                  |
@@ -370,7 +375,15 @@ setting names and descriptions (every word must match), and an optional CAS `mod
 fifty settings with their name, a short description, module, type, deprecation and the `cas://settings/{name}` URI to read.
 
 Registered services are offered as the resource template `cas://services/{id}`, such as `cas://services/1001`, which returns
-the definition as JSON with the same secret redaction as `findService`.
+the definition as JSON with the same secret redaction as `findService`, and their saved versions as `cas://service-history/{id}`,
+as `findServiceHistory` lists them when service history is included.
+
+How this deployment runs is offered as resources too: `cas://webflow/{flowId}`, such as `cas://webflow/login`, the states of
+a webflow as `describeLoginFlow` lists them; `cas://mfa/providers`, the multifactor authentication providers; and
+`cas://health`, the status and details of every health check CAS runs, such as memory, sessions, the ticket registry and
+connection pools, along with the checks that are down or out of service. Health checks run in parallel, and one that does
+not answer within a few seconds is reported as `SLOW`, so that a check waiting on an unreachable server does not hold up
+the others; a check still running is not started again by the next read.
 
 The documents CAS publishes as an identity provider are offered as resources too, so an agent can read them as context
 without calling a tool: `cas://oidc/discovery`, the OpenID Connect discovery document, and `cas://oidc/jwks`, the public keys
@@ -381,9 +394,13 @@ requested from the metadata endpoint, the resource says so.
 Resources are advertised only when the resource capability of the MCP server is turned on, which CAS does by default.
 
 Clients that support [argument completion](https://modelcontextprotocol.io/specification/2025-11-25/server/utilities/completion)
-can complete the setting name of `cas://settings/{name}` from at least two typed characters, and the service id of
-`cas://services/{id}` from the first digits of the id or part of the service name, and the client id argument of the
-`auditOidcClient` prompt from the start of the client id of a registered OAuth or OpenID Connect client. MCP completion applies to resource
+can complete the setting name of `cas://settings/{name}` from at least two typed characters, the service id of
+`cas://services/{id}` and `cas://service-history/{id}` from the first digits of the id or part of the service name, the
+flow id of `cas://webflow/{flowId}` from its start, the client id argument of the `auditOidcClient` prompt from the start
+of the client id of a registered OAuth or OpenID Connect client, and the application URL of the `diagnoseLoginFailure`
+prompt from part of the URL or the name of a registered service. Registered services name their applications with regular
+expressions, so each is offered by the URL its expression starts with, and services whose expression does not start with
+an HTTP or HTTPS URL are not offered. MCP completion applies to resource
 templates and prompts only, not to tool parameters. Completion is turned on by default and requires the `ROLE_MCP_ADMIN` role/authority.
 
 ## Client Configuration

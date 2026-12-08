@@ -241,6 +241,14 @@ The [MCP server](../installation/Admin-MCP-Server.html) offers more tools, promp
   CAS are no longer offered to callers who cannot run them. An access token granted `mcp:write` alone may also use the
   tools that only read, since `mcp:write` includes `mcp:read`. The server reports the CAS version, and a tool that runs
   without confirmation is logged without its arguments.
+- {: .new data-area="operations"} `previewOidcClaims` shows, for a person and an OpenID Connect client, what each scope
+  releases and the claims the client would receive. Webflows, multifactor authentication providers, the saved versions
+  of a registered service and the health of CAS are offered as resources, and the application URL of the prompt that
+  diagnoses a failed login can be completed.
+- {: .changed data-area="oidc"} While MCP clients may present access tokens, the OpenID Connect provider supports the
+  `mcp:read` scope, and `mcp:write` when the tools that change CAS are turned on, without listing them among the
+  discovery scopes, and the consent page explains what they let the application do. Clients that register themselves and
+  ask for no scope get `mcp:read` but not `mcp:write`, nor the scopes of verifiable credentials, which they must ask for.
 
 ### REST Ticket API
 {: .fixed data-area="protocols"}

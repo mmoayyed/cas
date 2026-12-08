@@ -110,7 +110,7 @@ async function failLogin(username, expectedStatus) {
     const names = tools.tools.map((tool) => tool.name);
     await cas.log(`Available tools: ${names}`);
     for (const optional of ["findConsentDecisions", "resolveSamlMetadata", "findOidcClient", "checkOidcClientResource",
-        "listJwksKeys", "findTrustedDevices",
+        "listJwksKeys", "previewOidcClaims", "findTrustedDevices",
         "previewInterrupt", "evaluateAuthenticationRisk", "findOneTimeTokenAccounts", "findWebAuthnDevices",
         "findPasswordlessAccount", "listIdentityProviders", "findAuthorizableResources", "findServiceHistory",
         "inspectCertificate", "resolveOidcTrustChain", "findVerifiableCredentialStatus", "previewSamlResponse"]) {

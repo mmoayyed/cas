@@ -264,6 +264,8 @@ async function verifyClientIdMetadataDocuments(sessionId) {
     const configuration = JSON.parse(await cas.doRequest("https://localhost:8443/cas/oidc/.well-known/openid-configuration",
         "GET", {"Accept": "application/json"}, 200));
     assert(configuration.client_id_metadata_document_supported === true);
+    assert(configuration.scopes_supported.includes("mcp:read") && configuration.scopes_supported.includes("mcp:write"),
+        "MCP scopes must be supported without being listed among the discovery scopes");
     const clientId = "https://localhost:8443/cas/actuator/info";
     const authorize = `https://localhost:8443/cas/oidc/authorize?response_type=code&client_id=${encodeURIComponent(clientId)}`
         + `&redirect_uri=${encodeURIComponent("http://127.0.0.1:3000/callback")}&scope=openid`
@@ -299,6 +301,28 @@ async function verifyPreviewsResourcesAndPrompts(sessionId) {
     assert(jwks.keys.length > 0 && jwks.keys.every((key) => key.d === undefined), "Private key material must not be returned");
     const metadata = (await send(sessionId, "resources/read", {uri: "cas://saml/idp-metadata"})).contents[0].text;
     assert(metadata.includes("https://cas.apereo.org/saml/idp"), metadata);
+    for (const uri of ["cas://mfa/providers", "cas://health"]) {
+        assert(uris.includes(uri), `Resource ${uri} must be listed`);
+    }
+    const casHealth = JSON.parse((await send(sessionId, "resources/read", {uri: "cas://health"})).contents[0].text);
+    assert(casHealth.components !== undefined && Array.isArray(casHealth.failing), JSON.stringify(casHealth));
+    const providers = JSON.parse((await send(sessionId, "resources/read", {uri: "cas://mfa/providers"})).contents[0].text);
+    assert(providers.count === providers.providers.length, JSON.stringify(providers));
+    const flow = JSON.parse((await send(sessionId, "resources/read", {uri: "cas://webflow/login"})).contents[0].text);
+    assert(flow.flowId === "login" && flow.stateCount > 0, JSON.stringify(flow));
+    const history = JSON.parse((await send(sessionId, "resources/read", {uri: "cas://service-history/2003"})).contents[0].text);
+    assert(history.reason !== undefined || history.serviceId === 2003, JSON.stringify(history));
+    const flows = await send(sessionId, "completion/complete",
+        {ref: {type: "ref/resource", uri: "cas://webflow/{flowId}"}, argument: {name: "flowId", value: "log"}});
+    assert(flows.completion.values.includes("login"), JSON.stringify(flows));
+
+    await cas.separator();
+    await cas.log("Preview the OpenID Connect claims a client would receive");
+    const claims = await callTool(sessionId, "previewOidcClaims", {username: "casuser", clientId: "mcp-client"});
+    assert(claims.reason === undefined && claims.subject === "casuser", JSON.stringify(claims));
+    assert.deepStrictEqual(claims.scopes.map((scope) => scope.scope), ["openid", "profile"]);
+    const outcomes = await callTool(sessionId, "previewOidcClaims", {username: "casuser", clientId: "mcp-client", scopes: "mcp:read unknown"});
+    assert.deepStrictEqual(outcomes.scopes.map((scope) => scope.outcome), ["NOT_REGISTERED", "NOT_SUPPORTED"]);
 
     await cas.separator();
     await cas.log("List the prompts and complete the client id of the audit prompt");
@@ -311,6 +335,9 @@ async function verifyPreviewsResourcesAndPrompts(sessionId) {
     const completion = await send(sessionId, "completion/complete",
         {ref: {type: "ref/prompt", name: "auditOidcClient"}, argument: {name: "clientId", value: "mcp-"}});
     assert(completion.completion.values.includes("mcp-client"), JSON.stringify(completion));
+    const applications = await send(sessionId, "completion/complete",
+        {ref: {type: "ref/prompt", name: "diagnoseLoginFailure"}, argument: {name: "service", value: "anything/oidc"}});
+    assert(applications.completion.values.includes("https://localhost:9859/anything/oidc"), JSON.stringify(applications));
 }
 
 async function verifySigningKeyRotation() {
@@ -330,7 +357,7 @@ async function verifySigningKeyRotation() {
     const sessionId = await initialize();
     const tools = (await send(sessionId, "tools/list", {})).tools.map((tool) => tool.name);
     await cas.log(`Available tools: ${tools}`);
-    for (const tool of ["resolveSamlMetadata", "findOidcClient", "checkOidcClientResource", "listJwksKeys"]) {
+    for (const tool of ["resolveSamlMetadata", "findOidcClient", "checkOidcClientResource", "listJwksKeys", "previewOidcClaims"]) {
         assert(tools.includes(tool), `Tool ${tool} must be listed when SAML2 and OpenID Connect are included`);
     }
     assert(!tools.includes("findConsentDecisions"));

@@ -13,6 +13,7 @@ import org.apereo.cas.mcp.oauth.CasMcpProtectedResource;
 import org.apereo.cas.mcp.prompts.CasMcpPrompts;
 import org.apereo.cas.multitenancy.TenantDefinition;
 import org.apereo.cas.multitenancy.TenantsManager;
+import org.apereo.cas.oidc.discovery.OidcServerDiscoverySettingsFactory;
 import org.apereo.cas.services.DefaultRegisteredServiceAccessStrategy;
 import org.apereo.cas.services.DefaultRegisteredServiceMultifactorPolicy;
 import org.apereo.cas.services.OidcRegisteredService;
@@ -45,6 +46,7 @@ import com.nimbusds.oauth2.sdk.dpop.DPoPProofFactory;
 import com.nimbusds.oauth2.sdk.dpop.DefaultDPoPProofFactory;
 import com.nimbusds.oauth2.sdk.token.DPoPAccessToken;
 import lombok.val;
+import org.apache.commons.lang3.StringUtils;
 import org.apereo.inspektr.audit.AuditActionContext;
 import org.apereo.inspektr.common.web.ClientInfo;
 import org.jspecify.annotations.Nullable;
@@ -85,7 +87,7 @@ class CasMcpServerTests {
         "findAuditRecords", "findConsentDecisions", "findPerson", "findService", "findSessions",
         "findSessionsWithAttribute", "findTenant", "findTicket", "getRegistryStatistics", "listMultifactorProviders",
         "matchService", "previewAttributeRelease", "previewLogout", "searchServices",
-        "resolveSamlMetadata", "findOidcClient", "checkOidcClientResource", "listJwksKeys", "findAuthenticationEvents", "findTrustedDevices",
+        "resolveSamlMetadata", "findOidcClient", "checkOidcClientResource", "listJwksKeys", "previewOidcClaims", "findAuthenticationEvents", "findTrustedDevices",
         "findSurrogateAccounts", "previewInterrupt", "evaluateAuthenticationRisk", "findOneTimeTokenAccounts", "findWebAuthnDevices",
         "findPasswordlessAccount", "listIdentityProviders", "findAuthorizableResources", "searchSettings", "describeDeployment",
         "findThrottledLogins", "findAttributeSources", "findAttributeDefinitions", "validateServiceDefinition", "explainLogin",
@@ -306,7 +308,8 @@ class CasMcpServerTests {
 
         @Test
         void verifyCompletions() throws Throwable {
-            val registeredService = newRegisteredService(newServiceUrl(), Map.of(), new ReturnAllAttributeReleasePolicy());
+            val serviceUrl = newServiceUrl();
+            val registeredService = newRegisteredService(serviceUrl, Map.of(), new ReturnAllAttributeReleasePolicy());
             servicesManager.save(registeredService);
             mockMvc.perform(post(MCP_ENDPOINT)
                     .with(MCP_ADMIN)
@@ -333,6 +336,25 @@ class CasMcpServerTests {
                 "{\"uri\":\"cas://services/%s\"}".formatted(registeredService.getId())));
             val definition = JsonPath.<String>read(read, "$.result.contents[0].text");
             assertEquals(registeredService.getServiceId(), JsonPath.read(definition, "$.serviceId"), definition);
+
+            val history = send(MCP_ADMIN, sessionId, jsonRpcRequest("completion/complete", """
+                {"ref":{"type":"ref/resource","uri":"cas://service-history/{id}"},"argument":{"name":"id","value":"%s"}}
+                """.formatted(registeredService.getName())));
+            assertTrue(JsonPath.<List<String>>read(history, "$.result.completion.values").contains(String.valueOf(registeredService.getId())), history);
+
+            val flows = send(MCP_ADMIN, sessionId, jsonRpcRequest("completion/complete", """
+                {"ref":{"type":"ref/resource","uri":"cas://webflow/{flowId}"},"argument":{"name":"flowId","value":"LOG"}}
+                """));
+            assertTrue(JsonPath.<List<String>>read(flows, "$.result.completion.values").contains("login"), flows);
+
+            val applications = send(MCP_ADMIN, sessionId, jsonRpcRequest("completion/complete", """
+                {"ref":{"type":"ref/prompt","name":"diagnoseLoginFailure"},"argument":{"name":"service","value":"%s"}}
+                """.formatted(StringUtils.substringAfterLast(serviceUrl, "/"))));
+            assertEquals(List.of(serviceUrl), JsonPath.read(applications, "$.result.completion.values"), applications);
+            val usernames = send(MCP_ADMIN, sessionId, jsonRpcRequest("completion/complete", """
+                {"ref":{"type":"ref/prompt","name":"diagnoseLoginFailure"},"argument":{"name":"username","value":"cas"}}
+                """));
+            assertEquals(List.of(), JsonPath.read(usernames, "$.result.completion.values"), usernames);
         }
 
         @Test
@@ -611,9 +633,9 @@ class CasMcpServerTests {
                 .andExpect(jsonPath("$.result.capabilities.resources").exists());
             val sessionId = initialize(MCP_ADMIN);
             val templates = send(MCP_ADMIN, sessionId, jsonRpcRequest("resources/templates/list", "{}"));
-            assertEquals(Set.of("cas://settings/{name}", "cas://services/{id}"),
+            assertEquals(Set.of("cas://settings/{name}", "cas://services/{id}", "cas://service-history/{id}", "cas://webflow/{flowId}"),
                 Set.copyOf(JsonPath.<List<String>>read(templates, "$.result.resourceTemplates[*].uriTemplate")), templates);
-            assertEquals(List.of("application/json", "application/json"), JsonPath.read(templates, "$.result.resourceTemplates[*].mimeType"), templates);
+            assertEquals(Set.of("application/json"), Set.copyOf(JsonPath.read(templates, "$.result.resourceTemplates[*].mimeType")), templates);
 
             val known = send(MCP_ADMIN, sessionId, jsonRpcRequest("resources/read", "{\"uri\":\"cas://settings/cas.server.name\"}"));
             assertEquals("cas://settings/cas.server.name", JsonPath.read(known, "$.result.contents[0].uri"), known);
@@ -630,7 +652,21 @@ class CasMcpServerTests {
 
             val resources = send(MCP_ADMIN, sessionId, jsonRpcRequest("resources/list", "{}"));
             assertTrue(JsonPath.<List<String>>read(resources, "$.result.resources[*].uri").containsAll(
-                List.of("cas://oidc/discovery", "cas://oidc/jwks", "cas://saml/idp-metadata")), resources);
+                List.of("cas://oidc/discovery", "cas://oidc/jwks", "cas://saml/idp-metadata", "cas://mfa/providers", "cas://health")), resources);
+            val providers = send(MCP_ADMIN, sessionId, jsonRpcRequest("resources/read", "{\"uri\":\"cas://mfa/providers\"}"));
+            val providerList = JsonPath.<String>read(providers, "$.result.contents[0].text");
+            assertTrue(JsonPath.<List<String>>read(providerList, "$.providers[*].id").contains("mfa-dummy"), providerList);
+            val health = send(MCP_ADMIN, sessionId, jsonRpcRequest("resources/read", "{\"uri\":\"cas://health\"}"));
+            val healthText = JsonPath.<String>read(health, "$.result.contents[0].text");
+            assertNotNull(JsonPath.read(healthText, "$.components"), healthText);
+            assertNotNull(JsonPath.read(healthText, "$.failing"), healthText);
+            val flow = send(MCP_ADMIN, sessionId, jsonRpcRequest("resources/read", "{\"uri\":\"cas://webflow/login\"}"));
+            val flowText = JsonPath.<String>read(flow, "$.result.contents[0].text");
+            assertEquals("login", JsonPath.read(flowText, "$.flowId"), flowText);
+            assertTrue(JsonPath.<Integer>read(flowText, "$.stateCount") > 0 || flowText.contains("\"reason\""), flowText);
+            val history = send(MCP_ADMIN, sessionId, jsonRpcRequest("resources/read", "{\"uri\":\"cas://service-history/not-a-number\"}"));
+            val historyText = JsonPath.<String>read(history, "$.result.contents[0].text");
+            assertEquals("A registered service id is a number", JsonPath.read(historyText, "$.reason"), historyText);
             val discovery = send(MCP_ADMIN, sessionId, jsonRpcRequest("resources/read", "{\"uri\":\"cas://oidc/discovery\"}"));
             assertEquals(McpFederationTestConfiguration.OIDC_ISSUER,
                 JsonPath.read(JsonPath.<String>read(discovery, "$.result.contents[0].text"), "$.issuer"), discovery);
@@ -1155,6 +1191,9 @@ class CasMcpServerTests {
         private static final String RESOURCE = "https://cas.example.org:8443/cas/mcp";
 
         @Autowired
+        private CasConfigurationProperties casProperties;
+
+        @Autowired
         @Qualifier(ServicesManager.BEAN_NAME)
         private ServicesManager servicesManager;
 
@@ -1295,6 +1334,9 @@ class CasMcpServerTests {
                 .andExpect(jsonPath("$.scopes_supported.length()").value(2))
                 .andExpect(jsonPath("$.scopes_supported[0]").value("mcp:read"))
                 .andExpect(jsonPath("$.scopes_supported[1]").value("mcp:write"));
+            assertTrue(OidcServerDiscoverySettingsFactory.resolveScopesSupported(casProperties).containsAll(List.of("mcp:read", "mcp:write")));
+            assertTrue(OidcServerDiscoverySettingsFactory.resolveRequestedOnlyScopes(casProperties).contains("mcp:write"));
+            assertFalse(OidcServerDiscoverySettingsFactory.resolveRequestedOnlyScopes(casProperties).contains("mcp:read"));
         }
     }
 

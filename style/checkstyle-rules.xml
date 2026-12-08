@@ -412,6 +412,7 @@
         <module name="FinalLocalVariable">
             <property name="severity" value="error"/>
             <property name="tokens" value="PARAMETER_DEF"/>
+            <property name="validateUnnamedVariables" value="false"/>
             <property name="validateEnhancedForLoopVariable" value="true"/>
         </module>
         <module name="TodoComment">
@@ -679,6 +680,10 @@
                       value="//CLASS_DEF[MODIFIERS/ANNOTATION[IDENT[@text='Value'] or DOT[IDENT[@text='lombok'] and IDENT[@text='Value']]]]
                              /OBJBLOCK/VARIABLE_DEF[not(MODIFIERS/LITERAL_STATIC or MODIFIERS/LITERAL_PUBLIC or MODIFIERS/LITERAL_PROTECTED)
                              and not(MODIFIERS/ANNOTATION[IDENT[@text='PackagePrivate'] or DOT/IDENT[@text='PackagePrivate']])]/IDENT"/>
+        </module>
+        <module name="SuppressionXpathSingleFilter">
+            <property name="checks" value="FinalLocalVariable|FinalParameters"/>
+            <property name="query" value="//LITERAL_CATCH/PARAMETER_DEF[./IDENT[@text='_']]//*"/>
         </module>
         <module name="MatchXpath">
             <property name="id" value="useLombokVar"/>

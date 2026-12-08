@@ -128,9 +128,11 @@ public class AttributeConsentReportEndpoint extends BaseCasRestActuatorEndpoint 
     }
 
     /**
-     * Import account.
+     * Import one consent decision, as the export writes it. A document that is not a consent decision, or that the
+     * repository does not store, is refused as a bad request.
      *
-     * @param request the request
+     * @param request  the request
+     * @param tenantId the tenant id
      * @return the http status
      * @throws Exception the exception
      */
@@ -141,13 +143,31 @@ public class AttributeConsentReportEndpoint extends BaseCasRestActuatorEndpoint 
             throws Throwable {
         try (val is = request.getInputStream()) {
             val requestBody = IOUtils.toString(is, StandardCharsets.UTF_8);
-            LOGGER.trace("Submitted account: [{}]", requestBody);
-            val decision = MAPPER.readValue(requestBody, new TypeReference<ConsentDecision>() {
-            });
-            LOGGER.trace("Storing account: [{}]", decision);
-            val effectiveRespository = consentEngine.getObject().toConsentRepository(tenantId);
-            effectiveRespository.storeConsentDecision(decision);
-            return ResponseEntity.status(HttpStatus.CREATED).build();
+            LOGGER.trace("Submitted consent decision: [{}]", requestBody);
+            val repository = consentEngine.getObject().toConsentRepository(tenantId);
+            return importDecisionQuietly(repository, requestBody)
+                ? ResponseEntity.status(HttpStatus.CREATED).build()
+                : ResponseEntity.badRequest().build();
+        }
+    }
+
+    /**
+     * Import the consent decisions of an archive as {@link #export(String)} writes it, one decision per file.
+     *
+     * @param request  the request
+     * @param tenantId the tenant id
+     * @return how many decisions were imported and how many were not
+     * @throws Exception the exception
+     */
+    @PostMapping(path = "/import", consumes = {ZIP_MEDIA_TYPE, ZIP_COMPRESSED_MEDIA_TYPE, MediaType.APPLICATION_OCTET_STREAM_VALUE},
+        produces = MediaType.APPLICATION_JSON_VALUE)
+    @Operation(summary = "Import the consent decisions of an archive as the export writes it")
+    public ResponseEntity<Map<String, Integer>> importDecisions(final HttpServletRequest request,
+        @RequestHeader(value = TenantExtractor.HEADER_TENANT_ID, required = false) final String tenantId)
+            throws Exception {
+        val repository = consentEngine.getObject().toConsentRepository(tenantId);
+        try (val input = request.getInputStream()) {
+            return importArchive(input, json -> importDecisionQuietly(repository, json));
         }
     }
 
@@ -187,5 +207,16 @@ public class AttributeConsentReportEndpoint extends BaseCasRestActuatorEndpoint 
         LOGGER.debug("Deleting all consent decisions for principal [{}].", principal);
         val effectiveRespository = consentEngine.getObject().toConsentRepository(tenantId);
         return effectiveRespository.deleteConsentDecisions(principal);
+    }
+
+    private static boolean importDecisionQuietly(final ConsentRepository repository, final String json) {
+        try {
+            val decision = MAPPER.readValue(json, new TypeReference<ConsentDecision>() {
+            });
+            return repository.storeConsentDecision(decision) != null;
+        } catch (final Throwable e) {
+            LOGGER.warn("Unable to import a consent decision: [{}]", e.getMessage());
+            return false;
+        }
     }
 }

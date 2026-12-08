@@ -278,10 +278,10 @@ description: "CAS OAuth2/OIDC protocol behavior: token endpoint errors, RFC 8707
   methods), not the raw properties. Public clients with refresh tokens rotate them (`renewRefreshToken`, RFC 9700).
 - Address policy shared by core and federation: `DefaultOidcClientIdMetadataDocumentFetcher.isPublicAddress` (client
   documents) and `isAllowedWithPrivateNetworks(InetAddress|URL)` (federation, client `jwks` URLs: only
-  link-local/any-local/multicast refused; IP literals always checked, host names skipped through a JVM proxy). IPv4-mapped
+  link-local/any-local/multicast refused; IP literals always checked, federation delegates hostnames routed through an HTTP proxy to that proxy). IPv4-mapped
   `::ffff:0:0/96` is a 16-byte `AddressBlock` built from bytes: `InetAddress.getByName("::ffff:…")` returns an
-  `Inet4Address`, so tests of mapped DNS answers need `Inet6Address.getByAddress(null, bytes, null)`. Client keys at an http(s) `jwks` URL are read through a `UrlResource` without
-  redirects (5 s timeouts), checked before any request.
+  `Inet4Address`, so tests of mapped DNS answers need `Inet6Address.getByAddress(null, bytes, null)`. Client JWKS fetches resolve once, validate every address and pass the same set to
+  `HttpExecutionRequest.resolvedAddresses`. Pinned requests require a direct route and retain the URL hostname for TLS.
 
 ## Authorization response modes
 
@@ -340,3 +340,7 @@ description: "CAS OAuth2/OIDC protocol behavior: token endpoint errors, RFC 8707
   the code, so a check that ignores case lets `s256` through and the code ends up checked as `plain`. Test helpers that
   build services without a secret (cleared `clientSecrets`, bare `new OAuthRegisteredService()`) make public clients, so
   their code-flow requests need an S256 challenge (`EncodingUtils.encodeUrlSafeBase64(DigestUtils.rawDigestSha256(verifier))`).
+- Supported scopes come from `OidcServerDiscoverySettingsFactory.resolveScopesSupported` (discovery scopes, credential
+  scopes, MCP scopes), used by the request parameter resolver, discovery, consent and the registration translator; use
+  it rather than `getDiscovery().getScopes()` where a request scope is accepted. `resolveRequestedOnlyScopes` (credential
+  scopes not among the discovery scopes, `mcp:write`) are given to self-registered clients only when they ask for them.
