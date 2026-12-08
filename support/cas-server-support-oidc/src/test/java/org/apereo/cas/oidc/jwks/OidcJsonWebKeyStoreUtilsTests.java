@@ -23,6 +23,7 @@ import org.springframework.core.io.ByteArrayResource;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.Mockito.*;
 
 /**
  * This is {@link OidcJsonWebKeyStoreUtilsTests}.
@@ -98,6 +99,27 @@ class OidcJsonWebKeyStoreUtilsTests extends AbstractOidcTests {
         }
         service.setJwks("http://169.254.169.254/latest/jwks");
         assertTrue(OidcJsonWebKeyStoreUtils.getJsonWebKeySet(service, applicationContext, Optional.of(OidcJsonWebKeyUsage.SIGNING)).isEmpty());
+    }
+
+    @Test
+    void verifyPublishedKeysUseValidatedAddresses() throws Throwable {
+        val key = RsaJwkGenerator.generateJwk(2048);
+        key.setKeyId("pinned");
+        val service = getOidcRegisteredService();
+        val host = "client-keys.invalid";
+        val addresses = new InetAddress[]{InetAddress.getLoopbackAddress()};
+        try (val server = new MockWebServer(false, new JsonWebKeySet(key).toJson())) {
+            server.start();
+            service.setJwks("http://%s:%s/jwks".formatted(host, server.getPort()));
+            try (val dns = mockStatic(InetAddress.class, CALLS_REAL_METHODS)) {
+                dns.when(() -> InetAddress.getAllByName(host)).thenReturn(addresses)
+                    .thenThrow(new UnknownHostException(host));
+                val keys = OidcJsonWebKeyStoreUtils.getJsonWebKeySet(service, applicationContext, Optional.empty());
+                assertEquals("pinned", keys.orElseThrow().getJsonWebKeys().getFirst().getKeyId());
+                dns.verify(() -> InetAddress.getAllByName(host));
+            }
+            assertEquals(1, server.getRequestCount());
+        }
     }
 
     @Test

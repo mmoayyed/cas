@@ -9,6 +9,8 @@ import org.apereo.cas.util.JsonUtils;
 import org.apereo.cas.util.LoggingUtils;
 import org.apereo.cas.util.ResourceUtils;
 import org.apereo.cas.util.function.FunctionUtils;
+import org.apereo.cas.util.http.HttpExecutionRequest;
+import org.apereo.cas.util.http.HttpUtils;
 import org.apereo.cas.util.spring.SpringExpressionLanguageValueResolver;
 import lombok.experimental.UtilityClass;
 import lombok.extern.slf4j.Slf4j;
@@ -16,6 +18,9 @@ import lombok.val;
 import org.apache.commons.io.IOUtils;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.Strings;
+import org.apache.hc.core5.http.HttpEntityContainer;
+import org.apache.hc.core5.http.HttpStatus;
+import org.apache.hc.core5.net.URIBuilder;
 import org.jooq.lambda.fi.util.function.CheckedFunction;
 import org.jose4j.jwa.AlgorithmFactoryFactory;
 import org.jose4j.jwk.EcJwkGenerator;
@@ -31,10 +36,8 @@ import org.jose4j.keys.AesKey;
 import org.jose4j.keys.EllipticCurves;
 import org.jose4j.lang.InvalidAlgorithmException;
 import org.jspecify.annotations.Nullable;
-import org.springframework.core.io.InputStreamResource;
-import org.springframework.core.io.Resource;
 import org.springframework.core.io.ResourceLoader;
-import org.springframework.core.io.UrlResource;
+import org.springframework.http.HttpMethod;
 
 /**
  * This is {@link OidcJsonWebKeyStoreUtils}.
@@ -51,7 +54,7 @@ public class OidcJsonWebKeyStoreUtils {
 
     private static final int JWK_EC_P521_SIZE = 521;
 
-    private static final int REMOTE_KEYS_TIMEOUT_MILLIS = 5_000;
+    private static final Duration REMOTE_KEYS_TIMEOUT = Duration.ofSeconds(5);
 
     /**
      * Gets json web key set.
@@ -66,13 +69,13 @@ public class OidcJsonWebKeyStoreUtils {
                                                            final Optional<OidcJsonWebKeyUsage> usage) {
         return FunctionUtils.doAndHandle(
                 () -> {
-                    val resource = getJsonWebKeySetResource(oidcRegisteredService, resourceLoader);
-                    if (resource == null) {
+                    val json = readJsonWebKeySet(oidcRegisteredService, resourceLoader);
+                    if (json == null) {
                         LOGGER.debug("No JSON web keys or keystore resource could be found for [{}]", oidcRegisteredService.getServiceId());
                         return Optional.empty();
                     }
                     val requestedKid = Optional.ofNullable(oidcRegisteredService.getJwksKeyId());
-                    return buildJsonWebKeySet(resource, requestedKid, usage);
+                    return buildJsonWebKeySet(json, requestedKid, usage);
                 },
                 (CheckedFunction<Throwable, Optional<JsonWebKeySet>>) throwable -> {
                     LoggingUtils.error(LOGGER, throwable);
@@ -147,18 +150,6 @@ public class OidcJsonWebKeyStoreUtils {
         return new JsonWebKeySet(resultJwks);
     }
 
-    private static Optional<JsonWebKeySet> buildJsonWebKeySet(final Resource resource,
-                                                              final Optional<String> keyId,
-                                                              final Optional<OidcJsonWebKeyUsage> usage)
-            throws Exception {
-        LOGGER.debug("Loading JSON web key from [{}]", resource);
-        try (val is = resource.getInputStream()) {
-            val json = IOUtils.toString(is, StandardCharsets.UTF_8);
-            LOGGER.debug("Retrieved JSON web key from [{}] as [{}]", resource, json);
-            return buildJsonWebKeySet(json, keyId, usage);
-        }
-    }
-
     private Optional<JsonWebKeySet> buildJsonWebKeySet(
         final String json, final Optional<String> keyId,
         final Optional<OidcJsonWebKeyUsage> usage)
@@ -195,39 +186,49 @@ public class OidcJsonWebKeyStoreUtils {
      *
      * @param service        the service
      * @param resourceLoader the resource loader
-     * @return the resource, or null
-     * @throws Exception when the keys cannot be located
+     * @return the key material, or null if no keystore is available
+     * @throws Exception when the keys cannot be read
      */
-    private static @Nullable Resource getJsonWebKeySetResource(final OidcRegisteredService service,
-                                                               final ResourceLoader resourceLoader)
+    private static @Nullable String readJsonWebKeySet(final OidcRegisteredService service,
+                                                      final ResourceLoader resourceLoader)
             throws Exception {
         val serviceJwks = resolveJsonWebKeySet(service);
-        if (StringUtils.isNotBlank(serviceJwks)) {
-            if (Strings.CI.startsWithAny(serviceJwks, "http://", "https://")) {
-                val url = new URI(serviceJwks).toURL();
-                if (!DefaultOidcClientIdMetadataDocumentFetcher.isAllowedWithPrivateNetworks(url)) {
-                    LOGGER.warn("Keys of [{}] at [{}] are not requested: the host resolves to an address that is not allowed",
-                        service.getClientId(), serviceJwks);
+        if (StringUtils.isBlank(serviceJwks)) {
+            return null;
+        }
+        if (Strings.CI.startsWithAny(serviceJwks, "http://", "https://")) {
+            val host = Objects.requireNonNull(new URIBuilder(serviceJwks).getHost(), "The JWKS URL has no host");
+            val addresses = InetAddress.getAllByName(host);
+            if (!Arrays.stream(addresses).allMatch(DefaultOidcClientIdMetadataDocumentFetcher::isAllowedWithPrivateNetworks)) {
+                LOGGER.warn("Keys of [{}] at [{}] are not requested: the host resolves to an address that is not allowed",
+                    service.getClientId(), serviceJwks);
+                return null;
+            }
+            val execution = HttpExecutionRequest.builder()
+                .method(HttpMethod.GET)
+                .url(serviceJwks)
+                .resolvedAddresses(Map.of(host, addresses))
+                .redirectsEnabled(false)
+                .maximumRetryAttempts(1)
+                .responseTimeout(REMOTE_KEYS_TIMEOUT)
+                .build();
+            val response = HttpUtils.execute(execution);
+            try {
+                if (response.getCode() != HttpStatus.SC_OK || !(response instanceof final HttpEntityContainer container)
+                    || container.getEntity() == null) {
                     return null;
                 }
-                return new UrlResource(url) {
-                    @Override
-                    protected void customizeConnection(final URLConnection connection) throws IOException {
-                        super.customizeConnection(connection);
-                        connection.setConnectTimeout(REMOTE_KEYS_TIMEOUT_MILLIS);
-                        connection.setReadTimeout(REMOTE_KEYS_TIMEOUT_MILLIS);
-                        if (connection instanceof final HttpURLConnection httpConnection) {
-                            httpConnection.setInstanceFollowRedirects(false);
-                        }
-                    }
-                };
+                try (val content = container.getEntity().getContent()) {
+                    return IOUtils.toString(content, StandardCharsets.UTF_8);
+                }
+            } finally {
+                HttpUtils.close(response);
             }
-            if (ResourceUtils.doesResourceExist(serviceJwks)) {
-                return resourceLoader.getResource(serviceJwks);
-            }
-            return new InputStreamResource(new ByteArrayInputStream(serviceJwks.getBytes(StandardCharsets.UTF_8)), "JWKS");
         }
-        return null;
+        if (ResourceUtils.doesResourceExist(serviceJwks)) {
+            return resourceLoader.getResource(serviceJwks).getContentAsString(StandardCharsets.UTF_8);
+        }
+        return serviceJwks;
     }
 
     /**

@@ -34,8 +34,9 @@ or classpath and referenced in the application registration entry as follows:
 
 {% tab clientjwks URL Resource %}
 
-The JWKS can be stored as a static resource on a remote server and referenced 
-in the application registration entry as follows:
+CAS requires a direct route to a remote JWKS URL. It resolves the hostname once and connects to an address from the
+validated set. Private and loopback addresses are allowed. The application registration entry can reference a remote
+key set as follows:
 
 ```json
 {

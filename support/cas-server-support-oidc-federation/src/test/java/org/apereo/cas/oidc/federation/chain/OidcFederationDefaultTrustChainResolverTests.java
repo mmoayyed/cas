@@ -510,6 +510,34 @@ class OidcFederationDefaultTrustChainResolverTests {
         }
 
         /**
+         * A host name is resolved once and the request is sent to the address that was checked, so that a host name that
+         * resolves elsewhere by the time the connection is opened, as with DNS rebinding, cannot redirect it; a host name
+         * with an address that is not allowed among its addresses is refused.
+         */
+        @Test
+        void verifyRequestsUseCheckedAddresses() throws Exception {
+            val host = "federation-rebinding.invalid";
+            val lookups = new AtomicInteger();
+            val client = new OidcFederationHttpClient(new OidcFederationProperties(), CasSSLContext.disabled(), name -> {
+                if (lookups.getAndIncrement() > 0) {
+                    throw new UnknownHostException(name);
+                }
+                return new InetAddress[]{InetAddress.getLoopbackAddress()};
+            });
+            try (val webServer = new MockWebServer(true, new ByteArrayResource("{}".getBytes(StandardCharsets.UTF_8)))) {
+                webServer.start();
+                val response = client.send(new HTTPRequest(HTTPRequest.Method.GET, new URI("https://%s:%s/entity".formatted(host, webServer.getPort()))));
+                assertEquals(HttpStatus.OK.value(), response.getStatusCode());
+                assertEquals(1, lookups.get());
+                assertEquals(1, webServer.getRequestCount());
+            }
+            val rebound = new OidcFederationHttpClient(new OidcFederationProperties(), CasSSLContext.disabled(),
+                _ -> new InetAddress[]{InetAddress.getLoopbackAddress(), InetAddress.getByName("169.254.169.254")});
+            assertThrows(OidcFederationHttpClient.RefusedRequestException.class,
+                () -> rebound.send(new HTTPRequest(HTTPRequest.Method.GET, new URI("https://%s/entity".formatted(host)))));
+        }
+
+        /**
          * A relying party that asks for pairwise subject identifiers must have a sector of its own: its redirect URIs on
          * one host, read as hosts are when identifiers are calculated, or a sector identifier document that lists them
          * all. A document that cannot be had now leaves the sector unknown rather than refused.

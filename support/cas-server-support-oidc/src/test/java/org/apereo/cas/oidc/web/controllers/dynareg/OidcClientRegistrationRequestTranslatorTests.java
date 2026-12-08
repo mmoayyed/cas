@@ -24,7 +24,10 @@ import static org.junit.jupiter.api.Assertions.*;
 class OidcClientRegistrationRequestTranslatorTests {
 
     @Nested
-    @TestPropertySource(properties = "cas.authn.oidc.registration.dynamic-client-registration-mode=OPEN")
+    @TestPropertySource(properties = {
+        "cas.authn.oidc.registration.dynamic-client-registration-mode=OPEN",
+        "cas.authn.oidc.vc.issuer.credential-configurations.myorg.scope=myorg_credential"
+    })
     class OpenRegistrationMode extends AbstractOidcTests {
 
         @Autowired
@@ -60,10 +63,15 @@ class OidcClientRegistrationRequestTranslatorTests {
             assertTrue(unscoped.getScopes().contains(OidcConstants.StandardScopes.OPENID.getScope()));
             assertTrue(unscoped.getScopes().contains(OidcConstants.StandardScopes.PROFILE.getScope()));
             assertTrue(unscoped.getScopes().stream().noneMatch(umaScopes::contains));
+            assertFalse(unscoped.getScopes().contains("myorg_credential"));
 
             registrationRequest.setScope("openid uma_protection");
             val scoped = oidcClientRegistrationRequestTranslator.translate(registrationRequest, Optional.empty());
             assertEquals(Set.of(OidcConstants.StandardScopes.OPENID.getScope(), OAuth20Constants.UMA_PROTECTION_SCOPE), scoped.getScopes());
+
+            registrationRequest.setScope("openid myorg_credential");
+            val credential = oidcClientRegistrationRequestTranslator.translate(registrationRequest, Optional.empty());
+            assertEquals(Set.of(OidcConstants.StandardScopes.OPENID.getScope(), "myorg_credential"), credential.getScopes());
         }
     }
 }

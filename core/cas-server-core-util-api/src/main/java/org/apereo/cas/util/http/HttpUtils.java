@@ -19,11 +19,13 @@ import org.apache.hc.client5.http.classic.methods.HttpUriRequest;
 import org.apache.hc.client5.http.classic.methods.HttpUriRequestBase;
 import org.apache.hc.client5.http.config.ConnectionConfig;
 import org.apache.hc.client5.http.config.RequestConfig;
+import org.apache.hc.client5.http.impl.DefaultSchemePortResolver;
 import org.apache.hc.client5.http.impl.InMemoryDnsResolver;
 import org.apache.hc.client5.http.impl.classic.CloseableHttpClient;
 import org.apache.hc.client5.http.impl.classic.CloseableHttpResponse;
 import org.apache.hc.client5.http.impl.classic.HttpClientBuilder;
 import org.apache.hc.client5.http.impl.io.PoolingHttpClientConnectionManagerBuilder;
+import org.apache.hc.client5.http.impl.routing.DefaultRoutePlanner;
 import org.apache.hc.client5.http.ssl.DefaultHostnameVerifier;
 import org.apache.hc.client5.http.ssl.SSLConnectionSocketFactory;
 import org.apache.hc.client5.http.ssl.SSLConnectionSocketFactoryBuilder;
@@ -45,6 +47,7 @@ import org.apache.hc.core5.util.Timeout;
 import org.jspecify.annotations.Nullable;
 import org.springframework.core.retry.Retryable;
 import org.springframework.http.MediaType;
+import java.net.Proxy;
 
 /**
  * This is {@link HttpUtils}.
@@ -222,6 +225,16 @@ public class HttpUtils {
     private static CloseableHttpClient getHttpClient(final HttpExecutionRequest execution,
                                                      final boolean shared)
             throws Exception {
+        if (!execution.getResolvedAddresses().isEmpty()) {
+            val selector = ProxySelector.getDefault();
+            if (StringUtils.isNotBlank(execution.getProxyUrl())
+                || (selector != null && selector.select(new URI(execution.getUrl())).getFirst().type() != Proxy.Type.DIRECT)) {
+                throw new IOException("A proxy cannot enforce the resolved addresses of the target");
+            }
+            return getHttpClientBuilder(execution, shared)
+                .setRoutePlanner(new DefaultRoutePlanner(DefaultSchemePortResolver.INSTANCE))
+                .build();
+        }
         val builder = getHttpClientBuilder(execution, shared);
         if (StringUtils.isNotBlank(execution.getProxyUrl())) {
             val proxyEndpoint = new URI(execution.getProxyUrl()).toURL();

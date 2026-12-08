@@ -3,6 +3,7 @@ package org.apereo.cas.oidc.web;
 import module java.base;
 import org.apereo.cas.configuration.CasConfigurationProperties;
 import org.apereo.cas.oidc.OidcConstants;
+import org.apereo.cas.oidc.discovery.OidcServerDiscoverySettingsFactory;
 import org.apereo.cas.oidc.dynareg.OidcClientIdMetadataDocumentResolver;
 import org.apereo.cas.oidc.ticket.OidcPushedAuthorizationRequest;
 import org.apereo.cas.oidc.ticket.OidcPushedAuthorizationRequestFactory;
@@ -208,7 +209,7 @@ public class OidcConsentApprovalViewResolver extends OAuth20ConsentApprovalViewR
             if (OidcClientIdMetadataDocumentResolver.isClientIdMetadataDocumentClient(oidcRegisteredService)) {
                 prepareClientIdMetadataDocumentModel(model, request, oidcRegisteredService);
             }
-            val supportedScopes = new HashSet<>(casProperties.getAuthn().getOidc().getDiscovery().getScopes());
+            val supportedScopes = new HashSet<>(OidcServerDiscoverySettingsFactory.resolveScopesSupported(casProperties));
             supportedScopes.retainAll(oidcRegisteredService.getScopes());
 
             val requestedScopes = oauthRequestParameterResolver.resolveRequestedScopes(request);

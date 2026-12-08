@@ -459,7 +459,9 @@ registration step:
   to the last byte of the response. Requests are only sent over `https`, never to link-local, unspecified or multicast
   addresses such as the metadata service of a cloud provider, including such addresses embedded in IPv6 addresses, use
   the TLS settings of CAS and do not follow redirects. Addresses written in a URL are always checked, and host names
-  when CAS resolves them, as it does to connect directly or through a SOCKS proxy; host names sent through an HTTP proxy
+  when CAS resolves them, as it does to connect directly or through a SOCKS proxy. A host that CAS connects to directly
+  is resolved once, and the connection goes to an address that was checked, so a host name that resolves elsewhere by
+  the time the connection is opened cannot redirect it; host names sent through an HTTP proxy
   of the JVM, or through a SOCKS proxy when CAS cannot resolve them, are resolved by the proxy, which then decides where
   they may go. A limited number of requests run at the
   same time, those abandoned at the deadline included. A trust anchor that does not accept a connection or answer in the

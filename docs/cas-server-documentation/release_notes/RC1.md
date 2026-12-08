@@ -210,6 +210,9 @@ These numbers come from single runs on one machine and show orders of magnitude 
 - {: .fixed data-area="oidc"} The consent screen of a dynamically registered client names the host of the redirect URI of
   a pushed authorization request or a request object. A refused dynamic registration is logged as a warning without a
   stack trace.
+- {: .fixed data-area="oidc"} CAS fetches [OpenID Connect client keys](../authentication/OIDC-Authentication-JWKS-Clients.html)
+  using the IP addresses it validated. Remote key sets must be reachable directly from CAS. [OpenID Federation](../authentication/OIDC-Authentication-Federation.html)
+  requests sent directly connect to the addresses CAS validated as well.
 - {: .fixed data-area="oidc"} Clients that register [dynamically](../authentication/OIDC-Authentication-Dynamic-Registration.html)
   or through a client ID metadata document without asking for scopes no longer receive `uma_protection` and
   `uma_authorization`. An application that is not registered with these UMA scopes is not granted them when it asks for

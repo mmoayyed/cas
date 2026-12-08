@@ -53,8 +53,8 @@ The client is then an ordinary public client of CAS: it must use PKCE, and its r
 - The client may not use a shared secret: `token_endpoint_auth_method` is `none`, its default, or `private_key_jwt`
   with keys published inline in `jwks`. `client_secret` and `client_secret_expires_at` are refused.
 - The client is given the scopes its `scope` lists that the discovery document advertises, or every advertised scope
-  other than `uma_protection` and `uma_authorization` when it lists none, but never `client_registration_scope` or
-  `client_configuration_scope`.
+  other than `uma_protection`, `uma_authorization`, the scopes of verifiable credentials that are not among the discovery
+  scopes and `mcp:write` when it lists none, but never `client_registration_scope` or `client_configuration_scope`.
 - Only the `authorization_code` and `refresh_token` grants and the `code` response type are accepted. Refresh tokens
   are issued only to clients that list the `refresh_token` grant, and a public client receives a new refresh token on
   every refresh while the one it used stops working.
@@ -77,8 +77,7 @@ Documents are fetched with the following protections:
 - The request has a timeout, and TLS follows the CAS HTTP client settings, such as its trust store.
 
 <div class="alert alert-warning">:warning: <strong>Usage Warning!</strong><p>
-An outbound HTTP proxy configured for the CAS server resolves the host itself, so the address checks no longer
-apply to the connection it makes. Do not route these requests through such a proxy.
+CAS requires a direct route to the metadata document so it can connect to a validated address. A proxy route is refused.
 </p></div>
 
 ## Refresh And Cleanup

@@ -223,6 +223,26 @@ class HttpUtilsTests {
     }
 
     @Test
+    void verifyPinnedRequestRefusesProxyRoute() throws Exception {
+        try (val server = new MockWebServer(HttpStatus.OK)) {
+            server.start();
+            val proxyUrl = "http://localhost:%s".formatted(server.getPort());
+            val execution = HttpExecutionRequest.builder()
+                .method(HttpMethod.GET)
+                .url(proxyUrl + "/jwks")
+                .resolvedAddresses(Map.of("localhost", new InetAddress[]{InetAddress.getLoopbackAddress()}))
+                .build().withoutRetry();
+            assertEquals(HttpStatus.SERVICE_UNAVAILABLE.value(), HttpUtils.execute(execution.withProxyUrl(proxyUrl)).getCode());
+            val selector = ProxySelector.of(new InetSocketAddress(InetAddress.getLoopbackAddress(), server.getPort()));
+            try (val selectors = mockStatic(ProxySelector.class)) {
+                selectors.when(ProxySelector::getDefault).thenReturn(selector);
+                assertEquals(HttpStatus.SERVICE_UNAVAILABLE.value(), HttpUtils.execute(execution).getCode());
+            }
+            assertEquals(0, server.getRequestCount());
+        }
+    }
+
+    @Test
     void verifyExecWithoutRedirects() {
         try (val targetServer = new MockWebServer(HttpStatus.OK);
              val redirectServer = new MockWebServer(HttpStatus.FOUND)) {
@@ -286,16 +306,20 @@ class HttpUtilsTests {
     }
 
     @Test
-    void verifyBadSSLLogging() {
-        val exec = HttpExecutionRequest.builder()
-            .method(HttpMethod.GET)
-            .url("https://untrusted-root.badssl.com/endpoint?secret=sensitiveinfo")
-            .build()
-            .withoutRetry();
-        val response = HttpUtils.execute(exec);
-        assertNotNull(response);
-
-        assertTrue(HttpStatus.valueOf(response.getCode()).is5xxServerError());
-        assertTrue(response.getReasonPhrase().contains("https://untrusted-root.badssl.com/endpoint"));
+    void verifyBadSSLLogging() throws Exception {
+        try (val server = new MockWebServer(true)) {
+            server.start();
+            val endpoint = "https://localhost:%s/endpoint".formatted(server.getPort());
+            val exec = HttpExecutionRequest.builder()
+                .method(HttpMethod.GET)
+                .url(endpoint + "?secret=sensitiveinfo")
+                .build()
+                .withoutRetry();
+            val response = HttpUtils.execute(exec);
+            assertNotNull(response);
+            assertTrue(HttpStatus.valueOf(response.getCode()).is5xxServerError());
+            assertTrue(response.getReasonPhrase().contains(endpoint));
+            assertFalse(response.getReasonPhrase().contains("sensitiveinfo"));
+        }
     }
 }

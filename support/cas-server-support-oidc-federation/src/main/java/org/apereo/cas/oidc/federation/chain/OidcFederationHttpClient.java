@@ -7,10 +7,13 @@ import org.apereo.cas.configuration.support.Beans;
 import org.apereo.cas.oidc.dynareg.DefaultOidcClientIdMetadataDocumentFetcher;
 import com.nimbusds.oauth2.sdk.http.HTTPRequest;
 import com.nimbusds.oauth2.sdk.http.HTTPResponse;
+import lombok.RequiredArgsConstructor;
 import lombok.val;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.Strings;
+import org.jspecify.annotations.Nullable;
 import org.springframework.http.HttpHeaders;
+import java.net.Proxy;
 
 /**
  * Sends the requests of the federation: entity configurations, subordinate statements, historical keys and trust mark
@@ -22,10 +25,13 @@ import org.springframework.http.HttpHeaders;
  * them up. Its response may not exceed a fixed size. Requests are only sent over {@code https}, as federation entity
  * identifiers and endpoints are (OpenID Federation 1.0, sections 1.2 and 5.1.1), and never to a link-local, unspecified
  * or multicast address, such as the metadata service of a cloud provider, including one embedded in an IPv6 address.
- * Addresses written in the URL are always checked, and host names when they are resolved here, for a direct connection
- * or one through a SOCKS proxy of the JVM; a host name sent through an HTTP proxy of the JVM is resolved by the proxy,
- * which then decides where it may go. Redirects are not followed, and TLS is configured by CAS rather than by defaults
- * shared with the rest of the JVM.
+ * A host connected to directly is resolved once, every address it resolves to is checked, and the connection is opened
+ * to a checked address rather than to whatever the host name resolves to when it is opened, so that a host name that
+ * resolves elsewhere in between, as with DNS rebinding, cannot redirect it; TLS is still negotiated and verified for
+ * the host name. A request sent through a proxy of the JVM keeps the checks the proxy allows: addresses written in the
+ * URL are always checked, and host names when the JVM resolves them, as for a SOCKS proxy; a host name sent through an
+ * HTTP proxy of the JVM is resolved by the proxy, which then decides where it may go. Redirects are not followed, and
+ * TLS is configured by CAS rather than by defaults shared with the rest of the JVM.
  * <p>
  * A request that runs out of time while it is sent, having been given the time a request normally has, tells that its
  * host does not answer, and so does one whose host does not accept the connection in the time a connection is given,
@@ -65,13 +71,21 @@ public class OidcFederationHttpClient {
 
     private final CasSSLContext sslContext;
 
+    private final HostResolver hostResolver;
+
     public OidcFederationHttpClient(final OidcFederationProperties properties) {
         this(properties, CasSSLContext.system());
     }
 
     public OidcFederationHttpClient(final OidcFederationProperties properties, final CasSSLContext sslContext) {
+        this(properties, sslContext, InetAddress::getAllByName);
+    }
+
+    OidcFederationHttpClient(final OidcFederationProperties properties, final CasSSLContext sslContext,
+                             final HostResolver hostResolver) {
         this.resolutionTimeout = Beans.newDuration(properties.getResolutionTimeout());
         this.sslContext = sslContext;
+        this.hostResolver = hostResolver;
     }
 
     /**
@@ -150,12 +164,13 @@ public class OidcFederationHttpClient {
                                   final AtomicReference<HttpURLConnection> connectionHolder)
             throws IOException {
         val url = request.getURL();
-        verifyTarget(url);
-        val connection = (HttpURLConnection) url.openConnection();
+        val address = verifyTarget(url);
+        val connection = (HttpURLConnection) (address == null ? url.openConnection() : url.openConnection(Proxy.NO_PROXY));
         connectionHolder.set(connection);
         try {
             if (connection instanceof final HttpsURLConnection httpsConnection) {
-                httpsConnection.setSSLSocketFactory(sslContext.getSslContext().getSocketFactory());
+                val socketFactory = sslContext.getSslContext().getSocketFactory();
+                httpsConnection.setSSLSocketFactory(address == null ? socketFactory : new CheckedAddressSocketFactory(socketFactory, address));
                 httpsConnection.setHostnameVerifier(sslContext.getHostnameVerifier());
             }
             connection.setInstanceFollowRedirects(false);
@@ -191,18 +206,44 @@ public class OidcFederationHttpClient {
     /**
      * Refuse a request that is not sent over {@code https}, or whose host resolves to a link-local, unspecified or
      * multicast address, including one embedded in an IPv4-compatible or NAT64 IPv6 address. Addresses of private and
-     * loopback networks are allowed, since federations may run there. A request sent through an HTTP proxy is not
-     * resolved here, since the proxy resolves it.
+     * loopback networks are allowed, since federations may run there. A host connected to directly is resolved here,
+     * once, and the first of its addresses is the one the connection is opened to, once all of them are checked, as
+     * the JVM would pick it. A request whose first route is a proxy of the JVM is checked as the proxy allows: an HTTP
+     * proxy resolves the host itself, and so it is not resolved here.
      *
      * @param url the URL of the request
-     * @throws IOException when the request is not allowed
+     * @return the address to connect to, or null when the request is sent through a proxy of the JVM
+     * @throws IOException when the request is not allowed or its host cannot be resolved
      */
-    private static void verifyTarget(final URL url) throws IOException {
+    private @Nullable InetAddress verifyTarget(final URL url) throws IOException {
         if (!Strings.CI.equals(url.getProtocol(), "https")) {
             throw new RefusedRequestException("Federation request to %s is not sent over https".formatted(url));
         }
-        if (!DefaultOidcClientIdMetadataDocumentFetcher.isAllowedWithPrivateNetworks(url)) {
+        if (isSentThroughProxy(url)) {
+            if (!DefaultOidcClientIdMetadataDocumentFetcher.isAllowedWithPrivateNetworks(url)) {
+                throw new RefusedRequestException("Federation request to %s resolves to an address that is not allowed".formatted(url));
+            }
+            return null;
+        }
+        val addresses = hostResolver.resolve(url.getHost());
+        if (addresses.length == 0 || !Arrays.stream(addresses).allMatch(DefaultOidcClientIdMetadataDocumentFetcher::isAllowedWithPrivateNetworks)) {
             throw new RefusedRequestException("Federation request to %s resolves to an address that is not allowed".formatted(url));
+        }
+        return addresses[0];
+    }
+
+    private static boolean isSentThroughProxy(final URL url) throws IOException {
+        val selector = ProxySelector.getDefault();
+        if (selector == null) {
+            return false;
+        }
+        try {
+            return selector.select(url.toURI()).stream()
+                .findFirst()
+                .map(proxy -> proxy.type() != Proxy.Type.DIRECT)
+                .orElse(Boolean.FALSE);
+        } catch (final URISyntaxException e) {
+            throw new IOException(e);
         }
     }
 
@@ -243,6 +284,100 @@ public class OidcFederationHttpClient {
             read = input.read(buffer);
         }
         return output.toString(StandardCharsets.UTF_8);
+    }
+
+    /**
+     * Resolves a host name to its addresses.
+     */
+    @FunctionalInterface
+    interface HostResolver {
+        /**
+         * Resolve the host name.
+         *
+         * @param host the host name, or an address written in a URL
+         * @return the addresses
+         * @throws UnknownHostException when the host name cannot be resolved
+         */
+        InetAddress[] resolve(String host) throws UnknownHostException;
+    }
+
+    /**
+     * Opens the connection of a direct exchange to the address its host was checked at. The JDK asks this factory for an
+     * unconnected socket, connects it to the host name of the URL, which it resolves again, and then layers TLS on it for
+     * that host name; the socket ignores the address the JDK resolved and connects to the checked one at the same port,
+     * so that SNI and the verification of the host name are those of the host name. Sockets that would be connected by
+     * this factory to a host it resolves are refused.
+     */
+    @RequiredArgsConstructor
+    private static final class CheckedAddressSocketFactory extends SSLSocketFactory {
+        private final SSLSocketFactory delegate;
+
+        private final InetAddress address;
+
+        @Override
+        public String[] getDefaultCipherSuites() {
+            return delegate.getDefaultCipherSuites();
+        }
+
+        @Override
+        public String[] getSupportedCipherSuites() {
+            return delegate.getSupportedCipherSuites();
+        }
+
+        @Override
+        public Socket createSocket() {
+            return new CheckedAddressSocket(address);
+        }
+
+        @Override
+        public Socket createSocket(final Socket socket, final String host, final int port, final boolean autoClose) throws IOException {
+            return delegate.createSocket(socket, host, port, autoClose);
+        }
+
+        @Override
+        public Socket createSocket(final String host, final int port) throws IOException {
+            throw refused(host);
+        }
+
+        @Override
+        public Socket createSocket(final String host, final int port, final InetAddress localHost, final int localPort) throws IOException {
+            throw refused(host);
+        }
+
+        @Override
+        public Socket createSocket(final InetAddress host, final int port) throws IOException {
+            throw refused(host.getHostAddress());
+        }
+
+        @Override
+        public Socket createSocket(final InetAddress host, final int port, final InetAddress localAddress, final int localPort) throws IOException {
+            throw refused(host.getHostAddress());
+        }
+
+        private static RefusedRequestException refused(final String host) {
+            return new RefusedRequestException("Federation connection to %s is only opened to the address that was checked".formatted(host));
+        }
+    }
+
+    /**
+     * A socket that connects directly, without a proxy of the JVM, to the address that was checked, at the port it is
+     * asked to connect to.
+     */
+    private static final class CheckedAddressSocket extends Socket {
+        private final InetAddress address;
+
+        CheckedAddressSocket(final InetAddress address) {
+            super(Proxy.NO_PROXY);
+            this.address = address;
+        }
+
+        @Override
+        public void connect(final SocketAddress endpoint, final int timeout) throws IOException {
+            if (!(endpoint instanceof final InetSocketAddress target)) {
+                throw new RefusedRequestException("Federation connection to %s is not to a host and port".formatted(endpoint));
+            }
+            super.connect(new InetSocketAddress(address, target.getPort()), timeout);
+        }
     }
 
     /**

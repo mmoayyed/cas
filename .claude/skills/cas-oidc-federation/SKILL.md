@@ -163,7 +163,11 @@ address policy) is in the `cas-oauth-oidc` skill; unsigned JWTs are in `cas-jwt`
   `oidcFederationHttpClient`, TLS from `CasSSLContext`, no redirects, per-resolution deadline, 256 KB response cap; the
   exchange runs on its own virtual thread and the caller waits with `Future.get(remaining)`, so DNS, TLS and headers are
   inside the deadline; https only, link-local/any-local/multicast refused, embedded IPv4 included, loopback/private
-  allowed, no check when a JVM HTTP proxy is selected (SOCKS resolves locally, so it is checked unless the JVM cannot
+  allowed; a direct route (first proxy DIRECT) is resolved once through the `HostResolver`, every address checked, and
+  pinned: `openConnection(Proxy.NO_PROXY)` plus a per-exchange `CheckedAddressSocketFactory`, whose unconnected socket
+  connects to the checked address while TLS is layered for the URL host name (SNI, hostname verification unchanged);
+  static mocks do not reach the exchange thread, so tests use the package-private constructor taking a `HostResolver`;
+  no check when a JVM HTTP proxy is selected (SOCKS resolves locally, so it is checked unless the JVM cannot
   resolve the name; `isAllowedWithPrivateNetworks(URL, ProxySelector)` is the testable form); at most 64 exchanges in flight, abandoned ones included, released by
   whichever of start/abandon claims the exchange first; `RefusedRequestException` for a refused target,
   `OutOfTimeException` for a request that started with less than the read timeout left, which the retriever does not

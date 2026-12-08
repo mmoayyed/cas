@@ -248,6 +248,28 @@ class OidcConsentApprovalViewResolverTests extends AbstractOidcTests {
     }
 
     @Nested
+    @TestPropertySource(properties = {
+        "cas.authn.oidc.registration.dynamic-client-registration-mode=OPEN",
+        "cas.authn.oidc.vc.issuer.credential-configurations.myorg.scope=myorg_credential"
+    })
+    class SupportedScopesTests extends AbstractOidcTests {
+        @Test
+        void verifyCredentialScopeIsShown() throws Throwable {
+            val request = new MockHttpServletRequest();
+            request.addHeader(HttpHeaders.USER_AGENT, "MSIE");
+            request.addParameter(OAuth20Constants.SCOPE, "openid myorg_credential");
+            val response = new MockHttpServletResponse();
+            storeProfileIntoSession(request, new DefaultOAuth20UserProfile("casTest"));
+            val service = getOidcRegisteredService(UUID.randomUUID().toString(), randomServiceUrl());
+            service.setScopes(new HashSet<>(Set.of(OidcConstants.StandardScopes.OPENID.getScope(), "myorg_credential")));
+            servicesManager.save(service);
+            val mv = consentApprovalViewResolver.resolve(request, response, service);
+            assertTrue(mv.hasView());
+            assertTrue(((Collection<?>) mv.getModel().get("scopes")).contains("myorg_credential"), mv.getModel()::toString);
+        }
+    }
+
+    @Nested
     @TestPropertySource(properties = "cas.authn.oauth.core.bypass-approval-prompt=true")
     class BypassApprovalPromptTests extends AbstractOidcTests {
         @Test
