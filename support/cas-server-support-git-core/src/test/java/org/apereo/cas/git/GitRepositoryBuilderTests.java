@@ -8,14 +8,18 @@ import org.apereo.cas.test.CasTestExtension;
 import org.apereo.cas.util.ResourceUtils;
 import lombok.val;
 import org.apache.commons.io.FileUtils;
+import org.eclipse.jgit.api.Git;
+import org.eclipse.jgit.lib.Constants;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.api.function.Executable;
+import org.junit.jupiter.api.io.TempDir;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.cloud.autoconfigure.RefreshAutoConfiguration;
 import org.springframework.core.io.ClassPathResource;
+import org.springframework.core.io.FileSystemResource;
 import static org.junit.jupiter.api.Assertions.*;
 
 /**
@@ -87,38 +91,97 @@ class GitRepositoryBuilderTests {
     }
 
     @Test
-    void verifyBuildWithBadBranchAndWithoutExistingDirectory() throws Throwable {
+    void verifyConfiguredBranchOnCloneAndReopen(@TempDir final Path directory) throws Throwable {
+        val source = directory.resolve("source");
+        val clone = directory.resolve("clone");
         val props = new GitServiceRegistryProperties();
-        props.setRepositoryUrl("https://github.com/mmoayyed/sample-data.git");
-        props.setUsername("casuser");
-        props.setPassword("password");
-        props.setActiveBranch("badbranch");
-        props.getCloneDirectory().setLocation(ResourceUtils.getRawResourceFrom(
-                FileUtils.getTempDirectoryPath() + File.separator + UUID.randomUUID()));
+        props.setRepositoryUrl(source.toUri().toString());
+        props.setActiveBranch("main");
+        props.getCloneDirectory().setLocation(new FileSystemResource(clone));
         val builder = GitRepositoryBuilder.newInstance(props);
-        assertThrows(IllegalArgumentException.class, builder::build);
+        try (val git = Git.init().setInitialBranch("main").setDirectory(source.toFile()).call()) {
+            val initialCommit = git.commit().setSign(false).setMessage("Initial commit").call();
+            git.tag().setName("main").setAnnotated(false).call();
+            Files.writeString(source.resolve("branch.txt"), "branch content");
+            git.add().addFilepattern("branch.txt").call();
+            git.commit().setSign(false).setMessage("Add branch file").call();
+            git.branchCreate().setName("other").call();
+            git.tag().setName("other").setObjectId(initialCommit).setAnnotated(false).call();
+        }
+
+        val initial = builder.build();
+        try (val git = Git.open(clone.toFile())) {
+            assertEquals(Constants.R_HEADS + "main", git.getRepository().getFullBranch());
+        } finally {
+            initial.destroy();
+        }
+        val repository = builder.build();
+        try (val git = Git.open(clone.toFile())) {
+            assertEquals(Constants.R_HEADS + "main", git.getRepository().getFullBranch());
+            git.checkout().setName(Constants.R_TAGS + "main").call();
+            val paths = repository.getObjectsInRepository().stream().map(GitRepository.GitObject::getPath).toList();
+            assertEquals(List.of("branch.txt"), paths);
+        } finally {
+            repository.destroy();
+        }
+
+        props.setActiveBranch("other");
+        val otherRepository = GitRepositoryBuilder.newInstance(props).build();
+        try (val git = Git.open(clone.toFile())) {
+            assertEquals(Constants.R_HEADS + "other", git.getRepository().getFullBranch());
+            assertEquals(Constants.R_HEADS + "other", git.getRepository().getConfig().getString("branch", "other", "merge"));
+            val paths = otherRepository.getObjectsInRepository().stream().map(GitRepository.GitObject::getPath).toList();
+            assertEquals(List.of("branch.txt"), paths);
+        } finally {
+            otherRepository.destroy();
+        }
     }
 
     @Test
-    void verifyBuildWithBadBranchButWithExistingDirectory() throws Throwable {
-        val directory = FileUtils.getTempDirectoryPath() + File.separator + UUID.randomUUID();
-
+    void verifyBuildFromEmptyRepository(@TempDir final Path directory) throws Throwable {
+        val source = directory.resolve("source");
+        val clone = directory.resolve("clone");
+        Git.init().setInitialBranch("main").setDirectory(source.toFile()).call().close();
         val props = new GitServiceRegistryProperties();
-        props.setRepositoryUrl("https://github.com/mmoayyed/sample-data.git");
-        props.setUsername("casuser");
-        props.setPassword("password");
-        props.setActiveBranch("master");
-        props.getCloneDirectory().setLocation(ResourceUtils.getRawResourceFrom(directory));
-        val builder = GitRepositoryBuilder.newInstance(props);
-        assertDoesNotThrow(builder::build);
+        props.setRepositoryUrl(source.toUri().toString());
+        props.setActiveBranch("main");
+        props.getCloneDirectory().setLocation(new FileSystemResource(clone));
 
-        val props2 = new GitServiceRegistryProperties();
-        props2.setRepositoryUrl("https://github.com/mmoayyed/sample-data.git");
-        props2.setUsername("casuser");
-        props2.setPassword("password");
-        props2.setActiveBranch("badbranch");
-        props2.getCloneDirectory().setLocation(ResourceUtils.getRawResourceFrom(directory));
-        val builder2 = GitRepositoryBuilder.newInstance(props2);
-        assertDoesNotThrow(builder2::build);
+        val repository = GitRepositoryBuilder.newInstance(props).build();
+        try (val git = Git.open(clone.toFile())) {
+            assertEquals(Constants.R_HEADS + "main", git.getRepository().getFullBranch());
+            assertTrue(repository.getObjectsInRepository().isEmpty());
+            Files.writeString(clone.resolve("service.json"), "{}");
+            repository.commitAll("Add service");
+            assertNotNull(git.getRepository().exactRef(Constants.R_HEADS + "main"));
+        } finally {
+            repository.destroy();
+        }
+        val reopened = GitRepositoryBuilder.newInstance(props).build();
+        try {
+            val paths = reopened.getObjectsInRepository().stream().map(GitRepository.GitObject::getPath).toList();
+            assertEquals(List.of("service.json"), paths);
+        } finally {
+            reopened.destroy();
+        }
+    }
+
+    @Test
+    void verifyBuildWithBadBranchButWithExistingDirectory(@TempDir final Path directory) throws Throwable {
+        val source = directory.resolve("source");
+        try (val git = Git.init().setInitialBranch("main").setDirectory(source.toFile()).call()) {
+            git.commit().setSign(false).setMessage("Initial commit").call();
+            git.tag().setName("missing").setAnnotated(false).call();
+        }
+        val props = new GitServiceRegistryProperties();
+        props.setRepositoryUrl(source.toUri().toString());
+        props.setActiveBranch("missing");
+        props.getCloneDirectory().setLocation(new FileSystemResource(source));
+        val builder = GitRepositoryBuilder.newInstance(props);
+        assertThrows(IllegalArgumentException.class, builder::build);
+
+        props.getCloneDirectory().setLocation(new FileSystemResource(directory.resolve("clone")));
+        val cloneBuilder = GitRepositoryBuilder.newInstance(props);
+        assertThrows(IllegalArgumentException.class, cloneBuilder::build);
     }
 }

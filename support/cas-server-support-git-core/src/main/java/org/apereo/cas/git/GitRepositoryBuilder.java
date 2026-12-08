@@ -15,9 +15,11 @@ import lombok.Builder;
 import lombok.SuperBuilder;
 import lombok.extern.slf4j.Slf4j;
 import lombok.val;
+import org.eclipse.jgit.api.CreateBranchCommand;
 import org.eclipse.jgit.api.Git;
 import org.eclipse.jgit.api.TransportConfigCallback;
-import org.eclipse.jgit.api.errors.RefNotFoundException;
+import org.eclipse.jgit.lib.Constants;
+import org.eclipse.jgit.lib.Repository;
 import org.eclipse.jgit.transport.ChainingCredentialsProvider;
 import org.eclipse.jgit.transport.CredentialsProvider;
 import org.eclipse.jgit.transport.HttpTransport;
@@ -96,7 +98,7 @@ public class GitRepositoryBuilder {
     }
 
     private static String getBranchPath(final String branchName) {
-        return "refs/heads/" + branchName;
+        return branchName.startsWith(Constants.R_HEADS) ? branchName : Constants.R_HEADS + branchName;
     }
 
     /**
@@ -144,12 +146,17 @@ public class GitRepositoryBuilder {
     public GitRepository build() {
         try {
             val transportCallback = buildTransportConfigCallback();
-            val providers = credentialsProviders.toArray(CredentialsProvider[]::new);
-            if (repositoryDirectory.exists()) {
-                LOGGER.debug("Using existing repository at [{}]", repositoryDirectory);
-                return getExistingGitRepository(transportCallback);
+            val branchRef = getBranchPath(activeBranch);
+            val existing = repositoryDirectory.exists();
+            val git = existing ? Git.open(repositoryDirectory.getFile()) : cloneGitRepository(transportCallback, branchRef);
+            try {
+                checkoutConfiguredBranch(git, branchRef, existing);
+                return new DefaultGitRepository(git, credentialsProviders, transportCallback,
+                    timeoutInSeconds, signCommits, rebase, branchRef);
+            } catch (final Exception e) {
+                git.close();
+                throw e;
             }
-            return cloneGitRepository(transportCallback, providers);
         } catch (final Exception e) {
             LoggingUtils.error(LOGGER, e);
             throw new IllegalArgumentException(e.getMessage(), e);
@@ -177,17 +184,55 @@ public class GitRepositoryBuilder {
         };
     }
 
-    private GitRepository cloneGitRepository(final TransportConfigCallback transportCallback,
-                                             final CredentialsProvider[] providers)
+    /**
+     * Attach {@code HEAD} to the configured local branch, by its full name so that a tag of the same name
+     * is never selected. An existing clone that has the remote-tracking branch but not yet the local one creates it
+     * from the remote, as {@code git checkout <branch>} does. A repository without any commits starts the branch
+     * as its first commit will create it. Any other missing branch fails instead of keeping the current checkout.
+     *
+     * @param git       the git instance
+     * @param branchRef the full name of the local branch
+     * @param existing  whether the repository was opened rather than cloned
+     * @throws Exception the exception
+     */
+    private void checkoutConfiguredBranch(final Git git, final String branchRef, final boolean existing) throws Exception {
+        val repository = git.getRepository();
+        val branchName = Repository.shortenRefName(branchRef);
+        val remoteRef = Constants.R_REMOTES + Constants.DEFAULT_REMOTE_NAME + '/' + branchName;
+        if (existing && repository.exactRef(branchRef) == null && repository.exactRef(remoteRef) != null) {
+            LOGGER.debug("Creating the branch [{}] from [{}]", branchRef, remoteRef);
+            git.branchCreate()
+                .setName(branchName)
+                .setStartPoint(remoteRef)
+                .setUpstreamMode(CreateBranchCommand.SetupUpstreamMode.TRACK)
+                .call();
+        }
+        if (repository.exactRef(branchRef) != null) {
+            if (existing) {
+                LOGGER.debug("Checking out the branch [{}] at [{}]", branchRef, repositoryDirectory);
+                git.checkout().setName(branchRef).call();
+            }
+        } else if (repository.getRefDatabase().getRefsByPrefix(Constants.R_REFS).isEmpty()) {
+            LOGGER.debug("Repository at [{}] has no commits; starting the branch [{}]", repositoryDirectory, branchRef);
+            repository.updateRef(Constants.HEAD).link(branchRef);
+        } else {
+            throw new IllegalArgumentException("Git branch " + branchRef + " does not exist at " + repositoryDirectory);
+        }
+        if (!branchRef.equals(repository.getFullBranch())) {
+            throw new IllegalArgumentException("Git HEAD is not attached to " + branchRef);
+        }
+    }
+
+    private Git cloneGitRepository(final TransportConfigCallback transportCallback, final String branchRef)
             throws Exception {
         val cloneCommand = Git.cloneRepository()
             .setProgressMonitor(new LoggingGitProgressMonitor())
             .setURI(repositoryUri)
             .setDirectory(repositoryDirectory.getFile())
-            .setBranch(activeBranch)
+            .setBranch(branchRef)
             .setTimeout((int) timeoutInSeconds)
             .setTransportConfigCallback(transportCallback)
-            .setCredentialsProvider(new ChainingCredentialsProvider(providers));
+            .setCredentialsProvider(new ChainingCredentialsProvider(credentialsProviders.toArray(CredentialsProvider[]::new)));
 
         if (!StringUtils.hasText(branchesToClone) || "*".equals(branchesToClone)) {
             cloneCommand.setCloneAllBranches(true);
@@ -198,22 +243,6 @@ public class GitRepositoryBuilder {
                 .collect(Collectors.toList()));
         }
         LOGGER.debug("Cloning repository to [{}] with branch [{}]", repositoryDirectory, activeBranch);
-        return new DefaultGitRepository(cloneCommand.call(), credentialsProviders,
-            transportCallback, timeoutInSeconds, signCommits, rebase);
-    }
-
-
-    private GitRepository getExistingGitRepository(final TransportConfigCallback transportCallback) throws Exception {
-        val git = Git.open(repositoryDirectory.getFile());
-        LOGGER.debug("Checking out the branch [{}] at [{}]", activeBranch, repositoryDirectory);
-        try {
-            git.checkout()
-                .setName(activeBranch)
-                .call();
-        } catch (final RefNotFoundException e) {
-            LOGGER.error("Unable to use the [{}] branch. Keeping the current branch. Error: [{}]", activeBranch, e.getMessage());
-        }
-        return new DefaultGitRepository(git, credentialsProviders, transportCallback,
-            timeoutInSeconds, signCommits, rebase);
+        return cloneCommand.call();
     }
 }

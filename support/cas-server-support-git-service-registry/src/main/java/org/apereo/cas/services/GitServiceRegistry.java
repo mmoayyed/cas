@@ -12,7 +12,6 @@ import org.apereo.cas.util.serialization.StringSerializer;
 import lombok.extern.slf4j.Slf4j;
 import lombok.val;
 import org.apache.commons.io.FileUtils;
-import org.apache.commons.lang3.ArrayUtils;
 import org.apache.commons.lang3.StringUtils;
 import org.jooq.lambda.Unchecked;
 import org.springframework.context.ConfigurableApplicationContext;
@@ -35,7 +34,7 @@ public class GitServiceRegistry extends AbstractServiceRegistry {
 
     private final List<GitRepositoryRegisteredServiceLocator> registeredServiceLocators;
 
-    private final String rootDirectory;
+    private final Pattern serviceFilePattern;
 
     private volatile Collection<RegisteredService> registeredServices = new ArrayList<>();
 
@@ -51,7 +50,11 @@ public class GitServiceRegistry extends AbstractServiceRegistry {
         this.registeredServiceSerializers = registeredServiceSerializers;
         this.pushChanges = pushChanges;
         this.registeredServiceLocators = registeredServiceLocators;
-        this.rootDirectory = rootDirectory;
+        val root = StringUtils.isBlank(rootDirectory) ? StringUtils.EMPTY
+            : StringUtils.strip(Path.of(rootDirectory).normalize().toString().replace(File.separatorChar, '/'), "/");
+        val prefix = root.isEmpty() ? StringUtils.EMPTY : Pattern.quote(root + '/');
+        this.serviceFilePattern = RegexUtils.createPattern("\\A" + prefix + "(?is:"
+            + GitRepositoryRegisteredServiceLocator.PATTEN_ACCEPTED_REPOSITORY_FILES + ")\\z", 0);
     }
 
     @Override
@@ -114,57 +117,19 @@ public class GitServiceRegistry extends AbstractServiceRegistry {
                 } else {
                     LOGGER.info("Unable to pull changes from the remote repository. Service definition files may be stale.");
                 }
-                val objectPatternStr = StringUtils.isBlank(rootDirectory)
-                    ? GitRepositoryRegisteredServiceLocator.PATTEN_ACCEPTED_REPOSITORY_FILES
-                    : rootDirectory + '/' + GitRepositoryRegisteredServiceLocator.PATTEN_ACCEPTED_REPOSITORY_FILES;
-                val objectPattern = RegexUtils.createPattern(objectPatternStr, Pattern.CASE_INSENSITIVE);
-                val objects = gitRepository.getObjectsInRepository(
-                    new PathRegexPatternTreeFilter(objectPattern));
-                registeredServices = objects
-                    .stream()
-                    .filter(Objects::nonNull)
-                    .map(this::parseGitObjectContentIntoRegisteredService)
-                    .flatMap(Collection::stream)
-                    .map(this::invokeServiceRegistryListenerPostLoad)
-                    .filter(Objects::nonNull)
-                    .collect(Collectors.toList());
-                return registeredServices;
             } catch (final Exception e) {
                 LoggingUtils.warn(LOGGER, e);
-                val parentDir = StringUtils.isBlank(rootDirectory)
-                    ? gitRepository.getRepositoryDirectory()
-                    : new File(gitRepository.getRepositoryDirectory(), rootDirectory);
-                val files = FileUtils.listFiles(parentDir,
-                    GitRepositoryRegisteredServiceLocator.FILE_EXTENSIONS.toArray(ArrayUtils.EMPTY_STRING_ARRAY), true);
-                LOGGER.debug("Located [{}] files(s)", files.size());
-
-                registeredServices = files
-                    .stream()
-                    .filter(file -> file.isFile() && file.canRead() && file.canWrite() && file.length() > 0)
-                    .map(Unchecked.function(file -> {
-                        try (val in = Files.newBufferedReader(file.toPath())) {
-                            return registeredServiceSerializers
-                                .stream()
-                                .filter(s -> s.supports(file))
-                                .map(s -> s.load(in))
-                                .filter(Objects::nonNull)
-                                .flatMap(Collection::stream)
-                                .map(this::invokeServiceRegistryListenerPostLoad)
-                                .filter(Objects::nonNull)
-                                .collect(Collectors.toList());
-                        } catch (final Exception ex) {
-                            LOGGER.error("Error reading configuration file [{}]", file.toPath());
-                            LoggingUtils.error(LOGGER, ex);
-                        }
-                        return new ArrayList<RegisteredService>();
-                    }))
-                    .flatMap(List::stream)
-                    .sorted()
-                    .map(this::invokeServiceRegistryListenerPostLoad)
-                    .filter(Objects::nonNull)
-                    .collect(Collectors.toList());
-                return registeredServices;
             }
+            val objects = gitRepository.getObjectsInRepository(new PathRegexPatternTreeFilter(serviceFilePattern));
+            registeredServices = objects
+                .stream()
+                .filter(Objects::nonNull)
+                .map(this::parseGitObjectContentIntoRegisteredService)
+                .flatMap(Collection::stream)
+                .map(this::invokeServiceRegistryListenerPostLoad)
+                .filter(Objects::nonNull)
+                .collect(Collectors.toList());
+            return registeredServices;
         });
     }
 

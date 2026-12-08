@@ -5,7 +5,6 @@ import org.apereo.cas.config.CasGitServiceRegistryAutoConfiguration;
 import org.apereo.cas.configuration.model.support.git.services.GitServiceRegistryProperties;
 import org.apereo.cas.git.GitRepository;
 import org.apereo.cas.services.util.RegisteredServiceJsonSerializer;
-import org.apereo.cas.services.util.RegisteredServiceYamlSerializer;
 import org.apereo.cas.test.CasTestExtension;
 import org.apereo.cas.util.CollectionUtils;
 import org.apereo.cas.util.LoggingUtils;
@@ -76,13 +75,13 @@ class GitServiceRegistryTests extends AbstractServiceRegistryTests {
                 FunctionUtils.doAndHandle(
                     _ -> PathUtils.deleteDirectory(gitDir.toPath(), StandardDeleteOption.OVERRIDE_READ_ONLY));
             }
-            try (val gitSampleRepo = Git.init().setDirectory(gitRepoSampleDir).setBare(false).call()) {
+            try (val gitSampleRepo = Git.init().setInitialBranch("master").setDirectory(gitRepoSampleDir).setBare(false).call()) {
                 FileUtils.write(new File(gitRepoSampleDir, "readme.txt"), "text", StandardCharsets.UTF_8);
                 gitSampleRepo.add().addFilepattern("*.txt").call();
                 gitSampleRepo.commit().setSign(false).setMessage("Initial commit").call();
             }
 
-            try (val git = Git.init().setDirectory(gitDir).setBare(false).call()) {
+            try (val git = Git.init().setInitialBranch("master").setDirectory(gitDir).setBare(false).call()) {
                 FileUtils.write(new File(gitDir, "readme.txt"), "text", StandardCharsets.UTF_8);
                 git.add().addFilepattern("*.txt").call();
                 git.commit().setSign(false).setMessage("Initial commit").call();
@@ -148,26 +147,23 @@ class GitServiceRegistryTests extends AbstractServiceRegistryTests {
     @Test
     void verifyPullFails() throws Throwable {
         val gitRepository = mock(GitRepository.class);
-        when(gitRepository.getObjectsInRepository()).thenThrow(new JGitInternalException("error"));
-        when(gitRepository.getObjectsInRepository(any())).thenThrow(new JGitInternalException("error"));
-        when(gitRepository.getRepositoryDirectory()).thenReturn(gitRepositoryInstance.getRepositoryDirectory());
-
-        val svc = buildRegisteredServiceInstance(RandomUtils.nextLong(), CasRegisteredService.class);
-        svc.setId(RegisteredServiceDefinition.INITIAL_IDENTIFIER_VALUE);
-        newServiceRegistry.save(svc);
-        val size = newServiceRegistry.load().size();
-
+        when(gitRepository.pull()).thenThrow(new JGitInternalException("Remote unavailable"));
+        val service = buildRegisteredServiceInstance(RandomUtils.nextLong(), CasRegisteredService.class);
+        val serializer = new RegisteredServiceJsonSerializer(applicationContext);
+        when(gitRepository.getObjectsInRepository(any())).thenReturn(List.of(GitRepository.GitObject.builder()
+            .content(serializer.toString(service)).path("svc.json").build()))
+            .thenThrow(new IOException("Branch unavailable"));
         val registry = new GitServiceRegistry(applicationContext, gitRepository,
-            CollectionUtils.wrapList(
-                new RegisteredServiceJsonSerializer(applicationContext),
-                new RegisteredServiceYamlSerializer(applicationContext)),
-            false, null, List.of(), List.of());
-        assertEquals(size, registry.load().size());
+            CollectionUtils.wrapList(serializer), false, null, List.of(), List.of());
+
+        assertEquals(List.of(service.getId()), registry.load().stream().map(RegisteredService::getId).toList());
+        assertThrows(RuntimeException.class, registry::load);
+        assertNotNull(registry.findServiceById(service.getId()));
+        verify(gitRepository, never()).getRepositoryDirectory();
     }
 
     /**
-     * Validate that load doesn't find services at root of git repo (or sub-directories other than the root-directory).
-     * Second service is copied to two other locations and deleted in order to commit all changes to the repository.
+     * Load only service definitions inside the configured root directory with a supported extension.
      */
     @Test
     void verifyLoadWithRootDirectory() throws IOException {
@@ -187,6 +183,8 @@ class GitServiceRegistryTests extends AbstractServiceRegistryTests {
         val anotherRootDir = new File(gitDir, "svc-cfg2");
         FileUtils.copyFile(svc2File, new File(gitDir, svc2FileName));
         FileUtils.copyFile(svc2File, new File(anotherRootDir, svc2FileName));
+        FileUtils.copyFile(svc2File, new File(new File(anotherRootDir, "svc-cfg"), svc2FileName));
+        FileUtils.copyFile(svc2File, new File(clientDir, svc2FileName + ".bak"));
         newServiceRegistry.delete(svc2);
         val size2 = newServiceRegistry.load().size();
         assertEquals(1, size2);

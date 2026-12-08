@@ -10,7 +10,6 @@ import org.apache.commons.lang3.StringUtils;
 import org.eclipse.jgit.api.Git;
 import org.eclipse.jgit.api.MergeCommand;
 import org.eclipse.jgit.api.TransportConfigCallback;
-import org.eclipse.jgit.lib.Constants;
 import org.eclipse.jgit.revwalk.RevWalk;
 import org.eclipse.jgit.transport.ChainingCredentialsProvider;
 import org.eclipse.jgit.transport.CredentialsProvider;
@@ -39,6 +38,8 @@ public class DefaultGitRepository implements GitRepository {
 
     private final boolean rebase;
 
+    private final String readRef;
+
     @Override
     public String getRepositoryRemote(final String name) {
         return gitInstance.getRepository().getRemoteName(name);
@@ -57,12 +58,18 @@ public class DefaultGitRepository implements GitRepository {
     @Override
     public Collection<GitObject> getObjectsInRepository(final TreeFilter filter) throws Exception {
         val repository = gitInstance.getRepository();
-        val head = repository.resolve(Constants.HEAD);
+        val ref = repository.exactRef(readRef);
+        if (ref == null || ref.getObjectId() == null) {
+            if (readRef.equals(repository.getFullBranch())) {
+                LOGGER.debug("Branch [{}] has no commits yet", readRef);
+                return List.of();
+            }
+            throw new IOException("Cannot read Git ref " + readRef);
+        }
 
-        LOGGER.debug("Head object id is [{}]", head.toObjectId().toString());
         try (val walk = new RevWalk(repository)) {
-            val commit = walk.parseCommit(head);
-            LOGGER.debug("Head commit id is [{}]", commit.getId());
+            val commit = walk.parseCommit(ref.getObjectId());
+            LOGGER.debug("Reading commit [{}] from [{}]", commit.getId(), readRef);
             val tree = commit.getTree();
             try (val treeWalk = new TreeWalk(repository)) {
                 treeWalk.addTree(tree);

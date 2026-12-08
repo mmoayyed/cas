@@ -359,6 +359,10 @@ The [MCP server](../installation/Admin-MCP-Server.html) offers more tools, promp
 
 ## Other Stuff
 
+- {: .fixed} The Git repositories behind the [Git service registry](../services/Git-Service-Management.html) and SAML2
+  metadata always check out the configured branch, never a tag of the same name, and an existing clone switches to a newly
+  configured branch from its remote. The service registry reads only the service definitions committed on that branch
+  under its root directory, also when the remote cannot be reached.
 - {: .fixed} The [Google Cloud Storage service registry](../services/GCP-Storage-Service-Management.html) names its buckets
   after a prefix that can now be defined with `cas.service-registry.google-cloud-storage.bucket-prefix`{: .cas-setting}
   (`cas-` by default), since bucket names are unique across all of Google Cloud Storage. Only `.json` objects are read,
