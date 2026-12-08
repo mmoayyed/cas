@@ -60,8 +60,8 @@ Note that there is no special configuration required in CAS to enable support fo
 
 ## Refresh Tokens
 
-A refresh token issued to a public client, one with no client secret and no token endpoint authentication method other
-than `none`, is bound to the key of the DPoP proof that came with the token request, as
+A refresh token issued to a public client, one with no client secret and no token endpoint authentication method, `none`,
+or a method based on a client secret it does not have, is bound to the key of the DPoP proof that came with the token request, as
 [RFC 9449](https://www.rfc-editor.org/rfc/rfc9449#section-5) requires. Every request that uses it must carry a DPoP proof made
 with that key, or it is answered with `400` and `invalid_dpop_proof`, and the refresh token is not used up. A renewed refresh
 token stays bound to the same key. Refresh tokens issued to confidential clients are not bound, since client authentication

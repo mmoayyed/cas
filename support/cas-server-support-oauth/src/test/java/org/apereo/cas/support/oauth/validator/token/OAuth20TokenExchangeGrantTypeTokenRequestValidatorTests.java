@@ -273,6 +273,12 @@ class OAuth20TokenExchangeGrantTypeTokenRequestValidatorTests extends AbstractOA
 
         request.setParameter(OAuth20Constants.SUBJECT_TOKEN, UUID.randomUUID().toString());
         assertThrows(InvalidTicketException.class, () -> validator.validate(request, response));
+
+        request.setParameter(OAuth20Constants.SUBJECT_TOKEN, refreshToken.getId());
+        service.setClientSecrets(new ArrayList<>());
+        servicesManager.save(service);
+        val refused = assertThrows(IllegalArgumentException.class, () -> validator.validate(request, response));
+        assertTrue(refused.getMessage().startsWith("Public client"), refused::getMessage);
     }
 
     @Test

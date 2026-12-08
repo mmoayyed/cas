@@ -109,7 +109,8 @@ public class CasServiceLintTools {
         val method = StringUtils.trimToEmpty(stringProperty(properties, "tokenEndpointAuthenticationMethod"));
         if (CLIENT_SECRET_METHODS.contains(method.toLowerCase(Locale.ENGLISH)) && !hasClientSecret(properties)) {
             findings.add(finding("CLIENT_WITHOUT_SECRET", SEVERITY_ERROR,
-                "The client authenticates with " + method + " but has no client secret, so it cannot obtain tokens", List.of(service)));
+                "The client authenticates with " + method + " but has no client secret, so it proves nothing at the token endpoint "
+                    + "and CAS treats it as a public client", List.of(service)));
         }
         val grantTypes = setProperty(properties, "supportedGrantTypes");
         val responseTypes = setProperty(properties, "supportedResponseTypes");

@@ -9,8 +9,10 @@ import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import lombok.val;
 import org.apache.commons.io.IOUtils;
+import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.Strings;
 import org.jooq.lambda.Unchecked;
+import org.jspecify.annotations.Nullable;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.boot.actuate.endpoint.Access;
 import org.springframework.boot.actuate.endpoint.annotation.Endpoint;
@@ -62,9 +64,14 @@ public class CasEventsReportEndpoint extends BaseCasRestActuatorEndpoint {
     }
 
     /**
-     * Collect CAS events.
+     * Collect the newest CAS events, newest first. Only as many events as asked for are held at a time, so the whole
+     * event store is never sorted; with a start time, only the events created since then are read.
      *
-     * @return the collection
+     * @param response the response
+     * @param limit    how many of the newest events to return
+     * @param since    an ISO-8601 instant, such as {@code 2026-12-08T10:00:00Z}; only events created at or after it
+     * @return the events, or a bad request when the start time cannot be read
+     * @throws Exception the exception
      */
     @GetMapping(produces = {
         MediaType.APPLICATION_JSON_VALUE,
@@ -75,35 +82,82 @@ public class CasEventsReportEndpoint extends BaseCasRestActuatorEndpoint {
         MediaType.APPLICATION_NDJSON_VALUE
     })
     @SuppressWarnings("FutureReturnValueIgnored")
-    @Operation(summary = "Provide a report of CAS events in the event repository",
-        parameters = @Parameter(name = "limit", required = false, description = "Limit the number of events to fetch"))
-    public ResponseBodyEmitter events(
+    @Operation(summary = "Provide a report of the newest CAS events in the event repository",
+        parameters = {
+            @Parameter(name = "limit", required = false, description = "Limit the number of events to fetch"),
+            @Parameter(name = "since", required = false, description = "Only fetch events created at or after this ISO-8601 instant")
+        })
+    public ResponseEntity<ResponseBodyEmitter> events(
         final HttpServletResponse response,
         @RequestParam(required = false, defaultValue = "1000")
-        final int limit)
+        final int limit,
+        @RequestParam(required = false)
+        @Nullable final String since)
             throws Exception {
+        val start = parseSince(since);
+        if (StringUtils.isNotBlank(since) && start.isEmpty()) {
+            return ResponseEntity.badRequest().build();
+        }
         val emitter = new ResponseBodyEmitter();
-
         executor.submit(() ->
             eventRepositoryProvider.getObject().withTransaction(_ -> {
-                try (val stream = eventRepositoryProvider.getObject().load()
-                    .sorted(Comparator.comparingLong(CasEvent::getTimestamp).reversed())
-                    .limit(limit)) {
+                val repository = eventRepositoryProvider.getObject();
+                try (val stream = start.isPresent() ? repository.load(start.get()) : repository.load()) {
+                    val events = newest(stream, limit);
                     emitter.send("[".getBytes(StandardCharsets.UTF_8), MediaType.APPLICATION_JSON);
-                    val first = new AtomicBoolean(true);
-                    stream.forEach(Unchecked.consumer(pojo -> {
-                        if (!first.getAndSet(false)) {
+                    for (var index = 0; index < events.size(); index++) {
+                        if (index > 0) {
                             emitter.send(",".getBytes(StandardCharsets.UTF_8), MediaType.APPLICATION_JSON);
                         }
-                        emitter.send(MAPPER.writeValueAsBytes(pojo), MediaType.APPLICATION_JSON);
-                    }));
+                        emitter.send(MAPPER.writeValueAsBytes(events.get(index)), MediaType.APPLICATION_JSON);
+                    }
                     emitter.send("]".getBytes(StandardCharsets.UTF_8), MediaType.APPLICATION_JSON);
                     emitter.complete();
                 } catch (final Exception e) {
                     emitter.completeWithError(e);
                 }
             }));
-        return emitter;
+        return ResponseEntity.ok(emitter);
+    }
+
+    private static Optional<ZonedDateTime> parseSince(@Nullable final String since) {
+        if (StringUtils.isBlank(since)) {
+            return Optional.empty();
+        }
+        try {
+            return Optional.of(Instant.parse(since.trim()).atZone(ZoneOffset.UTC));
+        } catch (final DateTimeParseException e) {
+            return Optional.empty();
+        }
+    }
+
+    /**
+     * The newest events of a stream, newest first, holding no more than the given number of events at a time.
+     *
+     * @param stream the events
+     * @param limit  how many to keep
+     * @return the newest events
+     */
+    public static List<CasEvent> newest(final Stream<? extends CasEvent> stream, final int limit) {
+        if (limit <= 0) {
+            return List.of();
+        }
+        val oldestFirst = Comparator.comparingLong(CasEventsReportEndpoint::timeOf);
+        val kept = new PriorityQueue<CasEvent>(oldestFirst);
+        stream.forEach(event -> {
+            kept.offer(event);
+            if (kept.size() > limit) {
+                kept.poll();
+            }
+        });
+        return kept.stream().sorted(oldestFirst.reversed()).toList();
+    }
+
+    private static long timeOf(final CasEvent event) {
+        if (event.getProperties().containsKey(CasEvent.FIELD_TIMESTAMP)) {
+            return event.getTimestamp();
+        }
+        return event.getCreationTime() == null ? 0L : event.getCreationTime().toEpochMilli();
     }
 
     /**

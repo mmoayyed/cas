@@ -452,7 +452,7 @@ public class OAuth20AuthorizeEndpointController<T extends OAuth20ConfigurationCo
         val codeChallenge = requestParameterResolver.resolveRequestParameter(request, OAuth20Constants.CODE_CHALLENGE)
             .map(String::valueOf).orElse(StringUtils.EMPTY);
 
-        val challengeMethodsSupported = getConfigurationContext().getCasProperties().getAuthn().getOidc().getDiscovery().getCodeChallengeMethodsSupported();
+        val challengeMethodsSupported = requestParameterResolver.resolveSupportedCodeChallengeMethods();
         val codeChallengeMethod = requestParameterResolver.resolveRequestParameter(request, OAuth20Constants.CODE_CHALLENGE_METHOD)
             .map(String::valueOf)
             .filter(challengeMethodsSupported::contains)

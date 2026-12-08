@@ -113,9 +113,13 @@ class CasAuthenticationEventListenerTests {
     @Test
     void verifyTicketGrantingTicketCreated() {
         val tgt = new MockTicketGrantingTicket(principalId);
+        tgt.setCreated(ZonedDateTime.now(ZoneOffset.UTC).minusHours(6));
         val event = new CasTicketGrantingTicketCreatedEvent(this, tgt, ClientInfoHolder.getClientInfo());
         publishEventAndWaitToProcess(event);
-        assertEquals(1, getEventsForPrincipal().size());
+        val saved = getEventsForPrincipal();
+        assertEquals(1, saved.size());
+        assertEquals(event.getTimestamp(), saved.getFirst().getCreationTime().toEpochMilli());
+        assertEquals(tgt.getCreationTime().toInstant().toString(), saved.getFirst().get(CasEvent.FIELD_TICKET_CREATION_TIME));
     }
 
     @Test

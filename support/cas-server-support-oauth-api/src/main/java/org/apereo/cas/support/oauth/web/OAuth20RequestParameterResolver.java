@@ -243,6 +243,15 @@ public interface OAuth20RequestParameterResolver {
     boolean isAuthorizedResponseTypeForService(HttpServletRequest request, OAuthRegisteredService registeredService);
 
     /**
+     * The PKCE code challenge methods CAS supports, as the discovery document advertises them. Method names are
+     * case-sensitive (RFC 7636, section 4.3), and an authorization request that names another method is refused
+     * (RFC 7636, section 4.4.1).
+     *
+     * @return the supported code challenge methods
+     */
+    List<String> resolveSupportedCodeChallengeMethods();
+
+    /**
      * Resolve client id and client secret pair.
      *
      * @param request the request

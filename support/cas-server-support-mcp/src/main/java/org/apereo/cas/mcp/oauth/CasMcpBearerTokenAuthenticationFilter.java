@@ -89,6 +89,14 @@ public class CasMcpBearerTokenAuthenticationFilter extends OncePerRequestFilter 
      */
     public static final String ROLE_MCP_OPERATOR = "ROLE_MCP_OPERATOR";
 
+    /**
+     * The authority of a caller whose token lacks the {@code mcp:write} scope but whose person would be granted the
+     * {@code MCP_OPERATOR} role with it. It is not a role, so no tool accepts it; it only lets the tools that change CAS be
+     * listed to that caller, so that a client calling one gets the {@code insufficient_scope} challenge and asks the person
+     * for the larger scope (step-up authorization).
+     */
+    public static final String MCP_OPERATOR_STEP_UP = "MCP_OPERATOR_STEP_UP";
+
     private static final String MCP_PACKAGE = "org.apereo.cas.mcp.";
 
     private static final JsonMapper MAPPER = JacksonObjectMapperFactory.builder().defaultTypingEnabled(false).build().toJsonMapper();
@@ -283,20 +291,20 @@ public class CasMcpBearerTokenAuthenticationFilter extends OncePerRequestFilter 
     /**
      * The roles of the person behind the token. {@code MCP_ADMIN} is granted when the person has every attribute in
      * {@link McpOAuthProperties#getRequiredAttributes()}, and {@code MCP_OPERATOR}, which the tools that change CAS
-     * require, when the token carries the {@code mcp:write} scope and the person has every attribute in
-     * {@link McpOAuthProperties#getOperatorRequiredAttributes()}. Without attributes defined, the role is granted to
-     * nobody. The attributes are those CAS resolves for the person now, through the principal resolvers, rather than
-     * those released to the client in the token, so the roles do not depend on the client's attribute release policy and
-     * follow changes to the person's attributes; when nothing can be resolved, the attributes of the token's principal are used.
+     * require, when the token carries the {@code mcp:write} scope and the person has every attribute in {@link
+     * McpOAuthProperties#getOperatorRequiredAttributes()}; when the token lacks that scope, such a person is given
+     * {@link #MCP_OPERATOR_STEP_UP} instead, which lists the tools that change CAS without letting them run. Without
+     * attributes defined, the role is granted to nobody. The attributes are those CAS resolves for the person now,
+     * through the principal resolvers, rather than those released to the client in the token, so the roles do not depend
+     * on the client's attribute release policy and follow changes to the person's attributes; when nothing can be
+     * resolved, the attributes of the token's principal are used.
      *
      * @param accessToken the access token
      * @return the granted roles
      */
     protected List<SimpleGrantedAuthority> grantRoles(final OAuth20AccessToken accessToken) {
         val administrator = properties.getRequiredAttributes();
-        val operator = accessToken.getScopes().contains(CasMcpProtectedResource.SCOPE_WRITE)
-            ? properties.getOperatorRequiredAttributes()
-            : Map.<String, String>of();
+        val operator = properties.getOperatorRequiredAttributes();
         if (administrator.isEmpty() && operator.isEmpty()) {
             return List.of();
         }
@@ -306,7 +314,9 @@ public class CasMcpBearerTokenAuthenticationFilter extends OncePerRequestFilter 
             roles.add(new SimpleGrantedAuthority(ROLE_MCP_ADMIN));
         }
         if (hasAttributes(principal, operator)) {
-            roles.add(new SimpleGrantedAuthority(ROLE_MCP_OPERATOR));
+            roles.add(new SimpleGrantedAuthority(accessToken.getScopes().contains(CasMcpProtectedResource.SCOPE_WRITE)
+                ? ROLE_MCP_OPERATOR
+                : MCP_OPERATOR_STEP_UP));
         }
         return roles;
     }

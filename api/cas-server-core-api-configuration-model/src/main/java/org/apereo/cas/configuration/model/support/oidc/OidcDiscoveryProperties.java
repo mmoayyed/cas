@@ -38,7 +38,7 @@ public class OidcDiscoveryProperties implements Serializable {
 
     /**
      * Parameter indicating whether the authorization server provides the {@code iss}
-     * parameter in the authorization response (RFC 9207),
+     * parameter in the authorization response (RFC 9207), including error responses,
      * so that clients can tell which authorization server answered them.
      */
     private boolean authorizationResponseIssuerParameterSupported = true;

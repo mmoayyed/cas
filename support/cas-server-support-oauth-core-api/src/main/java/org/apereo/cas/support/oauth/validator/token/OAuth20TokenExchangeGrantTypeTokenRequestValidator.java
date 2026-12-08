@@ -156,7 +156,8 @@ public class OAuth20TokenExchangeGrantTypeTokenRequestValidator<T extends OAuth2
      * it was issued to, and only when that client's token exchange policy allows it
      * (see {@link org.apereo.cas.support.oauth.services.RegisteredServiceOAuthTokenExchangePolicy#allowsRefreshTokenSubject()}).
      * Refresh tokens are kept by their client and presented to CAS only, so the subject clients a policy lists do not
-     * extend to them.
+     * extend to them. A public client may not exchange its refresh tokens at all: they rotate on every refresh (RFC 9700,
+     * section 4.14.2), and an exchange would leave the token it presents valid, so a stolen one could be replayed here.
      *
      * @param registeredService        the requesting registered service
      * @param subjectRegisteredService the registered service the refresh token was issued to
@@ -166,6 +167,10 @@ public class OAuth20TokenExchangeGrantTypeTokenRequestValidator<T extends OAuth2
         val tokenExchangePolicy = registeredService.getTokenExchangePolicy();
         if (tokenExchangePolicy == null || !tokenExchangePolicy.allowsRefreshTokenSubject()) {
             throw new IllegalArgumentException("Token exchange policy of client %s does not allow refresh tokens as subject tokens"
+                .formatted(registeredService.getClientId()));
+        }
+        if (OAuth20Utils.isPublicClient(registeredService)) {
+            throw new IllegalArgumentException("Public client %s cannot exchange refresh tokens, which rotate on every refresh"
                 .formatted(registeredService.getClientId()));
         }
         if (!Objects.equals(registeredService.getClientId(), subjectRegisteredService.getClientId())) {

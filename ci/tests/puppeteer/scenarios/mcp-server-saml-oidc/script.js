@@ -108,7 +108,9 @@ async function verifyAccessTokens() {
     assert(agentTokens.count >= 1 && agentTokens.tokens.every((token) => token.reference.startsWith("token:")), JSON.stringify(agentTokens));
     assert(!JSON.stringify(agentTokens).includes(agent.substring("Bearer ".length)), "Tokens must never be returned");
 
-    await cas.log("A tool that changes CAS asks for the mcp:write scope (step-up authorization)");
+    await cas.log("A tool that changes CAS is listed to a future operator and asks for the mcp:write scope (step-up authorization)");
+    const agentTools = (await send(agentSession, "tools/list", {}, agent)).tools.map((tool) => tool.name);
+    assert(agentTools.includes("setLogLevel") && agentTools.includes("findOidcClient"), JSON.stringify(agentTools));
     const logLevel = {loggerName: "org.apereo.cas.mcp", level: "DEBUG"};
     await cas.doRequest(MCP_ENDPOINT, "POST", mcpHeaders(agentSession, agent), 403,
         jsonRpc("tools/call", {name: "setLogLevel", arguments: logLevel}), async (res) => {

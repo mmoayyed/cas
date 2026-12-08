@@ -312,6 +312,11 @@ public class DefaultOAuth20RequestParameterResolver implements OAuth20RequestPar
     }
 
     @Override
+    public List<String> resolveSupportedCodeChallengeMethods() {
+        return jwtBuilder.getCasProperties().getAuthn().getOidc().getDiscovery().getCodeChallengeMethodsSupported();
+    }
+
+    @Override
     public boolean isAuthorizedGrantTypeForService(final HttpServletRequest request,
                                                    final OAuthRegisteredService registeredService) {
         val grantType = resolveRequestParameter(request, OAuth20Constants.GRANT_TYPE)

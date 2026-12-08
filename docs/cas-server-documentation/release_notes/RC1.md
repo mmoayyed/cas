@@ -225,6 +225,11 @@ These numbers come from single runs on one machine and show orders of magnitude 
   client always rotate, whatever the client's own setting says. The OpenID Connect discovery document lists only `S256` as
   a code challenge method by default, and authorization responses carry the `iss` parameter of RFC 9207 by default
   (`cas.authn.oidc.discovery.authorization-response-issuer-parameter-supported`{: .cas-setting}).
+- {: .fixed data-area="oidc"} A client registered with a client secret method but without a secret counts as public, so it
+  must use PKCE with `S256` and its refresh tokens rotate. An authorization request naming a code challenge method CAS
+  does not advertise is refused with `invalid_request` instead of being treated as `plain`, error responses of the
+  authorization endpoint carry `iss` as well, and a public client may no longer use its refresh tokens as subject tokens
+  of a [token exchange](../authentication/OAuth-ProtocolFlow-TokenExchange.html).
 
 ### MCP Server
 {: .new data-area="operations"}
@@ -241,7 +246,8 @@ The [MCP server](../installation/Admin-MCP-Server.html) offers more tools, promp
   and reviewing the health of the deployment, and the client id of the audit prompt can be completed. The OpenID Connect
   discovery document and keys and the SAML2 identity provider metadata are offered as resources.
 - {: .changed data-area="operations"} Each MCP client is listed only the tools its roles let it call, so tools that change
-  CAS are no longer offered to callers who cannot run them. An access token granted `mcp:write` alone may also use the
+  CAS are no longer offered to callers who cannot run them; a person who could run them is still offered them with a
+  token that lacks `mcp:write`, so that clients ask for that scope. An access token granted `mcp:write` alone may also use the
   tools that only read, since `mcp:write` includes `mcp:read`. The server reports the CAS version, and a tool that runs
   without confirmation is logged without its arguments.
 - {: .new data-area="operations"} `previewOidcClaims` shows, for a person and an OpenID Connect client, what each scope

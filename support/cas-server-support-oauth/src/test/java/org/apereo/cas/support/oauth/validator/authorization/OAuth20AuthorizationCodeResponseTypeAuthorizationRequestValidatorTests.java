@@ -5,6 +5,7 @@ import org.apereo.cas.AbstractOAuth20Tests;
 import org.apereo.cas.services.DefaultRegisteredServiceAccessStrategy;
 import org.apereo.cas.services.RegisteredServiceAccessStrategyAuditableEnforcer;
 import org.apereo.cas.services.ServicesManager;
+import org.apereo.cas.support.oauth.OAuth20ClientAuthenticationMethods;
 import org.apereo.cas.support.oauth.OAuth20Constants;
 import org.apereo.cas.support.oauth.OAuth20GrantTypes;
 import org.apereo.cas.support.oauth.OAuth20ResponseTypes;
@@ -124,6 +125,29 @@ class OAuth20AuthorizationCodeResponseTypeAuthorizationRequestValidatorTests ext
         request.setParameter(OAuth20Constants.CLIENT_ID, confidential.getClientId());
         request.removeParameter(OAuth20Constants.CODE_CHALLENGE);
         request.removeParameter(OAuth20Constants.CODE_CHALLENGE_METHOD);
+        assertTrue(validator.validate(request, response));
+        request.setParameter(OAuth20Constants.CODE_CHALLENGE, "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM");
+        assertTrue(validator.validate(request, response));
+        request.removeAttribute(OAuth20Constants.ERROR);
+        request.removeAttribute(OAuth20Constants.ERROR_DESCRIPTION);
+        request.setParameter(OAuth20Constants.CODE_CHALLENGE_METHOD, "plain");
+        assertFalse(validator.validate(request, response));
+        assertEquals(OAuth20Constants.INVALID_REQUEST, request.getAttribute(OAuth20Constants.ERROR));
+        assertEquals("Code challenge method is not supported", request.getAttribute(OAuth20Constants.ERROR_DESCRIPTION));
+        request.setParameter(OAuth20Constants.CODE_CHALLENGE_METHOD, "S256");
+        assertTrue(validator.validate(request, response));
+        request.removeParameter(OAuth20Constants.CODE_CHALLENGE);
+        request.removeParameter(OAuth20Constants.CODE_CHALLENGE_METHOD);
+
+        val secretless = addRegisteredService("https://.+", UUID.randomUUID().toString());
+        secretless.setClientSecrets(new ArrayList<>());
+        secretless.setTokenEndpointAuthenticationMethod(OAuth20ClientAuthenticationMethods.CLIENT_SECRET_BASIC.getType());
+        servicesManager.save(secretless);
+        request.setParameter(OAuth20Constants.CLIENT_ID, secretless.getClientId());
+        assertFalse(validator.validate(request, response));
+
+        secretless.setTokenEndpointAuthenticationMethod(OAuth20ClientAuthenticationMethods.PRIVATE_KEY_JWT.getType());
+        servicesManager.save(secretless);
         assertTrue(validator.validate(request, response));
     }
 

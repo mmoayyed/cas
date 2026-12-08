@@ -36,6 +36,7 @@ The following metadata is captured and recorded by the event machinery when enab
 | `principalId`     | The principal id of the authenticated subject    |
 | `timestamp`       | Timestamp of this event                          |
 | `creationTime`    | Timestamp of this authentication event           |
+| `ticketCreationTime` | When the ticket-granting ticket of a ticket event was created |
 | `clientIpAddress` | Client IP address                                |
 | `serverIpAddress` | Server IP address                                |
 | `agent`           | User-Agent of the browser                        |
@@ -56,6 +57,11 @@ record the event. To learn more, please [review this guide](GeoTracking-Authenti
 The following endpoints are provided by CAS:
 
 {% include_cached actuators.html endpoints="events" %}
+
+The events endpoint returns the newest events first, holding no more of them at a time than the limit it is asked
+for, and can be asked for only the events created since a given time, which lets a dashboard read only what is new.
+Events about ticket-granting tickets, such as one being created or destroyed, are dated when they happen, and record
+when the ticket was created separately.
   
 ## Storage
 

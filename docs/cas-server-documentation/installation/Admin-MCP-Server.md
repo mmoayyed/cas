@@ -44,12 +44,13 @@ JSON, JDBC, LDAP or JAAS user details sources.
 
 {% include_cached casproperties.html thirdPartyStartsWith="spring.security.user" %}
 
-Authenticated users may initialize a session and list tools. Calling a tool additionally requires
-the `ROLE_MCP_ADMIN` role/authority, and calling one of the [tools that change CAS](#tools-that-change-cas) requires
-the `ROLE_MCP_OPERATOR` role/authority. With the default synchronous Streamable HTTP transport, each user is listed only
-the tools their roles let them call, so a user without either role is listed none; other transports list every tool.
-A tool call made by a user without the required role, by name, is answered with an error result and the tool is not
-executed.
+Authenticated users may initialize a session and list tools. Calling a tool additionally requires the `ROLE_MCP_ADMIN`
+role/authority, and calling one of the [tools that change CAS](#tools-that-change-cas) requires the `ROLE_MCP_OPERATOR`
+role/authority. With the default synchronous Streamable HTTP transport, each user is listed only the tools their roles let
+them call, so a user without either role is listed none, except that a person whose access token only lacks the `mcp:write`
+scope is listed the [tools that change CAS](#tools-that-change-cas) too, as [OAuth access tokens](#oauth-access-tokens)
+describes; other transports list every tool. A tool call made by a user without the required role, by name, is answered with
+an error result and the tool is not executed.
 
 Every tool call and resource read is recorded in the [audit log](../audits/Audits.html) under the MCP user who made it,
 with the action `MCP_TOOL_CALL_SUCCESS`, `MCP_TOOL_CALL_DENIED`, `MCP_TOOL_CALL_NOT_CONFIRMED` or `MCP_TOOL_CALL_FAILED` and,
@@ -133,9 +134,9 @@ call the tools that only read, since `mcp:write` includes `mcp:read`. When such 
 with a token that lacks `mcp:write`, the request is refused with `403` and `error="insufficient_scope"`, naming both scopes,
 so that MCP clients ask the person to authorize the larger scope and try again
 ([step-up authorization](https://modelcontextprotocol.io/specification/2025-11-25/basic/authorization#scope-challenge-handling)).
-Since tools that change CAS are listed only to callers who hold `MCP_OPERATOR`, a client holding a token for `mcp:read`
-only does not see them; clients that should offer those tools must ask for `mcp:write` when the person first authorizes
-them. Add `mcp:write` to the scopes of the applications that may change CAS, in the same way as `mcp:read`.
+The tools that change CAS are listed to such a person even with a token for `mcp:read` only, so that calling one leads the
+client to ask for `mcp:write`; they are not listed to callers who would not become operators with that scope. Add
+`mcp:write` to the scopes of the applications that may change CAS, in the same way as `mcp:read`.
 
 {% include_cached casproperties.html properties="cas.mcp.oauth" %}
 

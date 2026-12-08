@@ -40,13 +40,16 @@ If the method is `S256`, then the CAS should take the provided `code_verifier` a
 
 If the verifier matches the expected value, then the CAS can continue on as normal, issuing an access token and responding appropriately.
 
-A public client defines no client secret, and either names no token endpoint authentication method or names `none`;
-it sends its `client_id` and `code_verifier` without a secret, and uses its refresh tokens the same way.
+A public client defines no client secret, and names no token endpoint authentication method, `none`, or a method based
+on a client secret it does not have, since it cannot authenticate at the token endpoint; it sends its `client_id` and
+`code_verifier` without a secret, and uses its refresh tokens the same way.
 
 As OAuth 2.1 requires, a public client **must** use PKCE with `S256`: an authorization request, or a pushed authorization
 request, from a public client without a `code_challenge` made with `S256` is refused with `invalid_request`. Confidential
 clients may still leave PKCE out. CAS advertises only `S256` as a supported method by default; `plain` can be added back
-for older confidential clients.
+for older confidential clients. An authorization request that names a method CAS does not advertise, such as `plain` by
+default, is refused with `invalid_request` rather than accepted as `plain`; a `code_challenge` sent without a method is
+`plain`, as RFC 7636 defines it.
 
 The refresh tokens of a public client always rotate: every refresh returns a new refresh token, and the one that was used
 stops working, whatever the client's own refresh token settings say. Under a stateless ticket registry a used refresh

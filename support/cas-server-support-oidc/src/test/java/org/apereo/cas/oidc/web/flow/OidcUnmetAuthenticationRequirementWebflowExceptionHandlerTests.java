@@ -41,6 +41,6 @@ class OidcUnmetAuthenticationRequirementWebflowExceptionHandlerTests extends Abs
         val event = oidcUnmetAuthenticationRequirementWebflowExceptionHandler.handle(authException, context);
         assertEquals(CasWebflowConstants.TRANSITION_ID_REDIRECT, event.getId());
         val url = context.getRequestScope().get("url").toString();
-        assertEquals("https://oauth.example.org?error=unmet_authentication_requirements", url);
+        assertTrue(url.startsWith("https://oauth.example.org?error=unmet_authentication_requirements&iss="), url);
     }
 }

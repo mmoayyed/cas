@@ -94,6 +94,12 @@ public class CasEvent implements Serializable {
      */
     public static final String FIELD_TENANT = "tenant";
 
+    /**
+     * Field name for the creation time of the ticket an event is about, such as the ticket-granting ticket that was
+     * created or destroyed, when it differs from the time of the event itself.
+     */
+    public static final String FIELD_TICKET_CREATION_TIME = "ticketCreationTime";
+
     @Serial
     private static final long serialVersionUID = -4206712375316470417L;
 

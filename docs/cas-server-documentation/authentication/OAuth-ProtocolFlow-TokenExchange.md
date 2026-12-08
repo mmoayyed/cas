@@ -279,7 +279,9 @@ An application may also exchange its own refresh tokens, when its token exchange
 tokens of other applications are refused with `invalid_request` even when the policy lists those applications among its
 `allowedSubjectClientIds`. Exchanging a refresh token does not renew it, so a stolen refresh token exchanged this way
 escapes the detection of reused refresh tokens that renewing them provides; leave this off unless the application needs
-it, and prefer exchanging the access token it refreshes instead.
+it, and prefer exchanging the access token it refreshes instead. Public applications may never exchange their refresh
+tokens, whatever the policy says: their refresh tokens rotate on every refresh, and such requests are refused with
+`invalid_request`.
 
 ```json
 {

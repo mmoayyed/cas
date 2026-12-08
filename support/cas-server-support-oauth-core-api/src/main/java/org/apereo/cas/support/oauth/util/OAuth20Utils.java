@@ -742,8 +742,12 @@ public class OAuth20Utils {
     }
 
     /**
-     * A public client has no means of authenticating at the token endpoint: no client secret, and no token endpoint
-     * authentication method other than {@code none}.
+     * A public client has no means of authenticating at the token endpoint (OAuth 2.1, section 2.1): no client secret, and
+     * no token endpoint authentication method that works without one. A client registered with {@code none}, with no
+     * method, or with a method based on a client secret ({@code client_secret_basic}, {@code client_secret_post} or
+     * {@code client_secret_jwt}) but no secret is public, since such a client is accepted at the token endpoint without
+     * proving anything; a client without a secret that authenticates with its keys, its certificate or an attestation is
+     * confidential.
      *
      * @param registeredService the registered service
      * @return true when the client is public
@@ -751,8 +755,9 @@ public class OAuth20Utils {
     public boolean isPublicClient(final OAuthRegisteredService registeredService) {
         val authenticationMethod = registeredService.getTokenEndpointAuthenticationMethod();
         return !doesServiceNeedAuthentication(registeredService)
-            && (StringUtils.isBlank(authenticationMethod)
-            || Strings.CI.equals(authenticationMethod, OAuth20ClientAuthenticationMethods.NONE.getType()));
+            && (StringUtils.isBlank(authenticationMethod) || Strings.CI.equalsAny(authenticationMethod,
+            OAuth20ClientAuthenticationMethods.NONE.getType(), OAuth20ClientAuthenticationMethods.CLIENT_SECRET_BASIC.getType(),
+            OAuth20ClientAuthenticationMethods.CLIENT_SECRET_POST.getType(), OAuth20ClientAuthenticationMethods.CLIENT_SECRET_JWT.getType()));
     }
 
     /**

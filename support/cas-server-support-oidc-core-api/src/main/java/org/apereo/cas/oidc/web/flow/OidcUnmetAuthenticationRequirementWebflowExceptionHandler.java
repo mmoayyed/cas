@@ -4,6 +4,8 @@ import module java.base;
 import org.apereo.cas.authentication.AuthenticationException;
 import org.apereo.cas.authentication.MultifactorAuthenticationProviderAbsentException;
 import org.apereo.cas.oidc.OidcConfigurationContext;
+import org.apereo.cas.oidc.OidcConstants;
+import org.apereo.cas.services.OidcRegisteredService;
 import org.apereo.cas.services.RegisteredServiceAccessStrategyUtils;
 import org.apereo.cas.support.oauth.OAuth20Constants;
 import org.apereo.cas.support.oauth.util.OAuth20Utils;
@@ -22,7 +24,9 @@ import org.springframework.webflow.execution.Event;
 import org.springframework.webflow.execution.RequestContext;
 
 /**
- * This is {@link OidcUnmetAuthenticationRequirementWebflowExceptionHandler}.
+ * This is {@link OidcUnmetAuthenticationRequirementWebflowExceptionHandler}. It answers the client with the
+ * {@code unmet_authentication_requirements} error at its redirect URI, along with the {@code iss} parameter of RFC 9207
+ * when CAS sends it, since that applies to error responses as well.
  *
  * @author Misagh Moayyed
  * @since 7.0.0
@@ -44,7 +48,12 @@ public class OidcUnmetAuthenticationRequirementWebflowExceptionHandler implement
             val redirectUri = CollectionUtils.firstElement(service.getAttributes().get(OAuth20Constants.REDIRECT_URI)).orElseThrow().toString();
             val registeredService = OAuth20Utils.getRegisteredOAuthServiceByRedirectUri(context.getServicesManager(), redirectUri);
             RegisteredServiceAccessStrategyUtils.ensureServiceAccessIsAllowed(service, registeredService);
-            val url = new URIBuilder(redirectUri).addParameter(OAuth20Constants.ERROR, OAuth20Constants.UNMET_AUTHENTICATION_REQUIREMENTS).build();
+            val builder = new URIBuilder(redirectUri).addParameter(OAuth20Constants.ERROR, OAuth20Constants.UNMET_AUTHENTICATION_REQUIREMENTS);
+            if (registeredService instanceof final OidcRegisteredService oidcService
+                && context.getCasProperties().getAuthn().getOidc().getDiscovery().isAuthorizationResponseIssuerParameterSupported()) {
+                builder.addParameter(OidcConstants.ISS, context.getIssuerService().determineIssuer(Optional.of(oidcService)));
+            }
+            val url = builder.build();
             requestContext.getRequestScope().put("url", url);
             LOGGER.debug("Redirecting to [{}]", url);
             return EVENT_FACTORY.event(this, CasWebflowConstants.TRANSITION_ID_REDIRECT);

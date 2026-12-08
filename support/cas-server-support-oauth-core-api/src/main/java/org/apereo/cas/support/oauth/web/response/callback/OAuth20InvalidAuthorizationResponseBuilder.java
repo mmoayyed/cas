@@ -25,7 +25,7 @@ public class OAuth20InvalidAuthorizationResponseBuilder {
 
     private final OAuth20RequestParameterResolver requestParameterResolver;
 
-    private final OAuth20ResponseModeFactory responseModeFactory;
+    private final OAuth20AuthorizationModelAndViewBuilder authorizationModelAndViewBuilder;
 
 
     /**
@@ -71,7 +71,9 @@ public class OAuth20InvalidAuthorizationResponseBuilder {
     }
 
     /**
-     * Build response model and view.
+     * Build response model and view. The error is sent the way a successful authorization response would be, through the
+     * authorization model and view builder, so that it carries the same response parameters, such as the {@code iss}
+     * parameter an OpenID Connect provider adds (RFC 9207, section 2, which applies to error responses too).
      *
      * @param request         the request
      * @param servicesManager the services manager
@@ -91,8 +93,7 @@ public class OAuth20InvalidAuthorizationResponseBuilder {
         val registeredService = OAuth20Utils.getRegisteredOAuthServiceByClientId(servicesManager, clientId);
         val responseType = requestParameterResolver.resolveResponseModeType(request);
 
-        val builder = responseModeFactory.getBuilder(Objects.requireNonNull(registeredService), responseType);
-        return builder.build(registeredService, redirectUrl, parameters);
+        return authorizationModelAndViewBuilder.build(Objects.requireNonNull(registeredService), responseType, redirectUrl, parameters);
     }
 
     /**

@@ -3,9 +3,12 @@ package org.apereo.cas.oidc.web;
 import module java.base;
 import org.apereo.cas.oidc.AbstractOidcTests;
 import org.apereo.cas.oidc.OidcConstants;
+import org.apereo.cas.support.oauth.OAuth20Constants;
 import org.apereo.cas.support.oauth.OAuth20ResponseModeTypes;
 import org.apereo.cas.support.oauth.web.response.callback.OAuth20AuthorizationModelAndViewBuilder;
+import org.apereo.cas.support.oauth.web.response.callback.OAuth20InvalidAuthorizationResponseBuilder;
 import lombok.val;
+import org.apache.hc.core5.http.NameValuePair;
 import org.apache.hc.core5.net.URIBuilder;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -29,6 +32,29 @@ class OidcAuthorizationModelAndViewBuilderTests extends AbstractOidcTests {
     @Autowired
     @Qualifier("oauthAuthorizationModelAndViewBuilder")
     private OAuth20AuthorizationModelAndViewBuilder oauthAuthorizationModelAndViewBuilder;
+
+    @Autowired
+    @Qualifier("oauthInvalidAuthorizationBuilder")
+    private OAuth20InvalidAuthorizationResponseBuilder oauthInvalidAuthorizationBuilder;
+
+    @Test
+    void verifyIssuerOnErrorResponse() throws Throwable {
+        val registeredService = getOidcRegisteredService();
+        servicesManager.save(registeredService);
+        val request = new MockHttpServletRequest();
+        request.addParameter(OAuth20Constants.CLIENT_ID, registeredService.getClientId());
+        request.addParameter(OAuth20Constants.REDIRECT_URI, "https://localhost:8443/app/redirect");
+        request.addParameter(OAuth20Constants.STATE, "state-123");
+        request.setAttribute(OAuth20Constants.ERROR, OAuth20Constants.INVALID_REQUEST);
+        request.setAttribute(OAuth20Constants.ERROR_WITH_CALLBACK, Boolean.TRUE);
+        val results = oauthInvalidAuthorizationBuilder.build(request);
+        val response = new MockHttpServletResponse();
+        Objects.requireNonNull(results.getView()).render(results.getModel(), request, response);
+        val url = new URIBuilder(Objects.requireNonNull(response.getRedirectedUrl()));
+        val names = url.getQueryParams().stream().map(NameValuePair::getName).toList();
+        assertTrue(names.containsAll(List.of(OAuth20Constants.ERROR, OAuth20Constants.STATE, OidcConstants.ISS)), names::toString);
+        assertEquals(1, names.stream().filter(OidcConstants.ISS::equals).count());
+    }
 
     @Test
     void verifyOperationForOidc() throws Throwable {

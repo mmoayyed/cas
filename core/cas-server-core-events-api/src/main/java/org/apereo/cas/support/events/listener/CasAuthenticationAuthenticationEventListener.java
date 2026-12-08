@@ -83,7 +83,7 @@ public class CasAuthenticationAuthenticationEventListener implements CasAuthenti
     @Override
     public void handleCasTicketGrantingTicketCreatedEvent(final CasTicketGrantingTicketCreatedEvent event) throws Throwable {
         val dto = prepareCasEvent(event);
-        dto.setCreationTime(event.getTicketGrantingTicket().getCreationTime().toInstant());
+        dto.put(CasEvent.FIELD_TICKET_CREATION_TIME, event.getTicketGrantingTicket().getCreationTime().toInstant().toString());
         dto.putEventId(messageSanitizer.sanitize(event.getTicketGrantingTicket().getId()));
         dto.setPrincipalId(Objects.requireNonNull(event.getTicketGrantingTicket().getAuthentication()).getPrincipal().getId());
         casEventRepository.save(dto);
@@ -92,7 +92,7 @@ public class CasAuthenticationAuthenticationEventListener implements CasAuthenti
     @Override
     public void handleCasTicketGrantingTicketDeletedEvent(final CasTicketGrantingTicketDestroyedEvent event) throws Throwable {
         val dto = prepareCasEvent(event);
-        dto.setCreationTime(event.getTicketGrantingTicket().getCreationTime().toInstant());
+        dto.put(CasEvent.FIELD_TICKET_CREATION_TIME, event.getTicketGrantingTicket().getCreationTime().toInstant().toString());
         dto.putEventId(messageSanitizer.sanitize(event.getTicketGrantingTicket().getId()));
         dto.setPrincipalId(Objects.requireNonNull(event.getTicketGrantingTicket().getAuthentication()).getPrincipal().getId());
         casEventRepository.save(dto);

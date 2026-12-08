@@ -77,8 +77,9 @@ public class OAuth20HandlerInterceptorAdapter implements AsyncHandlerInterceptor
     /**
      * Determines whether the requesting client must authenticate, which every client but an OAuth public client does.
      * An OAuth "public" client is one that does not define a secret like a mobile application, and that registers no
-     * token endpoint authentication method other than {@code none}: a client without a secret that authenticates with
-     * its keys or its certificate is confidential (RFC 7009, section 2.1).
+     * token endpoint authentication method, {@code none}, or a method based on a client secret it does not have, as
+     * {@link OAuth20Utils#isPublicClient(org.apereo.cas.support.oauth.services.OAuthRegisteredService)} decides: a client
+     * without a secret that authenticates with its keys or its certificate is confidential (RFC 7009, section 2.1).
      * An {@code Authorization} header that is not valid HTTP Basic (a bearer token, say) names no client,
      * so the request must authenticate and is refused by client authentication rather than failing here.
      *

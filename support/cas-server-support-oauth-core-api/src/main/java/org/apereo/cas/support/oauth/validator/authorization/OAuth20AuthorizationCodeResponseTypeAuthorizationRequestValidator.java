@@ -41,9 +41,11 @@ public class OAuth20AuthorizationCodeResponseTypeAuthorizationRequestValidator e
     }
 
     /**
-     * The client must be allowed the response type, and a public client that asks for an authorization code must send a
-     * code challenge made with {@code S256} (OAuth 2.1, section 4.1.1); otherwise the client is answered with
-     * {@code invalid_request} at its redirect URI.
+     * The client must be allowed the response type. A request for an authorization code that names a code challenge
+     * method CAS does not support is refused (RFC 7636, section 4.4.1), rather than bound to the code as {@code plain};
+     * a challenge without a method is {@code plain} as RFC 7636 defines it. A public client that asks for an
+     * authorization code must send a code challenge made with {@code S256} (OAuth 2.1, section 4.1.1). Either refusal is
+     * answered with {@code invalid_request} at the client's redirect URI.
      *
      * @param request  the request
      * @param response the response
@@ -61,6 +63,15 @@ public class OAuth20AuthorizationCodeResponseTypeAuthorizationRequestValidator e
                     val msg = String.format("Client is not allowed to use the [%s] response type", responseTypeResult.orElse("unknown"));
                     LOGGER.warn(msg);
                     setErrorDetails(request, OAuth20Constants.UNAUTHORIZED_CLIENT, msg, true);
+                    return false;
+                }
+                val codeChallengeMethod = requestParameterResolver.resolveRequestParameter(request, OAuth20Constants.CODE_CHALLENGE_METHOD)
+                    .filter(StringUtils::isNotBlank);
+                if (getSupportedResponseTypes().contains(OAuth20ResponseTypes.CODE) && codeChallengeMethod.isPresent()
+                    && !requestParameterResolver.resolveSupportedCodeChallengeMethods().contains(codeChallengeMethod.get())) {
+                    LOGGER.warn("Client [{}] asked for an authorization code with the unsupported code challenge method [{}]",
+                        registeredService.getClientId(), codeChallengeMethod.get());
+                    setErrorDetails(request, OAuth20Constants.INVALID_REQUEST, "Code challenge method is not supported", true);
                     return false;
                 }
                 if (getSupportedResponseTypes().contains(OAuth20ResponseTypes.CODE) && !isProofKeyForCodeExchangeAcceptable(request, registeredService)) {

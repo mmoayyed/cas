@@ -14,7 +14,9 @@ import org.springframework.web.servlet.function.ServerRequest;
 
 /**
  * Lists to each caller only the tools its roles let it call: the tools that change CAS to callers with the
- * {@code MCP_OPERATOR} role, every other tool to callers with the {@code MCP_ADMIN} role. A hidden tool can still be called
+ * {@code MCP_OPERATOR} role, or with {@link CasMcpBearerTokenAuthenticationFilter#MCP_OPERATOR_STEP_UP} when their token
+ * only lacks the {@code mcp:write} scope, so that calling one leads the client to step up; every other tool to callers
+ * with the {@code MCP_ADMIN} role. A hidden tool can still be called
  * by name, which the role check of the tool itself refuses; the filter only keeps clients and their models from being
  * offered tools they cannot use. The caller is the Spring Security authentication of the MCP request, which
  * {@link #toTransportContext(ServerRequest)} puts in the transport context of the request; without it, every tool is listed.
@@ -51,10 +53,10 @@ public class CasMcpToolListFilter implements McpSyncListFilter<McpSchema.Tool> {
             .filter(Authentication.class::isInstance)
             .map(Authentication.class::cast)
             .map(authentication -> {
-                val role = operatorTools.contains(tool.name())
-                    ? CasMcpBearerTokenAuthenticationFilter.ROLE_MCP_OPERATOR
-                    : CasMcpBearerTokenAuthenticationFilter.ROLE_MCP_ADMIN;
-                return authentication.getAuthorities().stream().map(GrantedAuthority::getAuthority).anyMatch(role::equals);
+                val roles = operatorTools.contains(tool.name())
+                    ? Set.of(CasMcpBearerTokenAuthenticationFilter.ROLE_MCP_OPERATOR, CasMcpBearerTokenAuthenticationFilter.MCP_OPERATOR_STEP_UP)
+                    : Set.of(CasMcpBearerTokenAuthenticationFilter.ROLE_MCP_ADMIN);
+                return authentication.getAuthorities().stream().map(GrantedAuthority::getAuthority).anyMatch(roles::contains);
             })
             .orElse(Boolean.TRUE);
     }

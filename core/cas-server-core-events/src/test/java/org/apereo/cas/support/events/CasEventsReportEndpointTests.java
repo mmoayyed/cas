@@ -7,6 +7,7 @@ import org.apereo.cas.support.events.authentication.CasAuthenticationTransaction
 import org.apereo.cas.support.events.authentication.CasAuthenticationTransactionSuccessfulEvent;
 import org.apereo.cas.support.events.dao.AbstractCasEventRepository;
 import org.apereo.cas.support.events.dao.CasEvent;
+import org.apereo.cas.support.events.web.CasEventsReportEndpoint;
 import org.apereo.cas.test.CasTestExtension;
 import org.apereo.cas.util.CollectionUtils;
 import org.apereo.cas.util.RandomUtils;
@@ -94,6 +95,41 @@ class CasEventsReportEndpointTests {
                 .headers(HttpUtils.createBasicAuthHeaders("casuser", "Mellon"))
             )
             .andExpect(status().isOk());
+    }
+
+    /**
+     * Only the newest events are kept, newest first, and no more than the limit; an event without a timestamp is
+     * ordered by its creation time.
+     */
+    @Test
+    void verifyNewestEvents() {
+        val start = Instant.now();
+        val events = new ArrayList<CasEvent>();
+        for (var minute = 0; minute < 5; minute++) {
+            val created = start.plus(Duration.ofMinutes(minute));
+            val event = new CasEvent().putEventId("event-" + minute).setCreationTime(created);
+            events.add(minute == 3 ? event : event.putTimestamp(created.toEpochMilli()));
+        }
+        Collections.shuffle(events);
+        val newest = CasEventsReportEndpoint.newest(events.stream(), 2);
+        assertEquals(List.of("event-4", "event-3"), newest.stream().map(CasEvent::getEventId).toList());
+        assertTrue(CasEventsReportEndpoint.newest(events.stream(), 0).isEmpty());
+        assertEquals(5, CasEventsReportEndpoint.newest(events.stream(), 10).size());
+    }
+
+    @Test
+    void verifyEventsSince() throws Throwable {
+        mockMvc.perform(get("/actuator/events")
+                .queryParam("limit", "5")
+                .queryParam("since", Instant.now().minus(Duration.ofMinutes(5)).toString())
+                .accept(MediaType.APPLICATION_JSON)
+                .headers(HttpUtils.createBasicAuthHeaders("casuser", "Mellon")))
+            .andExpect(request().asyncStarted());
+        mockMvc.perform(get("/actuator/events")
+                .queryParam("since", "yesterday")
+                .accept(MediaType.APPLICATION_JSON)
+                .headers(HttpUtils.createBasicAuthHeaders("casuser", "Mellon")))
+            .andExpect(status().isBadRequest());
     }
 
     @Test

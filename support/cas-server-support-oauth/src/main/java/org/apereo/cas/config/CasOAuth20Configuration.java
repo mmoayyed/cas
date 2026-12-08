@@ -1439,14 +1439,14 @@ class CasOAuth20Configuration {
             @Bean
             @RefreshScope(proxyMode = ScopedProxyMode.DEFAULT)
             public OAuth20InvalidAuthorizationResponseBuilder oauthInvalidAuthorizationBuilder(
-                @Qualifier(OAuth20ResponseModeFactory.BEAN_NAME)
-                final OAuth20ResponseModeFactory oauthResponseModeFactory,
+                @Qualifier("oauthAuthorizationModelAndViewBuilder")
+                final OAuth20AuthorizationModelAndViewBuilder oauthAuthorizationModelAndViewBuilder,
                 @Qualifier(OAuth20RequestParameterResolver.BEAN_NAME)
                 final OAuth20RequestParameterResolver oauthRequestParameterResolver,
                 @Qualifier(ServicesManager.BEAN_NAME)
                 final ServicesManager servicesManager) {
                 return new OAuth20InvalidAuthorizationResponseBuilder(servicesManager,
-                    oauthRequestParameterResolver, oauthResponseModeFactory);
+                    oauthRequestParameterResolver, oauthAuthorizationModelAndViewBuilder);
             }
 
         }

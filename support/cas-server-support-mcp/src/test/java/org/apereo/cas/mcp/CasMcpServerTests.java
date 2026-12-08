@@ -9,6 +9,7 @@ import org.apereo.cas.consent.ConsentDecisionBuilder;
 import org.apereo.cas.consent.ConsentRepository;
 import org.apereo.cas.mcp.audit.CasMcpOperation;
 import org.apereo.cas.mcp.oauth.CasMcpAuthenticationEntryPoint;
+import org.apereo.cas.mcp.oauth.CasMcpBearerTokenAuthenticationFilter;
 import org.apereo.cas.mcp.oauth.CasMcpProtectedResource;
 import org.apereo.cas.mcp.prompts.CasMcpPrompts;
 import org.apereo.cas.multitenancy.TenantDefinition;
@@ -45,6 +46,8 @@ import com.nimbusds.jose.jwk.gen.ECKeyGenerator;
 import com.nimbusds.oauth2.sdk.dpop.DPoPProofFactory;
 import com.nimbusds.oauth2.sdk.dpop.DefaultDPoPProofFactory;
 import com.nimbusds.oauth2.sdk.token.DPoPAccessToken;
+import io.modelcontextprotocol.common.McpTransportContext;
+import io.modelcontextprotocol.spec.McpSchema;
 import lombok.val;
 import org.apache.commons.lang3.StringUtils;
 import org.apereo.inspektr.audit.AuditActionContext;
@@ -63,6 +66,7 @@ import org.springframework.http.MediaType;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.security.authentication.InsufficientAuthenticationException;
+import org.springframework.security.authentication.TestingAuthenticationToken;
 import org.springframework.security.web.authentication.www.BasicAuthenticationEntryPoint;
 import org.springframework.security.web.servlet.util.matcher.PathPatternRequestMatcher;
 import org.springframework.test.web.servlet.request.RequestPostProcessor;
@@ -1202,6 +1206,21 @@ class CasMcpServerTests {
         private TicketRegistry ticketRegistry;
 
         @Test
+        void verifyStepUpAuthorityListsOnlyOperatorTools() {
+            val filter = new CasMcpToolListFilter(Set.of("setLogLevel"));
+            val operatorTool = McpSchema.Tool.builder("setLogLevel", Map.of()).build();
+            val readTool = McpSchema.Tool.builder("findPerson", Map.of()).build();
+            val stepUp = McpTransportContext.create(Map.of(CasMcpToolListFilter.AUTHENTICATION,
+                new TestingAuthenticationToken("casuser", null, CasMcpBearerTokenAuthenticationFilter.MCP_OPERATOR_STEP_UP)));
+            assertTrue(filter.isVisible(stepUp, operatorTool));
+            assertFalse(filter.isVisible(stepUp, readTool));
+            val administrator = McpTransportContext.create(Map.of(CasMcpToolListFilter.AUTHENTICATION,
+                new TestingAuthenticationToken("casuser", null, CasMcpBearerTokenAuthenticationFilter.ROLE_MCP_ADMIN)));
+            assertFalse(filter.isVisible(administrator, operatorTool));
+            assertTrue(filter.isVisible(administrator, readTool));
+        }
+
+        @Test
         void verifyWriteToolsAreListedToOperatorsOnly() throws Throwable {
             val administratorTools = listTools(MCP_ADMIN);
             assertTrue(administratorTools.contains("findPerson"), administratorTools::toString);
@@ -1314,6 +1333,8 @@ class CasMcpServerTests {
 
             val reader = bearer(newAccessToken(ticketRegistry, clientId, Set.of("mcp:read"), Set.of(RESOURCE), Map.of(), Map.of()));
             val readerSession = initialize(reader);
+            val readerTools = JsonPath.<List<String>>read(send(reader, readerSession, jsonRpcRequest("tools/list", "{}")), "$.result.tools[*].name");
+            assertTrue(readerTools.containsAll(WRITE_TOOLS), readerTools::toString);
             mockMvc.perform(post(MCP_ENDPOINT)
                     .with(reader)
                     .header(MCP_SESSION_ID, readerSession)
