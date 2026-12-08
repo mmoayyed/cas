@@ -1093,8 +1093,9 @@ class PalantirApplicationRestore {
  * Links from what one page shows to the page about it: a username opens the Users page and looks the user up, a
  * service URL opens the application it matches, a ticket-granting ticket opens the Tickets page and looks the ticket
  * up, and a tenant opens the Multitenancy page on that tenant. A link is drawn only when the page it opens is offered
- * here, and is plain text otherwise. Users and tenants keep their own address, so they can be opened in a new tab or
- * copied; a ticket never goes into the address, since it signs its user in.
+ * here, and is plain text otherwise. Users and tenants keep their own address, so their links can be opened in a new
+ * tab or copied. A service URL and a ticket are buttons instead: the application a URL matches is known only once CAS
+ * is asked, and a ticket never goes into the address, since it signs its user in.
  */
 class PalantirEntityLinks {
     static KINDS = {
@@ -1107,13 +1108,13 @@ class PalantirEntityLinks {
         service: {
             tab: () => Tabs.APPLICATIONS,
             available: () => Boolean(CasActuatorEndpoints.registeredServices()),
-            href: () => PalantirLinks.fragment(Tabs.APPLICATIONS),
+            href: null,
             title: value => `Open the application that ${value} matches`
         },
         ticket: {
             tab: () => Tabs.TICKETS,
             available: () => Boolean(CasActuatorEndpoints.ticketRegistry()),
-            href: () => PalantirLinks.fragment(Tabs.TICKETS),
+            href: null,
             title: () => "Look this ticket up on the Tickets page"
         },
         tenant: {
@@ -1153,6 +1154,10 @@ class PalantirEntityLinks {
         }
         const entry = PalantirEntityLinks.KINDS[kind];
         const text = String(value).trim();
+        if (entry.href === null) {
+            return `<button type="button" class="palantir-entity-link ${style}" data-palantir-open="${kind}"
+                   data-palantir-target="${escapePalantirMarkup(text)}" title="${escapePalantirMarkup(entry.title(text))}">${shown}</button>`;
+        }
         return `<a class="palantir-entity-link ${style}" href="${escapePalantirMarkup(entry.href(text))}" data-palantir-open="${kind}"
                    data-palantir-target="${escapePalantirMarkup(text)}" title="${escapePalantirMarkup(entry.title(text))}">${shown}</a>`;
     }
@@ -1243,12 +1248,13 @@ class PalantirEntityLinks {
     }
 
     /**
-     * Follow links with a plain click; a click with a modifier key, or with the middle button, opens what the link
-     * names in a new tab, as browsers do.
+     * Follow links with a plain click; a click on a link with a modifier key, or with the middle button, opens what
+     * the link names in a new tab, as browsers do. Buttons act on any click.
      */
     static bind() {
         $(document).off("click.palantirEntityLinks").on("click.palantirEntityLinks", "[data-palantir-open]", event => {
-            if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) {
+            const anchor = event.currentTarget.tagName === "A";
+            if (anchor && (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey)) {
                 return;
             }
             event.preventDefault();

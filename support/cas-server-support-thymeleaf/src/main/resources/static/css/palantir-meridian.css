@@ -11542,7 +11542,12 @@ html.palantir-page #compareApplicationsTable > tbody > tr.is-changed > td {
 }
 
 .palantir-entity-link {
+    padding: 0;
+    border: 0;
+    background: none;
     color: inherit;
+    font: inherit;
+    text-align: inherit;
     text-decoration: underline;
     text-decoration-color: var(--palantir-accent-line, currentColor);
     text-decoration-style: dotted;
@@ -11562,11 +11567,32 @@ html.palantir-page #compareApplicationsTable > tbody > tr.is-changed > td {
 }
 
 .palantir-identity-chip.is-link {
+    padding: 3px 10px;
+    border: 1px solid var(--palantir-border);
+    background: var(--palantir-surface);
+    color: var(--palantir-text-2);
+    font-size: 12px;
     text-decoration: none;
 }
 
 .palantir-identity-chip.is-link:hover,
 .palantir-identity-chip.is-link:focus-visible {
     border-color: var(--palantir-brand);
+    color: var(--palantir-brand);
+}
+
+.palantir-logger-level {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    white-space: nowrap;
+}
+
+.palantir-logger-reset {
+    color: var(--palantir-text-muted);
+}
+
+.palantir-logger-reset:hover,
+.palantir-logger-reset:focus-visible {
     color: var(--palantir-brand);
 }

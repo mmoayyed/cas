@@ -2,6 +2,7 @@ package org.apereo.cas.version;
 
 import module java.base;
 import org.apereo.cas.configuration.CasConfigurationProperties;
+import org.apereo.cas.services.ChainingServicesManager;
 import org.apereo.cas.services.RegisteredService;
 import org.apereo.cas.services.RegisteredServiceAccessStrategyUtils;
 import org.apereo.cas.services.ServicesManager;
@@ -108,7 +109,7 @@ public class EntityHistoryEndpoint extends BaseCasRestActuatorEndpoint {
         @Parameter(description = "The service numeric id", name = "id", required = true, in = ParameterIn.PATH))
     public ResponseEntity<RegisteredService> restoreDeletedServiceById(@PathVariable final long id) {
         val manager = servicesManager.getObject();
-        if (manager.findServiceBy(id) != null) {
+        if (isRegistered(manager, id)) {
             return ResponseEntity.status(HttpStatus.CONFLICT).build();
         }
         return objectVersionRepository.getObject().getDeletedVersion(String.valueOf(id))
@@ -118,6 +119,19 @@ public class EntityHistoryEndpoint extends BaseCasRestActuatorEndpoint {
             .filter(service -> service.getId() == id)
             .map(service -> ResponseEntity.ok(manager.save(service)))
             .orElseGet(() -> ResponseEntity.notFound().build());
+    }
+
+    /**
+     * Whether a service with the id is held by a service registry, even one the services manager does not return, such
+     * as an expired service or one limited to other environments, so restoring never replaces it.
+     */
+    private static boolean isRegistered(final ServicesManager manager, final long id) {
+        val managers = manager instanceof final ChainingServicesManager chain ? chain.getServiceManagers() : List.of(manager);
+        return managers.stream().anyMatch(each -> {
+            try (val services = each.stream()) {
+                return services.anyMatch(service -> service.getId() == id);
+            }
+        });
     }
 
     /**

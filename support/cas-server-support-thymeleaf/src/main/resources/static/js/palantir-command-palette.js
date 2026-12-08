@@ -310,6 +310,33 @@ class PalantirCommandPalette {
                 }
             });
         }
+        if (visible(Tabs.ACCESS_STRATEGY.index)) {
+            actions.push({
+                label: "Check Access",
+                detail: "Check whether a user may use an application",
+                icon: "mdi-shield-account-outline",
+                keywords: "access strategy authorize allowed permission",
+                run: () => PalantirCommandPalette.checkAccess()
+            });
+            if (CasActuatorEndpoints.registeredServices()) {
+                actions.push({
+                    label: "Find Application by URL",
+                    detail: "Which application CAS uses for an address",
+                    icon: "mdi-web-check",
+                    keywords: "match matching service url address",
+                    run: () => PalantirCommandPalette.findApplication()
+                });
+            }
+        }
+        if (visible(Tabs.TICKETS.index) && CasActuatorEndpoints.ticketRegistry()) {
+            actions.push({
+                label: "Look Up Ticket",
+                detail: "Find a ticket by its id",
+                icon: "mdi-ticket-confirmation-outline",
+                keywords: "ticket tgt st registry search",
+                run: () => PalantirCommandPalette.lookUpTicket()
+            });
+        }
         if (typeof PalantirTheme !== "undefined") {
             const dark = PalantirTheme.current() === "dark";
             actions.push({
@@ -417,16 +444,189 @@ class PalantirCommandPalette {
             ? PalantirCommandPalette.CATEGORY_ORDER
             : [...new Set(results.map(entry => entry.category))];
         const grouped = categories.flatMap(category => results.filter(entry => entry.category === category));
-        if (trimmed && !/\s/.test(trimmed) && PalantirAvailability.userLookup()) {
-            grouped.push({
+        grouped.push(...PalantirCommandPalette.typedEntries(trimmed));
+        return grouped.map(entry => ({...entry, value: entry.label}));
+    }
+
+    /**
+     * Whether text is a ticket id, such as TGT-1-… or PGTIOU-1-…: a ticket signs its user in, so it is never remembered.
+     *
+     * @param text the text typed
+     * @returns {boolean} true when it is a ticket id
+     */
+    static isTicket(text) {
+        return /^[A-Z]{2,}-\d+-\S{8,}$/.test(String(text ?? "").trim());
+    }
+
+    /**
+     * Whether text is a secret to keep out of the browser's storage: a ticket id, or a token such as a JWT.
+     *
+     * @param text the text typed
+     * @returns {boolean} true when it is never remembered
+     */
+    static isSecret(text) {
+        const value = String(text ?? "").trim();
+        return PalantirCommandPalette.isTicket(value) || /^eyJ[\w-]+\.[\w-]*\.[\w-]*(\.[\w-]*\.[\w-]*)?$/.test(value);
+    }
+
+    /**
+     * What can be done with the text typed itself: with an address, find the application CAS uses for it or check
+     * access to it; with a ticket id, look the ticket up; with another token, such as a JWT, nothing; with anything
+     * else of one word, look the user up, check their access or end their sessions.
+     *
+     * @param text the text typed
+     * @returns {Array<object>} the entries
+     */
+    static typedEntries(text) {
+        if (text === "" || /\s/.test(text)) {
+            return [];
+        }
+        const navigation = PalantirCommandPalette.navigationItems();
+        const visible = index => navigation.some(item => item.index === index);
+        const access = visible(Tabs.ACCESS_STRATEGY.index);
+        const entries = [];
+        if (/^[a-z][a-z0-9+.-]*:\/\/\S+$/i.test(text)) {
+            if (access && CasActuatorEndpoints.registeredServices()) {
+                entries.push({
+                    category: "Addresses",
+                    label: `Find Application for ${text}`,
+                    detail: "Every application that matches it, and the one CAS uses",
+                    icon: "mdi-web-check",
+                    run: () => PalantirCommandPalette.findApplication(text)
+                });
+            }
+            if (access) {
+                entries.push({
+                    category: "Addresses",
+                    label: `Check Access to ${text}`,
+                    detail: "Check whether a user may use the application for this address",
+                    icon: "mdi-shield-account-outline",
+                    run: () => PalantirCommandPalette.checkAccess({application: text})
+                });
+            }
+            return entries;
+        }
+        if (PalantirCommandPalette.isSecret(text)) {
+            if (PalantirCommandPalette.isTicket(text) && visible(Tabs.TICKETS.index) && CasActuatorEndpoints.ticketRegistry()) {
+                entries.push({
+                    category: "Tickets",
+                    label: `Look Up Ticket ${text.slice(0, 12)}…`,
+                    detail: "Show the ticket on the Tickets page",
+                    icon: "mdi-ticket-confirmation-outline",
+                    remembered: false,
+                    run: () => PalantirEntityLinks.openTicket(text)
+                });
+            }
+            return entries;
+        }
+        if (PalantirAvailability.userLookup()) {
+            entries.push({
                 category: "Users",
-                label: `Look Up User ${trimmed}`,
+                label: `Look Up User ${text}`,
                 detail: "Sessions, devices, consent and activity",
                 icon: "mdi-account-search",
-                run: () => lookUpPalantirUser(trimmed)
+                run: () => lookUpPalantirUser(text)
             });
         }
-        return grouped.map(entry => ({...entry, value: entry.label}));
+        if (access) {
+            entries.push({
+                category: "Users",
+                label: `Check Access for ${text}`,
+                detail: "Check whether this user may use an application",
+                icon: "mdi-shield-account-outline",
+                run: () => PalantirCommandPalette.checkAccess({username: text})
+            });
+        }
+        if (CasActuatorEndpoints.ssoSessions() && CasActuatorEndpoints.writable("ssoSessions")) {
+            entries.push({
+                category: "Users",
+                label: `End Sessions of ${text}`,
+                detail: "Sign the user out of single sign-on everywhere",
+                icon: "mdi-logout-variant",
+                run: () => PalantirCommandPalette.endSessions(text)
+            });
+        }
+        return entries;
+    }
+
+    /**
+     * Open the access check, with an address or a username filled in when given, and the cursor in the field still
+     * to fill.
+     *
+     * @param values the <code>application</code> address and the <code>username</code>, if any
+     * @returns {Promise<void>} resolved once the access check shows
+     */
+    static async checkAccess({application = "", username = ""} = {}) {
+        PalantirPages.open(Tabs.ACCESS_STRATEGY);
+        await initializeDashboardTab(Tabs.ACCESS_STRATEGY);
+        const tabs = $("#accessstrategy-tabs");
+        if (tabs.data("ui-tabs")) {
+            tabs.tabs("option", "active", 0);
+        }
+        if (username !== "") {
+            $("#accessUsername").val(username).trigger("input");
+        }
+        if (application !== "") {
+            $("#accessApplication").val(application).trigger("input");
+        }
+        $(application !== "" ? "#accessUsername" : "#accessApplication").trigger("focus");
+    }
+
+    /**
+     * Open Application Matching, and find the applications that match an address when one is given.
+     *
+     * @param url the address, if any
+     * @returns {Promise<void>} resolved once the matches are shown
+     */
+    static async findApplication(url = "") {
+        await PalantirLinks.follow(PalantirLinks.fragment(Tabs.ACCESS_STRATEGY, null, ["matching"]));
+        $("#applicationMatchingService").val(url).trigger("input").trigger("focus");
+        if (url !== "" && typeof PalantirApplicationMatcher !== "undefined") {
+            await PalantirApplicationMatcher.find(url);
+        }
+    }
+
+    /**
+     * Open the ticket lookup with the cursor in the ticket field.
+     *
+     * @returns {Promise<void>} resolved once it shows
+     */
+    static async lookUpTicket() {
+        PalantirPages.open(Tabs.TICKETS);
+        await initializeDashboardTab(Tabs.TICKETS);
+        const tabs = $("#tickets-tabs");
+        if (tabs.data("ui-tabs")) {
+            tabs.tabs("option", "active", 0);
+        }
+        $("#ticket").trigger("focus");
+    }
+
+    /**
+     * End every single sign-on session of a user once the operator confirms.
+     *
+     * @param username the user
+     * @returns {Promise<void>} resolved once the sessions are ended, or the operator declined
+     */
+    static async endSessions(username) {
+        const answer = await PalantirDialogs.confirm({
+            title: `End Every SSO Session of ${username}?`,
+            text: "The user is signed out of single sign-on everywhere, and has to sign in again to every application.",
+            confirmButtonText: "End Sessions",
+            denyButtonText: "Cancel"
+        });
+        if (!answer.isConfirmed) {
+            return;
+        }
+        PalantirDialogs.wait(`Ending the Sessions of ${username}`);
+        try {
+            await $.ajax({url: `${CasActuatorEndpoints.ssoSessions()}/users/${encodeURIComponent(username)}`, type: "DELETE"});
+            await PalantirDialogs.done(`Sessions of ${username} Ended`);
+        } catch (xhr) {
+            Swal.close();
+            if (xhr?.statusText !== PALANTIR_READ_ONLY) {
+                await PalantirDialogs.error(`The Sessions of ${username} Could Not Be Ended`, xhr);
+            }
+        }
     }
 
     /**
@@ -527,7 +727,8 @@ class PalantirCommandPalette {
                 $(window).off("resize.palantirCommandPalette");
                 const input = $("#palantirCommandPaletteInput");
                 PalantirCommandPalette.restoring = false;
-                PalantirCommandPalette.remember({query: String(input.val() ?? "")});
+                const query = String(input.val() ?? "");
+                PalantirCommandPalette.remember({query: PalantirCommandPalette.isSecret(query) ? "" : query});
                 input.paletteautocomplete("close");
             }
         });
@@ -540,7 +741,7 @@ class PalantirCommandPalette {
             source: (request, response) => response(PalantirCommandPalette.search(request.term)),
             select: (event, ui) => {
                 event.preventDefault();
-                PalantirCommandPalette.remember({label: ui.item.label});
+                PalantirCommandPalette.remember({label: ui.item.remembered === false ? "" : ui.item.label});
                 dialog.dialog("close");
                 Promise.resolve()
                     .then(() => ui.item.run())

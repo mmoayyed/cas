@@ -61,6 +61,11 @@
                         aria-label="Export All">
                      <span class="mdc-button__label"><i class="mdc-tab__icon mdi mdi-file-export" aria-hidden="true"></i>Export</span>
                 </button>
+                <button type="button" id="importConsentButton" class="mdc-button mdc-button--raised ms-2"
+                        data-palantir-write="attributeConsent" title="Import a consent decision, or an archive as Export writes it">
+                     <span class="mdc-button__label"><i class="mdc-tab__icon mdi mdi-file-import" aria-hidden="true"></i>Import</span>
+                </button>
+                <input type="file" id="importConsentFile" accept=".json,.zip,application/json,application/zip" hidden/>
             </div>
         </div>
 

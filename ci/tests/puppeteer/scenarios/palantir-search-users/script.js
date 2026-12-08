@@ -1,8 +1,11 @@
 /* global $, CAS_FEATURES, CasActuatorEndpoints, currentActiveTab,
    registeredServicesById, PalantirUserLookup, Tabs, PalantirCommandPalette, PalantirAccessCheck, PalantirAvailability,
    Swal,
-   PalantirAttributeRelease, initializeDashboardTab, PalantirScripts, lookUpPalantirUser, PalantirEntityLinks, ace */
+   PalantirAttributeRelease, initializeDashboardTab, PalantirScripts, lookUpPalantirUser, PalantirEntityLinks, ace, PalantirApplicationMatcher */
 const assert = require("assert");
+const fs = require("fs");
+const os = require("os");
+const path = require("path");
 const cas = require("../../cas.js");
 
 const DASHBOARD_URL = "https://localhost:8443/cas/palantir/dashboard";
@@ -172,6 +175,52 @@ async function verifyCommandPalette(page) {
         await cas.logg(`Command palette opened the nested section ${nested}`);
     }
     await cas.screenshot(page);
+}
+
+/**
+ * Act on the text typed in the command palette: an address finds the application CAS uses for it on Application
+ * Matching, a ticket id is offered for lookup but never remembered once the palette closes, and a username offers to
+ * check the user's access, which opens the access check with the username filled in, and to end the user's sessions.
+ *
+ * @param page the puppeteer page
+ */
+async function verifyPaletteActions(page) {
+    await cas.separator();
+    const service = "https://portal.example.org/one/home";
+    await cas.click(page, "#palantirCommandPaletteButton");
+    const first = await searchCommandPalette(page, service);
+    assert(first === `Find Application for ${service}`, `First match was ${first}`);
+    await page.keyboard.press("Enter");
+    await page.waitForFunction((url) => currentActiveTab === Tabs.ACCESS_STRATEGY.index
+        && PalantirApplicationMatcher.shown === url && $("#applicationMatchingService").val() === url, {timeout: 30000}, service);
+    await cas.logg(`The command palette finds the application CAS uses for ${service}`);
+
+    const ticket = "TGT-1-abcdefghijklmnopqrstuvwxyz-palantir";
+    await cas.click(page, "#palantirCommandPaletteButton");
+    const offered = await searchCommandPalette(page, ticket);
+    assert(offered === `Look Up Ticket ${ticket.slice(0, 12)}…`, `A ticket id is offered as ${offered}`);
+    await page.keyboard.press("Escape");
+    await page.waitForFunction(() => !$("#palantirCommandPalette").dialog("isOpen"), {timeout: 10000});
+    const remembered = await page.evaluate(() => localStorage.getItem(PalantirCommandPalette.STORAGE_KEY) ?? "");
+    assert(!remembered.includes("TGT-"), `A ticket id is not remembered: ${remembered}`);
+    const secrets = await page.evaluate(() => ({
+        iou: PalantirCommandPalette.isSecret("PGTIOU-1-abcdefghijklmnop-palantir"),
+        jwt: PalantirCommandPalette.isSecret("eyJhbGciOiJSUzI1NiJ9.eyJzdWIiOiJjYXN1c2VyIn0.c2lnbmF0dXJl"),
+        jwe: PalantirCommandPalette.isSecret("eyJhbGciOiJkaXIifQ..aXZpdml2aXY.Y2lwaGVydGV4dA.dGFndGFn"),
+        offered: PalantirCommandPalette.typedEntries("eyJhbGciOiJSUzI1NiJ9.eyJzdWIiOiJjYXN1c2VyIn0.c2lnbmF0dXJl").length,
+        username: PalantirCommandPalette.isSecret("casuser") || PalantirCommandPalette.isSecret("jonathan.williams.jr")
+    }));
+    assert(secrets.iou && secrets.jwt && secrets.jwe && secrets.offered === 0 && !secrets.username, `Secrets are recognized: ${JSON.stringify(secrets)}`);
+    await cas.logg("The command palette offers to look a ticket up, and does not remember it");
+
+    const labels = await page.evaluate(() => PalantirCommandPalette.search("casuser").map((entry) => entry.label));
+    await cas.log(`For a username the command palette offers: ${labels.join(", ")}`);
+    assert(labels.includes("Check Access for casuser") && labels.includes("End Sessions of casuser"));
+    await page.evaluate(() => PalantirCommandPalette.search("casuser").find((entry) => entry.label === "Check Access for casuser").run());
+    await page.waitForFunction(() => currentActiveTab === Tabs.ACCESS_STRATEGY.index && $("#accessUsername").val() === "casuser"
+        && document.activeElement?.id === "accessApplication", {timeout: 30000});
+    await page.evaluate(() => $("#accessUsername").val("").trigger("input"));
+    await cas.logg("Check Access for casuser opens the access check with casuser filled in");
 }
 
 /**
@@ -430,7 +479,7 @@ async function verifySessionLinks(page) {
 
     const service = "https://portal.example.org/one/home";
     const chip = await page.evaluate((url) => PalantirUserLookup.serviceChip(url), service);
-    assert(chip.includes("data-palantir-open=\"service\""), `A service chip opens its application: ${chip}`);
+    assert(chip.startsWith("<button") && chip.includes("data-palantir-open=\"service\""), `A service chip opens its application: ${chip}`);
     await page.evaluate((markup) => $("<div id='palantirLinkCheck'>").html(markup).appendTo("body"), chip);
     await page.$eval("#palantirLinkCheck [data-palantir-open='service']", (element) => element.click());
     await page.waitForFunction(() => currentActiveTab === Tabs.APPLICATIONS.index && location.hash === "#applications/1", {timeout: 30000});
@@ -695,6 +744,39 @@ async function verifyConsentUsername(page) {
 }
 
 /**
+ * Import a file that holds no consent decision on the Consent page: the page asks first, naming the file, and says
+ * that nothing was imported once CAS refuses it. The 400 CAS answers is not counted as a browser error.
+ *
+ * @param page the puppeteer page
+ * @param failures the failures recorded so far
+ */
+async function verifyConsentImport(page, failures) {
+    await cas.separator();
+    if (!await page.evaluate(() => Boolean(CasActuatorEndpoints.attributeConsent()))) {
+        await cas.logy("Attribute consent endpoint is not available; skipping");
+        return;
+    }
+    const before = failures.length;
+    const file = path.join(os.tmpdir(), "palantir-consent.json");
+    fs.writeFileSync(file, JSON.stringify({palantir: "not a consent decision"}));
+    await (await page.$("#importConsentFile")).uploadFile(file);
+    await page.waitForFunction(() => Swal.isVisible() && Swal.getTitle()?.textContent === "Import palantir-consent.json?", {timeout: 10000});
+    const [response] = await Promise.all([
+        page.waitForResponse((answer) => answer.url().toLowerCase().endsWith("/attributeconsent/import"), {timeout: 30000}),
+        page.click(".swal2-confirm")
+    ]);
+    assert(response.status() === 400, `CAS refuses a file without a consent decision: ${response.status()}`);
+    await page.waitForFunction(() => Swal.isVisible() && Swal.getTitle()?.textContent === "Nothing Imported", {timeout: 10000});
+    const text = await page.evaluate(() => Swal.getHtmlContainer()?.textContent ?? "");
+    assert(text.includes("palantir-consent.json"), text);
+    await page.click(".swal2-confirm");
+    await page.waitForFunction(() => !Swal.isVisible(), {timeout: 10000});
+    failures.push(...failures.splice(before).filter((failure) => !/400/.test(failure) || !/attributeConsent\/import/i.test(failure)));
+    fs.rmSync(file, {force: true});
+    await cas.logg(`Importing a file without a consent decision: ${text}`);
+}
+
+/**
  * Check access from the access page: a user without the group an application requires is denied, with the failed
  * step and the missing value shown, and an application without rules lets the user in. Both checks are listed as
  * recent checks. The applications are read before the field is used, so the suggestions shown when it gets focus are
@@ -878,6 +960,7 @@ async function waitForApplications(page) {
     await openApplications(page);
     await waitForApplications(page);
     await verifyCommandPalette(page);
+    await verifyPaletteActions(page);
     await verifyUserLookup(page, failures);
     await verifySessionAndTokenCards(page, failures);
     await verifyEndAllSessions(browser, page);
@@ -885,6 +968,7 @@ async function waitForApplications(page) {
     await verifyImpersonationAccounts(page);
     await verifyThrottlesUsername(page);
     await verifyConsentUsername(page);
+    await verifyConsentImport(page, failures);
     await verifyAuditEventsUsername(page);
     await verifyAuditUserLink(page);
     await verifyCredentialRepositories(page);

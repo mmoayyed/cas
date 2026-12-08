@@ -121,8 +121,8 @@ public class JaversEntityHistoryRepository implements EntityHistoryRepository {
 
     /**
      * The last version of a deleted entity. The deletion is looked up among the latest recorded deletions, which name
-     * the entity's type, and the entity's history then gives its state before the deletion, the deletion itself
-     * recording no state.
+     * the entity's type, and the entity's history then gives its state before the deletion: the deletion itself records
+     * no state, and a version saved after it, such as an entity saved again with that identifier, is not the deleted one.
      *
      * @param id the entity's identifier
      * @return the version, or empty when no recent deletion of an entity with that identifier is recorded
@@ -137,7 +137,10 @@ public class JaversEntityHistoryRepository implements EntityHistoryRepository {
                 val instance = (InstanceId) terminal.getGlobalId();
                 val shadows = javers.<Object>findShadows(QueryBuilder.byInstanceId(instance.getCdoId(), instance.getTypeName())
                     .limit(DELETED_SHADOWS).build());
-                return toHistory(shadows.stream().filter(shadow -> !shadow.getCommitId().equals(terminal.getCommitId())).toList())
+                val deletion = terminal.getCommitId();
+                return toHistory(shadows.stream()
+                    .filter(shadow -> shadow.getCommitId().compareTo(deletion) < 0)
+                    .toList())
                     .stream().findFirst();
             });
     }

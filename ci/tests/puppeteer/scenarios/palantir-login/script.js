@@ -325,6 +325,59 @@ async function verifySessionWritesCarryToken(page, failures) {
 }
 
 /**
+ * Download the thread dump from the Tasks page: Palantir asks CAS for the thread dump as text, the way the JVM prints
+ * one, and saves it.
+ *
+ * @param page the puppeteer page
+ */
+async function verifyThreadDumpDownload(page) {
+    await cas.separator();
+    if (!await page.evaluate(() => Boolean(CasActuatorEndpoints.threadDump()))) {
+        await cas.logy("The thread dump endpoint is not available; skipping");
+        return;
+    }
+    await page.evaluate(() => PalantirLinks.follow("#tasks/thread-dump"));
+    await page.waitForSelector("#downloadThreadDumpButton", {visible: true, timeout: 30000});
+    const [response] = await Promise.all([
+        page.waitForResponse((answer) => /\/threaddump$/i.test(answer.url()) && answer.request().headers().accept === "text/plain", {timeout: 30000}),
+        page.click("#downloadThreadDumpButton")
+    ]);
+    const text = await response.text();
+    assert(response.status() === 200 && /text\/plain/.test(response.headers()["content-type"] ?? ""), `Thread dump answered ${response.status()}`);
+    assert(text.includes("java.lang.Thread.State"), "The thread dump is the text the JVM prints");
+    await cas.logg(`The thread dump downloads as text, ${text.length} characters`);
+}
+
+/**
+ * Reset a logger to the level it inherits from the Loggers panel: Palantir sends no level for the logger, and the
+ * root logger, which has no parent, offers no reset.
+ *
+ * @param page the puppeteer page
+ */
+async function verifyLoggerReset(page) {
+    await cas.separator();
+    if (!await page.evaluate(() => Boolean(CasActuatorEndpoints.loggers()) && Boolean(CasActuatorEndpoints.loggingConfig()))) {
+        await cas.logy("The loggers endpoints are not available; skipping");
+        return;
+    }
+    await page.evaluate(() => PalantirLinks.follow("#logging"));
+    const button = "#loggersTable [data-logger-reset]";
+    await page.waitForSelector(button, {visible: true, timeout: 30000});
+    const root = await page.evaluate(() => $("#loggersTable").DataTable().rows().data().toArray()
+        .filter((row) => /data-logger='root'/i.test(String(row[1]))).map((row) => String(row[1]).includes("data-logger-reset")));
+    assert(root.every((offered) => !offered), "The root logger offers no reset");
+    const logger = await page.$eval(button, (element) => element.dataset.loggerReset);
+    const [response] = await Promise.all([
+        page.waitForResponse((answer) => answer.request().method() === "POST"
+            && answer.url().endsWith(`/loggers/${encodeURIComponent(logger)}`), {timeout: 30000}),
+        page.click(button)
+    ]);
+    assert(response.ok(), `Resetting ${logger} answered ${response.status()}`);
+    assert(JSON.parse(response.request().postData()).configuredLevel === null);
+    await cas.logg(`${logger} is reset to the level it inherits`);
+}
+
+/**
  * Check that a poll runs one at a time: calls made while its request is on its way start nothing new.
  *
  * @param page the puppeteer page
@@ -1246,6 +1299,8 @@ async function verifyShortcutsOverlay(page) {
     await verifyTheme(page);
     await verifyTabs(page);
     await verifyLinks(page);
+    await verifyThreadDumpDownload(page);
+    await verifyLoggerReset(page);
     await verifyOidcDiscovery(page);
     await verifyRestartProgress(page);
     await verifyFeatureCatalog(page);

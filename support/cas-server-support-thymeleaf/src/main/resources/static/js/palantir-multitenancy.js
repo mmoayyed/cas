@@ -15,6 +15,12 @@ async function initializeMultitenancyOperations() {
                 class="mdc-button mdc-button--raised ms-2">
             <span class="mdc-button__label"><i class="mdc-tab__icon mdi mdi-download" aria-hidden="true"></i>Export</span>
         </button>
+        <button type="button" data-palantir-write="multitenancy" id="importTenantsButton"
+                title="Import tenants as Export writes them, or one tenant definition"
+                class="mdc-button mdc-button--raised ms-2">
+            <span class="mdc-button__label"><i class="mdc-tab__icon mdi mdi-upload" aria-hidden="true"></i>Import</span>
+        </button>
+        <input type="file" id="importTenantsFile" accept=".json,application/json" hidden/>
     `;
 
     const tenantsTable = $("#tenantsTable").DataTable({
@@ -74,6 +80,15 @@ async function initializeMultitenancyOperations() {
 
     fetchTenants();
     reloadTenantsTable = loadTenants;
+
+    $("#importTenantsButton").off("click").on("click", () => $("#importTenantsFile").val("").trigger("click"));
+    $("#importTenantsFile").off("change").on("change", async event => {
+        const file = event.target.files?.[0];
+        if (file) {
+            await importTenants(file);
+            loadTenants();
+        }
+    });
 }
 
 function toggleTenantJsonEditorVisibility() {
@@ -211,6 +226,67 @@ function exportTenants() {
         console.error("Error exporting data:", error);
         displayBanner(xhr);
     });
+}
+
+/**
+ * Register the tenants of a file after the operator confirms: a list of tenant definitions, as Export writes it, or
+ * one definition. Each is registered on its own, replacing a tenant with the same id, so one CAS refuses does not stop
+ * the others. Export hides secret values, such as passwords; registering keeps the value CAS holds for a tenant it
+ * has, and leaves the value out for a new one.
+ *
+ * @param file the chosen file
+ * @returns {Promise<void>} resolved once the tenants are registered, or the operator declined
+ */
+async function importTenants(file) {
+    let tenants = [];
+    try {
+        const parsed = JSON.parse(await file.text());
+        tenants = Array.isArray(parsed) ? parsed : [parsed];
+    } catch (error) {
+        tenants = [];
+    }
+    if (tenants.length === 0 || tenants.some(tenant => typeof tenant?.id !== "string" || tenant.id.trim() === "")) {
+        await PalantirDialogs.error("Nothing Imported", `${file.name} is not a tenant definition, or a list of them as Export writes it.`);
+        return;
+    }
+    const count = tenants.length === 1 ? `Tenant ${tenants[0].id}` : `${tenants.length} Tenants`;
+    const answer = await PalantirDialogs.confirm({
+        title: `Import ${count}?`,
+        text: "Each tenant is registered, replacing a tenant with the same id. Values Export hides, such as passwords, "
+            + "keep what CAS holds for a tenant it has, and are left out for a new one.",
+        confirmButtonText: "Import",
+        denyButtonText: "Cancel"
+    });
+    if (!answer.isConfirmed) {
+        return;
+    }
+    PalantirDialogs.wait(`Importing ${count}`, `CAS is registering the tenants of ${file.name}…`);
+    const failed = [];
+    for (const tenant of tenants) {
+        try {
+            await $.ajax({
+                url: `${CasActuatorEndpoints.multitenancy()}/tenants`,
+                type: "POST",
+                contentType: "application/json",
+                data: JSON.stringify(tenant)
+            });
+        } catch (xhr) {
+            if (xhr?.statusText === PALANTIR_READ_ONLY) {
+                Swal.close();
+                return;
+            }
+            console.debug(`Tenant ${tenant.id} could not be registered`, xhr);
+            failed.push(tenant.id);
+        }
+    }
+    const imported = tenants.length - failed.length;
+    if (failed.length === 0) {
+        await PalantirDialogs.done(`${count} Imported`);
+    } else {
+        await PalantirDialogs.error(imported === 0 ? "Nothing Imported" : `${imported} of ${tenants.length} Tenants Imported`,
+            `These could not be registered: ${failed.join(", ")}. CAS refuses a tenant whose id holds anything but letters, `
+            + "digits, dots, dashes and underscores.");
+    }
 }
 
 function editTenant(id) {

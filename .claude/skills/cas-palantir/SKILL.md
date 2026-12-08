@@ -80,6 +80,9 @@ General view, theme and template rules are in the `cas-ui` skill.
   hotkeys key codes) so they work on any layout and the numeric keypad, and are ignored while typing in a field.
   It reopens with the last query (selected) and marks the last chosen label, from `localStorage["PalantirCommandPalette"]`;
   the mark is applied once, in the autocomplete `open` event after `autoFocus`, only for the search the dialog opens with.
+  Entries for the text typed itself (a username, an address, a ticket id) come from `typedEntries`; a ticket id is
+  never remembered (`isSecret`: ticket ids and JWT-shaped tokens; an entry with `remembered: false`).
+- Save a file the browser built or fetched with `savePalantirFile(blob, name)` (palantir-utils.js).
 - To look at Palantir without a running CAS: render `palantir/casPalantirDashboardView` with Thymeleaf, the layout dialect,
   OGNL and a stub `#cas` expression object (jars from a built war; SpEL `?:` inside `${}` and `T(...)` need rewriting for
   OGNL), serve `static/` with the webjars (npm for those not in the war), and stub the actuator URLs in Playwright.

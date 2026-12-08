@@ -92,11 +92,17 @@ async function initializeLoggingOperations() {
                         <option ${logger.level === "ERROR" ? "selected" : ""} value="ERROR">ERROR</option>
                         <option ${logger.level === "OFF" ? "selected" : ""} value="OFF">OFF</option>
                     </select>
+                    ${String(logger.name).toLowerCase() === "root" ? "" : `
+                    <button type="button" class="palantir-icon-button palantir-logger-reset" data-logger-reset="${escapePalantirMarkup(logger.name)}"
+                            data-palantir-write="loggers" title="Use the level this logger inherits from its parent"
+                            aria-label="Reset ${escapePalantirMarkup(logger.name)} to Its Inherited Level">
+                        <i class="mdi mdi-backup-restore" aria-hidden="true"></i>
+                    </button>`}
                     `;
 
                 loggersTable.row.add({
                     0: `${palantirCode(logger.name)}`,
-                    1: `${loggerLevel.trim()}`
+                    1: `<span class="palantir-logger-level">${loggerLevel.trim()}</span>`
                 });
             }
 
@@ -128,6 +134,27 @@ async function initializeLoggingOperations() {
             handleLoggerLevelSelectionChange();
         });
     }
+
+    $("#loggersTable").off("click.loggerReset").on("click.loggerReset", "[data-logger-reset]", async event => {
+        const logger = String($(event.currentTarget).attr("data-logger-reset"));
+        if (!CasActuatorEndpoints.loggers()) {
+            return;
+        }
+        try {
+            await $.ajax({
+                url: `${CasActuatorEndpoints.loggers()}/${encodeURIComponent(logger)}`,
+                type: "POST",
+                contentType: "application/json",
+                data: JSON.stringify({configuredLevel: null})
+            });
+            notyf.success(`${logger} now uses the level it inherits.`);
+            updateLoggersTable();
+        } catch (xhr) {
+            if (xhr?.statusText !== PALANTIR_READ_ONLY) {
+                displayBanner(xhr);
+            }
+        }
+    });
 
     window.addEventListener(palantirPollingContextEvent, updateLoggersTable);
     updateLoggersTable();

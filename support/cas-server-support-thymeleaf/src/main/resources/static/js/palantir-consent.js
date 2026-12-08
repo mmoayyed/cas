@@ -136,6 +136,15 @@ async function initializeConsentOperations() {
             $("#consentUsername").trigger("focus");
         });
 
+        $("#importConsentButton").off("click").on("click", () => $("#importConsentFile").val("").trigger("click"));
+        $("#importConsentFile").off("change").on("change", async event => {
+            const file = event.target.files?.[0];
+            if (file) {
+                await importConsentDecisions(file);
+                fetchConsentDecisions();
+            }
+        });
+
         $("button[name=exportAllConsent]").off().on("click", () => {
             if (CasActuatorEndpoints.attributeConsent()) {
                 fetch(`${CasActuatorEndpoints.attributeConsent()}/export`, {
@@ -163,5 +172,60 @@ async function initializeConsentOperations() {
                     });
             }
         });
+    }
+}
+
+/**
+ * Import consent decisions after the operator confirms: one decision as a JSON document, or a zip of them as Export
+ * writes it. A decision with the id of one CAS holds replaces it.
+ *
+ * @param file the chosen file
+ * @returns {Promise<void>} resolved once the decisions are imported, or the operator declined
+ */
+async function importConsentDecisions(file) {
+    const archive = /\.zip$/i.test(file.name) || /zip/i.test(file.type);
+    const answer = await PalantirDialogs.confirm({
+        title: `Import ${file.name}?`,
+        text: archive
+            ? "Every consent decision in the archive is stored, replacing a decision with the same id."
+            : "The consent decision is stored, replacing a decision with the same id.",
+        confirmButtonText: "Import",
+        denyButtonText: "Cancel"
+    });
+    if (!answer.isConfirmed) {
+        return;
+    }
+    PalantirDialogs.wait("Importing Consent Decisions", `CAS is storing the decisions of ${file.name}…`);
+    try {
+        const response = await $.ajax({
+            url: `${CasActuatorEndpoints.attributeConsent()}/import`,
+            type: "POST",
+            contentType: archive ? "application/zip" : "application/json",
+            data: file,
+            processData: false,
+            dataType: "text"
+        });
+        const counts = archive ? JSON.parse(response || "{}") : {imported: 1, skipped: 0};
+        const imported = Number(counts.imported ?? 0);
+        const skipped = Number(counts.skipped ?? 0);
+        const decisions = count => `${count} consent decision${count === 1 ? "" : "s"}`;
+        if (skipped > 0) {
+            await Swal.fire({icon: "warning", titleText: "Partly Imported",
+                text: `${decisions(imported)} imported; CAS could not read or store ${decisions(skipped)}.`});
+        } else {
+            await PalantirDialogs.done("Imported", `${decisions(imported)} imported.`);
+        }
+    } catch (xhr) {
+        Swal.close();
+        if (xhr?.statusText === PALANTIR_READ_ONLY) {
+            return;
+        }
+        const reasons = {
+            400: `CAS could not read ${file.name} as a consent decision.`,
+            413: `${file.name} is too large to import.`,
+            422: `CAS could not read or store any consent decision of ${file.name}.`
+        };
+        await PalantirDialogs.error("Nothing Imported", reasons[xhr?.status]
+            ?? `CAS could not import ${file.name}${xhr?.status ? ` (it answered ${xhr.status})` : ""}.`);
     }
 }

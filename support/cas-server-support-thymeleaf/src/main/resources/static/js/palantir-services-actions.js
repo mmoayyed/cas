@@ -544,6 +544,7 @@ class PalantirApplicationSelection {
             return;
         }
         const failed = [];
+        const deletedIds = [];
         PalantirProgress.open("Deleting applications", `Deleting ${names[0]}...`, `${ids.length} selected`, 0);
         for (let index = 0; index < ids.length; index++) {
             PalantirProgress.update(`Deleting ${names[index]} (${index + 1} of ${ids.length})...`, index / ids.length * 100);
@@ -554,6 +555,7 @@ class PalantirApplicationSelection {
                     headers: {"Content-Type": "application/json"}
                 });
                 PalantirApplicationSelection.selected.delete(ids[index]);
+                deletedIds.push(ids[index]);
             } catch (xhr) {
                 failed.push(names[index]);
             }
@@ -564,7 +566,6 @@ class PalantirApplicationSelection {
         if (failed.length === 0) {
             PalantirApplicationSelection.clear();
         }
-        const deletedIds = ids.filter((id, index) => !failed.includes(names[index]));
         const deleted = deletedIds.length;
         await PalantirApplicationRestore.deleted({
             ids: deletedIds,

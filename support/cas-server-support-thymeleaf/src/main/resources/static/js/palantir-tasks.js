@@ -115,7 +115,18 @@ async function initializeScheduledTasksOperations() {
         threadDumpStackDialog?.open();
     }
 
+    const threadDumpToolbar = document.createElement("div");
+    threadDumpToolbar.innerHTML = `
+        <button type="button" id="downloadThreadDumpButton" class="mdc-button mdc-button--raised" title="Save the thread dump as text">
+            <span class="mdc-button__label"><i class="mdc-tab__icon mdi mdi-download" aria-hidden="true"></i>Download</span>
+        </button>
+    `;
+    $(threadDumpToolbar).find("button").on("click", () => downloadPalantirThreadDump());
+
     const threadDumpTable = $("#threadDumpTable").DataTable({
+        layout: {
+            topStart: threadDumpToolbar
+        },
         deferRender: true,
         pageLength: 10,
         autoWidth: false,
@@ -455,4 +466,29 @@ async function initializeJvmMetrics() {
     jvmThreadsChart.data.datasets[0].data = payload;
     jvmThreadsChart.resize();
     jvmThreadsChart.update();
+}
+
+/**
+ * Save a thread dump taken now as text, the way the JVM prints one, to read it with the usual tools.
+ *
+ * @returns {Promise<void>} resolved once it is saved, or said that it could not be
+ */
+async function downloadPalantirThreadDump() {
+    try {
+        const response = await fetch(CasActuatorEndpoints.threadDump(), {
+            credentials: "include",
+            redirect: "manual",
+            headers: {"Accept": "text/plain"}
+        });
+        if (!response.ok) {
+            throw new Error(response.type === "opaqueredirect"
+                ? "CAS did not answer with a thread dump, and your session may have expired."
+                : `CAS answered ${response.status} ${response.statusText}`.trim());
+        }
+        const stamp = new Date().toISOString().replace(/\.\d+Z$/, "Z").replace(/:/g, "-");
+        savePalantirFile(await response.blob(), `threaddump-${stamp}.txt`);
+    } catch (error) {
+        console.debug("The thread dump could not be downloaded", error);
+        await PalantirDialogs.error("The Thread Dump Could Not Be Downloaded", error);
+    }
 }

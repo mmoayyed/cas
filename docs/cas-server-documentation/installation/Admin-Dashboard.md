@@ -121,9 +121,12 @@ applications that have one, their cards name them, and an application's page lis
 
 The search button in the navigation bar, also opened with `Ctrl+K` (`⌘K` on macOS) or `/`, finds any page or
 section of Palantir, including the sections inside a section such as the key rotation of OpenID Connect, a registered application by its name, identifier or service id, and common actions such as
-creating an application, switching the theme, opening the settings or signing out. Arrow keys move through the matches and
-`Enter` opens one. Typing a username also offers to look that user up. It opens with the last search, selected so typing
-replaces it, and with the match chosen last marked, so `Enter` opens it again; this is remembered in the browser.
+creating an application, checking access, finding the application for an address, looking a ticket up, switching the
+theme, opening the settings or signing out. Arrow keys move through the matches and `Enter` opens one. Typing a username
+also offers to look that user up, check the user's access or end all of the user's sessions; typing an address offers
+to find the application CAS uses for it or check access to it; typing a ticket id offers to look it up. It opens with
+the last search, selected so typing replaces it, and with the match chosen last marked, so `Enter` opens it again; this
+is remembered in the browser, except for a ticket id, which is never kept.
 
 The *Users* page gathers what CAS holds about one user: single sign-on sessions, registered multifactor devices,
 trusted devices, attribute consent decisions, resolved attributes, accounts the user may impersonate, the passwordless
@@ -143,6 +146,11 @@ choice, and a small button at the top right leaves zen mode.
 
 The *Throttles* page lists every throttled login attempt, or only those of one username, matched regardless of case.
 The *Consent* page and the audit events likewise show the consent decisions or the audit records of one username.
+The *Consent* page imports one consent decision, or an archive of them as its *Export* writes it, and the
+*Multitenancy* page imports tenants as its *Export* writes them; an imported decision or tenant replaces one with the
+same id. *Export* leaves out the secret values of a tenant, such as passwords, so importing keeps the values CAS holds
+for a tenant it already has, and leaves them out of a new one. A logger can be reset to the level it inherits from its
+parent, and the thread dump on the *Tasks* page can be downloaded as text, the way the JVM prints it.
 
 The multifactor section lists the [multifactor authentication providers](../mfa/Configuring-Multifactor-Authentication.html)
 CAS registers by rank, each with how it is doing: for Duo Security, whether Duo answers and how quickly, from the Duo
@@ -308,19 +316,18 @@ the expired ones, with new random secrets that expire after the chosen duration,
 can be handed to the application. A public client, without secrets, has nothing to rotate.
 
 An application can be disabled from its context menu, and enabled again, after confirming; disabled applications are
-marked in the table and the cards. An access strategy that has no switch of its own is combined with a disabled
-default strategy while the application is disabled, and left as it was once it is enabled again. Applications can be
-selected by clicking their card or row, and clicked again to deselect them, with Shift to select a range, or all of
-those the search and type filter show at once, and the selection exported,
-as a zip of their definitions that *Import* accepts, disabled or enabled together (those already in that state are
-left alone), compared when two are selected, or deleted together; *Delete All* removes every application from the
-service registry after the operator confirms. When the [history of application definitions](../services/Configuring-Service-Version-History.html)
-is recorded, deleting applications offers *Undo*, which brings them back as they were, and the latest changes on
-*Home* offer to restore an application deleted earlier; applications removed with *Delete All* cannot be restored.
-Cleaning the ticket registry of expired tickets asks first, then says how many tickets were removed. *Compare* reads both definitions again and shows the fields they differ
-in, every field side by side, or the difference of their JSON. Once an action
-succeeds for every selected application, the selection is cleared; if it fails for any of them, the selection is kept
-so the action can be tried again.
+marked in the table and the cards. An access strategy that has no switch of its own is combined with a disabled default
+strategy while the application is disabled, and left as it was once it is enabled again. Applications can be selected by
+clicking their card or row, and clicked again to deselect them, with Shift to select a range, or all of those the search
+and type filter show at once, and the selection exported, as a zip of their definitions that *Import* accepts, disabled
+or enabled together (those already in that state are left alone), compared when two are selected, or deleted together;
+*Delete All* removes every application from the service registry after the operator confirms. When the [history of
+application definitions](../services/Configuring-Service-Version-History.html) is recorded, deleting applications offers
+*Undo*, which brings them back as they were, and the latest changes on *Home* offer to restore an application deleted
+earlier; applications removed with *Delete All* cannot be restored. Cleaning the ticket registry of expired tickets asks
+first, then says how many tickets were removed. *Compare* reads both definitions again and shows the fields they differ
+in, every field side by side, or the difference of their JSON. Once an action succeeds for every selected application,
+the selection is cleared; if it fails for any of them, the selection is kept so the action can be tried again.
 
 *Access Check*, under the access pages, tells whether a user may access an application and why, the way CAS decides
 at sign-in. The application field takes a service URL, a client id or an entity id, and suggests registered
