@@ -45,7 +45,8 @@ public class CasThrottleTools {
         + "throttled (locked out) right now: username, client IP address, time of the last failure and the end of the lock. "
         + "Also reports the failure threshold, range and lock window. Covers in-memory and Hazelcast throttling; "
         + "throttling backed by JDBC, MongoDB or Redis keeps its records in the audit trail, so use findAuditRecords "
-        + "for those. At most " + MAX_RECORDS + " records are returned, most recent first.",
+        + "for those. At most " + MAX_RECORDS + " records are returned, most recent first."
+        + CasMcpToolDescriptions.UNTRUSTED_DATA,
         title = "Find Throttled Logins",
         generateOutputSchema = true,
         annotations = @McpTool.McpAnnotations(readOnlyHint = true, destructiveHint = false,

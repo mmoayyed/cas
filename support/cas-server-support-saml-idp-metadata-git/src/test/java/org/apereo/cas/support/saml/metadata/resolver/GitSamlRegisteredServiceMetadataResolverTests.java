@@ -68,7 +68,7 @@ class GitSamlRegisteredServiceMetadataResolverTests extends BaseGitSamlMetadataT
             if (!gitDir.mkdir()) {
                 throw new IllegalArgumentException("Git repository directory location " + gitDir + " cannot be located/created");
             }
-            val git = Git.init().setDirectory(gitDir).setBare(false).call();
+            val git = Git.init().setInitialBranch("master").setDirectory(gitDir).setBare(false).call();
             FileUtils.write(new File(gitDir, "readme.txt"), "text", StandardCharsets.UTF_8);
             git.add().addFilepattern("*.txt").call();
             git.commit().setSign(false).setMessage("Initial commit").call();

@@ -28,6 +28,7 @@ import org.apereo.cas.logout.slo.SingleLogoutRequestExecutor;
 import org.apereo.cas.logout.slo.SingleLogoutServiceLogoutUrlBuilder;
 import org.apereo.cas.mcp.CasMcpBasicAuthenticationPostProcessor;
 import org.apereo.cas.mcp.CasMcpConfirmationInterceptor;
+import org.apereo.cas.mcp.CasMcpDeadlineInterceptor;
 import org.apereo.cas.mcp.CasMcpErrorHttpMessageConverter;
 import org.apereo.cas.mcp.CasMcpEvaluationContextFactory;
 import org.apereo.cas.mcp.CasMcpEventStreamFilter;
@@ -1189,6 +1190,15 @@ public class CasMcpAutoConfiguration {
             final ObjectProvider<CasOneTimeTokenAdministrationTools> casOneTimeTokenAdministrationTools) {
             return new CasAccountAccessAdministrationTools(casAdministrationTools, casOAuthAdministrationTools,
                 casTrustedDeviceAdministrationTools, casWebAuthnAdministrationTools, casOneTimeTokenAdministrationTools);
+        }
+
+        @Bean
+        @Role(BeanDefinition.ROLE_INFRASTRUCTURE)
+        @ConditionalOnMissingBean(name = "casMcpDeadlineAdvisor")
+        public static Advisor casMcpDeadlineAdvisor(final ObjectProvider<CasConfigurationProperties> casProperties) {
+            val advisor = new DefaultPointcutAdvisor(CasMcpDeadlineInterceptor.OPEN_WORLD_READ_TOOLS, new CasMcpDeadlineInterceptor(casProperties));
+            advisor.setOrder(AuthorizationInterceptorsOrder.PRE_AUTHORIZE.getOrder() + 2);
+            return advisor;
         }
 
         @Bean

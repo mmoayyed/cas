@@ -6,10 +6,12 @@ import org.apereo.cas.authentication.OneTimeTokenAccount;
 import org.apereo.cas.authentication.attribute.AttributeDefinitionStore;
 import org.apereo.cas.authentication.attribute.DefaultAttributeDefinition;
 import org.apereo.cas.authentication.mfa.TestMultifactorAuthenticationProvider;
+import org.apereo.cas.configuration.CasConfigurationProperties;
 import org.apereo.cas.consent.ConsentDecisionBuilder;
 import org.apereo.cas.consent.ConsentRepository;
 import org.apereo.cas.mcp.BaseCasMcpTests;
 import org.apereo.cas.mcp.CasMcpConfirmationInterceptor;
+import org.apereo.cas.mcp.CasMcpDeadlineInterceptor;
 import org.apereo.cas.mcp.CasMcpEvaluationContextFactory;
 import org.apereo.cas.mcp.CasMcpOperationNotConfirmedException;
 import org.apereo.cas.mcp.CasMcpSessionReferences;
@@ -66,6 +68,7 @@ import com.yubico.webauthn.data.UserIdentity;
 import io.modelcontextprotocol.server.McpSyncServerExchange;
 import io.modelcontextprotocol.spec.McpSchema;
 import lombok.val;
+import org.aopalliance.intercept.MethodInvocation;
 import org.apache.commons.lang3.StringUtils;
 import org.apereo.inspektr.audit.annotation.Audit;
 import org.apereo.inspektr.common.web.ClientInfo;
@@ -86,6 +89,7 @@ import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.core.AuthenticationException;
+import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.test.context.support.WithMockUser;
 import org.springframework.web.context.request.RequestContextHolder;
 import org.springframework.web.context.request.ServletRequestAttributes;
@@ -413,6 +417,36 @@ class CasMcpToolsTests extends BaseCasMcpTests {
                 casGroupMembershipTools, casServiceAdministrationTools, casNotificationAdministrationTools, casSamlIdPAdministrationTools,
                 casPasswordManagementAdministrationTools)
             .forEach(tools -> assertTrue(AopUtils.isAopProxy(tools), tools::toString));
+    }
+
+    @Test
+    @WithMockUser(roles = "MCP_ADMIN")
+    void verifyDeadlineForOpenWorldReadTools() throws Throwable {
+        val inspectCertificate = Arrays.stream(CasX509Tools.class.getMethods())
+            .filter(method -> "inspectCertificate".equals(method.getName())).findFirst().orElseThrow();
+        assertTrue(CasMcpDeadlineInterceptor.isOpenWorldReadTool(inspectCertificate));
+        assertTrue(AopUtils.isAopProxy(casX509Tools));
+        assertTrue(Arrays.stream(CasTicketExpirationTools.class.getMethods()).noneMatch(CasMcpDeadlineInterceptor::isOpenWorldReadTool));
+        assertTrue(Arrays.stream(CasSamlIdPAdministrationTools.class.getMethods()).noneMatch(CasMcpDeadlineInterceptor::isOpenWorldReadTool));
+
+        val properties = new CasConfigurationProperties();
+        properties.getMcp().setToolTimeout("PT0.2S");
+        val interceptor = new CasMcpDeadlineInterceptor(new StaticListableBeanFactory(
+            Map.<String, Object>of("casProperties", properties)).getBeanProvider(CasConfigurationProperties.class));
+        val invocation = mock(MethodInvocation.class);
+        when(invocation.getMethod()).thenReturn(inspectCertificate);
+        doAnswer(_ -> SecurityContextHolder.getContext().getAuthentication().getName()).when(invocation).proceed();
+        assertEquals("user", interceptor.invoke(invocation));
+
+        doAnswer(_ -> {
+            Thread.sleep(Duration.ofSeconds(10));
+            return null;
+        }).when(invocation).proceed();
+        val failure = assertThrows(IllegalStateException.class, () -> interceptor.invoke(invocation));
+        assertTrue(failure.getMessage().contains("did not answer"), failure::getMessage);
+
+        doThrow(new AccessDeniedException("Denied")).when(invocation).proceed();
+        assertThrows(AccessDeniedException.class, () -> interceptor.invoke(invocation));
     }
 
     @Test

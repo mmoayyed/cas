@@ -103,6 +103,13 @@ description: "Review and extend the CAS MCP server (support/cas-server-support-m
   person accepts with `confirm: true`; without the client capability (or a `null` exchange in bean-level tests) the call
   proceeds with a warning. New write tools must add that parameter, or they run unconfirmed. The audit interceptor drops the
   exchange from recorded arguments. `spring.ai.mcp.server.request-timeout` bounds the wait.
+- Set `readOnlyHint` and `openWorldHint` explicitly on every tool (`openWorldHint` defaults to true). Read-only tools with
+  `openWorldHint = true` run under `CasMcpDeadlineInterceptor` (advisor at `PRE_AUTHORIZE + 2`) on a virtual thread bounded
+  by `cas.mcp.tool-timeout`; it carries the security context, request attributes, `ClientInfo` and locale over, and a tool
+  called from another tool under a deadline runs inline. Descriptions of tools that return strings people or applications
+  control (usernames, user agents, client names, messages) end with `CasMcpToolDescriptions.UNTRUSTED_DATA`.
+- List change notifications stay off (`spring.ai.mcp.server.{tool,resource,prompt}-change-notification=false`): `GET`
+  answers 405, so they could never be delivered. `BaseCasMcpTests.initialize` asserts no `listChanged` is advertised.
 - The MCP SDK's `McpSchema.ElicitFormRequest` cannot be written by Jackson 3 (its `mode` is both the type id and a
   property); send `CasMcpConfirmationInterceptor.ConfirmationRequest` instead. Long write tools take a trailing
   `McpSchema.CallToolRequest` (Spring AI injects it; it carries the client's progress token) and report through

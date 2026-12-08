@@ -42,6 +42,9 @@ description: "Services manager and service registries: lookups vs loads, caching
 
 ## Loading at startup and on refresh
 
+- Git-backed registries select the exact local branch ref and read its committed tree. Keep offline loads on the same
+  tree-reading path. JGit short-name checkout can select a tag and detach HEAD, and a working-directory scan includes
+  uncommitted files.
 - The initial services load runs on `ApplicationReadyEvent`, asynchronously. Never move an `@Async` listener back to
   `ContextRefreshedEvent`: Spring Boot's `ClearCachesApplicationListener` closes the launcher class loader's nested jars
   on that event, and the async thread then fails with `Zip file closed` (4 of 5 starts of an executable Tomcat war).

@@ -38,7 +38,8 @@ public class CasAuthenticationEventTools {
     @McpTool(description = "Find the recorded authentication events of a person, newest first, such as single sign-on "
         + "sessions created and destroyed, authentication failures and risky authentication attempts, with the client IP "
         + "address, user agent and location of each. Events are only recorded when an events repository is configured. "
-        + "At most " + MAX_EVENTS + " events are returned.",
+        + "At most " + MAX_EVENTS + " events are returned."
+        + CasMcpToolDescriptions.UNTRUSTED_DATA,
         title = "Find Authentication Events",
         generateOutputSchema = true,
         annotations = @McpTool.McpAnnotations(readOnlyHint = true, destructiveHint = false,

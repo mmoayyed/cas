@@ -6,6 +6,7 @@ import org.apereo.cas.adaptors.x509.authentication.ExpiredCRLException;
 import org.apereo.cas.adaptors.x509.authentication.principal.X509CertificateCredential;
 import org.apereo.cas.adaptors.x509.authentication.revocation.RevokedCertificateException;
 import org.apereo.cas.adaptors.x509.authentication.revocation.checker.ResourceCRLRevocationChecker;
+import org.apereo.cas.adaptors.x509.authentication.revocation.checker.RevocationChecker;
 import org.apereo.cas.adaptors.x509.authentication.revocation.policy.ThresholdExpiredCRLRevocationPolicy;
 import org.apereo.cas.authentication.AuthenticationHandler;
 import org.apereo.cas.authentication.AuthenticationHandlerExecutionResult;
@@ -18,6 +19,7 @@ import org.apereo.cas.util.RegexUtils;
 import lombok.val;
 import org.cryptacular.util.CertUtil;
 import org.junit.jupiter.api.Tag;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
@@ -240,6 +242,20 @@ class X509CredentialsAuthenticationHandlerTests {
             }
         }
         return certs;
+    }
+
+    /**
+     * A certificate chain that names no trusted issuer is refused before revocation is checked, so that it cannot make
+     * CAS fetch revocation lists from the distribution points it names.
+     */
+    @Test
+    void verifyRevocationNotCheckedForUntrustedIssuer() throws Throwable {
+        val checker = mock(RevocationChecker.class);
+        val handler = new X509CredentialsAuthenticationHandler(
+            RegexUtils.createPattern("CN=\\w+,OU=CAS,O=Jasig,L=Westminster,ST=Colorado,C=US"), checker);
+        val credential = new X509CertificateCredential(createCertificates("snake-oil.crt"));
+        assertThrows(FailedLoginException.class, () -> handler.authenticate(credential, mock(Service.class)));
+        verify(checker, never()).check(any());
     }
 
     /**

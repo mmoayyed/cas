@@ -8,6 +8,7 @@ import org.apereo.cas.authentication.mfa.TestMultifactorAuthenticationProvider;
 import org.apereo.cas.oidc.AbstractOidcTests;
 import org.apereo.cas.services.RegisteredServiceTestUtils;
 import org.apereo.cas.support.oauth.OAuth20Constants;
+import org.apereo.cas.util.EncodingUtils;
 import lombok.val;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Tag;
@@ -113,6 +114,36 @@ class OidcMultifactorAuthenticationTriggerTests {
             val registeredService = RegisteredServiceTestUtils.getRegisteredService();
             assertFalse(oidcMultifactorAuthenticationTrigger.isActivated(authn, registeredService,
                 request, new MockHttpServletResponse(), service).isEmpty());
+        }
+
+        @Test
+        void verifyEssentialAcrClaim() throws Throwable {
+            TestMultifactorAuthenticationProvider.registerProviderIntoApplicationContext(applicationContext);
+            val claims = "{\"id_token\":{\"acr\":{\"essential\":true,\"values\":[\"mfa-dummy\"]}}}";
+            val service = RegisteredServiceTestUtils.getService();
+            val authn = RegisteredServiceTestUtils.getAuthentication();
+            val registeredService = RegisteredServiceTestUtils.getRegisteredService();
+
+            val request = new MockHttpServletRequest();
+            request.addParameter(OAuth20Constants.CLAIMS, claims);
+            assertTrue(oidcMultifactorAuthenticationTrigger.isActivated(authn, registeredService,
+                request, new MockHttpServletResponse(), service).isPresent());
+
+            val login = new MockHttpServletRequest();
+            login.addParameter(CasProtocolConstants.PARAMETER_SERVICE,
+                "https://app.org?%s=%s".formatted(OAuth20Constants.CLAIMS, EncodingUtils.urlEncode(claims)));
+            assertTrue(oidcMultifactorAuthenticationTrigger.isActivated(authn, registeredService,
+                login, new MockHttpServletResponse(), service).isPresent());
+
+            val userInfo = new MockHttpServletRequest();
+            userInfo.addParameter(OAuth20Constants.CLAIMS, "{\"userinfo\":{\"acr\":{\"value\":\"mfa-dummy\"}}}");
+            assertTrue(oidcMultifactorAuthenticationTrigger.isActivated(authn, registeredService,
+                userInfo, new MockHttpServletResponse(), service).isPresent());
+
+            val malformed = new MockHttpServletRequest();
+            malformed.addParameter(CasProtocolConstants.PARAMETER_SERVICE, "https://app.org?%s=%s".formatted(OAuth20Constants.CLAIMS, "not-json"));
+            assertTrue(oidcMultifactorAuthenticationTrigger.isActivated(authn, registeredService,
+                malformed, new MockHttpServletResponse(), service).isEmpty());
         }
 
         @Test

@@ -65,7 +65,8 @@ public class CasOidcTools {
         + "redirect URI pattern, grant and response types, scopes, audience, allowed resource indicators (RFC 8707), "
         + "client authentication method, token settings and, "
         + "for OpenID Connect clients, the issuer and ID token signing and encryption settings. Client secrets are never "
-        + "returned, only whether one is configured.",
+        + "returned, only whether one is configured."
+        + CasMcpToolDescriptions.UNTRUSTED_DATA,
         title = "Find OpenID Connect Client",
         generateOutputSchema = true,
         annotations = @McpTool.McpAnnotations(readOnlyHint = true, destructiveHint = false,

@@ -11,6 +11,7 @@ import org.apereo.cas.authentication.MultifactorAuthenticationTrigger;
 import org.apereo.cas.authentication.MultifactorAuthenticationUtils;
 import org.apereo.cas.authentication.principal.Service;
 import org.apereo.cas.configuration.CasConfigurationProperties;
+import org.apereo.cas.oidc.OidcConstants;
 import org.apereo.cas.oidc.discovery.OidcServerDiscoverySettings;
 import org.apereo.cas.services.RegisteredService;
 import org.apereo.cas.support.oauth.OAuth20Constants;
@@ -18,18 +19,22 @@ import org.apereo.cas.support.oauth.web.OAuth20RequestParameterResolver;
 import org.apereo.cas.util.CollectionUtils;
 import org.apereo.cas.util.EncodingUtils;
 import org.apereo.cas.util.function.FunctionUtils;
+import org.apereo.cas.util.serialization.JacksonObjectMapperFactory;
 import lombok.Getter;
 import lombok.RequiredArgsConstructor;
 import lombok.Setter;
 import lombok.extern.slf4j.Slf4j;
 import lombok.val;
 import org.apache.commons.lang3.StringUtils;
+import org.apache.hc.core5.http.NameValuePair;
 import org.apache.hc.core5.net.URIBuilder;
 import org.jooq.lambda.Unchecked;
 import org.springframework.beans.factory.FactoryBean;
 import org.springframework.context.ApplicationContext;
 import org.springframework.core.Ordered;
 import org.springframework.web.util.UriComponentsBuilder;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.json.JsonMapper;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
@@ -44,6 +49,8 @@ import jakarta.servlet.http.HttpServletResponse;
 @Slf4j
 @RequiredArgsConstructor
 public class OidcMultifactorAuthenticationTrigger implements MultifactorAuthenticationTrigger {
+    private static final JsonMapper MAPPER = JacksonObjectMapperFactory.builder().defaultTypingEnabled(false).build().toJsonMapper();
+
     private final CasConfigurationProperties casProperties;
 
     private final MultifactorAuthenticationProviderResolver multifactorAuthenticationProviderResolver;
@@ -99,24 +106,75 @@ public class OidcMultifactorAuthenticationTrigger implements MultifactorAuthenti
         return FunctionUtils.doUnchecked(() -> discoverySettingsFactory.getObject().getAcrValuesSupported());
     }
 
+    /**
+     * The authentication context class references the request asks for: its {@code acr_values}, or else the values of
+     * the {@code acr} claim requested with the {@code claims} parameter for the ID token or the userinfo response
+     * (OpenID Connect Core 1.0, section 5.5.1.1), separated by spaces. Each is read from the authorization request, or
+     * from the query of the {@code service} parameter while CAS logs the person in for that request.
+     *
+     * @param request  the request
+     * @param response the response
+     * @return the requested values, or an empty string
+     */
     protected String getAuthenticationClassReference(final HttpServletRequest request,
                                                      final HttpServletResponse response) {
         val acr = oauthRequestParameterResolver.resolveRequestParameter(request, OAuth20Constants.ACR_VALUES)
-            .orElse(StringUtils.EMPTY);
-        if (StringUtils.isBlank(acr)) {
-            val serviceParam = request.getParameter(CasProtocolConstants.PARAMETER_SERVICE);
-            if (StringUtils.isNotBlank(serviceParam)) {
-                val queryParams = Unchecked.supplier(
-                    () -> new URIBuilder(UriComponentsBuilder.fromUriString(serviceParam).toUriString()).getQueryParams()).get();
-                val parameter = queryParams
-                    .stream()
-                    .filter(p -> p.getName().equals(OAuth20Constants.ACR_VALUES))
-                    .findFirst();
-                if (parameter.isPresent()) {
-                    return EncodingUtils.urlDecode(parameter.get().getValue());
-                }
-            }
+            .or(() -> getServiceQueryParameter(request, OAuth20Constants.ACR_VALUES))
+            .map(EncodingUtils::urlDecode)
+            .filter(StringUtils::isNotBlank);
+        return acr.orElseGet(() -> getRequestedAcrClaimValues(request));
+    }
+
+    private String getRequestedAcrClaimValues(final HttpServletRequest request) {
+        val requested = getRequestedClaims(request);
+        return Stream.of(OidcConstants.ID_TOKEN, OAuth20Constants.CLAIMS_USERINFO)
+            .map(requested::get)
+            .filter(Map.class::isInstance)
+            .map(Map.class::cast)
+            .map(members -> members.get(OidcConstants.ACR))
+            .filter(Map.class::isInstance)
+            .map(Map.class::cast)
+            .flatMap(acrClaim -> Stream.concat(
+                Stream.ofNullable(acrClaim.get("value")),
+                acrClaim.get("values") instanceof final Collection<?> values ? values.stream().map(Object.class::cast) : Stream.<Object>empty()))
+            .filter(Objects::nonNull)
+            .map(String::valueOf)
+            .filter(StringUtils::isNotBlank)
+            .distinct()
+            .collect(Collectors.joining(" "));
+    }
+
+    private Map<?, ?> getRequestedClaims(final HttpServletRequest request) {
+        val claims = FunctionUtils.doUnchecked(() -> oauthRequestParameterResolver.resolveRequestClaims(request));
+        if (!claims.isEmpty()) {
+            return claims;
         }
-        return EncodingUtils.urlDecode(acr);
+        return getServiceQueryParameter(request, OAuth20Constants.CLAIMS)
+            .map(OidcMultifactorAuthenticationTrigger::readRequestedClaims)
+            .orElseGet(Map::of);
+    }
+
+    private static Map<?, ?> readRequestedClaims(final String claims) {
+        try {
+            return MAPPER.readValue(claims, Map.class);
+        } catch (final JacksonException e) {
+            LOGGER.debug("Unable to read the requested claims [{}]: [{}]", claims, e.getMessage());
+            return Map.of();
+        }
+    }
+
+    private static Optional<String> getServiceQueryParameter(final HttpServletRequest request, final String name) {
+        val serviceParam = request.getParameter(CasProtocolConstants.PARAMETER_SERVICE);
+        if (StringUtils.isBlank(serviceParam)) {
+            return Optional.empty();
+        }
+        val queryParams = Unchecked.supplier(
+            () -> new URIBuilder(UriComponentsBuilder.fromUriString(serviceParam).toUriString()).getQueryParams()).get();
+        return queryParams
+            .stream()
+            .filter(parameter -> parameter.getName().equals(name))
+            .map(NameValuePair::getValue)
+            .filter(StringUtils::isNotBlank)
+            .findFirst();
     }
 }

@@ -341,6 +341,33 @@ class OAuth20AccessTokenEndpointControllerTests {
         }
 
         @Test
+        void verifyClientCredentialsRefusedToPublicClients() throws Throwable {
+            val service = getRegisteredService(OAuth20GrantTypes.CLIENT_CREDENTIALS);
+            service.setClientSecrets(new ArrayList<>());
+            servicesManager.save(service);
+            mvc.perform(post("/cas" + CONTEXT + OAuth20Constants.ACCESS_TOKEN_URL)
+                    .headers(HttpUtils.createBasicAuthHeaders(service.getClientId(), StringUtils.EMPTY))
+                    .queryParam(OAuth20Constants.GRANT_TYPE, OAuth20GrantTypes.CLIENT_CREDENTIALS.getType()))
+                .andExpect(status().is4xxClientError())
+                .andExpect(jsonPath("$.access_token").doesNotExist());
+            mvc.perform(post("/cas" + CONTEXT + OAuth20Constants.ACCESS_TOKEN_URL)
+                    .param(OAuth20Constants.CLIENT_ID, service.getClientId())
+                    .param(OAuth20Constants.CLIENT_SECRET, "anything")
+                    .queryParam(OAuth20Constants.GRANT_TYPE, OAuth20GrantTypes.CLIENT_CREDENTIALS.getType()))
+                .andExpect(status().is4xxClientError())
+                .andExpect(jsonPath("$.access_token").doesNotExist());
+
+            service.setSupportedGrantTypes(new HashSet<>());
+            service.setTokenEndpointAuthenticationMethod(OAuth20ClientAuthenticationMethods.CLIENT_SECRET_BASIC.getType());
+            servicesManager.save(service);
+            mvc.perform(post("/cas" + CONTEXT + OAuth20Constants.ACCESS_TOKEN_URL)
+                    .headers(HttpUtils.createBasicAuthHeaders(service.getClientId(), "anything"))
+                    .queryParam(OAuth20Constants.GRANT_TYPE, OAuth20GrantTypes.CLIENT_CREDENTIALS.getType()))
+                .andExpect(status().is4xxClientError())
+                .andExpect(jsonPath("$.access_token").doesNotExist());
+        }
+
+        @Test
         void verifyAccessTokenToAccessTokenExchange() throws Throwable {
             val service = getRegisteredService(UUID.randomUUID().toString(), OAuth20GrantTypes.TOKEN_EXCHANGE);
             val subjectToken = getAccessToken(service.getServiceId(), service.getClientId());

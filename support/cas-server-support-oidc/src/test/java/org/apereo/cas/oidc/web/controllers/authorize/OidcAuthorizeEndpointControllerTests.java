@@ -103,6 +103,27 @@ class OidcAuthorizeEndpointControllerTests {
             assertNull(decorated.getResponse().getHeader(HttpHeaders.LOCATION));
         }
 
+        /**
+         * The OAuth authorization endpoint outside of the OpenID Connect base path does not let an OpenID Connect client
+         * skip a pushed authorization request, with a GET or a POST.
+         */
+        @Test
+        void verifyOAuthEndpointRequestsOfOidcClients() throws Exception {
+            val id = UUID.randomUUID().toString();
+            servicesManager.save(getOidcRegisteredService(id));
+            for (val request : List.of(get("/cas" + OAuth20Constants.BASE_OAUTH20_URL + '/' + OAuth20Constants.AUTHORIZE_URL),
+                post("/cas" + OAuth20Constants.BASE_OAUTH20_URL + '/' + OAuth20Constants.AUTHORIZE_URL))) {
+                val result = mockMvc.perform(request
+                        .param(OAuth20Constants.CLIENT_ID, id)
+                        .param(OAuth20Constants.REDIRECT_URI, "https://oauth.example.org/callback")
+                        .param(OAuth20Constants.RESPONSE_TYPE, OAuth20Constants.CODE)
+                        .param(OAuth20Constants.SCOPE, OidcConstants.StandardScopes.OPENID.getScope())
+                        .with(withHttpRequestProcessor()))
+                    .andReturn();
+                assertEquals(HttpStatus.FORBIDDEN.value(), result.getResponse().getStatus());
+            }
+        }
+
     }
 
     /**

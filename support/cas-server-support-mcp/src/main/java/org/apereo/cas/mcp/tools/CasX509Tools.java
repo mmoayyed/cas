@@ -61,7 +61,8 @@ public class CasX509Tools {
     @McpTool(description = "Read a PEM-encoded client certificate, optionally followed by the rest of its chain, and describe "
         + "each certificate: subject, issuer, serial number, validity, subject alternative names, key usages, extended key "
         + "usages and SHA-256 fingerprint. Then evaluate it the way X.509 authentication of CAS would: whether CAS would "
-        + "accept it, checking trusted issuers, subject patterns, key usage, path length and revocation (which may fetch CRLs), "
+        + "accept it, checking trusted issuers, subject patterns, key usage, path length and revocation (which may fetch CRLs for "
+        + "certificates of a trusted issuer), "
         + "or why not, and the user id CAS would resolve from it. Nobody is signed in. Give only public certificates, never "
         + "private keys.",
         title = "Inspect Certificate",

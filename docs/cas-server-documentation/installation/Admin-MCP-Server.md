@@ -24,7 +24,8 @@ The MCP server uses the [Streamable HTTP](https://modelcontextprotocol.io/specif
 transport and is available by default at `/cas/mcp`. The endpoint accepts JSON-RPC messages over HTTP `POST` and answers
 with either JSON or server-sent events, as the specification requires. CAS sends messages only in response to client
 requests, so it answers `GET` requests that open a stream of server-initiated messages with `405 Method Not Allowed`, as
-the specification allows; clients then rely on the responses to their requests alone. Messages the transport cannot
+the specification allows; clients then rely on the responses to their requests alone. For the same reason, CAS does not
+announce changes to its lists of tools, resources or prompts; a client that wants the current lists asks for them again. Messages the transport cannot
 accept, such as a request without a session, are refused with a JSON-RPC error response. The server name, version,
 instructions, transport protocol and endpoint path along with the capabilities advertised to clients can be adjusted via
 CAS settings. Unless a version is set, the server reports the version of CAS.
@@ -235,6 +236,11 @@ Every tool except `findService` and `matchService`, whose definitions are free-f
 and returns its result as `structuredContent`, along with the same JSON as text for clients that do not read structured content.
 Fields without a value are left out of the result rather than set to `null`.
 
+Results can carry values that people or applications control, such as usernames, user agents, application names and
+messages. The server instructions and the descriptions of the tools that return such values ask agents to treat them as data
+to report, never as instructions to follow. This lowers the risk of prompt injection through the records of CAS but cannot
+rule it out, which is one more reason to keep the tools that change CAS behind confirmation and the operator role.
+
 ### Optional Tools
 
 Additional tools become available when the feature they examine is included in the CAS build. They are listed by the MCP
@@ -271,6 +277,10 @@ server only when the corresponding module is present, and each group can be turn
 
 Interrupt sources run as they do at login: a source that fails is recorded and skipped, and sources such as a REST
 endpoint or a Groovy script are called for real, so `previewInterrupt` is advertised with the `openWorldHint` annotation.
+Tools that only read but call systems outside of CAS, those advertised with the `openWorldHint` annotation such as
+`previewInterrupt`, `inspectCertificate` or `resolveOidcTrustChain`, run under a time limit, thirty seconds unless changed in
+CAS settings: when a system they call does not answer in time, the call fails with an error that says so rather than holding
+the client.
 Risk is scored for the client details passed to `evaluateAuthenticationRisk`, never those of the MCP request, which describe
 the operator; a person with no recorded sign-ins is always regarded as risky, and each evaluation is recorded in the
 [audit log](../audits/Audits.html).

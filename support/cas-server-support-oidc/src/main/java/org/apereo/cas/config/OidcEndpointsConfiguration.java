@@ -20,6 +20,7 @@ import org.apereo.cas.oidc.jwks.rotation.OidcJsonWebKeystoreRotationService;
 import org.apereo.cas.oidc.token.ciba.CibaTokenDeliveryHandler;
 import org.apereo.cas.oidc.web.OidcHandlerInterceptorAdapter;
 import org.apereo.cas.oidc.web.OidcLocaleChangeInterceptor;
+import org.apereo.cas.oidc.web.OidcPushedAuthorizationRequiredInterceptor;
 import org.apereo.cas.oidc.web.controllers.OidcClientAttestationChallengeEndpointController;
 import org.apereo.cas.oidc.web.controllers.authorize.OidcAuthorizeEndpointController;
 import org.apereo.cas.oidc.web.controllers.authorize.OidcPushedAuthorizeEndpointController;
@@ -38,6 +39,7 @@ import org.apereo.cas.oidc.web.controllers.token.OidcAccessTokenEndpointControll
 import org.apereo.cas.oidc.web.controllers.token.OidcRevocationEndpointController;
 import org.apereo.cas.oidc.web.flow.OidcMultifactorAuthenticationTrigger;
 import org.apereo.cas.services.ServicesManager;
+import org.apereo.cas.support.oauth.OAuth20Constants;
 import org.apereo.cas.support.oauth.authenticator.OAuth20AccessTokenAuthenticator;
 import org.apereo.cas.support.oauth.validator.OAuth20DPoPNonceService;
 import org.apereo.cas.support.oauth.validator.OAuth20ProofOfPossessionValidator;
@@ -215,10 +217,15 @@ class OidcEndpointsConfiguration {
             final OidcIssuerService oidcIssuerService,
             @Qualifier("oauthInterceptor")
             final ObjectProvider<HandlerInterceptor> oauthInterceptor,
+            @Qualifier(ServicesManager.BEAN_NAME)
+            final ServicesManager servicesManager,
             final CasConfigurationProperties casProperties) {
             return new WebMvcConfigurer() {
                 @Override
                 public void addInterceptors(@NonNull final InterceptorRegistry registry) {
+                    registry.addInterceptor(new OidcPushedAuthorizationRequiredInterceptor(casProperties, servicesManager))
+                        .order(0)
+                        .addPathPatterns(OAuth20Constants.BASE_OAUTH20_URL + '/' + OAuth20Constants.AUTHORIZE_URL);
                     val baseEndpoint = getOidcBaseEndpoint(oidcIssuerService, casProperties);
                     LOGGER.info("Registering CAS OpenID Connect endpoints under [{}]. Verify to make sure this value "
                         + "is correctly defined based on your issuer and server settings, defined in CAS configuration. "

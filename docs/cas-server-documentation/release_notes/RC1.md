@@ -230,6 +230,11 @@ These numbers come from single runs on one machine and show orders of magnitude 
   does not advertise is refused with `invalid_request` instead of being treated as `plain`, error responses of the
   authorization endpoint carry `iss` as well, and a public client may no longer use its refresh tokens as subject tokens
   of a [token exchange](../authentication/OAuth-ProtocolFlow-TokenExchange.html).
+- {: .fixed data-area="oidc"} A public client can no longer obtain an access token with the client credentials grant, which
+  is meant for confidential clients only. An OpenID Connect application that must use
+  [pushed authorization requests](../authentication/OIDC-Authentication-PAR.html) can no longer skip them by sending its
+  authorization request to the OAuth authorization endpoint, and an `acr` claim requested through the `claims` parameter
+  now activates the matching multifactor authentication provider, as `acr_values` does.
 
 ### MCP Server
 {: .new data-area="operations"}
@@ -258,6 +263,10 @@ The [MCP server](../installation/Admin-MCP-Server.html) offers more tools, promp
   `mcp:read` scope, and `mcp:write` when the tools that change CAS are turned on, without listing them among the
   discovery scopes, and the consent page explains what they let the application do. Clients that register themselves and
   ask for no scope get `mcp:read` but not `mcp:write`, nor the scopes of verifiable credentials, which they must ask for.
+- {: .changed data-area="operations"} Tools that only read but call systems outside of CAS end with an error once
+  `cas.mcp.tool-timeout`{: .cas-setting} passes, instead of holding the client. The server no longer advertises list change
+  notifications it cannot send, and the server instructions and the descriptions of the tools that return values from people
+  or applications ask agents to treat those values as data, never as instructions.
 
 ### REST Ticket API
 {: .fixed data-area="protocols"}
@@ -362,6 +371,9 @@ The [MCP server](../installation/Admin-MCP-Server.html) offers more tools, promp
   [Can I use AI tools?](../../developer/Contributor-Guidelines.html#can-i-use-ai-tools).
 - {: .fixed data-area="ui"} The menu, language and notification controls of the CAS header no longer show a white border
   when they are hovered, clicked or selected; keyboard focus highlights them instead.
+- {: .fixed data-area="authentication"} [X.509 authentication](../authentication/X509-Authentication.html) checks that a
+  certificate comes from a trusted issuer before checking its revocation, so certificates of other issuers no longer make
+  CAS fetch revocation lists.
 - {: .changed} The [cluster topology](../high_availability/Cluster-Topology.html) lists the
   MongoDb servers of the features that store their data in MongoDb, not only the ticket registry, and of every kind of
   deployment: replica set members, standalone servers and the routers of sharded deployments. Each server is listed once

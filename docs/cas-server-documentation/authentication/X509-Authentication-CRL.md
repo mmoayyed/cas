@@ -7,6 +7,9 @@ category: Authentication
 
 # X.509 Authentication - X509 CRL Fetching / Revocation
 
+Revocation is checked only for a chain that contains a certificate of a trusted issuer, once that check has passed, so a
+certificate from any other issuer is refused without fetching a revocation list.
+
 {% include_cached casproperties.html properties="cas.authn.x509.crl-,cas.authn.x509.revocation-checker,cas.authn.x509.cache-" %}
 
 ## X.509 Authentication - LDAP CRL Fetching

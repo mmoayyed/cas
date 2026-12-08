@@ -37,7 +37,8 @@ public class CasAuditTools {
      * @return the matching audit records, newest first
      */
     @McpTool(description = "Find the audit records of a person, newest first, such as authentication failures, "
-        + "ticket validations and access denials. At most " + MAX_RECORDS + " records are returned.",
+        + "ticket validations and access denials. At most " + MAX_RECORDS + " records are returned."
+        + CasMcpToolDescriptions.UNTRUSTED_DATA,
         title = "Find Audit Records",
         generateOutputSchema = true,
         annotations = @McpTool.McpAnnotations(readOnlyHint = true, destructiveHint = false,

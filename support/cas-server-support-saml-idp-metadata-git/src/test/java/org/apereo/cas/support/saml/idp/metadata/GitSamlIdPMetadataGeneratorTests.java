@@ -45,7 +45,7 @@ class GitSamlIdPMetadataGeneratorTests extends BaseGitSamlMetadataTests {
             if (!gitDir.mkdir()) {
                 throw new IllegalArgumentException("Git repository directory location " + gitDir + " cannot be located/created");
             }
-            try (val git = Git.init().setDirectory(gitDir).setBare(false).call()) {
+            try (val git = Git.init().setInitialBranch("master").setDirectory(gitDir).setBare(false).call()) {
                 FileUtils.write(new File(gitDir, "readme.txt"), "text", StandardCharsets.UTF_8);
                 git.add().addFilepattern("*.*").call();
                 git.commit().setSign(false).setMessage("Initial commit").call();

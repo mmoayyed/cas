@@ -350,3 +350,10 @@ description: "CAS OAuth2/OIDC protocol behavior: token endpoint errors, RFC 8707
   without a method stays `plain`. Public clients may never use a refresh token as token exchange subject. Validator
   error redirects go through `OAuth20AuthorizationModelAndViewBuilder` (the OIDC one adds RFC 9207 `iss`), never the
   response mode factory directly.
+- `DefaultOAuth20ClientSecretValidator` accepts any secret from a client that has none, so grants meant for confidential
+  clients must refuse public clients themselves: `OAuth20ClientCredentialsGrantTypeTokenRequestValidator.validateInternal`.
+- `OidcHandlerInterceptorAdapter` covers `/oidc/**` only; `/oauth2.0/authorize` takes OIDC clients too. An OIDC rule that
+  must hold on every authorize path, such as required PAR, needs its own interceptor on the OAuth path
+  (`OidcPushedAuthorizationRequiredInterceptor`, registered in `OidcEndpointsConfiguration.oidcWebMvcConfigurer`).
+- `OidcMultifactorAuthenticationTrigger` reads `acr_values`, else the `acr` claim of `claims` (`id_token` or `userinfo`,
+  `value` or `values`), each from the request or from the query of the `service` URL the login flow carries.

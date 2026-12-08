@@ -126,6 +126,9 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
     "spring.ai.mcp.server.capabilities.resource=true",
     "spring.ai.mcp.server.capabilities.prompt=true",
     "spring.ai.mcp.server.capabilities.completion=true",
+    "spring.ai.mcp.server.tool-change-notification=false",
+    "spring.ai.mcp.server.resource-change-notification=false",
+    "spring.ai.mcp.server.prompt-change-notification=false",
     "cas.monitor.endpoints.json.location=classpath:/McpUserDetails.json",
     "cas.authn.attribute-repository.stub.attributes.mail=casuser@apereo.org",
     "cas.authn.adaptive.policy.require-multifactor.mfa-dummy=198[.]51[.]100[.][0-9]+",
@@ -199,6 +202,8 @@ public abstract class BaseCasMcpTests {
             .andExpect(jsonPath("$.result.serverInfo.version")
                 .value(StringUtils.defaultIfBlank(CasVersion.getVersion(), CasMcpServerVersionPostProcessor.DEFAULT_VERSION)))
             .andExpect(jsonPath("$.result.capabilities.tools").exists())
+            .andExpect(jsonPath("$.result.capabilities[?(@.tools.listChanged == true || @.resources.listChanged == true "
+                + "|| @.prompts.listChanged == true)]").isEmpty())
             .andReturn();
         val sessionId = result.getResponse().getHeader(MCP_SESSION_ID);
         assertNotNull(sessionId);

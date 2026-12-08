@@ -1,6 +1,7 @@
 package org.apereo.cas.configuration.model.support.mcp;
 
 import module java.base;
+import org.apereo.cas.configuration.support.DurationCapable;
 import org.apereo.cas.configuration.support.RequiresModule;
 import lombok.Getter;
 import lombok.Setter;
@@ -26,4 +27,12 @@ public class McpServerProperties implements Serializable {
      */
     @NestedConfigurationProperty
     private McpOAuthProperties oauth = new McpOAuthProperties();
+
+    /**
+     * How long a tool that only reads but calls systems outside of CAS, such as attribute repositories, SAML2 metadata
+     * sources or certificate revocation lists, may run before the call fails with an error, so that a slow or unreachable
+     * system does not hold the request of the MCP client.
+     */
+    @DurationCapable
+    private String toolTimeout = "PT30S";
 }

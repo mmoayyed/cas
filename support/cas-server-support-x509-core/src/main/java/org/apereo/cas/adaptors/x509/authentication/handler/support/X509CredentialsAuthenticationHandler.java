@@ -185,7 +185,9 @@ public class X509CredentialsAuthenticationHandler extends AbstractPreAndPostProc
 
     /**
      * Note: The call to getBasicConstraints returns pathLenConstraints which is generally greater than or equal to zero
-     * when this is a CA cert and -1 when it's not.
+     * when this is a CA cert and -1 when it's not. A chain none of whose certificates names a trusted issuer is refused
+     * before any certificate of it is validated, so that its revocation is never checked: such a certificate must not
+     * make CAS fetch the revocation lists that its distribution points name.
      *
      * @param credential Credential to authenticate.
      * @param service    the requesting service.
@@ -197,17 +199,16 @@ public class X509CredentialsAuthenticationHandler extends AbstractPreAndPostProc
         val x509Credential = (X509CertificateCredential) credential;
         val certificates = x509Credential.getCertificates();
 
+        if (Arrays.stream(certificates).noneMatch(this::isCertificateFromTrustedIssuer)) {
+            LOGGER.warn("A trusted issuer could not be located for the certificate chain");
+            throw new FailedLoginException();
+        }
         var clientCert = (X509Certificate) null;
-        var hasTrustedIssuer = false;
         for (var i = certificates.length - 1; i >= 0; i--) {
             val certificate = certificates[i];
             LOGGER.debug("Evaluating [{}]", CertUtils.toString(certificate));
 
             validate(certificate);
-
-            if (!hasTrustedIssuer) {
-                hasTrustedIssuer = isCertificateFromTrustedIssuer(certificate);
-            }
 
             val pathLength = certificate.getBasicConstraints();
             if (pathLength < 0) {
@@ -217,12 +218,12 @@ public class X509CredentialsAuthenticationHandler extends AbstractPreAndPostProc
                 LOGGER.debug("Found valid CA certificate");
             }
         }
-        if (hasTrustedIssuer && clientCert != null) {
+        if (clientCert != null) {
             x509Credential.setCertificate(clientCert);
             return new DefaultAuthenticationHandlerExecutionResult(this, x509Credential,
                 this.principalFactory.createPrincipal(x509Credential.getId()));
         }
-        LOGGER.warn("Either client certificate could not be determined, or a trusted issuer could not be located");
+        LOGGER.warn("A client certificate could not be determined");
         throw new FailedLoginException();
     }
 
