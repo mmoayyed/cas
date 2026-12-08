@@ -83,6 +83,18 @@ General view, theme and template rules are in the `cas-ui` skill.
   Entries for the text typed itself (a username, an address, a ticket id) come from `typedEntries`; a ticket id is
   never remembered (`isSecret`: ticket ids and JWT-shaped tokens; an entry with `remembered: false`).
 - Save a file the browser built or fetched with `savePalantirFile(blob, name)` (palantir-utils.js).
+- A polled table refreshes through `replacePalantirTableRows(table, rows, draw)`: one `rows.add`, one draw, and nothing
+  at all when the rows equal what it shows. `highlightElements(root)` highlights only the code blocks in `root`; log
+  panes carry `hljs nohighlight` and are never highlighted. The log file is read with `Range` requests from where the
+  last read stopped (`refreshLogFile`), CAS events with `since` from the newest one shown (`PalantirCasEvents`).
+- A panel read once, or when asked, shows its read status with `PalantirReadStatus.track(panel, name, read)` (a pill
+  like a poll's, with Refresh); call the function it returns to read again so the pill follows. A lookup that fills a
+  panel goes through `PalantirBusy.during`; a request nobody awaits still gets a `.fail`. Outcomes use
+  `PalantirDialogs.done/error/info/confirm/wait`, never `Swal.fire("Success", ...)`. Remove table rows with
+  `removePalantirRows(rows)`, which keeps the focus on the table. "Single Sign-On" in labels, both parts capitalized.
+- A library only one page uses goes into that page's bundle (`scripts` in casPalantirDashboardView.html), its
+  stylesheet too: `PalantirScripts` loads a `.css` entry as a stylesheet placed before Palantir's own. Palantir's
+  layout sets `deviceScriptsDisabled`, so fragments/scripts.html leaves out fingerprintjs and dexie.
 - Suggestions in a SweetAlert input: a jQuery UI autocomplete with `appendTo: popup` (in `didOpen`) and
   `palantir-suggestion` items, as `suggestPalantirLoggerNames` does; appended to the body, the menu (z-index 1000)
   hides behind the dialog. Enter on a highlighted suggestion fills it and confirms the dialog.

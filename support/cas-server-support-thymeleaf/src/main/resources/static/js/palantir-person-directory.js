@@ -195,32 +195,36 @@ async function initializePersonDirectoryOperations() {
         }
     });
 
-    $("button[name=personDirectoryButton]").off().on("click", () => {
+    let personDirectoryShown = null;
+    $("button[name=personDirectoryButton]").off().on("click", async () => {
         if (CasActuatorEndpoints.personDirectory()) {
             const form = document.getElementById("fmPersonDirectory");
             if (!form.reportValidity()) {
                 return false;
             }
             const username = $("#personUsername").val();
-            personDirectoryTable.clear();
-            $.ajax({
-                url: `${CasActuatorEndpoints.personDirectory()}/cache/${encodeURIComponent(username)}`,
-                type: "GET",
-                contentType: "application/json",
-                success: (response, status, xhr) => {
-                    for (const [key, values] of Object.entries(response.attributes)) {
-                        personDirectoryTable.row.add({
-                            0: `${palantirCode(key)}`,
-                            1: `${palantirCode(values)}`
-                        });
-                    }
-                    personDirectoryTable.draw();
-                },
-                error: (xhr, status, error) => {
-                    console.error("Error fetching data:", error);
-                    displayBanner(xhr);
-                }
+            const {answered, value: response} = await PalantirBusy.during({
+                region: "#attributeresolution-tab",
+                after: "#fmPersonDirectory",
+                button: "button[name=personDirectoryButton]",
+                label: `Resolving the attributes of ${username}`,
+                failure: `The attributes of ${username} could not be resolved`,
+                showing: () => personDirectoryShown === null ? null : `the attributes of ${personDirectoryShown}`,
+                request: () => $.ajax({
+                    url: `${CasActuatorEndpoints.personDirectory()}/cache/${encodeURIComponent(username)}`,
+                    type: "GET",
+                    contentType: "application/json"
+                })
             });
+            if (answered) {
+                personDirectoryShown = username;
+                personDirectoryTable.clear();
+                personDirectoryTable.rows.add(Object.entries(response?.attributes ?? {}).map(([key, values]) => ({
+                    0: `${palantirCode(key)}`,
+                    1: `${palantirCode(values)}`
+                })));
+                personDirectoryTable.draw();
+            }
         }
     });
 
@@ -1087,7 +1091,7 @@ function deleteAllAttributeDefinitions() {
         }
     });
     if (keys.length === 0) {
-        Swal.fire("Pay Attention!", "There are no attribute definitions to delete.", "info");
+        PalantirDialogs.info("No Attribute Definitions", "There are no attribute definitions to delete.");
         return;
     }
     PalantirDialogs.confirm({
@@ -1102,7 +1106,7 @@ function deleteAllAttributeDefinitions() {
                 data: JSON.stringify(keys),
                 success: () => {
                     reloadAttributeDefinitionsTable();
-                    Swal.fire("Success", "All attribute definitions deleted.", "success");
+                    PalantirDialogs.done("Attribute Definitions Deleted", "Every attribute definition is deleted.");
                 },
                 error: (xhr, status, error) => {
                     console.error("Error deleting resources:", error);
@@ -1152,7 +1156,7 @@ function importAttributeDefinitions(fileInput) {
                 data: JSON.stringify(definitions),
                 success: () => {
                     reloadAttributeDefinitionsTable();
-                    Swal.fire("Success", `Imported ${definitions.length} attribute definition(s).`, "success");
+                    PalantirDialogs.done("Attribute Definitions Imported", `Imported ${definitions.length} attribute definition${definitions.length === 1 ? "" : "s"}.`);
                 },
                 error: (xhr, status, error) => {
                     console.error(`Error importing: ${status} / ${error} / ${xhr.responseText}`);
@@ -1160,7 +1164,7 @@ function importAttributeDefinitions(fileInput) {
                 }
             });
         } catch (ex) {
-            Swal.fire("Error", "Invalid JSON file.", "error");
+            PalantirDialogs.error("Nothing Imported", "The file is not valid JSON.");
         }
         fileInput.value = "";
     };
@@ -1661,7 +1665,7 @@ function openAttributeDefinitionDialog(existingDefinition) {
                     success: () => {
                         dialogContainer.dialog("close");
                         reloadAttributeDefinitionsTable();
-                        Swal.fire("Success", isEditMode ? "Attribute definition updated successfully." : "Attribute definition created successfully.", "success");
+                        PalantirDialogs.done(isEditMode ? "Attribute Definition Updated" : "Attribute Definition Created");
                     },
                     error: (xhr, status, error) => {
                         console.error(`Error: ${status} / ${error} / ${xhr.responseText}`);

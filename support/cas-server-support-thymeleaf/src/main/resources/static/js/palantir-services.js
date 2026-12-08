@@ -537,7 +537,7 @@ async function initializeServiceButtons() {
                             type: "DELETE",
                             headers: {"Content-Type": "application/json"},
                             success: async () => {
-                                $("#applicationsTable").DataTable().row(context.$row).remove().draw();
+                                removePalantirRows($("#applicationsTable").DataTable().row(context.$row));
                                 await fetchServices(() => updateNavigationSidebar());
                                 await PalantirApplicationRestore.deleted({ids: [String(serviceId)], names: [name], title: `${name} Deleted`});
                             },
@@ -997,13 +997,8 @@ async function initializeFooterButtons() {
                             PalantirDialogs.error("The Application Definition Is Not Valid", "CAS cannot read this definition.");
                             return;
                         }
-                        const message = `
-                            The given application definition is valid and can be parsed by CAS. Please note that validity
-                            does not imply behavioral correctness. It only indicates that the generated
-                            application definition adheres to the expected schema and structure required by CAS
-                            and can be stored successfully.
-                        `;
-                        Swal.fire("Success", message, "info");
+                        PalantirDialogs.done("Definition Is Valid", "CAS can read and store this application definition. "
+                            + "That it is valid does not mean it behaves as intended.");
                     },
                     error: (xhr, status, error) => {
                         console.error(`Error: ${status} / ${error} / ${xhr.responseText}`);

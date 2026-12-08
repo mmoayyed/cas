@@ -149,7 +149,8 @@ description: "Review and extend the CAS MCP server (support/cas-server-support-m
   tokens with the OAuth `oauthProofOfPossessionValidator` through `OAuth20Utils.verifyProofOfPossession` (never a copy of its
   checks), answers every refusal with `OAuth20Utils.protectedResourceErrorResponse` plus `resource_metadata`, and sets a `CasMcpBearerTokenAuthentication` (principal id, client id, scopes) without saving it, and grants
   `ROLE_MCP_ADMIN` only from `cas.mcp.oauth.required-attributes` (empty matches nobody), and `ROLE_MCP_OPERATOR` only with the
-  `mcp:write` scope plus `cas.mcp.oauth.operator-required-attributes` (`grantRoles`), checked against attributes resolved
+  `mcp:write` scope plus `cas.mcp.oauth.operator-required-attributes` (`grantRoles`; without the scope a matching person gets
+  the `MCP_OPERATOR_STEP_UP` authority, not a role, which only lists operator tools), checked against attributes resolved
   through `defaultPrincipalResolver` (token principal as current principal): a token's principal carries only the attributes
   released to the client, so `memberOf` and the like are usually missing there. A `tools/call` of an operator tool (found
   by `findOperatorTools`: `@McpTool` methods under `org.apereo.cas.mcp.` whose `@PreAuthorize` names `MCP_OPERATOR`) with a
@@ -179,7 +180,8 @@ description: "Review and extend the CAS MCP server (support/cas-server-support-m
   `findAllowedResource`) so the tool and the protocol endpoints decide resource indicators the same way; new tools are
   added to `CasMcpServerTests.CAS_TOOLS` and to the optional-tool lists of the `mcp-server-*` scenarios.
 - Tool lists are filtered per caller (`CasMcpToolListFilter`, an SDK `McpSyncListFilter`): operator tools (from
-  `CasMcpBearerTokenAuthenticationFilter.findOperatorTools`) need `ROLE_MCP_OPERATOR`, every other tool `ROLE_MCP_ADMIN`.
+  `CasMcpBearerTokenAuthenticationFilter.findOperatorTools`) need `ROLE_MCP_OPERATOR` or the `MCP_OPERATOR_STEP_UP`
+  authority, every other tool `ROLE_MCP_ADMIN`.
   Spring AI 2.1 wires it through `org.springframework.ai.mcp.customizer.McpServerCustomizer` beans whose type argument must
   match exactly: `McpServerCustomizer<McpServer.SyncSpecification<?>>` adds the filter, and
   `McpServerCustomizer<WebMvcStreamableServerTransportProvider.Builder>` sets the context extractor that puts the request's
@@ -189,8 +191,9 @@ description: "Review and extend the CAS MCP server (support/cas-server-support-m
   scope hierarchies. The server version defaults to the CAS version (`CasMcpServerVersionPostProcessor`, only when Spring
   AI's `1.0.0` default is left). The unconfirmed-write warning goes to the client with the arguments and to the CAS log
   with the tool name only.
-- Operator tools are listed only to `MCP_OPERATOR`, so a client holding an `mcp:read`-only token never sees them and never
-  triggers the `insufficient_scope` step-up; the docs tell clients to ask for `mcp:write` up front.
+- Operator tools are listed to `MCP_OPERATOR` and to `MCP_OPERATOR_STEP_UP` (not a role: a token person who matches the
+  operator attributes but whose token lacks `mcp:write`), so a normal client calls one and gets the `insufficient_scope`
+  step-up; Basic callers without the role never see them.
 - `mcp:read`/`mcp:write` need no discovery setting: `OidcServerDiscoverySettingsFactory.resolveScopesSupported` adds them when
   the `AI.mcp-oauth` (and `AI.mcp-write`) features are registered, and `CasMcpProtectedResource` reuses its constants. Tests
   share the static feature registry across contexts, so assert only presence of `mcp:write`, never absence.

@@ -129,13 +129,21 @@ function configureSaml2ClientMetadataButtons() {
     dialog["open"]();
     }
 
-    function showSaml2ClientSpMetadata(clientName) {
-        const url = `${PalantirDashboardConfiguration.casServerPrefix()}/sp/${clientName}/metadata`;
-        $.get(url, payload => showSamlMetadata(payload));
+    async function showSaml2ClientSpMetadata(clientName) {
+        const url = `${PalantirDashboardConfiguration.casServerPrefix()}/sp/${encodeURIComponent(clientName)}/metadata`;
+        const {answered, value: payload} = await PalantirBusy.during({
+            region: "#delegatedClientsCards",
+            label: `Reading the service provider metadata of ${clientName}`,
+            failure: `The service provider metadata of ${clientName} could not be read`,
+            request: () => $.get(url)
+        });
+        if (answered) {
+            await showSamlMetadata(payload);
+        }
     }
 
     async function showSaml2ClientIdpMetadata(clientName) {
-        const url = `${PalantirDashboardConfiguration.casServerPrefix()}/sp/${clientName}/idp/metadata`;
+        const url = `${PalantirDashboardConfiguration.casServerPrefix()}/sp/${encodeURIComponent(clientName)}/idp/metadata`;
         const {answered, value: payload} = await PalantirBusy.during({
             region: "#delegatedClientsCards",
             label: `Reading the identity provider metadata of ${clientName}`,

@@ -484,13 +484,22 @@
                             </div>
                             <div class="heap-dump-actions">
                                 <button data-palantir-write="heapDumpAnalysis" id="refreshHeapDumpAnalysisButton"
-                                        type="button"
+                                        type="button" title="CAS takes a heap dump and analyzes it without sending it to the browser"
                                         class="mdc-button mdc-button--raised">
                                     <span class="mdc-button__label">
                                         <i class="mdc-tab__icon mdi mdi-refresh" aria-hidden="true"></i>
-                                        Refresh
+                                        Analyze Now
                                     </span>
                                 </button>
+                                <button data-palantir-write="heapDumpAnalysis" id="analyzeHeapDumpFileButton"
+                                        type="button" title="Analyze a heap dump file from this computer"
+                                        class="mdc-button mdc-button--raised">
+                                    <span class="mdc-button__label">
+                                        <i class="mdc-tab__icon mdi mdi-file-upload-outline" aria-hidden="true"></i>
+                                        Analyze a File
+                                    </span>
+                                </button>
+                                <input type="file" id="analyzeHeapDumpFileInput" accept=".hprof" hidden/>
                             </div>
                         </div>
                     </div>

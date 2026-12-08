@@ -5,27 +5,27 @@ async function initializeTicketsOperations() {
     const ticketEditor = initializeAceEditor("ticketEditor");
     ticketEditor.setReadOnly(true);
 
-    $("button#searchTicketButton").off().on("click", () => {
+    $("button#searchTicketButton").off().on("click", async () => {
         const ticket = document.getElementById("ticket");
         if (!ticket.checkValidity()) {
             ticket.reportValidity();
             return false;
         }
         const ticketId = $(ticket).val();
-        const type = $("#ticketDefinitions .mdc-list-item--selected").attr("data-value").trim();
-        if (ticket && type) {
+        const type = String($("#ticketDefinitions .mdc-list-item--selected").attr("data-value") ?? "").trim();
+        if (type && CasActuatorEndpoints.ticketRegistry()) {
             const decode = new mdc.switchControl.MDCSwitch(document.getElementById("decodeTicketButton")).selected;
-            ticketEditor.setValue("");
-            if (CasActuatorEndpoints.ticketRegistry()) {
-                $.get(`${CasActuatorEndpoints.ticketRegistry()}/query?type=${encodeURIComponent(type)}&id=${encodeURIComponent(ticketId)}&decode=${encodeURIComponent(decode)}`,
-                    response => {
-                        ticketEditor.setValue(JSON.stringify(response, null, 2));
-                        ticketEditor.gotoLine(1);
-                    })
-                    .fail((xhr, status, error) => {
-                        console.error("Error fetching data:", error);
-                        displayBanner(xhr);
-                    });
+            const {answered, value: response} = await PalantirBusy.during({
+                region: "#ticketRegistryOps-tab",
+                after: "#ticketRegistryOps-tab form",
+                button: "#searchTicketButton",
+                label: `Looking up the ${type} ticket`,
+                failure: `The ${type} ticket could not be read`,
+                request: () => $.get(`${CasActuatorEndpoints.ticketRegistry()}/query`, {type, id: ticketId, decode})
+            });
+            if (answered) {
+                ticketEditor.setValue(JSON.stringify(response, null, 2));
+                ticketEditor.gotoLine(1);
             }
         }
     });
@@ -178,19 +178,23 @@ async function initializeTicketsOperations() {
         }
 
         palantirTicketDefinitions = palantirTicketDefinitions ?? new mdc.select.MDCSelect(document.getElementById("ticketDefinitionsSelect"));
+        palantirTicketDefinitions.layoutOptions?.();
         palantirTicketDefinitions.selectedIndex = 0;
     }
 
     const ticketRegistryEndpoint = CasActuatorEndpoints.ticketRegistry();
     if (ticketRegistryEndpoint) {
-        palantirTicketCatalog = $.get(`${ticketRegistryEndpoint}/ticketCatalog`, renderTicketCatalog)
-            .fail((xhr, status, error) => {
-                console.error("Error fetching data:", error);
-                $("#ticketCatalogCards").empty();
-                $("#ticketCatalogSummary").addClass("d-none");
-                setTicketCardsStatus("#ticketCatalogStatus", "mdi-alert-circle", "Unable to load the ticket catalog.");
-                displayBanner(xhr);
-            });
+        PalantirReadStatus.track("#ticketCatalogOps-tab", "the ticket catalog", () => {
+            palantirTicketCatalog = $.get(`${ticketRegistryEndpoint}/ticketCatalog`, renderTicketCatalog)
+                .fail((xhr, status, error) => {
+                    console.error("Error fetching data:", error);
+                    $("#ticketCatalogCards").empty();
+                    $("#ticketCatalogSummary").addClass("d-none");
+                    setTicketCardsStatus("#ticketCatalogStatus", "mdi-alert-circle", "Unable to load the ticket catalog.");
+                    displayBanner(xhr);
+                });
+            return palantirTicketCatalog;
+        });
     } else {
         setTicketCardsStatus("#ticketCatalogStatus", "mdi-ticket-off-outline", "The ticket catalog endpoint is unavailable.");
     }

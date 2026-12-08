@@ -135,19 +135,38 @@ function renderHeapDumpRetainedCell(entry) {
         </div>`;
 }
 
-async function fetchHeapDumpFile() {
-    const response = await fetch(CasActuatorEndpoints.heapDump(), {
-        credentials: "include"
+/**
+ * Have CAS take a heap dump and analyze it on the server, so the dump never travels to the browser.
+ *
+ * @returns {Promise<object>} the analysis
+ */
+async function analyzeCurrentHeap() {
+    const endpoint = new URL(`${CasActuatorEndpoints.heapDumpAnalysis()}/current`, window.location.href);
+    const response = await fetch(endpoint.toString(), {
+        method: "POST",
+        credentials: "include",
+        headers: {
+            Accept: "application/json"
+        }
     });
-    if (!response.ok) {
-        throw {status: response.status, message: "Unable to capture heap dump."};
+    if (response.status === 409) {
+        throw {status: 409, message: "CAS is analyzing another heap dump. Try again once it is done."};
     }
-    return response.blob();
+    if (!response.ok) {
+        throw {status: response.status, message: "CAS could not take and analyze a heap dump."};
+    }
+    return response.json();
 }
 
+/**
+ * Have CAS analyze a heap dump file chosen from this computer.
+ *
+ * @param heapDump the file
+ * @returns {Promise<object>} the analysis
+ */
 async function analyzeHeapDumpFile(heapDump) {
     const formData = new FormData();
-    formData.append("file", heapDump, "heapdump.hprof");
+    formData.append("file", heapDump, heapDump.name || "heapdump.hprof");
     const endpoint = new URL(CasActuatorEndpoints.heapDumpAnalysis(), window.location.href);
     const response = await fetch(endpoint.toString(), {
         method: "POST",

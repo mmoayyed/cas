@@ -1,6 +1,6 @@
 <!DOCTYPE html>
 <html xmlns:layout="http://www.ultraq.net.nz/thymeleaf/layout"
-      layout:decorate="~{layout(mainContentClass='container-xxl', themeBuilderDisabled=true)}">
+      layout:decorate="~{layout(mainContentClass='container-xxl', themeBuilderDisabled=true, deviceScriptsDisabled=true)}">
 
 <head>
     <meta http-equiv="X-UA-Compatible" content="IE=edge"/>
@@ -42,20 +42,16 @@
     <link rel="stylesheet" type="text/css" th:href="@{#{webjars.jqueryui.css}}" />
     
     <script type="text/javascript" defer th:src="@{#{webjars.jqueryui.js}}"></script>
-    <script type="text/javascript" defer th:src="@{#{webjars.trumbowyg.js}}"></script>
     <script type="text/javascript" defer th:src="@{#{webjars.contextmenu.js}}"></script>
     <script type="text/javascript" defer th:src="@{#{webjars.contextmenu.position.js}}"></script>
     <script type="text/javascript" defer th:src="@{#{webjars.highlight.js}}"></script>
     <script type="text/javascript" defer th:src="@{#{webjars.chart.js}}"></script>
     <script type="text/javascript" defer th:src="@{#{webjars.sweet-alert.js}}"></script>
     <script type="text/javascript" defer th:src="@{#{webjars.notyf.js}}"></script>
-    <script type="text/javascript" defer th:src="@{#{webjars.jsyaml.js}}"></script>
     <script type="text/javascript" defer th:src="@{#{webjars.hotkeys.js}}"></script>
     <script type="text/javascript" defer th:src="@{#{webjars.tomselect.js}}"></script>
 
-    <link rel="stylesheet" type="text/css" th:href="@{#{webjars.trumbowyg.css}}" />
     <link rel="stylesheet" type="text/css" th:href="@{#{webjars.sweet-alert.css}}" />
-    <link rel="stylesheet" type="text/css" th:href="@{#{webjars.animate.css}}" />
     <link rel="stylesheet" type="text/css" th:href="@{#{webjars.notyf.css}}" />
     <link rel="stylesheet" type="text/css" th:href="@{#{webjars.dataTables.jqueryui.css}}" />
     <link rel="stylesheet" type="text/css" th:href="@{#{webjars.tomselect.css}}" />
@@ -93,6 +89,8 @@
                         /*[[@{#{webjars.jsdiff.js}}]]*/ ""
                     ],
                     fields: [
+                        /*[[@{#{webjars.trumbowyg.css}}]]*/ "",
+                        /*[[@{#{webjars.trumbowyg.js}}]]*/ "",
                         /*[[@{/js/palantir-services-wizard-fields.js}]]*/ ""
                     ],
                     applications: [
@@ -149,6 +147,7 @@
                         /*[[@{/js/palantir-sso.js}]]*/ ""
                     ],
                     configuration: [
+                        /*[[@{#{webjars.jsyaml.js}}]]*/ "",
                         /*[[@{/js/palantir-cas-config.js}]]*/ ""
                     ],
                     attributes: [
@@ -207,7 +206,7 @@
 
 <main class="container mt-3 mb-3">
     <div layout:fragment="content" id="dashboard" class="d-none">
-        <a class="palantir-skip-link" href="#palantirMainPanel">Skip to main content</a>
+        <a class="palantir-skip-link" href="#palantirMainPanel">Skip to Main Content</a>
         <h1 class="palantir-sr-only">Palantir Dashboard</h1>
         
         <div th:replace="~{fragments/palantir/navigationsidebar :: main}"/>

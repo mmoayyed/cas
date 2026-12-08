@@ -58,11 +58,11 @@
                     </label>
                 </div>
                 
-                <div class="d-flex">
-                    <pre><code id="logDataStream" style="height: 75vh; overflow-y: scroll;overflow-x: hidden;"
-                               class="border-rounded language-json text-wrap"></code></pre>
-                    <pre><code id="logFileStream" style="height: 75vh; overflow-y: scroll;overflow-x: hidden;"
-                               class="border-rounded language-json text-wrap"></code></pre>
+                <div class="palantir-log-panes">
+                    <pre><code id="logDataStream"
+                               class="border-rounded hljs nohighlight text-wrap"></code></pre>
+                    <pre><code id="logFileStream"
+                               class="border-rounded hljs nohighlight text-wrap"></code></pre>
                 </div>
                 <div th:replace="~{fragments/switchbutton :: switchbutton (id='scrollLogs', label='screen.checkbox.scrolllogs.title')}"/>
 

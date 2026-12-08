@@ -10,7 +10,8 @@ Run these steps, in order, before reporting the work as done. The rules behind t
 1. Compile what changed, main and test sources, with Error Prone, each changed module on its own class path so a
    missing test dependency shows (see Conventions in AGENTS.md, the `cas-testing` skill and, in a sandbox without
    Gradle, the `cas-sandbox-verification` skill). Where subagents are available, the `cas-verifier` subagent runs
-   this step, step 2 and the targeted tests, and reports only failures.
+   this step, step 2, the `ci/checks` codebase checks and the targeted tests, and reports only failures; hand any
+   failure, and any build or CI failure the maintainer reports, to the `cas-failure-triage` subagent.
 2. Run Checkstyle on every changed Java file (rule below), and fix what it reports; the rules it enforces and the Lombok
    constructions to use instead of hand-written code are in the `cas-java-style` skill.
 3. Run `git --no-optional-locks diff --check`, and check that changed documentation pages (release notes aside) name no

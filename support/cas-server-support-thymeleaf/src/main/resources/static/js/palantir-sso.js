@@ -10,7 +10,7 @@ function removeSpringSession(id) {
                     type: "DELETE",
                     contentType: "application/x-www-form-urlencoded",
                     success: () => {
-                        $("#springSessionsTable").DataTable().rows((index, data) => data.sessionId === id).remove().draw();
+                        removePalantirRows($("#springSessionsTable").DataTable().rows((index, data) => data.sessionId === id));
                     },
                     error: (xhr, status, error) => {
                         console.error("Error fetching data:", error);
@@ -384,7 +384,7 @@ async function initializeSsoSessionOperations() {
                         url: `${CasActuatorEndpoints.ssoSessions()}/${encodeURIComponent(ticket)}`,
                         type: "DELETE",
                         contentType: "application/x-www-form-urlencoded",
-                        success: () => ssoSessionsTable.rows((index, data) => data.ticketGrantingTicket === ticket).remove().draw(),
+                        success: () => removePalantirRows(ssoSessionsTable.rows((index, data) => data.ticketGrantingTicket === ticket)),
                         error: (xhr, status, error) => {
                             console.error("Error fetching data:", error);
                             displayBanner(xhr);

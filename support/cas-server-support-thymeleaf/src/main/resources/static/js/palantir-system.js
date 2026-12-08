@@ -35,6 +35,9 @@ async function initializeSystemOperations() {
                     label: type
                 }));
                 auditEventsChart.update();
+            }).fail(xhr => {
+                console.error("The audit events could not be read for their chart", xhr);
+                displayBanner(xhr);
             });
         }
     }
@@ -524,10 +527,9 @@ async function initializeSystemOperations() {
 
     function renderHttpExchanges() {
         const filtered = httpExchangeEntries.filter(httpExchangeMatchesFilters);
-        httpExchangesTable.clear();
-        filtered.forEach(entry => httpExchangesTable.row.add(entry));
-        httpExchangesTable.draw();
-        httpExchangesTable.columns.adjust();
+        if (replacePalantirTableRows(httpExchangesTable, filtered, true)) {
+            httpExchangesTable.columns.adjust();
+        }
     }
 
     async function refreshHttpExchanges() {
@@ -562,10 +564,9 @@ async function initializeSystemOperations() {
         const entries = $("#httpTracesErrorsOnly").val() === "true"
             ? httpTraceEntries.filter(entry => entry.error)
             : httpTraceEntries;
-        httpTracesTable.clear();
-        entries.forEach(entry => httpTracesTable.row.add(entry));
-        httpTracesTable.draw();
-        httpTracesTable.columns.adjust();
+        if (replacePalantirTableRows(httpTracesTable, entries, true)) {
+            httpTracesTable.columns.adjust();
+        }
     }
 
     async function refreshHttpTraces() {
@@ -660,8 +661,8 @@ async function initializeSystemOperations() {
         heapDumpClassesTable.columns.adjust();
     }
 
-    async function refreshHeapDumpAnalysis() {
-        if (!CasActuatorEndpoints.heapDump() || !CasActuatorEndpoints.heapDumpAnalysis()) {
+    async function refreshHeapDumpAnalysis(file = null) {
+        if (!CasActuatorEndpoints.heapDumpAnalysis()) {
             hideElements($("#heapDumpAnalysisContainer"));
             return;
         }
@@ -671,14 +672,14 @@ async function initializeSystemOperations() {
             return;
         }
         heapDumpClassesTable.clear();
-        const refreshButton = $("#refreshHeapDumpAnalysisButton");
+        const refreshButton = $("#refreshHeapDumpAnalysisButton, #analyzeHeapDumpFileButton");
         refreshButton.prop("disabled", true);
-        showHeapDumpAnalysisProgress("Capturing heap dump...", 20);
+        showHeapDumpAnalysisProgress(file === null
+            ? "CAS is taking a heap dump and analyzing it..."
+            : `Uploading ${file.name} for analysis...`, 30);
 
         try {
-            const heapDump = await fetchHeapDumpFile();
-            updateHeapDumpAnalysisProgress("Uploading heap dump for analysis...", 55);
-            const response = await analyzeHeapDumpFile(heapDump);
+            const response = file === null ? await analyzeCurrentHeap() : await analyzeHeapDumpFile(file);
             updateHeapDumpAnalysisProgress("Rendering heap dump analysis...", 85);
             heapDumpAnalysisEntries = getHeapDumpAnalysisEntries(response)
                 .map(normalizeHeapDumpEntry)
@@ -688,7 +689,7 @@ async function initializeSystemOperations() {
             if (heapDumpAnalysisEntries.length === 0) {
                 $("#heapDumpAnalysisStatus").text("Heap dump analysis returned no class histogram data.");
                 renderHeapDumpClasses(heapDumpAnalysisEntries);
-                Swal.fire("No Results", "Heap dump analysis returned no class histogram data.", "info");
+                PalantirDialogs.info("No Results", "Heap dump analysis returned no class histogram data.");
                 return;
             }
 
@@ -709,21 +710,27 @@ async function initializeSystemOperations() {
         } catch (error) {
             console.debug("Unable to fetch heap dump analysis data", error);
             $("#heapDumpAnalysisStatus").text("Unable to analyze heap dump.");
-            Swal.fire("Error", getHeapDumpAnalysisErrorMessage(error), "error");
+            PalantirDialogs.error("The Heap Dump Could Not Be Analyzed", getHeapDumpAnalysisErrorMessage(error));
         } finally {
             refreshButton.prop("disabled", false);
         }
     }
 
     async function configureHeapDumpAnalysis() {
-        if (!CasActuatorEndpoints.heapDump() || !CasActuatorEndpoints.heapDumpAnalysis()) {
+        if (!CasActuatorEndpoints.heapDumpAnalysis()) {
             hideElements($("#heapDumpAnalysisContainer"));
             return;
         }
 
         showElements($("#heapDumpAnalysisContainer"));
-        $("#refreshHeapDumpAnalysisButton").off("click").on("click", refreshHeapDumpAnalysis);
-        window.refreshHeapDumpAnalysis = refreshHeapDumpAnalysis;
+        $("#refreshHeapDumpAnalysisButton").off("click").on("click", () => refreshHeapDumpAnalysis());
+        $("#analyzeHeapDumpFileButton").off("click").on("click", () => $("#analyzeHeapDumpFileInput").val("").trigger("click"));
+        $("#analyzeHeapDumpFileInput").off("change").on("change", event => {
+            const file = event.target.files?.[0];
+            if (file) {
+                refreshHeapDumpAnalysis(file);
+            }
+        });
 
         if (heapDumpAnalysisEntries.length === 0) {
             heapDumpClassesTable.clear().draw();
@@ -1252,9 +1259,9 @@ async function initializeSystemOperations() {
             }
             systemTable.draw();
 
-            highlightElements();
             $("#casServerPrefix").text(PalantirDashboardConfiguration.casServerPrefix());
             $("#casServerHost").text(response.server["host"]);
+            highlightElements("#casServerPrefix, #casServerHost");
         });
     }
 
@@ -1386,7 +1393,7 @@ async function initializeSystemOperations() {
                         type: "POST",
                         headers: {"Content-Type": "application/json"},
                         success: response => {
-                            Swal.fire("Shutting Down...", "CAS will start to shutdown shortly. You may close this window.", "info");
+                            PalantirDialogs.info("Shutting Down", "CAS will shut down shortly. You may close this window.");
                         },
                         error: (xhr, status, error) => {
                             console.error("Error deleting resource:", error);

@@ -1589,27 +1589,33 @@ async function initializeAuthenticationOperations() {
             }
         });
 
-        $("#pmFetchHistoryButton").on("click", () => {
+        let pmPasswordHistoryShown = null;
+        $("#pmFetchHistoryButton").on("click", async () => {
             const form = document.getElementById("fmPasswordHistory");
             if (!form.reportValidity()) {
                 return;
             }
             const username = $("#pmHistoryUsername").val().trim();
-            $.get(`${CasActuatorEndpoints.passwordManagement()}/history/${encodeURIComponent(username)}`, records => {
-                pmPasswordHistoryTable.clear();
-                for (const record of records) {
-                    pmPasswordHistoryTable.row.add([
-                        `${palantirCode(record.id)}`,
-                        record.username,
-                        `${palantirCode(record.password)}`,
-                        record.recordDate
-                    ]);
-                }
-                pmPasswordHistoryTable.draw();
-            }).fail((xhr) => {
-                console.error("Error fetching password history:", xhr.responseText);
-                displayBanner(xhr);
+            const {answered, value: records} = await PalantirBusy.during({
+                region: "#passwordmanagement-tab",
+                after: "#fmPasswordHistory",
+                button: "#pmFetchHistoryButton",
+                label: `Reading the password history of ${username}`,
+                failure: `The password history of ${username} could not be read`,
+                showing: () => pmPasswordHistoryShown === null ? null : `the password history of ${pmPasswordHistoryShown}`,
+                request: () => $.get(`${CasActuatorEndpoints.passwordManagement()}/history/${encodeURIComponent(username)}`)
             });
+            if (answered) {
+                pmPasswordHistoryShown = username;
+                pmPasswordHistoryTable.clear();
+                pmPasswordHistoryTable.rows.add((Array.isArray(records) ? records : []).map(record => [
+                    `${palantirCode(record.id)}`,
+                    escapePalantirMarkup(record.username),
+                    `${palantirCode(record.password)}`,
+                    escapePalantirMarkup(record.recordDate)
+                ]));
+                pmPasswordHistoryTable.draw();
+            }
         });
     }
 

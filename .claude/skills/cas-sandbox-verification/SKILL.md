@@ -47,6 +47,9 @@ description: "Compile and test CAS changes from a restricted sandbox or remote V
 
 ## Compile checks without Gradle
 
+- The `ci/checks` codebase checks need only JDK 25, no Gradle or Maven Central: `java ci/checks/<Check>.java .` from
+  the repository root. In the cloud container, stage a `git --no-optional-locks archive` of the tree through `build/`
+  and run them with the apt JDK 25 there; Checkstyle over every main and test source also runs there in about 90 s.
 - When a scenario was built locally, `webapp/cas-server-webapp-<server>/build/libs/*.war` holds every runtime jar of that
   scenario's stack (CAS modules as built, Lombok excepted): stage the war (about 140 MB), take `WEB-INF/lib/*` as class
   path, install `openjdk-25-jdk-headless` with apt in the cloud container, strip Lombok from the changed main sources with

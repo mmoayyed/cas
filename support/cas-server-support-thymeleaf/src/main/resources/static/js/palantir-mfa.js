@@ -1191,7 +1191,7 @@ async function initializeTrustedMultifactorOperations() {
                         url: `${CasActuatorEndpoints.multifactorTrustedDevices()}/${encodeURIComponent(key)}`,
                         type: "DELETE",
                         contentType: "application/x-www-form-urlencoded",
-                        success: (response, status, xhr) => context.row.remove().draw(),
+                        success: (response, status, xhr) => removePalantirRows(context.row),
                         error: (xhr, status, error) => {
                             console.error("Error fetching data:", error);
                             displayBanner(xhr);

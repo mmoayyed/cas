@@ -1720,7 +1720,8 @@ async function verifyOidcKeyOperations(page) {
     await page.evaluate(() => $("#oidcKeyRotationButton").trigger("click"));
     await waitForAlert(page, "Are You Sure You Want to Rotate Keys?");
     await page.click(".swal2-confirm");
-    await waitForAlert(page, "Done!");
+    await waitForAlert(page, "Signing Keys Rotated");
+    await page.click(".swal2-confirm");
     await cas.sleep(1500);
 
     await page.evaluate(() => $("#oidcKeyRevocationButton").trigger("click"));
@@ -1732,7 +1733,8 @@ async function verifyOidcKeyOperations(page) {
     await page.evaluate(() => $("#oidcKeyRevocationButton").trigger("click"));
     await waitForAlert(page, "Are You Sure You Want to Revoke Keys?");
     await page.click(".swal2-confirm");
-    await waitForAlert(page, "Done!");
+    await waitForAlert(page, "Signing Keys Revoked");
+    await page.click(".swal2-confirm");
     await cas.sleep(1500);
     page.off("request", record);
     await cas.log(`Key requests sent: ${sent.join(", ")}`);

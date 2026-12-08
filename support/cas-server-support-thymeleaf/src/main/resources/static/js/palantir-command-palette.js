@@ -340,7 +340,7 @@ class PalantirCommandPalette {
         if (typeof PalantirTheme !== "undefined") {
             const dark = PalantirTheme.current() === "dark";
             actions.push({
-                label: dark ? "Switch to light theme" : "Switch to dark theme",
+                label: dark ? "Switch to Light Theme" : "Switch to Dark Theme",
                 detail: "Theme",
                 icon: dark ? "mdi-white-balance-sunny" : "mdi-weather-night",
                 keywords: "theme appearance dark light mode",
@@ -350,7 +350,7 @@ class PalantirCommandPalette {
         if (typeof PalantirZenMode !== "undefined") {
             const zen = PalantirZenMode.enabled();
             actions.push({
-                label: zen ? "Leave zen mode" : "Zen mode",
+                label: zen ? "Leave Zen Mode" : "Zen Mode",
                 detail: zen ? "Show the navigation bar and footer again" : "Hide the navigation bar and footer (Shift+Z)",
                 icon: zen ? "mdi-arrow-expand-vertical" : "mdi-arrow-collapse-vertical",
                 keywords: "zen focus distraction fullscreen hide navigation header footer",

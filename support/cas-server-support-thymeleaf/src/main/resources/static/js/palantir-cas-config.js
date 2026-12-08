@@ -27,7 +27,7 @@ function effectiveConfigPropertyValue(name) {
             confirmButtonText: "OK",
             denyButtonText: "Copy",
             didOpen: () => {
-                highlightElements();
+                highlightElements(Swal.getHtmlContainer());
                 Swal.getDenyButton().addEventListener("click", async () => {
                     const text = `${name}=${response.property.value}`;
                     copyToClipboard(text);
@@ -65,7 +65,7 @@ function deleteConfigPropertyValueFromRow(currentRow, propertySource, name) {
                         .done(function (data, textStatus, jqXHR) {
                             const sources = data.join(",");
 
-                            currentRow.remove().draw(false);
+                            removePalantirRows(currentRow);
                             refreshCasServerConfiguration(`${sources}: Property ${name} Removed`);
                         })
                         .fail(function (jqXHR, textStatus, errorThrown) {
@@ -132,11 +132,7 @@ async function toggleConfigPropertyEncryption(operation, name, propertySource) {
         }
         const current = String(entry.value ?? "");
         if (encrypting === isEncryptedConfigValue(current)) {
-            Swal.fire({
-                icon: "info",
-                title: encrypting ? "Already encrypted" : "Not encrypted",
-                text: `${source} already holds the ${encrypting ? "encrypted" : "plain"} value of ${name}.`
-            });
+            PalantirDialogs.info(encrypting ? "Already Encrypted" : "Not Encrypted", `${source} already holds the ${encrypting ? "encrypted" : "plain"} value of ${name}.`);
             return;
         }
         const value = await $.ajax({
@@ -880,7 +876,7 @@ function initializeGroovyScriptCacheManagerOperations() {
                         method: "DELETE"
                     })
                         .done(() => {
-                            row.remove().draw(false);
+                            removePalantirRows(row);
                             notyf.success(`Groovy script cache key ${key} was removed.`);
                         })
                         .fail((xhr, status, error) => {
@@ -948,13 +944,13 @@ function initializeGroovyScriptCacheManagerOperations() {
     $("#recomputeGroovyScriptCacheButton").off().on("click", () => {
         const keys = groovyScriptCacheTable.rows().data().toArray().map(row => row.key);
         if (keys.length === 0) {
-            Swal.fire("No Cache Entries", "There are no Groovy script cache keys to recompute.", "info");
+            PalantirDialogs.info("No Cache Entries", "There are no Groovy script cache keys to recompute.");
             return;
         }
         PalantirDialogs.wait("Recomputing Groovy Script Cache", "Please wait while all Groovy script cache entries are recomputed.");
         Promise.all(keys.map(cacheKey => recomputeGroovyScriptCacheKey(cacheKey, false)))
             .then(() => {
-                Swal.fire("Success", `Recomputed ${keys.length} Groovy script cache entr${keys.length === 1 ? "y" : "ies"}.`, "success");
+                PalantirDialogs.done("Cache Entries Recomputed", `Recomputed ${keys.length} Groovy script cache entr${keys.length === 1 ? "y" : "ies"}.`);
                 fetchGroovyScriptCacheKeys();
             })
             .catch(xhr => {
@@ -1147,7 +1143,7 @@ async function initializeConfigurationOperations() {
                 contentType: "text/plain"
             }, data => {
                 $("#configEncryptionResult pre code").text(data);
-                highlightElements();
+                highlightElements("#configEncryptionResult");
                 showElements("#configEncryptionResult");
             }).fail((xhr, status, error) => {
                 displayBanner(xhr);

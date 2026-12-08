@@ -10,42 +10,102 @@ async function initializeCasEventsOperations() {
             }
         });
 
+        const casEvents = new PalantirCasEvents();
         const updateCasEventsTable = PalantirPolling.every("CAS events", () => {
             if (!isPalantirPollingContextActive(Tabs.LOGGING, "#casEvents-tab")) {
                 return null;
             }
             return $.ajax({
-                url: `${CasActuatorEndpoints.events()}`,
+                url: CasActuatorEndpoints.events(),
                 type: "GET",
-                headers: {
-                    "Content-Type": "application/x-www-form-urlencoded"
-                },
-                success: (response, textStatus, xhr) => {
-                    casEventsTable.clear();
-                    const jsonEvents = typeof response === "string" ? JSON.parse(response) : response;
-                    if (jsonEvents.length > 0) {
-                        for (const entry of jsonEvents) {
-                            const geoLocation = `${entry?.properties?.geoLatitude ?? ""} ${entry?.properties?.geoLongitude ?? ""} ${entry?.properties?.geoAccuracy ?? ""}`.trim();
-                            casEventsTable.row.add({
-                                0: `${palantirCode(entry?.creationTime ?? "N/A")}`,
-                                1: `${palantirCode(getLastWord(entry?.type) ?? "N/A")}`,
-                                2: `${palantirCode(entry?.properties?.eventId ?? "N/A")}`,
-                                3: PalantirEntityLinks.user(entry?.principalId, palantirCode(entry?.principalId ?? "N/A")),
-                                4: `${palantirCode(entry?.properties?.clientip ?? "N/A")}`,
-                                5: `${palantirCode(entry?.properties?.serverip ?? "N/A")}`,
-                                6: `${palantirCode(entry?.properties?.agent ?? "N/A")}`,
-                                7: PalantirEntityLinks.tenant(entry?.properties?.tenant, palantirCode(entry?.properties?.tenant ?? "N/A")),
-                                8: `${palantirCode(entry?.properties?.deviceFingerprint ?? "N/A")}`,
-                                9: `${palantirCode(geoLocation.length === 0 ? "N/A" : geoLocation)}`
-                            });
-                        }
-                    }
-                    casEventsTable.draw(false);
+                data: casEvents.query(),
+                dataType: "json",
+                success: response => {
+                    const events = casEvents.merge(typeof response === "string" ? JSON.parse(response) : response);
+                    replacePalantirTableRows(casEventsTable, events.map(entry => {
+                        const geoLocation = `${entry?.properties?.geoLatitude ?? ""} ${entry?.properties?.geoLongitude ?? ""} ${entry?.properties?.geoAccuracy ?? ""}`.trim();
+                        return {
+                            0: `${palantirCode(entry?.creationTime ?? "N/A")}`,
+                            1: `${palantirCode(getLastWord(entry?.type) ?? "N/A")}`,
+                            2: `${palantirCode(entry?.properties?.eventId ?? "N/A")}`,
+                            3: PalantirEntityLinks.user(entry?.principalId, palantirCode(entry?.principalId ?? "N/A")),
+                            4: `${palantirCode(entry?.properties?.clientip ?? "N/A")}`,
+                            5: `${palantirCode(entry?.properties?.serverip ?? "N/A")}`,
+                            6: `${palantirCode(entry?.properties?.agent ?? "N/A")}`,
+                            7: PalantirEntityLinks.tenant(entry?.properties?.tenant, palantirCode(entry?.properties?.tenant ?? "N/A")),
+                            8: `${palantirCode(entry?.properties?.deviceFingerprint ?? "N/A")}`,
+                            9: `${palantirCode(geoLocation.length === 0 ? "N/A" : geoLocation)}`
+                        };
+                    }));
                 },
                 error: (xhr, textStatus, errorThrown) => console.error("Error fetching data:", errorThrown)
             });
         }, {tab: Tabs.LOGGING, panel: "#casEvents-tab", status: "#casEvents-tab"});
         updateCasEventsTable();
+    }
+}
+
+/**
+ * The CAS events shown, read a little at a time: the first read asks for the newest events, and each later one only
+ * for the events created since the newest one shown, a minute back in case an event was stored late. Events read
+ * twice are shown once, and only the newest ones are kept.
+ */
+class PalantirCasEvents {
+    static SHOWN = 1000;
+
+    static OVERLAP = 60 * 1000;
+
+    events = [];
+
+    newest = null;
+
+    /**
+     * The parameters of the next read.
+     *
+     * @returns {object} the limit, and where to start once events were read
+     */
+    query() {
+        return this.newest === null
+            ? {limit: PalantirCasEvents.SHOWN}
+            : {limit: PalantirCasEvents.SHOWN, since: new Date(this.newest - PalantirCasEvents.OVERLAP).toISOString()};
+    }
+
+    /**
+     * Add the events just read to those shown.
+     *
+     * @param read the events CAS answered with
+     * @returns {object[]} the events to show, newest first
+     */
+    merge(read) {
+        const key = event => JSON.stringify([event?.id, event?.type, event?.principalId, event?.creationTime, event?.properties?.eventId]);
+        const known = new Set(this.events.map(key));
+        const fresh = (Array.isArray(read) ? read : []).filter(event => !known.has(key(event)));
+        this.events = [...fresh, ...this.events]
+            .sort((first, second) => PalantirCasEvents.time(second) - PalantirCasEvents.time(first))
+            .slice(0, PalantirCasEvents.SHOWN);
+        const times = this.events.map(PalantirCasEvents.time).filter(time => time > 0);
+        this.newest = times.length > 0 ? Math.max(...times) : this.newest;
+        return this.events;
+    }
+
+    /**
+     * When an event happened, in milliseconds: its timestamp, or its creation time, written as an ISO-8601 instant
+     * or as seconds since the epoch.
+     *
+     * @param event the event
+     * @returns {number} the time, or 0 when unknown
+     */
+    static time(event) {
+        const timestamp = Number(event?.properties?.timestamp);
+        if (Number.isFinite(timestamp) && timestamp > 0) {
+            return timestamp;
+        }
+        const created = event?.creationTime;
+        if (typeof created === "number") {
+            return created > 1e12 ? created : created * 1000;
+        }
+        const parsed = Date.parse(String(created ?? ""));
+        return Number.isFinite(parsed) ? parsed : 0;
     }
 }
 
@@ -493,9 +553,7 @@ async function initializeAuditEventsOperations() {
                     const shown = auditEvents
                         .map(normalizeAuditEvent)
                         .filter(entry => actionFilter === "all" || entry.actionType === actionFilter);
-                    auditEventsTable.clear();
-                    shown.forEach(entry => auditEventsTable.row.add(entry));
-                    auditEventsTable.draw(false);
+                    replacePalantirTableRows(auditEventsTable, shown);
                     showAuditEventsUsername(shown.length);
                 },
                 error: (xhr, textStatus, errorThrown) => console.error("Error fetching data:", errorThrown),

@@ -62,15 +62,11 @@ async function initializeMultitenancyOperations() {
     });
 
     const loadTenants = () => $.get(`${CasActuatorEndpoints.multitenancy()}/tenants`, response => {
-        tenantsTable.clear();
-        for (const tenant of Object.values(response)) {
-            tenantsTable.row.add({
-                0: `${palantirCode(tenant.id)}`,
-                1: `${palantirCode(tenant.description ?? "")}`,
-                tenantId: tenant.id
-            });
-        }
-        tenantsTable.draw(false);
+        replacePalantirTableRows(tenantsTable, Object.values(response).map(tenant => ({
+            0: `${palantirCode(tenant.id)}`,
+            1: `${palantirCode(tenant.description ?? "")}`,
+            tenantId: tenant.id
+        })));
     })
         .fail((xhr, status, error) => {
             console.error("Error fetching data:", error);
@@ -695,7 +691,7 @@ function deleteTenant(id, btn) {
             })
                 .done(() => {
                     const table = $("#tenantsTable").DataTable();
-                    table.row($(btn).closest("tr")).remove().draw(false);
+                    removePalantirRows(table.row($(btn).closest("tr")));
                 })
                 .fail((xhr, status, error) => {
                     console.error("Error:", status, error);

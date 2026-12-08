@@ -80,6 +80,11 @@ description: "Gradle build logic and CI: configuration and build cache, Isolated
   Models was retired in July 2026). It skips
   maintainers, drafts and automation accounts (`apereocas-bot`, Dependabot, Renovate, other non-agent bots). The model's
   verdict only adds points; keep everything taken from the pull request inside the prompt's untrusted block.
+- `analysis.yml` also runs the codebase checks in `ci/checks`, one job per entry of its `check:` matrix:
+  `java ci/checks/<Check>.java .` from the repository root (JDK 25). They are single-file Java programs over the whole
+  tree (test tags, Lombok usage, Spring configuration conditionals and proxying, puppeteer scenario configuration,
+  native hints and more), need no Gradle and take about a second each, so run them before handing off. A new check
+  goes in that matrix.
 
 ## Native images
 

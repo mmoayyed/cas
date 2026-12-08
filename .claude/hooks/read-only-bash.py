@@ -2,7 +2,8 @@
 """PreToolUse hook for the read-only subagents: allow read-only Bash only.
 
 With `--build` (cas-verifier) it also allows the build: `./gradlew`, `./testcas.sh`, `java` (the standalone Checkstyle
-jar), `timeout` around an allowed command, removing `.git/*.lock`, and creating or writing files under `build/` only.
+jar and the `ci/checks` codebase checks), `timeout` around an allowed command, removing `.git/*.lock`, and creating or
+writing files under `build/` only. Both modes allow `ci/tests/puppeteer/select-scenarios.py`, which only prints.
 
 Every command of a pipeline or list must start with a read-only program; git is limited to read subcommands; output
 redirection is allowed only to /dev/null. Exit code 2 blocks the call and tells the subagent why.
@@ -67,6 +68,12 @@ def under_build(path):
     return re.match(r"^(\./)?build/", path) is not None and ".." not in path
 
 
+def scenario_selection(program, words):
+    args = [w for w in words[1:] if not w.startswith("-")]
+    return (program in ("python3", "python") and bool(args)
+            and re.fullmatch(r"(\./)?ci/tests/puppeteer/select-scenarios\.py", args[0]) is not None)
+
+
 def build_command(program, words):
     args = [w for w in words[1:] if not w.startswith("-")]
     if program in BUILD_PROGRAMS:
@@ -115,6 +122,10 @@ def main():
                 continue
             program = words[0].rsplit("/", 1)[-1]
         if BUILD and build_command(program, words):
+            continue
+        if scenario_selection(program, words):
+            if "GITHUB_STEP_SUMMARY" in command:
+                return refuse("writing a GitHub step summary")
             continue
         if program == "xargs":
             rest = [w for w in words[1:] if not w.startswith("-")]

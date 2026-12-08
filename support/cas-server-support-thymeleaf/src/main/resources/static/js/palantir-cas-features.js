@@ -256,7 +256,8 @@ class CasFeatureToggles {
         await CasFeatureToggles.load();
         renderCasFeatureCatalog(CAS_FEATURES);
         if ($.fn.dataTable.isDataTable("#configurationTable") && typeof reloadConfigurationTable === "function") {
-            $.get(CasActuatorEndpoints.env(), response => reloadConfigurationTable(response));
+            $.get(CasActuatorEndpoints.env(), response => reloadConfigurationTable(response))
+                .fail(xhr => displayBanner(xhr));
         }
         PalantirDialogs.done(`${subject.charAt(0).toUpperCase()}${subject.slice(1)} Is Turned ${enable ? "On" : "Off"} in ${source}`, "Restart CAS for the change to take effect.");
     }
@@ -448,7 +449,8 @@ class CasFeatureToggles {
         await CasFeatureToggles.load();
         renderCasFeatureCatalog(CAS_FEATURES);
         if ($.fn.dataTable.isDataTable("#configurationTable") && typeof reloadConfigurationTable === "function") {
-            $.get(CasActuatorEndpoints.env(), response => reloadConfigurationTable(response));
+            $.get(CasActuatorEndpoints.env(), response => reloadConfigurationTable(response))
+                .fail(xhr => displayBanner(xhr));
         }
         PalantirDialogs.done(`${group.title} Is Updated in ${source}`, "Restart CAS for the change to take effect.");
     }

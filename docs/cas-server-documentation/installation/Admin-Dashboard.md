@@ -56,13 +56,18 @@ and expose all actuator endpoints and certainly require authentication access fo
 
 Once enabled, Palantir is available at `/cas/palantir`.
 
-Palantir follows the light or dark appearance of the operating system. The theme button in its navigation
-bar switches between light and dark, and the settings dialog can return Palantir to the operating system's choice;
-the choice is remembered by the browser. *Reset preferences*, in the settings dialog, removes everything Palantir keeps
-in the browser, such as the theme, views, filters, editor options and drafts of unsaved edits, and reloads Palantir
-with its defaults; the sign-in session is kept. The pages that refresh on their own, such as events, logs and metrics,
-refresh only while they are shown and the browser tab is in view, one request at a time, as often as the settings
-dialog says; changing how often applies at once, without reloading.
+Palantir follows the light or dark appearance of the operating system. The theme button in its navigation bar switches
+between light and dark, and the settings dialog can return Palantir to the operating system's choice; the choice is
+remembered by the browser. *Reset preferences*, in the settings dialog, removes everything Palantir keeps in the
+browser, such as the theme, views, filters, editor options and drafts of unsaved edits, and reloads Palantir with its
+defaults; the sign-in session is kept. The pages that refresh on their own, such as events, logs and metrics, refresh
+only while they are shown and the browser tab is in view, one request at a time, as often as the settings dialog says;
+changing how often applies at once, without reloading. A table that refreshes is drawn again only when what it shows
+changed, the log file is read from where the last read stopped, and events are read from the newest one shown. Pages
+that are read once, such as throttled attempts, consent decisions, loggers, scheduled tasks and the ticket catalog, say
+when they were read and offer *Refresh*. The heap dump analysis on the *System* page has CAS take a heap dump and
+analyze it on the server, so the dump never travels to the browser, or analyzes a heap dump file chosen from the
+computer.
 
 Palantir opens on *Home* (<kbd>g</kbd>), a page of widgets: the server and its health, the health checks charted as on
 the system page, heap and processor use, HTTP requests (a minute, average and slowest time, errors), the URLs that

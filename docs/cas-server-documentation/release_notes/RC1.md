@@ -323,6 +323,16 @@ The [MCP server](../installation/Admin-MCP-Server.html) offers more tools, promp
   a logger to the level it inherits, suggests logger names, downloads the thread dump, and its search checks access,
   finds the application for an address, looks tickets up and ends a user's sessions. The consent endpoint imports an
   archive of decisions as its export writes it, and refuses a document that is not a consent decision.
+- {: .changed data-area="ui"} [Palantir](../installation/Admin-Dashboard.html) reads only what was added to the log
+  file and only new [authentication events](../authentication/Configuring-Authentication-Events.html), draws refreshed
+  tables again only when they changed, highlights only the code it shows, has CAS analyze heap dumps on the server, and
+  loads fewer libraries up front. The events endpoint selects the newest events without sorting the whole event store
+  and can return only those created since a given time, and events about ticket-granting tickets are dated when they
+  happen.
+- {: .fixed data-area="ui"} [Palantir](../installation/Admin-Dashboard.html) says when a read fails everywhere, shows
+  lookups and protocol tests in progress in their panels, says when pages that are read once were read with a way to
+  read them again, uses the same pop-ups for every outcome, labels logger levels in colors that keep their contrast in
+  both themes, stacks the log panes on narrow screens, and keeps the keyboard on a table after a row is removed.
 - {: .fixed data-area="ui"} [Palantir](../installation/Admin-Dashboard.html) sends OpenID Connect client credentials
   in the encoding the token endpoint expects, filters audit records by their action before counting them, refreshes
   Heimdall only while it is shown, and escapes values from CAS in more of its messages.

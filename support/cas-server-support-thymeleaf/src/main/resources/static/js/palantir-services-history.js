@@ -207,7 +207,7 @@ class PalantirServiceHistory {
      */
     static show(serviceId, history, current) {
         if (!Array.isArray(history) || history.length === 0) {
-            Swal.fire("No History!", "There are no changes recorded for this application definition.", "info");
+            PalantirDialogs.info("No History", "There are no changes recorded for this application definition.");
             return;
         }
         PalantirServiceHistory.serviceId = serviceId;
@@ -485,7 +485,7 @@ class PalantirServiceHistory {
                     element.dialog("close");
                 }
                 fetchServices(() => updateNavigationSidebar());
-                Swal.fire("Service Restored", `Version ${revisionId} is now the current definition of service ${serviceId}.`, "success");
+                PalantirDialogs.done("Service Restored", `Version ${revisionId} is now the current definition of service ${serviceId}.`);
             }
         });
     }

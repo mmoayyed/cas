@@ -93,70 +93,10 @@
     font-size: 12pt;
 }
 
-.idp-group {
-    display: inline-block;
-    vertical-align: middle;
-    padding-top: 8px;
-}
-
-.grid-2 {
-    display: grid;
-    grid-template-columns: repeat(2, 1fr);
-    gap: 20px 16px;
-}
-
-.grid-4 {
-    display: grid;
-    grid-template-columns: repeat(4, 1fr);
-    gap: 15px 5px;
-}
-
-.gradient-card {
-    background: linear-gradient(
-            135deg,
-            #114376 -1%,
-            #1f5fa3 58%,
-            #4f8fd9 15%,
-            #a9d6f5 100%
-    );
-    color: whitesmoke;
-    border-radius: 20px 20px 0 0 !important;
-    box-shadow:
-            16px 16px 24px rgba(0, 0, 0, 0.25),
-            -6px -6px 14px rgba(255, 255, 255, 0.25);
-    transform-style: preserve-3d;
-    transform: rotateX(0) rotateY(0);
-    transition: transform 0.3s ease;
-}
-.gradient-card:hover {
-    /*transform: rotateX(18deg) rotateY(-6deg);*/
-    transform: perspective(800px) translateY(-6px);
-    box-shadow: 0 18px 45px rgba(0, 0, 0, 0.25);
-}
-
 .display-flex {
     display: flex !important;
     align-items: center;
     gap: 10px;
-}
-
-.shortcut-item {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-}
-
-.shortcut-item kbd.key {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    min-width: 1.6em;
-    padding: 0.18em 0.55em;
-    border-radius: 6px;
-    font: 600 0.9em/1 system-ui, -apple-system, Segoe UI, Roboto, Arial, sans-serif;
-    background: linear-gradient(#fff, #f0f0f0);
-    border: 1px solid #bdbdbd;
-    box-shadow: 0 2px 0 #b0b0b0, 0 3px 6px rgba(0,0,0,.12);
 }
 
 .context-menu-item:not(.context-menu-separator) {
@@ -298,8 +238,6 @@ ul.ui-widget-header {
     width: 17px !important;
     height: 17px !important;
 }
-
-
 
 .trumbowyg-button-pane button.trumbowyg-active {
     background-color: #c5dff0 !important;
@@ -444,28 +382,6 @@ select + span[role="combobox"] {
     font-size: 1.15rem;
 }
 
-.thread-stack-action {
-    text-align: right;
-}
-
-.thread-stack-button {
-    min-width: 3.5rem !important;
-    height: 2.5rem;
-    padding: 0 .65rem;
-}
-
-.thread-stack-button .mdc-button__label {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    width: 100%;
-}
-
-.thread-stack-button .mdi {
-    font-size: 1.25rem;
-    line-height: 1;
-}
-
 .task-charts-grid {
     width: 100%;
     margin-top: 1rem;
@@ -546,7 +462,6 @@ select + span[role="combobox"] {
     width: 99%;
     margin: 1rem auto 0;
 }
-
 
 .passwordless-account-search {
     display: grid;
@@ -923,10 +838,6 @@ select + span[role="combobox"] {
     color: #5f6b76;
 }
 
-.live-memory-updated {
-    white-space: nowrap;
-}
-
 .live-memory-summary {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -1056,11 +967,6 @@ select + span[role="combobox"] {
         display: block;
     }
 
-    .live-memory-updated {
-        display: inline-block;
-        margin-top: .25rem;
-    }
-
     .live-memory-summary .live-memory-card + .live-memory-card {
         margin-top: 1rem;
     }
@@ -1160,6 +1066,8 @@ select + span[role="combobox"] {
 
 .heap-dump-actions {
     display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
     justify-content: flex-start;
     padding: 1rem 1.2rem 1.2rem;
 }
@@ -1203,10 +1111,6 @@ select + span[role="combobox"] {
 
 .http-request-mappings-panel {
     text-align: left;
-}
-
-.http-request-mappings-status {
-    color: #65717d;
 }
 
 .http-request-mappings-table-wrap {
@@ -1491,43 +1395,6 @@ select + span[role="combobox"] {
     text-align: left;
 }
 
-.http-traces-info-panel {
-    display: flex;
-    align-items: flex-start;
-    gap: .65rem;
-    margin-bottom: 1rem;
-    padding: .85rem 1rem;
-    border: 1px solid #b8d7f4;
-    border-left: 4px solid #0d6efd;
-    border-radius: 8px;
-    background: var(--palantir-surface-2, #f3f8ff);
-    color: var(--palantir-text-2, #244766);
-    font-weight: 600;
-}
-
-.http-traces-info-panel .mdi {
-    margin-top: .1rem;
-    color: #0d6efd;
-    font-size: 1.25rem;
-}
-
-.http-traces-header {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 1rem;
-    margin-bottom: 1rem;
-}
-
-.http-traces-title {
-    display: flex;
-    align-items: center;
-    gap: .45rem;
-    margin: 0;
-    font-size: 1.45rem;
-    font-weight: 800;
-}
-
 .http-traces-refresh-button {
     white-space: nowrap;
 }
@@ -1542,12 +1409,6 @@ select + span[role="combobox"] {
     display: inline-flex;
     align-items: center;
     gap: .5rem;
-}
-
-.http-traces-status {
-    display: inline-block;
-    margin-top: .5rem;
-    color: #65717d;
 }
 
 .http-traces-table-wrap {
@@ -1812,11 +1673,6 @@ select + span[role="combobox"] {
         grid-template-columns: 1fr;
     }
 
-    .http-traces-header {
-        align-items: flex-start;
-        flex-direction: column;
-    }
-
     .http-traces-table-wrap {
         padding-right: .5rem;
         padding-left: .5rem;
@@ -1835,33 +1691,6 @@ select + span[role="combobox"] {
 
 .spring-beans-panel {
     text-align: left;
-}
-
-.spring-beans-header {
-    margin-bottom: 1rem;
-}
-
-.spring-beans-title {
-    display: flex;
-    align-items: center;
-    gap: .45rem;
-    margin: 0;
-    font-size: 1.45rem;
-    font-weight: 800;
-}
-
-.spring-beans-summary {
-    margin-top: .25rem;
-    color: #65717d;
-}
-
-.spring-beans-filters {
-    margin-bottom: 1rem;
-}
-
-.spring-beans-filter-text,
-.spring-beans-text-field {
-    width: 100%;
 }
 
 .spring-beans-table-wrap {
@@ -1927,10 +1756,6 @@ select + span[role="combobox"] {
     color: #168a55;
 }
 
-.spring-bean-dependencies {
-    color: #65717d;
-}
-
 .spring-conditions-panel {
     text-align: left;
 }
@@ -1994,8 +1819,7 @@ select + span[role="combobox"] {
     color: #c62828;
 }
 
-.spring-condition-source code,
-.spring-condition-name {
+.spring-condition-source code {
     color: #d63384;
     font-size: .98rem;
     white-space: normal;
@@ -2052,14 +1876,7 @@ select + span[role="combobox"] {
     border: none;
 }
 
-
 /* ===== Startup Timeline ===== */
-
-.startup-title {
-    font-size: 1.25rem;
-    font-weight: 600;
-    margin-bottom: 2px;
-}
 
 .startup-toolbar {
     border-bottom: 1px solid #e0e7ef;
@@ -2590,7 +2407,6 @@ select + span[role="combobox"] {
     font-weight: 800;
     text-align: right;
 }
-
 
 .audit-action-tag {
     display: inline-block;

@@ -1231,10 +1231,10 @@ async function initializeHeimdallOperations() {
 
         const loadHeimdallResources = () => $.get(`${CasActuatorEndpoints.heimdall()}/resources`, response => {
             heimdallResourcesByNamespace = response;
-            heimdallResourcesTable.clear();
+            const rows = [];
             for (const [key, value] of Object.entries(response)) {
                 for (const resource of Object.values(value)) {
-                    heimdallResourcesTable.row.add({
+                    rows.push({
                         0: key,
                         1: String(resource.id ?? "N/A"),
                         2: `${palantirCode(resource.pattern ?? "N/A")}`,
@@ -1246,7 +1246,7 @@ async function initializeHeimdallOperations() {
                     });
                 }
             }
-            heimdallResourcesTable.draw(false);
+            replacePalantirTableRows(heimdallResourcesTable, rows);
         }).fail((xhr, status, error) => {
             console.error("Error fetching data:", error);
             displayBanner(xhr);

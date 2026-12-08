@@ -50,7 +50,7 @@ async function initializeConsentOperations() {
                             type: "DELETE",
                             contentType: "application/x-www-form-urlencoded",
                             success: (response, status, xhr) => {
-                                context.row.remove().draw();
+                                removePalantirRows(context.row);
                                 showConsentUsername(consentTable.rows().count());
                             },
                             error: (xhr, status, error) => {
@@ -93,7 +93,7 @@ async function initializeConsentOperations() {
             const url = consentUsername === ""
                 ? CasActuatorEndpoints.attributeConsent()
                 : `${CasActuatorEndpoints.attributeConsent()}/${encodeURIComponent(consentUsername)}`;
-            $.get(url, response => {
+            return $.get(url, response => {
                 if (lookup !== consentLookup) {
                     return;
                 }
@@ -122,17 +122,18 @@ async function initializeConsentOperations() {
             });
         }
 
-        fetchConsentDecisions();
+        const readConsentDecisions = PalantirReadStatus.track(`#attribute-tab-${Tabs.CONSENT.index}`, "the consent decisions",
+            fetchConsentDecisions);
 
         $("#fmConsentUsername").off("submit").on("submit", event => {
             event.preventDefault();
             consentUsername = String($("#consentUsername").val() ?? "").trim();
-            fetchConsentDecisions();
+            readConsentDecisions();
         });
         $("#showAllConsentButton").off("click").on("click", () => {
             $("#consentUsername").val("").trigger("input");
             consentUsername = "";
-            fetchConsentDecisions();
+            readConsentDecisions();
             $("#consentUsername").trigger("focus");
         });
 
@@ -141,7 +142,7 @@ async function initializeConsentOperations() {
             const file = event.target.files?.[0];
             if (file) {
                 await importConsentDecisions(file);
-                fetchConsentDecisions();
+                readConsentDecisions();
             }
         });
 

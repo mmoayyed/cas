@@ -21,7 +21,7 @@ function fetchOidcDiscoveryDocument() {
 }
 
 async function initializeCasProtocolOperations() {
-    function buildCasProtocolPayload(endpoint, format) {
+    async function buildCasProtocolPayload(endpoint, format, button) {
         const form = document.getElementById("fmCasProtocol");
         if (!form.reportValidity()) {
             return false;
@@ -30,36 +30,41 @@ async function initializeCasProtocolOperations() {
         const password = $("#casProtocolPassword").val();
         const service = $("#casProtocolService").val();
 
-        $.post(`${CasActuatorEndpoints.casValidate()}/${endpoint}`, {
-            username: username,
-            password: password,
-            service: service
-        }, data => {
-            const casProtocolEditor = initializeAceEditor("casProtocolEditor", format);
-            casProtocolEditor.setReadOnly(true);
-            casProtocolEditor.setValue(data.response);
-            casProtocolEditor.gotoLine(1);
-
-            const casProtocolServiceEditor = initializeAceEditor("casProtocolServiceEditor", "json");
-            casProtocolServiceEditor.setReadOnly(true);
-            casProtocolServiceEditor.setValue(JSON.stringify(data.registeredService, null, 2));
-            casProtocolServiceEditor.gotoLine(1);
-
-            showElements("#casProtocolEditorContainer");
-            showElements("#casProtocolServiceEditorContainer");
-
-            updateNavigationSidebar();
-            $("#casProtocolServiceNavigation").off().on("click", () => navigateToApplication(data.registeredService.id));
-        }).fail((xhr, status, error) => {
-            displayBanner(xhr);
+        const {answered, value: data} = await PalantirBusy.during({
+            region: "#casprotocol-tab",
+            after: "#fmCasProtocol",
+            button: `button[name=${button}]`,
+            busy: "Validating",
+            label: `Signing ${username} in to ${service} and validating the ticket`,
+            failure: `CAS could not sign ${username} in to ${service}`,
+            request: () => $.post(`${CasActuatorEndpoints.casValidate()}/${endpoint}`, {username, password, service})
+        });
+        if (!answered) {
             hideElements("#casProtocolEditorContainer");
             hideElements("#casProtocolServiceEditorContainer");
-        });
+            return false;
+        }
+        const casProtocolEditor = initializeAceEditor("casProtocolEditor", format);
+        casProtocolEditor.setReadOnly(true);
+        casProtocolEditor.setValue(data.response);
+        casProtocolEditor.gotoLine(1);
+
+        const casProtocolServiceEditor = initializeAceEditor("casProtocolServiceEditor", "json");
+        casProtocolServiceEditor.setReadOnly(true);
+        casProtocolServiceEditor.setValue(JSON.stringify(data.registeredService, null, 2));
+        casProtocolServiceEditor.gotoLine(1);
+
+        showElements("#casProtocolEditorContainer");
+        showElements("#casProtocolServiceEditorContainer");
+
+        updateNavigationSidebar();
+        $("#casProtocolServiceNavigation").off().on("click", () => navigateToApplication(data.registeredService.id));
+        return true;
     }
 
-    $("button[name=casProtocolV1Button]").off().on("click", () => buildCasProtocolPayload("validate", "text"));
-    $("button[name=casProtocolV2Button]").off().on("click", () => buildCasProtocolPayload("serviceValidate", "xml"));
-    $("button[name=casProtocolV3Button]").off().on("click", () => buildCasProtocolPayload("p3/serviceValidate", "xml"));
+    $("button[name=casProtocolV1Button]").off().on("click", () => buildCasProtocolPayload("validate", "text", "casProtocolV1Button"));
+    $("button[name=casProtocolV2Button]").off().on("click", () => buildCasProtocolPayload("serviceValidate", "xml", "casProtocolV2Button"));
+    $("button[name=casProtocolV3Button]").off().on("click", () => buildCasProtocolPayload("p3/serviceValidate", "xml", "casProtocolV3Button"));
 }
 
 function protocolConfigurationPropertiesMutable() {
@@ -376,12 +381,7 @@ class PalantirSamlMetadataUpload {
                         data: JSON.stringify(payload),
                         success: response => {
                             dialog.dialog("close");
-                            Swal.fire({
-                                title: "Done!",
-                                text: "Metadata has been uploaded successfully.",
-                                icon: "success",
-                                timer: 2000
-                            });
+                            PalantirDialogs.done("Metadata Uploaded", "The service provider metadata is uploaded.");
                             onUploaded(manager, response ?? payload);
                         },
                         error: (xhr, status, error) => {
@@ -480,7 +480,7 @@ function initializeProtocolConfigurationPropertiesContextMenu(table, selector) {
 }
 
 async function initializeSAML1ProtocolOperations() {
-    $("button[name=saml1ProtocolButton]").off().on("click", () => {
+    $("button[name=saml1ProtocolButton]").off().on("click", async () => {
         const form = document.getElementById("fmSaml1Protocol");
         if (!form.reportValidity()) {
             return false;
@@ -489,25 +489,30 @@ async function initializeSAML1ProtocolOperations() {
         const password = $("#saml1ProtocolPassword").val();
         const service = $("#saml1ProtocolService").val();
 
-        $.post(`${CasActuatorEndpoints.samlValidate()}`, {
-            username: username,
-            password: password,
-            service: service
-        }, data => {
-            showElements("#saml1ProtocolEditorContainer");
-            const editor = initializeAceEditor("saml1ProtocolEditor", "xml", {useWorker: false});
-            editor.setReadOnly(true);
-            editor.setValue(data.assertion);
-            editor.gotoLine(1);
-
-            const serviceEditor = initializeAceEditor("saml1ProtocolServiceEditor", "json");
-            serviceEditor.setReadOnly(true);
-            serviceEditor.setValue(JSON.stringify(data.registeredService, null, 2));
-            serviceEditor.gotoLine(1);
-        }).fail((xhr, status, error) => {
-            displayBanner(xhr);
-            hideElements("#saml2ProtocolEditorContainer");
+        const {answered, value: data} = await PalantirBusy.during({
+            region: "#saml1protocol-tab",
+            after: "#fmSaml1Protocol",
+            button: "button[name=saml1ProtocolButton]",
+            busy: "Validating",
+            label: `Signing ${username} in to ${service} and building the SAML1 response`,
+            failure: `CAS could not build a SAML1 response for ${username}`,
+            request: () => $.post(`${CasActuatorEndpoints.samlValidate()}`, {username, password, service})
         });
+        if (!answered) {
+            hideElements("#saml1ProtocolEditorContainer");
+            return false;
+        }
+        showElements("#saml1ProtocolEditorContainer");
+        const editor = initializeAceEditor("saml1ProtocolEditor", "xml", {useWorker: false});
+        editor.setReadOnly(true);
+        editor.setValue(data.assertion);
+        editor.gotoLine(1);
+
+        const serviceEditor = initializeAceEditor("saml1ProtocolServiceEditor", "json");
+        serviceEditor.setReadOnly(true);
+        serviceEditor.setValue(JSON.stringify(data.registeredService, null, 2));
+        serviceEditor.gotoLine(1);
+        return true;
     });
 
 }
@@ -595,13 +600,7 @@ function initializeOidcClientSecretRotationOperations() {
                         },
                         success: (response) => {
                             renderOidcClientSecretRotationResult(response);
-                            Swal.fire({
-                                title: "Done!",
-                                text: "Client secrets have been rotated successfully.",
-                                icon: "success",
-                                showConfirmButton: false,
-                                timer: 1500
-                            });
+                            PalantirDialogs.done("Client Secrets Rotated", "The client secrets are rotated.");
                             $("#oidcClientSecretRotationButton").prop("disabled", false);
                         },
                         error: (xhr, textStatus, errorThrown) => {
@@ -789,7 +788,7 @@ async function initializeOidcProtocolOperations() {
     if (CAS_FEATURES.includes("OpenIDConnect")) {
         PalantirOidcDiscovery.initialize();
         fetchOidcDiscoveryDocument().then(response => {
-            highlightElements();
+            highlightElements(`#attribute-tab-${Tabs.PROTOCOLS.index}`);
             $("#oidcIssuer").text(response.issuer);
             PalantirOidcDiscovery.render(response);
         }).catch(error => {
@@ -818,12 +817,7 @@ async function initializeOidcProtocolOperations() {
                     if (result.isConfirmed) {
                         $("#oidcKeyRotationButton").prop("disabled", true);
                         $.post(`${CasActuatorEndpoints.oidcJwks()}/rotate`, response => {
-                            Swal.fire({
-                                title: "Done!",
-                                text: "Keys in the OpenID Connect keystore are successfully rotated.",
-                                icon: "success",
-                                timer: 1000
-                            });
+                            PalantirDialogs.done("Signing Keys Rotated", "The keys in the OpenID Connect keystore are rotated.");
                             $("#oidcKeyRotationButton").prop("disabled", false);
                         }).fail((xhr, status, error) => {
                             console.error("Error fetching data:", error);
@@ -844,13 +838,7 @@ async function initializeOidcProtocolOperations() {
                     if (result.isConfirmed) {
                         $("#oidcKeyRevocationButton").prop("disabled", true);
                         $.post(`${CasActuatorEndpoints.oidcJwks()}/revoke`, response => {
-                            Swal.fire({
-                                title: "Done!",
-                                text: "Keys in the OpenID Connect keystore are successfully revoked.",
-                                showConfirmButton: false,
-                                icon: "success",
-                                timer: 1000
-                            });
+                            PalantirDialogs.done("Signing Keys Revoked", "The keys in the OpenID Connect keystore are revoked.");
                             $("#oidcKeyRevocationButton").prop("disabled", false);
                         }).fail((xhr, status, error) => {
                             console.error("Error fetching data:", error);
@@ -861,7 +849,7 @@ async function initializeOidcProtocolOperations() {
                 });
         });
 
-        $("button[name=oidcProtocolButton]").off().on("click", () => {
+        $("button[name=oidcProtocolButton]").off().on("click", async () => {
             hideBanner();
             const oidcForm = document.getElementById("fmOidcProtocol");
             if (!oidcForm.checkValidity()) {
@@ -871,76 +859,74 @@ async function initializeOidcProtocolOperations() {
 
             function decodeJWT(token) {
                 const parts = token.split(".");
-                if (parts.length === 3) {
-                    const header = JSON.parse(atob(parts[0]));
-                    const payload = JSON.parse(atob(parts[1]));
-                    const signature = parts[2];
-                    return {
-                        header: header,
-                        payload: payload,
-                        signature: signature
-                    };
+                if (parts.length !== 3) {
+                    return {};
                 }
-                return {};
+                const decode = part => {
+                    const base64 = part.replace(/-/g, "+").replace(/_/g, "/").padEnd(Math.ceil(part.length / 4) * 4, "=");
+                    const bytes = Uint8Array.from(atob(base64), character => character.charCodeAt(0));
+                    return JSON.parse(new TextDecoder().decode(bytes));
+                };
+                try {
+                    return {header: decode(parts[0]), payload: decode(parts[1]), signature: parts[2]};
+                } catch (error) {
+                    console.debug("The ID token could not be decoded", error);
+                    return {};
+                }
             }
 
-            fetchOidcDiscoveryDocument().then(oidcConfiguration => {
-
-                const clientId = String($("#oidcProtocolClientId").val() ?? "");
-                const clientSecret = String($("#oidcProtocolClientSecret").val() ?? "");
-                const scopes = String($("#oidcProtocolScopes").val() ?? "").trim();
-
-                $.ajax({
-                    url: oidcConfiguration.token_endpoint,
-                    type: "POST",
-                    data: scopes === "" ? {grant_type: "client_credentials"} : {grant_type: "client_credentials", scope: scopes},
-                    headers: {
-                        "Authorization": palantirBasicCredentials(clientId, clientSecret)
-                    },
-                    success: (response, textStatus, xhr) => {
-
-                        const oidcProtocolEditorTokens = initializeAceEditor("oidcProtocolEditorTokens", "json");
-                        oidcProtocolEditorTokens.setReadOnly(true);
-                        oidcProtocolEditorTokens.setValue(JSON.stringify(response, null, 2));
-                        oidcProtocolEditorTokens.gotoLine(1);
-
-                        const oidcProtocolEditorIdTokenClaims = initializeAceEditor("oidcProtocolEditorIdTokenClaims", "json");
-                        oidcProtocolEditorIdTokenClaims.setReadOnly(true);
-                        const idToken = response.id_token;
-                        const decodedIdToken = decodeJWT(idToken);
-                        oidcProtocolEditorIdTokenClaims.setValue(JSON.stringify(decodedIdToken.payload, null, 2));
-                        oidcProtocolEditorIdTokenClaims.gotoLine(1);
-
-
-                        const oidcProtocolEditorProfile = initializeAceEditor("oidcProtocolEditorProfile", "json");
-                        oidcProtocolEditorProfile.setReadOnly(true);
-                        const accessToken = response.access_token;
-
-                        $.post(`${oidcConfiguration.userinfo_endpoint}`, {
-                            access_token: accessToken
-                        }, data => {
-                            oidcProtocolEditorProfile.setValue(JSON.stringify(data, null, 2));
-                            oidcProtocolEditorProfile.gotoLine(1);
-                        }).fail((xhr, status, error) => {
-                            console.error("Error fetching data:", error);
-                            displayBanner(xhr);
-                        });
-                        showElements("#oidcProtocolEditorContainer");
-                    },
-                    error: (xhr, textStatus, errorThrown) => {
-                        hideElements("#oidcProtocolEditorContainer");
-                        console.error("Error fetching data:", errorThrown);
-                        displayBanner(xhr);
-                    }
-                });
-
-            }).catch(xhr => {
-                console.error("Error fetching data:", xhr);
-                displayBanner(xhr);
-                hideElements("#oidcProtocolEditorContainer");
+            const clientId = String($("#oidcProtocolClientId").val() ?? "");
+            const clientSecret = String($("#oidcProtocolClientSecret").val() ?? "");
+            const scopes = String($("#oidcProtocolScopes").val() ?? "").trim();
+            let oidcConfiguration = null;
+            const {answered, value: response} = await PalantirBusy.during({
+                region: "#oidctokenexchange-tab",
+                after: "#fmOidcProtocol",
+                button: "button[name=oidcProtocolButton]",
+                busy: "Requesting",
+                label: `Requesting tokens for ${clientId}`,
+                failure: `CAS gave no tokens to ${clientId}`,
+                request: async () => {
+                    oidcConfiguration = await fetchOidcDiscoveryDocument();
+                    return $.ajax({
+                        url: oidcConfiguration.token_endpoint,
+                        type: "POST",
+                        data: scopes === "" ? {grant_type: "client_credentials"} : {grant_type: "client_credentials", scope: scopes},
+                        headers: {
+                            "Authorization": palantirBasicCredentials(clientId, clientSecret)
+                        }
+                    });
+                }
             });
+            if (!answered) {
+                hideElements("#oidcProtocolEditorContainer");
+                return false;
+            }
 
+            const oidcProtocolEditorTokens = initializeAceEditor("oidcProtocolEditorTokens", "json");
+            oidcProtocolEditorTokens.setReadOnly(true);
+            oidcProtocolEditorTokens.setValue(JSON.stringify(response, null, 2));
+            oidcProtocolEditorTokens.gotoLine(1);
 
+            const oidcProtocolEditorIdTokenClaims = initializeAceEditor("oidcProtocolEditorIdTokenClaims", "json");
+            oidcProtocolEditorIdTokenClaims.setReadOnly(true);
+            const decodedIdToken = decodeJWT(String(response.id_token ?? ""));
+            oidcProtocolEditorIdTokenClaims.setValue(JSON.stringify(decodedIdToken.payload ?? {}, null, 2));
+            oidcProtocolEditorIdTokenClaims.gotoLine(1);
+
+            const oidcProtocolEditorProfile = initializeAceEditor("oidcProtocolEditorProfile", "json");
+            oidcProtocolEditorProfile.setReadOnly(true);
+            $.post(`${oidcConfiguration.userinfo_endpoint}`, {
+                access_token: response.access_token
+            }, data => {
+                oidcProtocolEditorProfile.setValue(JSON.stringify(data, null, 2));
+                oidcProtocolEditorProfile.gotoLine(1);
+            }).fail((xhr, status, error) => {
+                console.error("Error fetching data:", error);
+                displayBanner(xhr);
+            });
+            showElements("#oidcProtocolEditorContainer");
+            return true;
         });
 
         if (CasActuatorEndpoints.env()) {
@@ -978,6 +964,9 @@ async function initializeOidcProtocolOperations() {
                 oidcConfigurationPropsTable.draw(false);
                 updateNavigationSidebar();
                 showElements("#oidcConfigurationPropsPanel");
+            }).fail(xhr => {
+                console.error("The OpenID Connect settings could not be read", xhr);
+                displayBanner(xhr);
             });
         } else {
             hideElements("#oidcConfigurationPropsPanel");
@@ -1006,14 +995,8 @@ async function initializeOidcProtocolOperations() {
                             url: `${CasActuatorEndpoints.oidcJwks()}/clients/${encodeURIComponent(clientId)}/${encodeURIComponent(jkt)}`,
                             type: "DELETE",
                             success: (response, textStatus, jqXHR) => {
-                                Swal.fire({
-                                    title: "Done!",
-                                    text: "Client JWKS entry has been deleted successfully.",
-                                    showConfirmButton: false,
-                                    icon: "success",
-                                    timer: 1500
-                                });
-                                context.row.remove().draw();
+                                PalantirDialogs.done("Client Key Set Deleted", "The relying party key set is deleted.");
+                                removePalantirRows(context.row);
                             },
                             error: (jqXHR, textStatus, errorThrown) => {
                                 console.error("Error deleting client JWKS entry:", errorThrown);
@@ -1066,7 +1049,7 @@ async function initializeSAML2ProtocolOperations() {
     if (CAS_FEATURES.includes("SAMLIdentityProvider")) {
         if (CasActuatorEndpoints.info()) {
             $.get(CasActuatorEndpoints.info(), response => {
-                highlightElements();
+                highlightElements(`#attribute-tab-${Tabs.PROTOCOLS.index}`);
                 $("#saml2EntityId").text(response.saml2.entityId);
             }).fail((xhr, status, error) => {
                 console.error("Error fetching data:", error);
@@ -1074,7 +1057,7 @@ async function initializeSAML2ProtocolOperations() {
             });
         }
 
-        $("button[name=saml2ProtocolPostButton]").off().on("click", () => {
+        $("button[name=saml2ProtocolPostButton]").off().on("click", async () => {
             const form = document.getElementById("fmSaml2Protocol");
             if (!form.reportValidity()) {
                 return false;
@@ -1082,57 +1065,70 @@ async function initializeSAML2ProtocolOperations() {
             const username = $("#saml2ProtocolUsername").val();
             const password = $("#saml2ProtocolPassword").val();
             const entityId = $("#saml2ProtocolEntityId").val();
-
-            $.post(`${CasActuatorEndpoints.samlPostProfileResponse()}`, {
-                username: username,
-                password: password,
-                entityId: entityId
-            }, data => {
-                const editor = initializeAceEditor("saml2ProtocolEditor", "xml", {useWorker: false});
-                editor.setReadOnly(true);
-                editor.setValue(new XMLSerializer().serializeToString(data));
-                editor.gotoLine(1);
-                showElements("#saml2ProtocolEditorContainer");
-                hideElements("#saml2ProtocolLogoutEditor");
-            }).fail((xhr, status, error) => {
-                displayBanner(xhr);
-                hideElements("#saml2ProtocolEditorContainer");
+            const {answered, value: data} = await PalantirBusy.during({
+                region: "#saml2requests-tab",
+                after: "#fmSaml2Protocol",
+                button: "button[name=saml2ProtocolPostButton]",
+                busy: "Building",
+                label: `Signing ${username} in to ${entityId} and building the SAML2 response`,
+                failure: `CAS could not build a SAML2 response for ${username}`,
+                request: () => $.post(`${CasActuatorEndpoints.samlPostProfileResponse()}`, {username, password, entityId})
             });
+            if (!answered) {
+                hideElements("#saml2ProtocolEditorContainer");
+                return false;
+            }
+            const editor = initializeAceEditor("saml2ProtocolEditor", "xml", {useWorker: false});
+            editor.setReadOnly(true);
+            editor.setValue(new XMLSerializer().serializeToString(data));
+            editor.gotoLine(1);
+            showElements("#saml2ProtocolEditorContainer");
+            hideElements("#saml2ProtocolLogoutEditor");
+            return true;
         });
 
-        $("button[name=saml2ProtocolLogoutButton]").off().on("click", () => {
+        $("button[name=saml2ProtocolLogoutButton]").off().on("click", async () => {
             const entityId = document.getElementById("saml2ProtocolEntityId");
             if (!entityId.checkValidity()) {
                 entityId.reportValidity();
                 return false;
             }
-            $.ajax({
-                url: `${CasActuatorEndpoints.samlPostProfileResponse()}/logout/post`,
-                type: "POST",
-                data: {
-                    entityId: $("#saml2ProtocolEntityId").val()
-                },
-                success: (response, textStatus, jqXHR) => {
-                    const saml2ProtocolEditor = initializeAceEditor("saml2ProtocolEditor", "html");
-                    saml2ProtocolEditor.setReadOnly(true);
-                    saml2ProtocolEditor.setValue(response);
-                    saml2ProtocolEditor.gotoLine(1);
-
-                    const logoutRequest = atob(jqXHR.getResponseHeader("LogoutRequest"));
-                    const saml2ProtocolLogoutEditor = initializeAceEditor("saml2ProtocolLogoutEditor", "xml", {useWorker: false});
-                    saml2ProtocolLogoutEditor.setReadOnly(true);
-                    saml2ProtocolLogoutEditor.setValue(logoutRequest);
-                    saml2ProtocolLogoutEditor.gotoLine(1);
-
-                    showElements("#saml2ProtocolEditorContainer");
-                    showElements("#saml2ProtocolLogoutEditor");
-                },
-                error: (xhr, textStatus, errorThrown) => {
-                    displayBanner(xhr);
-                    hideElements("#saml2ProtocolEditorContainer");
-                    hideElements("#saml2ProtocolLogoutEditor");
+            let answer = null;
+            const {answered, value: response} = await PalantirBusy.during({
+                region: "#saml2requests-tab",
+                after: "#fmSaml2Protocol",
+                button: "button[name=saml2ProtocolLogoutButton]",
+                busy: "Building",
+                label: `Building a SAML2 logout request for ${entityId.value}`,
+                failure: `CAS could not build a SAML2 logout request for ${entityId.value}`,
+                request: () => {
+                    answer = $.ajax({
+                        url: `${CasActuatorEndpoints.samlPostProfileResponse()}/logout/post`,
+                        type: "POST",
+                        data: {entityId: entityId.value}
+                    });
+                    return answer;
                 }
             });
+            if (!answered) {
+                hideElements("#saml2ProtocolEditorContainer");
+                hideElements("#saml2ProtocolLogoutEditor");
+                return false;
+            }
+            const saml2ProtocolEditor = initializeAceEditor("saml2ProtocolEditor", "html");
+            saml2ProtocolEditor.setReadOnly(true);
+            saml2ProtocolEditor.setValue(response);
+            saml2ProtocolEditor.gotoLine(1);
+
+            const logoutRequest = atob(answer.getResponseHeader("LogoutRequest") ?? "");
+            const saml2ProtocolLogoutEditor = initializeAceEditor("saml2ProtocolLogoutEditor", "xml", {useWorker: false});
+            saml2ProtocolLogoutEditor.setReadOnly(true);
+            saml2ProtocolLogoutEditor.setValue(logoutRequest);
+            saml2ProtocolLogoutEditor.gotoLine(1);
+
+            showElements("#saml2ProtocolEditorContainer");
+            showElements("#saml2ProtocolLogoutEditor");
+            return true;
         });
 
         $("button[name=saml2MetadataCacheInvalidateButton]").off().on("click", () => {
@@ -1153,50 +1149,42 @@ async function initializeSAML2ProtocolOperations() {
                                 serviceId: $("#saml2MetadataCacheService").val()
                             },
                             success: (response, textStatus, jqXHR) =>
-                                Swal.fire({
-                                    title: "Cached metadata record(s) removed.",
-                                    text: "Cached metadata entry has been removed successfully.",
-                                    showConfirmButton: false,
-                                    icon: "success",
-                                    timer: 1000
-                                }),
+                                PalantirDialogs.done("Cached Metadata Removed", "The cached metadata entry is removed."),
                             error: (jqXHR, textStatus, errorThrown) => displayBanner(jqXHR)
                         });
                     }
                 });
         });
 
-        $("button[name=saml2MetadataCacheFetchButton]").off().on("click", function () {
+        $("button[name=saml2MetadataCacheFetchButton]").off().on("click", async () => {
             hideBanner();
-
-            $(this).prop("disabled", true);
-            $.ajax({
-                url: CasActuatorEndpoints.samlIdpRegisteredServiceMetadataCache(),
-                type: "GET",
-                data: {
-                    entityId: $("#saml2MetadataCacheEntityId").val(),
-                    serviceId: $("#saml2MetadataCacheService").val()
-                },
-                success: (response, textStatus, jqXHR) => {
-                    const editor = initializeAceEditor("saml2MetadataCacheEditor", "xml", {useWorker: false});
-                    editor.setReadOnly(true);
-                    for (const [entityId, entry] of Object.entries(response)) {
-                        editor.setValue(entry.metadata);
-                        $("#saml2MetadataCacheDetails").html(`<i class="mdc-tab__icon mdi mdi-clock" aria-hidden="true"></i> Cache Instant: ${palantirCode(entry.cachedInstant)}`);
-                    }
-                    editor.gotoLine(1);
-                    showElements("#saml2MetadataCacheEditorContainer");
-                    showElements("#saml2MetadataCacheDetails");
-                    $(this).prop("disabled", false);
-                },
-                error: (jqXHR, textStatus, errorThrown) => {
-                    displayBanner(jqXHR);
-                    hideElements("#saml2MetadataCacheEditorContainer");
-                    hideElements("#saml2MetadataCacheDetails");
-                    $(this).prop("disabled", false);
-                }
+            const entityId = $("#saml2MetadataCacheEntityId").val();
+            const {answered, value: response} = await PalantirBusy.during({
+                region: "#saml2metadata-tab",
+                after: "#fmSaml2MetadataCache",
+                button: "button[name=saml2MetadataCacheFetchButton]",
+                label: `Reading the cached metadata of ${entityId}`,
+                failure: `The cached metadata of ${entityId} could not be read`,
+                request: () => $.ajax({
+                    url: CasActuatorEndpoints.samlIdpRegisteredServiceMetadataCache(),
+                    type: "GET",
+                    data: {entityId, serviceId: $("#saml2MetadataCacheService").val()}
+                })
             });
-
+            if (!answered) {
+                hideElements("#saml2MetadataCacheEditorContainer");
+                hideElements("#saml2MetadataCacheDetails");
+                return;
+            }
+            const editor = initializeAceEditor("saml2MetadataCacheEditor", "xml", {useWorker: false});
+            editor.setReadOnly(true);
+            for (const entry of Object.values(response ?? {})) {
+                editor.setValue(entry.metadata);
+                $("#saml2MetadataCacheDetails").html(`<i class="mdc-tab__icon mdi mdi-clock" aria-hidden="true"></i> Cache Instant: ${palantirCode(entry.cachedInstant)}`);
+            }
+            editor.gotoLine(1);
+            showElements("#saml2MetadataCacheEditorContainer");
+            showElements("#saml2MetadataCacheDetails");
         });
 
 
@@ -1241,13 +1229,7 @@ async function initializeSAML2ProtocolOperations() {
 
             function copySaml2MetadataEntityId(entityIdValue) {
                 copyToClipboard(entityIdValue).then(() => {
-                    Swal.fire({
-                        title: "Copied",
-                        html: `Entity ID ${palantirCode(entityIdValue)} has been copied to the clipboard.`,
-                        showConfirmButton: false,
-                        icon: "success",
-                        timer: 2000
-                    });
+                    notyf.success(`Entity ID ${entityIdValue} copied.`);
                 }).catch(err => {
                     console.error("Failed to copy entity ID to clipboard:", err);
                     displayBanner({responseJSON: {message: "Failed to copy entity ID to clipboard."}});
@@ -1281,13 +1263,7 @@ async function initializeSAML2ProtocolOperations() {
                             type: "DELETE",
                             contentType: "application/x-www-form-urlencoded",
                             success: (response, textStatus, jqXHR) => {
-                                Swal.fire({
-                                    title: "Done!",
-                                    text: "Metadata entry has been deleted successfully.",
-                                    showConfirmButton: false,
-                                    icon: "success",
-                                    timer: 2000
-                                });
+                                PalantirDialogs.done("Metadata Entry Deleted", "The metadata entry is deleted.");
                                 fetchMetadataManagerEntries(managerName);
                             },
                             error: (jqXHR, textStatus, errorThrown) => {
@@ -1418,6 +1394,9 @@ async function initializeSAML2ProtocolOperations() {
                 saml2ConfigurationPropsTable.draw(false);
                 updateNavigationSidebar();
                 showElements("#saml2ConfigurationPropsPanel");
+            }).fail(xhr => {
+                console.error("The SAML2 identity provider settings could not be read", xhr);
+                displayBanner(xhr);
             });
         } else {
             hideElements("#saml2ConfigurationPropsPanel");

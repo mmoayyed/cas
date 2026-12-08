@@ -19,15 +19,20 @@ read-only commands, plus the build for `cas-verifier`:
 - `cas-security-reviewer`: traces attacker-controlled input through security-sensitive changes.
 - `cas-spec-checker`: checks protocol claims against the latest published specification text.
 - `cas-scenario-scout`: finds the puppeteer scenarios a change affects.
-- `cas-verifier`: compiles, runs Checkstyle and the targeted tests, and reports only failures (writes build outputs,
-  never sources).
+- `cas-verifier`: compiles, runs Checkstyle, the `ci/checks` codebase checks and the targeted tests, lists the
+  scenarios CI would select, and reports only failures (writes build outputs, never sources).
+- `cas-failure-triage`: explains failed builds, tests and CI jobs (logs, reports, a run or a pull request) and proposes
+  the fixes.
 - `cas-backport-scout`: decides whether a fix goes to the maintained lines and what the port takes.
 - `cas-pr-triage`: flags apereo/cas pull requests that no person seems to have verified and drafts the response.
 
 `.claude/settings.json` adds guard rails for Claude Code sessions: hooks in `.claude/hooks/` refuse `git status`/`diff`
-without `--no-optional-locks` and any `git commit`/`push`, flag `synchronized`, inline comments, `@SneakyThrows` and
-caught `RuntimeException`/`Error` in Java lines an edit adds, and stop a session from ending on a stale
-`.git/index.lock`; the subagents' shell is limited as described above. Hooks run with `python3`.
+without `--no-optional-locks` and any `git commit`/`push`, run Checkstyle on each edited Java file (Java 21+; the jar
+is fetched once into `build/tools/`), flag in Java lines an edit adds the CAS rules Checkstyle does not cover
+(`synchronized`, inline comments, `@SneakyThrows`, caught `RuntimeException`/`Error`, `Objects.hash` of one value,
+`equalsIgnoreCase` and `StringUtils` comparisons, `""`, `Thread.sleep` in tests, field-assigning constructors, a test
+class without `@Tag`, and more), and stop a session from ending on a stale `.git/index.lock`; the subagents' shell is
+limited as described above. Hooks run with `python3`.
 
 | Skill | Read when the work touches |
 |---|---|

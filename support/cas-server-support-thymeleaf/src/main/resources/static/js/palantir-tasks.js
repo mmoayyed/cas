@@ -357,7 +357,7 @@ async function initializeScheduledTasksOperations() {
     }
 
     if (CasActuatorEndpoints.scheduledTasks()) {
-        $.get(CasActuatorEndpoints.scheduledTasks(), response => {
+        PalantirReadStatus.track("#scheduledtasks-tab", "the scheduled tasks", () => $.get(CasActuatorEndpoints.scheduledTasks(), response => {
             scheduledtasks.clear();
             for (const group of Object.keys(response)) {
                 addScheduledTaskCategory(group, response[group]);
@@ -366,7 +366,7 @@ async function initializeScheduledTasksOperations() {
         }).fail((xhr, status, error) => {
             console.error("Error fetching data:", error);
             displayBanner(xhr);
-        });
+        }));
     }
 
     /**
@@ -383,15 +383,13 @@ async function initializeScheduledTasksOperations() {
         }
         try {
             const response = await $.get(CasActuatorEndpoints.threadDump());
-            threadDumpTable.clear();
             threadDumpStacks.clear();
             const threadStates = {};
             for (const thread of response.threads) {
                 threadDumpStacks.set(toThreadStackKey(thread), thread);
-                threadDumpTable.row.add(thread);
                 threadStates[thread.threadState] = (threadStates[thread.threadState] ?? 0) + 1;
             }
-            threadDumpTable.draw(false);
+            replacePalantirTableRows(threadDumpTable, response.threads);
             updateThreadDumpChart(threadStates);
             return null;
         } catch (xhr) {

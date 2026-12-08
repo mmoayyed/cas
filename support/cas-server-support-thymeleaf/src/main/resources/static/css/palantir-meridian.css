@@ -2953,12 +2953,6 @@ html.palantir-page[data-theme="dark"] #dashboard :is(.palantir-application-detai
     color: inherit;
 }
 
-html.palantir-page[data-theme="dark"] .shortcut-item kbd.key {
-    border-color: var(--palantir-border-strong);
-    background: var(--palantir-surface-2);
-    color: var(--palantir-text);
-}
-
 /* Places that paint the brand color behind white text. In dark the brand color is a light text
    color, so they take the filled brand color instead. */
 html.palantir-page[data-theme="dark"] :is(.cluster-owner-count, .startup-duration-filter.active,
@@ -3031,40 +3025,6 @@ html.palantir-page[data-theme="dark"] .mdc-dialog .mdc-dialog__scrim {
     background-color: var(--palantir-scrim);
 }
 
-/* Cards with a title card on top of a table body */
-#dashboard .mdc-card.gradient-card:not(#palantirMainPanel) {
-    border-radius: 18px 18px 0 0 !important;
-    background: var(--palantir-tint);
-    box-shadow: none;
-    color: var(--palantir-text);
-    transform: none;
-}
-
-#dashboard .mdc-card.gradient-card:not(#palantirMainPanel) :is(h3, sup, i) {
-    color: var(--palantir-text);
-}
-
-#dashboard .mdc-card.gradient-card sup {
-    color: var(--palantir-text-muted);
-}
-
-html.palantir-page .palantir-card-body {
-    border: 1px solid var(--palantir-border);
-    border-top: 0;
-    border-radius: 0 0 18px 18px;
-    background: var(--palantir-surface);
-    color: var(--palantir-text);
-}
-
-html.palantir-page .palantir-card-body table.dataTable td {
-    white-space: normal;
-    overflow-wrap: anywhere;
-}
-
-html.palantir-page .palantir-card-body table.dataTable td + td code {
-    color: var(--palantir-text);
-}
-
 /* Success states: soft pills and bright marks that stay legible on dark surfaces */
 html.palantir-page[data-theme="dark"] :is(.scheduled-task-status-success, .thread-state-runnable,
     .http-exchange-method.method-get, .http-exchange-status.status-success, .http-trace-status.status-success,
@@ -3108,12 +3068,10 @@ html.palantir-page[data-theme="dark"] :is(
     .heimdall-policy-enforcement-not-enforced,
     .http-exchange-empty,
     .http-exchanges-status,
-    .http-request-mappings-status,
     .http-trace-dialog-label,
     .http-trace-empty,
     .http-trace-span-kind,
     .http-trace-span-service,
-    .http-traces-status,
     .live-memory-caption,
     .live-memory-primary span,
     .live-memory-stats span,
@@ -3121,8 +3079,6 @@ html.palantir-page[data-theme="dark"] :is(
     .palantir-metric-label,
     .passwordless-account-empty-value,
     .passwordless-account-swal-progress-message,
-    .spring-bean-dependencies,
-    .spring-beans-summary,
     .startup-expand-btn,
     .startup-filter-label,
     .ticket-card-field dt,
@@ -3142,7 +3098,6 @@ html.palantir-page[data-theme="dark"] :is(
     .http-trace-url,
     .spring-bean-name,
     .spring-bean-type,
-    .spring-condition-name,
     .spring-condition-source code,
     .thread-dump-name-cell code,
     .ticket-item-title) {
@@ -3158,8 +3113,7 @@ html.palantir-page[data-theme="dark"] .spring-condition-source-negative i {
 }
 
 html.palantir-page[data-theme="dark"] :is(
-    .audit-principal-value .mdi,
-    .http-traces-info-panel .mdi) {
+    .audit-principal-value .mdi) {
     color: var(--palantir-brand);
 }
 
@@ -9069,7 +9023,6 @@ html.palantir-page .ui-autocomplete .palantir-suggestion .ui-menu-item-wrapper:h
     min-width: 0;
 }
 
-
 .palantir-mfa-providers__icon {
     flex: none;
     width: 28px;
@@ -11614,4 +11567,81 @@ html.palantir-page #compareApplicationsTable > tbody > tr.is-changed > td {
 .palantir-logger-reset:hover,
 .palantir-logger-reset:focus-visible {
     color: var(--palantir-brand);
+}
+
+/* A logger's level: the colors of the theme's states, so the level reads in light and dark alike. */
+select.palantir.palantir-logger-select {
+    border: 1px solid var(--palantir-border-strong);
+    background-color: var(--palantir-surface-2);
+    color: var(--palantir-text);
+}
+
+select.palantir.palantir-logger-select:focus-visible {
+    outline: 2px solid var(--palantir-focus);
+    outline-offset: 2px;
+}
+
+select.palantir.palantir-logger-select.is-trace {
+    color: var(--palantir-text-2);
+}
+
+select.palantir.palantir-logger-select.is-debug {
+    border-color: var(--palantir-accent-line);
+    background-color: var(--palantir-accent-soft);
+    color: var(--palantir-accent-text);
+}
+
+select.palantir.palantir-logger-select.is-info {
+    border-color: var(--palantir-success-line);
+    background-color: var(--palantir-success-bg);
+    color: var(--palantir-text);
+}
+
+select.palantir.palantir-logger-select.is-warn {
+    border-color: var(--palantir-warn);
+    background-color: var(--palantir-warn-bg);
+    color: var(--palantir-warn);
+}
+
+select.palantir.palantir-logger-select.is-error {
+    border-color: var(--palantir-danger-line);
+    background-color: var(--palantir-danger-bg);
+    color: var(--palantir-danger);
+}
+
+select.palantir.palantir-logger-select.is-off {
+    border-style: dashed;
+    color: var(--palantir-text-muted);
+}
+
+select.palantir.palantir-logger-select option {
+    background-color: var(--palantir-surface);
+    color: var(--palantir-text);
+}
+
+/* The log streams side by side, one under the other on narrow screens. */
+.palantir-log-panes {
+    display: flex;
+    gap: 12px;
+}
+
+.palantir-log-panes > pre {
+    flex: 1 1 0;
+    min-width: 0;
+}
+
+.palantir-log-panes > pre > code {
+    height: 75vh;
+    overflow-x: hidden;
+    overflow-y: scroll;
+}
+
+@media (max-width: 991.98px) {
+    .palantir-log-panes {
+        flex-direction: column;
+    }
+
+    .palantir-log-panes > pre > code {
+        height: 50vh;
+    }
 }

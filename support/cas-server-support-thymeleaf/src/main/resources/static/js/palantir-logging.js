@@ -21,45 +21,33 @@ async function initializeLoggingOperations() {
         }
     });
 
-    function determineLoggerColor(level) {
-        let background = "darkgray";
-        switch (level) {
-        case "DEBUG":
-            background = "cornflowerblue";
-            break;
-        case "INFO":
-            background = "mediumseagreen";
-            break;
-        case "WARN":
-            background = "darkorange";
-            break;
-        case "OFF":
-            background = "black";
-            break;
-        case "ERROR":
-            background = "red";
-            break;
-        }
-        return background;
+    function loggerLevelClass(level) {
+        return `palantir palantir-logger-select is-${String(level ?? "").toLowerCase()}`;
     }
 
     function handleLoggerLevelSelectionChange() {
-        $("select[name=loggerLevelSelect]").off().on("change", function () {
+        $("select[name=loggerLevelSelect]").each((index, select) => {
+            select.dataset.level = select.value;
+        }).off().on("change", function () {
             if (CasActuatorEndpoints.loggers()) {
-                const logger = $(this).data("logger");
-                const level = $(this).val();
-                const loggerData = {
-                    "configuredLevel": level
-                };
+                const select = $(this);
+                const logger = select.data("logger");
+                const level = select.val();
                 $.ajax({
                     url: `${CasActuatorEndpoints.loggers()}/${encodeURIComponent(logger)}`,
                     type: "POST",
                     contentType: "application/json",
-                    data: JSON.stringify(loggerData),
-                    success: response => $(this).css("background-color", determineLoggerColor(level)),
+                    data: JSON.stringify({configuredLevel: level}),
+                    success: () => {
+                        this.dataset.level = level;
+                        select.attr("class", loggerLevelClass(level));
+                    },
                     error: (xhr, status, error) => {
                         console.error("Failed", error);
-                        displayBanner(xhr);
+                        select.val(this.dataset.level);
+                        if (xhr?.statusText !== PALANTIR_READ_ONLY) {
+                            displayBanner(xhr);
+                        }
                     }
                 });
             }
@@ -67,23 +55,24 @@ async function initializeLoggingOperations() {
     }
 
     function fetchLoggerData(callback) {
-        if (CasActuatorEndpoints.loggingConfig()) {
-            $.get(CasActuatorEndpoints.loggingConfig(), response => callback(response)).fail((xhr, status, error) => {
-                console.error("Error fetching data:", error);
-                displayBanner(xhr);
-            });
+        if (!CasActuatorEndpoints.loggingConfig()) {
+            return null;
         }
+        return $.get(CasActuatorEndpoints.loggingConfig(), response => callback(response)).fail((xhr, status, error) => {
+            console.error("Error fetching data:", error);
+            displayBanner(xhr);
+        });
     }
 
     function updateLoggersTable() {
         if (!isPalantirPollingContextActive(Tabs.LOGGING, "#logconfiguration-tab")) {
-            return;
+            return null;
         }
-        fetchLoggerData(response => {
+        return fetchLoggerData(response => {
             function addLoggerToTable(logger) {
-                const background = determineLoggerColor(logger.level);
                 const loggerLevel = `
-                    <select data-logger='${escapePalantirMarkup(logger.name)}' data-palantir-write="loggers" name='loggerLevelSelect' class="palantir" style="color: whitesmoke; background-color: ${background}">
+                    <select data-logger='${escapePalantirMarkup(logger.name)}' data-palantir-write="loggers" name='loggerLevelSelect'
+                            class="${loggerLevelClass(logger.level)}" aria-label="Level of ${escapePalantirMarkup(logger.name)}">
                         <option ${logger.level === "TRACE" ? "selected" : ""} value="TRACE">TRACE</option>
                         <option ${logger.level === "DEBUG" ? "selected" : ""} value="DEBUG">DEBUG</option>
                         <option ${logger.level === "INFO" ? "selected" : ""} value="INFO">INFO</option>
@@ -154,7 +143,7 @@ async function initializeLoggingOperations() {
                 data: JSON.stringify({configuredLevel: null})
             });
             notyf.success(`${logger} now uses the level it inherits.`);
-            updateLoggersTable();
+            readLoggers();
         } catch (xhr) {
             if (xhr?.statusText !== PALANTIR_READ_ONLY) {
                 displayBanner(xhr);
@@ -162,8 +151,8 @@ async function initializeLoggingOperations() {
         }
     });
 
-    window.addEventListener(palantirPollingContextEvent, updateLoggersTable);
-    updateLoggersTable();
+    const readLoggers = PalantirReadStatus.track("#logconfiguration-tab", "the loggers", updateLoggersTable);
+    window.addEventListener(palantirPollingContextEvent, () => readLoggers());
 
     const logEndpoints = [CasActuatorEndpoints.cloudWatchLogs(), CasActuatorEndpoints.gcpLogs(), CasActuatorEndpoints.loggingConfig(), CasActuatorEndpoints.logFile()];
     const hasLogEndpoint = logEndpoints.some(element => element !== undefined);
@@ -172,12 +161,8 @@ async function initializeLoggingOperations() {
         const scrollSwitch = new mdc.switchControl.MDCSwitch(document.getElementById("scrollLogsButton"));
         scrollSwitch.selected = true;
 
-        if (CasActuatorEndpoints.logFile()) {
-            $("#logFileStream").parent().addClass("w-50");
-            $("#logDataStream").parent().addClass("w-50");
-        } else {
+        if (!CasActuatorEndpoints.logFile()) {
             hideElements($("#logFileStream").parent());
-            $("#logDataStream").parent().addClass("w-100");
         }
 
         const logSources = [
@@ -240,24 +225,69 @@ async function initializeLoggingOperations() {
             }
         }
 
-        function refreshLogFile() {
+        const logFile = {offset: null, total: null, text: "", decoder: new TextDecoder()};
+
+        /**
+         * Read what was added to the log file since it was last read, the way <code>tail -f</code> does: the first
+         * read takes the end of the file, from its first whole line, and later reads ask only for the bytes after it.
+         * A file that got shorter, such as after it rolled over, is read from its end again. Only the latest part of
+         * the file is kept on the page.
+         *
+         * @param retry whether the file is read again because it got shorter
+         * @returns {Promise<boolean|null>} true once read, false when it could not be, null when not shown
+         */
+        async function refreshLogFile(retry = true) {
             if (!CasActuatorEndpoints.logFile()
                 || !isPalantirPollingContextActive(Tabs.LOGGING, "#logdatastream-tab")) {
                 return null;
             }
-            const logFileStream = $("#logFileStream");
-            return $.ajax({
-                url: CasActuatorEndpoints.logFile(),
-                type: "GET",
-                success: response => {
-                    logFileStream.empty();
-                    logFileStream.text(response);
-                    if (scrollSwitch.selected) {
-                        logFileStream.scrollTop(logFileStream.prop("scrollHeight"));
-                    }
-                },
-                error: (xhr, status, error) => console.error("Streaming logs failed:", error)
-            });
+            let response = null;
+            try {
+                response = await fetch(CasActuatorEndpoints.logFile(), {
+                    credentials: "include",
+                    headers: {"Range": logFile.offset === null ? `bytes=-${PALANTIR_LOG_TAIL_BYTES}` : `bytes=${logFile.offset}-`}
+                });
+            } catch (error) {
+                console.error("Streaming logs failed:", error);
+                return false;
+            }
+            const range = palantirContentRange(response.headers.get("Content-Range"));
+            const shrunk = range.total !== null && logFile.total !== null && range.total < logFile.total;
+            if (shrunk && retry) {
+                Object.assign(logFile, {offset: null, total: null});
+                return refreshLogFile(false);
+            }
+            if (response.status === 416) {
+                logFile.total = range.total ?? logFile.total;
+                return true;
+            }
+            if (!response.ok) {
+                console.error(`Streaming logs failed: ${response.status}`);
+                return false;
+            }
+            const bytes = new Uint8Array(await response.arrayBuffer());
+            const partial = response.status === 206 && range.start !== null;
+            if (!partial || logFile.offset === null) {
+                logFile.decoder = new TextDecoder();
+                const text = logFile.decoder.decode(bytes, {stream: true});
+                logFile.text = partial && range.start > 0 ? text.slice(text.indexOf("\n") + 1) : text;
+            } else {
+                logFile.text += logFile.decoder.decode(bytes, {stream: true});
+            }
+            logFile.offset = (partial ? range.start : 0) + bytes.length;
+            logFile.total = range.total ?? logFile.offset;
+            if (logFile.text.length > PALANTIR_LOG_SHOWN_CHARACTERS) {
+                const kept = logFile.text.slice(-PALANTIR_LOG_SHOWN_CHARACTERS);
+                logFile.text = kept.slice(kept.indexOf("\n") + 1);
+            }
+            if (bytes.length > 0 || !partial) {
+                const logFileStream = $("#logFileStream");
+                logFileStream.text(logFile.text);
+                if (scrollSwitch.selected) {
+                    logFileStream.scrollTop(logFileStream.prop("scrollHeight"));
+                }
+            }
+            return true;
         }
 
         const refreshActiveLogStreams = PalantirPolling.every("log streams",
@@ -355,4 +385,23 @@ function suggestPalantirLoggerNames(input, popup) {
             .append($("<code>").text(item.value))
             .append($("<span>").text(item.description)))
         .appendTo(list);
+}
+
+const PALANTIR_LOG_TAIL_BYTES = 64 * 1024;
+
+const PALANTIR_LOG_SHOWN_CHARACTERS = 512 * 1024;
+
+/**
+ * The parts of a <code>Content-Range</code> header, such as <code>bytes 100-199/1000</code> for a part of a file or
+ * <code>bytes *&#47;1000</code> for a range past its end.
+ *
+ * @param header the header, if any
+ * @returns {{start: number|null, total: number|null}} where the part starts and how long the whole is, as far as known
+ */
+function palantirContentRange(header) {
+    const match = /^bytes\s+(?:(\d+)-\d+|\*)\/(\d+|\*)$/i.exec(String(header ?? "").trim());
+    return {
+        start: match?.[1] === undefined ? null : Number(match[1]),
+        total: match && match[2] !== "*" ? Number(match[2]) : null
+    };
 }

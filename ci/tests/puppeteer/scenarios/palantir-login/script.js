@@ -5,7 +5,7 @@
    palantirOneAtATime, PalantirPolling, PalantirBusy, palantirSettings, forgetPalantirSettings, createInputField, createRegisteredServiceAttributeReleasePolicy,
    createRegisteredServiceAccessStrategy, createRegisteredServiceExpirationPolicy, populateWizardFromServiceDefinition,
    PalantirWizardSuggestions, calculateCvssScore, normalizeHttpExchange, formatMemoryBytes, PalantirStartupTimeline,
-   PalantirModules, PalantirDashboardConfiguration, initializeThrottlesOperations, showSamlMetadataManager, PalantirMetrics, PalantirApplicationAccess, PalantirApplicationDetail, openTopApplication,
+   PalantirModules, PalantirDashboardConfiguration, replacePalantirTableRows, PalantirCasEvents, removePalantirRows, initializeThrottlesOperations, showSamlMetadataManager, PalantirMetrics, PalantirApplicationAccess, PalantirApplicationDetail, openTopApplication,
    PalantirCommandPalette, PalantirRestart, palantirBasicCredentials */
 const assert = require("assert");
 const path = require("path");
@@ -322,6 +322,107 @@ async function verifySessionWritesCarryToken(page, failures) {
     assert(answers.without === 403, `A change without the token is refused: ${answers.without}`);
     assert(answers.sent !== 403, `A change with the token gets past the check: ${answers.sent}`);
     await cas.logg("Changes made with the browser's session need the CSRF token, which Palantir sends");
+}
+
+/**
+ * Read only what is new: the log file is read from its end with a range request, polled tables are drawn again only
+ * when their rows changed, CAS events are read from the newest one shown, and highlighting skips the log panes. The
+ * log file is this script, which does not change, so it is read once.
+ *
+ * @param page the puppeteer page
+ */
+async function verifyReadingOnlyWhatIsNew(page) {
+    await cas.separator();
+    const drawn = await page.evaluate(() => {
+        const element = $("<table><thead><tr><th>A</th></tr></thead><tbody></tbody></table>").appendTo("body");
+        const table = element.DataTable({columns: [{data: "a"}]});
+        const results = [
+            replacePalantirTableRows(table, [{a: "1"}, {a: "2"}]),
+            replacePalantirTableRows(table, [{a: "1"}, {a: "2"}]),
+            replacePalantirTableRows(table, [{a: "1"}, {a: "3"}])
+        ];
+        table.row(0).remove().draw();
+        results.push(replacePalantirTableRows(table, [{a: "1"}, {a: "3"}]));
+        table.destroy();
+        element.remove();
+        return results;
+    });
+    assert(JSON.stringify(drawn) === JSON.stringify([true, false, true, true]), `Tables are drawn only when their rows change: ${drawn}`);
+    await cas.logg("A polled table is drawn again only when its rows changed, or when it was changed since");
+
+    if (await page.evaluate(() => Boolean(CasActuatorEndpoints.events()))) {
+        const events = await page.evaluate(async () => {
+            await PalantirScripts.load("logging");
+            const reader = new PalantirCasEvents();
+            const first = reader.query();
+            const shown = reader.merge([{id: 1, creationTime: "2026-12-08T10:00:00Z", properties: {timestamp: String(Date.parse("2026-12-08T10:00:00Z"))}}]);
+            const again = reader.merge([{id: 1, creationTime: "2026-12-08T10:00:00Z", properties: {timestamp: String(Date.parse("2026-12-08T10:00:00Z"))}}]);
+            return {first, shown: shown.length, again: again.length, next: reader.query()};
+        });
+        assert(events.first.since === undefined && events.shown === 1 && events.again === 1
+            && events.next.since === "2026-12-08T09:59:00.000Z", `CAS events are read from the newest one shown: ${JSON.stringify(events)}`);
+        await cas.logg(`CAS events are read from the newest one shown: ${JSON.stringify(events.next)}`);
+    }
+
+    if (await page.evaluate(() => Boolean(CasActuatorEndpoints.logFile()))) {
+        const [response] = await Promise.all([
+            page.waitForResponse((answer) => /\/logfile$/i.test(answer.url()) && /^bytes=-\d+$/.test(answer.request().headers().range ?? ""), {timeout: 30000}),
+            page.evaluate(() => PalantirLinks.follow("#logging/log-events"))
+        ]);
+        assert(response.status() === 206, `The log file is read from its end: ${response.status()}`);
+        await page.waitForFunction(() => $("#logFileStream").text().includes("verifyReadingOnlyWhatIsNew")
+            && $("#logFileStream").hasClass("nohighlight") && $("#logFileStream span").length === 0, {timeout: 30000});
+        await cas.logg(`The log file is read from its end (${response.headers()["content-range"]}) and shown as plain text`);
+    }
+}
+
+/**
+ * Panels that are read once say when they were read and offer Refresh; logger levels are labelled and colored by the
+ * theme; the log panes stack on a narrow window; removing a table row keeps the keyboard on the table.
+ *
+ * @param page the puppeteer page
+ */
+async function verifyReadStatusAndAccessibility(page) {
+    await cas.separator();
+    if (await page.evaluate(() => Boolean(CasActuatorEndpoints.loggingConfig()))) {
+        await page.evaluate(() => PalantirLinks.follow("#logging"));
+        await page.waitForFunction(() => $("#logconfiguration-tab .palantir-poll-status[data-read] .palantir-poll-status__text").text().startsWith("Read ")
+            && $("#loggersTable select[name=loggerLevelSelect]").length > 0, {timeout: 30000});
+        const loggers = await page.evaluate(() => {
+            const selects = $("#loggersTable select[name=loggerLevelSelect]").toArray();
+            return {
+                labelled: selects.every((select) => /^Level of /.test(select.getAttribute("aria-label") ?? "")),
+                styled: selects.every((select) => !select.getAttribute("style") && select.classList.contains(`is-${select.value.toLowerCase()}`)),
+                refresh: $("#logconfiguration-tab .palantir-poll-status[data-read] .palantir-poll-status__action").text()
+            };
+        });
+        assert(loggers.labelled && loggers.styled && loggers.refresh === "Refresh", `Logger levels are labelled and themed: ${JSON.stringify(loggers)}`);
+        await cas.logg("The loggers say when they were read, and each level is labelled and colored by the theme");
+
+        const viewport = page.viewport();
+        await page.setViewport({width: 760, height: 900});
+        await page.evaluate(() => PalantirLinks.follow("#logging/log-events"));
+        const stacked = await page.evaluate(() => getComputedStyle($(".palantir-log-panes")[0]).flexDirection);
+        await page.setViewport(viewport);
+        assert(stacked === "column", `The log panes stack on a narrow window: ${stacked}`);
+        await cas.logg("The log panes stack on a narrow window");
+    }
+
+    const focused = await page.evaluate(() => {
+        const element = $("<table><thead><tr><th>A</th></tr></thead><tbody></tbody></table>").appendTo("#dashboard");
+        const table = element.DataTable({columns: [{data: "a"}], paging: false});
+        table.rows.add([{a: "1"}, {a: "2"}, {a: "3"}]).draw();
+        element.find("tbody tr").attr("tabindex", "0");
+        const second = element.find("tbody tr")[1];
+        second.focus();
+        removePalantirRows(table.row(second));
+        const now = document.activeElement?.textContent;
+        table.destroy();
+        element.remove();
+        return now;
+    });
+    assert(focused === "3", `The row after a removed one takes the focus: ${focused}`);
+    await cas.logg("Removing a row puts the focus on the row that took its place");
 }
 
 /**
@@ -1046,7 +1147,16 @@ async function verifyScriptsOnFirstUse(page) {
         const deferred = $("script[defer]").toArray().map((script) => new URL(script.src, location.href).pathname)
             .filter((src) => /\/js\/palantir/.test(src));
         const throttlesBefore = PalantirScripts.loading.has("throttles") ? "loaded" : typeof initializeThrottlesOperations;
-        await PalantirScripts.load("throttles", "applications", "system");
+        const librariesBefore = {
+            trumbowyg: PalantirScripts.loading.has("fields") ? "loaded" : typeof $.trumbowyg,
+            yaml: PalantirScripts.loading.has("configuration") ? "loaded" : typeof window.jsyaml,
+            dexie: typeof window.Dexie,
+            fingerprint: typeof window.FingerprintJS,
+            animate: $("link[href*='animate']").length
+        };
+        await PalantirScripts.load("throttles", "applications", "system", "configuration");
+        const stylesheets = $("link[rel='stylesheet']").toArray().map((link) => link.href);
+        const trumbowygStyle = stylesheets.findIndex((href) => href.includes("trumbowyg"));
         return {
             deferred: deferred.length,
             bundledAndDeferred: deferred.filter((src) => bundled.includes(src)),
@@ -1056,6 +1166,9 @@ async function verifyScriptsOnFirstUse(page) {
             applicationsOrder: PalantirScripts.withNeeds(["applications"]),
             throttlesBefore,
             throttlesAfter: typeof initializeThrottlesOperations,
+            librariesBefore,
+            librariesAfter: {trumbowyg: typeof $.trumbowyg, yaml: typeof window.jsyaml},
+            trumbowygStyleFirst: trumbowygStyle >= 0 && trumbowygStyle < stylesheets.findIndex((href) => href.includes("/css/palantir")),
             wizard: typeof openRegisteredServiceWizardDialog,
             wizardParts: [typeof createInputField, typeof createRegisteredServiceAttributeReleasePolicy,
                 typeof createRegisteredServiceAccessStrategy, typeof createRegisteredServiceExpirationPolicy,
@@ -1068,6 +1181,12 @@ async function verifyScriptsOnFirstUse(page) {
     await cas.log(`Scripts fetched on first use: ${JSON.stringify(state)}`);
     assert(state.deferred === 12 && state.bundledAndDeferred.length === 0, `Only the shared scripts come with the page: ${JSON.stringify(state)}`);
     assert(state.throttlesBefore !== "function" && state.throttlesAfter === "function");
+    assert(["loaded", "undefined"].includes(state.librariesBefore.trumbowyg) && ["loaded", "undefined"].includes(state.librariesBefore.yaml),
+        `Trumbowyg and js-yaml come with the pages that use them: ${JSON.stringify(state.librariesBefore)}`);
+    assert(state.librariesBefore.dexie === "undefined" && state.librariesBefore.fingerprint === "undefined" && state.librariesBefore.animate === 0,
+        `Palantir loads no browser storage, fingerprint or animation library: ${JSON.stringify(state.librariesBefore)}`);
+    assert(state.librariesAfter.trumbowyg === "object" && state.librariesAfter.yaml === "object" && state.trumbowygStyleFirst,
+        `Trumbowyg and js-yaml load with their bundles, Trumbowyg's styles before Palantir's: ${JSON.stringify(state)}`);
     assert(JSON.stringify(state.usersOrder) === JSON.stringify(["ace", "fields", "access", "users"]), `Users needs ${state.usersOrder}`);
     assert(JSON.stringify(state.applicationsOrder) === JSON.stringify(["ace", "diff", "fields", "protocols", "applications"]),
         `Applications needs ${state.applicationsOrder}`);
@@ -1310,6 +1429,8 @@ async function verifyShortcutsOverlay(page) {
     await verifyTabs(page);
     await verifyLinks(page);
     await verifyThreadDumpDownload(page);
+    await verifyReadingOnlyWhatIsNew(page);
+    await verifyReadStatusAndAccessibility(page);
     await verifyLoggerReset(page);
     await verifyOidcDiscovery(page);
     await verifyRestartProgress(page);

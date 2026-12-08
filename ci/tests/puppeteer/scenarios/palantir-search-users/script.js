@@ -612,6 +612,9 @@ async function verifyThrottlesUsername(page) {
     assert(response.status() === 200);
     await page.click("#showAllThrottlesButton");
     await page.waitForFunction(() => $("#throttlesUsername").val() === "" && !$("#showAllThrottlesButton").is(":visible"), {timeout: 10000});
+    await page.waitForFunction(() => $(`#attribute-tab-${Tabs.THROTTLES.index} .palantir-poll-status[data-read] .palantir-poll-status__text`).text()
+        .startsWith("Read "), {timeout: 10000});
+    await cas.logg("The throttled attempts say when they were read, with Refresh to read them again");
 }
 
 /**
@@ -741,6 +744,8 @@ async function verifyConsentUsername(page) {
     assert(response.status() === 200);
     await page.click("#showAllConsentButton");
     await page.waitForFunction(() => $("#consentUsername").val() === "" && !$("#showAllConsentButton").is(":visible"), {timeout: 10000});
+    await page.waitForFunction(() => $(`#attribute-tab-${Tabs.CONSENT.index} .palantir-poll-status[data-read] .palantir-poll-status__text`).text()
+        .startsWith("Read "), {timeout: 10000});
 }
 
 /**

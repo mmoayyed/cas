@@ -447,6 +447,9 @@ class PalantirScripts {
         if (existing) {
             return existing;
         }
+        if (/\.css(\?|$)/.test(url)) {
+            return PalantirScripts.stylesheet(url);
+        }
         const loading = new Promise((resolve, reject) => {
             const script = document.createElement("script");
             script.src = url;
@@ -458,6 +461,35 @@ class PalantirScripts {
                 reject(new Error(`Unable to load ${url}`));
             });
             document.head.append(script);
+        });
+        PalantirScripts.scripts.set(url, loading);
+        return loading;
+    }
+
+    /**
+     * Load a stylesheet of a bundle, before Palantir's own stylesheets, so those still style what it styles.
+     *
+     * @param url the stylesheet
+     * @returns {Promise<void>} resolved once it is loaded
+     */
+    static stylesheet(url) {
+        const loading = new Promise((resolve, reject) => {
+            const link = document.createElement("link");
+            link.rel = "stylesheet";
+            link.type = "text/css";
+            link.href = url;
+            link.addEventListener("load", () => resolve());
+            link.addEventListener("error", () => {
+                link.remove();
+                PalantirScripts.scripts.delete(url);
+                reject(new Error(`Unable to load ${url}`));
+            });
+            const palantir = document.querySelector("link[rel='stylesheet'][href*='/css/palantir']");
+            if (palantir) {
+                palantir.before(link);
+            } else {
+                document.head.append(link);
+            }
         });
         PalantirScripts.scripts.set(url, loading);
         return loading;
@@ -589,6 +621,17 @@ class PalantirDialogs {
      */
     static done(title, text = "") {
         return Swal.fire({icon: "success", titleText: title, text: text});
+    }
+
+    /**
+     * Say something worth knowing that is neither a success nor a failure, such as that there is nothing to do.
+     *
+     * @param title what it is about
+     * @param text more about it, if anything
+     * @returns {Promise<object>} resolved once the pop-up is closed
+     */
+    static info(title, text = "") {
+        return Swal.fire({icon: "info", titleText: title, text: text});
     }
 }
 
@@ -1066,6 +1109,130 @@ class PalantirPollStatus {
             PalantirPolling.beat(true);
         }
         PalantirPollStatus.render(poll, Date.now());
+    }
+}
+
+/**
+ * How a panel that is read once, or when asked, is going, in the look of a poll's pill: when it was read, whether a read
+ * is on its way, and whether the last one failed, with Refresh to read it again. The time since the read is updated
+ * by a slow clock while the panel shows.
+ */
+class PalantirReadStatus {
+    static readers = [];
+
+    static clock = null;
+
+    static CLOCK = 15000;
+
+    /**
+     * Show how the reads of a panel go, and read it once now.
+     *
+     * @param panel the panel, or its selector
+     * @param name what the panel reads, for the Refresh button
+     * @param read reads it, returning what it started (a promise or a jQuery request); a read that answers
+     *        <code>false</code> failed, and one that starts nothing, such as while its panel is not shown, read nothing
+     * @returns {function(): Promise<*>} reads it again, as Refresh does
+     */
+    static track(panel, name, read) {
+        const reader = {panel, name, read, reading: false, succeeded: null, failed: null};
+        reader.refresh = () => PalantirReadStatus.run(reader);
+        PalantirReadStatus.readers.push(reader);
+        if (PalantirReadStatus.clock === null) {
+            PalantirReadStatus.clock = setInterval(() => PalantirReadStatus.readers
+                .filter(entry => $(entry.panel).is(":visible"))
+                .forEach(entry => PalantirReadStatus.render(entry)), PalantirReadStatus.CLOCK);
+        }
+        reader.refresh();
+        return reader.refresh;
+    }
+
+    /**
+     * Read a panel, as asked: a read asked while another is on its way, such as for another username, takes over, and
+     * only the newest one is shown.
+     *
+     * @param reader the panel's reads
+     * @returns {Promise<*>} what the read answered, or false when it failed
+     */
+    static run(reader) {
+        let started = null;
+        try {
+            started = reader.read();
+        } catch (error) {
+            started = Promise.reject(error);
+        }
+        if (started === null || started === undefined) {
+            return Promise.resolve(null);
+        }
+        const sequence = (reader.sequence ?? 0) + 1;
+        reader.sequence = sequence;
+        reader.reading = true;
+        PalantirReadStatus.render(reader);
+        const settle = (failed, result) => {
+            if (sequence === reader.sequence) {
+                reader.reading = false;
+                if (failed) {
+                    reader.failed = Date.now();
+                } else {
+                    reader.succeeded = Date.now();
+                    reader.failed = null;
+                }
+                PalantirReadStatus.render(reader);
+            }
+            return result;
+        };
+        return Promise.resolve(started).then(result => settle(result === false, result), error => {
+            console.debug(`Palantir could not read ${reader.name}`, error);
+            return settle(true, false);
+        });
+    }
+
+    static describe(reader) {
+        if (reader.reading) {
+            return {state: "refreshing", text: "Reading…"};
+        }
+        if (reader.failed !== null) {
+            const time = new Date(reader.failed).toLocaleTimeString([], {hour: "2-digit", minute: "2-digit"});
+            return {state: "failed", text: `Reading failed ${time}`};
+        }
+        if (reader.succeeded === null) {
+            return {state: "waiting", text: "Not read yet"};
+        }
+        const seconds = Math.max(0, Math.round((Date.now() - reader.succeeded) / 1000));
+        const ago = seconds < 60 ? "just now" : seconds < 3600 ? `${Math.floor(seconds / 60)} min ago` : `${Math.floor(seconds / 3600)} h ago`;
+        return {state: "live", text: `Read ${ago}`};
+    }
+
+    static render(reader) {
+        const {state, text} = PalantirReadStatus.describe(reader);
+        $(reader.panel).each((index, panel) => {
+            const pill = PalantirReadStatus.pill(reader, panel);
+            if (pill.dataset.state !== state) {
+                pill.dataset.state = state;
+                pill.querySelector(".palantir-poll-status__icon").className = `palantir-poll-status__icon mdi ${PalantirPollStatus.STATES[state]}`;
+            }
+            const label = pill.querySelector(".palantir-poll-status__text");
+            if (label.textContent !== text) {
+                label.textContent = text;
+            }
+        });
+    }
+
+    static pill(reader, panel) {
+        const slot = panel.querySelector("[data-palantir-poll-status]") ?? panel;
+        const existing = Array.from(slot.children).find(child => child.matches(".palantir-poll-status"));
+        if (existing) {
+            return existing;
+        }
+        const pill = $("<div>", {class: "palantir-poll-status", "data-read": reader.name})
+            .append($("<span>", {class: "palantir-poll-status__state"}).append(
+                $("<i>", {class: "palantir-poll-status__icon mdi", "aria-hidden": "true"}),
+                $("<span>", {class: "palantir-poll-status__text"})))
+            .append($("<button>", {type: "button", class: "palantir-poll-status__toggle", title: `Read ${reader.name} again`})
+                .append($("<i>", {class: "mdi mdi-refresh", "aria-hidden": "true"}),
+                    $("<span>", {class: "palantir-poll-status__action", text: "Refresh"}))
+                .on("click", () => reader.refresh()))[0];
+        slot.prepend(pill);
+        return pill;
     }
 }
 
@@ -1615,11 +1782,18 @@ function displayBanner(error) {
     notyf.error(message);
 }
 
-function highlightElements() {
-    document
-        .querySelectorAll("pre code[data-highlighted]")
-        .forEach(el => delete el.dataset.highlighted);
-    hljs.highlightAll();
+/**
+ * Highlight the code blocks in, or among, the given elements again, after their text changed. Only the blocks asked
+ * for are highlighted, never the whole page, and never a block marked <code>nohighlight</code>, such as the log
+ * streams, whose text is plain and long.
+ *
+ * @param root the elements, or a selector for them: code blocks, or elements holding them
+ */
+function highlightElements(root) {
+    $(root).find("pre code").addBack("pre code").not(".nohighlight").each((index, element) => {
+        delete element.dataset.highlighted;
+        hljs.highlightElement(element);
+    });
 }
 
 const palantirInputIconRules = [
@@ -2371,6 +2545,32 @@ function makeDataTableRowsKeyboardReachable(table, selector) {
 }
 
 /**
+ * Remove rows from a table and keep the keyboard where it was: when the focus was in the table, or was lost, such as
+ * on a row that is gone, it moves to the row that took the first removed row's place, or the one before it, or to the
+ * table's search field once the table is empty.
+ *
+ * @param rows the rows, as a DataTables row selector result, such as <code>table.row(node)</code>
+ */
+function removePalantirRows(rows) {
+    const table = rows.table();
+    const node = table.node();
+    const container = $(node).closest(".dt-container")[0] ?? node;
+    const removed = rows.nodes().toArray();
+    const active = document.activeElement;
+    const lost = !active || active === document.body || removed.some(row => row.contains(active)) || container.contains(active);
+    const shown = $(node).find("tbody > tr").toArray();
+    const position = Math.max(0, Math.min(...removed.map(row => shown.indexOf(row)).filter(index => index >= 0), shown.length));
+    rows.remove();
+    table.draw(false);
+    if (!lost) {
+        return;
+    }
+    const rest = $(node).find("tbody > tr[tabindex]").filter(":visible").toArray();
+    const target = rest[Math.min(position, rest.length - 1)] ?? $(container).find(".dt-search input").filter(":visible")[0];
+    target?.focus();
+}
+
+/**
  * The accessible name of a table: the heading just before it, or the label of the inner tab it sits in, or its
  * id written out in words.
  *
@@ -3070,21 +3270,13 @@ function refreshCasServerConfiguration(title) {
                                 ? loadExternalIdentityProvidersTable() : Promise.resolve();
                             providers.then(() => {
                                 Swal.close();
-                                Swal.fire({
-                                    title: "Success!",
-                                    text: "CAS configuration has been reloaded successfully.",
-                                    icon: "success",
-                                    timer: 1000,
-                                    timerProgressBar: true,
-                                    showConfirmButton: true
-                                });
+                                PalantirDialogs.done("Configuration Reloaded", "CAS has reloaded its configuration.");
                             });
                         })
                         .fail((jqXHR, textStatus, errorThrown) => {
                             console.error("Error:", textStatus, errorThrown);
                             Swal.close();
-                            Swal.fire("Error", "Failed to reload CAS configuration.", "error");
-                            displayBanner(jqXHR);
+                            PalantirDialogs.error("Configuration Not Reloaded", jqXHR);
                         });
                 }
             });
@@ -3116,4 +3308,29 @@ function savePalantirFile(blob, name) {
     link.click();
     link.remove();
     setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+}
+
+const palantirTableRows = new WeakMap();
+
+/**
+ * Show the rows a poll read in a table, all at once, unless they are the rows the table shows already: an unchanged
+ * answer leaves the table as it is, with its page, selection, open rows and scroll position, and draws nothing. A table
+ * changed since, such as by removing a row, is drawn again.
+ *
+ * @param table the DataTables API of the table
+ * @param rows the rows to show
+ * @param draw how to draw the table: <code>false</code> keeps the page shown, <code>true</code> goes back to the first
+ * @returns {boolean} true when the table was drawn again
+ */
+function replacePalantirTableRows(table, rows, draw = false) {
+    const node = table.table().node();
+    const signature = JSON.stringify(rows);
+    if (palantirTableRows.get(node) === signature && table.rows().count() === rows.length) {
+        return false;
+    }
+    palantirTableRows.set(node, signature);
+    table.clear();
+    table.rows.add(rows);
+    table.draw(draw);
+    return true;
 }

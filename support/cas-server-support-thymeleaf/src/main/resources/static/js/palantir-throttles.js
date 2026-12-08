@@ -27,7 +27,7 @@ async function initializeThrottlesOperations() {
                         url: `${CasActuatorEndpoints.throttles()}?key=${encodeURIComponent(key)}`,
                         type: "DELETE",
                         contentType: "application/x-www-form-urlencoded",
-                        success: (response, status, xhr) => context.row.remove().draw(),
+                        success: (response, status, xhr) => removePalantirRows(context.row),
                         error: (xhr, status, error) => {
                             console.error("Error fetching data:", error);
                             displayBanner(xhr);
@@ -70,7 +70,7 @@ async function initializeThrottlesOperations() {
         const url = throttlesUsername === ""
             ? CasActuatorEndpoints.throttles()
             : `${CasActuatorEndpoints.throttles()}?username=${encodeURIComponent(throttlesUsername)}`;
-        $.get(url, response => {
+        return $.get(url, response => {
             if (lookup !== throttlesLookup) {
                 return;
             }
@@ -98,17 +98,18 @@ async function initializeThrottlesOperations() {
     }
 
     if (CasActuatorEndpoints.throttles()) {
-        fetchThrottledAttempts();
+        const readThrottledAttempts = PalantirReadStatus.track(`#attribute-tab-${Tabs.THROTTLES.index}`, "the throttled attempts",
+            fetchThrottledAttempts);
 
         $("#fmThrottlesUsername").off("submit").on("submit", event => {
             event.preventDefault();
             throttlesUsername = String($("#throttlesUsername").val() ?? "").trim();
-            fetchThrottledAttempts();
+            readThrottledAttempts();
         });
         $("#showAllThrottlesButton").off("click").on("click", () => {
             $("#throttlesUsername").val("").trigger("input");
             throttlesUsername = "";
-            fetchThrottledAttempts();
+            readThrottledAttempts();
             $("#throttlesUsername").trigger("focus");
         });
 
@@ -125,7 +126,7 @@ async function initializeThrottlesOperations() {
                             data: {
                                 clear: false
                             },
-                            success: (response, textStatus, jqXHR) => fetchThrottledAttempts(),
+                            success: (response, textStatus, jqXHR) => readThrottledAttempts(),
                             error: (jqXHR, textStatus, errorThrown) => displayBanner(jqXHR)
                         });
                     }
@@ -144,7 +145,7 @@ async function initializeThrottlesOperations() {
                             data: {
                                 clear: true
                             },
-                            success: (response, textStatus, jqXHR) => fetchThrottledAttempts(),
+                            success: (response, textStatus, jqXHR) => readThrottledAttempts(),
                             error: (jqXHR, textStatus, errorThrown) => displayBanner(jqXHR)
                         });
                     }

@@ -50,6 +50,16 @@ class HeapDumpAnalysisEndpointTests extends AbstractCasEndpointTests {
         }
     }
 
+    @Test
+    void verifyCurrentHeap() throws Throwable {
+        mockMvc.perform(post("/actuator/heapDumpAnalysis/current")
+                .queryParam("top", "3")
+                .accept(MediaType.APPLICATION_JSON))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.classCount").value(greaterThan(0)))
+            .andExpect(jsonPath("$.classesByInstanceCount.length()").value(allOf(greaterThan(0), lessThanOrEqualTo(3))));
+    }
+
     private static Path generateHeapDump(final Path directory) throws Exception {
         val hprof = directory.resolve("sample.hprof");
         val heapDumpBean = ManagementFactory.getPlatformMXBean(HotSpotDiagnosticMXBean.class);

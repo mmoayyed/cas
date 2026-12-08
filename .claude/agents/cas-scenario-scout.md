@@ -24,6 +24,9 @@ changes with `git --no-optional-locks status` and `git --no-optional-locks diff`
 - Read in `.claude/skills/cas-puppeteer-runner/SKILL.md` how `script.json` and `run.sh` work, and search
   `.claude/skills/cas-puppeteer-scenarios/SKILL.md` for the modules and features the change touches; read a whole
   section only when it applies. A hook allows only read-only shell commands.
+- Start from what CI would run: `git --no-optional-locks diff --name-only HEAD | python3
+  ci/tests/puppeteer/select-scenarios.py --changed-files /dev/stdin` prints the scenarios the changed files select
+  (its reasons on standard error); then confirm or rule out each, and look for the ones it cannot know about.
 - Scenarios live in `ci/tests/puppeteer/scenarios/<name>/`: `script.json` (the `dependencies` it builds with, the
   `properties` it starts CAS with, `variations`, `initScript`) and `script.js` (the steps and assertions).
 - Search with `git --no-optional-locks grep` (fast and lock-free) for every link between the change and a scenario: the

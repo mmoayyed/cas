@@ -327,7 +327,8 @@ description: "CAS OAuth2/OIDC protocol behavior: token endpoint errors, RFC 8707
   `^(https|imaps)://.*` service, so do not report it as an open redirect
   (`OidcLogoutEndpointControllerTests.verifyPostLogoutRedirectToAnotherRegisteredApplication`).
 - OpenID Federation: see the `cas-oidc-federation` skill. Unsigned JWTs and token signing rules shared with other modules: see the `cas-jwt` skill.
-- Public clients (`OAuth20Utils.isPublicClient`: no secret, method blank or `none`) must use S256 PKCE
+- Public clients (`OAuth20Utils.isPublicClient`: no non-blank secret, and method blank, `none` or a `client_secret_*`
+  method, since such a client authenticates with anything) must use S256 PKCE
   (`OAuth20Utils.isProofKeyForCodeExchangeAcceptable`): checked by `OAuth20AuthorizationCodeResponseTypeAuthorizationRequestValidator`
   (only when its supported response types include `code`, so the implicit `token` subclass is exempt; error with callback)
   and, for PAR, by `OAuth20AuthorizationCodeAuthorizationResponseBuilder.verifyPushedAuthorizationRequest` (the VC builder
@@ -344,3 +345,8 @@ description: "CAS OAuth2/OIDC protocol behavior: token endpoint errors, RFC 8707
   scopes, MCP scopes), used by the request parameter resolver, discovery, consent and the registration translator; use
   it rather than `getDiscovery().getScopes()` where a request scope is accepted. `resolveRequestedOnlyScopes` (credential
   scopes not among the discovery scopes, `mcp:write`) are given to self-registered clients only when they ask for them.
+- An explicit `code_challenge_method` not in `OAuth20RequestParameterResolver.resolveSupportedCodeChallengeMethods()`
+  (discovery list, case-sensitive) is refused by the code validator with `invalid_request` (RFC 7636 4.4.1); a challenge
+  without a method stays `plain`. Public clients may never use a refresh token as token exchange subject. Validator
+  error redirects go through `OAuth20AuthorizationModelAndViewBuilder` (the OIDC one adds RFC 9207 `iss`), never the
+  response mode factory directly.
