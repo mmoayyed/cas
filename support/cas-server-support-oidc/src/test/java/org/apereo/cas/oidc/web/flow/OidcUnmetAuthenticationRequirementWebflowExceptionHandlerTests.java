@@ -43,4 +43,17 @@ class OidcUnmetAuthenticationRequirementWebflowExceptionHandlerTests extends Abs
         val url = context.getRequestScope().get("url").toString();
         assertTrue(url.startsWith("https://oauth.example.org?error=unmet_authentication_requirements&iss="), url);
     }
+
+    @Test
+    void verifyStateIsReturned() throws Throwable {
+        val context = MockRequestContext.create(applicationContext);
+        servicesManager.save(getOidcRegisteredService());
+        context.setParameter(CasProtocolConstants.PARAMETER_SERVICE,
+            "https://localhost:8443/cas?redirect_uri=https://oauth.example.org&state=af0ifjsldkj");
+
+        val authException = new AuthenticationException(new MultifactorAuthenticationProviderAbsentException());
+        oidcUnmetAuthenticationRequirementWebflowExceptionHandler.handle(authException, context);
+        val url = context.getRequestScope().get("url").toString();
+        assertTrue(url.startsWith("https://oauth.example.org?error=unmet_authentication_requirements&state=af0ifjsldkj&iss="), url);
+    }
 }

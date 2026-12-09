@@ -19,14 +19,16 @@ import lombok.RequiredArgsConstructor;
 import lombok.Setter;
 import lombok.extern.slf4j.Slf4j;
 import lombok.val;
+import org.apache.commons.lang3.StringUtils;
 import org.apache.hc.core5.net.URIBuilder;
 import org.springframework.webflow.execution.Event;
 import org.springframework.webflow.execution.RequestContext;
 
 /**
  * This is {@link OidcUnmetAuthenticationRequirementWebflowExceptionHandler}. It answers the client with the
- * {@code unmet_authentication_requirements} error at its redirect URI, along with the {@code iss} parameter of RFC 9207
- * when CAS sends it, since that applies to error responses as well.
+ * {@code unmet_authentication_requirements} error at its redirect URI, along with the {@code state} of the request when it
+ * had one (RFC 6749, section 4.1.2.1) and the {@code iss} parameter of RFC 9207 when CAS sends it, since that applies to
+ * error responses as well.
  *
  * @author Misagh Moayyed
  * @since 7.0.0
@@ -49,6 +51,10 @@ public class OidcUnmetAuthenticationRequirementWebflowExceptionHandler implement
             val registeredService = OAuth20Utils.getRegisteredOAuthServiceByRedirectUri(context.getServicesManager(), redirectUri);
             RegisteredServiceAccessStrategyUtils.ensureServiceAccessIsAllowed(service, registeredService);
             val builder = new URIBuilder(redirectUri).addParameter(OAuth20Constants.ERROR, OAuth20Constants.UNMET_AUTHENTICATION_REQUIREMENTS);
+            CollectionUtils.firstElement(service.getAttributes().get(OAuth20Constants.STATE))
+                .map(Object::toString)
+                .filter(StringUtils::isNotBlank)
+                .ifPresent(state -> builder.addParameter(OAuth20Constants.STATE, state));
             if (registeredService instanceof final OidcRegisteredService oidcService
                 && context.getCasProperties().getAuthn().getOidc().getDiscovery().isAuthorizationResponseIssuerParameterSupported()) {
                 builder.addParameter(OidcConstants.ISS, context.getIssuerService().determineIssuer(Optional.of(oidcService)));

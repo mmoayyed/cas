@@ -127,6 +127,10 @@ Protocol behavior (token errors, resource indicators, discovery, DPoP, client ID
 
 ## Login handshake of the authorization endpoint
 
+- MockMvc tests that follow authorization links with cookies only (`OAuth20AuthorizeEndpointControllerTests`) sign in
+  through the handshake (`signInThroughCas`: CAS login redirect, service ticket, callback, ticket-granting cookie); a
+  profile seeded in the session store of a `MockHttpServletRequest` stays in its `MockHttpSession`, which those requests
+  never carry, so they are sent to the CAS login instead.
 - `requiresAuthenticationAuthorizeInterceptor` is an `OAuth20CasAuthenticationInterceptor` (`OidcCasAuthenticationInterceptor`
   for OIDC, which also refuses the session profile for `prompt=login` or an authentication older than `max_age`). It uses the
   profile under `SESSION_ATTRIBUTE_AUTHENTICATED_PROFILE` only when its `oauthClientId` matches the client of the request

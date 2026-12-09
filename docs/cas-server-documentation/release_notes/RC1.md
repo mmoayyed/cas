@@ -307,7 +307,8 @@ These numbers come from single runs on one machine and show orders of magnitude 
 - {: .fixed data-area="oidc"} A client registered with a client secret method but without a secret counts as public, so it
   must use PKCE with `S256` and its refresh tokens rotate. An authorization request naming a code challenge method CAS
   does not advertise is refused with `invalid_request` instead of being treated as `plain`, error responses of the
-  authorization endpoint carry `iss` as well, and a public client may no longer use its refresh tokens as subject tokens
+  authorization endpoint carry `iss` as well, the error for authentication requirements CAS cannot meet returns the
+  request's `state`, and a public client may no longer use its refresh tokens as subject tokens
   of a [token exchange](../authentication/OAuth-ProtocolFlow-TokenExchange.html).
 - {: .fixed data-area="oidc"} A public client can no longer obtain an access token with the client credentials grant, which
   is meant for confidential clients only. An OpenID Connect application that must use

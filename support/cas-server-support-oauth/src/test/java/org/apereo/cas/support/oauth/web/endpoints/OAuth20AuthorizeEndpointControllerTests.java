@@ -136,29 +136,8 @@ class OAuth20AuthorizeEndpointControllerTests extends AbstractOAuth20Tests {
             CAS_SCHEME, CAS_SERVER, OAuth20Constants.BASE_OAUTH20_URL, OAuth20Constants.AUTHORIZE_URL,
             service.getClientId(), URLEncoder.encode(REDIRECT_URI, StandardCharsets.UTF_8), STATE);
         val cookies = new LinkedHashMap<String, Cookie>();
-        var result = performWithCookies(authorizeUrl, cookies);
-        assertRedirectsToCasLoginForAuthorize(result);
-        val serviceUrl = getRedirectParameterValue(result.getResponse().getRedirectedUrl(), CasProtocolConstants.PARAMETER_SERVICE);
-        assertNotNull(serviceUrl);
-        assertTrue(serviceUrl.endsWith("&client_name=" + Authenticators.CAS_OAUTH_CLIENT));
-
-        val ticketGrantingTicket = new MockTicketGrantingTicket("casuser");
-        ticketRegistry.addTicket(ticketGrantingTicket);
-        val serviceTicket = ticketGrantingTicket.grantServiceTicket(serviceFactory.createService(serviceUrl), mock(TicketTrackingPolicy.class));
-        ticketRegistry.addTicket(serviceTicket);
-        ticketRegistry.updateTicket(ticketGrantingTicket);
-
-        result = performWithCookies(serviceUrl + '&' + CasProtocolConstants.PARAMETER_TICKET + '=' + serviceTicket.getId(), cookies);
-        assertEquals(HttpStatus.FOUND.value(), result.getResponse().getStatus());
-        assertEquals(authorizeUrl, result.getResponse().getRedirectedUrl());
-
-        val cookieRequest = new MockHttpServletRequest();
-        cookieRequest.addHeader(HttpHeaders.USER_AGENT, "MSIE");
-        ClientInfoHolder.setClientInfo(ClientInfo.from(cookieRequest));
-        val cookieResponse = new MockHttpServletResponse();
-        ticketGrantingTicketCookieGenerator.addCookie(cookieRequest, cookieResponse, ticketGrantingTicket.getId());
-        Arrays.stream(cookieResponse.getCookies()).forEach(cookie -> cookies.put(cookie.getName(), cookie));
-        result = performWithCookies(authorizeUrl, cookies);
+        signInThroughCas(authorizeUrl, cookies);
+        val result = performWithCookies(authorizeUrl, cookies);
         val redirectUrl = getRedirectUrl(result);
         assertNotNull(redirectUrl);
         assertRedirectBaseUrl(redirectUrl, REDIRECT_URI);
@@ -753,10 +732,10 @@ class OAuth20AuthorizeEndpointControllerTests extends AbstractOAuth20Tests {
      */
     private MvcResult denyConsent(final OAuthRegisteredService service, final OAuth20ResponseTypes responseType) throws Throwable {
         val cookies = new LinkedHashMap<String, Cookie>();
-        Arrays.stream(newConsentRequest(service, responseType).getCookies()).forEach(cookie -> cookies.put(cookie.getName(), cookie));
         val authorizeUrl = "%s://%s/cas%s/%s?client_id=%s&redirect_uri=%s&response_type=%s&state=%s".formatted(
             CAS_SCHEME, CAS_SERVER, OAuth20Constants.BASE_OAUTH20_URL, OAuth20Constants.AUTHORIZE_URL,
             service.getClientId(), URLEncoder.encode(REDIRECT_URI, StandardCharsets.UTF_8), responseType.getType(), STATE);
+        signInThroughCas(authorizeUrl, cookies);
 
         val consent = performWithCookies(authorizeUrl, cookies);
         val modelAndView = getModelAndView(consent);
@@ -812,6 +791,40 @@ class OAuth20AuthorizeEndpointControllerTests extends AbstractOAuth20Tests {
     private static MockHttpServletRequest withCasPort(final MockHttpServletRequest request) {
         request.setServerPort(CAS_PORT);
         return request;
+    }
+
+    /**
+     * Sign in the way a browser does: the authorization request is sent to the CAS login, CAS answers the callback with
+     * a service ticket of a new single sign-on session, and the callback sends the browser back to the authorization
+     * request, whose ticket-granting cookie is then kept with the other cookies.
+     *
+     * @param authorizeUrl the authorization request
+     * @param cookies      the cookies of the browser
+     * @throws Exception the exception
+     */
+    private void signInThroughCas(final String authorizeUrl, final Map<String, Cookie> cookies) throws Exception {
+        val login = performWithCookies(authorizeUrl, cookies);
+        assertRedirectsToCasLoginForAuthorize(login);
+        val serviceUrl = getRedirectParameterValue(login.getResponse().getRedirectedUrl(), CasProtocolConstants.PARAMETER_SERVICE);
+        assertNotNull(serviceUrl);
+        assertTrue(serviceUrl.endsWith("&client_name=" + Authenticators.CAS_OAUTH_CLIENT));
+
+        val ticketGrantingTicket = new MockTicketGrantingTicket("casuser");
+        ticketRegistry.addTicket(ticketGrantingTicket);
+        val serviceTicket = ticketGrantingTicket.grantServiceTicket(serviceFactory.createService(serviceUrl), mock(TicketTrackingPolicy.class));
+        ticketRegistry.addTicket(serviceTicket);
+        ticketRegistry.updateTicket(ticketGrantingTicket);
+
+        val callback = performWithCookies(serviceUrl + '&' + CasProtocolConstants.PARAMETER_TICKET + '=' + serviceTicket.getId(), cookies);
+        assertEquals(HttpStatus.FOUND.value(), callback.getResponse().getStatus());
+        assertEquals(authorizeUrl, callback.getResponse().getRedirectedUrl());
+
+        val cookieRequest = new MockHttpServletRequest();
+        cookieRequest.addHeader(HttpHeaders.USER_AGENT, "MSIE");
+        ClientInfoHolder.setClientInfo(ClientInfo.from(cookieRequest));
+        val cookieResponse = new MockHttpServletResponse();
+        ticketGrantingTicketCookieGenerator.addCookie(cookieRequest, cookieResponse, ticketGrantingTicket.getId());
+        Arrays.stream(cookieResponse.getCookies()).forEach(cookie -> cookies.put(cookie.getName(), cookie));
     }
 
     private MvcResult performWithCookies(final String url, final Map<String, Cookie> cookies) throws Exception {

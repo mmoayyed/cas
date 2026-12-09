@@ -15,6 +15,7 @@ const cas = require("../../cas.js");
     await cas.loginWith(page);
     await cas.sleep(2000);
     await cas.logPage(page);
-    await cas.assertPageUrl(page, `${redirectUrl}?error=unmet_authentication_requirements`);
+    const issuer = encodeURIComponent("https://localhost:8443/cas/oidc");
+    await cas.assertPageUrl(page, `${redirectUrl}?error=unmet_authentication_requirements&state=1735fd6c43c14&iss=${issuer}`);
     await cas.closeBrowser(browser);
 })();
