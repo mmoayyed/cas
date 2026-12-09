@@ -156,8 +156,9 @@ and *Unlock User* removes every throttled attempt of that username so the user c
 *Consent* page imports one consent decision, or an archive of them as its *Export* writes it, and the *Multitenancy*
 page imports tenants as its *Export* writes them; an imported decision or tenant replaces one with the same id. *Export*
 leaves out the secret values of a tenant, such as passwords, so importing keeps the values CAS holds for a tenant it
-already has, and leaves them out of a new one. A logger can be reset to the level it inherits from its parent, a new
-logger's name is suggested from the loggers CAS knows, and the thread dump on the *Tasks* page can be downloaded as
+already has, and leaves them out of a new one. A logger can be reset to the level it inherits from its parent. A new
+logger is created in CAS with the level chosen for it, which applies at once until CAS restarts, and its name is
+suggested from the loggers CAS knows. The thread dump on the *Tasks* page can be downloaded as
 text, the way the JVM prints it.
 
 The multifactor section lists the [multifactor authentication providers](../mfa/Configuring-Multifactor-Authentication.html)

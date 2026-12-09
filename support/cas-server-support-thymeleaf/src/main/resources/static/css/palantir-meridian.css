@@ -11655,3 +11655,14 @@ html.palantir-page .dt-container > .dt-layout-row.dt-layout-table > .dt-layout-c
     overflow-x: auto;
     overscroll-behavior-x: contain;
 }
+
+/* The level of a new logger, under its name in the dialog that creates it. */
+.palantir-new-logger-level-label {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: .5rem;
+    margin: .75rem auto 0;
+    color: var(--palantir-text);
+    font-weight: 500;
+}

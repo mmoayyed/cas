@@ -1,7 +1,7 @@
 async function initializeLoggingOperations() {
     const toolbar = document.createElement("div");
     toolbar.innerHTML = `
-        <button type="button" id="newLoggerButton" class="mdc-button mdc-button--raised">
+        <button type="button" id="newLoggerButton" class="mdc-button mdc-button--raised" data-palantir-write="loggers">
             <span class="mdc-button__label"><i class="mdc-tab__icon mdi mdi-plus" aria-hidden="true"></i>New</span>
         </button>
     `;
@@ -97,34 +97,68 @@ async function initializeLoggingOperations() {
             }
             loggersTable.draw();
 
-            $("#newLoggerButton").off().on("click", () =>
-                PalantirDialogs.confirm({
-                    input: "text",
-                    inputAttributes: {
-                        autocapitalize: "off"
-                    },
-                    confirmButtonText: "Create Logger",
-                    denyButtonText: "Cancel",
-                    title: "What's the Name of the New Logger?",
-                    text: "The new logger will only be effective at runtime and will not be persisted. "
-                        + "Pick one of the loggers CAS knows, or type any name.",
-                    didOpen: popup => suggestPalantirLoggerNames(Swal.getInput(), popup)
-                })
-                    .then((result) => {
-                        const name = String(result.value ?? "").trim();
-                        if (result.isConfirmed && name !== "") {
-                            const listed = loggersTable.rows().data().toArray()
-                                .some(row => $("<div>").html(String(row[0])).text() === name);
-                            if (!listed) {
-                                addLoggerToTable({name, level: "INFO"});
-                                loggersTable.draw();
-                                handleLoggerLevelSelectionChange();
-                            }
-                            loggersTable.search(name).draw();
-                        }
-                    }));
+            $("#newLoggerButton").off().on("click", () => createLogger(loggersTable));
             handleLoggerLevelSelectionChange();
         });
+    }
+
+    /**
+     * Ask for the name and level of a logger, and set that level in CAS at once, so the logger exists in CAS rather than
+     * only on this page; the loggers are then read again and the new one shown. A logger CAS already lists gets the
+     * level too. The level lasts until CAS restarts.
+     *
+     * @param loggersTable the loggers table
+     */
+    async function createLogger(loggersTable) {
+        if (!CasActuatorEndpoints.loggers()) {
+            return;
+        }
+        const levels = ["TRACE", "DEBUG", "INFO", "WARN", "ERROR", "OFF"];
+        const result = await PalantirDialogs.confirm({
+            input: "text",
+            inputAttributes: {
+                autocapitalize: "off",
+                "aria-label": "Logger name"
+            },
+            confirmButtonText: "Create Logger",
+            denyButtonText: "Cancel",
+            title: "What's the Name of the New Logger?",
+            text: "Pick one of the loggers CAS knows, or type any name. CAS uses the level at once, until it restarts.",
+            didOpen: popup => {
+                const level = $("<select>", {id: "newLoggerLevel", class: "palantir palantir-new-logger-level", "aria-label": "Level of the new logger"})
+                    .append(levels.map(value => $("<option>", {value, text: value, selected: value === "DEBUG"})));
+                $(Swal.getInput()).after($("<label>", {class: "palantir-new-logger-level-label", text: "Level"}).append(level));
+                suggestPalantirLoggerNames(Swal.getInput(), popup);
+            },
+            preConfirm: name => {
+                const trimmed = String(name ?? "").trim();
+                if (trimmed === "") {
+                    Swal.showValidationMessage("Enter the name of a logger.");
+                    return false;
+                }
+                return {name: trimmed, level: String($("#newLoggerLevel").val() ?? "DEBUG")};
+            }
+        });
+        if (!result.isConfirmed || !result.value) {
+            return;
+        }
+        const {name, level} = result.value;
+        try {
+            await $.ajax({
+                url: `${CasActuatorEndpoints.loggers()}/${encodeURIComponent(name)}`,
+                type: "POST",
+                contentType: "application/json",
+                data: JSON.stringify({configuredLevel: level})
+            });
+        } catch (xhr) {
+            if (xhr?.statusText !== PALANTIR_READ_ONLY) {
+                displayBanner(xhr);
+            }
+            return;
+        }
+        notyf.success(`${name} now logs at ${level}.`);
+        await readLoggers();
+        loggersTable.search(name).draw();
     }
 
     $("#loggersTable").off("click.loggerReset").on("click.loggerReset", "[data-logger-reset]", async event => {

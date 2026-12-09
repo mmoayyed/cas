@@ -488,6 +488,28 @@ async function verifyLoggerReset(page) {
     await page.waitForSelector(".swal2-popup .ui-autocomplete", {hidden: true, timeout: 10000});
     await page.click(".swal2-deny");
     await page.waitForFunction(() => !Swal.isVisible(), {timeout: 10000});
+
+    const created = "org.apereo.cas.palantir.created";
+    await page.click("#newLoggerButton");
+    await page.waitForSelector(".swal2-input", {visible: true, timeout: 10000});
+    await page.type(".swal2-input", created);
+    await page.evaluate(() => $(Swal.getInput()).autocomplete("close"));
+    await page.select("#newLoggerLevel", "TRACE");
+    const [creation] = await Promise.all([
+        page.waitForResponse((answer) => answer.request().method() === "POST"
+            && answer.url().endsWith(`/loggers/${created}`), {timeout: 30000}),
+        page.click(".swal2-confirm")
+    ]);
+    assert(creation.ok() && JSON.parse(creation.request().postData()).configuredLevel === "TRACE",
+        `Creating ${created} answered ${creation.status()}`);
+    const configured = await page.evaluate(async (name) => (await $.get(`${CasActuatorEndpoints.loggers()}/${name}`)).configuredLevel, created);
+    assert(configured === "TRACE", `CAS sets the new logger's level at once: ${configured}`);
+    await page.waitForFunction((name) => $("#loggersTable").DataTable().rows({search: "applied"}).data().toArray()
+        .some((row) => String(row[0]).includes(name)), {timeout: 15000}, created);
+    await cas.logg(`${created} is created in CAS at TRACE and listed`);
+    await page.evaluate((name) => $.ajax({url: `${CasActuatorEndpoints.loggers()}/${name}`, type: "POST",
+        contentType: "application/json", data: JSON.stringify({configuredLevel: null})}), created);
+    await page.evaluate(() => $("#loggersTable").DataTable().search("").draw());
 }
 
 /**

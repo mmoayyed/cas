@@ -476,6 +476,8 @@ The [MCP server](../installation/Admin-MCP-Server.html) offers more tools, promp
   although they are not `GET` requests: encrypting a configuration value, validating a Groovy script and analyzing a
   heap dump.
   [Palantir](../installation/Admin-Dashboard.html) offers them on read-only endpoints.
+- {: .fixed data-area="ui"} A logger created in [Palantir](../installation/Admin-Dashboard.html) is set in CAS at once,
+  with the level chosen for it, instead of existing only on the page until its level is changed.
 - {: .changed data-area="ui"} [Palantir](../installation/Admin-Dashboard.html) loads its charting library and charts
   with the pages that draw them instead of up front, and its System page reads the names of the metrics and the audit
   events it charts at most every few minutes instead of at every refresh.

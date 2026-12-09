@@ -160,6 +160,8 @@ General view, theme and template rules are in the `cas-ui` skill.
   `PalantirScripts.LOADED.charts` applies the theme's chart colors once Chart.js is there. Core code checks
   `typeof Chart` first. Application names and audit targets, which pages without charts use, live in core
   (palantir-dashboard.js).
+- A new logger is set in CAS at once (`POST loggers/{name}` with the chosen level) and the loggers are read again; never
+  add a row that exists only on the page.
 - System page reads that rarely change are cached on `PalantirSystemCharts` (metric names for ten minutes, the audit
   events chart once a minute); do not read a list endpoint at every refresh.
 - Check cross-bundle references after moving code with a dependency analysis (espree and eslint-scope from
