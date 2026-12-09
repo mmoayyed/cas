@@ -1016,6 +1016,7 @@ async function verifyAdditionalPolicyTypesRoundTrip(page) {
             allowedActorTokenTypes: ["java.util.HashSet", ["urn:ietf:params:oauth:token-type:jwt"]],
             allowedSubjectClientIds: ["java.util.HashSet", ["subject-client"]],
             allowedActorClientIds: ["java.util.HashSet", ["actor-client"]],
+            allowedSubjectIssuers: ["java.util.HashSet", ["https://idp.example.org"]],
             requireActorToken: true,
             allowRefreshTokenSubject: true,
             allowedActorsAttribute: "delegates",
@@ -1028,6 +1029,7 @@ async function verifyAdditionalPolicyTypesRoundTrip(page) {
     const exchange = outcome.definition.tokenExchangePolicy;
     assert(JSON.stringify(exchange.allowedSubjectClientIds).includes("subject-client"));
     assert(JSON.stringify(exchange.allowedActorClientIds).includes("actor-client"));
+    assert(JSON.stringify(exchange.allowedSubjectIssuers).includes("https://idp.example.org"));
     assert(exchange.requireActorToken === true);
     assert(exchange.allowRefreshTokenSubject === true);
     assert(exchange.allowedActorsAttribute === "delegates");

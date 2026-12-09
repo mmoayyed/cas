@@ -69,6 +69,13 @@ General view, theme and template rules are in the `cas-ui` skill.
   don't add per-page focus calls on activation. Mark a better field `data-palantir-autofocus`, or keep a region out with
   `data-palantir-no-autofocus`. Esc in a page field blurs it. A scenario that presses single-key shortcuts after switching
   pages must press Escape (or blur) first.
+- Row context menus (Tickets table, `PalantirTicketBrowser.openMenu`): a `.palantir-context-menu` `role="menu"` appended
+  to `body` at the pointer, clamped to the window; items are `role="menuitem"` buttons with an icon, write actions carry
+  `data-palantir-write` and go through `applyPalantirEndpointAccess(menu)`. Open on `contextmenu` and on the
+  ContextMenu key or Shift+F10 of a focused row; arrows/Home/End move, Escape/Tab close and refocus the row; outside
+  click, scroll, resize and blur close it.
+- Long JSON goes in an MDC dialog with an Ace editor (call `editor.resize()` on `MDCDialog:opened`), not inline in a
+  side panel.
 - `initializeTableAndDialogAccessibility()` (palantir-utils.js) names every DataTable and its pagination, names icon-only
   controls from their `title`, marks modal dialogs `aria-modal` and names jQuery UI select menus from their label (jQuery
   UI points the label's `for` at the button). Tables with a row context menu get focusable rows (Enter clicks, Shift+F10

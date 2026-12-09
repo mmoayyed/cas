@@ -574,7 +574,6 @@ async function verifyTicketBrowser(page, ticket) {
             prefixes: [...new Set(rows.map((row) => row.prefix))],
             listed: rows.some((row) => row.id === id),
             shown: $("#ticketsTable tbody").text().includes(id),
-            summary: $("#ticketResultsSummary").text(),
             counts: $("#ticketTypeCounts [data-ticket-prefix]").length
         };
     }, ticket);
@@ -582,11 +581,23 @@ async function verifyTicketBrowser(page, ticket) {
     assert(browsed.count > 0 && JSON.stringify(browsed.users) === JSON.stringify(["casuser"]));
     assert(JSON.stringify(browsed.prefixes) === JSON.stringify(["TGT"]) && browsed.listed && !browsed.shown,
         "Only ticket-granting tickets of casuser are listed, with shortened ids");
-    assert(browsed.summary.includes("of casuser") && browsed.counts > 0);
-    await page.evaluate(() => $("#ticketsTable tbody tr[data-ticket-key]").first().trigger("click"));
+    assert(browsed.counts > 0, "The counts of tickets by type are shown");
+    await page.click("#ticketsTable tbody tr[data-ticket-key]", {button: "right"});
+    await page.waitForSelector(".palantir-context-menu [role='menuitem']", {visible: true, timeout: 10000});
+    const menu = await page.$$eval(".palantir-context-menu [role='menuitem']", (items) => items.map((item) => item.textContent.trim()));
+    await cas.log(`Context menu of a ticket: ${JSON.stringify(menu)}`);
+    assert(["Show Details", "Copy Ticket Id", "Show JSON", "Show Tickets of casuser", "End Session"].every((label) => menu.includes(label)),
+        "The context menu of a ticket-granting ticket offers its actions");
+    await page.keyboard.press("Escape");
+    await page.waitForFunction(() => $(".palantir-context-menu").length === 0, {timeout: 10000});
+    await page.click("#ticketsTable tbody tr[data-ticket-key]", {button: "right"});
+    await page.click(".palantir-context-menu [data-ticket-menu-action='details']");
     await page.waitForFunction(() => $("#ticketDetail").is(":visible") && $("#ticketDetailBody").text().includes("casuser"), {timeout: 10000});
     await page.click("#ticketDetail [data-ticket-action='json']");
-    await page.waitForFunction(() => $("#ticketJson").is(":visible") && ace.edit("ticketEditor").getValue().includes("casuser"), {timeout: 10000});
+    await page.waitForFunction(() => $("#ticketJsonDialog").hasClass("mdc-dialog--open")
+        && ace.edit("ticketEditor").getValue().includes("casuser"), {timeout: 10000});
+    await page.click("#ticketJsonDialog .mdc-dialog__actions [data-mdc-dialog-action='close']");
+    await page.waitForFunction(() => !$("#ticketJsonDialog").hasClass("mdc-dialog--open"), {timeout: 10000});
     const address = await page.evaluate(() => location.href);
     assert(!address.includes("TGT-"), `No ticket id in the address: ${address}`);
     await page.evaluate(() => $("#ticketUsername").val(""));

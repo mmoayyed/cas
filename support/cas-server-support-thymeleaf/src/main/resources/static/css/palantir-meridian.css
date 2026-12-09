@@ -11672,33 +11672,38 @@ html.palantir-page .dt-container > .dt-layout-row.dt-layout-table > .dt-layout-c
    ========================================================================== */
 .palantir-tickets__fields {
     display: grid;
-    grid-template-columns: minmax(220px, 1.4fr) minmax(160px, 1fr) minmax(200px, 1.3fr) auto;
+    grid-template-columns: minmax(240px, 1.3fr) minmax(170px, 1fr) minmax(200px, 1.2fr) 110px auto auto;
     gap: 12px;
-    align-items: center;
+    align-items: end;
 }
 
 .palantir-tickets__fields > * {
     width: 100%;
+    min-width: 0;
     margin: 0;
-    padding: 0;
 }
 
-.palantir-tickets__count {
-    display: inline-flex;
-    align-items: center;
-    gap: 8px;
+.palantir-tickets__fields > .mdc-button {
     width: auto;
-    color: var(--palantir-text-muted);
-    font-weight: 600;
-    white-space: nowrap;
+    height: var(--cas-ui-field-height, 52px);
 }
 
-.palantir-tickets__actions {
-    gap: 8px;
+.palantir-tickets__fields > #cleanTicketsButton {
+    margin-left: 12px;
 }
 
-.palantir-tickets__actions #cleanTicketsButton {
-    margin-left: auto;
+.palantir-tickets__field {
+    display: flex;
+    flex-direction: column;
+}
+
+.palantir-tickets__label {
+    display: block;
+    margin: 0 0 6px;
+    color: var(--cas-ui-text, var(--palantir-text));
+    font-size: 14px;
+    font-weight: 500;
+    line-height: 1.4;
 }
 
 .palantir-tickets__counts {
@@ -11748,11 +11753,6 @@ html.palantir-page .dt-container > .dt-layout-row.dt-layout-table > .dt-layout-c
 .palantir-tickets__table {
     flex: 1;
     min-width: 0;
-}
-
-.palantir-tickets__summary {
-    margin: 0 0 8px;
-    color: var(--palantir-text-muted);
 }
 
 #ticketsTable tbody tr {
@@ -11806,94 +11806,386 @@ html[data-theme="dark"] .palantir-tickets__expires.is-soon {
     background: var(--palantir-surface);
 }
 
-.palantir-tickets__detail h4 {
+.palantir-ticket-panel__head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+}
+
+.palantir-ticket-panel__kind {
     display: flex;
     align-items: center;
     gap: 8px;
-    margin: 8px 0 4px;
-    font-size: 1rem;
-}
-
-.palantir-tickets__meter {
-    height: 8px;
-    margin: 8px 0 4px;
-    overflow: hidden;
-    border-radius: 999px;
-    background: var(--palantir-divider);
-}
-
-.palantir-tickets__meter > span {
-    display: block;
-    height: 100%;
-    background: var(--palantir-accent);
-}
-
-.palantir-tickets__meter.is-low > span {
-    background: #c98a00;
-}
-
-.palantir-tickets__hint {
-    margin: 0;
-    color: var(--palantir-text-muted);
-    font-size: .8125rem;
-}
-
-.palantir-tickets__facts {
-    display: grid;
-    grid-template-columns: 110px 1fr;
-    gap: 8px 12px;
-    margin: 12px 0;
-}
-
-.palantir-tickets__facts dt {
-    color: var(--palantir-text-muted);
+    color: var(--palantir-text-2);
+    font-size: .875rem;
     font-weight: 600;
 }
 
-.palantir-tickets__facts dd {
-    margin: 0;
-    overflow-wrap: anywhere;
+.palantir-ticket-panel__head .palantir-icon-button,
+.palantir-ticket-panel__id .palantir-icon-button {
+    width: 32px;
+    height: 32px;
+    background: transparent;
 }
 
-.palantir-tickets__granted {
+.palantir-ticket-panel__id {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    margin: 10px 0 14px;
+    padding: 4px 4px 4px 12px;
+    border: 1px solid var(--palantir-border);
+    border-radius: 8px;
+    background: var(--palantir-surface-2);
+}
+
+.palantir-ticket-panel__id code {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    color: var(--palantir-text);
+    font-size: .875rem;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.palantir-ticket-panel__status {
+    --ticket-state: var(--palantir-accent);
+    padding: 12px 14px;
+    border-radius: 10px;
+    background: color-mix(in srgb, var(--ticket-state) 9%, transparent);
+}
+
+.palantir-ticket-panel__status.is-soon {
+    --ticket-state: #c98a00;
+}
+
+.palantir-ticket-panel__status.is-expired {
+    --ticket-state: var(--palantir-danger-line);
+}
+
+.palantir-ticket-panel__state {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 6px;
+}
+
+.palantir-ticket-panel__state .mdi {
+    align-self: center;
+    color: var(--ticket-state);
+    font-size: 1.125rem;
+}
+
+.palantir-ticket-panel__state strong {
+    color: var(--ticket-state);
+    font-weight: 600;
+}
+
+.palantir-ticket-panel__state span {
+    color: var(--palantir-text-2);
+    font-size: .875rem;
+}
+
+.palantir-ticket-panel__meter {
+    height: 6px;
+    margin-top: 10px;
+    overflow: hidden;
+    border-radius: 999px;
+    background: color-mix(in srgb, var(--ticket-state) 18%, transparent);
+}
+
+.palantir-ticket-panel__meter > span {
+    display: block;
+    height: 100%;
+    border-radius: inherit;
+    background: var(--ticket-state);
+}
+
+.palantir-ticket-panel__limits {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px 14px;
+    margin-top: 8px;
+    color: var(--palantir-text-muted);
+    font-size: .75rem;
+}
+
+.palantir-ticket-panel__stats {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    margin: 14px 0 4px;
+    border: 1px solid var(--palantir-border);
+    border-radius: 10px;
+}
+
+.palantir-ticket-panel__stat {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 0;
+    padding: 10px 12px;
+}
+
+.palantir-ticket-panel__stat + .palantir-ticket-panel__stat {
+    border-left: 1px solid var(--palantir-border);
+}
+
+.palantir-ticket-panel__stat span,
+.palantir-ticket-panel__section h5 {
+    color: var(--palantir-text-muted);
+    font-size: .6875rem;
+    font-weight: 600;
+    letter-spacing: .5px;
+    text-transform: uppercase;
+}
+
+.palantir-ticket-panel__stat strong {
+    overflow: hidden;
+    color: var(--palantir-text);
+    font-size: .9375rem;
+    font-weight: 500;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.palantir-ticket-panel__section {
+    padding-top: 14px;
+    margin-top: 14px;
+    border-top: 1px solid var(--palantir-divider);
+}
+
+.palantir-ticket-panel__section h5 {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    margin: 0 0 10px;
+}
+
+.palantir-ticket-panel__count {
+    padding: 0 6px;
+    border-radius: 999px;
+    background: var(--palantir-surface-2);
+    color: var(--palantir-text-2);
+    letter-spacing: 0;
+}
+
+.palantir-ticket-panel__user {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+}
+
+.palantir-ticket-panel__user > div {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    font-weight: 500;
+}
+
+.palantir-ticket-panel__user small {
+    color: var(--palantir-text-muted);
+    font-size: .75rem;
+    font-weight: 400;
+}
+
+.palantir-ticket-panel__avatar {
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+    justify-content: center;
+    width: 36px;
+    height: 36px;
+    border-radius: 50%;
+    background: var(--palantir-accent-soft);
+    color: var(--palantir-accent-text);
+    font-size: .8125rem;
+    font-weight: 700;
+}
+
+.palantir-ticket-panel__chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin-top: 10px;
+}
+
+.palantir-ticket-panel__chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 2px 10px;
+    border: 1px solid var(--palantir-border);
+    border-radius: 999px;
+    color: var(--palantir-text-2);
+    font-size: .75rem;
+}
+
+.palantir-ticket-panel__list {
     margin: 0;
     padding: 0;
     list-style: none;
 }
 
-.palantir-tickets__granted li {
+.palantir-ticket-panel__list li {
     display: flex;
-    gap: 8px;
     align-items: center;
+    gap: 8px;
     padding: 6px 0;
-    border-bottom: 1px solid var(--palantir-divider);
+    font-size: .875rem;
     overflow-wrap: anywhere;
 }
 
-.palantir-tickets__section-label {
-    margin: 14px 0 6px;
-    color: var(--palantir-text-muted);
-    font-size: .75rem;
-    font-weight: 700;
-    letter-spacing: .4px;
-    text-transform: uppercase;
+.palantir-ticket-panel__list li + li {
+    border-top: 1px solid var(--palantir-divider);
 }
 
-.palantir-tickets__detail-actions {
+.palantir-ticket-panel__list .mdi {
+    color: var(--palantir-text-muted);
+}
+
+.palantir-ticket-panel__actions {
     display: flex;
     flex-wrap: wrap;
+    justify-content: flex-end;
     gap: 8px;
-    margin-top: 14px;
+    padding-top: 14px;
+    margin-top: 16px;
+    border-top: 1px solid var(--palantir-divider);
 }
 
-.palantir-tickets__json #ticketEditor {
-    height: 360px;
-    margin-top: 12px;
+.palantir-ticket-panel__actions .palantir-button.is-danger {
+    border-color: var(--palantir-danger-line);
+    color: var(--palantir-danger-line);
+}
+
+.palantir-ticket-panel__actions .palantir-button.is-danger:hover {
+    background: var(--palantir-danger-bg);
+}
+
+.palantir-ticket-json .mdc-dialog__surface {
+    width: min(960px, calc(100vw - 48px));
+    max-width: none;
+    border-radius: 14px;
+    background: var(--palantir-surface-raised);
+}
+
+.palantir-ticket-json__head {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 18px 20px 12px 24px;
+    border-bottom: 1px solid var(--palantir-divider);
+}
+
+.palantir-ticket-json__head .mdc-dialog__title {
+    margin: 0;
+    padding: 0;
+    font-size: 1.125rem;
+    line-height: 1.4;
+}
+
+.palantir-ticket-json__head .mdc-dialog__title::before {
+    display: none;
+}
+
+.palantir-ticket-json__head code {
+    color: var(--palantir-text-muted);
+    font-size: .8125rem;
+}
+
+.palantir-ticket-json .mdc-dialog__content {
+    padding: 0;
+}
+
+.palantir-ticket-json #ticketEditor {
+    height: min(60vh, 640px);
+    margin: 0;
+    border-radius: 0;
+}
+
+.palantir-ticket-json .mdc-dialog__actions {
+    gap: 8px;
+    padding: 12px 20px;
+    border-top: 1px solid var(--palantir-divider);
+}
+
+#ticketsTable tbody tr.is-menu-open td {
+    background: var(--palantir-hover);
+}
+
+.palantir-context-menu {
+    position: fixed;
+    z-index: 1100;
+    min-width: 220px;
+    padding: 6px;
+    border: 1px solid var(--palantir-border);
+    border-radius: 10px;
+    background: var(--palantir-surface-raised);
+    box-shadow: var(--palantir-shadow);
+}
+
+.palantir-context-menu__item {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    width: 100%;
+    padding: 8px 12px;
+    border: 0;
+    border-radius: 6px;
+    background: transparent;
+    color: var(--palantir-text);
+    font: inherit;
+    font-size: .875rem;
+    text-align: left;
+    cursor: pointer;
+}
+
+.palantir-context-menu__item .mdi {
+    color: var(--palantir-text-muted);
+    font-size: 1.125rem;
+}
+
+.palantir-context-menu__item:hover,
+.palantir-context-menu__item:focus-visible {
+    background: var(--palantir-hover);
+    outline: none;
+}
+
+.palantir-context-menu__item:focus-visible {
+    box-shadow: inset 0 0 0 2px var(--palantir-accent-ring);
+}
+
+.palantir-context-menu__item.is-danger,
+.palantir-context-menu__item.is-danger .mdi {
+    color: var(--palantir-danger-line);
+}
+
+.palantir-context-menu__item:disabled {
+    color: var(--palantir-text-muted);
+    cursor: not-allowed;
+    opacity: .6;
+}
+
+.palantir-context-menu__divider {
+    height: 1px;
+    margin: 6px 4px;
+    background: var(--palantir-divider);
 }
 
 @media (max-width: 1100px) {
     .palantir-tickets__fields {
-        grid-template-columns: 1fr 1fr;
+        grid-template-columns: 1fr 1fr 110px;
+    }
+
+    .palantir-tickets__fields > .mdc-button {
+        justify-self: start;
+    }
+
+    .palantir-tickets__fields > #cleanTicketsButton {
+        margin-left: 0;
     }
 
     .palantir-tickets__results {

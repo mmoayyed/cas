@@ -19,43 +19,12 @@
             <div id="ticketRegistryOps-tab">
                 <form class="d-block palantir-tickets__form" id="fmTicketSearch" onsubmit="return false;"
                       aria-label="Look up or browse tickets">
-                    <section class="cas-field form-group my-3 mdc-input-group d-flex">
-                        <div class="mdc-input-group-field w-100 palantir-tickets__fields">
-                            <div id="ticketDefinitionsSelect"
-                                 class="mdc-select mdc-select--outlined mdc-select--required mdc-menu-surface--fullwidth pb-2">
-                                <div class="mdc-select__anchor"
-                                     role="button"
-                                     aria-required="true"
-                                     aria-haspopup="listbox"
-                                     aria-expanded="false">
-                                    <span class="mdc-line__ripple"></span>
-                                    <span class="mdc-notched-outline">
-                                        <span class="mdc-notched-outline__leading"></span>
-                                        <span class="mdc-notched-outline__notch">
-                                            <span id="outlined-select-label" class="mdc-floating-label">Type</span>
-                                        </span>
-                                        <span class="mdc-notched-outline__trailing"></span>
-                                    </span>
-                                    <span class="mdc-select__selected-text-container">
-                                        <span class="mdc-select__selected-text"/>
-                                    </span>
-                                    <span class="mdc-select__dropdown-icon">
-                                        <svg class="mdc-select__dropdown-icon-graphic" viewBox="7 10 10 5"
-                                             focusable="false">
-                                            <polygon class="mdc-select__dropdown-icon-inactive" stroke="none"
-                                                     fill-rule="evenodd" points="7 10 12 15 17 10">
-                                            </polygon>
-                                            <polygon class="mdc-select__dropdown-icon-active" stroke="none"
-                                                     fill-rule="evenodd" points="7 15 12 10 17 15">
-                                            </polygon>
-                                        </svg>
-                                    </span>
-                                </div>
-                                <div class="mdc-select__menu mdc-menu mdc-menu-surface mdc-menu-surface--fullwidth">
-                                    <ul id="ticketDefinitions" class="mdc-list" role="listbox">
-                                    </ul>
-                                </div>
-                            </div>
+                    <section class="cas-field form-group my-3">
+                        <div class="palantir-tickets__fields">
+                            <label for="ticketType" class="palantir-tickets__field">
+                                <span class="palantir-tickets__label">Type</span>
+                                <select id="ticketType" name="ticketType" required></select>
+                            </label>
                             <label for="ticketUsername"
                                    class="mdc-text-field mdc-text-field--outlined control-label">
                                 <span class="mdc-notched-outline">
@@ -81,30 +50,29 @@
                                        name="ticket" id="ticket" autocomplete="off" spellcheck="false"
                                        title="An exact ticket id; leave it empty to browse"/>
                             </label>
-                            <label for="ticketCount" class="palantir-tickets__count">Show
-                                <select id="ticketCount" class="jqueryui-selectmenu">
+                            <label for="ticketCount" class="palantir-tickets__field palantir-tickets__show">
+                                <span class="palantir-tickets__label">Show</span>
+                                <select id="ticketCount" name="ticketCount">
                                     <option value="25">25</option>
                                     <option value="50" selected>50</option>
                                     <option value="100">100</option>
                                     <option value="250">250</option>
                                 </select>
                             </label>
+                            <button type="submit" id="searchTicketButton" class="mdc-button mdc-button--raised">
+                                <span class="mdc-button__label"><i class="mdc-tab__icon mdi mdi-database-search"
+                                                                   aria-hidden="true"></i>Search</span>
+                            </button>
+                            <button data-palantir-write="ticketRegistry" type="button" id="cleanTicketsButton"
+                                    class="mdc-button mdc-button--raised" title="Remove the expired tickets from the registry">
+                                <span class="mdc-button__label"><i class="mdc-tab__icon mdi mdi-broom" aria-hidden="true"></i>Clean</span>
+                            </button>
                         </div>
                     </section>
-                    <div class="d-flex palantir-tickets__actions">
-                        <button type="submit" id="searchTicketButton" class="mdc-button mdc-button--raised">
-                            <span class="mdc-button__label"><i class="mdc-tab__icon mdi mdi-database-search"
-                                                               aria-hidden="true"></i>Search</span>
-                        </button>
-                        <button data-palantir-write="ticketRegistry" type="button" id="cleanTicketsButton" class="mdc-button mdc-button--raised">
-                            <span class="mdc-button__label"><i class="mdc-tab__icon mdi mdi-broom" aria-hidden="true"></i>Clean</span>
-                        </button>
-                    </div>
                     <div id="ticketTypeCounts" class="palantir-tickets__counts" aria-label="Tickets by type" hidden></div>
                 </form>
                 <div class="palantir-tickets__results" id="ticketResults" hidden>
                     <div class="palantir-tickets__table">
-                        <p class="palantir-tickets__summary" id="ticketResultsSummary" aria-live="polite"></p>
                         <table id="ticketsTable" class="mdc-data-table__table table table-striped noborder">
                             <thead>
                             <tr class="mdc-data-table__header-row">
@@ -123,10 +91,35 @@
                     </div>
                     <aside class="palantir-tickets__detail" id="ticketDetail" aria-label="Selected ticket" hidden>
                         <div id="ticketDetailBody"></div>
-                        <section class="palantir-tickets__json" id="ticketJson" hidden>
-                            <pre class="ace-editor ace-relative w-100" id="ticketEditor"></pre>
-                        </section>
                     </aside>
+                </div>
+                <div class="mdc-dialog modal palantir-ticket-json" id="ticketJsonDialog" role="dialog"
+                     aria-modal="true" aria-labelledby="ticketJsonDialogTitle" aria-describedby="ticketJsonDialogId">
+                    <div class="mdc-dialog__container modal-dialog">
+                        <div class="mdc-dialog__surface modal-content">
+                            <header class="palantir-ticket-json__head">
+                                <div>
+                                    <h2 class="mdc-dialog__title" id="ticketJsonDialogTitle">Ticket JSON</h2>
+                                    <code id="ticketJsonDialogId"></code>
+                                </div>
+                                <button type="button" class="palantir-icon-button" data-mdc-dialog-action="close"
+                                        title="Close" aria-label="Close the Ticket JSON">
+                                    <i class="mdi mdi-close" aria-hidden="true"></i>
+                                </button>
+                            </header>
+                            <div class="mdc-dialog__content">
+                                <pre class="ace-editor ace-relative w-100" id="ticketEditor"></pre>
+                            </div>
+                            <footer class="mdc-dialog__actions">
+                                <button type="button" class="palantir-button" data-ticket-json-action="copy">
+                                    <i class="mdi mdi-content-copy" aria-hidden="true"></i>Copy JSON
+                                </button>
+                                <button type="button" class="palantir-button is-primary" data-mdc-dialog-action="close"
+                                        data-mdc-dialog-button-default>Close</button>
+                            </footer>
+                        </div>
+                    </div>
+                    <div class="mdc-dialog__scrim"></div>
                 </div>
             </div>
             <div id="ticketCatalogOps-tab">

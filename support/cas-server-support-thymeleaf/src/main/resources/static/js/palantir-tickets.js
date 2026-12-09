@@ -1,4 +1,3 @@
-let palantirTicketDefinitions = null;
 let palantirTicketCatalog = null;
 
 async function initializeTicketsOperations() {
@@ -124,7 +123,8 @@ async function initializeTicketsOperations() {
         const cards = $("#ticketCatalogCards").empty();
         $("#ticketCatalogCount").text(entries.length);
         $("#ticketCatalogSummary").removeClass("d-none");
-        $("#ticketDefinitions").empty();
+        const chosen = $("#ticketType").val();
+        const types = $("#ticketType").empty();
 
         if (entries.length === 0) {
             setTicketCardsStatus("#ticketCatalogStatus", "mdi-ticket-outline", "No ticket definitions are available.");
@@ -133,14 +133,11 @@ async function initializeTicketsOperations() {
 
         setTicketCardsStatus("#ticketCatalogStatus", "", "");
         for (const entry of entries) {
-            const item = $("<li>", {
-                class: "mdc-list-item",
-                "data-value": ticketCardText(entry?.prefix, ""),
-                role: "option"
-            });
-            item.append($("<span>", {class: "mdc-list-item__ripple"}));
-            item.append($("<span>", {class: "mdc-list-item__text"}).text(ticketCardText(entry?.apiClass)));
-            $("#ticketDefinitions").append(item);
+            const prefix = ticketCardText(entry?.prefix, "");
+            if (prefix !== "") {
+                types.append($("<option>", {value: prefix, title: ticketCardText(entry?.apiClass)})
+                    .text(`${PalantirTicketBrowser.typeName(entry?.apiClass, prefix)} (${prefix})`));
+            }
 
             cards.append(createTicketCard({
                 title: entry?.prefix,
@@ -152,9 +149,12 @@ async function initializeTicketsOperations() {
             }));
         }
 
-        palantirTicketDefinitions = palantirTicketDefinitions ?? new mdc.select.MDCSelect(document.getElementById("ticketDefinitionsSelect"));
-        palantirTicketDefinitions.layoutOptions?.();
-        palantirTicketDefinitions.selectedIndex = 0;
+        if (chosen && types.find(`option[value="${CSS.escape(chosen)}"]`).length > 0) {
+            types.val(chosen);
+        } else if (types.find("option[value='TGT']").length > 0) {
+            types.val("TGT");
+        }
+        PalantirTicketBrowser.markType();
     }
 
     const ticketRegistryEndpoint = CasActuatorEndpoints.ticketRegistry();
@@ -234,6 +234,12 @@ class PalantirTicketBrowser {
 
     static editor = null;
 
+    static dialog = null;
+
+    static menu = null;
+
+    static jsonTicket = null;
+
     static initialize() {
         PalantirTicketBrowser.table = $("#ticketsTable").DataTable({
             pageLength: 25,
@@ -258,7 +264,7 @@ class PalantirTicketBrowser {
                 PalantirTicketBrowser.select(event.currentTarget.dataset.ticketKey);
             }
         });
-        $("#ticketCount").selectmenu({width: 90});
+        $("#ticketType").off("change").on("change", () => PalantirTicketBrowser.markType());
         $("#fmTicketSearch").off("submit").on("submit", event => {
             event.preventDefault();
             PalantirTicketBrowser.search();
@@ -268,7 +274,19 @@ class PalantirTicketBrowser {
             $("#ticket").val("");
             PalantirTicketBrowser.search();
         });
+        $("#ticketsTable tbody").off("contextmenu.ticket").on("contextmenu.ticket", "tr[data-ticket-key]", event => {
+            event.preventDefault();
+            PalantirTicketBrowser.openMenu(event.currentTarget, event.clientX, event.clientY);
+        });
+        $("#ticketsTable tbody").off("keydown.ticket").on("keydown.ticket", "tr[data-ticket-key]", event => {
+            if (event.key === "ContextMenu" || (event.shiftKey && event.key === "F10")) {
+                event.preventDefault();
+                const box = event.currentTarget.getBoundingClientRect();
+                PalantirTicketBrowser.openMenu(event.currentTarget, box.left + 24, box.bottom);
+            }
+        });
         $("#ticketDetail").off("click").on("click", "[data-ticket-action]", event => PalantirTicketBrowser.act(event.currentTarget.dataset.ticketAction));
+        $("#ticketJsonDialog").off("click.ticket").on("click.ticket", "[data-ticket-json-action='copy']", () => PalantirTicketBrowser.copyJson());
         PalantirTicketBrowser.count();
     }
 
@@ -297,14 +315,12 @@ class PalantirTicketBrowser {
     }
 
     static type() {
-        return String($("#ticketDefinitions .mdc-list-item--selected").attr("data-value") ?? "").trim();
+        return String($("#ticketType").val() ?? "").trim();
     }
 
     static choose(prefix) {
-        const prefixes = $("#ticketDefinitions li").toArray().map(item => String($(item).attr("data-value") ?? ""));
-        const index = prefixes.indexOf(prefix);
-        if (palantirTicketDefinitions && index >= 0) {
-            palantirTicketDefinitions.selectedIndex = index;
+        if ($("#ticketType option").toArray().some(option => option.value === prefix)) {
+            $("#ticketType").val(prefix);
         }
     }
 
@@ -355,10 +371,6 @@ class PalantirTicketBrowser {
         $("#ticketDetail").prop("hidden", true);
         PalantirTicketBrowser.table.clear().rows.add(tickets).draw();
         PalantirTicketBrowser.table.columns.adjust();
-        const read = tickets.length === count && !id ? ` (the first ${count} the registry returned)` : "";
-        $("#ticketResultsSummary").text(tickets.length === 0
-            ? `No ${type} ticket${id ? " has this id" : username ? ` of ${username}` : ""}.`
-            : `${tickets.length.toLocaleString()} ${type} ${tickets.length === 1 ? "ticket" : "tickets"}${username && !id ? ` of ${username}` : ""}${read}.`);
         if (tickets.length === 1) {
             PalantirTicketBrowser.select(tickets[0].key);
         }
@@ -383,7 +395,9 @@ class PalantirTicketBrowser {
         const authentication = ticket?.authentication ?? parent?.authentication ?? null;
         const created = palantirRecordDate(ticket?.creationTime);
         const lastUsed = palantirRecordDate(ticket?.lastTimeUsed) ?? created;
-        const policy = ticket?.expirationPolicy ?? {};
+        const remembered = [].concat(authentication?.attributes?.["org.apereo.cas.authentication.principal.REMEMBER_ME"] ?? [])
+            .some(value => String(value) === "true");
+        const policy = PalantirTicketBrowser.policyOf(ticket?.expirationPolicy, remembered);
         const live = Number(policy.timeToLive ?? policy.maxTimeToLiveInSeconds ?? policy.timeToKillInSeconds);
         const idle = Number(policy.timeToIdle ?? policy.timeToKillInSeconds);
         const ends = [];
@@ -416,7 +430,10 @@ class PalantirTicketBrowser {
             expiresAt: ends.length > 0 ? Math.min(...ends) : null,
             live: Number.isFinite(live) && live > 0 ? live : null,
             idle: Number.isFinite(idle) && idle > 0 ? idle : null,
-            rememberMe: /RememberMe/i.test(String(policy["@class"] ?? "")),
+            rememberMe: remembered,
+            methods: [].concat(authentication?.attributes?.successfulAuthenticationHandlers ?? []).filter(value => typeof value === "string"),
+            ipAddress: [].concat(authentication?.attributes?.clientIpAddress ?? [])[0] ?? null,
+            signedIn: palantirRecordDate(authentication?.authenticationDate)?.getTime() ?? null,
             services,
             proxies,
             granted: Math.max(services.length + proxies.length, descendants.length),
@@ -446,6 +463,50 @@ class PalantirTicketBrowser {
         };
         visit(answer);
         return objects;
+    }
+
+    /**
+     * The name of a kind of ticket, from its class: OAuth20AccessToken reads as OAuth Access Token.
+     *
+     * @param apiClass the class of the ticket's kind
+     * @param prefix the prefix of its ids, when it has no class
+     * @returns {string} the name
+     */
+    static typeName(apiClass, prefix) {
+        const simple = String(apiClass ?? "").split(".").pop();
+        if (!simple) {
+            return prefix;
+        }
+        return simple.replace(/OAuth20/g, "OAuth")
+            .replace(/([a-z0-9])([A-Z])/g, "$1 $2")
+            .replace(/([A-Z]+)([A-Z][a-z])/g, "$1 $2")
+            .replace(/\bO Auth\b/g, "OAuth")
+            .replace(/\bOidc\b/g, "OIDC")
+            .replace(/\bCiba\b/g, "CIBA")
+            .replace(/\bSaml\b/g, "SAML2")
+            .replace(/\b(Ticket|Proxy) Granting\b/g, "$1-Granting");
+    }
+
+    /**
+     * The expiration policy that applies to a ticket: the policy itself, or, for a policy that delegates, the one for
+     * a remembered sign-in or the default one.
+     *
+     * @param policy the ticket's expiration policy as decoded
+     * @param remembered whether the sign-in was remembered
+     * @returns {object} the policy whose limits apply
+     */
+    static policyOf(policy, remembered) {
+        if (!policy || typeof policy !== "object") {
+            return {};
+        }
+        const delegates = policy.policies && typeof policy.policies === "object"
+            ? Object.entries(policy.policies).filter(([name, value]) => name !== "@class" && value && typeof value === "object")
+            : [];
+        if (delegates.length === 0) {
+            return policy;
+        }
+        const chosen = delegates.find(([name]) => remembered ? /REMEMBER/i.test(name) : /DEFAULT/i.test(name)) ?? delegates[0];
+        return chosen[1];
     }
 
     static mask(id) {
@@ -482,8 +543,213 @@ class PalantirTicketBrowser {
     }
 
     /**
-     * Show a ticket beside the table: its facts, the time it has left, the tickets it granted and what can be done
-     * with it.
+     * The name of a kind of ticket, as the Type list offers it.
+     *
+     * @param prefix the prefix of its ids
+     * @returns {string} the name, or the prefix when the kind is not listed
+     */
+    static kindName(prefix) {
+        const option = $("#ticketType option").toArray().find(entry => entry.value === prefix);
+        return option ? option.textContent.replace(/\s*\([^)]*\)\s*$/, "") : prefix;
+    }
+
+    /**
+     * The state of a ticket as its panel shows it: whether it is still valid, and the words and icon for that.
+     *
+     * @param ticket the ticket
+     * @returns {{state: string, icon: string, title: string, detail: string}} the state
+     */
+    static status(ticket) {
+        const now = Date.now();
+        if (ticket.expired || (ticket.expiresAt !== null && ticket.expiresAt <= now)) {
+            return {state: "is-expired", icon: "mdi-alert-circle-outline", title: "Expired", detail: "Removed at the next cleaning"};
+        }
+        if (ticket.expiresAt === null) {
+            return {state: "is-active", icon: "mdi-check-circle-outline", title: "Active", detail: "No expiry could be worked out"};
+        }
+        const left = ticket.expiresAt - now;
+        const idleFirst = ticket.idle !== null && ticket.lastUsed !== null && ticket.expiresAt === ticket.lastUsed + ticket.idle * 1000;
+        return {
+            state: left < 3_600_000 ? "is-soon" : "is-active",
+            icon: left < 3_600_000 ? "mdi-timer-sand" : "mdi-check-circle-outline",
+            title: "Active",
+            detail: `${idleFirst ? "Expires if idle for" : "Expires in"} ${left < 60_000 ? "less than a minute" : PalantirDurations.span(left)}`
+        };
+    }
+
+    /**
+     * Show a ticket as the registry gives it, in a dialog over the page.
+     *
+     * @param ticket the ticket
+     */
+    static showJson(ticket) {
+        const element = document.getElementById("ticketJsonDialog");
+        if (!element) {
+            return;
+        }
+        $("#ticketJsonDialogTitle").text(`${PalantirTicketBrowser.kindName(ticket.prefix)} JSON`);
+        $("#ticketJsonDialogId").text(PalantirTicketBrowser.mask(ticket.id));
+        PalantirTicketBrowser.editor ??= initializeAceEditor("ticketEditor");
+        PalantirTicketBrowser.editor.setReadOnly(true);
+        PalantirTicketBrowser.editor.setValue(JSON.stringify(ticket.raw, null, 2));
+        PalantirTicketBrowser.editor.gotoLine(1);
+        PalantirTicketBrowser.jsonTicket = ticket;
+        if (!PalantirTicketBrowser.dialog) {
+            PalantirTicketBrowser.dialog = window.mdc.dialog.MDCDialog.attachTo(element);
+            PalantirTicketBrowser.dialog.listen("MDCDialog:opened", () => PalantirTicketBrowser.editor.resize());
+        }
+        PalantirTicketBrowser.dialog.open();
+    }
+
+    /**
+     * Copy the ticket shown in the JSON dialog, as JSON.
+     */
+    static async copyJson() {
+        const ticket = PalantirTicketBrowser.jsonTicket;
+        if (!ticket) {
+            return;
+        }
+        try {
+            await navigator.clipboard.writeText(JSON.stringify(ticket.raw, null, 2));
+            notyf.success("The ticket JSON is copied.");
+        } catch (error) {
+            console.debug("The ticket JSON could not be copied", error);
+            notyf.error("The ticket JSON could not be copied.");
+        }
+    }
+
+    /**
+     * The actions the context menu of a ticket offers.
+     *
+     * @param ticket the ticket
+     * @returns {Array<object>} each action, with its icon and label, and the endpoint it changes something through
+     */
+    static menuItems(ticket) {
+        return [
+            {action: "details", icon: "mdi-card-text-outline", label: "Show Details"},
+            {action: "copy", icon: "mdi-content-copy", label: "Copy Ticket Id"},
+            {action: "json", icon: "mdi-code-json", label: "Show JSON"},
+            ticket.user ? {action: "user", icon: "mdi-account-search-outline", label: `Show Tickets of ${ticket.user}`} : null,
+            ticket.prefix === "TGT" && CasActuatorEndpoints.ssoSessions()
+                ? {action: "end", icon: "mdi-logout", label: "End Session", danger: true, write: "ssoSessions"} : null
+        ].filter(Boolean);
+    }
+
+    /**
+     * Open the context menu of a ticket in the table, at the given point of the window.
+     *
+     * @param row the ticket's row
+     * @param x where the menu goes, from the left of the window
+     * @param y where the menu goes, from the top of the window
+     */
+    static openMenu(row, x, y) {
+        const ticket = PalantirTicketBrowser.tickets.get(row.dataset.ticketKey);
+        if (!ticket) {
+            return;
+        }
+        PalantirTicketBrowser.closeMenu(false);
+        const escape = escapePalantirMarkup;
+        const items = PalantirTicketBrowser.menuItems(ticket);
+        const menu = $("<div>", {class: "palantir-context-menu", role: "menu", "aria-label": `Actions for ${PalantirTicketBrowser.mask(ticket.id)}`});
+        items.forEach((item, index) => {
+            if (item.danger && index > 0) {
+                menu.append($("<div>", {class: "palantir-context-menu__divider", role: "separator"}));
+            }
+            const button = $(`<button type="button" role="menuitem" tabindex="-1" class="palantir-context-menu__item${item.danger ? " is-danger" : ""}">
+                <i class="mdi ${item.icon}" aria-hidden="true"></i><span>${escape(item.label)}</span></button>`);
+            button.attr("data-ticket-menu-action", item.action);
+            if (item.write) {
+                button.attr("data-palantir-write", item.write);
+            }
+            menu.append(button);
+        });
+        $("body").append(menu);
+        applyPalantirEndpointAccess(menu);
+        const width = menu.outerWidth();
+        const height = menu.outerHeight();
+        menu.css({
+            left: Math.max(8, Math.min(x, window.innerWidth - width - 8)),
+            top: Math.max(8, Math.min(y, window.innerHeight - height - 8))
+        });
+        PalantirTicketBrowser.menu = {element: menu, row};
+        $(row).addClass("is-menu-open");
+        menu.on("click", "[data-ticket-menu-action]", event => {
+            if (event.currentTarget.disabled) {
+                return;
+            }
+            const action = event.currentTarget.dataset.ticketMenuAction;
+            PalantirTicketBrowser.closeMenu(action !== "details" && action !== "json");
+            PalantirTicketBrowser.act(action, ticket);
+        });
+        menu.on("keydown", event => PalantirTicketBrowser.menuKey(event));
+        $(document).on("mousedown.ticketMenu", event => {
+            if (!$(event.target).closest(".palantir-context-menu").length) {
+                PalantirTicketBrowser.closeMenu(false);
+            }
+        });
+        $(window).on("blur.ticketMenu resize.ticketMenu", () => PalantirTicketBrowser.closeMenu(false));
+        document.addEventListener("scroll", PalantirTicketBrowser.closeOnScroll, true);
+        menu.find("[role='menuitem']:not(:disabled)").first().trigger("focus");
+    }
+
+    /**
+     * Close the context menu when anything outside it scrolls.
+     *
+     * @param event the scroll
+     */
+    static closeOnScroll(event) {
+        if (!$(event.target).closest(".palantir-context-menu").length) {
+            PalantirTicketBrowser.closeMenu(false);
+        }
+    }
+
+    /**
+     * Move through the context menu with the keyboard: up and down, Home and End, Escape and Tab close it.
+     *
+     * @param event the key press
+     */
+    static menuKey(event) {
+        const items = PalantirTicketBrowser.menu?.element.find("[role='menuitem']:not(:disabled)").toArray() ?? [];
+        const index = items.indexOf(document.activeElement);
+        const moves = {
+            ArrowDown: (index + 1) % items.length,
+            ArrowUp: (index - 1 + items.length) % items.length,
+            Home: 0,
+            End: items.length - 1
+        };
+        if (event.key in moves && items.length > 0) {
+            event.preventDefault();
+            items[moves[event.key]].focus();
+        } else if (event.key === "Escape" || event.key === "Tab") {
+            event.preventDefault();
+            PalantirTicketBrowser.closeMenu(true);
+        }
+    }
+
+    /**
+     * Close the context menu, if it is open.
+     *
+     * @param refocus whether to put the focus back on the ticket's row
+     */
+    static closeMenu(refocus) {
+        const open = PalantirTicketBrowser.menu;
+        if (!open) {
+            return;
+        }
+        PalantirTicketBrowser.menu = null;
+        open.element.remove();
+        $(open.row).removeClass("is-menu-open");
+        $(document).off("mousedown.ticketMenu");
+        $(window).off("blur.ticketMenu resize.ticketMenu");
+        document.removeEventListener("scroll", PalantirTicketBrowser.closeOnScroll, true);
+        if (refocus && document.contains(open.row)) {
+            open.row.focus();
+        }
+    }
+
+    /**
+     * Show a ticket beside the table: how long it stays valid, when it was made and used, who it belongs to, what it
+     * was issued for, the tickets it granted and what can be done with it.
      *
      * @param key the ticket's key in the table
      */
@@ -497,51 +763,100 @@ class PalantirTicketBrowser {
         $(`#ticketsTable tbody tr[data-ticket-key="${CSS.escape(key)}"]`).addClass("is-selected");
         const escape = escapePalantirMarkup;
         const now = Date.now();
+        const status = PalantirTicketBrowser.status(ticket);
         const total = ticket.expiresAt !== null && ticket.created !== null ? ticket.expiresAt - ticket.created : null;
         const share = total && total > 0 ? Math.max(0, Math.min(100, Math.round((ticket.expiresAt - now) / total * 100))) : null;
-        const attributes = ticket.authentication?.attributes ?? {};
-        const first = value => [].concat(value ?? [])[0];
-        const facts = [
-            ["User", ticket.user ? PalantirEntityLinks.user(ticket.user, escape(ticket.user)) : null],
-            ["Service", ticket.service ? PalantirEntityLinks.service(ticket.service, escape(ticket.service)) : null],
-            ["Scopes", ticket.scopes.length > 0 ? escape(ticket.scopes.join(" ")) : null],
-            ["Signed In", ticket.authentication?.authenticationDate
-                ? escape(palantirRecordWhen(palantirRecordDate(ticket.authentication.authenticationDate))) : null],
-            ["Methods", first(attributes.successfulAuthenticationHandlers) ? escape([].concat(attributes.successfulAuthenticationHandlers).join(", ")) : null],
-            ["IP Address", first(attributes.clientIpAddress) ? palantirCode(first(attributes.clientIpAddress)) : null],
-            ["Created", ticket.created ? escape(palantirRecordWhen(new Date(ticket.created))) : null],
-            ["Uses", escape(ticket.uses)]
-        ].filter(([, value]) => value !== null && value !== undefined && value !== "");
+        const limits = [
+            ticket.live ? `Lives ${PalantirDurations.exact(ticket.live * 1000)}` : null,
+            ticket.idle && ticket.idle !== ticket.live ? `Idle limit ${PalantirDurations.exact(ticket.idle * 1000)}` : null,
+            ticket.rememberMe ? "Remember Me" : null
+        ].filter(Boolean);
+        const stat = (label, time) => `<div class="palantir-ticket-panel__stat"><span>${escape(label)}</span>
+            <strong title="${time === null ? "" : escape(palantirRecordWhen(new Date(time)))}">${time === null ? "-" : escape(palantirRecordAgo(new Date(time)))}</strong></div>`;
+        const initials = String(ticket.user ?? "?").replace(/[^A-Za-z0-9]/g, "").slice(0, 2).toUpperCase() || "?";
+        const signedIn = [
+            ticket.signedIn ? palantirRecordWhen(new Date(ticket.signedIn)) : null,
+            ticket.ipAddress ? ticket.ipAddress : null
+        ].filter(Boolean).map(escape).join(" · ");
+        const issued = [
+            ticket.service ? `<li><i class="mdi mdi-application-outline" aria-hidden="true"></i>${PalantirEntityLinks.service(ticket.service, escape(ticket.service))}</li>` : "",
+            ticket.client && ticket.client !== ticket.service ? `<li><i class="mdi mdi-key-outline" aria-hidden="true"></i>Client ${palantirCode(ticket.client)}</li>` : ""
+        ].join("");
         const granted = [...ticket.services.map(entry => ({...entry, kind: "ST"})), ...ticket.proxies.map(entry => ({...entry, kind: "PGT"}))];
+        const chips = (values, icon) => values.length === 0 ? "" : `<div class="palantir-ticket-panel__chips">${values
+            .map(value => `<span class="palantir-ticket-panel__chip">${icon ? `<i class="mdi ${icon}" aria-hidden="true"></i>` : ""}${escape(value)}</span>`)
+            .join("")}</div>`;
         const tgt = ticket.prefix === "TGT";
         $("#ticketDetailBody").html(`
-            ${PalantirTicketBrowser.badge(ticket.prefix)}
-            <h4><code title="Shortened; Copy copies the whole id">${escape(PalantirTicketBrowser.mask(ticket.id))}</code>
-                <button type="button" class="palantir-button" data-ticket-action="copy" title="Copy the whole ticket id">Copy</button></h4>
-            ${share === null ? "" : `<div class="palantir-tickets__meter ${share <= 20 ? "is-low" : ""}" role="progressbar" aria-label="Time left"
-                aria-valuemin="0" aria-valuemax="100" aria-valuenow="${share}"><span style="width: ${share}%"></span></div>`}
-            <p class="palantir-tickets__hint">${PalantirTicketBrowser.expires(ticket)}${ticket.live ? ` · lives at most ${escape(PalantirDurations.span(ticket.live * 1000))}` : ""}${ticket.idle && ticket.idle !== ticket.live ? ` · idle limit ${escape(PalantirDurations.span(ticket.idle * 1000))}` : ""}${ticket.lastUsed ? ` · last used ${escape(palantirRecordAgo(new Date(ticket.lastUsed)))}` : ""}</p>
-            <dl class="palantir-tickets__facts">${facts.map(([name, value]) => `<dt>${escape(name)}</dt><dd>${value}</dd>`).join("")}</dl>
+            <header class="palantir-ticket-panel__head">
+                <div class="palantir-ticket-panel__kind">${PalantirTicketBrowser.badge(ticket.prefix)}
+                    <span>${escape(PalantirTicketBrowser.kindName(ticket.prefix))}</span></div>
+                <button type="button" class="palantir-icon-button" data-ticket-action="close" title="Close" aria-label="Close the Ticket">
+                    <i class="mdi mdi-close" aria-hidden="true"></i></button>
+            </header>
+            <div class="palantir-ticket-panel__id">
+                <code title="Shortened; copy it to get the whole id">${escape(PalantirTicketBrowser.mask(ticket.id))}</code>
+                <button type="button" class="palantir-icon-button" data-ticket-action="copy" title="Copy the whole ticket id"
+                        aria-label="Copy the Whole Ticket Id"><i class="mdi mdi-content-copy" aria-hidden="true"></i></button>
+            </div>
+            <section class="palantir-ticket-panel__status ${status.state}" aria-label="Validity">
+                <div class="palantir-ticket-panel__state"><i class="mdi ${status.icon}" aria-hidden="true"></i>
+                    <strong>${escape(status.title)}</strong><span>${escape(status.detail)}</span></div>
+                ${share === null ? "" : `<div class="palantir-ticket-panel__meter" role="progressbar" aria-label="Time left"
+                    aria-valuemin="0" aria-valuemax="100" aria-valuenow="${share}"><span style="width: ${share}%"></span></div>`}
+                ${limits.length === 0 ? "" : `<div class="palantir-ticket-panel__limits">${limits.map(limit => `<span>${escape(limit)}</span>`).join("")}</div>`}
+            </section>
+            <div class="palantir-ticket-panel__stats">
+                ${stat("Created", ticket.created)}
+                ${stat("Last Used", ticket.lastUsed)}
+                <div class="palantir-ticket-panel__stat"><span>Uses</span><strong>${escape(ticket.uses)}</strong></div>
+            </div>
+            ${ticket.user ? `
+            <section class="palantir-ticket-panel__section">
+                <h5>Signed In As</h5>
+                <div class="palantir-ticket-panel__user">
+                    <span class="palantir-ticket-panel__avatar" aria-hidden="true">${escape(initials)}</span>
+                    <div>${PalantirEntityLinks.user(ticket.user, escape(ticket.user))}${signedIn ? `<small>${signedIn}</small>` : ""}</div>
+                </div>
+                ${chips(ticket.methods, "mdi-shield-key-outline")}
+            </section>` : ""}
+            ${issued || ticket.scopes.length > 0 ? `
+            <section class="palantir-ticket-panel__section">
+                <h5>Issued For</h5>
+                <ul class="palantir-ticket-panel__list">${issued}</ul>
+                ${chips(ticket.scopes)}
+            </section>` : ""}
             ${granted.length === 0 ? "" : `
-                <div class="palantir-tickets__section-label">Tickets It Granted</div>
-                <ul class="palantir-tickets__granted">${granted.map(entry => `<li>${PalantirTicketBrowser.badge(entry.kind)}
+            <section class="palantir-ticket-panel__section">
+                <h5>Tickets It Granted <span class="palantir-ticket-panel__count">${granted.length}</span></h5>
+                <ul class="palantir-ticket-panel__list">${granted.map(entry => `<li>${PalantirTicketBrowser.badge(entry.kind)}
                     <code>${escape(PalantirTicketBrowser.mask(entry.id))}</code>
-                    ${entry.url ? PalantirEntityLinks.service(entry.url, escape(entry.url)) : ""}</li>`).join("")}</ul>`}
-            <div class="palantir-tickets__detail-actions">
+                    ${entry.url ? PalantirEntityLinks.service(entry.url, escape(entry.url)) : ""}</li>`).join("")}</ul>
+            </section>`}
+            <footer class="palantir-ticket-panel__actions">
+                <button type="button" class="palantir-button" data-ticket-action="json"><i class="mdi mdi-code-json" aria-hidden="true"></i>Show JSON</button>
                 ${tgt && CasActuatorEndpoints.ssoSessions() ? `<button type="button" class="palantir-button is-danger" data-ticket-action="end"
-                    data-palantir-write="ssoSessions">End Session</button>` : ""}
-                <button type="button" class="palantir-button" data-ticket-action="json">Show JSON</button>
-            </div>`);
-        $("#ticketJson").prop("hidden", true);
+                    data-palantir-write="ssoSessions"><i class="mdi mdi-logout" aria-hidden="true"></i>End Session</button>` : ""}
+            </footer>`);
         $("#ticketDetail").prop("hidden", false);
     }
 
-    static async act(action) {
-        const ticket = PalantirTicketBrowser.selected;
+    static async act(action, ticket = PalantirTicketBrowser.selected) {
         if (!ticket) {
             return;
         }
-        if (action === "copy") {
+        if (action === "details") {
+            PalantirTicketBrowser.select(ticket.key);
+        } else if (action === "user") {
+            PalantirTicketBrowser.choose(ticket.prefix);
+            $("#ticket").val("");
+            $("#ticketUsername").val(ticket.user ?? "");
+            await PalantirTicketBrowser.search();
+        } else if (action === "close") {
+            PalantirTicketBrowser.selected = null;
+            $("#ticketsTable tbody tr").removeClass("is-selected");
+            $("#ticketDetail").prop("hidden", true);
+        } else if (action === "copy") {
             try {
                 await navigator.clipboard.writeText(ticket.id);
                 notyf.success("The ticket id is copied.");
@@ -550,15 +865,7 @@ class PalantirTicketBrowser {
                 notyf.error("The ticket id could not be copied.");
             }
         } else if (action === "json") {
-            const json = $("#ticketJson");
-            json.prop("hidden", !json.prop("hidden"));
-            if (!json.prop("hidden")) {
-                PalantirTicketBrowser.editor ??= initializeAceEditor("ticketEditor");
-                PalantirTicketBrowser.editor.setReadOnly(true);
-                PalantirTicketBrowser.editor.setValue(JSON.stringify(ticket.raw, null, 2));
-                PalantirTicketBrowser.editor.gotoLine(1);
-                PalantirTicketBrowser.editor.resize();
-            }
+            PalantirTicketBrowser.showJson(ticket);
         } else if (action === "end") {
             const answer = await PalantirDialogs.confirm({
                 title: `End This Single Sign-On Session${ticket.user ? ` of ${ticket.user}` : ""}?`,
@@ -602,10 +909,11 @@ async function lookUpPalantirTicket(id) {
         tabs.tabs("option", "active", 0);
     }
     const ticket = String(id);
-    const prefixes = $("#ticketDefinitions li").toArray().map(item => String($(item).attr("data-value") ?? ""));
-    const index = prefixes.findIndex(prefix => prefix !== "" && ticket.startsWith(`${prefix}-`));
-    if (palantirTicketDefinitions && index >= 0) {
-        palantirTicketDefinitions.selectedIndex = index;
+    const prefix = $("#ticketType option").toArray().map(option => option.value)
+        .filter(value => value !== "" && ticket.startsWith(`${value}-`))
+        .sort((first, second) => second.length - first.length)[0];
+    if (prefix) {
+        $("#ticketType").val(prefix);
     }
     $("#ticketUsername").val("");
     $("#ticket").val(ticket).trigger("input");
