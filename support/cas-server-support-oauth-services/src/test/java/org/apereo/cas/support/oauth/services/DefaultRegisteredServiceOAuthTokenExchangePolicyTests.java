@@ -6,6 +6,7 @@ import org.apereo.cas.util.CollectionUtils;
 import org.apereo.cas.util.serialization.JacksonObjectMapperFactory;
 import lombok.val;
 import org.apache.commons.io.FileUtils;
+import org.apache.commons.lang3.StringUtils;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import tools.jackson.databind.ObjectMapper;
@@ -123,6 +124,42 @@ class DefaultRegisteredServiceOAuthTokenExchangePolicyTests {
                 CoreAuthenticationTestUtils.getPrincipal(UUID.randomUUID().toString(), Map.of("memberOf", List.of(memberOf))));
             assertEquals(!"not-admin".equals(memberOf), policy.canSubjectTokenActAs(subject, actor, accessTokenType));
         }
+    }
+
+    @Test
+    void verifyIdJagAudiencesAndScopes() {
+        val service = new OAuthRegisteredService();
+        val idJagType = "urn:ietf:params:oauth:token-type:id-jag";
+        val audience = "https://as.example.org";
+        val policy = new DefaultRegisteredServiceOAuthTokenExchangePolicy()
+            .setAllowedAudience(Set.of("client-.+"));
+        assertFalse(policy.definesIdJagAudiences());
+        assertFalse(policy.isIdJagAllowed(service, Set.of(), audience, idJagType));
+
+        policy.setIdJagAudiences(new HashMap<>(Map.of(audience, StringUtils.EMPTY, "https://other.example.org", "remote-client")))
+            .setIdJagAllowedScopes(new HashMap<>(Map.of("https://other.example.org", new ArrayList<>(List.of("chat\\..+")))))
+            .setAllowedResources(Set.of("https://api\\.example\\.org/.+"));
+        assertTrue(policy.definesIdJagAudiences());
+        assertTrue(policy.isIdJagAllowed(service, Set.of("https://api.example.org/files"), audience, idJagType));
+        assertFalse(policy.isIdJagTargetAllowed(Set.of("https://api.example.org/files"), "https://AS.example.org"));
+        assertFalse(policy.isIdJagTargetAllowed(Set.of("https://evil.example.org/files"), audience));
+        assertFalse(policy.isIdJagTargetAllowed(Set.of(), audience));
+        assertFalse(policy.isTargetAllowed(Set.of("https://api.example.org/files"), Set.of(audience)));
+
+        assertNull(policy.getIdJagClientId(audience));
+        assertEquals("remote-client", policy.getIdJagClientId("https://other.example.org"));
+        assertNull(policy.getIdJagClientId("https://unknown.example.org"));
+
+        assertEquals(Set.of("openid", "files.read"), policy.filterIdJagScopes(audience, Set.of("openid", "files.read")));
+        assertEquals(Set.of("chat.read"), policy.filterIdJagScopes("https://other.example.org", Set.of("chat.read", "CHAT.write", "files.read")));
+
+        policy.setAllowedTokenTypes(Set.of("urn:ietf:params:oauth:token-type:access_token"));
+        assertTrue(policy.isIdJagTargetAllowed(Set.of("https://api.example.org/files"), audience));
+        assertFalse(policy.isIdJagAllowed(service, Set.of("https://api.example.org/files"), audience, idJagType));
+
+        val jsonFile = new File(FileUtils.getTempDirectoryPath(), "%s.json".formatted(UUID.randomUUID()));
+        MAPPER.writeValue(jsonFile, policy);
+        assertEquals(policy, MAPPER.readValue(jsonFile, DefaultRegisteredServiceOAuthTokenExchangePolicy.class));
     }
 
     @Test

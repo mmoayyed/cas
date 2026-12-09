@@ -348,20 +348,88 @@ exchanged by a request that proves it holds what the token is bound to: a DPoP p
 the request is refused with `invalid_dpop_proof`, or the same client certificate, or else the request is refused with
 `invalid_request`.
 
+## Identity Assertion Grants
+
+An OpenID Connect application can obtain an Identity Assertion JWT Authorization Grant (ID-JAG) for its user, to present
+to another authorization server that trusts CAS, often in another trust domain, with the JWT bearer grant
+([OAuth Identity Assertion Authorization Grant](https://datatracker.ietf.org/doc/draft-ietf-oauth-identity-assertion-authz-grant/)).
+That authorization server issues an access token for its own APIs in exchange, with no redirect and no consent
+screen for the user. The application asks for `urn:ietf:params:oauth:token-type:id-jag` as the requested token type,
+names that authorization server, by its issuer, as the only `audience`, and presents one of these subject tokens:
+
+| Subject Token Type                               | Description                                                                                          |
+|--------------------------------------------------|------------------------------------------------------------------------------------------------------|
+| `urn:ietf:params:oauth:token-type:id_token`      | An ID token CAS issued to the application, unexpired, whose single sign-on session is still valid.   |
+| `urn:ietf:params:oauth:token-type:refresh_token` | A refresh token of the application, when its token exchange policy allows refresh tokens as subject. |
+
+An ID-JAG is issued only to confidential OpenID Connect applications, whose users are known by their principal id, as the
+application's username attribute leaves it by default: the ID-JAG names the user by that id, the same for every
+application that asks for the same authorization server. Applications with pairwise or attribute-based user ids, access
+tokens and JWTs as subject tokens, and actor tokens are refused with `invalid_request`. ID-JAGs name no actor, so a
+subject token that does, as tokens of a delegation do, is refused as well. Signing out of CAS ends the ID-JAGs an
+application can obtain with an ID token: CAS accepts an ID token only while the single sign-on session it was issued in
+is valid, so with a [stateless ticket registry](../ticketing/Stateless-Ticket-Registry.html), which keeps no sessions,
+only refresh tokens can be presented. An ID token the application obtained by exchanging the token of another
+application its policy lists among its `allowedSubjectClientIds` is the application's own, so that policy also lets it
+obtain ID-JAGs for the users of that application.
+
+The token exchange policy of the application lists the authorization servers it may obtain ID-JAGs for, each with the
+client id the application has there, which the ID-JAG names; without one, the application's own client id is used. The
+policy may also list, for each of them, the scopes that may be granted, as regular expressions that match a whole scope
+case-sensitively; the requested scopes outside that list are dropped, and without a list all requested scopes are
+granted, leaving the decision to that authorization server, so define the list wherever CAS should limit them. These are
+scopes of that authorization server, not of CAS, so the scopes of the application do not apply. The
+requested resources are allowed as for any token exchange, and an ID-JAG for an authorization server the policy does not
+list is refused with `invalid_target`.
+
+```json
+{
+  "@class": "org.apereo.cas.services.OidcRegisteredService",
+  "clientId": "client",
+  "clientSecret": "secret",
+  "serviceId": "^https://app.example.org/.*",
+  "name": "OIDC",
+  "id": 100,
+  "supportedGrantTypes": [ "java.util.HashSet", [ "authorization_code", "urn:ietf:params:oauth:grant-type:token-exchange" ] ],
+  "tokenExchangePolicy": {
+    "@class": "org.apereo.cas.support.oauth.services.DefaultRegisteredServiceOAuthTokenExchangePolicy",
+    "idJagAudiences": {
+      "@class": "java.util.HashMap",
+      "https://as.example.org": "client-at-as"
+    },
+    "idJagAllowedScopes": {
+      "@class": "java.util.HashMap",
+      "https://as.example.org": [ "java.util.ArrayList", [ "chat\\..+" ] ]
+    }
+  }
+}
+```
+
+The ID-JAG is a JWT of the type `oauth-id-jag+jwt`, signed with the key CAS signs the application's ID tokens with,
+which CAS publishes; it is never encrypted for the application. It carries the issuer, the user, the authorization
+server as its audience, the client id there, the granted resources and scopes, when the user signed in, and the DPoP key
+or client certificate the request proved possession of, as `cnf`. It is short-lived, five minutes by default, which can
+be tuned through CAS settings; it never outlives the subject token, nor the `maxTimeToLive` of the token exchange
+policy. The response carries it in `access_token`, with the token type `N_A`, its lifetime in `expires_in` and the
+granted scopes in `scope`, and no refresh token. The discovery document of CAS lists
+`urn:ietf:params:oauth:token-type:id-jag` among its `identity_chaining_requested_token_types_supported`.
+
+{% include_cached casproperties.html properties="cas.authn.oidc.id-token.id-jag" %}
+
 ## Errors
 
 Refused token exchange requests receive the following errors,
 as [RFC 8693](https://www.rfc-editor.org/rfc/rfc8693#section-2.2.2)
 describes them:
 
-| Error                  | Reason                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
-|------------------------|---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
-| `invalid_request`      | The request is invalid: a subject or actor token that is missing, unknown, expired or cannot be verified, tokens of an application the policy does not list, an actor or a requested token type the policy does not allow, an actor the attribute of the user named by the policy does not list, a requested token type CAS cannot issue to the application, an ID token requested without the `openid` scope, a refresh token as subject token that the policy does not allow or that was issued to another application, no actor token when the token exchange policy requires one, or a certificate-bound subject or actor token without its client certificate. |
-| `invalid_target`       | A requested `resource` or `audience` that the application or its token exchange policy does not allow, a `resource` that is not an absolute URI without a fragment, or, when refreshing a refresh token issued by a token exchange, a `resource` outside the targets of the exchange.                                                                                                                                                                                                                                                                                                                                                                               |
-| `invalid_dpop_proof`   | A DPoP-bound subject or actor token without a DPoP proof made with its key.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
-| `invalid_scope`        | Requested scopes that the subject token was not granted.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
-| `interaction_required` | For native SSO, an application that asks the end-user for consent, as it does when it does not bypass the approval prompt.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
-| `invalid_grant`        | A client not allowed to use the token exchange grant, or, for native SSO, a device secret that does not match the ID token or a single sign-on session that has ended.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
+| Error                  | Reason                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
+|------------------------|---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| `invalid_request`      | The request is invalid: a subject or actor token that is missing, unknown, expired or cannot be verified, tokens of an application the policy does not list, an actor or a requested token type the policy does not allow, an actor the attribute of the user named by the policy does not list, a requested token type CAS cannot issue to the application, an ID token requested without the `openid` scope, a refresh token as subject token that the policy does not allow or that was issued to another application, no actor token when the token exchange policy requires one, a certificate-bound subject or actor token without its client certificate, or, for an ID-JAG, more or fewer than one `audience`, a subject token other than an ID token issued to the application or one of its refresh tokens, an ID token whose single sign-on session has ended, a subject token that names an actor, an actor token, or an application that does not know users by their principal id. |
+| `invalid_target`       | A requested `resource` or `audience` that the application or its token exchange policy does not allow, a `resource` that is not an absolute URI without a fragment, or, when refreshing a refresh token issued by a token exchange, a `resource` outside the targets of the exchange, or, for an ID-JAG, an `audience` the token exchange policy does not list.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
+| `invalid_dpop_proof`   | A DPoP-bound subject or actor token without a DPoP proof made with its key.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
+| `invalid_scope`        | Requested scopes that the subject token was not granted, or, for an ID-JAG, none of the requested scopes allowed.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
+| `interaction_required` | For native SSO, an application that asks the end-user for consent, as it does when it does not bypass the approval prompt.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
+| `invalid_grant`        | A client not allowed to use the token exchange grant, or, for native SSO, a device secret that does not match the ID token or a single sign-on session that has ended.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
 
 ## Delegation vs. Impersonation
 

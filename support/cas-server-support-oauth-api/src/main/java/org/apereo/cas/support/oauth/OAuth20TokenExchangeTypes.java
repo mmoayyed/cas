@@ -27,6 +27,12 @@ public enum OAuth20TokenExchangeTypes {
      */
     ID_TOKEN("urn:ietf:params:oauth:token-type:id_token"),
     /**
+     * The token type identifier for an Identity Assertion JWT Authorization Grant (ID-JAG), which an OpenID Connect
+     * provider issues for another authorization server, where the client presents it with the JWT bearer grant
+     * (OAuth Identity Assertion Authorization Grant, draft 06).
+     */
+    ID_JAG("urn:ietf:params:oauth:token-type:id-jag"),
+    /**
      * The token type identifier for a JSON Web Token (JWT) in OAuth token exchange.
      * CAS accepts the JWTs it issued for its own access tokens, verified with the keys
      * of the application they were issued for, and issues access tokens as JWTs.

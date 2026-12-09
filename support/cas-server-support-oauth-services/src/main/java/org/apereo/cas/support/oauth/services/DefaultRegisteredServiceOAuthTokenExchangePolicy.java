@@ -70,11 +70,15 @@ public class DefaultRegisteredServiceOAuthTokenExchangePolicy implements Registe
     @DurationCapable
     private @Nullable String maxTimeToLive;
 
+    private Map<String, String> idJagAudiences;
+
+    @RegularExpressionCapable
+    private Map<String, List<String>> idJagAllowedScopes;
+
     @Override
     public boolean isTokenExchangeAllowed(final RegisteredService registeredService, final Set<String> resources,
                                           final Set<String> audience, final String requestedType) {
-        val tokenTypeAllowed = allowedTokenTypes == null || allowedTokenTypes.stream().anyMatch(type -> matches(type, requestedType));
-        val allowedExchange = isTargetAllowed(resources, audience) && tokenTypeAllowed;
+        val allowedExchange = isTargetAllowed(resources, audience) && isTokenTypeAllowed(requestedType);
         if (!allowedExchange) {
             LOGGER.warn("Token exchange is not allowed for service [{}] for resource [{}], audience [{}] or requested token type[{}]",
                 registeredService.getName(), resources, audience, requestedType);
@@ -84,11 +88,72 @@ public class DefaultRegisteredServiceOAuthTokenExchangePolicy implements Registe
 
     @Override
     public boolean isTargetAllowed(final Set<String> resources, final Set<String> audience) {
-        val resourceAllowed = allowedResources == null
-            || (!resources.isEmpty() && RegisteredServiceOAuthResourceMatcher.areResourcesAllowed(allowedResources, resources));
         val audienceAllowed = allowedAudience == null || (!audience.isEmpty()
             && audience.stream().allMatch(aud -> allowedAudience.stream().anyMatch(pattern -> matches(pattern, aud))));
-        return resourceAllowed && audienceAllowed;
+        return isResourceAllowed(resources) && audienceAllowed;
+    }
+
+    @Override
+    public boolean isIdJagAllowed(final RegisteredService registeredService, final Set<String> resources,
+                                  final String audience, final String requestedType) {
+        val allowed = isIdJagTargetAllowed(resources, audience) && isTokenTypeAllowed(requestedType);
+        if (!allowed) {
+            LOGGER.warn("Identity assertion grant is not allowed for service [{}] for resource [{}], audience [{}] or requested token type [{}]",
+                registeredService.getName(), resources, audience, requestedType);
+        }
+        return allowed;
+    }
+
+    /**
+     * Whether an ID-JAG may be issued for the audience and resources: the audience must be one of
+     * {@link #idJagAudiences}, compared exactly, and the resources must be allowed as for any token exchange.
+     * The audiences the policy defines for other token exchanges do not apply: an ID-JAG is issued for another
+     * authorization server.
+     *
+     * @param resources the requested resources
+     * @param audience  the requested audience
+     * @return true/false
+     */
+    @Override
+    public boolean isIdJagTargetAllowed(final Set<String> resources, final String audience) {
+        return idJagAudiences != null && idJagAudiences.containsKey(audience) && isResourceAllowed(resources);
+    }
+
+    @Override
+    public boolean definesIdJagAudiences() {
+        return idJagAudiences != null && !idJagAudiences.isEmpty();
+    }
+
+    @Override
+    public @Nullable String getIdJagClientId(final String audience) {
+        return idJagAudiences == null ? null : StringUtils.trimToNull(idJagAudiences.get(audience));
+    }
+
+    /**
+     * Keep the requested scopes the policy grants in an ID-JAG for the audience: those that match one of the
+     * {@link #idJagAllowedScopes} of the audience in full, case-sensitively, or all of them when the audience has no list.
+     *
+     * @param audience the requested audience
+     * @param scopes   the requested scopes
+     * @return the granted scopes
+     */
+    @Override
+    public Set<String> filterIdJagScopes(final String audience, final Set<String> scopes) {
+        val allowedScopes = idJagAllowedScopes == null ? null : idJagAllowedScopes.get(audience);
+        return allowedScopes == null
+            ? new LinkedHashSet<>(scopes)
+            : scopes.stream()
+                .filter(scope -> RegisteredServiceOAuthResourceMatcher.isResourceAllowed(allowedScopes, scope))
+                .collect(Collectors.toCollection(LinkedHashSet::new));
+    }
+
+    private boolean isResourceAllowed(final Set<String> resources) {
+        return allowedResources == null
+            || (!resources.isEmpty() && RegisteredServiceOAuthResourceMatcher.areResourcesAllowed(allowedResources, resources));
+    }
+
+    private boolean isTokenTypeAllowed(final String requestedType) {
+        return allowedTokenTypes == null || allowedTokenTypes.stream().anyMatch(type -> matches(type, requestedType));
     }
 
     @Override

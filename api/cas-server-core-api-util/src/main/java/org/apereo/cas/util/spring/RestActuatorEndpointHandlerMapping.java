@@ -88,7 +88,7 @@ public class RestActuatorEndpointHandlerMapping extends RequestMappingHandlerMap
             case READ_ONLY -> {
                 val requestMethods = mapping.getMethodsCondition().getMethods();
                 yield AnnotatedElementUtils.hasAnnotation(method, RestActuatorReadOperation.class)
-                    || !requestMethods.isEmpty() && READ_ONLY_REQUEST_METHODS.containsAll(requestMethods);
+                    || (!requestMethods.isEmpty() && READ_ONLY_REQUEST_METHODS.containsAll(requestMethods));
             }
             case UNRESTRICTED -> true;
         };

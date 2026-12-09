@@ -11,6 +11,7 @@ import org.apereo.cas.oidc.AbstractOidcTests;
 import org.apereo.cas.oidc.OidcConstants;
 import org.apereo.cas.support.oauth.OAuth20ClientAuthenticationMethods;
 import org.apereo.cas.support.oauth.OAuth20GrantTypes;
+import org.apereo.cas.support.oauth.OAuth20TokenExchangeTypes;
 import lombok.val;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -152,5 +153,14 @@ class OidcServerDiscoverySettingsFactoryTests extends AbstractOidcTests {
         val settings = new OidcServerDiscoverySettings(oidcServerDiscoverySettings.getIssuer());
         settings.setGrantTypesSupported(Set.of(OAuth20GrantTypes.AUTHORIZATION_CODE.getType()));
         assertFalse(settings.isPreAuthorizedGrantAnonymousAccessSupported());
+    }
+
+    @Test
+    void verifyIdentityChainingFollowsTokenExchangeGrant() {
+        val settings = new OidcServerDiscoverySettings(oidcServerDiscoverySettings.getIssuer());
+        settings.setGrantTypesSupported(Set.of(OAuth20GrantTypes.TOKEN_EXCHANGE.getType()));
+        assertEquals(Set.of(OAuth20TokenExchangeTypes.ID_JAG.getType()), settings.getIdentityChainingRequestedTokenTypesSupported());
+        settings.setGrantTypesSupported(Set.of(OAuth20GrantTypes.AUTHORIZATION_CODE.getType()));
+        assertTrue(settings.getIdentityChainingRequestedTokenTypesSupported().isEmpty());
     }
 }

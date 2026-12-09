@@ -101,17 +101,36 @@ public class OAuth20TokenExchangeGrantTypeTokenRequestValidator<T extends OAuth2
             && !RegisteredServiceOAuthResourceMatcher.areResourcesAllowed(requestParameterResolver.resolveAllowedResources(registeredService), resources)) {
             throw new OAuth20InvalidTargetException("Requested resource is not authorized for client %s".formatted(registeredService.getClientId()));
         }
+        verifyTargets(registeredService, resources, audience, requestedType);
+        return true;
+    }
+
+    /**
+     * Verify the token exchange policy of the requesting client allows the requested audience, resources and token type.
+     * Without allowed audiences in the policy, an audience must name a registered application
+     * (see {@link #isRegisteredAudience(String)}). A refused audience or resource is {@code invalid_target}, any other
+     * refusal of the policy {@code invalid_request} (RFC 8693, section 2.2.2).
+     *
+     * @param registeredService  the requesting registered service
+     * @param resources          the requested resources
+     * @param audience           the requested audience
+     * @param requestedTokenType the requested token type
+     */
+    protected void verifyTargets(final OAuthRegisteredService registeredService, final Set<String> resources,
+                                 final Set<String> audience, final OAuth20TokenExchangeTypes requestedTokenType) {
+        val tokenExchangePolicy = registeredService.getTokenExchangePolicy();
         if ((tokenExchangePolicy == null || !tokenExchangePolicy.definesAllowedAudience())
             && !audience.stream().allMatch(this::isRegisteredAudience)) {
             throw new OAuth20InvalidTargetException("Requested audience %s names no registered application".formatted(audience));
         }
-        if (tokenExchangePolicy != null && !tokenExchangePolicy.isTokenExchangeAllowed(registeredService, resources, audience, requestedTokenType)) {
-            FunctionUtils.throwIf(!tokenExchangePolicy.isTargetAllowed(resources, audience),
-                () -> new OAuth20InvalidTargetException("Requested resource or audience is not authorized for client %s"
-                    .formatted(registeredService.getClientId())));
+        if (tokenExchangePolicy != null
+            && !tokenExchangePolicy.isTokenExchangeAllowed(registeredService, resources, audience, requestedTokenType.getType())) {
+            if (!tokenExchangePolicy.isTargetAllowed(resources, audience)) {
+                throw new OAuth20InvalidTargetException("Requested resource or audience is not authorized for client %s"
+                    .formatted(registeredService.getClientId()));
+            }
             throw new IllegalArgumentException("Token exchange policy of client %s does not allow the request".formatted(registeredService.getClientId()));
         }
-        return true;
     }
 
     /**

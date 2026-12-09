@@ -2,8 +2,12 @@ package org.apereo.cas.oidc.web.controllers.token;
 
 import module java.base;
 import org.apereo.cas.authentication.CoreAuthenticationTestUtils;
+import org.apereo.cas.authentication.DefaultAuthenticationBuilder;
 import org.apereo.cas.oidc.AbstractOidcTests;
 import org.apereo.cas.oidc.OidcConstants;
+import org.apereo.cas.oidc.web.OidcAccessTokenResponseGenerator;
+import org.apereo.cas.services.DefaultRegisteredServiceUsernameProvider;
+import org.apereo.cas.services.OidcRegisteredService;
 import org.apereo.cas.services.RegisteredServiceTestUtils;
 import org.apereo.cas.support.oauth.OAuth20ClientAuthenticationMethods;
 import org.apereo.cas.support.oauth.OAuth20Constants;
@@ -17,6 +21,8 @@ import org.apereo.cas.ticket.TicketGrantingTicket;
 import org.apereo.cas.ticket.TicketGrantingTicketImpl;
 import org.apereo.cas.ticket.expiration.TimeoutExpirationPolicy;
 import org.apereo.cas.ticket.idtoken.IdTokenGenerationContext;
+import org.apereo.cas.ticket.refreshtoken.OAuth20RefreshToken;
+import org.apereo.cas.ticket.refreshtoken.OAuth20RefreshTokenFactory;
 import org.apereo.cas.token.JwtBuilder;
 import org.apereo.cas.util.EncodingUtils;
 import org.apereo.cas.util.crypto.CertUtils;
@@ -28,6 +34,7 @@ import com.nimbusds.jwt.JWTParser;
 import com.nimbusds.oauth2.sdk.dpop.DefaultDPoPProofFactory;
 import com.nimbusds.oauth2.sdk.token.DPoPAccessToken;
 import lombok.val;
+import org.apache.commons.lang3.StringUtils;
 import org.apache.hc.core5.http.HttpHeaders;
 import org.jose4j.keys.AesKey;
 import org.junit.jupiter.api.BeforeEach;
@@ -39,8 +46,10 @@ import org.springframework.http.HttpMethod;
 import org.springframework.http.MediaType;
 import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import java.security.cert.X509Certificate;
+import static org.hamcrest.Matchers.lessThanOrEqualTo;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.springframework.security.test.web.servlet.setup.SecurityMockMvcConfigurers.springSecurity;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
@@ -364,6 +373,283 @@ class OidcAccessTokenEndpointControllerTests {
                     .queryParam(OAuth20Constants.GRANT_TYPE, OAuth20GrantTypes.TOKEN_EXCHANGE.getType()))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.access_token").exists());
+        }
+
+        @Test
+        void verifyIdentityAssertionGrant() throws Throwable {
+            val audience = "https://as.example.org/" + UUID.randomUUID();
+            val registeredService = getOidcRegisteredService(UUID.randomUUID().toString());
+            registeredService.setEncryptIdToken(false);
+            registeredService.setGenerateRefreshToken(true);
+            registeredService.setJwtAccessToken(true);
+            registeredService.setSupportedGrantTypes(Set.of(OAuth20GrantTypes.AUTHORIZATION_CODE.getType(),
+                OAuth20GrantTypes.REFRESH_TOKEN.getType(), OAuth20GrantTypes.TOKEN_EXCHANGE.getType()));
+            val otherService = getOidcRegisteredService(UUID.randomUUID().toString());
+            otherService.setEncryptIdToken(false);
+            servicesManager.save(otherService);
+            val tokenExchangePolicy = new DefaultRegisteredServiceOAuthTokenExchangePolicy()
+                .setAllowRefreshTokenSubject(true)
+                .setAllowedSubjectClientIds(Set.of(otherService.getClientId()))
+                .setIdJagAudiences(new HashMap<>(Map.of(audience, "remote-client")))
+                .setIdJagAllowedScopes(new HashMap<>(Map.of(audience, new ArrayList<>(List.of("chat\\..+")))));
+            registeredService.setTokenExchangePolicy(tokenExchangePolicy);
+            servicesManager.save(registeredService);
+
+            val ticketGrantingTicket = new TicketGrantingTicketImpl(UUID.randomUUID().toString(),
+                RegisteredServiceTestUtils.getAuthentication(), new TimeoutExpirationPolicy(60));
+            ticketRegistry.addTicket(ticketGrantingTicket);
+            val code = addCode(ticketGrantingTicket, registeredService);
+            val tokens = mvc.perform(post("/cas/" + OidcConstants.BASE_OIDC_URL + '/' + OidcConstants.TOKEN_URL)
+                    .secure(true)
+                    .param(OAuth20Constants.CLIENT_ID, registeredService.getClientId())
+                    .param(OAuth20Constants.CLIENT_SECRET, registeredService.getClientSecrets().getFirst().getValue())
+                    .queryParam(OAuth20Constants.SCOPE, OidcConstants.StandardScopes.OPENID.getScope())
+                    .queryParam(OAuth20Constants.CODE, code.getId())
+                    .queryParam(OAuth20Constants.REDIRECT_URI, "https://oauth.example.org")
+                    .queryParam(OAuth20Constants.GRANT_TYPE, OAuth20GrantTypes.AUTHORIZATION_CODE.getType()))
+                .andExpect(status().isOk())
+                .andReturn()
+                .getResponse()
+                .getContentAsString();
+            val idToken = JsonPath.read(tokens, "$.id_token").toString();
+            val subjects = Map.of(
+                idToken, OAuth20TokenExchangeTypes.ID_TOKEN.getType(),
+                JsonPath.read(tokens, "$.refresh_token").toString(), OAuth20TokenExchangeTypes.REFRESH_TOKEN.getType());
+
+            for (val subject : subjects.entrySet()) {
+                val result = mvc.perform(identityAssertionGrantRequest(registeredService, subject.getKey(), subject.getValue(), audience)
+                        .queryParam(OAuth20Constants.RESOURCE, "https://api.example.org/files")
+                        .queryParam(OAuth20Constants.SCOPE, "chat.read files.read"))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.issued_token_type").value(OAuth20TokenExchangeTypes.ID_JAG.getType()))
+                    .andExpect(jsonPath("$.token_type").value(OAuth20Constants.TOKEN_TYPE_NOT_APPLICABLE))
+                    .andExpect(jsonPath("$.scope").value("chat.read"))
+                    .andExpect(jsonPath("$.expires_in").exists())
+                    .andExpect(jsonPath("$.refresh_token").doesNotExist())
+                    .andExpect(jsonPath("$.id_token").doesNotExist())
+                    .andReturn();
+                val identityAssertionGrant = JsonPath.read(result.getResponse().getContentAsString(), "$.access_token").toString();
+                assertEquals(OidcAccessTokenResponseGenerator.ID_JAG_MEDIA_TYPE, JwtBuilder.parseHeader(identityAssertionGrant).getType().getType());
+                val claims = oidcTokenSigningAndEncryptionService.decode(identityAssertionGrant, Optional.of(registeredService));
+                assertEquals(ticketGrantingTicket.getAuthentication().getPrincipal().getId(), claims.getSubject());
+                assertEquals(List.of(audience), claims.getAudience());
+                assertEquals("remote-client", claims.getStringClaimValue(OAuth20Constants.CLIENT_ID));
+                assertEquals("chat.read", claims.getStringClaimValue(OAuth20Constants.SCOPE));
+                assertEquals("https://api.example.org/files", claims.getStringClaimValue(OAuth20Constants.RESOURCE));
+                assertTrue(claims.getExpirationTime().getValue() - claims.getIssuedAt().getValue() <= 300);
+                assertTrue(claims.hasClaim(OidcConstants.CLAIM_AUTH_TIME));
+                assertFalse(claims.hasClaim("cnf"));
+            }
+
+            val ecJwk = new ECKeyGenerator(Curve.P_256).keyID(UUID.randomUUID().toString()).generate();
+            val dpopProof = new DefaultDPoPProofFactory(ecJwk, JWSAlgorithm.ES256).createDPoPJWT(HttpMethod.POST.name(),
+                new URI("https://sso.example.org/cas/" + OidcConstants.BASE_OIDC_URL + '/' + OidcConstants.TOKEN_URL));
+            val boundResult = mvc.perform(identityAssertionGrantRequest(registeredService, idToken, OAuth20TokenExchangeTypes.ID_TOKEN.getType(), audience)
+                    .with(withHttpRequestProcessor())
+                    .header(OAuth20Constants.DPOP, dpopProof.serialize()))
+                .andExpect(status().isOk())
+                .andReturn();
+            val boundClaims = oidcTokenSigningAndEncryptionService.decode(
+                JsonPath.read(boundResult.getResponse().getContentAsString(), "$.access_token").toString(), Optional.of(registeredService));
+            assertEquals(ecJwk.computeThumbprint().toString(), ((Map<?, ?>) boundClaims.getClaimValue("cnf")).get("jkt"));
+
+            tokenExchangePolicy.setMaxTimeToLive("PT1M");
+            servicesManager.save(registeredService);
+            val cappedResult = mvc.perform(identityAssertionGrantRequest(registeredService, idToken, OAuth20TokenExchangeTypes.ID_TOKEN.getType(), audience))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.expires_in").value(lessThanOrEqualTo(60)))
+                .andReturn();
+            val cappedClaims = oidcTokenSigningAndEncryptionService.decode(
+                JsonPath.read(cappedResult.getResponse().getContentAsString(), "$.access_token").toString(), Optional.of(registeredService));
+            assertTrue(cappedClaims.getExpirationTime().getValue() - cappedClaims.getIssuedAt().getValue() <= 60);
+            tokenExchangePolicy.setMaxTimeToLive(null);
+            servicesManager.save(registeredService);
+
+            mvc.perform(identityAssertionGrantRequest(registeredService, JsonPath.read(tokens, "$.access_token").toString(),
+                    OAuth20TokenExchangeTypes.ACCESS_TOKEN.getType(), audience))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error").value(OAuth20Constants.INVALID_REQUEST));
+            mvc.perform(identityAssertionGrantRequest(registeredService, idToken, OAuth20TokenExchangeTypes.ID_TOKEN.getType(), audience)
+                    .queryParam(OAuth20Constants.AUDIENCE, "https://other.example.org"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error").value(OAuth20Constants.INVALID_REQUEST));
+            mvc.perform(identityAssertionGrantRequest(registeredService, idToken, OAuth20TokenExchangeTypes.ID_TOKEN.getType(),
+                    "https://other.example.org"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error").value(OAuth20Constants.INVALID_TARGET));
+            mvc.perform(identityAssertionGrantRequest(registeredService, idToken, OAuth20TokenExchangeTypes.ID_TOKEN.getType(), audience)
+                    .queryParam(OAuth20Constants.ACTOR_TOKEN, idToken)
+                    .queryParam(OAuth20Constants.ACTOR_TOKEN_TYPE, OAuth20TokenExchangeTypes.ID_TOKEN.getType()))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error").value(OAuth20Constants.INVALID_REQUEST));
+            mvc.perform(identityAssertionGrantRequest(registeredService, idToken, OAuth20TokenExchangeTypes.ID_TOKEN.getType(), audience)
+                    .queryParam(OAuth20Constants.SCOPE, "files.read"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error").value(OAuth20Constants.INVALID_SCOPE));
+
+            mvc.perform(identityAssertionGrantRequest(registeredService, JsonPath.read(tokens, "$.access_token").toString(),
+                    OAuth20TokenExchangeTypes.ID_TOKEN.getType(), audience))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error").value(OAuth20Constants.INVALID_REQUEST));
+
+            val otherAccessToken = getAccessToken(otherService.getClientId(), Set.of(OidcConstants.StandardScopes.OPENID.getScope()));
+            ticketRegistry.addTicket(otherAccessToken.getTicketGrantingTicket());
+            val otherIdToken = oidcIdTokenGenerator.generate(IdTokenGenerationContext.builder()
+                .accessToken(otherAccessToken)
+                .userProfile(new DefaultOAuth20UserProfile("casuser"))
+                .responseType(OAuth20ResponseTypes.CODE)
+                .grantType(OAuth20GrantTypes.AUTHORIZATION_CODE)
+                .registeredService(otherService)
+                .build());
+            mvc.perform(identityAssertionGrantRequest(registeredService, otherIdToken.token(), OAuth20TokenExchangeTypes.ID_TOKEN.getType(), audience))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error").value(OAuth20Constants.INVALID_REQUEST));
+
+            ticketRegistry.addTicket(otherAccessToken);
+            val exchangedIdToken = mvc.perform(post("/cas/" + OidcConstants.BASE_OIDC_URL + '/' + OidcConstants.TOKEN_URL)
+                    .secure(true)
+                    .param(OAuth20Constants.CLIENT_ID, registeredService.getClientId())
+                    .param(OAuth20Constants.CLIENT_SECRET, registeredService.getClientSecrets().getFirst().getValue())
+                    .queryParam(OAuth20Constants.SUBJECT_TOKEN, otherAccessToken.getId())
+                    .queryParam(OAuth20Constants.SUBJECT_TOKEN_TYPE, OAuth20TokenExchangeTypes.ACCESS_TOKEN.getType())
+                    .queryParam(OAuth20Constants.REQUESTED_TOKEN_TYPE, OAuth20TokenExchangeTypes.ID_TOKEN.getType())
+                    .queryParam(OAuth20Constants.SCOPE, OidcConstants.StandardScopes.OPENID.getScope())
+                    .queryParam(OAuth20Constants.GRANT_TYPE, OAuth20GrantTypes.TOKEN_EXCHANGE.getType()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.issued_token_type").value(OAuth20TokenExchangeTypes.ID_TOKEN.getType()))
+                .andReturn();
+            val crossClientResult = mvc.perform(identityAssertionGrantRequest(registeredService,
+                    JsonPath.read(exchangedIdToken.getResponse().getContentAsString(), "$.access_token").toString(),
+                    OAuth20TokenExchangeTypes.ID_TOKEN.getType(), audience)
+                    .param(OAuth20Constants.SCOPE, "chat.read+write"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.scope").value("chat.read+write"))
+                .andReturn();
+            val crossClientClaims = oidcTokenSigningAndEncryptionService.decode(
+                JsonPath.read(crossClientResult.getResponse().getContentAsString(), "$.access_token").toString(), Optional.of(registeredService));
+            assertEquals(((TicketGrantingTicket) otherAccessToken.getTicketGrantingTicket()).getAuthentication().getPrincipal().getId(),
+                crossClientClaims.getSubject());
+            assertEquals("chat.read+write", crossClientClaims.getStringClaimValue(OAuth20Constants.SCOPE));
+
+            val expiredClaims = oidcTokenSigningAndEncryptionService.decode(idToken, Optional.of(registeredService));
+            expiredClaims.setExpirationTimeMinutesInTheFuture(-5);
+            mvc.perform(identityAssertionGrantRequest(registeredService, oidcTokenSigningAndEncryptionService.encode(registeredService, expiredClaims),
+                    OAuth20TokenExchangeTypes.ID_TOKEN.getType(), audience))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error").value(OAuth20Constants.INVALID_REQUEST));
+
+            val shortLivedClaims = oidcTokenSigningAndEncryptionService.decode(idToken, Optional.of(registeredService));
+            shortLivedClaims.setExpirationTimeMinutesInTheFuture(1);
+            val shortLivedResult = mvc.perform(identityAssertionGrantRequest(registeredService,
+                    oidcTokenSigningAndEncryptionService.encode(registeredService, shortLivedClaims), OAuth20TokenExchangeTypes.ID_TOKEN.getType(), audience))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.expires_in").value(lessThanOrEqualTo(60)))
+                .andReturn();
+            val shortLivedGrant = oidcTokenSigningAndEncryptionService.decode(
+                JsonPath.read(shortLivedResult.getResponse().getContentAsString(), "$.access_token").toString(), Optional.of(registeredService));
+            assertTrue(shortLivedGrant.getExpirationTime().getValue() <= shortLivedClaims.getExpirationTime().getValue());
+
+            val delegatedClaims = oidcTokenSigningAndEncryptionService.decode(idToken, Optional.of(registeredService));
+            delegatedClaims.setClaim(OAuth20Constants.CLAIM_ACT, Map.of(OAuth20Constants.CLAIM_SUB, "actor"));
+            mvc.perform(identityAssertionGrantRequest(registeredService, oidcTokenSigningAndEncryptionService.encode(registeredService, delegatedClaims),
+                    OAuth20TokenExchangeTypes.ID_TOKEN.getType(), audience))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error").value(OAuth20Constants.INVALID_REQUEST));
+
+            val refreshToken = ticketRegistry.getTicket(JsonPath.read(tokens, "$.refresh_token").toString(), OAuth20RefreshToken.class);
+            val delegatedAuthentication = DefaultAuthenticationBuilder.newInstance(refreshToken.getAuthentication())
+                .addAttribute(OAuth20Constants.CLAIM_ACT, Map.of(OAuth20Constants.CLAIM_SUB, "actor"))
+                .build();
+            val delegatedRefreshToken = ((OAuth20RefreshTokenFactory) defaultTicketFactory.get(OAuth20RefreshToken.class))
+                .create(refreshToken.getService(), delegatedAuthentication, refreshToken.getTicketGrantingTicket(), refreshToken.getScopes(),
+                    registeredService.getClientId(), StringUtils.EMPTY, new HashMap<>(), OAuth20ResponseTypes.CODE, OAuth20GrantTypes.AUTHORIZATION_CODE);
+            ticketRegistry.addTicket(delegatedRefreshToken);
+            mvc.perform(identityAssertionGrantRequest(registeredService, delegatedRefreshToken.getId(),
+                    OAuth20TokenExchangeTypes.REFRESH_TOKEN.getType(), audience))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error").value(OAuth20Constants.INVALID_REQUEST));
+
+            val publicService = getOidcRegisteredService(UUID.randomUUID().toString());
+            publicService.setEncryptIdToken(false);
+            publicService.setClientSecrets(new ArrayList<>());
+            publicService.setSupportedGrantTypes(Set.of(OAuth20GrantTypes.TOKEN_EXCHANGE.getType()));
+            publicService.setTokenExchangePolicy(registeredService.getTokenExchangePolicy());
+            servicesManager.save(publicService);
+            val publicAccessToken = getAccessToken(publicService.getClientId(), Set.of(OidcConstants.StandardScopes.OPENID.getScope()));
+            ticketRegistry.addTicket(publicAccessToken.getTicketGrantingTicket());
+            val publicIdToken = oidcIdTokenGenerator.generate(IdTokenGenerationContext.builder()
+                .accessToken(publicAccessToken)
+                .userProfile(new DefaultOAuth20UserProfile("casuser"))
+                .responseType(OAuth20ResponseTypes.CODE)
+                .grantType(OAuth20GrantTypes.AUTHORIZATION_CODE)
+                .registeredService(publicService)
+                .build());
+            mvc.perform(post("/cas/" + OidcConstants.BASE_OIDC_URL + '/' + OidcConstants.TOKEN_URL)
+                    .secure(true)
+                    .param(OAuth20Constants.CLIENT_ID, publicService.getClientId())
+                    .queryParam(OAuth20Constants.SUBJECT_TOKEN, publicIdToken.token())
+                    .queryParam(OAuth20Constants.SUBJECT_TOKEN_TYPE, OAuth20TokenExchangeTypes.ID_TOKEN.getType())
+                    .queryParam(OAuth20Constants.REQUESTED_TOKEN_TYPE, OAuth20TokenExchangeTypes.ID_JAG.getType())
+                    .queryParam(OAuth20Constants.AUDIENCE, audience)
+                    .queryParam(OAuth20Constants.GRANT_TYPE, OAuth20GrantTypes.TOKEN_EXCHANGE.getType()))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.access_token").doesNotExist());
+
+            val tokenEndpointAuthenticationMethod = registeredService.getTokenEndpointAuthenticationMethod();
+            registeredService.setTokenEndpointAuthenticationMethod(OAuth20ClientAuthenticationMethods.TLS_CLIENT_AUTH.getType());
+            registeredService.setTlsClientAuthSubjectDn("CN=apereo.org,OU=CAS,O=Apereo,L=Gilbert,ST=AZ,C=US");
+            servicesManager.save(registeredService);
+            val certificate = CertUtils.readCertificate(new ClassPathResource("RSA1024x509Cert.pem").getInputStream());
+            val certificateBoundResult = mvc.perform(post("/cas/" + OidcConstants.BASE_OIDC_URL + '/' + OidcConstants.TOKEN_URL)
+                    .secure(true)
+                    .param(OAuth20Constants.CLIENT_ID, registeredService.getClientId())
+                    .queryParam(OAuth20Constants.SUBJECT_TOKEN, idToken)
+                    .queryParam(OAuth20Constants.SUBJECT_TOKEN_TYPE, OAuth20TokenExchangeTypes.ID_TOKEN.getType())
+                    .queryParam(OAuth20Constants.REQUESTED_TOKEN_TYPE, OAuth20TokenExchangeTypes.ID_JAG.getType())
+                    .queryParam(OAuth20Constants.AUDIENCE, audience)
+                    .queryParam(OAuth20Constants.GRANT_TYPE, OAuth20GrantTypes.TOKEN_EXCHANGE.getType())
+                    .requestAttr("jakarta.servlet.request.X509Certificate", new X509Certificate[]{certificate}))
+                .andExpect(status().isOk())
+                .andReturn();
+            val certificateBoundClaims = oidcTokenSigningAndEncryptionService.decode(
+                JsonPath.read(certificateBoundResult.getResponse().getContentAsString(), "$.access_token").toString(), Optional.of(registeredService));
+            val certificateConfirmation = (Map<?, ?>) certificateBoundClaims.getClaimValue("cnf");
+            assertEquals(OAuth20Utils.computeCertificateThumbprint(certificate), certificateConfirmation.get("x5t#S256"));
+            assertFalse(certificateConfirmation.containsKey("jkt"));
+            registeredService.setTokenEndpointAuthenticationMethod(tokenEndpointAuthenticationMethod);
+            registeredService.setTlsClientAuthSubjectDn(null);
+            servicesManager.save(registeredService);
+
+            val usernameProvider = new DefaultRegisteredServiceUsernameProvider();
+            usernameProvider.setCanonicalizationMode("UPPER");
+            registeredService.setUsernameAttributeProvider(usernameProvider);
+            servicesManager.save(registeredService);
+            mvc.perform(identityAssertionGrantRequest(registeredService, idToken, OAuth20TokenExchangeTypes.ID_TOKEN.getType(), audience))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error").value(OAuth20Constants.INVALID_REQUEST));
+            registeredService.setUsernameAttributeProvider(new DefaultRegisteredServiceUsernameProvider());
+            servicesManager.save(registeredService);
+            mvc.perform(identityAssertionGrantRequest(registeredService, idToken, OAuth20TokenExchangeTypes.ID_TOKEN.getType(), audience))
+                .andExpect(status().isOk());
+
+            ticketRegistry.deleteTicket(ticketGrantingTicket.getId());
+            mvc.perform(identityAssertionGrantRequest(registeredService, idToken, OAuth20TokenExchangeTypes.ID_TOKEN.getType(), audience))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error").value(OAuth20Constants.INVALID_REQUEST));
+        }
+
+        private MockHttpServletRequestBuilder identityAssertionGrantRequest(final OidcRegisteredService registeredService,
+                                                                            final String subjectToken, final String subjectTokenType,
+                                                                            final String audience) {
+            return post("/cas/" + OidcConstants.BASE_OIDC_URL + '/' + OidcConstants.TOKEN_URL)
+                .secure(true)
+                .param(OAuth20Constants.CLIENT_ID, registeredService.getClientId())
+                .param(OAuth20Constants.CLIENT_SECRET, registeredService.getClientSecrets().getFirst().getValue())
+                .queryParam(OAuth20Constants.SUBJECT_TOKEN, subjectToken)
+                .queryParam(OAuth20Constants.SUBJECT_TOKEN_TYPE, subjectTokenType)
+                .queryParam(OAuth20Constants.REQUESTED_TOKEN_TYPE, OAuth20TokenExchangeTypes.ID_JAG.getType())
+                .queryParam(OAuth20Constants.AUDIENCE, audience)
+                .queryParam(OAuth20Constants.GRANT_TYPE, OAuth20GrantTypes.TOKEN_EXCHANGE.getType());
         }
 
         @Test

@@ -238,6 +238,47 @@ async function obtainNativeSsoTokens(page) {
     });
 }
 
+async function verifyIdentityAssertionGrant(idToken) {
+    await cas.log("Exchanging the ID token for an identity assertion grant (ID-JAG) for another authorization server...");
+    const audience = "https://as.example.org";
+    let params = `grant_type=${encodeURIComponent("urn:ietf:params:oauth:grant-type:token-exchange")}`;
+    params += `&requested_token_type=${encodeURIComponent("urn:ietf:params:oauth:token-type:id-jag")}`;
+    params += `&subject_token=${idToken}`;
+    params += `&subject_token_type=${encodeURIComponent("urn:ietf:params:oauth:token-type:id_token")}`;
+    params += `&resource=${encodeURIComponent("https://localhost:9859/anything/backend")}`;
+
+    const response = await cas.doPost(`${BASE_TOKEN_URL}?${params}&audience=${encodeURIComponent(audience)}&scope=${encodeURIComponent("chat.read files.read")}`, "", {
+        "Content-Type": "application/json",
+        "Authorization": `Basic ${btoa("client:secret")}`
+    }, (res) => res.data, (error) => {
+        throw `Operation failed to obtain an identity assertion grant: ${error}`;
+    });
+    assert(response.issued_token_type === "urn:ietf:params:oauth:token-type:id-jag");
+    assert(response.token_type === "N_A");
+    assert(response.scope === "chat.read");
+    assert(response.expires_in <= 300);
+    assert(response.refresh_token === undefined);
+
+    const decoded = await cas.decodeJwt(response.access_token, true);
+    assert(decoded.header.typ === "oauth-id-jag+jwt");
+    assert(decoded.payload.iss === "https://localhost:8443/cas/oidc");
+    assert(decoded.payload.sub === "casuser");
+    assert(decoded.payload.aud === audience);
+    assert(decoded.payload.client_id === "remote-client");
+    assert(decoded.payload.scope === "chat.read");
+    assert(decoded.payload.resource === "https://localhost:9859/anything/backend");
+    assert(decoded.payload.jti !== undefined);
+    assert(decoded.payload.auth_time !== undefined);
+    assert(decoded.payload.exp - decoded.payload.iat <= 300);
+
+    await cas.log("Identity assertion grants are refused for an unknown audience, several audiences, or other subject tokens...");
+    await verifyRefusedExchange(`${params}&audience=${encodeURIComponent("https://unknown.example.org")}`, "client:secret", "invalid_target");
+    await verifyRefusedExchange(`${params}&audience=${encodeURIComponent(audience)}&audience=${encodeURIComponent("https://unknown.example.org")}`,
+        "client:secret", "invalid_request");
+    await verifyRefusedExchange(`${params}&audience=${encodeURIComponent(audience)}&scope=files.read`, "client:secret", "invalid_scope");
+    await verifyRefusedExchange(`${params}&audience=${encodeURIComponent(audience)}`, "client2:secret2", "invalid_request");
+}
+
 async function verifyTokenExchangeNativeSso() {
 
     const browser = await cas.newBrowser(cas.browserOptions());
@@ -245,6 +286,7 @@ async function verifyTokenExchangeNativeSso() {
         const context = await browser.createBrowserContext();
         let tokens = await obtainNativeSsoTokens(await cas.newPage(context));
         await context.close();
+        await verifyIdentityAssertionGrant(tokens.id_token);
         const baseTokenUrl = BASE_TOKEN_URL;
 
         await cas.log("Decoding ID token received from native device SSO...");

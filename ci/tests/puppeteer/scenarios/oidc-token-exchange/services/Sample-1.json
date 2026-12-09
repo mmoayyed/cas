@@ -15,10 +15,19 @@
     "allowedTokenTypes": [ "java.util.HashSet", [
       "urn:ietf:params:oauth:token-type:access_token",
       "urn:ietf:params:oauth:token-type:id_token",
-      "urn:ietf:params:oauth:token-type:jwt"
+      "urn:ietf:params:oauth:token-type:jwt",
+      "urn:ietf:params:oauth:token-type:id-jag"
     ] ],
     "allowedResources": [ "java.util.HashSet", [
       "^https://localhost:9859/anything/backend.*"
-    ] ]
+    ] ],
+    "idJagAudiences": {
+      "@class": "java.util.HashMap",
+      "https://as.example.org": "remote-client"
+    },
+    "idJagAllowedScopes": {
+      "@class": "java.util.HashMap",
+      "https://as.example.org": [ "java.util.ArrayList", [ "chat\\..+" ] ]
+    }
   }
 }

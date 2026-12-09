@@ -56,7 +56,10 @@ public class AccessTokenTokenExchangeGrantRequestExtractor<T extends OAuth20Conf
 
     /**
      * Extract the token exchange request, reusing what the validator resolved for it; the resolution ends with the
-     * extraction (see {@link OAuth20TokenExchangeResolution}).
+     * extraction (see {@link OAuth20TokenExchangeResolution}). An Identity Assertion JWT Authorization Grant (ID-JAG) is
+     * issued for another authorization server: its audience alone is its target, and its scopes are that server's, so
+     * they are taken as requested, neither within the scopes this server supports nor within those of the subject token,
+     * and read as the request carries them, without decoding them again.
      *
      * @param request  the request
      * @param response the response
@@ -77,7 +80,6 @@ public class AccessTokenTokenExchangeGrantRequestExtractor<T extends OAuth20Conf
         val configurationContext = getConfigurationContext().getObject();
 
         val requestParameterResolver = configurationContext.getRequestParameterResolver();
-        val requestedScopes = requestParameterResolver.resolveRequestScopes(request);
         val userProfile = extractUserProfile(request, response)
             .orElseThrow(() -> new IllegalArgumentException("Authenticated client profile cannot be determined"));
         val requestingClientId = getRequestingClientId(userProfile);
@@ -89,12 +91,20 @@ public class AccessTokenTokenExchangeGrantRequestExtractor<T extends OAuth20Conf
         val subjectTokenType = requestParameterResolver.resolveRequestParameter(request, OAuth20Constants.SUBJECT_TOKEN_TYPE)
             .map(OAuth20TokenExchangeTypes::from)
             .orElseThrow(() -> new IllegalArgumentException("Subject token type cannot be undefined"));
+        val identityAssertionGrant = OAuth20TokenExchangeTypes.from(requestedTokenType) == OAuth20TokenExchangeTypes.ID_JAG;
+        val requestedScopes = identityAssertionGrant
+            ? Optional.ofNullable(request.getParameter(OAuth20Constants.SCOPE))
+                .map(value -> new LinkedHashSet<>(List.of(StringUtils.split(value, ' '))))
+                .orElseGet(LinkedHashSet::new)
+            : requestParameterResolver.resolveRequestScopes(request);
         val resources = requestParameterResolver.resolveRequestedResources(request);
         val targets = new LinkedHashSet<>(requestParameterResolver.resolveRequestedAudience(request));
-        targets.addAll(resources);
+        if (!identityAssertionGrant) {
+            targets.addAll(resources);
+        }
 
         val extractedRequest = extractSubjectTokenExchangeRequest(request, response);
-        val scopes = extractedRequest.token() instanceof final OAuth20Token token
+        val scopes = !identityAssertionGrant && extractedRequest.token() instanceof final OAuth20Token token
             ? extractRequestedScopesByToken(requestedScopes, token, request)
             : requestedScopes;
         val subjectClientId = Optional.ofNullable(extractedRequest.registeredService()).map(OAuthRegisteredService::getClientId);

@@ -127,4 +127,63 @@ public interface RegisteredServiceOAuthTokenExchangePolicy extends Serializable 
     default @Nullable String getMaxTimeToLive() {
         return null;
     }
+
+    /**
+     * Whether an Identity Assertion JWT Authorization Grant (ID-JAG) may be issued for the audience, an authorization
+     * server the policy lists, along with the requested resources and token type (OAuth Identity Assertion Authorization
+     * Grant, draft 06, section 4.3).
+     *
+     * @param registeredService the registered service
+     * @param resources         the requested resources
+     * @param audience          the requested audience
+     * @param requestedType     the requested token type
+     * @return true/false
+     */
+    default boolean isIdJagAllowed(final RegisteredService registeredService, final Set<String> resources,
+                                   final String audience, final String requestedType) {
+        return false;
+    }
+
+    /**
+     * Whether an ID-JAG may be issued for the audience and the requested resources.
+     *
+     * @param resources the requested resources
+     * @param audience  the requested audience
+     * @return true/false
+     */
+    default boolean isIdJagTargetAllowed(final Set<String> resources, final String audience) {
+        return false;
+    }
+
+    /**
+     * Whether the policy lists authorization servers that ID-JAGs may be issued for.
+     *
+     * @return true/false
+     */
+    default boolean definesIdJagAudiences() {
+        return false;
+    }
+
+    /**
+     * The client id the application has at the authorization server an ID-JAG is issued for, which the ID-JAG names
+     * (section 5.1).
+     *
+     * @param audience the audience
+     * @return the client id, or null when the application has the same client id there
+     */
+    default @Nullable String getIdJagClientId(final String audience) {
+        return null;
+    }
+
+    /**
+     * The requested scopes an ID-JAG for the audience is granted. They are scopes of that authorization server, not of
+     * CAS, so the scopes of the application do not apply.
+     *
+     * @param audience the audience
+     * @param scopes   the requested scopes
+     * @return the granted scopes
+     */
+    default Set<String> filterIdJagScopes(final String audience, final Set<String> scopes) {
+        return Set.of();
+    }
 }

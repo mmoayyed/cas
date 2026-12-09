@@ -468,8 +468,9 @@ public class OAuth20DefaultTokenGenerator implements OAuth20TokenGenerator {
      * issued with it only when the request asks for one, as native SSO does for applications given refresh tokens, with
      * the scopes of the exchanged token and in the single sign-on session of the subject token, so that it ends with that
      * session. A refresh token requested as the issued token is built as an exchanged access token is, and stored; no
-     * access token is issued with it. An ID token is built from an access token of the response type {@code id_token},
-     * which is not issued, so it is neither stored nor counted among the active tokens of the session.
+     * access token is issued with it. An ID token, or an identity assertion grant (ID-JAG) for another authorization
+     * server, is built from an access token of the response type {@code id_token}, which is not issued, so it is neither
+     * stored nor counted among the active tokens of the session; for an ID-JAG, it carries the requested resources.
      *
      * @param tokenRequestContext the token request context
      * @return the tokens
@@ -582,15 +583,21 @@ public class OAuth20DefaultTokenGenerator implements OAuth20TokenGenerator {
                                                            final OAuth20ResponseTypes responseType)
             throws Throwable {
         val scopes = determineExchangedScopes(accessToken, tokenRequestContext);
-        val exchangedAuthentication = buildExchangedAuthentication(service, accessToken, scopes, tokenRequestContext);
+        val identityAssertionGrant = tokenRequestContext.getRequestedTokenType() == OAuth20TokenExchangeTypes.ID_JAG;
+        val exchangedAuthentication = buildExchangedAuthentication(service, accessToken,
+            identityAssertionGrant ? new LinkedHashSet<>(scopes) : scopes, tokenRequestContext);
         val accessTokenFactory = (OAuth20AccessTokenFactory) ticketFactory.get(OAuth20AccessToken.class);
         val ticketGrantingTicket = tokenRequestContext.getTicketGrantingTicket() == null || tokenRequestContext.getTicketGrantingTicket().isExpired()
             ? null : tokenRequestContext.getTicketGrantingTicket();
+        val resources = identityAssertionGrant
+            ? tokenRequestContext.getResources()
+            : Set.<String>of();
         val exchangedToken = accessTokenFactory.create(
             service,
             exchangedAuthentication,
             ticketGrantingTicket,
             scopes,
+            resources,
             accessToken,
             tokenRequestContext.getRegisteredService().getClientId(),
             accessToken.getClaims(),
@@ -653,9 +660,16 @@ public class OAuth20DefaultTokenGenerator implements OAuth20TokenGenerator {
 
     /*
      * The scopes of an exchanged token: those requested, within the scopes of the subject token and of the application.
+     * An identity assertion grant (ID-JAG) carries scopes of the authorization server it is issued for, which the
+     * request extraction already granted by the token exchange policy, so they are kept as they are; the attribute filter
+     * that builds the exchanged authentication is handed a copy, as the OpenID Connect filter drops from the scopes it is
+     * given those that discovery does not list.
      */
     private static Set<String> determineExchangedScopes(final OAuth20Token subjectToken,
                                                         final AccessTokenRequestContext tokenRequestContext) {
+        if (tokenRequestContext.getRequestedTokenType() == OAuth20TokenExchangeTypes.ID_JAG) {
+            return new LinkedHashSet<>(tokenRequestContext.getScopes());
+        }
         val scopes = new HashSet<>(tokenRequestContext.getScopes());
         scopes.retainAll(subjectToken.getScopes());
         scopes.retainAll(tokenRequestContext.getRegisteredService().getScopes());

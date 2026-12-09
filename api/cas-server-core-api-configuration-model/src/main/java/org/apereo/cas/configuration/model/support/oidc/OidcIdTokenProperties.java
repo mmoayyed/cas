@@ -31,6 +31,15 @@ public class OidcIdTokenProperties implements Serializable {
     private String maxTimeToLiveInSeconds = "PT8H";
 
     /**
+     * The longest an Identity Assertion JWT Authorization Grant (ID-JAG) lives, which a token exchange issues for another
+     * authorization server. It is short-lived by design: it is presented once to that authorization server in exchange
+     * for an access token there. It never outlives the subject token, nor the maximum time to live of the token exchange
+     * policy of the application.
+     */
+    @DurationCapable
+    private String idJagMaxTimeToLive = "PT5M";
+
+    /**
      * As per OpenID Connect Core section 5.4, "The Claims requested by the {@code profile},
      * {@code email}, {@code address}, and {@code phone} scope values are returned from
      * the userinfo endpoint", except for {@code response_type}={@code id_token},

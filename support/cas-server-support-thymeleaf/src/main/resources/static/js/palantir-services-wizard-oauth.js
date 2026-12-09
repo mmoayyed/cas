@@ -283,6 +283,31 @@ function createRegisteredServiceOidcTokenExchangePolicy() {
         multipleValues: true,
         multipleValuesType: "java.util.ArrayList"
     });
+
+    createMappedInputField({
+        header: "ID-JAG Audiences",
+        cssClasses: "hide DefaultRegisteredServiceOAuthTokenExchangePolicy",
+        containerId: "editServiceWizardMenuItemOAuthOidcTokenExchangePolicy",
+        keyField: "tokenExchangePolicyIdJagAudience",
+        keyLabel: "Authorization Server Issuer",
+        valueField: "tokenExchangePolicyIdJagClientId",
+        valueLabel: "Client ID at that Server",
+        containerField: "tokenExchangePolicy.idJagAudiences",
+        valueFieldRenderer: ($keyInput, $valueInput) => ($valueInput.val() ?? "").trim()
+    });
+
+    createMappedInputField({
+        header: "ID-JAG Allowed Scopes",
+        cssClasses: "hide DefaultRegisteredServiceOAuthTokenExchangePolicy",
+        containerId: "editServiceWizardMenuItemOAuthOidcTokenExchangePolicy",
+        keyField: "tokenExchangePolicyIdJagScopeAudience",
+        keyLabel: "Authorization Server Issuer",
+        valueField: "tokenExchangePolicyIdJagAllowedScope",
+        valueLabel: "Allowed Scope Pattern",
+        containerField: "tokenExchangePolicy.idJagAllowedScopes",
+        multipleValues: true,
+        multipleValuesType: "java.util.ArrayList"
+    });
 }
 
 function createRegisteredServiceOidcAccessTokenExpirationPolicy() {

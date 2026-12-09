@@ -330,6 +330,16 @@ These numbers come from single runs on one machine and show orders of magnitude 
 - {: .changed data-area="oidc"} The [discovery document](../authentication/OIDC-Authentication-Discovery.html) no longer
   lists `device_code` as a response type or `RSA1_5` as an encryption algorithm by default, and lists the algorithms of
   JWT authorization responses and the client authentication methods of the revocation endpoint.
+- {: .new} OpenID Connect applications can obtain an
+  [Identity Assertion JWT Authorization Grant](../authentication/OAuth-ProtocolFlow-TokenExchange.html#identity-assertion-grants)
+  (ID-JAG) for their user with a token exchange, from an ID token CAS issued to them while its single sign-on session
+  lasts, or from one of their refresh tokens, and present it to another authorization server that trusts CAS to get an
+  access token there without a redirect or consent screen, as enterprise single sign-on for AI agents and SaaS APIs does.
+  The token exchange policy lists the authorization servers each application may ask for, the client id it has at each
+  and the scopes it may be granted there. ID-JAGs are short-lived
+  (`cas.authn.oidc.id-token.id-jag-max-time-to-live`{: .cas-setting}), signed with the published ID token key and bound
+  to the DPoP key or client certificate of the request, and the discovery document advertises them; Palantir edits the
+  new policy fields.
 
 ### MCP Server
 {: .new data-area="operations"}
@@ -363,6 +373,14 @@ The [MCP server](../installation/Admin-MCP-Server.html) offers more tools, promp
   `cas.mcp.tool-timeout`{: .cas-setting} passes, instead of holding the client. The server no longer advertises list change
   notifications it cannot send, and the server instructions and the descriptions of the tools that return values from people
   or applications ask agents to treat those values as data, never as instructions.
+- {: .changed data-area="operations"} Only users with an MCP role may use the MCP endpoint, and each session belongs to the
+  user who started it. Sessions unused for `cas.mcp.session-idle-timeout`{: .cas-setting} (thirty minutes) end, and a node
+  keeps at most `cas.mcp.max-sessions`{: .cas-setting} (a thousand). Requests from browser origins other than CAS and those
+  CORS allows are refused, failed authentications are throttled with the failure settings of authentication throttling, and
+  failed authentications, step-up refusals and other refused requests are audited as `MCP_ACCESS_*`.
+- {: .fixed data-area="operations"} Secrets no longer reach the audit trail through the arguments of MCP calls, such as a
+  service definition, a JWT or a ticket identifier, and service definitions returned to MCP clients no longer show tokens,
+  HTTP header values or the credentials in URLs.
 
 ### REST Ticket API
 {: .fixed data-area="protocols"}

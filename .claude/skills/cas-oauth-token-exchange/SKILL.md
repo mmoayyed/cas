@@ -15,9 +15,9 @@ General OAuth/OIDC protocol rules (resource indicators, DPoP, request objects) a
   its `jti` loaded from the registry. The registry token is the subject (principal, scopes, client, TGT); never read
   `sub`/`iss` claims or call `unpack(Optional.empty(), ...)` for tokens CAS issued, which only tries the default keys.
   Service JWT keys may be symmetric secrets the client holds, so claims verified with them prove nothing.
-- An ID token is a subject only for native SSO and only with the device-secret actor
+- An ID token is a subject only for native SSO, and only with the device-secret actor
   (`OidcTokenExchangeGrantTypeTokenRequestValidator.ensureDeviceSecretActorToken`, called by the validator and the OIDC
-  extractor; `invalid_request`). `BaseTokenSigningAndEncryptionService.decode` checks no `exp` or `aud`. The OIDC
+  extractor; `invalid_request`), or for an ID-JAG (below). `BaseTokenSigningAndEncryptionService.decode` checks no `exp` or `aud`. The OIDC
   extractor builds the ID token's user with `buildIdTokenUserProfile`: the subject and the claims other than protocol ones
   (`aud`, `exp`, `sid`, `sid_ref`, `ds_hash`...), never the client profile of the request.
 - The exchanged token carries the subject's ticket-granting ticket (`TokenExchangeRequest.ticketGrantingTicket`; native
@@ -63,6 +63,29 @@ General OAuth/OIDC protocol rules (resource indicators, DPoP, request objects) a
   valid one. Validity is a `TransientSessionTicket` record keyed by a digest of the secret itself (never by `ds_hash`,
   which ID tokens disclose) and naming the TGT, expiring with the TGT; stateless TGTs get no record, so each refresh
   there issues a new secret.
+- Identity Assertion JWT Authorization Grants (ID-JAG, draft-ietf-oauth-identity-assertion-authz-grant-06):
+  `requested_token_type` `OAuth20TokenExchangeTypes.ID_JAG`, OIDC only (`isIdJagRequested`). The OIDC validator's
+  `verifyIdJagRequest` runs after the base validation (so the resolution is reused): a confidential client whose
+  username attribute leaves the principal id unchanged (the ID-JAG `sub` is the principal id, the same for every client;
+  OAuth tokens carry the client's user id and an ID token cannot be traced back to its principal, so pairwise or
+  attribute ids are refused), no actor token and no subject that names an actor (ID-JAGs carry no `act` yet; refusing
+  keeps delegation from turning into a grant for the subject alone), and an ID token subject (`verifyIdJagIdToken`:
+  CAS-issued, positively an ID token by `sid` = `DigestUtils.sha(jti)` and `typ`, unexpired, `aud` and `client_id` the
+  requester, and its session still valid: `locateIdTokenSession` finds the TGT among `getSessionsFor(sub)` whose
+  `DigestUtils.sha512(id)` is the `jti`, cached as a `SESSION` resolution, and the extractor makes it the exchange's
+  session) or a refresh token under the refresh-token-subject rules. `verifyTargets` (base hook, overridden) wants
+  exactly one audience (`invalid_request`) listed in the policy's `idJagAudiences` (`invalid_target`); the policy's
+  `allowedAudience` does not apply. The base extractor reads ID-JAG scopes from the raw `scope` parameter, split on
+  spaces: the resolver's `resolveRequestScopes` drops scopes discovery does not list, and every resolver method URL-decodes
+  values the container already decoded (a `+` becomes a space). It takes the audience alone as target; the OIDC
+  `extractIdJagRequest` keeps the scopes `filterIdJagScopes` allows (`invalid_scope` when none). The generator builds an
+  unstored token as for an ID token, with the requested resources, and hands the attribute filter a copy of the scopes:
+  `OidcProfileScopeToAttributesFilter.filter` retains discovery scopes in the set it is given. `OidcAccessTokenResponseGenerator`
+  signs the ID-JAG (`typ` `oauth-id-jag+jwt`, the issuer's ID token key, never encrypted) with `client_id` from
+  `getIdJagClientId` (default: the requester's), `auth_time`, `cnf` (`jkt` before `x5t#S256`), at most
+  `cas.authn.oidc.id-token.id-jag-max-time-to-live`. Discovery adds `identity_chaining_requested_token_types_supported`
+  with the token exchange grant. Palantir: two mapped fields (the client id value may be empty), `id-jag` among the
+  requested token type suggestions. Not yet: `email`/`aud_sub`, `acr`/`amr`, `tenant`, `act`, accepting ID-JAGs.
 - Token exchange resolves each token, application, ID token and native SSO session once per request through
   `OAuth20TokenExchangeResolution` (oauth-core-api): the validator `begin`s it, the extractor reads through it and `end`s
   it in a `finally`, keyed by what the request presented (`accessToken`, `registeredService`, `resolve(kind, key, ...)`;
@@ -134,6 +157,6 @@ General OAuth/OIDC protocol rules (resource indicators, DPoP, request objects) a
 - Tests encode a mock access token as a JWT with `OAuth20JwtAccessTokenEncoder.toEncodableCipher(context, service, token,
   token.getService(), true)` after `servicesManager.save(service)`, which assigns the id the JWT header names. Scenarios:
   `oauth2-token-exchange` (also `maxTimeToLive`, refresh token subjects, the revocation cascade checked by introspection),
-  `oidc-token-exchange` (JWT subjects, another client, native SSO refusals), `oidc-token-exchange-delegation` (actor
+  `oidc-token-exchange` (JWT subjects, another client, native SSO refusals, ID-JAG), `oidc-token-exchange-delegation` (actor
   client lists, `requireActorToken`, nested `act`, `allowedActorsAttribute` and `requiredActorTokenAttributes` against
   the `claims` parameter, DPoP-bound subject and actor tokens).

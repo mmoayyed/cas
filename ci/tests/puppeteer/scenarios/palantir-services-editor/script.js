@@ -1020,7 +1020,9 @@ async function verifyAdditionalPolicyTypesRoundTrip(page) {
             allowRefreshTokenSubject: true,
             allowedActorsAttribute: "delegates",
             maxTimeToLive: "PT5M",
-            requiredActorTokenAttributes: {"@class": "java.util.HashMap", scope: ["java.util.ArrayList", ["admin"]]}
+            requiredActorTokenAttributes: {"@class": "java.util.HashMap", scope: ["java.util.ArrayList", ["admin"]]},
+            idJagAudiences: {"@class": "java.util.HashMap", "https://as.example.org": "remote-client", "https://own.example.org": ""},
+            idJagAllowedScopes: {"@class": "java.util.HashMap", "https://as.example.org": ["java.util.ArrayList", ["chat\\..+"]]}
         }
     });
     const exchange = outcome.definition.tokenExchangePolicy;
@@ -1033,6 +1035,9 @@ async function verifyAdditionalPolicyTypesRoundTrip(page) {
     assert(JSON.stringify(exchange.allowedTokenTypes).includes("access_token"));
     assert(JSON.stringify(exchange.allowedActorTokenTypes).includes("token-type:jwt"));
     assert(JSON.stringify(exchange.requiredActorTokenAttributes).includes("admin"));
+    assert(exchange.idJagAudiences["https://as.example.org"] === "remote-client");
+    assert(exchange.idJagAudiences["https://own.example.org"] === "");
+    assert(JSON.stringify(exchange.idJagAllowedScopes).includes("chat"));
     assert(outcome.status === 200);
 
     outcome = await generateWizardDefinition(page, {

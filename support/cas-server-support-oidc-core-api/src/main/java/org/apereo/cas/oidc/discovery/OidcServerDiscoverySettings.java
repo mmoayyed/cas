@@ -3,6 +3,7 @@ package org.apereo.cas.oidc.discovery;
 import module java.base;
 import org.apereo.cas.oidc.OidcConstants;
 import org.apereo.cas.support.oauth.OAuth20GrantTypes;
+import org.apereo.cas.support.oauth.OAuth20TokenExchangeTypes;
 import org.apereo.cas.util.serialization.JacksonObjectMapperFactory;
 import com.fasterxml.jackson.annotation.JsonIgnore;
 import com.fasterxml.jackson.annotation.JsonInclude;
@@ -288,6 +289,21 @@ public class OidcServerDiscoverySettings {
     @JsonProperty("pre-authorized_grant_anonymous_access_supported")
     public boolean isPreAuthorizedGrantAnonymousAccessSupported() {
         return grantTypesSupported != null && grantTypesSupported.contains(OAuth20GrantTypes.PRE_AUTHORIZED_CODE.getType());
+    }
+
+    /**
+     * The token types this provider issues for identity chaining across trust domains (OAuth Identity Assertion
+     * Authorization Grant, draft 06, section 7.1): the Identity Assertion JWT Authorization Grant, which the token
+     * exchange grant issues, so it is advertised exactly when that grant is.
+     *
+     * @return the token types, empty when the token exchange grant is not supported
+     */
+    @JsonProperty("identity_chaining_requested_token_types_supported")
+    @JsonInclude(JsonInclude.Include.NON_EMPTY)
+    public Set<String> getIdentityChainingRequestedTokenTypesSupported() {
+        return grantTypesSupported != null && grantTypesSupported.contains(OAuth20GrantTypes.TOKEN_EXCHANGE.getType())
+            ? Set.of(OAuth20TokenExchangeTypes.ID_JAG.getType())
+            : Set.of();
     }
 
     /**

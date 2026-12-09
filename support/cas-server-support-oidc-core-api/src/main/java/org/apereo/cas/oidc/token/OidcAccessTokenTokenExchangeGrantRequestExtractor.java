@@ -16,9 +16,11 @@ import org.apereo.cas.support.oauth.validator.token.OAuth20InvalidRequestExcepti
 import org.apereo.cas.support.oauth.validator.token.OAuth20TokenExchangeResolution;
 import org.apereo.cas.support.oauth.web.response.accesstoken.ext.AccessTokenRequestContext;
 import org.apereo.cas.support.oauth.web.response.accesstoken.ext.AccessTokenTokenExchangeGrantRequestExtractor;
+import org.apereo.cas.ticket.OAuth20UnauthorizedScopeRequestException;
 import org.apereo.cas.ticket.TicketGrantingTicket;
 import org.apereo.cas.ticket.accesstoken.OAuth20AccessToken;
 import org.apereo.cas.ticket.accesstoken.OAuth20AccessTokenFactory;
+import org.apereo.cas.ticket.expiration.FixedInstantExpirationPolicy;
 import org.apereo.cas.util.EncodingUtils;
 import org.apereo.cas.util.function.FunctionUtils;
 import lombok.extern.slf4j.Slf4j;
@@ -54,7 +56,9 @@ public class OidcAccessTokenTokenExchangeGrantRequestExtractor extends AccessTok
 
     /**
      * Extract the token exchange request from the subject token. An ID token is the subject only along with the device
-     * secret it is bound to, and the exchanged token stays within the single sign-on session the ID token names.
+     * secret it is bound to, and the exchanged token stays within the single sign-on session the ID token names. An ID
+     * token presented for an Identity Assertion JWT Authorization Grant (ID-JAG) needs no device secret: the grant stays
+     * within the single sign-on session the ID token was issued in, and expires no later than the ID token.
      *
      * @param request  the request
      * @param response the response
@@ -72,14 +76,19 @@ public class OidcAccessTokenTokenExchangeGrantRequestExtractor extends AccessTok
             .orElseThrow(() -> new IllegalArgumentException("Subject token cannot be undefined"));
 
         if (subjectTokenType == OAuth20TokenExchangeTypes.ID_TOKEN) {
-            OidcTokenExchangeGrantTypeTokenRequestValidator.ensureDeviceSecretActorToken(requestParameterResolver, request);
+            val identityAssertionGrant = OidcTokenExchangeGrantTypeTokenRequestValidator.isIdJagRequested(requestParameterResolver, request);
+            if (!identityAssertionGrant) {
+                OidcTokenExchangeGrantTypeTokenRequestValidator.ensureDeviceSecretActorToken(requestParameterResolver, request);
+            }
             val requestingClientId = getRequestingClientId(extractUserProfile(request, response).orElseThrow());
 
             val resolution = OAuth20TokenExchangeResolution.of(request);
             val registeredService = resolution.registeredService(configurationContext.getServicesManager(),
                 OAuth20Utils.extractClientIdFromToken(subjectToken));
             val claimSet = OidcTokenExchangeGrantTypeTokenRequestValidator.verifyIdToken(configurationContext, request, subjectToken);
-            val ticketGrantingTicket = locateTicketGrantingTicket(request, claimSet);
+            val ticketGrantingTicket = identityAssertionGrant
+                ? OidcTokenExchangeGrantTypeTokenRequestValidator.locateIdTokenSession(configurationContext, request, claimSet)
+                : locateTicketGrantingTicket(request, claimSet);
             val service = configurationContext.getWebApplicationServiceServiceFactory().createService(claimSet.getIssuer());
             service.getAttributes().put(OAuth20Constants.CLIENT_ID, List.of(requestingClientId));
             val authentication = configurationContext.getAuthenticationBuilder().build(buildIdTokenUserProfile(claimSet), registeredService, request, service);
@@ -87,6 +96,9 @@ public class OidcAccessTokenTokenExchangeGrantRequestExtractor extends AccessTok
             val scopes = configurationContext.getRequestParameterResolver().resolveRequestedScopes(request);
             val accessToken = accessTokenFactory.create(service, authentication, scopes, requestingClientId,
                 OAuth20ResponseTypes.NONE, OAuth20GrantTypes.TOKEN_EXCHANGE);
+            if (identityAssertionGrant) {
+                accessToken.setExpirationPolicy(new FixedInstantExpirationPolicy(Instant.ofEpochSecond(claimSet.getExpirationTime().getValue())));
+            }
             val requestedRegisteredService = resolution.registeredService(configurationContext.getServicesManager(), requestingClientId);
             return new TokenExchangeRequest(accessToken, service, requestedRegisteredService, authentication, ticketGrantingTicket);
 
@@ -108,6 +120,9 @@ public class OidcAccessTokenTokenExchangeGrantRequestExtractor extends AccessTok
     @Override
     protected AccessTokenRequestContext extractRequest(final HttpServletRequest request, final HttpServletResponse response) throws Throwable {
         val context = super.extractRequest(request, response);
+        if (context.getRequestedTokenType() == OAuth20TokenExchangeTypes.ID_JAG) {
+            return extractIdJagRequest(context);
+        }
         val issuer = getConfigurationContext().getObject().getIssuerService().determineIssuer(Optional.empty());
         val targets = new LinkedHashSet<>(context.getTokenExchangeTargets());
         val audienceContext = targets.remove(issuer) ? context.withTokenExchangeTargets(targets) : context;
@@ -117,6 +132,25 @@ public class OidcAccessTokenTokenExchangeGrantRequestExtractor extends AccessTok
         return nativeSso
             ? audienceContext.withGenerateRefreshToken(context.getRegisteredService().isGenerateRefreshToken())
             : audienceContext;
+    }
+
+    /**
+     * Extract a request for an Identity Assertion JWT Authorization Grant (ID-JAG; OAuth Identity Assertion Authorization
+     * Grant, draft 06, section 4.3). Its audience is the authorization server it is issued for, the issuer of this OpenID
+     * provider included, and it is granted the requested scopes the token exchange policy allows for that audience; a
+     * request whose scopes are all refused is {@code invalid_scope}. No refresh token is issued with it.
+     *
+     * @param context the access token request context
+     * @return the access token request context of the ID-JAG
+     */
+    protected AccessTokenRequestContext extractIdJagRequest(final AccessTokenRequestContext context) {
+        val audience = context.getTokenExchangeTargets().iterator().next();
+        val tokenExchangePolicy = Objects.requireNonNull(context.getRegisteredService().getTokenExchangePolicy());
+        val scopes = tokenExchangePolicy.filterIdJagScopes(audience, context.getScopes());
+        if (scopes.isEmpty() && !context.getScopes().isEmpty()) {
+            throw new OAuth20UnauthorizedScopeRequestException(context.getRegisteredService().getClientId());
+        }
+        return context.withScopes(new LinkedHashSet<>(scopes)).withGenerateRefreshToken(false);
     }
 
     /**

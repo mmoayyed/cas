@@ -52,6 +52,9 @@ class PalantirWizardSuggestions {
         ["urn:ietf:params:oauth:token-type:saml2", "A SAML 2.0 assertion"],
         ["urn:ietf:params:oauth:token-type:saml1", "A SAML 1.1 assertion"]);
 
+    static REQUESTED_TOKEN_TYPES = [...PalantirWizardSuggestions.TOKEN_TYPES, ...PalantirWizardSuggestions.choices(
+        ["urn:ietf:params:oauth:token-type:id-jag", "Identity assertion JWT authorization grant (ID-JAG)"])];
+
     static XML_SIGNATURE_ALGORITHMS = PalantirWizardSuggestions.choices(
         ["http://www.w3.org/2001/04/xmldsig-more#rsa-sha256", "RSA with SHA-256"],
         ["http://www.w3.org/2001/04/xmldsig-more#rsa-sha384", "RSA with SHA-384"],
@@ -313,7 +316,7 @@ class PalantirWizardSuggestions {
             list: true,
             source: () => PalantirWizardSuggestions.JWS_ALGORITHMS.filter(choice => !choice.value.startsWith("HS"))
         },
-        "tokenExchangePolicy.allowedTokenTypes": {list: true, source: () => PalantirWizardSuggestions.TOKEN_TYPES},
+        "tokenExchangePolicy.allowedTokenTypes": {list: true, source: () => PalantirWizardSuggestions.REQUESTED_TOKEN_TYPES},
         "tokenExchangePolicy.allowedActorTokenTypes": {list: true, source: () => PalantirWizardSuggestions.TOKEN_TYPES},
         "accessTokenExpirationPolicy.timeToKill": {source: () => PalantirWizardSuggestions.DURATIONS},
         "accessTokenExpirationPolicy.maxTimeToLive": {source: () => PalantirWizardSuggestions.DURATIONS},
