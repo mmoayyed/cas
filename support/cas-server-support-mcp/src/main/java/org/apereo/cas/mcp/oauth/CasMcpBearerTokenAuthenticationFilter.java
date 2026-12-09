@@ -6,6 +6,7 @@ import org.apereo.cas.authentication.principal.NullPrincipal;
 import org.apereo.cas.authentication.principal.Principal;
 import org.apereo.cas.authentication.principal.PrincipalResolver;
 import org.apereo.cas.configuration.model.support.mcp.McpOAuthProperties;
+import org.apereo.cas.mcp.CasMcpAccessFilter;
 import org.apereo.cas.services.RegisteredServiceAccessStrategyUtils;
 import org.apereo.cas.services.ServicesManager;
 import org.apereo.cas.services.UnauthorizedServiceException;
@@ -128,6 +129,8 @@ public class CasMcpBearerTokenAuthenticationFilter extends OncePerRequestFilter 
             reject(request, response, HttpStatus.UNAUTHORIZED, OAuth20Constants.INVALID_TOKEN, "The access token is unknown or has expired");
             return;
         }
+        request.setAttribute(CasMcpAccessFilter.REQUEST_ATTRIBUTE_PRINCIPAL, accessToken.getAuthentication().getPrincipal().getId());
+        request.setAttribute(CasMcpAccessFilter.REQUEST_ATTRIBUTE_CLIENT, accessToken.getClientId());
         val refusal = verify(accessToken);
         if (refusal != null) {
             LOGGER.debug("Access token for client [{}] is refused: [{}]", accessToken.getClientId(), refusal);

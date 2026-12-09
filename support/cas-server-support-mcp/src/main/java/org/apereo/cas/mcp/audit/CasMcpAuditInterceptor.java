@@ -3,6 +3,7 @@ package org.apereo.cas.mcp.audit;
 import module java.base;
 import org.apereo.cas.mcp.CasMcpConfirmationInterceptor;
 import org.apereo.cas.mcp.CasMcpOperationNotConfirmedException;
+import org.apereo.cas.mcp.CasMcpRedaction;
 import org.apereo.cas.mcp.oauth.CasMcpBearerTokenAuthentication;
 import lombok.RequiredArgsConstructor;
 import lombok.val;
@@ -24,6 +25,8 @@ import org.springframework.security.core.context.SecurityContextHolder;
  * arguments, and whether it succeeded, was denied or failed. A tool that calls other tools, such as explainLogin, is
  * recorded once: calls made while an audited call is running on the same thread are not recorded again, nor are those
  * made on another thread that the audited call hands its work to with {@link #carryAuditedCall(ScopedValue.Carrier)}.
+ * Arguments are recorded with their secrets replaced, as {@link CasMcpRedaction} does: tokens, passwords, the secrets of
+ * service definitions and of URLs never reach the audit trail, and ticket identifiers are recorded as session references.
  *
  * @author Misagh Moayyed
  * @since 8.1.0
@@ -109,6 +112,7 @@ public class CasMcpAuditInterceptor implements MethodInterceptor {
             .filter(i -> values[i] != null && !CasMcpConfirmationInterceptor.isMcpContext(values[i]))
             .boxed()
             .collect(Collectors.toMap(i -> parameters[i].getName(),
-                i -> StringUtils.abbreviate(String.valueOf(values[i]), MAX_ARGUMENT_LENGTH), (a, b) -> b, LinkedHashMap::new));
+                i -> StringUtils.abbreviate(CasMcpRedaction.redactArgument(parameters[i].getName(), values[i]), MAX_ARGUMENT_LENGTH),
+                (a, b) -> b, LinkedHashMap::new));
     }
 }

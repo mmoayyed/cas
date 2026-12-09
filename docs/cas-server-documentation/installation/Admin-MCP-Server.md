@@ -35,6 +35,17 @@ requests of an MCP session to the same node, for example with a load balancer th
 `Mcp-Session-Id` header on one node; a request that reaches another node is refused as one for an unknown session, and the
 client has to connect again.
 
+A session that is not used for thirty minutes is ended, and a CAS node keeps at most a thousand sessions at once; a client
+whose session has ended starts a new one, and a client that would start one more session than allowed is refused until
+others end. Both limits can be changed in CAS settings. Each session belongs to the user who started it, and to the OAuth
+client when the user presented an access token: a request from anyone else that names the session is answered as one for
+an unknown session, and the attempt is recorded in the audit log.
+
+A request sent by a browser carries an `Origin` header, which CAS checks before any credentials, so that a web page cannot
+reach the MCP server through the browser of a user, for instance by DNS rebinding: only the origin of CAS itself and the
+origins allowed by the [CORS](../planning/Security-Guide.html#cors) settings of CAS are accepted, and any other origin is
+refused with `403 Forbidden`. Clients that do not run in a browser send no `Origin` and are not affected.
+
 {% include_cached casproperties.html thirdPartyStartsWith="spring.ai.mcp.server" %}
 
 ## Security
@@ -45,8 +56,10 @@ JSON, JDBC, LDAP or JAAS user details sources.
 
 {% include_cached casproperties.html thirdPartyStartsWith="spring.security.user" %}
 
-Authenticated users may initialize a session and list tools. Calling a tool additionally requires the `ROLE_MCP_ADMIN`
-role/authority, and calling one of the [tools that change CAS](#tools-that-change-cas) requires the `ROLE_MCP_OPERATOR`
+Only users with the `ROLE_MCP_ADMIN` or `ROLE_MCP_OPERATOR` role/authority may use the MCP endpoint, along with people whose
+access token only lacks the `mcp:write` scope to be operators, as [OAuth access tokens](#oauth-access-tokens) describes;
+any other authenticated user is refused with `403 Forbidden` and cannot start a session. Calling a tool requires the
+`ROLE_MCP_ADMIN` role/authority, and calling one of the [tools that change CAS](#tools-that-change-cas) requires the `ROLE_MCP_OPERATOR`
 role/authority. With the default synchronous Streamable HTTP transport, each user is listed only the tools their roles let
 them call, so a user without either role is listed none, except that a person whose access token only lacks the `mcp:write`
 scope is listed the [tools that change CAS](#tools-that-change-cas) too, as [OAuth access tokens](#oauth-access-tokens)
@@ -56,7 +69,22 @@ an error result and the tool is not executed.
 Every tool call and resource read is recorded in the [audit log](../audits/Audits.html) under the MCP user who made it,
 with the action `MCP_TOOL_CALL_SUCCESS`, `MCP_TOOL_CALL_DENIED`, `MCP_TOOL_CALL_NOT_CONFIRMED` or `MCP_TOOL_CALL_FAILED` and,
 as the resource, the tool name or resource URI along with its arguments. Calls refused for lack of the `MCP_ADMIN` role are
-recorded too, and so are [changes the person did not confirm](#confirmation).
+recorded too, and so are [changes the person did not confirm](#confirmation). Arguments are recorded without their secrets:
+tokens, passwords and other credentials are replaced with `<redacted>`, as are the secrets of a service definition and the
+user information and secret query parameters of a URL, and a ticket identifier is recorded as the session reference the
+tools return.
+
+Requests refused before they reach the MCP server are recorded as well, with the action `MCP_ACCESS_UNAUTHENTICATED` for a
+failed authentication, under the user name it was attempted for, `MCP_ACCESS_INSUFFICIENT_SCOPE` for an access token that
+lacks the scope a request needs, `MCP_ACCESS_THROTTLED` for a throttled client, and `MCP_ACCESS_DENIED` for a user without
+an MCP role, an origin that is not allowed or a session of another user. A request without credentials, which MCP clients
+send to discover how to authenticate, is not recorded.
+
+Failed authentications are throttled with the failure threshold, range and window of
+[authentication throttling](../authentication/Configuring-Authentication-Throttling-Failure.html): once as many failures
+as the threshold come from a client address within the range, that address is answered with `429 Too Many Requests` and a
+`Retry-After` header until the range, or the throttle window after its last failure, has passed. Failures are counted in
+the memory of each CAS node, and nothing is throttled while the threshold and range are not set.
 
 <div class="alert alert-warning">:warning: <strong>Usage Warning!</strong><p>
 The tools return sensitive data, such as the attributes CAS resolves and releases for a person, single sign-on
@@ -163,7 +191,7 @@ destructive. When the requested object cannot be found, the result says why in a
 
 | Tool                          | Parameters                                                                               | Description                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
 |-------------------------------|------------------------------------------------------------------------------------------|----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
-| `findService`                 | `serviceId` (long)                                                                       | Look up a [registered service](../services/Service-Management.html) by its numeric id. The definition is returned as JSON, in the same format used by the JSON service registry, with client secrets, passwords, keys and inline key sets replaced by `<redacted>`.                                                                                                                                                                                                                                                                                                              |
+| `findService`                 | `serviceId` (long)                                                                       | Look up a [registered service](../services/Service-Management.html) by its numeric id. The definition is returned as JSON, in the same format used by the JSON service registry, with client secrets, passwords, keys, tokens, inline key sets, HTTP header values and the credentials in URLs replaced by `<redacted>`.                                                                                                                                                                                                                                                                                                              |
 | `matchService`                | `service` (string)                                                                       | Find the registered service that matches an application URL, the same way CAS does at login, and return its definition as JSON with secrets replaced by `<redacted>`.                                                                                                                                                                                                                                                                                                                                                                                                            |
 | `evaluateAccess`              | `username`, `service` (string)                                                           | Evaluate the [access strategy](../services/Configuring-Service-Access-Strategy.html) of the matching registered service against the person's resolved attributes, and explain why access is denied.                                                                                                                                                                                                                                                                                                                                                                              |
 | `previewAttributeRelease`     | `username`, `service` (string)                                                           | Preview the username and [attributes](../integration/Attribute-Release-Policies.html) CAS would release to the application for the person, along with the access decision.                                                                                                                                                                                                                                                                                                                                                                                                       |

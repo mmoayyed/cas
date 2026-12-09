@@ -354,41 +354,15 @@ async function failLogin(username, expectedStatus) {
     assert(noSurrogates.count === 0);
 
     await cas.separator();
-    await cas.log("Users without the MCP_ADMIN role see no tools listed, and cannot call them by name either");
-    const userSessionId = await initialize(MCP_USER);
-    const userTools = await send(MCP_USER, userSessionId, "tools/list", {});
-    assert(userTools.tools.length === 0, `No tools must be listed for users without a role: ${JSON.stringify(userTools.tools)}`);
-    for (const call of [
-        {name: "findService", args: {serviceId: 1001}},
-        {name: "findPerson", args: {username: "casuser"}},
-        {name: "findTicket", args: {ticketId: "TGT-1-unknown"}},
-        {name: "matchService", args: {service: "https://localhost:9859/anything/mcp"}},
-        {name: "findSessions", args: {username: "casuser"}},
-        {name: "evaluateAccess", args: {username: "casuser", service: "https://localhost:9859/anything/mcp"}},
-        {name: "previewAttributeRelease", args: {username: "casuser", service: "https://localhost:9859/anything/mcp"}},
-        {name: "searchServices", args: {query: "mcp"}},
-        {name: "findSessionsWithAttribute", args: {attributeName: "mail", attributeValue: "casuser@example.org"}},
-        {name: "findAuditRecords", args: {username: "casuser"}},
-        {name: "listMultifactorProviders", args: {}},
-        {name: "evaluateMultifactorTriggers", args: {username: "casuser", service: "https://localhost:9859/anything/mcp"}},
-        {name: "previewLogout", args: {ticketId: "TGT-1-unknown"}},
-        {name: "getRegistryStatistics", args: {}},
-        {name: "findTenant", args: {tenantId: "unknown"}},
-        {name: "findAuthenticationEvents", args: {username: "casuser"}},
-        {name: "findSurrogateAccounts", args: {username: "casuser"}},
-        {name: "describeDeployment", args: {}},
-        {name: "findThrottledLogins", args: {}},
-        {name: "findAttributeSources", args: {username: "casuser"}},
-        {name: "findAttributeDefinitions", args: {}},
-        {name: "validateServiceDefinition", args: {definition: "{}"}},
-        {name: "explainLogin", args: {username: "casuser", service: "https://localhost:9859/anything/mcp"}},
-        {name: "explainExpiration", args: {}},
-        {name: "describeLoginFlow", args: {}},
-        {name: "previewValidationResponse", args: {username: "casuser", service: "https://localhost:9859/anything/mcp"}},
-        {name: "geolocateAddress", args: {address: "192.0.2.10"}},
-        {name: "findGroupMemberships", args: {username: "casuser"}}
-    ]) {
-        const denied = await callTool(MCP_USER, userSessionId, call.name, call.args);
-        assert(denied.error, `Tool ${call.name} must be denied for users without the MCP_ADMIN role`);
-    }
+    await cas.log("Users without an MCP role cannot start a session");
+    await cas.doRequest(MCP_ENDPOINT, "POST", mcpHeaders(MCP_USER), 403,
+        jsonRpc("initialize", {protocolVersion: "2025-11-25", capabilities: {}, clientInfo: {name: "cas-puppeteer", version: "1.0.0"}}));
+
+    await cas.separator();
+    await cas.log("A session belongs to the user who started it, and browsers are accepted only from allowed origins");
+    await cas.doRequest(MCP_ENDPOINT, "POST", {...mcpHeaders(MCP_ADMIN), "Origin": "https://attacker.example.org"}, 403,
+        jsonRpc("initialize", {protocolVersion: "2025-11-25", capabilities: {}, clientInfo: {name: "cas-puppeteer", version: "1.0.0"}}));
+    const leaked = await initialize(MCP_ADMIN);
+    await cas.doRequest(MCP_ENDPOINT, "POST", mcpHeaders(`Basic ${btoa("mcpauditor:Mellon")}`, leaked), 404, jsonRpc("tools/list", {}));
+    assert((await send(MCP_ADMIN, leaked, "tools/list", {})).tools.length > 0);
 })();

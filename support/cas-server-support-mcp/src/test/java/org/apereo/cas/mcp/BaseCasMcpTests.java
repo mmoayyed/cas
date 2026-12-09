@@ -148,6 +148,8 @@ public abstract class BaseCasMcpTests {
 
     protected static final RequestPostProcessor MCP_OPERATOR = httpBasic("mcpoperator", "Mellon");
 
+    protected static final RequestPostProcessor MCP_OPERATOR_ONLY = httpBasic("mcpoperatoronly", "Mellon");
+
     private static final AtomicLong REQUEST_ID = new AtomicLong();
 
     @Autowired
@@ -520,10 +522,18 @@ public abstract class BaseCasMcpTests {
     public static class RecordingCasMcpAuditor extends CasMcpAuditor {
         private final List<CasMcpOperation> operations = new CopyOnWriteArrayList<>();
 
+        private final List<CasMcpOperation> accessOperations = new CopyOnWriteArrayList<>();
+
         @Override
         public CasMcpOperation record(final CasMcpOperation operation) {
             operations.add(operation);
             return super.record(operation);
+        }
+
+        @Override
+        public CasMcpOperation recordAccess(final CasMcpOperation operation) {
+            accessOperations.add(operation);
+            return super.recordAccess(operation);
         }
     }
 

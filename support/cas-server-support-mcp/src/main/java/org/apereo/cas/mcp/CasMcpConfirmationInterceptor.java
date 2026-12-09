@@ -154,7 +154,7 @@ public class CasMcpConfirmationInterceptor implements MethodInterceptor {
 
     /**
      * The change a tool call would make, for the person asked to confirm it: the title of the tool and its arguments,
-     * abbreviated. It goes to the MCP client only; the CAS log names the tool without its arguments, which may hold
+     * with their secrets replaced as {@link CasMcpRedaction} does, abbreviated. It goes to the MCP client only; the CAS log names the tool without its arguments, which may hold
      * personal data or service definitions.
      *
      * @param invocation the invocation
@@ -167,7 +167,8 @@ public class CasMcpConfirmationInterceptor implements MethodInterceptor {
         val values = invocation.getArguments();
         val arguments = IntStream.iterate(0, index -> index < parameters.length && index < values.length, index -> index + 1)
             .filter(index -> values[index] != null && !isMcpContext(values[index]))
-            .mapToObj(index -> parameters[index].getName() + ": " + StringUtils.abbreviate(String.valueOf(values[index]), MAX_ARGUMENT_LENGTH))
+            .mapToObj(index -> parameters[index].getName() + ": "
+                + StringUtils.abbreviate(CasMcpRedaction.redactArgument(parameters[index].getName(), values[index]), MAX_ARGUMENT_LENGTH))
             .collect(Collectors.joining(", "));
         return arguments.isEmpty() ? title : title + " (" + arguments + ')';
     }

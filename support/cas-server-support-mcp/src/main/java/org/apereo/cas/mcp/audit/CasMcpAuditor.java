@@ -17,6 +17,11 @@ public class CasMcpAuditor {
     public static final String AUDIT_ACTION = "MCP_TOOL_CALL";
 
     /**
+     * The audit action of a request refused at the MCP endpoint; the outcome is appended, such as {@code MCP_ACCESS_UNAUTHENTICATED}.
+     */
+    public static final String AUDIT_ACCESS_ACTION = "MCP_ACCESS";
+
+    /**
      * The name of the audit action resolver of MCP calls.
      */
     public static final String AUDIT_ACTION_RESOLVER = "MCP_TOOL_CALL_ACTION_RESOLVER";
@@ -34,6 +39,19 @@ public class CasMcpAuditor {
      */
     @Audit(action = AUDIT_ACTION, actionResolverName = AUDIT_ACTION_RESOLVER, resourceResolverName = AUDIT_RESOURCE_RESOLVER)
     public CasMcpOperation record(final CasMcpOperation operation) {
+        return operation;
+    }
+
+    /**
+     * Record a request to the MCP endpoint that was refused before it reached the MCP server, such as a failed
+     * authentication, a throttled client, an access token without the scope a tool needs, an unexpected origin or a
+     * session of another user, under the action {@link #AUDIT_ACCESS_ACTION} with the outcome appended.
+     *
+     * @param operation the refused request
+     * @return the refused request
+     */
+    @Audit(action = AUDIT_ACCESS_ACTION, actionResolverName = AUDIT_ACTION_RESOLVER, resourceResolverName = AUDIT_RESOURCE_RESOLVER)
+    public CasMcpOperation recordAccess(final CasMcpOperation operation) {
         return operation;
     }
 }

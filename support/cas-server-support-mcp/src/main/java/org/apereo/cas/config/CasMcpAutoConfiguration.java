@@ -17,6 +17,7 @@ import org.apereo.cas.authentication.principal.WebApplicationService;
 import org.apereo.cas.authentication.surrogate.SurrogateAuthenticationService;
 import org.apereo.cas.configuration.CasConfigurationProperties;
 import org.apereo.cas.configuration.features.CasFeatureModule;
+import org.apereo.cas.configuration.support.Beans;
 import org.apereo.cas.consent.ConsentDecisionBuilder;
 import org.apereo.cas.consent.ConsentRepository;
 import org.apereo.cas.grouper.GrouperFacade;
@@ -26,6 +27,7 @@ import org.apereo.cas.interrupt.InterruptInquirer;
 import org.apereo.cas.interrupt.InterruptInquiryExecutionPlan;
 import org.apereo.cas.logout.slo.SingleLogoutRequestExecutor;
 import org.apereo.cas.logout.slo.SingleLogoutServiceLogoutUrlBuilder;
+import org.apereo.cas.mcp.CasMcpAccessFilter;
 import org.apereo.cas.mcp.CasMcpBasicAuthenticationPostProcessor;
 import org.apereo.cas.mcp.CasMcpConfirmationInterceptor;
 import org.apereo.cas.mcp.CasMcpDeadlineInterceptor;
@@ -35,6 +37,7 @@ import org.apereo.cas.mcp.CasMcpEventStreamFilter;
 import org.apereo.cas.mcp.CasMcpGroupMembershipSource;
 import org.apereo.cas.mcp.CasMcpSaml1ResponseRenderer;
 import org.apereo.cas.mcp.CasMcpServerVersionPostProcessor;
+import org.apereo.cas.mcp.CasMcpSessionBindingFilter;
 import org.apereo.cas.mcp.CasMcpToolListFilter;
 import org.apereo.cas.mcp.audit.CasMcpAuditInterceptor;
 import org.apereo.cas.mcp.audit.CasMcpAuditor;
@@ -191,6 +194,7 @@ import org.springframework.security.authorization.method.AuthorizationIntercepto
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.web.access.intercept.AuthorizationFilter;
 import org.springframework.security.web.authentication.www.BasicAuthenticationFilter;
+import org.springframework.security.web.context.SecurityContextHolderFilter;
 import org.springframework.security.web.servlet.util.matcher.PathPatternRequestMatcher;
 import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
 
@@ -438,21 +442,39 @@ public class CasMcpAutoConfiguration {
         };
     }
 
+    /**
+     * Secure the MCP endpoint. Only users with an MCP role, or the role that lets a token holder step up to one, may use
+     * it, so other users cannot start sessions. Before any credentials are checked, unexpected origins and clients that
+     * fail to authenticate too often are refused; once the user is known, each session is bound to the user who started it.
+     *
+     * @param casProperties                     the CAS properties
+     * @param mcpServerStreamableHttpProperties the MCP transport properties
+     * @param casMcpAuditor                     the auditor of MCP requests
+     * @return the configurer
+     */
     @Bean
     @ConditionalOnMissingBean(name = "casMcpEndpointConfigurer")
     public CasWebSecurityConfigurer<HttpSecurity> casMcpEndpointConfigurer(
-        final McpServerStreamableHttpProperties mcpServerStreamableHttpProperties) {
+        final CasConfigurationProperties casProperties,
+        final McpServerStreamableHttpProperties mcpServerStreamableHttpProperties,
+        @Qualifier("casMcpAuditor")
+        final ObjectProvider<CasMcpAuditor> casMcpAuditor) {
         val endpoint = mcpServerStreamableHttpProperties.getMcpEndpoint();
         return new CasWebSecurityConfigurer<>() {
             @Override
             @CanIgnoreReturnValue
             public CasWebSecurityConfigurer<HttpSecurity> configure(final HttpSecurity http) throws Exception {
+                val matcher = PathPatternRequestMatcher.withDefaults().matcher(endpoint);
+                val mcp = casProperties.getMcp();
                 http.authorizeHttpRequests(customizer -> customizer
-                        .requestMatchers(PathPatternRequestMatcher.withDefaults().matcher(endpoint)).authenticated())
-                    .httpBasic(customizer -> customizer.addObjectPostProcessor(
-                        new CasMcpBasicAuthenticationPostProcessor(PathPatternRequestMatcher.withDefaults().matcher(endpoint))))
+                        .requestMatchers(matcher).hasAnyAuthority(CasMcpBearerTokenAuthenticationFilter.ROLE_MCP_ADMIN,
+                            CasMcpBearerTokenAuthenticationFilter.ROLE_MCP_OPERATOR, CasMcpBearerTokenAuthenticationFilter.MCP_OPERATOR_STEP_UP))
+                    .httpBasic(customizer -> customizer.addObjectPostProcessor(new CasMcpBasicAuthenticationPostProcessor(matcher)))
+                    .addFilterAfter(new CasMcpAccessFilter(matcher, casProperties, casMcpAuditor), SecurityContextHolderFilter.class)
                     .addFilterAfter(new CasMcpEventStreamFilter(PathPatternRequestMatcher.withDefaults().matcher(HttpMethod.GET, endpoint)),
-                        AuthorizationFilter.class);
+                        AuthorizationFilter.class)
+                    .addFilterAfter(new CasMcpSessionBindingFilter(matcher, casMcpAuditor,
+                        Beans.newDuration(mcp.getSessionIdleTimeout()), mcp.getMaxSessions()), AuthorizationFilter.class);
                 return this;
             }
         };
@@ -460,10 +482,29 @@ public class CasMcpAutoConfiguration {
 
     @Configuration(value = "CasMcpToolListConfiguration", proxyBeanMethods = false)
     static class CasMcpToolListConfiguration {
+        /**
+         * Customize the Streamable HTTP transport: the roles of the caller travel with each request, so that tools can be
+         * listed by role; sessions unused for longer than the idle timeout of CAS are ended, never sooner than twice the
+         * keep-alive interval, which the transport requires to be shorter; and a CAS node keeps no more sessions than allowed.
+         *
+         * @param casProperties                     the CAS properties
+         * @param mcpServerStreamableHttpProperties the MCP transport properties
+         * @return the customizer
+         */
         @Bean
         @ConditionalOnMissingBean(name = "casMcpTransportContextCustomizer")
-        public McpServerCustomizer<WebMvcStreamableServerTransportProvider.Builder> casMcpTransportContextCustomizer() {
-            return builder -> builder.contextExtractor(CasMcpToolListFilter::toTransportContext);
+        public McpServerCustomizer<WebMvcStreamableServerTransportProvider.Builder> casMcpTransportContextCustomizer(
+            final CasConfigurationProperties casProperties,
+            final McpServerStreamableHttpProperties mcpServerStreamableHttpProperties) {
+            val mcp = casProperties.getMcp();
+            val idleTimeout = Beans.newDuration(mcp.getSessionIdleTimeout());
+            val keepAlive = mcpServerStreamableHttpProperties.getKeepAliveInterval();
+            return builder -> {
+                builder.contextExtractor(CasMcpToolListFilter::toTransportContext).maxSessions(mcp.getMaxSessions());
+                if (idleTimeout.isPositive()) {
+                    builder.sessionIdleTimeout(keepAlive != null && keepAlive.compareTo(idleTimeout) >= 0 ? keepAlive.multipliedBy(2) : idleTimeout);
+                }
+            };
         }
 
         @Bean

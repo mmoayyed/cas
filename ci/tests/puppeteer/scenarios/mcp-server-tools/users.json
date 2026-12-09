@@ -12,5 +12,12 @@
     "authorities": [
       "ROLE_USER"
     ]
+  },
+  {
+    "username": "mcpauditor",
+    "password": "{noop}Mellon",
+    "authorities": [
+      "ROLE_MCP_ADMIN"
+    ]
   }
 ]

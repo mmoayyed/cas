@@ -7,6 +7,7 @@ import org.apereo.cas.authentication.mfa.TestMultifactorAuthenticationProvider;
 import org.apereo.cas.configuration.CasConfigurationProperties;
 import org.apereo.cas.consent.ConsentDecisionBuilder;
 import org.apereo.cas.consent.ConsentRepository;
+import org.apereo.cas.mcp.audit.CasMcpAuditor;
 import org.apereo.cas.mcp.audit.CasMcpOperation;
 import org.apereo.cas.mcp.oauth.CasMcpAuthenticationEntryPoint;
 import org.apereo.cas.mcp.oauth.CasMcpBearerTokenAuthenticationFilter;
@@ -37,6 +38,7 @@ import org.apereo.cas.ticket.expiration.NeverExpiresExpirationPolicy;
 import org.apereo.cas.ticket.registry.TicketRegistry;
 import org.apereo.cas.util.CasVersion;
 import org.apereo.cas.util.DefaultUniqueTicketIdGenerator;
+import org.apereo.cas.util.EncodingUtils;
 import org.apereo.cas.util.RandomUtils;
 import org.apereo.cas.util.function.FunctionUtils;
 import com.jayway.jsonpath.JsonPath;
@@ -52,6 +54,7 @@ import lombok.val;
 import org.apache.commons.lang3.StringUtils;
 import org.apereo.inspektr.audit.AuditActionContext;
 import org.apereo.inspektr.common.web.ClientInfo;
+import org.apereo.inspektr.common.web.ClientInfoHolder;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Tag;
@@ -61,8 +64,10 @@ import org.springframework.ai.mcp.server.common.autoconfigure.properties.McpServ
 import org.springframework.beans.factory.ListableBeanFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
+import org.springframework.beans.factory.support.StaticListableBeanFactory;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
@@ -71,6 +76,8 @@ import org.springframework.security.authentication.TestingAuthenticationToken;
 import org.springframework.security.web.authentication.www.BasicAuthenticationEntryPoint;
 import org.springframework.security.web.servlet.util.matcher.PathPatternRequestMatcher;
 import org.springframework.test.web.servlet.request.RequestPostProcessor;
+import jakarta.servlet.FilterChain;
+import jakarta.servlet.http.HttpServletResponse;
 import java.security.cert.X509Certificate;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
@@ -118,6 +125,10 @@ class CasMcpServerTests {
         @Autowired
         @Qualifier(ServicesManager.BEAN_NAME)
         private ServicesManager servicesManager;
+
+        @Autowired
+        @Qualifier("casMcpAuditor")
+        private RecordingCasMcpAuditor casMcpAuditor;
 
         @Autowired
         @Qualifier(TicketRegistry.BEAN_NAME)
@@ -251,10 +262,94 @@ class CasMcpServerTests {
             val clientId = registerOidcClient(servicesManager, true);
             val token = bearer(newAccessToken(ticketRegistry, clientId, Set.of("mcp:read"),
                 Set.of("https://cas.example.org:8443/cas/mcp"), Map.of("memberOf", List.of("mcp-admins")), Map.of()));
-            val sessionId = initialize(token);
-            assertTrue(JsonPath.<List<String>>read(send(token, sessionId, jsonRpcRequest("tools/list", "{}")),
-                "$.result.tools[*].name").isEmpty());
-            assertTrue(isToolError(send(token, sessionId, callToolRequest("findPerson", "{\"username\":\"casuser\"}"))));
+            mockMvc.perform(post(MCP_ENDPOINT)
+                    .with(token)
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .accept(MediaType.APPLICATION_JSON, MediaType.TEXT_EVENT_STREAM)
+                    .content(jsonRpcRequest("initialize", "{}")))
+                .andExpect(status().isForbidden());
+        }
+
+        /**
+         * A session belongs to the user who started it: another user who names it is answered as if it did not exist, and
+         * the attempt is audited.
+         */
+        @Test
+        void verifySessionIsBoundToItsUser() throws Throwable {
+            val sessionId = initialize(MCP_ADMIN);
+            mockMvc.perform(post(MCP_ENDPOINT)
+                    .with(MCP_OPERATOR)
+                    .header(MCP_SESSION_ID, sessionId)
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .accept(MediaType.APPLICATION_JSON, MediaType.TEXT_EVENT_STREAM)
+                    .content(jsonRpcRequest("tools/list", "{}")))
+                .andExpect(status().isNotFound());
+            assertTrue(casMcpAuditor.getAccessOperations().stream().anyMatch(operation -> "mcpoperator".equals(operation.operator())
+                && "session".equals(operation.operation()) && operation.outcome() == CasMcpOperation.Outcome.DENIED));
+            assertTrue(send(MCP_ADMIN, sessionId, jsonRpcRequest("tools/list", "{}")).contains("explainLogin"));
+        }
+
+        /**
+         * A request from a browser is accepted only from the origin of CAS, or one CORS allows; one without an origin is
+         * not affected.
+         */
+        @Test
+        void verifyOriginIsValidated() throws Throwable {
+            mockMvc.perform(post(MCP_ENDPOINT)
+                    .with(MCP_ADMIN)
+                    .header(HttpHeaders.ORIGIN, "https://attacker.example.org")
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .accept(MediaType.APPLICATION_JSON, MediaType.TEXT_EVENT_STREAM)
+                    .content(jsonRpcRequest("initialize", "{}")))
+                .andExpect(status().isForbidden());
+            mockMvc.perform(post(MCP_ENDPOINT)
+                    .with(MCP_ADMIN)
+                    .header(HttpHeaders.ORIGIN, "https://cas.example.org:8443")
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .accept(MediaType.APPLICATION_JSON, MediaType.TEXT_EVENT_STREAM)
+                    .content(jsonRpcRequest("initialize", """
+                        {"protocolVersion":"2025-11-25","capabilities":{},"clientInfo":{"name":"cas-tests","version":"1.0.0"}}
+                        """)))
+                .andExpect(status().isOk());
+        }
+
+        /**
+         * A client address that fails to authenticate as often as the throttling threshold of CAS allows within its range is
+         * answered with 429 until the range passes; requests without credentials are not counted, and every failure is audited.
+         */
+        @Test
+        void verifyFailedAuthenticationIsThrottled() throws Throwable {
+            val properties = new CasConfigurationProperties();
+            properties.getServer().setName("https://cas.example.org:8443");
+            properties.getAuthn().getThrottle().getFailure().setThreshold(2);
+            properties.getAuthn().getThrottle().getFailure().setRangeSeconds(60);
+            val auditor = new RecordingCasMcpAuditor();
+            val filter = new CasMcpAccessFilter(PathPatternRequestMatcher.withDefaults().matcher("/mcp"), properties,
+                new StaticListableBeanFactory(Map.<String, Object>of("casMcpAuditor", auditor)).getBeanProvider(CasMcpAuditor.class));
+            ClientInfoHolder.clear();
+            val failing = (FilterChain) (_, response) -> ((HttpServletResponse) response).setStatus(HttpStatus.UNAUTHORIZED.value());
+            val anonymous = new MockHttpServletResponse();
+            filter.doFilter(new MockHttpServletRequest("POST", "/mcp"), anonymous, failing);
+            assertEquals(HttpStatus.UNAUTHORIZED.value(), anonymous.getStatus());
+            for (var attempt = 0; attempt < 2; attempt++) {
+                val response = new MockHttpServletResponse();
+                filter.doFilter(newMcpRequest("intruder"), response, failing);
+                assertEquals(HttpStatus.UNAUTHORIZED.value(), response.getStatus());
+            }
+            val throttled = new MockHttpServletResponse();
+            filter.doFilter(newMcpRequest("intruder"), throttled, failing);
+            assertEquals(HttpStatus.TOO_MANY_REQUESTS.value(), throttled.getStatus());
+            assertTrue(Long.parseLong(Objects.requireNonNull(throttled.getHeader(HttpHeaders.RETRY_AFTER))) > 0);
+            val outcomes = auditor.getAccessOperations().stream().map(CasMcpOperation::outcome).toList();
+            assertEquals(List.of(CasMcpOperation.Outcome.UNAUTHENTICATED, CasMcpOperation.Outcome.UNAUTHENTICATED,
+                CasMcpOperation.Outcome.THROTTLED), outcomes);
+            assertTrue(auditor.getAccessOperations().stream().allMatch(operation -> "intruder".equals(operation.operator())));
+        }
+
+        private static MockHttpServletRequest newMcpRequest(final String username) {
+            val request = new MockHttpServletRequest("POST", "/mcp");
+            request.addHeader(HttpHeaders.AUTHORIZATION, "Basic " + EncodingUtils.encodeBase64(username + ":wrong"));
+            return request;
         }
 
         @Test
@@ -424,9 +519,9 @@ class CasMcpServerTests {
             val auditText = JsonPath.<String>read(audit, "$.result.messages[0].content.text");
             assertTrue(auditText.contains("mcp-client") && auditText.contains("findOidcClient"), auditText);
 
-            val userSession = initialize(CAS_USER);
+            val userSession = initialize(MCP_OPERATOR_ONLY);
             val denied = mockMvc.perform(post(MCP_ENDPOINT)
-                    .with(CAS_USER)
+                    .with(MCP_OPERATOR_ONLY)
                     .header(MCP_SESSION_ID, userSession)
                     .contentType(MediaType.APPLICATION_JSON)
                     .accept(MediaType.APPLICATION_JSON, MediaType.TEXT_EVENT_STREAM)
@@ -848,10 +943,20 @@ class CasMcpServerTests {
             return JsonPath.read(response, "$.result.content[0].text");
         }
 
+        /**
+         * A user without an MCP role cannot start a session; one whose role does not cover a tool, such as an operator
+         * who is not an administrator, is listed none of them and is refused each call.
+         */
         @Test
         void verifyToolsRequireRole() throws Throwable {
-            val sessionId = initialize(CAS_USER);
-            assertTrue(listTools(CAS_USER).isEmpty());
+            mockMvc.perform(post(MCP_ENDPOINT)
+                    .with(CAS_USER)
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .accept(MediaType.APPLICATION_JSON, MediaType.TEXT_EVENT_STREAM)
+                    .content(jsonRpcRequest("initialize", "{}")))
+                .andExpect(status().isForbidden());
+            val sessionId = initialize(MCP_OPERATOR_ONLY);
+            assertTrue(listTools(MCP_OPERATOR_ONLY).isEmpty());
             val calls = List.of(
                 callToolRequest("findService", "{\"serviceId\":1}"),
                 callToolRequest("matchService", "{\"service\":\"https://mcp.example.org\"}"),
@@ -902,7 +1007,7 @@ class CasMcpServerTests {
                 callToolRequest("findVerifiableCredentialStatus", "{\"username\":\"casuser\"}"),
                 callToolRequest("findGroupMemberships", "{\"username\":\"casuser\"}"));
             for (val call : calls) {
-                val response = send(CAS_USER, sessionId, call);
+                val response = send(MCP_OPERATOR_ONLY, sessionId, call);
                 assertTrue(isToolError(response), response);
             }
         }

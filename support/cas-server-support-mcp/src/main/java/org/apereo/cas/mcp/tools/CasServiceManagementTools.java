@@ -3,6 +3,7 @@ package org.apereo.cas.mcp.tools;
 import module java.base;
 import org.apereo.cas.authentication.principal.ServiceFactory;
 import org.apereo.cas.authentication.principal.WebApplicationService;
+import org.apereo.cas.mcp.CasMcpRedaction;
 import org.apereo.cas.services.RegisteredService;
 import org.apereo.cas.services.ServicesManager;
 import org.apereo.cas.services.util.RegisteredServiceJsonSerializer;
@@ -18,7 +19,6 @@ import org.springframework.context.ConfigurableApplicationContext;
 import org.springframework.security.access.prepost.PreAuthorize;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
-import tools.jackson.databind.node.ObjectNode;
 
 /**
  * This is {@link CasServiceManagementTools}.
@@ -31,14 +31,9 @@ public class CasServiceManagementTools {
     /**
      * The value that replaces secrets in service definitions.
      */
-    static final String REDACTED = "<redacted>";
+    static final String REDACTED = CasMcpRedaction.REDACTED;
 
     private static final int MAX_SERVICES = 50;
-
-    private static final Pattern SECRET_PROPERTY = Pattern.compile(
-        "(?i).*(secrets?|password|apikey|accesskey|privatekey|secretkey|signingkey|encryptionkey)$");
-
-    private static final String JWKS_PROPERTY = "jwks";
 
     private static final int MAX_ERROR_LENGTH = 500;
 
@@ -57,7 +52,8 @@ public class CasServiceManagementTools {
      * @return the registered service definition, or null if none is found
      */
     @McpTool(description = "Look up a registered service (application) by its numeric id and return its definition as JSON. "
-        + "Client secrets, passwords, keys and inline key sets are replaced with " + REDACTED + ".",
+        + "Client secrets, passwords, keys, tokens, inline key sets, HTTP header values and the credentials in URLs are replaced "
+        + "with " + REDACTED + ".",
         title = "Find Registered Service",
         annotations = @McpTool.McpAnnotations(readOnlyHint = true, destructiveHint = false,
             idempotentHint = true, openWorldHint = false))
@@ -77,7 +73,8 @@ public class CasServiceManagementTools {
      */
     @McpTool(description = "Find the registered service (application) that matches an application URL, "
         + "the way CAS does during login, and return its definition as JSON. "
-        + "Client secrets, passwords, keys and inline key sets are replaced with " + REDACTED + ".",
+        + "Client secrets, passwords, keys, tokens, inline key sets, HTTP header values and the credentials in URLs are replaced "
+        + "with " + REDACTED + ".",
         title = "Match Registered Service",
         annotations = @McpTool.McpAnnotations(readOnlyHint = true, destructiveHint = false,
             idempotentHint = true, openWorldHint = false))
@@ -217,35 +214,12 @@ public class CasServiceManagementTools {
     }
 
     /**
-     * Replace the secrets of a service definition, at any depth, with {@link #REDACTED}.
+     * Replace the secrets of a service definition, at any depth, with {@link #REDACTED}, as {@link CasMcpRedaction} does.
      *
      * @param node the service definition
      */
     static void redact(final JsonNode node) {
-        if (node instanceof final ObjectNode objectNode) {
-            val names = objectNode.properties().stream().map(Map.Entry::getKey).toList();
-            for (val name : names) {
-                val value = objectNode.get(name);
-                if (isSecret(name, value)) {
-                    objectNode.put(name, REDACTED);
-                } else {
-                    redact(value);
-                }
-            }
-        } else if (node.isArray()) {
-            node.values().forEach(CasServiceManagementTools::redact);
-        }
-    }
-
-    private static boolean isSecret(final String name, final JsonNode value) {
-        if (value.isNull() || value.isBoolean() || value.isNumber() || (value.isString() && StringUtils.isBlank(value.asString()))) {
-            return false;
-        }
-        if (SECRET_PROPERTY.matcher(name).matches()) {
-            return true;
-        }
-        return JWKS_PROPERTY.equalsIgnoreCase(name) && value.isString()
-            && !Strings.CI.startsWithAny(value.asString(), "http://", "https://", "file:", "classpath:");
+        CasMcpRedaction.redact(node);
     }
 
     private static ServiceSummary summarize(final RegisteredService registeredService) {

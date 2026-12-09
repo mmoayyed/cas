@@ -35,4 +35,18 @@ public class McpServerProperties implements Serializable {
      */
     @DurationCapable
     private String toolTimeout = "PT30S";
+
+    /**
+     * How long an MCP session may stay unused before it is ended, so that sessions that clients start and abandon do not
+     * accumulate; a client whose session has ended starts a new one. A value of zero keeps sessions until the client
+     * ends them. It must be longer than the keep-alive interval of the MCP server, when one is set.
+     */
+    @DurationCapable
+    private String sessionIdleTimeout = "PT30M";
+
+    /**
+     * The largest number of MCP sessions a CAS node keeps at once; a client that starts one more is refused until other
+     * sessions end.
+     */
+    private long maxSessions = 1_000L;
 }

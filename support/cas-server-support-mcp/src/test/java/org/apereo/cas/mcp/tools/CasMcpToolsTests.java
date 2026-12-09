@@ -14,6 +14,7 @@ import org.apereo.cas.mcp.CasMcpConfirmationInterceptor;
 import org.apereo.cas.mcp.CasMcpDeadlineInterceptor;
 import org.apereo.cas.mcp.CasMcpEvaluationContextFactory;
 import org.apereo.cas.mcp.CasMcpOperationNotConfirmedException;
+import org.apereo.cas.mcp.CasMcpRedaction;
 import org.apereo.cas.mcp.CasMcpSessionReferences;
 import org.apereo.cas.mcp.audit.CasMcpAuditor;
 import org.apereo.cas.mcp.audit.CasMcpOperation;
@@ -899,10 +900,14 @@ class CasMcpToolsTests extends BaseCasMcpTests {
         service.setServiceId("^https://oidc-" + service.getId() + ".example.org/.*");
         service.setClientId("client-" + service.getId());
         service.setClientSecret("mcp-oidc-secret-value");
+        val webhook = "https://hooks:hook-password@hooks.example.org/notify?token=hook-token&mode=all";
+        service.getProperties().put("webhookUrl", new DefaultRegisteredServiceProperty(webhook));
         servicesManager.save(service);
 
         val redacted = Objects.requireNonNull(casServiceManagementTools.findService(service.getId()));
         assertFalse(redacted.contains("mcp-oidc-secret-value"));
+        assertFalse(redacted.contains("hook-password") || redacted.contains("hook-token"), redacted);
+        assertTrue(redacted.contains("hooks.example.org/notify?token=<redacted>&mode=all"), redacted);
         val edited = redacted.replace(service.getName(), service.getName() + "-Edited");
         val saved = casServiceAdministrationTools.saveServiceDefinition(edited, null);
         assertTrue(saved.saved(), saved::toString);
@@ -910,6 +915,10 @@ class CasMcpToolsTests extends BaseCasMcpTests {
         val reloaded = (OidcRegisteredService) servicesManager.findServiceBy(service.getId());
         assertEquals(service.getName() + "-Edited", reloaded.getName());
         assertEquals("mcp-oidc-secret-value", reloaded.getClientSecrets().getFirst().getValue());
+        assertEquals(webhook, reloaded.getProperties().get("webhookUrl").value());
+        val editedAroundSecret = casServiceAdministrationTools.saveServiceDefinition(redacted.replace("hooks.example.org", "other.example.org"), null);
+        assertFalse(editedAroundSecret.saved(), editedAroundSecret::toString);
+        assertTrue(editedAroundSecret.errors().getFirst().contains("edited around"), editedAroundSecret::toString);
 
         val newId = ThreadLocalRandom.current().nextLong(Integer.MAX_VALUE, Long.MAX_VALUE);
         val created = casServiceAdministrationTools.saveServiceDefinition("""
@@ -925,6 +934,35 @@ class CasMcpToolsTests extends BaseCasMcpTests {
         assertFalse(casServiceAdministrationTools.saveServiceDefinition("""
             {"@class": "org.apereo.cas.services.CasRegisteredService", "serviceId": "[", "name": "MCP-Bad", "id": 1}
             """, null).saved());
+    }
+
+    /**
+     * Secrets are replaced by name, every value of a map of headers is, and URLs keep everything but their user information
+     * and secret query parameters; arguments of MCP calls are recorded the same way, with ticket identifiers as references.
+     */
+    @Test
+    void verifyRedaction() {
+        val document = JsonMapper.builder().build().readTree("""
+            {"clientSecret":"secret-one","bearerToken":"token-one","jwtAccessToken":true,
+             "accessTokenExpirationPolicy":{"timeToKill":"PT1H"},
+             "headers":{"Authorization":"Basic header-one","Content-Type":"application/json"},
+             "endpoint":"https://user:password-one@api.example.org/v1?api_key=key-one&page=2",
+             "sources":["ldap://cn=admin:password-two@ldap.example.org"]}
+            """);
+        CasMcpRedaction.redact(document);
+        val redacted = document.toString();
+        for (val secret : List.of("secret-one", "token-one", "header-one", "password-one", "key-one", "password-two", "application/json")) {
+            assertFalse(redacted.contains(secret), redacted);
+        }
+        assertTrue(redacted.contains("PT1H") && redacted.contains("api.example.org/v1?api_key=<redacted>&page=2"), redacted);
+        assertTrue(document.path("jwtAccessToken").asBoolean());
+
+        assertEquals(CasMcpRedaction.REDACTED, CasMcpRedaction.redactArgument("token", "a.b.c"));
+        assertEquals(CasMcpSessionReferences.of("TGT-1-mcp"), CasMcpRedaction.redactArgument("ticketId", "TGT-1-mcp"));
+        val reference = CasMcpSessionReferences.of("TGT-2-mcp");
+        assertEquals(reference, CasMcpRedaction.redactArgument("ticketId", reference));
+        assertFalse(CasMcpRedaction.redactArgument("definition", "{\"clientSecret\":\"secret-two\"}").contains("secret-two"));
+        assertEquals("casuser", CasMcpRedaction.redactArgument("username", "casuser"));
     }
 
     @Test
@@ -986,6 +1024,7 @@ class CasMcpToolsTests extends BaseCasMcpTests {
         val serviceUrl = newServiceUrl();
         servicesManager.save(newRegisteredService(serviceUrl, Map.of(), new ReturnAllAttributeReleasePolicy()));
         assertEquals("JWT service tickets are not configured", casJwtTokenTools.decodeJwtTicket("a.b.c", serviceUrl, null).reason());
+        assertEquals(CasMcpRedaction.REDACTED, findAuditedOperation("service", serviceUrl).arguments().get("token"));
         assertTrue(casJwtTokenTools.decodeJwtTicket("a.b.c", "https://unknown-" + UUID.randomUUID() + ".org", null).reason().startsWith("No registered service"));
 
         assertNotNull(casX509Tools.inspectCertificate("not a certificate").reason());

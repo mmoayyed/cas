@@ -33,7 +33,9 @@ description: "Review and extend the CAS MCP server (support/cas-server-support-m
 - Tools summarize; they never return serialized CAS objects (tickets, services' secrets) or attribute values outside
   findPerson/previewAttributeRelease/previewSamlResponse/previewOidcClaims. Ticket-granting ticket ids are bearer tokens: return
   `CasMcpSessionReferences.of(id)` and accept references back through `CasMcpSessionReferences.resolve` (with the
-  username). Service JSON from findService/matchService goes through the secret redaction in `CasServiceManagementTools`.
+  username). Service JSON from findService/matchService goes through `CasMcpRedaction.redact` (secret and credential names,
+  every value of a `*headers` map, URL user info and secret query parameters); audit and confirmation arguments go through
+  `CasMcpRedaction.redactArgument` (credential-named arguments redacted, `ticketId` recorded as a session reference).
 - Never scan the ticket registry (`getTickets(predicate)`) for a person's tickets: use `query` by type and principal
   (`CasOAuthTools.findTokens`, shared by the find and revoke token tools), which Redis answers from its per-user index;
   re-apply exact matching afterwards, since some registries (the default one, Redis, Hazelcast) match the principal ignoring case.
@@ -75,8 +77,9 @@ description: "Review and extend the CAS MCP server (support/cas-server-support-m
   (SAML1 preview, `CasMcpSaml1Configuration`) and `CasMcpGroupMembershipSource` (Grouper, SCIM, Syncope in `mcp.groups`, each
   returning empty when its system is not configured). CAS ticket expiration overrides of a service (TGT, ST, PT, PGT) are read
   from the service, since only the OAuth builders implement `buildTicketExpirationPolicyFor`.
-- `saveServiceDefinition` restores `<redacted>` values (`CasServiceManagementTools.REDACTED`, `redact`) from the saved service at
-  the same JSON path and refuses when none is saved; `rotateClientSecret` is the only tool that returns a secret, once.
+- `saveServiceDefinition` restores values carrying `<redacted>`, whole or in part (a URL), from the saved service at the same
+  JSON path when they still equal what findService showed (the redacted saved tree), and refuses when none is saved or the
+  value was edited around the redaction; `rotateClientSecret` is the only tool that returns a secret, once.
 - Locals whose declared type is generic may not be declared `final Type<...> name;` (regex rule); use a helper returning a record.
 - A new tool also goes into `CAS_TOOLS` (`CasMcpServerTests`, `mcp-server-tools/script.js` when core), the role-denial
   lists, `FeatureDisabledTests`, and the tables and feature-toggle list in `Admin-MCP-Server.md`. A new optional group also
@@ -183,7 +186,7 @@ description: "Review and extend the CAS MCP server (support/cas-server-support-m
   `McpFederationTestConfiguration` declares the validator. `mcp-server-saml-oidc` gets a JWT token through the password grant,
   plain and DPoP-bound (`jose` keys, `cas.createJwt` proofs with `ath`).
 - `CasMcpEvaluationContextFactory` hands the username to the principal resolvers as the current principal. Without attribute repositories the chain holds only `EchoingPrincipalResolver`, which echoes the current principal, so resolving without one yields `NullPrincipal` (`nobody`).
-- OAuth/OIDC services serialize their secret as `clientSecrets` (a list of objects with `value`); `getClientSecret()` is `@JsonIgnore`. Redaction of service definitions must cover the plural property, which `SECRET_PROPERTY` in `CasServiceManagementTools` does with `secrets?`.
+- OAuth/OIDC services serialize their secret as `clientSecrets` (a list of objects with `value`); `getClientSecret()` is `@JsonIgnore`. Redaction of service definitions must cover the plural property, which `SECRET_NAME` in `CasMcpRedaction` does with `secrets?`.
 - `CasOidcTools.checkOidcClientResource` reuses `RegisteredServiceOAuthResourceMatcher` (`isValidResource`,
   `findAllowedResource`) so the tool and the protocol endpoints decide resource indicators the same way; new tools are
   added to `CasMcpServerTests.CAS_TOOLS` and to the optional-tool lists of the `mcp-server-*` scenarios.
@@ -216,3 +219,11 @@ description: "Review and extend the CAS MCP server (support/cas-server-support-m
 - `previewOidcClaims` calls the real `OAuth20ProfileScopeToAttributesFilter` with a null token (only userinfo claims read
   it) and per-scope policies from `OidcAttributeReleasePolicyFactory.resolvePolicies`; the MCP tests stub both beans in
   `McpFederationTestConfiguration`, plus `oidcAttributeToScopeClaimMapper`, which scope release policies look up by name.
+- The endpoint requires `ROLE_MCP_ADMIN`, `ROLE_MCP_OPERATOR` or `MCP_OPERATOR_STEP_UP` (`casMcpEndpointConfigurer`); tests of
+  a role that does not cover a tool use the `mcpoperatoronly` user (`MCP_OPERATOR_ONLY`), since `casuser` is refused with 403.
+- `CasMcpAccessFilter` (after `SecurityContextHolderFilter`) checks `Origin` (CAS origin or CORS origins), throttles 401s
+  that carried credentials per client address with `cas.authn.throttle.failure` threshold/range/window, and audits refusals
+  through `CasMcpAuditor.recordAccess` (`MCP_ACCESS_*`); the bearer filter sets the token's principal and client as request
+  attributes for it. `CasMcpSessionBindingFilter` (after `AuthorizationFilter`) binds `Mcp-Session-Id` to name (+ client id)
+  and answers other users, or unbound ids, with 404. Session idle timeout and cap are `cas.mcp.session-idle-timeout` and
+  `cas.mcp.max-sessions`, applied in `casMcpTransportContextCustomizer`.

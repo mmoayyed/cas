@@ -1,6 +1,7 @@
 package org.apereo.cas.mcp.tools;
 
 import module java.base;
+import org.apereo.cas.mcp.CasMcpRedaction;
 import org.apereo.cas.services.RegisteredService;
 import org.apereo.cas.services.ServicesManager;
 import com.fasterxml.jackson.annotation.JsonInclude;
@@ -45,7 +46,7 @@ public class CasServiceAdministrationTools {
      */
     @McpTool(description = "Save a registered service (application) definition, given as JSON including its @class: a new "
         + "service when its id is not in use, or a replacement of the service with that id. Values shown as "
-        + CasServiceManagementTools.REDACTED + " by findService keep the secrets of the saved service, so a definition "
+        + CasMcpRedaction.REDACTED + " by findService keep the secrets of the saved service, so a definition "
         + "read with findService can be edited and saved back; they are refused when no saved service has that id. The "
         + "definition must be readable and its service id pattern a valid regular expression; use validateServiceDefinition "
         + "first to check which applications it would match. The definition is not echoed back.",
@@ -70,10 +71,13 @@ public class CasServiceAdministrationTools {
         val errors = new ArrayList<String>();
         if (containsRedacted(candidate)) {
             if (existing == null) {
-                return SavedService.refused(List.of("The definition carries " + CasServiceManagementTools.REDACTED
+                return SavedService.refused(List.of("The definition carries " + CasMcpRedaction.REDACTED
                     + " values, but no saved service has the id " + id + " to keep them from"));
             }
-            restoreRedacted(candidate, MAPPER.readTree(registeredServiceParser.toString(existing)), "$", errors);
+            val savedDefinition = MAPPER.readTree(registeredServiceParser.toString(existing));
+            val shownDefinition = savedDefinition.deepCopy();
+            CasMcpRedaction.redact(shownDefinition);
+            restoreRedacted(candidate, savedDefinition, shownDefinition, "$", errors);
             if (!errors.isEmpty()) {
                 return SavedService.refused(errors);
             }
@@ -122,47 +126,49 @@ public class CasServiceAdministrationTools {
 
     private static boolean containsRedacted(final JsonNode node) {
         if (node.isString()) {
-            return CasServiceManagementTools.REDACTED.equals(node.asString());
+            return CasMcpRedaction.isRedacted(node.asString());
         }
         return node.valueStream().anyMatch(CasServiceAdministrationTools::containsRedacted);
     }
 
-    private static void restoreRedacted(final JsonNode candidate, final JsonNode existing, final String path, final List<String> errors) {
+    /**
+     * Put back the saved values that a definition read with findService shows redacted, whole or in part, such as a
+     * client secret or a URL whose password was replaced. A value is put back only when it is still exactly what findService
+     * showed for the saved service; one that was edited around a redaction is refused, since CAS cannot tell what the
+     * secret should become.
+     */
+    private static void restoreRedacted(final JsonNode candidate, final JsonNode existing, final JsonNode shown,
+                                        final String path, final List<String> errors) {
         if (candidate instanceof final ObjectNode objectNode) {
             for (val name : objectNode.properties().stream().map(Map.Entry::getKey).toList()) {
-                val value = objectNode.get(name);
-                val saved = existing.path(name);
-                if (isRedacted(value)) {
-                    if (saved.isMissingNode() || saved.isNull() || isRedacted(saved)) {
-                        errors.add("%s.%s is %s, but the saved service has no value there to keep".formatted(path, name,
-                            CasServiceManagementTools.REDACTED));
-                    } else {
-                        objectNode.set(name, saved.deepCopy());
-                    }
-                } else {
-                    restoreRedacted(value, saved, path + '.' + name, errors);
-                }
+                val location = path + '.' + name;
+                restoreValue(objectNode.get(name), existing.path(name), shown.path(name), location, errors)
+                    .ifPresent(saved -> objectNode.set(name, saved));
             }
         } else if (candidate instanceof final ArrayNode arrayNode) {
             for (var index = 0; index < arrayNode.size(); index++) {
-                val value = arrayNode.get(index);
-                val saved = existing.path(index);
-                if (isRedacted(value)) {
-                    if (saved.isMissingNode() || saved.isNull() || isRedacted(saved)) {
-                        errors.add("%s[%s] is %s, but the saved service has no value there to keep".formatted(path, index,
-                            CasServiceManagementTools.REDACTED));
-                    } else {
-                        arrayNode.set(index, saved.deepCopy());
-                    }
-                } else {
-                    restoreRedacted(value, saved, path + '[' + index + ']', errors);
-                }
+                val position = index;
+                restoreValue(arrayNode.get(index), existing.path(index), shown.path(index), path + '[' + index + ']', errors)
+                    .ifPresent(saved -> arrayNode.set(position, saved));
             }
         }
     }
 
-    private static boolean isRedacted(final JsonNode node) {
-        return node.isString() && CasServiceManagementTools.REDACTED.equals(node.asString());
+    private static Optional<JsonNode> restoreValue(final JsonNode value, final JsonNode saved, final JsonNode shown,
+                                                   final String location, final List<String> errors) {
+        if (!value.isString() || !CasMcpRedaction.isRedacted(value.asString())) {
+            restoreRedacted(value, saved, shown, location, errors);
+            return Optional.empty();
+        }
+        if (saved.isMissingNode() || saved.isNull() || (saved.isString() && CasMcpRedaction.isRedacted(saved.asString()))) {
+            errors.add("%s carries %s, but the saved service has no value there to keep".formatted(location, CasMcpRedaction.REDACTED));
+            return Optional.empty();
+        }
+        if (!shown.isString() || !value.asString().equals(shown.asString())) {
+            errors.add("%s was edited around %s; give its full value instead".formatted(location, CasMcpRedaction.REDACTED));
+            return Optional.empty();
+        }
+        return Optional.of(saved.deepCopy());
     }
 
     private static String abbreviate(final Exception e) {

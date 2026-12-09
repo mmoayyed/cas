@@ -20,5 +20,12 @@
     "authorities": [
       "ROLE_USER"
     ]
+  },
+  {
+    "username": "mcpoperatoronly",
+    "password": "{noop}Mellon",
+    "authorities": [
+      "ROLE_MCP_OPERATOR"
+    ]
   }
 ]
