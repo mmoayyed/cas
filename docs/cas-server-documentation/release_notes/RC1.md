@@ -6,6 +6,85 @@ release:
   line: 8.2.0 development
   summary: >-
     The first release candidate of the 8.2.0 line is in progress. This page fills in as changes land on the development branch.
+  upgrade:
+    - title: Redis ticket registry
+      type: action
+      area: tickets
+      section: Redis Ticket Registry
+      text: >-
+        Requires Redis 7 or later and does not read tickets written by earlier CAS versions. Plan for users to sign in
+        again; old tickets expire on their own. The previous search index is dropped and rebuilt at startup.
+    - title: Public OAuth clients
+      type: action
+      area: oidc
+      section: OAuth & OpenID Connect
+      text: >-
+        Must use PKCE with `S256`, handle refresh token rotation, and cannot use the client credentials grant or present
+        refresh tokens as token exchange subjects. Clients configured for a client secret method without a secret count as public.
+    - title: Client assertions and revocation
+      type: action
+      area: oidc
+      section: OAuth & OpenID Connect
+      text: >-
+        Client assertions must name the issuer as their only audience; assertions addressed to the token endpoint are refused.
+        An explicit JWT type must be `client-authentication+jwt`. Every confidential client must authenticate to revoke tokens.
+    - title: Authorization requests and responses
+      type: action
+      area: oidc
+      section: OAuth & OpenID Connect
+      text: >-
+        Token requests must use the redirect URI of the original authorization request. Tokens are no longer returned in
+        query responses, and an ID token from the authorization endpoint requires a `nonce`. Clients required to use pushed
+        authorization requests cannot bypass them through the OAuth endpoint. Authorization responses include `iss` by default.
+    - title: Consent and dynamic registration
+      type: action
+      area: oidc
+      section: OAuth & OpenID Connect
+      text: >-
+        Dynamically registered clients ask for consent unless an administrator exempts the client. Silent requests for an
+        application that would ask for consent return `consent_required`, even with consent remembered by the browser.
+        Existing dynamic and client ID metadata registrations follow current refresh grant and rotation rules when loaded.
+    - title: Refresh token lifetime and discovery
+      type: changed
+      area: oidc
+      section: OAuth & OpenID Connect
+      text: >-
+        Rotating a refresh token no longer extends the original grant's lifetime. Discovery no longer lists `device_code`
+        as a response type or `RSA1_5` for encryption by default; review clients that rely on these advertised values.
+    - title: Dynamically assigned scopes
+      type: changed
+      area: oidc
+      section: OAuth & OpenID Connect
+      text: >-
+        Clients registered without scopes no longer receive UMA scopes. Applications must be registered with the UMA scopes
+        they request. MCP clients registered without scopes receive `mcp:read`, but must request `mcp:write` and verifiable
+        credential scopes explicitly.
+    - title: Remote OpenID Connect keys
+      type: action
+      area: oidc
+      section: OAuth & OpenID Connect
+      text: >-
+        Remote client key sets must be reachable directly from CAS; requests connect to the IP addresses CAS validated.
+    - title: Secure cookies
+      type: action
+      area: tickets
+      section: Tickets & Sessions
+      text: >-
+        Cookies with `SameSite=None`, the default policy, are always marked `Secure`, even when configured otherwise.
+        Review deployments that serve these cookies over plain HTTP.
+  highlights:
+    - section: Redis Ticket Registry
+      type: changed
+      summary: >-
+        Per-user ticket indexes, batched operations and compact storage reduce registry work and memory use for large deployments.
+    - section: Palantir
+      summary: >-
+        Compare applications, inspect access, revoke sessions and consent, manage credentials, and recover deleted applications
+        from a dashboard with faster loading and clearer feedback.
+    - section: MCP Server
+      summary: >-
+        New tools preview claims and SAML responses, check applications, rotate keys and revoke account access, with role-aware
+        tool discovery and time limits for read tools that call external systems.
   facts:
     - label: Requires
       value: JDK 25
@@ -386,7 +465,8 @@ The [MCP server](../installation/Admin-MCP-Server.html) offers more tools, promp
   in the encoding the token endpoint expects, filters audit records by their action before counting them, refreshes
   Heimdall only while it is shown, and escapes values from CAS in more of its messages.
 
-## Other Stuff
+### Service Registries
+{: .fixed data-area="services"}
 
 - {: .fixed} The Git repositories behind the [Git service registry](../services/Git-Service-Management.html) and SAML2
   metadata always check out the configured branch, never a tag of the same name, and an existing clone switches to a newly
@@ -398,6 +478,9 @@ The [MCP server](../installation/Admin-MCP-Server.html) offers more tools, promp
   an object that cannot be read as a service definition is skipped instead of stopping the load or the Pub/Sub listener,
   definitions are looked up by their exact identifier, renaming a definition no longer leaves its earlier copy behind,
   deleting a definition no longer creates its bucket, and a definition without a description can be saved.
+
+## Other Stuff
+
 - {: .changed data-area="project"} Pull requests to CAS carry an *AI Disclosure* block and ask the contributor to confirm,
   as a person, that they built, tested and read the change. Pull requests that look like unverified agent output are
   labeled for human verification with one explanatory comment. See
