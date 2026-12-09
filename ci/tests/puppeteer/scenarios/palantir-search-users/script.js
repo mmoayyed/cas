@@ -424,6 +424,25 @@ async function verifySessionAndTokenCards(page, failures) {
 }
 
 /**
+ * Sign in at the CAS login page. Passwordless authentication is on, so the page asks for the username first; the
+ * passwordless accounts of this scenario then ask for their password.
+ *
+ * @param page the puppeteer page
+ * @param username the username
+ * @param password the password
+ */
+async function signInWithPassword(page, username = "casuser", password = "Mellon") {
+    await cas.gotoLogin(page);
+    await cas.type(page, "#username", username);
+    await cas.pressEnter(page);
+    await cas.waitForNavigation(page);
+    await page.waitForSelector("#password", {visible: true, timeout: 10000});
+    await cas.type(page, "#password", password, true);
+    await cas.pressEnter(page);
+    await cas.waitForNavigation(page);
+}
+
+/**
  * Sign casuser in twice from another browser, then end every SSO session of casuser from the Users page: the page
  * asks first, naming the user, and CAS holds no session of casuser afterwards.
  *
@@ -439,8 +458,7 @@ async function verifyEndAllSessions(browser, page) {
     for (let attempt = 0; attempt < 2; attempt++) {
         const context = await browser.createBrowserContext();
         const other = await cas.newPage(context);
-        await cas.gotoLogin(other);
-        await cas.loginWith(other);
+        await signInWithPassword(other);
         await context.close();
     }
     const before = await page.evaluate(async () => (await $.get(`${CasActuatorEndpoints.ssoSessions()}/users/casuser`)).activeSsoSessions?.length ?? 0);
@@ -706,8 +724,7 @@ async function verifyUnlockUser(browser, page) {
     const context = await browser.createBrowserContext();
     const other = await cas.newPage(context);
     for (let attempt = 0; attempt < 3; attempt++) {
-        await cas.gotoLogin(other);
-        await cas.loginWith(other, username, "WrongPassword");
+        await signInWithPassword(other, username, "WrongPassword");
     }
     await context.close();
     const before = await page.evaluate(async (user) => (await $.get(`${CasActuatorEndpoints.throttles()}?username=${user}`)).length, username);

@@ -2746,13 +2746,14 @@ function makeDataTableRowsKeyboardReachable(table, selector) {
  * on a row that is gone, it moves to the row that took the first removed row's place, or the one before it, or to the
  * table's search field once the table is empty.
  *
- * @param rows the rows, as a DataTables row selector result, such as <code>table.row(node)</code>
+ * @param rows the rows, as a DataTables row or rows selector result, such as <code>table.row(node)</code> or
+ *             <code>table.rows(selector)</code>
  */
 function removePalantirRows(rows) {
     const table = rows.table();
     const node = table.node();
     const container = $(node).closest(".dt-container")[0] ?? node;
-    const removed = rows.nodes().toArray();
+    const removed = typeof rows.nodes === "function" ? rows.nodes().toArray() : [rows.node()].filter(Boolean);
     const active = document.activeElement;
     const lost = !active || active === document.body || removed.some(row => row.contains(active)) || container.contains(active);
     const shown = $(node).find("tbody > tr").toArray();

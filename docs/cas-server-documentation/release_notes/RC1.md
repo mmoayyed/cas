@@ -448,6 +448,8 @@ The [MCP server](../installation/Admin-MCP-Server.html) offers more tools, promp
   both themes, stacks the log panes on narrow screens, and keeps the keyboard on a table after a row is removed.
 - {: .fixed data-area="ui"} [Palantir](../installation/Admin-Dashboard.html) offers the heap dump download also when
   HTTP exchanges are not recorded, and says when the download fails.
+- {: .fixed data-area="ui"} [Palantir](../installation/Admin-Dashboard.html) no longer sends the pages of
+  administrators, hidden, to users who may only see applications.
 - {: .fixed data-area="ui"} [Palantir](../installation/Admin-Dashboard.html) notices an expired sign-in session with its
   next request instead of at its next session check, and logs failures nobody handled with what the request was.
   Wide tables scroll sideways on their own.

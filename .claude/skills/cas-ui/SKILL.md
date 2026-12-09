@@ -7,6 +7,9 @@ description: "Change CAS views and presentation: Thymeleaf render path, theme re
 
 ## View and presentation layer
 
+- Thymeleaf runs `th:replace`/`th:insert` before `th:if`/`th:unless` on the same element, so the condition is never
+  evaluated and the fragment is always included. Put the condition on a wrapping `<th:block th:if="...">` (Palantir's
+  administrator pages were sent, hidden, to every user this way).
 - Entry points: `support/cas-server-support-thymeleaf` (auto-configuration),
   `support/cas-server-support-thymeleaf-core` (resolvers, views, dialect),
   `support/cas-server-support-themes-core` (theme resolvers and theme sources),

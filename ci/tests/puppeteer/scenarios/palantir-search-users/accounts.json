@@ -1,0 +1,17 @@
+{
+  "@class" : "java.util.LinkedHashMap",
+  "casuser" : {
+    "@class" : "org.apereo.cas.api.PasswordlessUserAccount",
+    "username": "casuser",
+    "email": "casuser@example.org",
+    "name" : "CAS User",
+    "requestPassword": true
+  },
+  "palantirlocked" : {
+    "@class" : "org.apereo.cas.api.PasswordlessUserAccount",
+    "username": "palantirlocked",
+    "email": "palantirlocked@example.org",
+    "name" : "Locked User",
+    "requestPassword": true
+  }
+}

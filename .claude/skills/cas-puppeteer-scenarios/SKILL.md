@@ -44,6 +44,11 @@ description: "Write and review puppeteer scenarios (ci/tests/puppeteer/scenarios
 - Static template accessibility scans give false positives (inputs wrapped by their `<label>`, ids in exclusive
   `th:if`/`th:unless` branches, targets added by `th:replace` fragments or JavaScript); confirm in the rendered page.
 
+- With `passwordless-webflow` among the dependencies, `/cas/login` asks for the username only, so `cas.loginWith` waits for
+  a password field that never comes. Give the scenario passwordless JSON accounts with `requestPassword: true` and submit
+  the username before the password (`signInWithPassword` in `palantir-search-users`). Palantir's own sign-in is
+  `/cas/adminlogin` and keeps both fields.
+
 ## Server behavior to assert
 
 - Strapi 5.61.1's CAS provider requires `email_verified` to be boolean `true`; seed it for the scenario's fixture user

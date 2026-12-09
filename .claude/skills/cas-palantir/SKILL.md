@@ -91,7 +91,8 @@ General view, theme and template rules are in the `cas-ui` skill.
   like a poll's, with Refresh); call the function it returns to read again so the pill follows. A lookup that fills a
   panel goes through `PalantirBusy.during`; a request nobody awaits still gets a `.fail`. Outcomes use
   `PalantirDialogs.done/error/info/confirm/wait`, never `Swal.fire("Success", ...)`. Remove table rows with
-  `removePalantirRows(rows)`, which keeps the focus on the table. "Single Sign-On" in labels, both parts capitalized.
+  `removePalantirRows(rows)`, which keeps the focus on the table and takes `table.row(...)` (whose API has
+  `node()`) as well as `table.rows(...)` (`nodes()`). "Single Sign-On" in labels, both parts capitalized.
 - A library only one page uses goes into that page's bundle (`scripts` in casPalantirDashboardView.html), its
   stylesheet too: `PalantirScripts` loads a `.css` entry as a stylesheet placed before Palantir's own. Palantir's
   layout sets `deviceScriptsDisabled`, so fragments/scripts.html leaves out fingerprintjs and dexie.

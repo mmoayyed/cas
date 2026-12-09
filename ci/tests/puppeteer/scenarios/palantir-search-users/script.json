@@ -16,6 +16,7 @@
 
     "--cas.authn.surrogate.simple.surrogates.casuser=banderson,jsmith",
     "--cas.authn.attribute-repository.stub.attributes.mail=casuser@example.org",
+    "--cas.authn.passwordless.accounts.json.location=file:${PWD}/ci/tests/puppeteer/scenarios/${SCENARIO}/accounts.json",
 
     "--spring.security.user.name=casadmin",
     "--spring.security.user.password=password",
