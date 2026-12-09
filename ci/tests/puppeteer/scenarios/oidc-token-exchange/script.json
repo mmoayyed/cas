@@ -16,6 +16,9 @@
     "--cas.authn.attribute-repository.stub.attributes.gender=female",
     "--cas.authn.attribute-repository.stub.attributes.preferred_username=casuser",
 
+    "--cas.authn.oauth.trusted-issuers[0].issuer=https://idp.example.org",
+    "--cas.authn.oauth.trusted-issuers[0].jwks=file:${PWD}/ci/tests/puppeteer/scenarios/${SCENARIO}/trusted-issuer-keys.json",
+
     "--cas.service-registry.core.init-from-json=true",
     "--cas.service-registry.json.location=file:${PWD}/ci/tests/puppeteer/scenarios/${SCENARIO}/services"
   ],

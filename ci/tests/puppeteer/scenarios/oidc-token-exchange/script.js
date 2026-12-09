@@ -1,5 +1,7 @@
 const assert = require("assert");
 const crypto = require("crypto");
+const fs = require("fs");
+const path = require("path");
 const cas = require("../../cas.js");
 
 const BASE_TOKEN_URL = "https://localhost:8443/cas/oidc/token";
@@ -490,7 +492,71 @@ async function verifyTokenExchangeNativeSso() {
     }
 }
 
+async function signOutsideToken(type, payload) {
+    const jwks = JSON.parse(fs.readFileSync(path.join(__dirname, "trusted-issuer-keys.json"), "utf8"));
+    const key = crypto.createPrivateKey({key: jwks.keys[0], format: "jwk"});
+    return cas.createJwt(payload, key, "RS256", {header: {typ: type, kid: jwks.keys[0].kid}});
+}
+
+async function verifyTrustedOutsideIssuer() {
+    await cas.log("Exchanging a JWT of a trusted outside issuer for an access token...");
+    const now = Math.floor(Date.now() / 1000);
+    const claims = {
+        iss: "https://idp.example.org",
+        sub: "casuser",
+        aud: "https://localhost:8443/cas/oidc",
+        iat: now,
+        exp: now + 120,
+        jti: crypto.randomUUID()
+    };
+    const subjectTokenType = encodeURIComponent("urn:ietf:params:oauth:token-type:jwt");
+    const exchangeParams = (token) => `grant_type=${encodeURIComponent("urn:ietf:params:oauth:grant-type:token-exchange")}`
+        + `&subject_token=${token}&subject_token_type=${subjectTokenType}`;
+    const subjectToken = await signOutsideToken("JWT", claims);
+    const exchanged = await cas.doPost(`${BASE_TOKEN_URL}?${exchangeParams(subjectToken)}`, "", {
+        "Content-Type": "application/json",
+        "Authorization": `Basic ${btoa("client:secret")}`
+    }, (res) => res.data, (error) => {
+        throw `Operation failed to exchange the token of a trusted outside issuer: ${error}`;
+    });
+    assert(exchanged.access_token !== undefined);
+    assert(exchanged.refresh_token === undefined);
+    assert(exchanged.expires_in <= 120);
+
+    await cas.log("Tokens of a trusted outside issuer are refused for other token types, other audiences, or applications that do not list the issuer...");
+    await verifyRefusedExchange(`${exchangeParams(subjectToken)}&requested_token_type=${encodeURIComponent("urn:ietf:params:oauth:token-type:refresh_token")}`,
+        "client:secret", "invalid_request");
+    await verifyRefusedExchange(exchangeParams(await signOutsideToken("JWT", {...claims, aud: "https://other.example.org"})),
+        "client:secret", "invalid_request");
+    await verifyRefusedExchange(exchangeParams(subjectToken), "client2:secret2", "invalid_request");
+
+    await cas.log("Redeeming an identity assertion grant (ID-JAG) of a trusted outside issuer with the JWT bearer grant...");
+    const grantParams = (grant) => `grant_type=${encodeURIComponent("urn:ietf:params:oauth:grant-type:jwt-bearer")}&assertion=${grant}`;
+    const grant = await signOutsideToken("oauth-id-jag+jwt", {...claims, client_id: "client", scope: "openid profile"});
+    const redeemed = await cas.doPost(`${BASE_TOKEN_URL}?${grantParams(grant)}`, "", {
+        "Content-Type": "application/json",
+        "Authorization": `Basic ${btoa("client:secret")}`
+    }, (res) => res.data, (error) => {
+        throw `Operation failed to redeem the identity assertion grant: ${error}`;
+    });
+    assert(redeemed.access_token !== undefined);
+    assert(redeemed.token_type === "Bearer");
+    assert(redeemed.refresh_token === undefined);
+    assert(redeemed.scope.split(" ").includes("openid"));
+    await verifyRefusedExchange(grantParams(await signOutsideToken("oauth-id-jag+jwt", {...claims, client_id: "client2"})),
+        "client:secret", "invalid_grant");
+    await verifyRefusedExchange(grantParams(await signOutsideToken("oauth-id-jag+jwt", {...claims, client_id: "client", aud: "https://other.example.org"})),
+        "client:secret", "invalid_grant");
+
+    await cas.doGet("https://localhost:8443/cas/oidc/.well-known/openid-configuration", (res) => {
+        assert(res.data.authorization_grant_profiles_supported.includes("urn:ietf:params:oauth:grant-profile:id-jag"));
+    }, (error) => {
+        throw error;
+    });
+}
+
 (async () => {
+    await verifyTrustedOutsideIssuer();
     await verifyTokenExchangeTypes();
     await verifyTokenExchangeRefusals();
     await verifyTokenExchangeNativeSso();

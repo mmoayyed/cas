@@ -58,7 +58,8 @@ public class OidcAccessTokenTokenExchangeGrantRequestExtractor extends AccessTok
      * Extract the token exchange request from the subject token. An ID token is the subject only along with the device
      * secret it is bound to, and the exchanged token stays within the single sign-on session the ID token names. An ID
      * token presented for an Identity Assertion JWT Authorization Grant (ID-JAG) needs no device secret: the grant stays
-     * within the single sign-on session the ID token was issued in, and expires no later than the ID token.
+     * within the single sign-on session the ID token was issued in, and expires no later than the ID token. The ID
+     * token of another OpenID provider that CAS settings trust is the subject as any token of a trusted issuer is.
      *
      * @param request  the request
      * @param response the response
@@ -75,7 +76,7 @@ public class OidcAccessTokenTokenExchangeGrantRequestExtractor extends AccessTok
         val subjectToken = requestParameterResolver.resolveRequestParameter(request, OAuth20Constants.SUBJECT_TOKEN)
             .orElseThrow(() -> new IllegalArgumentException("Subject token cannot be undefined"));
 
-        if (subjectTokenType == OAuth20TokenExchangeTypes.ID_TOKEN) {
+        if (subjectTokenType == OAuth20TokenExchangeTypes.ID_TOKEN && findOutsideSubjectClaims(request, subjectToken).isEmpty()) {
             val identityAssertionGrant = OidcTokenExchangeGrantTypeTokenRequestValidator.isIdJagRequested(requestParameterResolver, request);
             if (!identityAssertionGrant) {
                 OidcTokenExchangeGrantTypeTokenRequestValidator.ensureDeviceSecretActorToken(requestParameterResolver, request);
@@ -126,7 +127,7 @@ public class OidcAccessTokenTokenExchangeGrantRequestExtractor extends AccessTok
         val issuer = getConfigurationContext().getObject().getIssuerService().determineIssuer(Optional.empty());
         val targets = new LinkedHashSet<>(context.getTokenExchangeTargets());
         val audienceContext = targets.remove(issuer) ? context.withTokenExchangeTargets(targets) : context;
-        val nativeSso = context.getSubjectTokenType() == OAuth20TokenExchangeTypes.ID_TOKEN
+        val nativeSso = context.getSubjectTokenType() == OAuth20TokenExchangeTypes.ID_TOKEN && context.getSubjectTokenIssuer() == null
             && (context.getRequestedTokenType() == OAuth20TokenExchangeTypes.ACCESS_TOKEN
             || context.getRequestedTokenType() == OAuth20TokenExchangeTypes.JWT);
         return nativeSso

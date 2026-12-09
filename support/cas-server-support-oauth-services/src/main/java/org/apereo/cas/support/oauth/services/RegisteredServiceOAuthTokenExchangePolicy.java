@@ -74,6 +74,17 @@ public interface RegisteredServiceOAuthTokenExchangePolicy extends Serializable 
     }
 
     /**
+     * Whether the client may exchange tokens of a trusted issuer outside CAS, or present identity assertion grants it
+     * issued. CAS settings define which issuers are trusted at all; the policy lists those the client accepts.
+     *
+     * @param issuer the issuer of the token
+     * @return true/false
+     */
+    default boolean isSubjectIssuerAllowed(final String issuer) {
+        return false;
+    }
+
+    /**
      * Whether the client may present an actor token issued to another client. A client always acts with its own
      * tokens; with tokens of other clients only when the policy lists them.
      *

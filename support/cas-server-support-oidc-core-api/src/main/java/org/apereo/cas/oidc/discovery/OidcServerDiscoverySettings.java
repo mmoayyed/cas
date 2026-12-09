@@ -109,6 +109,10 @@ public class OidcServerDiscoverySettings {
     @JsonProperty("revocation_endpoint_auth_methods_supported")
     private Set<String> revocationEndpointAuthMethodsSupported;
 
+    @JsonProperty("authorization_grant_profiles_supported")
+    @JsonInclude(JsonInclude.Include.NON_EMPTY)
+    private Set<String> authorizationGrantProfilesSupported;
+
     @JsonProperty("revocation_endpoint_auth_signing_alg_values_supported")
     private Set<String> revocationEndpointAuthSigningAlgValuesSupported;
 

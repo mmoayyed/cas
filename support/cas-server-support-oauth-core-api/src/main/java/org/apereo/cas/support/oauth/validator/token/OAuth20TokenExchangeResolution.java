@@ -52,6 +52,13 @@ public class OAuth20TokenExchangeResolution {
      */
     public static final String SESSION = "session";
 
+    /**
+     * Verified claims of a subject token issued by a trusted issuer outside CAS, by the token the request presented. The
+     * validator keeps them once it has accepted the token; the extractor treats the subject token as such only when they
+     * are kept.
+     */
+    public static final String OUTSIDE_SUBJECT_CLAIMS = "outsideSubjectClaims";
+
     private static final String REQUEST_ATTRIBUTE = OAuth20TokenExchangeResolution.class.getName();
 
     private final Map<String, Object> resolved = new HashMap<>();

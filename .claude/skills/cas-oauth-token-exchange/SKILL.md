@@ -86,6 +86,31 @@ General OAuth/OIDC protocol rules (resource indicators, DPoP, request objects) a
   `cas.authn.oidc.id-token.id-jag-max-time-to-live`. Discovery adds `identity_chaining_requested_token_types_supported`
   with the token exchange grant. Palantir: two mapped fields (the client id value may be empty), `id-jag` among the
   requested token type suggestions. Not yet: `email`/`aud_sub`, `acr`/`amr`, `tenant`, `act`, accepting ID-JAGs.
+- Trusted issuers outside CAS (E1 part 2): `cas.authn.oauth.trusted-issuers` defines them, `OAuth20TrustedIssuers`
+  (`DefaultOAuth20TrustedIssuers`, in the configuration context) finds the issuer a JWT claims (unverified `iss`) and
+  verifies with nimbus: issuer keys from the settings JWKS (inline, URL, resource) or the metadata `jwks_uri` (OIDC then
+  RFC 8414 location; metadata `issuer` must match), asymmetric algorithms only, `typ` given by the caller, `iss`/`sub`/
+  `exp` required; an issuer is fetched at most once a minute (also after a failed fetch, which keeps the earlier keys)
+  and by one request at a time (per-issuer `ReentrantLock`, `tryLock` when keys are at hand). The policy's `allowedSubjectIssuers` (exact
+  match) lists the issuers an application accepts, for token exchange subjects and ID-JAG redemption alike. Token
+  exchange: `findOutsideIssuer` (base validator; `jwt`, OIDC also `id_token`; never CAS's own issuers) routes the
+  subject to `verifyOutsideSubjectToken` (policy listing the issuer checked before any fetch; `aud` =
+  `getOwnAudiences()` or the issuer's settings audiences, no `act`, `cnf` proven through `OAuth20Utils.isConfirmationProven`
+  (`invalid_dpop_proof` / certificate `invalid_request`), a public client only with a bound token; claims kept as
+  `OUTSIDE_SUBJECT_CLAIMS`) and `verifyOutsideSubject` (no actor token, access token or JWT only); the subject belongs to the requester. The extractor treats the subject as outside only when the validator kept
+  those claims, builds the user with `buildOutsideSubjectProfile` (principal resolution of `sub`; a `NullPrincipal`
+  falls back to `sub`; no claims copied) and enforces the application's access strategy for that user
+  (`verifyOutsideSubjectAccess`, also used by ID-JAG redemption: the user never signed in to CAS), an unstored access token expiring at the outside `exp`, no session, and sets
+  `AccessTokenRequestContext.subjectTokenIssuer`, which keeps the generator from recording the exchange and the OIDC
+  extractor from treating an outside ID token as native SSO. ID-JAG redemption is its own OIDC validator and extractor
+  (`OidcAccessTokenIdJagGrantRequest*`) for jwt-bearer assertions whose `typ` is `oauth-id-jag+jwt`; the self-signed
+  jwt-bearer classes skip those, and the interceptor authenticates jwt-bearer requests whose extractor
+  `requestMustBeAuthenticated()`. Checks: issuer listed, `aud` exactly the CAS issuer, `client_id` the authenticated
+  client, no `act`, `cnf` proven (`OAuth20Utils.isConfirmationProven`: `jkt` against the DPoP confirmation, `x5t#S256` against
+  the certificate digest, else refused), a public client only with a bound grant (draft 4.4), `jwt-dpop` not supported, resources valid and allowed, scopes from the `scope` claim, no refresh token; every refusal is
+  `invalid_grant` (extractor exceptions). Discovery adds `authorization_grant_profiles_supported` when jwt-bearer is
+  supported and trusted issuers exist. Tests: `OidcAccessTokenEndpointControllerTests.MvcTests` (trusted issuer from
+  `trusted-issuer-jwks.json`), `DefaultOAuth20TrustedIssuersTests` (in the OIDC test tree); scenario `oidc-token-exchange` signs with `trusted-issuer-keys.json` (`*.jwks` files under ci/tests/puppeteer are git-ignored).
 - Token exchange resolves each token, application, ID token and native SSO session once per request through
   `OAuth20TokenExchangeResolution` (oauth-core-api): the validator `begin`s it, the extractor reads through it and `end`s
   it in a `finally`, keyed by what the request presented (`accessToken`, `registeredService`, `resolve(kind, key, ...)`;

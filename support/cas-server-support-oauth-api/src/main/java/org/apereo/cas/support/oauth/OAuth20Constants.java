@@ -454,6 +454,27 @@ public interface OAuth20Constants {
     String CLIENT_ASSERTION_TYPE_JWT_BEARER = "urn:ietf:params:oauth:client-assertion-type:jwt-bearer";
 
     /**
+     * The authorization grant profile of Identity Assertion JWT Authorization Grants (OAuth Identity Assertion
+     * Authorization Grant, draft 06, section 7.2).
+     */
+    String GRANT_PROFILE_ID_JAG = "urn:ietf:params:oauth:grant-profile:id-jag";
+
+    /**
+     * The confirmation claim of a token bound to a key or certificate (RFC 7800).
+     */
+    String CLAIM_CONFIRMATION = "cnf";
+
+    /**
+     * The confirmation method naming the thumbprint of a DPoP key (RFC 9449, section 6).
+     */
+    String CONFIRMATION_JWK_THUMBPRINT = "jkt";
+
+    /**
+     * The confirmation method naming the thumbprint of a client certificate (RFC 8705, section 3.1).
+     */
+    String CONFIRMATION_CERTIFICATE_THUMBPRINT = "x5t#S256";
+
+    /**
      * Registration endpoint URL.
      */
     String UMA_REGISTRATION_URL = "register";

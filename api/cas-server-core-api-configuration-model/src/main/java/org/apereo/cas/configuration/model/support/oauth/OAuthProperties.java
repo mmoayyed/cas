@@ -92,6 +92,13 @@ public class OAuthProperties implements Serializable {
     @NestedConfigurationProperty
     private OAuthCoreProperties core = new OAuthCoreProperties();
 
+    /**
+     * Authorization servers and identity providers whose tokens CAS accepts: as subject tokens of the token exchange,
+     * when the token exchange policy of the application lists the issuer, and as identity assertion grants presented
+     * with the JWT bearer grant.
+     */
+    private List<OAuthTrustedIssuerProperties> trustedIssuers = new ArrayList<>();
+
     public OAuthProperties() {
         crypto.getEncryption().setKeySize(EncryptionJwtCryptoProperties.DEFAULT_STRINGABLE_ENCRYPTION_KEY_SIZE);
         crypto.getSigning().setKeySize(SigningJwtCryptoProperties.DEFAULT_STRINGABLE_SIGNING_KEY_SIZE);

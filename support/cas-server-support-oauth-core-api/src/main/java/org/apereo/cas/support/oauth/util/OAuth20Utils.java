@@ -984,6 +984,32 @@ public class OAuth20Utils {
     }
 
     /**
+     * Whether the request proves possession of what a JWT of another issuer is bound to with its {@code cnf} claim
+     * (RFC 7800): the DPoP key whose thumbprint {@code jkt} names (RFC 9449, section 6), or the client certificate whose
+     * thumbprint {@code x5t#S256} names (RFC 8705, section 3.1). A token bound by another method is never proven here.
+     *
+     * @param confirmation      the confirmation claim, if any
+     * @param dpopConfirmation  the thumbprint of the DPoP key the request proved possession of, if any
+     * @param certificateDigest the thumbprint of the client certificate the request presented, if any
+     * @return true when the token is not bound, or the request proves what it is bound to
+     */
+    public static boolean isConfirmationProven(final @Nullable Map<String, Object> confirmation,
+                                               final @Nullable Object dpopConfirmation,
+                                               final @Nullable Object certificateDigest) {
+        if (confirmation == null || confirmation.isEmpty()) {
+            return true;
+        }
+        if (confirmation.containsKey(OAuth20Constants.CONFIRMATION_JWK_THUMBPRINT)) {
+            return dpopConfirmation != null && Objects.equals(dpopConfirmation.toString(), confirmation.get(OAuth20Constants.CONFIRMATION_JWK_THUMBPRINT));
+        }
+        if (confirmation.containsKey(OAuth20Constants.CONFIRMATION_CERTIFICATE_THUMBPRINT)) {
+            return certificateDigest != null
+                && Objects.equals(certificateDigest.toString(), confirmation.get(OAuth20Constants.CONFIRMATION_CERTIFICATE_THUMBPRINT));
+        }
+        return false;
+    }
+
+    /**
      * The thumbprint of the client certificate an access token is bound to (RFC 8705, section 3). It is recorded on the
      * token's authentication, and, for tokens issued before that or to the client itself, on its principal.
      *

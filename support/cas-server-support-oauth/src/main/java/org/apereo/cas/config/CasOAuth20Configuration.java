@@ -44,6 +44,8 @@ import org.apereo.cas.support.oauth.profile.DefaultOAuth20UserProfileDataCreator
 import org.apereo.cas.support.oauth.profile.OAuth20ProfileScopeToAttributesFilter;
 import org.apereo.cas.support.oauth.profile.OAuth20UserProfileDataCreator;
 import org.apereo.cas.support.oauth.services.OAuth20RegisteredServiceCipherExecutor;
+import org.apereo.cas.support.oauth.trust.DefaultOAuth20TrustedIssuers;
+import org.apereo.cas.support.oauth.trust.OAuth20TrustedIssuers;
 import org.apereo.cas.support.oauth.util.OAuth20Utils;
 import org.apereo.cas.support.oauth.validator.CASOAuth20TicketValidator;
 import org.apereo.cas.support.oauth.validator.DefaultOAuth20ClientSecretExpirationListener;
@@ -349,7 +351,9 @@ class CasOAuth20Configuration {
             @Qualifier("messageSource")
             final MessageSource messageSource,
             @Qualifier("oauthProofOfPossessionValidator")
-            final OAuth20ProofOfPossessionValidator oauthProofOfPossessionValidator){
+            final OAuth20ProofOfPossessionValidator oauthProofOfPossessionValidator,
+            @Qualifier(OAuth20TrustedIssuers.BEAN_NAME)
+            final OAuth20TrustedIssuers oauthTrustedIssuers){
             return OAuth20ConfigurationContext.builder()
                 .urlValidator(urlValidator)
                 .argumentExtractor(argumentExtractor)
@@ -395,6 +399,7 @@ class CasOAuth20Configuration {
                 .webflowCipherExecutor(webflowCipherExecutor)
                 .tenantExtractor(tenantExtractor)
                 .proofOfPossessionValidator(oauthProofOfPossessionValidator)
+                .trustedIssuers(oauthTrustedIssuers)
                 .build();
         }
     }
@@ -465,6 +470,13 @@ class CasOAuth20Configuration {
          * try its clients.
          */
         private static final int CLIENT_AUTHENTICATION_ORDER = 1000;
+
+        @Bean
+        @RefreshScope(proxyMode = ScopedProxyMode.DEFAULT)
+        @ConditionalOnMissingBean(name = OAuth20TrustedIssuers.BEAN_NAME)
+        public OAuth20TrustedIssuers oauthTrustedIssuers(final CasConfigurationProperties casProperties) {
+            return new DefaultOAuth20TrustedIssuers(casProperties.getAuthn().getOauth().getTrustedIssuers());
+        }
 
         @Bean
         @RefreshScope(proxyMode = ScopedProxyMode.DEFAULT)

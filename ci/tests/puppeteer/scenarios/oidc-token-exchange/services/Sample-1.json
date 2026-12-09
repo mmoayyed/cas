@@ -9,7 +9,7 @@
   "scopes" : [ "java.util.HashSet", [ "openid", "email", "profile", "device_sso" ] ],
   "generateRefreshToken": true,
   "allowedResources": [ "java.util.HashSet", [ "https://localhost:9859/anything/(api|backend)" ] ],
-  "supportedGrantTypes": [ "java.util.HashSet", [ "authorization_code", "client_credentials", "refresh_token", "urn:ietf:params:oauth:grant-type:token-exchange" ] ],
+  "supportedGrantTypes": [ "java.util.HashSet", [ "authorization_code", "client_credentials", "refresh_token", "urn:ietf:params:oauth:grant-type:token-exchange", "urn:ietf:params:oauth:grant-type:jwt-bearer" ] ],
   "tokenExchangePolicy": {
     "@class": "org.apereo.cas.support.oauth.services.DefaultRegisteredServiceOAuthTokenExchangePolicy",
     "allowedTokenTypes": [ "java.util.HashSet", [
@@ -21,6 +21,7 @@
     "allowedResources": [ "java.util.HashSet", [
       "^https://localhost:9859/anything/backend.*"
     ] ],
+    "allowedSubjectIssuers": [ "java.util.HashSet", [ "https://idp.example.org" ] ],
     "idJagAudiences": {
       "@class": "java.util.HashMap",
       "https://as.example.org": "remote-client"

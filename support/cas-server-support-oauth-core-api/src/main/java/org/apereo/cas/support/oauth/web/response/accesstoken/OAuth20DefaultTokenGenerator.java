@@ -287,7 +287,8 @@ public class OAuth20DefaultTokenGenerator implements OAuth20TokenGenerator {
      * subject token, so that they are found without searching the registry, in a record that lasts as long as the
      * latest of them, which is no longer than the subject token. The record names no service, so it is never counted
      * among the tickets of an application, as the maximum number of active access tokens counts them. A subject that is
-     * not an access or refresh token kept by CAS, as the ID token of native SSO, or a stateless one, records nothing.
+     * not an access or refresh token kept by CAS, as the ID token of native SSO or a token of a trusted issuer outside
+     * CAS, or a stateless one, records nothing.
      */
     private void recordTokensExchangedFromSubject(final AccessTokenRequestContext tokenRequestContext,
                                                   final OAuth20Token subjectToken,
@@ -295,7 +296,8 @@ public class OAuth20DefaultTokenGenerator implements OAuth20TokenGenerator {
                                                   @Nullable final Ticket refreshToken)
             throws Throwable {
         val subjectTokenType = tokenRequestContext.getSubjectTokenType();
-        if (!subjectToken.isStateless() && (subjectTokenType == OAuth20TokenExchangeTypes.ACCESS_TOKEN
+        if (!subjectToken.isStateless() && tokenRequestContext.getSubjectTokenIssuer() == null
+            && (subjectTokenType == OAuth20TokenExchangeTypes.ACCESS_TOKEN
             || subjectTokenType == OAuth20TokenExchangeTypes.JWT || subjectTokenType == OAuth20TokenExchangeTypes.REFRESH_TOKEN)) {
             recordExchangedTokens(subjectToken.getId(), Stream.of(accessToken, refreshToken).filter(Objects::nonNull).toList());
         }

@@ -72,6 +72,7 @@ public class OidcAccessTokenJwtBearerGrantRequestValidator implements OAuth20Tok
             .resolveRequestParameter(request, OAuth20Constants.GRANT_TYPE).orElse(StringUtils.EMPTY);
         val assertion = getConfigurationContext().getObject().getRequestParameterResolver()
             .resolveRequestParameter(request, OAuth20Constants.ASSERTION).orElse(StringUtils.EMPTY);
-        return StringUtils.isNotBlank(assertion) && OAuth20Utils.isGrantType(grantType, OAuth20GrantTypes.JWT_BEARER);
+        return StringUtils.isNotBlank(assertion) && OAuth20Utils.isGrantType(grantType, OAuth20GrantTypes.JWT_BEARER)
+            && !OidcAccessTokenIdJagGrantRequestExtractor.isIdJagAssertion(assertion);
     }
 }

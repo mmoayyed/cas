@@ -55,6 +55,8 @@ public class OAuth20AccessTokenResponseResult implements Serializable, Auditable
 
     private final OAuth20TokenExchangeTypes subjectTokenType;
 
+    private final String subjectTokenIssuer;
+
     private final String cibaRequestId;
 
     private final String preAuthorizationCode;

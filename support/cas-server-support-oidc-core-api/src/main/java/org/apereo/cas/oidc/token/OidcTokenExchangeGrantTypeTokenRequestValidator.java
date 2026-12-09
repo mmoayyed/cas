@@ -70,7 +70,11 @@ public class OidcTokenExchangeGrantTypeTokenRequestValidator extends OAuth20Toke
         val subjectTokenType = requestParameterResolver.resolveRequestParameter(request, OAuth20Constants.SUBJECT_TOKEN_TYPE)
             .map(OAuth20TokenExchangeTypes::from);
         val identityAssertionGrant = isIdJagRequested(requestParameterResolver, request);
-        val nativeSso = !identityAssertionGrant && subjectTokenType.filter(OAuth20TokenExchangeTypes.ID_TOKEN::equals).isPresent();
+        val outsideSubject = findOutsideIssuer(
+            requestParameterResolver.resolveRequestParameter(request, OAuth20Constants.SUBJECT_TOKEN_TYPE).orElse(StringUtils.EMPTY),
+            requestParameterResolver.resolveRequestParameter(request, OAuth20Constants.SUBJECT_TOKEN).orElse(StringUtils.EMPTY)).isPresent();
+        val nativeSso = !identityAssertionGrant && !outsideSubject
+            && subjectTokenType.filter(OAuth20TokenExchangeTypes.ID_TOKEN::equals).isPresent();
         if (nativeSso) {
             ensureDeviceSecretActorToken(requestParameterResolver, request);
         }
@@ -260,6 +264,40 @@ public class OidcTokenExchangeGrantTypeTokenRequestValidator extends OAuth20Toke
     }
 
     /**
+     * Whether subject tokens of the type may be issued outside CAS: a JWT, or the ID token of another OpenID provider.
+     *
+     * @param subjectTokenType the subject token type
+     * @return true/false
+     */
+    @Override
+    protected boolean isOutsideSubjectTokenType(final OAuth20TokenExchangeTypes subjectTokenType) {
+        return subjectTokenType == OAuth20TokenExchangeTypes.ID_TOKEN || super.isOutsideSubjectTokenType(subjectTokenType);
+    }
+
+    @Override
+    protected Set<String> getOwnIssuers() {
+        val issuers = new HashSet<>(super.getOwnIssuers());
+        issuers.add(getConfigurationContext().getObject().getIssuerService().determineIssuer(Optional.empty()));
+        return issuers;
+    }
+
+    /**
+     * The audiences by which a subject token issued outside CAS names this OpenID provider: its issuer and its token
+     * endpoint, along with those of the OAuth server.
+     *
+     * @return the audiences
+     */
+    @Override
+    protected Set<String> getOwnAudiences() {
+        val issuer = getConfigurationContext().getObject().getIssuerService().determineIssuer(Optional.empty());
+        val audiences = new HashSet<>(super.getOwnAudiences());
+        audiences.add(issuer);
+        audiences.add(issuer + '/' + OidcConstants.TOKEN_URL);
+        audiences.add(issuer + '/' + OidcConstants.ACCESS_TOKEN_URL);
+        return audiences;
+    }
+
+    /**
      * Whether the audience names a registered application or this OpenID provider, by its issuer, as native SSO
      * token exchange requests do (OpenID Connect Native SSO for Mobile Apps 1.0, section 4.1).
      *
@@ -367,7 +405,8 @@ public class OidcTokenExchangeGrantTypeTokenRequestValidator extends OAuth20Toke
 
     /**
      * Locate the registered service that owns the subject token. For native SSO, the ID token belongs to the client it was
-     * issued to, and is verified with the keys of that client before it is accepted.
+     * issued to, and is verified with the keys of that client before it is accepted. A token of a trusted issuer outside
+     * CAS, the ID token of another OpenID provider included, is verified as any such token is.
      *
      * @param request          the request
      * @param subjectTokenType the subject token type
@@ -383,7 +422,9 @@ public class OidcTokenExchangeGrantTypeTokenRequestValidator extends OAuth20Toke
                                                                         final OAuth20UserProfile userProfile)
             throws Throwable {
         val configurationContext = getConfigurationContext().getObject();
-
+        if (findOutsideIssuer(subjectTokenType, subjectToken).isPresent()) {
+            return super.extractRegisteredService(request, subjectTokenType, subjectToken, userProfile);
+        }
         if ((configurationContext.getDiscoverySettings().isNativeSsoSupported()
             || isIdJagRequested(configurationContext.getRequestParameterResolver(), request))
             && OAuth20TokenExchangeTypes.from(subjectTokenType) == OAuth20TokenExchangeTypes.ID_TOKEN) {

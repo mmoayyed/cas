@@ -364,7 +364,9 @@ names that authorization server, by its issuer, as the only `audience`, and pres
 
 An ID-JAG is issued only to confidential OpenID Connect applications, whose users are known by their principal id, as the
 application's username attribute leaves it by default: the ID-JAG names the user by that id, the same for every
-application that asks for the same authorization server. Applications with pairwise or attribute-based user ids, access
+application that asks for the same authorization server. When that authorization server also signs its users in through
+CAS with OpenID Connect, keep the default user id for it as well, so that its users and the ID-JAGs it receives name them
+alike. Applications with pairwise or attribute-based user ids, access
 tokens and JWTs as subject tokens, and actor tokens are refused with `invalid_request`. ID-JAGs name no actor, so a
 subject token that does, as tokens of a delegation do, is refused as well. Signing out of CAS ends the ID-JAGs an
 application can obtain with an ID token: CAS accepts an ID token only while the single sign-on session it was issued in
@@ -416,6 +418,56 @@ granted scopes in `scope`, and no refresh token. The discovery document of CAS l
 
 {% include_cached casproperties.html properties="cas.authn.oidc.id-token.id-jag" %}
 
+## Trusted Issuers
+
+CAS can accept tokens that authorization servers and identity providers outside CAS issue, when CAS settings trust
+their issuers and the token exchange policy of the application lists them. Each trusted issuer is named by its issuer
+identifier; its public keys are those the settings name, as a file, a URL or the key set itself, or else those the
+metadata it publishes at its well-known location points to, whose issuer must be the issuer itself. Keys are kept for a
+while and fetched again when a token names a key that is not among them; an issuer is asked at most once a minute, whether
+it answers or not. Only asymmetric
+signatures, with the algorithms accepted for the issuer, are verified; unsigned, encrypted or secret-signed tokens are
+refused.
+
+{% include_cached casproperties.html properties="cas.authn.oauth.trusted-issuers" %}
+
+A token of a trusted issuer is accepted as the subject token of a token exchange, as `urn:ietf:params:oauth:token-type:jwt`
+or, for OpenID Connect applications, as `urn:ietf:params:oauth:token-type:id_token`, the ID token of another OpenID
+provider. It must be signed by the issuer, unexpired, and issued for CAS, naming its issuer or token endpoint as its
+audience, or an audience the settings of the issuer add, such as the client id the application has at that issuer. Its
+subject names the user: it is resolved as CAS resolves any user, which gives the user the id and attributes CAS knows
+them by, and none of the other claims of the token are carried over; the issuer is trusted to name the user, not to
+describe them. The user never signed in to CAS, so the access strategy of the application is enforced for them at the
+exchange, and a user it refuses is refused with `invalid_grant`. The exchanged token is an access token, as an identifier or as a JWT, for the application, and expires no
+later than the token of the issuer; there is no single sign-on session of CAS behind it, so signing out of CAS does not
+end it, and refresh tokens, ID tokens, identity assertion grants and native SSO are not issued for it. A token of the
+issuer bound to a DPoP key or a client certificate, with `cnf`, is exchanged only along with a proof of that key, else
+`invalid_dpop_proof`, or with that certificate, else `invalid_request`, and the exchanged token is bound in turn; a public
+application may only exchange such a bound token. A token of the issuer that names an actor, an actor token presented
+with it, or an issuer the policy does not list is refused with `invalid_request`. Tokens whose issuer is CAS itself are always handled as tokens CAS issued.
+
+```json
+{
+  "@class": "org.apereo.cas.services.OidcRegisteredService",
+  "clientId": "client",
+  "clientSecret": "secret",
+  "serviceId": "^https://app.example.org/.*",
+  "name": "OIDC",
+  "id": 100,
+  "supportedGrantTypes": [ "java.util.HashSet", [
+    "urn:ietf:params:oauth:grant-type:token-exchange",
+    "urn:ietf:params:oauth:grant-type:jwt-bearer"
+  ] ],
+  "tokenExchangePolicy": {
+    "@class": "org.apereo.cas.support.oauth.services.DefaultRegisteredServiceOAuthTokenExchangePolicy",
+    "allowedSubjectIssuers": [ "java.util.HashSet", [ "https://idp.example.org" ] ]
+  }
+}
+```
+
+The same list also lets the application redeem the [identity assertion grants](OIDC-Authentication-JWT-Bearer.html#identity-assertion-grants)
+those issuers issue for CAS with the JWT bearer grant.
+
 ## Errors
 
 Refused token exchange requests receive the following errors,
@@ -424,12 +476,12 @@ describes them:
 
 | Error                  | Reason                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
 |------------------------|---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
-| `invalid_request`      | The request is invalid: a subject or actor token that is missing, unknown, expired or cannot be verified, tokens of an application the policy does not list, an actor or a requested token type the policy does not allow, an actor the attribute of the user named by the policy does not list, a requested token type CAS cannot issue to the application, an ID token requested without the `openid` scope, a refresh token as subject token that the policy does not allow or that was issued to another application, no actor token when the token exchange policy requires one, a certificate-bound subject or actor token without its client certificate, or, for an ID-JAG, more or fewer than one `audience`, a subject token other than an ID token issued to the application or one of its refresh tokens, an ID token whose single sign-on session has ended, a subject token that names an actor, an actor token, or an application that does not know users by their principal id. |
+| `invalid_request`      | The request is invalid: a subject or actor token that is missing, unknown, expired or cannot be verified, tokens of an application the policy does not list, an actor or a requested token type the policy does not allow, an actor the attribute of the user named by the policy does not list, a requested token type CAS cannot issue to the application, an ID token requested without the `openid` scope, a refresh token as subject token that the policy does not allow or that was issued to another application, no actor token when the token exchange policy requires one, a certificate-bound subject or actor token without its client certificate, or, for an ID-JAG, more or fewer than one `audience`, a subject token other than an ID token issued to the application or one of its refresh tokens, an ID token whose single sign-on session has ended, a subject token that names an actor, an actor token, or an application that does not know users by their principal id, or, for a token of a trusted issuer outside CAS, an issuer the policy does not list, a token that is not issued for CAS, names an actor, is bound to a certificate the request does not present or by an unsupported method, or is not bound while the application is public, an actor token, or a requested token type other than an access token. |
 | `invalid_target`       | A requested `resource` or `audience` that the application or its token exchange policy does not allow, a `resource` that is not an absolute URI without a fragment, or, when refreshing a refresh token issued by a token exchange, a `resource` outside the targets of the exchange, or, for an ID-JAG, an `audience` the token exchange policy does not list.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
-| `invalid_dpop_proof`   | A DPoP-bound subject or actor token without a DPoP proof made with its key.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
+| `invalid_dpop_proof`   | A DPoP-bound subject or actor token without a DPoP proof made with its key, or a token of a trusted issuer outside CAS bound to a DPoP key without a DPoP proof made with that key. |
 | `invalid_scope`        | Requested scopes that the subject token was not granted, or, for an ID-JAG, none of the requested scopes allowed.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
 | `interaction_required` | For native SSO, an application that asks the end-user for consent, as it does when it does not bypass the approval prompt.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
-| `invalid_grant`        | A client not allowed to use the token exchange grant, or, for native SSO, a device secret that does not match the ID token or a single sign-on session that has ended.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
+| `invalid_grant`        | A client not allowed to use the token exchange grant, or, for native SSO, a device secret that does not match the ID token or a single sign-on session that has ended, or, for a token of a trusted issuer outside CAS, a user the access strategy of the application refuses. |
 
 ## Delegation vs. Impersonation
 

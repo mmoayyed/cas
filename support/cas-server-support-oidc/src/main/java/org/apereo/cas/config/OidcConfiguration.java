@@ -110,6 +110,7 @@ import org.apereo.cas.support.oauth.authenticator.OAuth20ClientCredentialsAuthen
 import org.apereo.cas.support.oauth.authenticator.OAuth20FormAuthenticationConverter;
 import org.apereo.cas.support.oauth.profile.OAuth20ProfileScopeToAttributesFilter;
 import org.apereo.cas.support.oauth.profile.OAuth20UserProfileDataCreator;
+import org.apereo.cas.support.oauth.trust.OAuth20TrustedIssuers;
 import org.apereo.cas.support.oauth.validator.CASOAuth20TicketValidator;
 import org.apereo.cas.support.oauth.validator.OAuth20ClientSecretValidator;
 import org.apereo.cas.support.oauth.validator.OAuth20DPoPNonceService;
@@ -858,7 +859,9 @@ class OidcConfiguration {
             @Qualifier(TenantExtractor.BEAN_NAME)
             final TenantExtractor tenantExtractor,
             @Qualifier("oauthProofOfPossessionValidator")
-            final OAuth20ProofOfPossessionValidator oauthProofOfPossessionValidator) {
+            final OAuth20ProofOfPossessionValidator oauthProofOfPossessionValidator,
+            @Qualifier(OAuth20TrustedIssuers.BEAN_NAME)
+            final OAuth20TrustedIssuers oauthTrustedIssuers) {
 
             val sortedIdClaimCollectors = new ArrayList<>(oidcIdTokenClaimCollectors);
             AnnotationAwareOrderComparator.sortIfNecessary(sortedIdClaimCollectors);
@@ -925,6 +928,7 @@ class OidcConfiguration {
                 .webflowCipherExecutor(webflowCipherExecutor)
                 .tenantExtractor(tenantExtractor)
                 .proofOfPossessionValidator(oauthProofOfPossessionValidator)
+                .trustedIssuers(oauthTrustedIssuers)
                 .build();
         }
     }

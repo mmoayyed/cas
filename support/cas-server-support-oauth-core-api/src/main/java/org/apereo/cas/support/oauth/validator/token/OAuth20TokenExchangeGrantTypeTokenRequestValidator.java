@@ -8,11 +8,14 @@ import org.apereo.cas.support.oauth.OAuth20TokenExchangeTypes;
 import org.apereo.cas.support.oauth.profile.OAuth20UserProfile;
 import org.apereo.cas.support.oauth.services.OAuthRegisteredService;
 import org.apereo.cas.support.oauth.services.RegisteredServiceOAuthResourceMatcher;
+import org.apereo.cas.support.oauth.trust.OAuth20TrustedIssuers;
 import org.apereo.cas.support.oauth.util.OAuth20Utils;
 import org.apereo.cas.support.oauth.validator.CertificateBoundAccessTokenRequiredException;
 import org.apereo.cas.support.oauth.web.endpoints.OAuth20ConfigurationContext;
 import org.apereo.cas.ticket.OAuth20Token;
 import org.apereo.cas.util.function.FunctionUtils;
+import com.nimbusds.jose.JOSEObjectType;
+import com.nimbusds.oauth2.sdk.dpop.verifiers.InvalidDPoPProofException;
 import lombok.extern.slf4j.Slf4j;
 import lombok.val;
 import org.jspecify.annotations.Nullable;
@@ -79,6 +82,10 @@ public class OAuth20TokenExchangeGrantTypeTokenRequestValidator<T extends OAuth2
             verifyRefreshTokenSubject(registeredService, subjectRegisteredService);
         }
         verifySubjectClient(registeredService, subjectRegisteredService);
+        val outsideIssuer = findOutsideIssuer(subjectTokenType, subjectToken);
+        if (outsideIssuer.isPresent()) {
+            verifyOutsideSubject(request, registeredService, outsideIssuer.get(), requestedType);
+        }
 
         val actorToken = requestParameterResolver.resolveRequestParameter(request, OAuth20Constants.ACTOR_TOKEN);
         val actorTokenType = requestParameterResolver.resolveRequestParameter(request, OAuth20Constants.ACTOR_TOKEN_TYPE).map(OAuth20TokenExchangeTypes::from);
@@ -103,6 +110,143 @@ public class OAuth20TokenExchangeGrantTypeTokenRequestValidator<T extends OAuth2
         }
         verifyTargets(registeredService, resources, audience, requestedType);
         return true;
+    }
+
+    /**
+     * The trusted issuer outside CAS of the subject token, if it claims one (see {@link OAuth20TrustedIssuers}): a JWT
+     * whose {@code iss} is an issuer CAS settings trust, other than CAS itself, whose tokens are always resolved as the
+     * tokens CAS issued. Nothing is verified yet.
+     *
+     * @param subjectTokenType the subject token type
+     * @param subjectToken     the subject token
+     * @return the trusted issuer
+     */
+    protected Optional<String> findOutsideIssuer(final String subjectTokenType, final String subjectToken) {
+        val trustedIssuers = getConfigurationContext().getObject().getTrustedIssuers();
+        if (trustedIssuers == null || trustedIssuers.isEmpty() || !isOutsideSubjectTokenType(OAuth20TokenExchangeTypes.from(subjectTokenType))) {
+            return Optional.empty();
+        }
+        return trustedIssuers.findIssuer(subjectToken).filter(issuer -> !getOwnIssuers().contains(issuer));
+    }
+
+    /**
+     * Whether subject tokens of the type may be issued outside CAS: a JWT.
+     *
+     * @param subjectTokenType the subject token type
+     * @return true/false
+     */
+    protected boolean isOutsideSubjectTokenType(final OAuth20TokenExchangeTypes subjectTokenType) {
+        return subjectTokenType == OAuth20TokenExchangeTypes.JWT;
+    }
+
+    /**
+     * The issuers CAS itself issues tokens as.
+     *
+     * @return the issuers
+     */
+    protected Set<String> getOwnIssuers() {
+        return Set.of(getConfigurationContext().getObject().getCasProperties().getServer().getPrefix());
+    }
+
+    /**
+     * The audiences by which a subject token issued outside CAS names this server: its issuer and its token endpoint.
+     *
+     * @return the audiences
+     */
+    protected Set<String> getOwnAudiences() {
+        val prefix = getConfigurationContext().getObject().getCasProperties().getServer().getPrefix();
+        return Set.of(prefix,
+            prefix + OAuth20Constants.BASE_OAUTH20_URL + '/' + OAuth20Constants.ACCESS_TOKEN_URL,
+            prefix + OAuth20Constants.BASE_OAUTH20_URL + '/' + OAuth20Constants.TOKEN_URL);
+    }
+
+    /**
+     * Verify a subject token issued by a trusted issuer outside CAS (RFC 8693, section 2.1, leaves its validation to
+     * the server). The token exchange policy of the requesting client must list the issuer (see
+     * {@link org.apereo.cas.support.oauth.services.RegisteredServiceOAuthTokenExchangePolicy#isSubjectIssuerAllowed(String)}),
+     * checked before anything is fetched or verified. The token must be signed with the keys of that issuer and an
+     * algorithm accepted for it, unexpired, name a subject, and name this server, or an audience the settings of the
+     * issuer add, as its audience, as the receiving server of identity chaining checks (OAuth Identity and
+     * Authorization Chaining Across Domains, section 2.4.2). A token that names an actor ({@code act}) is refused: what
+     * the issuer delegated is not carried over. A token bound to a DPoP key or a client certificate ({@code cnf}) needs
+     * the request to prove possession of it, as a bound token of CAS does (see
+     * {@link #verifyTokenBinding(OAuth20Token, OAuth20UserProfile)}), and a public client, which proves nothing about
+     * itself, may only exchange such a bound token, so that a leaked bearer token of the issuer cannot be exchanged by
+     * whoever knows the client id. The verified claims are kept for the extractor
+     * (see {@link OAuth20TokenExchangeResolution#OUTSIDE_SUBJECT_CLAIMS}).
+     *
+     * @param request           the request
+     * @param registeredService the requesting registered service
+     * @param issuer            the trusted issuer the token claims
+     * @param subjectTokenType  the subject token type
+     * @param subjectToken      the subject token
+     * @param userProfile       the authenticated client profile
+     * @throws Throwable the throwable
+     */
+    protected void verifyOutsideSubjectToken(final HttpServletRequest request, final OAuthRegisteredService registeredService,
+                                             final String issuer, final OAuth20TokenExchangeTypes subjectTokenType,
+                                             final String subjectToken, final OAuth20UserProfile userProfile)
+            throws Throwable {
+        val tokenExchangePolicy = registeredService.getTokenExchangePolicy();
+        if (tokenExchangePolicy == null || !tokenExchangePolicy.isSubjectIssuerAllowed(issuer)) {
+            throw new IllegalArgumentException("Client %s may not exchange tokens of issuer %s".formatted(registeredService.getClientId(), issuer));
+        }
+        val trustedIssuers = getConfigurationContext().getObject().getTrustedIssuers();
+        val types = new HashSet<JOSEObjectType>();
+        types.add(null);
+        types.add(JOSEObjectType.JWT);
+        if (subjectTokenType == OAuth20TokenExchangeTypes.JWT) {
+            types.add(new JOSEObjectType("at+jwt"));
+        }
+        val claims = trustedIssuers.verify(subjectToken, types);
+        val audiences = new HashSet<>(getOwnAudiences());
+        audiences.addAll(trustedIssuers.getAudiences(issuer));
+        if (claims.getAudience() == null || claims.getAudience().stream().noneMatch(audiences::contains)) {
+            throw new IllegalArgumentException("Subject token of issuer %s is not issued for this server".formatted(issuer));
+        }
+        if (claims.getClaim(OAuth20Constants.CLAIM_ACT) != null) {
+            throw new IllegalArgumentException("Subject token of issuer %s names an actor".formatted(issuer));
+        }
+        val confirmation = claims.getJSONObjectClaim(OAuth20Constants.CLAIM_CONFIRMATION);
+        if (!OAuth20Utils.isConfirmationProven(confirmation, userProfile.getAttribute(OAuth20Constants.DPOP_CONFIRMATION),
+            userProfile.getAttribute(OAuth20Constants.X509_CERTIFICATE_DIGEST))) {
+            if (confirmation.containsKey(OAuth20Constants.CONFIRMATION_JWK_THUMBPRINT)) {
+                throw new InvalidDPoPProofException("Subject token of issuer %s is bound to a DPoP key the request does not prove possession of"
+                    .formatted(issuer));
+            }
+            if (confirmation.containsKey(OAuth20Constants.CONFIRMATION_CERTIFICATE_THUMBPRINT)) {
+                throw new CertificateBoundAccessTokenRequiredException("Subject token of issuer %s is bound to a certificate the request does not present"
+                    .formatted(issuer));
+            }
+            throw new IllegalArgumentException("Subject token of issuer %s is bound by a method this server does not support".formatted(issuer));
+        }
+        if (OAuth20Utils.isPublicClient(registeredService) && (confirmation == null || confirmation.isEmpty())) {
+            throw new IllegalArgumentException("Public client %s may only exchange tokens of issuer %s that are bound to the request"
+                .formatted(registeredService.getClientId(), issuer));
+        }
+        OAuth20TokenExchangeResolution.of(request).resolve(OAuth20TokenExchangeResolution.OUTSIDE_SUBJECT_CLAIMS, subjectToken, () -> claims);
+    }
+
+    /**
+     * Verify the request for a subject token of a trusted issuer outside CAS, which
+     * {@link #verifyOutsideSubjectToken} accepted: no actor token is presented, as delegation by outside parties is not
+     * carried, and only an access token, as its
+     * identifier or as a JWT, is requested: refresh tokens, ID tokens and identity assertion grants are issued for the
+     * sessions and users of CAS, and the token was issued in neither.
+     *
+     * @param request            the request
+     * @param registeredService  the requesting registered service
+     * @param issuer             the issuer of the subject token
+     * @param requestedTokenType the requested token type
+     */
+    protected void verifyOutsideSubject(final HttpServletRequest request, final OAuthRegisteredService registeredService,
+                                        final String issuer, final OAuth20TokenExchangeTypes requestedTokenType) {
+        if (getConfigurationContext().getObject().getRequestParameterResolver().resolveRequestParameter(request, OAuth20Constants.ACTOR_TOKEN).isPresent()) {
+            throw new IllegalArgumentException("A subject token of issuer %s is not exchanged with an actor token".formatted(issuer));
+        }
+        if (requestedTokenType != OAuth20TokenExchangeTypes.ACCESS_TOKEN && requestedTokenType != OAuth20TokenExchangeTypes.JWT) {
+            throw new IllegalArgumentException("A subject token of issuer %s is exchanged for an access token only".formatted(issuer));
+        }
     }
 
     /**
@@ -283,7 +427,9 @@ public class OAuth20TokenExchangeGrantTypeTokenRequestValidator<T extends OAuth2
      * (see {@link OAuth20Utils#resolveAccessToken}). A refresh token, which a client may exchange only when its policy
      * allows it, belongs to the client it was issued to (see {@link OAuth20Utils#resolveRefreshToken}). The request must
      * prove possession of what the token is bound to (see {@link #verifyTokenBinding(OAuth20Token, OAuth20UserProfile)}).
-     * What is resolved is kept for the extractor (see {@link OAuth20TokenExchangeResolution}).
+     * What is resolved is kept for the extractor (see {@link OAuth20TokenExchangeResolution}). A token of a trusted
+     * issuer outside CAS (see {@link #findOutsideIssuer(String, String)}) is verified
+     * (see {@link #verifyOutsideSubjectToken}) and belongs to the requesting client, whose policy must list the issuer.
      *
      * @param request          the request
      * @param subjectTokenType the subject token type
@@ -299,6 +445,15 @@ public class OAuth20TokenExchangeGrantTypeTokenRequestValidator<T extends OAuth2
             throws Throwable {
         val configurationContext = getConfigurationContext().getObject();
         val resolution = OAuth20TokenExchangeResolution.of(request);
+        val outsideIssuer = findOutsideIssuer(subjectTokenType, subjectToken);
+        if (outsideIssuer.isPresent()) {
+            val clientId = Objects.requireNonNullElseGet(OAuth20Utils.getClientIdFromAuthenticatedProfile(userProfile), userProfile::getId);
+            val registeredService = Objects.requireNonNull(resolution.registeredService(configurationContext.getServicesManager(), clientId),
+                () -> "Client %s is not registered".formatted(clientId));
+            verifyOutsideSubjectToken(request, registeredService, outsideIssuer.get(), OAuth20TokenExchangeTypes.from(subjectTokenType),
+                subjectToken, userProfile);
+            return registeredService;
+        }
         return switch (OAuth20TokenExchangeTypes.from(subjectTokenType)) {
             case ACCESS_TOKEN, JWT -> {
                 val accessToken = resolution.accessToken(configurationContext.getTicketRegistry(),

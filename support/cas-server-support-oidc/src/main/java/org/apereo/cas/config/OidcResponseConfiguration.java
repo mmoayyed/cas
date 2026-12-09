@@ -13,6 +13,8 @@ import org.apereo.cas.oidc.jwks.register.ClientJwksRegistrationStore;
 import org.apereo.cas.oidc.nativesso.DefaultOidcDeviceSecretGenerator;
 import org.apereo.cas.oidc.nativesso.OidcDeviceSecretGenerator;
 import org.apereo.cas.oidc.ticket.OidcPushedAuthorizationRequestValidator;
+import org.apereo.cas.oidc.token.OidcAccessTokenIdJagGrantRequestExtractor;
+import org.apereo.cas.oidc.token.OidcAccessTokenIdJagGrantRequestValidator;
 import org.apereo.cas.oidc.token.OidcAccessTokenJwtBearerGrantRequestExtractor;
 import org.apereo.cas.oidc.token.OidcAccessTokenJwtBearerGrantRequestValidator;
 import org.apereo.cas.oidc.token.OidcAccessTokenTokenExchangeGrantRequestExtractor;
@@ -99,6 +101,14 @@ class OidcResponseConfiguration {
         
         @Bean
         @RefreshScope(proxyMode = ScopedProxyMode.DEFAULT)
+        public AccessTokenGrantRequestExtractor accessTokenIdJagGrantRequestExtractor(
+            @Qualifier(OidcConfigurationContext.BEAN_NAME)
+            final ObjectProvider<OidcConfigurationContext> oidcConfigurationContext) {
+            return new OidcAccessTokenIdJagGrantRequestExtractor(oidcConfigurationContext);
+        }
+
+        @Bean
+        @RefreshScope(proxyMode = ScopedProxyMode.DEFAULT)
         public AccessTokenGrantRequestExtractor accessTokenTokenExchangeGrantRequestExtractor(
             @Qualifier(OidcConfigurationContext.BEAN_NAME)
             final ObjectProvider<OidcConfigurationContext> oidcConfigurationContext) {
@@ -119,6 +129,14 @@ class OidcResponseConfiguration {
             @Qualifier(OidcConfigurationContext.BEAN_NAME)
             final ObjectProvider<OidcConfigurationContext> oidcConfigurationContext) {
             return new OidcAccessTokenJwtBearerGrantRequestValidator(oidcConfigurationContext);
+        }
+
+        @Bean
+        @RefreshScope(proxyMode = ScopedProxyMode.DEFAULT)
+        public OAuth20TokenRequestValidator oidcAccessTokenIdJagGrantTypeTokenRequestValidator(
+            @Qualifier(OidcConfigurationContext.BEAN_NAME)
+            final ObjectProvider<OidcConfigurationContext> oidcConfigurationContext) {
+            return new OidcAccessTokenIdJagGrantRequestValidator(oidcConfigurationContext);
         }
     }
 

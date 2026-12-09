@@ -61,6 +61,7 @@ public class OAuth20AccessTokenResponseEncoder {
             .userProfile(tokenRequestContext.getUserProfile())
             .requestedTokenType(tokenRequestContext.getRequestedTokenType())
             .subjectTokenType(tokenRequestContext.getSubjectTokenType())
+            .subjectTokenIssuer(tokenRequestContext.getSubjectTokenIssuer())
             .preAuthorizationCode(tokenRequestContext.getPreAuthorizationCode())
             .deviceSecret(tokenRequestContext.getDeviceSecret())
             .build();

@@ -10,6 +10,8 @@ import org.apereo.cas.configuration.model.support.oidc.federation.OidcFederation
 import org.apereo.cas.oidc.OidcConstants;
 import org.apereo.cas.oidc.issuer.OidcIssuerService;
 import org.apereo.cas.support.oauth.OAuth20ClientAuthenticationMethods;
+import org.apereo.cas.support.oauth.OAuth20Constants;
+import org.apereo.cas.support.oauth.OAuth20GrantTypes;
 import org.apereo.cas.support.oauth.OAuth20ResponseTypes;
 import lombok.RequiredArgsConstructor;
 import lombok.val;
@@ -103,6 +105,10 @@ public class OidcServerDiscoverySettingsFactory implements FactoryBean<OidcServe
         discovery.setIntrospectionSupportedAuthenticationMethods(
             new LinkedHashSet<>(discoveryConfig.getIntrospectionSupportedAuthenticationMethods()));
         discovery.setGrantTypesSupported(new LinkedHashSet<>(discoveryConfig.getGrantTypesSupported()));
+        if (discovery.getGrantTypesSupported().contains(OAuth20GrantTypes.JWT_BEARER.getType())
+            && !casProperties.getAuthn().getOauth().getTrustedIssuers().isEmpty()) {
+            discovery.setAuthorizationGrantProfilesSupported(new LinkedHashSet<>(List.of(OAuth20Constants.GRANT_PROFILE_ID_JAG)));
+        }
         discovery.setTokenEndpointAuthMethodsSupported(
             new LinkedHashSet<>(discoveryConfig.getTokenEndpointAuthMethodsSupported()));
         discovery.setTokenEndpointAuthSigningAlgValuesSupported(

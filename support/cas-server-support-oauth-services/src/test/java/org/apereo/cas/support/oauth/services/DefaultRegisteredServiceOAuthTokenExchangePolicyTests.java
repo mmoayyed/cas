@@ -163,6 +163,21 @@ class DefaultRegisteredServiceOAuthTokenExchangePolicyTests {
     }
 
     @Test
+    void verifySubjectIssuers() {
+        val policy = new DefaultRegisteredServiceOAuthTokenExchangePolicy();
+        assertFalse(policy.isSubjectIssuerAllowed("https://idp.example.org"));
+        policy.setAllowedSubjectIssuers(new HashSet<>(Set.of("https://idp.example.org")));
+        assertTrue(policy.isSubjectIssuerAllowed("https://idp.example.org"));
+        assertFalse(policy.isSubjectIssuerAllowed("https://IDP.example.org"));
+        assertFalse(policy.isSubjectIssuerAllowed("https://idp.example.org/other"));
+        assertFalse(policy.isSubjectIssuerAllowed("https://idp-example.org"));
+
+        val jsonFile = new File(FileUtils.getTempDirectoryPath(), "%s.json".formatted(UUID.randomUUID()));
+        MAPPER.writeValue(jsonFile, policy);
+        assertEquals(policy, MAPPER.readValue(jsonFile, DefaultRegisteredServiceOAuthTokenExchangePolicy.class));
+    }
+
+    @Test
     void verifyActorToken() {
         val policy = new DefaultRegisteredServiceOAuthTokenExchangePolicy()
             .setAllowedActorTokenTypes(Set.of(".*"))

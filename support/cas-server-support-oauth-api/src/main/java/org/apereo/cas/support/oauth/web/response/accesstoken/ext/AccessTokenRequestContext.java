@@ -87,6 +87,8 @@ public class AccessTokenRequestContext implements Serializable {
 
     private final Serializable subjectToken;
 
+    private final String subjectTokenIssuer;
+
     private final Service tokenExchangeResource;
 
     /**

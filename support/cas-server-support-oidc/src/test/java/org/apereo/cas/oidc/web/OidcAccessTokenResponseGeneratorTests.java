@@ -152,6 +152,31 @@ class OidcAccessTokenResponseGeneratorTests extends AbstractOidcTests {
     }
 
     @Test
+    void verifyNoIdTokenForSubjectOfTrustedIssuer() throws Throwable {
+        val registeredService = getOidcRegisteredService();
+        val accessToken = getAccessToken();
+        val token = OAuth20TokenGeneratedResult.builder()
+            .accessToken(accessToken)
+            .registeredService(registeredService)
+            .responseType(OAuth20ResponseTypes.NONE)
+            .grantType(OAuth20GrantTypes.JWT_BEARER)
+            .build();
+        val result = OAuth20AccessTokenResponseResult.builder()
+            .service(RegisteredServiceTestUtils.getService())
+            .registeredService(registeredService)
+            .casProperties(casProperties)
+            .generatedToken(token)
+            .userProfile(new DefaultOAuth20UserProfile("casuser"))
+            .grantType(OAuth20GrantTypes.AUTHORIZATION_CODE)
+            .responseType(OAuth20ResponseTypes.NONE);
+        assertTrue(accessToken.getScopes().contains(OidcConstants.StandardScopes.OPENID.getScope()));
+        assertTrue(oidcAccessTokenResponseGenerator.generate(result.build()).getModelMap().containsKey(OidcConstants.ID_TOKEN));
+        val modelMap = oidcAccessTokenResponseGenerator.generate(result.subjectTokenIssuer("https://idp.example.org").build()).getModelMap();
+        assertTrue(modelMap.containsKey(OAuth20Constants.ACCESS_TOKEN));
+        assertFalse(modelMap.containsKey(OidcConstants.ID_TOKEN));
+    }
+
+    @Test
     void verifyAccessTokenResponseForDeviceCode() throws Throwable {
         val devCode = deviceTokenFactory.createDeviceCode(RegisteredServiceTestUtils.getService(), List.of());
 

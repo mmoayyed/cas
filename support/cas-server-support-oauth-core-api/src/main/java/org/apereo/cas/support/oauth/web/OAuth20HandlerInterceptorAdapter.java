@@ -139,7 +139,7 @@ public class OAuth20HandlerInterceptorAdapter implements AsyncHandlerInterceptor
             if (extractor.isPresent()) {
                 val ext = extractor.get();
                 return ext.getResponseType() != OAuth20ResponseTypes.DEVICE_CODE
-                    && ext.getGrantType() != OAuth20GrantTypes.JWT_BEARER;
+                    && (ext.getGrantType() != OAuth20GrantTypes.JWT_BEARER || ext.requestMustBeAuthenticated());
             }
             return true;
         }

@@ -16,6 +16,7 @@ import org.apereo.cas.services.ServicesManager;
 import org.apereo.cas.support.oauth.authenticator.OAuth20CasAuthenticationBuilder;
 import org.apereo.cas.support.oauth.profile.OAuth20ProfileScopeToAttributesFilter;
 import org.apereo.cas.support.oauth.profile.OAuth20UserProfileDataCreator;
+import org.apereo.cas.support.oauth.trust.OAuth20TrustedIssuers;
 import org.apereo.cas.support.oauth.util.OAuth20Utils;
 import org.apereo.cas.support.oauth.validator.CASOAuth20TicketValidator;
 import org.apereo.cas.support.oauth.validator.OAuth20ClientSecretValidator;
@@ -175,6 +176,8 @@ public class OAuth20ConfigurationContext {
     private final UrlValidator urlValidator;
 
     private final OAuth20ProofOfPossessionValidator proofOfPossessionValidator;
+
+    private final OAuth20TrustedIssuers trustedIssuers;
 
     /**
      * Gets ticket granting ticket.

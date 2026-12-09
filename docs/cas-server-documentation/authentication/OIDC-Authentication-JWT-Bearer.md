@@ -7,7 +7,7 @@ category: Protocols
 
 # OpenID Connect - JWT Authorization Grant
 
-The JWT Authorization grant (also known as JWT Bearer Token grant identified as `urn:ietf:params:oauth:client-assertion-type:jwt-bearer`) 
+The JWT Authorization grant (also known as JWT Bearer Token grant identified as `urn:ietf:params:oauth:grant-type:jwt-bearer`)
 is a grant type that allows a client application to obtain an access token by presenting a JWT assertion to the CAS server, 
 instead of using a username/password or client credentials. In the JWT Bearer flow, the client application creates 
 and signs a JWT that asserts its identity and then exchanges that token for an access token by sending a `POST`
@@ -39,7 +39,7 @@ Applications that wish to take advantage of this capability can be registered wi
   "id": 1,
   "generateRefreshToken": true,
   "jwks": "file:/path/to/application-keystore.jwks",
-  "supportedGrantTypes": [ "java.util.HashSet", [ "urn:ietf:params:oauth:client-assertion-type:jwt-bearer" ] ]
+  "supportedGrantTypes": [ "java.util.HashSet", [ "urn:ietf:params:oauth:grant-type:jwt-bearer" ] ]
 }
 ```
   
@@ -51,3 +51,47 @@ registered public key. Without the appropriate `kid` or `jwk` CAS may not be abl
 use for validation.
 
 Please [see this guide](OIDC-Authentication-JWKS-Clients.html) for more info.
+
+## Identity Assertion Grants
+
+An application can also present an Identity Assertion JWT Authorization Grant (ID-JAG) that a trusted identity provider
+issued for CAS, often in another trust domain, to obtain an access token of CAS for its user without a redirect or a
+consent screen
+([OAuth Identity Assertion Authorization Grant](https://datatracker.ietf.org/doc/draft-ietf-oauth-identity-assertion-authz-grant/)).
+The assertion is told apart from the application's own by its type, `oauth-id-jag+jwt`, and the identity provider must
+be one of the [trusted issuers](OAuth-ProtocolFlow-TokenExchange.html#trusted-issuers) that CAS settings define and that
+the token exchange policy of the application lists.
+
+Unlike the application's own assertions, an ID-JAG is redeemed only by an application that authenticates as it
+otherwise does at the token endpoint; a public application, which proves nothing about itself, only redeems an ID-JAG
+bound to its request. The ID-JAG must be signed by its issuer, unexpired, issued for CAS alone, naming
+the issuer of CAS as its only audience, for the authenticated application, as its `client_id`, and for no actor. An
+ID-JAG bound to a DPoP key or a client certificate, with `cnf`, is redeemed only along with a proof of that key or with
+that certificate; other binding methods are not supported. A DPoP-bound ID-JAG is presented with the JWT bearer grant,
+`urn:ietf:params:oauth:grant-type:jwt-bearer`, along with its DPoP proof; the grant type
+`urn:ietf:params:oauth:grant-type:jwt-dpop` that the specification also names is not supported yet. The resources it names must be absolute URIs the application
+may ask for. Its subject names the user, resolved as CAS resolves any user, and none of its other claims are carried
+over; the user never signed in to CAS, so the access strategy of the application is enforced for them. The access token is granted the scopes the ID-JAG names, without the privileged scopes the application is not
+registered with, and neither an ID token, as CAS issues those only within its own single
+sign-on sessions, nor a refresh token is issued: the application presents the ID-JAG again until it expires, then obtains a new one. Every refusal is
+`invalid_grant`, and an application that does not authenticate is refused with `invalid_client`.
+
+```json
+{
+  "@class": "org.apereo.cas.services.OidcRegisteredService",
+  "clientId": "client",
+  "clientSecret": "secret",
+  "serviceId": "^https://app.example.org/oidc",
+  "name": "MyApplication",
+  "id": 1,
+  "supportedGrantTypes": [ "java.util.HashSet", [ "urn:ietf:params:oauth:grant-type:jwt-bearer" ] ],
+  "tokenExchangePolicy": {
+    "@class": "org.apereo.cas.support.oauth.services.DefaultRegisteredServiceOAuthTokenExchangePolicy",
+    "allowedSubjectIssuers": [ "java.util.HashSet", [ "https://idp.example.org" ] ]
+  }
+}
+```
+
+When trusted issuers are defined and the JWT bearer grant is supported, the discovery document of CAS lists
+`urn:ietf:params:oauth:grant-profile:id-jag` among its `authorization_grant_profiles_supported`, without naming the
+issuers CAS trusts.

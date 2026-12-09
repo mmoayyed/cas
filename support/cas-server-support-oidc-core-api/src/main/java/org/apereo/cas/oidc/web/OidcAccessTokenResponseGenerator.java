@@ -80,7 +80,7 @@ public class OidcAccessTokenResponseGenerator extends OAuth20DefaultAccessTokenR
         } else {
             accessToken.map(at -> resolveToken(at, OAuth20AccessToken.class))
                 .ifPresent(token -> {
-                    if (result.getRegisteredService() instanceof OidcRegisteredService
+                    if (result.getRegisteredService() instanceof OidcRegisteredService && result.getSubjectTokenIssuer() == null
                         && !token.getScopes().contains(OidcConstants.CLIENT_REGISTRATION_SCOPE)) {
                         collectIdToken(result, token, model);
                     }
@@ -92,14 +92,16 @@ public class OidcAccessTokenResponseGenerator extends OAuth20DefaultAccessTokenR
     /**
      * Complete the response of a token exchange that issues an access token. Native SSO, which exchanges an ID token, also
      * returns an ID token when the {@code openid} scope is granted (OpenID Connect Native SSO for Mobile Apps 1.0,
-     * section 4.4).
+     * section 4.4); the ID token of another OpenID provider, exchanged as a token of a trusted issuer, gets none, as CAS
+     * issues ID tokens only within its own single sign-on sessions.
      *
      * @param result the result
      * @param model  the response model
      */
     protected void buildResponseModelForTokenExchange(final OAuth20AccessTokenResponseResult result, final Map<String, Object> model) {
         model.put(OAuth20Constants.ISSUED_TOKEN_TYPE, result.getRequestedTokenType().getType());
-        if (result.getSubjectTokenType() == OAuth20TokenExchangeTypes.ID_TOKEN && model.containsKey(OAuth20Constants.ACCESS_TOKEN)) {
+        if (result.getSubjectTokenType() == OAuth20TokenExchangeTypes.ID_TOKEN && result.getSubjectTokenIssuer() == null
+            && model.containsKey(OAuth20Constants.ACCESS_TOKEN)) {
             result.getGeneratedToken().getAccessToken()
                 .map(token -> resolveToken(token, OAuth20AccessToken.class))
                 .filter(token -> token.getScopes().contains(OidcConstants.StandardScopes.OPENID.getScope()))

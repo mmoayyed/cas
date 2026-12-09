@@ -61,6 +61,8 @@ public class DefaultRegisteredServiceOAuthTokenExchangePolicy implements Registe
     @RegularExpressionCapable
     private Set<String> allowedActorClientIds;
 
+    private Set<String> allowedSubjectIssuers;
+
     private boolean requireActorToken;
 
     private boolean allowRefreshTokenSubject;
@@ -217,6 +219,18 @@ public class DefaultRegisteredServiceOAuthTokenExchangePolicy implements Registe
     public boolean isSubjectClientAllowed(final String subjectClientId) {
         return allowedSubjectClientIds != null
             && RegisteredServiceOAuthResourceMatcher.isResourceAllowed(allowedSubjectClientIds, subjectClientId);
+    }
+
+    /**
+     * Whether the client may exchange tokens of a trusted issuer outside CAS, or present identity assertion grants it
+     * issued: the issuer must be one of {@link #allowedSubjectIssuers}, exactly.
+     *
+     * @param issuer the issuer of the token
+     * @return true/false
+     */
+    @Override
+    public boolean isSubjectIssuerAllowed(final String issuer) {
+        return allowedSubjectIssuers != null && allowedSubjectIssuers.contains(issuer);
     }
 
     /**

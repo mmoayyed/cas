@@ -340,6 +340,16 @@ These numbers come from single runs on one machine and show orders of magnitude 
   (`cas.authn.oidc.id-token.id-jag-max-time-to-live`{: .cas-setting}), signed with the published ID token key and bound
   to the DPoP key or client certificate of the request, and the discovery document advertises them; Palantir edits the
   new policy fields.
+- {: .new} CAS can trust authorization servers and identity providers outside CAS
+  (`cas.authn.oauth.trusted-issuers`{: .cas-setting}), with their keys named in settings or fetched from their published
+  metadata. Applications whose token exchange policy lists such an issuer can
+  [exchange its tokens](../authentication/OAuth-ProtocolFlow-TokenExchange.html#trusted-issuers), JWTs or the ID tokens of
+  another OpenID provider, for an access token of CAS, and OpenID Connect applications can
+  [redeem the identity assertion grants](../authentication/OIDC-Authentication-JWT-Bearer.html#identity-assertion-grants)
+  (ID-JAG) it issues for CAS with the JWT bearer grant, which the discovery document advertises. The subject of such a
+  token names the user, resolved as CAS resolves any user, to whom the application's access strategy applies, and none of
+  its other claims are carried over; tokens bound to a DPoP key or client certificate need their proof. Palantir edits
+  the new policy field. The JWT bearer grant documentation also names the grant type correctly now.
 
 ### MCP Server
 {: .new data-area="operations"}
@@ -478,6 +488,7 @@ The [MCP server](../installation/Admin-MCP-Server.html) offers more tools, promp
   [Palantir](../installation/Admin-Dashboard.html) offers them on read-only endpoints.
 - {: .new data-area="ui"} [Palantir](../installation/Admin-Dashboard.html) browses the ticket registry: the tickets of a
   type, of one user or of everyone, in a table beside the selected ticket's facts, time left, granted tickets and JSON.
+  A ticket's context menu in the table offers the same actions.
 - {: .fixed data-area="ui"} A logger created in [Palantir](../installation/Admin-Dashboard.html) is set in CAS at once,
   with the level chosen for it, instead of existing only on the page until its level is changed.
 - {: .changed data-area="ui"} [Palantir](../installation/Admin-Dashboard.html) loads its charting library and charts

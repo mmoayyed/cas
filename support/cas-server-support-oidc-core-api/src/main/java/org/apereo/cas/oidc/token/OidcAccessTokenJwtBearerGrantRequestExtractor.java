@@ -172,7 +172,8 @@ public class OidcAccessTokenJwtBearerGrantRequestExtractor extends BaseAccessTok
             .resolveRequestParameter(request, OAuth20Constants.GRANT_TYPE).orElse(StringUtils.EMPTY);
         val assertion = getConfigurationContext().getObject().getRequestParameterResolver()
             .resolveRequestParameter(request, OAuth20Constants.ASSERTION).orElse(StringUtils.EMPTY);
-        return StringUtils.isNotBlank(assertion) && OAuth20Utils.isGrantType(grantType, getGrantType());
+        return StringUtils.isNotBlank(assertion) && OAuth20Utils.isGrantType(grantType, getGrantType())
+            && !OidcAccessTokenIdJagGrantRequestExtractor.isIdJagAssertion(assertion);
     }
 
     @Override
