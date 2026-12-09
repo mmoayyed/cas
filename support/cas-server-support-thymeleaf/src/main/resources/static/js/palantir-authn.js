@@ -247,8 +247,8 @@ function openNewAuthenticationHandlerDialog() {
     dialogContainer.append(flexContainer);
 
     createAuthenticationHandlerFields(controlsPanel);
-    restoreAuthnHandlerSwitch("showAuthnHandlerEditor", "showAuthnHandlerEditorPreference");
-    restoreAuthnHandlerSwitch("showAuthnHandlerAdvancedOptions", "showAuthnHandlerAdvancedOptionsPreference");
+    restorePalantirSwitch("#addAuthenticationHandlerDialogFields", "showAuthnHandlerEditor", "showAuthnHandlerEditorPreference");
+    restorePalantirSwitch("#addAuthenticationHandlerDialogFields", "showAuthnHandlerAdvancedOptions", "showAuthnHandlerAdvancedOptionsPreference");
 
     const alwaysShowClones = [];
     $("#addAuthenticationHandlerDialogFields").children().each(function () {
@@ -880,24 +880,6 @@ function createAuthenticationHandlerFields(controlsPanel) {
         cssClasses: "JDBC hide advanced-option",
         paramName: "credential-criteria"
     });
-}
-
-/**
- * Put a switch of the authentication handler dialog in the state chosen last time.
- *
- * @param id the id of the switch's input
- * @param preference the browser storage key that holds the state chosen last time
- */
-function restoreAuthnHandlerSwitch(id, preference) {
-    const saved = localStorage.getItem(preference);
-    if (saved === null) {
-        return;
-    }
-    $(`#addAuthenticationHandlerDialogFields #${id}`).val(saved);
-    const button = $(`#addAuthenticationHandlerDialogFields #${id}Button`);
-    button.toggleClass("mdc-switch--selected", saved === "true")
-        .toggleClass("mdc-switch--unselected", saved !== "true")
-        .attr("aria-checked", saved === "true" ? "true" : "false");
 }
 
 /**

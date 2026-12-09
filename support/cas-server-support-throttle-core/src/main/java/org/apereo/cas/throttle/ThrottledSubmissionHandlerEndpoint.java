@@ -16,6 +16,7 @@ import org.springframework.boot.actuate.endpoint.Access;
 import org.springframework.boot.actuate.endpoint.annotation.Endpoint;
 import org.springframework.context.ConfigurableApplicationContext;
 import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestParam;
@@ -60,14 +61,34 @@ public class ThrottledSubmissionHandlerEndpoint extends BaseCasRestActuatorEndpo
     }
     
     /**
-     * Delete by key or release throttled interceptors as necessary.
+     * Remove the throttled authentication records of a username or by key, or release or clear the throttled
+     * interceptors as necessary. A username unlocks that user: every record submitted for it, matched regardless
+     * of case, is removed, and how many were removed is answered.
+     *
+     * @param clear    whether to clear the records rather than release them, when neither a username nor a key is given
+     * @param key      the key of the record to remove
+     * @param username the username whose records are removed
+     * @return the number of records removed for the username, or nothing
      */
     @DeleteMapping(produces = MediaType.APPLICATION_JSON_VALUE)
-    @Operation(summary = "Clean or release all throttled interceptors or remove a throttled authentication record by key",
+    @Operation(summary = "Clean or release all throttled interceptors, remove a throttled authentication record by key, or remove the records of a username",
             parameters = { @Parameter(name = "clear", required = false, description = "Whether to clear/remove the records or simply release them"),
-                           @Parameter(name = "key", required = false, description = "Selected key for removal")})
-    public void deleteByKeyOrRelease(@RequestParam(value = "clear", required = false) final boolean clear,
-                                     @RequestParam(value = "key", required = false) final String key) {
+                           @Parameter(name = "key", required = false, description = "Selected key for removal"),
+                           @Parameter(name = "username", required = false,
+                               description = "Remove every record submitted for this username, matched regardless of case")})
+    public ResponseEntity<Map<String, Integer>> deleteByKeyOrRelease(
+        @RequestParam(value = "clear", required = false) final boolean clear,
+        @RequestParam(value = "key", required = false) final String key,
+        @RequestParam(value = "username", required = false) final String username) {
+        if (StringUtils.isNotBlank(username)) {
+            val store = throttledSubmissionsStore.getObject();
+            val keys = store.entries()
+                .filter(submission -> Strings.CI.equals(username, submission.getUsername()))
+                .map(ThrottledSubmission::getKey)
+                .toList();
+            keys.forEach(store::remove);
+            return ResponseEntity.ok(Map.of("removed", keys.size()));
+        }
         if (StringUtils.isNotBlank(key)) {
             throttledSubmissionsStore.getObject().remove(key);
         } else {
@@ -83,5 +104,6 @@ public class ThrottledSubmissionHandlerEndpoint extends BaseCasRestActuatorEndpo
                     }
                 });
         }
+        return ResponseEntity.ok().build();
     }
 }

@@ -176,6 +176,9 @@ async function analyzeHeapDumpFile(heapDump) {
         },
         body: formData
     });
+    if (response.status === 409) {
+        throw {status: 409, message: "CAS is analyzing another heap dump. Try again once it is done."};
+    }
     if (!response.ok) {
         throw {status: response.status, message: "Unable to analyze heap dump."};
     }
@@ -187,7 +190,7 @@ function showHeapDumpAnalysisProgress(message, progress) {
         title: "Heap Dump Analysis",
         html: `
             <div class="heap-dump-swal-progress">
-                <div id="heapDumpAnalysisProgressMessage" class="heap-dump-swal-progress-message">${message}</div>
+                <div id="heapDumpAnalysisProgressMessage" class="heap-dump-swal-progress-message">${escapePalantirMarkup(message)}</div>
                 <div class="heap-dump-swal-progress-track">
                     <span id="heapDumpAnalysisProgressBar" style="width:${progress}%"></span>
                 </div>
@@ -371,11 +374,6 @@ class PalantirHeapDump {
     static async refreshHeapDumpAnalysis(file = null) {
         if (!CasActuatorEndpoints.heapDumpAnalysis()) {
             hideElements($("#heapDumpAnalysisContainer"));
-            return;
-        }
-        if (!CasActuatorEndpoints.writable("heapDumpAnalysis")) {
-            notyf.dismissAll();
-            notyf.error(palantirReadOnlyMessage("heapDumpAnalysis"));
             return;
         }
         PalantirHeapDump.heapDumpClassesTable.clear();

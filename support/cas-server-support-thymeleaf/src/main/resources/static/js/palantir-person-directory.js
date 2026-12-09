@@ -1379,6 +1379,215 @@ function openAttributeDefinitionDialog(existingDefinition) {
     flexContainer.append(controlsPanel, editorContainer);
     dialogContainer.append(flexContainer);
 
+    createAttributeDefinitionFields(controlsPanel);
+
+    $("body").append(dialogContainer);
+
+    createMappedInputField({
+        header: "Patterns",
+        containerId: "attrDefControlsPanel",
+        keyField: "attrDefPatternKey",
+        keyLabel: "Pattern (Regex)",
+        valueField: "attrDefPatternValue",
+        valueLabel: "Value / Script",
+        cssClasses: "always-show",
+        groovyEditorTitle: "Attribute Definition Pattern Groovy Script",
+        onChangeCallback: generateAttrDefPayload
+    }).addClass("mb-3");
+
+    $("#newAttributeDefinitionDialogFields").children().each(function () {
+        const $clone = $(this).clone(true);
+        hideElements($clone.find("[id$='checkBoxPanel']"));
+        $clone.find("[id$='checkBoxPanel']").empty();
+        if ($clone.find(".always-show").length > 0 || $clone.hasClass("always-show")) {
+            showElements($clone.find("[id$='SwitchButtonPanel']"));
+        }
+        controlsPanel.append($clone);
+    });
+
+    const $origFields = $("#newAttributeDefinitionDialogFields").detach();
+
+    restorePalantirSwitch(controlsPanel, "showAttrDefEditor", "showAttrDefEditorPreference");
+
+    dialogContainer.dialog({
+        title: isEditMode ? "Edit Attribute Definition" : "New Attribute Definition",
+        modal: true,
+        width: 1600,
+        autoOpen: true,
+        height: Math.min($(window).height() * 0.8, 950),
+        position: {
+            my: "center",
+            at: "center",
+            of: window,
+            collision: "fit"
+        },
+        buttons: {
+            Save: function () {
+                let valid = true;
+                $("#newAttributeDefinitionDialog input:visible").each(function () {
+                    if (!this.checkValidity()) {
+                        this.reportValidity();
+                        valid = false;
+                        return false;
+                    }
+                });
+                if (!valid) {
+                    return;
+                }
+
+                const keyVal = $("#attributeDefinitionKey").val();
+                const payload = {
+                    "@class": "org.apereo.cas.authentication.attribute.DefaultAttributeDefinition",
+                    key: keyVal,
+                    name: $("#attributeDefinitionName").val() || undefined,
+                    attribute: $("#attributeDefinitionAttribute").val() || undefined,
+                    patternFormat: $("#attributeDefinitionPatternFormat").val() || undefined,
+                    script: $("#attributeDefinitionScript").val() || undefined,
+                    canonicalizationMode: ($("#attributeDefinitionCanonicalizationMode").val() !== "NONE" ? $("#attributeDefinitionCanonicalizationMode").val() : undefined),
+                    flattened: $("#attributeDefinitionFlattened").val() || undefined,
+                    hashingStrategy: ($("#attributeDefinitionHashingStrategy").val() !== "NONE" ? $("#attributeDefinitionHashingStrategy").val() : undefined),
+                    expiration: $("#attributeDefinitionExpiration").val() || undefined,
+                    scoped: $("#newAttributeDefinitionDialog #attributeDefinitionScoped").val() === "true",
+                    encrypted: $("#newAttributeDefinitionDialog #attributeDefinitionEncrypted").val() === "true",
+                    singleValue: $("#newAttributeDefinitionDialog #attributeDefinitionSingleValue").val() === "true"
+                };
+
+                const patterns = collectAttrDefPatterns();
+                if (Object.keys(patterns).length > 0) {
+                    payload.patterns = {"@class": "java.util.TreeMap", ...patterns};
+                }
+
+                const definitionType = $("#attributeDefinitionType").val();
+                if (definitionType === "SAML") {
+                    payload["@class"] = "org.apereo.cas.support.saml.web.idp.profile.builders.attr.SamlIdPAttributeDefinition";
+                    payload.friendlyName = $("#attributeDefinitionFriendlyName").val() || undefined;
+                    payload.urn = $("#attributeDefinitionUrn").val() || undefined;
+                    payload.salt = $("#attributeDefinitionSalt").val() || undefined;
+                    payload.persistent = $("#newAttributeDefinitionDialog #attributeDefinitionPersistent").val() === "true";
+                } else if (definitionType === "OIDC") {
+                    payload["@class"] = "org.apereo.cas.oidc.claims.OidcAttributeDefinition";
+                    payload.trustFramework = $("#attributeDefinitionTrustFramework").val() || undefined;
+                    payload.structured = $("#newAttributeDefinitionDialog #attributeDefinitionStructured").val() === "true";
+                } else if (definitionType === "OAUTH") {
+                    payload["@class"] = "org.apereo.cas.support.oauth.web.response.accesstoken.ext.OAuthAttributeDefinition";
+                }
+
+                $.ajax({
+                    url: CasActuatorEndpoints.attributeDefinitions(),
+                    method: "POST",
+                    contentType: "application/json",
+                    data: JSON.stringify([payload]),
+                    success: () => {
+                        dialogContainer.dialog("close");
+                        reloadAttributeDefinitionsTable();
+                        PalantirDialogs.done(isEditMode ? "Attribute Definition Updated" : "Attribute Definition Created");
+                    },
+                    error: (xhr, status, error) => {
+                        console.error(`Error: ${status} / ${error} / ${xhr.responseText}`);
+                        displayBanner(xhr);
+                    }
+                });
+            },
+            Cancel: function () {
+                $(this).dialog("close");
+            }
+        },
+        open: function () {
+            const $dialog = $(this).closest(".ui-dialog");
+            $dialog.css({
+                "position": "fixed",
+                "top": "20px",
+                "left": "50%",
+                "transform": "translateX(-50%)",
+                "margin": "0"
+            });
+            $(this).css({
+                "overflow-y": "visible"
+            });
+            $(this).closest(".ui-dialog").css("overflow", "visible");
+
+            const $buttonPane = $(this).closest(".ui-dialog").find(".ui-dialog-buttonpane");
+            $buttonPane.css({"display": "flex", "align-items": "center"});
+            const $togglesContainer = $("<div>", {
+                css: {"display": "flex", "align-items": "center", "margin-right": "auto"}
+            });
+            controlsPanel.find("#showAttrDefEditorSwitchButtonPanel").detach().appendTo($togglesContainer);
+            $buttonPane.prepend($togglesContainer);
+
+            cas.init("#newAttributeDefinitionDialog");
+            for (const el of $togglesContainer.find(".mdc-switch").toArray()) {
+                const switchElement = new mdc.switchControl.MDCSwitch(el);
+                const switchInputs = document.querySelectorAll(`input[data-switch-btn="${el.id}"]`);
+                if (switchInputs.length === 1) {
+                    el.addEventListener("click", () => {
+                        const switchInput = switchInputs[0];
+                        switchInput.value = switchElement.selected;
+                        $(el).data("param-selected", switchElement.selected);
+                        $(switchInput).trigger("change");
+                        toggleAttrDefEditorVisibility();
+                    });
+                }
+            }
+
+            const attrDefEditorInstance = initializeAceEditor("attrDefEditor", "json");
+            attrDefEditorInstance.setReadOnly(true);
+
+            const showEditor = localStorage.getItem("showAttrDefEditorPreference");
+            if (showEditor === "false") {
+                hideElements($("#attrDefEditorContainer"));
+                $("#attrDefControlsPanel").addClass("is-wide");
+            }
+
+            $("#newAttributeDefinitionDialog .jqueryui-selectmenu").selectmenu({
+                width: "330px",
+                change: function (event, ui) {
+                    if ($(this).attr("id") === "attributeDefinitionType") {
+                        handleAttributeDefinitionTypeChange(ui.item.value);
+                    }
+                    generateAttrDefPayload();
+                }
+            });
+            handleAttributeDefinitionTypeChange($("#attributeDefinitionType").val());
+            $("#attributeDefinitionTypeSelectContainer").css({
+                "display": "flex",
+                "align-items": "center",
+                "white-space": "nowrap",
+                "gap": "8px"
+            });
+
+            $("#newAttributeDefinitionDialog").on("input", "input[data-param-name]", function () {
+                generateAttrDefPayload();
+            });
+            $("#newAttributeDefinitionDialog").on("change", "input[data-switch-btn]", function () {
+                generateAttrDefPayload();
+            });
+            $togglesContainer.on("change", "input[data-switch-btn]", function () {
+                generateAttrDefPayload();
+            });
+
+            generateAttrDefPayload();
+
+            if (isEditMode) {
+                populateAttributeDefinitionDialog(existingDefinition);
+            }
+
+            $("#attributeDefinitionKey").trigger("focus");
+        },
+        close: function () {
+            $("#attributedefinitions-tab").prepend($origFields);
+            $(this).dialog("destroy");
+            dialogContainer.remove();
+        }
+    });
+}
+
+/**
+ * Add the fields of the attribute definition dialog: the kind of definition, which the types this server supports
+ * offer, then the settings every definition has and those of SAML2 and OpenID Connect definitions.
+ *
+ * @param controlsPanel the panel the fields go in
+ */
+function createAttributeDefinitionFields(controlsPanel) {
     const availableTypes = [
         {value: "DEFAULT", text: "Default"}
     ];
@@ -1542,307 +1751,104 @@ function openAttributeDefinitionDialog(existingDefinition) {
         cssClasses: "OIDC hide",
         paramName: "trustFramework"
     });
+}
 
-    $("body").append(dialogContainer);
+/**
+ * Fill the attribute definition dialog with a definition being edited: its kind from its class, its values, its
+ * switches and its patterns, then show the definition it makes.
+ *
+ * @param existingDefinition the definition being edited
+ */
+function populateAttributeDefinitionDialog(existingDefinition) {
+    const cls = existingDefinition["@class"] || "";
+    let defType = "DEFAULT";
+    if (cls.includes("SamlIdPAttributeDefinition")) {
+        defType = "SAML";
+    } else if (cls.includes("OidcAttributeDefinition")) {
+        defType = "OIDC";
+    } else if (cls.includes("OAuthAttributeDefinition")) {
+        defType = "OAUTH";
+    }
+    $("#attributeDefinitionType").val(defType);
+    $("#attributeDefinitionType").selectmenu("refresh");
+    handleAttributeDefinitionTypeChange(defType);
 
-    createMappedInputField({
-        header: "Patterns",
-        containerId: "attrDefControlsPanel",
-        keyField: "attrDefPatternKey",
-        keyLabel: "Pattern (Regex)",
-        valueField: "attrDefPatternValue",
-        valueLabel: "Value / Script",
-        cssClasses: "always-show",
-        groovyEditorTitle: "Attribute Definition Pattern Groovy Script",
-        onChangeCallback: generateAttrDefPayload
-    }).addClass("mb-3");
-
-    $("#newAttributeDefinitionDialogFields").children().each(function () {
-        const $clone = $(this).clone(true);
-        hideElements($clone.find("[id$='checkBoxPanel']"));
-        $clone.find("[id$='checkBoxPanel']").empty();
-        if ($clone.find(".always-show").length > 0 || $clone.hasClass("always-show")) {
-            showElements($clone.find("[id$='SwitchButtonPanel']"));
+    const setVal = (id, value) => {
+        if (value !== undefined && value !== null) {
+            const $input = $(`#${id}`);
+            $input.val(value).trigger("input");
+            const $label = $input.closest(".mdc-text-field").find(".mdc-floating-label");
+            if ($label.length > 0 && String(value).length > 0) {
+                $label.addClass("mdc-floating-label--float-above");
+            }
         }
-        controlsPanel.append($clone);
-    });
+    };
+    const setBool = (id, value) => {
+        const el = $(`#newAttributeDefinitionDialog #${id}`);
+        if (el.length > 0) {
+            el.val(value === true ? "true" : "false");
+            const btnId = el.attr("data-switch-btn");
+            if (btnId) {
+                const btn = $(`#${btnId}`);
+                if (value === true) {
+                    btn.removeClass("mdc-switch--unselected").addClass("mdc-switch--selected");
+                    btn.attr("aria-checked", "true");
+                } else {
+                    btn.removeClass("mdc-switch--selected").addClass("mdc-switch--unselected");
+                    btn.attr("aria-checked", "false");
+                }
+            }
+        }
+    };
 
-    const $origFields = $("#newAttributeDefinitionDialogFields").detach();
+    setVal("attributeDefinitionKey", existingDefinition.key);
+    setVal("attributeDefinitionName", existingDefinition.name);
+    setVal("attributeDefinitionAttribute", existingDefinition.attribute);
+    setVal("attributeDefinitionPatternFormat", existingDefinition.patternFormat);
+    setVal("attributeDefinitionScript", existingDefinition.script);
+    setVal("attributeDefinitionFlattened", existingDefinition.flattened);
+    setVal("attributeDefinitionExpiration", existingDefinition.expiration);
 
-    const savedEditorPref = localStorage.getItem("showAttrDefEditorPreference");
-    if (savedEditorPref !== null) {
-        const $editorInput = controlsPanel.find("#showAttrDefEditor");
-        $editorInput.val(savedEditorPref);
-        const $editorBtn = controlsPanel.find("#showAttrDefEditorButton");
-        if (savedEditorPref === "true") {
-            $editorBtn.removeClass("mdc-switch--unselected").addClass("mdc-switch--selected");
-            $editorBtn.attr("aria-checked", "true");
-        } else {
-            $editorBtn.removeClass("mdc-switch--selected").addClass("mdc-switch--unselected");
-            $editorBtn.attr("aria-checked", "false");
+    if (existingDefinition.canonicalizationMode) {
+        $("#attributeDefinitionCanonicalizationMode").val(existingDefinition.canonicalizationMode);
+        $("#attributeDefinitionCanonicalizationMode").selectmenu("refresh");
+    }
+    if (existingDefinition.hashingStrategy) {
+        $("#attributeDefinitionHashingStrategy").val(existingDefinition.hashingStrategy);
+        $("#attributeDefinitionHashingStrategy").selectmenu("refresh");
+    }
+
+    setBool("attributeDefinitionScoped", existingDefinition.scoped);
+    setBool("attributeDefinitionEncrypted", existingDefinition.encrypted);
+    setBool("attributeDefinitionSingleValue", existingDefinition.singleValue);
+
+    if (defType === "SAML") {
+        setVal("attributeDefinitionFriendlyName", existingDefinition.friendlyName);
+        setVal("attributeDefinitionUrn", existingDefinition.urn);
+        setVal("attributeDefinitionSalt", existingDefinition.salt);
+        setBool("attributeDefinitionPersistent", existingDefinition.persistent);
+    } else if (defType === "OIDC") {
+        setVal("attributeDefinitionTrustFramework", existingDefinition.trustFramework);
+        setBool("attributeDefinitionStructured", existingDefinition.structured);
+    }
+
+    if (existingDefinition.patterns) {
+        for (const [patternKey, patternValue] of Object.entries(existingDefinition.patterns)) {
+            if (patternKey !== "@class") {
+                const $container = $("#registeredServiceAttrDefPatternKeyMapContainer");
+                const $addBtn = $container.find("button[name=addAttrDefPatternKeyMapEntry]");
+                if ($addBtn.length > 0) {
+                    $addBtn.trigger("click");
+                    const $rows = $container.find(".attrDefPatternKey-map-row");
+                    const $lastRow = $rows.last();
+                    $lastRow.find("input[id=registeredServiceAttrDefPatternKey]").val(patternKey);
+                    $lastRow.find("input[id=registeredServiceAttrDefPatternValue]").val(patternValue);
+                }
+            }
         }
     }
 
-
-    dialogContainer.dialog({
-        title: isEditMode ? "Edit Attribute Definition" : "New Attribute Definition",
-        modal: true,
-        width: 1600,
-        autoOpen: true,
-        height: Math.min($(window).height() * 0.8, 950),
-        position: {
-            my: "center",
-            at: "center",
-            of: window,
-            collision: "fit"
-        },
-        buttons: {
-            Save: function () {
-                let valid = true;
-                $("#newAttributeDefinitionDialog input:visible").each(function () {
-                    if (!this.checkValidity()) {
-                        this.reportValidity();
-                        valid = false;
-                        return false;
-                    }
-                });
-                if (!valid) {
-                    return;
-                }
-
-                const keyVal = $("#attributeDefinitionKey").val();
-                const payload = {
-                    "@class": "org.apereo.cas.authentication.attribute.DefaultAttributeDefinition",
-                    key: keyVal,
-                    name: $("#attributeDefinitionName").val() || undefined,
-                    attribute: $("#attributeDefinitionAttribute").val() || undefined,
-                    patternFormat: $("#attributeDefinitionPatternFormat").val() || undefined,
-                    script: $("#attributeDefinitionScript").val() || undefined,
-                    canonicalizationMode: ($("#attributeDefinitionCanonicalizationMode").val() !== "NONE" ? $("#attributeDefinitionCanonicalizationMode").val() : undefined),
-                    flattened: $("#attributeDefinitionFlattened").val() || undefined,
-                    hashingStrategy: ($("#attributeDefinitionHashingStrategy").val() !== "NONE" ? $("#attributeDefinitionHashingStrategy").val() : undefined),
-                    expiration: $("#attributeDefinitionExpiration").val() || undefined,
-                    scoped: $("#newAttributeDefinitionDialog #attributeDefinitionScoped").val() === "true",
-                    encrypted: $("#newAttributeDefinitionDialog #attributeDefinitionEncrypted").val() === "true",
-                    singleValue: $("#newAttributeDefinitionDialog #attributeDefinitionSingleValue").val() === "true"
-                };
-
-                const patterns = collectAttrDefPatterns();
-                if (Object.keys(patterns).length > 0) {
-                    payload.patterns = {"@class": "java.util.TreeMap", ...patterns};
-                }
-
-                const definitionType = $("#attributeDefinitionType").val();
-                if (definitionType === "SAML") {
-                    payload["@class"] = "org.apereo.cas.support.saml.web.idp.profile.builders.attr.SamlIdPAttributeDefinition";
-                    payload.friendlyName = $("#attributeDefinitionFriendlyName").val() || undefined;
-                    payload.urn = $("#attributeDefinitionUrn").val() || undefined;
-                    payload.salt = $("#attributeDefinitionSalt").val() || undefined;
-                    payload.persistent = $("#newAttributeDefinitionDialog #attributeDefinitionPersistent").val() === "true";
-                } else if (definitionType === "OIDC") {
-                    payload["@class"] = "org.apereo.cas.oidc.claims.OidcAttributeDefinition";
-                    payload.trustFramework = $("#attributeDefinitionTrustFramework").val() || undefined;
-                    payload.structured = $("#newAttributeDefinitionDialog #attributeDefinitionStructured").val() === "true";
-                } else if (definitionType === "OAUTH") {
-                    payload["@class"] = "org.apereo.cas.support.oauth.web.response.accesstoken.ext.OAuthAttributeDefinition";
-                }
-
-                $.ajax({
-                    url: CasActuatorEndpoints.attributeDefinitions(),
-                    method: "POST",
-                    contentType: "application/json",
-                    data: JSON.stringify([payload]),
-                    success: () => {
-                        dialogContainer.dialog("close");
-                        reloadAttributeDefinitionsTable();
-                        PalantirDialogs.done(isEditMode ? "Attribute Definition Updated" : "Attribute Definition Created");
-                    },
-                    error: (xhr, status, error) => {
-                        console.error(`Error: ${status} / ${error} / ${xhr.responseText}`);
-                        displayBanner(xhr);
-                    }
-                });
-            },
-            Cancel: function () {
-                $(this).dialog("close");
-            }
-        },
-        open: function () {
-            const $dialog = $(this).closest(".ui-dialog");
-            $dialog.css({
-                "position": "fixed",
-                "top": "20px",
-                "left": "50%",
-                "transform": "translateX(-50%)",
-                "margin": "0"
-            });
-            $(this).css({
-                "overflow-y": "visible"
-            });
-            $(this).closest(".ui-dialog").css("overflow", "visible");
-
-            const $buttonPane = $(this).closest(".ui-dialog").find(".ui-dialog-buttonpane");
-            $buttonPane.css({"display": "flex", "align-items": "center"});
-            const $togglesContainer = $("<div>", {
-                css: {"display": "flex", "align-items": "center", "margin-right": "auto"}
-            });
-            controlsPanel.find("#showAttrDefEditorSwitchButtonPanel").detach().appendTo($togglesContainer);
-            $buttonPane.prepend($togglesContainer);
-
-            cas.init("#newAttributeDefinitionDialog");
-            for (const el of $togglesContainer.find(".mdc-switch").toArray()) {
-                const switchElement = new mdc.switchControl.MDCSwitch(el);
-                const switchInputs = document.querySelectorAll(`input[data-switch-btn="${el.id}"]`);
-                if (switchInputs.length === 1) {
-                    el.addEventListener("click", () => {
-                        const switchInput = switchInputs[0];
-                        switchInput.value = switchElement.selected;
-                        $(el).data("param-selected", switchElement.selected);
-                        $(switchInput).trigger("change");
-                        toggleAttrDefEditorVisibility();
-                    });
-                }
-            }
-
-            const attrDefEditorInstance = initializeAceEditor("attrDefEditor", "json");
-            attrDefEditorInstance.setReadOnly(true);
-
-            const showEditor = localStorage.getItem("showAttrDefEditorPreference");
-            if (showEditor === "false") {
-                hideElements($("#attrDefEditorContainer"));
-                $("#attrDefControlsPanel").addClass("is-wide");
-            }
-
-            $("#newAttributeDefinitionDialog .jqueryui-selectmenu").selectmenu({
-                width: "330px",
-                change: function (event, ui) {
-                    if ($(this).attr("id") === "attributeDefinitionType") {
-                        handleAttributeDefinitionTypeChange(ui.item.value);
-                    }
-                    generateAttrDefPayload();
-                }
-            });
-            handleAttributeDefinitionTypeChange($("#attributeDefinitionType").val());
-            $("#attributeDefinitionTypeSelectContainer").css({
-                "display": "flex",
-                "align-items": "center",
-                "white-space": "nowrap",
-                "gap": "8px"
-            });
-
-            $("#newAttributeDefinitionDialog").on("input", "input[data-param-name]", function () {
-                generateAttrDefPayload();
-            });
-            $("#newAttributeDefinitionDialog").on("change", "input[data-switch-btn]", function () {
-                generateAttrDefPayload();
-            });
-            $togglesContainer.on("change", "input[data-switch-btn]", function () {
-                generateAttrDefPayload();
-            });
-
-            generateAttrDefPayload();
-
-            if (isEditMode) {
-                const cls = existingDefinition["@class"] || "";
-                let defType = "DEFAULT";
-                if (cls.includes("SamlIdPAttributeDefinition")) {
-                    defType = "SAML";
-                } else if (cls.includes("OidcAttributeDefinition")) {
-                    defType = "OIDC";
-                } else if (cls.includes("OAuthAttributeDefinition")) {
-                    defType = "OAUTH";
-                }
-                $("#attributeDefinitionType").val(defType);
-                $("#attributeDefinitionType").selectmenu("refresh");
-                handleAttributeDefinitionTypeChange(defType);
-
-                const setVal = (id, value) => {
-                    if (value !== undefined && value !== null) {
-                        const $input = $(`#${id}`);
-                        $input.val(value).trigger("input");
-                        const $label = $input.closest(".mdc-text-field").find(".mdc-floating-label");
-                        if ($label.length > 0 && String(value).length > 0) {
-                            $label.addClass("mdc-floating-label--float-above");
-                        }
-                    }
-                };
-                const setBool = (id, value) => {
-                    const el = $(`#newAttributeDefinitionDialog #${id}`);
-                    if (el.length > 0) {
-                        el.val(value === true ? "true" : "false");
-                        const btnId = el.attr("data-switch-btn");
-                        if (btnId) {
-                            const btn = $(`#${btnId}`);
-                            if (value === true) {
-                                btn.removeClass("mdc-switch--unselected").addClass("mdc-switch--selected");
-                                btn.attr("aria-checked", "true");
-                            } else {
-                                btn.removeClass("mdc-switch--selected").addClass("mdc-switch--unselected");
-                                btn.attr("aria-checked", "false");
-                            }
-                        }
-                    }
-                };
-
-                setVal("attributeDefinitionKey", existingDefinition.key);
-                setVal("attributeDefinitionName", existingDefinition.name);
-                setVal("attributeDefinitionAttribute", existingDefinition.attribute);
-                setVal("attributeDefinitionPatternFormat", existingDefinition.patternFormat);
-                setVal("attributeDefinitionScript", existingDefinition.script);
-                setVal("attributeDefinitionFlattened", existingDefinition.flattened);
-                setVal("attributeDefinitionExpiration", existingDefinition.expiration);
-
-                if (existingDefinition.canonicalizationMode) {
-                    $("#attributeDefinitionCanonicalizationMode").val(existingDefinition.canonicalizationMode);
-                    $("#attributeDefinitionCanonicalizationMode").selectmenu("refresh");
-                }
-                if (existingDefinition.hashingStrategy) {
-                    $("#attributeDefinitionHashingStrategy").val(existingDefinition.hashingStrategy);
-                    $("#attributeDefinitionHashingStrategy").selectmenu("refresh");
-                }
-
-                setBool("attributeDefinitionScoped", existingDefinition.scoped);
-                setBool("attributeDefinitionEncrypted", existingDefinition.encrypted);
-                setBool("attributeDefinitionSingleValue", existingDefinition.singleValue);
-
-                if (defType === "SAML") {
-                    setVal("attributeDefinitionFriendlyName", existingDefinition.friendlyName);
-                    setVal("attributeDefinitionUrn", existingDefinition.urn);
-                    setVal("attributeDefinitionSalt", existingDefinition.salt);
-                    setBool("attributeDefinitionPersistent", existingDefinition.persistent);
-                } else if (defType === "OIDC") {
-                    setVal("attributeDefinitionTrustFramework", existingDefinition.trustFramework);
-                    setBool("attributeDefinitionStructured", existingDefinition.structured);
-                }
-
-                if (existingDefinition.patterns) {
-                    for (const [patternKey, patternValue] of Object.entries(existingDefinition.patterns)) {
-                        if (patternKey !== "@class") {
-                            const $container = $("#registeredServiceAttrDefPatternKeyMapContainer");
-                            const $addBtn = $container.find("button[name=addAttrDefPatternKeyMapEntry]");
-                            if ($addBtn.length > 0) {
-                                $addBtn.trigger("click");
-                                const $rows = $container.find(".attrDefPatternKey-map-row");
-                                const $lastRow = $rows.last();
-                                $lastRow.find("input[id=registeredServiceAttrDefPatternKey]").val(patternKey);
-                                $lastRow.find("input[id=registeredServiceAttrDefPatternValue]").val(patternValue);
-                            }
-                        }
-                    }
-                }
-
-                generateAttrDefPayload();
-            }
-
-            $("#attributeDefinitionKey").trigger("focus");
-        },
-        close: function () {
-            // Restore original fields for future dialog opens
-            $("#attributedefinitions-tab").prepend($origFields);
-            $(this).dialog("destroy");
-            dialogContainer.remove();
-        }
-    });
+    generateAttrDefPayload();
 }
 
 function editAttributeDefinition(key) {

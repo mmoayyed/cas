@@ -106,244 +106,257 @@ class PalantirCasEvents {
     }
 }
 
-async function initializeAuditEventsOperations() {
-    if (CasActuatorEndpoints.auditLog()) {
-        function splitAuditResourceParts(value, separator) {
-            const parts = [];
-            let depth = 0;
-            let start = 0;
-            for (let i = 0; i < value.length; i++) {
-                const ch = value[i];
-                if (ch === "{" || ch === "[" || ch === "(") {
-                    depth++;
-                }
-                if (ch === "}" || ch === "]" || ch === ")") {
-                    depth = Math.max(0, depth - 1);
-                }
-                if (ch === separator && depth === 0) {
-                    parts.push(value.substring(start, i).trim());
-                    start = i + 1;
-                }
+/**
+ * Audit records as Palantir shows them: the resource of a record read from the way CAS writes it (a map, a list, a
+ * value or JSON), the kind of action, success or failure, by its name, and the markup of each column.
+ */
+class PalantirAuditRecords {
+    static splitAuditResourceParts(value, separator) {
+        const parts = [];
+        let depth = 0;
+        let start = 0;
+        for (let i = 0; i < value.length; i++) {
+            const ch = value[i];
+            if (ch === "{" || ch === "[" || ch === "(") {
+                depth++;
             }
-            parts.push(value.substring(start).trim());
-            return parts.filter(part => part.length > 0);
+            if (ch === "}" || ch === "]" || ch === ")") {
+                depth = Math.max(0, depth - 1);
+            }
+            if (ch === separator && depth === 0) {
+                parts.push(value.substring(start, i).trim());
+                start = i + 1;
+            }
         }
+        parts.push(value.substring(start).trim());
+        return parts.filter(part => part.length > 0);
+    }
 
-        function findAuditResourceAssignment(value) {
-            let depth = 0;
-            for (let i = 0; i < value.length; i++) {
-                const ch = value[i];
-                if (ch === "{" || ch === "[" || ch === "(") {
-                    depth++;
-                }
-                if (ch === "}" || ch === "]" || ch === ")") {
-                    depth = Math.max(0, depth - 1);
-                }
-                if (ch === "=" && depth === 0) {
-                    return i;
-                }
+    static findAuditResourceAssignment(value) {
+        let depth = 0;
+        for (let i = 0; i < value.length; i++) {
+            const ch = value[i];
+            if (ch === "{" || ch === "[" || ch === "(") {
+                depth++;
             }
-            return -1;
+            if (ch === "}" || ch === "]" || ch === ")") {
+                depth = Math.max(0, depth - 1);
+            }
+            if (ch === "=" && depth === 0) {
+                return i;
+            }
         }
+        return -1;
+    }
 
-        function parseAuditResourceScalar(value) {
-            const trimmed = String(value ?? "").trim();
-            if (trimmed === "null") {
-                return null;
-            }
-            if (trimmed === "true") {
-                return true;
-            }
-            if (trimmed === "false") {
-                return false;
-            }
-            if (/^-?\d+(?:\.\d+)?$/.test(trimmed)) {
-                return Number(trimmed);
-            }
-            return trimmed;
-        }
-
-        function parseAuditResourceMap(value) {
-            const trimmed = String(value ?? "").trim();
-            if (!trimmed.startsWith("{") || !trimmed.endsWith("}") || !trimmed.includes("=")) {
-                return null;
-            }
-            const body = trimmed.substring(1, trimmed.length - 1).trim();
-            if (body.length === 0) {
-                return {};
-            }
-            return splitAuditResourceParts(body, ",").reduce((resource, part) => {
-                const index = findAuditResourceAssignment(part);
-                if (index <= 0) {
-                    return resource;
-                }
-                const key = part.substring(0, index).trim();
-                const rawValue = part.substring(index + 1).trim();
-                resource[key] = parseAuditResourceValue(rawValue);
-                return resource;
-            }, {});
-        }
-
-        function parseAuditResourceList(value) {
-            const trimmed = String(value ?? "").trim();
-            if (!trimmed.startsWith("[") || !trimmed.endsWith("]")) {
-                return null;
-            }
-            const body = trimmed.substring(1, trimmed.length - 1).trim();
-            if (body.length === 0) {
-                return [];
-            }
-            return splitAuditResourceParts(body, ",").map(parseAuditResourceValue);
-        }
-
-        function parseAuditResourceValue(value) {
-            const asMap = parseAuditResourceMap(value);
-            if (asMap !== null) {
-                return asMap;
-            }
-            const asList = parseAuditResourceList(value);
-            if (asList !== null) {
-                return asList;
-            }
-            return parseAuditResourceScalar(value);
-        }
-
-        function parseAuditResource(value) {
-            if (typeof value !== "string") {
-                return null;
-            }
-            const trimmed = value.trim();
-            if (trimmed.startsWith("{") || trimmed.startsWith("[")) {
-                try {
-                    return JSON.parse(trimmed);
-                } catch (e) {
-                    const parsed = parseAuditResourceValue(trimmed);
-                    return typeof parsed === "object" ? parsed : null;
-                }
-            }
+    static parseAuditResourceScalar(value) {
+        const trimmed = String(value ?? "").trim();
+        if (trimmed === "null") {
             return null;
         }
+        if (trimmed === "true") {
+            return true;
+        }
+        if (trimmed === "false") {
+            return false;
+        }
+        if (/^-?\d+(?:\.\d+)?$/.test(trimmed)) {
+            return Number(trimmed);
+        }
+        return trimmed;
+    }
 
-        function parseJsonAuditResource(value) {
-            if (value && typeof value === "object") {
-                return value;
+    static parseAuditResourceMap(value) {
+        const trimmed = String(value ?? "").trim();
+        if (!trimmed.startsWith("{") || !trimmed.endsWith("}") || !trimmed.includes("=")) {
+            return null;
+        }
+        const body = trimmed.substring(1, trimmed.length - 1).trim();
+        if (body.length === 0) {
+            return {};
+        }
+        return PalantirAuditRecords.splitAuditResourceParts(body, ",").reduce((resource, part) => {
+            const index = PalantirAuditRecords.findAuditResourceAssignment(part);
+            if (index <= 0) {
+                return resource;
             }
-            if (typeof value !== "string") {
-                return null;
-            }
-            const trimmed = value.trim();
-            if (!trimmed.startsWith("{") && !trimmed.startsWith("[")) {
-                return null;
-            }
+            const key = part.substring(0, index).trim();
+            const rawValue = part.substring(index + 1).trim();
+            resource[key] = PalantirAuditRecords.parseAuditResourceValue(rawValue);
+            return resource;
+        }, {});
+    }
+
+    static parseAuditResourceList(value) {
+        const trimmed = String(value ?? "").trim();
+        if (!trimmed.startsWith("[") || !trimmed.endsWith("]")) {
+            return null;
+        }
+        const body = trimmed.substring(1, trimmed.length - 1).trim();
+        if (body.length === 0) {
+            return [];
+        }
+        return PalantirAuditRecords.splitAuditResourceParts(body, ",").map(PalantirAuditRecords.parseAuditResourceValue);
+    }
+
+    static parseAuditResourceValue(value) {
+        const asMap = PalantirAuditRecords.parseAuditResourceMap(value);
+        if (asMap !== null) {
+            return asMap;
+        }
+        const asList = PalantirAuditRecords.parseAuditResourceList(value);
+        if (asList !== null) {
+            return asList;
+        }
+        return PalantirAuditRecords.parseAuditResourceScalar(value);
+    }
+
+    static parseAuditResource(value) {
+        if (typeof value !== "string") {
+            return null;
+        }
+        const trimmed = value.trim();
+        if (trimmed.startsWith("{") || trimmed.startsWith("[")) {
             try {
-                const parsed = JSON.parse(trimmed);
-                return parsed && typeof parsed === "object" ? parsed : null;
+                return JSON.parse(trimmed);
             } catch (e) {
-                return null;
+                const parsed = PalantirAuditRecords.parseAuditResourceValue(trimmed);
+                return typeof parsed === "object" ? parsed : null;
             }
         }
+        return null;
+    }
 
-        const AUDIT_FAILURE = "fail|deny|denied|error|exception|unauthori[sz]ed|invalid";
-        const AUDIT_SUCCESS = "success|succeed|grant|allow|valid";
-        const AUDIT_ACTION_PATTERNS = {
-            failure: `(${AUDIT_FAILURE})`,
-            success: `^(?!.*(${AUDIT_FAILURE})).*(${AUDIT_SUCCESS})`,
-            unknown: `^(?!.*(${AUDIT_FAILURE}|${AUDIT_SUCCESS}))`
+    static parseJsonAuditResource(value) {
+        if (value && typeof value === "object") {
+            return value;
+        }
+        if (typeof value !== "string") {
+            return null;
+        }
+        const trimmed = value.trim();
+        if (!trimmed.startsWith("{") && !trimmed.startsWith("[")) {
+            return null;
+        }
+        try {
+            const parsed = JSON.parse(trimmed);
+            return parsed && typeof parsed === "object" ? parsed : null;
+        } catch (e) {
+            return null;
+        }
+    }
+
+    static AUDIT_FAILURE = "fail|deny|denied|error|exception|unauthori[sz]ed|invalid";
+
+    static AUDIT_SUCCESS = "success|succeed|grant|allow|valid";
+
+    static AUDIT_ACTION_PATTERNS = {
+        failure: `(${PalantirAuditRecords.AUDIT_FAILURE})`,
+        success: `^(?!.*(${PalantirAuditRecords.AUDIT_FAILURE})).*(${PalantirAuditRecords.AUDIT_SUCCESS})`,
+        unknown: `^(?!.*(${PalantirAuditRecords.AUDIT_FAILURE}|${PalantirAuditRecords.AUDIT_SUCCESS}))`
+    };
+
+    static auditActionType(action) {
+        const value = String(action ?? "").toLowerCase();
+        if (new RegExp(PalantirAuditRecords.AUDIT_FAILURE, "i").test(value)) {
+            return "failure";
+        }
+        if (new RegExp(PalantirAuditRecords.AUDIT_SUCCESS, "i").test(value)) {
+            return "success";
+        }
+        return "unknown";
+    }
+
+    static renderAuditAction(action) {
+        const type = PalantirAuditRecords.auditActionType(action);
+        const text = action || "N/A";
+        return `<span class="audit-action-tag audit-action-${type}" title="${escapePalantirMarkup(text)}">`
+            + `${escapePalantirMarkup(text).replaceAll("_", "_<wbr>")}</span>`;
+    }
+
+    static renderAuditPrincipal(principal) {
+        const parts = String(principal).split(/(?<=[:@.\\/])/).map(part => escapePalantirMarkup(part));
+        return `<span class="audit-principal-value" title="${escapePalantirMarkup(principal)}">
+                    <i class="mdi mdi-account" aria-hidden="true"></i>
+                    ${PalantirEntityLinks.user(principal, `<code>${parts.join("<wbr>")}</code>`)}
+                </span>`;
+    }
+
+    static renderAuditResourceSummary(data, row) {
+        if (row.resourceDetails && typeof row.resourceDetails === "object") {
+            return `
+                <div class="audit-resource-json-summary">
+                    ${PalantirAuditRecords.renderAuditJsonValue(row.resourceDetails)}
+                </div>`;
+        }
+        return `<code class="audit-resource-value">${escapePalantirMarkup(data)}</code>`;
+    }
+
+    static normalizeAuditEvent(entry, index) {
+        const resource = entry?.auditableResource ?? entry?.resourceOperatedUpon ?? "";
+        const jsonResource = PalantirAuditRecords.parseJsonAuditResource(resource);
+        const resourceText = typeof resource === "string" ? resource : JSON.stringify(resource);
+        const resourceDetails = jsonResource ?? PalantirAuditRecords.parseAuditResource(resourceText);
+        const action = entry?.actionPerformed ?? "N/A";
+        return {
+            id: `audit-event-${index}`,
+            principal: entry?.principal ?? "N/A",
+            resource: resourceText || "N/A",
+            resourceDetails,
+            action,
+            actionType: PalantirAuditRecords.auditActionType(action),
+            target: entry?.target ? String(entry.target) : "",
+            date: entry?.whenActionWasPerformed ?? "N/A",
+            clientIpAddress: entry?.clientInfo?.clientIpAddress ?? "N/A",
+            userAgent: entry?.clientInfo?.userAgent ?? "N/A"
         };
+    }
 
-        function auditActionType(action) {
-            const value = String(action ?? "").toLowerCase();
-            if (new RegExp(AUDIT_FAILURE, "i").test(value)) {
-                return "failure";
+    static renderAuditJsonValue(value) {
+        if (value && typeof value === "object") {
+            const isArray = Array.isArray(value);
+            const entries = isArray
+                ? value.map((entry, index) => [index, entry])
+                : Object.entries(value);
+            if (entries.length === 0) {
+                return `<code class="audit-resource-json-value audit-resource-json-value-empty">${isArray ? "[]" : "{}"}</code>`;
             }
-            if (new RegExp(AUDIT_SUCCESS, "i").test(value)) {
-                return "success";
-            }
-            return "unknown";
+            return `<dl class="audit-resource-fields">${entries.map(([key, entry]) => `
+                <div class="audit-resource-field">
+                    <dt class="audit-resource-json-key">${escapePalantirMarkup(isArray ? `[${key}]` : key)}</dt>
+                    <dd class="audit-resource-field-value">${PalantirAuditRecords.renderAuditJsonValue(entry)}</dd>
+                </div>`).join("")}</dl>`;
         }
+        const displayValue = value === null ? "null" : String(value);
+        const valueType = value === null ? "null" : typeof value;
+        return `<code class="audit-resource-json-value audit-resource-json-value-${valueType}">${escapePalantirMarkup(displayValue)}</code>`;
+    }
 
-        function renderAuditAction(action) {
-            const type = auditActionType(action);
-            const text = action || "N/A";
-            return `<span class="audit-action-tag audit-action-${type}" title="${escapePalantirMarkup(text)}">`
-                + `${escapePalantirMarkup(text).replaceAll("_", "_<wbr>")}</span>`;
-        }
-
-        function renderAuditPrincipal(principal) {
-            const parts = String(principal).split(/(?<=[:@.\\/])/).map(part => escapePalantirMarkup(part));
-            return `<span class="audit-principal-value" title="${escapePalantirMarkup(principal)}">
-                        <i class="mdi mdi-account" aria-hidden="true"></i>
-                        ${PalantirEntityLinks.user(principal, `<code>${parts.join("<wbr>")}</code>`)}
-                    </span>`;
-        }
-
-        function renderAuditResourceSummary(data, row) {
-            if (row.resourceDetails && typeof row.resourceDetails === "object") {
-                return `
-                    <div class="audit-resource-json-summary">
-                        ${renderAuditJsonValue(row.resourceDetails)}
-                    </div>`;
-            }
-            return `<code class="audit-resource-value">${escapePalantirMarkup(data)}</code>`;
-        }
-
-        function normalizeAuditEvent(entry, index) {
-            const resource = entry?.auditableResource ?? entry?.resourceOperatedUpon ?? "";
-            const jsonResource = parseJsonAuditResource(resource);
-            const resourceText = typeof resource === "string" ? resource : JSON.stringify(resource);
-            const resourceDetails = jsonResource ?? parseAuditResource(resourceText);
-            const action = entry?.actionPerformed ?? "N/A";
+    static auditActionChartColors(action) {
+        const type = PalantirAuditRecords.auditActionType(action);
+        if (type === "success" || type === "failure") {
+            const status = type === "success" ? "UP" : "DOWN";
             return {
-                id: `audit-event-${index}`,
-                principal: entry?.principal ?? "N/A",
-                resource: resourceText || "N/A",
-                resourceDetails,
-                action,
-                actionType: auditActionType(action),
-                target: entry?.target ? String(entry.target) : "",
-                date: entry?.whenActionWasPerformed ?? "N/A",
-                clientIpAddress: entry?.clientInfo?.clientIpAddress ?? "N/A",
-                userAgent: entry?.clientInfo?.userAgent ?? "N/A"
+                background: palantirStatusColor(status, .45),
+                border: palantirStatusColor(status)
             };
         }
+        return {
+            background: palantirChartColor(1, .45),
+            border: palantirChartColor(1)
+        };
+    }
 
-        function renderAuditJsonValue(value) {
-            if (value && typeof value === "object") {
-                const isArray = Array.isArray(value);
-                const entries = isArray
-                    ? value.map((entry, index) => [index, entry])
-                    : Object.entries(value);
-                if (entries.length === 0) {
-                    return `<code class="audit-resource-json-value audit-resource-json-value-empty">${isArray ? "[]" : "{}"}</code>`;
-                }
-                return `<dl class="audit-resource-fields">${entries.map(([key, entry]) => `
-                    <div class="audit-resource-field">
-                        <dt class="audit-resource-json-key">${escapePalantirMarkup(isArray ? `[${key}]` : key)}</dt>
-                        <dd class="audit-resource-field-value">${renderAuditJsonValue(entry)}</dd>
-                    </div>`).join("")}</dl>`;
-            }
-            const displayValue = value === null ? "null" : String(value);
-            const valueType = value === null ? "null" : typeof value;
-            return `<code class="audit-resource-json-value audit-resource-json-value-${valueType}">${escapePalantirMarkup(displayValue)}</code>`;
-        }
+    static auditPrincipalPattern(username) {
+        return `^${username.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}$`;
+    }
+}
+
+async function initializeAuditEventsOperations() {
+    if (CasActuatorEndpoints.auditLog()) {
 
         let auditEventsTable;
         let auditActionsChart;
-
-        function auditActionChartColors(action) {
-            const type = auditActionType(action);
-            if (type === "success" || type === "failure") {
-                const status = type === "success" ? "UP" : "DOWN";
-                return {
-                    background: palantirStatusColor(status, .45),
-                    border: palantirStatusColor(status)
-                };
-            }
-            return {
-                background: palantirChartColor(1, .45),
-                border: palantirChartColor(1)
-            };
-        }
 
         function initializeAuditActionsChart() {
             if (auditActionsChart) {
@@ -423,7 +436,7 @@ async function initializeAuditEventsOperations() {
             const groupedActions = [...actionCounts.entries()]
                 .sort(([firstAction, firstCount], [secondAction, secondCount]) =>
                     secondCount - firstCount || firstAction.localeCompare(secondAction));
-            const colors = groupedActions.map(([action]) => auditActionChartColors(action));
+            const colors = groupedActions.map(([action]) => PalantirAuditRecords.auditActionChartColors(action));
             const eventCount = groupedActions.reduce((total, [, count]) => total + count, 0);
             const actionCount = groupedActions.length;
 
@@ -447,17 +460,17 @@ async function initializeAuditEventsOperations() {
                 {
                     data: "principal",
                     width: "10rem",
-                    render: (data, type) => type === "display" ? renderAuditPrincipal(data) : data
+                    render: (data, type) => type === "display" ? PalantirAuditRecords.renderAuditPrincipal(data) : data
                 },
                 {
                     data: "resource",
                     width: "30rem",
-                    render: (data, type, row) => type === "display" ? renderAuditResourceSummary(data, row) : data
+                    render: (data, type, row) => type === "display" ? PalantirAuditRecords.renderAuditResourceSummary(data, row) : data
                 },
                 {
                     data: "action",
                     width: "15rem",
-                    render: (data, type) => type === "display" ? renderAuditAction(data) : data
+                    render: (data, type) => type === "display" ? PalantirAuditRecords.renderAuditAction(data) : data
                 },
                 {
                     data: "target",
@@ -494,10 +507,6 @@ async function initializeAuditEventsOperations() {
         let auditEventsUsername = "";
         const auditEventsRefreshButton = $("#refreshAuditEventsButton");
 
-        function auditPrincipalPattern(username) {
-            return `^${username.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}$`;
-        }
-
         function showAuditEventsUsername(count) {
             $("#showAllAuditEventsButton").prop("hidden", auditEventsUsername === "");
             $("#auditEventsUsernameHint").text(auditEventsUsername === ""
@@ -520,10 +529,10 @@ async function initializeAuditEventsOperations() {
             const username = auditEventsUsername;
             const filters = {interval, count};
             if (username !== "") {
-                filters.principal = auditPrincipalPattern(username);
+                filters.principal = PalantirAuditRecords.auditPrincipalPattern(username);
             }
-            if (AUDIT_ACTION_PATTERNS[actionFilter]) {
-                filters.actionPerformed = AUDIT_ACTION_PATTERNS[actionFilter];
+            if (PalantirAuditRecords.AUDIT_ACTION_PATTERNS[actionFilter]) {
+                filters.actionPerformed = PalantirAuditRecords.AUDIT_ACTION_PATTERNS[actionFilter];
             }
 
             auditEventsRequestInFlight = true;
@@ -547,7 +556,7 @@ async function initializeAuditEventsOperations() {
                         return;
                     }
                     const shown = auditEvents
-                        .map(normalizeAuditEvent)
+                        .map(PalantirAuditRecords.normalizeAuditEvent)
                         .filter(entry => actionFilter === "all" || entry.actionType === actionFilter);
                     replacePalantirTableRows(auditEventsTable, shown);
                     showAuditEventsUsername(shown.length);

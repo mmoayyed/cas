@@ -1,5 +1,5 @@
 /* global $, CAS_FEATURES, CasActuatorEndpoints, PalantirDashboardConfiguration, PalantirPages, PalantirScripts,
-   Swal, Tabs, currentActiveTab, initializeDashboardTab */
+   Swal, Tabs, currentActiveTab, initializeDashboardTab, retrieveDashboardUrl */
 const assert = require("assert");
 const cas = require("../../cas.js");
 
@@ -126,16 +126,26 @@ async function verifyNonAdministrator(page) {
 }
 
 /**
- * When the session behind the dashboard ends, the dashboard says so on its own within a session check and then
- * returns to the sign-in form.
+ * When the session behind the dashboard ends, the next request the dashboard makes is sent to the login page, and the
+ * dashboard notices at once, without waiting for its next session check: it says so and returns to the sign-in form.
  *
  * @param page the puppeteer page
  */
 async function verifyExpiredSession(page) {
     await cas.separator();
     await cas.deleteCookies(page);
-    await page.waitForFunction(() => Swal.isVisible() && $(Swal.getTitle()).text() === "Session Expired", {timeout: 45000});
-    await cas.logg("The dashboard reported the session as expired");
+    const started = Date.now();
+    await page.evaluate(async () => {
+        try {
+            await $.get(`${retrieveDashboardUrl()}/overview`);
+        } catch (error) {
+            console.debug("The overview was not read", error);
+        }
+    });
+    await page.waitForFunction(() => Swal.isVisible() && $(Swal.getTitle()).text() === "Session Expired", {timeout: 10000});
+    const elapsed = Date.now() - started;
+    await cas.logg(`The dashboard reported the session as expired ${elapsed} ms after a request was sent to the login page`);
+    assert(elapsed < 10000);
     await cas.screenshot(page);
     await page.waitForSelector("#username", {visible: true, timeout: 30000});
     await cas.logg("The dashboard returned to the sign-in form");
@@ -143,7 +153,8 @@ async function verifyExpiredSession(page) {
 
 /**
  * Every endpoint is read-only: an administrator sees every page, every control that would change something is
- * disabled on each page opened, and a request that would change something is refused before it is sent.
+ * disabled on each page opened, and a request that would change something is refused before it is sent. A request
+ * that only reads although it is a POST, such as encrypting a value, is still answered; decrypting one is not.
  *
  * @param page the puppeteer page
  */
@@ -152,7 +163,8 @@ async function verifyAllReadOnly(page) {
     const tracker = trackFailures(page);
     const writes = [];
     const onRequest = (request) => {
-        if (!["GET", "HEAD", "OPTIONS"].includes(request.method()) && request.url().includes("/actuator/")) {
+        if (!["GET", "HEAD", "OPTIONS"].includes(request.method()) && request.url().includes("/actuator/")
+            && !request.url().endsWith("/actuator/casConfig/encrypt")) {
             writes.push(`${request.method()} ${request.url()}`);
         }
     };
@@ -200,6 +212,33 @@ async function verifyAllReadOnly(page) {
         checked += controls.length;
     }
     assert(checked > 0, "No write control of an offered endpoint was found");
+
+    const encrypted = await page.evaluate(async () => {
+        const url = `${CasActuatorEndpoints.casConfig()}/encrypt`;
+        try {
+            return {answer: await $.ajax({url, type: "POST", contentType: "text/plain", data: "PalantirSecret", dataType: "text"}),
+                read: CasActuatorEndpoints.readOperation(url)};
+        } catch (xhr) {
+            return {failed: `${xhr.status} ${xhr.statusText}`};
+        }
+    });
+    await cas.log(`Encrypting a value through a read-only endpoint: ${JSON.stringify(encrypted)}`);
+    assert(encrypted.read && typeof encrypted.answer === "string" && encrypted.answer.length > 0
+        && encrypted.answer !== "PalantirSecret", "A POST that only reads is answered by a read-only endpoint");
+    const decrypted = await page.evaluate(async () => {
+        try {
+            await $.ajax({url: `${CasActuatorEndpoints.casConfig()}/decrypt`, type: "POST", contentType: "text/plain", data: "anything"});
+            return null;
+        } catch (xhr) {
+            return xhr.statusText;
+        }
+    });
+    assert(decrypted === "palantir-read-only", `Decrypting stays a write: ${decrypted}`);
+    const readControls = await page.evaluate(() => ["#encryptConfigButton", "#refreshHeapDumpAnalysisButton", "#analyzeHeapDumpFileButton"]
+        .filter((selector) => $(selector).length > 0)
+        .map((selector) => ({selector, disabled: $(selector).prop("disabled") === true || $(selector).hasClass("palantir-read-only")})));
+    await cas.log(`Controls that only read: ${JSON.stringify(readControls)}`);
+    assert(readControls.every((control) => !control.disabled));
 
     const refused = await page.evaluate(async () => {
         try {

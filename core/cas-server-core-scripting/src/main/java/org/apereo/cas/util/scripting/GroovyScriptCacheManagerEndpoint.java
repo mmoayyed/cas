@@ -6,6 +6,7 @@ import org.apereo.cas.util.CollectionUtils;
 import org.apereo.cas.util.Couplet;
 import org.apereo.cas.util.ResourceUtils;
 import org.apereo.cas.util.function.FunctionUtils;
+import org.apereo.cas.util.spring.RestActuatorReadOperation;
 import org.apereo.cas.web.BaseCasRestActuatorEndpoint;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
@@ -139,6 +140,7 @@ public class GroovyScriptCacheManagerEndpoint extends BaseCasRestActuatorEndpoin
      * @throws Exception the exception
      */
     @Operation(summary = "Parse and validate the syntax of the given inline script")
+    @RestActuatorReadOperation
     @PostMapping(path = "/resources/validate", consumes = MediaType.TEXT_PLAIN_VALUE)
     public ResponseEntity validate(@RequestBody final String script) throws Exception {
         return FunctionUtils.doAndHandle(() -> {

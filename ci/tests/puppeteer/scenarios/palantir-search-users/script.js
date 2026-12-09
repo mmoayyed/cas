@@ -684,9 +684,55 @@ async function verifyThrottlesUsername(page) {
     assert(response.status() === 200);
     await page.click("#showAllThrottlesButton");
     await page.waitForFunction(() => $("#throttlesUsername").val() === "" && !$("#showAllThrottlesButton").is(":visible"), {timeout: 10000});
-    await page.waitForFunction(() => $(`#attribute-tab-${Tabs.THROTTLES.index} .palantir-poll-status[data-read] .palantir-poll-status__text`).text()
-        .startsWith("Read "), {timeout: 10000});
-    await cas.logg("The throttled attempts say when they were read, with Refresh to read them again");
+    await page.waitForFunction(() => $(`#attribute-tab-${Tabs.THROTTLES.index} .palantir-poll-status[data-poll] .palantir-poll-status__text`).text()
+        .startsWith("Updated "), {timeout: 10000});
+    await cas.logg("The throttled attempts are read again on their own, and say when they were read");
+}
+
+/**
+ * Fail to sign in as a user several times from another browser, then unlock that user from the Throttles page: the
+ * page asks first, naming the user, removes every throttled attempt of the user in one request, and shows none left.
+ *
+ * @param browser the puppeteer browser
+ * @param page the puppeteer page
+ */
+async function verifyUnlockUser(browser, page) {
+    await cas.separator();
+    if (!await page.evaluate(() => Boolean(CasActuatorEndpoints.throttles()))) {
+        await cas.logy("Throttles endpoint is not available; skipping");
+        return;
+    }
+    const username = "palantirlocked";
+    const context = await browser.createBrowserContext();
+    const other = await cas.newPage(context);
+    for (let attempt = 0; attempt < 3; attempt++) {
+        await cas.gotoLogin(other);
+        await cas.loginWith(other, username, "WrongPassword");
+    }
+    await context.close();
+    const before = await page.evaluate(async (user) => (await $.get(`${CasActuatorEndpoints.throttles()}?username=${user}`)).length, username);
+    await cas.log(`Throttled attempts of ${username}: ${before}`);
+    assert(before > 0, `${username} has throttled attempts to remove`);
+
+    await page.evaluate(() => $(`nav.sidebar-navigation ul li[data-tab-index=${Tabs.THROTTLES.index}]`).trigger("click"));
+    await page.waitForFunction(() => $("#throttlesUsername").is(":visible"), {timeout: 30000});
+    await page.evaluate((user) => $("#throttlesUsername").val(user), username);
+    await page.click("#filterThrottlesButton");
+    await page.waitForSelector("#unlockThrottledUserButton:not([hidden])", {timeout: 10000});
+    await page.click("#unlockThrottledUserButton");
+    await page.waitForFunction((user) => Swal.isVisible() && Swal.getTitle()?.textContent === `Unlock ${user}?`, {timeout: 10000}, username);
+    const [response] = await Promise.all([
+        page.waitForResponse((answer) => answer.request().method() === "DELETE"
+            && answer.url().includes(`/throttles?username=${username}`), {timeout: 30000}),
+        page.click(".swal2-confirm")
+    ]);
+    const removed = (await response.json()).removed;
+    await cas.log(`Unlocked ${username}: ${response.status()}, ${removed} removed`);
+    assert(response.ok() && removed === before);
+    await page.waitForFunction((user) => $("#throttlesUsernameHint").text().startsWith(`0 throttled attempts for ${user}`)
+        && $("#unlockThrottledUserButton").prop("hidden"), {timeout: 10000}, username);
+    await page.click("#showAllThrottlesButton");
+    await cas.logg(`Unlocked ${username} from the Throttles page`);
 }
 
 /**
@@ -1045,6 +1091,7 @@ async function waitForApplications(page) {
     await verifyInterruptInquiry(page);
     await verifyImpersonationAccounts(page);
     await verifyThrottlesUsername(page);
+    await verifyUnlockUser(browser, page);
     await verifyConsentUsername(page);
     await verifyConsentImport(page, failures);
     await verifyAuditEventsUsername(page);

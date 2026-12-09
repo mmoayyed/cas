@@ -11645,3 +11645,13 @@ select.palantir.palantir-logger-select option {
         height: 50vh;
     }
 }
+
+/* ==========================================================================
+   Wide tables: a data table wider than its page scrolls sideways on its own, under its search and length controls and
+   above its paging, instead of pushing the page wider. Its cards view and dialogs are not affected.
+   ========================================================================== */
+html.palantir-page .dt-container > .dt-layout-row.dt-layout-table > .dt-layout-cell {
+    max-width: 100%;
+    overflow-x: auto;
+    overscroll-behavior-x: contain;
+}

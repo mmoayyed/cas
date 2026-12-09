@@ -80,6 +80,16 @@ class ActuatorEndpointAccessControlTests extends AbstractCasEndpointTests {
     }
 
     @Test
+    void verifyReadOnlyAccessRefusesValidation() throws Throwable {
+        val content = new RegisteredServiceJsonSerializer(applicationContext)
+            .toString(RegisteredServiceTestUtils.getRegisteredService(UUID.randomUUID().toString()));
+        mockMvc.perform(post("/actuator/registeredServices/validate")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(content))
+            .andExpect(status().is4xxClientError());
+    }
+
+    @Test
     void verifyAccessOfNoneRegistersNoMappings() throws Throwable {
         mockMvc.perform(get("/actuator/loggingConfig")
                 .contentType(MediaType.APPLICATION_JSON))

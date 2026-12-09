@@ -63,9 +63,9 @@ browser, such as the theme, views, filters, editor options and drafts of unsaved
 defaults; the sign-in session is kept. The pages that refresh on their own, such as events, logs and metrics, refresh
 only while they are shown and the browser tab is in view, one request at a time, as often as the settings dialog says;
 changing how often applies at once, without reloading. A table that refreshes is drawn again only when what it shows
-changed, the log file is read from where the last read stopped, and events are read from the newest one shown. Pages
-that are read once, such as throttled attempts, consent decisions, loggers, scheduled tasks and the ticket catalog, say
-when they were read and offer *Refresh*. The heap dump analysis on the *System* page has CAS take a heap dump and
+changed, the log file is read from where the last read stopped, and events are read from the newest one shown.
+Pages with charts load the charting library the first time one of them is opened. Pages that are read once, such as consent decisions, loggers, scheduled tasks and the ticket catalog, say when they were read
+and offer *Refresh*; throttled attempts refresh on their own. A table wider than the page scrolls sideways on its own. The heap dump analysis on the *System* page has CAS take a heap dump and
 analyze it on the server, so the dump never travels to the browser, or analyzes a heap dump file chosen from the
 computer.
 
@@ -150,7 +150,8 @@ typing a name, service id, client id or id suggests the matching applications.
 the page has the whole window, while the keyboard shortcuts and the search keep working. The browser remembers the
 choice, and a small button at the top right leaves zen mode.
 
-The *Throttles* page lists every throttled login attempt, or only those of one username, matched regardless of case. The
+The *Throttles* page lists every throttled login attempt, or only those of one username, matched regardless of case,
+and *Unlock User* removes every throttled attempt of that username so the user can sign in again at once. The
 *Consent* page and the audit events likewise show the consent decisions or the audit records of one username. The
 *Consent* page imports one consent decision, or an archive of them as its *Export* writes it, and the *Multitenancy*
 page imports tenants as its *Export* writes them; an imported decision or tenant replaces one with the same id. *Export*
@@ -234,7 +235,13 @@ deleted it after the edit started, also when the edit was kept as a draft and re
 they changed and asks whether to keep editing or to save anyway.
 
 An endpoint whose access level is read-only only answers reads, so the dashboard disables what would change something
-through it, such as saving an application, ending a session or changing a logger, and explains why.
+through it, such as saving an application, ending a session or changing a logger, and explains why. What only reads
+keeps working: encrypting a value, validating a Groovy script and analyzing a heap dump. Checking access, decrypting a
+value and validating an application stay with endpoints that are not read-only, since they check passwords, reveal
+secrets or read definitions from the request.
+
+When the sign-in session ends, the dashboard notices with its next request, or within a quarter of a minute when it
+makes none, says so and returns to the sign-in page.
 
 The wizard asks for what an application answers, such as its service id, redirect URI or entity id, in the section of
 its protocol, next to the protocol's other settings.

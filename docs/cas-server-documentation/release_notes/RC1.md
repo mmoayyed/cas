@@ -354,6 +354,19 @@ The [MCP server](../installation/Admin-MCP-Server.html) offers more tools, promp
   both themes, stacks the log panes on narrow screens, and keeps the keyboard on a table after a row is removed.
 - {: .fixed data-area="ui"} [Palantir](../installation/Admin-Dashboard.html) offers the heap dump download also when
   HTTP exchanges are not recorded, and says when the download fails.
+- {: .fixed data-area="ui"} [Palantir](../installation/Admin-Dashboard.html) notices an expired sign-in session with its
+  next request instead of at its next session check, and logs failures nobody handled with what the request was.
+  Wide tables scroll sideways on their own.
+- {: .changed data-area="ui"} Actuator endpoints whose access is read-only keep answering the requests that only read
+  although they are not `GET` requests: encrypting a configuration value, validating a Groovy script and analyzing a
+  heap dump.
+  [Palantir](../installation/Admin-Dashboard.html) offers them on read-only endpoints.
+- {: .changed data-area="ui"} [Palantir](../installation/Admin-Dashboard.html) loads its charting library and charts
+  with the pages that draw them instead of up front, and its System page reads the names of the metrics and the audit
+  events it charts at most every few minutes instead of at every refresh.
+- {: .new data-area="authentication"} The [throttling](../authentication/Configuring-Authentication-Throttling-Failure.html)
+  endpoint removes every throttled attempt of a username, and [Palantir](../installation/Admin-Dashboard.html) unlocks a
+  user from the Throttles page, which now refreshes on its own.
 - {: .fixed data-area="ui"} [Palantir](../installation/Admin-Dashboard.html) sends OpenID Connect client credentials
   in the encoding the token endpoint expects, filters audit records by their action before counting them, refreshes
   Heimdall only while it is shown, and escapes values from CAS in more of its messages.

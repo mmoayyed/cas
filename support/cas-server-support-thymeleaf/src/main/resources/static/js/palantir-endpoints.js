@@ -346,6 +346,38 @@ class CasActuatorEndpoints {
     }
 
     /**
+     * Whether a request changes nothing although it is not a GET, such as one that validates, checks or computes what it
+     * sends. CAS keeps these on a read-only endpoint; they are the mappings marked as read operations on the server,
+     * by endpoint and by path under the endpoint.
+     */
+    static READ_OPERATIONS = {
+        casconfig: ["/encrypt"],
+        heapdumpanalysis: ["", "/current"],
+        groovycache: ["/resources/validate"]
+    };
+
+    /**
+     * Whether a request URL goes to a read operation of its endpoint.
+     *
+     * @param url the request URL
+     * @returns {boolean} true when the request changes nothing on a read-only endpoint
+     */
+    static readOperation(url) {
+        const name = CasActuatorEndpoints.endpointFor(url);
+        const paths = name === null ? undefined : CasActuatorEndpoints.READ_OPERATIONS[name.toLowerCase()];
+        if (!paths) {
+            return false;
+        }
+        try {
+            const path = new URL(url, window.location.href).pathname.replace(/\/$/, "");
+            const base = new URL(CasActuatorEndpoints.endpoints()[name], window.location.href).pathname.replace(/\/$/, "");
+            return paths.some(read => path === `${base}${read}`);
+        } catch (error) {
+            return false;
+        }
+    }
+
+    /**
      * Whether any endpoint is read-only, so that the dashboard has controls to hold back.
      *
      * @returns {boolean} true when at least one endpoint is read-only
@@ -394,7 +426,7 @@ class CasActuatorEndpoints {
         return Object.getOwnPropertyNames(CasActuatorEndpoints)
             .filter(name =>
                 typeof CasActuatorEndpoints[name] === "function" &&
-                !["length", "name", "prototype", "all", "endpoints", "writable", "anyReadOnly", "endpointFor"].includes(name)
+                !["length", "name", "prototype", "all", "endpoints", "writable", "anyReadOnly", "endpointFor", "readOperation"].includes(name)
             )
             .map(name => ({ name, value: CasActuatorEndpoints[name]() }));
     }

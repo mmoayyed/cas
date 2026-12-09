@@ -3,6 +3,7 @@ package org.apereo.cas.web.report;
 import module java.base;
 import org.apereo.cas.configuration.CasConfigurationProperties;
 import org.apereo.cas.util.function.FunctionUtils;
+import org.apereo.cas.util.spring.RestActuatorReadOperation;
 import org.apereo.cas.web.BaseCasRestActuatorEndpoint;
 import com.sun.management.HotSpotDiagnosticMXBean;
 import io.swagger.v3.oas.annotations.Operation;
@@ -38,13 +39,16 @@ public class HeapDumpAnalysisEndpoint extends BaseCasRestActuatorEndpoint {
     }
 
     /**
-     * Analyze response entity.
+     * Analyze an uploaded heap dump. The dump is copied into a temporary directory, which also holds what the analysis
+     * writes next to it, and the directory is deleted afterwards. One heap dump is analyzed at a time; another request
+     * meanwhile is refused as a conflict.
      *
-     * @param top  the top
-     * @param file the file
-     * @return the response entity
+     * @param top  how many classes to list
+     * @param file the heap dump
+     * @return the analysis, or a conflict while another heap dump is analyzed
      * @throws Exception the exception
      */
+    @RestActuatorReadOperation
     @PostMapping(consumes = {
         MediaType.APPLICATION_OCTET_STREAM_VALUE,
         MediaType.MULTIPART_FORM_DATA_VALUE
@@ -60,14 +64,22 @@ public class HeapDumpAnalysisEndpoint extends BaseCasRestActuatorEndpoint {
         @RequestParam(defaultValue = "100") final int top,
         @RequestPart("file") final MultipartFile file)
             throws Exception {
-        val hprof = Files.createTempFile(UUID.randomUUID().toString(), ".hprof");
-        try (val inputStream = file.getInputStream()) {
-            Files.copy(inputStream, hprof, StandardCopyOption.REPLACE_EXISTING);
+        if (!analysisLock.tryLock()) {
+            return ResponseEntity.status(HttpStatus.CONFLICT).build();
         }
+        Path directory = null;
         try {
+            directory = Files.createTempDirectory("cas-heapdump");
+            val hprof = directory.resolve("heapdump.hprof");
+            try (val inputStream = file.getInputStream()) {
+                Files.copy(inputStream, hprof, StandardCopyOption.REPLACE_EXISTING);
+            }
             return ResponseEntity.ok(analyzeHeapDump(hprof, top));
         } finally {
-            FileUtils.deleteQuietly(hprof.toFile());
+            if (directory != null) {
+                FileUtils.deleteQuietly(directory.toFile());
+            }
+            analysisLock.unlock();
         }
     }
 
@@ -80,6 +92,7 @@ public class HeapDumpAnalysisEndpoint extends BaseCasRestActuatorEndpoint {
      * @return the analysis, or a conflict while another heap dump is analyzed
      * @throws Exception the exception
      */
+    @RestActuatorReadOperation
     @PostMapping(path = "/current", produces = {
         MediaType.APPLICATION_JSON_VALUE,
         MediaType.APPLICATION_YAML_VALUE,

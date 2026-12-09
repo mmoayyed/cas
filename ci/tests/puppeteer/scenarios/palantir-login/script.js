@@ -6,7 +6,7 @@
    createRegisteredServiceAccessStrategy, createRegisteredServiceExpirationPolicy, populateWizardFromServiceDefinition,
    PalantirWizardSuggestions, calculateCvssScore, normalizeHttpExchange, formatMemoryBytes, PalantirStartupTimeline,
    PalantirModules, PalantirDashboardConfiguration, replacePalantirTableRows, PalantirCasEvents, removePalantirRows, initializeThrottlesOperations, showSamlMetadataManager, PalantirMetrics, PalantirApplicationAccess, PalantirApplicationDetail, openTopApplication,
-   PalantirCommandPalette, PalantirRestart, palantirBasicCredentials */
+   PalantirCommandPalette, PalantirRestart, palantirBasicCredentials, initializeSystemCharts, initializePrometheusCharts, createPalantirChart */
 const assert = require("assert");
 const path = require("path");
 const cas = require("../../cas.js");
@@ -1152,6 +1152,7 @@ async function verifyScriptsOnFirstUse(page) {
         const librariesBefore = {
             trumbowyg: PalantirScripts.loading.has("fields") ? "loaded" : typeof $.trumbowyg,
             yaml: PalantirScripts.loading.has("configuration") ? "loaded" : typeof window.jsyaml,
+            charts: PalantirScripts.loading.has("charts") ? "loaded" : typeof window.Chart,
             dexie: typeof window.Dexie,
             fingerprint: typeof window.FingerprintJS,
             animate: $("link[href*='animate']").length
@@ -1169,28 +1170,34 @@ async function verifyScriptsOnFirstUse(page) {
             throttlesBefore,
             throttlesAfter: typeof initializeThrottlesOperations,
             librariesBefore,
-            librariesAfter: {trumbowyg: typeof $.trumbowyg, yaml: typeof window.jsyaml},
+            librariesAfter: {trumbowyg: typeof $.trumbowyg, yaml: typeof window.jsyaml, charts: typeof window.Chart,
+                themed: typeof window.Chart?.defaults?.color === "function"},
             trumbowygStyleFirst: trumbowygStyle >= 0 && trumbowygStyle < stylesheets.findIndex((href) => href.includes("/css/palantir")),
             wizard: typeof openRegisteredServiceWizardDialog,
             wizardParts: [typeof createInputField, typeof createRegisteredServiceAttributeReleasePolicy,
                 typeof createRegisteredServiceAccessStrategy, typeof createRegisteredServiceExpirationPolicy,
                 typeof populateWizardFromServiceDefinition, typeof PalantirWizardSuggestions, typeof showSamlMetadataManager],
             systemParts: [typeof calculateCvssScore, typeof normalizeHttpExchange, typeof formatMemoryBytes,
-                typeof PalantirStartupTimeline, typeof PalantirModules, typeof PalantirMetrics],
+                typeof PalantirStartupTimeline, typeof PalantirModules, typeof PalantirMetrics, typeof initializeSystemCharts,
+                typeof initializePrometheusCharts, typeof createPalantirChart],
             minified: $("script[src*='ace-builds']").toArray().every((script) => script.src.includes("/src-min-noconflict/"))
         };
     });
     await cas.log(`Scripts fetched on first use: ${JSON.stringify(state)}`);
-    assert(state.deferred === 12 && state.bundledAndDeferred.length === 0, `Only the shared scripts come with the page: ${JSON.stringify(state)}`);
+    assert(state.deferred === 11 && state.bundledAndDeferred.length === 0, `Only the shared scripts come with the page: ${JSON.stringify(state)}`);
     assert(state.throttlesBefore !== "function" && state.throttlesAfter === "function");
     assert(["loaded", "undefined"].includes(state.librariesBefore.trumbowyg) && ["loaded", "undefined"].includes(state.librariesBefore.yaml),
         `Trumbowyg and js-yaml come with the pages that use them: ${JSON.stringify(state.librariesBefore)}`);
     assert(state.librariesBefore.dexie === "undefined" && state.librariesBefore.fingerprint === "undefined" && state.librariesBefore.animate === 0,
         `Palantir loads no browser storage, fingerprint or animation library: ${JSON.stringify(state.librariesBefore)}`);
+    assert(["loaded", "undefined"].includes(state.librariesBefore.charts),
+        `Chart.js comes with the pages that draw charts: ${JSON.stringify(state.librariesBefore)}`);
+    assert(state.librariesAfter.charts === "function" && state.librariesAfter.themed,
+        `Chart.js loads with the charts bundle and takes the theme's colors: ${JSON.stringify(state.librariesAfter)}`);
     assert(state.librariesAfter.trumbowyg === "object" && state.librariesAfter.yaml === "object" && state.trumbowygStyleFirst,
         `Trumbowyg and js-yaml load with their bundles, Trumbowyg's styles before Palantir's: ${JSON.stringify(state)}`);
     assert(JSON.stringify(state.usersOrder) === JSON.stringify(["ace", "fields", "access", "users"]), `Users needs ${state.usersOrder}`);
-    assert(JSON.stringify(state.applicationsOrder) === JSON.stringify(["ace", "diff", "fields", "protocols", "applications"]),
+    assert(JSON.stringify(state.applicationsOrder) === JSON.stringify(["ace", "diff", "fields", "protocols", "charts", "applications"]),
         `Applications needs ${state.applicationsOrder}`);
     assert(state.ace === "object" && state.diff === "object" && state.wizard === "function" && state.minified);
     assert(state.wizardParts.every((part) => part === "function") && state.systemParts.every((part) => part === "function"),

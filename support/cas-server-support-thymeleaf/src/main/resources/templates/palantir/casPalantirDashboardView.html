@@ -45,7 +45,6 @@
     <script type="text/javascript" defer th:src="@{#{webjars.contextmenu.js}}"></script>
     <script type="text/javascript" defer th:src="@{#{webjars.contextmenu.position.js}}"></script>
     <script type="text/javascript" defer th:src="@{#{webjars.highlight.js}}"></script>
-    <script type="text/javascript" defer th:src="@{#{webjars.chart.js}}"></script>
     <script type="text/javascript" defer th:src="@{#{webjars.sweet-alert.js}}"></script>
     <script type="text/javascript" defer th:src="@{#{webjars.notyf.js}}"></script>
     <script type="text/javascript" defer th:src="@{#{webjars.hotkeys.js}}"></script>
@@ -88,6 +87,10 @@
                     diff: [
                         /*[[@{#{webjars.jsdiff.js}}]]*/ ""
                     ],
+                    charts: [
+                        /*[[@{#{webjars.chart.js}}]]*/ "",
+                        /*[[@{/js/palantir-charts.js}]]*/ ""
+                    ],
                     fields: [
                         /*[[@{#{webjars.trumbowyg.css}}]]*/ "",
                         /*[[@{#{webjars.trumbowyg.js}}]]*/ "",
@@ -126,6 +129,7 @@
                         /*[[@{/js/palantir-system-dependencies.js}]]*/ "",
                         /*[[@{/js/palantir-system-http.js}]]*/ "",
                         /*[[@{/js/palantir-system-memory.js}]]*/ "",
+                        /*[[@{/js/palantir-system-charts.js}]]*/ "",
                         /*[[@{/js/palantir-system.js}]]*/ "",
                         /*[[@{/js/palantir-webflow.js}]]*/ ""
                     ],
@@ -193,7 +197,6 @@
     <script type="text/javascript" defer th:src="@{/js/palantir-endpoints.js}"></script>
     <script type="text/javascript" defer th:src="@{/js/palantir-utils.js}"></script>
     <script type="text/javascript" defer th:src="@{/js/palantir-settings.js}"></script>
-    <script type="text/javascript" defer th:src="@{/js/palantir-charts.js}"></script>
     <script type="text/javascript" defer th:src="@{/js/palantir-cas-discovery.js}"></script>
     <script type="text/javascript" defer th:src="@{/js/palantir-cas-features.js}"></script>
     <script type="text/javascript" defer th:src="@{/js/palantir-command-palette.js}"></script>

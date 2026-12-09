@@ -35,6 +35,13 @@
                     <i class="mdc-tab__icon mdi mdi-close" aria-hidden="true"></i>Show All
                 </span>
             </button>
+            <button type="button" id="unlockThrottledUserButton" data-palantir-write="throttles"
+                    class="mdc-button mdc-button--raised passwordless-account-search-button" hidden
+                    title="Remove every throttled attempt of this username, so the user can sign in again at once">
+                <span class="mdc-button__label">
+                    <i class="mdc-tab__icon mdi mdi-lock-open-variant" aria-hidden="true"></i>Unlock User
+                </span>
+            </button>
         </form>
         <p id="throttlesUsernameHint" class="throttles-username-hint" aria-live="polite">
             Every throttled attempt is shown; enter a username to see only that username's attempts, matched regardless of case.

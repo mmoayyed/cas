@@ -1060,7 +1060,6 @@ select + span[role="combobox"] {
 }
 
 .heap-dump-classes-table-wrap {
-    overflow-x: auto;
     padding: 1rem 1.2rem;
 }
 
@@ -1114,7 +1113,6 @@ select + span[role="combobox"] {
 }
 
 .http-request-mappings-table-wrap {
-    overflow-x: auto;
     padding-right: 1rem;
     padding-left: 1rem;
     border: 1px solid var(--palantir-border, #d8dee5);
@@ -1412,7 +1410,6 @@ select + span[role="combobox"] {
 }
 
 .http-traces-table-wrap {
-    overflow-x: auto;
     padding-right: 1rem;
     padding-left: 1rem;
     border: 1px solid var(--palantir-border, #d8dee5);
@@ -2435,7 +2432,6 @@ select + span[role="combobox"] {
 }
 
 .audit-events-table-wrap {
-    overflow-x: auto;
     padding: 0 1rem;
 }
 

@@ -6,6 +6,7 @@ import lombok.val;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.api.parallel.ResourceLock;
 import org.springframework.http.MediaType;
 import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.test.context.TestPropertySource;
@@ -26,6 +27,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
  */
 @TestPropertySource(properties = "management.endpoint.heapDumpAnalysis.access=UNRESTRICTED")
 @Tag("ActuatorEndpoint")
+@ResourceLock("heapDumpAnalysis")
 class HeapDumpAnalysisEndpointTests extends AbstractCasEndpointTests {
 
     @Test

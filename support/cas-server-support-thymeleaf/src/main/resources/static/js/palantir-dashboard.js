@@ -1306,45 +1306,150 @@ async function navigateToApplication(serviceIdToFind, definition = null) {
 }
 
 /**
- * Watch the Palantir session and reload once it has expired. An expired session answers 401 or 403, or redirects to the
- * login page; the redirect is not followed, since the login page would answer 200. A server that cannot be reached or
- * answers with an error, such as while it restarts, says nothing about the session, so the check simply tries again.
+ * The Palantir session. It is checked every so often, and at once when an answer suggests it has ended: a 401, or the
+ * login page in place of what was asked for, since a request without a session is sent to the login page. The check
+ * asks the server, so an answer that only looks like it is never taken for an expired session. Once the session has
+ * expired, the dashboard says so and returns to the login page.
  */
-async function initializePalantirSession() {
-    let expired = false;
-    PalantirPolling.every("session", async () => {
-        if (expired) {
-            return;
+class PalantirSession {
+    static LOGIN_PATH = "/adminlogin";
+
+    static ended = false;
+
+    static checking = null;
+
+    /**
+     * Ask the server whether the session is still there, one check at a time.
+     *
+     * @returns {Promise<void>} resolved once the server has answered
+     */
+    static check() {
+        if (PalantirSession.ended) {
+            return Promise.resolve();
         }
-        const url = retrieveDashboardUrl();
+        if (PalantirSession.checking === null) {
+            PalantirSession.checking = PalantirSession.ask().finally(() => PalantirSession.checking = null);
+        }
+        return PalantirSession.checking;
+    }
+
+    /**
+     * An expired session answers 401 or 403, or redirects to the login page; the redirect is not followed, since the
+     * login page would answer 200. A server that cannot be reached or answers with an error, such as while it restarts,
+     * says nothing about the session.
+     *
+     * @returns {Promise<void>} resolved once the server has answered
+     */
+    static async ask() {
         let result;
         try {
-            result = await fetch(`${url}/session`, {credentials: "include", redirect: "manual", headers: {"Accept": "application/json"}});
+            result = await fetch(`${retrieveDashboardUrl()}/session`, {credentials: "include", redirect: "manual", headers: {"Accept": "application/json"}});
         } catch (error) {
             console.debug("The session could not be checked just now", error);
             return;
         }
-        const ended = result.type === "opaqueredirect" || result.status === 401 || result.status === 403
-            || (result.status >= 300 && result.status < 400);
-        if (ended) {
-            expired = true;
-
-            Swal.close();
-            Swal.fire({
-                title: "Session Expired",
-                text: "Your Palantir session has expired. The dashboard will reload shortly.",
-                icon: "info",
-                timer: 3000,
-                timerProgressBar: true,
-                showConfirmButton: false
-            }).then((result) => {
-                if (result.dismiss === Swal.DismissReason.timer) {
-                    activateDashboardTab(Tabs.LOGOUT.index);
-                }
-            });
-
+        if (result.type === "opaqueredirect" || result.status === 401 || result.status === 403
+            || (result.status >= 300 && result.status < 400)) {
+            PalantirSession.end();
         }
-    }, {every: 15000});
+    }
+
+    /**
+     * Say that the session has expired, then return to the login page.
+     */
+    static end() {
+        if (PalantirSession.ended) {
+            return;
+        }
+        PalantirSession.ended = true;
+        Swal.close();
+        Swal.fire({
+            title: "Session Expired",
+            text: "Your Palantir session has expired. The dashboard will reload shortly.",
+            icon: "info",
+            timer: 3000,
+            timerProgressBar: true,
+            showConfirmButton: false
+        }).then(result => {
+            if (result.dismiss === Swal.DismissReason.timer) {
+                activateDashboardTab(Tabs.LOGOUT.index);
+            }
+        });
+    }
+
+    /**
+     * Whether an answer may mean that the session has ended.
+     *
+     * @param status the status of the answer
+     * @param url the address that answered, after any redirect
+     * @returns {boolean} true for a 401 or an answer from the login page
+     */
+    static suspicious(status, url) {
+        if (status === 401) {
+            return true;
+        }
+        try {
+            return Boolean(url) && new URL(url, window.location.href).pathname.endsWith(PalantirSession.LOGIN_PATH);
+        } catch (error) {
+            return false;
+        }
+    }
+
+    /**
+     * Log a promise that failed without anyone handling it, with what the request was when it is one. A request held
+     * back by a read-only endpoint, or cancelled, has been dealt with already and is not reported again.
+     *
+     * @param event the unhandled rejection
+     */
+    static unhandled(event) {
+        const reason = event.reason;
+        if (reason?.statusText === PALANTIR_READ_ONLY || reason?.statusText === "abort") {
+            event.preventDefault();
+            return;
+        }
+        if (reason !== null && typeof reason === "object" && typeof reason.getAllResponseHeaders === "function") {
+            console.warn(`A request failed without being handled: ${reason.status} ${reason.statusText}`,
+                reason.responseJSON ?? String(reason.responseText ?? "").slice(0, 200));
+            return;
+        }
+        console.warn("A task failed without being handled", reason);
+    }
+
+    /**
+     * Watch every answer the dashboard gets, through jQuery or fetch, for one that suggests the session has ended,
+     * and log the promises nobody handles. jQuery does not tell where a request was redirected, so the browser's own
+     * request is kept with the request's settings.
+     */
+    static install() {
+        const createXhr = $.ajaxSettings.xhr;
+        $.ajaxSettings.xhr = function () {
+            const xhr = createXhr.call(this);
+            this.palantirXhr = xhr;
+            return xhr;
+        };
+        $(document).ajaxComplete((event, xhr, settings) => {
+            if (PalantirSession.suspicious(xhr.status, settings.palantirXhr?.responseURL)) {
+                PalantirSession.check();
+            }
+        });
+        const send = window.fetch.bind(window);
+        window.fetch = async (input, init) => {
+            const response = await send(input, init);
+            if (response.type !== "opaqueredirect" && PalantirSession.suspicious(response.status, response.url)) {
+                PalantirSession.check();
+            }
+            return response;
+        };
+        window.addEventListener("unhandledrejection", event => PalantirSession.unhandled(event));
+    }
+}
+
+/**
+ * Watch the Palantir session: check it every 15 seconds, and whenever an answer suggests it has ended.
+ */
+async function initializePalantirSession() {
+    PalantirSession.install();
+    PalantirPolling.every("session", () => PalantirSession.check(), {every: 15000});
 }
 
 /**
@@ -1363,4 +1468,178 @@ async function lookUpPalantirUser(username) {
     }
     $("#userLookupUsername").val(username);
     await PalantirUserLookup.lookUp(username);
+}
+
+const palantirApplicationNames = new Map();
+
+const palantirApplicationSightings = new Map();
+
+let palantirApplicationsListedAt = 0;
+
+let palantirApplicationSightingClock = 0;
+
+/**
+ * Note what reading one application on its own found: whether it exists, and when, so the newest observation decides.
+ *
+ * @param {string} id the id of the application
+ * @param {boolean} exists whether the server had it
+ */
+function palantirSawApplication(id, exists) {
+    palantirApplicationSightings.set(String(id), {exists, at: ++palantirApplicationSightingClock});
+}
+
+/**
+ * Note that the applications were listed just now; what an earlier reading on its own found counts for less.
+ */
+function palantirListedApplications() {
+    palantirApplicationsListedAt = ++palantirApplicationSightingClock;
+}
+
+/**
+ * The name of an application by its id: from the applications Palantir already listed, or read once and kept.
+ *
+ * @param {string} id the id of the application
+ * @returns {Promise<string>} its name, or one made of its id when it is gone or cannot be read
+ */
+async function palantirApplicationName(id) {
+    const known = typeof registeredServicesById !== "undefined" ? registeredServicesById.get(String(id))?.name : null;
+    if (known) {
+        return known;
+    }
+    if (!palantirApplicationNames.has(id)) {
+        palantirApplicationNames.set(id, new Promise(resolve => {
+            if (!CasActuatorEndpoints.registeredServices()) {
+                resolve(`Application ${id}`);
+                return;
+            }
+            $.get(`${CasActuatorEndpoints.registeredServices()}/${encodeURIComponent(id)}`)
+                .done(service => {
+                    palantirSawApplication(id, true);
+                    resolve((Array.isArray(service) ? service[1]?.name : service?.name) || `Application ${id}`);
+                })
+                .fail(xhr => {
+                    if (xhr.status === 404) {
+                        palantirSawApplication(id, false);
+                    }
+                    resolve(`Application ${id}`);
+                });
+        }));
+    }
+    return palantirApplicationNames.get(id);
+}
+
+/**
+ * Whether an application counted in the audit trail is gone. Only reading it on its own can say so, with a 404: the
+ * list of applications leaves out some that exist, such as CAS's own, so not being listed is no evidence. The newest
+ * observation wins: a deletion found after the list was read stands until the applications are listed again with it,
+ * and an application listed again after an earlier 404 is no longer reported gone.
+ *
+ * @param {string} id the id of the application
+ * @returns {boolean} true when it no longer exists
+ */
+function palantirApplicationIsGone(id) {
+    const sighting = palantirApplicationSightings.get(String(id));
+    const listed = typeof registeredServicesById !== "undefined" && registeredServicesById.has(String(id));
+    if (listed && (!sighting || palantirApplicationsListedAt > sighting.at)) {
+        return false;
+    }
+    return sighting !== undefined && !sighting.exists;
+}
+
+/**
+ * Open an application on its own page, from the Top applications chart, its list, the audit log or Home, closing an
+ * enlarged copy of the chart first. Whether the application still exists is decided by reading it, not by the list of
+ * applications read earlier: one CAS no longer has says so instead, and one that does is shown as just read. The
+ * operator moving on while it is read, to another page, application or link, stops it.
+ *
+ * @param {string} id the id of the application
+ */
+async function openTopApplication(id) {
+    if (!CasActuatorEndpoints.registeredServices()) {
+        return;
+    }
+    $(".palantir-magnifier.ui-dialog-content").dialog("close");
+    const navigation = ++palantirApplicationNavigation;
+    const tab = currentActiveTab;
+    const hash = location.hash;
+    const {response, xhr} = await Promise.resolve($.get(`${CasActuatorEndpoints.registeredServices()}/${encodeURIComponent(id)}`))
+        .then(answer => ({response: answer}), failed => ({xhr: failed}));
+    if (navigation !== palantirApplicationNavigation || tab !== currentActiveTab || hash !== location.hash) {
+        return;
+    }
+    if (response !== null && typeof response === "object") {
+        palantirSawApplication(id, true);
+    } else if (!xhr || xhr.status === 404) {
+        palantirSawApplication(id, false);
+        Swal.fire({
+            icon: "info",
+            title: "This Application No Longer Exists",
+            text: `Application ${id} was deleted; what the audit log recorded about it is kept.`
+        });
+        return;
+    }
+    if (xhr) {
+        displayBanner(xhr);
+        return;
+    }
+    await navigateToApplication(id, response);
+}
+
+/**
+ * What an audit record was for: an application, by name, that opens its definition, or another target, such as a
+ * multifactor provider, as it is recorded. Shared by the audit log and the activity of a user on the Users page.
+ *
+ * @param {string} target the target, or nothing
+ * @returns {string} the cell
+ */
+function palantirAuditTarget(target) {
+    if (!target) {
+        return "<span class=\"audit-target-none\" aria-label=\"None\">—</span>";
+    }
+    const value = String(target);
+    if (/^\d+$/.test(value) && CasActuatorEndpoints.registeredServices()) {
+        const name = typeof registeredServicesById !== "undefined" ? registeredServicesById.get(value)?.name : null;
+        return `<button type="button" class="audit-target-application" data-audit-application="${escapePalantirMarkup(value)}"
+                    title="Open application ${escapePalantirMarkup(value)}">
+                    <i class="mdi mdi-application-outline" aria-hidden="true"></i>
+                    <span>${escapePalantirMarkup(name ?? `Application ${value}`)}</span>
+                </button>`;
+    }
+    return `<code class="audit-target-value">${escapePalantirMarkup(value)}</code>`;
+}
+
+/**
+ * Name the applications of the audit targets shown in a table that Palantir has not listed yet, reading each once, and
+ * mark the ones that no longer exist.
+ *
+ * @param {string} table the table
+ */
+function namePalantirAuditTargetApplications(table) {
+    if (typeof palantirApplicationName !== "function") {
+        return;
+    }
+    $(table).find("[data-audit-application]").each((index, button) => {
+        const id = button.dataset.auditApplication;
+        palantirApplicationName(id).then(name => {
+            $(button).find("span").text(name);
+            if (typeof palantirApplicationIsGone === "function" && palantirApplicationIsGone(id)) {
+                $(button).addClass("is-gone").attr("title", "This application no longer exists");
+            }
+        });
+    });
+}
+
+/**
+ * Open the application an audit target names, from any table that shows audit targets.
+ *
+ * @param {Event} event the click on the target
+ */
+function openPalantirAuditTargetApplication(event) {
+    event.stopPropagation();
+    const id = event.currentTarget.dataset.auditApplication;
+    if (typeof openTopApplication === "function") {
+        openTopApplication(id);
+    } else if (typeof navigateToApplication === "function") {
+        navigateToApplication(id);
+    }
 }

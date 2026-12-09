@@ -153,6 +153,14 @@ General view, theme and template rules are in the `cas-ui` skill.
   if it was opened, guard with `typeof x === "function"`. State or helpers several pages use (`registeredServicesById`,
   `applicationProtocolOf`, audit targets, `refreshCasServerConfiguration`) live in core. Page scripts run no code at
   load other than declarations, because they may load after `DOMContentLoaded`.
+- Chart.js and the shared chart code (`palantir-charts.js`) are the `charts` bundle, not page scripts: a page that
+  draws charts lists `charts` in `PalantirScripts.NEEDS` (applications, home, system, tasks, logging, metrics), page
+  charts live in their page's bundle (`palantir-system-charts.js`, `initializeTasksCharts` in palantir-tasks.js), and
+  `PalantirScripts.LOADED.charts` applies the theme's chart colors once Chart.js is there. Core code checks
+  `typeof Chart` first. Application names and audit targets, which pages without charts use, live in core
+  (palantir-dashboard.js).
+- System page reads that rarely change are cached on `PalantirSystemCharts` (metric names for ten minutes, the audit
+  events chart once a minute); do not read a list endpoint at every refresh.
 - Check cross-bundle references after moving code with a dependency analysis (espree and eslint-scope from
   `ci/tests/puppeteer/node_modules`): every reference from one bundle into another not in its `NEEDS` must be guarded,
   lazy, or behind a page init.
@@ -183,6 +191,12 @@ General view, theme and template rules are in the `cas-ui` skill.
   waits for all of them with `palantirAllRead(reads)`. A page's first read goes through the returned run, or through `PalantirPolling.counts(run, started)`, so
   the pill does not wait for the clock. A lookup passes `showing` so a failure names what the old results are of. A panel with a toolbar marks the pill's place with
   `data-palantir-poll-status`.
+- The session is `PalantirSession` (palantir-dashboard.js): checked every 15 seconds and at once when a jQuery or fetch
+  answer is a 401 or comes from the login page (`/adminlogin`; jQuery's own XHR is kept on the settings as
+  `palantirXhr` for its `responseURL`). The check asks `/dashboard/session`, so nothing else ends the session. It also
+  logs unhandled promise rejections, ignoring aborted and read-only requests.
+- A data table wider than its page scrolls inside its `.dt-layout-cell` (one rule at the end of palantir-meridian.css);
+  do not add per-table `overflow-x` wrappers around a DataTable.
 - `palantirSettings()` is read from the browser once and kept; whatever writes the settings calls
   `forgetPalantirSettings()` (another tab's change is picked up from the `storage` event).
 - Polled tables redraw with `draw(false)` so paging survives a refresh, and each poll is wrapped in `palantirOneAtATime`
@@ -414,8 +428,12 @@ General view, theme and template rules are in the `cas-ui` skill.
   with the `EndpointAccessResolver` the REST mappings use). A control that sends anything but a GET carries
   `data-palantir-write="<endpoint id>"` (disabled by `applyPalantirEndpointAccess`, also when drawn later), a context
   menu item carries `write: "<endpoint id>"`, and a `$.ajaxPrefilter` refuses what slips through (status text
-  `palantir-read-only`, which `displayBanner` ignores). Mark every new write control; several "read" actions are POSTs
-  (`casConfig/retrieve`, `releaseAttributes`, `casValidate`, `serviceAccess`). Compare endpoint ids case-insensitively:
+  `palantir-read-only`, which `displayBanner` ignores). Mark every new write control. A POST that changes nothing is
+  marked `@RestActuatorReadOperation` on the server, listed in `CasActuatorEndpoints.READ_OPERATIONS` (endpoint and path,
+  which the prefilter lets through) and its control carries no `data-palantir-write`: today `casConfig/encrypt`,
+  `heapDumpAnalysis` and `groovyCache/resources/validate`. Writes on purpose: `serviceAccess` (checks passwords, audits),
+  `casConfig` decrypt and retrieve (reveal secrets), `registeredServices/validate` (deserializes a caller's definition),
+  `releaseAttributes` (a Boot `@WriteOperation`) and the protocol testers (they issue tickets). Compare endpoint ids case-insensitively:
   Boot keys the links of CAS REST endpoints in lowercase (`ticketregistry`) while the access map uses the id
   (`ticketRegistry`); a case-sensitive match lets writes through.
 - Feature catalog switches (`CasFeatureToggles` in `palantir-cas-features.js`): a feature with modules is switched

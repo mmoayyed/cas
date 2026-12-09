@@ -101,6 +101,31 @@ class ThrottledSubmissionHandlerEndpointTests extends AbstractCasEndpointTests {
             .andExpect(status().isOk());
     }
 
+    @Test
+    void verifyUnlockUser() throws Throwable {
+        val username = UUID.randomUUID().toString();
+        val request = new MockHttpServletRequest();
+        request.setRemoteAddr("1.2.3.5");
+        request.setLocalAddr("4.5.6.7");
+        request.addParameter("username", username);
+        request.addHeader(HttpHeaders.USER_AGENT, "Firefox");
+        ClientInfoHolder.setClientInfo(ClientInfo.from(request));
+        throttle.recordSubmissionFailure(request);
+        val recorded = recordsOf(username).size();
+        assertTrue(recorded > 0);
+
+        val removed = MAPPER.readValue(mockMvc.perform(delete("/actuator/throttles")
+                .queryParam("username", username.toUpperCase(Locale.ENGLISH))
+                .accept(MediaType.APPLICATION_JSON))
+            .andExpect(status().isOk())
+            .andReturn()
+            .getResponse()
+            .getContentAsString(), new TypeReference<Map<String, Integer>>() {
+        });
+        assertEquals(recorded, removed.get("removed"));
+        assertTrue(recordsOf(username).isEmpty());
+    }
+
     private List<ThrottledSubmission> recordsOf(final String username) throws Exception {
         return MAPPER.readValue(mockMvc.perform(get("/actuator/throttles")
                 .queryParam("username", username)

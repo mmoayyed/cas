@@ -440,3 +440,76 @@ async function downloadPalantirThreadDump() {
         await PalantirDialogs.error("The Thread Dump Could Not Be Downloaded", error);
     }
 }
+
+let jvmThreadsChart = null;
+
+let threadDumpChart = null;
+
+/**
+ * The JVM threads chart configuration.
+ *
+ * Built fresh on every call because Chart.js takes ownership of the object it is handed.
+ *
+ * @returns {object} a new Chart.js configuration for the JVM threads chart
+ */
+function jvmThreadsChartConfiguration() {
+    return {
+        type: "bar",
+        data: {
+            labels: ["Daemon", "Live", "Peak", "Started", "States"],
+            datasets: [{
+                label: "JVM Thread Types",
+                data: [0, 0, 0, 0, 0],
+                fill: true,
+                borderWidth: 2
+            }]
+        },
+        options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            scales: {
+                y: {
+                    beginAtZero: true,
+                    stacked: true,
+                    ticks: {
+                        precision: 0
+                    }
+                },
+                x: {
+                    stacked: true,
+                    grid: {
+                        display: false
+                    }
+                }
+            }
+        }
+    };
+}
+
+/**
+ * Charts owned by the Tasks tab.
+ */
+async function initializeTasksCharts() {
+    threadDumpChart = createPalantirChart("threadDumpChart", {
+        type: "bar",
+        options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            scales: {
+                y: {
+                    beginAtZero: true,
+                    ticks: {
+                        precision: 0
+                    }
+                },
+                x: {
+                    grid: {
+                        display: false
+                    }
+                }
+            }
+        }
+    });
+
+    jvmThreadsChart = createPalantirChart("jvmThreadsChart", jvmThreadsChartConfiguration());
+}

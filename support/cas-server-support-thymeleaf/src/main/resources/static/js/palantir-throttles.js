@@ -38,11 +38,19 @@ async function initializeThrottlesOperations() {
         table: throttlesTable,
         selector: "#throttlesTable tbody tr",
         items: {
-            remove: {name: "Remove Throttled Attempt", write: "throttles", icon: contextMenuIcon("mdi-delete")}
+            remove: {name: "Remove Throttled Attempt", write: "throttles", icon: contextMenuIcon("mdi-delete")},
+            unlock: {
+                name: "Unlock This User",
+                write: "throttles",
+                icon: contextMenuIcon("mdi-lock-open-variant"),
+                visible: context => Boolean(context.rowData?.username)
+            }
         },
         callback: (key, context) => {
             if (key === "remove") {
                 removeThrottledAttempt(context);
+            } else if (key === "unlock") {
+                unlockThrottledUser(context.rowData.username);
             }
         }
     });
@@ -55,12 +63,43 @@ async function initializeThrottlesOperations() {
 
     function showThrottlesUsername(count) {
         $("#showAllThrottlesButton").prop("hidden", throttlesUsername === "");
+        $("#unlockThrottledUserButton").prop("hidden", throttlesUsername === "" || count === 0);
         $("#throttlesUsernameHint").text(throttlesUsername === ""
             ? "Every throttled attempt is shown; enter a username to see only that username's attempts, matched regardless of case."
             : `${count} throttled attempt${count === 1 ? "" : "s"} for ${throttlesUsername}. Clear and Release still apply to every attempt.`);
     }
 
     let throttlesLookup = 0;
+
+    let readThrottledAttempts = () => null;
+
+    /**
+     * Unlock a user after the operator confirms it: every throttled attempt of the username is removed, so the user can
+     * sign in again at once, and the attempts are read again.
+     *
+     * @param username the username to unlock
+     */
+    function unlockThrottledUser(username) {
+        if (!username) {
+            return;
+        }
+        PalantirDialogs.confirm({
+            title: `Unlock ${username}?`,
+            text: `Every throttled attempt of ${username} is removed, so ${username} can sign in again at once.`
+        }).then(result => {
+            if (!result.isConfirmed) {
+                return;
+            }
+            $.ajax({
+                url: `${CasActuatorEndpoints.throttles()}?username=${encodeURIComponent(username)}`,
+                type: "DELETE"
+            }).done(response => {
+                const removed = Number(response?.removed ?? 0);
+                notyf.success(`Unlocked ${username}: ${removed} throttled attempt${removed === 1 ? "" : "s"} removed.`);
+                readThrottledAttempts();
+            }).fail(xhr => displayBanner(xhr));
+        });
+    }
 
     function fetchThrottledAttempts() {
         const lookup = ++throttlesLookup;
@@ -71,19 +110,16 @@ async function initializeThrottlesOperations() {
             if (lookup !== throttlesLookup) {
                 return;
             }
-            throttlesTable.clear();
-            for (const record of response) {
-                throttlesTable.row.add({
-                    0: throttledValue(record.key),
-                    1: throttledValue(record.id),
-                    2: throttledValue(record.value),
-                    3: PalantirEntityLinks.user(record.username, throttledValue(record.username)),
-                    4: throttledValue(record.clientIpAddress),
-                    5: throttledValue(record.expiration),
-                    key: record.key
-                });
-            }
-            throttlesTable.draw();
+            replacePalantirTableRows(throttlesTable, response.map(record => ({
+                0: throttledValue(record.key),
+                1: throttledValue(record.id),
+                2: throttledValue(record.value),
+                3: PalantirEntityLinks.user(record.username, throttledValue(record.username)),
+                4: throttledValue(record.clientIpAddress),
+                5: throttledValue(record.expiration),
+                key: record.key,
+                username: record.username ?? ""
+            })));
             showThrottlesUsername(response.length);
         }).fail((xhr, status, error) => {
             if (lookup !== throttlesLookup) {
@@ -95,8 +131,10 @@ async function initializeThrottlesOperations() {
     }
 
     if (CasActuatorEndpoints.throttles()) {
-        const readThrottledAttempts = PalantirReadStatus.track(`#attribute-tab-${Tabs.THROTTLES.index}`, "the throttled attempts",
-            fetchThrottledAttempts);
+        readThrottledAttempts = PalantirPolling.every("throttled attempts", fetchThrottledAttempts,
+            {tab: Tabs.THROTTLES, status: `#attribute-tab-${Tabs.THROTTLES.index}`});
+        readThrottledAttempts();
+        $("#unlockThrottledUserButton").off("click").on("click", () => unlockThrottledUser(throttlesUsername));
 
         $("#fmThrottlesUsername").off("submit").on("submit", event => {
             event.preventDefault();

@@ -157,46 +157,67 @@ class PalantirSystemCharts {
 
     static HOUR = 3600000;
 
+    static METRIC_NAMES_REFRESH = 600000;
+
+    static metricNames = null;
+
+    static metricNamesRead = 0;
+
+    static auditEventsRequestPending = false;
+
+    static auditEventsCounted = 0;
+
+    /**
+     * Count the audit events per day and type for the Audit Events chart. The audit events endpoint answers every event
+     * it keeps, so the chart is read once a minute, one read at a time, rather than at every refresh.
+     *
+     * @returns {Promise|null} the read, or null when there is nothing to read now
+     */
     static configureAuditEventsChart() {
-        if (CasActuatorEndpoints.auditEvents()) {
-            $.get(CasActuatorEndpoints.auditEvents(), response => {
-                const results = response.events.reduce((accumulator, event) => {
-                    const timestamp = formatDateYearMonthDay(event.timestamp);
-                    const type = event.type;
-
-                    if (!accumulator[timestamp]) {
-                        accumulator[timestamp] = {};
-                    }
-
-                    if (!accumulator[timestamp][type]) {
-                        accumulator[timestamp][type] = 0;
-                    }
-                    accumulator[timestamp][type]++;
-                    return accumulator;
-                }, {});
-
-                const auditData = Object.entries(results)
-                    .sort(([firstTimestamp], [secondTimestamp]) => firstTimestamp.localeCompare(secondTimestamp))
-                    .map(([timestamp, eventCounts]) => ({timestamp, ...eventCounts}));
-                const eventTypes = [...new Set(auditData.flatMap(entry => Object.keys(entry)))]
-                    .filter(type => type !== "timestamp" && type !== "AUTHORIZATION_FAILURE")
-                    .sort();
-
-                if (!auditEventsChart) {
-                    return;
-                }
-                auditEventsChart.data.labels = auditData.map(d => d.timestamp);
-                auditEventsChart.data.datasets = eventTypes.map(type => ({
-                    borderWidth: 2,
-                    data: auditData.map(entry => entry[type] ?? 0),
-                    label: type
-                }));
-                auditEventsChart.update();
-            }).fail(xhr => {
-                console.error("The audit events could not be read for their chart", xhr);
-                displayBanner(xhr);
-            });
+        if (!CasActuatorEndpoints.auditEvents() || PalantirSystemCharts.auditEventsRequestPending
+            || Date.now() - PalantirSystemCharts.auditEventsCounted < PalantirSystemCharts.STATISTICS_REFRESH) {
+            return null;
         }
+        PalantirSystemCharts.auditEventsRequestPending = true;
+        return $.get(CasActuatorEndpoints.auditEvents(), response => {
+            PalantirSystemCharts.auditEventsCounted = Date.now();
+            const results = response.events.reduce((accumulator, event) => {
+                const timestamp = formatDateYearMonthDay(event.timestamp);
+                const type = event.type;
+
+                if (!accumulator[timestamp]) {
+                    accumulator[timestamp] = {};
+                }
+
+                if (!accumulator[timestamp][type]) {
+                    accumulator[timestamp][type] = 0;
+                }
+                accumulator[timestamp][type]++;
+                return accumulator;
+            }, {});
+
+            const auditData = Object.entries(results)
+                .sort(([firstTimestamp], [secondTimestamp]) => firstTimestamp.localeCompare(secondTimestamp))
+                .map(([timestamp, eventCounts]) => ({timestamp, ...eventCounts}));
+            const eventTypes = [...new Set(auditData.flatMap(entry => Object.keys(entry)))]
+                .filter(type => type !== "timestamp" && type !== "AUTHORIZATION_FAILURE")
+                .sort();
+
+            if (!auditEventsChart) {
+                return;
+            }
+            auditEventsChart.data.labels = auditData.map(d => d.timestamp);
+            auditEventsChart.data.datasets = eventTypes.map(type => ({
+                borderWidth: 2,
+                data: auditData.map(entry => entry[type] ?? 0),
+                label: type
+            }));
+            auditEventsChart.update();
+        }).fail(xhr => {
+            PalantirSystemCharts.auditEventsCounted = Date.now();
+            console.error("The audit events could not be read for their chart", xhr);
+            displayBanner(xhr);
+        }).always(() => PalantirSystemCharts.auditEventsRequestPending = false);
     }
 
     /**
@@ -480,16 +501,29 @@ class PalantirSystemCharts {
         }).always(() => PalantirSystemCharts.signInsRequestPending = false);
     }
 
+    /**
+     * The names of the metrics this server keeps. They hardly change while it runs, so they are read once and again
+     * only every ten minutes; a failed read is tried again at the next refresh.
+     *
+     * @returns {Promise<Set<string>>} the metric names
+     */
     static async fetchAvailableMetricNames() {
         if (!CasActuatorEndpoints.metrics()) {
             return new Set();
         }
+        if (PalantirSystemCharts.metricNames !== null
+            && Date.now() - PalantirSystemCharts.metricNamesRead < PalantirSystemCharts.METRIC_NAMES_REFRESH) {
+            return PalantirSystemCharts.metricNames;
+        }
         return new Promise(resolve => {
-            $.get(CasActuatorEndpoints.metrics(), response => resolve(new Set(response.names ?? [])))
-                .fail((xhr, status, error) => {
-                    console.debug("Unable to fetch metric names", error);
-                    resolve(new Set());
-                });
+            $.get(CasActuatorEndpoints.metrics(), response => {
+                PalantirSystemCharts.metricNames = new Set(response.names ?? []);
+                PalantirSystemCharts.metricNamesRead = Date.now();
+                resolve(PalantirSystemCharts.metricNames);
+            }).fail((xhr, status, error) => {
+                console.debug("Unable to fetch metric names", error);
+                resolve(new Set());
+            });
         });
     }
 
@@ -539,7 +573,10 @@ class PalantirSystemCharts {
         }
         await PalantirLiveMemory.configureLiveMemory();
         await PalantirHttpActivity.configureHttpRequestResponses();
-        PalantirSystemCharts.configureAuditEventsChart();
+        const auditEvents = PalantirSystemCharts.configureAuditEventsChart();
+        if (auditEvents !== null) {
+            reads.push(auditEvents);
+        }
         return palantirAllRead(reads);
     }
 

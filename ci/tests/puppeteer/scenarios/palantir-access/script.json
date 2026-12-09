@@ -5,6 +5,7 @@
     "--cas.server.prefix=${cas.server.name}/cas",
 
     "--cas.http-web-request.header.content-security-policy=",
+    "--cas.standalone.configuration-security.psw=P@lantirAccess#2026",
 
     "--cas.monitor.endpoints.json.location=file:${PWD}/ci/tests/puppeteer/scenarios/${SCENARIO}/users.json",
 

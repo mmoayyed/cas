@@ -350,8 +350,9 @@ function loadPalantirScriptOnce(url) {
 
 /**
  * The scripts of each page, fetched the first time the page is opened rather than on every visit, so a visit fetches
- * only what it shows. The scripts every page uses, such as the rail, the endpoints, the dialogs, the charts and the
- * command palette, come with the dashboard; the rest are grouped into bundles that the dashboard's configuration
+ * only what it shows. The scripts every page uses, such as the rail, the endpoints, the dialogs and the command
+ * palette, come with the dashboard; Chart.js and the shared chart code are the charts bundle, which the pages with
+ * charts need; the rest are grouped into bundles that the dashboard's configuration
  * lists, and each page names the bundles it is built with. A bundle can need others, and those are fetched along with
  * it: the applications' wizard needs the editor, the diff library, the fields other pages build their dialogs with,
  * and the SAML2 metadata tools of the Protocols page, and a page with code fields needs the editor. An action that
@@ -362,7 +363,7 @@ function loadPalantirScriptOnce(url) {
  */
 class PalantirScripts {
     static NEEDS = Object.freeze({
-        applications: ["ace", "diff", "fields", "protocols"],
+        applications: ["ace", "diff", "fields", "protocols", "charts"],
         fields: ["ace"],
         configuration: ["ace"],
         protocols: ["ace"],
@@ -371,9 +372,19 @@ class PalantirScripts {
         attributes: ["fields"],
         authentication: ["fields"],
         tenants: ["fields"],
-        home: ["metrics"],
-        system: ["metrics"],
+        home: ["metrics", "charts"],
+        system: ["metrics", "charts"],
+        tasks: ["charts"],
+        logging: ["charts"],
+        metrics: ["charts"],
         users: ["access"]
+    });
+
+    /**
+     * What to do once a bundle has loaded: Chart.js takes the theme's colors as soon as it is there.
+     */
+    static LOADED = Object.freeze({
+        charts: () => PalantirTheme.updateCharts()
     });
 
     static PAGES = Object.freeze({
@@ -433,6 +444,7 @@ class PalantirScripts {
         }
         const urls = PalantirDashboardConfiguration.all().scripts?.[name] ?? [];
         const loading = Promise.all(urls.map(url => PalantirScripts.script(url)))
+            .then(() => PalantirScripts.LOADED[name]?.())
             .then(() => undefined)
             .catch(error => {
                 PalantirScripts.loading.delete(name);
@@ -1583,6 +1595,30 @@ function palantirRecordWhen(date) {
 }
 
 /**
+ * Put a switch of a dialog in the state chosen last time, which the browser keeps.
+ *
+ * @param {string|jQuery} scope where the switch is, or a selector of it
+ * @param {string} id the id of the switch's input; its button has the same id followed by Button
+ * @param {string} preference the browser storage key that holds the state chosen last time
+ */
+function restorePalantirSwitch(scope, id, preference) {
+    let saved = null;
+    try {
+        saved = localStorage.getItem(preference);
+    } catch (error) {
+        console.debug("The state of a switch cannot be read from the browser", error);
+    }
+    if (saved === null) {
+        return;
+    }
+    $(scope).find(`#${id}`).val(saved);
+    $(scope).find(`#${id}Button`)
+        .toggleClass("mdc-switch--selected", saved === "true")
+        .toggleClass("mdc-switch--unselected", saved !== "true")
+        .attr("aria-checked", saved === "true" ? "true" : "false");
+}
+
+/**
  * Give the rows and cells a data table drew the Material look the dashboard's tables share.
  *
  * @param {string|Element} table the table, or a selector of it
@@ -1874,7 +1910,7 @@ function initializePalantirEndpointAccess() {
             return;
         }
         const name = CasActuatorEndpoints.endpointFor(options.url);
-        if (name && !CasActuatorEndpoints.writable(name)) {
+        if (name && !CasActuatorEndpoints.writable(name) && !CasActuatorEndpoints.readOperation(options.url)) {
             xhr.abort(PALANTIR_READ_ONLY);
             notyf.dismissAll();
             notyf.error(palantirReadOnlyMessage(name));

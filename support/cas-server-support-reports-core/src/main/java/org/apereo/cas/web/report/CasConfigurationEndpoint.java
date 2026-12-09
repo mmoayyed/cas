@@ -7,6 +7,7 @@ import org.apereo.cas.configuration.api.MutableConfigurationProperty;
 import org.apereo.cas.configuration.api.MutablePropertySource;
 import org.apereo.cas.util.RegexUtils;
 import org.apereo.cas.util.crypto.CipherExecutor;
+import org.apereo.cas.util.spring.RestActuatorReadOperation;
 import org.apereo.cas.web.BaseCasRestActuatorEndpoint;
 import io.micrometer.common.util.StringUtils;
 import io.swagger.v3.oas.annotations.Operation;
@@ -48,6 +49,7 @@ public class CasConfigurationEndpoint extends BaseCasRestActuatorEndpoint {
      * @param value the value
      * @return the response entity
      */
+    @RestActuatorReadOperation
     @PostMapping(value = "/encrypt",
         produces = MediaType.TEXT_PLAIN_VALUE,
         consumes = MediaType.TEXT_PLAIN_VALUE)
