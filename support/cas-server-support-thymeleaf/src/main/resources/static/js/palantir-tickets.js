@@ -236,8 +236,6 @@ class PalantirTicketBrowser {
 
     static dialog = null;
 
-    static menu = null;
-
     static jsonTicket = null;
 
     static initialize() {
@@ -258,7 +256,6 @@ class PalantirTicketBrowser {
             createdRow: (row, data) => $(row).attr("data-ticket-key", data.key),
             drawCallback: () => decoratePalantirTableRows("#ticketsTable")
         });
-        makeDataTableRowsKeyboardReachable(PalantirTicketBrowser.table, "#ticketsTable tbody tr");
         $("#ticketsTable tbody").off("click.ticket").on("click.ticket", "tr[data-ticket-key]", event => {
             if (!$(event.target).closest("a, button").length) {
                 PalantirTicketBrowser.select(event.currentTarget.dataset.ticketKey);
@@ -274,16 +271,11 @@ class PalantirTicketBrowser {
             $("#ticket").val("");
             PalantirTicketBrowser.search();
         });
-        $("#ticketsTable tbody").off("contextmenu.ticket").on("contextmenu.ticket", "tr[data-ticket-key]", event => {
-            event.preventDefault();
-            PalantirTicketBrowser.openMenu(event.currentTarget, event.clientX, event.clientY);
-        });
-        $("#ticketsTable tbody").off("keydown.ticket").on("keydown.ticket", "tr[data-ticket-key]", event => {
-            if (event.key === "ContextMenu" || (event.shiftKey && event.key === "F10")) {
-                event.preventDefault();
-                const box = event.currentTarget.getBoundingClientRect();
-                PalantirTicketBrowser.openMenu(event.currentTarget, box.left + 24, box.bottom);
-            }
+        initializeDataTableContextMenu({
+            table: PalantirTicketBrowser.table,
+            selector: "#ticketsTable tbody tr",
+            items: context => PalantirTicketBrowser.menuItems(context.rowData),
+            callback: (key, context) => PalantirTicketBrowser.act(key, context.rowData)
         });
         $("#ticketDetail").off("click").on("click", "[data-ticket-action]", event => PalantirTicketBrowser.act(event.currentTarget.dataset.ticketAction));
         $("#ticketJsonDialog").off("click.ticket").on("click.ticket", "[data-ticket-json-action='copy']", () => PalantirTicketBrowser.copyJson());
@@ -619,132 +611,25 @@ class PalantirTicketBrowser {
     }
 
     /**
-     * The actions the context menu of a ticket offers.
+     * The actions the context menu of a ticket in the table offers.
      *
      * @param ticket the ticket
-     * @returns {Array<object>} each action, with its icon and label, and the endpoint it changes something through
+     * @returns {object} the menu items, by action
      */
     static menuItems(ticket) {
-        return [
-            {action: "details", icon: "mdi-card-text-outline", label: "Show Details"},
-            {action: "copy", icon: "mdi-content-copy", label: "Copy Ticket Id"},
-            {action: "json", icon: "mdi-code-json", label: "Show JSON"},
-            ticket.user ? {action: "user", icon: "mdi-account-search-outline", label: `Show Tickets of ${ticket.user}`} : null,
-            ticket.prefix === "TGT" && CasActuatorEndpoints.ssoSessions()
-                ? {action: "end", icon: "mdi-logout", label: "End Session", danger: true, write: "ssoSessions"} : null
-        ].filter(Boolean);
-    }
-
-    /**
-     * Open the context menu of a ticket in the table, at the given point of the window.
-     *
-     * @param row the ticket's row
-     * @param x where the menu goes, from the left of the window
-     * @param y where the menu goes, from the top of the window
-     */
-    static openMenu(row, x, y) {
-        const ticket = PalantirTicketBrowser.tickets.get(row.dataset.ticketKey);
-        if (!ticket) {
-            return;
-        }
-        PalantirTicketBrowser.closeMenu(false);
-        const escape = escapePalantirMarkup;
-        const items = PalantirTicketBrowser.menuItems(ticket);
-        const menu = $("<div>", {class: "palantir-context-menu", role: "menu", "aria-label": `Actions for ${PalantirTicketBrowser.mask(ticket.id)}`});
-        items.forEach((item, index) => {
-            if (item.danger && index > 0) {
-                menu.append($("<div>", {class: "palantir-context-menu__divider", role: "separator"}));
+        return {
+            details: {name: "Show Details", icon: contextMenuIcon("mdi-card-text-outline")},
+            copy: {name: "Copy Ticket Id", icon: contextMenuIcon("mdi-content-copy")},
+            json: {name: "Show JSON", icon: contextMenuIcon("mdi-code-json")},
+            user: {name: `Show Tickets of ${ticket.user}`, icon: contextMenuIcon("mdi-account-search-outline"), visible: Boolean(ticket.user)},
+            separator: "---------",
+            end: {
+                name: "End Session",
+                icon: contextMenuIcon("mdi-logout"),
+                write: "ssoSessions",
+                visible: ticket.prefix === "TGT" && Boolean(CasActuatorEndpoints.ssoSessions())
             }
-            const button = $(`<button type="button" role="menuitem" tabindex="-1" class="palantir-context-menu__item${item.danger ? " is-danger" : ""}">
-                <i class="mdi ${item.icon}" aria-hidden="true"></i><span>${escape(item.label)}</span></button>`);
-            button.attr("data-ticket-menu-action", item.action);
-            if (item.write) {
-                button.attr("data-palantir-write", item.write);
-            }
-            menu.append(button);
-        });
-        $("body").append(menu);
-        applyPalantirEndpointAccess(menu);
-        const width = menu.outerWidth();
-        const height = menu.outerHeight();
-        menu.css({
-            left: Math.max(8, Math.min(x, window.innerWidth - width - 8)),
-            top: Math.max(8, Math.min(y, window.innerHeight - height - 8))
-        });
-        PalantirTicketBrowser.menu = {element: menu, row};
-        $(row).addClass("is-menu-open");
-        menu.on("click", "[data-ticket-menu-action]", event => {
-            if (event.currentTarget.disabled) {
-                return;
-            }
-            const action = event.currentTarget.dataset.ticketMenuAction;
-            PalantirTicketBrowser.closeMenu(action !== "details" && action !== "json");
-            PalantirTicketBrowser.act(action, ticket);
-        });
-        menu.on("keydown", event => PalantirTicketBrowser.menuKey(event));
-        $(document).on("mousedown.ticketMenu", event => {
-            if (!$(event.target).closest(".palantir-context-menu").length) {
-                PalantirTicketBrowser.closeMenu(false);
-            }
-        });
-        $(window).on("blur.ticketMenu resize.ticketMenu", () => PalantirTicketBrowser.closeMenu(false));
-        document.addEventListener("scroll", PalantirTicketBrowser.closeOnScroll, true);
-        menu.find("[role='menuitem']:not(:disabled)").first().trigger("focus");
-    }
-
-    /**
-     * Close the context menu when anything outside it scrolls.
-     *
-     * @param event the scroll
-     */
-    static closeOnScroll(event) {
-        if (!$(event.target).closest(".palantir-context-menu").length) {
-            PalantirTicketBrowser.closeMenu(false);
-        }
-    }
-
-    /**
-     * Move through the context menu with the keyboard: up and down, Home and End, Escape and Tab close it.
-     *
-     * @param event the key press
-     */
-    static menuKey(event) {
-        const items = PalantirTicketBrowser.menu?.element.find("[role='menuitem']:not(:disabled)").toArray() ?? [];
-        const index = items.indexOf(document.activeElement);
-        const moves = {
-            ArrowDown: (index + 1) % items.length,
-            ArrowUp: (index - 1 + items.length) % items.length,
-            Home: 0,
-            End: items.length - 1
         };
-        if (event.key in moves && items.length > 0) {
-            event.preventDefault();
-            items[moves[event.key]].focus();
-        } else if (event.key === "Escape" || event.key === "Tab") {
-            event.preventDefault();
-            PalantirTicketBrowser.closeMenu(true);
-        }
-    }
-
-    /**
-     * Close the context menu, if it is open.
-     *
-     * @param refocus whether to put the focus back on the ticket's row
-     */
-    static closeMenu(refocus) {
-        const open = PalantirTicketBrowser.menu;
-        if (!open) {
-            return;
-        }
-        PalantirTicketBrowser.menu = null;
-        open.element.remove();
-        $(open.row).removeClass("is-menu-open");
-        $(document).off("mousedown.ticketMenu");
-        $(window).off("blur.ticketMenu resize.ticketMenu");
-        document.removeEventListener("scroll", PalantirTicketBrowser.closeOnScroll, true);
-        if (refocus && document.contains(open.row)) {
-            open.row.focus();
-        }
     }
 
     /**
@@ -846,7 +731,9 @@ class PalantirTicketBrowser {
             return;
         }
         if (action === "details") {
-            PalantirTicketBrowser.select(ticket.key);
+            if (PalantirTicketBrowser.tickets.get(ticket.key) === ticket) {
+                PalantirTicketBrowser.select(ticket.key);
+            }
         } else if (action === "user") {
             PalantirTicketBrowser.choose(ticket.prefix);
             $("#ticket").val("");

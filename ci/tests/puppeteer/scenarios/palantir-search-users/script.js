@@ -583,15 +583,16 @@ async function verifyTicketBrowser(page, ticket) {
         "Only ticket-granting tickets of casuser are listed, with shortened ids");
     assert(browsed.counts > 0, "The counts of tickets by type are shown");
     await page.click("#ticketsTable tbody tr[data-ticket-key]", {button: "right"});
-    await page.waitForSelector(".palantir-context-menu [role='menuitem']", {visible: true, timeout: 10000});
-    const menu = await page.$$eval(".palantir-context-menu [role='menuitem']", (items) => items.map((item) => item.textContent.trim()));
+    await page.waitForSelector(".context-menu-list .context-menu-item", {visible: true, timeout: 10000});
+    const menu = await page.evaluate(() => $(".context-menu-list:visible .context-menu-item:not(.context-menu-separator)")
+        .toArray().map((item) => item.textContent.trim()));
     await cas.log(`Context menu of a ticket: ${JSON.stringify(menu)}`);
     assert(["Show Details", "Copy Ticket Id", "Show JSON", "Show Tickets of casuser", "End Session"].every((label) => menu.includes(label)),
         "The context menu of a ticket-granting ticket offers its actions");
     await page.keyboard.press("Escape");
-    await page.waitForFunction(() => $(".palantir-context-menu").length === 0, {timeout: 10000});
+    await page.waitForFunction(() => $(".context-menu-list:visible").length === 0, {timeout: 10000});
     await page.click("#ticketsTable tbody tr[data-ticket-key]", {button: "right"});
-    await page.click(".palantir-context-menu [data-ticket-menu-action='details']");
+    await page.locator(".context-menu-list ::-p-text(Show Details)").click();
     await page.waitForFunction(() => $("#ticketDetail").is(":visible") && $("#ticketDetailBody").text().includes("casuser"), {timeout: 10000});
     await page.click("#ticketDetail [data-ticket-action='json']");
     await page.waitForFunction(() => $("#ticketJsonDialog").hasClass("mdc-dialog--open")
