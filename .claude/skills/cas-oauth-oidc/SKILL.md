@@ -357,3 +357,18 @@ description: "CAS OAuth2/OIDC protocol behavior: token endpoint errors, RFC 8707
   (`OidcPushedAuthorizationRequiredInterceptor`, registered in `OidcEndpointsConfiguration.oidcWebMvcConfigurer`).
 - `OidcMultifactorAuthenticationTrigger` reads `acr_values`, else the `acr` claim of `claims` (`id_token` or `userinfo`,
   `value` or `values`), each from the request or from the query of the `service` URL the login flow carries.
+- Redirect URIs are checked by `OAuth20Utils.checkCallbackValid`: a loopback URI (`http`, `localhost`/127.0.0.0/8/[::1])
+  also matches without its port, or against a `\Q...\E` literal of the service id on another port. Never compare redirect
+  URIs with `service.matches` alone where a request redirect URI is validated.
+- The authorize endpoint binds the request's `redirect_uri` to the code as an authentication attribute
+  (`bindRedirectUri`, like `dpop_jkt`; retained by the stateless code compactor); the code grant validator requires the
+  token request's `redirect_uri` to equal it exactly. Codes built in tests without that attribute skip the check.
+- `OidcJwtAuthenticator` accepts a client assertion only with the issuer (`determineIssuer(registeredService)`) as its
+  sole `aud` and `typ` absent, `JWT` or `client-authentication+jwt` (rfc7523bis). Tests build assertions with the issuer
+  as audience, never the token endpoint.
+- `OAuth20TokenResponseTypeAuthorizationRequestValidator` (also the `id_token` validators) refuses `query`/`query.jwt`
+  response modes, from the request or the service's `responseMode`, and `id_token` requests without `nonce`.
+- A refresh token issued by the refresh grant is capped at the presented refresh token's maximum expiration
+  (`keepRefreshTokenGrantLimit`); token responses add `refresh_token_expires_in`.
+- `device_code` stays in the `response-types-supported` setting (it turns the device flow on) but is filtered out of the
+  discovery document.

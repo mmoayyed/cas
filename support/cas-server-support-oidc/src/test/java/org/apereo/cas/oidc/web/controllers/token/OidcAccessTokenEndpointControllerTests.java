@@ -82,8 +82,7 @@ class OidcAccessTokenEndpointControllerTests {
             registeredService.setJwks(key);
             registeredService.setTokenEndpointAuthenticationMethod(OAuth20ClientAuthenticationMethods.PRIVATE_KEY_JWT.getType());
 
-            val audience = casProperties.getServer().getPrefix().concat('/'
-                + OidcConstants.BASE_OIDC_URL + '/' + OidcConstants.ACCESS_TOKEN_URL);
+            val audience = casProperties.getAuthn().getOidc().getCore().getIssuer();
             val claims = getClaims(registeredService.getClientId(),
                 registeredService.getClientId(),
                 registeredService.getClientId(),

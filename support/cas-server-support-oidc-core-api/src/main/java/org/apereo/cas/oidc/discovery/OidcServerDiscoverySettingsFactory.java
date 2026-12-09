@@ -10,6 +10,7 @@ import org.apereo.cas.configuration.model.support.oidc.federation.OidcFederation
 import org.apereo.cas.oidc.OidcConstants;
 import org.apereo.cas.oidc.issuer.OidcIssuerService;
 import org.apereo.cas.support.oauth.OAuth20ClientAuthenticationMethods;
+import org.apereo.cas.support.oauth.OAuth20ResponseTypes;
 import lombok.RequiredArgsConstructor;
 import lombok.val;
 import org.apache.commons.lang3.StringUtils;
@@ -69,14 +70,34 @@ public class OidcServerDiscoverySettingsFactory implements FactoryBean<OidcServe
         return new OidcServerDiscoverySettings(issuerService.determineIssuer(Optional.empty()));
     }
 
+    /**
+     * Populate the discovery document from CAS settings. {@code device_code} is never listed as a response type, since the
+     * authorization endpoint does not answer with it: the device flow is advertised by its grant type and endpoint. The
+     * algorithms of JWT authorization responses (JARM) are listed when a JWT response mode is supported, and the
+     * revocation endpoint accepts the client authentication methods of the token endpoint.
+     *
+     * @param discovery the discovery document
+     * @return the discovery document
+     */
     protected OidcServerDiscoverySettings populateDiscovery(final OidcServerDiscoverySettings discovery) {
         val oidc = casProperties.getAuthn().getOidc();
         val discoveryConfig = oidc.getDiscovery();
 
         discovery.setClaimsSupported(new LinkedHashSet<>(discoveryConfig.getClaims()));
         discovery.setScopesSupported(new LinkedHashSet<>(resolveScopesSupported(casProperties)));
-        discovery.setResponseTypesSupported(new LinkedHashSet<>(discoveryConfig.getResponseTypesSupported()));
+        discovery.setResponseTypesSupported(discoveryConfig.getResponseTypesSupported()
+            .stream()
+            .filter(responseType -> !OAuth20ResponseTypes.DEVICE_CODE.getType().equals(responseType))
+            .collect(Collectors.toCollection(LinkedHashSet::new)));
         discovery.setResponseModesSupported(new LinkedHashSet<>(discoveryConfig.getResponseModesSupported()));
+        if (discoveryConfig.getResponseModesSupported().stream().anyMatch(responseMode -> Strings.CI.endsWith(responseMode, ".jwt"))) {
+            discovery.setAuthorizationSigningAlgValuesSupported(
+                withoutUnsignedAlgorithm(discoveryConfig.getAuthorizationSigningAlgValuesSupported()));
+            discovery.setAuthorizationEncryptionAlgValuesSupported(
+                new LinkedHashSet<>(discoveryConfig.getAuthorizationEncryptionAlgValuesSupported()));
+            discovery.setAuthorizationEncryptionEncodingValuesSupported(
+                new LinkedHashSet<>(discoveryConfig.getAuthorizationEncryptionEncodingValuesSupported()));
+        }
         discovery.setSubjectTypesSupported(new LinkedHashSet<>(discoveryConfig.getSubjectTypes()));
         discovery.setClaimTypesSupported(new LinkedHashSet<>(discoveryConfig.getClaimTypesSupported()));
         discovery.setIntrospectionSupportedAuthenticationMethods(
@@ -101,6 +122,8 @@ public class OidcServerDiscoverySettingsFactory implements FactoryBean<OidcServe
             discovery.setStatusListAggregationEndpoint(Strings.CI.appendIfMissing(discovery.getIssuer(), "/")
                 .concat(OidcConstants.VC_STATUS_LIST_AGGREGATION_URL));
         }
+        discovery.setRevocationEndpointAuthMethodsSupported(new LinkedHashSet<>(discovery.getTokenEndpointAuthMethodsSupported()));
+        discovery.setRevocationEndpointAuthSigningAlgValuesSupported(new LinkedHashSet<>(discovery.getTokenEndpointAuthSigningAlgValuesSupported()));
         discovery.setClaimsParameterSupported(discoveryConfig.isClaimsParameterSupported());
         discovery.setPromptValuesSupported(new LinkedHashSet<>(discoveryConfig.getPromptValuesSupported()));
 

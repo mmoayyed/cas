@@ -184,8 +184,8 @@ public class OAuth20AuthorizeEndpointController<T extends OAuth20ConfigurationCo
             .buildService(registeredService, request, false);
         LOGGER.trace("Created service [{}] based on registered service [{}]", service, registeredService);
 
-        val authentication = bindProofOfPossessionKey(request, getConfigurationContext().getAuthenticationBuilder()
-            .build(profile, registeredService, request, service));
+        val authentication = bindRedirectUri(request, bindProofOfPossessionKey(request, getConfigurationContext().getAuthenticationBuilder()
+            .build(profile, registeredService, request, service)));
         LOGGER.trace("Created OAuth authentication [{}] for service [{}]", authentication, service);
 
         try {
@@ -323,6 +323,26 @@ public class OAuth20AuthorizeEndpointController<T extends OAuth20ConfigurationCo
             .filter(StringUtils::isNotBlank)
             .map(value -> DefaultAuthenticationBuilder.newInstance(authentication)
                 .addAttribute(OAuth20Constants.DPOP_JKT, value)
+                .build())
+            .orElse(authentication);
+    }
+
+    /**
+     * Bind the authorization request to its redirect URI, which is kept as an authentication attribute and travels with
+     * the authorization code: the token request that redeems the code must name the same redirect URI (RFC 6749, section
+     * 4.1.3), and not merely one the client is allowed to use.
+     *
+     * @param request        the request
+     * @param authentication the authentication of the authorization request
+     * @return the authentication, with the redirect URI of the request
+     */
+    protected Authentication bindRedirectUri(final HttpServletRequest request, final Authentication authentication) {
+        return getConfigurationContext().getRequestParameterResolver()
+            .resolveRequestParameter(request, OAuth20Constants.REDIRECT_URI)
+            .map(String::valueOf)
+            .filter(StringUtils::isNotBlank)
+            .map(value -> DefaultAuthenticationBuilder.newInstance(authentication)
+                .addAttribute(OAuth20Constants.REDIRECT_URI, value)
                 .build())
             .orElse(authentication);
     }

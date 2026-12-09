@@ -76,6 +76,9 @@ async function verifyResponseTypes(page) {
     for (const hybrid of ["code id_token", "code token", "code id_token token"]) {
         assert(!discovery.response_types_supported.includes(hybrid), `${hybrid} must not be advertised`);
     }
+    assert(!discovery.response_types_supported.includes("device_code"), "device_code is a grant, not a response type");
+    assert(!discovery.id_token_encryption_alg_values_supported.includes("RSA1_5"), "RSA1_5 must not be advertised");
+    assert.deepEqual(discovery.revocation_endpoint_auth_methods_supported, discovery.token_endpoint_auth_methods_supported);
     assert.equal(await authorizationError(page, "code id_token"), "unsupported_response_type");
     assert.equal(await authorizationError(page, "code id_token token"), "unsupported_response_type");
     assert.equal(await authorizationError(page, "token"), "unauthorized_client");

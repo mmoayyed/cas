@@ -29,7 +29,7 @@ The following fields are supported:
 
 | Field                                    | Description                                                                                                                                                                                                                                                                                                                                                                           |
 |------------------------------------------|---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
-| `serviceId`                              | The pattern that authorizes the redirect URI(s), or same as `clientId` in case `redirect_uri` is not required by the grant type (i.e `client_credentials`, etc). Note that the `redirect_uri` parameter that is ultimately matched against pattern must not have URL fragments, invalid schemes such as `javascript` or `data` or suspicious parameters such as `code`, `state`, etc. |
+| `serviceId`                              | The pattern that authorizes the redirect URI(s), or same as `clientId` in case `redirect_uri` is not required by the grant type (i.e `client_credentials`, etc). Note that the `redirect_uri` parameter that is ultimately matched against pattern must not have URL fragments, invalid schemes such as `javascript` or `data` or suspicious parameters such as `code`, `state`, etc. Loopback redirect URIs are matched whatever their port; see below. |
 | `clientId`                               | The client identifier for the application/service.                                                                                                                                                                                                                                                                                                                                    |
 | `clientSecret`                           | The [client secret](./OAuth-ClientSecret-Management.html) for the application/service. The client secret received from the service will be URL decoded before being compared to the secret in the CAS service definition.                                                                                                                                                             |
 | `userProfileViewType`                    | Formatting options for the [user profiles](OAuth-Authentication-UserProfiles.html); Default is undefined. Options are `NESTED`, `FLAT`.                                                                                                                                                                                                                                               |
@@ -93,3 +93,12 @@ replaces that default, so list the MCP server endpoint again if clients should s
 
 Attribute/claim filtering and release policies are defined per OAuth service.
 See [this guide](../integration/Attribute-Release-Policies.html) for more info.
+
+## Loopback Redirect URIs
+
+Native and command-line applications receive the authorization response on a loopback interface, on a port the operating
+system picks when they start. As [RFC 8252](https://www.rfc-editor.org/rfc/rfc8252#section-7.3) and OAuth 2.1 require,
+a redirect URI that uses `http` on `localhost`, an address of `127.0.0.0/8` or `[::1]` is accepted whatever its port:
+it is allowed when the `serviceId` matches it without its port, such as `^http://127\.0\.0\.1/callback$`, or when the
+`serviceId` names it literally with another port, as the `serviceId` of a client registered dynamically or through a client
+ID metadata document does. The path and query must still match. Any other redirect URI is matched with its port.

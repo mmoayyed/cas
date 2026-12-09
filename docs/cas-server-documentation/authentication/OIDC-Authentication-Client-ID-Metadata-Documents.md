@@ -45,7 +45,8 @@ An example document, published at `https://app.example.org/oauth/client.json`:
 
 When a request to an OpenID Connect endpoint names a `client_id` that is an HTTPS URL, CAS fetches the document,
 checks it and registers the client in the service registry, the same way a dynamically registered client is registered.
-The client is then an ordinary public client of CAS: it must use PKCE, and its redirect URIs are matched exactly.
+The client is then an ordinary public client of CAS: it must use PKCE, and its redirect URIs are matched exactly, except
+for the port of a loopback redirect URI, which may be any.
 
 - The client id must use `https`, contain a path, and carry no user information, query, fragment or dot segments.
 - The document's `client_id` must be identical to the URL, and it must carry `client_name` and `redirect_uris`.

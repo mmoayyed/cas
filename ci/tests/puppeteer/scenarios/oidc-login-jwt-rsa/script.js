@@ -6,21 +6,22 @@ const path = require("path");
 const jwkToPem = require("jwk-to-pem");
 
 const tokenEndpoint = "https://localhost:8443/cas/oidc/token";
+const issuer = "https://localhost:8443/cas/oidc";
 const assertionType = "urn:ietf:params:oauth:client-assertion-type:jwt-bearer";
 
-async function createClientAssertion(clientId, signingKey, claims = {}) {
+async function createClientAssertion(clientId, signingKey, claims = {}, options = {}) {
     const now = Math.floor(Date.now() / 1000);
     return cas.createJwt({
         "jti": crypto.randomUUID(),
         "iss": clientId,
         "sub": clientId,
         "client_id": clientId,
-        "aud": tokenEndpoint,
+        "aud": issuer,
         "iat": now,
         "nbf": now - 60,
         "exp": now + 300,
         ...claims
-    }, signingKey);
+    }, signingKey, "RS256", options);
 }
 
 async function requestClientCredentials(clientId, assertion, successHandler, failureHandler) {
@@ -114,7 +115,7 @@ async function verifyAuthorizationCodeWithPrivateKeyJwt(privateKey) {
     const jwt = await cas.createJwt({
         "jti": crypto.randomUUID(),
         "iss": "client",
-        "aud": "https://localhost:8443/cas/oidc/token",
+        "aud": issuer,
         "exp": 185542587100,
         "iat": 1653737633,
         "nbf": 1653737573,
@@ -129,7 +130,15 @@ async function verifyAuthorizationCodeWithPrivateKeyJwt(privateKey) {
     await verifyAssertionRefused("client", await createClientAssertion("client", foreignKey),
         "signed by a key that is not in the client's key set");
     await verifyAssertionRefused("client", await createClientAssertion("client", privateKey,
-        {"aud": "https://localhost:8443/cas/oidc/authorize"}), "audience is not the token endpoint");
+        {"aud": "https://localhost:8443/cas/oidc/authorize"}), "audience is not the issuer");
+    await verifyAssertionRefused("client", await createClientAssertion("client", privateKey,
+        {"aud": tokenEndpoint}), "audience is the token endpoint, not the issuer");
+    await verifyAssertionRefused("client", await createClientAssertion("client", privateKey,
+        {"aud": [issuer, tokenEndpoint]}), "issuer is not the sole audience");
+    await verifyAssertionRefused("client", await createClientAssertion("client", privateKey, {},
+        {header: {typ: "dpop+jwt"}}), "explicitly typed for another purpose");
+    await verifyAssertionAccepted("client", await createClientAssertion("client", privateKey, {},
+        {header: {typ: "client-authentication+jwt"}}));
     const now = Math.floor(Date.now() / 1000);
     await verifyAssertionRefused("client", await createClientAssertion("client", privateKey,
         {"iat": now - 7200, "nbf": now - 7200, "exp": now - 3600}), "assertion has expired");

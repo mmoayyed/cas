@@ -53,6 +53,11 @@ description: "Review and change CAS actuator endpoints: the security filter chai
   a `NONE` endpoint is usually refused by security before the missing mapping matters.
   `ActuatorEndpointAccessControlTests` covers all of it, with `releaseAttributes` beside
   `registeredServices` as the Boot operation endpoint that has always behaved this way.
+- A REST actuator mapping that is a POST but changes nothing (validate, check, compute) carries
+  `@RestActuatorReadOperation`, so `isMappingPermittedByAccessLevel` keeps it under `READ_ONLY`; tell Palantir too
+  (`CasActuatorEndpoints.READ_OPERATIONS`). Never mark anything that stores, deletes or issues tickets, checks a
+  password (a password oracle that can lock directory accounts), reveals secrets (decrypt, raw property values) or
+  deserializes a definition from the request.
 - Keep REST actuator handler beans in a private identity map; do not convert it with `Map.copyOf`.
   HotswapAgent's Spring proxies delegate `equals` to their target, so `proxy.equals(proxy)` can be false;
   `Map.copyOf` then returns null even for a key obtained from its own key set, aborting handler registration.

@@ -254,3 +254,12 @@ Look for:
 X509v3 Subject Alternative Name:
     URI:spiffe://example.org/ns/payments/sa/service-sample
 ```
+
+## Client Assertions
+
+A client assertion of `client_secret_jwt` or `private_key_jwt` must name the issuer of CAS, as the discovery document
+lists it, as its only audience, whichever endpoint it is sent to. This is what the update of
+[RFC 7523](https://datatracker.ietf.org/doc/draft-ietf-oauth-rfc7523bis/) requires to close the audience injection attack
+on client assertions: the token endpoint URL, which RFC 7523 and OpenID Connect Core once allowed, is refused, and so is an
+assertion with more than one audience. An assertion that is explicitly typed must be typed `client-authentication+jwt`;
+one typed for another purpose, such as a DPoP proof, is refused.

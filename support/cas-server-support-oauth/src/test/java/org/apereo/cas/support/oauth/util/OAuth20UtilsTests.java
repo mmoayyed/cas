@@ -195,6 +195,30 @@ class OAuth20UtilsTests extends AbstractOAuth20Tests {
         assertFalse(OAuth20Utils.checkCallbackValid(registeredService, "http://test2.org/cas"));
     }
 
+    /**
+     * Loopback redirect URIs match whatever their port (RFC 8252, section 7.3), whether the service id names them without
+     * a port or literally with another one, as the service id of a registered client does; nothing else does.
+     */
+    @Test
+    void verifyLoopbackCallbackOnAnyPort() {
+        val registeredService = new OAuthRegisteredService();
+        registeredService.setMatchingStrategy(new FullRegexRegisteredServiceMatchingStrategy());
+        registeredService.setServiceId("^http://127\\.0\\.0\\.1/callback$");
+        assertTrue(OAuth20Utils.checkCallbackValid(registeredService, "http://127.0.0.1:51004/callback"));
+        assertTrue(OAuth20Utils.checkCallbackValid(registeredService, "http://127.0.0.1/callback"));
+        assertFalse(OAuth20Utils.checkCallbackValid(registeredService, "http://127.0.0.1:51004/other"));
+        assertFalse(OAuth20Utils.checkCallbackValid(registeredService, "https://127.0.0.1:51004/callback"));
+
+        registeredService.setServiceId("(?-i)^(\\Qhttp://localhost:3000/callback?mode=cli\\E|\\Qhttp://[::1]:3000/callback\\E|\\Qhttps://app.example.org:3000/cb\\E)$");
+        assertTrue(OAuth20Utils.checkCallbackValid(registeredService, "http://localhost:3000/callback?mode=cli"));
+        assertTrue(OAuth20Utils.checkCallbackValid(registeredService, "http://localhost:49152/callback?mode=cli"));
+        assertTrue(OAuth20Utils.checkCallbackValid(registeredService, "http://[::1]:49152/callback"));
+        assertFalse(OAuth20Utils.checkCallbackValid(registeredService, "http://localhost:49152/callback"));
+        assertFalse(OAuth20Utils.checkCallbackValid(registeredService, "http://localhost.example.org:3000/callback?mode=cli"));
+        assertFalse(OAuth20Utils.checkCallbackValid(registeredService, "https://app.example.org:4000/cb"));
+        assertFalse(OAuth20Utils.checkCallbackValid(registeredService, "http://user@localhost:4000/callback?mode=cli"));
+    }
+
 
     @Test
     void verifyServiceHeader() {

@@ -1715,6 +1715,7 @@ class CasOAuth20Configuration {
                 val retainedAttributes = new LinkedHashSet<>(CompactTicketAuthentication.getRetainedAuthenticationAttributes(casProperties));
                 retainedAttributes.add(OAuth20Constants.DPOP_JKT);
                 retainedAttributes.add(OAuth20Constants.NONCE);
+                retainedAttributes.add(OAuth20Constants.REDIRECT_URI);
                 return new OAuth20CodeCompactor(ticketFactory, serviceFactory, principalFactory, retainedAttributes);
             }
 

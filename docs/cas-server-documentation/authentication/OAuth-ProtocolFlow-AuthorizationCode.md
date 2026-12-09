@@ -15,6 +15,10 @@ will exchange that code for an access token.
 | `/oauth2.0/authorize`   | `response_type=code&client_id=<ID>&redirect_uri=<CALLBACK>`                                              | OAuth code as a parameter of the `CALLBACK` url. |
 | `/oauth2.0/accessToken` | `grant_type=authorization_code&client_id=ID`<br/>`&client_secret=SECRET&code=CODE&redirect_uri=CALLBACK` | The access token.                                |
 
+The authorization code remembers the redirect URI of the authorization request, and the token request must name that same
+redirect URI, as [RFC 6749](https://www.rfc-editor.org/rfc/rfc6749#section-4.1.3) requires; another redirect URI the
+client may use is refused with `invalid_grant`.
+
 ## Proof Key Code Exchange (PKCE)
 
 The [Proof Key for Code Exchange](https://tools.ietf.org/html/rfc7636) (PKCE, pronounced pixie) extension describes a 

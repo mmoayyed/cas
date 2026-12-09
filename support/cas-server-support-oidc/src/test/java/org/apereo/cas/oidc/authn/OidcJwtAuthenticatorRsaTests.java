@@ -49,18 +49,27 @@ class OidcJwtAuthenticatorRsaTests extends AbstractOidcTests {
 
     @Test
     void verifyAction() throws Throwable {
-        val audience = casProperties.getServer().getPrefix().concat('/'
-                + OidcConstants.BASE_OIDC_URL + '/' + OidcConstants.ACCESS_TOKEN_URL);
-        assertTrue(authenticateWithAudience(audience).isPresent());
+        val issuer = casProperties.getAuthn().getOidc().getCore().getIssuer();
+        assertTrue(authenticateWithAudience(Map.of(), issuer).isPresent());
+        assertTrue(authenticateWithAudience(Map.of("typ", OidcJwtAuthenticator.CLIENT_AUTHENTICATION_JWT_TYPE), issuer).isPresent());
     }
 
+    /**
+     * A client assertion names the issuer as its sole audience (draft rfc7523bis): the token endpoint, another audience
+     * along with the issuer, or a JWT explicitly typed for another purpose is refused.
+     */
     @Test
-    void verifyIssuerAsAudience() throws Throwable {
-        assertTrue(authenticateWithAudience(casProperties.getAuthn().getOidc().getCore().getIssuer()).isPresent());
-        assertTrue(authenticateWithAudience("https://unknown.example.org").isEmpty());
+    void verifyIssuerAsSoleAudience() throws Throwable {
+        val issuer = casProperties.getAuthn().getOidc().getCore().getIssuer();
+        val tokenEndpoint = casProperties.getServer().getPrefix().concat('/'
+            + OidcConstants.BASE_OIDC_URL + '/' + OidcConstants.ACCESS_TOKEN_URL);
+        assertTrue(authenticateWithAudience(Map.of(), tokenEndpoint).isEmpty());
+        assertTrue(authenticateWithAudience(Map.of(), issuer, tokenEndpoint).isEmpty());
+        assertTrue(authenticateWithAudience(Map.of(), "https://unknown.example.org").isEmpty());
+        assertTrue(authenticateWithAudience(Map.of("typ", "dpop+jwt"), issuer).isEmpty());
     }
 
-    private Optional<OAuth20UserProfile> authenticateWithAudience(final String audience) throws Throwable {
+    private Optional<OAuth20UserProfile> authenticateWithAudience(final Map<String, Object> headers, final String... audience) throws Throwable {
         val auth = getAuthenticator();
 
         val request = new MockHttpServletRequest();
@@ -85,7 +94,7 @@ class OidcJwtAuthenticatorRsaTests extends AbstractOidcTests {
             new OidcJsonWebKeyCacheKey(registeredService, OidcJsonWebKeyUsage.SIGNING)).orElseThrow();
         val key = (PublicJsonWebKey) webKeys.getJsonWebKeys().getFirst();
         val jwt = EncodingUtils.signJwsRSASha512(key.getPrivateKey(),
-            claims.toJson().getBytes(StandardCharsets.UTF_8), Map.of());
+            claims.toJson().getBytes(StandardCharsets.UTF_8), headers);
         val credentials = getCredential(request, OAuth20Constants.CLIENT_ASSERTION_TYPE_JWT_BEARER,
             new String(jwt, StandardCharsets.UTF_8), registeredService.getClientId());
         return auth.authenticate(credentials);

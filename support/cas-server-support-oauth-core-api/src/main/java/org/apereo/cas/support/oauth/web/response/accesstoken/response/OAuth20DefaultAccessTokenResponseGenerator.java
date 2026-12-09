@@ -134,8 +134,22 @@ public class OAuth20DefaultAccessTokenResponseGenerator<T extends OAuth20Configu
             } else {
                 model.put(OAuth20Constants.REFRESH_TOKEN, encodedRefreshToken);
             }
+            getRemainingSeconds(refreshToken).ifPresent(seconds -> model.put(OAuth20Constants.REFRESH_TOKEN_EXPIRES_IN, seconds));
         });
         return model;
+    }
+
+    /**
+     * The seconds left before the token expires, at the latest: a refresh token can be used until then, unless it is
+     * revoked or rotated, and so can the refresh tokens that replace it, which never outlive it.
+     *
+     * @param token the token
+     * @return the remaining seconds, or empty when the token has no maximum expiration time
+     */
+    protected static Optional<Long> getRemainingSeconds(@Nullable final OAuth20Token token) {
+        return Optional.ofNullable(token)
+            .map(found -> found.getExpirationPolicy().toMaximumExpirationTime(found))
+            .map(expiration -> Math.max(0L, Duration.between(ZonedDateTime.now(Clock.systemUTC()), expiration).toSeconds()));
     }
 
     /**
@@ -156,10 +170,7 @@ public class OAuth20DefaultAccessTokenResponseGenerator<T extends OAuth20Configu
             ? ticket.getId() : encodedRefreshToken);
         model.put(OAuth20Constants.ISSUED_TOKEN_TYPE, OAuth20TokenExchangeTypes.REFRESH_TOKEN.getType());
         model.put(OAuth20Constants.TOKEN_TYPE, OAuth20Constants.TOKEN_TYPE_NOT_APPLICABLE);
-        val expiration = refreshToken.getExpirationPolicy().toMaximumExpirationTime(refreshToken);
-        if (expiration != null) {
-            model.put(OAuth20Constants.EXPIRES_IN, Math.max(0L, Duration.between(ZonedDateTime.now(Clock.systemUTC()), expiration).toSeconds()));
-        }
+        getRemainingSeconds(refreshToken).ifPresent(seconds -> model.put(OAuth20Constants.EXPIRES_IN, seconds));
         if (!refreshToken.getScopes().isEmpty()) {
             model.put(OAuth20Constants.SCOPE, String.join(" ", refreshToken.getScopes()));
         }

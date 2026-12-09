@@ -420,6 +420,18 @@ public class OAuth20DefaultTokenGenerator implements OAuth20TokenGenerator {
     }
 
     /*
+     * A refresh token issued by the refresh token grant, which replaces the refresh token presented when refresh tokens
+     * rotate, never outlives it: the grant ends when its first refresh token would have expired, however often it is
+     * rotated, rather than getting a new lifetime with every refresh (RFC 9700, section 4.14.2).
+     */
+    private static void keepRefreshTokenGrantLimit(final AccessTokenRequestContext tokenRequestContext, final OAuth20Token refreshToken) {
+        if (tokenRequestContext.isRefreshToken() && tokenRequestContext.getToken() instanceof final OAuth20RefreshToken presented) {
+            FunctionUtils.doIfNotNull(presented.getExpirationPolicy().toMaximumExpirationTime(presented),
+                expiration -> limitExpiration(refreshToken, expiration));
+        }
+    }
+
+    /*
      * Resources requested with the refresh token grant for a refresh token that a token exchange issued must be among the
      * targets of the exchange, or the request is refused with invalid_target before the refresh token is consumed: the
      * token exchange policy, not the application, decided what the refresh token was issued for.
@@ -881,6 +893,7 @@ public class OAuth20DefaultTokenGenerator implements OAuth20TokenGenerator {
             limitExpirationToTokenExchangePolicy(refreshToken, tokenRequestContext);
         }
         keepExchangedRefreshTokenLimits(tokenRequestContext, refreshToken);
+        keepRefreshTokenGrantLimit(tokenRequestContext, refreshToken);
 
         if (refreshToken.getExpirationPolicy().getTimeToLive() > 0) {
             LOGGER.debug("Adding refresh token [{}] to the registry", refreshToken);

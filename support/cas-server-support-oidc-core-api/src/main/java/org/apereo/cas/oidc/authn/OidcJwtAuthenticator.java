@@ -6,7 +6,6 @@ import org.apereo.cas.audit.AuditableExecution;
 import org.apereo.cas.authentication.principal.ServiceFactory;
 import org.apereo.cas.authentication.principal.WebApplicationService;
 import org.apereo.cas.configuration.CasConfigurationProperties;
-import org.apereo.cas.oidc.OidcConstants;
 import org.apereo.cas.oidc.discovery.OidcServerDiscoverySettings;
 import org.apereo.cas.oidc.issuer.OidcIssuerService;
 import org.apereo.cas.oidc.jwks.OidcJsonWebKeyStoreUtils;
@@ -38,6 +37,7 @@ import org.apereo.cas.util.crypto.CipherExecutor;
 import org.apereo.cas.util.function.FunctionUtils;
 import org.apereo.cas.util.spring.SpringExpressionLanguageValueResolver;
 import com.nimbusds.jose.Algorithm;
+import com.nimbusds.jose.JOSEObjectType;
 import com.nimbusds.jose.JWSAlgorithm;
 import com.nimbusds.jwt.JWT;
 import com.nimbusds.jwt.JWTParser;
@@ -61,8 +61,11 @@ import jakarta.servlet.http.HttpServletRequest;
 
 /**
  * This is {@link OidcJwtAuthenticator}.
- * The client assertion is addressed to the token endpoint or to the issuer, which the pushed authorization requests
- * of an automatically registered OpenID Federation client use (OpenID Federation 1.0, section 12.1.1.2).
+ * The client assertion must name the issuer of CAS as its sole audience, whichever endpoint it is sent to (draft
+ * {@code rfc7523bis}, which closes the audience injection attack on {@code private_key_jwt}; OpenID Federation 1.0,
+ * section 12.1.1.2): the token endpoint URLs that RFC 7523 and OpenID Connect Core once allowed are refused. An assertion
+ * that is explicitly typed must be typed {@code client-authentication+jwt}, so that a JWT made for another purpose, such
+ * as a DPoP proof or a request object, is never taken for one.
  *
  * @author Misagh Moayyed
  * @since 6.1.0
@@ -70,6 +73,11 @@ import jakarta.servlet.http.HttpServletRequest;
 @Slf4j
 @RequiredArgsConstructor
 public class OidcJwtAuthenticator implements OAuth20ClientCredentialsAuthenticator {
+    /**
+     * The explicit type of client assertions (draft {@code rfc7523bis}).
+     */
+    public static final String CLIENT_AUTHENTICATION_JWT_TYPE = "client-authentication+jwt";
+
     protected final OidcIssuerService issuerService;
 
     protected final ServicesManager servicesManager;
@@ -177,13 +185,12 @@ public class OidcJwtAuthenticator implements OAuth20ClientCredentialsAuthenticat
                     applicationContext, Optional.of(OidcJsonWebKeyUsage.SIGNING))
                 .ifPresent(set -> set.getJsonWebKeys().forEach(keys::addJsonWebKey));
 
-            val baseUrl = casProperties.getServer().getPrefix().concat('/' + OidcConstants.BASE_OIDC_URL + '/');
-            val audience = new String[]{
-                baseUrl + OidcConstants.ACCESS_TOKEN_URL,
-                baseUrl + OAuth20Constants.ACCESS_TOKEN_URL,
-                baseUrl + OAuth20Constants.TOKEN_URL,
-                issuerService.determineIssuer(Optional.of(registeredService))
-            };
+            val issuer = issuerService.determineIssuer(Optional.of(registeredService));
+            if (!isClientAuthenticationJwt(jwt, issuer)) {
+                LOGGER.warn("Client assertion of [{}] must be addressed to the issuer [{}] alone, and typed [{}] if typed at all",
+                    registeredService.getClientId(), issuer, CLIENT_AUTHENTICATION_JWT_TYPE);
+                return Optional.<OAuth20UserProfile>empty();
+            }
             val verificationKeys = keys.getJsonWebKeys()
                 .stream()
                 .filter(jsonWebKey -> isVerificationKeyUsable(jwt, jsonWebKey, registeredService))
@@ -198,7 +205,7 @@ public class OidcJwtAuthenticator implements OAuth20ClientCredentialsAuthenticat
                     .setRequireSubject()
                     .setExpectedIssuer(true, registeredService.getClientId())
                     .setExpectedSubject(registeredService.getClientId())
-                    .setExpectedAudience(true, audience)
+                    .setExpectedAudience(true, issuer)
                     .build())
                 .map(consumer -> determineUserProfile(assertion, consumer))
                 .filter(Objects::nonNull)
@@ -213,6 +220,22 @@ public class OidcJwtAuthenticator implements OAuth20ClientCredentialsAuthenticat
             LoggingUtils.error(LOGGER, e);
             return Optional.<OAuth20UserProfile>empty();
         }).get();
+    }
+
+    /**
+     * Whether the JWT is a client assertion for this issuer: its only audience is the issuer, and it is either not
+     * explicitly typed, typed {@code JWT}, or typed {@code client-authentication+jwt}.
+     *
+     * @param jwt    the JWT
+     * @param issuer the issuer
+     * @return true or false
+     * @throws Exception the exception
+     */
+    protected boolean isClientAuthenticationJwt(final JWT jwt, final String issuer) throws Exception {
+        val type = Optional.ofNullable(jwt.getHeader().getType()).map(JOSEObjectType::getType).orElse(JOSEObjectType.JWT.getType());
+        val audience = jwt.getJWTClaimsSet().getAudience();
+        return Strings.CI.equalsAny(type, JOSEObjectType.JWT.getType(), CLIENT_AUTHENTICATION_JWT_TYPE, "application/" + CLIENT_AUTHENTICATION_JWT_TYPE)
+            && audience.size() == 1 && Strings.CS.equals(audience.getFirst(), issuer);
     }
 
     protected @Nullable OidcRegisteredService getOidcRegisteredService(final HttpServletRequest request) throws Throwable {

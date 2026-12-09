@@ -42,7 +42,9 @@ granted to those clients alone. A public client receives a new refresh token on 
 stops working, so a leaked refresh token cannot be replayed once the client has used it.
 
 The redirect URIs of a registered client are matched exactly, case included: characters such as `.` and `?` stand for
-themselves, and any number of redirect URIs can be registered. Clients registered with an earlier version keep the
+themselves, and any number of redirect URIs can be registered. A loopback redirect URI, `http` on `localhost`,
+`127.0.0.1` or `[::1]`, is matched whatever its port, as
+[RFC 8252](https://www.rfc-editor.org/rfc/rfc8252#section-7.3) asks for native applications. Clients registered with an earlier version keep the
 pattern they were registered with until they update their registration.
 
 Clients registered with an earlier version are brought in line with these rules as CAS loads them: they lose the scopes

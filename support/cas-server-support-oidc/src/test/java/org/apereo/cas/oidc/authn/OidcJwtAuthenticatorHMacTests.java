@@ -3,7 +3,6 @@ package org.apereo.cas.oidc.authn;
 import module java.base;
 import org.apereo.cas.mock.MockTicketGrantingTicket;
 import org.apereo.cas.oidc.AbstractOidcTests;
-import org.apereo.cas.oidc.OidcConstants;
 import org.apereo.cas.services.DefaultRegisteredServiceAccessStrategy;
 import org.apereo.cas.services.RegisteredServiceTestUtils;
 import org.apereo.cas.support.oauth.OAuth20Constants;
@@ -53,8 +52,7 @@ class OidcJwtAuthenticatorHMacTests extends AbstractOidcTests {
         val registeredService = getOidcRegisteredService();
         servicesManager.save(registeredService);
 
-        val audience = casProperties.getServer().getPrefix().concat('/'
-                + OidcConstants.BASE_OIDC_URL + '/' + OidcConstants.ACCESS_TOKEN_URL);
+        val audience = casProperties.getAuthn().getOidc().getCore().getIssuer();
         val claims = getClaims(registeredService.getClientId(), registeredService.getClientId(),
                 registeredService.getClientId(), audience);
         val keyGen = KeyPairGenerator.getInstance("RSA");
@@ -77,8 +75,7 @@ class OidcJwtAuthenticatorHMacTests extends AbstractOidcTests {
 
         val request = new MockHttpServletRequest();
         val registeredService = getOidcRegisteredService(UUID.randomUUID().toString());
-        val audience = casProperties.getServer().getPrefix().concat('/'
-                + OidcConstants.BASE_OIDC_URL + '/' + OidcConstants.ACCESS_TOKEN_URL);
+        val audience = casProperties.getAuthn().getOidc().getCore().getIssuer();
         val claims = getClaims(registeredService.getClientId(), registeredService.getClientId(),
                 registeredService.getClientId(), audience);
 
@@ -112,8 +109,7 @@ class OidcJwtAuthenticatorHMacTests extends AbstractOidcTests {
         registeredService.setClientSecrets(CollectionUtils.wrapList(OAuthRegisteredServiceClientSecret.withoutExpiration(clientSecret)));
         servicesManager.save(registeredService);
 
-        val audience = casProperties.getServer().getPrefix().concat('/'
-            + OidcConstants.BASE_OIDC_URL + '/' + OidcConstants.ACCESS_TOKEN_URL);
+        val audience = casProperties.getAuthn().getOidc().getCore().getIssuer();
         val claims = getClaims(registeredService.getClientId(), registeredService.getClientId(),
             registeredService.getClientId(), audience);
         val jwt = EncodingUtils.signJwsHMACSha512(new AesKey(clientSecret.getBytes(StandardCharsets.UTF_8)),
@@ -145,8 +141,7 @@ class OidcJwtAuthenticatorHMacTests extends AbstractOidcTests {
         val auth = getAuthenticator();
         val request = new MockHttpServletRequest();
         val registeredService = getOidcRegisteredService(UUID.randomUUID().toString());
-        val audience = casProperties.getServer().getPrefix().concat('/'
-            + OidcConstants.BASE_OIDC_URL + '/' + OidcConstants.ACCESS_TOKEN_URL);
+        val audience = casProperties.getAuthn().getOidc().getCore().getIssuer();
         val claims = getClaims("other-client", registeredService.getClientId(),
             registeredService.getClientId(), audience);
 
@@ -166,8 +161,7 @@ class OidcJwtAuthenticatorHMacTests extends AbstractOidcTests {
 
         val request = new MockHttpServletRequest();
 
-        val audience = casProperties.getServer().getPrefix().concat('/'
-            + OidcConstants.BASE_OIDC_URL + '/' + OidcConstants.ACCESS_TOKEN_URL);
+        val audience = casProperties.getAuthn().getOidc().getCore().getIssuer();
         val registeredService = getOidcRegisteredService(UUID.randomUUID().toString());
         registeredService.setAccessStrategy(new DefaultRegisteredServiceAccessStrategy().setEnabled(false));
         servicesManager.save(registeredService);

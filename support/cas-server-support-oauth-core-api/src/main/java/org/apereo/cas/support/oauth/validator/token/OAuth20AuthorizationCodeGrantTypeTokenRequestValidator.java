@@ -10,9 +10,11 @@ import org.apereo.cas.support.oauth.profile.OAuth20UserProfile;
 import org.apereo.cas.support.oauth.util.OAuth20Utils;
 import org.apereo.cas.support.oauth.web.endpoints.OAuth20ConfigurationContext;
 import org.apereo.cas.ticket.code.OAuth20Code;
+import org.apereo.cas.util.CollectionUtils;
 import lombok.extern.slf4j.Slf4j;
 import lombok.val;
 import org.apache.commons.lang3.ObjectUtils;
+import org.apache.commons.lang3.Strings;
 import org.springframework.beans.factory.ObjectProvider;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
@@ -38,7 +40,8 @@ public class OAuth20AuthorizationCodeGrantTypeTokenRequestValidator extends Base
      * The access strategy of the service sees the attributes of the principal and, as when CAS grants service tickets,
      * those of the authentication of the single sign-on session the code was issued from. A stateless code carries only
      * the OAuth authentication, whose attributes include request parameters such as {@code state} or {@code nonce};
-     * those are left out, since the caller controls them.
+     * those are left out, since the caller controls them. The redirect URI of the token request must be the one the
+     * authorization request named, as the code records it (RFC 6749, section 4.1.3), and not merely one the client may use.
      *
      * @param request   the request
      * @param response  the response
@@ -72,6 +75,13 @@ public class OAuth20AuthorizationCodeGrantTypeTokenRequestValidator extends Base
             if (oauthCode == null || oauthCode.isExpired()) {
                 OAuth20Utils.revokeTokensIssuedFromCode(configurationContext.getTicketRegistry(), code.get());
                 LOGGER.warn("Provided OAuth code [{}] is not found or has expired", code.get());
+                return false;
+            }
+            val boundRedirectUri = CollectionUtils.firstElement(oauthCode.getAuthentication().getAttributes().get(OAuth20Constants.REDIRECT_URI))
+                .map(Object::toString);
+            if (boundRedirectUri.isPresent() && !Strings.CS.equals(boundRedirectUri.get(), redirectUri.get())) {
+                LOGGER.warn("Redirect URI [{}] of the token request is not the redirect URI [{}] the OAuth code [{}] was issued for",
+                    redirectUri.get(), boundRedirectUri.get(), code.get());
                 return false;
             }
 

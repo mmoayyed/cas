@@ -30,6 +30,18 @@ const assert = require("assert");
     assert(fragment.includes("nonce="));
     assert(fragment.includes("state="));
     assert(!fragment.includes("access_token="));
+
+    const withoutNonce = url.replace("&nonce=vn4qulthnx", "");
+    for (const refused of [withoutNonce, `${url}&response_mode=query`]) {
+        await cas.log(`Requesting ${refused}`);
+        await cas.goto(page, refused);
+        await cas.sleep(2000);
+        const errorUrl = await page.url();
+        await cas.log(errorUrl);
+        assert(errorUrl.startsWith(redirectUrl));
+        assert(errorUrl.includes("error=invalid_request"));
+        assert(!errorUrl.includes("id_token="));
+    }
     await cas.closeBrowser(browser);
 })();
 

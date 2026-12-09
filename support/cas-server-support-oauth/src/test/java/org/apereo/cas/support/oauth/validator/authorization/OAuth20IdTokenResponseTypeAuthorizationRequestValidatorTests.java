@@ -48,4 +48,27 @@ class OAuth20IdTokenResponseTypeAuthorizationRequestValidatorTests extends Abstr
         request.setParameter(OAuth20Constants.RESPONSE_TYPE, OAuth20ResponseTypes.ID_TOKEN.getType());
         assertTrue(oauthIdTokenResponseTypeRequestValidator.supports(request, response));
     }
+
+    /**
+     * An ID token is only returned from the authorization endpoint for a request that carries a nonce.
+     */
+    @Test
+    void verifyNonceRequired() throws Throwable {
+        val service = new OAuthRegisteredService();
+        service.setName("OAuth");
+        service.setClientId(UUID.randomUUID().toString());
+        service.setClientSecrets(CollectionUtils.wrapList(OAuthRegisteredServiceClientSecret.withoutExpiration("secret")));
+        service.setServiceId("https://callback.example.org");
+        servicesManager.save(service);
+
+        val request = new MockHttpServletRequest();
+        request.setParameter(OAuth20Constants.RESPONSE_TYPE, OAuth20ResponseTypes.ID_TOKEN.getType());
+        request.setParameter(OAuth20Constants.CLIENT_ID, service.getClientId());
+        request.setParameter(OAuth20Constants.REDIRECT_URI, service.getServiceId());
+        assertFalse(oauthIdTokenResponseTypeRequestValidator.validate(request, new MockHttpServletResponse()));
+        assertEquals(OAuth20Constants.INVALID_REQUEST, request.getAttribute(OAuth20Constants.ERROR));
+
+        request.setParameter(OAuth20Constants.NONCE, UUID.randomUUID().toString());
+        assertTrue(oauthIdTokenResponseTypeRequestValidator.validate(request, new MockHttpServletResponse()));
+    }
 }

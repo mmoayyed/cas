@@ -419,6 +419,11 @@ public interface OAuth20Constants {
     String EXPIRES_IN = "expires_in";
 
     /**
+     * The remaining time in seconds before the refresh token of a token response expires.
+     */
+    String REFRESH_TOKEN_EXPIRES_IN = "refresh_token_expires_in";
+
+    /**
      * The nonce parameter.
      */
     String NONCE = "nonce";

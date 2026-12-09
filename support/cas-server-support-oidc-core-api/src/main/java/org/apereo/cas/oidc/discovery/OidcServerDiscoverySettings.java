@@ -105,6 +105,24 @@ public class OidcServerDiscoverySettings {
     @JsonInclude(JsonInclude.Include.NON_EMPTY)
     private Set<String> clientAttestationPopSigningAlgValuesSupported;
 
+    @JsonProperty("revocation_endpoint_auth_methods_supported")
+    private Set<String> revocationEndpointAuthMethodsSupported;
+
+    @JsonProperty("revocation_endpoint_auth_signing_alg_values_supported")
+    private Set<String> revocationEndpointAuthSigningAlgValuesSupported;
+
+    @JsonProperty("authorization_signing_alg_values_supported")
+    @JsonInclude(JsonInclude.Include.NON_EMPTY)
+    private Set<String> authorizationSigningAlgValuesSupported;
+
+    @JsonProperty("authorization_encryption_alg_values_supported")
+    @JsonInclude(JsonInclude.Include.NON_EMPTY)
+    private Set<String> authorizationEncryptionAlgValuesSupported;
+
+    @JsonProperty("authorization_encryption_enc_values_supported")
+    @JsonInclude(JsonInclude.Include.NON_EMPTY)
+    private Set<String> authorizationEncryptionEncodingValuesSupported;
+
     @JsonProperty("challenge_endpoint")
     @JsonInclude(JsonInclude.Include.NON_NULL)
     private String challengeEndpoint;

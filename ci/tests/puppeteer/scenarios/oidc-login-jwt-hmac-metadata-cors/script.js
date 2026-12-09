@@ -24,7 +24,7 @@ async function createClientAssertion(clientId, secret, alg) {
         "iss": clientId,
         "sub": clientId,
         "client_id": clientId,
-        "aud": "https://localhost:8443/cas/oidc/token",
+        "aud": "https://localhost:8443/cas/oidc",
         "iat": now,
         "nbf": now - 60,
         "exp": now + 300
@@ -36,7 +36,7 @@ async function createClientAssertion(clientId, secret, alg) {
     const jwt = await cas.createJwt({
         "jti": crypto.randomUUID(),
         "iss": "client",
-        "aud": "https://localhost:8443/cas/oidc/token",
+        "aud": "https://localhost:8443/cas/oidc",
         "exp": 185542587100,
         "iat": 1653737633,
         "nbf": 1653737573,

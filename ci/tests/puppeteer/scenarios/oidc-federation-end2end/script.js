@@ -410,7 +410,7 @@ async function verifyPushedRequestWithTrustChain(page, rp, op) {
 async function verifyKeyRollover(page, rp, op) {
     await cas.log("Node RP: signing key rolled over, request object passed by value");
     await rp.rolloverOidcKey();
-    await completeAuthorization(page, rp, op, await rp.authorizationRequest(op), op.token_endpoint);
+    await completeAuthorization(page, rp, op, await rp.authorizationRequest(op), op.issuer);
 
     await cas.sleep(RERESOLUTION_DELAY);
     await cas.log("Node RP: signing key rolled over again, pushed request with private_key_jwt");
@@ -432,7 +432,7 @@ async function verifyReplayedTrustChain(page, rp, op) {
     await assertRefused((await rp.authorizationRequest(op, {}, {signingKey: privateKey, trustChain: capturedTrustChain})).url,
         "Request object signature or claims are invalid");
     await cas.log("Node RP: request object signed with the new key right after the replay");
-    await completeAuthorization(page, rp, op, await rp.authorizationRequest(op), op.token_endpoint);
+    await completeAuthorization(page, rp, op, await rp.authorizationRequest(op), op.issuer);
 }
 
 (async () => {
@@ -454,10 +454,10 @@ async function verifyReplayedTrustChain(page, rp, op) {
         const op = await rp.resolveOpenIdProvider(OP_ENTITY_ID);
         await cas.log("Node RP: automatic registration with a request object carrying its trust chain, passed by value");
         const request = await rp.authorizationRequest(op, {}, {trustChain: true});
-        await completeAuthorization(page, rp, op, request, op.token_endpoint);
+        await completeAuthorization(page, rp, op, request, op.issuer);
         await verifyPushedRequestWithTrustChain(page, rp, op);
         await cas.log("Node RP: signed request object encrypted to the OP, passed by value");
-        await completeAuthorization(page, rp, op, await rp.authorizationRequest(op, {}, {encrypted: true}), op.token_endpoint);
+        await completeAuthorization(page, rp, op, await rp.authorizationRequest(op, {}, {encrypted: true}), op.issuer);
         await verifyKeyRollover(page, rp, op);
         await verifyReplayedTrustChain(page, rp, op);
 

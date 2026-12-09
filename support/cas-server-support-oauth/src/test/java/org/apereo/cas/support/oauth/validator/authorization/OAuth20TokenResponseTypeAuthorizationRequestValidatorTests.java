@@ -3,6 +3,7 @@ package org.apereo.cas.support.oauth.validator.authorization;
 import module java.base;
 import org.apereo.cas.AbstractOAuth20Tests;
 import org.apereo.cas.support.oauth.OAuth20Constants;
+import org.apereo.cas.support.oauth.OAuth20ResponseModeTypes;
 import org.apereo.cas.support.oauth.OAuth20ResponseTypes;
 import org.apereo.cas.support.oauth.services.OAuthRegisteredService;
 import org.apereo.cas.support.oauth.services.OAuthRegisteredServiceClientSecret;
@@ -47,5 +48,36 @@ class OAuth20TokenResponseTypeAuthorizationRequestValidatorTests extends Abstrac
 
         request.setParameter(OAuth20Constants.RESPONSE_TYPE, OAuth20ResponseTypes.TOKEN.getType());
         assertTrue(validator.supports(request, response));
+    }
+
+    /**
+     * Tokens are never returned in the query, whether the request or the client asks for it.
+     */
+    @Test
+    void verifyTokensNeverInQuery() throws Throwable {
+        val service = new OAuthRegisteredService();
+        service.setName("OAuth");
+        service.setClientId(UUID.randomUUID().toString());
+        service.setClientSecrets(CollectionUtils.wrapList(OAuthRegisteredServiceClientSecret.withoutExpiration("secret")));
+        service.setServiceId("https://callback.example.org");
+        servicesManager.save(service);
+
+        val request = new MockHttpServletRequest();
+        request.setParameter(OAuth20Constants.RESPONSE_TYPE, OAuth20ResponseTypes.TOKEN.getType());
+        request.setParameter(OAuth20Constants.CLIENT_ID, service.getClientId());
+        request.setParameter(OAuth20Constants.REDIRECT_URI, service.getServiceId());
+        assertTrue(validator.validate(request, new MockHttpServletResponse()));
+
+        request.setParameter(OAuth20Constants.RESPONSE_MODE, OAuth20ResponseModeTypes.QUERY.getType());
+        assertFalse(validator.validate(request, new MockHttpServletResponse()));
+        assertEquals(OAuth20Constants.INVALID_REQUEST, request.getAttribute(OAuth20Constants.ERROR));
+
+        request.setParameter(OAuth20Constants.RESPONSE_MODE, OAuth20ResponseModeTypes.FRAGMENT.getType());
+        assertTrue(validator.validate(request, new MockHttpServletResponse()));
+
+        request.removeParameter(OAuth20Constants.RESPONSE_MODE);
+        service.setResponseMode(OAuth20ResponseModeTypes.QUERY_JWT.getType());
+        servicesManager.save(service);
+        assertFalse(validator.validate(request, new MockHttpServletResponse()));
     }
 }

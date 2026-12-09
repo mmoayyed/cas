@@ -63,6 +63,32 @@ class OidcServerDiscoverySettingsFactoryTests extends AbstractOidcTests {
         assertNotNull(oidcServerDiscoverySettings.getJwksUri());
     }
 
+    /**
+     * The device flow is advertised by its grant type, never as a response type; RSA1_5 is not listed by default; the
+     * algorithms of JWT authorization responses are listed only with a JWT response mode; the revocation endpoint takes the
+     * client authentication methods of the token endpoint.
+     */
+    @Test
+    void verifyMetadataOfResponsesAndRevocation() throws Exception {
+        assertFalse(oidcServerDiscoverySettings.getResponseTypesSupported().contains("device_code"));
+        assertTrue(oidcServerDiscoverySettings.getGrantTypesSupported().contains("urn:ietf:params:oauth:grant-type:device_code"));
+        assertFalse(oidcServerDiscoverySettings.getIdTokenEncryptionAlgValuesSupported().contains("RSA1_5"));
+        assertFalse(oidcServerDiscoverySettings.getUserInfoEncryptionAlgValuesSupported().contains("RSA1_5"));
+        assertFalse(oidcServerDiscoverySettings.getIntrospectionEncryptedResponseAlgValuesSupported().contains("RSA1_5"));
+        assertTrue(oidcServerDiscoverySettings.getAuthorizationSigningAlgValuesSupported().contains("RS256"));
+        assertEquals(Set.of("RSA-OAEP-256"), oidcServerDiscoverySettings.getAuthorizationEncryptionAlgValuesSupported());
+        assertEquals(Set.of("A256CBC-HS512"), oidcServerDiscoverySettings.getAuthorizationEncryptionEncodingValuesSupported());
+        assertEquals(oidcServerDiscoverySettings.getTokenEndpointAuthMethodsSupported(),
+            oidcServerDiscoverySettings.getRevocationEndpointAuthMethodsSupported());
+        assertTrue(oidcServerDiscoverySettings.toJson().contains("revocation_endpoint_auth_methods_supported"));
+
+        val properties = new CasConfigurationProperties();
+        properties.getAuthn().getOidc().getDiscovery().setResponseModesSupported(List.of("query", "fragment", "form_post"));
+        val withoutJwtResponses = new OidcServerDiscoverySettingsFactory(properties, oidcIssuerService, applicationContext).getObject();
+        assertNull(withoutJwtResponses.getAuthorizationSigningAlgValuesSupported());
+        assertFalse(withoutJwtResponses.toJson().contains("authorization_signing_alg_values_supported"));
+    }
+
     @Test
     void verifyAutomaticRegistrationIsOnlyAdvertisedByFederationOpenIdProvider() throws Exception {
         assertTrue(oidcServerDiscoverySettings.getClientRegistrationTypesSupported().isEmpty());

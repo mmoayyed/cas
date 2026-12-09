@@ -235,6 +235,21 @@ These numbers come from single runs on one machine and show orders of magnitude 
   [pushed authorization requests](../authentication/OIDC-Authentication-PAR.html) can no longer skip them by sending its
   authorization request to the OAuth authorization endpoint, and an `acr` claim requested through the `claims` parameter
   now activates the matching multifactor authentication provider, as `acr_values` does.
+- {: .changed data-area="oidc"} A [loopback redirect URI](../authentication/OAuth-Authentication-Clients.html#loopback-redirect-uris),
+  `http` on `localhost`, `127.0.0.1` or `[::1]`, is accepted whatever its port, as RFC 8252 and OAuth 2.1 require for
+  native and command-line applications such as MCP clients.
+- {: .fixed data-area="oidc"} A token request must name the redirect URI of the authorization request its code was issued
+  for, not merely another redirect URI of the client. Tokens are never returned in the query of a redirect URI, and an ID
+  token is only returned from the authorization endpoint for a request that carries a `nonce`.
+- {: .changed data-area="oidc"} A [client assertion](../authentication/OIDC-Authentication-AccessToken-AuthMethods.html#client-assertions)
+  must name the issuer as its only audience, as the update of RFC 7523 requires against audience injection: assertions
+  addressed to the token endpoint, which older clients send, are refused, and so are assertions explicitly typed for
+  another purpose than `client-authentication+jwt`.
+- {: .changed data-area="oidc"} A rotated refresh token never outlives the refresh token it replaces, so a grant ends when
+  its first refresh token would have expired, and token responses carry `refresh_token_expires_in`.
+- {: .changed data-area="oidc"} The [discovery document](../authentication/OIDC-Authentication-Discovery.html) no longer
+  lists `device_code` as a response type or `RSA1_5` as an encryption algorithm by default, and lists the algorithms of
+  JWT authorization responses and the client authentication methods of the revocation endpoint.
 
 ### MCP Server
 {: .new data-area="operations"}

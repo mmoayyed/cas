@@ -5,6 +5,7 @@ import org.apereo.cas.AbstractOAuth20Tests;
 import org.apereo.cas.CasProtocolConstants;
 import org.apereo.cas.authentication.Authentication;
 import org.apereo.cas.authentication.CoreAuthenticationTestUtils;
+import org.apereo.cas.authentication.DefaultAuthenticationBuilder;
 import org.apereo.cas.authentication.principal.Principal;
 import org.apereo.cas.mock.MockTicketGrantingTicket;
 import org.apereo.cas.services.DefaultRegisteredServiceProperty;
@@ -25,6 +26,7 @@ import org.apereo.cas.ticket.code.OAuth20DefaultOAuthCodeFactory;
 import org.apereo.cas.ticket.device.OAuth20DeviceUserCode;
 import org.apereo.cas.ticket.refreshtoken.OAuth20DefaultRefreshTokenFactory;
 import org.apereo.cas.ticket.refreshtoken.OAuth20RefreshToken;
+import org.apereo.cas.ticket.refreshtoken.OAuth20RefreshTokenExpirationPolicy;
 import org.apereo.cas.util.CollectionUtils;
 import org.apereo.cas.util.DefaultUniqueTicketIdGenerator;
 import org.apereo.cas.util.EncodingUtils;
@@ -1077,6 +1079,45 @@ class OAuth20AccessTokenEndpointControllerTests {
             assertEquals(OAuth20Constants.INVALID_GRANT, mv.getModel().get(OAuth20Constants.ERROR));
         }
 
+        /**
+         * The token request must name the redirect URI of the authorization request the code was issued for, as the code
+         * records it, and not merely another redirect URI the client may use (RFC 6749, section 4.1.3).
+         */
+        @Test
+        void verifyRedirectUriOfAuthorizationRequestIsRequired() throws Throwable {
+            val registeredService = getRegisteredService("^http://someurl/.*", UUID.randomUUID().toString(), CLIENT_SECRET,
+                CollectionUtils.wrapSet(OAuth20GrantTypes.AUTHORIZATION_CODE));
+            servicesManager.save(registeredService);
+            val ticketGrantingTicket = new MockTicketGrantingTicket("casuser");
+            ticketRegistry.addTicket(ticketGrantingTicket);
+            val authentication = DefaultAuthenticationBuilder.newInstance(getAuthentication(createPrincipal()))
+                .addAttribute(OAuth20Constants.REDIRECT_URI, "http://someurl/one")
+                .build();
+            val code = oAuthCodeFactory.create(serviceFactory.createService(registeredService.getClientId()), authentication,
+                ticketGrantingTicket, new ArrayList<>(), null, null, registeredService.getClientId(), new HashMap<>(),
+                OAuth20ResponseTypes.CODE, OAuth20GrantTypes.AUTHORIZATION_CODE);
+            ticketRegistry.addTicket(code);
+
+            for (val redirectUri : List.of("http://someurl/two", "http://someurl/one/")) {
+                mvc.perform(post("/cas" + CONTEXT + OAuth20Constants.ACCESS_TOKEN_URL)
+                        .param(OAuth20Constants.CLIENT_ID, registeredService.getClientId())
+                        .param(OAuth20Constants.CLIENT_SECRET, CLIENT_SECRET)
+                        .param(OAuth20Constants.REDIRECT_URI, redirectUri)
+                        .param(OAuth20Constants.CODE, code.getId())
+                        .param(OAuth20Constants.GRANT_TYPE, OAuth20GrantTypes.AUTHORIZATION_CODE.getType()))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.error").value(OAuth20Constants.INVALID_GRANT));
+            }
+            mvc.perform(post("/cas" + CONTEXT + OAuth20Constants.ACCESS_TOKEN_URL)
+                    .param(OAuth20Constants.CLIENT_ID, registeredService.getClientId())
+                    .param(OAuth20Constants.CLIENT_SECRET, CLIENT_SECRET)
+                    .param(OAuth20Constants.REDIRECT_URI, "http://someurl/one")
+                    .param(OAuth20Constants.CODE, code.getId())
+                    .param(OAuth20Constants.GRANT_TYPE, OAuth20GrantTypes.AUTHORIZATION_CODE.getType()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.access_token").exists());
+        }
+
         @ParameterizedTest
         @MethodSource("getParameters")
         void verifyClientRedirectUriDoesNotStartWithServiceId(final OAuthRegisteredService registeredService) throws Throwable {
@@ -1676,6 +1717,36 @@ class OAuth20AccessTokenEndpointControllerTests {
             service.setGenerateRefreshToken(true);
             service.setRenewRefreshToken(true);
             assertRefreshTokenOk(service);
+        }
+
+        /**
+         * A rotated refresh token never outlives the refresh token it replaces, and the token response says when it expires.
+         */
+        @Test
+        void verifyRotatedRefreshTokenKeepsGrantLifetime() throws Throwable {
+            val service = addRegisteredService(Set.of(OAuth20GrantTypes.REFRESH_TOKEN), UUID.randomUUID().toString(), randomServiceUrl());
+            service.setGenerateRefreshToken(true);
+            service.setRenewRefreshToken(true);
+            servicesManager.save(service);
+            val refreshToken = addRefreshToken(createPrincipal(), service);
+            refreshToken.setExpirationPolicy(new OAuth20RefreshTokenExpirationPolicy(120));
+            ticketRegistry.updateTicket(refreshToken);
+            val grantExpiration = refreshToken.getExpirationPolicy().toMaximumExpirationTime(refreshToken);
+
+            val mockRequest = new MockHttpServletRequest(HttpMethod.GET.name(), CONTEXT + OAuth20Constants.ACCESS_TOKEN_URL);
+            mockRequest.setParameter(OAuth20Constants.GRANT_TYPE, OAuth20GrantTypes.REFRESH_TOKEN.getType());
+            mockRequest.setParameter(OAuth20Constants.CLIENT_ID, service.getClientId());
+            mockRequest.setParameter(OAuth20Constants.CLIENT_SECRET, service.getClientSecrets().getFirst().getValue());
+            mockRequest.setParameter(OAuth20Constants.REFRESH_TOKEN, refreshToken.getId());
+            val result = performOAuthRequest(mockRequest);
+            assertEquals(HttpStatus.SC_OK, result.getResponse().getStatus());
+            val model = getModelAndView(result).getModel();
+            val rotatedId = model.get(OAuth20Constants.REFRESH_TOKEN).toString();
+            assertNotEquals(refreshToken.getId(), rotatedId);
+            val rotated = ticketRegistry.getTicket(rotatedId, OAuth20RefreshToken.class);
+            assertFalse(rotated.getExpirationPolicy().toMaximumExpirationTime(rotated).isAfter(grantExpiration));
+            val remaining = Long.parseLong(model.get(OAuth20Constants.REFRESH_TOKEN_EXPIRES_IN).toString());
+            assertTrue(remaining > 0 && remaining <= 120, () -> String.valueOf(remaining));
         }
 
         @Test

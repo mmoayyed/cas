@@ -57,6 +57,8 @@ HTTP/1.1 302 Found
 Location: https://app.example.org/redirect?response=eyJraWQiOiJsYWViIiwiYWxnIjoiRVMyN...
 ```
 
+This response mode is accepted only for the authorization code: responses that carry tokens are never sent in the query.
+
 {% endtab %}
 
 {% tab oidcjarmmodes Fragment %}

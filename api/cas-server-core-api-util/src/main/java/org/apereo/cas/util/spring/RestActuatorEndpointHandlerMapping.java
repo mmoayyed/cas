@@ -7,6 +7,7 @@ import org.jspecify.annotations.NonNull;
 import org.springframework.boot.actuate.endpoint.EndpointAccessResolver;
 import org.springframework.boot.actuate.endpoint.web.EndpointMapping;
 import org.springframework.core.Ordered;
+import org.springframework.core.annotation.AnnotatedElementUtils;
 import org.springframework.web.bind.annotation.RequestMethod;
 import org.springframework.web.cors.CorsConfiguration;
 import org.springframework.web.servlet.mvc.method.RequestMappingInfo;
@@ -57,7 +58,7 @@ public class RestActuatorEndpointHandlerMapping extends RequestMappingHandlerMap
     @Override
     protected void registerHandlerMethod(@NonNull final Object handler, @NonNull final Method method, @NonNull final RequestMappingInfo mapping) {
         val endpoint = this.handlers.get(handler);
-        if (isMappingPermittedByAccessLevel(endpoint, mapping)) {
+        if (isMappingPermittedByAccessLevel(endpoint, method, mapping)) {
             val mappingWithPatterns = withEndpointMappedPatterns(endpoint, mapping);
             super.registerHandlerMethod(handler, method, mappingWithPatterns);
         }
@@ -69,21 +70,25 @@ public class RestActuatorEndpointHandlerMapping extends RequestMappingHandlerMap
      * Spring Boot enforces an access level by filtering an endpoint's operations, which these
      * endpoints do not have; their handlers are Spring MVC mappings instead, so the same rules are
      * applied to the mappings here. {@code NONE} registers nothing, and {@code READ_ONLY} registers
-     * only the mappings restricted to read methods; a mapping that names no method at all accepts
-     * writes too, and is therefore not registered under {@code READ_ONLY} either.
+     * only the mappings restricted to read methods, and those whose method is marked with
+     * {@link RestActuatorReadOperation} because they change nothing; any other mapping that names
+     * no method at all accepts writes too, and is therefore not registered under {@code READ_ONLY} either.
      *
      * @param endpoint the endpoint that owns this mapping
+     * @param method   the handler method of this mapping
      * @param mapping  the mapping
      * @return true if the mapping may be registered
      */
     protected boolean isMappingPermittedByAccessLevel(final RestActuatorControllerEndpoint endpoint,
+                                                      final Method method,
                                                       final RequestMappingInfo mapping) {
         val access = endpointAccessResolver.accessFor(endpoint.getEndpointId(), endpoint.getDefaultAccess());
         return switch (access) {
             case NONE -> false;
             case READ_ONLY -> {
                 val requestMethods = mapping.getMethodsCondition().getMethods();
-                yield !requestMethods.isEmpty() && READ_ONLY_REQUEST_METHODS.containsAll(requestMethods);
+                yield AnnotatedElementUtils.hasAnnotation(method, RestActuatorReadOperation.class)
+                    || !requestMethods.isEmpty() && READ_ONLY_REQUEST_METHODS.containsAll(requestMethods);
             }
             case UNRESTRICTED -> true;
         };

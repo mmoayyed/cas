@@ -109,6 +109,11 @@ public class OAuth20Utils {
     private static final JsonMapper UNTYPED_MAPPER = JacksonObjectMapperFactory.builder()
         .defaultTypingEnabled(false).build().toJsonMapper();
 
+    private static final Pattern LOOPBACK_HOST = Pattern.compile(
+        "^(localhost|127\\.\\d{1,3}\\.\\d{1,3}\\.\\d{1,3}|\\[(::1|0:0:0:0:0:0:0:1)])$", Pattern.CASE_INSENSITIVE);
+
+    private static final Pattern QUOTED_LITERAL = Pattern.compile("\\\\Q(.*?)\\\\E");
+
     /**
      * Write to the output this error.
      *
@@ -345,7 +350,11 @@ public class OAuth20Utils {
     }
 
     /**
-     * Check if the callback url is valid.
+     * Check if the callback url is valid. A loopback redirect URI, {@code http} on {@code localhost}, an address of
+     * {@code 127.0.0.0/8} or {@code [::1]}, matches whatever its port, since native applications listen on a port the
+     * operating system picks at the time of the request (RFC 8252, section 7.3; OAuth 2.1, section 8.4.2): it is valid
+     * when the registered service matches it without its port, or when a redirect URI the service names literally, as the
+     * service ids of registered clients do, is the same URI on another port.
      *
      * @param registeredService the registered service
      * @param redirectUri       the callback url
@@ -357,7 +366,7 @@ public class OAuth20Utils {
         val matchingStrategy = Optional.of(registeredService)
             .map(RegisteredService::getMatchingStrategy)
             .orElse(null);
-        if (!validRedirectUri || matchingStrategy == null || !matchingStrategy.matches(registeredService, redirectUri)) {
+        if (!validRedirectUri || matchingStrategy == null || !matchesRedirectUri(registeredService, redirectUri)) {
             LOGGER.warn("Unsupported [{}]: [{}] does not match what is defined for registered service: [{}]. "
                     + "Service is considered unauthorized. Verify the service matching strategy used in the service "
                     + "definition is correct and does in fact match the client [{}]",
@@ -367,6 +376,39 @@ public class OAuth20Utils {
         return true;
     }
 
+
+    /**
+     * The loopback redirect URI without its port: an {@code http} URI on {@code localhost}, an address of
+     * {@code 127.0.0.0/8} or {@code [::1]}, without user information or fragment.
+     *
+     * @param redirectUri the redirect URI
+     * @return the redirect URI without its port, or empty when it is not a loopback redirect URI
+     */
+    public static Optional<String> toLoopbackRedirectUriWithoutPort(final String redirectUri) {
+        return FunctionUtils.doAndHandle(() -> {
+            val uri = URI.create(redirectUri);
+            if (!Strings.CI.equals(uri.getScheme(), "http") || uri.getHost() == null || !LOOPBACK_HOST.matcher(uri.getHost()).matches()
+                || uri.getRawUserInfo() != null || uri.getRawFragment() != null) {
+                return Optional.<String>empty();
+            }
+            val query = uri.getRawQuery() == null ? StringUtils.EMPTY : '?' + uri.getRawQuery();
+            return Optional.of(uri.getScheme() + "://" + uri.getHost() + StringUtils.defaultString(uri.getRawPath()) + query);
+        }, _ -> Optional.<String>empty()).get();
+    }
+
+    private static boolean matchesRedirectUri(final RegisteredService registeredService, final String redirectUri) {
+        if (registeredService.getMatchingStrategy().matches(registeredService, redirectUri)) {
+            return true;
+        }
+        val serviceId = StringUtils.defaultString(registeredService.getServiceId());
+        return toLoopbackRedirectUriWithoutPort(redirectUri)
+            .filter(withoutPort -> registeredService.getMatchingStrategy().matches(registeredService, withoutPort)
+                || Stream.concat(Stream.of(serviceId), QUOTED_LITERAL.matcher(serviceId).results().map(result -> result.group(1)))
+                    .map(OAuth20Utils::toLoopbackRedirectUriWithoutPort)
+                    .flatMap(Optional::stream)
+                    .anyMatch(withoutPort::equals))
+            .isPresent();
+    }
 
     /**
      * Check the response type against expected response types.

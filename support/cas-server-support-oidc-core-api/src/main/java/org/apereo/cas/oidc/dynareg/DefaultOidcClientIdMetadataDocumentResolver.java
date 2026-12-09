@@ -30,7 +30,8 @@ import tools.jackson.databind.ObjectMapper;
  * user information, query, fragment or dot segments. The document must name that exact URL as its {@code client_id},
  * carry a {@code client_name} and {@code redirect_uris}, use no shared secret ({@code token_endpoint_auth_method} is
  * {@code none} or {@code private_key_jwt} with inline {@code jwks}) and ask only for the authorization code and refresh
- * token grants. Redirect URIs must be {@code https}, or {@code http} on a loopback host, and are matched exactly.
+ * token grants. Redirect URIs must be {@code https}, or {@code http} on a loopback host, and are matched exactly,
+ * except for the port of a loopback redirect URI, which may be any.
  * Metadata that would make CAS call URLs chosen by the client from the server side ({@code jwks_uri},
  * {@code sector_identifier_uri}, back-channel endpoints) is refused, and post-logout redirect URIs are not used.
  * <p>

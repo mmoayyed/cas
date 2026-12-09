@@ -145,7 +145,7 @@ public class OidcDiscoveryProperties implements Serializable {
     /**
      * Supported algorithms for ID token encryption.
      */
-    private List<String> idTokenEncryptionAlgValuesSupported = Stream.of("RSA1_5", "RSA-OAEP", "RSA-OAEP-256",
+    private List<String> idTokenEncryptionAlgValuesSupported = Stream.of("RSA-OAEP", "RSA-OAEP-256",
         "A128KW", "A192KW", "A256KW", "A128GCMKW", "A192GCMKW", "A256GCMKW",
         "ECDH-ES", "ECDH-ES+A128KW", "ECDH-ES+A192KW", "ECDH-ES+A256KW").toList();
 
@@ -168,7 +168,7 @@ public class OidcDiscoveryProperties implements Serializable {
      * Accepted values containing a list of the JWE encryption algorithms ({@code alg} values)
      * supported by the introspection endpoint to encrypt the content encryption key for introspection response.
      */
-    private List<String> introspectionEncryptedResponseAlgValuesSupported = Stream.of("RSA1_5", "RSA-OAEP", "RSA-OAEP-256",
+    private List<String> introspectionEncryptedResponseAlgValuesSupported = Stream.of("RSA-OAEP", "RSA-OAEP-256",
         "A128KW", "A192KW", "A256KW", "A128GCMKW", "A192GCMKW", "A256GCMKW",
         "ECDH-ES", "ECDH-ES+A128KW", "ECDH-ES+A192KW", "ECDH-ES+A256KW").toList();
 
@@ -178,6 +178,25 @@ public class OidcDiscoveryProperties implements Serializable {
      */
     private List<String> introspectionEncryptedResponseEncodingValuesSupported = Stream.of("A128CBC-HS256", "A192CBC-HS384", "A256CBC-HS512",
         "A128GCM", "A192GCM", "A256GCM").toList();
+
+    /**
+     * Supported algorithms ({@code alg} values) for signing JWT authorization responses (JARM), as
+     * {@code authorization_signing_alg_values_supported}. Advertised when a JWT response mode is supported.
+     */
+    private List<String> authorizationSigningAlgValuesSupported = Stream.of("RS256", "RS384",
+        "RS512", "PS256", "PS384", "PS512", "ES256", "ES384", "ES512").toList();
+
+    /**
+     * Supported algorithms ({@code alg} values) for encrypting JWT authorization responses (JARM), as
+     * {@code authorization_encryption_alg_values_supported}. Advertised when a JWT response mode is supported.
+     */
+    private List<String> authorizationEncryptionAlgValuesSupported = Stream.of("RSA-OAEP-256").toList();
+
+    /**
+     * Supported content encryption algorithms ({@code enc} values) for encrypting JWT authorization responses (JARM), as
+     * {@code authorization_encryption_enc_values_supported}. Advertised when a JWT response mode is supported.
+     */
+    private List<String> authorizationEncryptionEncodingValuesSupported = Stream.of("A256CBC-HS512").toList();
 
     /**
      * Supported algorithms for user-info signing.
@@ -190,7 +209,7 @@ public class OidcDiscoveryProperties implements Serializable {
     /**
      * Supported algorithms for user-info encryption.
      */
-    private List<String> userInfoEncryptionAlgValuesSupported = Stream.of("RSA1_5", "RSA-OAEP", "RSA-OAEP-256",
+    private List<String> userInfoEncryptionAlgValuesSupported = Stream.of("RSA-OAEP", "RSA-OAEP-256",
         "A128KW", "A192KW", "A256KW", "A128GCMKW", "A192GCMKW", "A256GCMKW",
         "ECDH-ES", "ECDH-ES+A128KW", "ECDH-ES+A192KW", "ECDH-ES+A256KW").toList();
 
