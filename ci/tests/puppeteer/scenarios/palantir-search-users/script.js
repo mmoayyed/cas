@@ -1,7 +1,7 @@
 /* global $, CAS_FEATURES, CasActuatorEndpoints, currentActiveTab,
    registeredServicesById, PalantirUserLookup, Tabs, PalantirCommandPalette, PalantirAccessCheck, PalantirAvailability,
    Swal,
-   PalantirAttributeRelease, initializeDashboardTab, PalantirScripts, lookUpPalantirUser, PalantirEntityLinks, ace, PalantirApplicationMatcher */
+   PalantirAttributeRelease, initializeDashboardTab, PalantirScripts, lookUpPalantirUser, PalantirEntityLinks, ace, PalantirApplicationMatcher, PalantirTicketBrowser */
 const assert = require("assert");
 const fs = require("fs");
 const os = require("os");
@@ -548,6 +548,52 @@ async function verifyRevokeAllConsent(page) {
 }
 
 /**
+ * Browse the ticket-granting tickets of casuser on the Tickets page: the table lists only that user's tickets, with
+ * their ids shortened and never in the address; selecting one shows its facts and the time it has left beside the
+ * table, Copy copies the whole id and Show JSON shows the decoded ticket.
+ *
+ * @param page the puppeteer page
+ * @param ticket a ticket-granting ticket of casuser
+ */
+async function verifyTicketBrowser(page, ticket) {
+    await page.evaluate(() => {
+        $("#ticket").val("");
+        $("#ticketUsername").val("casuser");
+    });
+    const [response] = await Promise.all([
+        page.waitForResponse((answer) => answer.url().includes("/ticketRegistry/query") && answer.url().includes("principal=casuser"), {timeout: 30000}),
+        page.click("#searchTicketButton")
+    ]);
+    assert(response.ok(), `Browsing the tickets of casuser answered ${response.status()}`);
+    await page.waitForFunction(() => $("#ticketsTable").DataTable().rows().count() > 0, {timeout: 30000});
+    const browsed = await page.evaluate((id) => {
+        const rows = $("#ticketsTable").DataTable().rows().data().toArray();
+        return {
+            count: rows.length,
+            users: [...new Set(rows.map((row) => row.user))],
+            prefixes: [...new Set(rows.map((row) => row.prefix))],
+            listed: rows.some((row) => row.id === id),
+            shown: $("#ticketsTable tbody").text().includes(id),
+            summary: $("#ticketResultsSummary").text(),
+            counts: $("#ticketTypeCounts [data-ticket-prefix]").length
+        };
+    }, ticket);
+    await cas.log(`Tickets of casuser: ${JSON.stringify(browsed)}`);
+    assert(browsed.count > 0 && JSON.stringify(browsed.users) === JSON.stringify(["casuser"]));
+    assert(JSON.stringify(browsed.prefixes) === JSON.stringify(["TGT"]) && browsed.listed && !browsed.shown,
+        "Only ticket-granting tickets of casuser are listed, with shortened ids");
+    assert(browsed.summary.includes("of casuser") && browsed.counts > 0);
+    await page.evaluate(() => $("#ticketsTable tbody tr[data-ticket-key]").first().trigger("click"));
+    await page.waitForFunction(() => $("#ticketDetail").is(":visible") && $("#ticketDetailBody").text().includes("casuser"), {timeout: 10000});
+    await page.click("#ticketDetail [data-ticket-action='json']");
+    await page.waitForFunction(() => $("#ticketJson").is(":visible") && ace.edit("ticketEditor").getValue().includes("casuser"), {timeout: 10000});
+    const address = await page.evaluate(() => location.href);
+    assert(!address.includes("TGT-"), `No ticket id in the address: ${address}`);
+    await page.evaluate(() => $("#ticketUsername").val(""));
+    await cas.logg(`Browsed ${browsed.count} ticket-granting tickets of casuser and opened one beside the table`);
+}
+
+/**
  * Follow the links of an SSO session on the Users page: its ticket opens the Tickets page and looks the ticket up there
  * without putting it in the address, and a service URL opens the application CAS picks for it. A tenant is plain text
  * here, since the Multitenancy page is not offered.
@@ -562,10 +608,11 @@ async function verifySessionLinks(page) {
     assert(ticket.startsWith("TGT-"), `The session links its ticket: ${ticket}`);
     await page.$eval(link, (element) => element.click());
     await page.waitForFunction((id) => currentActiveTab === Tabs.TICKETS.index && $("#ticket").val() === id
-        && ace.edit("ticketEditor").getValue().includes(id), {timeout: 30000}, ticket);
+        && PalantirTicketBrowser.selected?.id === id && $("#ticketDetail").is(":visible"), {timeout: 30000}, ticket);
     const address = await page.evaluate(() => location.hash);
     assert(address === "#tickets", `The ticket stays out of the address: ${address}`);
     await cas.logg("The ticket of an SSO session opens the Tickets page and is looked up there");
+    await verifyTicketBrowser(page, ticket);
 
     const service = "https://portal.example.org/one/home";
     const chip = await page.evaluate((url) => PalantirUserLookup.serviceChip(url), service);

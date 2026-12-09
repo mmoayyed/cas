@@ -16,7 +16,7 @@ const DASHBOARD_URL = "https://localhost:8443/cas/palantir/dashboard";
 const TABS = [
     {index: 0, label: "Applications", button: "#applicationsTabButton", tabs: "applications-tabs", tables: ["applicationsTable", "entityHistoryTable"]},
     {index: 1, label: "System", button: "#systemTabButton", tabs: "system-tabs", tables: ["systemTable", "httpRequestMappingsTable"]},
-    {index: 2, label: "Tickets", button: "#ticketsTabButton", tabs: "tickets-tabs", tables: []},
+    {index: 2, label: "Tickets", button: "#ticketsTabButton", tabs: "tickets-tabs", tables: ["ticketsTable"]},
     {index: 3, label: "Tasks", button: "#tasksTabButton", tabs: "tasks-tabs", tables: ["scheduledTasksTable", "threadDumpTable"]},
     {index: 4, label: "Access Strategy", button: "#accessStrategyTabButton", tabs: "accessstrategy-tabs", tables: ["accessStrategyAttributesTable"]},
     {index: 5, label: "Logs & Audits", button: "#loggingTabButton", tabs: "logging-tabs", tables: ["loggersTable", "auditEventsTable", {id: "casEventsTable", requires: "events"}]},

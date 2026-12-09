@@ -344,6 +344,11 @@ first, then says how many tickets were removed. *Compare* reads both definitions
 in, every field side by side, or the difference of their JSON. Once an action succeeds for every selected application,
 the selection is cleared; if it fails for any of them, the selection is kept so the action can be tried again.
 
+The *Tickets* page looks a ticket up by its id, or browses the tickets of a type, of one user or of everyone, reading at
+most as many as asked for; the counts by type above the form browse a type when clicked. The tickets show in a table
+with their ids shortened, and the selected ticket shows beside it with its user, service, the time it has left, the
+tickets it granted and its JSON, with *Copy* for its whole id and *End Session* for a ticket-granting ticket.
+
 *Access Check*, under the access pages, tells whether a user may access an application and why, the way CAS decides
 at sign-in. The application field takes a service URL, a client id or an entity id, and suggests registered
 applications by name or identifier; under the field, the application CAS resolves the value to is shown, matched in

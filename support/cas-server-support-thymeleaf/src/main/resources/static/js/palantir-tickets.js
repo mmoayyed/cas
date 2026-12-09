@@ -2,33 +2,7 @@ let palantirTicketDefinitions = null;
 let palantirTicketCatalog = null;
 
 async function initializeTicketsOperations() {
-    const ticketEditor = initializeAceEditor("ticketEditor");
-    ticketEditor.setReadOnly(true);
-
-    $("button#searchTicketButton").off().on("click", async () => {
-        const ticket = document.getElementById("ticket");
-        if (!ticket.checkValidity()) {
-            ticket.reportValidity();
-            return false;
-        }
-        const ticketId = $(ticket).val();
-        const type = String($("#ticketDefinitions .mdc-list-item--selected").attr("data-value") ?? "").trim();
-        if (type && CasActuatorEndpoints.ticketRegistry()) {
-            const decode = new mdc.switchControl.MDCSwitch(document.getElementById("decodeTicketButton")).selected;
-            const {answered, value: response} = await PalantirBusy.during({
-                region: "#ticketRegistryOps-tab",
-                after: "#ticketRegistryOps-tab form",
-                button: "#searchTicketButton",
-                label: `Looking up the ${type} ticket`,
-                failure: `The ${type} ticket could not be read`,
-                request: () => $.get(`${CasActuatorEndpoints.ticketRegistry()}/query`, {type, id: ticketId, decode})
-            });
-            if (answered) {
-                ticketEditor.setValue(JSON.stringify(response, null, 2));
-                ticketEditor.gotoLine(1);
-            }
-        }
-    });
+    PalantirTicketBrowser.initialize();
 
     $("button#cleanTicketsButton").off().on("click", async () => {
         hideBanner();
@@ -50,6 +24,7 @@ async function initializeTicketsOperations() {
             const removed = Number(response?.removed ?? 0);
             await PalantirDialogs.done(`${removed.toLocaleString()} ${removed === 1 ? "Ticket" : "Tickets"} Removed`,
                 `The registry held ${Number(response?.total ?? 0).toLocaleString()} tickets before the cleaning.`);
+            PalantirTicketBrowser.count();
         } catch (xhr) {
             Swal.close();
             if (xhr?.statusText !== PALANTIR_READ_ONLY) {
@@ -245,6 +220,371 @@ async function initializeTicketsOperations() {
 }
 
 /**
+ * The Ticket Registry tab: look a ticket up by its id, or browse the tickets of a type, of one user or of everyone, in
+ * a table; the selected ticket is shown beside it with its facts, the time it has left, the tickets it granted and its
+ * JSON. Tickets are read decoded, and a read is bounded by how many the operator asks for. Ticket ids are shown
+ * shortened, copied whole only when asked, and never put in the address.
+ */
+class PalantirTicketBrowser {
+    static table = null;
+
+    static tickets = new Map();
+
+    static selected = null;
+
+    static editor = null;
+
+    static initialize() {
+        PalantirTicketBrowser.table = $("#ticketsTable").DataTable({
+            pageLength: 25,
+            autoWidth: false,
+            order: [[3, "desc"]],
+            columns: [
+                {data: "id", render: (data, type) => type === "display" ? palantirCode(PalantirTicketBrowser.mask(data)) : data},
+                {data: "prefix", render: (data, type) => type === "display" ? PalantirTicketBrowser.badge(data) : data},
+                {data: "user", render: (data, type) => type === "display" ? (data ? PalantirEntityLinks.user(data, escapePalantirMarkup(data)) : "-") : data ?? ""},
+                {data: "created", render: (data, type) => PalantirTicketBrowser.time(data, type)},
+                {data: "lastUsed", render: (data, type) => PalantirTicketBrowser.time(data, type)},
+                {data: "uses"},
+                {data: "expiresAt", render: (data, type, row) => type === "display" ? PalantirTicketBrowser.expires(row) : data ?? Number.MAX_SAFE_INTEGER},
+                {data: "granted"}
+            ],
+            createdRow: (row, data) => $(row).attr("data-ticket-key", data.key),
+            drawCallback: () => decoratePalantirTableRows("#ticketsTable")
+        });
+        makeDataTableRowsKeyboardReachable(PalantirTicketBrowser.table, "#ticketsTable tbody tr");
+        $("#ticketsTable tbody").off("click.ticket").on("click.ticket", "tr[data-ticket-key]", event => {
+            if (!$(event.target).closest("a, button").length) {
+                PalantirTicketBrowser.select(event.currentTarget.dataset.ticketKey);
+            }
+        });
+        $("#ticketCount").selectmenu({width: 90});
+        $("#fmTicketSearch").off("submit").on("submit", event => {
+            event.preventDefault();
+            PalantirTicketBrowser.search();
+        });
+        $("#ticketTypeCounts").off("click").on("click", "[data-ticket-prefix]", event => {
+            PalantirTicketBrowser.choose(event.currentTarget.dataset.ticketPrefix);
+            $("#ticket").val("");
+            PalantirTicketBrowser.search();
+        });
+        $("#ticketDetail").off("click").on("click", "[data-ticket-action]", event => PalantirTicketBrowser.act(event.currentTarget.dataset.ticketAction));
+        PalantirTicketBrowser.count();
+    }
+
+    /**
+     * Show the ticket counts by type, as the ticket statistics count them, as chips that browse a type.
+     *
+     * @returns {Promise|null} the read
+     */
+    static count() {
+        if (!CasActuatorEndpoints.statistics()) {
+            return null;
+        }
+        return $.get(CasActuatorEndpoints.statistics(), response => {
+            const types = (Array.isArray(response?.ticketsByType) ? response.ticketsByType : []).filter(type => Number(type.count) > 0);
+            const counts = $("#ticketTypeCounts").empty().prop("hidden", types.length === 0);
+            for (const type of types) {
+                counts.append($("<button>", {type: "button", class: "palantir-tickets__count-chip", "data-ticket-prefix": type.prefix,
+                    title: `Browse the ${type.name} tickets`})
+                    .append(document.createTextNode(`${type.prefix} `))
+                    .append($("<b>").text(Number(type.count).toLocaleString())));
+            }
+            counts.append($("<span>", {class: "palantir-tickets__counted"})
+                .text(`Counted at ${new Date(response?.counted ?? Date.now()).toLocaleTimeString()} · click a type to browse it`));
+            PalantirTicketBrowser.markType();
+        }).fail(xhr => console.debug("The tickets could not be counted", xhr));
+    }
+
+    static type() {
+        return String($("#ticketDefinitions .mdc-list-item--selected").attr("data-value") ?? "").trim();
+    }
+
+    static choose(prefix) {
+        const prefixes = $("#ticketDefinitions li").toArray().map(item => String($(item).attr("data-value") ?? ""));
+        const index = prefixes.indexOf(prefix);
+        if (palantirTicketDefinitions && index >= 0) {
+            palantirTicketDefinitions.selectedIndex = index;
+        }
+    }
+
+    static markType() {
+        const type = PalantirTicketBrowser.type();
+        $("#ticketTypeCounts [data-ticket-prefix]").each((index, chip) => chip.classList.toggle("is-selected", chip.dataset.ticketPrefix === type));
+    }
+
+    /**
+     * Read the tickets the form asks for: the one with the given id, or those of the chosen type, of the given user
+     * when one is given, at most as many as asked for.
+     *
+     * @returns {Promise<void>} resolved once they are shown
+     */
+    static async search() {
+        const type = PalantirTicketBrowser.type();
+        if (!type || !CasActuatorEndpoints.ticketRegistry()) {
+            return;
+        }
+        PalantirTicketBrowser.markType();
+        const id = String($("#ticket").val() ?? "").trim();
+        const username = String($("#ticketUsername").val() ?? "").trim();
+        const count = Number($("#ticketCount").val() ?? 50);
+        const query = {type, decode: true, count};
+        if (id) {
+            query.id = id;
+        } else if (username) {
+            query.principal = username;
+        }
+        const what = id ? `the ${type} ticket` : username ? `the ${type} tickets of ${username}` : `the ${type} tickets`;
+        const {answered, value: response} = await PalantirBusy.during({
+            region: "#ticketRegistryOps-tab",
+            after: "#fmTicketSearch",
+            button: "#searchTicketButton",
+            label: `Reading ${what}`,
+            failure: `${what.charAt(0).toUpperCase()}${what.slice(1)} could not be read`,
+            request: () => $.get(`${CasActuatorEndpoints.ticketRegistry()}/query`, query)
+        });
+        if (!answered) {
+            return;
+        }
+        const answer = Array.isArray(response) ? response : [];
+        const objects = PalantirTicketBrowser.identities(answer);
+        const tickets = answer.map((ticket, index) => PalantirTicketBrowser.normalize(ticket, type, index, objects));
+        PalantirTicketBrowser.tickets = new Map(tickets.map(ticket => [ticket.key, ticket]));
+        PalantirTicketBrowser.selected = null;
+        $("#ticketResults").prop("hidden", false);
+        $("#ticketDetail").prop("hidden", true);
+        PalantirTicketBrowser.table.clear().rows.add(tickets).draw();
+        PalantirTicketBrowser.table.columns.adjust();
+        const read = tickets.length === count && !id ? ` (the first ${count} the registry returned)` : "";
+        $("#ticketResultsSummary").text(tickets.length === 0
+            ? `No ${type} ticket${id ? " has this id" : username ? ` of ${username}` : ""}.`
+            : `${tickets.length.toLocaleString()} ${type} ${tickets.length === 1 ? "ticket" : "tickets"}${username && !id ? ` of ${username}` : ""}${read}.`);
+        if (tickets.length === 1) {
+            PalantirTicketBrowser.select(tickets[0].key);
+        }
+    }
+
+    /**
+     * The facts of a ticket as the registry decoded it, whatever its kind: the user from its authentication or from the
+     * ticket-granting ticket it came from, its service or client, its times, and when it expires, from its expiration
+     * policy's time to live and time to idle.
+     *
+     * @param ticket the decoded ticket
+     * @param type the type it was read as
+     * @param index its position in the answer
+     * @param objects the objects of the answer by their identity, for a ticket that refers to one written earlier
+     * @returns {object} the facts
+     */
+    static normalize(ticket, type, index, objects = new Map()) {
+        const id = String(ticket?.id ?? "");
+        const reference = ticket?.ticketGrantingTicket;
+        const parent = reference && typeof reference === "object" ? reference
+            : typeof reference === "number" ? objects.get(reference) ?? null : null;
+        const authentication = ticket?.authentication ?? parent?.authentication ?? null;
+        const created = palantirRecordDate(ticket?.creationTime);
+        const lastUsed = palantirRecordDate(ticket?.lastTimeUsed) ?? created;
+        const policy = ticket?.expirationPolicy ?? {};
+        const live = Number(policy.timeToLive ?? policy.maxTimeToLiveInSeconds ?? policy.timeToKillInSeconds);
+        const idle = Number(policy.timeToIdle ?? policy.timeToKillInSeconds);
+        const ends = [];
+        if (created && Number.isFinite(live) && live > 0) {
+            ends.push(created.getTime() + live * 1000);
+        }
+        if (lastUsed && Number.isFinite(idle) && idle > 0 && idle !== live) {
+            ends.push(lastUsed.getTime() + idle * 1000);
+        }
+        const services = Object.entries(ticket?.services ?? {})
+            .filter(([key]) => key !== "@class")
+            .map(([key, service]) => ({id: key, url: service?.originalUrl ?? service?.id ?? ""}));
+        const proxies = Object.entries(ticket?.proxyGrantingTickets ?? {})
+            .filter(([key]) => key !== "@class")
+            .map(([key, service]) => ({id: key, url: service?.originalUrl ?? service?.id ?? ""}));
+        const descendants = [].concat(ticket?.descendantTickets ?? []).filter(value => typeof value === "string");
+        return {
+            key: `t${index}`,
+            id,
+            prefix: String(ticket?.prefix ?? (id.includes("-") ? id.slice(0, id.indexOf("-")) : type)),
+            user: authentication?.principal?.id ?? null,
+            authentication,
+            service: ticket?.service?.originalUrl ?? ticket?.service?.id ?? ticket?.clientId ?? null,
+            client: ticket?.clientId ?? null,
+            scopes: [].concat(ticket?.scopes ?? []).filter(scope => typeof scope === "string"),
+            created: created?.getTime() ?? null,
+            lastUsed: lastUsed?.getTime() ?? null,
+            uses: Number(ticket?.countOfUses ?? 0),
+            expired: ticket?.expired === true,
+            expiresAt: ends.length > 0 ? Math.min(...ends) : null,
+            live: Number.isFinite(live) && live > 0 ? live : null,
+            idle: Number.isFinite(idle) && idle > 0 ? idle : null,
+            rememberMe: /RememberMe/i.test(String(policy["@class"] ?? "")),
+            services,
+            proxies,
+            granted: Math.max(services.length + proxies.length, descendants.length),
+            raw: ticket
+        };
+    }
+
+    /**
+     * The objects of an answer by the identity CAS gives them: a ticket written once in an answer is written as its
+     * identity alone wherever it comes again, such as the ticket-granting ticket of every service ticket after the first.
+     *
+     * @param answer the answer
+     * @returns {Map<number, object>} the objects by their identity
+     */
+    static identities(answer) {
+        const objects = new Map();
+        const seen = new Set();
+        const visit = value => {
+            if (value === null || typeof value !== "object" || seen.has(value)) {
+                return;
+            }
+            seen.add(value);
+            if (Number.isInteger(value["@id"])) {
+                objects.set(value["@id"], value);
+            }
+            Object.values(value).forEach(visit);
+        };
+        visit(answer);
+        return objects;
+    }
+
+    static mask(id) {
+        return id.length > 16 ? `${id.slice(0, 6)}…${id.slice(-4)}` : id;
+    }
+
+    static badge(prefix) {
+        const kind = String(prefix ?? "").toLowerCase();
+        return `<span class="palantir-tickets__badge is-${escapePalantirMarkup(kind)}">${escapePalantirMarkup(prefix ?? "")}</span>`;
+    }
+
+    static time(value, type) {
+        if (type !== "display") {
+            return value ?? 0;
+        }
+        if (value === null || value === undefined) {
+            return "-";
+        }
+        const date = new Date(value);
+        return `<span title="${escapePalantirMarkup(palantirRecordWhen(date))}">${escapePalantirMarkup(palantirRecordAgo(date))}</span>`;
+    }
+
+    static expires(ticket) {
+        if (ticket.expired || (ticket.expiresAt !== null && ticket.expiresAt <= Date.now())) {
+            return `<span class="palantir-tickets__expires is-expired">Expired</span>`;
+        }
+        if (ticket.expiresAt === null) {
+            return "-";
+        }
+        const left = ticket.expiresAt - Date.now();
+        const soon = left < 3_600_000;
+        return `<span class="palantir-tickets__expires ${soon ? "is-soon" : ""}" title="${escapePalantirMarkup(palantirRecordWhen(new Date(ticket.expiresAt)))}">`
+            + `in ${escapePalantirMarkup(PalantirDurations.span(Math.max(left, 60_000)))}${ticket.rememberMe ? " (Remember Me)" : ""}</span>`;
+    }
+
+    /**
+     * Show a ticket beside the table: its facts, the time it has left, the tickets it granted and what can be done
+     * with it.
+     *
+     * @param key the ticket's key in the table
+     */
+    static select(key) {
+        const ticket = PalantirTicketBrowser.tickets.get(key);
+        if (!ticket) {
+            return;
+        }
+        PalantirTicketBrowser.selected = ticket;
+        $("#ticketsTable tbody tr").removeClass("is-selected");
+        $(`#ticketsTable tbody tr[data-ticket-key="${CSS.escape(key)}"]`).addClass("is-selected");
+        const escape = escapePalantirMarkup;
+        const now = Date.now();
+        const total = ticket.expiresAt !== null && ticket.created !== null ? ticket.expiresAt - ticket.created : null;
+        const share = total && total > 0 ? Math.max(0, Math.min(100, Math.round((ticket.expiresAt - now) / total * 100))) : null;
+        const attributes = ticket.authentication?.attributes ?? {};
+        const first = value => [].concat(value ?? [])[0];
+        const facts = [
+            ["User", ticket.user ? PalantirEntityLinks.user(ticket.user, escape(ticket.user)) : null],
+            ["Service", ticket.service ? PalantirEntityLinks.service(ticket.service, escape(ticket.service)) : null],
+            ["Scopes", ticket.scopes.length > 0 ? escape(ticket.scopes.join(" ")) : null],
+            ["Signed In", ticket.authentication?.authenticationDate
+                ? escape(palantirRecordWhen(palantirRecordDate(ticket.authentication.authenticationDate))) : null],
+            ["Methods", first(attributes.successfulAuthenticationHandlers) ? escape([].concat(attributes.successfulAuthenticationHandlers).join(", ")) : null],
+            ["IP Address", first(attributes.clientIpAddress) ? palantirCode(first(attributes.clientIpAddress)) : null],
+            ["Created", ticket.created ? escape(palantirRecordWhen(new Date(ticket.created))) : null],
+            ["Uses", escape(ticket.uses)]
+        ].filter(([, value]) => value !== null && value !== undefined && value !== "");
+        const granted = [...ticket.services.map(entry => ({...entry, kind: "ST"})), ...ticket.proxies.map(entry => ({...entry, kind: "PGT"}))];
+        const tgt = ticket.prefix === "TGT";
+        $("#ticketDetailBody").html(`
+            ${PalantirTicketBrowser.badge(ticket.prefix)}
+            <h4><code title="Shortened; Copy copies the whole id">${escape(PalantirTicketBrowser.mask(ticket.id))}</code>
+                <button type="button" class="palantir-button" data-ticket-action="copy" title="Copy the whole ticket id">Copy</button></h4>
+            ${share === null ? "" : `<div class="palantir-tickets__meter ${share <= 20 ? "is-low" : ""}" role="progressbar" aria-label="Time left"
+                aria-valuemin="0" aria-valuemax="100" aria-valuenow="${share}"><span style="width: ${share}%"></span></div>`}
+            <p class="palantir-tickets__hint">${PalantirTicketBrowser.expires(ticket)}${ticket.live ? ` · lives at most ${escape(PalantirDurations.span(ticket.live * 1000))}` : ""}${ticket.idle && ticket.idle !== ticket.live ? ` · idle limit ${escape(PalantirDurations.span(ticket.idle * 1000))}` : ""}${ticket.lastUsed ? ` · last used ${escape(palantirRecordAgo(new Date(ticket.lastUsed)))}` : ""}</p>
+            <dl class="palantir-tickets__facts">${facts.map(([name, value]) => `<dt>${escape(name)}</dt><dd>${value}</dd>`).join("")}</dl>
+            ${granted.length === 0 ? "" : `
+                <div class="palantir-tickets__section-label">Tickets It Granted</div>
+                <ul class="palantir-tickets__granted">${granted.map(entry => `<li>${PalantirTicketBrowser.badge(entry.kind)}
+                    <code>${escape(PalantirTicketBrowser.mask(entry.id))}</code>
+                    ${entry.url ? PalantirEntityLinks.service(entry.url, escape(entry.url)) : ""}</li>`).join("")}</ul>`}
+            <div class="palantir-tickets__detail-actions">
+                ${tgt && CasActuatorEndpoints.ssoSessions() ? `<button type="button" class="palantir-button is-danger" data-ticket-action="end"
+                    data-palantir-write="ssoSessions">End Session</button>` : ""}
+                <button type="button" class="palantir-button" data-ticket-action="json">Show JSON</button>
+            </div>`);
+        $("#ticketJson").prop("hidden", true);
+        $("#ticketDetail").prop("hidden", false);
+    }
+
+    static async act(action) {
+        const ticket = PalantirTicketBrowser.selected;
+        if (!ticket) {
+            return;
+        }
+        if (action === "copy") {
+            try {
+                await navigator.clipboard.writeText(ticket.id);
+                notyf.success("The ticket id is copied.");
+            } catch (error) {
+                console.debug("The ticket id could not be copied", error);
+                notyf.error("The ticket id could not be copied.");
+            }
+        } else if (action === "json") {
+            const json = $("#ticketJson");
+            json.prop("hidden", !json.prop("hidden"));
+            if (!json.prop("hidden")) {
+                PalantirTicketBrowser.editor ??= initializeAceEditor("ticketEditor");
+                PalantirTicketBrowser.editor.setReadOnly(true);
+                PalantirTicketBrowser.editor.setValue(JSON.stringify(ticket.raw, null, 2));
+                PalantirTicketBrowser.editor.gotoLine(1);
+                PalantirTicketBrowser.editor.resize();
+            }
+        } else if (action === "end") {
+            const answer = await PalantirDialogs.confirm({
+                title: `End This Single Sign-On Session${ticket.user ? ` of ${ticket.user}` : ""}?`,
+                text: "The user has to sign in again to every application.",
+                confirmButtonText: "End Session",
+                denyButtonText: "Cancel"
+            });
+            if (!answer.isConfirmed) {
+                return;
+            }
+            try {
+                await $.ajax({url: `${CasActuatorEndpoints.ssoSessions()}/${encodeURIComponent(ticket.id)}`, type: "DELETE",
+                    contentType: "application/x-www-form-urlencoded"});
+                notyf.success("The single sign-on session is ended.");
+                await PalantirTicketBrowser.search();
+                PalantirTicketBrowser.count();
+            } catch (xhr) {
+                if (xhr?.statusText !== PALANTIR_READ_ONLY) {
+                    displayBanner(xhr);
+                }
+            }
+        }
+    }
+}
+
+/**
  * Look a ticket up on the Ticket Registry tab, as if its id was entered there with its type, the definition whose
  * prefix the id starts with, chosen.
  *
@@ -267,6 +607,7 @@ async function lookUpPalantirTicket(id) {
     if (palantirTicketDefinitions && index >= 0) {
         palantirTicketDefinitions.selectedIndex = index;
     }
+    $("#ticketUsername").val("");
     $("#ticket").val(ticket).trigger("input");
-    $("#searchTicketButton").trigger("click");
+    await PalantirTicketBrowser.search();
 }

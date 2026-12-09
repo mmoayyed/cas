@@ -92,3 +92,4 @@ ci/tests/oidc/certs/
 cas-instance**/**
 .aider*
 PLANS.md
+PLANS-archive.md

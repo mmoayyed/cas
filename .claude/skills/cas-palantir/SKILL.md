@@ -160,6 +160,9 @@ General view, theme and template rules are in the `cas-ui` skill.
   `PalantirScripts.LOADED.charts` applies the theme's chart colors once Chart.js is there. Core code checks
   `typeof Chart` first. Application names and audit targets, which pages without charts use, live in core
   (palantir-dashboard.js).
+- The Tickets page browses with `ticketRegistry/query` (`type`, `id`, `principal`, `decode=true`, `count`), always
+  bounded by the Show count; `PalantirTicketBrowser` keeps the decoded tickets by row key (`t<index>`), never by id, so
+  ticket ids stay out of the DOM's attributes and the address; the table shows them shortened, Copy copies the whole id.
 - A new logger is set in CAS at once (`POST loggers/{name}` with the chosen level) and the loggers are read again; never
   add a row that exists only on the page.
 - System page reads that rarely change are cached on `PalantirSystemCharts` (metric names for ten minutes, the audit

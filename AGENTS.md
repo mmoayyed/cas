@@ -75,6 +75,7 @@ limited as described above. Hooks run with `python3`.
 | [`cas-ticket-registries`](.claude/skills/cas-ticket-registries/SKILL.md) | `support/cas-server-support-*-ticket-registry`, ticket compactors |
 | [`cas-ui`](.claude/skills/cas-ui/SKILL.md) | Templates, `static/**`, themes, theme builder |
 | [`cas-web-security`](.claude/skills/cas-web-security/SKILL.md) | `CasWebSecurityConfigurer`, CSRF, authentication entry points |
+| [`cas-worktree`](.claude/skills/cas-worktree/SKILL.md) | Starting a task: its own worktree, reached from Cowork too; `/cas-worktree <task>` |
 
 ## Big picture
 
@@ -164,6 +165,8 @@ limited as described above. Hooks run with `python3`.
 
 ## Test, concurrency, and hand-off expectations
 
+- Work on each task in its own git worktree (`cas-worktree` skill), unless the maintainer says to use the main
+  checkout; parallel sessions in one checkout mix their changes and block each other's git commands.
 - Reuse the nearest existing test class whenever practical. A security regression should fail on the vulnerable implementation and exercise the actual trust boundary, not merely assert an implementation detail.
 - Test web endpoints through `MockMvc` or the existing web-test infrastructure. Never instantiate controller classes directly in tests.
 - Prefer real protocol artifacts for crypto tests: sign/encrypt with matching test credentials, serialize and unmarshal when validating embedded XML, and include negative cases for tampering, blocked algorithms, or mismatched destinations.
