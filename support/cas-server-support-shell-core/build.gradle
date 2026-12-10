@@ -35,6 +35,7 @@ dependencies {
     implementation libraries.opensaml
     implementation libraries.dropwizard
     implementation libraries.javaparser
+    implementation libraries.hibernatetools
 
     testImplementation libraries.springshelltests
 }

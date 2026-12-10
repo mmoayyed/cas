@@ -693,9 +693,6 @@ ext.libraries = [
                 }
         ],
         okhttp                     : [
-                dependencies.create(libs.okhttp.urlconnection.get()) {
-                    exclude(group: "com.squareup.okio", module: "okio")
-                },
                 dependencies.create(libs.okio.get()) {
                 }
         ],
@@ -768,10 +765,6 @@ ext.libraries = [
                 dependencies.create(libs.jclouds.allcompute.get()) {
                     exclude(group: "commons-codec", module: "commons-codec")
                     exclude(group: "org.slf4j", module: "slf4j-api")
-                },
-                dependencies.create(libs.google.compute.engine.get()) {
-                    exclude(group: "commons-codec", module: "commons-codec")
-                    exclude(group: "org.slf4j", module: "slf4j-api")
                 }
         ],
         jaxbimpl                   : [
@@ -825,6 +818,17 @@ ext.libraries = [
                     exclude(group: "org.springframework.boot", module: "spring-boot-starter")
                 }
         ],
+        hibernatetools             : [
+                dependencies.create(libs.hibernate.ant.get()) {
+                    exclude(group: "org.hibernate", module: "hibernate-entitymanager")
+                    exclude(group: "org.hibernate", module: "hibernate-core")
+                    exclude(group: "org.hibernate.validator", module: "hibernate-validator")
+                    exclude(group: "org.javassist", module: "javassist")
+                    exclude(group: "xml-apis", module: "xml-apis")
+                    exclude(group: "org.dom4j", module: "dom4j")
+                    exclude(group: "org.glassfish.jaxb", module: "jaxb-runtime")
+                }
+        ],
         hibernate                  : [
                 dependencies.create(libs.hypersistence.utils.hibernate.get()) {
                     exclude(group: "javax.xml.bind", module: "jaxb-api")
@@ -833,15 +837,6 @@ ext.libraries = [
                 },
                 dependencies.create(libs.hibernate.core.get()) {
                     exclude(group: "org.hibernate", module: "hibernate-entitymanager")
-                    exclude(group: "org.hibernate.validator", module: "hibernate-validator")
-                    exclude(group: "org.javassist", module: "javassist")
-                    exclude(group: "xml-apis", module: "xml-apis")
-                    exclude(group: "org.dom4j", module: "dom4j")
-                    exclude(group: "org.glassfish.jaxb", module: "jaxb-runtime")
-                },
-                dependencies.create(libs.hibernate.ant.get()) {
-                    exclude(group: "org.hibernate", module: "hibernate-entitymanager")
-                    exclude(group: "org.hibernate", module: "hibernate-core")
                     exclude(group: "org.hibernate.validator", module: "hibernate-validator")
                     exclude(group: "org.javassist", module: "javassist")
                     exclude(group: "xml-apis", module: "xml-apis")
@@ -1643,11 +1638,6 @@ ext.libraries = [
                     exclude(group: "org.hamcrest", module: "hamcrest-core")
                     exclude(group: "junit", module: "junit")
                 },
-                dependencies.create(libs.mockito.inline.get()) {
-                    exclude(group: "org.hamcrest", module: "hamcrest-core")
-                    exclude(group: "junit", module: "junit")
-                    exclude(group: "org.mockito", module: "mockito-core")
-                },
                 dependencies.create(libs.mockito.junit.jupiter.get()) {
                     exclude(group: "org.mockito", module: "mockito-core")
                     exclude(group: "org.junit.jupiter", module: "junit-jupiter-api")
@@ -1658,21 +1648,6 @@ ext.libraries = [
                     exclude(group: "org.springframework.security", module: "spring-security-web")
                     exclude(group: "org.springframework", module: "spring-core")
                     exclude(group: "org.springframework", module: "spring-test")
-                },
-                dependencies.create(libs.spring.boot.starter.pulsar.test.get()) {
-                    exclude(group: "org.slf4j", module: "slf4j-api")
-                    exclude(group: "org.springframework.security", module: "spring-security-core")
-                    exclude(group: "org.springframework.security", module: "spring-security-web")
-                    exclude(group: "org.springframework", module: "spring-core")
-                    exclude(group: "org.springframework", module: "spring-test")
-                    exclude(group: "ch.qos.logback", module: "logback-core")
-                    exclude(group: "ch.qos.logback", module: "logback-classic")
-                    exclude(group: "org.springframework.boot", module: "spring-boot-starter-logging")
-                    exclude(group: "org.springframework.boot", module: "spring-boot-starter")
-                    exclude(group: "com.vaadin.external.google", module: "android-json")
-                },
-                
-                dependencies.create(libs.mockwebserver.get()) {
                 },
                 dependencies.create(libs.junit.jupiter.api.get()) {
                 },
@@ -4132,22 +4107,7 @@ ext.libraries = [
                     exclude(group: "org.webjars", module: "jquery")
                 },
                 dependencies.create(libs.mermaid.get()) {
-                    exclude(group: "org.webjars", module: "jquery")
-                    exclude(group: "org.webjars.npm", module: "mermaid-js__parser")
-                    exclude(group: "org.webjars.npm", module: "uuid")
-                    exclude(group: "org.webjars.npm", module: "cytoscape-cose-bilkent")
-                    exclude(group: "org.webjars.npm", module: "d3-sankey")
-                    exclude(group: "org.webjars.npm", module: "d3-dsv")
-                },
-                dependencies.create(libs.cytoscape.cose.bilkent.get()) {
-                    exclude(group: "org.webjars.npm", module: "cose-base")
-                },
-                dependencies.create(libs.d3.sankey.get()) {
-                    exclude(group: "org.webjars.npm", module: "d3-array")
-                    exclude(group: "org.webjars.npm", module: "d3-shape")
-                },
-                dependencies.create(libs.d3.dsv.get()) {
-                    exclude(group: "org.webjars.npm", module: "commander")
+                    transitive = false
                 },
                 dependencies.create(libs.trumbowyg.get()) {
                     exclude(group: "org.webjars", module: "jquery")

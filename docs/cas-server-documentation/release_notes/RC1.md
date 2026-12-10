@@ -2,6 +2,19 @@
 layout: default
 title: CAS - 8.2.0-RC1 Release Notes
 category: Planning
+palantir_images:
+  - src: img_1.png
+    alt: Palantir Tickets page browsing three ticket-granting tickets, with the selected ticket's details beside the table
+    title: Browse the ticket registry by type, user or everyone, with the selected ticket's lifetime, use and owner beside it
+  - src: img_2.png
+    alt: Palantir OpenID Connect discovery profile listing endpoints with copy buttons, and the supported scopes and claims
+    title: The OpenID Connect discovery profile at a glance, with endpoints ready to copy
+  - src: img_3.png
+    alt: Palantir Application Matching listing two applications that match an address, the first one used by CAS
+    title: Application Matching shows every application whose pattern matches an address, in evaluation order
+  - src: img_4.png
+    alt: Palantir MCP Server workbench listing the server's tools, resources and prompts, with one tool's description and parameters
+    title: What the MCP server offers, its tools, resources and prompts, ready to try from the workbench
 release:
   line: 8.2.0 development
   summary: >-
@@ -93,6 +106,19 @@ release:
       summary: >-
         New tools preview claims and SAML responses, check applications, rotate keys and revoke account access, with role-aware
         tool discovery and time limits for read tools that call external systems.
+  spotlight:
+    section: Palantir
+    kicker: Administration
+    title: Browse Tickets, Matching Applications, Discovery and MCP From Palantir
+    images: palantir_images
+    summary: >-
+      Palantir browses the ticket registry, shows which application CAS uses for an address, lays out the OpenID Connect
+      discovery profile and lists what the MCP server offers.
+    points:
+      - Tickets of a type, of one user or of everyone, with the selected ticket's lifetime, use and owner beside the table.
+      - Every application whose pattern matches an address, in the order CAS evaluates them, and the one CAS uses.
+      - The OpenID Connect discovery profile at a glance, with endpoints ready to copy, scopes, claims and flows.
+      - The tools, resources and prompts of the MCP server, ready to try from the workbench.
   facts:
     - label: Requires
       value: JDK 25
@@ -448,6 +474,8 @@ The [MCP server](../installation/Admin-MCP-Server.html) offers more tools, promp
 ### Palantir
 {: .new data-area="ui"}
 
+{% include imagegallery.html images=page.palantir_images gallery_id="palantir" %}
+
 - {: .new data-area="ui"} [Palantir](../installation/Admin-Dashboard.html) shows the OpenID Connect discovery profile
   at a glance: the issuer, endpoints ready to copy, scopes, claims, supported flows, security algorithms and methods,
   and the optional features turned on, with the whole document still a click away.
@@ -569,5 +597,14 @@ The [MCP server](../installation/Admin-MCP-Server.html) offers more tools, promp
   deployment: replica set members, standalone servers and the routers of sharded deployments. Each server is listed once
   with the features that use it, and a deployment that cannot be reached is shown as unavailable with the reason. Server-side HTTP sessions and the MongoDb configuration source, which keep their own connections, are not
   included.
+- {: .changed data-area="project"} CAS builds and deployments carry fewer libraries. Deployments that keep data in a
+  relational database no longer ship the Hibernate Ant and reverse engineering tools, with the Eclipse compiler and
+  platform libraries they bring; only the [CAS command-line shell](../installation/Configuring-Commandline-Shell.html)
+  uses them, to generate database schemas. The [admin dashboard](../installation/Admin-Dashboard.html) ships Mermaid as
+  the single bundled script it serves instead of about a hundred WebJARs, and
+  [Hazelcast discovery with Apache jclouds](../ticketing/Hazelcast-Ticket-Registry-AutoDiscovery-Apache-JClouds.html) no
+  longer carries an outdated copy of the Google Compute Engine provider or a second Bouncy Castle provider. An unused
+  OkHttp 2 client is gone, and tests no longer put the Apache Pulsar client and other unused test libraries on the
+  class path of every module.
 
 {% include release-footer.html %}

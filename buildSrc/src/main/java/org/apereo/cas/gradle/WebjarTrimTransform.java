@@ -48,7 +48,8 @@ public abstract class WebjarTrimTransform implements TransformAction<TransformPa
         "highlightjs", Pattern.compile("^languages/|^styles/(?!rainbow)"),
         "dexie", Pattern.compile("^dist/modern/|\\.mjs$"),
         "jquery", Pattern.compile("^(src|dist-module)/"),
-        "sweetalert2", Pattern.compile("^src/")
+        "sweetalert2", Pattern.compile("^src/"),
+        "mermaid", Pattern.compile("^(?!dist/mermaid\\.min\\.js$)")
     );
 
     private static final Pattern ALWAYS_KEPT = Pattern.compile("(^|/)(LICENSE|NOTICE|COPYING)[^/]*$", Pattern.CASE_INSENSITIVE);
