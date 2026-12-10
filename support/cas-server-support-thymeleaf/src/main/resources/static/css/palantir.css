@@ -2427,6 +2427,10 @@ select + span[role="combobox"] {
     background: #c62828;
 }
 
+.audit-action-warning {
+    background: #9a5b00;
+}
+
 .audit-action-unknown {
     background: #607d8b;
 }

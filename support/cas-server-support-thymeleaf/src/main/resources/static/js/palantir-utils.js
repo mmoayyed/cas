@@ -377,6 +377,7 @@ class PalantirScripts {
         tasks: ["charts"],
         logging: ["charts"],
         metrics: ["charts"],
+        mcp: ["charts", "ace"],
         users: ["access"]
     });
 
@@ -404,6 +405,7 @@ class PalantirScripts {
         mfa: ["mfa"],
         tenants: ["tenants"],
         cluster: ["cluster"],
+        mcp: ["mcp"],
         users: ["users"],
         home: ["home"]
     });
@@ -1795,6 +1797,35 @@ function placePalantirRecordCards(tableId, cardsId, prompt) {
 }
 
 /**
+ * The cards of the rows a table shows on its current page, each marked with its row, so that the row's context menu
+ * also opens on its card.
+ *
+ * @param {object} table the table the cards stand in for
+ * @param {Function} record the record a row carries, if any
+ * @param {Function} card draws the card of one record
+ * @returns {Array<object>} the cards, as elements
+ */
+function palantirRowCards(table, record, card) {
+    return table.rows({page: "current", search: "applied"}).indexes().toArray()
+        .map(index => ({index, value: record(table.row(index).data())}))
+        .filter(({value}) => value)
+        .map(({index, value}) => $(card(value)).attr("data-palantir-row", index));
+}
+
+/**
+ * The button that opens the actions of a card, the same as the context menu of its row in the table.
+ *
+ * @param {string} label what the card is, for the button's accessible name
+ * @returns {string} the button markup
+ */
+function palantirRecordCardMenuButton(label) {
+    return `<button type="button" class="palantir-icon-button palantir-record-card__menu" data-palantir-card-menu
+                aria-label="Actions for ${escapePalantirMarkup(label)}" title="More actions" aria-haspopup="menu">
+                <i class="mdi mdi-dots-vertical" aria-hidden="true"></i>
+            </button>`;
+}
+
+/**
  * Draw one card per row the table shows on its current page, once something was searched. A row carries the record
  * its card is drawn from.
  *
@@ -1808,11 +1839,9 @@ function renderPalantirRecordCards(table, cardsId, card, emptyMessage) {
     if (container.length === 0 || container.data("searched") === undefined) {
         return;
     }
-    const cards = table.rows({page: "current", search: "applied"}).data().toArray()
-        .filter(row => row.record)
-        .map(row => card(row.record));
+    const cards = palantirRowCards(table, row => row?.record, card);
     if (cards.length > 0) {
-        container.html(cards.join(""));
+        container.empty().append(cards);
         applyPalantirEndpointAccess(container[0]);
     } else {
         const message = table.search() === "" ? emptyMessage(container.data("searched")) : "Nothing matches that search.";
@@ -1856,6 +1885,93 @@ function palantirTextColumn(data, type) {
 function palantirCode(value) {
     const text = value === null || value === undefined ? "" : typeof value === "object" ? JSON.stringify(value) : String(value);
     return `<code>${escapePalantirMarkup(text)}</code>`;
+}
+
+/**
+ * How an audit action turned out, as its name tells: what failed or was refused, what was held back such as a throttled
+ * or unconfirmed request, and what succeeded. Each outcome is a regular expression over the action name; failure is
+ * checked first, since names such as INVALID also contain a success word.
+ */
+const PALANTIR_AUDIT_OUTCOMES = Object.freeze({
+    failure: "fail|deny|denied|error|exception|unauthori[sz]ed|unauthenticated|insufficient|invalid",
+    warning: "throttl|not_confirmed|declin|cancel|expire",
+    success: "success|succeed|grant|allow|valid"
+});
+
+/**
+ * The outcome of an audit action: failure, warning, success or unknown.
+ *
+ * @param action the audit action, such as AUTHENTICATION_SUCCESS
+ * @returns {string} the outcome
+ */
+function palantirAuditOutcome(action) {
+    const value = String(action ?? "");
+    return Object.entries(PALANTIR_AUDIT_OUTCOMES).find(([, pattern]) => new RegExp(pattern, "i").test(value))?.[0] ?? "unknown";
+}
+
+/**
+ * An audit action as a pill colored by its outcome, the same on every page that lists audit records.
+ *
+ * @param action the audit action
+ * @returns {string} the markup
+ */
+function palantirAuditAction(action) {
+    const text = String(action ?? "") || "N/A";
+    return `<span class="audit-action-tag audit-action-${palantirAuditOutcome(action)}" title="${escapePalantirMarkup(text)}">`
+        + `${escapePalantirMarkup(text).replaceAll("_", "_<wbr>")}</span>`;
+}
+
+/**
+ * Short-lived secrets Palantir keeps for the tab across a reload, such as the access token CAS issued to the MCP Server
+ * page: in session storage, so they go with the tab, bound to the Palantir user, and dropped once expired. Storage may be
+ * unavailable or full, in which case nothing is kept and the page asks again.
+ */
+class PalantirSessionSecrets {
+    static PREFIX = "palantir.secret.";
+
+    static user() {
+        return String($("#palantirPageTitle").attr("data-palantir-user") ?? "");
+    }
+
+    static keep(name, value, expiresAt = null) {
+        try {
+            window.sessionStorage.setItem(PalantirSessionSecrets.PREFIX + name,
+                JSON.stringify({user: PalantirSessionSecrets.user(), expiresAt, value}));
+        } catch (error) {
+            console.debug("Session storage is not available", error);
+        }
+    }
+
+    static read(name) {
+        try {
+            const stored = JSON.parse(window.sessionStorage.getItem(PalantirSessionSecrets.PREFIX + name) ?? "null");
+            if (stored && stored.user === PalantirSessionSecrets.user() && (stored.expiresAt === null || stored.expiresAt > Date.now())) {
+                return stored.value;
+            }
+        } catch (error) {
+            console.debug("Session storage is not available", error);
+        }
+        PalantirSessionSecrets.forget(name);
+        return null;
+    }
+
+    static forget(name) {
+        try {
+            window.sessionStorage.removeItem(PalantirSessionSecrets.PREFIX + name);
+        } catch (error) {
+            console.debug("Session storage is not available", error);
+        }
+    }
+
+    static forgetAll() {
+        try {
+            Object.keys(window.sessionStorage)
+                .filter(key => key.startsWith(PalantirSessionSecrets.PREFIX))
+                .forEach(key => window.sessionStorage.removeItem(key));
+        } catch (error) {
+            console.debug("Session storage is not available", error);
+        }
+    }
 }
 
 function palantirReadOnlyMessage(name) {
@@ -2472,7 +2588,7 @@ function contextMenuRow(options, context) {
 }
 
 function highlightContextMenuRow(options, context) {
-    $(`tr.${contextMenuActiveRowClass}`).removeClass(contextMenuActiveRowClass);
+    $(`.${contextMenuActiveRowClass}`).removeClass(contextMenuActiveRowClass);
     const $row = contextMenuRow(options, context);
     if ($row.length) {
         $row.addClass(contextMenuActiveRowClass);
@@ -2484,7 +2600,7 @@ function clearContextMenuRow(options, context) {
     if ($row.length) {
         $row.removeClass(contextMenuActiveRowClass);
     } else {
-        $(`tr.${contextMenuActiveRowClass}`).removeClass(contextMenuActiveRowClass);
+        $(`.${contextMenuActiveRowClass}`).removeClass(contextMenuActiveRowClass);
     }
 }
 
@@ -2685,7 +2801,7 @@ function initializeContextMenu({selector, callback, items, build, trigger = "rig
     $.contextMenu(contextMenuOptions);
 }
 
-function initializeDataTableContextMenu({table, selector, callback, items, trigger = "right"}) {
+function initializeDataTableContextMenu({table, selector, callback, items, cards = null, trigger = "right"}) {
     initializeContextMenu({
         selector: selector,
         trigger: trigger,
@@ -2711,6 +2827,62 @@ function initializeDataTableContextMenu({table, selector, callback, items, trigg
         callback: (key, options) => callback(key, options.context)
     });
     makeDataTableRowsKeyboardReachable(table, selector);
+    if (cards) {
+        initializeRecordCardContextMenu({table, cards, callback, items, trigger});
+    }
+}
+
+/**
+ * Give the cards that stand in for a table's rows the same actions as the rows: the row's context menu opens on its
+ * card, with a right click, the context menu key or Shift+F10, or the card's actions button, and a button of the card
+ * that names an action in <code>data-palantir-card-action</code> runs it as the menu would.
+ *
+ * @param table the DataTables instance
+ * @param {string} cards the id of the element that holds the cards
+ * @param callback runs the chosen action, given its key and the row's context
+ * @param items the menu items, or a function of the row's context that returns them
+ * @param {string} trigger what opens the menu
+ */
+function initializeRecordCardContextMenu({table, cards, callback, items, trigger = "right"}) {
+    const selector = `#${cards} [data-palantir-row]`;
+    const contextOf = $card => {
+        const row = table.row(Number($card.attr("data-palantir-row")));
+        const rowData = row.data();
+        return rowData ? {row: row, rowData: rowData, $row: $card, $trigger: $card} : false;
+    };
+    initializeContextMenu({
+        selector: selector,
+        trigger: trigger,
+        build: $trigger => contextOf($trigger.closest("[data-palantir-row]")),
+        items: items,
+        callback: (key, options) => callback(key, options.context)
+    });
+    const open = element => {
+        const bounds = element.getBoundingClientRect();
+        $(element).closest("[data-palantir-row]").contextMenu({x: bounds.left + window.scrollX, y: bounds.bottom + window.scrollY + 4});
+    };
+    $(`#${cards}`)
+        .off("click.palantirCardMenu")
+        .on("click.palantirCardMenu", "[data-palantir-card-menu]", event => {
+            event.preventDefault();
+            event.stopPropagation();
+            open(event.currentTarget);
+        })
+        .off("click.palantirCardAction")
+        .on("click.palantirCardAction", "[data-palantir-card-action]", event => {
+            const button = event.currentTarget;
+            const context = contextOf($(button).closest("[data-palantir-row]"));
+            if (context && !button.disabled && button.getAttribute("aria-disabled") !== "true") {
+                callback(button.dataset.palantirCardAction, context);
+            }
+        })
+        .off("keydown.palantirCardMenu")
+        .on("keydown.palantirCardMenu", "[data-palantir-row]", event => {
+            if (event.key === "ContextMenu" || (event.shiftKey && event.key === "F10")) {
+                event.preventDefault();
+                open($(event.currentTarget).find("[data-palantir-card-menu]")[0] ?? event.currentTarget);
+            }
+        });
 }
 
 /**
@@ -2733,7 +2905,7 @@ function makeDataTableRowsKeyboardReachable(table, selector) {
         if (event.key === "ContextMenu" || (event.shiftKey && event.key === "F10")) {
             event.preventDefault();
             const bounds = event.currentTarget.getBoundingClientRect();
-            $(event.currentTarget).contextMenu({x: bounds.left + 24, y: bounds.top + bounds.height / 2});
+            $(event.currentTarget).contextMenu({x: bounds.left + window.scrollX + 24, y: bounds.top + window.scrollY + bounds.height / 2});
         } else if (event.key === "Enter") {
             event.preventDefault();
             $(event.currentTarget).trigger("click");

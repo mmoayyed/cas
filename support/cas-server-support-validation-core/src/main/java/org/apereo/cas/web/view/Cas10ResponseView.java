@@ -8,6 +8,7 @@ import org.apereo.cas.authentication.attribute.AttributeDefinitionStore;
 import org.apereo.cas.services.ServicesManager;
 import org.apereo.cas.services.web.view.AbstractCasView;
 import org.apereo.cas.util.LoggingUtils;
+import org.apereo.cas.util.RegexUtils;
 import org.apereo.cas.validation.AuthenticationAttributeReleasePolicy;
 import org.apereo.cas.validation.CasProtocolAttributesRenderer;
 import lombok.val;
@@ -26,7 +27,7 @@ import jakarta.servlet.http.HttpServletResponse;
  * @since 3.0.0
  */
 public class Cas10ResponseView extends AbstractCasView {
-    private static final Pattern LINE_BREAKS = Pattern.compile("\\R");
+    private static final Pattern LINE_BREAKS = RegexUtils.createPattern("\\R");
 
     public Cas10ResponseView(final boolean successResponse,
                              final ProtocolAttributeEncoder protocolAttributeEncoder,

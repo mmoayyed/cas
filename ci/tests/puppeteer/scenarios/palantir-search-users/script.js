@@ -301,13 +301,15 @@ async function verifyUserLookup(page, failures) {
         headers: $("#userLookupActivityTable thead th").toArray().map((cell) => cell.textContent.trim()),
         targets: $("#userLookupActivityTable tbody td:nth-child(3)").toArray()
             .filter((cell) => $(cell).find(".audit-target-application, .audit-target-value, .audit-target-none").length > 0).length,
+        actions: $("#userLookupActivityTable tbody td:nth-child(2)").toArray()
+            .filter((cell) => $(cell).find(".audit-action-tag:is(.audit-action-success, .audit-action-failure, .audit-action-warning, .audit-action-unknown)").length === 1).length,
         rows: $("#userLookupActivityTable tbody tr").not(":has(.dt-empty)").length
     }));
     await cas.log(`Recent activity of the user: ${JSON.stringify(activity)}`);
     if (activity.shown) {
         assert(JSON.stringify(activity.headers) === JSON.stringify(["When", "Action", "Target", "Resource", "Client"]));
-        assert(activity.targets === activity.rows);
-        await cas.logg("Recent activity lists the target of each record, as the audit log does");
+        assert(activity.targets === activity.rows && activity.actions === activity.rows);
+        await cas.logg("Recent activity lists the outcome and target of each record, as the audit log does");
     }
     await cas.screenshot(page);
     const linked = await page.evaluate(() => location.hash);
@@ -551,7 +553,9 @@ async function verifyRevokeAllConsent(page) {
 /**
  * Browse the ticket-granting tickets of casuser on the Tickets page: the table lists only that user's tickets, with
  * their ids shortened and never in the address; selecting one shows its facts and the time it has left beside the
- * table, Copy copies the whole id and Show JSON shows the decoded ticket.
+ * table, Copy copies the whole id and Show JSON shows the decoded ticket. The counts by type come from the statistics
+ * endpoint, which keeps its counts for 15 seconds and was read when the page opened, possibly while the sessions just
+ * ended were gone; they are read again until the tickets are counted.
  *
  * @param page the puppeteer page
  * @param ticket a ticket-granting ticket of casuser
@@ -567,6 +571,10 @@ async function verifyTicketBrowser(page, ticket) {
     ]);
     assert(response.ok(), `Browsing the tickets of casuser answered ${response.status()}`);
     await page.waitForFunction(() => $("#ticketsTable").DataTable().rows().count() > 0, {timeout: 30000});
+    await page.waitForFunction(async () => {
+        await Promise.resolve(PalantirTicketBrowser.count()).catch(() => null);
+        return $("#ticketTypeCounts [data-ticket-prefix]").length > 0;
+    }, {polling: 2000, timeout: 40000});
     const browsed = await page.evaluate((id) => {
         const rows = $("#ticketsTable").DataTable().rows().data().toArray();
         return {
@@ -775,6 +783,8 @@ async function verifyThrottlesUsername(page) {
 /**
  * Fail to sign in as a user several times from another browser, then unlock that user from the Throttles page: the
  * page asks first, naming the user, removes every throttled attempt of the user in one request, and shows none left.
+ * Sign-in asks for the username first; once the user is throttled, CAS refuses that step (423) and no password is
+ * asked for, which ends the attempts.
  *
  * @param browser the puppeteer browser
  * @param page the puppeteer page
@@ -789,7 +799,18 @@ async function verifyUnlockUser(browser, page) {
     const context = await browser.createBrowserContext();
     const other = await cas.newPage(context);
     for (let attempt = 0; attempt < 3; attempt++) {
-        await signInWithPassword(other, username, "WrongPassword");
+        await cas.gotoLogin(other);
+        await cas.type(other, "#username", username);
+        await cas.pressEnter(other);
+        await cas.waitForNavigation(other);
+        const asked = await other.waitForSelector("#password", {visible: true, timeout: 5000}).then(() => true, () => false);
+        if (!asked) {
+            await cas.log(`${username} is throttled after ${attempt} failed attempt(s)`);
+            break;
+        }
+        await cas.type(other, "#password", "WrongPassword", true);
+        await cas.pressEnter(other);
+        await cas.waitForNavigation(other);
     }
     await context.close();
     const before = await page.evaluate(async (user) => (await $.get(`${CasActuatorEndpoints.throttles()}?username=${user}`)).length, username);

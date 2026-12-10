@@ -1,6 +1,7 @@
 package org.apereo.cas.mcp;
 
 import module java.base;
+import org.apereo.cas.util.RegexUtils;
 import lombok.experimental.UtilityClass;
 import lombok.val;
 import org.apache.commons.lang3.StringUtils;
@@ -30,18 +31,18 @@ public class CasMcpRedaction {
      */
     public static final String REDACTED = "<redacted>";
 
-    private static final Pattern SECRET_NAME = Pattern.compile(
+    private static final Pattern SECRET_NAME = RegexUtils.createPattern(
         "(?i).*(secrets?|password|passphrase|apikey|accesskey|privatekey|secretkey|signingkey|encryptionkey)$");
 
-    private static final Pattern CREDENTIAL_NAME = Pattern.compile("(?i).*(token|credentials?|assertion)$");
+    private static final Pattern CREDENTIAL_NAME = RegexUtils.createPattern("(?i).*(token|credentials?|assertion)$");
 
-    private static final Pattern HEADERS_NAME = Pattern.compile("(?i).*headers$");
+    private static final Pattern HEADERS_NAME = RegexUtils.createPattern("(?i).*headers$");
 
-    private static final Pattern TICKET_ID_NAME = Pattern.compile("(?i)ticketId");
+    private static final Pattern TICKET_ID_NAME = RegexUtils.createPattern("(?i)ticketId");
 
-    private static final Pattern URL = Pattern.compile("(?i)\\b([a-z][a-z0-9+.-]*://)([^\\s\"'<>]+)");
+    private static final Pattern URL = RegexUtils.createPattern("(?i)\\b([a-z][a-z0-9+.-]*://)([^\\s\"'<>]+)");
 
-    private static final Pattern SECRET_QUERY_PARAMETER = Pattern.compile(
+    private static final Pattern SECRET_QUERY_PARAMETER = RegexUtils.createPattern(
         "(?i)(.*[_.-])?(token|secret|password|passwd|pwd|key|apikey|signature|sig|code|assertion|credentials?|auth)");
 
     private static final String JWKS_NAME = "jwks";

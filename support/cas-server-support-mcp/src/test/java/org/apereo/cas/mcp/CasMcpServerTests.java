@@ -83,6 +83,7 @@ import java.security.cert.X509Certificate;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.httpBasic;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
@@ -122,10 +123,18 @@ class CasMcpServerTests {
     @Nested
     @SpringBootTest(classes = BaseCasMcpTests.SharedTestConfiguration.class,
         webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
+    @TestPropertySource(properties = {
+        "management.endpoints.web.exposure.include=mcpSessions",
+        "management.endpoint.mcpSessions.access=UNRESTRICTED"
+    })
     class ProtocolTests extends BaseCasMcpTests {
         @Autowired
         @Qualifier(ServicesManager.BEAN_NAME)
         private ServicesManager servicesManager;
+
+        @Autowired
+        @Qualifier("casMcpSessionsEndpoint")
+        private CasMcpSessionsEndpoint casMcpSessionsEndpoint;
 
         @Autowired
         @Qualifier("casMcpAuditor")
@@ -273,7 +282,8 @@ class CasMcpServerTests {
 
         /**
          * A session belongs to the user who started it: another user who names it is answered as if it did not exist, and
-         * the attempt is audited.
+         * the attempt is audited. Administrators see the session by its reference, never its identifier, and may end it,
+         * after which it is answered as if it did not exist; ending it is audited.
          */
         @Test
         void verifySessionIsBoundToItsUser() throws Throwable {
@@ -288,6 +298,33 @@ class CasMcpServerTests {
             assertTrue(casMcpAuditor.getAccessOperations().stream().anyMatch(operation -> "mcpoperator".equals(operation.operator())
                 && "session".equals(operation.operation()) && operation.outcome() == CasMcpOperation.Outcome.DENIED));
             assertTrue(send(MCP_ADMIN, sessionId, jsonRpcRequest("tools/list", "{}")).contains("explainLogin"));
+
+            val reference = CasMcpSessionRegistry.referenceOf(sessionId);
+            val listed = casMcpSessionsEndpoint.sessions().stream()
+                .filter(session -> reference.equals(session.reference())).findFirst().orElseThrow();
+            assertEquals("mcpadmin", listed.user());
+            assertNull(listed.client());
+            assertFalse(listed.lastUsed().isBefore(listed.started()));
+            assertNotNull(listed.expires());
+            assertFalse(listed.toString().contains(sessionId));
+            assertEquals(HttpStatus.NOT_FOUND, casMcpSessionsEndpoint.end(CasMcpSessionRegistry.REFERENCE_PREFIX + "unknown").getStatusCode());
+            assertEquals(reference, Objects.requireNonNull(casMcpSessionsEndpoint.end(reference).getBody()).reference());
+            assertTrue(casMcpAuditor.getEndedSessions().stream().anyMatch(operation -> reference.equals(operation.arguments().get("session"))
+                && "mcpadmin".equals(operation.arguments().get("user"))));
+            assertTrue(casMcpSessionsEndpoint.sessions().stream().noneMatch(session -> reference.equals(session.reference())));
+            mockMvc.perform(post(MCP_ENDPOINT)
+                    .with(MCP_ADMIN)
+                    .header(MCP_SESSION_ID, sessionId)
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .accept(MediaType.APPLICATION_JSON, MediaType.TEXT_EVENT_STREAM)
+                    .content(jsonRpcRequest("tools/list", "{}")))
+                .andExpect(status().isNotFound());
+
+            val ended = initialize(MCP_ADMIN);
+            mockMvc.perform(delete(MCP_ENDPOINT).with(MCP_ADMIN).header(MCP_SESSION_ID, ended))
+                .andExpect(status().is2xxSuccessful());
+            assertTrue(casMcpSessionsEndpoint.sessions().stream()
+                .noneMatch(session -> CasMcpSessionRegistry.referenceOf(ended).equals(session.reference())));
         }
 
         /**
@@ -493,6 +530,10 @@ class CasMcpServerTests {
                 """));
             val healthText = JsonPath.<String>read(health, "$.result.messages[0].content.text");
             assertTrue(healthText.contains("lintServices") && healthText.contains("listJwksKeys"), healthText);
+            assertTrue(casMcpAuditor.getOperations().stream().anyMatch(operation -> CasMcpPrompts.DEPLOYMENT_HEALTH_REVIEW.equals(operation.operation())
+                && "mcpadmin".equals(operation.operator()) && operation.outcome() == CasMcpOperation.Outcome.SUCCESS));
+            assertTrue(casMcpAuditor.getOperations().stream().anyMatch(operation -> CasMcpPrompts.RESPOND_TO_COMPROMISED_ACCOUNT.equals(operation.operation())
+                && "casuser".equals(operation.arguments().get("username"))));
 
             val clientId = registerOidcClient(servicesManager, true);
             val completion = send(MCP_ADMIN, sessionId, jsonRpcRequest("completion/complete", """

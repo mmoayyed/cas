@@ -7,6 +7,7 @@ import org.apereo.cas.mcp.CasMcpRedaction;
 import org.apereo.cas.services.RegisteredService;
 import org.apereo.cas.services.ServicesManager;
 import org.apereo.cas.services.util.RegisteredServiceJsonSerializer;
+import org.apereo.cas.util.RegexUtils;
 import com.fasterxml.jackson.annotation.JsonInclude;
 import lombok.RequiredArgsConstructor;
 import lombok.val;
@@ -148,10 +149,8 @@ public class CasServiceManagementTools {
         if (StringUtils.isBlank(candidate.getServiceId())) {
             errors.add("The service id pattern is blank");
         } else {
-            try {
-                Pattern.compile(candidate.getServiceId());
-            } catch (final PatternSyntaxException e) {
-                errors.add("The service id pattern is not a valid regular expression: " + e.getDescription());
+            if (!RegexUtils.isValidRegex(candidate.getServiceId())) {
+                errors.add("The service id pattern is not a valid regular expression: " + candidate.getServiceId());
             }
         }
         if (StringUtils.isBlank(candidate.getName())) {

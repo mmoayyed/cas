@@ -31,6 +31,7 @@ class Tabs {
     static CLUSTER = new PalantirDashboardTab("Cluster & High Availability Tab", 15, "v", "cluster");
     static USERS = new PalantirDashboardTab("Users Tab", 16, "i", "users");
     static HOME = new PalantirDashboardTab("Home", 17, "g", "home");
+    static MCP_SERVER = new PalantirDashboardTab("MCP Server Tab", 18, "j", "mcp");
     static SETTINGS = new PalantirDashboardTab("Settings Dialog", 100, ",", "settings");
     static LOGOUT = new PalantirDashboardTab("Logout", 200, "x", "logout");
 
@@ -656,6 +657,7 @@ function activateDashboardTab(idx) {
                 $("#palantirSettingsDialog").dialog("open");
                 break;
             case Tabs.LOGOUT.index:
+                PalantirSessionSecrets.forgetAll();
                 const url = retrieveDashboardUrl();
                 const form = document.createElement('form');
                 form.method = 'POST';
@@ -754,6 +756,16 @@ function processNavigationTabs() {
     }
     if (!CasActuatorEndpoints.startup()) {
         hideElements($("#casstartuptab").parent());
+    }
+    if (!CasActuatorEndpoints.mcpServer()) {
+        hideElements($("#mcpServerTabButton"));
+        hideElements($(`#attribute-tab-${Tabs.MCP_SERVER.index}`));
+    }
+    if (!CasActuatorEndpoints.auditLog()) {
+        hideElements($("#mcpaccesstab").parent());
+    }
+    if (!CasActuatorEndpoints.mcpSessions()) {
+        hideElements($("#mcpsessionstab").parent());
     }
     if (!CasActuatorEndpoints.dependencies()) {
         hideElements($("#system-info-tabs"));

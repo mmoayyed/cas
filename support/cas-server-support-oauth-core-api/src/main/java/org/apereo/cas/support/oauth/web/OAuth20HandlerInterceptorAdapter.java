@@ -34,7 +34,7 @@ import jakarta.servlet.http.HttpServletResponse;
  */
 @RequiredArgsConstructor
 public class OAuth20HandlerInterceptorAdapter implements AsyncHandlerInterceptor {
-    private static final Pattern PATH_PARAMETERS = Pattern.compile(";[^/]*");
+    private static final Pattern PATH_PARAMETERS = RegexUtils.createPattern(";[^/]*");
 
     /**
      * Access token interceptor.

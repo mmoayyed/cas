@@ -1011,7 +1011,6 @@ function mfaDeviceCard(device) {
     const escape = escapePalantirMarkup;
     const kind = mfaDeviceKind(device);
     const id = String(device.id ?? "");
-    const providerId = device?.details?.providerId ?? "Unknown";
     const name = device.name || id || "Unnamed device";
     const source = device.source || "Multifactor device";
     const lastUsed = palantirRecordDate(device.lastUsedDateTime);
@@ -1021,8 +1020,7 @@ function mfaDeviceCard(device) {
         ["Last used", lastUsed ? palantirRecordWhen(lastUsed) : null, "is-text"]]
         .filter(([, value]) => value !== undefined && value !== null && String(value).trim() !== "");
     return `
-        <article class="palantir-record-card is-mfa${expired ? " is-expired" : ""}" data-mfa-device="${escape(id)}"
-                 data-mfa-provider="${escape(providerId)}" aria-label="${escape(name)}">
+        <article class="palantir-record-card is-mfa${expired ? " is-expired" : ""}" aria-label="${escape(name)}">
             <header class="palantir-record-card__head">
                 <span class="palantir-protocol-badge is-mfa" title="${escape(source)}"><i class="mdi ${kind.icon}" aria-hidden="true"></i></span>
                 <div class="palantir-record-card__title">
@@ -1039,13 +1037,10 @@ function mfaDeviceCard(device) {
             ${details.length > 0 ? `<dl class="palantir-record-card__details">${details.map(([label, value, style]) => `
                 <div><dt>${label}</dt><dd class="${style}" title="${escape(value)}">${escape(value)}</dd></div>`).join("")}</dl>` : ""}
             <footer class="palantir-record-card__actions">
-                <button type="button" class="palantir-button" data-mfa-action="copy"${id === "" ? " disabled" : ""}>
+                <button type="button" class="palantir-button" data-palantir-card-action="copy"${id === "" ? " disabled" : ""}>
                     <i class="mdi mdi-content-copy" aria-hidden="true"></i>Copy ID
                 </button>
-                <button type="button" class="palantir-icon-button palantir-record-card__delete" data-mfa-action="remove"
-                        data-palantir-write="mfaDevices" aria-label="Remove ${escape(name)}" title="Remove device">
-                    <i class="mdi mdi-delete-outline" aria-hidden="true"></i>
-                </button>
+                ${palantirRecordCardMenuButton(name)}
             </footer>
         </article>`;
 }
@@ -1092,28 +1087,18 @@ async function initializeMultifactorOperations() {
     initializeDataTableContextMenu({
         table: mfaDevicesTable,
         selector: "#mfaDevicesTable tbody tr",
-        items: {
+        cards: "mfaDevicesCards",
+        items: context => ({
+            copy: {name: "Copy Device ID", icon: contextMenuIcon("mdi-content-copy"), visible: String(context.rowData.key ?? "") !== ""},
+            separator: "---------",
             remove: {name: "Remove MFA Device", write: "mfaDevices", icon: contextMenuIcon("mdi-delete")}
-        },
+        }),
         callback: (key, context) => {
-            if (key === "remove") {
+            if (key === "copy") {
+                copyToClipboard(String(context.rowData.key));
+            } else if (key === "remove") {
                 removeMfaDevice(context.rowData);
             }
-        }
-    });
-
-    $("#mfaDevicesCards").off("click").on("click", "[data-mfa-action]", event => {
-        const button = event.currentTarget;
-        const card = button.closest("[data-mfa-device]");
-        const row = mfaDevicesTable.rows((index, data) => String(data.key) === card.dataset.mfaDevice
-            && data.providerId === card.dataset.mfaProvider).data().toArray()[0];
-        if (!row) {
-            return;
-        }
-        if (button.dataset.mfaAction === "copy") {
-            copyToClipboard(String(row.key));
-        } else if (button.dataset.mfaAction === "remove") {
-            removeMfaDevice(row);
         }
     });
 

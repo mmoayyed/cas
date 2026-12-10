@@ -35,12 +35,18 @@ class PalantirCredentialStatus {
      * Offer the tab when the endpoint is enabled, and wire the lookup, the filter, the actions and the copy buttons.
      */
     static initialize() {
-        if (!CasActuatorEndpoints.oidcVcStatus()) {
+        if (CasActuatorEndpoints.oidcVc()) {
+            showElements($("#credentialstatus").parent());
+        } else {
             hideElements($("#credentialstatus").parent());
             hideElements($("#credentialstatus-tab"));
+        }
+        if (!CasActuatorEndpoints.oidcVcStatus()) {
+            hideElements($("#credentialissued").parent());
+            hideElements($("#credentialissued-tab"));
             return;
         }
-        showElements($("#credentialstatus").parent());
+        showElements($("#credentialissued").parent());
         $("#credentialStatusLookupButton").off("click").on("click", () => {
             const username = String($("#credentialStatusUsername").val() ?? "").trim();
             if (username === "") {
@@ -343,6 +349,10 @@ class PalantirCredentialStatus {
         const tabs = $("#authentication-tabs");
         if (tabs.data("ui-tabs")) {
             tabs.tabs("option", "active", tabs.find("> ul > li").index($("#credentialstatus").parent()));
+        }
+        const inner = $("#credentials-tabs");
+        if (inner.data("ui-tabs")) {
+            inner.tabs("option", "active", inner.find("> ul > li").index($("#credentialissued").parent()));
         }
         $("#credentialStatusUsername").val(username).trigger("input");
         return PalantirCredentialStatus.lookUp(username);

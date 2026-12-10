@@ -246,32 +246,19 @@ class PalantirAuditRecords {
         }
     }
 
-    static AUDIT_FAILURE = "fail|deny|denied|error|exception|unauthori[sz]ed|invalid";
-
-    static AUDIT_SUCCESS = "success|succeed|grant|allow|valid";
-
     static AUDIT_ACTION_PATTERNS = {
-        failure: `(${PalantirAuditRecords.AUDIT_FAILURE})`,
-        success: `^(?!.*(${PalantirAuditRecords.AUDIT_FAILURE})).*(${PalantirAuditRecords.AUDIT_SUCCESS})`,
-        unknown: `^(?!.*(${PalantirAuditRecords.AUDIT_FAILURE}|${PalantirAuditRecords.AUDIT_SUCCESS}))`
+        failure: `(${PALANTIR_AUDIT_OUTCOMES.failure})`,
+        warning: `^(?!.*(${PALANTIR_AUDIT_OUTCOMES.failure})).*(${PALANTIR_AUDIT_OUTCOMES.warning})`,
+        success: `^(?!.*(${PALANTIR_AUDIT_OUTCOMES.failure}|${PALANTIR_AUDIT_OUTCOMES.warning})).*(${PALANTIR_AUDIT_OUTCOMES.success})`,
+        unknown: `^(?!.*(${PALANTIR_AUDIT_OUTCOMES.failure}|${PALANTIR_AUDIT_OUTCOMES.warning}|${PALANTIR_AUDIT_OUTCOMES.success}))`
     };
 
     static auditActionType(action) {
-        const value = String(action ?? "").toLowerCase();
-        if (new RegExp(PalantirAuditRecords.AUDIT_FAILURE, "i").test(value)) {
-            return "failure";
-        }
-        if (new RegExp(PalantirAuditRecords.AUDIT_SUCCESS, "i").test(value)) {
-            return "success";
-        }
-        return "unknown";
+        return palantirAuditOutcome(action);
     }
 
     static renderAuditAction(action) {
-        const type = PalantirAuditRecords.auditActionType(action);
-        const text = action || "N/A";
-        return `<span class="audit-action-tag audit-action-${type}" title="${escapePalantirMarkup(text)}">`
-            + `${escapePalantirMarkup(text).replaceAll("_", "_<wbr>")}</span>`;
+        return palantirAuditAction(action);
     }
 
     static renderAuditPrincipal(principal) {
@@ -334,8 +321,8 @@ class PalantirAuditRecords {
 
     static auditActionChartColors(action) {
         const type = PalantirAuditRecords.auditActionType(action);
-        if (type === "success" || type === "failure") {
-            const status = type === "success" ? "UP" : "DOWN";
+        if (type !== "unknown") {
+            const status = {success: "UP", failure: "DOWN", warning: "WARN"}[type];
             return {
                 background: palantirStatusColor(status, .45),
                 border: palantirStatusColor(status)

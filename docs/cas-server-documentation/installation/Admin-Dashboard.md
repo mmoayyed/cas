@@ -186,6 +186,28 @@ own panels wait; once CAS answers again, Palantir offers to reload. A restart th
 recognized by when CAS last started; Palantir also says so when CAS seems to restart too quickly to notice, or takes
 longer than usual.
 
+The *MCP Server* page, under *Platform*, lists what the [MCP server](Admin-MCP-Server.html) offers AI clients: its tools,
+resources and prompts, with what each one does, its parameters, whether it changes CAS, the role it needs and how long it
+may run. Signed in to the MCP server, it runs them as any MCP client would: a tool is called with a form built from its parameters, or with JSON, and
+shows its result, the messages exchanged and the calls made so far. Tools that change CAS ask for confirmation first, and
+tools the credentials do not allow are marked as such.
+
+When [OpenID Connect](../authentication/OIDC-Authentication.html) is also included, Palantir signs in to the MCP server
+with CAS: CAS opens in a new window, signs the person in, asks them to allow Palantir to use the MCP server and hands
+Palantir an [access token](Admin-MCP-Server.html#oauth-access-tokens) for it, so what they may do follows from the
+attributes CAS resolves for them. CAS registers Palantir as an OpenID Connect application for this on its own, without
+anything to configure, and keeps it out of the list of applications. The credentials of an MCP administrator or operator
+work as well. Palantir keeps the access token for the browser tab, so that reloading the page connects again with it
+until it expires or the MCP server refuses it; disconnecting, signing out of Palantir or closing the tab forgets it.
+A username and password are kept only while the page is open.
+
+Beside the workbench, *Access* lists what the MCP endpoint did with the requests it received, from the audit log: tool
+calls, resource reads and prompt requests with their outcome, requests refused before they reached the MCP server, such as
+failed or throttled authentications and access tokens that lack a scope, and the sessions administrators ended, with
+requests per hour by outcome when the audit storage can count them. *Sessions* lists the MCP sessions of the CAS node,
+with the user and client of each and when it was started and last used, and ends one from its menu; its client then
+has to start a new session.
+
 *System Metrics* opens on a board of pinned metrics, each with its current value in its own unit, a trend while the
 page is open and a warning when usage passes three quarters or nine tenths; the pins are kept in the browser. The
 explorer lists every metric by family, filterable by name, and shows the selected one's statistics, with the average
@@ -201,13 +223,19 @@ The authentication section lists, under *Interrupts*, which [interrupt](../webfl
 a user would see at login, optionally signing in to a given application: the message, links and data of the interrupt,
 whether it blocks the login, and what each interrupt source answered.
 
-Under *Verifiable Credentials*, the authentication section lists the
+Under *Verifiable Credentials*, the authentication section has two tabs. *Issued Credentials* lists the
 [verifiable credentials](../authentication/OIDC-Authentication-Verifiable-Credentials.html#credential-status) issued to a user
 that carry a status, until they expire: each one's name, as the issuer metadata gives it, its status, the application
 it was issued through and when it expires, with its identifiers and status list entry under *Details*. The list can be
 narrowed by status. A valid credential can be suspended or revoked, a suspended one reinstated or revoked, and a revoked
 one reinstated; revoking and reinstating a revoked credential ask first. Wallets and verifiers see the change the next
 time they read the status list. The link `#authentication/credentials` opens it.
+
+*Deferred Issuance* lists the requests for verifiable credentials that CAS
+[holds for a decision](../authentication/OIDC-Authentication-Verifiable-Credentials.html#deferred-credential-endpoint): each one's
+transaction, user, application, credential, number of credentials, status and when it was requested. A request is
+approved or denied from its menu; denying asks first. The wallet collects the credentials, or is told they will not be
+issued, the next time it asks. The link `#authentication/credentials/deferred-issuance` opens it.
 
 Under *Impersonation*, it shows the accounts a user may [impersonate](../authentication/Surrogate-Authentication.html)
 as cards, or says that the user may impersonate any account or none. When attribute resolution is available, each card

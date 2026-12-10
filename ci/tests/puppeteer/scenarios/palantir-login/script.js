@@ -467,6 +467,13 @@ async function verifyLoggerReset(page) {
     const root = await page.evaluate(() => $("#loggersTable").DataTable().rows().data().toArray()
         .filter((row) => /data-logger='root'/i.test(String(row[1]))).map((row) => String(row[1]).includes("data-logger-reset")));
     assert(root.every((offered) => !offered), "The root logger offers no reset");
+    await page.click("#loggersTable tbody tr:has([data-logger-reset]) td:first-child", {button: "right"});
+    await page.waitForSelector(".context-menu-list .context-menu-item", {visible: true, timeout: 10000});
+    const menu = await page.evaluate(() => $(".context-menu-list:visible .context-menu-item:not(.context-menu-separator)")
+        .toArray().map((item) => item.textContent.trim()));
+    assert(["Copy Logger Name", "Use the Inherited Level"].every((label) => menu.includes(label)), `Logger menu: ${menu.join(", ")}`);
+    await page.keyboard.press("Escape");
+    await page.waitForFunction(() => $(".context-menu-list:visible").length === 0, {timeout: 10000});
     const logger = await page.$eval(button, (element) => element.dataset.loggerReset);
     const [response] = await Promise.all([
         page.waitForResponse((answer) => answer.request().method() === "POST"
@@ -1259,7 +1266,14 @@ async function verifyAuthenticationHandlerCards(page) {
         return count;
     }, shown.first);
     assert(narrowed >= 1 && narrowed <= shown.cards);
-    await cas.logg("Authentication handlers show as cards that follow the table's search");
+    await page.click("#authenticationHandlersCards .palantir-record-card [data-palantir-card-menu]");
+    await page.waitForSelector(".context-menu-list .context-menu-item", {visible: true, timeout: 10000});
+    const menu = await page.evaluate(() => $(".context-menu-list:visible .context-menu-item:not(.context-menu-separator)")
+        .toArray().map((item) => item.textContent.trim()));
+    assert(["Copy Handler Name", "Copy Handler Type"].every((label) => menu.includes(label)), `Card menu: ${menu.join(", ")}`);
+    await page.keyboard.press("Escape");
+    await page.waitForFunction(() => $(".context-menu-list:visible").length === 0, {timeout: 10000});
+    await cas.logg("Authentication handlers show as cards that follow the table's search and offer the row's actions");
 }
 
 /**

@@ -388,17 +388,25 @@ The [MCP server](../installation/Admin-MCP-Server.html) offers more tools, promp
   discovery scopes, and the consent page explains what they let the application do. Clients that register themselves and
   ask for no scope get `mcp:read` but not `mcp:write`, nor the scopes of verifiable credentials, which they must ask for.
 - {: .changed data-area="operations"} Tools that only read but call systems outside of CAS end with an error once
-  `cas.mcp.tool-timeout`{: .cas-setting} passes, instead of holding the client. The server no longer advertises list change
+  their time limit passes, instead of holding the client. The server no longer advertises list change
   notifications it cannot send, and the server instructions and the descriptions of the tools that return values from people
   or applications ask agents to treat those values as data, never as instructions.
 - {: .changed data-area="operations"} Only users with an MCP role may use the MCP endpoint, and each session belongs to the
-  user who started it. Sessions unused for `cas.mcp.session-idle-timeout`{: .cas-setting} (thirty minutes) end, and a node
-  keeps at most `cas.mcp.max-sessions`{: .cas-setting} (a thousand). Requests from browser origins other than CAS and those
+  user who started it. Sessions unused for thirty minutes end, and a node
+  keeps at most a thousand, by default. Requests from browser origins other than CAS and those
   CORS allows are refused, failed authentications are throttled with the failure settings of authentication throttling, and
   failed authentications, step-up refusals and other refused requests are audited as `MCP_ACCESS_*`.
 - {: .fixed data-area="operations"} Secrets no longer reach the audit trail through the arguments of MCP calls, such as a
   service definition, a JWT or a ticket identifier, and service definitions returned to MCP clients no longer show tokens,
   HTTP header values or the credentials in URLs.
+- {: .fixed data-area="operations"} The MCP tool that describes webflows no longer reports the login flow and others as
+  empty, without states, when no one has logged in since CAS started.
+- {: .changed data-area="operations"} One caller may call each MCP tool that calls systems outside of CAS or changes CAS
+  at most thirty times a minute by default; a call over the limit fails with an error
+  that says when to try again. Prompt requests are audited like tool calls, and administrators can
+  [list and end](../installation/Admin-MCP-Server.html#transport) the MCP sessions of a node.
+- {: .fixed data-area="operations"} The time limit of MCP tools that call systems outside of CAS applies even when the
+  tools that change CAS are turned off.
 
 ### REST Ticket API
 {: .fixed data-area="protocols"}
@@ -458,7 +466,8 @@ The [MCP server](../installation/Admin-MCP-Server.html) offers more tools, promp
 - {: .new data-area="ui"} [Palantir](../installation/Admin-Dashboard.html) lists the
   [verifiable credentials](../authentication/OIDC-Authentication-Verifiable-Credentials.html#credential-status) issued
   to a user, with their status, on the Authentication page, where one can be suspended, revoked or reinstated, and on
-  the Users page.
+  the Users page. Next to them, under the same tab, *Deferred Issuance* lists the credential requests waiting for a decision, each approved or
+  denied from its menu.
 - {: .new data-area="ui"} [Palantir](../installation/Admin-Dashboard.html) shows which application CAS uses for an
   address: *Application Matching* on the Access page lists every application whose pattern matches it, in evaluation
   order, with the one CAS uses and the ones it never reaches, as the applications endpoint now answers. The applications
@@ -497,6 +506,17 @@ The [MCP server](../installation/Admin-MCP-Server.html) offers more tools, promp
 - {: .new data-area="ui"} [Palantir](../installation/Admin-Dashboard.html) browses the ticket registry: the tickets of a
   type, of one user or of everyone, in a table beside the selected ticket's facts, time left, granted tickets and JSON.
   A ticket's context menu in the table offers the same actions.
+- {: .new data-area="ui"} [Palantir](../installation/Admin-Dashboard.html) lists what the
+  [MCP server](../installation/Admin-MCP-Server.html) offers, its tools, resources and prompts, on a new *MCP Server* page, and
+  runs them, asking for confirmation before a change, the way an MCP client would. With OpenID Connect included, it signs
+  in to the MCP server with CAS and uses the access token CAS issues, so no MCP credentials have to be typed in; the
+  sign-in lasts across page reloads until the token expires. Beside it, it
+  shows what the MCP endpoint did with its requests, refused ones included, and the MCP sessions of the node, which it
+  can end.
+- {: .changed data-area="ui"} In [Palantir](../installation/Admin-Dashboard.html), cards that stand in for table rows,
+  such as single sign-on sessions, multifactor devices and attribute definitions, offer the same actions as the rows, in
+  the same menu, opened with a right click, the keyboard or the card's actions button. Loggers, scheduled tasks and
+  authentication handlers gain row menus too.
 - {: .fixed data-area="ui"} A logger created in [Palantir](../installation/Admin-Dashboard.html) is set in CAS at once,
   with the level chosen for it, instead of existing only on the page until its level is changed.
 - {: .changed data-area="ui"} [Palantir](../installation/Admin-Dashboard.html) loads its charting library and charts
@@ -525,6 +545,7 @@ The [MCP server](../installation/Admin-MCP-Server.html) offers more tools, promp
 
 ## Other Stuff
 
+- {: .fixed} [Themed protocol views](../ux/User-Interface-Customization-ThemedViews.html) keep each request’s theme isolated. CAS ignores malformed theme names in request headers and cookies.
 - {: .changed data-area="operations"} When CAS reads JSON that names the class of a value, such as tickets in a ticket
   registry or records in JSON and REST repositories, it refuses classes it does not know where the declared type is a
   general one: an object, a number, a collection or map entry. CAS classes, classes that extend or implement them, common

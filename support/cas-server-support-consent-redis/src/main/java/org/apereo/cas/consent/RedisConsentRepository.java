@@ -29,9 +29,9 @@ public class RedisConsentRepository extends BaseConsentRepository {
     @Serial
     private static final long serialVersionUID = 1234168609139907616L;
 
-    private static final Pattern GLOB_SPECIAL_CHARACTERS = Pattern.compile("([*?\\[\\]\\\\])");
+    private static final Pattern GLOB_SPECIAL_CHARACTERS = RegexUtils.createPattern("([*?\\[\\]\\\\])");
 
-    private static final Pattern DECISION_ID = Pattern.compile("-?\\d+");
+    private static final Pattern DECISION_ID = RegexUtils.createPattern("-?\\d+");
 
     private final CasRedisTemplate<String, ConsentDecision> redisTemplate;
 

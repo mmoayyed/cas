@@ -1,6 +1,7 @@
 package org.apereo.cas.web.report;
 
 import org.apereo.cas.configuration.CasConfigurationProperties;
+import org.apereo.cas.util.RegexUtils;
 import org.apereo.cas.util.http.HttpExecutionRequest;
 import org.apereo.cas.util.http.HttpUtils;
 import org.apereo.cas.util.serialization.JacksonObjectMapperFactory;
@@ -256,7 +257,7 @@ public class DependenciesEndpoint extends BaseCasRestActuatorEndpoint {
             return;
         }
 
-        for (val entry : Splitter.on(Pattern.compile(File.pathSeparator)).split(classpath)) {
+        for (val entry : Splitter.on(RegexUtils.createPattern(File.pathSeparator)).split(classpath)) {
             if (StringUtils.isBlank(entry)) {
                 continue;
             }

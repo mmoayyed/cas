@@ -3,6 +3,7 @@ package org.apereo.cas.logging;
 import module java.base;
 import org.apereo.cas.aws.ChainingAWSCredentialsProvider;
 import org.apereo.cas.util.CollectionUtils;
+import org.apereo.cas.util.RegexUtils;
 import org.apereo.cas.util.function.FunctionUtils;
 import lombok.val;
 import org.apache.commons.lang3.StringUtils;
@@ -36,7 +37,7 @@ public class SQSAppender extends AbstractAppender {
      */
     public static final int MAX_MESSAGE_ATTRIBUTES = 10;
 
-    private static final Pattern ATTRIBUTE_NAME_PATTERN = Pattern.compile("^[A-Za-z0-9_-][A-Za-z0-9_.-]{0,254}[A-Za-z0-9_-]$|^[A-Za-z0-9_-]$");
+    private static final Pattern ATTRIBUTE_NAME_PATTERN = RegexUtils.createPattern("^[A-Za-z0-9_-][A-Za-z0-9_.-]{0,254}[A-Za-z0-9_-]$|^[A-Za-z0-9_-]$");
 
     private final SqsAsyncClient sqsAsyncClient;
 

@@ -4,6 +4,7 @@ import module java.base;
 import org.apereo.cas.mcp.CasMcpConfirmationInterceptor;
 import org.apereo.cas.mcp.CasMcpOperationNotConfirmedException;
 import org.apereo.cas.mcp.CasMcpRedaction;
+import org.apereo.cas.mcp.CasMcpToolRateLimitExceededException;
 import org.apereo.cas.mcp.oauth.CasMcpBearerTokenAuthentication;
 import lombok.RequiredArgsConstructor;
 import lombok.val;
@@ -12,6 +13,7 @@ import org.aopalliance.intercept.MethodInvocation;
 import org.apache.commons.lang3.StringUtils;
 import org.apereo.inspektr.common.spi.PrincipalResolver;
 import org.jspecify.annotations.Nullable;
+import org.springframework.ai.mcp.annotation.McpPrompt;
 import org.springframework.ai.mcp.annotation.McpResource;
 import org.springframework.ai.mcp.annotation.McpTool;
 import org.springframework.beans.factory.ObjectProvider;
@@ -20,9 +22,10 @@ import org.springframework.security.core.AuthenticationException;
 import org.springframework.security.core.context.SecurityContextHolder;
 
 /**
- * This is {@link CasMcpAuditInterceptor}. It wraps every MCP tool and resource method, outside method security so that
- * denied calls are recorded too, and hands each call to the {@link CasMcpAuditor}: who called, which operation, with which
- * arguments, and whether it succeeded, was denied or failed. A tool that calls other tools, such as explainLogin, is
+ * This is {@link CasMcpAuditInterceptor}. It wraps every MCP tool, resource and prompt method, outside method security
+ * so that denied calls are recorded too, and hands each call to the {@link CasMcpAuditor}: who called, which operation,
+ * with which arguments, and whether it succeeded, was denied, was refused for calling a tool too often, or failed.
+ * Completions are not recorded: clients ask for them as the person types. A tool that calls other tools, such as explainLogin, is
  * recorded once: calls made while an audited call is running on the same thread are not recorded again, nor are those
  * made on another thread that the audited call hands its work to with {@link #carryAuditedCall(ScopedValue.Carrier)}.
  * Arguments are recorded with their secrets replaced, as {@link CasMcpRedaction} does: tokens, passwords, the secrets of
@@ -69,6 +72,9 @@ public class CasMcpAuditInterceptor implements MethodInterceptor {
         } catch (final CasMcpOperationNotConfirmedException e) {
             record(invocation, CasMcpOperation.Outcome.NOT_CONFIRMED);
             throw e;
+        } catch (final CasMcpToolRateLimitExceededException e) {
+            record(invocation, CasMcpOperation.Outcome.THROTTLED);
+            throw e;
         } catch (final Throwable e) {
             record(invocation, CasMcpOperation.Outcome.FAILED);
             throw e;
@@ -102,7 +108,11 @@ public class CasMcpAuditInterceptor implements MethodInterceptor {
             return StringUtils.defaultIfBlank(tool.name(), method.getName());
         }
         val resource = method.getAnnotation(McpResource.class);
-        return resource != null ? StringUtils.defaultIfBlank(resource.uri(), method.getName()) : method.getName();
+        if (resource != null) {
+            return StringUtils.defaultIfBlank(resource.uri(), method.getName());
+        }
+        val prompt = method.getAnnotation(McpPrompt.class);
+        return prompt != null ? StringUtils.defaultIfBlank(prompt.name(), method.getName()) : method.getName();
     }
 
     private static Map<String, String> arguments(final MethodInvocation invocation) {

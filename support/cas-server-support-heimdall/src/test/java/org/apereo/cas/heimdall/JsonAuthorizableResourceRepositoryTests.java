@@ -13,6 +13,7 @@ import org.apereo.cas.heimdall.authzen.AuthZenResource;
 import org.apereo.cas.heimdall.engine.DefaultAuthorizationEngine;
 import org.apereo.cas.services.RegisteredServiceTestUtils;
 import org.apereo.cas.test.CasTestExtension;
+import org.apereo.cas.util.RegexUtils;
 import lombok.val;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Tag;
@@ -60,7 +61,7 @@ class JsonAuthorizableResourceRepositoryTests {
     void verifyStoreCreatesNewNamespace() {
         val resource = new AuthorizableResource();
         resource.setId(1);
-        resource.setPattern(Pattern.compile("/api/repo/create"));
+        resource.setPattern(RegexUtils.createPattern("/api/repo/create"));
         resource.setMethod("GET");
 
         val resources = new AuthorizableResources();
@@ -80,7 +81,7 @@ class JsonAuthorizableResourceRepositoryTests {
     void verifyStorePersistsToDisk() throws Exception {
         val resource = new AuthorizableResource();
         resource.setId(2);
-        resource.setPattern(Pattern.compile("/api/repo/persist"));
+        resource.setPattern(RegexUtils.createPattern("/api/repo/persist"));
         resource.setMethod("POST");
 
         val resources = new AuthorizableResources();
@@ -101,7 +102,7 @@ class JsonAuthorizableResourceRepositoryTests {
 
         val original = new AuthorizableResource();
         original.setId(3);
-        original.setPattern(Pattern.compile("/api/repo/overwrite/original"));
+        original.setPattern(RegexUtils.createPattern("/api/repo/overwrite/original"));
         original.setMethod("GET");
         val originalResources = new AuthorizableResources();
         originalResources.setNamespace(namespace);
@@ -110,7 +111,7 @@ class JsonAuthorizableResourceRepositoryTests {
 
         val replacement = new AuthorizableResource();
         replacement.setId(4);
-        replacement.setPattern(Pattern.compile("/api/repo/overwrite/replacement"));
+        replacement.setPattern(RegexUtils.createPattern("/api/repo/overwrite/replacement"));
         replacement.setMethod("PUT");
         val replacementResources = new AuthorizableResources();
         replacementResources.setNamespace(namespace);
@@ -126,7 +127,7 @@ class JsonAuthorizableResourceRepositoryTests {
     void verifyFindByAuthorizationRequestMatchesPatternAndMethod() {
         val resource = new AuthorizableResource();
         resource.setId(5);
-        resource.setPattern(Pattern.compile("/api/repo/find/.+"));
+        resource.setPattern(RegexUtils.createPattern("/api/repo/find/.+"));
         resource.setMethod("GET");
 
         val resources = new AuthorizableResources();
@@ -148,7 +149,7 @@ class JsonAuthorizableResourceRepositoryTests {
     void verifyFindByAuthorizationRequestSupportsWildcardMethod() {
         val resource = new AuthorizableResource();
         resource.setId(6);
-        resource.setPattern(Pattern.compile("/api/repo/wildcard"));
+        resource.setPattern(RegexUtils.createPattern("/api/repo/wildcard"));
         resource.setMethod("*");
 
         val resources = new AuthorizableResources();
@@ -168,7 +169,7 @@ class JsonAuthorizableResourceRepositoryTests {
     void verifyFindByAuthorizationRequestReturnsEmptyWhenNoMatch() {
         val resource = new AuthorizableResource();
         resource.setId(7);
-        resource.setPattern(Pattern.compile("/api/repo/nomatch"));
+        resource.setPattern(RegexUtils.createPattern("/api/repo/nomatch"));
         resource.setMethod("GET");
 
         val resources = new AuthorizableResources();
@@ -188,7 +189,7 @@ class JsonAuthorizableResourceRepositoryTests {
     void verifyFindByNamespaceAndId() {
         val resource = new AuthorizableResource();
         resource.setId(8);
-        resource.setPattern(Pattern.compile("/api/repo/byid"));
+        resource.setPattern(RegexUtils.createPattern("/api/repo/byid"));
         resource.setMethod("GET");
 
         val resources = new AuthorizableResources();
@@ -207,7 +208,7 @@ class JsonAuthorizableResourceRepositoryTests {
     void verifyStoreWithPoliciesRetainsPoliciesInMemory() {
         val resource = new AuthorizableResource();
         resource.setId(9);
-        resource.setPattern(Pattern.compile("/api/repo/policies"));
+        resource.setPattern(RegexUtils.createPattern("/api/repo/policies"));
         resource.setMethod("GET");
         resource.getPolicies().add(new RequiredAttributesAuthorizationPolicy(Map.of("iss", Set.of("https://issuer.example.org"))));
 
@@ -224,7 +225,7 @@ class JsonAuthorizableResourceRepositoryTests {
     void verifyFindAllContainsStoredNamespaces() {
         val resource = new AuthorizableResource();
         resource.setId(10);
-        resource.setPattern(Pattern.compile("/api/repo/findall"));
+        resource.setPattern(RegexUtils.createPattern("/api/repo/findall"));
         resource.setMethod("GET");
 
         val resources = new AuthorizableResources();
@@ -344,7 +345,7 @@ class JsonAuthorizableResourceRepositoryTests {
         val document = new AuthorizableResources();
         document.setNamespace(namespace);
         document.getResources().add(new AuthorizableResource().setId(1).setResourceType("document")
-            .setResourceIdPattern(resourceIdPattern == null ? null : Pattern.compile(resourceIdPattern))
+            .setResourceIdPattern(resourceIdPattern == null ? null : RegexUtils.createPattern(resourceIdPattern))
             .setActions(Set.of("can_read"))
             .setPolicies(List.of(new RequiredAttributesAuthorizationPolicy(Map.of("role", Set.of("reader"))))));
         return document;
@@ -353,7 +354,7 @@ class JsonAuthorizableResourceRepositoryTests {
     private static AuthorizableResources policyDocument(final String namespace) {
         val document = new AuthorizableResources();
         document.setNamespace(namespace);
-        document.getResources().add(new AuthorizableResource().setId(1).setMethod("GET").setPattern(Pattern.compile("/protected"))
+        document.getResources().add(new AuthorizableResource().setId(1).setMethod("GET").setPattern(RegexUtils.createPattern("/protected"))
             .setPolicies(List.of(new RequiredAttributesAuthorizationPolicy(Map.of("role", Set.of("reader"))))));
         return document;
     }

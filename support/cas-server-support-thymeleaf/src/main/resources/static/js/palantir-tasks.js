@@ -236,6 +236,27 @@ async function initializeScheduledTasksOperations() {
         }
     });
 
+    initializeDataTableContextMenu({
+        table: scheduledtasks,
+        selector: "#scheduledTasksTable tbody tr",
+        items: context => ({
+            copy: {name: "Copy Task Target", icon: contextMenuIcon("mdi-content-copy"), visible: String(context.rowData.target ?? "") !== ""},
+            failure: {
+                name: "Show Last Failure",
+                icon: contextMenuIcon("mdi-alert-circle-outline"),
+                visible: Boolean(context.rowData.exception)
+            }
+        }),
+        callback: (key, context) => {
+            if (key === "copy") {
+                copyToClipboard(context.rowData.target);
+            } else if (key === "failure") {
+                const exception = context.rowData.exception;
+                PalantirDialogs.error(`${context.rowData.task} Failed`, [exception?.type, exception?.message].filter(Boolean).join(": "));
+            }
+        }
+    });
+
     function renderScheduledTaskType(value) {
         return `<span class="scheduled-task-type">${escapePalantirMarkup(camelcaseToTitleCase(value ?? "Unknown"))}</span>`;
     }

@@ -12,6 +12,7 @@ import org.apereo.cas.support.oauth.services.OAuthRegisteredService;
 import org.apereo.cas.support.oauth.util.OAuth20Utils;
 import org.apereo.cas.support.oauth.web.OAuth20RequestParameterResolver;
 import org.apereo.cas.util.CollectionUtils;
+import org.apereo.cas.util.RegexUtils;
 import org.apereo.cas.util.function.FunctionUtils;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -36,7 +37,7 @@ import java.security.cert.X509Certificate;
 public class OAuth20X509Authenticator implements OAuth20ClientCredentialsAuthenticator {
     private static final String SUBJECT_ALT_NAME_SPIFFE_PREFIX = "spiffe://";
 
-    private static final Pattern COMMON_NAME_PATTERN = Pattern.compile("CN=(.*?)(?:,|$)");
+    private static final Pattern COMMON_NAME_PATTERN = RegexUtils.createPattern("CN=(.*?)(?:,|$)");
 
     private static final String X509_SAN_EMAIL = "x509-sanEmail";
 
@@ -182,12 +183,7 @@ public class OAuth20X509Authenticator implements OAuth20ClientCredentialsAuthent
     }
 
     private static @Nullable Pattern compileSubjectPattern(final String subjectPattern) {
-        try {
-            return Pattern.compile(subjectPattern);
-        } catch (final PatternSyntaxException e) {
-            LOGGER.debug("Subject [{}] is not a regular expression", subjectPattern);
-            return null;
-        }
+        return RegexUtils.createPattern(subjectPattern);
     }
 
     private static boolean hasSpiffeIdOf(final X509Certificate certificate, final String clientId) {

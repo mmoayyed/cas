@@ -25,8 +25,8 @@ import org.springframework.web.context.request.RequestContextHolder;
  * revocation lists, a deadline: the tool runs on a virtual thread, and when it has not answered in time the call fails with
  * an error that says so, rather than holding the request until the outside system answers. The MCP Java SDK in use does
  * not cancel tool calls, so this is what bounds the wait of a client. The thread carries the security context, request,
- * client information, locale and audited call of the caller, so that the components the tool uses see the same call and
- * the tools it calls in turn are not audited again; a tool called by another tool under a deadline runs on that thread,
+ * client information, locale, audited call and counted tool call of the caller, so that the components the tool uses see
+ * the same call and the tools it calls in turn are neither audited nor counted again; a tool called by another tool under a deadline runs on that thread,
  * without a deadline of its own.
  *
  * @author Misagh Moayyed
@@ -72,7 +72,8 @@ public class CasMcpDeadlineInterceptor implements MethodInterceptor {
         val requestAttributes = RequestContextHolder.getRequestAttributes();
         val clientInfo = ClientInfoHolder.getClientInfo();
         val locale = LocaleContextHolder.getLocaleContext();
-        val bindings = CasMcpAuditInterceptor.carryAuditedCall(ScopedValue.where(UNDER_DEADLINE, Boolean.TRUE));
+        val bindings = CasMcpToolRateLimitInterceptor.carryToolCall(
+            CasMcpAuditInterceptor.carryAuditedCall(ScopedValue.where(UNDER_DEADLINE, Boolean.TRUE)));
         val call = executor.submit(() -> {
             SecurityContextHolder.setContext(securityContext);
             RequestContextHolder.setRequestAttributes(requestAttributes);

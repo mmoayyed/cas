@@ -2,6 +2,7 @@ package org.apereo.cas.mongo;
 
 import module java.base;
 import org.apereo.cas.configuration.model.support.mongo.BaseMongoDbProperties;
+import org.apereo.cas.util.RegexUtils;
 import com.mongodb.MongoClientSettings;
 import com.mongodb.client.MongoClient;
 import com.mongodb.client.MongoClients;
@@ -24,7 +25,7 @@ import org.jspecify.annotations.Nullable;
  */
 @UtilityClass
 public class MongoDbClientRegistry {
-    private static final Pattern WORD_BOUNDARY = Pattern.compile("(?<=[a-z0-9])(?=[A-Z])");
+    private static final Pattern WORD_BOUNDARY = RegexUtils.createPattern("(?<=[a-z0-9])(?=[A-Z])");
 
     private static final Map<String, String> LABELS = Map.of(
         "MongoDbMonitorProperties", "Health Monitor",

@@ -105,7 +105,7 @@ function ssoSessionCard(session) {
         .filter(([, value]) => value !== undefined && value !== null && String(value).trim() !== "");
     const shown = applications.slice(0, 3);
     return `
-        <article class="palantir-record-card is-sso" data-sso-ticket="${escape(ticket)}" aria-label="Session signed in ${escape(palantirRecordWhen(date))}">
+        <article class="palantir-record-card is-sso" aria-label="Session signed in ${escape(palantirRecordWhen(date))}">
             <header class="palantir-record-card__head">
                 <span class="palantir-protocol-badge is-sso" title="${escape(agent.device)}"><i class="mdi ${agent.icon}" aria-hidden="true"></i></span>
                 <div class="palantir-record-card__title">
@@ -129,16 +129,10 @@ function ssoSessionCard(session) {
             ${details.length > 0 ? `<dl class="palantir-record-card__details">${details.map(([label, value, style, markup]) => `
                 <div><dt>${label}</dt><dd class="${style}" title="${escape(value)}">${markup ?? escape(value)}</dd></div>`).join("")}</dl>` : ""}
             <footer class="palantir-record-card__actions">
-                <button type="button" class="palantir-button" data-sso-action="view">
+                <button type="button" class="palantir-button" data-palantir-card-action="view">
                     <i class="mdi mdi-account-eye-outline" aria-hidden="true"></i>Details
                 </button>
-                <button type="button" class="palantir-button" data-sso-action="copy">
-                    <i class="mdi mdi-content-copy" aria-hidden="true"></i>Copy ticket
-                </button>
-                <button type="button" class="palantir-icon-button palantir-record-card__delete" data-sso-action="remove"
-                        data-palantir-write="ssoSessions" aria-label="Remove this session" title="Remove session">
-                    <i class="mdi mdi-delete-outline" aria-hidden="true"></i>
-                </button>
+                ${palantirRecordCardMenuButton(`the session signed in ${palantirRecordAgo(date)}`)}
             </footer>
         </article>`;
 }
@@ -177,7 +171,7 @@ function springSessionCard(session) {
             </div>`;
     }
     return `
-        <article class="palantir-record-card is-spring" data-spring-session="${escape(id)}" aria-label="Spring session ${escape(id)}">
+        <article class="palantir-record-card is-spring" aria-label="Spring session ${escape(id)}">
             <header class="palantir-record-card__head">
                 <span class="palantir-protocol-badge is-spring" title="Spring session"><i class="mdi mdi-leaf" aria-hidden="true"></i></span>
                 <div class="palantir-record-card__title">
@@ -196,13 +190,10 @@ function springSessionCard(session) {
                 <div><dt>Last used</dt><dd class="is-text">${escape(palantirRecordWhen(accessed))}</dd></div>
             </dl>
             <footer class="palantir-record-card__actions">
-                <button type="button" class="palantir-button" data-spring-action="view">
+                <button type="button" class="palantir-button" data-palantir-card-action="view">
                     <i class="mdi mdi-eye-outline" aria-hidden="true"></i>Details
                 </button>
-                <button type="button" class="palantir-icon-button palantir-record-card__delete" data-spring-action="remove"
-                        data-palantir-write="sessions" aria-label="Remove this session" title="Remove session">
-                    <i class="mdi mdi-delete-outline" aria-hidden="true"></i>
-                </button>
+                ${palantirRecordCardMenuButton(`Spring session ${id}`)}
             </footer>
         </article>`;
 }
@@ -283,6 +274,7 @@ async function initializeSsoSessionOperations() {
     initializeDataTableContextMenu({
         table: springSessionsTable,
         selector: "#springSessionsTable tbody tr",
+        cards: "springSessionsCards",
         items: {
             view: {name: "View Spring Session Details", icon: contextMenuIcon("mdi-eye")},
             remove: {name: "Remove Spring Session", write: "sessions", icon: contextMenuIcon("mdi-delete")}
@@ -352,6 +344,7 @@ async function initializeSsoSessionOperations() {
     initializeDataTableContextMenu({
         table: ssoSessionsTable,
         selector: "#ssoSessionsTable tbody tr",
+        cards: "ssoSessionsCards",
         items: {
             view: {name: "View SSO Session Details", icon: contextMenuIcon("mdi-account-eye")},
             copy: {name: "Copy Ticket Granting Ticket", icon: contextMenuIcon("mdi-content-copy")},
@@ -365,32 +358,6 @@ async function initializeSsoSessionOperations() {
             } else if (key === "remove") {
                 removeSsoSession(context.rowData.ticketGrantingTicket);
             }
-        }
-    });
-
-    $("#ssoSessionsCards").off("click").on("click", "[data-sso-action]", event => {
-        const button = event.currentTarget;
-        const ticket = button.closest("[data-sso-ticket]").dataset.ssoTicket;
-        const action = button.dataset.ssoAction;
-        if (action === "copy") {
-            copyToClipboard(ticket);
-        } else if (action === "remove") {
-            removeSsoSession(ticket);
-        } else if (action === "view") {
-            const row = ssoSessionsTable.rows((index, data) => data.ticketGrantingTicket === ticket).data().toArray()[0];
-            if (row) {
-                viewSsoSession(row);
-            }
-        }
-    });
-
-    $("#springSessionsCards").off("click").on("click", "[data-spring-action]", event => {
-        const button = event.currentTarget;
-        const id = button.closest("[data-spring-session]").dataset.springSession;
-        if (button.dataset.springAction === "remove") {
-            removeSpringSession(id);
-        } else {
-            viewSpringSession(id);
         }
     });
 

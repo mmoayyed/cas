@@ -41,6 +41,13 @@ others end. Both limits can be changed in CAS settings. Each session belongs to 
 client when the user presented an access token: a request from anyone else that names the session is answered as one for
 an unknown session, and the attempt is recorded in the audit log.
 
+Administrators can list the sessions a CAS node keeps, with the user and OAuth client of each and when it was started and
+last used, and end one, so that its client has to start a new session; sessions are named by a reference derived from the
+session identifier, which is never shown. Each node lists only its own sessions, and ending a session is recorded in the
+audit log. [Palantir](Admin-Dashboard.html) shows them on its *MCP Server* page.
+
+{% include_cached actuators.html endpoints="mcpSessions,mcpServer" casModule="cas-server-support-mcp" %}
+
 A request sent by a browser carries an `Origin` header, which CAS checks before any credentials, so that a web page cannot
 reach the MCP server through the browser of a user, for instance by DNS rebinding: only the origin of CAS itself and the
 origins allowed by the [CORS](../planning/Security-Guide.html#cors) settings of CAS are accepted, and any other origin is
@@ -66,9 +73,10 @@ scope is listed the [tools that change CAS](#tools-that-change-cas) too, as [OAu
 describes; other transports list every tool. A tool call made by a user without the required role, by name, is answered with
 an error result and the tool is not executed.
 
-Every tool call and resource read is recorded in the [audit log](../audits/Audits.html) under the MCP user who made it,
-with the action `MCP_TOOL_CALL_SUCCESS`, `MCP_TOOL_CALL_DENIED`, `MCP_TOOL_CALL_NOT_CONFIRMED` or `MCP_TOOL_CALL_FAILED` and,
-as the resource, the tool name or resource URI along with its arguments. Calls refused for lack of the `MCP_ADMIN` role are
+Every tool call, resource read and prompt request is recorded in the [audit log](../audits/Audits.html) under the MCP user
+who made it, with the action `MCP_TOOL_CALL_SUCCESS`, `MCP_TOOL_CALL_DENIED`, `MCP_TOOL_CALL_NOT_CONFIRMED`,
+`MCP_TOOL_CALL_THROTTLED` or `MCP_TOOL_CALL_FAILED` and, as the resource, the tool name, resource URI or prompt name along
+with its arguments. Completions, which clients ask for as the person types, are not recorded. Calls refused for lack of the `MCP_ADMIN` role are
 recorded too, and so are [changes the person did not confirm](#confirmation). Arguments are recorded without their secrets:
 tokens, passwords and other credentials are replaced with `<redacted>`, as are the secrets of a service definition and the
 user information and secret query parameters of a URL, and a ticket identifier is recorded as the session reference the
@@ -78,13 +86,21 @@ Requests refused before they reach the MCP server are recorded as well, with the
 failed authentication, under the user name it was attempted for, `MCP_ACCESS_INSUFFICIENT_SCOPE` for an access token that
 lacks the scope a request needs, `MCP_ACCESS_THROTTLED` for a throttled client, and `MCP_ACCESS_DENIED` for a user without
 an MCP role, an origin that is not allowed or a session of another user. A request without credentials, which MCP clients
-send to discover how to authenticate, is not recorded.
+send to discover how to authenticate, is not recorded. An administrator who ends a session is recorded with the action
+`MCP_SESSION_END_SUCCESS`.
 
 Failed authentications are throttled with the failure threshold, range and window of
 [authentication throttling](../authentication/Configuring-Authentication-Throttling-Failure.html): once as many failures
 as the threshold come from a client address within the range, that address is answered with `429 Too Many Requests` and a
 `Retry-After` header until the range, or the throttle window after its last failure, has passed. Failures are counted in
 the memory of each CAS node, and nothing is throttled while the threshold and range are not set.
+
+Tools that call systems outside of CAS, those advertised with the `openWorldHint` annotation, and the
+[tools that change CAS](#tools-that-change-cas) may each be called at most thirty times a minute by one caller, a user
+together with the OAuth client they use, unless changed in CAS settings. A call over the limit fails with an error that
+says when to try again, before the person is asked to confirm it, and is recorded with the action `MCP_TOOL_CALL_THROTTLED`.
+Other tools are not limited, and the tools a tool runs in turn, as `explainLogin` does, are not counted. Calls are counted in
+the memory of each CAS node.
 
 <div class="alert alert-warning">:warning: <strong>Usage Warning!</strong><p>
 The tools return sensitive data, such as the attributes CAS resolves and releases for a person, single sign-on
@@ -473,6 +489,12 @@ and request a token for the MCP endpoint (see [OAuth Access Tokens](#oauth-acces
   }
 }
 ```
+
+[Palantir](Admin-Dashboard.html) also lists the tools, resources and prompts of the MCP server on its *MCP Server* page, under *Platform*,
+and runs them with the credentials of an MCP administrator or operator, asking for confirmation where CAS does. When
+OpenID Connect is included, Palantir also signs in with CAS, as an MCP client would, and calls the MCP server with the
+access token CAS issues to it: CAS registers Palantir as a public OpenID Connect application that uses PKCE, may only
+request the MCP endpoint as its resource and always shows the consent page.
 
 ### Browser Clients
 

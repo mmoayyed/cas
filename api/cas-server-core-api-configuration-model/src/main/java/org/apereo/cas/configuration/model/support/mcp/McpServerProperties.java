@@ -49,4 +49,12 @@ public class McpServerProperties implements Serializable {
      * sessions end.
      */
     private long maxSessions = 1_000L;
+
+    /**
+     * How many times a minute one caller, a user together with the OAuth client they use, may call one MCP tool that
+     * calls systems outside of CAS or that changes CAS; calls over the limit fail with an error that says when to try
+     * again. Other tools are not limited, and neither are the tools a tool calls in turn. Calls are counted per CAS node.
+     * A value of zero or less turns the limit off.
+     */
+    private int toolCallsPerMinute = 30;
 }

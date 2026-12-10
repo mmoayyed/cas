@@ -8,6 +8,7 @@ import org.apereo.cas.services.RegisteredService;
 import org.apereo.cas.services.ServiceRegistry;
 import org.apereo.cas.test.CasTestExtension;
 import org.apereo.cas.util.RandomUtils;
+import org.apereo.cas.util.RegexUtils;
 import org.apereo.cas.util.junit.EnabledIfListeningOnPort;
 import lombok.Getter;
 import lombok.val;
@@ -69,7 +70,7 @@ class AmazonS3ServiceRegistryTests extends AbstractServiceRegistryTests {
 
     @Test
     void verifyBucketNamesAreValid() {
-        val validBucketName = Pattern.compile("^[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]$");
+        val validBucketName = RegexUtils.createPattern("^[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]$");
         Stream.of("Sample Service", "^https://app.example.org/.*", "Service_Name..With Spaces!", "x".repeat(100))
             .map(name -> {
                 val service = new CasRegisteredService();

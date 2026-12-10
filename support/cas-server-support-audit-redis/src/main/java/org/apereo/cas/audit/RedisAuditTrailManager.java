@@ -3,6 +3,7 @@ package org.apereo.cas.audit;
 import module java.base;
 import org.apereo.cas.audit.spi.AbstractAuditTrailManager;
 import org.apereo.cas.redis.core.CasRedisTemplate;
+import org.apereo.cas.util.RegexUtils;
 import lombok.RequiredArgsConstructor;
 import lombok.Setter;
 import lombok.extern.slf4j.Slf4j;
@@ -39,7 +40,7 @@ public class RedisAuditTrailManager extends AbstractAuditTrailManager {
 
     private static final int FETCH_BATCH_SIZE = 100;
 
-    private static final Pattern GLOB_SPECIAL_CHARACTERS = Pattern.compile("([\\\\*?\\[\\]^])");
+    private static final Pattern GLOB_SPECIAL_CHARACTERS = RegexUtils.createPattern("([\\\\*?\\[\\]^])");
 
     private final CasRedisTemplate redisTemplate;
 

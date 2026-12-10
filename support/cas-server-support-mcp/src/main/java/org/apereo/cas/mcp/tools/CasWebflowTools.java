@@ -2,6 +2,7 @@ package org.apereo.cas.mcp.tools;
 
 import module java.base;
 import org.apereo.cas.util.RegexUtils;
+import org.apereo.cas.web.flow.CasWebflowExecutionPlan;
 import com.fasterxml.jackson.annotation.JsonInclude;
 import lombok.RequiredArgsConstructor;
 import lombok.val;
@@ -29,7 +30,8 @@ import org.springframework.webflow.execution.AnnotatedAction;
 
 /**
  * This is {@link CasWebflowTools}, which describes the login, logout and other webflows of CAS: their states and
- * the transitions between them.
+ * the transitions between them. CAS builds its flows when the first one is requested, so the tool builds them first when
+ * no one has logged in yet, rather than describe empty flows.
  *
  * @author Misagh Moayyed
  * @since 8.1.0
@@ -66,6 +68,11 @@ public class CasWebflowTools {
             required = false)
         @Nullable final String stateId) {
         val requestedFlow = StringUtils.defaultIfBlank(flowId, DEFAULT_FLOW).trim();
+        applicationContext.getBeanProvider(CasWebflowExecutionPlan.class).ifAvailable(plan -> {
+            if (!plan.isInitialized()) {
+                plan.execute();
+            }
+        });
         val flows = new TreeMap<String, Flow>();
         applicationContext.getBeansOfType(FlowDefinitionRegistry.class).values()
             .forEach(registry -> Arrays.stream(registry.getFlowDefinitionIds())

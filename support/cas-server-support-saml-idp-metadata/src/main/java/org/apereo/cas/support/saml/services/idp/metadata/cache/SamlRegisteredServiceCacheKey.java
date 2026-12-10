@@ -4,6 +4,7 @@ import module java.base;
 import org.apereo.cas.support.saml.SamlUtils;
 import org.apereo.cas.support.saml.services.SamlRegisteredService;
 import org.apereo.cas.util.DigestUtils;
+import org.apereo.cas.util.RegexUtils;
 import org.apereo.cas.util.spring.SpringExpressionLanguageValueResolver;
 import lombok.AccessLevel;
 import lombok.EqualsAndHashCode;
@@ -31,7 +32,7 @@ public class SamlRegisteredServiceCacheKey implements Serializable {
      */
     static final String KEY_SEPARATOR = "|";
 
-    private static final Pattern PATTERN_METADATA_SOURCE_ID = Pattern.compile("^[a-z][a-z0-9+.-]*://$", Pattern.CASE_INSENSITIVE);
+    private static final Pattern PATTERN_METADATA_SOURCE_ID = RegexUtils.createPattern("^[a-z][a-z0-9+.-]*://$", Pattern.CASE_INSENSITIVE);
 
     @Serial
     private static final long serialVersionUID = -7238573226470492601L;

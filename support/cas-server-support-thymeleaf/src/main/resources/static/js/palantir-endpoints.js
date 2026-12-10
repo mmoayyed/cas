@@ -168,6 +168,14 @@ class CasActuatorEndpoints {
         return this.endpoints().heapdump || this.endpoints().heapDump;
     }
 
+    static mcpServer() {
+        return this.endpoints().mcpserver || this.endpoints().mcpServer;
+    }
+
+    static mcpSessions() {
+        return this.endpoints().mcpsessions || this.endpoints().mcpSessions;
+    }
+
     static heapDumpAnalysis() {
         return this.endpoints().heapdumpanalysis || this.endpoints().heapDumpAnalysis;
     }
@@ -317,6 +325,19 @@ class CasActuatorEndpoints {
      *
      * @returns {string|undefined} the endpoint's address
      */
+    /**
+     * Either endpoint of verifiable credentials, for the tab that holds both.
+     *
+     * @returns {string|undefined} the address of one of them
+     */
+    static oidcVc() {
+        return this.oidcVcStatus() || this.oidcVcDeferred();
+    }
+
+    static oidcVcDeferred() {
+        return this.endpoints().oidcvcdeferred || this.endpoints().oidcVcDeferred;
+    }
+
     static oidcVcStatus() {
         const links = this.endpoints();
         const key = Object.keys(links).find(name => name.toLowerCase() === "oidcvcstatus"

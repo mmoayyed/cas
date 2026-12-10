@@ -652,7 +652,9 @@ class PalantirOidcDiscovery {
         ["prompt_values_supported", "Prompt Values"],
         ["acr_values_supported", "Authentication Context Classes"],
         ["claim_types_supported", "Claim Types"],
-        ["backchannel_token_delivery_modes_supported", "Backchannel Token Delivery"]
+        ["backchannel_token_delivery_modes_supported", "Backchannel Token Delivery"],
+        ["identity_chaining_requested_token_types_supported", "Identity Chaining Token Types"],
+        ["authorization_grant_profiles_supported", "Authorization Grant Profiles"]
     ];
 
     static SECURITY = [
@@ -668,10 +670,15 @@ class PalantirOidcDiscovery {
         ["request_object_signing_alg_values_supported", "Request Object Signing"],
         ["request_object_encryption_alg_values_supported", "Request Object Encryption"],
         ["request_object_encryption_enc_values_supported", "Request Object Content Encryption"],
+        ["authorization_signing_alg_values_supported", "Authorization Response Signing"],
+        ["authorization_encryption_alg_values_supported", "Authorization Response Encryption"],
+        ["authorization_encryption_enc_values_supported", "Authorization Response Content Encryption"],
         ["introspection_endpoint_auth_methods_supported", "Introspection Authentication"],
         ["introspection_signing_alg_values_supported", "Introspection Signing"],
         ["introspection_encryption_alg_values_supported", "Introspection Encryption"],
         ["introspection_encryption_enc_values_supported", "Introspection Content Encryption"],
+        ["revocation_endpoint_auth_methods_supported", "Revocation Authentication"],
+        ["revocation_endpoint_auth_signing_alg_values_supported", "Revocation Authentication Signing"],
         ["backchannel_authentication_request_signing_alg_values_supported", "Backchannel Request Signing"],
         ["client_attestation_signing_alg_values_supported", "Client Attestation Signing"],
         ["client_attestation_pop_signing_alg_values_supported", "Client Attestation Proof Signing"],

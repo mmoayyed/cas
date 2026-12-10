@@ -188,6 +188,22 @@ class DashboardControllerTests {
             .andExpect(status().is3xxRedirection());
     }
 
+    @Test
+    void verifyMcpSignInCallback() throws Throwable {
+        val authentication = new UsernamePasswordAuthenticationToken("casuser", "password",
+            List.of(new SimpleGrantedAuthority("ROLE_ADMIN")));
+        val view = mvc.perform(get("/palantir/mcp-callback")
+                .param("code", "OC-1")
+                .param("state", "state")
+                .with(authentication(authentication)))
+            .andExpect(status().isOk())
+            .andReturn()
+            .getModelAndView();
+        assertNotNull(view);
+        assertEquals("palantir/casPalantirMcpCallbackView", view.getViewName());
+        mvc.perform(get("/palantir/mcp-callback")).andExpect(status().is3xxRedirection());
+    }
+
     /**
      * The home page summary answers the server for everyone signed in and keeps the sections about people and
      * applications to administrators.

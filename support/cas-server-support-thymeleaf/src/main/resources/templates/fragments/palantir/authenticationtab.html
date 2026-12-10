@@ -18,7 +18,7 @@
                 <li class="d-none" data-palantir-requires="impersonation"><a id="surrogacy" href="#surrogacy-tab">Impersonation</a></li>
                 <li class="d-none" data-palantir-requires="passwordless"><a id="passwordless" href="#passwordlessauthn-tab">Passwordless Authentication</a></li>
                 <li class="d-none" data-palantir-requires="interrupts"><a id="interrupts" href="#interrupts-tab">Interrupts</a></li>
-                <li class="d-none" data-palantir-requires="oidcVcStatus" data-palantir-link="credentials"><a id="credentialstatus" href="#credentialstatus-tab">Verifiable Credentials</a></li>
+                <li class="d-none" data-palantir-requires="oidcVc" data-palantir-link="credentials"><a id="credentialstatus" href="#credentialstatus-tab">Verifiable Credentials</a></li>
               </ul>
 
 
@@ -186,29 +186,29 @@
             <div id="surrogacy-tab">
                 <p>You may query CAS to fetch eligible accounts that can be impersonated by a primary user.</p>
                 
-                <form id="fmSurrogateAccounts" class="d-block" onsubmit="return false;">
-                    <section class="cas-field form-group my-2 mdc-input-group d-flex">
-                        <div class="mdc-input-group-field mdc-input-group-field-append w-100">
-                            <label for="pmUsername"
-                                   class="mdc-text-field mdc-text-field--outlined control-label mdc-text-field--with-trailing-icon">
-                                <span class="mdc-notched-outline">
-                                    <span class="mdc-notched-outline__leading"></span>
-                                    <span class="mdc-notched-outline__notch">
-                                        <span class="mdc-floating-label">Username</span>
-                                    </span>
-                                    <span class="mdc-notched-outline__trailing"></span>
-                                </span>
-                                <input class="mdc-text-field__input form-control" type="text"
-                                       name="surrogateUsername" id="surrogateUsername" size="50"
-                                       autocomplete="off" required/>
-                            </label>
-                        </div>
-                    </section>
-                    <div class="d-flex">
-                        <button type="submit" name="fetchSurrogateAccountsButton" id="fetchSurrogateAccountsButton" class="mdc-button mdc-button--raised">
-                            <span class="mdc-button__label"><i class="mdc-tab__icon mdi mdi-check-all" aria-hidden="true"></i>Fetch</span>
-                        </button>
-                    </div>
+                <form id="fmSurrogateAccounts" class="passwordless-account-search mt-3" onsubmit="return false;">
+                    <label for="surrogateUsername"
+                           class="mdc-text-field mdc-text-field--outlined mdc-text-field--with-leading-icon passwordless-account-search-field">
+                        <i class="mdi mdi-account-search mdc-text-field__icon mdc-text-field__icon--leading"
+                           aria-hidden="true"></i>
+                        <input class="mdc-text-field__input form-control" type="text"
+                               name="surrogateUsername" id="surrogateUsername"
+                               autocomplete="off" aria-labelledby="surrogateUsernameLabel" required/>
+                        <span class="mdc-notched-outline">
+                            <span class="mdc-notched-outline__leading"></span>
+                            <span class="mdc-notched-outline__notch">
+                                <span class="mdc-floating-label" id="surrogateUsernameLabel">Username</span>
+                            </span>
+                            <span class="mdc-notched-outline__trailing"></span>
+                        </span>
+                    </label>
+                    <button type="submit" name="fetchSurrogateAccountsButton" id="fetchSurrogateAccountsButton"
+                            class="mdc-button mdc-button--raised passwordless-account-search-button">
+                        <span class="mdc-button__label">
+                            <i class="mdc-tab__icon mdi mdi-magnify" aria-hidden="true"></i>
+                            Fetch
+                        </span>
+                    </button>
                 </form>
                 <div id="surrogateAccountsContainer" class="d-none mt-3">
                     <p id="surrogateAccountsSummary" class="palantir-surrogate-accounts__summary" aria-live="polite"></p>
@@ -506,48 +506,91 @@
             </div>
 
             <div id="credentialstatus-tab">
-                <section class="passwordless-account-panel palantir-credentials">
-                    <p>
-                        Find the verifiable credentials issued to a user that carry a status, and suspend, revoke or
-                        reinstate one. Wallets and verifiers see the change the next time they read the status list.
-                    </p>
+                <div class="jqueryui-tabs" id="credentials-tabs">
+                    <ul>
+                        <li class="d-none" data-palantir-requires="oidcVcStatus" data-palantir-link="issued"><a id="credentialissued" href="#credentialissued-tab">Issued Credentials</a></li>
+                        <li class="d-none" data-palantir-requires="oidcVcDeferred" data-palantir-link="deferred-issuance"><a id="credentialdeferred" href="#credentialdeferred-tab">Deferred Issuance</a></li>
+                    </ul>
+                    <div id="credentialissued-tab">
+                        <section class="passwordless-account-panel palantir-credentials">
+                            <p>
+                                Find the verifiable credentials issued to a user that carry a status, and suspend, revoke or
+                                reinstate one. Wallets and verifiers see the change the next time they read the status list.
+                            </p>
 
-                    <form id="fmCredentialStatus" class="passwordless-account-search mt-3" onsubmit="return false;">
-                        <label for="credentialStatusUsername"
-                               class="mdc-text-field mdc-text-field--outlined mdc-text-field--with-leading-icon passwordless-account-search-field">
-                            <i class="mdi mdi-account-search mdc-text-field__icon mdc-text-field__icon--leading"
-                               aria-hidden="true"></i>
-                            <input class="mdc-text-field__input form-control" type="text"
-                                   name="credentialStatusUsername" id="credentialStatusUsername"
-                                   autocomplete="off" aria-labelledby="credentialStatusUsernameLabel" required/>
-                            <span class="mdc-notched-outline">
-                                <span class="mdc-notched-outline__leading"></span>
-                                <span class="mdc-notched-outline__notch">
-                                    <span class="mdc-floating-label" id="credentialStatusUsernameLabel">Username</span>
+                            <form id="fmCredentialStatus" class="passwordless-account-search mt-3" onsubmit="return false;">
+                                <label for="credentialStatusUsername"
+                                       class="mdc-text-field mdc-text-field--outlined mdc-text-field--with-leading-icon passwordless-account-search-field">
+                                    <i class="mdi mdi-account-search mdc-text-field__icon mdc-text-field__icon--leading"
+                                       aria-hidden="true"></i>
+                                    <input class="mdc-text-field__input form-control" type="text"
+                                           name="credentialStatusUsername" id="credentialStatusUsername"
+                                           autocomplete="off" aria-labelledby="credentialStatusUsernameLabel" required/>
+                                    <span class="mdc-notched-outline">
+                                        <span class="mdc-notched-outline__leading"></span>
+                                        <span class="mdc-notched-outline__notch">
+                                            <span class="mdc-floating-label" id="credentialStatusUsernameLabel">Username</span>
+                                        </span>
+                                        <span class="mdc-notched-outline__trailing"></span>
+                                    </span>
+                                </label>
+                                <button type="submit" id="credentialStatusLookupButton"
+                                        class="mdc-button mdc-button--raised passwordless-account-search-button">
+                                    <span class="mdc-button__label">
+                                        <i class="mdc-tab__icon mdi mdi-magnify" aria-hidden="true"></i>
+                                        Look Up
+                                    </span>
+                                </button>
+                            </form>
+
+                            <section id="credentialStatusResults" class="palantir-credentials__results mt-4"
+                                     aria-label="Verifiable credentials" hidden>
+                                <header class="palantir-credentials__summary">
+                                    <p id="credentialStatusSummary" aria-live="polite"></p>
+                                    <div id="credentialStatusFilter" class="palantir-credentials__filter" role="group"
+                                         aria-label="Show credentials"></div>
+                                </header>
+                                <ul id="credentialStatusList" class="palantir-credentials__list"></ul>
+                                <p id="credentialStatusEmpty" class="palantir-credentials__empty" hidden></p>
+                            </section>
+                        </section>
+                    </div>
+
+                    <!--/*
+                        The verifiable credential requests CAS holds for a decision; a request is approved or denied from
+                        its row menu, and its wallet collects the credentials, or is told they will not be issued, when it
+                        asks again.
+                    */-->
+                    <div id="credentialdeferred-tab">
+                        <p id="deferredIssuanceHint" class="throttles-username-hint mt-2" aria-live="polite">
+                            The verifiable credential requests waiting for a decision. Approve or deny one from its menu.
+                        </p>
+                        <table id="deferredIssuanceTable" class="mdc-data-table__table table table-striped noborder">
+                            <thead>
+                            <tr class="mdc-data-table__header-row">
+                                <th class="mdc-data-table__header-cell" role="columnheader" scope="col">Transaction</th>
+                                <th class="mdc-data-table__header-cell" role="columnheader" scope="col">User</th>
+                                <th class="mdc-data-table__header-cell" role="columnheader" scope="col">Application</th>
+                                <th class="mdc-data-table__header-cell" role="columnheader" scope="col">Credential</th>
+                                <th class="mdc-data-table__header-cell" role="columnheader" scope="col">Credentials</th>
+                                <th class="mdc-data-table__header-cell" role="columnheader" scope="col">Status</th>
+                                <th class="mdc-data-table__header-cell" role="columnheader" scope="col">Requested</th>
+                            </tr>
+                            </thead>
+                            <tbody class="mdc-data-table__content">
+                            </tbody>
+                        </table>
+                        <div class="d-flex justify-content-end mt-2">
+                            <button type="button" id="refreshDeferredIssuanceButton" title="Refresh deferred credential requests"
+                                    class="mdc-button mdc-button--raised">
+                                <span class="mdc-button__label">
+                                    <i class="mdc-tab__icon mdi mdi-refresh" aria-hidden="true"></i>
+                                    Refresh
                                 </span>
-                                <span class="mdc-notched-outline__trailing"></span>
-                            </span>
-                        </label>
-                        <button type="submit" id="credentialStatusLookupButton"
-                                class="mdc-button mdc-button--raised passwordless-account-search-button">
-                            <span class="mdc-button__label">
-                                <i class="mdc-tab__icon mdi mdi-magnify" aria-hidden="true"></i>
-                                Look Up
-                            </span>
-                        </button>
-                    </form>
-
-                    <section id="credentialStatusResults" class="palantir-credentials__results mt-4"
-                             aria-label="Verifiable credentials" hidden>
-                        <header class="palantir-credentials__summary">
-                            <p id="credentialStatusSummary" aria-live="polite"></p>
-                            <div id="credentialStatusFilter" class="palantir-credentials__filter" role="group"
-                                 aria-label="Show credentials"></div>
-                        </header>
-                        <ul id="credentialStatusList" class="palantir-credentials__list"></ul>
-                        <p id="credentialStatusEmpty" class="palantir-credentials__empty" hidden></p>
-                    </section>
-                </section>
+                            </button>
+                        </div>
+                    </div>
+                </div>
             </div>
         </div>
     </div>

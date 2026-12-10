@@ -2,6 +2,7 @@ package org.apereo.cas.services.web;
 
 import module java.base;
 import org.apereo.cas.configuration.model.support.themes.ThemeProperties;
+import org.apereo.cas.util.RegexUtils;
 import org.apereo.cas.util.http.HttpRequestUtils;
 import org.apereo.cas.web.flow.CasWebflowExecutionPlan;
 import org.apereo.cas.web.support.WebUtils;
@@ -39,9 +40,9 @@ public class CasThymeleafTemplatesDirector {
      */
     public static final String THEME_PROPERTY_THEME_BUILDER_ENABLED = "cas.theme-builder.enabled";
 
-    private static final Pattern THEME_NAME_PATTERN = Pattern.compile("[\\w.\\-]+");
+    private static final Pattern THEME_NAME_PATTERN = RegexUtils.createPattern("[\\w.\\-]+");
 
-    private static final Pattern THEME_PROPERTY_PATTERN = Pattern.compile("^(#\\s*)?(cas\\.[\\w.\\-]+)\\s*=(.*)$");
+    private static final Pattern THEME_PROPERTY_PATTERN = RegexUtils.createPattern("^(#\\s*)?(cas\\.[\\w.\\-]+)\\s*=(.*)$");
 
     private static final Safelist SAFE_HTML = Safelist.none().addTags("p", "br", "b", "strong", "i", "em", "u");
 

@@ -37,6 +37,7 @@ import org.apereo.cas.util.CollectionUtils;
 import org.apereo.cas.util.DigestUtils;
 import org.apereo.cas.util.EncodingUtils;
 import org.apereo.cas.util.LoggingUtils;
+import org.apereo.cas.util.RegexUtils;
 import org.apereo.cas.util.function.FunctionUtils;
 import org.apereo.cas.util.http.HttpRequestUtils;
 import org.apereo.cas.util.serialization.JacksonObjectMapperFactory;
@@ -109,10 +110,10 @@ public class OAuth20Utils {
     private static final JsonMapper UNTYPED_MAPPER = JacksonObjectMapperFactory.builder()
         .defaultTypingEnabled(false).build().toJsonMapper();
 
-    private static final Pattern LOOPBACK_HOST = Pattern.compile(
+    private static final Pattern LOOPBACK_HOST = RegexUtils.createPattern(
         "^(localhost|127\\.\\d{1,3}\\.\\d{1,3}\\.\\d{1,3}|\\[(::1|0:0:0:0:0:0:0:1)])$", Pattern.CASE_INSENSITIVE);
 
-    private static final Pattern QUOTED_LITERAL = Pattern.compile("\\\\Q(.*?)\\\\E");
+    private static final Pattern QUOTED_LITERAL = RegexUtils.createPattern("\\\\Q(.*?)\\\\E");
 
     /**
      * Write to the output this error.

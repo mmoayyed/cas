@@ -136,6 +136,10 @@
                     tickets: [
                         /*[[@{/js/palantir-tickets.js}]]*/ ""
                     ],
+                    mcp: [
+                        /*[[@{/js/palantir-mcp.js}]]*/ "",
+                        /*[[@{/js/palantir-mcp-access.js}]]*/ ""
+                    ],
                     tasks: [
                         /*[[@{/js/palantir-tasks.js}]]*/ ""
                     ],
@@ -161,6 +165,7 @@
                         /*[[@{/js/palantir-authn.js}]]*/ "",
                         /*[[@{/js/palantir-interrupts.js}]]*/ "",
                         /*[[@{/js/palantir-credential-status.js}]]*/ "",
+                        /*[[@{/js/palantir-credential-deferred.js}]]*/ "",
                         /*[[@{/js/palantir-pac4j.js}]]*/ ""
                     ],
                     consent: [
@@ -244,6 +249,7 @@
                 <div th:replace="~{fragments/palantir/mfatab :: main}"/>
                 <div th:replace="~{fragments/palantir/multitenancytab :: main}"/>
                 <div th:replace="~{fragments/palantir/clustertab :: main}"/>
+                <div th:replace="~{fragments/palantir/mcptab :: main}"/>
                 <div th:replace="~{fragments/palantir/userstab :: main}"/>
                 <div th:replace="~{fragments/palantir/hometab :: main}"/>
             </th:block>

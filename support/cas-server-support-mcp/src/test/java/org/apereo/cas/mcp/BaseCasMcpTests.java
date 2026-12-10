@@ -64,6 +64,7 @@ import org.apereo.cas.throttle.DefaultAuthenticationThrottlingExecutionPlan;
 import org.apereo.cas.trusted.authentication.api.MultifactorAuthenticationTrustRecord;
 import org.apereo.cas.trusted.authentication.api.MultifactorAuthenticationTrustStorage;
 import org.apereo.cas.util.CasVersion;
+import org.apereo.cas.util.RegexUtils;
 import org.apereo.cas.util.crypto.CipherExecutor;
 import org.apereo.cas.util.spring.PseudoPlatformTransactionManager;
 import org.apereo.cas.util.spring.boot.SpringBootTestAutoConfigurations;
@@ -470,7 +471,7 @@ public abstract class BaseCasMcpTests {
         public AuthorizableResourceRepository authorizableResourceRepository() {
             val resource = new AuthorizableResource()
                 .setId(1)
-                .setPattern(Pattern.compile("/api/.*"))
+                .setPattern(RegexUtils.createPattern("/api/.*"))
                 .setMethod("GET")
                 .setActions(Set.of("read"))
                 .setEnforceAllPolicies(true)
@@ -524,6 +525,8 @@ public abstract class BaseCasMcpTests {
 
         private final List<CasMcpOperation> accessOperations = new CopyOnWriteArrayList<>();
 
+        private final List<CasMcpOperation> endedSessions = new CopyOnWriteArrayList<>();
+
         @Override
         public CasMcpOperation record(final CasMcpOperation operation) {
             operations.add(operation);
@@ -534,6 +537,12 @@ public abstract class BaseCasMcpTests {
         public CasMcpOperation recordAccess(final CasMcpOperation operation) {
             accessOperations.add(operation);
             return super.recordAccess(operation);
+        }
+
+        @Override
+        public CasMcpOperation recordSessionEnded(final CasMcpOperation operation) {
+            endedSessions.add(operation);
+            return super.recordSessionEnded(operation);
         }
     }
 

@@ -87,7 +87,8 @@ async function initializeLoggingOperations() {
 
                 loggersTable.row.add({
                     0: `${palantirCode(logger.name)}`,
-                    1: `<span class="palantir-logger-level">${loggerLevel.trim()}</span>`
+                    1: `<span class="palantir-logger-level">${loggerLevel.trim()}</span>`,
+                    name: String(logger.name)
                 });
             }
 
@@ -161,8 +162,12 @@ async function initializeLoggingOperations() {
         loggersTable.search(name).draw();
     }
 
-    $("#loggersTable").off("click.loggerReset").on("click.loggerReset", "[data-logger-reset]", async event => {
-        const logger = String($(event.currentTarget).attr("data-logger-reset"));
+    /**
+     * Let a logger use the level it inherits from its parent again, rather than a level set for it.
+     *
+     * @param logger the name of the logger
+     */
+    async function resetLogger(logger) {
         if (!CasActuatorEndpoints.loggers()) {
             return;
         }
@@ -178,6 +183,30 @@ async function initializeLoggingOperations() {
         } catch (xhr) {
             if (xhr?.statusText !== PALANTIR_READ_ONLY) {
                 displayBanner(xhr);
+            }
+        }
+    }
+
+    $("#loggersTable").off("click.loggerReset").on("click.loggerReset", "[data-logger-reset]",
+        event => resetLogger(String($(event.currentTarget).attr("data-logger-reset"))));
+
+    initializeDataTableContextMenu({
+        table: loggersTable,
+        selector: "#loggersTable tbody tr",
+        items: context => ({
+            copy: {name: "Copy Logger Name", icon: contextMenuIcon("mdi-content-copy")},
+            reset: {
+                name: "Use the Inherited Level",
+                write: "loggers",
+                icon: contextMenuIcon("mdi-backup-restore"),
+                visible: context.rowData.name.toLowerCase() !== "root" && Boolean(CasActuatorEndpoints.loggers())
+            }
+        }),
+        callback: (key, context) => {
+            if (key === "copy") {
+                copyToClipboard(context.rowData.name);
+            } else if (key === "reset") {
+                resetLogger(context.rowData.name);
             }
         }
     });

@@ -957,11 +957,9 @@ function renderAttributeDefinitionCards(table) {
         container.html("<p class=\"palantir-empty-state\">Loading attribute definitions…</p>");
         return;
     }
-    const cards = table.rows({page: "current", search: "applied"}).data().toArray()
-        .filter(row => row.definition)
-        .map(row => attributeDefinitionCard(row.definition));
+    const cards = palantirRowCards(table, row => row?.definition, attributeDefinitionCard);
     if (cards.length > 0) {
-        container.html(cards.join(""));
+        container.empty().append(cards);
         applyPalantirEndpointAccess(container[0]);
     } else {
         const message = table.search() === ""
@@ -998,7 +996,7 @@ function attributeDefinitionCard(definition) {
         ? "<i class=\"mdi mdi-tag-text-outline\" aria-hidden=\"true\"></i>"
         : escape(kind.short);
     return `
-        <article class="palantir-record-card is-${kind.key}" data-attrdef-key="${escape(key)}" aria-label="${escape(key)}">
+        <article class="palantir-record-card is-${kind.key}" aria-label="${escape(key)}">
             <header class="palantir-record-card__head">
                 <span class="palantir-protocol-badge is-${kind.key}" title="${escape(definition["@class"] ?? kind.label)}">${badge}</span>
                 <div class="palantir-record-card__title">
@@ -1017,32 +1015,22 @@ function attributeDefinitionCard(definition) {
                 <div><dt>${label}</dt><dd title="${escape(value)}">${escape(value)}</dd></div>`).join("")}</dl>`
         : "<p class=\"palantir-record-card__none\">No mapping, URN or format is set.</p>"}
             <footer class="palantir-record-card__actions">
-                <button type="button" class="palantir-button" data-attrdef-action="view">
+                <button type="button" class="palantir-button" data-palantir-card-action="view">
                     <i class="mdi mdi-eye-outline" aria-hidden="true"></i>View
                 </button>
-                <button type="button" class="palantir-button" data-attrdef-action="edit" data-palantir-write="attributeDefinitions">
-                    <i class="mdi mdi-pencil-outline" aria-hidden="true"></i>Edit
-                </button>
-                <button type="button" class="palantir-icon-button palantir-record-card__delete" data-attrdef-action="delete"
-                        data-palantir-write="attributeDefinitions" aria-label="Delete ${escape(key)}" title="Delete">
-                    <i class="mdi mdi-delete-outline" aria-hidden="true"></i>
-                </button>
+                ${palantirRecordCardMenuButton(key)}
             </footer>
         </article>`;
 }
 
 /**
- * Put the cards where the table sits, and run the card buttons.
+ * Put the cards where the table sits; their actions are those of the table's rows.
  */
 function initializeAttributeDefinitionCards() {
     const tableRow = $("#attributeDefinitionsTable").closest(".dt-layout-row");
     if (tableRow.length > 0) {
         $("#attributeDefinitionsCards").insertAfter(tableRow);
     }
-    $("#attributeDefinitionsCards").off("click").on("click", "[data-attrdef-action]", event => {
-        const button = event.currentTarget;
-        runAttributeDefinitionAction(button.dataset.attrdefAction, button.closest("[data-attrdef-key]").dataset.attrdefKey);
-    });
 }
 
 function reloadAttributeDefinitionsTable() {
@@ -1166,9 +1154,10 @@ function bindAttrDefDeleteButtons() {
     initializeDataTableContextMenu({
         table: table,
         selector: "#attributeDefinitionsTable tbody tr",
+        cards: "attributeDefinitionsCards",
         items: {
             view: {name: "View Attribute Definition", icon: contextMenuIcon("mdi-eye")},
-            edit: {name: "Edit Attribute Definition", icon: contextMenuIcon("mdi-pencil")},
+            edit: {name: "Edit Attribute Definition", write: "attributeDefinitions", icon: contextMenuIcon("mdi-pencil")},
             delete: {name: "Delete Attribute Definition", write: "attributeDefinitions", icon: contextMenuIcon("mdi-delete")}
         },
         callback: (key, context) => runAttributeDefinitionAction(key, context.rowData.key)
@@ -1176,7 +1165,7 @@ function bindAttrDefDeleteButtons() {
 }
 
 /**
- * View, edit or delete one attribute definition, from its card or from the row menu.
+ * View, edit or delete one attribute definition, from its row or card.
  *
  * @param {string} action view, edit or delete
  * @param {string} definitionKey the key of the attribute definition

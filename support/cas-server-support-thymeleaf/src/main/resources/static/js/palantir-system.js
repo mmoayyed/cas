@@ -436,21 +436,6 @@ class PalantirSystemCharts {
         }).always(() => PalantirSystemCharts.providersRequestPending = false);
     }
 
-    static auditHourOf(value) {
-        if (Array.isArray(value)) {
-            return Date.UTC(value[0], value[1] - 1, value[2], value[3] ?? 0, value[4] ?? 0);
-        }
-        return Date.parse(`${String(value).replace(/Z$/, "")}Z`);
-    }
-
-    static generatedTime(value) {
-        if (typeof value === "number") {
-            return value < 1e11 ? value * 1000 : value;
-        }
-        const parsed = Date.parse(value);
-        return Number.isFinite(parsed) ? parsed : Date.now();
-    }
-
     /**
      * Read sign-ins per hour over the last two hours for the Sign-ins chart, as the audit storage counts them across the
      * cluster: succeeded, failed and throttled sign-ins stacked, and multifactor authentication triggered as a line.
@@ -476,12 +461,12 @@ class PalantirSystemCharts {
                 return;
             }
             chartArea.removeClass("hide");
-            const first = PalantirSystemCharts.auditHourOf(response.query.from);
-            const hours = Array.from({length: Math.max(0, Math.round((PalantirSystemCharts.auditHourOf(response.query.to) - first) / PalantirSystemCharts.HOUR))},
+            const first = palantirAuditHour(response.query.from);
+            const hours = Array.from({length: Math.max(0, Math.round((palantirAuditHour(response.query.to) - first) / PalantirSystemCharts.HOUR))},
                 (value, index) => first + index * PalantirSystemCharts.HOUR);
             const series = PalantirSystemCharts.SIGN_IN_SERIES.map(() => hours.map(() => 0));
             (response.counts ?? []).forEach(count => {
-                const index = Math.round((PalantirSystemCharts.auditHourOf(count.hour) - first) / PalantirSystemCharts.HOUR);
+                const index = Math.round((palantirAuditHour(count.hour) - first) / PalantirSystemCharts.HOUR);
                 const position = PalantirSystemCharts.SIGN_IN_SERIES.indexOf(count.action);
                 if (position >= 0 && index >= 0 && index < hours.length) {
                     series[position][index] += Number(count.count) || 0;
@@ -489,7 +474,7 @@ class PalantirSystemCharts {
             });
             const signIns = series.slice(0, 3).flat().reduce((total, value) => total + value, 0);
             $("#signInsChartStatus").text(`${signIns.toLocaleString()} sign-ins · counted at `
-                + `${new Date(PalantirSystemCharts.generatedTime(response.generated)).toLocaleTimeString()} · every minute`);
+                + `${new Date(palantirGeneratedTime(response.generated)).toLocaleTimeString()} · every minute`);
             signInsChart.data.labels = hours.map(hour => new Date(hour).toLocaleTimeString([], {hour: "2-digit", minute: "2-digit"}));
             signInsChart.data.hours = hours.map(hour => new Date(hour).toLocaleString([], {
                 weekday: "short", hour: "2-digit", minute: "2-digit"

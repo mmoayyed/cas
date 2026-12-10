@@ -128,6 +128,9 @@ function registerPalantirTabInitializers() {
         () => initializeUserLookupOperations());
     registerDashboardTabInitializers(Tabs.HOME,
         () => initializePalantirHome());
+    registerDashboardTabInitializers(Tabs.MCP_SERVER,
+        () => PalantirMcp.show(),
+        () => PalantirMcpAccess.show());
 }
 
 /**

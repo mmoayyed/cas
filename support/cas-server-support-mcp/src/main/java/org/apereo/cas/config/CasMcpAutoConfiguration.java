@@ -36,9 +36,13 @@ import org.apereo.cas.mcp.CasMcpEvaluationContextFactory;
 import org.apereo.cas.mcp.CasMcpEventStreamFilter;
 import org.apereo.cas.mcp.CasMcpGroupMembershipSource;
 import org.apereo.cas.mcp.CasMcpSaml1ResponseRenderer;
+import org.apereo.cas.mcp.CasMcpServerEndpoint;
 import org.apereo.cas.mcp.CasMcpServerVersionPostProcessor;
 import org.apereo.cas.mcp.CasMcpSessionBindingFilter;
+import org.apereo.cas.mcp.CasMcpSessionRegistry;
+import org.apereo.cas.mcp.CasMcpSessionsEndpoint;
 import org.apereo.cas.mcp.CasMcpToolListFilter;
+import org.apereo.cas.mcp.CasMcpToolRateLimitInterceptor;
 import org.apereo.cas.mcp.audit.CasMcpAuditInterceptor;
 import org.apereo.cas.mcp.audit.CasMcpAuditor;
 import org.apereo.cas.mcp.audit.CasMcpOperationAuditActionResolver;
@@ -48,6 +52,7 @@ import org.apereo.cas.mcp.groups.ScimGroupMembershipSource;
 import org.apereo.cas.mcp.groups.SyncopeGroupMembershipSource;
 import org.apereo.cas.mcp.oauth.CasMcpAuthenticationEntryPoint;
 import org.apereo.cas.mcp.oauth.CasMcpBearerTokenAuthenticationFilter;
+import org.apereo.cas.mcp.oauth.CasMcpPalantirClient;
 import org.apereo.cas.mcp.oauth.CasMcpProtectedResource;
 import org.apereo.cas.mcp.oauth.CasMcpProtectedResourceMetadataController;
 import org.apereo.cas.mcp.prompts.CasMcpPrompts;
@@ -112,6 +117,7 @@ import org.apereo.cas.mcp.tools.CasX509Tools;
 import org.apereo.cas.metadata.CasConfigurationMetadataRepository;
 import org.apereo.cas.multitenancy.TenantsManager;
 import org.apereo.cas.notifications.CommunicationsManager;
+import org.apereo.cas.oidc.OidcConstants;
 import org.apereo.cas.oidc.discovery.OidcServerDiscoverySettings;
 import org.apereo.cas.oidc.federation.chain.OidcFederationTrustChainResolver;
 import org.apereo.cas.oidc.issuer.OidcIssuerService;
@@ -126,10 +132,14 @@ import org.apereo.cas.persondir.PersonDirectoryAttributeRepositoryPlan;
 import org.apereo.cas.pm.PasswordHistoryService;
 import org.apereo.cas.pm.PasswordManagementService;
 import org.apereo.cas.scim.v2.ScimService;
+import org.apereo.cas.services.ImmutableInMemoryServiceRegistry;
 import org.apereo.cas.services.OidcRegisteredService;
 import org.apereo.cas.services.ServiceRegistry;
+import org.apereo.cas.services.ServiceRegistryExecutionPlanConfigurer;
 import org.apereo.cas.services.ServicesManager;
 import org.apereo.cas.support.events.CasEventRepository;
+import org.apereo.cas.support.oauth.OAuth20GrantTypes;
+import org.apereo.cas.support.oauth.OAuth20ResponseTypes;
 import org.apereo.cas.support.oauth.profile.OAuth20ProfileScopeToAttributesFilter;
 import org.apereo.cas.support.oauth.validator.OAuth20ProofOfPossessionValidator;
 import org.apereo.cas.support.saml.OpenSamlConfigBean;
@@ -145,6 +155,7 @@ import org.apereo.cas.ticket.accesstoken.OAuth20AccessToken;
 import org.apereo.cas.ticket.registry.TicketRegistry;
 import org.apereo.cas.token.JwtBuilder;
 import org.apereo.cas.trusted.authentication.api.MultifactorAuthenticationTrustStorage;
+import org.apereo.cas.util.RandomUtils;
 import org.apereo.cas.util.feature.CasRuntimeModuleLoader;
 import org.apereo.cas.util.spring.boot.ConditionalOnFeatureEnabled;
 import org.apereo.cas.util.text.MessageSanitizer;
@@ -158,8 +169,10 @@ import io.modelcontextprotocol.server.McpAsyncServer;
 import io.modelcontextprotocol.server.McpServer;
 import io.modelcontextprotocol.server.McpSyncServer;
 import lombok.val;
+import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.Strings;
 import org.opensaml.saml.common.SAMLObject;
+import org.springframework.ai.mcp.annotation.McpPrompt;
 import org.springframework.ai.mcp.annotation.McpResource;
 import org.springframework.ai.mcp.annotation.McpTool;
 import org.springframework.ai.mcp.customizer.McpServerCustomizer;
@@ -176,6 +189,7 @@ import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.beans.factory.config.BeanDefinition;
 import org.springframework.beans.factory.config.BeanPostProcessor;
 import org.springframework.boot.LazyInitializationExcludeFilter;
+import org.springframework.boot.actuate.autoconfigure.endpoint.condition.ConditionalOnAvailableEndpoint;
 import org.springframework.boot.autoconfigure.AutoConfiguration;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnClass;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
@@ -222,6 +236,20 @@ public class CasMcpAutoConfiguration {
     @ConditionalOnMissingBean(name = "casMcpServerVersionPostProcessor")
     public static BeanPostProcessor casMcpServerVersionPostProcessor() {
         return new CasMcpServerVersionPostProcessor();
+    }
+
+    @Bean
+    @ConditionalOnAvailableEndpoint
+    @ConditionalOnMissingBean(name = "casMcpServerEndpoint")
+    public CasMcpServerEndpoint casMcpServerEndpoint(
+        final CasConfigurationProperties casProperties,
+        final ConfigurableApplicationContext applicationContext,
+        final ObjectProvider<McpSyncServer> mcpSyncServer,
+        final McpServerStreamableHttpProperties mcpServerStreamableHttpProperties,
+        @Qualifier(CasMcpPalantirClient.BEAN_NAME)
+        final ObjectProvider<CasMcpPalantirClient> casMcpPalantirClient) {
+        return new CasMcpServerEndpoint(casProperties, applicationContext, mcpSyncServer,
+            mcpServerStreamableHttpProperties.getMcpEndpoint(), casMcpPalantirClient);
     }
 
     @Bean
@@ -442,6 +470,26 @@ public class CasMcpAutoConfiguration {
         };
     }
 
+    @Bean
+    @ConditionalOnMissingBean(name = "casMcpSessionRegistry")
+    public CasMcpSessionRegistry casMcpSessionRegistry(final CasConfigurationProperties casProperties) {
+        val mcp = casProperties.getMcp();
+        return new CasMcpSessionRegistry(Beans.newDuration(mcp.getSessionIdleTimeout()), mcp.getMaxSessions());
+    }
+
+    @Bean
+    @ConditionalOnAvailableEndpoint
+    @ConditionalOnMissingBean(name = "casMcpSessionsEndpoint")
+    public CasMcpSessionsEndpoint casMcpSessionsEndpoint(
+        final CasConfigurationProperties casProperties,
+        final ConfigurableApplicationContext applicationContext,
+        @Qualifier("casMcpSessionRegistry")
+        final ObjectProvider<CasMcpSessionRegistry> casMcpSessionRegistry,
+        @Qualifier("casMcpAuditor")
+        final ObjectProvider<CasMcpAuditor> casMcpAuditor) {
+        return new CasMcpSessionsEndpoint(casProperties, applicationContext, casMcpSessionRegistry, casMcpAuditor);
+    }
+
     /**
      * Secure the MCP endpoint. Only users with an MCP role, or the role that lets a token holder step up to one, may use
      * it, so other users cannot start sessions. Before any credentials are checked, unexpected origins and clients that
@@ -450,6 +498,7 @@ public class CasMcpAutoConfiguration {
      * @param casProperties                     the CAS properties
      * @param mcpServerStreamableHttpProperties the MCP transport properties
      * @param casMcpAuditor                     the auditor of MCP requests
+     * @param casMcpSessionRegistry             the sessions, each bound to the user who started it
      * @return the configurer
      */
     @Bean
@@ -458,14 +507,15 @@ public class CasMcpAutoConfiguration {
         final CasConfigurationProperties casProperties,
         final McpServerStreamableHttpProperties mcpServerStreamableHttpProperties,
         @Qualifier("casMcpAuditor")
-        final ObjectProvider<CasMcpAuditor> casMcpAuditor) {
+        final ObjectProvider<CasMcpAuditor> casMcpAuditor,
+        @Qualifier("casMcpSessionRegistry")
+        final CasMcpSessionRegistry casMcpSessionRegistry) {
         val endpoint = mcpServerStreamableHttpProperties.getMcpEndpoint();
         return new CasWebSecurityConfigurer<>() {
             @Override
             @CanIgnoreReturnValue
             public CasWebSecurityConfigurer<HttpSecurity> configure(final HttpSecurity http) throws Exception {
                 val matcher = PathPatternRequestMatcher.withDefaults().matcher(endpoint);
-                val mcp = casProperties.getMcp();
                 http.authorizeHttpRequests(customizer -> customizer
                         .requestMatchers(matcher).hasAnyAuthority(CasMcpBearerTokenAuthenticationFilter.ROLE_MCP_ADMIN,
                             CasMcpBearerTokenAuthenticationFilter.ROLE_MCP_OPERATOR, CasMcpBearerTokenAuthenticationFilter.MCP_OPERATOR_STEP_UP))
@@ -473,8 +523,7 @@ public class CasMcpAutoConfiguration {
                     .addFilterAfter(new CasMcpAccessFilter(matcher, casProperties, casMcpAuditor), SecurityContextHolderFilter.class)
                     .addFilterAfter(new CasMcpEventStreamFilter(PathPatternRequestMatcher.withDefaults().matcher(HttpMethod.GET, endpoint)),
                         AuthorizationFilter.class)
-                    .addFilterAfter(new CasMcpSessionBindingFilter(matcher, casMcpAuditor,
-                        Beans.newDuration(mcp.getSessionIdleTimeout()), mcp.getMaxSessions()), AuthorizationFilter.class);
+                    .addFilterAfter(new CasMcpSessionBindingFilter(matcher, casMcpAuditor, casMcpSessionRegistry), AuthorizationFilter.class);
                 return this;
             }
         };
@@ -664,6 +713,56 @@ public class CasMcpAutoConfiguration {
             return new CasMcpProtectedResourceMetadataController(protectedResource, oidcIssuerService,
                 environment.getProperty("spring.ai.mcp.server.name", "Apereo CAS MCP Server"), writable,
                 oauthProofOfPossessionValidator, casProperties.getAuthn().getOidc().getDiscovery().isTlsClientCertificateBoundAccessTokens());
+        }
+
+        @Bean
+        @ConditionalOnClass(name = "org.apereo.cas.palantir.PalantirConstants")
+        @ConditionalOnFeatureEnabled(feature = CasFeatureModule.FeatureCatalog.Palantir)
+        @ConditionalOnMissingBean(name = CasMcpPalantirClient.BEAN_NAME)
+        public CasMcpPalantirClient casMcpPalantirClient(
+            final CasConfigurationProperties casProperties,
+            final Environment environment,
+            final McpServerStreamableHttpProperties mcpServerStreamableHttpProperties,
+            @Qualifier(OidcIssuerService.BEAN_NAME)
+            final ObjectProvider<OidcIssuerService> oidcIssuerService) {
+            val protectedResource = CasMcpProtectedResource.of(casProperties, mcpServerStreamableHttpProperties.getMcpEndpoint());
+            val writable = environment.getProperty(CasFeatureModule.FeatureCatalog.AI.toProperty("mcp-write"), Boolean.class, Boolean.FALSE);
+            val scopes = new ArrayList<>(List.of(OidcConstants.StandardScopes.OPENID.getScope(), CasMcpProtectedResource.SCOPE_READ));
+            if (writable) {
+                scopes.add(CasMcpProtectedResource.SCOPE_WRITE);
+            }
+            val issuer = StringUtils.removeEnd(Optional.ofNullable(oidcIssuerService.getIfAvailable())
+                .map(service -> service.determineIssuer(Optional.empty()))
+                .orElseGet(() -> casProperties.getAuthn().getOidc().getCore().getIssuer()), "/");
+            return new CasMcpPalantirClient(CasMcpPalantirClient.CLIENT_ID,
+                casProperties.getServer().getPrefix() + CasMcpPalantirClient.CALLBACK_PATH,
+                List.copyOf(scopes), protectedResource.resource(), issuer + "/.well-known/openid-configuration");
+        }
+
+        @Bean
+        @ConditionalOnClass(name = "org.apereo.cas.palantir.PalantirConstants")
+        @ConditionalOnFeatureEnabled(feature = CasFeatureModule.FeatureCatalog.Palantir)
+        @ConditionalOnMissingBean(name = "casMcpPalantirServiceRegistryExecutionPlanConfigurer")
+        public ServiceRegistryExecutionPlanConfigurer casMcpPalantirServiceRegistryExecutionPlanConfigurer(
+            @Qualifier(CasMcpPalantirClient.BEAN_NAME)
+            final ObjectProvider<CasMcpPalantirClient> casMcpPalantirClientProvider,
+            final ConfigurableApplicationContext applicationContext) {
+            return plan -> casMcpPalantirClientProvider.ifAvailable(casMcpPalantirClient -> {
+                val service = new OidcRegisteredService();
+                service.setId(RandomUtils.nextInt());
+                service.setClientId(casMcpPalantirClient.clientId());
+                service.setName("Palantir MCP Server");
+                service.setDescription("Lets administrators signed in to Palantir call the MCP server with an access token");
+                service.setServiceId('^' + Pattern.quote(casMcpPalantirClient.redirectUri()) + '$');
+                service.setEvaluationOrder(Ordered.HIGHEST_PRECEDENCE);
+                service.setScopes(new HashSet<>(casMcpPalantirClient.scopes()));
+                service.setAllowedResources(new HashSet<>(Set.of(Pattern.quote(casMcpPalantirClient.resource()))));
+                service.setSupportedGrantTypes(new HashSet<>(Set.of(OAuth20GrantTypes.AUTHORIZATION_CODE.getType())));
+                service.setSupportedResponseTypes(new HashSet<>(Set.of(OAuth20ResponseTypes.CODE.getType())));
+                service.setTokenEndpointAuthenticationMethod("none");
+                service.markAsInternal();
+                plan.registerServiceRegistry(new ImmutableInMemoryServiceRegistry(List.of(service), applicationContext, List.of()));
+            });
         }
 
         @Bean
@@ -986,7 +1085,8 @@ public class CasMcpAutoConfiguration {
             @Qualifier("casMcpAuditor")
             final ObjectProvider<CasMcpAuditor> casMcpAuditor) {
             val pointcut = new ComposablePointcut(new AnnotationMatchingPointcut(null, McpTool.class, true))
-                .union(new AnnotationMatchingPointcut(null, McpResource.class, true));
+                .union(new AnnotationMatchingPointcut(null, McpResource.class, true))
+                .union(new AnnotationMatchingPointcut(null, McpPrompt.class, true));
             val advisor = new DefaultPointcutAdvisor(pointcut, new CasMcpAuditInterceptor(casMcpAuditor));
             advisor.setOrder(Ordered.HIGHEST_PRECEDENCE);
             return advisor;
@@ -1235,19 +1335,36 @@ public class CasMcpAutoConfiguration {
 
         @Bean
         @Role(BeanDefinition.ROLE_INFRASTRUCTURE)
-        @ConditionalOnMissingBean(name = "casMcpDeadlineAdvisor")
-        public static Advisor casMcpDeadlineAdvisor(final ObjectProvider<CasConfigurationProperties> casProperties) {
-            val advisor = new DefaultPointcutAdvisor(CasMcpDeadlineInterceptor.OPEN_WORLD_READ_TOOLS, new CasMcpDeadlineInterceptor(casProperties));
+        @ConditionalOnMissingBean(name = "casMcpConfirmationAdvisor")
+        public static Advisor casMcpConfirmationAdvisor() {
+            val advisor = new DefaultPointcutAdvisor(CasMcpConfirmationInterceptor.OPERATOR_TOOLS, new CasMcpConfirmationInterceptor());
             advisor.setOrder(AuthorizationInterceptorsOrder.PRE_AUTHORIZE.getOrder() + 2);
+            return advisor;
+        }
+    }
+
+    /**
+     * Interceptors of MCP tool calls, past method security: the rate limit comes first, so that a call over the limit is
+     * refused before the person is asked to confirm it, then the confirmation of tools that change CAS and the deadline of
+     * tools that call systems outside of CAS.
+     */
+    @Configuration(value = "CasMcpToolCallConfiguration", proxyBeanMethods = false)
+    static class CasMcpToolCallConfiguration {
+        @Bean
+        @Role(BeanDefinition.ROLE_INFRASTRUCTURE)
+        @ConditionalOnMissingBean(name = "casMcpToolRateLimitAdvisor")
+        public static Advisor casMcpToolRateLimitAdvisor(final ObjectProvider<CasConfigurationProperties> casProperties) {
+            val advisor = new DefaultPointcutAdvisor(CasMcpToolRateLimitInterceptor.TOOLS, new CasMcpToolRateLimitInterceptor(casProperties));
+            advisor.setOrder(AuthorizationInterceptorsOrder.PRE_AUTHORIZE.getOrder() + 1);
             return advisor;
         }
 
         @Bean
         @Role(BeanDefinition.ROLE_INFRASTRUCTURE)
-        @ConditionalOnMissingBean(name = "casMcpConfirmationAdvisor")
-        public static Advisor casMcpConfirmationAdvisor() {
-            val advisor = new DefaultPointcutAdvisor(CasMcpConfirmationInterceptor.OPERATOR_TOOLS, new CasMcpConfirmationInterceptor());
-            advisor.setOrder(AuthorizationInterceptorsOrder.PRE_AUTHORIZE.getOrder() + 1);
+        @ConditionalOnMissingBean(name = "casMcpDeadlineAdvisor")
+        public static Advisor casMcpDeadlineAdvisor(final ObjectProvider<CasConfigurationProperties> casProperties) {
+            val advisor = new DefaultPointcutAdvisor(CasMcpDeadlineInterceptor.OPEN_WORLD_READ_TOOLS, new CasMcpDeadlineInterceptor(casProperties));
+            advisor.setOrder(AuthorizationInterceptorsOrder.PRE_AUTHORIZE.getOrder() + 3);
             return advisor;
         }
     }

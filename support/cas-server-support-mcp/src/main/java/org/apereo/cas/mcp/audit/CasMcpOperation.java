@@ -5,12 +5,14 @@ import org.apereo.cas.audit.AuditableEntity;
 import org.jspecify.annotations.Nullable;
 
 /**
- * This is {@link CasMcpOperation}, one call an MCP client made to a CAS MCP tool or resource, or one request the MCP
- * endpoint refused before the MCP server saw it, as recorded in the CAS audit trail.
+ * This is {@link CasMcpOperation}, one call an MCP client made to a CAS MCP tool, resource or prompt, one request the MCP
+ * endpoint refused before the MCP server saw it, or an MCP session an administrator ended, as recorded in the CAS audit
+ * trail.
  *
  * @author Misagh Moayyed
- * @param operator  the authenticated MCP user who made the call, or the user a refused request was made as, when known
- * @param operation the tool name, the URI template of the resource, or what a refused request was refused for
+ * @param operator  the authenticated MCP user who made the call, the user a refused request was made as, when known, or
+ *                  the administrator who ended a session
+ * @param operation the tool name, the URI template of the resource, the prompt name, or what a refused request was refused for
  * @param arguments the arguments of the call, by name
  * @param outcome   how the call ended
  * @param client    the OAuth client the caller used, when the call was made with an access token
@@ -53,7 +55,8 @@ public record CasMcpOperation(String operator, String operation, Map<String, Str
          */
         UNAUTHENTICATED,
         /**
-         * The request to the MCP endpoint was refused because its client failed to authenticate too often.
+         * The request to the MCP endpoint was refused because its client failed to authenticate too often, or the call
+         * was refused because its caller called the tool too often.
          */
         THROTTLED,
         /**

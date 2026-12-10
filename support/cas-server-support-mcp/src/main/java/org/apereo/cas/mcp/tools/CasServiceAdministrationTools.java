@@ -4,6 +4,7 @@ import module java.base;
 import org.apereo.cas.mcp.CasMcpRedaction;
 import org.apereo.cas.services.RegisteredService;
 import org.apereo.cas.services.ServicesManager;
+import org.apereo.cas.util.RegexUtils;
 import com.fasterxml.jackson.annotation.JsonInclude;
 import io.modelcontextprotocol.server.McpSyncServerExchange;
 import lombok.RequiredArgsConstructor;
@@ -93,12 +94,11 @@ public class CasServiceAdministrationTools {
         if (StringUtils.isBlank(registeredService.getServiceId())) {
             return SavedService.refused(List.of("The service id pattern is blank"));
         }
-        try {
-            Pattern.compile(registeredService.getServiceId());
-        } catch (final PatternSyntaxException e) {
-            return SavedService.refused(List.of("The service id pattern is not a valid regular expression: " + e.getDescription()));
+        if (!RegexUtils.isValidRegex(registeredService.getServiceId())) {
+            return SavedService.refused(List.of("The service id pattern is not a valid regular expression"));
         }
-        val warnings = servicesManager.getAllServices()
+        val warnings = servicesManager
+            .getAllServices()
             .stream()
             .filter(service -> service.getId() != registeredService.getId() && Strings.CI.equals(service.getName(), registeredService.getName()))
             .map(service -> "Another service with id %s already has the name %s".formatted(service.getId(), service.getName()))

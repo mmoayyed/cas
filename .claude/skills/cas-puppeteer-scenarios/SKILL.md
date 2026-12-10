@@ -55,6 +55,15 @@ description: "Write and review puppeteer scenarios (ci/tests/puppeteer/scenarios
 
 ## Server behavior to assert
 
+- The `statistics` endpoint keeps its ticket counts for 15 seconds, and Palantir reads them once when the Tickets page
+  opens. A scenario that ends or creates sessions just before checking the counts polls `PalantirTicketBrowser.count()`
+  until they show (`palantir-search-users`).
+- With the passwordless webflow, sign-in asks for the username first; once a user is throttled, CAS refuses that step
+  with 423 and no password field appears. A scenario that fails sign-ins to throttle a user stops once the password
+  field is not offered, rather than counting on a fixed number of attempts.
+- A token exchange for an application whose token exchange policy lists `allowedResources` must name one of them
+  (`resource`), or it is refused before anything else is checked (`oidc-token-exchange`).
+
 - Strapi 5.61.1's CAS provider requires `email_verified` to be boolean `true`; seed it for the scenario's fixture user
   and allow its release. CAS's OIDC profile mapper converts the stub's `true` string into a boolean. Strapi keeps upstream
   tokens in its session and redirects to `/api/auth/cas/callback` without token query parameters; assert the callback's

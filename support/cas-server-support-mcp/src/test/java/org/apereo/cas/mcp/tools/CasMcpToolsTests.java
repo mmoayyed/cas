@@ -16,6 +16,9 @@ import org.apereo.cas.mcp.CasMcpEvaluationContextFactory;
 import org.apereo.cas.mcp.CasMcpOperationNotConfirmedException;
 import org.apereo.cas.mcp.CasMcpRedaction;
 import org.apereo.cas.mcp.CasMcpSessionReferences;
+import org.apereo.cas.mcp.CasMcpToolRateLimitExceededException;
+import org.apereo.cas.mcp.CasMcpToolRateLimitInterceptor;
+import org.apereo.cas.mcp.audit.CasMcpAuditInterceptor;
 import org.apereo.cas.mcp.audit.CasMcpAuditor;
 import org.apereo.cas.mcp.audit.CasMcpOperation;
 import org.apereo.cas.mcp.audit.CasMcpOperationAuditActionResolver;
@@ -89,6 +92,7 @@ import org.springframework.core.io.ClassPathResource;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.security.access.AccessDeniedException;
+import org.springframework.security.authentication.TestingAuthenticationToken;
 import org.springframework.security.core.AuthenticationException;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.test.context.support.WithMockUser;
@@ -448,6 +452,69 @@ class CasMcpToolsTests extends BaseCasMcpTests {
 
         doThrow(new AccessDeniedException("Denied")).when(invocation).proceed();
         assertThrows(AccessDeniedException.class, () -> interceptor.invoke(invocation));
+    }
+
+    /**
+     * Tools that call systems outside of CAS, and tools that change CAS, may be called only so often a minute by one
+     * caller; other tools, other callers and the tools a tool calls in turn are not counted, and a refused call is
+     * audited as throttled.
+     */
+    @Test
+    @WithMockUser(username = "mcplimited", roles = "MCP_OPERATOR")
+    void verifyToolCallsAreRateLimited() throws Throwable {
+        val inspectCertificate = Arrays.stream(CasX509Tools.class.getMethods())
+            .filter(method -> "inspectCertificate".equals(method.getName())).findFirst().orElseThrow();
+        val findTicket = Arrays.stream(CasTicketRegistryTools.class.getMethods())
+            .filter(method -> "findTicket".equals(method.getName())).findFirst().orElseThrow();
+        assertTrue(CasMcpToolRateLimitInterceptor.isLimitedTool(inspectCertificate));
+        assertFalse(CasMcpToolRateLimitInterceptor.isLimitedTool(findTicket));
+        assertTrue(Arrays.stream(CasAdministrationTools.class.getMethods())
+            .filter(method -> "setLogLevel".equals(method.getName())).allMatch(CasMcpToolRateLimitInterceptor::isLimitedTool));
+
+        val properties = new CasConfigurationProperties();
+        properties.getMcp().setToolCallsPerMinute(2);
+        val interceptor = new CasMcpToolRateLimitInterceptor(new StaticListableBeanFactory(
+            Map.<String, Object>of("casProperties", properties)).getBeanProvider(CasConfigurationProperties.class));
+        val limited = mock(MethodInvocation.class);
+        when(limited.getMethod()).thenReturn(inspectCertificate);
+        when(limited.getArguments()).thenReturn(new Object[inspectCertificate.getParameterCount()]);
+        when(limited.proceed()).thenReturn("inspected");
+        assertEquals("inspected", interceptor.invoke(limited));
+        assertEquals("inspected", interceptor.invoke(limited));
+        val refused = assertThrows(CasMcpToolRateLimitExceededException.class, () -> interceptor.invoke(limited));
+        assertTrue(refused.getMessage().contains("inspectCertificate"), refused::getMessage);
+        assertTrue(refused.getRetryAfter().toSeconds() >= 1 && refused.getRetryAfter().toSeconds() <= 60, refused::toString);
+
+        val unlimited = mock(MethodInvocation.class);
+        when(unlimited.getMethod()).thenReturn(findTicket);
+        when(unlimited.proceed()).thenAnswer(_ -> interceptor.invoke(limited));
+        assertEquals("inspected", interceptor.invoke(unlimited));
+        assertEquals("inspected", interceptor.invoke(unlimited));
+        assertEquals("inspected", interceptor.invoke(unlimited));
+
+        val context = SecurityContextHolder.getContext();
+        val other = SecurityContextHolder.createEmptyContext();
+        other.setAuthentication(new TestingAuthenticationToken("mcpother", null, "ROLE_MCP_ADMIN"));
+        SecurityContextHolder.setContext(other);
+        try {
+            assertEquals("inspected", interceptor.invoke(limited));
+        } finally {
+            SecurityContextHolder.setContext(context);
+        }
+
+        val auditor = new BaseCasMcpTests.RecordingCasMcpAuditor();
+        val auditInterceptor = new CasMcpAuditInterceptor(new StaticListableBeanFactory(
+            Map.<String, Object>of("casMcpAuditor", auditor)).getBeanProvider(CasMcpAuditor.class));
+        val audited = mock(MethodInvocation.class);
+        when(audited.getMethod()).thenReturn(inspectCertificate);
+        when(audited.getArguments()).thenReturn(new Object[inspectCertificate.getParameterCount()]);
+        when(audited.proceed()).thenAnswer(_ -> interceptor.invoke(limited));
+        assertThrows(CasMcpToolRateLimitExceededException.class, () -> auditInterceptor.invoke(audited));
+        assertEquals(CasMcpOperation.Outcome.THROTTLED, auditor.getOperations().getFirst().outcome());
+        assertEquals("inspectCertificate", auditor.getOperations().getFirst().operation());
+
+        properties.getMcp().setToolCallsPerMinute(0);
+        assertEquals("inspected", interceptor.invoke(limited));
     }
 
     @Test
@@ -859,14 +926,13 @@ class CasMcpToolsTests extends BaseCasMcpTests {
         val unknown = casWebflowTools.describeLoginFlow("unknown-" + UUID.randomUUID(), null);
         assertNotNull(unknown.reason());
         val login = casWebflowTools.describeLoginFlow(null, null);
-        if (login.startState() != null) {
-            assertFalse(Objects.requireNonNull(login.states()).isEmpty());
-            val start = casWebflowTools.describeLoginFlow("login", login.startState());
-            assertEquals(login.startState(), Objects.requireNonNull(start.details()).getFirst().id(), start::toString);
-            assertNotNull(casWebflowTools.describeLoginFlow("login", "^no-such-state$").reason());
-        } else {
-            assertNotNull(login.reason(), login::toString);
-        }
+        assertNotNull(login.startState(), login::toString);
+        assertNull(login.reason(), login::toString);
+        assertTrue(login.stateCount() > 0, login::toString);
+        assertFalse(Objects.requireNonNull(login.states()).isEmpty());
+        val start = casWebflowTools.describeLoginFlow("login", login.startState());
+        assertEquals(login.startState(), Objects.requireNonNull(start.details()).getFirst().id(), start::toString);
+        assertNotNull(casWebflowTools.describeLoginFlow("login", "^no-such-state$").reason());
     }
 
     @Test

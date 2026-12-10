@@ -2,6 +2,7 @@ package org.apereo.cas.multitenancy;
 
 import module java.base;
 import org.apereo.cas.configuration.CasConfigurationProperties;
+import org.apereo.cas.util.RegexUtils;
 import org.apereo.cas.util.function.FunctionUtils;
 import org.apereo.cas.web.BaseCasRestActuatorEndpoint;
 import io.swagger.v3.oas.annotations.Operation;
@@ -29,7 +30,7 @@ import org.springframework.web.bind.annotation.RequestBody;
  */
 @Endpoint(id = "multitenancy", defaultAccess = Access.NONE)
 public class MultitenancyEndpoint extends BaseCasRestActuatorEndpoint {
-    private static final Pattern SECRET_PROPERTY = Pattern.compile(
+    private static final Pattern SECRET_PROPERTY = RegexUtils.createPattern(
         "(?i)(?:.*(?:password|secret|credentials?|key|token|passphrase)(?:\\[\\d+])?|cas\\.authn\\.accept\\.users)");
 
     private final ObjectProvider<TenantExtractor> tenantExtractor;

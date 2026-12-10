@@ -157,6 +157,34 @@ const palantirSingleSeriesPlugin = {
     }
 };
 
+/**
+ * The time of an hour in an audit summary, which the server sends as a local date and time in UTC, either as text or as
+ * an array of its fields.
+ *
+ * @param value the hour
+ * @returns {number} its time, in milliseconds since the epoch
+ */
+function palantirAuditHour(value) {
+    if (Array.isArray(value)) {
+        return Date.UTC(value[0], value[1] - 1, value[2], value[3] ?? 0, value[4] ?? 0);
+    }
+    return Date.parse(`${String(value).replace(/Z$/, "")}Z`);
+}
+
+/**
+ * When an audit summary was counted, sent in seconds or milliseconds since the epoch, or as text.
+ *
+ * @param value when it was counted
+ * @returns {number} its time, in milliseconds since the epoch
+ */
+function palantirGeneratedTime(value) {
+    if (typeof value === "number") {
+        return value < 1e11 ? value * 1000 : value;
+    }
+    const parsed = Date.parse(value);
+    return Number.isFinite(parsed) ? parsed : Date.now();
+}
+
 function createPalantirChart(canvasId, configuration) {
     const canvas = document.getElementById(canvasId);
     if (!canvas) {

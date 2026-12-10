@@ -22,6 +22,12 @@ public class CasMcpAuditor {
     public static final String AUDIT_ACCESS_ACTION = "MCP_ACCESS";
 
     /**
+     * The audit action of an MCP session that an administrator ended; the outcome is appended, such as
+     * {@code MCP_SESSION_END_SUCCESS}.
+     */
+    public static final String AUDIT_SESSION_END_ACTION = "MCP_SESSION_END";
+
+    /**
      * The name of the audit action resolver of MCP calls.
      */
     public static final String AUDIT_ACTION_RESOLVER = "MCP_TOOL_CALL_ACTION_RESOLVER";
@@ -52,6 +58,18 @@ public class CasMcpAuditor {
      */
     @Audit(action = AUDIT_ACCESS_ACTION, actionResolverName = AUDIT_ACTION_RESOLVER, resourceResolverName = AUDIT_RESOURCE_RESOLVER)
     public CasMcpOperation recordAccess(final CasMcpOperation operation) {
+        return operation;
+    }
+
+    /**
+     * Record an MCP session that an administrator ended, under the action {@link #AUDIT_SESSION_END_ACTION} with the
+     * outcome appended.
+     *
+     * @param operation the ended session: the administrator, the session reference and the user who started it
+     * @return the ended session
+     */
+    @Audit(action = AUDIT_SESSION_END_ACTION, actionResolverName = AUDIT_ACTION_RESOLVER, resourceResolverName = AUDIT_RESOURCE_RESOLVER)
+    public CasMcpOperation recordSessionEnded(final CasMcpOperation operation) {
         return operation;
     }
 }

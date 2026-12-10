@@ -72,6 +72,10 @@ General view, theme and template rules are in the `cas-ui` skill.
 - Row context menus: always `initializeDataTableContextMenu({table, selector, items, callback})` (palantir-utils; jQuery
   contextMenu, already themed and keyboard-reachable); `items` may be a function of the row context, items take
   `visible` and `write: "<endpoint>"`. Search for `initializeDataTableContextMenu`/`$.contextMenu` before building any menu.
+- Cards that stand in for table rows: draw them with `palantirRowCards(table, row => row.record, card)` (or
+  `renderPalantirRecordCards`), pass `cards: "<cardsId>"` to `initializeDataTableContextMenu`, and give each card at
+  most one primary button `data-palantir-card-action="<menu key>"` plus `palantirRecordCardMenuButton(label)`; never
+  add per-card click handlers or repeat menu actions as card buttons, and never `.off("click")` a cards container.
 - Long JSON goes in an MDC dialog with an Ace editor (call `editor.resize()` on `MDCDialog:opened`), not inline in a
   side panel.
 - `initializeTableAndDialogAccessibility()` (palantir-utils.js) names every DataTable and its pagination, names icon-only
@@ -465,3 +469,33 @@ General view, theme and template rules are in the `cas-ui` skill.
 - Palantir's CAS login entry point: see the `cas-web-security` skill.
 - Applications: the table and cards, the service wizard, the JSON editor, drafts and SAML2 tools are in the
   `cas-palantir-applications` skill.
+- MCP Server page under Platform (`Tabs.MCP_SERVER`, `mcptab.html`; `palantir-mcp.js` + `palantir-mcp-access.js` in the lazily loaded `mcp` bundle): catalog from the `mcpServer` endpoint
+  (MCP module, `CasMcpServerEndpoint`: `McpSyncServer` lists plus changesCas/role/timeLimit); calls go to the MCP endpoint
+  with `fetch` (`credentials: "omit"`, Basic or Bearer kept in memory only), declare `elicitation.form`, read SSE answers
+  and answer `elicitation/create` with a dialog. Scenario: `palantir-mcp-server`.
+  The panel has inner tabs (`#mcp-server-tabs`): Workbench, Access and Sessions (`palantir-mcp-access.js`, same bundle,
+  `PalantirMcpAccess.show()` beside `PalantirMcp.show()`). Access reads `auditLog` with `MCP_*` action patterns and its
+  `/summary` for the chart; Sessions reads `mcpSessions` (this node only) and ends a session from the row menu. Each tab
+  is hidden when its endpoint is missing.
+  Sign In With CAS: offered when the catalog carries `signIn` (MCP + OIDC + Palantir). The popup is opened inside
+  `preConfirm` (user gesture) as about:blank, then sent to the discovered authorization endpoint with PKCE S256, state,
+  nonce and `resource`; `/palantir/mcp-callback` (`casPalantirMcpCallbackView` + `palantir-mcp-callback.js`) posts the
+  query string to `window.opener` on the same origin; the page exchanges the code (`credentials: "omit"`) and shows the
+  id_token `sub`. A 401 with a CAS token drops the connection with a "sign in again" message. Scenario: `palantir-mcp-signin`.
+  Elements toggled with the `hidden` attribute inside a flex container need `[hidden] { display: none; }` in the CSS.
+  Swal dialogs built from `html` with their own inputs do not submit on Enter; bind keydown on the inputs to `Swal.clickConfirm()`.
+  Count filter chips reuse the shared `.palantir-type-filter` component (buttons with `aria-pressed`, `__dot`, `__count`),
+  as Applications does; add only a dot colour per kind (the MCP catalog uses `is-mcp-<kind>`).
+  Audit actions are always drawn with `palantirAuditAction(action)` (palantir-utils.js; outcome from
+  `PALANTIR_AUDIT_OUTCOMES`: failure, warning, success, else unknown); never show an action as plain code.
+  Secrets that must survive a reload (only the CAS-issued MCP access token) go through `PalantirSessionSecrets`
+  (sessionStorage, `palantir.secret.*`, bound to `data-palantir-user` of `#palantirPageTitle`, with expiry); logout calls
+  `forgetAll()`. Never keep Basic credentials there.
+  Deferred Issuance (`palantir-credential-deferred.js`, authentication bundle, `#credentialdeferred-tab`, link
+  `#authentication/credentials/deferred-issuance`; an inner tab of Verifiable Credentials, `#credentials-tabs`, beside Issued Credentials): DataTable of `oidcVcDeferred`, Approve/Deny/Copy in the row menu, status shown
+  with the `audit-action-*` pill classes; scenario step in `oidc-verifiable-credentials`.
+  A page bundle that draws a chart must list `charts` in `PalantirScripts.NEEDS`; it works by accident when another page
+  loaded Chart.js first, and fails when the page is the first one opened (reload, link). Page initializers run one after
+  another, so an initializer must not await slow network work that later ones do not depend on.
+  Material caps `.mdc-dialog__surface` at 560px; a wide `mdc-dialog` needs `html.palantir-page .mdc-dialog.<name>` selectors
+  for both the container and the surface.

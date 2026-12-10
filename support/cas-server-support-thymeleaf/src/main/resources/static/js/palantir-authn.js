@@ -1094,6 +1094,9 @@ function authenticationHandlerCard(handler) {
             <dl class="palantir-record-card__details">
                 <div><dt>Type</dt><dd class="is-wrap" title="${escape(type)}">${escape(type)}</dd></div>
             </dl>
+            <footer class="palantir-record-card__actions">
+                ${palantirRecordCardMenuButton(handler.name)}
+            </footer>
         </article>`;
 }
 
@@ -1111,11 +1114,9 @@ function renderAuthenticationHandlerCards(table) {
         container.html("<p class=\"palantir-empty-state\">Loading authentication handlers…</p>");
         return;
     }
-    const cards = table.rows({page: "current", search: "applied"}).data().toArray()
-        .filter(row => row.handler)
-        .map(row => authenticationHandlerCard(row.handler));
+    const cards = palantirRowCards(table, row => row?.handler, authenticationHandlerCard);
     if (cards.length > 0) {
-        container.html(cards.join(""));
+        container.empty().append(cards);
     } else {
         container.html(`<p class="palantir-empty-state">${table.search() === ""
             ? "No authentication handlers are registered."
@@ -1324,6 +1325,17 @@ async function initializeAuthenticationOperations() {
     if (authenticationHandlersTableRow.length > 0) {
         $("#authenticationHandlersCards").insertAfter(authenticationHandlersTableRow);
     }
+
+    initializeDataTableContextMenu({
+        table: authenticationHandlersTable,
+        selector: "#authenticationHandlersTable tbody tr",
+        cards: "authenticationHandlersCards",
+        items: {
+            name: {name: "Copy Handler Name", icon: contextMenuIcon("mdi-content-copy")},
+            type: {name: "Copy Handler Type", icon: contextMenuIcon("mdi-code-braces")}
+        },
+        callback: (key, context) => copyToClipboard(String(key === "type" ? context.rowData.handler.type : context.rowData.handler.name))
+    });
 
     reloadAuthenticationHandlersTable();
 
@@ -1708,4 +1720,5 @@ async function initializeAuthenticationOperations() {
 
     initializeInterruptInquiry();
     PalantirCredentialStatus.initialize();
+    PalantirDeferredIssuance.initialize();
 }

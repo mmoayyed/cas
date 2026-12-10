@@ -7,6 +7,7 @@ import org.apereo.cas.ticket.TicketCatalog;
 import org.apereo.cas.ticket.TicketDefinition;
 import org.apereo.cas.ticket.TicketGrantingTicket;
 import org.apereo.cas.ticket.registry.TicketRegistry;
+import org.apereo.cas.util.RegexUtils;
 import org.apereo.cas.web.BaseCasActuatorEndpoint;
 import io.swagger.v3.oas.annotations.Operation;
 import lombok.extern.slf4j.Slf4j;
@@ -35,7 +36,7 @@ import org.springframework.boot.actuate.endpoint.annotation.ReadOperation;
 public class StatisticsEndpoint extends BaseCasActuatorEndpoint {
     private static final Duration COUNTS_LIFETIME = Duration.ofSeconds(15);
 
-    private static final Pattern WORD_BOUNDARY = Pattern.compile("(?<=[a-z0-9])(?=[A-Z])");
+    private static final Pattern WORD_BOUNDARY = RegexUtils.createPattern("(?<=[a-z0-9])(?=[A-Z])");
 
     private final ZonedDateTime upTimeStartDate = ZonedDateTime.now(ZoneOffset.UTC);
 

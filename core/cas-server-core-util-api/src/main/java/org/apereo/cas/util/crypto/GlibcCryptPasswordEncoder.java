@@ -2,6 +2,7 @@ package org.apereo.cas.util.crypto;
 
 import module java.base;
 import org.apereo.cas.util.RandomUtils;
+import org.apereo.cas.util.RegexUtils;
 import lombok.AllArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import lombok.val;
@@ -20,7 +21,7 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 @Slf4j
 @AllArgsConstructor
 public class GlibcCryptPasswordEncoder implements PasswordEncoder {
-    private static final Pattern CRYPT_SALT_PATTERN = Pattern.compile("[./0-9A-Za-z]+");
+    private static final Pattern CRYPT_SALT_PATTERN = RegexUtils.createPattern("[./0-9A-Za-z]+");
 
     private static final int MD5_SALT_LENGTH = 8;
 

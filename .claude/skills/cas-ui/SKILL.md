@@ -20,8 +20,8 @@ description: "Change CAS views and presentation: Thymeleaf render path, theme re
   `ThymeleafViewResolver`. Review it as a path; the individual classes look correct in isolation
   and the defects live at the seams (what the chain discards, what the cache key omits, what the
   theme name is allowed to be).
-- Theme names come from a request header and a cookie by default and are never validated. Any new
-  consumer of `ThemeResolver.resolveThemeName` must assume hostile input.
+- The stock theme chain accepts plain identifiers from headers and cookies and checks for a matching theme definition before using them. Validate the identifier before any resource lookup.
+- Named Thymeleaf protocol views use prototype scope so each theme resolver configures its own factory-created view. Never write a themed template name onto a shared named view.
 - Caching flags set on a delegate resolver mean nothing if the enclosing chain is not cacheable.
   When changing cache behaviour here, confirm the effect at `TemplateManager`, not at the bean.
 - Protocol response views: CAS 2.0/3.0 XML escape through `escapeXml10`; mustache `{{ }}` escapes

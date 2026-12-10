@@ -8,6 +8,7 @@ import org.apereo.cas.services.util.RegisteredServiceJsonSerializer;
 import org.apereo.cas.support.events.service.CasRegisteredServiceDeletedEvent;
 import org.apereo.cas.support.events.service.CasRegisteredServiceSavedEvent;
 import org.apereo.cas.util.LoggingUtils;
+import org.apereo.cas.util.RegexUtils;
 import org.apereo.cas.util.serialization.StringSerializer;
 import lombok.extern.slf4j.Slf4j;
 import lombok.val;
@@ -39,11 +40,11 @@ public class AmazonS3ServiceRegistry extends AbstractServiceRegistry {
      */
     static final String BUCKET_NAME_PREFIX = "cas";
 
-    private static final Pattern REGISTERED_SERVICE_BUCKET_PATTERN = Pattern.compile(BUCKET_NAME_PREFIX + "-.*-\\d+");
+    private static final Pattern REGISTERED_SERVICE_BUCKET_PATTERN = RegexUtils.createPattern(BUCKET_NAME_PREFIX + "-.*-\\d+");
 
-    private static final Pattern INVALID_BUCKET_NAME_CHARACTERS = Pattern.compile("[^a-z0-9.-]+");
+    private static final Pattern INVALID_BUCKET_NAME_CHARACTERS = RegexUtils.createPattern("[^a-z0-9.-]+");
 
-    private static final Pattern ADJACENT_DOTS = Pattern.compile("\\.{2,}");
+    private static final Pattern ADJACENT_DOTS = RegexUtils.createPattern("\\.{2,}");
 
     private static final int MAX_BUCKET_NAME_LENGTH = 63;
 

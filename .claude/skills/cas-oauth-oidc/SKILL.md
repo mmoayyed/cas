@@ -98,6 +98,7 @@ description: "CAS OAuth2/OIDC protocol behavior: token endpoint errors, RFC 8707
 ## OpenID Connect discovery metadata
 
 - Discovery metadata is a contract, not a description: RFC 8414 makes some entries mandatory *because* of what others advertise. `token_endpoint_auth_signing_alg_values_supported` MUST be present when `private_key_jwt` or `client_secret_jwt` is in `token_endpoint_auth_methods_supported` (and MUST NOT contain `none`). When adding an entry to one list, check whether the specification makes a second entry mandatory as a result.
+- A new list (`*_supported`) or boolean in discovery also needs a row in Palantir's discovery panel (`FLOWS`, `SECURITY` or `FEATURES` in `palantir-protocols.js`): `palantir-login` fails on any published list or flag the panel does not show, unless the scenario ignores it on purpose.
 - Nothing in CAS's own test suite reads this metadata as a client would, so missing entries stay invisible until a real relying party parses it. Treat a third-party client's complaint about metadata as a CAS defect until the specification says otherwise.
 - Do not assert that encoding a JWT twice gives the same string. The OIDC test `keystore.jwks` holds an RSA key marked
   `"use": "enc"` and an EC key; only the EC key signs, and ECDSA (like RSA-PSS and any JWE) is randomized. Compare decoded

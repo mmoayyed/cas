@@ -365,4 +365,17 @@ async function failLogin(username, expectedStatus) {
     const leaked = await initialize(MCP_ADMIN);
     await cas.doRequest(MCP_ENDPOINT, "POST", mcpHeaders(`Basic ${btoa("mcpauditor:Mellon")}`, leaked), 404, jsonRpc("tools/list", {}));
     assert((await send(MCP_ADMIN, leaked, "tools/list", {})).tools.length > 0);
+
+    await cas.separator();
+    await cas.log("A client that fails to authenticate too often is told to wait, even with valid credentials");
+    const guessing = mcpHeaders(`Basic ${btoa("mcpadmin:bad-password")}`);
+    await cas.doRequest(MCP_ENDPOINT, "POST", guessing, 401, jsonRpc("initialize", {}));
+    await cas.doRequest(MCP_ENDPOINT, "POST", guessing, 401, jsonRpc("initialize", {}));
+    let retryAfter = undefined;
+    await cas.doRequest(MCP_ENDPOINT, "POST", mcpHeaders(MCP_ADMIN), 429, jsonRpc("initialize", {}),
+        async (res) => {
+            retryAfter = res.headers["retry-after"];
+        });
+    await cas.log(`Retry after ${retryAfter} seconds`);
+    assert(Number(retryAfter) > 0 && Number(retryAfter) <= 10, `Unexpected Retry-After: ${retryAfter}`);
 })();

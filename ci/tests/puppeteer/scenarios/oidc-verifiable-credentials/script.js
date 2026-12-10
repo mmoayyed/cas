@@ -217,6 +217,7 @@ async function createPublicKey() {
 
     await verifyEncryptedIssuance(url, accessToken);
     await verifyDeferredIssuance(url, accessToken);
+    await verifyPalantirDeferredIssuance(url, accessToken);
     await verifyPalantirCredentials(decoded);
     await verifyStatusManagement(decoded);
     if (process.env.SCENARIO_VARIATION === "redis") {
@@ -382,6 +383,89 @@ async function verifyDeferredIssuance(url, accessToken) {
     assert(result.credentials.length === 1);
     assert(result.notification_id !== undefined);
     await cas.doRequest(deferredUrl, "POST", headers, 400, deferredRequest);
+}
+
+/**
+ * Ask for a deferred credential and return the pending transaction id.
+ */
+async function requestDeferredCredential(url, accessToken) {
+    const headers = {"Content-Type": "application/json", "Authorization": `Bearer ${accessToken}`};
+    const pending = JSON.parse(await cas.doRequest(url, "POST", headers, 202, JSON.stringify({
+        credential_configuration_id: "deferredorg",
+        proofs: {
+            jwt: [await createPublicKey()]
+        }
+    })));
+    assert(pending.transaction_id !== undefined);
+    return pending.transaction_id;
+}
+
+/**
+ * Palantir's Deferred Issuance tab lists two pending requests; one is approved and the other denied from the row menu,
+ * and the wallet then collects the approved credential and is told the other will not be issued.
+ */
+async function verifyPalantirDeferredIssuance(url, accessToken) {
+    const approved = await requestDeferredCredential(url, accessToken);
+    const denied = await requestDeferredCredential(url, accessToken);
+    const dashboard = "https://localhost:8443/cas/palantir/dashboard";
+    const browser = await cas.newBrowser(cas.browserOptions());
+    try {
+        const page = await cas.newPage(browser);
+        await cas.goto(page, dashboard);
+        if (await cas.isVisible(page, "#username")) {
+            await cas.loginWith(page, "casadmin", "password");
+            await cas.goto(page, dashboard);
+        }
+        await page.waitForFunction(() => {
+            const dashboard = document.querySelector("#dashboard");
+            return dashboard !== null && !dashboard.classList.contains("d-none") && typeof PalantirLinks === "function"
+                && isDashboardTabInitialized(currentActiveTab) && PalantirPages.available(Tabs.AUTHENTICATION);
+        }, {timeout: 60000});
+        assert(await page.evaluate(() => PalantirLinks.follow("#authentication/credentials/deferred-issuance")), "Palantir offers Deferred Issuance");
+        await page.waitForFunction(() => $("#credentialdeferred-tab").is(":visible"), {timeout: 30000});
+        await page.waitForFunction((ids) => ids.every((id) => $("#deferredIssuanceTable tbody").text().includes(id)),
+            {timeout: 30000}, [approved, denied]);
+        const shown = await page.evaluate(() => ({
+            headers: $("#deferredIssuanceTable thead th").toArray().map((cell) => cell.textContent.trim()),
+            hint: $("#deferredIssuanceHint").text(),
+            requested: $("#deferredIssuanceTable tbody td:nth-child(7) span[title]").toArray().map((cell) => cell.getAttribute("title"))
+        }));
+        await cas.log(`Palantir deferred issuance: ${JSON.stringify(shown)}`);
+        assert.deepStrictEqual(shown.headers, ["Transaction", "User", "Application", "Credential", "Credentials", "Status", "Requested"]);
+        assert(shown.requested.length > 0 && shown.requested.every((when) => Math.abs(Date.parse(when) - Date.now()) < 3600000),
+            `Requests are dated now: ${shown.requested}`);
+
+        const decide = async (transactionId, action) => {
+            const row = await page.evaluate((id) => $("#deferredIssuanceTable tbody tr").toArray()
+                .findIndex((element) => element.textContent.includes(id)) + 1, transactionId);
+            await page.click(`#deferredIssuanceTable tbody tr:nth-child(${row}) td:first-child`, {button: "right"});
+            await page.waitForSelector(".context-menu-list .context-menu-item", {visible: true, timeout: 10000});
+            await page.evaluate((name) => $(".context-menu-list:visible .context-menu-item")
+                .filter((index, item) => item.textContent.trim() === name).attr("data-scenario-action", "true"), action);
+            await page.click("[data-scenario-action]");
+            if (action === "Deny") {
+                await page.waitForSelector(".swal2-confirm", {visible: true, timeout: 10000});
+                await page.click(".swal2-confirm");
+            }
+            const expected = action === "Approve" ? "Approved" : "Denied";
+            await page.waitForFunction((id, status) => $("#deferredIssuanceTable tbody tr").toArray()
+                .some((element) => element.textContent.includes(id) && $(element).find("td:nth-child(6)").text().trim() === status),
+            {timeout: 30000}, transactionId, expected);
+        };
+        await decide(approved, "Approve");
+        await decide(denied, "Deny");
+        await cas.screenshot(page);
+    } finally {
+        await cas.closeBrowser(browser);
+    }
+
+    const deferredUrl = "https://localhost:8443/cas/oidc/oidcVcDeferredCredential";
+    const headers = {"Content-Type": "application/json", "Authorization": `Bearer ${accessToken}`};
+    const collected = JSON.parse(await cas.doRequest(deferredUrl, "POST", headers, 200, JSON.stringify({transaction_id: approved})));
+    assert(collected.credentials.length === 1);
+    const refused = JSON.parse(await cas.doRequest(deferredUrl, "POST", headers, 400, JSON.stringify({transaction_id: denied})));
+    assert(refused.error === "credential_request_denied");
+    await cas.logg("Palantir approves and denies deferred credential requests, and the wallet sees each decision");
 }
 
 async function verifyEncryptedIssuance(url, accessToken) {

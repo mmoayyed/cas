@@ -35,6 +35,8 @@ import org.apereo.cas.mcp.audit.CasMcpOperationAuditResourceResolver;
 import org.apereo.cas.mcp.groups.GrouperGroupMembershipSource;
 import org.apereo.cas.mcp.groups.ScimGroupMembershipSource;
 import org.apereo.cas.mcp.groups.SyncopeGroupMembershipSource;
+import org.apereo.cas.mcp.oauth.CasMcpPalantirClient;
+import org.apereo.cas.mcp.oauth.CasMcpProtectedResource;
 import org.apereo.cas.mcp.resources.CasOidcResources;
 import org.apereo.cas.mcp.resources.CasSamlIdPResources;
 import org.apereo.cas.mcp.resources.CasSettingResources;
@@ -77,6 +79,7 @@ import org.apereo.cas.oidc.vc.issuer.deferred.OidcVerifiableCredentialDeferredIs
 import org.apereo.cas.oidc.vc.issuer.status.OidcVerifiableCredentialStatusListService;
 import org.apereo.cas.otp.repository.credentials.OneTimeTokenCredentialRepository;
 import org.apereo.cas.pac4j.client.DelegatedIdentityProviders;
+import org.apereo.cas.palantir.PalantirConstants;
 import org.apereo.cas.pm.PasswordHistoryService;
 import org.apereo.cas.pm.PasswordManagementService;
 import org.apereo.cas.pm.impl.history.PasswordHistoryEntity;
@@ -84,7 +87,11 @@ import org.apereo.cas.scim.v2.ScimService;
 import org.apereo.cas.scim.v2.access.DefaultScimService;
 import org.apereo.cas.services.CasRegisteredService;
 import org.apereo.cas.services.OidcRegisteredService;
+import org.apereo.cas.services.ServiceRegistry;
+import org.apereo.cas.services.ServiceRegistryExecutionPlan;
+import org.apereo.cas.services.ServiceRegistryExecutionPlanConfigurer;
 import org.apereo.cas.services.ServicesManager;
+import org.apereo.cas.support.oauth.services.RegisteredServiceOAuthResourceMatcher;
 import org.apereo.cas.support.saml.services.SamlRegisteredService;
 import org.apereo.cas.support.saml.services.idp.metadata.cache.CachedMetadataResolverResult;
 import org.apereo.cas.support.saml.services.idp.metadata.cache.SamlRegisteredServiceCachingMetadataResolver;
@@ -110,11 +117,14 @@ import io.modelcontextprotocol.spec.McpSchema;
 import lombok.val;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
+import org.springframework.aop.Advisor;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.support.StaticListableBeanFactory;
 import org.springframework.boot.logging.LoggingSystem;
 import org.springframework.boot.test.context.FilteredClassLoader;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
+import org.springframework.core.Ordered;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
@@ -237,6 +247,56 @@ class CasMcpAutoConfigurationTests {
             .run(context -> assertFalse(context.containsBean("casMcpProtectedResourceMetadataController")));
         runner.withPropertyValues("CasFeatureModule.AI.mcp-oauth.enabled=false")
             .run(context -> assertFalse(context.containsBean("casMcpOAuthEndpointConfigurer")));
+    }
+
+    @Test
+    void verifyPalantirSignInClient() {
+        val runner = new ApplicationContextRunner()
+            .withUserConfiguration(CasMcpAutoConfiguration.CasMcpOAuthConfiguration.class)
+            .withPropertyValues("cas.server.prefix=https://sso.example.org/cas")
+            .withBean(OidcIssuerService.BEAN_NAME, OidcIssuerService.class, () -> OidcIssuerService.echoing("https://sso.example.org/cas/oidc"));
+        runner.run(context -> {
+            assertNull(context.getStartupFailure());
+            val client = context.getBean(CasMcpPalantirClient.BEAN_NAME, CasMcpPalantirClient.class);
+            assertEquals(CasMcpPalantirClient.CLIENT_ID, client.clientId());
+            assertEquals("https://sso.example.org/cas/palantir/mcp-callback", client.redirectUri());
+            assertEquals("https://sso.example.org/cas/oidc/.well-known/openid-configuration", client.discoveryUrl());
+            assertEquals(List.of("openid", CasMcpProtectedResource.SCOPE_READ), client.scopes());
+
+            val plan = mock(ServiceRegistryExecutionPlan.class);
+            context.getBean("casMcpPalantirServiceRegistryExecutionPlanConfigurer", ServiceRegistryExecutionPlanConfigurer.class)
+                .configureServiceRegistry(plan);
+            val captor = ArgumentCaptor.forClass(ServiceRegistry.class);
+            verify(plan).registerServiceRegistry(captor.capture());
+            val service = (OidcRegisteredService) captor.getValue().load().iterator().next();
+            assertEquals(CasMcpPalantirClient.CLIENT_ID, service.getClientId());
+            assertTrue(service.isInternal());
+            assertFalse(service.isBypassApprovalPrompt());
+            assertTrue(service.getClientSecrets().isEmpty());
+            assertEquals("none", service.getTokenEndpointAuthenticationMethod());
+            assertTrue(service.matches(client.redirectUri()));
+            assertFalse(service.matches(client.redirectUri() + "/other"));
+            assertEquals(Set.of("openid", CasMcpProtectedResource.SCOPE_READ), service.getScopes());
+            assertTrue(RegisteredServiceOAuthResourceMatcher.isResourceAllowed(service.getAllowedResources(), client.resource()));
+            assertFalse(RegisteredServiceOAuthResourceMatcher.isResourceAllowed(service.getAllowedResources(), client.resource() + "x"));
+        });
+        runner.withPropertyValues("CasFeatureModule.AI.mcp-write.enabled=true")
+            .run(context -> assertTrue(context.getBean(CasMcpPalantirClient.class).scopes().contains(CasMcpProtectedResource.SCOPE_WRITE)));
+        runner.withClassLoader(new FilteredClassLoader(PalantirConstants.class))
+            .run(context -> {
+                assertFalse(context.containsBean(CasMcpPalantirClient.BEAN_NAME));
+                assertFalse(context.containsBean("casMcpPalantirServiceRegistryExecutionPlanConfigurer"));
+            });
+        runner.withPropertyValues("CasFeatureModule.Palantir.enabled=false")
+            .run(context -> {
+                assertFalse(context.containsBean(CasMcpPalantirClient.BEAN_NAME));
+                assertFalse(context.containsBean("casMcpPalantirServiceRegistryExecutionPlanConfigurer"));
+            });
+        new ApplicationContextRunner()
+            .withUserConfiguration(CasMcpAutoConfiguration.CasMcpOAuthConfiguration.class)
+            .withPropertyValues("cas.authn.oidc.core.issuer=https://sso.example.org/cas/oidc/")
+            .run(context -> assertEquals("https://sso.example.org/cas/oidc/.well-known/openid-configuration",
+                context.getBean(CasMcpPalantirClient.class).discoveryUrl()));
     }
 
     @Test
@@ -414,6 +474,22 @@ class CasMcpAutoConfigurationTests {
             .run(context -> {
                 assertFalse(context.containsBean("casMcpAuditor"));
                 assertFalse(context.containsBean("casMcpAuditAdvisor"));
+            });
+    }
+
+    /**
+     * The rate limit and the deadline of tool calls apply whether or not the tools that change CAS are turned on, and the
+     * rate limit runs first.
+     */
+    @Test
+    void verifyToolCallInterceptorsWithoutWriteTools() {
+        new ApplicationContextRunner()
+            .withUserConfiguration(CasMcpAutoConfiguration.CasMcpToolCallConfiguration.class)
+            .run(context -> {
+                assertNull(context.getStartupFailure());
+                val rateLimit = context.getBean("casMcpToolRateLimitAdvisor", Advisor.class);
+                val deadline = context.getBean("casMcpDeadlineAdvisor", Advisor.class);
+                assertTrue(((Ordered) rateLimit).getOrder() < ((Ordered) deadline).getOrder());
             });
     }
 

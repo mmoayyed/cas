@@ -2,6 +2,7 @@ package org.apereo.cas.services;
 
 import module java.base;
 import org.apereo.cas.util.CollectionUtils;
+import org.apereo.cas.util.RegexUtils;
 import lombok.experimental.UtilityClass;
 import lombok.val;
 import org.apache.commons.lang3.StringUtils;
@@ -29,11 +30,11 @@ public class OidcRedirectUriUtils {
 
     private static final String SERVICE_ID_SUFFIX = ")$";
 
-    private static final Pattern WEB_SCHEME = Pattern.compile("^https?:", Pattern.CASE_INSENSITIVE);
+    private static final Pattern WEB_SCHEME = RegexUtils.createPattern("^https?:", Pattern.CASE_INSENSITIVE);
 
-    private static final Pattern WEB_AUTHORITY = Pattern.compile("^https?://", Pattern.CASE_INSENSITIVE);
+    private static final Pattern WEB_AUTHORITY = RegexUtils.createPattern("^https?://", Pattern.CASE_INSENSITIVE);
 
-    private static final Pattern LOOPBACK_HOST = Pattern.compile(
+    private static final Pattern LOOPBACK_HOST = RegexUtils.createPattern(
         "^(localhost|.+\\.localhost|127\\.\\d{1,3}\\.\\d{1,3}\\.\\d{1,3}|\\[(::1|0:0:0:0:0:0:0:1)])\\.?$", Pattern.CASE_INSENSITIVE);
 
     /**

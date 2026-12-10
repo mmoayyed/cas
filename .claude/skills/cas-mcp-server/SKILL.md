@@ -26,7 +26,7 @@ description: "Review and extend the CAS MCP server (support/cas-server-support-m
 - Never return secrets: device fingerprints, trusted-device record keys, client secrets, key material, setting values.
   Tests assert the secret string is absent from the result.
 - A turned-off events repository is a `BeanSupplier` proxy, not null: check `BeanSupplier.isProxy`.
-- Every `@McpTool`/`@McpResource` call is audited by one infrastructure advisor (`CasMcpAuditInterceptor`, ordered before
+- Every `@McpTool`/`@McpResource`/`@McpPrompt` call is audited by one infrastructure advisor (`CasMcpAuditInterceptor`, ordered before
   method security so denials are recorded) that hands a `CasMcpOperation` (an `AuditableEntity`, principal = the MCP
   user) to the `@Audit`-annotated `CasMcpAuditor`. New tools are covered automatically; never add `@Audit` to tool
   methods (the default audit principal resolver would take the first argument, the person being looked up).
@@ -101,13 +101,13 @@ description: "Review and extend the CAS MCP server (support/cas-server-support-m
   methods carry `@PreAuthorize` like tools and are not audited; `spring.ai.mcp.server.capabilities.completion` must be true.
 - Tools that change CAS (`@PreAuthorize` naming `MCP_OPERATOR`) take a trailing `@Nullable McpSyncServerExchange exchange`
   parameter, which Spring AI injects and leaves out of the input schema. `CasMcpConfirmationInterceptor` (advisor ordered
-  right after `PRE_AUTHORIZE`, so unauthorized calls are never confirmed) asks for confirmation through elicitation on the
+  at `PRE_AUTHORIZE + 2`, so unauthorized and rate-limited calls are never confirmed) asks for confirmation through elicitation on the
   request's own response stream and throws `CasMcpOperationNotConfirmedException` (audited `NOT_CONFIRMED`) unless the
   person accepts with `confirm: true`; without the client capability (or a `null` exchange in bean-level tests) the call
   proceeds with a warning. New write tools must add that parameter, or they run unconfirmed. The audit interceptor drops the
   exchange from recorded arguments. `spring.ai.mcp.server.request-timeout` bounds the wait.
 - Set `readOnlyHint` and `openWorldHint` explicitly on every tool (`openWorldHint` defaults to true). Read-only tools with
-  `openWorldHint = true` run under `CasMcpDeadlineInterceptor` (advisor at `PRE_AUTHORIZE + 2`) on a virtual thread bounded
+  `openWorldHint = true` run under `CasMcpDeadlineInterceptor` (advisor at `PRE_AUTHORIZE + 3`) on a virtual thread bounded
   by `cas.mcp.tool-timeout`; it carries the security context, request attributes, `ClientInfo`, locale and the audited call
   (`CasMcpAuditInterceptor.carryAuditedCall`: scoped values never reach executor threads) over, and a tool
   called from another tool under a deadline runs inline. Descriptions of tools that return strings people or applications
@@ -121,8 +121,8 @@ description: "Review and extend the CAS MCP server (support/cas-server-support-m
   messages (`CasMcpConfirmationInterceptor.isMcpContext`).
 - The MCP endpoint's HTTP Basic authentication shares CAS's one security filter chain; `CasMcpBasicAuthenticationPostProcessor`
   keeps it to the MCP endpoint, or it would refuse OAuth token requests that authenticate clients with HTTP Basic.
-- Prompts live in `CasMcpPrompts` (`@McpPrompt`, `@McpArg`, `McpSchema.GetPromptResult`, `@PreAuthorize` MCP_ADMIN, not
-  audited); the prompt capability is on in the webapp and in `BaseCasMcpTests`. Prompt argument completion is
+- Prompts live in `CasMcpPrompts` (`@McpPrompt`, `@McpArg`, `McpSchema.GetPromptResult`, `@PreAuthorize` MCP_ADMIN,
+  audited by prompt name; completions are not audited); the prompt capability is on in the webapp and in `BaseCasMcpTests`. Prompt argument completion is
   `@McpComplete(prompt = NAME)` on a method taking `McpSchema.CompleteRequest.CompleteArgument` (name and value; several
   `String` parameters all receive the same value); a prompt with several completable arguments switches on
   `argument.name()`. Usernames are not completed: the only source would be a scan of sessions or attribute repositories.
@@ -231,3 +231,26 @@ description: "Review and extend the CAS MCP server (support/cas-server-support-m
   attributes for it. `CasMcpSessionBindingFilter` (after `AuthorizationFilter`) binds `Mcp-Session-Id` to name (+ client id)
   and answers other users, or unbound ids, with 404. Session idle timeout and cap are `cas.mcp.session-idle-timeout` and
   `cas.mcp.max-sessions`, applied in `casMcpTransportContextCustomizer`.
+- Bindings live in the `CasMcpSessionRegistry` bean (per node; a binding is checked with `getIfPresentQuietly`, so a
+  stranger naming a leaked id does not keep it alive; a client's successful `DELETE` forgets it). The `mcpSessions` actuator
+  endpoint (`CasMcpSessionsEndpoint`) lists sessions by reference (`mcp:` + digest, never the id) and ends one
+  (`CasMcpAuditor.recordSessionEnded`, `MCP_SESSION_END_SUCCESS`).
+- `CasMcpToolRateLimitInterceptor` (advisor on every `@McpTool` at `PRE_AUTHORIZE + 1`, so denied calls are not counted and
+  limited calls are not confirmed) limits open-world read tools and operator tools to `cas.mcp.tool-calls-per-minute` per
+  caller (name + client id) and tool, over a sliding minute, per node; it binds a `ScopedValue` for the outermost tool call
+  (carried to deadline threads with `carryToolCall`), so nested tool calls are not counted. The refusal,
+  `CasMcpToolRateLimitExceededException`, is audited `THROTTLED`.
+- Advisors that apply to every tool (`CasMcpToolCallConfiguration`) must not sit in a feature-toggled configuration such as
+  `mcp-write`: the deadline advisor once lived there and read-only tools ran without a time limit unless write tools were on.
+  Integration tests run with `mcp-write` on, so `CasMcpAutoConfigurationTests` checks those advisors without it.
+- `CasMcpServerEndpoint` (actuator `mcpServer`, read-only) describes the server for Palantir from `McpSyncServer`
+  (`listTools`, `listResources`, `listResourceTemplates`, `listPrompts`, server info and capabilities); a tool that changes
+  CAS is one `CasMcpToolListFilter.findOperatorTools` names, and a time limit applies only to read + open-world tools.
+  Its `signIn` field is the `CasMcpPalantirClient` bean (`CasMcpOAuthConfiguration`, only with Palantir on the classpath):
+  the built-in internal OIDC public client `cas-palantir-mcp` registered through a `ServiceRegistryExecutionPlanConfigurer`
+  (`ImmutableInMemoryServiceRegistry`, random id, `tokenEndpointAuthenticationMethod=none`, consent kept, allowed resource =
+  the quoted MCP endpoint). The issuer comes from `OidcIssuerService` when present, else the configured issuer. Use
+  `ObjectProvider` rather than `@ConditionalOnBean` between beans of the same configuration class.
+- CAS builds its webflows lazily (`CasWebflowExecutionPlan.execute()` on the first flow request). Anything that reads
+  `FlowDefinitionRegistry` outside a flow request (tools, endpoints) must run the plan first if `!isInitialized()`, or it
+  sees empty flows.

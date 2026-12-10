@@ -1,0 +1,131 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta http-equiv="X-UA-Compatible" content="IE=edge"/>
+    <meta name="viewport" content="width=device-width, initial-scale=1, shrink-to-fit=no"/>
+</head>
+<body>
+<span th:fragment="main">
+    <div class="attribute-tab w-100 d-none" id="attribute-tab-18">
+        <div class="jqueryui-tabs mcp-server-tabs" id="mcp-server-tabs">
+            <ul>
+                <li data-palantir-link="workbench"><a id="mcpworkbenchtab" href="#mcpworkbench-tab">Workbench</a></li>
+                <li data-palantir-link="access"><a id="mcpaccesstab" href="#mcpaccess-tab">Access</a></li>
+                <li data-palantir-link="sessions"><a id="mcpsessionstab" href="#mcpsessions-tab">Sessions</a></li>
+            </ul>
+            <div id="mcpworkbench-tab">
+                <section class="palantir-mcp" aria-label="MCP server">
+                    <div class="palantir-mcp__connection" id="mcpConnection" aria-live="polite"></div>
+                    <div class="palantir-mcp__workbench">
+                        <nav class="palantir-mcp__catalog" aria-label="What the MCP server offers">
+                            <div class="palantir-mcp__search">
+                                <label class="palantir-mcp__search-field">
+                                    <i class="mdi mdi-magnify" aria-hidden="true"></i>
+                                    <input type="search" id="mcpCatalogSearch" placeholder="Search tools, resources and prompts"
+                                           aria-label="Search Tools, Resources and Prompts" autocomplete="off">
+                                </label>
+                                <div class="palantir-type-filter palantir-mcp__filters" id="mcpCatalogFilters" role="group" aria-label="Show"></div>
+                            </div>
+                            <div class="palantir-mcp__list" id="mcpCatalogList" role="listbox" aria-label="Tools, Resources and Prompts"></div>
+                        </nav>
+                        <article class="palantir-mcp__detail" id="mcpDetail"></article>
+                    </div>
+                </section>
+            </div>
+
+            <!--/*
+                What the MCP endpoint did with the requests it received, from the audit trail: tool calls,
+                resource reads and prompt requests with their outcome, and requests refused before they reached
+                the MCP server, with requests per hour by outcome when the audit storage can count them.
+            */-->
+            <div id="mcpaccess-tab">
+                <div class="palantir-control-row mt-2">
+                    <label for="mcpAccessInterval">
+                        Interval:
+                        <select id="mcpAccessInterval" class="jqueryui-selectmenu">
+                            <option value="PT1H">Last Hour</option>
+                            <option value="PT24H" selected>Last 24 Hours</option>
+                            <option value="P7D">Last 7 Days</option>
+                        </select>
+                    </label>
+                    <label for="mcpAccessOutcome">
+                        Outcome:
+                        <select id="mcpAccessOutcome" class="jqueryui-selectmenu">
+                            <option value="all" selected>All Outcomes</option>
+                            <option value="refused">Refused</option>
+                            <option value="success">Succeeded</option>
+                            <option value="denied">Denied</option>
+                            <option value="unauthenticated">Unauthenticated</option>
+                            <option value="scope">Insufficient Scope</option>
+                            <option value="throttled">Throttled</option>
+                            <option value="unconfirmed">Not Confirmed</option>
+                            <option value="failed">Failed</option>
+                            <option value="ended">Sessions Ended</option>
+                        </select>
+                    </label>
+                    <button type="button" id="refreshMcpAccessButton" title="Refresh MCP access"
+                            class="mdc-button mdc-button--raised">
+                        <span class="mdc-button__label">
+                            <i class="mdc-tab__icon mdi mdi-refresh" aria-hidden="true"></i>
+                            Refresh
+                        </span>
+                    </button>
+                </div>
+                <p class="palantir-chart-status" id="mcpAccessChartStatus" aria-live="polite"></p>
+                <div class="palantir-sign-ins-chart hide">
+                    <canvas id="mcpAccessChart" role="img" aria-label="Requests to the MCP endpoint per hour by outcome"></canvas>
+                </div>
+                <p id="mcpAccessHint" class="throttles-username-hint" aria-live="polite"></p>
+                <table id="mcpAccessTable" class="mdc-data-table__table table table-striped noborder">
+                    <thead>
+                    <tr class="mdc-data-table__header-row">
+                        <th class="mdc-data-table__header-cell" role="columnheader" scope="col">When</th>
+                        <th class="mdc-data-table__header-cell" role="columnheader" scope="col">User</th>
+                        <th class="mdc-data-table__header-cell" role="columnheader" scope="col">Outcome</th>
+                        <th class="mdc-data-table__header-cell" role="columnheader" scope="col">Operation</th>
+                        <th class="mdc-data-table__header-cell" role="columnheader" scope="col">Client</th>
+                        <th class="mdc-data-table__header-cell" role="columnheader" scope="col">IP Address</th>
+                    </tr>
+                    </thead>
+                    <tbody class="mdc-data-table__content">
+                    </tbody>
+                </table>
+            </div>
+
+            <!--/*
+                The MCP sessions this CAS node keeps, by their reference; a session's menu ends it.
+            */-->
+            <div id="mcpsessions-tab">
+                <div class="palantir-control-row mt-2">
+                    <p id="mcpSessionsHint" class="throttles-username-hint" aria-live="polite">
+                        The MCP sessions this CAS node keeps. Each node lists only its own sessions.
+                    </p>
+                    <button type="button" id="refreshMcpSessionsButton" title="Refresh MCP sessions"
+                            class="mdc-button mdc-button--raised">
+                        <span class="mdc-button__label">
+                            <i class="mdc-tab__icon mdi mdi-refresh" aria-hidden="true"></i>
+                            Refresh
+                        </span>
+                    </button>
+                </div>
+                <table id="mcpSessionsTable" class="mdc-data-table__table table table-striped noborder">
+                    <thead>
+                    <tr class="mdc-data-table__header-row">
+                        <th class="mdc-data-table__header-cell" role="columnheader" scope="col">Reference</th>
+                        <th class="mdc-data-table__header-cell" role="columnheader" scope="col">User</th>
+                        <th class="mdc-data-table__header-cell" role="columnheader" scope="col">Client</th>
+                        <th class="mdc-data-table__header-cell" role="columnheader" scope="col">Started</th>
+                        <th class="mdc-data-table__header-cell" role="columnheader" scope="col">Last Used</th>
+                        <th class="mdc-data-table__header-cell" role="columnheader" scope="col">Expires</th>
+                    </tr>
+                    </thead>
+                    <tbody class="mdc-data-table__content">
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+</span>
+</body>
+</html>

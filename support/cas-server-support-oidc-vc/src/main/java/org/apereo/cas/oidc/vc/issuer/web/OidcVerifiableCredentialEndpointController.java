@@ -26,6 +26,7 @@ import org.apereo.cas.support.oauth.web.endpoints.BaseOAuth20Controller;
 import org.apereo.cas.ticket.accesstoken.OAuth20AccessToken;
 import org.apereo.cas.util.Couplet;
 import org.apereo.cas.util.LoggingUtils;
+import org.apereo.cas.util.RegexUtils;
 import org.apereo.cas.util.function.FunctionUtils;
 import org.apereo.cas.util.serialization.JacksonObjectMapperFactory;
 import io.swagger.v3.oas.annotations.Operation;
@@ -65,7 +66,7 @@ public class OidcVerifiableCredentialEndpointController extends BaseOAuth20Contr
         .build()
         .toObjectMapper();
 
-    private static final Pattern NOTIFICATION_EVENT_DESCRIPTION = Pattern.compile("[\\x20-\\x21\\x23-\\x5B\\x5D-\\x7E]*");
+    private static final Pattern NOTIFICATION_EVENT_DESCRIPTION = RegexUtils.createPattern("[\\x20-\\x21\\x23-\\x5B\\x5D-\\x7E]*");
 
     protected final OidcVerifiableCredentialIssuerService credentialIssuerService;
 

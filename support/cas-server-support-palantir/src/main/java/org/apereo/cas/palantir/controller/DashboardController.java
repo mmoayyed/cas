@@ -108,6 +108,19 @@ public class DashboardController extends AbstractController {
     }
 
     /**
+     * The page CAS returns to when an administrator signs in to the MCP server with CAS from Palantir. It hands the
+     * authorization response to the Palantir window that opened it and closes; that window checks the response and
+     * exchanges the code for an access token.
+     *
+     * @return the model and view
+     */
+    @GetMapping(path = "/mcp-callback", produces = MediaType.TEXT_HTML_VALUE)
+    @Operation(summary = "MCP sign-in callback", description = "Returns the authorization response of the MCP sign-in to Palantir")
+    public ModelAndView mcpSignInCallback() {
+        return new ModelAndView("palantir/casPalantirMcpCallbackView");
+    }
+
+    /**
      * Tell the page whether its session is still signed in, and as whom. The session id itself is not given out: it
      * is the session, and scripts on the page have no use for it.
      *

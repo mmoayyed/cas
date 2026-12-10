@@ -331,7 +331,7 @@ class PalantirUserLookup {
                             ? record.resourceOperatedUpon : JSON.stringify(record.resourceOperatedUpon ?? "");
                         table.row.add({
                             0: String(record.whenActionWasPerformed ?? ""),
-                            1: `${palantirCode(record.actionPerformed ?? "")}`,
+                            1: palantirAuditAction(record.actionPerformed),
                             2: record.target ? String(record.target) : "",
                             3: escapePalantirMarkup(resource),
                             4: escapePalantirMarkup(record.clientInfo?.clientIpAddress ?? "")

@@ -1,6 +1,7 @@
 package org.apereo.cas.oidc.dynareg;
 
 import module java.base;
+import org.apereo.cas.util.RegexUtils;
 import org.apereo.cas.util.function.FunctionUtils;
 import org.apereo.cas.util.http.HttpClient;
 import org.apereo.cas.util.http.HttpExecutionRequest;
@@ -59,7 +60,7 @@ public class DefaultOidcClientIdMetadataDocumentFetcher implements OidcClientIdM
     private static final List<AddressBlock> IPV4_EMBEDDING_IPV6 = Stream.concat(AddressBlock.of("::/96", "64:ff9b::/96").stream(),
         Stream.of(new AddressBlock(IPV4_MAPPED_PREFIX, IPV4_EMBEDDING_PREFIX_LENGTH))).toList();
 
-    private static final Pattern MAX_AGE = Pattern.compile("(?:^|,)\\s*max-age\\s*=\\s*\"?(\\d+)\"?", Pattern.CASE_INSENSITIVE);
+    private static final Pattern MAX_AGE = RegexUtils.createPattern("(?:^|,)\\s*max-age\\s*=\\s*\"?(\\d+)\"?", Pattern.CASE_INSENSITIVE);
 
     private final HttpClient httpClient;
 

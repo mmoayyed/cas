@@ -6,6 +6,7 @@ import org.apereo.cas.heimdall.authorizer.resource.AuthorizableResource;
 import org.apereo.cas.heimdall.authorizer.resource.AuthorizableResources;
 import org.apereo.cas.heimdall.authorizer.resource.policy.RequiredAttributesAuthorizationPolicy;
 import org.apereo.cas.test.CasTestExtension;
+import org.apereo.cas.util.RegexUtils;
 import org.apereo.cas.util.serialization.JacksonObjectMapperFactory;
 import lombok.val;
 import org.junit.jupiter.api.Tag;
@@ -85,7 +86,7 @@ class HeimdallAuthorizationEndpointTests {
     void verifyCreateResource() throws Exception {
         val resource = new AuthorizableResource();
         resource.setId(9001);
-        resource.setPattern(Pattern.compile("/api/tests/create"));
+        resource.setPattern(RegexUtils.createPattern("/api/tests/create"));
         resource.setMethod("GET");
 
         val resources = new AuthorizableResources();
@@ -106,12 +107,12 @@ class HeimdallAuthorizationEndpointTests {
     void verifyCreateResourceWithMultipleResources() throws Exception {
         val first = new AuthorizableResource();
         first.setId(9201);
-        first.setPattern(Pattern.compile("/api/tests/multi/one"));
+        first.setPattern(RegexUtils.createPattern("/api/tests/multi/one"));
         first.setMethod("GET");
 
         val second = new AuthorizableResource();
         second.setId(9202);
-        second.setPattern(Pattern.compile("/api/tests/multi/two"));
+        second.setPattern(RegexUtils.createPattern("/api/tests/multi/two"));
         second.setMethod("POST");
 
         val resources = new AuthorizableResources();
@@ -132,7 +133,7 @@ class HeimdallAuthorizationEndpointTests {
     void verifyCreateResourceWithPolicies() throws Exception {
         val resource = new AuthorizableResource();
         resource.setId(9301);
-        resource.setPattern(Pattern.compile("/api/tests/policies"));
+        resource.setPattern(RegexUtils.createPattern("/api/tests/policies"));
         resource.setMethod("GET");
         resource.getPolicies().add(new RequiredAttributesAuthorizationPolicy(Map.of("iss", Set.of("https://issuer.example.org"))));
 
@@ -152,7 +153,7 @@ class HeimdallAuthorizationEndpointTests {
     void verifyCreateResourcePersistsToDisk() throws Exception {
         val resource = new AuthorizableResource();
         resource.setId(9101);
-        resource.setPattern(Pattern.compile("/api/tests/persist"));
+        resource.setPattern(RegexUtils.createPattern("/api/tests/persist"));
         resource.setMethod("DELETE");
 
         val resources = new AuthorizableResources();
@@ -178,7 +179,7 @@ class HeimdallAuthorizationEndpointTests {
 
         val original = new AuthorizableResource();
         original.setId(9401);
-        original.setPattern(Pattern.compile("/api/tests/overwrite/original"));
+        original.setPattern(RegexUtils.createPattern("/api/tests/overwrite/original"));
         original.setMethod("GET");
         val originalResources = new AuthorizableResources();
         originalResources.setNamespace(namespace);
@@ -191,7 +192,7 @@ class HeimdallAuthorizationEndpointTests {
 
         val replacement = new AuthorizableResource();
         replacement.setId(9402);
-        replacement.setPattern(Pattern.compile("/api/tests/overwrite/replacement"));
+        replacement.setPattern(RegexUtils.createPattern("/api/tests/overwrite/replacement"));
         replacement.setMethod("PUT");
         val replacementResources = new AuthorizableResources();
         replacementResources.setNamespace(namespace);
@@ -217,7 +218,7 @@ class HeimdallAuthorizationEndpointTests {
 
         val resource = new AuthorizableResource();
         resource.setId(9501);
-        resource.setPattern(Pattern.compile("/api/tests/roundtrip"));
+        resource.setPattern(RegexUtils.createPattern("/api/tests/roundtrip"));
         resource.setMethod("GET");
 
         val resources = new AuthorizableResources();
