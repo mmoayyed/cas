@@ -64,6 +64,11 @@ Writing the scenario scripts themselves is in the `cas-puppeteer-scenarios` skil
 ## Test servers and containers
 
 - Prefer polling the service's own port over a container health check, and dump `docker compose logs` on the failure path: an unhealthy container tells you nothing, while the service's logs say why it would not start.
+- SAML2 IdP scenarios use the SimpleSAMLphp SPs that `ci/tests/saml2/run-saml-server.sh` starts on 9443 (`default-sp`
+  unsigned, `signed-sp`, `refeds-sp` asking for `https://refeds.org/profile/mfa`, `post-sp`). Do not bring back a test SP
+  that builds itself at container start (the old `apereo/saml2-sp` image ran Gradle and Gretty and got 429 from Maven Central
+  on shared runners). SimpleSAMLphp always sends its own ACS URL in the AuthnRequest; to exercise a request ACS that is not
+  in metadata, register the SP with a copy of its metadata whose ACS `Location` is rewritten (`saml2-idp-login-acs`).
 - A container answering HTTP is not a container ready for setup calls. Apache Syncope's Tomcat answers `/syncope/` several seconds before its content loader populates the empty Master domain, and admin REST calls made in that window fail with `AuthorizationDeniedException` (seen once the build overlapped the init scripts and slowed startup). `ci/tests/syncope/run-syncope-server.sh` therefore waits for `Started SyncopeCoreApplication` in the container log; readiness waits in other init scripts should likewise key off the application's own started signal, bounded, with `exit 1` on timeout.
 - `ci/tests/keycloak/run-keycloak-server.sh` polls the `cas` realm's discovery document; Keycloak answers HTTP well before the realm import finishes, and a pac4j OIDC client that fetched its metadata in that window stays broken for every later in-process attempt.
 - `ci/tests/otel/run-otel-server.sh` keeps the collector's own logger at `WARN` and still follows its logs, so only

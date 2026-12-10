@@ -1,5 +1,5 @@
 {
-  "dependencies": "saml-idp,gauth",
+  "dependencies": "saml-idp,gauth,scripting",
   "conditions": {
     "docker": "true"
   },
@@ -15,11 +15,13 @@
     "--cas.server.scope=example.net",
 
     "--cas.authn.accept.name=STATIC",
+    "--cas.authn.accept.users=casuser::Mellon,bypassuser::Mellon",
 
     "--cas.http-client.host-name-verifier=none",
 
     "--cas.authn.mfa.gauth.crypto.enabled=false",
     "--cas.authn.mfa.gauth.json.location=file:${PWD}/ci/tests/puppeteer/scenarios/${SCENARIO}/accounts.json",
+    "--cas.authn.mfa.gauth.bypass.groovy.location=file:${PWD}/ci/tests/puppeteer/scenarios/${SCENARIO}/bypass.groovy",
 
     "--management.endpoints.web.exposure.include=*",
     "--management.endpoints.access.default=UNRESTRICTED",

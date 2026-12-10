@@ -36,9 +36,24 @@ const assert = require("assert");
     
     await cas.gotoLogin(page);
     await cas.assertCookie(page);
+    await cas.closeBrowser(browser);
+
+    await cas.separator();
+    await cas.log("A user for whom the mapped provider is bypassed signs in without it, and CAS does not claim it");
+    const bypassBrowser = await cas.newBrowser(cas.browserOptions());
+    const bypassPage = await cas.newPage(bypassBrowser);
+    await cas.goto(bypassPage, "http://localhost:9443/simplesaml/module.php/core/authenticate.php?as=refeds-sp");
+    await cas.sleep(1000);
+    await cas.loginWith(bypassPage, "bypassuser", "Mellon");
+    await cas.sleep(3000);
+    await cas.logPage(bypassPage);
+    await bypassPage.waitForSelector("#table_with_attributes", {visible: true});
+    const bypassAuthData = JSON.parse(await cas.innerHTML(bypassPage, "details pre"));
+    await cas.log(bypassAuthData);
+    assert(bypassAuthData["saml:sp:AuthnContext"] === "urn:oasis:names:tc:SAML:2.0:ac:classes:PasswordProtectedTransport");
+    await cas.closeBrowser(bypassBrowser);
 
     await cas.removeDirectoryOrFile(path.join(__dirname, "/saml-md"));
-    await cas.closeBrowser(browser);
     
 })();
 

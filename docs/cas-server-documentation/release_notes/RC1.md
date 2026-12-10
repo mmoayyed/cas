@@ -181,6 +181,11 @@ test coverage of the CAS codebase is approximately `95%`.
   service ticket validation across nodes, pushed authorization requests with `form_post` on the stateless registry,
   Google Cloud Storage service registry renames, the MCP server's token tools, and `prompt=none` requests of OpenID
   Connect applications that ask for consent.
+- {: .changed data-area="project"} SAML2 identity provider browser tests now run against the SimpleSAMLphp service
+  providers that other SAML2 tests already use, instead of a sample service provider that built itself with Gradle each
+  time it started and often failed when Maven Central limited its downloads. They also check that CAS refuses an
+  unsigned or altered authentication request whose assertion consumer service is not in the metadata, and that when a
+  Groovy bypass skips the multifactor authentication a SAML2 request asks for, CAS does not claim it in the response.
 
 ### JSpecify & NullAway
 {: data-area="project"}
