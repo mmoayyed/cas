@@ -12,11 +12,14 @@ import lombok.experimental.Accessors;
  *
  * @author Misagh Moayyed
  * @since 5.3.0
+ * @deprecated Since 8.2.0 and scheduled for removal: Apache jclouds is retired; use the AWS, Azure,
+ * GCP or Kubernetes discovery strategies.
  */
 @RequiresModule(name = "cas-server-support-hazelcast-discovery-jclouds")
 @Getter
 @Setter
 @Accessors(chain = true)
+@Deprecated(since = "8.2.0", forRemoval = true)
 public class HazelcastJCloudsDiscoveryProperties implements Serializable {
 
     /**

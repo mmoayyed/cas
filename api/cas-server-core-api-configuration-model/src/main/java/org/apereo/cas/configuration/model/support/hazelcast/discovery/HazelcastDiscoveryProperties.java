@@ -46,7 +46,10 @@ public class HazelcastDiscoveryProperties implements Serializable {
 
     /**
      * Describe discovery strategy based on JClouds.
+     * @deprecated Since 8.2.0 and scheduled for removal: Apache jclouds is retired; use the AWS, Azure,
+     * GCP or Kubernetes discovery strategies.
      */
+    @Deprecated(since = "8.2.0", forRemoval = true)
     @NestedConfigurationProperty
     private HazelcastJCloudsDiscoveryProperties jclouds = new HazelcastJCloudsDiscoveryProperties();
 

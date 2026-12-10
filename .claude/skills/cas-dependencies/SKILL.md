@@ -96,6 +96,14 @@ Gradle build logic, CI workflows and native images are in the `cas-build-ci` ski
 - `jclouds` takes the Google Compute Engine provider from `jclouds-allcompute` only (the old labs artifact duplicated
   its classes at another version), and `bcprov-ext-jdk18on` is excluded with the other legacy Bouncy Castle jars in
   `overrides-conventions`. The `okhttp` bundle only pins okio; OkHttp 2 was unused.
+- `configuration-cloud-kubernetes` uses Spring Cloud Kubernetes' fabric8 config starter only (ConfigMaps and Secrets);
+  the official client's discovery starter is gone. fabric8 runs on its JDK HTTP client: `kubernetes-httpclient-vertx-5`
+  is excluded and `kubernetes-httpclient-jdk` (catalog version `fabric8`, keep it equal to the fabric8 version Spring
+  Cloud Kubernetes brings; `failOnVersionConflict` reports a mismatch) is added; fabric8 picks the client through
+  `ServiceLoader`. The `configuration-properties-kubernetes` scenario starts CAS in k3d but leaves config loading off.
+- The Ignite 3 ticket registry embeds a server node (`IgniteServer`): the bundle declares `ignite-api` (compiled
+  against; `ignite-runner` brings it at runtime scope only) and `ignite-runner`, which brings core and index. The
+  exclusions sit on the runner too, because an exclusion only removes a module when every path to it excludes it. Hazelcast jclouds discovery is deprecated since 8.2.0 (Apache jclouds is retired).
 - To find what a trim would remove, resolve the docs processor (it depends on every bundle):
   `./gradlew :docs:cas-server-documentation-processor:dependencies --configuration runtimeClasspath`. Entries ending in
   `(c)` are BOM constraints, not jars. The last review is the `claude/build-dependency-trim-review.md` project doc.

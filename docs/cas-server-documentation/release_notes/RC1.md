@@ -606,5 +606,14 @@ The [MCP server](../installation/Admin-MCP-Server.html) offers more tools, promp
   longer carries an outdated copy of the Google Compute Engine provider or a second Bouncy Castle provider. An unused
   OkHttp 2 client is gone, and tests no longer put the Apache Pulsar client and other unused test libraries on the
   class path of every module.
+- {: .changed data-area="ticketing"} [Hazelcast discovery with Apache jclouds](../ticketing/Hazelcast-Ticket-Registry-AutoDiscovery-Apache-JClouds.html)
+  is deprecated and scheduled for removal: Apache jclouds has been retired. Use the discovery strategy of your platform
+  instead, such as [AWS EC2](../ticketing/Hazelcast-Ticket-Registry-AutoDiscovery-AWS-EC2.html),
+  [Azure](../ticketing/Hazelcast-Ticket-Registry-AutoDiscovery-Azure.html),
+  [Google Cloud](../ticketing/Hazelcast-Ticket-Registry-AutoDiscovery-Docker-GCP.html) or
+  [Kubernetes](../ticketing/Hazelcast-Ticket-Registry-AutoDiscovery-Kubernetes.html).
+- {: .changed data-area="configuration"} [Spring Cloud Kubernetes](../configuration/Configuration-Server-Management-SpringCloud-Kubernetes.html)
+  reads `ConfigMap`s and `Secret`s through the Kubernetes client's built-in Java HTTP client rather than Vert.x, and no
+  longer carries a second Kubernetes client for service discovery, which CAS did not use.
 
 {% include release-footer.html %}

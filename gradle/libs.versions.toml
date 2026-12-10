@@ -61,6 +61,7 @@ ehcache3 = "3.12.0"
 errorprone = "2.53.0"
 elasticApm = "1.57.2"
 eurekaClient = "2.0.6"
+fabric8 = "8.0.0"
 fingerprintJs = "5.2.0"
 firebaseAdmin = "9.12.0"
 fluentd = "0.3.4"
@@ -405,9 +406,7 @@ httpclient5 = { module = "org.apache.httpcomponents.client5:httpclient5", versio
 httpcore = { module = "org.apache.httpcomponents:httpcore", version.ref = "httpCore4" }
 httpcore5 = { module = "org.apache.httpcomponents.core5:httpcore5", version.ref = "httpCore" }
 hypersistence-utils-hibernate = { module = "io.hypersistence:hypersistence-utils-hibernate-73", version.ref = "hypersistence" }
-ignite-core = { module = "org.apache.ignite:ignite-core", version.ref = "apacheIgnite" }
 ignite-api = { module = "org.apache.ignite:ignite-api", version.ref = "apacheIgnite" }
-ignite-indexing = { module = "org.apache.ignite:ignite-index", version.ref = "apacheIgnite" }
 ignite-runner = { module = "org.apache.ignite:ignite-runner", version.ref = "apacheIgnite" }
 influxdb-client-java = { module = "com.influxdb:influxdb3-java", version.ref = "influxDb" }
 ipgeolocation = { module = "io.ipgeolocation:ipgeolocation", version.ref = "ipGeoLocation" }
@@ -485,6 +484,7 @@ kafka-clients = { module = "org.apache.kafka:kafka-clients", version.ref = "kafk
 kafka-streams = { module = "org.apache.kafka:kafka-streams", version.ref = "kafka" }
 kryo-sdk = { module = "com.esotericsoftware:kryo", version.ref = "kryo" }
 kryo-serializers = { module = "de.javakaffee:kryo-serializers", version.ref = "kryoSerializers" }
+kubernetes-httpclient-jdk = { module = "io.fabric8:kubernetes-httpclient-jdk", version.ref = "fabric8" }
 ldaptive = { module = "org.ldaptive:ldaptive", version.ref = "ldaptive" }
 lettuce-core = { module = "io.lettuce:lettuce-core", version.ref = "redisLettuce" }
 log4j-api = { module = "org.apache.logging.log4j:log4j-api", version.ref = "log4j" }
@@ -689,7 +689,6 @@ spring-cloud-starter-bus-kafka = { module = "org.springframework.cloud:spring-cl
 spring-cloud-starter-consul-config = { module = "org.springframework.cloud:spring-cloud-starter-consul-config", version.ref = "springCloudConsul" }
 spring-cloud-starter-consul-discovery = { module = "org.springframework.cloud:spring-cloud-starter-consul-discovery", version.ref = "springCloudConsul" }
 spring-cloud-starter-kubernetes-fabric8-config = { module = "org.springframework.cloud:spring-cloud-starter-kubernetes-fabric8-config", version.ref = "springCloudKubernetes" }
-spring-cloud-starter-kubernetes-client = { module = "org.springframework.cloud:spring-cloud-starter-kubernetes-client", version.ref = "springCloudKubernetes" }
 spring-cloud-starter-netflix-eureka-client = { module = "org.springframework.cloud:spring-cloud-starter-netflix-eureka-client", version.ref = "springCloudEureka" }
 spring-cloud-starter-vault-config = { module = "org.springframework.cloud:spring-cloud-starter-vault-config", version.ref = "springCloudVault" }
 spring-cloud-starter-zookeeper-core = { module = "org.springframework.cloud:spring-cloud-starter-zookeeper", version.ref = "springCloudZookeeper" }

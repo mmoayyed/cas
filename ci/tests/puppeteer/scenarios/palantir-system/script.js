@@ -224,6 +224,43 @@ async function verifyStartupTimeline(page) {
     }
 }
 
+/**
+ * Open the Authentication Flows page: the flow catalog loads, the diagram renderer is fetched once from its WebJAR on
+ * first use, and the first flow is drawn as a state diagram with its definition shown below it.
+ *
+ * @param page the puppeteer page
+ */
+async function verifyAuthenticationFlowDiagram(page) {
+    await cas.separator();
+    if (!await page.evaluate(() => Boolean(CasActuatorEndpoints.springWebflow()))) {
+        await cas.logy("The Spring Webflow endpoint is not available; skipping");
+        return;
+    }
+    const renderers = [];
+    const listener = (response) => {
+        if (/\/webjars\/mermaid\/[^/]+\/dist\/mermaid\.min\.js/.test(response.url())) {
+            renderers.push(response.status());
+        }
+    };
+    page.on("response", listener);
+    await page.evaluate(() => {
+        $("#systemTabButton").trigger("click");
+        $("#system-tabs").tabs("option", "active", $("#system-tabs ul li a[href='#caswebflowtab-tab']").parent().index());
+    });
+    await page.waitForFunction(() => $("#webflowContainer svg g.node").length > 0
+        && $("#webflowStatus").prop("hidden"), {timeout: 60000});
+    page.off("response", listener);
+    const drawn = await page.evaluate(() => ({
+        flow: $("#webflowFilter").val(),
+        nodes: $("#webflowContainer svg g.node").length,
+        definition: $("#webflowMarkdown").text()
+    }));
+    await cas.logg(`Drew the ${drawn.flow} flow with ${drawn.nodes} node(s); renderer responses: ${renderers.join(", ")}`);
+    assert(renderers.length === 1 && renderers[0] === 200);
+    assert(drawn.definition.startsWith("stateDiagram-v2"));
+    assert(await page.evaluate(() => !$("#webflowMagnifyButton").hasClass("hide")));
+}
+
 (async () => {
     const browser = await cas.newBrowser(cas.browserOptions());
     const page = await cas.newPage(browser);
@@ -251,6 +288,7 @@ async function verifyStartupTimeline(page) {
     await verifySystemMetrics(page);
     await verifySignIns(page);
     await verifyStartupTimeline(page);
+    await verifyAuthenticationFlowDiagram(page);
 
     if (failures.length > 0) {
         await cas.logr(`Browser reported ${failures.length} error(s):`);

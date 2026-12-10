@@ -111,6 +111,9 @@ without Gradle is in `cas-handoff`; general conventions stay in AGENTS.md.
   `/**`. The first sentence is a summary ending in a period (`SummaryJavadoc`); every tag has a description;
   use `{@code ...}`, never `<code>`.
 - Do not add Javadoc beyond what the rules and a public contract need (AGENTS.md).
+- Deprecations are always scheduled for removal: `@Deprecated(since = "<version>", forRemoval = true)` together with a
+  Javadoc `@deprecated` tag that names the version, says it is scheduled for removal and points to the replacement.
+  Mark the configuration property class, the field that holds it and the classes that read it the same way.
 
 ## Imports
 
