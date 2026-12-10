@@ -83,6 +83,7 @@ function registerPalantirTabInitializers() {
         () => initializeApplicationsCharts(),
         () => initializeServicesOperations());
     registerDashboardTabInitializers(Tabs.SYSTEM,
+        () => initializeCasFeatureCatalog(),
         () => initializeSystemCharts(),
         () => initializeSystemOperations(),
         () => initializeCasSpringWebflowOperations(),
@@ -198,7 +199,7 @@ async function initializePalantir() {
         PalantirMagnifier.initialize();
         initializeTableAndDialogAccessibility();
         initializePalantirEndpointAccess();
-        await initializeCasFeatures();
+        await fetchCasFeatures();
         showElements("#dashboard");
         performance.mark("palantir-dashboard-shown");
         const visibleCount = processNavigationTabs();
@@ -217,7 +218,6 @@ async function initializePalantir() {
         }
 
         registerPalantirTabInitializers();
-        PalantirServiceEditGuard.removeExpiredDrafts();
 
         await initializeHotKeyOperations();
         initializeCommandPalette();

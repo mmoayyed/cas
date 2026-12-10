@@ -364,28 +364,30 @@ function loadPalantirScriptOnce(url) {
 class PalantirScripts {
     static NEEDS = Object.freeze({
         applications: ["ace", "diff", "fields", "protocols", "charts"],
-        fields: ["ace"],
-        configuration: ["ace"],
-        protocols: ["ace"],
+        fields: ["ace", "tomselect"],
+        configuration: ["ace", "tomselect", "highlight"],
+        protocols: ["ace", "highlight"],
         tickets: ["ace"],
         access: ["fields"],
         attributes: ["fields"],
         authentication: ["fields"],
         tenants: ["fields"],
         home: ["metrics", "charts"],
-        system: ["metrics", "charts"],
+        system: ["metrics", "charts", "highlight"],
         tasks: ["charts"],
-        logging: ["charts"],
+        logging: ["charts", "highlight"],
         metrics: ["charts"],
         mcp: ["charts", "ace"],
         users: ["access"]
     });
 
     /**
-     * What to do once a bundle has loaded: Chart.js takes the theme's colors as soon as it is there.
+     * What to do once a bundle has loaded: Chart.js takes the theme's colors as soon as it is there, and drafts of
+     * applications older than their time are dropped once the code that keeps them is there.
      */
     static LOADED = Object.freeze({
-        charts: () => PalantirTheme.updateCharts()
+        charts: () => PalantirTheme.updateCharts(),
+        applications: () => PalantirServiceEditGuard.removeExpiredDrafts()
     });
 
     static PAGES = Object.freeze({
@@ -2103,6 +2105,9 @@ function displayBanner(error) {
  * @param root the elements, or a selector for them: code blocks, or elements holding them
  */
 function highlightElements(root) {
+    if (typeof hljs === "undefined") {
+        return;
+    }
     $(root).find("pre code").addBack("pre code").not(".nohighlight").each((index, element) => {
         delete element.dataset.highlighted;
         hljs.highlightElement(element);

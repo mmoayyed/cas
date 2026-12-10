@@ -774,39 +774,3 @@ class PalantirCommandPalette {
         }
     }
 }
-
-function openPalantirCommandPalette() {
-    PalantirCommandPalette.open();
-}
-
-/**
- * Wire the sidebar search button and the keys that open the palette and the shortcut overlay. Ctrl/⌘+K works in
- * form fields too. "/" and "?" are read from the character the key produces rather than from the key itself, so
- * they work on every keyboard layout and on the numeric keypad, and they still type into a form field.
- */
-function initializeCommandPalette() {
-    $("#palantirCommandPaletteButton").off("click.palette").on("click.palette", () => openPalantirCommandPalette());
-    const mac = /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent);
-    $("#palantirCommandPaletteButton .palantir-nav-search-key").text(mac ? "⌘K" : "Ctrl K");
-    $("#palantirCommandPaletteButton").attr("title", `Search Palantir (${mac ? "⌘K" : "Ctrl+K"})`);
-    $(document).off("keydown.palette").on("keydown.palette", event => {
-        if ((event.ctrlKey || event.metaKey) && !event.altKey && !event.shiftKey && event.key?.toLowerCase() === "k") {
-            event.preventDefault();
-            openPalantirCommandPalette();
-            return;
-        }
-        const target = event.target;
-        const typing = target instanceof HTMLElement
-            && (target.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(target.tagName));
-        if (typing || event.ctrlKey || event.metaKey || event.altKey) {
-            return;
-        }
-        if (event.key === "/") {
-            event.preventDefault();
-            openPalantirCommandPalette();
-        } else if (event.key === "?") {
-            event.preventDefault();
-            openPalantirShortcuts();
-        }
-    });
-}

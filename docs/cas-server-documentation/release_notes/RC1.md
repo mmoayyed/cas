@@ -592,6 +592,11 @@ The [MCP server](../installation/Admin-MCP-Server.html) offers more tools, promp
   as a person, that they built, tested and read the change. Pull requests that look like unverified agent output are
   labeled for human verification with one explanatory comment. See
   [Can I use AI tools?](../../developer/Contributor-Guidelines.html#can-i-use-ai-tools).
+- {: .changed data-area="operations"} CAS compresses style sheets and scripts served as `text/javascript`, and SVG images,
+  along with the other text it already compressed (`server.compression.mime-types`{: .cas-setting}), so pages such as
+  [Palantir](../installation/Admin-Dashboard.html) load a fraction of the bytes they did. Palantir also fetches syntax
+  highlighting, searchable selects, the command palette, the application edit guard and the feature catalog only with
+  the pages that use them, rather than with every page.
 - {: .fixed data-area="ui"} The menu, language and notification controls of the CAS header no longer show a white border
   when they are hovered, clicked or selected; keyboard focus highlights them instead.
 - {: .fixed data-area="authentication"} [X.509 authentication](../authentication/X509-Authentication.html) checks that a

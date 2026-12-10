@@ -6,7 +6,7 @@
    createRegisteredServiceAccessStrategy, createRegisteredServiceExpirationPolicy, populateWizardFromServiceDefinition,
    PalantirWizardSuggestions, calculateCvssScore, normalizeHttpExchange, formatMemoryBytes, PalantirStartupTimeline,
    PalantirModules, PalantirDashboardConfiguration, replacePalantirTableRows, PalantirCasEvents, removePalantirRows, initializeThrottlesOperations, showSamlMetadataManager, PalantirMetrics, PalantirApplicationAccess, PalantirApplicationDetail, openTopApplication,
-   PalantirCommandPalette, PalantirRestart, palantirBasicCredentials, initializeSystemCharts, initializePrometheusCharts, createPalantirChart */
+   PalantirCommandPalette, PalantirServiceEditGuard, initializeCasFeatureCatalog, PalantirRestart, palantirBasicCredentials, initializeSystemCharts, initializePrometheusCharts, createPalantirChart */
 const assert = require("assert");
 const path = require("path");
 const cas = require("../../cas.js");
@@ -204,11 +204,14 @@ async function verifyLinks(page) {
     await cas.goto(page, `${DASHBOARD_URL}#applications/${id}`);
     await waitForDashboard(page);
     await page.waitForFunction(() => $("#applicationDetail").is(":visible"), {timeout: 30000});
-    const shown = await page.evaluate(() => ({
-        checkHidden: $("#applicationDetailAccessCheck").prop("hidden"),
-        checkOffered: Boolean(CasActuatorEndpoints.serviceAccess()),
-        tabsHidden: PalantirCommandPalette.isHidden("#applications-tabs")
-    }));
+    const shown = await page.evaluate(async () => {
+        await PalantirScripts.load("palette");
+        return {
+            checkHidden: $("#applicationDetailAccessCheck").prop("hidden"),
+            checkOffered: Boolean(CasActuatorEndpoints.serviceAccess()),
+            tabsHidden: PalantirCommandPalette.isHidden("#applications-tabs")
+        };
+    });
     assert(shown.checkHidden === !shown.checkOffered, `Check Access for a User shows when access can be checked: ${JSON.stringify(shown)}`);
     assert(shown.tabsHidden === false, "The command palette still offers the Applications page's tabs while an application page shows");
 
@@ -1179,6 +1182,12 @@ async function verifyScriptsOnFirstUse(page) {
             .filter((src) => /\/js\/palantir/.test(src));
         const throttlesBefore = PalantirScripts.loading.has("throttles") ? "loaded" : typeof initializeThrottlesOperations;
         const librariesBefore = {
+            highlight: PalantirScripts.loading.has("highlight") ? "loaded" : typeof window.hljs,
+            tomselect: PalantirScripts.loading.has("tomselect") ? "loaded" : typeof window.TomSelect,
+            palette: PalantirScripts.loading.has("palette") ? "loaded" : typeof PalantirCommandPalette,
+            guard: PalantirScripts.loading.has("applications") ? "loaded" : typeof PalantirServiceEditGuard,
+            catalog: PalantirScripts.loading.has("system") ? "loaded" : typeof initializeCasFeatureCatalog,
+            position: $("script[src*='jquery.ui.position']").length,
             trumbowyg: PalantirScripts.loading.has("fields") ? "loaded" : typeof $.trumbowyg,
             yaml: PalantirScripts.loading.has("configuration") ? "loaded" : typeof window.jsyaml,
             charts: PalantirScripts.loading.has("charts") ? "loaded" : typeof window.Chart,
@@ -1200,6 +1209,7 @@ async function verifyScriptsOnFirstUse(page) {
             throttlesAfter: typeof initializeThrottlesOperations,
             librariesBefore,
             librariesAfter: {trumbowyg: typeof $.trumbowyg, yaml: typeof window.jsyaml, charts: typeof window.Chart,
+                highlight: typeof window.hljs, tomselect: typeof window.TomSelect, catalog: typeof initializeCasFeatureCatalog,
                 themed: typeof window.Chart?.defaults?.color === "function"},
             trumbowygStyleFirst: trumbowygStyle >= 0 && trumbowygStyle < stylesheets.findIndex((href) => href.includes("/css/palantir")),
             wizard: typeof openRegisteredServiceWizardDialog,
@@ -1213,7 +1223,11 @@ async function verifyScriptsOnFirstUse(page) {
         };
     });
     await cas.log(`Scripts fetched on first use: ${JSON.stringify(state)}`);
-    assert(state.deferred === 11 && state.bundledAndDeferred.length === 0, `Only the shared scripts come with the page: ${JSON.stringify(state)}`);
+    assert(state.deferred === 9 && state.bundledAndDeferred.length === 0, `Only the shared scripts come with the page: ${JSON.stringify(state)}`);
+    assert(["highlight", "tomselect", "palette", "guard", "catalog"].every((name) => ["loaded", "undefined"].includes(state.librariesBefore[name]))
+        && state.librariesBefore.position === 0, `Highlighting, Tom Select, the palette, the edit guard and the feature catalog load on first use: ${JSON.stringify(state.librariesBefore)}`);
+    assert(state.librariesAfter.highlight === "object" && state.librariesAfter.tomselect === "function" && state.librariesAfter.catalog === "function",
+        `They load with the pages that use them: ${JSON.stringify(state.librariesAfter)}`);
     assert(state.throttlesBefore !== "function" && state.throttlesAfter === "function");
     assert(["loaded", "undefined"].includes(state.librariesBefore.trumbowyg) && ["loaded", "undefined"].includes(state.librariesBefore.yaml),
         `Trumbowyg and js-yaml come with the pages that use them: ${JSON.stringify(state.librariesBefore)}`);
@@ -1225,8 +1239,8 @@ async function verifyScriptsOnFirstUse(page) {
         `Chart.js loads with the charts bundle and takes the theme's colors: ${JSON.stringify(state.librariesAfter)}`);
     assert(state.librariesAfter.trumbowyg === "object" && state.librariesAfter.yaml === "object" && state.trumbowygStyleFirst,
         `Trumbowyg and js-yaml load with their bundles, Trumbowyg's styles before Palantir's: ${JSON.stringify(state)}`);
-    assert(JSON.stringify(state.usersOrder) === JSON.stringify(["ace", "fields", "access", "users"]), `Users needs ${state.usersOrder}`);
-    assert(JSON.stringify(state.applicationsOrder) === JSON.stringify(["ace", "diff", "fields", "protocols", "charts", "applications"]),
+    assert(JSON.stringify(state.usersOrder) === JSON.stringify(["ace", "tomselect", "fields", "access", "users"]), `Users needs ${state.usersOrder}`);
+    assert(JSON.stringify(state.applicationsOrder) === JSON.stringify(["ace", "diff", "tomselect", "fields", "highlight", "protocols", "charts", "applications"]),
         `Applications needs ${state.applicationsOrder}`);
     assert(state.ace === "object" && state.diff === "object" && state.wizard === "function" && state.minified);
     assert(state.wizardParts.every((part) => part === "function") && state.systemParts.every((part) => part === "function"),

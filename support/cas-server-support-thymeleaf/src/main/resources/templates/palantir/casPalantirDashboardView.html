@@ -38,22 +38,17 @@
         })();
     </script>
 
-    <link rel="stylesheet" type="text/css" th:href="@{#{webjars.highlight.css}}"/>
     <link rel="stylesheet" type="text/css" th:href="@{#{webjars.jqueryui.css}}" />
     
     <script type="text/javascript" defer th:src="@{#{webjars.jqueryui.js}}"></script>
     <script type="text/javascript" defer th:src="@{#{webjars.contextmenu.js}}"></script>
-    <script type="text/javascript" defer th:src="@{#{webjars.contextmenu.position.js}}"></script>
-    <script type="text/javascript" defer th:src="@{#{webjars.highlight.js}}"></script>
     <script type="text/javascript" defer th:src="@{#{webjars.sweet-alert.js}}"></script>
     <script type="text/javascript" defer th:src="@{#{webjars.notyf.js}}"></script>
     <script type="text/javascript" defer th:src="@{#{webjars.hotkeys.js}}"></script>
-    <script type="text/javascript" defer th:src="@{#{webjars.tomselect.js}}"></script>
 
     <link rel="stylesheet" type="text/css" th:href="@{#{webjars.sweet-alert.css}}" />
     <link rel="stylesheet" type="text/css" th:href="@{#{webjars.notyf.css}}" />
     <link rel="stylesheet" type="text/css" th:href="@{#{webjars.dataTables.jqueryui.css}}" />
-    <link rel="stylesheet" type="text/css" th:href="@{#{webjars.tomselect.css}}" />
     <link rel="stylesheet" type="text/css" th:href="@{#{webjars.contextmenu.css}}" />
 
     <link rel="stylesheet" type="text/css" th:href="@{/css/palantir.css}" />
@@ -87,6 +82,17 @@
                     diff: [
                         /*[[@{#{webjars.jsdiff.js}}]]*/ ""
                     ],
+                    highlight: [
+                        /*[[@{#{webjars.highlight.css}}]]*/ "",
+                        /*[[@{#{webjars.highlight.js}}]]*/ ""
+                    ],
+                    tomselect: [
+                        /*[[@{#{webjars.tomselect.css}}]]*/ "",
+                        /*[[@{#{webjars.tomselect.js}}]]*/ ""
+                    ],
+                    palette: [
+                        /*[[@{/js/palantir-command-palette.js}]]*/ ""
+                    ],
                     charts: [
                         /*[[@{#{webjars.chart.js}}]]*/ "",
                         /*[[@{/js/palantir-charts.js}]]*/ ""
@@ -97,6 +103,7 @@
                         /*[[@{/js/palantir-services-wizard-fields.js}]]*/ ""
                     ],
                     applications: [
+                        /*[[@{/js/palantir-services-guard.js}]]*/ "",
                         /*[[@{/js/palantir-services.js}]]*/ "",
                         /*[[@{/js/palantir-services-actions.js}]]*/ "",
                         /*[[@{/js/palantir-services-editor.js}]]*/ "",
@@ -125,6 +132,7 @@
                         /*[[@{/js/palantir-home.js}]]*/ ""
                     ],
                     system: [
+                        /*[[@{/js/palantir-cas-feature-catalog.js}]]*/ "",
                         /*[[@{/js/palantir-system-startup.js}]]*/ "",
                         /*[[@{/js/palantir-system-dependencies.js}]]*/ "",
                         /*[[@{/js/palantir-system-http.js}]]*/ "",
@@ -204,9 +212,7 @@
     <script type="text/javascript" defer th:src="@{/js/palantir-settings.js}"></script>
     <script type="text/javascript" defer th:src="@{/js/palantir-cas-discovery.js}"></script>
     <script type="text/javascript" defer th:src="@{/js/palantir-cas-features.js}"></script>
-    <script type="text/javascript" defer th:src="@{/js/palantir-command-palette.js}"></script>
     <script type="text/javascript" defer th:src="@{/js/palantir-hotkeys.js}"></script>
-    <script type="text/javascript" defer th:src="@{/js/palantir-services-guard.js}"></script>
     
 </head>
 

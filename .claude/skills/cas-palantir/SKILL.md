@@ -494,6 +494,12 @@ General view, theme and template rules are in the `cas-ui` skill.
   Deferred Issuance (`palantir-credential-deferred.js`, authentication bundle, `#credentialdeferred-tab`, link
   `#authentication/credentials/deferred-issuance`; an inner tab of Verifiable Credentials, `#credentials-tabs`, beside Issued Credentials): DataTable of `oidcVcDeferred`, Approve/Deny/Copy in the row menu, status shown
   with the `audit-action-*` pill classes; scenario step in `oidc-verifiable-credentials`.
+  Libraries used by a few pages are bundles too: `highlight` (highlight.js; configuration, protocols, system, logging),
+  `tomselect` (fields, configuration) and `palette` (the command palette, fetched by `openPalantirCommandPalette` in
+  palantir-hotkeys.js). The application edit guard is in the applications bundle and drops expired drafts from
+  `PalantirScripts.LOADED.applications`; the feature catalog UI is palantir-cas-feature-catalog.js in the system bundle,
+  while core keeps only `CAS_FEATURES`/`fetchCasFeatures`. Templates carry no inline scripts that need a library:
+  `palantir-login`'s `verifyScriptsOnFirstUse` counts the page's own deferred scripts (9).
   A page bundle that draws a chart must list `charts` in `PalantirScripts.NEEDS`; it works by accident when another page
   loaded Chart.js first, and fails when the page is the first one opened (reload, link). Page initializers run one after
   another, so an initializer must not await slow network work that later ones do not depend on.

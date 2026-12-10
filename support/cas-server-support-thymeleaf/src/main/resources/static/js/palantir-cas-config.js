@@ -1494,7 +1494,65 @@ function encryptOrDecryptConfig(op) {
     }
 }
 
+/**
+ * Add the property name and property source selects to the dialog that adds a setting: the names offer the settings
+ * CAS knows, with their description, type and default, and accept new names; the sources are the mutable property
+ * sources, the only one chosen when there is just one.
+ */
+function initializeConfigurationPropertySelects() {
+    if ($("#propertySourcesSelect").length > 0) {
+        return;
+    }
+    const sources = $("<select multiple>").attr("id", "propertySourcesSelect").addClass("jqueryui-multiselectmenu");
+    const mutable = PalantirDashboardConfiguration.mutablePropertySources();
+    mutable.forEach(source => sources.append($("<option>").val(source).text(source).prop("selected", mutable.length === 1)));
+    const sourcesLabel = $("<label>", {id: "propertySourcesLabel", for: "propertySourcesSelect", class: "pt-2 pr-2 mb-2"})
+        .css({display: "block", minWidth: "max-content"}).text("Property Source(s):");
+    $("#newConfigurationMainPanel").append($("<section>", {id: "propertySourcesSection"})
+        .append($("<span>", {id: "propertySourcesSelectContainer", class: "d-flex mb-2 mt-2"}).append(sourcesLabel, sources)));
+    new TomSelect("#propertySourcesSelect", {plugins: ["remove_button"]});
+
+    const names = $("<select>").attr("id", "newConfigPropertyName").addClass("jqueryui-multiselectmenu");
+    const namesLabel = $("<label>", {id: "propertyNameLabel", for: "newConfigPropertyName", class: "pt-2 pr-2 mb-2"})
+        .css({display: "block", minWidth: "max-content"}).text("Property Name:");
+    $("#newConfigurationMainPanel").prepend($("<section>", {id: "propertyNameSection"})
+        .append($("<span>", {id: "propertyNameSelectContainer", class: "d-flex mb-2 mt-2"}).append(namesLabel, names)));
+    new TomSelect("#newConfigPropertyName", {
+        create: true,
+        createFilter: input => input.trim() !== "" && !/\s/.test(input),
+        addPrecedence: true,
+        persist: false,
+        dropdownParent: "body",
+        plugins: ["remove_button"],
+        valueField: "id",
+        labelField: "name",
+        searchField: [{field: "id", weight: 2}, {field: "description", weight: 0.5}],
+        onChange: function (value) {
+            const info = $("#configurationPropertyInfo");
+            hideElements(info);
+            const selected = this.options[value];
+            if (!selected) {
+                return;
+            }
+            showElements(info);
+            info.empty();
+            if (selected.description) {
+                const description = escapePalantirMarkup(selected.description).replace(/\{@code\s+([^}]+)}/g, "<code>$1</code>");
+                info.append(`Description: ${description} `);
+            }
+            info.append(`<p>Type: <code>${escapePalantirMarkup(selected.type ?? "")}</code> `);
+            if (selected.defaultValue) {
+                info.append(`Default: <code>${escapePalantirMarkup(selected.defaultValue)}</code> `);
+            }
+            if (selected.deprecated) {
+                info.append(`Deprecated: <code>${escapePalantirMarkup(selected.deprecated)}</code> `);
+            }
+        }
+    });
+}
+
 async function initializeConfigurationOperations() {
+    initializeConfigurationPropertySelects();
     initializeEnvironmentTables();
     initializeConfigPropsTable();
     const loadSpringBeans = initializeSpringBeans();
