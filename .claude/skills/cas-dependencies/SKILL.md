@@ -82,6 +82,23 @@ Gradle build logic, CI workflows and native images are in the `cas-build-ci` ski
   backs off as soon as any other `TaskScheduler` exists (the WebSocket broker's `messageBrokerTaskScheduler` with QR
   authentication), so `CasCoreUtilConfiguration` defines `taskScheduler` whenever no bean has that name; tests also get
   `TaskSchedulingAutoConfiguration` through `SpringBootTestAutoConfigurations`.
+- The `tests` bundle reaches the test class path of every module: keep libraries one module needs out of it. It no
+  longer carries `spring-boot-starter-pulsar-test` (Pulsar client, Spring Pulsar and spring-messaging on every test
+  class path; the Pulsar registry's tests use its main bundle), `mockito-inline` (an empty artifact since Mockito 5; the
+  `jvmAgents` agent is `mockito-core` alone) or the JUnit 4 based `mockwebserver`, which
+  `core-authentication-mfa-api` declares for its one test.
+- `hibernate-ant` is the `hibernatetools` bundle, declared by `shell-core` only: in Hibernate 7.4 `SchemaExport`
+  (`GenerateDdlCommand`) lives in `hibernate-reveng`, which brings Eclipse JDT, ECJ, JNA, FreeMarker and the Eclipse
+  platform (about 18 MiB). Keep it out of `hibernate`, which every JPA module and deployment gets.
+- Mermaid is declared `transitive = false`: CAS serves `dist/mermaid.min.js`, a self-contained bundle, and its npm
+  dependencies are about 100 WebJARs (18.5 MiB). `WebjarTrimTransform` keeps only that file of the Mermaid WebJAR
+  (25.6 MiB to 1.5 MiB). Do the same for any WebJAR served through a single bundled file.
+- `jclouds` takes the Google Compute Engine provider from `jclouds-allcompute` only (the old labs artifact duplicated
+  its classes at another version), and `bcprov-ext-jdk18on` is excluded with the other legacy Bouncy Castle jars in
+  `overrides-conventions`. The `okhttp` bundle only pins okio; OkHttp 2 was unused.
+- To find what a trim would remove, resolve the docs processor (it depends on every bundle):
+  `./gradlew :docs:cas-server-documentation-processor:dependencies --configuration runtimeClasspath`. Entries ending in
+  `(c)` are BOM constraints, not jars. The last review is the `claude/build-dependency-trim-review.md` project doc.
 - Before adding a library to a bundle that every module gets through `project-conventions` (`jakarta`, `commons`,
   `springboot`, ...), check the default Tomcat war: anything there ships in every deployment. The size review and the
   remaining candidates are in the `claude/webapp-war-size-review.md` project doc.

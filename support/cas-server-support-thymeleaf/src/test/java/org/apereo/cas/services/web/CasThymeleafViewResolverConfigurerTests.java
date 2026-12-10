@@ -2,13 +2,14 @@ package org.apereo.cas.services.web;
 
 import module java.base;
 import org.apereo.cas.BaseThymeleafTests;
-import org.apereo.cas.configuration.model.support.themes.ThemeProperties;
 import org.apereo.cas.test.CasTestExtension;
 import org.apereo.cas.validation.CasProtocolViewFactory;
 import lombok.val;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -44,6 +45,10 @@ class CasThymeleafViewResolverConfigurerTests {
     @Qualifier("themeViewResolverFactory")
     private ThemeViewResolverFactory themeViewResolverFactory;
 
+    @Autowired
+    @Qualifier("oneCustomView")
+    private View oneCustomView;
+
     @Test
     void verifyOperation() throws Throwable {
         val view = thymeleafViewResolver.resolveViewName("testTemplate", Locale.ENGLISH);
@@ -61,11 +66,20 @@ class CasThymeleafViewResolverConfigurerTests {
 
     @Test
     void verifyDirectView() throws Throwable {
-        val resolver = themeViewResolverFactory.create(ThemeProperties.DEFAULT_THEME_NAME);
+        val resolver = themeViewResolverFactory.create("test");
         val view = resolver.resolveViewName("oneCustomView", Locale.ENGLISH);
-        assertNotNull(view);
-        assertTrue(((AbstractThymeleafView) view).getStaticVariables().containsKey("cas"));
-        assertTrue(((AbstractThymeleafView) view).getStaticVariables().containsKey("casProperties"));
+        assertSame(oneCustomView, view);
+        val thymeleafView = (AbstractThymeleafView) oneCustomView;
+        assertEquals("casLoginView", thymeleafView.getTemplateName());
+        assertTrue(thymeleafView.getStaticVariables().containsKey("cas"));
+        assertTrue(thymeleafView.getStaticVariables().containsKey("casProperties"));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"x/..", "__${7*191}__::x/.."})
+    void verifyInvalidThemeLeavesTemplate(final String theme) throws Throwable {
+        val view = themeViewResolverFactory.create(theme).resolveViewName("testTemplate", Locale.ENGLISH);
+        assertEquals("testTemplate", ((AbstractThymeleafView) view).getTemplateName());
     }
 
     @TestConfiguration(value = "CasThymeleafViewResolverConfigurerTestConfiguration", proxyBeanMethods = false)
@@ -79,7 +93,7 @@ class CasThymeleafViewResolverConfigurerTests {
 
         @Bean
         public View oneCustomView() {
-            return casProtocolViewFactory.create(applicationContext, "testTemplate");
+            return casProtocolViewFactory.create(applicationContext, "casLoginView");
         }
     }
 }

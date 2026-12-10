@@ -65,6 +65,7 @@ limited as described above. Hooks run with `python3`.
 | [`cas-protocol`](.claude/skills/cas-protocol/SKILL.md) | Service/proxy validation, SAML 1.1 |
 | [`cas-puppeteer-runner`](.claude/skills/cas-puppeteer-runner/SKILL.md) | `ci/tests/puppeteer/run.sh`, init scripts, scenario CI jobs, `ci/tests/**/run-*.sh` test servers |
 | [`cas-puppeteer-scenarios`](.claude/skills/cas-puppeteer-scenarios/SKILL.md) | `ci/tests/puppeteer/scenarios/**`, scenario cross-checks |
+| [`cas-release-notes`](.claude/skills/cas-release-notes/SKILL.md) | Run by the maintainer as `/cas-release-notes`: tidy the active RC page, screenshots, start a new line |
 | [`cas-saml`](.claude/skills/cas-saml/SKILL.md) | `support/cas-server-support-saml*` metadata, SAML2 IdP session store |
 | [`cas-sandbox-verification`](.claude/skills/cas-sandbox-verification/SKILL.md) | Gradle, JDK 25 or Maven Central unavailable; the device VM test runner |
 | [`cas-service-registries`](.claude/skills/cas-service-registries/SKILL.md) | `ServicesManager`, service loading at startup and refresh, `support/cas-server-support-*-service-registry*` |

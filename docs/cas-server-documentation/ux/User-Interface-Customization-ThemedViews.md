@@ -19,6 +19,13 @@ views are expected to be found at the specified path via CAS properties under a
 directory named after the theme. For instance, if the external path for CAS views is `/etc/cas/templates`, view template files for 
 theme `sample` may be located `/etc/cas/templates/sample/`.
 
+Use letters A–Z or a–z, digits, hyphens and underscores in a theme identifier. A single dot may separate nonempty segments,
+as in `campus.staff`. CAS ignores a malformed identifier and tries the next theme resolver.
+
+If your overlay declares a named Thymeleaf protocol view as a Spring bean and CAS should select its template per theme,
+declare the bean with `@Scope(ConfigurableBeanFactory.SCOPE_PROTOTYPE)` and have its factory return a fresh view on each call.
+This gives each theme its own configured view. Shared named views keep the template name chosen by their factory.
+
 {% include_cached casproperties.html properties="cas.view.template-" %}
 
 ## Configuration

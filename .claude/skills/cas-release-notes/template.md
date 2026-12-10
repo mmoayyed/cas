@@ -1,0 +1,63 @@
+---
+layout: default
+title: CAS - @VERSION@-RC1 Release Notes
+category: Planning
+release:
+  line: @VERSION@ development
+  summary: >-
+    The first release candidate of the @VERSION@ line is in progress. This page fills in as changes land on the development branch.
+  facts:
+    - label: Requires
+      value: JDK @JDK@
+      url: ../planning/Installation-Requirements.html
+    - label: Built on
+      value: Spring Boot @SPRING_BOOT@
+    - label: Built with
+      value: Gradle @GRADLE@
+    - value: "@SCENARIOS@"
+      suffix: browser test scenarios
+      url: ../../developer/Test-Process.html
+    - value: "@COVERAGE@"
+      suffix: test coverage
+---
+
+{% include variables.html %}
+
+{% include release-digest.html %}
+
+## New & Noteworthy
+
+The following items are new improvements and enhancements presented in this release.
+
+### OpenRewrite Recipes
+{: data-area="operations"}
+
+CAS continues to produce and publish [OpenRewrite](https://docs.openrewrite.org/) recipes that allow the project to upgrade installations
+in place from one version to the next. [See this guide](../installation/OpenRewrite-Upgrade-Recipes.html) to learn more.
+
+### Graal VM Native Images
+{: data-area="operations"}
+
+A CAS server installation and deployment process can be tuned to build and run
+as a [Graal VM native image](../installation/GraalVM-NativeImage-Installation.html). We continue to polish native runtime hints.
+The collection of end-to-end [browser tests based on Puppeteer](../../developer/Test-Process.html) have selectively switched
+to build and verify Graal VM native images and we plan to extend the coverage to all such scenarios in the coming releases.
+
+### Testing Strategy
+{: data-area="project"}
+
+The collection of end-to-end [browser tests based on Puppeteer](../../developer/Test-Process.html) continue to grow to cover more use cases
+and scenarios. At the moment, total number of jobs stands at approximately `@SCENARIOS@` distinct scenarios. The overall
+test coverage of the CAS codebase is approximately `@COVERAGE@`.
+
+### JSpecify & NullAway
+{: data-area="project"}
+
+CAS codebase is now annotated with [JSpecify](https://jspecify.dev/) annotations to indicate nullness contracts on method parameters,
+return types and fields. We will gradually extend the coverage of such annotations across the entire codebase in future releases
+and will integrate the Gradle build tool with tools such as [NullAway](https://github.com/uber/NullAway) to prevent nullness contract violations
+during compile time.
+
+## Other Stuff
+
+{% include release-footer.html %}

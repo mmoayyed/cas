@@ -511,7 +511,8 @@ async function verifyTrustedOutsideIssuer() {
     };
     const subjectTokenType = encodeURIComponent("urn:ietf:params:oauth:token-type:jwt");
     const exchangeParams = (token) => `grant_type=${encodeURIComponent("urn:ietf:params:oauth:grant-type:token-exchange")}`
-        + `&subject_token=${token}&subject_token_type=${subjectTokenType}`;
+        + `&subject_token=${token}&subject_token_type=${subjectTokenType}`
+        + `&resource=${encodeURIComponent("https://localhost:9859/anything/backend")}`;
     const subjectToken = await signOutsideToken("JWT", claims);
     const exchanged = await cas.doPost(`${BASE_TOKEN_URL}?${exchangeParams(subjectToken)}`, "", {
         "Content-Type": "application/json",

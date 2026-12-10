@@ -22,6 +22,11 @@ description: "Compile and test CAS changes from a restricted sandbox or remote V
   OOM-kills it). The maintainer keeps the script that sets this up and verifies a change outside the repository, in
   the Claude project as `claude/sandbox-verify-changes.py`; its `--device-command` prints how to archive HEAD and the
   changes on his computer for staging. The bullets below apply where Gradle still cannot run.
+- Puppeteer in the cloud container (2026-12-10): `npm install` in `ci/tests/puppeteer` needs
+  `PUPPETEER_SKIP_DOWNLOAD=true` (Chromium downloads answer 403) and uses `PUPPETEER_EXECUTABLE_PATH`; `run.sh`'s
+  `npx puppeteer browsers install chrome` fails for the same reason, so patch it out in the sandbox copy only. `gum` is
+  missing (`CI=true` avoids it), and `run.sh` gives CAS 4 GB of heap, which the 7 GB container cannot spare next to the
+  Gradle daemon; lower it in the sandbox copy. The `palantir-mcp-signin` war built in about five minutes.
 - A remote container may lack JDK 25: `apt-get install openjdk-25-jdk-headless` provides it, and `CI=true` drops the JetBrains vendor requirement of the toolchain. When Maven Central answers `429`, route resolution through `maven-central.storage-download.googleapis.com` with a Gradle init script kept outside the repository; that mirror lags new releases by a day or so, so leave Central in place, restricted to the groups the mirror does not have yet.
 - Gradle may be unavailable in a sandboxed or remote review environment because the wrapper cannot download its distribution. When that happens, say the verification was not run instead of implying a test result, and fall back to static review such as `git diff --check` and targeted reading.
 - `device_stage_files` refuses any file more than 7 folders below the connected folder, which is every Java source of the
