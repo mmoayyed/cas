@@ -31,6 +31,21 @@ public interface JacksonObjectMapperCustomizer extends Ordered {
         return objectMapper;
     }
 
+    /**
+     * Classes that may be read back from JSON where the declared type is a general one, such as an object, a
+     * serializable value or the element of a collection or map, and the JSON names the class to create. Each entry is
+     * a fully qualified class name, or a package name ending with a dot to allow every class in that package and its
+     * subpackages; JDK classes can only be listed by their names. CAS classes and classes that extend or implement
+     * them need not be listed; see also {@link CasSerializable}. A customizer that is a bean only applies to mappers
+     * built once the application context is available; register it with the service loader, or annotate the class,
+     * for mappers built earlier.
+     *
+     * @return the class names and package prefixes
+     */
+    default Collection<String> getAllowedPolymorphicTypes() {
+        return List.of();
+    }
+
     @Override
     default int getOrder() {
         return Ordered.LOWEST_PRECEDENCE;

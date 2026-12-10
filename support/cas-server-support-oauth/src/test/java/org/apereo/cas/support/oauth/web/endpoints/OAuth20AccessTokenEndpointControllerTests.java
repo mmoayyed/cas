@@ -897,6 +897,45 @@ class OAuth20AccessTokenEndpointControllerTests {
             return Objects.requireNonNull(accessTokenJwtBuilder.unpack(Optional.of(service),
                 JsonPath.read(result.getResponse().getContentAsString(), "$.access_token").toString()));
         }
+
+        /**
+         * The token request must name the redirect URI of the authorization request the code was issued for, as the code
+         * records it, and not merely another redirect URI the client may use (RFC 6749, section 4.1.3).
+         */
+        @Test
+        void verifyRedirectUriOfAuthorizationRequestIsRequired() throws Throwable {
+            val registeredService = getRegisteredService("^http://someurl/.*", UUID.randomUUID().toString(), CLIENT_SECRET,
+                CollectionUtils.wrapSet(OAuth20GrantTypes.AUTHORIZATION_CODE));
+            servicesManager.save(registeredService);
+            val ticketGrantingTicket = new MockTicketGrantingTicket("casuser");
+            ticketRegistry.addTicket(ticketGrantingTicket);
+            val authentication = DefaultAuthenticationBuilder.newInstance(getAuthentication(createPrincipal()))
+                .addAttribute(OAuth20Constants.REDIRECT_URI, "http://someurl/one")
+                .build();
+            val code = oAuthCodeFactory.create(serviceFactory.createService(registeredService.getClientId()), authentication,
+                ticketGrantingTicket, new ArrayList<>(), null, null, registeredService.getClientId(), new HashMap<>(),
+                OAuth20ResponseTypes.CODE, OAuth20GrantTypes.AUTHORIZATION_CODE);
+            ticketRegistry.addTicket(code);
+
+            for (val redirectUri : List.of("http://someurl/two", "http://someurl/one/")) {
+                mvc.perform(post("/cas" + CONTEXT + OAuth20Constants.ACCESS_TOKEN_URL)
+                        .param(OAuth20Constants.CLIENT_ID, registeredService.getClientId())
+                        .param(OAuth20Constants.CLIENT_SECRET, CLIENT_SECRET)
+                        .param(OAuth20Constants.REDIRECT_URI, redirectUri)
+                        .param(OAuth20Constants.CODE, code.getId())
+                        .param(OAuth20Constants.GRANT_TYPE, OAuth20GrantTypes.AUTHORIZATION_CODE.getType()))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.error").value(OAuth20Constants.INVALID_GRANT));
+            }
+            mvc.perform(post("/cas" + CONTEXT + OAuth20Constants.ACCESS_TOKEN_URL)
+                    .param(OAuth20Constants.CLIENT_ID, registeredService.getClientId())
+                    .param(OAuth20Constants.CLIENT_SECRET, CLIENT_SECRET)
+                    .param(OAuth20Constants.REDIRECT_URI, "http://someurl/one")
+                    .param(OAuth20Constants.CODE, code.getId())
+                    .param(OAuth20Constants.GRANT_TYPE, OAuth20GrantTypes.AUTHORIZATION_CODE.getType()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.access_token").exists());
+        }
     }
 
     @Nested
@@ -1077,45 +1116,6 @@ class OAuth20AccessTokenEndpointControllerTests {
             val mv = getModelAndView(result);
             assertEquals(HttpStatus.SC_UNAUTHORIZED, mockResponse.getStatus());
             assertEquals(OAuth20Constants.INVALID_GRANT, mv.getModel().get(OAuth20Constants.ERROR));
-        }
-
-        /**
-         * The token request must name the redirect URI of the authorization request the code was issued for, as the code
-         * records it, and not merely another redirect URI the client may use (RFC 6749, section 4.1.3).
-         */
-        @Test
-        void verifyRedirectUriOfAuthorizationRequestIsRequired() throws Throwable {
-            val registeredService = getRegisteredService("^http://someurl/.*", UUID.randomUUID().toString(), CLIENT_SECRET,
-                CollectionUtils.wrapSet(OAuth20GrantTypes.AUTHORIZATION_CODE));
-            servicesManager.save(registeredService);
-            val ticketGrantingTicket = new MockTicketGrantingTicket("casuser");
-            ticketRegistry.addTicket(ticketGrantingTicket);
-            val authentication = DefaultAuthenticationBuilder.newInstance(getAuthentication(createPrincipal()))
-                .addAttribute(OAuth20Constants.REDIRECT_URI, "http://someurl/one")
-                .build();
-            val code = oAuthCodeFactory.create(serviceFactory.createService(registeredService.getClientId()), authentication,
-                ticketGrantingTicket, new ArrayList<>(), null, null, registeredService.getClientId(), new HashMap<>(),
-                OAuth20ResponseTypes.CODE, OAuth20GrantTypes.AUTHORIZATION_CODE);
-            ticketRegistry.addTicket(code);
-
-            for (val redirectUri : List.of("http://someurl/two", "http://someurl/one/")) {
-                mvc.perform(post("/cas" + CONTEXT + OAuth20Constants.ACCESS_TOKEN_URL)
-                        .param(OAuth20Constants.CLIENT_ID, registeredService.getClientId())
-                        .param(OAuth20Constants.CLIENT_SECRET, CLIENT_SECRET)
-                        .param(OAuth20Constants.REDIRECT_URI, redirectUri)
-                        .param(OAuth20Constants.CODE, code.getId())
-                        .param(OAuth20Constants.GRANT_TYPE, OAuth20GrantTypes.AUTHORIZATION_CODE.getType()))
-                    .andExpect(status().isBadRequest())
-                    .andExpect(jsonPath("$.error").value(OAuth20Constants.INVALID_GRANT));
-            }
-            mvc.perform(post("/cas" + CONTEXT + OAuth20Constants.ACCESS_TOKEN_URL)
-                    .param(OAuth20Constants.CLIENT_ID, registeredService.getClientId())
-                    .param(OAuth20Constants.CLIENT_SECRET, CLIENT_SECRET)
-                    .param(OAuth20Constants.REDIRECT_URI, "http://someurl/one")
-                    .param(OAuth20Constants.CODE, code.getId())
-                    .param(OAuth20Constants.GRANT_TYPE, OAuth20GrantTypes.AUTHORIZATION_CODE.getType()))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.access_token").exists());
         }
 
         @ParameterizedTest

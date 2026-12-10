@@ -477,7 +477,7 @@ async function verifyLoggerReset(page) {
     assert(JSON.parse(response.request().postData()).configuredLevel === null);
     await cas.logg(`${logger} is reset to the level it inherits`);
 
-    await page.click("#newLoggerButton");
+    await page.$eval("#newLoggerButton", (element) => element.click());
     await page.waitForSelector(".swal2-input", {visible: true, timeout: 10000});
     await page.type(".swal2-input", "org.apereo.cas.web");
     await page.waitForSelector(".swal2-popup .ui-autocomplete .palantir-suggestion", {visible: true, timeout: 10000});
@@ -490,7 +490,7 @@ async function verifyLoggerReset(page) {
     await page.waitForFunction(() => !Swal.isVisible(), {timeout: 10000});
 
     const created = "org.apereo.cas.palantir.created";
-    await page.click("#newLoggerButton");
+    await page.$eval("#newLoggerButton", (element) => element.click());
     await page.waitForSelector(".swal2-input", {visible: true, timeout: 10000});
     await page.type(".swal2-input", created);
     await page.evaluate(() => $(Swal.getInput()).autocomplete("close"));

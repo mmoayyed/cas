@@ -800,9 +800,9 @@ class OAuth20AuthorizeEndpointControllerTests extends AbstractOAuth20Tests {
      *
      * @param authorizeUrl the authorization request
      * @param cookies      the cookies of the browser
-     * @throws Exception the exception
+     * @throws Throwable the throwable
      */
-    private void signInThroughCas(final String authorizeUrl, final Map<String, Cookie> cookies) throws Exception {
+    private void signInThroughCas(final String authorizeUrl, final Map<String, Cookie> cookies) throws Throwable {
         val login = performWithCookies(authorizeUrl, cookies);
         assertRedirectsToCasLoginForAuthorize(login);
         val serviceUrl = getRedirectParameterValue(login.getResponse().getRedirectedUrl(), CasProtocolConstants.PARAMETER_SERVICE);

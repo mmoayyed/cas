@@ -49,6 +49,10 @@ description: "Write and review puppeteer scenarios (ci/tests/puppeteer/scenarios
   the username before the password (`signInWithPassword` in `palantir-search-users`). Palantir's own sign-in is
   `/cas/adminlogin` and keeps both fields.
 
+- Click a button next to a table that is being read again (after a change, a reset or a delete) with
+  `page.$eval(selector, (element) => element.click())`: `page.click` scrolls to the button and clicks its position, and a
+  redraw in between moves the page under it (`palantir-login`, the New logger button after a reset).
+
 ## Server behavior to assert
 
 - Strapi 5.61.1's CAS provider requires `email_verified` to be boolean `true`; seed it for the scenario's fixture user

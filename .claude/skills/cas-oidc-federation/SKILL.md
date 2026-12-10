@@ -36,8 +36,10 @@ address policy) is in the `cas-oauth-oidc` skill; unsigned JWTs are in `cas-jwt`
   anchor plus CAS OP, the go-oidfed OFFA relying party in docker and the scenario's Node RP with negative cases; see the
   `cas-puppeteer-scenarios` skill); `delegated-oidc-rp-federation-endpoint` for the RP side (`404` for an unknown client).
 - go-oidfed (OFFA) sends the request object by value (`request_uri` only when it has a request URI generator, which OFFA
-  does not), signs it with the first of its `signing.oidc.algs` the OP lists, and addresses client assertions to the token
-  endpoint. It signs ID token and userinfo algorithms into its RP metadata from the same setting, so keep OFFA on `RS256`
+  does not), and signs it with the first of its `signing.oidc.algs` the OP lists. CAS accepts a client assertion only with
+  its issuer as the sole audience (RFC 7523 update); go-oidfed does that from v0.15.0, while OFFA 0.7.0 and its `main`
+  (v0.14.0) address the token endpoint, so `oidc-federation-end2end` fails at the OFFA login until OFFA publishes an
+  image on v0.15.0 (Misagh chose to wait for that rather than build OFFA from source). It signs ID token and userinfo algorithms into its RP metadata from the same setting, so keep OFFA on `RS256`
   against CAS's RSA keystore.
 
 ## Automatic registration and request handling

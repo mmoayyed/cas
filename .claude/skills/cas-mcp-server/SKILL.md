@@ -190,6 +190,10 @@ description: "Review and extend the CAS MCP server (support/cas-server-support-m
 - `CasOidcTools.checkOidcClientResource` reuses `RegisteredServiceOAuthResourceMatcher` (`isValidResource`,
   `findAllowedResource`) so the tool and the protocol endpoints decide resource indicators the same way; new tools are
   added to `CasMcpServerTests.CAS_TOOLS` and to the optional-tool lists of the `mcp-server-*` scenarios.
+- `CasMcpAccessFilter` throttles the MCP endpoint per client address with the authentication throttling threshold and
+  range, counting failed credentials and refused tokens. `BaseCasMcpTests` sets a threshold of 3 for every MCP context and
+  MockMvc requests share one address, so a context that sends several refused credentials or tokens (`OAuthTests`) turns
+  the threshold off with its own `@TestPropertySource`; `verifyFailedAuthenticationIsThrottled` drives the filter directly.
 - Tool lists are filtered per caller (`CasMcpToolListFilter`, an SDK `McpSyncListFilter`): operator tools (from
   `CasMcpToolListFilter.findOperatorTools`) need `ROLE_MCP_OPERATOR` or the `MCP_OPERATOR_STEP_UP`
   authority, every other tool `ROLE_MCP_ADMIN`. The tool list configuration is built in every deployment, so nothing it

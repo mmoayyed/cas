@@ -75,6 +75,7 @@ import org.springframework.security.authentication.InsufficientAuthenticationExc
 import org.springframework.security.authentication.TestingAuthenticationToken;
 import org.springframework.security.web.authentication.www.BasicAuthenticationEntryPoint;
 import org.springframework.security.web.servlet.util.matcher.PathPatternRequestMatcher;
+import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.web.servlet.request.RequestPostProcessor;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.http.HttpServletResponse;
@@ -1020,6 +1021,7 @@ class CasMcpServerTests {
             "cas.mcp.oauth.required-attributes.mail=casuser@apereo.org"
         },
         webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
+    @TestPropertySource(properties = "cas.authn.throttle.failure.threshold=-1")
     class OAuthTests extends BaseCasMcpTests {
         private static final String RESOURCE = "https://cas.example.org/cas/mcp";
 

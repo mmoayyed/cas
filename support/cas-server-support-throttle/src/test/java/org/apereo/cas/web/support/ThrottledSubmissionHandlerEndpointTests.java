@@ -6,6 +6,7 @@ import org.apereo.cas.web.report.AbstractCasEndpointTests;
 import lombok.val;
 import org.apereo.inspektr.common.web.ClientInfo;
 import org.apereo.inspektr.common.web.ClientInfoHolder;
+import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -43,25 +44,9 @@ class ThrottledSubmissionHandlerEndpointTests extends AbstractCasEndpointTests {
 
     @Test
     void verifyOperation() throws Throwable {
-        var result = MAPPER.readValue(mockMvc.perform(get("/actuator/throttles")
-                .contentType(MediaType.APPLICATION_JSON)
-                .accept(MediaType.APPLICATION_JSON)
-            )
-            .andExpect(status().isOk())
-            .andReturn()
-            .getResponse()
-            .getContentAsString(), List.class);
-        assertTrue(result.isEmpty());
-
-        val request = new MockHttpServletRequest();
-        request.setRemoteAddr("1.2.3.4");
-        request.setLocalAddr("4.5.6.7");
-        request.setRemoteUser("cas");
-        request.addParameter("username", "casuser");
-        request.addHeader(HttpHeaders.USER_AGENT, "Firefox");
-        ClientInfoHolder.setClientInfo(ClientInfo.from(request));
-
-        throttle.recordSubmissionFailure(request);
+        val username = UUID.randomUUID().toString();
+        assertTrue(recordsOf(username).isEmpty());
+        throttle.recordSubmissionFailure(newFailedRequest(username, "1.2.3.4"));
 
         val records = MAPPER.readValue(mockMvc.perform(get("/actuator/throttles")
                 .contentType(MediaType.APPLICATION_JSON)
@@ -72,26 +57,22 @@ class ThrottledSubmissionHandlerEndpointTests extends AbstractCasEndpointTests {
             .getResponse()
             .getContentAsString(), new TypeReference<List<ThrottledSubmission>>() {
         });
-        assertFalse(records.isEmpty());
+        assertTrue(records.stream().anyMatch(submission -> username.equals(submission.getUsername())));
 
-        assertTrue(recordsOf("casuser").stream().allMatch(submission -> "casuser".equals(submission.getUsername())));
-        assertEquals(records.size(), recordsOf("casuser").size());
-        assertEquals(records.size(), recordsOf("CASUSER").size());
-        assertTrue(recordsOf("unknown").isEmpty());
-
-        mockMvc.perform(delete("/actuator/throttles")
-                .contentType(MediaType.APPLICATION_JSON)
-                .accept(MediaType.APPLICATION_JSON)
-                .queryParam("key", records.getFirst().getKey())
-            )
-            .andExpect(status().isOk());
+        val own = recordsOf(username);
+        assertFalse(own.isEmpty());
+        assertTrue(own.stream().allMatch(submission -> username.equals(submission.getUsername())));
+        assertEquals(own.size(), recordsOf(username.toUpperCase(Locale.ENGLISH)).size());
+        assertTrue(recordsOf(UUID.randomUUID().toString()).isEmpty());
 
         mockMvc.perform(delete("/actuator/throttles")
                 .contentType(MediaType.APPLICATION_JSON)
                 .accept(MediaType.APPLICATION_JSON)
-                .queryParam("clear", "true")
+                .queryParam("key", own.getFirst().getKey())
             )
             .andExpect(status().isOk());
+        val removedKey = own.getFirst().getKey();
+        assertTrue(recordsOf(username).stream().noneMatch(submission -> removedKey.equals(submission.getKey())));
 
         mockMvc.perform(delete("/actuator/throttles")
                 .contentType(MediaType.APPLICATION_JSON)
@@ -104,13 +85,7 @@ class ThrottledSubmissionHandlerEndpointTests extends AbstractCasEndpointTests {
     @Test
     void verifyUnlockUser() throws Throwable {
         val username = UUID.randomUUID().toString();
-        val request = new MockHttpServletRequest();
-        request.setRemoteAddr("1.2.3.5");
-        request.setLocalAddr("4.5.6.7");
-        request.addParameter("username", username);
-        request.addHeader(HttpHeaders.USER_AGENT, "Firefox");
-        ClientInfoHolder.setClientInfo(ClientInfo.from(request));
-        throttle.recordSubmissionFailure(request);
+        throttle.recordSubmissionFailure(newFailedRequest(username, "1.2.3.5"));
         val recorded = recordsOf(username).size();
         assertTrue(recorded > 0);
 
@@ -126,6 +101,16 @@ class ThrottledSubmissionHandlerEndpointTests extends AbstractCasEndpointTests {
         assertTrue(recordsOf(username).isEmpty());
     }
 
+    private static MockHttpServletRequest newFailedRequest(final String username, final String remoteAddress) {
+        val request = new MockHttpServletRequest();
+        request.setRemoteAddr(remoteAddress);
+        request.setLocalAddr("4.5.6.7");
+        request.addParameter("username", username);
+        request.addHeader(HttpHeaders.USER_AGENT, "Firefox");
+        ClientInfoHolder.setClientInfo(ClientInfo.from(request));
+        return request;
+    }
+
     private List<ThrottledSubmission> recordsOf(final String username) throws Exception {
         return MAPPER.readValue(mockMvc.perform(get("/actuator/throttles")
                 .queryParam("username", username)
@@ -137,5 +122,34 @@ class ThrottledSubmissionHandlerEndpointTests extends AbstractCasEndpointTests {
             .getResponse()
             .getContentAsString(), new TypeReference<>() {
         });
+    }
+
+    /**
+     * Clearing removes every record of the store, so it runs against a store of its own: a context no other test
+     * shares, whose range differs from that of the enclosing class.
+     */
+    @Nested
+    @Import(BaseThrottledSubmissionHandlerInterceptorAdapterTests.SharedTestConfiguration.class)
+    @TestPropertySource(properties = "cas.authn.throttle.failure.range-seconds=7")
+    class ClearTests extends AbstractCasEndpointTests {
+        @Autowired
+        @Qualifier(ThrottledSubmissionHandlerInterceptor.BEAN_NAME)
+        private ThrottledSubmissionHandlerInterceptor throttle;
+
+        @Test
+        void verifyClear() throws Throwable {
+            throttle.recordSubmissionFailure(newFailedRequest(UUID.randomUUID().toString(), "1.2.3.6"));
+            mockMvc.perform(delete("/actuator/throttles")
+                    .accept(MediaType.APPLICATION_JSON)
+                    .queryParam("clear", "true"))
+                .andExpect(status().isOk());
+            val records = MAPPER.readValue(mockMvc.perform(get("/actuator/throttles")
+                    .accept(MediaType.APPLICATION_JSON))
+                .andExpect(status().isOk())
+                .andReturn()
+                .getResponse()
+                .getContentAsString(), List.class);
+            assertTrue(records.isEmpty());
+        }
     }
 }

@@ -1,7 +1,8 @@
 /* global $, CAS_FEATURES, CasActuatorEndpoints, currentActiveTab,
    registeredServicesById, PalantirUserLookup, Tabs, PalantirCommandPalette, PalantirAccessCheck, PalantirAvailability,
    Swal,
-   PalantirAttributeRelease, initializeDashboardTab, PalantirScripts, lookUpPalantirUser, PalantirEntityLinks, ace, PalantirApplicationMatcher, PalantirTicketBrowser */
+   PalantirAttributeRelease, initializeDashboardTab, PalantirScripts, lookUpPalantirUser, PalantirEntityLinks, ace, PalantirApplicationMatcher, PalantirTicketBrowser,
+   PalantirPages */
 const assert = require("assert");
 const fs = require("fs");
 const os = require("os");
@@ -607,8 +608,8 @@ async function verifyTicketBrowser(page, ticket) {
 
 /**
  * Follow the links of an SSO session on the Users page: its ticket opens the Tickets page and looks the ticket up there
- * without putting it in the address, and a service URL opens the application CAS picks for it. A tenant is plain text
- * here, since the Multitenancy page is not offered.
+ * without putting it in the address, and a service URL opens the application CAS picks for it. A tenant links to the
+ * Multitenancy page when that page is offered, and is plain text otherwise.
  *
  * @param page the puppeteer page
  */
@@ -635,8 +636,13 @@ async function verifySessionLinks(page) {
     await page.evaluate(() => $("#palantirLinkCheck").remove());
     await cas.logg(`${service} opens the application CAS picks for it, Portal with id 1`);
 
-    const tenant = await page.evaluate(() => PalantirEntityLinks.tenant("acme"));
-    assert(tenant === "acme", `A tenant is plain text without the Multitenancy page: ${tenant}`);
+    const tenant = await page.evaluate(() => ({
+        markup: PalantirEntityLinks.tenant("acme"),
+        offered: PalantirPages.available(Tabs.MULTITENANCY)
+    }));
+    assert(tenant.offered
+        ? tenant.markup.includes("data-palantir-open=\"tenant\"") && tenant.markup.includes("#tenants/acme")
+        : tenant.markup === "acme", `A tenant links to the Multitenancy page only when it is offered: ${JSON.stringify(tenant)}`);
 }
 
 /**

@@ -40,7 +40,8 @@ public class StoredProcedureAuthenticationHandler extends AbstractJdbcUsernamePa
         if (results.isEmpty() || !BooleanUtils.toBoolean(results.get("status").toString())) {
             throw new FailedLoginException("Failed to authenticate user");
         }
-        val principal = principalFactory.createPrincipal(username, CollectionUtils.toMultiValuedMap(results));
+        val principal = principalFactory.createPrincipal(username,
+            CollectionUtils.toMultiValuedMap(ColumnMapParameterizedRowMapper.toAttributeValues(results)));
         return createHandlerResult(credential, principal, new ArrayList<>());
     }
 }

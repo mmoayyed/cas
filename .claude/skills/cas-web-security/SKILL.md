@@ -25,3 +25,15 @@ in `cas-mcp-server`.
   other entry point and sends API clients to the CAS login page. Spring Security uses a lone registered entry point for every
   request, so a test context needs a second one (an `AUTHENTICATED` actuator endpoint adds Basic) before an API request can
   be shown to escape the CAS redirect; `DashboardControllerTests.CasAuthenticationTests` checks both.
+- Polymorphic JSON (default typing in `JacksonObjectMapperFactory`) goes through `CasPolymorphicTypeValidator`: a CAS or
+  pac4j/OpenSAML/Nimbus declared type accepts any subtype; a JDK declared type (Object, Serializable, Number, collections,
+  maps) only accepts CAS classes and their implementations, those libraries, listed JDK value/collection types,
+  exceptions, enums and arrays of these, `@CasSerializable` classes, classes with their own deserializer, and names or
+  package prefixes from `JacksonObjectMapperCustomizer.getAllowedPolymorphicTypes()` (JDK classes only by exact name;
+  bean customizers miss static mappers, so adopters use ServiceLoader or the annotation); a few parser/Spring map and
+  list classes are allowed by name (`LIBRARY_ALLOWED_CLASSES`). Unlisted JDK names are refused
+  before loading. Enforced with no fallback; when a stored type is refused, add it to the JDK set or mark it, never widen
+  to a whole JDK package. Tests: `CasPolymorphicTypeValidatorTests` (adopter fixtures in `org.example.serialization`).
+- Allowlists of classes in code use class references (`Foo.class.getName()`, `Collections.class.getName() + "$Unmodifiable"`);
+  plain strings only for types not on the module's compile classpath (pac4j, OpenSAML, json-smart) or not accessible
+  (`java.util.ImmutableCollections$`, `RegularEnumSet`, `Arrays$ArrayList`).
