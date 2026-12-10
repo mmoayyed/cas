@@ -42,7 +42,6 @@ import tools.jackson.databind.cfg.EnumFeature;
 import tools.jackson.databind.cfg.MapperBuilder;
 import tools.jackson.databind.deser.std.StdDeserializer;
 import tools.jackson.databind.json.JsonMapper;
-import tools.jackson.databind.jsontype.BasicPolymorphicTypeValidator;
 import tools.jackson.databind.module.SimpleModule;
 import tools.jackson.dataformat.cbor.CBORFactory;
 import tools.jackson.dataformat.cbor.CBORMapper;
@@ -152,9 +151,9 @@ public class JacksonObjectMapperFactory {
      */
     public MapperBuilder toBuilder() {
         val mapper = determineMapperInstance();
-        var builder = initialize(mapper);
-
         val allCustomizers = getObjectMapperCustomizers();
+        var builder = initialize(mapper, allCustomizers);
+
         builder = configureInjectableValues(allCustomizers, builder);
         builder = configureObjectMapperModules(builder);
         for (val customizer : allCustomizers) {
@@ -204,12 +203,14 @@ public class JacksonObjectMapperFactory {
     }
 
     /**
-     * Initialize.
+     * Initialize, accepting in polymorphic values the classes the given customizers list.
      *
      * @param mapperBuilder the mapper
+     * @param customizers   the customizers
      * @return the object mapper
      */
-    protected MapperBuilder initialize(final MapperBuilder<?, ?> mapperBuilder) {
+    protected MapperBuilder initialize(final MapperBuilder<?, ?> mapperBuilder,
+                                       final List<JacksonObjectMapperCustomizer> customizers) {
         var configuredBuilder = mapperBuilder
             .configure(SerializationFeature.FAIL_ON_EMPTY_BEANS, false)
             .configure(SerializationFeature.WRITE_SINGLE_ELEM_ARRAYS_UNWRAPPED, isSingleArrayElementUnwrapped())
@@ -248,19 +249,7 @@ public class JacksonObjectMapperFactory {
         }
 
         if (isDefaultTypingEnabled()) {
-            val ptv = BasicPolymorphicTypeValidator.builder()
-                .allowSubTypesWithExplicitDeserializer()
-                .allowIfSubTypeIsArray()
-                .allowIfBaseType("org.apereo.cas.")
-                .allowIfBaseType("org.apereo.inspektr.")
-                .allowIfBaseType("java.util.")
-                .allowIfBaseType("java.lang.")
-                .allowIfBaseType("java.time.")
-                .allowIfBaseType("java.io.")
-                .allowIfBaseType("com.nimbusds.oauth2.")
-                .allowIfBaseType("org.pac4j.")
-                .allowIfBaseType("org.opensaml.")
-                .build();
+            val ptv = CasPolymorphicTypeValidator.from(customizers);
             return configuredBuilder.polymorphicTypeValidator(ptv)
                 .activateDefaultTyping(ptv, DefaultTyping.NON_FINAL, JsonTypeInfo.As.PROPERTY)
                 .addMixIn(Map.class, PolymorphicMapMixIn.class);

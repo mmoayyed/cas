@@ -72,6 +72,14 @@ release:
       text: >-
         Cookies with `SameSite=None`, the default policy, are always marked `Secure`, even when configured otherwise.
         Review deployments that serve these cookies over plain HTTP.
+    - title: Custom classes in stored JSON
+      type: action
+      area: operations
+      section: Other Stuff
+      text: >-
+        Where stored JSON names the class of a general value, CAS only creates its own classes, classes that extend or
+        implement them, a set of JDK value and collection types and exceptions. Mark other custom classes with
+        `@CasSerializable`, or list them through a `JacksonObjectMapperCustomizer` registered with the service loader.
   highlights:
     - section: Redis Ticket Registry
       type: changed
@@ -517,6 +525,15 @@ The [MCP server](../installation/Admin-MCP-Server.html) offers more tools, promp
 
 ## Other Stuff
 
+- {: .changed data-area="operations"} When CAS reads JSON that names the class of a value, such as tickets in a ticket
+  registry or records in JSON and REST repositories, it refuses classes it does not know where the declared type is a
+  general one: an object, a number, a collection or map entry. CAS classes, classes that extend or implement them, common
+  JDK value and collection types, exceptions and enums outside the JDK are read; other classes, including JDK types such as
+  calendars, time zones and URLs, are refused before they are created, and the refusal is logged with what to do. Custom
+  classes are allowed with the `@CasSerializable` annotation, or by listing them through a `JacksonObjectMapperCustomizer`
+  registered with the service loader; JDK classes are listed one by one. Attribute values read by JDBC attribute
+  repositories and stored-procedure authentication are kept as plain values: SQL arrays as multiple values, other
+  driver-specific types as their text.
 - {: .changed data-area="project"} Pull requests to CAS carry an *AI Disclosure* block and ask the contributor to confirm,
   as a person, that they built, tested and read the change. Pull requests that look like unverified agent output are
   labeled for human verification with one explanatory comment. See

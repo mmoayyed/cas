@@ -1,6 +1,7 @@
 package org.apereo.cas.nativex;
 
 import module java.base;
+import org.apereo.cas.CentralAuthenticationService;
 import org.apereo.cas.configuration.model.support.jpa.ticketregistry.JpaTicketRegistryProperties;
 import org.apereo.cas.ticket.registry.mysql.MySQLJpaTicketEntity;
 import io.hypersistence.utils.hibernate.type.json.JsonType;
@@ -39,7 +40,7 @@ class JpaRuntimeHintsTests {
         try (val output = new ObjectOutputStream(new ByteArrayOutputStream()) {
             @Override
             protected void writeClassDescriptor(final ObjectStreamClass descriptor) throws IOException {
-                if (descriptor.getName().startsWith("org.apereo.cas.")) {
+                if (descriptor.getName().startsWith(CentralAuthenticationService.NAMESPACE)) {
                     val hint = hints.reflection().getTypeHint(TypeReference.of(descriptor.getName()));
                     assertNotNull(hint, descriptor::getName);
                     assertTrue(hint.hasJavaSerialization(), descriptor::getName);

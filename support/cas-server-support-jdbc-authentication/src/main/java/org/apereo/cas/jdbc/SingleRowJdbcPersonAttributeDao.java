@@ -5,7 +5,6 @@ import org.apereo.cas.authentication.attribute.SimplePersonAttributes;
 import org.apereo.cas.authentication.principal.attribute.PersonAttributeDao;
 import org.apereo.cas.authentication.principal.attribute.PersonAttributes;
 import lombok.val;
-import org.springframework.jdbc.core.ColumnMapRowMapper;
 import org.springframework.jdbc.core.RowMapper;
 import module java.sql;
 
@@ -21,7 +20,7 @@ import module java.sql;
  * @since 7.1.0
  */
 public class SingleRowJdbcPersonAttributeDao extends AbstractJdbcPersonAttributeDao<Map<String, Object>> {
-    private static final RowMapper<Map<String, Object>> MAPPER = new ColumnMapRowMapper();
+    private static final RowMapper<Map<String, Object>> MAPPER = new ColumnMapParameterizedRowMapper();
 
     public SingleRowJdbcPersonAttributeDao(final DataSource ds, final String sql) {
         super(ds, sql);
