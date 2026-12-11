@@ -1036,6 +1036,7 @@ class PalantirMcp {
         : `<label class="palantir-mcp__elicit-field">${escape(schema.title ?? name)}
                         <input class="swal2-input" data-mcp-elicit="${escape(name)}" data-mcp-type="${escape(schema.type ?? "string")}"></label>`).join("")}`,
             confirmButtonText: "Go Ahead",
+            showDenyButton: true,
             denyButtonText: "Decline",
             showCancelButton: true,
             cancelButtonText: "Cancel",

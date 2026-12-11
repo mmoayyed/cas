@@ -26,8 +26,9 @@ import org.springframework.security.core.context.SecurityContextHolder;
  * fails with {@link CasMcpToolRateLimitExceededException} before the tool runs, and so before the person is asked to
  * confirm it, and the call is audited as throttled. It runs after method security, so calls that are denied are not
  * counted. A tool that calls other tools counts once: the calls it makes, on its own thread or on another thread that
- * carries the call with {@link #carryToolCall(ScopedValue.Carrier)}, are not counted. Calls are counted in memory, per
- * CAS node, over a sliding window of one minute.
+ * carries the call with {@link #carryToolCall(ScopedValue.Carrier)}, are not counted. Calls are counted over a sliding window
+ * of one minute, exactly in the memory of each CAS node and, through {@link CasMcpSharedCounters}, in the ticket registry
+ * for all nodes; a call is refused when either count is over the limit.
  *
  * @author Misagh Moayyed
  * @since 8.2.0
@@ -52,6 +53,8 @@ public class CasMcpToolRateLimitInterceptor implements MethodInterceptor {
         .build();
 
     private final ObjectProvider<CasConfigurationProperties> casProperties;
+
+    private final ObjectProvider<CasMcpSharedCounters> sharedCounters;
 
     /**
      * Add the tool call running on the current thread, if any, to the bindings of work that is handed to another thread,
@@ -89,7 +92,8 @@ public class CasMcpToolRateLimitInterceptor implements MethodInterceptor {
         if (callsPerMinute > 0 && isLimitedTool(method)) {
             val tool = toolName(method);
             val caller = currentCaller();
-            val retryAfter = admit(caller + '|' + tool, callsPerMinute);
+            val key = caller + '|' + tool;
+            val retryAfter = admit(key, callsPerMinute).or(() -> admitShared(key, callsPerMinute));
             if (retryAfter.isPresent()) {
                 LOGGER.warn("Refusing call of MCP tool [{}] by [{}]: more than [{}] calls in the last minute", tool, caller, callsPerMinute);
                 throw new CasMcpToolRateLimitExceededException(tool, retryAfter.get());
@@ -115,15 +119,39 @@ public class CasMcpToolRateLimitInterceptor implements MethodInterceptor {
                 recent.removeFirst();
             }
             if (recent.size() >= callsPerMinute) {
-                val wait = Duration.between(now, recent.getFirst().plus(WINDOW));
-                val seconds = wait.toSeconds() + (wait.toNanosPart() > 0 ? 1 : 0);
-                retryAfter.set(Duration.ofSeconds(Math.max(1L, seconds)));
+                retryAfter.set(waitUntil(recent.getFirst().plus(WINDOW)));
             } else {
                 recent.addLast(now);
             }
             return recent;
         });
         return Optional.ofNullable(retryAfter.get());
+    }
+
+    /**
+     * Count a call in the count all nodes share, unless as many calls as allowed fell within the last minute there.
+     *
+     * @param key            the caller and the tool
+     * @param callsPerMinute the calls allowed within a minute
+     * @return how long the caller should wait, when the call is refused
+     */
+    private Optional<Duration> admitShared(final String key, final int callsPerMinute) {
+        val counters = sharedCounters.getIfAvailable();
+        if (counters == null) {
+            return Optional.empty();
+        }
+        val recent = counters.recent(CasMcpSharedCounters.TOOL_CALLS, key, WINDOW);
+        if (recent.size() >= callsPerMinute) {
+            return Optional.of(waitUntil(recent.getFirst().plus(WINDOW)));
+        }
+        counters.record(CasMcpSharedCounters.TOOL_CALLS, key, Instant.now(Clock.systemUTC()), WINDOW, callsPerMinute);
+        return Optional.empty();
+    }
+
+    private static Duration waitUntil(final Instant when) {
+        val wait = Duration.between(Instant.now(Clock.systemUTC()), when);
+        val seconds = wait.toSeconds() + (wait.toNanosPart() > 0 ? 1 : 0);
+        return Duration.ofSeconds(Math.max(1L, seconds));
     }
 
     private static String toolName(final Method method) {

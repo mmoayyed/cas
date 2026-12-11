@@ -2,7 +2,8 @@
  * The Access and Sessions tabs of the MCP Server page. Access shows what the MCP endpoint did with the
  * requests it received, as the audit trail records them: tool calls, resource reads and prompt requests with their
  * outcome, and requests refused before they reached the MCP server, counted per hour when the audit storage can count
- * them. Sessions lists the MCP sessions this CAS node keeps, by their reference, and ends one when asked.
+ * them, and how long the calls of each tool take on this node. Sessions lists the MCP sessions of all CAS nodes, by their
+ * reference, and ends one when asked.
  */
 class PalantirMcpAccess {
     static RECORDS = "^MCP_(ACCESS|TOOL_CALL|SESSION_END)_";
@@ -41,6 +42,10 @@ class PalantirMcpAccess {
     static sessionsTable = null;
 
     static chart = null;
+
+    static toolsChart = null;
+
+    static SLOWEST_TOOLS = 10;
 
     static initialized = false;
 
@@ -126,7 +131,11 @@ class PalantirMcpAccess {
                 }
             }
         });
-        const read = () => Promise.all([PalantirMcpAccess.fetchRecords(), PalantirMcpAccess.countRecords()]);
+        if (CasActuatorEndpoints.mcpSessions()) {
+            PalantirMcpAccess.toolsChart = createPalantirChart("mcpToolsChart", PalantirMcpAccess.slowestToolsChart());
+        }
+        const read = () => Promise.all([PalantirMcpAccess.fetchRecords(), PalantirMcpAccess.countRecords(),
+            PalantirMcpAccess.measureTools()]);
         PalantirMcpAccess.readAccess = PalantirPolling.every("MCP access", read,
             {tab: Tabs.MCP_SERVER, panel: "#mcpaccess-tab", status: "#mcpaccess-tab", every: PalantirMcpAccess.ACCESS_REFRESH});
         $("#mcpAccessInterval, #mcpAccessOutcome").on("selectmenuchange change", () => PalantirMcpAccess.readAccess());
@@ -234,6 +243,73 @@ class PalantirMcpAccess {
             .fail(() => $("#mcpAccessChartStatus").text("Requests could not be counted just now."));
     }
 
+    /**
+     * The Slowest Tools chart: the average and the longest recent time of the slowest tools, resources and prompts of
+     * this node, one bar each.
+     *
+     * @returns {object} the chart configuration
+     */
+    static slowestToolsChart() {
+        return {
+            type: "bar",
+            data: {
+                labels: [],
+                datasets: [
+                    {label: "Average", data: [], backgroundColor: () => palantirChartColor(1, .45), borderColor: () => palantirChartColor(1)},
+                    {label: "Longest Recently", data: [], backgroundColor: () => palantirChartColor(3, .45), borderColor: () => palantirChartColor(3)}
+                ]
+            },
+            options: {
+                indexAxis: "y",
+                responsive: true,
+                maintainAspectRatio: false,
+                scales: {
+                    x: {beginAtZero: true, ticks: {callback: value => `${Number(value).toLocaleString()} ms`}},
+                    y: {grid: {display: false}}
+                },
+                plugins: {
+                    title: {display: true, text: "Slowest Tools"},
+                    tooltip: {
+                        callbacks: {
+                            footer: items => {
+                                const call = items[0]?.chart.data.calls?.[items[0].dataIndex];
+                                return call
+                                    ? `${Number(call.calls).toLocaleString()} calls · ${Number(call.failures).toLocaleString()} not succeeded`
+                                    : "";
+                            },
+                            label: context => `${context.dataset.label}: ${Number(context.parsed.x).toLocaleString(undefined, {maximumFractionDigits: 1})} ms`
+                        }
+                    }
+                }
+            }
+        };
+    }
+
+    /**
+     * Read the MCP calls this node measured for the Slowest Tools chart: the slowest on average first. The chart stays
+     * hidden while nothing was measured, or when CAS keeps no metrics.
+     *
+     * @returns {*} the request
+     */
+    static measureTools() {
+        if (!PalantirMcpAccess.toolsChart) {
+            return null;
+        }
+        return $.get(`${CasActuatorEndpoints.mcpSessions()}/calls`)
+            .done(calls => {
+                const slowest = (Array.isArray(calls) ? calls : []).slice(0, PalantirMcpAccess.SLOWEST_TOOLS);
+                $("#mcpToolsChart").closest(".palantir-sign-ins-chart").toggleClass("hide", slowest.length === 0);
+                $("#mcpToolsChartStatus").text(slowest.length === 0 ? ""
+                    : `Slowest ${slowest.length} of ${calls.length} on this node by average, since CAS started`);
+                PalantirMcpAccess.toolsChart.data.labels = slowest.map(call => call.kind === "tool" ? call.name : `${call.name} (${call.kind})`);
+                PalantirMcpAccess.toolsChart.data.calls = slowest;
+                PalantirMcpAccess.toolsChart.data.datasets[0].data = slowest.map(call => call.meanMillis);
+                PalantirMcpAccess.toolsChart.data.datasets[1].data = slowest.map(call => call.maxMillis);
+                PalantirMcpAccess.toolsChart.update();
+            })
+            .fail(() => $("#mcpToolsChartStatus").text("The MCP calls could not be measured just now."));
+    }
+
     static initializeSessions() {
         PalantirMcpAccess.sessionsTable = palantirDataTable($("#mcpSessionsTable"), {
             order: [[4, "desc"]],
@@ -280,8 +356,8 @@ class PalantirMcpAccess {
                     user: session.user
                 }));
                 replacePalantirTableRows(PalantirMcpAccess.sessionsTable, rows);
-                $("#mcpSessionsHint").text(`${rows.length} MCP session${rows.length === 1 ? "" : "s"} on this CAS node. `
-                    + "Each node lists only the sessions it keeps.");
+                $("#mcpSessionsHint").text(`${rows.length} MCP session${rows.length === 1 ? "" : "s"} on all CAS nodes. `
+                    + "A session's requests are served by the node that started it.");
             })
             .fail(xhr => displayBanner(xhr));
     }

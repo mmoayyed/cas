@@ -33,7 +33,9 @@ CAS settings. Unless a version is set, the server reports the version of CAS.
 Streamable HTTP sessions live in the memory of the CAS node that started them. When CAS runs as a cluster, route the
 requests of an MCP session to the same node, for example with a load balancer that keeps requests carrying the same
 `Mcp-Session-Id` header on one node; a request that reaches another node is refused as one for an unknown session, and the
-client has to connect again.
+client has to connect again. Who each session belongs to is kept in the
+[ticket registry](../ticketing/Configuring-Ticketing-Components.html), so every node can list and end the sessions of all
+nodes; with a ticket registry that is not shared between nodes, each node only knows its own.
 
 A session that is not used for thirty minutes is ended, and a CAS node keeps at most a thousand sessions at once; a client
 whose session has ended starts a new one, and a client that would start one more session than allowed is refused until
@@ -41,10 +43,10 @@ others end. Both limits can be changed in CAS settings. Each session belongs to 
 client when the user presented an access token: a request from anyone else that names the session is answered as one for
 an unknown session, and the attempt is recorded in the audit log.
 
-Administrators can list the sessions a CAS node keeps, with the user and OAuth client of each and when it was started and
-last used, and end one, so that its client has to start a new session; sessions are named by a reference derived from the
-session identifier, which is never shown. Each node lists only its own sessions, and ending a session is recorded in the
-audit log. [Palantir](Admin-Dashboard.html) shows them on its *MCP Server* page.
+Administrators can list the sessions of all nodes, with the user and OAuth client of each and when it was started and
+last used, and end one from any node, so that its client has to start a new session; sessions are named by a reference
+derived from the session identifier, which is never shown, and when a session was last used is recorded about once a
+minute. Ending a session is recorded in the audit log. [Palantir](Admin-Dashboard.html) shows them on its *MCP Server* page.
 
 {% include_cached actuators.html endpoints="mcpSessions,mcpServer" casModule="cas-server-support-mcp" %}
 
@@ -92,15 +94,27 @@ send to discover how to authenticate, is not recorded. An administrator who ends
 Failed authentications are throttled with the failure threshold, range and window of
 [authentication throttling](../authentication/Configuring-Authentication-Throttling-Failure.html): once as many failures
 as the threshold come from a client address within the range, that address is answered with `429 Too Many Requests` and a
-`Retry-After` header until the range, or the throttle window after its last failure, has passed. Failures are counted in
-the memory of each CAS node, and nothing is throttled while the threshold and range are not set.
+`Retry-After` header until the range, or the throttle window after its last failure, has passed. Failures are counted by
+each CAS node and, in the ticket registry, for all nodes together, so a client that spreads its attempts over a cluster is
+throttled as well; nothing is throttled while the threshold and range are not set.
 
 Tools that call systems outside of CAS, those advertised with the `openWorldHint` annotation, and the
 [tools that change CAS](#tools-that-change-cas) may each be called at most thirty times a minute by one caller, a user
 together with the OAuth client they use, unless changed in CAS settings. A call over the limit fails with an error that
 says when to try again, before the person is asked to confirm it, and is recorded with the action `MCP_TOOL_CALL_THROTTLED`.
-Other tools are not limited, and the tools a tool runs in turn, as `explainLogin` does, are not counted. Calls are counted in
-the memory of each CAS node.
+Other tools are not limited, and the tools a tool runs in turn, as `explainLogin` does, are not counted. Calls are counted by
+each CAS node and, in the ticket registry, for all nodes together; a call is refused when either count is over the limit.
+Since a ticket registry cannot add to a count atomically, calls made at the same instant on different nodes may count once
+in the shared count, but never in the count of each node.
+
+### Metrics and Tracing
+
+Every call of a tool, resource or prompt is observed as `cas.mcp.calls`, with the kind of call, its name and how it ended
+(`success`, `denied`, `not_confirmed`, `throttled` or `failed`), so that with [metrics](../monitoring/Configuring-Metrics.html)
+each call is timed and, with [distributed tracing](../monitoring/Configuring-Tracing.html), each call is a span within the
+span of its HTTP request, which follows the trace context headers the client sends. The tools a tool runs in turn are not
+observed separately. Trace context that a client puts in the `_meta` of a request is not read, since the MCP library CAS
+uses does not expose it. [Palantir](Admin-Dashboard.html) charts the slowest tools of a node from these measurements.
 
 <div class="alert alert-warning">:warning: <strong>Usage Warning!</strong><p>
 The tools return sensitive data, such as the attributes CAS resolves and releases for a person, single sign-on

@@ -2,9 +2,7 @@ package org.apereo.cas.mcp.audit;
 
 import module java.base;
 import org.apereo.cas.mcp.CasMcpConfirmationInterceptor;
-import org.apereo.cas.mcp.CasMcpOperationNotConfirmedException;
 import org.apereo.cas.mcp.CasMcpRedaction;
-import org.apereo.cas.mcp.CasMcpToolRateLimitExceededException;
 import org.apereo.cas.mcp.oauth.CasMcpBearerTokenAuthentication;
 import lombok.RequiredArgsConstructor;
 import lombok.val;
@@ -13,12 +11,7 @@ import org.aopalliance.intercept.MethodInvocation;
 import org.apache.commons.lang3.StringUtils;
 import org.apereo.inspektr.common.spi.PrincipalResolver;
 import org.jspecify.annotations.Nullable;
-import org.springframework.ai.mcp.annotation.McpPrompt;
-import org.springframework.ai.mcp.annotation.McpResource;
-import org.springframework.ai.mcp.annotation.McpTool;
 import org.springframework.beans.factory.ObjectProvider;
-import org.springframework.security.access.AccessDeniedException;
-import org.springframework.security.core.AuthenticationException;
 import org.springframework.security.core.context.SecurityContextHolder;
 
 /**
@@ -66,17 +59,8 @@ public class CasMcpAuditInterceptor implements MethodInterceptor {
             val result = invocation.proceed();
             record(invocation, CasMcpOperation.Outcome.SUCCESS);
             return result;
-        } catch (final AccessDeniedException | AuthenticationException e) {
-            record(invocation, CasMcpOperation.Outcome.DENIED);
-            throw e;
-        } catch (final CasMcpOperationNotConfirmedException e) {
-            record(invocation, CasMcpOperation.Outcome.NOT_CONFIRMED);
-            throw e;
-        } catch (final CasMcpToolRateLimitExceededException e) {
-            record(invocation, CasMcpOperation.Outcome.THROTTLED);
-            throw e;
         } catch (final Throwable e) {
-            record(invocation, CasMcpOperation.Outcome.FAILED);
+            record(invocation, CasMcpOperation.Outcome.of(e));
             throw e;
         }
     }
@@ -84,7 +68,7 @@ public class CasMcpAuditInterceptor implements MethodInterceptor {
     private void record(final MethodInvocation invocation, final CasMcpOperation.Outcome outcome) {
         val instance = auditor.getIfAvailable();
         if (instance != null) {
-            instance.record(new CasMcpOperation(currentOperator(), operationName(invocation.getMethod()),
+            instance.record(new CasMcpOperation(currentOperator(), CasMcpOperation.nameOf(invocation.getMethod()),
                 arguments(invocation), outcome, currentClient()));
         }
     }
@@ -100,19 +84,6 @@ public class CasMcpAuditInterceptor implements MethodInterceptor {
         return SecurityContextHolder.getContext().getAuthentication() instanceof final CasMcpBearerTokenAuthentication token
             ? token.getClientId()
             : null;
-    }
-
-    private static String operationName(final Method method) {
-        val tool = method.getAnnotation(McpTool.class);
-        if (tool != null) {
-            return StringUtils.defaultIfBlank(tool.name(), method.getName());
-        }
-        val resource = method.getAnnotation(McpResource.class);
-        if (resource != null) {
-            return StringUtils.defaultIfBlank(resource.uri(), method.getName());
-        }
-        val prompt = method.getAnnotation(McpPrompt.class);
-        return prompt != null ? StringUtils.defaultIfBlank(prompt.name(), method.getName()) : method.getName();
     }
 
     private static Map<String, String> arguments(final MethodInvocation invocation) {

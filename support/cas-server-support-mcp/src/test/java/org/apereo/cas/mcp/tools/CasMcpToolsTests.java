@@ -13,9 +13,13 @@ import org.apereo.cas.mcp.BaseCasMcpTests;
 import org.apereo.cas.mcp.CasMcpConfirmationInterceptor;
 import org.apereo.cas.mcp.CasMcpDeadlineInterceptor;
 import org.apereo.cas.mcp.CasMcpEvaluationContextFactory;
+import org.apereo.cas.mcp.CasMcpObservationInterceptor;
 import org.apereo.cas.mcp.CasMcpOperationNotConfirmedException;
 import org.apereo.cas.mcp.CasMcpRedaction;
 import org.apereo.cas.mcp.CasMcpSessionReferences;
+import org.apereo.cas.mcp.CasMcpSessionRegistry;
+import org.apereo.cas.mcp.CasMcpSessionsEndpoint;
+import org.apereo.cas.mcp.CasMcpSharedCounters;
 import org.apereo.cas.mcp.CasMcpToolRateLimitExceededException;
 import org.apereo.cas.mcp.CasMcpToolRateLimitInterceptor;
 import org.apereo.cas.mcp.audit.CasMcpAuditInterceptor;
@@ -46,6 +50,7 @@ import org.apereo.cas.support.oauth.OAuth20GrantTypes;
 import org.apereo.cas.support.oauth.OAuth20ResponseTypes;
 import org.apereo.cas.support.oauth.services.OAuthRegisteredService;
 import org.apereo.cas.test.CasTestExtension;
+import org.apereo.cas.ticket.TicketFactory;
 import org.apereo.cas.ticket.TicketGrantingTicket;
 import org.apereo.cas.ticket.TicketGrantingTicketImpl;
 import org.apereo.cas.ticket.accesstoken.OAuth20AccessToken;
@@ -69,6 +74,10 @@ import com.yubico.webauthn.RegisteredCredential;
 import com.yubico.webauthn.data.AuthenticatorTransport;
 import com.yubico.webauthn.data.ByteArray;
 import com.yubico.webauthn.data.UserIdentity;
+import io.micrometer.core.instrument.MeterRegistry;
+import io.micrometer.core.instrument.observation.DefaultMeterObservationHandler;
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
+import io.micrometer.observation.ObservationRegistry;
 import io.modelcontextprotocol.server.McpSyncServerExchange;
 import io.modelcontextprotocol.spec.McpSchema;
 import lombok.val;
@@ -316,6 +325,10 @@ class CasMcpToolsTests extends BaseCasMcpTests {
     private TicketRegistry ticketRegistry;
 
     @Autowired
+    @Qualifier(TicketFactory.BEAN_NAME)
+    private TicketFactory ticketFactory;
+
+    @Autowired
     @Qualifier("casDeploymentTools")
     private CasDeploymentTools casDeploymentTools;
 
@@ -473,8 +486,10 @@ class CasMcpToolsTests extends BaseCasMcpTests {
 
         val properties = new CasConfigurationProperties();
         properties.getMcp().setToolCallsPerMinute(2);
-        val interceptor = new CasMcpToolRateLimitInterceptor(new StaticListableBeanFactory(
-            Map.<String, Object>of("casProperties", properties)).getBeanProvider(CasConfigurationProperties.class));
+        val propertiesProvider = new StaticListableBeanFactory(Map.<String, Object>of("casProperties", properties))
+            .getBeanProvider(CasConfigurationProperties.class);
+        val interceptor = new CasMcpToolRateLimitInterceptor(propertiesProvider,
+            new StaticListableBeanFactory().getBeanProvider(CasMcpSharedCounters.class));
         val limited = mock(MethodInvocation.class);
         when(limited.getMethod()).thenReturn(inspectCertificate);
         when(limited.getArguments()).thenReturn(new Object[inspectCertificate.getParameterCount()]);
@@ -515,6 +530,76 @@ class CasMcpToolsTests extends BaseCasMcpTests {
 
         properties.getMcp().setToolCallsPerMinute(0);
         assertEquals("inspected", interceptor.invoke(limited));
+
+        properties.getMcp().setToolCallsPerMinute(2);
+        val shared = new CasMcpSharedCounters(
+            new StaticListableBeanFactory(Map.<String, Object>of("ticketRegistry", ticketRegistry)).getBeanProvider(TicketRegistry.class),
+            new StaticListableBeanFactory(Map.<String, Object>of("ticketFactory", ticketFactory)).getBeanProvider(TicketFactory.class));
+        val sharedProvider = new StaticListableBeanFactory(Map.<String, Object>of("casMcpSharedCounters", shared))
+            .getBeanProvider(CasMcpSharedCounters.class);
+        val firstNode = new CasMcpToolRateLimitInterceptor(propertiesProvider, sharedProvider);
+        val secondNode = new CasMcpToolRateLimitInterceptor(propertiesProvider, sharedProvider);
+        val cluster = SecurityContextHolder.createEmptyContext();
+        cluster.setAuthentication(new TestingAuthenticationToken("mcpcluster-" + UUID.randomUUID(), null, "ROLE_MCP_ADMIN"));
+        SecurityContextHolder.setContext(cluster);
+        try {
+            assertEquals("inspected", firstNode.invoke(limited));
+            assertEquals("inspected", firstNode.invoke(limited));
+            val elsewhere = assertThrows(CasMcpToolRateLimitExceededException.class, () -> secondNode.invoke(limited));
+            assertTrue(elsewhere.getRetryAfter().toSeconds() >= 1, elsewhere::toString);
+        } finally {
+            SecurityContextHolder.setContext(context);
+        }
+    }
+
+    /**
+     * Each outermost MCP call is observed: timed by name and outcome, refused calls included, and summarized per tool by
+     * the MCP sessions endpoint; calls made by a call are not observed again.
+     */
+    @Test
+    @WithMockUser(roles = "MCP_ADMIN")
+    void verifyCallsAreObserved() throws Throwable {
+        val meterRegistry = new SimpleMeterRegistry();
+        val observationRegistry = ObservationRegistry.create();
+        observationRegistry.observationConfig().observationHandler(new DefaultMeterObservationHandler(meterRegistry));
+        val interceptor = new CasMcpObservationInterceptor(new StaticListableBeanFactory(
+            Map.<String, Object>of("observationRegistry", observationRegistry)).getBeanProvider(ObservationRegistry.class));
+        val findTicket = Arrays.stream(CasTicketRegistryTools.class.getMethods())
+            .filter(method -> "findTicket".equals(method.getName())).findFirst().orElseThrow();
+        val inspectCertificate = Arrays.stream(CasX509Tools.class.getMethods())
+            .filter(method -> "inspectCertificate".equals(method.getName())).findFirst().orElseThrow();
+
+        val nested = mock(MethodInvocation.class);
+        when(nested.getMethod()).thenReturn(inspectCertificate);
+        when(nested.proceed()).thenReturn("inspected");
+        val found = mock(MethodInvocation.class);
+        when(found.getMethod()).thenReturn(findTicket);
+        when(found.proceed()).thenAnswer(_ -> interceptor.invoke(nested));
+        assertEquals("inspected", interceptor.invoke(found));
+        val denied = mock(MethodInvocation.class);
+        when(denied.getMethod()).thenReturn(findTicket);
+        when(denied.proceed()).thenThrow(new AccessDeniedException("Denied"));
+        assertThrows(AccessDeniedException.class, () -> interceptor.invoke(denied));
+
+        val succeeded = meterRegistry.find(CasMcpObservationInterceptor.OBSERVATION_NAME)
+            .tags(CasMcpObservationInterceptor.KIND, "tool", CasMcpObservationInterceptor.NAME, "findTicket",
+                CasMcpObservationInterceptor.OUTCOME, "success").timer();
+        assertNotNull(succeeded);
+        assertEquals(1, succeeded.count());
+        assertNotNull(meterRegistry.find(CasMcpObservationInterceptor.OBSERVATION_NAME)
+            .tags(CasMcpObservationInterceptor.NAME, "findTicket", CasMcpObservationInterceptor.OUTCOME, "denied").timer());
+        assertNull(meterRegistry.find(CasMcpObservationInterceptor.OBSERVATION_NAME)
+            .tags(CasMcpObservationInterceptor.NAME, "inspectCertificate").timer());
+
+        val endpoint = new CasMcpSessionsEndpoint(new CasConfigurationProperties(), applicationContext,
+            new StaticListableBeanFactory().getBeanProvider(CasMcpSessionRegistry.class),
+            new StaticListableBeanFactory().getBeanProvider(CasMcpAuditor.class),
+            new StaticListableBeanFactory(Map.<String, Object>of("meterRegistry", meterRegistry)).getBeanProvider(MeterRegistry.class));
+        val summary = endpoint.calls().stream().filter(call -> "findTicket".equals(call.name())).findFirst().orElseThrow();
+        assertEquals("tool", summary.kind());
+        assertEquals(2, summary.calls());
+        assertEquals(1, summary.failures());
+        assertTrue(summary.maxMillis() >= summary.meanMillis() / 2, summary::toString);
     }
 
     @Test

@@ -35,12 +35,14 @@ import org.apereo.cas.mcp.CasMcpErrorHttpMessageConverter;
 import org.apereo.cas.mcp.CasMcpEvaluationContextFactory;
 import org.apereo.cas.mcp.CasMcpEventStreamFilter;
 import org.apereo.cas.mcp.CasMcpGroupMembershipSource;
+import org.apereo.cas.mcp.CasMcpObservationInterceptor;
 import org.apereo.cas.mcp.CasMcpSaml1ResponseRenderer;
 import org.apereo.cas.mcp.CasMcpServerEndpoint;
 import org.apereo.cas.mcp.CasMcpServerVersionPostProcessor;
 import org.apereo.cas.mcp.CasMcpSessionBindingFilter;
 import org.apereo.cas.mcp.CasMcpSessionRegistry;
 import org.apereo.cas.mcp.CasMcpSessionsEndpoint;
+import org.apereo.cas.mcp.CasMcpSharedCounters;
 import org.apereo.cas.mcp.CasMcpToolListFilter;
 import org.apereo.cas.mcp.CasMcpToolRateLimitInterceptor;
 import org.apereo.cas.mcp.audit.CasMcpAuditInterceptor;
@@ -151,6 +153,7 @@ import org.apereo.cas.support.saml.web.idp.profile.builders.SamlProfileObjectBui
 import org.apereo.cas.syncope.SyncopeUtils;
 import org.apereo.cas.throttle.AuthenticationThrottlingExecutionPlan;
 import org.apereo.cas.ticket.ExpirationPolicyBuilder;
+import org.apereo.cas.ticket.TicketFactory;
 import org.apereo.cas.ticket.accesstoken.OAuth20AccessToken;
 import org.apereo.cas.ticket.registry.TicketRegistry;
 import org.apereo.cas.token.JwtBuilder;
@@ -165,6 +168,8 @@ import org.apereo.cas.web.CasWebSecurityConfigurer;
 import org.apereo.cas.web.support.ThrottledSubmissionsStore;
 import org.apereo.cas.webauthn.storage.WebAuthnCredentialRepository;
 import com.google.errorprone.annotations.CanIgnoreReturnValue;
+import io.micrometer.core.instrument.MeterRegistry;
+import io.micrometer.observation.ObservationRegistry;
 import io.modelcontextprotocol.server.McpAsyncServer;
 import io.modelcontextprotocol.server.McpServer;
 import io.modelcontextprotocol.server.McpSyncServer;
@@ -472,9 +477,24 @@ public class CasMcpAutoConfiguration {
 
     @Bean
     @ConditionalOnMissingBean(name = "casMcpSessionRegistry")
-    public CasMcpSessionRegistry casMcpSessionRegistry(final CasConfigurationProperties casProperties) {
+    public CasMcpSessionRegistry casMcpSessionRegistry(
+        final CasConfigurationProperties casProperties,
+        @Qualifier(TicketRegistry.BEAN_NAME)
+        final ObjectProvider<TicketRegistry> ticketRegistry,
+        @Qualifier(TicketFactory.BEAN_NAME)
+        final ObjectProvider<TicketFactory> ticketFactory) {
         val mcp = casProperties.getMcp();
-        return new CasMcpSessionRegistry(Beans.newDuration(mcp.getSessionIdleTimeout()), mcp.getMaxSessions());
+        return new CasMcpSessionRegistry(ticketRegistry, ticketFactory, Beans.newDuration(mcp.getSessionIdleTimeout()), mcp.getMaxSessions());
+    }
+
+    @Bean
+    @ConditionalOnMissingBean(name = "casMcpSharedCounters")
+    public CasMcpSharedCounters casMcpSharedCounters(
+        @Qualifier(TicketRegistry.BEAN_NAME)
+        final ObjectProvider<TicketRegistry> ticketRegistry,
+        @Qualifier(TicketFactory.BEAN_NAME)
+        final ObjectProvider<TicketFactory> ticketFactory) {
+        return new CasMcpSharedCounters(ticketRegistry, ticketFactory);
     }
 
     @Bean
@@ -486,8 +506,9 @@ public class CasMcpAutoConfiguration {
         @Qualifier("casMcpSessionRegistry")
         final ObjectProvider<CasMcpSessionRegistry> casMcpSessionRegistry,
         @Qualifier("casMcpAuditor")
-        final ObjectProvider<CasMcpAuditor> casMcpAuditor) {
-        return new CasMcpSessionsEndpoint(casProperties, applicationContext, casMcpSessionRegistry, casMcpAuditor);
+        final ObjectProvider<CasMcpAuditor> casMcpAuditor,
+        final ObjectProvider<MeterRegistry> meterRegistry) {
+        return new CasMcpSessionsEndpoint(casProperties, applicationContext, casMcpSessionRegistry, casMcpAuditor, meterRegistry);
     }
 
     /**
@@ -499,6 +520,7 @@ public class CasMcpAutoConfiguration {
      * @param mcpServerStreamableHttpProperties the MCP transport properties
      * @param casMcpAuditor                     the auditor of MCP requests
      * @param casMcpSessionRegistry             the sessions, each bound to the user who started it
+     * @param casMcpSharedCounters              the counts all nodes share
      * @return the configurer
      */
     @Bean
@@ -509,7 +531,9 @@ public class CasMcpAutoConfiguration {
         @Qualifier("casMcpAuditor")
         final ObjectProvider<CasMcpAuditor> casMcpAuditor,
         @Qualifier("casMcpSessionRegistry")
-        final CasMcpSessionRegistry casMcpSessionRegistry) {
+        final CasMcpSessionRegistry casMcpSessionRegistry,
+        @Qualifier("casMcpSharedCounters")
+        final ObjectProvider<CasMcpSharedCounters> casMcpSharedCounters) {
         val endpoint = mcpServerStreamableHttpProperties.getMcpEndpoint();
         return new CasWebSecurityConfigurer<>() {
             @Override
@@ -520,7 +544,7 @@ public class CasMcpAutoConfiguration {
                         .requestMatchers(matcher).hasAnyAuthority(CasMcpBearerTokenAuthenticationFilter.ROLE_MCP_ADMIN,
                             CasMcpBearerTokenAuthenticationFilter.ROLE_MCP_OPERATOR, CasMcpBearerTokenAuthenticationFilter.MCP_OPERATOR_STEP_UP))
                     .httpBasic(customizer -> customizer.addObjectPostProcessor(new CasMcpBasicAuthenticationPostProcessor(matcher)))
-                    .addFilterAfter(new CasMcpAccessFilter(matcher, casProperties, casMcpAuditor), SecurityContextHolderFilter.class)
+                    .addFilterAfter(new CasMcpAccessFilter(matcher, casProperties, casMcpAuditor, casMcpSharedCounters), SecurityContextHolderFilter.class)
                     .addFilterAfter(new CasMcpEventStreamFilter(PathPatternRequestMatcher.withDefaults().matcher(HttpMethod.GET, endpoint)),
                         AuthorizationFilter.class)
                     .addFilterAfter(new CasMcpSessionBindingFilter(matcher, casMcpAuditor, casMcpSessionRegistry), AuthorizationFilter.class);
@@ -1344,7 +1368,8 @@ public class CasMcpAutoConfiguration {
     }
 
     /**
-     * Interceptors of MCP tool calls, past method security: the rate limit comes first, so that a call over the limit is
+     * Interceptors of MCP calls. The observation of each call comes right after its audit, before method security, so that
+     * denied calls are measured too. Past method security, the rate limit comes first, so that a call over the limit is
      * refused before the person is asked to confirm it, then the confirmation of tools that change CAS and the deadline of
      * tools that call systems outside of CAS.
      */
@@ -1352,9 +1377,25 @@ public class CasMcpAutoConfiguration {
     static class CasMcpToolCallConfiguration {
         @Bean
         @Role(BeanDefinition.ROLE_INFRASTRUCTURE)
+        @ConditionalOnMissingBean(name = "casMcpObservationAdvisor")
+        public static Advisor casMcpObservationAdvisor(final ObjectProvider<ObservationRegistry> observationRegistry) {
+            val pointcut = new ComposablePointcut(new AnnotationMatchingPointcut(null, McpTool.class, true))
+                .union(new AnnotationMatchingPointcut(null, McpResource.class, true))
+                .union(new AnnotationMatchingPointcut(null, McpPrompt.class, true));
+            val advisor = new DefaultPointcutAdvisor(pointcut, new CasMcpObservationInterceptor(observationRegistry));
+            advisor.setOrder(Ordered.HIGHEST_PRECEDENCE + 1);
+            return advisor;
+        }
+
+        @Bean
+        @Role(BeanDefinition.ROLE_INFRASTRUCTURE)
         @ConditionalOnMissingBean(name = "casMcpToolRateLimitAdvisor")
-        public static Advisor casMcpToolRateLimitAdvisor(final ObjectProvider<CasConfigurationProperties> casProperties) {
-            val advisor = new DefaultPointcutAdvisor(CasMcpToolRateLimitInterceptor.TOOLS, new CasMcpToolRateLimitInterceptor(casProperties));
+        public static Advisor casMcpToolRateLimitAdvisor(
+            final ObjectProvider<CasConfigurationProperties> casProperties,
+            @Qualifier("casMcpSharedCounters")
+            final ObjectProvider<CasMcpSharedCounters> casMcpSharedCounters) {
+            val advisor = new DefaultPointcutAdvisor(CasMcpToolRateLimitInterceptor.TOOLS,
+                new CasMcpToolRateLimitInterceptor(casProperties, casMcpSharedCounters));
             advisor.setOrder(AuthorizationInterceptorsOrder.PRE_AUTHORIZE.getOrder() + 1);
             return advisor;
         }

@@ -2,7 +2,16 @@ package org.apereo.cas.mcp.audit;
 
 import module java.base;
 import org.apereo.cas.audit.AuditableEntity;
+import org.apereo.cas.mcp.CasMcpOperationNotConfirmedException;
+import org.apereo.cas.mcp.CasMcpToolRateLimitExceededException;
+import lombok.val;
+import org.apache.commons.lang3.StringUtils;
 import org.jspecify.annotations.Nullable;
+import org.springframework.ai.mcp.annotation.McpPrompt;
+import org.springframework.ai.mcp.annotation.McpResource;
+import org.springframework.ai.mcp.annotation.McpTool;
+import org.springframework.security.access.AccessDeniedException;
+import org.springframework.security.core.AuthenticationException;
 
 /**
  * This is {@link CasMcpOperation}, one call an MCP client made to a CAS MCP tool, resource or prompt, one request the MCP
@@ -28,6 +37,41 @@ public record CasMcpOperation(String operator, String operation, Map<String, Str
     @Override
     public String getAuditablePrincipal() {
         return operator;
+    }
+
+    /**
+     * The name of an MCP method, as clients call it: the tool name, the URI template of the resource, or the prompt name.
+     *
+     * @param method the method
+     * @return the name
+     */
+    public static String nameOf(final Method method) {
+        val tool = method.getAnnotation(McpTool.class);
+        if (tool != null) {
+            return StringUtils.defaultIfBlank(tool.name(), method.getName());
+        }
+        val resource = method.getAnnotation(McpResource.class);
+        if (resource != null) {
+            return StringUtils.defaultIfBlank(resource.uri(), method.getName());
+        }
+        val prompt = method.getAnnotation(McpPrompt.class);
+        return prompt != null ? StringUtils.defaultIfBlank(prompt.name(), method.getName()) : method.getName();
+    }
+
+    /**
+     * What an MCP method is: a tool, a resource or a prompt.
+     *
+     * @param method the method
+     * @return {@code tool}, {@code resource}, {@code prompt}, or {@code other}
+     */
+    public static String kindOf(final Method method) {
+        if (method.isAnnotationPresent(McpTool.class)) {
+            return "tool";
+        }
+        if (method.isAnnotationPresent(McpResource.class)) {
+            return "resource";
+        }
+        return method.isAnnotationPresent(McpPrompt.class) ? "prompt" : "other";
     }
 
     /**
@@ -62,6 +106,22 @@ public record CasMcpOperation(String operator, String operation, Map<String, Str
         /**
          * The access token of the request lacks the scope the request needs, so the client is asked to step up.
          */
-        INSUFFICIENT_SCOPE
+        INSUFFICIENT_SCOPE;
+
+        /**
+         * How a call ended that failed with an error.
+         *
+         * @param error the error
+         * @return the outcome
+         */
+        public static Outcome of(final Throwable error) {
+            return switch (error) {
+                case AccessDeniedException _ -> DENIED;
+                case AuthenticationException _ -> DENIED;
+                case CasMcpOperationNotConfirmedException _ -> NOT_CONFIRMED;
+                case CasMcpToolRateLimitExceededException _ -> THROTTLED;
+                default -> FAILED;
+            };
+        }
     }
 }

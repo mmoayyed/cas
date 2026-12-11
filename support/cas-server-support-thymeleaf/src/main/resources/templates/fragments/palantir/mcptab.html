@@ -76,6 +76,10 @@
                 <div class="palantir-sign-ins-chart hide">
                     <canvas id="mcpAccessChart" role="img" aria-label="Requests to the MCP endpoint per hour by outcome"></canvas>
                 </div>
+                <p class="palantir-chart-status" id="mcpToolsChartStatus" aria-live="polite"></p>
+                <div class="palantir-sign-ins-chart hide">
+                    <canvas id="mcpToolsChart" role="img" aria-label="The slowest MCP tools of this node by average time"></canvas>
+                </div>
                 <p id="mcpAccessHint" class="throttles-username-hint" aria-live="polite"></p>
                 <table id="mcpAccessTable" class="mdc-data-table__table table table-striped noborder">
                     <thead>
@@ -94,12 +98,12 @@
             </div>
 
             <!--/*
-                The MCP sessions this CAS node keeps, by their reference; a session's menu ends it.
+                The MCP sessions of all CAS nodes, by their reference; a session's menu ends it.
             */-->
             <div id="mcpsessions-tab">
                 <div class="palantir-control-row mt-2">
                     <p id="mcpSessionsHint" class="throttles-username-hint" aria-live="polite">
-                        The MCP sessions this CAS node keeps. Each node lists only its own sessions.
+                        The MCP sessions of all CAS nodes. A session's requests are served by the node that started it.
                     </p>
                     <button type="button" id="refreshMcpSessionsButton" title="Refresh MCP sessions"
                             class="mdc-button mdc-button--raised">

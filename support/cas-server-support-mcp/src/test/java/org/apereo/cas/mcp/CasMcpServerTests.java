@@ -30,8 +30,10 @@ import org.apereo.cas.support.oauth.OAuth20Constants;
 import org.apereo.cas.support.oauth.OAuth20GrantTypes;
 import org.apereo.cas.support.oauth.OAuth20ResponseTypes;
 import org.apereo.cas.test.CasTestExtension;
+import org.apereo.cas.ticket.TicketFactory;
 import org.apereo.cas.ticket.TicketGrantingTicket;
 import org.apereo.cas.ticket.TicketGrantingTicketImpl;
+import org.apereo.cas.ticket.TransientSessionTicket;
 import org.apereo.cas.ticket.accesstoken.OAuth20AccessToken;
 import org.apereo.cas.ticket.accesstoken.OAuth20DefaultAccessToken;
 import org.apereo.cas.ticket.expiration.NeverExpiresExpirationPolicy;
@@ -63,6 +65,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.springframework.ai.mcp.server.common.autoconfigure.properties.McpServerProperties;
 import org.springframework.beans.factory.ListableBeanFactory;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.beans.factory.support.StaticListableBeanFactory;
@@ -145,6 +148,10 @@ class CasMcpServerTests {
         @Autowired
         @Qualifier(TicketRegistry.BEAN_NAME)
         private TicketRegistry ticketRegistry;
+
+        @Autowired
+        @Qualifier(TicketFactory.BEAN_NAME)
+        private TicketFactory ticketFactory;
 
         @Autowired
         @Qualifier("mcpMockAuditTrailManager")
@@ -284,8 +291,9 @@ class CasMcpServerTests {
 
         /**
          * A session belongs to the user who started it: another user who names it is answered as if it did not exist, and
-         * the attempt is audited. Administrators see the session by its reference, never its identifier, and may end it,
-         * after which it is answered as if it did not exist; ending it is audited.
+         * the attempt is audited. The session is kept in the ticket registry, so another node knows who it belongs to.
+         * Administrators see the session by its reference, never its identifier, and may end it, after which it is answered
+         * as if it did not exist; ending it is audited.
          */
         @Test
         void verifySessionIsBoundToItsUser() throws Throwable {
@@ -302,6 +310,14 @@ class CasMcpServerTests {
             assertTrue(send(MCP_ADMIN, sessionId, jsonRpcRequest("tools/list", "{}")).contains("explainLogin"));
 
             val reference = CasMcpSessionRegistry.referenceOf(sessionId);
+            val ticket = ticketRegistry.getTicket(CasMcpSessionRegistry.ticketIdOf(reference), TransientSessionTicket.class);
+            assertNotNull(ticket);
+            assertFalse(ticket.getProperties().toString().contains(sessionId));
+            val otherNode = new CasMcpSessionRegistry(providerOf(TicketRegistry.class, ticketRegistry),
+                providerOf(TicketFactory.class, ticketFactory), Duration.ofMinutes(30), 10);
+            assertTrue(otherNode.use(sessionId, "mcpadmin", null));
+            assertFalse(otherNode.use(sessionId, "mcpadmin", "some-client"));
+            assertTrue(otherNode.sessions().stream().anyMatch(session -> reference.equals(session.reference())));
             val listed = casMcpSessionsEndpoint.sessions().stream()
                 .filter(session -> reference.equals(session.reference())).findFirst().orElseThrow();
             assertEquals("mcpadmin", listed.user());
@@ -355,7 +371,8 @@ class CasMcpServerTests {
             val properties = new CasConfigurationProperties();
             properties.getServer().setName("https://cas.example.org:443");
             val filter = new CasMcpAccessFilter(PathPatternRequestMatcher.withDefaults().matcher("/mcp"), properties,
-                new StaticListableBeanFactory().getBeanProvider(CasMcpAuditor.class));
+                new StaticListableBeanFactory().getBeanProvider(CasMcpAuditor.class),
+                new StaticListableBeanFactory().getBeanProvider(CasMcpSharedCounters.class));
             assertTrue(filter.isAllowedOrigin("https://cas.example.org"));
             assertTrue(filter.isAllowedOrigin("https://CAS.example.org:443"));
             assertFalse(filter.isAllowedOrigin("http://cas.example.org"));
@@ -368,7 +385,8 @@ class CasMcpServerTests {
          * A client address that fails to authenticate as often as the throttling threshold of CAS allows within its range is
          * answered with 429 until the range passes; requests without credentials are not counted, and every failure is audited.
          * No more failures are kept for an address than the threshold, and none while throttling is off, so failures from
-         * clients that never authenticate cannot grow the memory of CAS.
+         * clients that never authenticate cannot grow the memory of CAS. Failures are counted for all nodes too, so another
+         * node throttles the address as well.
          */
         @Test
         void verifyFailedAuthenticationIsThrottled() throws Throwable {
@@ -378,7 +396,8 @@ class CasMcpServerTests {
             properties.getAuthn().getThrottle().getFailure().setRangeSeconds(60);
             val auditor = new RecordingCasMcpAuditor();
             val filter = new CasMcpAccessFilter(PathPatternRequestMatcher.withDefaults().matcher("/mcp"), properties,
-                new StaticListableBeanFactory(Map.<String, Object>of("casMcpAuditor", auditor)).getBeanProvider(CasMcpAuditor.class));
+                new StaticListableBeanFactory(Map.<String, Object>of("casMcpAuditor", auditor)).getBeanProvider(CasMcpAuditor.class),
+                new StaticListableBeanFactory().getBeanProvider(CasMcpSharedCounters.class));
             val previousClientInfo = ClientInfoHolder.getClientInfo();
             ClientInfoHolder.clear();
             try {
@@ -405,7 +424,8 @@ class CasMcpServerTests {
                 val unthrottled = new CasConfigurationProperties();
                 unthrottled.getServer().setName("https://cas.example.org:8443");
                 val unthrottledFilter = new CasMcpAccessFilter(PathPatternRequestMatcher.withDefaults().matcher("/mcp"), unthrottled,
-                    new StaticListableBeanFactory().getBeanProvider(CasMcpAuditor.class));
+                    new StaticListableBeanFactory().getBeanProvider(CasMcpAuditor.class),
+                    new StaticListableBeanFactory().getBeanProvider(CasMcpSharedCounters.class));
                 for (var attempt = 0; attempt < 5; attempt++) {
                     unthrottledFilter.doFilter(newMcpRequest("intruder"), new MockHttpServletResponse(), failing);
                 }
@@ -416,6 +436,20 @@ class CasMcpServerTests {
                 val afterwards = new MockHttpServletResponse();
                 unthrottledFilter.doFilter(newMcpRequest("intruder"), afterwards, failing);
                 assertEquals(HttpStatus.UNAUTHORIZED.value(), afterwards.getStatus());
+
+                val shared = new CasMcpSharedCounters(providerOf(TicketRegistry.class, ticketRegistry), providerOf(TicketFactory.class, ticketFactory));
+                val firstNode = new CasMcpAccessFilter(PathPatternRequestMatcher.withDefaults().matcher("/mcp"), properties,
+                    new StaticListableBeanFactory().getBeanProvider(CasMcpAuditor.class), providerOf(CasMcpSharedCounters.class, shared));
+                val secondNode = new CasMcpAccessFilter(PathPatternRequestMatcher.withDefaults().matcher("/mcp"), properties,
+                    new StaticListableBeanFactory().getBeanProvider(CasMcpAuditor.class), providerOf(CasMcpSharedCounters.class, shared));
+                val address = "198.51.100.%s".formatted(RandomUtils.nextInt(1, 250));
+                for (var attempt = 0; attempt < 2; attempt++) {
+                    firstNode.doFilter(newMcpRequest("intruder", address), new MockHttpServletResponse(), failing);
+                }
+                assertNotNull(ticketRegistry.getTicket(CasMcpSharedCounters.ticketIdOf(CasMcpSharedCounters.FAILED_AUTHENTICATIONS, address)));
+                val elsewhere = new MockHttpServletResponse();
+                secondNode.doFilter(newMcpRequest("intruder", address), elsewhere, failing);
+                assertEquals(HttpStatus.TOO_MANY_REQUESTS.value(), elsewhere.getStatus());
             } finally {
                 ClientInfoHolder.setClientInfo(previousClientInfo);
             }
@@ -425,6 +459,16 @@ class CasMcpServerTests {
             val request = new MockHttpServletRequest("POST", "/mcp");
             request.addHeader(HttpHeaders.AUTHORIZATION, "Basic " + EncodingUtils.encodeBase64(username + ":wrong"));
             return request;
+        }
+
+        private static MockHttpServletRequest newMcpRequest(final String username, final String address) {
+            val request = newMcpRequest(username);
+            request.setRemoteAddr(address);
+            return request;
+        }
+
+        private static <T> ObjectProvider<T> providerOf(final Class<T> type, final T bean) {
+            return new StaticListableBeanFactory(Map.<String, Object>of(type.getSimpleName(), bean)).getBeanProvider(type);
         }
 
         @Test

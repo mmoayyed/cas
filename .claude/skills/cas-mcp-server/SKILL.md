@@ -231,15 +231,30 @@ description: "Review and extend the CAS MCP server (support/cas-server-support-m
   attributes for it. `CasMcpSessionBindingFilter` (after `AuthorizationFilter`) binds `Mcp-Session-Id` to name (+ client id)
   and answers other users, or unbound ids, with 404. Session idle timeout and cap are `cas.mcp.session-idle-timeout` and
   `cas.mcp.max-sessions`, applied in `casMcpTransportContextCustomizer`.
-- Bindings live in the `CasMcpSessionRegistry` bean (per node; a binding is checked with `getIfPresentQuietly`, so a
-  stranger naming a leaked id does not keep it alive; a client's successful `DELETE` forgets it). The `mcpSessions` actuator
-  endpoint (`CasMcpSessionsEndpoint`) lists sessions by reference (`mcp:` + digest, never the id) and ends one
-  (`CasMcpAuditor.recordSessionEnded`, `MCP_SESSION_END_SUCCESS`).
+- Bindings live in the ticket registry as transient session tickets (`CasMcpSessionRegistry`, id `TST-mcpsession-` + the
+  reference digest; properties hold the full session-id digest, user, client, started and last-used millis; idle timeout via
+  `TimeoutExpirationPolicy`, else `NeverExpiresExpirationPolicy`). Every request reads the ticket (any node can check and
+  list it) and writes last-used back at most once a minute (or half the idle timeout), so a stranger naming a leaked id
+  does not keep it alive. If `addTicket` fails the binding falls back to a per-node Caffeine cache. A client's successful
+  `DELETE` deletes the ticket. Transport sessions themselves stay in node memory, so clusters still need sticky routing.
+  The `mcpSessions` actuator endpoint (`CasMcpSessionsEndpoint`) lists sessions of all nodes by reference (`mcp:` +
+  digest, never the id), ends one (`CasMcpAuditor.recordSessionEnded`, `MCP_SESSION_END_SUCCESS`), and its read-only
+  `/calls` operation summarizes this node's `cas.mcp.calls` timers per kind and name for Palantir's Slowest Tools chart.
+- Cluster-wide counts go through `CasMcpSharedCounters`: one TST per kind and key (`TST-<kind>-` + 32 hex of the key's
+  SHA-256) holding a capped list of epoch millis, kept for the counting window. Ticket registries have no atomic increment,
+  so the shared count is approximate: callers keep their exact per-node count and refuse when either is over the limit.
+  Registry failures are logged at debug and never fail the request.
 - `CasMcpToolRateLimitInterceptor` (advisor on every `@McpTool` at `PRE_AUTHORIZE + 1`, so denied calls are not counted and
   limited calls are not confirmed) limits open-world read tools and operator tools to `cas.mcp.tool-calls-per-minute` per
-  caller (name + client id) and tool, over a sliding minute, per node; it binds a `ScopedValue` for the outermost tool call
+  caller (name + client id) and tool, over a sliding minute, per node and through `CasMcpSharedCounters`; it binds a `ScopedValue` for the outermost tool call
   (carried to deadline threads with `carryToolCall`), so nested tool calls are not counted. The refusal,
-  `CasMcpToolRateLimitExceededException`, is audited `THROTTLED`.
+  `CasMcpToolRateLimitExceededException`, is audited `THROTTLED`. The access filter counts failed authentications the
+  same way (local and shared, longest wait wins).
+- `CasMcpObservationInterceptor` (advisor on every `@McpTool`/`@McpResource`/`@McpPrompt` at `HIGHEST_PRECEDENCE + 1`, inside
+  the audit advisor) observes the outermost call as `cas.mcp.calls` with low-cardinality `kind`, `name` and `outcome`
+  (`CasMcpOperation.Outcome.of(Throwable)`, lowercased); nested calls are skipped through a `ScopedValue` carried to
+  deadline threads with `carryObservedCall`. Spans join the HTTP server observation, which reads `traceparent`; the MCP SDK
+  does not expose `_meta` trace context, so it is not read.
 - Advisors that apply to every tool (`CasMcpToolCallConfiguration`) must not sit in a feature-toggled configuration such as
   `mcp-write`: the deadline advisor once lived there and read-only tools ran without a time limit unless write tools were on.
   Integration tests run with `mcp-write` on, so `CasMcpAutoConfigurationTests` checks those advisors without it.

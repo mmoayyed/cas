@@ -442,13 +442,20 @@ The [MCP server](../installation/Admin-MCP-Server.html) offers more tools, promp
 - {: .changed data-area="operations"} One caller may call each MCP tool that calls systems outside of CAS or changes CAS
   at most thirty times a minute by default; a call over the limit fails with an error
   that says when to try again. Prompt requests are audited like tool calls, and administrators can
-  [list and end](../installation/Admin-MCP-Server.html#transport) the MCP sessions of a node.
+  [list and end](../installation/Admin-MCP-Server.html#transport) the MCP sessions of all nodes.
 - {: .fixed data-area="operations"} The time limit of MCP tools that call systems outside of CAS applies even when the
   tools that change CAS are turned off.
 - {: .fixed data-area="operations"} Browsers are no longer refused at the MCP endpoint, Palantir's MCP Server page
   included, when the CAS server name carries the default port of its scheme, such as `:443`. Failed authentications at the
   MCP endpoint are only counted while throttling is on, and only as many per client address as the throttling threshold,
   so requests with bad credentials can no longer grow the memory of CAS.
+- {: .changed data-area="operations"} The MCP server keeps whom each session belongs to, failed authentications and tool
+  calls in the ticket registry as well as in the memory of each node, so that every node can list and end the sessions of
+  all nodes, and a client that spreads its requests over a cluster is throttled and rate limited all the same, without
+  a separate store to set up. Requests of a session must still reach the node that started it.
+- {: .new data-area="operations"} Every MCP tool call, resource read and prompt request is
+  [timed and traced](../installation/Admin-MCP-Server.html#metrics-and-tracing) by kind, name and outcome, as a span within
+  the span of its HTTP request when tracing is included.
 
 ### REST Ticket API
 {: .fixed data-area="protocols"}
@@ -555,8 +562,8 @@ The [MCP server](../installation/Admin-MCP-Server.html) offers more tools, promp
   runs them, asking for confirmation before a change, the way an MCP client would. With OpenID Connect included, it signs
   in to the MCP server with CAS and uses the access token CAS issues, so no MCP credentials have to be typed in; the
   sign-in lasts across page reloads until the token expires. Beside it, it
-  shows what the MCP endpoint did with its requests, refused ones included, and the MCP sessions of the node, which it
-  can end.
+  shows what the MCP endpoint did with its requests, refused ones included, the slowest tools of the node, and the MCP
+  sessions of all nodes, which it can end.
 - {: .changed data-area="ui"} In [Palantir](../installation/Admin-Dashboard.html), cards that stand in for table rows,
   such as single sign-on sessions, multifactor devices and attribute definitions, offer the same actions as the rows, in
   the same menu, opened with a right click, the keyboard or the card's actions button. Loggers, scheduled tasks and

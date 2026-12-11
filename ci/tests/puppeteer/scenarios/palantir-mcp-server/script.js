@@ -160,6 +160,16 @@ async function verifySessionsAndAccess(page) {
     const operations = await page.evaluate(() => $("#mcpAccessTable tbody").text());
     assert(operations.includes("releaseThrottledLogins") && operations.includes("describeDeployment"), operations);
     await cas.logg("The calls of the MCP endpoint are listed from the audit trail");
+
+    await page.waitForFunction(() => {
+        PalantirMcpAccess.readAccess();
+        return (PalantirMcpAccess.toolsChart?.data.labels ?? []).includes("describeDeployment");
+    }, {timeout: 60000, polling: 2000});
+    const measured = await page.evaluate(() => PalantirMcpAccess.toolsChart.data.calls
+        .find((call) => call.name === "describeDeployment"));
+    await cas.log(`describeDeployment as measured: ${JSON.stringify(measured)}`);
+    assert(measured.kind === "tool" && measured.calls >= 1 && measured.meanMillis >= 0);
+    await cas.logg("The Slowest Tools chart shows the tools this node measured");
 }
 
 (async () => {

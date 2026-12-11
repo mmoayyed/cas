@@ -118,6 +118,8 @@ import lombok.val;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
+import org.springframework.ai.mcp.server.common.autoconfigure.properties.McpServerStreamableHttpProperties;
+import org.springframework.ai.mcp.server.webmvc.transport.WebMvcStreamableServerTransportProvider;
 import org.springframework.aop.Advisor;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.support.StaticListableBeanFactory;
@@ -125,6 +127,7 @@ import org.springframework.boot.logging.LoggingSystem;
 import org.springframework.boot.test.context.FilteredClassLoader;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
 import org.springframework.core.Ordered;
+import org.springframework.test.util.ReflectionTestUtils;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
@@ -794,6 +797,40 @@ class CasMcpAutoConfigurationTests {
         assertEquals("phoneNumber", sms.attribute());
         assertNotNull(notifications.sendTestNotification("casuser", CasNotificationAdministrationTools.NotificationChannel.EMAIL,
             "cas@example.org", "alternateEmail", null).reason());
+    }
+
+    /**
+     * The transport keeps no more sessions than {@code cas.mcp.max-sessions} and ends sessions idle for longer than
+     * {@code cas.mcp.session-idle-timeout}, never sooner than twice a keep-alive interval at least as long as the timeout,
+     * since the transport refuses an idle timeout that is not longer than the keep-alive interval; zero keeps sessions.
+     */
+    @Test
+    void verifyTransportSessionLimits() {
+        val casProperties = new CasConfigurationProperties();
+        casProperties.getMcp().setMaxSessions(7).setSessionIdleTimeout("PT10S");
+        val streamableHttp = new McpServerStreamableHttpProperties();
+        val configuration = new CasMcpAutoConfiguration.CasMcpToolListConfiguration();
+
+        val withoutKeepAlive = WebMvcStreamableServerTransportProvider.builder();
+        configuration.casMcpTransportContextCustomizer(casProperties, streamableHttp).customize(withoutKeepAlive);
+        assertEquals(7L, ReflectionTestUtils.getField(withoutKeepAlive, "maxSessions"));
+        assertEquals(Duration.ofSeconds(10), ReflectionTestUtils.getField(withoutKeepAlive, "sessionIdleTimeout"));
+
+        Map.of(Duration.ofSeconds(5), Duration.ofSeconds(10), Duration.ofSeconds(10), Duration.ofSeconds(20),
+            Duration.ofSeconds(30), Duration.ofSeconds(60)).forEach((keepAlive, expected) -> {
+                streamableHttp.setKeepAliveInterval(keepAlive);
+                val builder = WebMvcStreamableServerTransportProvider.builder().keepAliveInterval(keepAlive);
+                configuration.casMcpTransportContextCustomizer(casProperties, streamableHttp).customize(builder);
+                val idleTimeout = (Duration) ReflectionTestUtils.getField(builder, "sessionIdleTimeout");
+                assertEquals(expected, idleTimeout, keepAlive::toString);
+                assertTrue(Objects.requireNonNull(idleTimeout).compareTo(keepAlive) > 0, keepAlive::toString);
+            });
+
+        casProperties.getMcp().setSessionIdleTimeout("0");
+        val withoutIdleTimeout = WebMvcStreamableServerTransportProvider.builder();
+        configuration.casMcpTransportContextCustomizer(casProperties, streamableHttp).customize(withoutIdleTimeout);
+        assertNull(ReflectionTestUtils.getField(withoutIdleTimeout, "sessionIdleTimeout"));
+        assertEquals(7L, ReflectionTestUtils.getField(withoutIdleTimeout, "maxSessions"));
     }
 
     private static <T> ObjectProvider<T> providerOf(final Class<T> type, final T bean) {
