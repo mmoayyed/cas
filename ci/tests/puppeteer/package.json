@@ -7,7 +7,7 @@
     "@stomp/stompjs": "7.5.0",
     "archiver": "8.0.0",
     "axe-core": "4.14.1",
-    "axios": "1.21.1",
+    "axios": "1.22.0",
     "basic-auth": "3.1.0",
     "cfonts": "^3.3.1",
     "colors": "1.4.0",
@@ -15,7 +15,7 @@
     "dpop": "2.1.2",
     "express": "5.3.0",
     "http-cas-client": "0.4.3",
-    "jose": "6.2.19",
+    "jose": "6.3.0",
     "jsonpath-plus": "11.3.0",
     "jsonwebtoken": "9.0.3",
     "jsqr": "1.4.0",
@@ -43,6 +43,6 @@
   "devDependencies": {
     "@eslint/js": "10.0.1",
     "eslint": "10.16.0",
-    "globals": "17.14.0"
+    "globals": "17.15.0"
   }
 }
