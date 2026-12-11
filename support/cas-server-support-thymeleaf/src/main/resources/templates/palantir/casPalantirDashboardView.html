@@ -8,35 +8,10 @@
     <title th:text="#{cas.login.pagetitle}">CAS Admin UI</title>
 
     <!--/*
-        Applies the stored theme and zen mode before anything paints, so a dark dashboard does not flash light
-        and the navigation does not flash in zen mode.
-        palantir-theme.js takes over once the scripts have loaded. It also opts the page out of the
-        shared autofocus in cas.js, which would otherwise put focus in the first search box and keep
-        the keyboard shortcuts from working until the operator clicked elsewhere.
+        Applies the stored theme and zen mode before anything paints (see palantir-preload.js). It must stay a blocking
+        script in the head, without defer or async, or a dark dashboard flashes light.
     */-->
-    <script>
-        (() => {
-            let preference = "system";
-            try {
-                preference = window.localStorage.getItem("PalantirTheme") || "system";
-            } catch (e) {
-                preference = "system";
-            }
-            const dark = preference === "dark" || (preference !== "light"
-                && window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches);
-            document.documentElement.setAttribute("data-theme", dark ? "dark" : "light");
-            document.documentElement.setAttribute("data-theme-preference", preference);
-            document.documentElement.classList.add("palantir-page");
-            try {
-                if (window.localStorage.getItem("PalantirZenMode") === "true") {
-                    document.documentElement.setAttribute("data-palantir-zen", "");
-                }
-            } catch (e) {
-                document.documentElement.removeAttribute("data-palantir-zen");
-            }
-            document.documentElement.dataset.casAutofocus = "false";
-        })();
-    </script>
+    <script type="text/javascript" th:src="@{/js/palantir-preload.js}"></script>
 
     <link rel="stylesheet" type="text/css" th:href="@{#{webjars.jqueryui.css}}" />
     
@@ -53,155 +28,147 @@
 
     <link rel="stylesheet" type="text/css" th:href="@{/css/palantir.css}" />
 
-    <script th:inline="javascript">
-        /*<![CDATA[*/
-        window.palantirDashboardConfiguration = (() => {
-            const mutablePropertySources = /*[[${mutablePropertySources}]]*/;
-            return Object.freeze({
-                casServerPrefix: /*[[${casServerPrefix}]]*/,
-                actuatorEndpoints: /*[[${actuatorEndpoints}]]*/,
-                actuatorEndpointAccess: /*[[${actuatorEndpointAccess}]]*/,
-                serviceTemplates: /*[[${serviceTemplates}]]*/,
-                supportedServiceTypes: /*[[${supportedServiceTypes}]]*/,
-                supportedAccessStrategies: /*[[${supportedAccessStrategies}]]*/ [],
-                serviceProperties: /*[[${serviceProperties}]]*/,
-                availableMultifactorProviders: /*[[${availableMultifactorProviders}]]*/,
-                scriptFactoryAvailable: /*[[${scriptFactoryAvailable}]]*/,
-                mutablePropertySources: mutablePropertySources,
-                mutablePropertySourcesAvailable: mutablePropertySources.length > 0,
-                configurationEncryptionAvailable: /*[[${configurationEncryptionAvailable}]]*/ false,
-                trumbowygIconsPath: /*[[@{#{webjars.trumbowyg.icons}}]]*/ "",
-                mermaidScriptPath: /*[[@{#{webjars.mermaid.js}}]]*/ "",
-                scripts: Object.freeze({
-                    ace: [
-                        /*[[@{#{webjars.ace-editor.js}}]]*/ "",
-                        /*[[@{#{webjars.ace-editor-languagetools.js}}]]*/ "",
-                        /*[[@{#{webjars.ace-editor-beautify.js}}]]*/ ""
-                    ],
-                    diff: [
-                        /*[[@{#{webjars.jsdiff.js}}]]*/ ""
-                    ],
-                    highlight: [
-                        /*[[@{#{webjars.highlight.css}}]]*/ "",
-                        /*[[@{#{webjars.highlight.js}}]]*/ ""
-                    ],
-                    tomselect: [
-                        /*[[@{#{webjars.tomselect.css}}]]*/ "",
-                        /*[[@{#{webjars.tomselect.js}}]]*/ ""
-                    ],
-                    palette: [
-                        /*[[@{/js/palantir-command-palette.js}]]*/ ""
-                    ],
-                    charts: [
-                        /*[[@{#{webjars.chart.js}}]]*/ "",
-                        /*[[@{/js/palantir-charts.js}]]*/ ""
-                    ],
-                    fields: [
-                        /*[[@{#{webjars.trumbowyg.css}}]]*/ "",
-                        /*[[@{#{webjars.trumbowyg.js}}]]*/ "",
-                        /*[[@{/js/palantir-services-wizard-fields.js}]]*/ ""
-                    ],
-                    applications: [
-                        /*[[@{/js/palantir-services-guard.js}]]*/ "",
-                        /*[[@{/js/palantir-services.js}]]*/ "",
-                        /*[[@{/js/palantir-services-actions.js}]]*/ "",
-                        /*[[@{/js/palantir-services-editor.js}]]*/ "",
-                        /*[[@{/js/palantir-services-sections.js}]]*/ "",
-                        /*[[@{/js/palantir-services-history.js}]]*/ "",
-                        /*[[@{/js/palantir-services-detail.js}]]*/ "",
-                        /*[[@{/js/palantir-services-checks.js}]]*/ "",
-                        /*[[@{/js/palantir-services-compare.js}]]*/ "",
-                        /*[[@{/js/palantir-services-wizard.js}]]*/ "",
-                        /*[[@{/js/palantir-services-wizard-release.js}]]*/ "",
-                        /*[[@{/js/palantir-services-wizard-access.js}]]*/ "",
-                        /*[[@{/js/palantir-services-wizard-policies.js}]]*/ "",
-                        /*[[@{/js/palantir-services-wizard-populate.js}]]*/ "",
-                        /*[[@{/js/palantir-services-wizard-suggestions.js}]]*/ "",
-                        /*[[@{/js/palantir-services-chains.js}]]*/ "",
-                        /*[[@{/js/palantir-services-wizard-cas.js}]]*/ "",
-                        /*[[@{/js/palantir-services-wizard-oauth.js}]]*/ "",
-                        /*[[@{/js/palantir-services-wizard-oidc.js}]]*/ "",
-                        /*[[@{/js/palantir-services-wizard-saml2.js}]]*/ "",
-                        /*[[@{/js/palantir-services-wizard-wsfed.js}]]*/ ""
-                    ],
-                    metrics: [
-                        /*[[@{/js/palantir-metrics.js}]]*/ ""
-                    ],
-                    home: [
-                        /*[[@{/js/palantir-home.js}]]*/ ""
-                    ],
-                    system: [
-                        /*[[@{/js/palantir-cas-feature-catalog.js}]]*/ "",
-                        /*[[@{/js/palantir-system-startup.js}]]*/ "",
-                        /*[[@{/js/palantir-system-dependencies.js}]]*/ "",
-                        /*[[@{/js/palantir-system-http.js}]]*/ "",
-                        /*[[@{/js/palantir-system-memory.js}]]*/ "",
-                        /*[[@{/js/palantir-system-charts.js}]]*/ "",
-                        /*[[@{/js/palantir-system.js}]]*/ "",
-                        /*[[@{/js/palantir-webflow.js}]]*/ ""
-                    ],
-                    tickets: [
-                        /*[[@{/js/palantir-tickets.js}]]*/ ""
-                    ],
-                    mcp: [
-                        /*[[@{/js/palantir-mcp.js}]]*/ "",
-                        /*[[@{/js/palantir-mcp-access.js}]]*/ ""
-                    ],
-                    tasks: [
-                        /*[[@{/js/palantir-tasks.js}]]*/ ""
-                    ],
-                    access: [
-                        /*[[@{/js/palantir-authz.js}]]*/ "",
-                        /*[[@{/js/palantir-access-matching.js}]]*/ ""
-                    ],
-                    logging: [
-                        /*[[@{/js/palantir-logging.js}]]*/ "",
-                        /*[[@{/js/palantir-cas-events.js}]]*/ ""
-                    ],
-                    sso: [
-                        /*[[@{/js/palantir-sso.js}]]*/ ""
-                    ],
-                    configuration: [
-                        /*[[@{#{webjars.jsyaml.js}}]]*/ "",
-                        /*[[@{/js/palantir-cas-config.js}]]*/ ""
-                    ],
-                    attributes: [
-                        /*[[@{/js/palantir-person-directory.js}]]*/ ""
-                    ],
-                    authentication: [
-                        /*[[@{/js/palantir-authn.js}]]*/ "",
-                        /*[[@{/js/palantir-interrupts.js}]]*/ "",
-                        /*[[@{/js/palantir-credential-status.js}]]*/ "",
-                        /*[[@{/js/palantir-credential-deferred.js}]]*/ "",
-                        /*[[@{/js/palantir-pac4j.js}]]*/ ""
-                    ],
-                    consent: [
-                        /*[[@{/js/palantir-consent.js}]]*/ ""
-                    ],
-                    protocols: [
-                        /*[[@{/js/palantir-protocols.js}]]*/ ""
-                    ],
-                    throttles: [
-                        /*[[@{/js/palantir-throttles.js}]]*/ ""
-                    ],
-                    mfa: [
-                        /*[[@{/js/palantir-mfa.js}]]*/ ""
-                    ],
-                    tenants: [
-                        /*[[@{/js/palantir-multitenancy.js}]]*/ ""
-                    ],
-                    cluster: [
-                        /*[[@{/js/palantir-cluster.js}]]*/ ""
-                    ],
-                    users: [
-                        /*[[@{/js/palantir-users.js}]]*/ ""
-                    ]
-                })
-            });
-        })();
-        window.palantirWizardFieldBuilders = [];
-        window.palantirWizardField = builder => window.palantirWizardFieldBuilders.push(builder);
-        /*]]>*/
+    <script type="application/json" id="palantirDashboardConfiguration" th:inline="javascript">
+        {
+            "casServerPrefix": /*[[${casServerPrefix}]]*/ "",
+            "actuatorEndpoints": /*[[${actuatorEndpoints}]]*/ {},
+            "actuatorEndpointAccess": /*[[${actuatorEndpointAccess}]]*/ {},
+            "serviceTemplates": /*[[${serviceTemplates}]]*/ [],
+            "supportedServiceTypes": /*[[${supportedServiceTypes}]]*/ {},
+            "supportedAccessStrategies": /*[[${supportedAccessStrategies}]]*/ [],
+            "serviceProperties": /*[[${serviceProperties}]]*/ {},
+            "availableMultifactorProviders": /*[[${availableMultifactorProviders}]]*/ [],
+            "scriptFactoryAvailable": /*[[${scriptFactoryAvailable}]]*/ false,
+            "mutablePropertySources": /*[[${mutablePropertySources}]]*/ [],
+            "configurationEncryptionAvailable": /*[[${configurationEncryptionAvailable}]]*/ false,
+            "trumbowygIconsPath": /*[[@{#{webjars.trumbowyg.icons}}]]*/ "",
+            "mermaidScriptPath": /*[[@{#{webjars.mermaid.js}}]]*/ "",
+            "scripts": {
+                "ace": [
+                    /*[[@{#{webjars.ace-editor.js}}]]*/ "",
+                    /*[[@{#{webjars.ace-editor-languagetools.js}}]]*/ "",
+                    /*[[@{#{webjars.ace-editor-beautify.js}}]]*/ ""
+                ],
+                "diff": [
+                    /*[[@{#{webjars.jsdiff.js}}]]*/ ""
+                ],
+                "highlight": [
+                    /*[[@{#{webjars.highlight.css}}]]*/ "",
+                    /*[[@{#{webjars.highlight.js}}]]*/ ""
+                ],
+                "tomselect": [
+                    /*[[@{#{webjars.tomselect.css}}]]*/ "",
+                    /*[[@{#{webjars.tomselect.js}}]]*/ ""
+                ],
+                "palette": [
+                    /*[[@{/js/palantir-command-palette.js}]]*/ ""
+                ],
+                "charts": [
+                    /*[[@{#{webjars.chart.js}}]]*/ "",
+                    /*[[@{/js/palantir-charts.js}]]*/ ""
+                ],
+                "fields": [
+                    /*[[@{#{webjars.trumbowyg.css}}]]*/ "",
+                    /*[[@{#{webjars.trumbowyg.js}}]]*/ "",
+                    /*[[@{/js/palantir-services-wizard-fields.js}]]*/ ""
+                ],
+                "applications": [
+                    /*[[@{/js/palantir-services-guard.js}]]*/ "",
+                    /*[[@{/js/palantir-services.js}]]*/ "",
+                    /*[[@{/js/palantir-services-actions.js}]]*/ "",
+                    /*[[@{/js/palantir-services-editor.js}]]*/ "",
+                    /*[[@{/js/palantir-services-sections.js}]]*/ "",
+                    /*[[@{/js/palantir-services-history.js}]]*/ "",
+                    /*[[@{/js/palantir-services-detail.js}]]*/ "",
+                    /*[[@{/js/palantir-services-checks.js}]]*/ "",
+                    /*[[@{/js/palantir-services-compare.js}]]*/ "",
+                    /*[[@{/js/palantir-services-wizard.js}]]*/ "",
+                    /*[[@{/js/palantir-services-wizard-release.js}]]*/ "",
+                    /*[[@{/js/palantir-services-wizard-access.js}]]*/ "",
+                    /*[[@{/js/palantir-services-wizard-policies.js}]]*/ "",
+                    /*[[@{/js/palantir-services-wizard-populate.js}]]*/ "",
+                    /*[[@{/js/palantir-services-wizard-suggestions.js}]]*/ "",
+                    /*[[@{/js/palantir-services-chains.js}]]*/ "",
+                    /*[[@{/js/palantir-services-wizard-cas.js}]]*/ "",
+                    /*[[@{/js/palantir-services-wizard-oauth.js}]]*/ "",
+                    /*[[@{/js/palantir-services-wizard-oidc.js}]]*/ "",
+                    /*[[@{/js/palantir-services-wizard-saml2.js}]]*/ "",
+                    /*[[@{/js/palantir-services-wizard-wsfed.js}]]*/ ""
+                ],
+                "metrics": [
+                    /*[[@{/js/palantir-metrics.js}]]*/ ""
+                ],
+                "home": [
+                    /*[[@{/js/palantir-home.js}]]*/ ""
+                ],
+                "system": [
+                    /*[[@{/js/palantir-cas-feature-catalog.js}]]*/ "",
+                    /*[[@{/js/palantir-system-startup.js}]]*/ "",
+                    /*[[@{/js/palantir-system-dependencies.js}]]*/ "",
+                    /*[[@{/js/palantir-system-http.js}]]*/ "",
+                    /*[[@{/js/palantir-system-memory.js}]]*/ "",
+                    /*[[@{/js/palantir-system-charts.js}]]*/ "",
+                    /*[[@{/js/palantir-system.js}]]*/ "",
+                    /*[[@{/js/palantir-webflow.js}]]*/ ""
+                ],
+                "tickets": [
+                    /*[[@{/js/palantir-tickets.js}]]*/ ""
+                ],
+                "mcp": [
+                    /*[[@{/js/palantir-mcp.js}]]*/ "",
+                    /*[[@{/js/palantir-mcp-access.js}]]*/ ""
+                ],
+                "tasks": [
+                    /*[[@{/js/palantir-tasks.js}]]*/ ""
+                ],
+                "access": [
+                    /*[[@{/js/palantir-authz.js}]]*/ "",
+                    /*[[@{/js/palantir-access-matching.js}]]*/ ""
+                ],
+                "logging": [
+                    /*[[@{/js/palantir-logging.js}]]*/ "",
+                    /*[[@{/js/palantir-cas-events.js}]]*/ ""
+                ],
+                "sso": [
+                    /*[[@{/js/palantir-sso.js}]]*/ ""
+                ],
+                "configuration": [
+                    /*[[@{#{webjars.jsyaml.js}}]]*/ "",
+                    /*[[@{/js/palantir-cas-config.js}]]*/ ""
+                ],
+                "attributes": [
+                    /*[[@{/js/palantir-person-directory.js}]]*/ ""
+                ],
+                "authentication": [
+                    /*[[@{/js/palantir-authn.js}]]*/ "",
+                    /*[[@{/js/palantir-interrupts.js}]]*/ "",
+                    /*[[@{/js/palantir-credential-status.js}]]*/ "",
+                    /*[[@{/js/palantir-credential-deferred.js}]]*/ "",
+                    /*[[@{/js/palantir-pac4j.js}]]*/ ""
+                ],
+                "consent": [
+                    /*[[@{/js/palantir-consent.js}]]*/ ""
+                ],
+                "protocols": [
+                    /*[[@{/js/palantir-protocols.js}]]*/ ""
+                ],
+                "throttles": [
+                    /*[[@{/js/palantir-throttles.js}]]*/ ""
+                ],
+                "mfa": [
+                    /*[[@{/js/palantir-mfa.js}]]*/ ""
+                ],
+                "tenants": [
+                    /*[[@{/js/palantir-multitenancy.js}]]*/ ""
+                ],
+                "cluster": [
+                    /*[[@{/js/palantir-cluster.js}]]*/ ""
+                ],
+                "users": [
+                    /*[[@{/js/palantir-users.js}]]*/ ""
+                ]
+            }
+        }
     </script>
     <script type="text/javascript" defer th:src="@{/js/palantir-theme.js}"></script>
     <script type="text/javascript" defer th:src="@{/js/palantir.js}"></script>

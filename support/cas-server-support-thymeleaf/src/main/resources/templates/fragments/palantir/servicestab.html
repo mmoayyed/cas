@@ -307,22 +307,14 @@
 
                                                   <div id="editServiceWizardGeneralContainer"
                                                        class="mdc-input-group-field mdc-input-group-field-append w-100">
-                                                    <script type="text/javascript">
-                                                        palantirWizardField(() => {
-                                                            createRegisteredServiceFields();
-                                                        });
-                                                    </script>
+                                                    <template data-palantir-wizard-field="createRegisteredServiceFields"></template>
 
                                                   </div>
                                               </div>
 
                                              <h3 data-section-group="Protocol" class="class-CasRegisteredService">CAS Protocol Settings</h3>
                                              <div class="class-CasRegisteredService mdc-input-group-field mdc-input-group-field-append w-100" id="editServiceWizardCasContainer">
-                                                 <script type="text/javascript">
-                                                     palantirWizardField(() => {
-                                                         createCasRegisteredServiceFields();
-                                                     });
-                                                 </script>
+                                                 <template data-palantir-wizard-field="createCasRegisteredServiceFields"></template>
                                              </div>
 
                                              <h3 data-section-group="Protocol" class="class-OAuthRegisteredService class-OidcRegisteredService">OAuth / OpenID Connect Relying Party</h3>
@@ -331,13 +323,7 @@
                                                  <p>This section defines properties and settings applicable to OAuth or OpenID Connect relying parties. </p>
                                                  <div id="editServiceWizardOAuthOidcContainer"
                                                       class="mdc-input-group-field mdc-input-group-field-append w-100">
-                                                     <script type="text/javascript">
-                                                         palantirWizardField(() =>
-                                                             createRegisteredServiceOidcFields().then(() => {
-                                                                 createRegisteredServiceResponseMode();
-                                                                 createRegisteredServiceUserProfileViewType();
-                                                             }));
-                                                     </script>
+                                                     <template data-palantir-wizard-field="createRegisteredServiceOidcSection"></template>
                                                      
                                                  </div>
                                                  <div id="editServiceWizardOAuthOidcOptionsContainer"
@@ -363,11 +349,7 @@
                                                  <p>This section defines properties and settings applicable to SAML2 service providers. </p>
                                                  <div id="editServiceWizardSamlContainer"
                                                       class="mdc-input-group-field mdc-input-group-field-append w-100">
-                                                     <script type="text/javascript">
-                                                         palantirWizardField(() => {
-                                                             createRegisteredServiceSaml2Fields();
-                                                         });
-                                                     </script>
+                                                     <template data-palantir-wizard-field="createRegisteredServiceSaml2Fields"></template>
 
                                                      <div th:replace="~{fragments/switchbutton :: switchbutton (id='logoutResponseEnabled', label='#Send Logout Response', cssClass='pt-2 advanced-option', selected=true, dataAttrs='param-skip-true=true')}"/>
                                                      <div th:replace="~{fragments/switchbutton :: switchbutton (id='requireSignedRoot', label='#Require Metadata Root Signed', cssClass='pt-2 advanced-option', selected=true, dataAttrs='param-skip-true=true')}"/>
@@ -399,41 +381,25 @@
                                                      <section class="pt-4 advanced-option"
                                                               id="editServiceWizardSamlAttributeNameFormatsContainer">
                                                          <h3>Attribute Name Formats</h3>
-                                                         <script type="text/javascript">
-                                                             palantirWizardField(() => {
-                                                                 createRegisteredServiceAttributeNameFormat();
-                                                             });
-                                                         </script>
+                                                         <template data-palantir-wizard-field="createRegisteredServiceAttributeNameFormat"></template>
                                                      </section>
 
                                                      <section class="pt-4 advanced-option"
                                                               id="editServiceWizardSamlAttributeFriendlyNamesContainer">
                                                          <h3>Attribute Friendly Names</h3>
-                                                         <script type="text/javascript">
-                                                             palantirWizardField(() => {
-                                                                 createRegisteredServiceAttributeFriendlyNames();
-                                                             });
-                                                         </script>
+                                                         <template data-palantir-wizard-field="createRegisteredServiceAttributeFriendlyNames"></template>
                                                      </section>
 
                                                      <section class="pt-4 advanced-option"
                                                               id="editServiceWizardSamlAttributeValueTypesContainer">
                                                          <h3>Attribute Value Types</h3>
-                                                         <script type="text/javascript">
-                                                             palantirWizardField(() => {
-                                                                 createRegisteredServiceAttributeValueTypes();
-                                                             });
-                                                         </script>
+                                                         <template data-palantir-wizard-field="createRegisteredServiceAttributeValueTypes"></template>
                                                      </section>
 
                                                      <section class="pt-4 advanced-option"
                                                               id="editServiceWizardSamlMetadataCriteriaEntityAttributesContainer">
                                                          <h3>Metadata Criteria Entity Attributes</h3>
-                                                         <script type="text/javascript">
-                                                             palantirWizardField(() => {
-                                                                 createRegisteredServiceMetadataCriteriaEntityAttribute();
-                                                             });
-                                                         </script>
+                                                         <template data-palantir-wizard-field="createRegisteredServiceMetadataCriteriaEntityAttribute"></template>
                                                      </section>
 
                                                  </div>
@@ -445,22 +411,14 @@
                                                 <p>This section defines properties and settings applicable to WS-Federation relying parties.</p>
                                                  <div id="editServiceWizardWSFederationContainer"
                                                       class="mdc-input-group-field mdc-input-group-field-append w-100">
-                                                     <script type="text/javascript">
-                                                         palantirWizardField(() => {
-                                                             createRegisteredServiceWsfedOptions();
-                                                         });
-                                                     </script>
+                                                     <template data-palantir-wizard-field="createRegisteredServiceWsfedOptions"></template>
                                                  </div>
                                             </div>
 
                                               <h3 data-section-group="Tickets & Tokens">Application Expiration Policy</h3>
                                               <div id="editServiceWizardMenuItemExpirationPolicy">
 
-                                                    <script type="text/javascript">
-                                                        palantirWizardField(() => {
-                                                            createRegisteredServiceExpirationPolicy();
-                                                        });
-                                                    </script>
+                                                    <template data-palantir-wizard-field="createRegisteredServiceExpirationPolicy"></template>
 
                                                   <div th:replace="~{fragments/switchbutton :: switchbutton (id='deleteWhenExpired',
                                                         title='When enabled, the service will be deleted upon expiration',
@@ -482,50 +440,30 @@
 
                                               <h3 data-section-group="Tickets & Tokens" class="advanced-option">Ticket-Granting Ticket Expiration Policy</h3>
                                               <div id="editServiceWizardMenuItemTGTExpirationPolicy">
-                                                  <script type="text/javascript">
-                                                      palantirWizardField(() => {
-                                                          createRegisteredServiceTicketGrantingTicketPolicy();
-                                                      });
-                                                  </script>
+                                                  <template data-palantir-wizard-field="createRegisteredServiceTicketGrantingTicketPolicy"></template>
                                               </div>
 
                                              <h3 data-section-group="Tickets & Tokens" class="class-CasRegisteredService advanced-option">Service Ticket Expiration Policy</h3>
                                              <div class="class-CasRegisteredService"
                                                   id="editServiceWizardMenuItemSTExpirationPolicy">
-                                                   <script type="text/javascript">
-                                                       palantirWizardField(() => {
-                                                           createRegisteredServiceServiceTicketPolicy();
-                                                       });
-                                                   </script>
+                                                   <template data-palantir-wizard-field="createRegisteredServiceServiceTicketPolicy"></template>
                                              </div>
                                              <h3 data-section-group="Tickets & Tokens" class="class-CasRegisteredService advanced-option">Proxy-Granting Ticket Expiration Policy</h3>
                                              <div class="class-CasRegisteredService"
                                                   id="editServiceWizardMenuItemPGTExpirationPolicy">
-                                                 <script type="text/javascript">
-                                                     palantirWizardField(() => {
-                                                         createRegisteredServiceProxyGrantingTicketPolicy();
-                                                     });
-                                                 </script>
+                                                 <template data-palantir-wizard-field="createRegisteredServiceProxyGrantingTicketPolicy"></template>
                                              </div>
                                              <h3 data-section-group="Tickets & Tokens" class="class-CasRegisteredService advanced-option">Proxy Ticket Expiration Policy</h3>
                                              <div class="class-CasRegisteredService"
                                                   id="editServiceWizardMenuItemPTExpirationPolicy">
-                                                <script type="text/javascript">
-                                                    palantirWizardField(() => {
-                                                        createRegisteredServiceProxyTicketPolicy();
-                                                    });
-                                                </script>
+                                                <template data-palantir-wizard-field="createRegisteredServiceProxyTicketPolicy"></template>
                                              </div>
 
                                              <h3 data-section-group="Tickets & Tokens" class="class-CasRegisteredService advanced-option">Proxy Policy</h3>
                                              <div class="class-CasRegisteredService"
                                                   id="editServiceWizardMenuItemProxyAuthenticationPolicy">
 
-                                                 <script type="text/javascript">
-                                                     palantirWizardField(() => {
-                                                         createRegisteredServiceProxyPolicy();
-                                                     });
-                                                 </script>
+                                                 <template data-palantir-wizard-field="createRegisteredServiceProxyPolicy"></template>
 
                                                   <div th:replace="~{fragments/switchbutton :: switchbutton (id='proxyAuthenticationUseServiceId',
                                                         title='When enabled, the service ID pattern will be used in proxy policy enforcement',
@@ -540,32 +478,20 @@
                                              <h3 data-section-group="Protocol" class="class-OAuthRegisteredService class-OidcRegisteredService advanced-option">OAuth / OpenID Connect TLS Client Settings</h3>
                                              <div class="class-OAuthRegisteredService class-OidcRegisteredService"
                                                   id="editServiceWizardMenuItemOAuthOidcTlsClientSettings">
-                                                 <script type="text/javascript">
-                                                     palantirWizardField(() => {
-                                                         createOidcRegisteredServiceTlsClientSettings();
-                                                     });
-                                                 </script>
+                                                 <template data-palantir-wizard-field="createOidcRegisteredServiceTlsClientSettings"></template>
                                              </div>
 
                                              <h3 data-section-group="Tickets & Tokens" class="class-OAuthRegisteredService class-OidcRegisteredService advanced-option">OAuth / OpenID Connect Code Expiration Policy</h3>
                                              <div class="class-OAuthRegisteredService class-OidcRegisteredService"
                                                   id="editServiceWizardMenuItemOAuthOidcCodeExpirationPolicy">
-                                                 <script type="text/javascript">
-                                                     palantirWizardField(() => {
-                                                         createRegisteredServiceCodeExpirationPolicy();
-                                                     });
-                                                 </script>
+                                                 <template data-palantir-wizard-field="createRegisteredServiceCodeExpirationPolicy"></template>
                                              </div>
 
                                             <h3 data-section-group="Tickets & Tokens" class="class-OAuthRegisteredService class-OidcRegisteredService advanced-option">OAuth / OpenID Connect Access Token Expiration Policy</h3>
                                              <div class="class-OAuthRegisteredService class-OidcRegisteredService"
                                                   id="editServiceWizardMenuItemOAuthOidcATExpirationPolicy">
 
-                                                 <script type="text/javascript">
-                                                     palantirWizardField(() => {
-                                                         createRegisteredServiceOidcAccessTokenExpirationPolicy();
-                                                     });
-                                                 </script>
+                                                 <template data-palantir-wizard-field="createRegisteredServiceOidcAccessTokenExpirationPolicy"></template>
                                                  
                                              </div>
 
@@ -573,53 +499,33 @@
                                              <div class="class-OAuthRegisteredService class-OidcRegisteredService"
                                                   id="editServiceWizardMenuItemOAuthOidcRTExpirationPolicy">
 
-                                                 <script type="text/javascript">
-                                                     palantirWizardField(() => {
-                                                         createRegisteredServiceOidcRefreshTokenExpirationPolicy();
-                                                     });
-                                                 </script>
+                                                 <template data-palantir-wizard-field="createRegisteredServiceOidcRefreshTokenExpirationPolicy"></template>
                                                  
                                              </div>
 
                                              <h3 data-section-group="Tickets & Tokens" class="class-OAuthRegisteredService class-OidcRegisteredService advanced-option">OAuth / OpenID Connect Device Token Expiration Policy</h3>
                                              <div class="class-OAuthRegisteredService class-OidcRegisteredService"
                                                   id="editServiceWizardMenuItemOAuthOidcDTExpirationPolicy">
-                                                   <script type="text/javascript">
-                                                       palantirWizardField(() => {
-                                                           createRegisteredServiceDeviceTokenExpirationPolicy();
-                                                       });
-                                                   </script>
+                                                   <template data-palantir-wizard-field="createRegisteredServiceDeviceTokenExpirationPolicy"></template>
                                              </div>
 
                                              <h3 data-section-group="Tickets & Tokens" class="class-OidcRegisteredService advanced-option">OpenID Connect ID Token Expiration Policy</h3>
                                              <div class="class-OidcRegisteredService"
                                                   id="editServiceWizardMenuItemOAuthOidcITExpirationPolicy">
-                                                <script type="text/javascript">
-                                                    palantirWizardField(() => {
-                                                        createRegisteredServiceIdTokenExpirationPolicy();
-                                                    });
-                                                </script>
+                                                <template data-palantir-wizard-field="createRegisteredServiceIdTokenExpirationPolicy"></template>
                                              </div>
 
                                              <h3 data-section-group="Tickets & Tokens" class="class-OidcRegisteredService advanced-option">OpenID Connect Verifiable Credentials Policy</h3>
                                              <div class="class-OidcRegisteredService"
                                                   id="editServiceWizardMenuItemOidcVerifiableCredentialsPolicy">
-                                                 <script type="text/javascript">
-                                                     palantirWizardField(() => {
-                                                         createRegisteredServiceOidcVerifiableCredentialsPolicy();
-                                                     });
-                                                 </script>
+                                                 <template data-palantir-wizard-field="createRegisteredServiceOidcVerifiableCredentialsPolicy"></template>
                                              </div>
 
                                             <h3 data-section-group="Tickets & Tokens" class="class-OAuthRegisteredService class-OidcRegisteredService advanced-option">OAuth / OpenID Connect Token Exchange Policy</h3>
                                              <div class="class-OAuthRegisteredService class-OidcRegisteredService"
                                                   id="editServiceWizardMenuItemOAuthOidcTokenExchangePolicy">
 
-                                                 <script type="text/javascript">
-                                                     palantirWizardField(() => {
-                                                         createRegisteredServiceOidcTokenExchangePolicy();
-                                                     });
-                                                 </script>
+                                                 <template data-palantir-wizard-field="createRegisteredServiceOidcTokenExchangePolicy"></template>
                                              </div>
 
                                               <h3 data-section-group="Attributes">Username Attribute Provider</h3>
@@ -629,11 +535,7 @@
                                                       identifier by default is the authenticated CAS principal id,
                                                       and it optionally may be based off of an existing attribute that
                                                       is available and resolved for the principal already.</p>
-                                                   <script type="text/javascript">
-                                                       palantirWizardField(() => {
-                                                           createRegisteredServiceUsernameAttributeProvider();
-                                                       });
-                                                   </script>
+                                                   <template data-palantir-wizard-field="createRegisteredServiceUsernameAttributeProvider"></template>
 
                                                    <div th:replace="~{fragments/switchbutton :: switchbutton (id='encryptUsername',
                                                         title='Encrypting the username requires a public key to be defined for the registered service',
@@ -645,18 +547,10 @@
                                               <div id="editServiceWizardMenuItemAttributeReleasePolicy">
                                                     <p>The attribute release policy decides how attributes are selected and provided to a given application in the final CAS response. Additionally,
                                                       each policy has the ability to apply an optional filter to weed out their attributes based on their values.</p>
-                                                    <script type="text/javascript">
-                                                        palantirWizardField(() => {
-                                                            createRegisteredServiceAttributeReleasePolicy();
-                                                        });
-                                                    </script>
+                                                    <template data-palantir-wizard-field="createRegisteredServiceAttributeReleasePolicy"></template>
 
                                                   <div id="editServiceWizardMenuItemAttributeReleasePolicyActivationCriteria">
-                                                    <script type="text/javascript">
-                                                        palantirWizardField(() => {
-                                                            createRegisteredServiceAttributeReleasePolicyActivationCriteria();
-                                                        });
-                                                    </script>
+                                                    <template data-palantir-wizard-field="createRegisteredServiceAttributeReleasePolicyActivationCriteria"></template>
                                                       
                                                     <div th:replace="~{fragments/switchbutton :: switchbutton (id='registeredServiceAttrReleasePolicyAttributeActivationCriteriaReverseMatch',
                                                         title='When enabled, the attribute activation criteria performs a reverse match',
@@ -665,11 +559,7 @@
                                                   </div>
 
                                                    <div id="editServiceWizardMenuItemAttributeReleasePrincipalAttributesRepository">
-                                                       <script type="text/javascript">
-                                                           palantirWizardField(() => {
-                                                               createRegisteredServiceAttributeReleasePrincipalAttributesRepository();
-                                                           });
-                                                       </script>
+                                                       <template data-palantir-wizard-field="createRegisteredServiceAttributeReleasePrincipalAttributesRepository"></template>
 
                                                        <div th:replace="~{fragments/switchbutton :: switchbutton (id='registeredServiceAttrReleasePolicyPrincipalAttributeRepositoryIgnoreResolvedAttributes',
                                                         title='When enabled, resolved attributes from the principal attributes repository are ignored',
@@ -678,11 +568,7 @@
                                                    </div>
 
                                                   <div id="editServiceWizardMenuItemAttributeReleaseValueFilters">
-                                                      <script type="text/javascript">
-                                                          palantirWizardField(() => {
-                                                              createRegisteredServiceAttributeReleaseValueFilters();
-                                                          });
-                                                      </script>
+                                                      <template data-palantir-wizard-field="createRegisteredServiceAttributeReleaseValueFilters"></template>
 
                                                       <div th:replace="~{fragments/switchbutton :: switchbutton (id='registeredServiceAttrReleasePolicyAttributeValueFilterExcludeUnmapped',
                                                             title='When enabled, unmapped attributes are excluded from release',
@@ -701,13 +587,7 @@
                                                   </div>
 
                                                   <div id="editServiceWizardMenuItemAttributeReleaseValueConsentPolicy">
-                                                      <script type="text/javascript">
-                                                          palantirWizardField(() => {
-                                                              if (CAS_FEATURES.includes("Consent")) {
-                                                                  createRegisteredServiceAttributeReleaseConsentPolicy();
-                                                              }
-                                                          });
-                                                      </script>
+                                                      <template data-palantir-wizard-field="createRegisteredServiceConsentSection"></template>
                                                   </div>
                                                   <div th:replace="~{fragments/switchbutton :: switchbutton (id='attributeReleaseAuthorizedToReleaseCredentialPassword',
                                                         title='When enabled, the credential password is authorized to be released as an attribute',
@@ -730,11 +610,7 @@
 
                                               <h3 data-section-group="Access & Authentication" id="registeredServiceMfaPolicy">Multifactor Authentication Policy</h3>
                                               <div id="editServiceWizardMenuItemMfaPolicy">
-                                                <script type="text/javascript">
-                                                    palantirWizardField(() => {
-                                                        createRegisteredServiceMultifactorPolicy();
-                                                    });
-                                                </script>
+                                                <template data-palantir-wizard-field="createRegisteredServiceMultifactorPolicy"></template>
 
                                                   <div th:replace="~{fragments/switchbutton :: switchbutton (id='bypassEnabled',
                                                         title='When enabled, the multifactor authentication policy can be bypassed based on defined criteria',
@@ -759,11 +635,7 @@
 
                                               <h3 data-section-group="Access & Authentication" class="advanced-option">Matching Strategy</h3>
                                               <div id="editServiceWizardMenuItemMatchingStrategy">
-                                                    <script type="text/javascript">
-                                                        palantirWizardField(() => {
-                                                            createRegisteredServiceMatchingStrategy();
-                                                        });
-                                                    </script>
+                                                    <template data-palantir-wizard-field="createRegisteredServiceMatchingStrategy"></template>
 
                                                 <div th:replace="~{fragments/switchbutton :: switchbutton (id='matchingStrategyCaseInsensitive',
                                                     title='When enabled, service ID matching is performed in a case-insensitive manner',
@@ -778,11 +650,7 @@
                                                       authorization rules. It describes whether the service is allowed to use the CAS server,
                                                       allowed to participate in single sign-on authentication, etc. Additionally, it may be configured
                                                       to require a certain set of principal attributes that must exist before access can be granted to the service. </div>
-                                                   <script type="text/javascript">
-                                                       palantirWizardField(() => {
-                                                           createRegisteredServiceAccessStrategy();
-                                                       });
-                                                   </script>
+                                                   <template data-palantir-wizard-field="createRegisteredServiceAccessStrategy"></template>
 
                                                   <div th:replace="~{fragments/switchbutton :: switchbutton (id='accessStrategyEnabled',
                                                         title='Determine if this service is enabled',
@@ -815,11 +683,7 @@
                                                   <p>When the access strategy checks its required and rejected attributes: always, or only when the
                                                       user's attributes or a Groovy script say so. When it does not check them, access is granted or
                                                       refused as set below.</p>
-                                                  <script type="text/javascript">
-                                                      palantirWizardField(() => {
-                                                          createRegisteredServiceAccessStrategyActivationCriteria();
-                                                      });
-                                                  </script>
+                                                  <template data-palantir-wizard-field="createRegisteredServiceAccessStrategyActivationCriteria"></template>
                                                   <div th:replace="~{fragments/switchbutton :: switchbutton (id='accessStrategyActivationAllowIfInactive',
                                                         title='When enabled, access is granted when the attributes are not checked; otherwise it is refused',
                                                         label='#Allow Access While Inactive', selected=true,
@@ -830,11 +694,7 @@
                                               <h3 data-section-group="Access & Authentication" id="registeredServiceDelegatedAuthenticationPolicy" class="advanced-option">Delegated Authentication Policy</h3>
                                               <div id="editServiceWizardMenuItemDelegatedAuthenticationPolicy">
                                                   <p>Which external identity providers users of this application may sign in with.</p>
-                                                  <script type="text/javascript">
-                                                      palantirWizardField(() => {
-                                                          createRegisteredServiceDelegatedAuthenticationPolicy();
-                                                      });
-                                                  </script>
+                                                  <template data-palantir-wizard-field="createRegisteredServiceDelegatedAuthenticationPolicy"></template>
                                                   <div th:replace="~{fragments/switchbutton :: switchbutton (id='delegatedAuthenticationPermitUndefined',
                                                         title='When enabled and no identity provider is listed, every identity provider may be used; otherwise none may',
                                                         label='#Permit Any Provider When None Is Listed', selected=true,
@@ -848,11 +708,7 @@
 
                                               <h3 data-section-group="Access & Authentication" class="advanced-option">Authentication Policy</h3>
                                               <div id="editServiceWizardMenuItemAuthenticationPolicy">
-                                                 <script type="text/javascript">
-                                                     palantirWizardField(() => {
-                                                         createRegisteredServiceAuthenticationPolicy();
-                                                     });
-                                                 </script>
+                                                 <template data-palantir-wizard-field="createRegisteredServiceAuthenticationPolicy"></template>
 
                                                   <div th:replace="~{fragments/switchbutton :: switchbutton (id='requiredAuthenticationHandlersTryAll',
                                                         title='When enabled, all required authentication handlers will be tried and executed',
@@ -863,11 +719,7 @@
 
                                               <h3 data-section-group="Basics" class="advanced-option">Properties</h3>
                                               <div id="editServiceWizardMenuItemProperties">
-                                                <script type="text/javascript">
-                                                    palantirWizardField(() => {
-                                                        createRegisteredServiceProperties();
-                                                    });
-                                                </script>
+                                                <template data-palantir-wizard-field="createRegisteredServiceProperties"></template>
                                               </div>
 
                                               <h3 data-section-group="Basics" class="advanced-option">Contacts</h3>
@@ -886,25 +738,13 @@
                                                       </ul>
 
                                                         <div id="registeredServiceContact1-tab">
-                                                            <script type="text/javascript">
-                                                                palantirWizardField(() => {
-                                                                    createRegisteredServiceContacts(1);
-                                                                });
-                                                            </script>
+                                                            <template data-palantir-wizard-field="createRegisteredServiceContacts" data-palantir-wizard-arg="1"></template>
                                                         </div>
                                                         <div id="registeredServiceContact2-tab">
-                                                            <script type="text/javascript">
-                                                                palantirWizardField(() => {
-                                                                    createRegisteredServiceContacts(2);
-                                                                });
-                                                            </script>
+                                                            <template data-palantir-wizard-field="createRegisteredServiceContacts" data-palantir-wizard-arg="2"></template>
                                                         </div>
                                                         <div id="registeredServiceContact3-tab">
-                                                            <script type="text/javascript">
-                                                                palantirWizardField(() => {
-                                                                    createRegisteredServiceContacts(3);
-                                                                });
-                                                            </script>
+                                                            <template data-palantir-wizard-field="createRegisteredServiceContacts" data-palantir-wizard-arg="3"></template>
                                                         </div>
                                                       
                                                   </div>
@@ -913,19 +753,11 @@
 
                                             <h3 data-section-group="Security" class="advanced-option">Public Key</h3>
                                             <div id="editServiceWizardMenuItemPublicKey">
-                                                <script type="text/javascript">
-                                                    palantirWizardField(() => {
-                                                        createRegisteredServicePublicKey();
-                                                    });
-                                                </script>
+                                                <template data-palantir-wizard-field="createRegisteredServicePublicKey"></template>
                                             </div>
                                             <h3 data-section-group="Access & Authentication" id="registeredServiceAcceptableUsagePolicy" class="advanced-option">Acceptable Usage Policy</h3>
                                               <div id="editServiceWizardMenuItemAUP">
-                                                    <script type="text/javascript">
-                                                        palantirWizardField(() => {
-                                                            createRegisteredServiceAcceptableUsagePolicy();
-                                                        });
-                                                    </script>
+                                                    <template data-palantir-wizard-field="createRegisteredServiceAcceptableUsagePolicy"></template>
                                                     <div th:replace="~{fragments/switchbutton :: switchbutton (id='enabled',
                                                         title='When enabled, the acceptable usage policy is enforced for this service',
                                                         label='#Enabled', cssClass='pt-2',
@@ -934,21 +766,13 @@
 
                                               <h3 data-section-group="Sessions & Flow" class="advanced-option">Single Sign-On Participation Policy</h3>
                                               <div id="editServiceWizardMenuItemSSOParticipationPolicy">
-                                                    <script type="text/javascript">
-                                                        palantirWizardField(() => {
-                                                            createRegisteredServiceSsoParticipationPolicy();
-                                                        });
-                                                    </script>
+                                                    <template data-palantir-wizard-field="createRegisteredServiceSsoParticipationPolicy"></template>
                                               </div>
                                             
                                              <h3 data-section-group="Sessions & Flow" id="registeredServiceWebflowInterruptPolicy" class="advanced-option">Webflow Interrupt Policy</h3>
                                               <div id="editServiceWizardMenuItemWebflowInterruptPolicy">
 
-                                                    <script type="text/javascript">
-                                                        palantirWizardField(() => {
-                                                            createRegisteredServiceWebflowInterruptPolicy();
-                                                        });
-                                                    </script>
+                                                    <template data-palantir-wizard-field="createRegisteredServiceWebflowInterruptPolicy"></template>
                                                   
                                                     <div th:replace="~{fragments/switchbutton :: switchbutton (id='aupEnabled',
                                                         title='When enabled, interrupt notifications are inquired for this service',
@@ -1258,46 +1082,6 @@
                                        name="serviceIdTestValue" tabindex="0" id="serviceIdTestValue"
                                        size="50" autocomplete="off" required/>
                             </label>
-
-                            <script type="text/javascript">
-                                cas.init("#validatePatternDialog");
-                                $("#providedPattern").val($("#registeredServiceId").val()).focus();
-                                function validatePatterns() {
-                                    console.log("Validating pattern...");
-
-                                    const pattern = $("#providedPattern").val();
-                                    const testValue = $("#serviceIdTestValue").val();
-
-                                    if (pattern.length > 0 && testValue.length > 0) {
-                                        $("#providedPatternTestResult").removeClass("hide");
-                                        try {
-                                            const regex = new RegExp(pattern, "i");
-                                            const match = regex.test(testValue);
-
-                                            if (match) {
-                                                console.log("Found", match[0]);
-                                                $("#providedPatternTestResult")
-                                                    .addClass("banner-success")
-                                                    .removeClass("banner-danger")
-                                                    .text("✅ The given pattern matches the test value.");
-                                            } else {
-                                                $("#providedPatternTestResult")
-                                                    .removeClass("banner-success")
-                                                    .addClass("banner-danger")
-                                                    .text("❌ The given pattern does NOT match the test value.");
-                                            }
-                                        } catch(e) {
-                                            $("#providedPatternTestResult")
-                                                .removeClass("banner-success")
-                                                .addClass("banner-danger")
-                                                .text("❌ " + e);
-                                        }
-                                    } else {
-                                        $("#providedPatternTestResult").addClass("hide");
-                                    }
-
-                                }
-                            </script>
                         </div>
                     </section>
                     <div id="providedPatternTestResult" class="p-2 banner hide"></div>

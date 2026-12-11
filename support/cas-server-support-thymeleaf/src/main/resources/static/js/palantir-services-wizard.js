@@ -8,11 +8,11 @@ let editServiceWizardDialog = undefined;
  * load that DOM, the MDC components attached to it, a dozen select widgets, and the discovery
  * profile request its attribute pickers make.
  *
- * The markup therefore registers each section's builder with palantirWizardField instead of calling it, and the
- * queue, palantirWizardFieldBuilders, is drained the first time the dialog is opened. Both are defined inline in the
- * dashboard page, since the markup registers its builders while the page is parsed, before the deferred scripts run.
- * Registration order is document order, which is what decides where each field lands, so the queue is drained in
- * order and awaited: one builder fetches the OpenID Connect discovery document before it can fill its dropdowns.
+ * The markup therefore names each section's builder in a <code>&lt;template data-palantir-wizard-field&gt;</code>
+ * (with <code>data-palantir-wizard-arg</code> for one that takes an argument) instead of calling it, and the builders
+ * run the first time the dialog is opened, through {@link PalantirWizardFields}. Document order is what decides where
+ * each field lands, so they run in that order and are awaited: one builder fetches the OpenID Connect discovery
+ * document before it can fill its dropdowns.
  */
 let palantirWizardFieldsBuilt = null;
 
@@ -44,7 +44,7 @@ function buildRegisteredServiceWizardFields() {
     if (!palantirWizardFieldsBuilt) {
         palantirWizardFieldsBuilt = (async () => {
             await new Promise(resolve => CasDiscoveryProfile.fetchIfNeeded().always(resolve));
-            for (const builder of palantirWizardFieldBuilders) {
+            for (const builder of PalantirWizardFields.builders()) {
                 try {
                     await builder();
                 } catch (e) {
@@ -62,7 +62,70 @@ function buildRegisteredServiceWizardFields() {
     return palantirWizardFieldsBuilt;
 }
 
+/**
+ * The builders the wizard's markup names, in document order. A name is a global builder function, or one of the
+ * sections that build more than one thing.
+ */
+class PalantirWizardFields {
+    static SECTIONS = Object.freeze({
+        createRegisteredServiceOidcSection: () => createRegisteredServiceOidcFields().then(() => {
+            createRegisteredServiceResponseMode();
+            createRegisteredServiceUserProfileViewType();
+        }),
+        createRegisteredServiceConsentSection: () => {
+            if (CAS_FEATURES.includes("Consent")) {
+                createRegisteredServiceAttributeReleaseConsentPolicy();
+            }
+        }
+    });
+
+    /**
+     * The builders named by the markup, each run with its argument if it has one.
+     *
+     * @returns {Array<function(): *>} the builders
+     */
+    static builders() {
+        return Array.from(document.querySelectorAll("template[data-palantir-wizard-field]")).map(marker => () => {
+            const name = marker.dataset.palantirWizardField;
+            const builder = PalantirWizardFields.SECTIONS[name] ?? window[name];
+            if (typeof builder !== "function") {
+                throw new Error(`There is no wizard builder named ${name}`);
+            }
+            const arg = marker.dataset.palantirWizardArg;
+            return arg === undefined ? builder() : builder(Number(arg));
+        });
+    }
+}
+
+/**
+ * Whether the pattern of the Validate Pattern dialog matches its test value, shown under the fields as the operator
+ * types; nothing is shown until both are filled in.
+ */
+function validatePatterns() {
+    const result = $("#providedPatternTestResult");
+    const pattern = $("#providedPattern").val();
+    const testValue = $("#serviceIdTestValue").val();
+    if (pattern.length === 0 || testValue.length === 0) {
+        result.addClass("hide");
+        return;
+    }
+    result.removeClass("hide");
+    try {
+        const matches = new RegExp(pattern, "i").test(testValue);
+        result.toggleClass("banner-success", matches).toggleClass("banner-danger", !matches)
+            .text(matches ? "✅ The given pattern matches the test value." : "❌ The given pattern does NOT match the test value.");
+    } catch (e) {
+        result.removeClass("banner-success").addClass("banner-danger").text(`❌ ${e}`);
+    }
+}
+
 function validatePattern(button, targetFieldId = "#registeredServiceId") {
+    const dialog = $("#validatePatternDialog");
+    if (!dialog.data("palantirInitialized")) {
+        cas.init("#validatePatternDialog");
+        $("#providedPattern, #serviceIdTestValue").on("input", () => validatePatterns());
+        dialog.data("palantirInitialized", true);
+    }
     $("#validatePatternDialog").dialog({
         title: "Validate Pattern",
         modal: true,

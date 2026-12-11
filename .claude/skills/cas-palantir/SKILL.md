@@ -21,7 +21,8 @@ General view, theme and template rules are in the `cas-ui` skill.
   browser by editing rules live, turn transitions off first: a transition keeps the old computed value. A lone test
   element misses sibling rules (`:last-child`), the extra classes widgets add (`ui-widget-header`) and the jQuery UI
   theme, so a declaration that looks repainted there still needs a read of every rule that reaches the real element. The page head applies the
-  stored theme (`PalantirTheme` in localStorage: system, light, dark) before first paint; `palantir-theme.js` owns the toggle,
+  stored theme (`PalantirTheme` in localStorage: system, light, dark) before first paint, through the blocking
+  `palantir-preload.js` (never `defer`/`async`, never inline); `palantir-theme.js` owns the toggle,
   the settings choice, Chart.js defaults and the `palantir:theme-changed` event. Never set `Chart.defaults.borderColor` or
   `backgroundColor`: Chart.js only applies its dataset palette while both keep their stock values; theme the grid through
   `Chart.defaults.scale.grid.color` and `Chart.defaults.scale.border.color`.
@@ -318,7 +319,10 @@ General view, theme and template rules are in the `cas-ui` skill.
   function of the same name silently replaces the first), so check before naming one.
 - No inline event handlers (`onclick=`, `oninput=`, `onsubmit=`…) in Palantir templates or in markup built in scripts,
   and no `style` attributes in templates: bind handlers with jQuery after the markup is inserted, put layout in
-  palantir.css, and mark a form that must never submit with `data-palantir-no-submit`.
+  palantir.css, and mark a form that must never submit with `data-palantir-no-submit`. A computed style in built
+  markup (a progress width) goes in `data-palantir-style="width: 40%"`, which palantir-utils.js applies through the
+  style object. The dashboard's server-side settings are the JSON block `#palantirDashboardConfiguration`, read through
+  `PalantirDashboardConfiguration`; add a setting there as a JSON member, not as a script.
 - There is one escaper, `escapePalantirMarkup` in palantir-utils.js; do not add file-local `escapeHtml` helpers.
   DataTables renders every column as HTML, hidden ones included: a column of plain text declares
   `render: palantirTextColumn` and its rows hold the raw value (so sorting, searching and group rows see the real

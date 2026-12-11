@@ -578,6 +578,28 @@ const PALANTIR_READ_ONLY = "palantir-read-only";
 $(document).on("submit", "form[data-palantir-no-submit]", event => event.preventDefault());
 
 /**
+ * Apply the computed layout that markup carries in <code>data-palantir-style</code>, such as the width of a progress
+ * bar, through the element's style object: a content security policy without 'unsafe-inline' styles refuses
+ * <code>style</code> attributes in markup, but not styles set from script.
+ *
+ * @param root the element, or document, whose marked elements to style
+ */
+function applyPalantirStyles(root) {
+    const marked = root.nodeType === Node.ELEMENT_NODE && root.hasAttribute("data-palantir-style") ? [root] : [];
+    for (const element of [...marked, ...root.querySelectorAll("[data-palantir-style]")]) {
+        element.style.cssText = element.getAttribute("data-palantir-style");
+        element.removeAttribute("data-palantir-style");
+    }
+}
+
+new MutationObserver(records => records.forEach(record => record.addedNodes.forEach(node => {
+    if (node.nodeType === Node.ELEMENT_NODE) {
+        applyPalantirStyles(node);
+    }
+}))).observe(document.documentElement, {childList: true, subtree: true});
+applyPalantirStyles(document);
+
+/**
  * The pop-ups Palantir shows again and again, so they look and behave the same everywhere: one that asks the operator
  * to wait, one that asks before a change, and ones that report an error or a change done. Titles are text, never
  * markup, so names and other values can go in them as they are.

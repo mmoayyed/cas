@@ -484,7 +484,7 @@ function createPrometheusChart(metricName, metricData) {
 
     const header = document.createElement("div");
     header.className = "mb-1";
-    header.innerHTML = `<h6 class="mb-0" title="${escapePalantirMarkup(metricName)}" style="font-size: 11px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">${escapePalantirMarkup(metricName)}</h6>`;
+    header.innerHTML = palantirHtml`<h6 class="mb-0 palantir-prometheus-chart-title" title="${metricName}">${metricName}</h6>`;
 
     const canvas = document.createElement("canvas");
     canvas.id = chartId;
@@ -563,9 +563,9 @@ function createPrometheusChart(metricName, metricData) {
 function showMaximizedChart(chartConfig) {
     $("#prometheusChartDialog").remove();
 
-    const dialogHtml = `
+    const dialogHtml = palantirHtml`
         <div id="prometheusChartDialog" title="${chartConfig.metricName}">
-            <canvas id="prometheusChartDialogCanvas" style="width: 100%; height: 100%;"></canvas>
+            <canvas id="prometheusChartDialogCanvas" class="palantir-prometheus-dialog-canvas"></canvas>
         </div>
     `;
     $("body").append(dialogHtml);

@@ -129,7 +129,7 @@ function renderHeapDumpRetainedCell(entry) {
     return `
         <div class="heap-dump-retained-cell">
             <span class="heap-dump-retained-bar">
-                <span style="width:${width}%"></span>
+                <span data-palantir-style="width:${width}%"></span>
             </span>
             <span>${formatMemoryBytes(entry.retained)}</span>
         </div>`;
@@ -192,7 +192,7 @@ function showHeapDumpAnalysisProgress(message, progress) {
             <div class="heap-dump-swal-progress">
                 <div id="heapDumpAnalysisProgressMessage" class="heap-dump-swal-progress-message">${escapePalantirMarkup(message)}</div>
                 <div class="heap-dump-swal-progress-track">
-                    <span id="heapDumpAnalysisProgressBar" style="width:${progress}%"></span>
+                    <span id="heapDumpAnalysisProgressBar" data-palantir-style="width:${progress}%"></span>
                 </div>
             </div>`,
         allowOutsideClick: false,
@@ -251,7 +251,7 @@ function renderLiveMemoryCard(title, icon, colorClass, values, caption) {
                 <strong>${formatMemoryBytes(values.used)}</strong>
             </div>
             <div class="live-memory-progress">
-                <span class="live-memory-progress-fill ${colorClass}" style="width:${width}%"></span>
+                <span class="live-memory-progress-fill ${colorClass}" data-palantir-style="width:${width}%"></span>
             </div>
             <div class="live-memory-stats">
                 <div><span>Used</span><strong>${formatMemoryBytes(values.used)}</strong></div>
@@ -276,7 +276,7 @@ function renderLiveMemoryPoolRow(pool) {
         4: `
             <div class="live-memory-pool-usage">
                 <span class="live-memory-pool-bar">
-                    <span class="live-memory-pool-fill ${usageClass}" style="width:${width}%"></span>
+                    <span class="live-memory-pool-fill ${usageClass}" data-palantir-style="width:${width}%"></span>
                 </span>
                 <span>${usageLabel}</span>
             </div>`

@@ -158,7 +158,7 @@ class PalantirStartupTimeline {
         const children = node.children.length;
         const tags = step.tags.map(tag => `<span class="startup-tag">${escapePalantirMarkup(tag.key)}=${escapePalantirMarkup(tag.value)}</span>`).join("");
         return `<div class="startup-step-row depth-${depth}${children > 0 ? "" : " is-leaf"}" data-duration-class="${step.speed}" data-step-name="${escapePalantirMarkup(step.search)}">`
-            + `<div class="startup-step-main" style="padding-left:${depth * 28}px">`
+            + `<div class="startup-step-main" data-palantir-style="padding-left:${depth * 28}px">`
             + (children > 0
                 ? "<button type=\"button\" class=\"startup-expand-btn\" data-expanded=\"true\" title=\"Collapse\">&#9660;</button>"
                 : "<span class=\"startup-expand-spacer\"></span>")
@@ -166,7 +166,7 @@ class PalantirStartupTimeline {
             + `<span class="startup-step-index">#${escapePalantirMarkup(step.id)}</span>`
             + (children > 0 ? `<span class="startup-children-count">${children} ${children === 1 ? "child" : "children"}</span>` : "")
             + `</div><span class="startup-duration-badge ${step.speed}">${PalantirDurations.short(step.ms)}</span></div>`
-            + (tags ? `<div class="startup-step-tags" style="padding-left:${depth * 28 + 36}px">${tags}</div>` : "")
+            + (tags ? `<div class="startup-step-tags" data-palantir-style="padding-left:${depth * 28 + 36}px">${tags}</div>` : "")
             + (children > 0 ? "<div class=\"startup-children\"></div>" : "")
             + "</div>";
     }

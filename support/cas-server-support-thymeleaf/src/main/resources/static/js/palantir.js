@@ -1,8 +1,31 @@
 let notyf = null;
 
 class PalantirDashboardConfiguration {
+    static configuration = null;
+
+    /**
+     * The dashboard's configuration, read once from the JSON the page carries in
+     * <code>#palantirDashboardConfiguration</code>.
+     *
+     * @returns {object} the configuration, or nothing when the page carries none
+     */
     static all() {
-        return window.palantirDashboardConfiguration || {};
+        if (PalantirDashboardConfiguration.configuration === null) {
+            const element = document.getElementById("palantirDashboardConfiguration");
+            let configuration = {};
+            try {
+                configuration = element ? JSON.parse(element.textContent) : {};
+            } catch (error) {
+                console.error("The dashboard configuration could not be read", error);
+            }
+            const sources = Array.isArray(configuration.mutablePropertySources) ? configuration.mutablePropertySources : [];
+            PalantirDashboardConfiguration.configuration = Object.freeze({
+                ...configuration,
+                mutablePropertySourcesAvailable: sources.length > 0,
+                scripts: Object.freeze({...configuration.scripts ?? {}})
+            });
+        }
+        return PalantirDashboardConfiguration.configuration;
     }
 
     static casServerPrefix() {

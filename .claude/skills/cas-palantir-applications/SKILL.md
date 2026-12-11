@@ -152,9 +152,13 @@ Palantir's shell, helpers, widgets and escaping rules are in the `cas-palantir` 
   them), never `none` for JWS algorithms. They attach on focus, so map rows added later get them too.
 - The service wizard's fields are built in the background once the applications are loaded and the browser is idle
   (`prepareRegisteredServiceWizardWhenIdle`; palantir-services-editor checks the `palantir-wizard-built` mark follows
-  `palantir-dashboard-shown`), or on first open if sooner (`palantirWizardField` builders), after the Applications panel ran
+  `palantir-dashboard-shown`), or on first open if sooner, after the Applications panel ran
   `initializePalantirWidgets`; `buildRegisteredServiceWizardFields` initializes the form's widgets afterwards, so dropdowns
   get the change callback that runs their `data-change-handler` functions. A bare `.selectmenu()` has no such callback.
+- The wizard's markup names each section's builder in `<template data-palantir-wizard-field="name">` (plus
+  `data-palantir-wizard-arg` for one argument), in document order; `PalantirWizardFields.builders()` runs global builder
+  functions by name, or a `SECTIONS` entry for a section that builds more than one thing. No inline `<script>` in
+  servicestab.html.
 - A registered service description is HTML (the login page renders it with `th:utext`). Palantir shows it through
   `renderPalantirDescription`, an allowlist of `p`, `br`, `b`/`strong`, `i`/`em` and `u` without attributes, and uses
   `describePalantirDescription` for plain text (search, tooltips); never `escapePalantirMarkup`, which shows the markup.

@@ -207,7 +207,7 @@ function renderVulnerabilitySeverityBreakdown(vulnerabilities) {
             <div class="cas-vulnerability-breakdown-row">
                 <span class="cas-vulnerability-breakdown-label severity-${level}">${labels[level]}</span>
                 <span class="cas-vulnerability-breakdown-track">
-                    <span class="cas-vulnerability-breakdown-bar severity-${level}" style="width:${width}%"></span>
+                    <span class="cas-vulnerability-breakdown-bar severity-${level}" data-palantir-style="width:${width}%"></span>
                 </span>
                 <span class="cas-vulnerability-breakdown-count">${count}</span>
             </div>`;

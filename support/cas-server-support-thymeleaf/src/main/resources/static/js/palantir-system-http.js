@@ -533,7 +533,7 @@ function renderHttpTraceTimeline(spans, durationNanos) {
                     <span class="http-trace-span-kind">${escapePalantirMarkup(span.kind || "INTERNAL")}</span>
                 </div>
                 <div class="http-trace-span-track" aria-label="${escapePalantirMarkup(span.name)} duration">
-                    <span class="http-trace-span-bar" style="left:${left}%;width:${width}%"></span>
+                    <span class="http-trace-span-bar" data-palantir-style="left:${left}%;width:${width}%"></span>
                 </div>
                 <div class="http-trace-span-duration">${escapePalantirMarkup(PalantirDurations.nanos(span.durationNanos))}</div>
             </div>`;

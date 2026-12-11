@@ -17176,3 +17176,15 @@ html.palantir-page .reveal-password .reveal-password-icon {
 .palantir-new-service-menu__proceed {
     margin-bottom: 2px;
 }
+
+.palantir-prometheus-chart-title {
+    overflow: hidden;
+    font-size: 11px;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.palantir-prometheus-dialog-canvas {
+    width: 100%;
+    height: 100%;
+}

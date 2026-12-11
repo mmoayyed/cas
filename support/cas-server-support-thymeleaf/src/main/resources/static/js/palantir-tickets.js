@@ -686,7 +686,7 @@ class PalantirTicketBrowser {
                 <div class="palantir-ticket-panel__state"><i class="mdi ${status.icon}" aria-hidden="true"></i>
                     <strong>${status.title}</strong><span>${status.detail}</span></div>
                 ${share === null ? "" : palantirHtml`<div class="palantir-ticket-panel__meter" role="progressbar" aria-label="Time left"
-                    aria-valuemin="0" aria-valuemax="100" aria-valuenow="${share}"><span style="width: ${share}%"></span></div>`}
+                    aria-valuemin="0" aria-valuemax="100" aria-valuenow="${share}"><span data-palantir-style="width: ${share}%"></span></div>`}
                 ${limits.length === 0 ? "" : palantirHtml`<div class="palantir-ticket-panel__limits">${limits.map(limit => palantirHtml`<span>${limit}</span>`)}</div>`}
             </section>
             <div class="palantir-ticket-panel__stats">

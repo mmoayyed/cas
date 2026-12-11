@@ -507,7 +507,7 @@ class PalantirSpringSessions {
                 </div>
                 <div class="palantir-record-card__meter-track" role="progressbar" aria-label="Time left before the session expires"
                      aria-valuemin="0" aria-valuemax="100" aria-valuenow="${share}">
-                    <div class="palantir-record-card__meter-fill" style="width: ${share}%"></div>
+                    <div class="palantir-record-card__meter-fill" data-palantir-style="width: ${share}%"></div>
                 </div>
             </div>`;
     }
