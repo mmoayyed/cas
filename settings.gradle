@@ -58,6 +58,18 @@ dependencyResolutionManagement {
                 includeModule("org.nodejs", "node")
             }
         }
+        exclusiveContent {
+            forRepository {
+                maven {
+                    name = "MavenCentralMirrorWebjars"
+                    url = "https://maven-central.storage-download.googleapis.com/maven2/"
+                    mavenContent { releasesOnly() }
+                }
+            }
+            filter {
+                includeGroupByRegex "org\\.webjars(\\..*)?"
+            }
+        }
         maven {
             name = "MavenCentralMirror"
             url = "https://maven-central.storage-download.googleapis.com/maven2/"

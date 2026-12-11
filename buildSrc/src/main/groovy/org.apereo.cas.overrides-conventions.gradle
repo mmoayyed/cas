@@ -27,7 +27,7 @@ configurations.configureEach {
         }
         preferProjectModules()
 
-        def dependencyCacheDays = Integer.valueOf(CasBuildSettings.stringProperty(project, 'dependencyCacheDays', '1'))
+        def dependencyCacheDays = Integer.valueOf(CasBuildSettings.stringProperty(project, 'dependencyCacheDays', '2'))
         cacheDynamicVersionsFor dependencyCacheDays, 'days'
         cacheChangingModulesFor dependencyCacheDays, 'days'
 
