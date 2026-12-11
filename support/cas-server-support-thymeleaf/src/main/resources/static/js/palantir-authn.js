@@ -450,436 +450,132 @@ function createAuthenticationHandlerFields(controlsPanel) {
     if (CAS_FEATURES.includes("Authentication.jdbc")) {
         availableHandlers.push({value: "JDBC", text: "RELATIONAL (SQL) DATABASE"});
     }
-
-    createSelectField({
-        containerId: controlsPanel,
-        labelTitle: "Authentication Source:",
-        id: "authenticationHandlerType",
-        options: availableHandlers,
-        cssClasses: "always-show",
+    const same = (...values) => values.map(value => ({value, text: value}));
+    const select = (labelTitle, id, options, cssClasses, extra = {}) => ({
+        type: "select",
+        labelTitle,
+        id,
+        ...extra,
+        options,
+        cssClasses,
         labelCssClasses: "display-flex"
     });
+    const input = (labelTitle, name, paramName, title, cssClasses, {value, ...extra} = {}) => ({
+        labelTitle,
+        name: `authnHandler${name}`,
+        ...extra,
+        title,
+        cssClasses,
+        paramName,
+        then: value === undefined ? undefined : field => field.val(value)
+    });
+    const required = {required: true};
+    const ldapAdvanced = "LDAP hide advanced-option";
+    const jdbcAdvanced = "JDBC hide advanced-option";
+    const encodeAdvanced = "JDBC-QUERY_ENCODE hide advanced-option";
+    const jdbcCredentials = "JDBC-BIND JDBC-QUERY JDBC-QUERY_ENCODE JDBC-STORED_PROCEDURE hide";
 
-    createSelectField({
-        containerId: controlsPanel,
-        labelTitle: "Authentication Type:",
-        id: "ldapAuthenticationHandlerType",
-        options: [
+    createWizardFields(controlsPanel, [
+        select("Authentication Source:", "authenticationHandlerType", availableHandlers, "always-show"),
+        select("Authentication Type:", "ldapAuthenticationHandlerType", [
             {value: "AUTHENTICATED", text: "AUTHENTICATED", data: {prefix: "cas.authn.ldap[]"}},
             {value: "AD", text: "ACTIVE DIRECTORY", data: {prefix: "cas.authn.ldap[]"}},
             {value: "DIRECT", text: "DIRECT", data: {prefix: "cas.authn.ldap[]"}}
-        ],
-        cssClasses: "LDAP",
-        labelCssClasses: "display-flex"
-    });
-
-    createSelectField({
-        containerId: controlsPanel,
-        labelTitle: "Authentication Type:",
-        id: "jdbcAuthenticationHandlerType",
-        options: [
+        ], "LDAP"),
+        select("Authentication Type:", "jdbcAuthenticationHandlerType", [
             {value: "BIND", text: "BIND", data: {prefix: "cas.authn.jdbc.bind[]"}},
             {value: "QUERY", text: "QUERY", data: {prefix: "cas.authn.jdbc.query[]"}},
             {value: "QUERY_ENCODE", text: "QUERY & ENCODE", data: {prefix: "cas.authn.jdbc.encode[]"}},
             {value: "SEARCH", text: "SEARCH", data: {prefix: "cas.authn.jdbc.search[]"}},
             {value: "STORED_PROCEDURE", text: "STORED PROCEDURE", data: {prefix: "cas.authn.jdbc.procedure[]"}}
-        ],
-        cssClasses: "JDBC",
-        labelCssClasses: "display-flex"
-    });
+        ], "JDBC"),
+        input("Name", "Name", "name",
+            "Define a unique name for this authentication handler.", "LDAP JDBC hide",
+            {...required, value: randomWord().replace(/_/g, "-")}),
 
-    createInputField({
-        labelTitle: "Name",
-        name: "authnHandlerName",
-        required: true,
-        containerId: controlsPanel,
-        title: "Define a unique name for this authentication handler.",
-        cssClasses: "LDAP JDBC hide",
-        paramName: "name"
-    }).val(randomWord().replace(/_/g, "-"));
+        input("LDAP URL", "LdapUrl", "ldap-url",
+            "Define the LDAP URL to connect to.", "LDAP hide", required),
+        input("Base DN", "BaseDn", "base-dn",
+            "Define the base DN to use for LDAP searches.", "LDAP-AD LDAP-AUTHENTICATED hide", required),
+        input("Bind DN", "BindDn", "bind-dn",
+            "Define the bind DN used to connect to LDAP.", "LDAP-AUTHENTICATED hide", required),
+        input("Bind Credential", "BindCredential", "bind-credential",
+            "Define the bind credential/password used to connect to LDAP.", "LDAP-AUTHENTICATED hide",
+            {...required, dataType: "password"}),
+        input("Search Filter", "SearchFilter", "search-filter",
+            "Define the search filter for LDAP authentication.", "LDAP-AD LDAP-AUTHENTICATED hide", required),
+        input("DN Format", "DnFormat", "dn-format",
+            "Define the DN format for LDAP authentication.", "LDAP-AD LDAP-DIRECT hide", required),
+        input("Credential Criteria", "CredentialCriteria", "credential-criteria",
+            "Define the credential criteria pattern for authentication.", ldapAdvanced),
+        input("Principal Attribute ID", "PrincipalAttributeId", "principal-attribute-id",
+            "Define the attribute to use as the principal identifier.", ldapAdvanced),
+        input("Principal DN Attribute Name", "PrincipalDnAttributeName", "principal-dn-attribute-name",
+            "Define the LDAP DN attribute name to use for the principal.", ldapAdvanced, {value: "principalLdapDn"}),
+        select("Deref Aliases:", "authnHandlerDerefAliases", same("NEVER", "SEARCHING", "FINDING", "ALWAYS"),
+            "LDAP advanced-option", {paramName: "deref-aliases"}),
+        input("Connection Timeout", "LdapConnectionTimeout", "connection-timeout",
+            "Define the LDAP connection timeout.", ldapAdvanced, {value: "PT5S"}),
+        input("Response Timeout", "LdapResponseTimeout", "response-timeout",
+            "Define the LDAP response timeout.", ldapAdvanced, {value: "PT5S"}),
+        input("Idle Time", "LdapIdleTime", "idle-time",
+            "Define the LDAP connection idle time.", ldapAdvanced, {value: "PT10M"}),
+        input("Min Pool Size", "LdapMinPoolSize", "min-pool-size",
+            "Define the minimum LDAP connection pool size.", ldapAdvanced, {dataType: "number", value: "3"}),
+        input("Max Pool Size", "LdapMaxPoolSize", "max-pool-size",
+            "Define the maximum LDAP connection pool size.", ldapAdvanced, {dataType: "number", value: "10"}),
+        input("Validate Timeout", "LdapValidateTimeout", "validate-timeout",
+            "Define the timeout for connection validation.", ldapAdvanced, {value: "PT5S"}),
+        input("Validate Period", "LdapValidatePeriod", "validate-period",
+            "Define the period for periodic connection validation.", ldapAdvanced, {value: "PT5M"}),
+        select("Pool Passivator:", "authnHandlerLdapPoolPassivator", same("BIND", "NONE"),
+            "LDAP advanced-option", {paramName: "pool-passivator"}),
+        select("Hostname Verifier:", "authnHandlerLdapHostnameVerifier", same("DEFAULT", "ANY"),
+            "LDAP advanced-option", {paramName: "hostname-verifier"}),
 
-    createInputField({
-        labelTitle: "LDAP URL",
-        name: "authnHandlerLdapUrl",
-        required: true,
-        containerId: controlsPanel,
-        title: "Define the LDAP URL to connect to.",
-        cssClasses: "LDAP hide",
-        paramName: "ldap-url"
-    });
-    createInputField({
-        labelTitle: "Base DN",
-        name: "authnHandlerBaseDn",
-        required: true,
-        containerId: controlsPanel,
-        title: "Define the base DN to use for LDAP searches.",
-        cssClasses: "LDAP-AD LDAP-AUTHENTICATED hide",
-        paramName: "base-dn"
-    });
-    createInputField({
-        labelTitle: "Bind DN",
-        name: "authnHandlerBindDn",
-        required: true,
-        containerId: controlsPanel,
-        title: "Define the bind DN used to connect to LDAP.",
-        cssClasses: "LDAP-AUTHENTICATED hide",
-        paramName: "bind-dn"
-    });
-    createInputField({
-        labelTitle: "Bind Credential",
-        name: "authnHandlerBindCredential",
-        required: true,
-        dataType: "password",
-        containerId: controlsPanel,
-        title: "Define the bind credential/password used to connect to LDAP.",
-        cssClasses: "LDAP-AUTHENTICATED hide",
-        paramName: "bind-credential"
-    });
-    createInputField({
-        labelTitle: "Search Filter",
-        name: "authnHandlerSearchFilter",
-        required: true,
-        containerId: controlsPanel,
-        title: "Define the search filter for LDAP authentication.",
-        cssClasses: "LDAP-AD LDAP-AUTHENTICATED hide",
-        paramName: "search-filter"
-    });
-    createInputField({
-        labelTitle: "DN Format",
-        name: "authnHandlerDnFormat",
-        required: true,
-        containerId: controlsPanel,
-        title: "Define the DN format for LDAP authentication.",
-        cssClasses: "LDAP-AD LDAP-DIRECT hide",
-        paramName: "dn-format"
-    });
-    createInputField({
-        labelTitle: "Credential Criteria",
-        name: "authnHandlerCredentialCriteria",
-        required: false,
-        containerId: controlsPanel,
-        title: "Define the credential criteria pattern for authentication.",
-        cssClasses: "LDAP hide advanced-option",
-        paramName: "credential-criteria"
-    });
-    createInputField({
-        labelTitle: "Principal Attribute ID",
-        name: "authnHandlerPrincipalAttributeId",
-        required: false,
-        containerId: controlsPanel,
-        title: "Define the attribute to use as the principal identifier.",
-        cssClasses: "LDAP hide advanced-option",
-        paramName: "principal-attribute-id"
-    });
-    createInputField({
-        labelTitle: "Principal DN Attribute Name",
-        name: "authnHandlerPrincipalDnAttributeName",
-        required: false,
-        containerId: controlsPanel,
-        title: "Define the LDAP DN attribute name to use for the principal.",
-        cssClasses: "LDAP hide advanced-option",
-        paramName: "principal-dn-attribute-name"
-    }).val("principalLdapDn");
-
-    createSelectField({
-        containerId: controlsPanel,
-        labelTitle: "Deref Aliases:",
-        id: "authnHandlerDerefAliases",
-        paramName: "deref-aliases",
-        options: [
-            {value: "NEVER", text: "NEVER"},
-            {value: "SEARCHING", text: "SEARCHING"},
-            {value: "FINDING", text: "FINDING"},
-            {value: "ALWAYS", text: "ALWAYS"}
-        ],
-        cssClasses: "LDAP advanced-option",
-        labelCssClasses: "display-flex"
-    });
-
-    createInputField({
-        labelTitle: "Connection Timeout",
-        name: "authnHandlerLdapConnectionTimeout",
-        required: false,
-        containerId: controlsPanel,
-        title: "Define the LDAP connection timeout.",
-        cssClasses: "LDAP hide advanced-option",
-        paramName: "connection-timeout"
-    }).val("PT5S");
-    createInputField({
-        labelTitle: "Response Timeout",
-        name: "authnHandlerLdapResponseTimeout",
-        required: false,
-        containerId: controlsPanel,
-        title: "Define the LDAP response timeout.",
-        cssClasses: "LDAP hide advanced-option",
-        paramName: "response-timeout"
-    }).val("PT5S");
-    createInputField({
-        labelTitle: "Idle Time",
-        name: "authnHandlerLdapIdleTime",
-        required: false,
-        containerId: controlsPanel,
-        title: "Define the LDAP connection idle time.",
-        cssClasses: "LDAP hide advanced-option",
-        paramName: "idle-time"
-    }).val("PT10M");
-    createInputField({
-        labelTitle: "Min Pool Size",
-        name: "authnHandlerLdapMinPoolSize",
-        required: false,
-        dataType: "number",
-        containerId: controlsPanel,
-        title: "Define the minimum LDAP connection pool size.",
-        cssClasses: "LDAP hide advanced-option",
-        paramName: "min-pool-size"
-    }).val("3");
-    createInputField({
-        labelTitle: "Max Pool Size",
-        name: "authnHandlerLdapMaxPoolSize",
-        required: false,
-        dataType: "number",
-        containerId: controlsPanel,
-        title: "Define the maximum LDAP connection pool size.",
-        cssClasses: "LDAP hide advanced-option",
-        paramName: "max-pool-size"
-    }).val("10");
-
-    createInputField({
-        labelTitle: "Validate Timeout",
-        name: "authnHandlerLdapValidateTimeout",
-        required: false,
-        containerId: controlsPanel,
-        title: "Define the timeout for connection validation.",
-        cssClasses: "LDAP hide advanced-option",
-        paramName: "validate-timeout"
-    }).val("PT5S");
-    createInputField({
-        labelTitle: "Validate Period",
-        name: "authnHandlerLdapValidatePeriod",
-        required: false,
-        containerId: controlsPanel,
-        title: "Define the period for periodic connection validation.",
-        cssClasses: "LDAP hide advanced-option",
-        paramName: "validate-period"
-    }).val("PT5M");
-    createSelectField({
-        containerId: controlsPanel,
-        labelTitle: "Pool Passivator:",
-        id: "authnHandlerLdapPoolPassivator",
-        paramName: "pool-passivator",
-        options: [
-            {value: "BIND", text: "BIND"},
-            {value: "NONE", text: "NONE"}
-        ],
-        cssClasses: "LDAP advanced-option",
-        labelCssClasses: "display-flex"
-    });
-    createSelectField({
-        containerId: controlsPanel,
-        labelTitle: "Hostname Verifier:",
-        id: "authnHandlerLdapHostnameVerifier",
-        paramName: "hostname-verifier",
-        options: [
-            {value: "DEFAULT", text: "DEFAULT"},
-            {value: "ANY", text: "ANY"}
-        ],
-        cssClasses: "LDAP advanced-option",
-        labelCssClasses: "display-flex"
-    });
-
-    createInputField({
-        labelTitle: "URL",
-        name: "authnHandlerJdbcUrl",
-        required: true,
-        containerId: controlsPanel,
-        title: "Define the JDBC connection URL.",
-        cssClasses: "JDBC hide",
-        paramName: "url"
-    });
-    createSelectField({
-        containerId: controlsPanel,
-        labelTitle: "State:",
-        id: "authnHandlerJdbcState",
-        options: [
-            {value: "ACTIVE", text: "ACTIVE"},
-            {value: "STANDBY", text: "STANDBY"}
-        ],
-        cssClasses: "JDBC advanced-option",
-        labelCssClasses: "display-flex"
-    });
-    createInputField({
-        labelTitle: "Default Catalog",
-        name: "authnHandlerJdbcDefaultCatalog",
-        required: false,
-        containerId: controlsPanel,
-        title: "Define the default catalog for the JDBC connection.",
-        cssClasses: "JDBC hide advanced-option",
-        paramName: "default-catalog"
-    });
-    createInputField({
-        labelTitle: "Default Schema",
-        name: "authnHandlerJdbcDefaultSchema",
-        required: false,
-        containerId: controlsPanel,
-        title: "Define the default schema for the JDBC connection.",
-        cssClasses: "JDBC hide advanced-option",
-        paramName: "default-schema"
-    });
-    createInputField({
-        labelTitle: "Health Query",
-        name: "authnHandlerJdbcHealthQuery",
-        required: false,
-        containerId: controlsPanel,
-        title: "Define the SQL query used to validate the health of the connection.",
-        cssClasses: "JDBC hide advanced-option",
-        paramName: "health-query"
-    });
-    createInputField({
-        labelTitle: "Connection Timeout",
-        name: "authnHandlerJdbcConnectionTimeout",
-        required: false,
-        containerId: controlsPanel,
-        title: "Define the connection timeout in milliseconds.",
-        cssClasses: "JDBC hide advanced-option",
-        paramName: "connection-timeout"
-    });
-    createInputField({
-        labelTitle: "Leak Threshold",
-        name: "authnHandlerJdbcLeakThreshold",
-        required: false,
-        containerId: controlsPanel,
-        title: "Define the connection leak detection threshold in milliseconds.",
-        cssClasses: "JDBC hide advanced-option",
-        paramName: "leak-threshold"
-    }).val("PT6S");
-    createInputField({
-        labelTitle: "SQL",
-        name: "authnHandlerJdbcSql",
-        required: true,
-        containerId: controlsPanel,
-        title: "Define the SQL query for authentication.",
-        cssClasses: "JDBC-QUERY JDBC-QUERY_ENCODE hide",
-        paramName: "sql"
-    });
-    createInputField({
-        labelTitle: "User",
-        name: "authnHandlerJdbcUser",
-        required: true,
-        containerId: controlsPanel,
-        title: "Define the database user for the JDBC connection.",
-        cssClasses: "JDBC-BIND JDBC-QUERY JDBC-QUERY_ENCODE JDBC-STORED_PROCEDURE hide",
-        paramName: "user"
-    });
-    createInputField({
-        labelTitle: "Password",
-        name: "authnHandlerJdbcPassword",
-        required: true,
-        dataType: "password",
-        containerId: controlsPanel,
-        title: "Define the database password for the JDBC connection.",
-        cssClasses: "JDBC-BIND JDBC-QUERY JDBC-QUERY_ENCODE JDBC-STORED_PROCEDURE hide",
-        paramName: "password"
-    });
-    createInputField({
-        labelTitle: "Field Password",
-        name: "authnHandlerJdbcFieldPassword",
-        required: true,
-        containerId: controlsPanel,
-        title: "Define the database column name that holds the password.",
-        cssClasses: "JDBC-QUERY JDBC-SEARCH hide",
-        paramName: "field-password"
-    });
-    createInputField({
-        labelTitle: "Field User",
-        name: "authnHandlerJdbcFieldUser",
-        required: true,
-        containerId: controlsPanel,
-        title: "Define the database column name that holds the username.",
-        cssClasses: "JDBC-SEARCH hide",
-        paramName: "field-user"
-    });
-    createInputField({
-        labelTitle: "Table Users",
-        name: "authnHandlerJdbcTableUsers",
-        required: true,
-        containerId: controlsPanel,
-        title: "Define the database table name that holds user accounts.",
-        cssClasses: "JDBC-SEARCH hide",
-        paramName: "table-users"
-    });
-    createInputField({
-        labelTitle: "Password Field Name",
-        name: "authnHandlerJdbcPasswordFieldName",
-        required: true,
-        containerId: controlsPanel,
-        title: "Define the column name that stores the encoded password.",
-        cssClasses: "JDBC-QUERY_ENCODE hide",
-        paramName: "password-field-name"
-    });
-    createInputField({
-        labelTitle: "Algorithm Name",
-        name: "authnHandlerJdbcAlgorithmName",
-        required: false,
-        containerId: controlsPanel,
-        title: "Define the encoding algorithm name (e.g. MD5, SHA-256).",
-        cssClasses: "JDBC-QUERY_ENCODE hide advanced-option",
-        paramName: "algorithm-name"
-    });
-    createInputField({
-        labelTitle: "Number of Iterations",
-        name: "authnHandlerJdbcNumIterations",
-        required: false,
-        dataType: "number",
-        containerId: controlsPanel,
-        title: "Define the number of hashing iterations.",
-        cssClasses: "JDBC-QUERY_ENCODE hide advanced-option",
-        paramName: "number-of-iterations"
-    });
-    createInputField({
-        labelTitle: "Static Salt",
-        name: "authnHandlerJdbcStaticSalt",
-        required: false,
-        containerId: controlsPanel,
-        title: "Define the static salt value used for encoding.",
-        cssClasses: "JDBC-QUERY_ENCODE hide advanced-option",
-        paramName: "static-salt"
-    });
-    createInputField({
-        labelTitle: "Expired Field Name",
-        name: "authnHandlerJdbcExpiredFieldName",
-        required: false,
-        containerId: controlsPanel,
-        title: "Define the column name that indicates an expired account.",
-        cssClasses: "JDBC-QUERY_ENCODE hide advanced-option",
-        paramName: "expired-field-name"
-    });
-    createInputField({
-        labelTitle: "Disabled Field Name",
-        name: "authnHandlerJdbcDisabledFieldName",
-        required: false,
-        containerId: controlsPanel,
-        title: "Define the column name that indicates a disabled account.",
-        cssClasses: "JDBC-QUERY_ENCODE hide advanced-option",
-        paramName: "disabled-field-name"
-    });
-    createInputField({
-        labelTitle: "Procedure Name",
-        name: "authnHandlerJdbcProcedureName",
-        required: true,
-        containerId: controlsPanel,
-        title: "Define the stored procedure name for authentication.",
-        cssClasses: "JDBC-STORED_PROCEDURE hide",
-        paramName: "procedure-name"
-    });
-    createInputField({
-        labelTitle: "Credential Criteria",
-        name: "authnHandlerJdbcCredentialCriteria",
-        required: false,
-        containerId: controlsPanel,
-        title: "Define the credential criteria pattern for authentication.",
-        cssClasses: "JDBC hide advanced-option",
-        paramName: "credential-criteria"
-    });
+        input("URL", "JdbcUrl", "url",
+            "Define the JDBC connection URL.", "JDBC hide", required),
+        select("State:", "authnHandlerJdbcState", same("ACTIVE", "STANDBY"), "JDBC advanced-option"),
+        input("Default Catalog", "JdbcDefaultCatalog", "default-catalog",
+            "Define the default catalog for the JDBC connection.", jdbcAdvanced),
+        input("Default Schema", "JdbcDefaultSchema", "default-schema",
+            "Define the default schema for the JDBC connection.", jdbcAdvanced),
+        input("Health Query", "JdbcHealthQuery", "health-query",
+            "Define the SQL query used to validate the health of the connection.", jdbcAdvanced),
+        input("Connection Timeout", "JdbcConnectionTimeout", "connection-timeout",
+            "Define the connection timeout in milliseconds.", jdbcAdvanced),
+        input("Leak Threshold", "JdbcLeakThreshold", "leak-threshold",
+            "Define the connection leak detection threshold in milliseconds.", jdbcAdvanced, {value: "PT6S"}),
+        input("SQL", "JdbcSql", "sql",
+            "Define the SQL query for authentication.", "JDBC-QUERY JDBC-QUERY_ENCODE hide", required),
+        input("User", "JdbcUser", "user",
+            "Define the database user for the JDBC connection.", jdbcCredentials, required),
+        input("Password", "JdbcPassword", "password",
+            "Define the database password for the JDBC connection.", jdbcCredentials,
+            {...required, dataType: "password"}),
+        input("Field Password", "JdbcFieldPassword", "field-password",
+            "Define the database column name that holds the password.", "JDBC-QUERY JDBC-SEARCH hide", required),
+        input("Field User", "JdbcFieldUser", "field-user",
+            "Define the database column name that holds the username.", "JDBC-SEARCH hide", required),
+        input("Table Users", "JdbcTableUsers", "table-users",
+            "Define the database table name that holds user accounts.", "JDBC-SEARCH hide", required),
+        input("Password Field Name", "JdbcPasswordFieldName", "password-field-name",
+            "Define the column name that stores the encoded password.", "JDBC-QUERY_ENCODE hide", required),
+        input("Algorithm Name", "JdbcAlgorithmName", "algorithm-name",
+            "Define the encoding algorithm name (e.g. MD5, SHA-256).", encodeAdvanced),
+        input("Number of Iterations", "JdbcNumIterations", "number-of-iterations",
+            "Define the number of hashing iterations.", encodeAdvanced, {dataType: "number"}),
+        input("Static Salt", "JdbcStaticSalt", "static-salt",
+            "Define the static salt value used for encoding.", encodeAdvanced),
+        input("Expired Field Name", "JdbcExpiredFieldName", "expired-field-name",
+            "Define the column name that indicates an expired account.", encodeAdvanced),
+        input("Disabled Field Name", "JdbcDisabledFieldName", "disabled-field-name",
+            "Define the column name that indicates a disabled account.", encodeAdvanced),
+        input("Procedure Name", "JdbcProcedureName", "procedure-name",
+            "Define the stored procedure name for authentication.", "JDBC-STORED_PROCEDURE hide", required),
+        input("Credential Criteria", "JdbcCredentialCriteria", "credential-criteria",
+            "Define the credential criteria pattern for authentication.", jdbcAdvanced)
+    ]);
 }
 
 /**

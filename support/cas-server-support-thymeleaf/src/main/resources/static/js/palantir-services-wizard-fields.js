@@ -761,3 +761,62 @@ function createInputField(config) {
     }
     return input;
 }
+
+const PALANTIR_WIZARD_FIELD_TYPES = Object.freeze({
+    input: config => createInputField(config),
+    select: config => createSelectField(config),
+    multi: config => createMultiSelectField(config),
+    mapped: config => createMappedInputField(config)
+});
+
+/**
+ * Build wizard fields from a list of definitions, in order, into one container. A definition holds the options of
+ * its field's builder, plus:
+ * <ul>
+ *     <li><code>type</code>: <code>input</code> (the default), <code>select</code>, <code>multi</code> or
+ *     <code>mapped</code>;</li>
+ *     <li><code>renderer</code>: how the field's value goes into the service definition;</li>
+ *     <li><code>groovyEditor</code>: the title of a Groovy editor to open next to the field;</li>
+ *     <li><code>then</code>: anything else to do with the built field.</li>
+ * </ul>
+ * A definition that is <code>false</code>, <code>null</code> or missing is skipped, so a field can be written as
+ * <code>condition &amp;&amp; {…}</code>.
+ *
+ * @param containerId the id of the container the fields go in
+ * @param definitions the definitions
+ * @returns {Array<jQuery>} the built fields
+ */
+function createWizardFields(containerId, definitions) {
+    return definitions.filter(Boolean).map(({type = "input", renderer, groovyEditor, then, ...options}) => {
+        const field = PALANTIR_WIZARD_FIELD_TYPES[type]({containerId, ...options});
+        if (renderer) {
+            field.data("renderer", renderer);
+        }
+        if (groovyEditor) {
+            attachPalantirGroovyEditorButton({target: field, title: groovyEditor});
+        }
+        then?.(field);
+        return field;
+    });
+}
+
+/**
+ * The renderer of a field that holds a comma-separated list, as a Java collection of the given type.
+ *
+ * @param type the collection type, such as <code>java.util.ArrayList</code>
+ * @param trimmed whether each entry is trimmed before empty ones are dropped
+ * @returns {function(string): Array} the renderer
+ */
+function palantirCollectionRenderer(type, trimmed = false) {
+    return value => [type, String(value).split(",").map(entry => trimmed ? entry.trim() : entry).filter(entry => entry !== "")];
+}
+
+/**
+ * The renderer of a type select: the chosen class as a definition of its own.
+ *
+ * @param value the chosen class
+ * @returns {{"@class": string}} the definition
+ */
+function palantirClassRenderer(value) {
+    return {"@class": value};
+}

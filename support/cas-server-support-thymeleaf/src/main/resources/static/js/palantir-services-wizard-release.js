@@ -41,588 +41,385 @@ const OIDC_SCOPE_ATTRIBUTE_RELEASE_POLICIES = [
 ];
 
 function createRegisteredServiceAttributeReleasePolicy() {
-    createSelectField({
-        cssClasses: "always-show",
-        containerId: "editServiceWizardMenuItemAttributeReleasePolicy",
-        labelTitle: "Type:",
-        paramName: "attributeReleasePolicy",
-        options: [
-            {
-                value: "org.apereo.cas.services.DenyAllAttributeReleasePolicy",
-                text: "DENY ALL",
-                selected: true
-            },
-            {
-                value: "org.apereo.cas.services.ReturnAllAttributeReleasePolicy",
-                text: "RETURN ALL",
-                data: {
-                    markerClass: true
-                }
-            },
-            {
-                value: "org.apereo.cas.services.ReturnStaticAttributeReleasePolicy",
-                text: "RETURN STATIC"
-            },
-            {
-                value: "org.apereo.cas.services.ReturnEnvironmentAttributeReleasePolicy",
-                text: "RETURN ENVIRONMENT"
-            },
-            {
-                value: "org.apereo.cas.services.ReturnAllowedAttributeReleasePolicy",
-                text: "RETURN ALLOWED"
-            },
-            {
-                value: "org.apereo.cas.services.ReturnEncryptedAttributeReleasePolicy",
-                text: "RETURN ENCRYPTED"
-            },
-            {
-                value: "org.apereo.cas.services.ReturnMappedAttributeReleasePolicy",
-                text: "RETURN MAPPED"
-            },
-            {
-                value: "org.apereo.cas.services.ReturnLinkedAttributeReleasePolicy",
-                text: "RETURN LINKED"
-            },
-            {
-                value: "org.apereo.cas.services.PatternMatchingAttributeReleasePolicy",
-                text: "PATTERN MATCHING"
-            },
-            {
-                value: "org.apereo.cas.services.ReturnRestfulAttributeReleasePolicy",
-                text: "REST"
-            },
-            ...(
-                PalantirDashboardConfiguration.scriptFactoryAvailable()
-                    ? [{
-                        value: "org.apereo.cas.services.GroovyScriptAttributeReleasePolicy",
-                        text: "GROOVY SCRIPT"
-                    }]
-                    : []
-            )
-        ],
-        helpText: "Specifies the type of attribute release policy to apply.",
-        changeEventHandlers: "handleAttributeReleasePolicyChange"
-    }).data("renderer", function (value) {
-        return {"@class": value};
+    const container = "editServiceWizardMenuItemAttributeReleasePolicy";
+    const groovy = PalantirDashboardConfiguration.scriptFactoryAvailable();
+    const arrayList = palantirCollectionRenderer("java.util.ArrayList");
+    const allowedAttributes = (policy, name) => ({
+        cssClasses: `hide ${policy}`,
+        labelTitle: "Allowed Attributes (separated by comma)",
+        name,
+        paramName: "attributeReleasePolicy.allowedAttributes",
+        title: "Define the attributes allowed to be released by this policy as a comma-separated list.",
+        renderer: arrayList
     });
-
-    createSelectField({
-        cssClasses: "advanced-option",
-        containerId: "editServiceWizardMenuItemAttributeReleasePolicy",
-        labelTitle: "Canonicalization Mode:",
-        paramName: "attributeReleasePolicy.canonicalizationMode",
-        options: [
-            {
-                value: "",
-                text: "NONE",
-                selected: true
-            },
-            {
-                value: "UPPER",
-                text: "UPPER"
-            },
-            {
-                value: "LOWER",
-                text: "LOWER"
-            }
-        ],
-        helpText: "Specifies the canonicalization mode for attributes released."
-    });
+    createWizardFields(container, [
+        {
+            type: "select",
+            cssClasses: "always-show",
+            labelTitle: "Type:",
+            paramName: "attributeReleasePolicy",
+            options: [
+                {value: "org.apereo.cas.services.DenyAllAttributeReleasePolicy", text: "DENY ALL", selected: true},
+                {value: "org.apereo.cas.services.ReturnAllAttributeReleasePolicy", text: "RETURN ALL", data: {markerClass: true}},
+                {value: "org.apereo.cas.services.ReturnStaticAttributeReleasePolicy", text: "RETURN STATIC"},
+                {value: "org.apereo.cas.services.ReturnEnvironmentAttributeReleasePolicy", text: "RETURN ENVIRONMENT"},
+                {value: "org.apereo.cas.services.ReturnAllowedAttributeReleasePolicy", text: "RETURN ALLOWED"},
+                {value: "org.apereo.cas.services.ReturnEncryptedAttributeReleasePolicy", text: "RETURN ENCRYPTED"},
+                {value: "org.apereo.cas.services.ReturnMappedAttributeReleasePolicy", text: "RETURN MAPPED"},
+                {value: "org.apereo.cas.services.ReturnLinkedAttributeReleasePolicy", text: "RETURN LINKED"},
+                {value: "org.apereo.cas.services.PatternMatchingAttributeReleasePolicy", text: "PATTERN MATCHING"},
+                {value: "org.apereo.cas.services.ReturnRestfulAttributeReleasePolicy", text: "REST"},
+                groovy && {value: "org.apereo.cas.services.GroovyScriptAttributeReleasePolicy", text: "GROOVY SCRIPT"}
+            ].filter(Boolean),
+            helpText: "Specifies the type of attribute release policy to apply.",
+            changeEventHandlers: "handleAttributeReleasePolicyChange",
+            renderer: palantirClassRenderer
+        },
+        {
+            type: "select",
+            cssClasses: "advanced-option",
+            labelTitle: "Canonicalization Mode:",
+            paramName: "attributeReleasePolicy.canonicalizationMode",
+            options: [
+                {value: "", text: "NONE", selected: true},
+                {value: "UPPER", text: "UPPER"},
+                {value: "LOWER", text: "LOWER"}
+            ],
+            helpText: "Specifies the canonicalization mode for attributes released."
+        }
+    ]);
 
     CasDiscoveryProfile.fetchIfNeeded()
         .always(async () => {
-            const options = CasDiscoveryProfile.availableAttributes().map(attr => ({
-                value: attr,
-                text: attr
-            }));
-
-            createMultiSelectField({
-                cssClasses: "hide advanced-option",
-                singleSelect: true,
-                containerId: "editServiceWizardMenuItemAttributeReleasePolicy",
-                labelTitle: "Principal ID Attribute:",
-                paramName: "attributeReleasePolicy.principalIdAttribute",
-                title: "Define the principal ID to include in attribute release.",
-                options: options,
-                allowCreateOption: true
-            });
-
-            createMultiSelectField({
-                cssClasses: "hide ReturnAllAttributeReleasePolicy",
-                containerId: "editServiceWizardMenuItemAttributeReleasePolicy",
-                labelTitle: "Excluded Attributes:",
-                paramName: "attributeReleasePolicy.excludedAttributes",
-                title: "Define the attributes to be excluded from release, separated by comma.",
-                options: options,
-                allowCreateOption: true
-            }).data("renderer", function (value) {
-                return ["java.util.HashSet", value.split(",").filter(v => v != null && v !== "")];
-            });
-
-            createMultiSelectField({
-                id: "registeredServiceAttrReleaseAllowedAttrs",
-                cssClasses: `hide ReturnAllowedAttributeReleasePolicy AttributeQueryAttributeReleasePolicy ${OIDC_SCOPE_ATTRIBUTE_RELEASE_POLICIES
-                    .filter(policy => policy !== "OidcOpenIdScopeAttributeReleasePolicy").join(" ")}`,
-                containerId: "editServiceWizardMenuItemAttributeReleasePolicy",
-                labelTitle: "Allowed Attributes:",
-                paramName: "attributeReleasePolicy.allowedAttributes",
-                title: "Define the attribute names for release, separated by comma. For an OpenID Connect standard scope, leave it empty to release the claims of that scope.",
-                options: options,
-                allowCreateOption: true
-            }).data("renderer", function (value) {
-                return ["java.util.ArrayList", value.split(",").filter(v => v != null && v !== "")];
-            });
-
-            createMultiSelectField({
-                id: "registeredServiceAttrReleaseStaticAllowedAttrs",
-                cssClasses: "hide ReturnStaticAttributeReleasePolicy",
-                labelTitle: "Static Attributes:",
-                paramName: "attributeReleasePolicy.allowedAttributes",
-                containerId: "editServiceWizardMenuItemAttributeReleasePolicy",
-                title: "Define the attributes with static values for release, separated by comma.",
-                options: options,
-                allowCreateOption: true
-            })
-                .data("renderer", function (value) {
-                    return ["java.util.ArrayList", value.split(",").filter(v => v != null && v !== "")];
-                });
-
+            const options = CasDiscoveryProfile.availableAttributes().map(attr => ({value: attr, text: attr}));
+            const attributes = {type: "multi", options, allowCreateOption: true};
+            createWizardFields(container, [
+                {
+                    ...attributes,
+                    cssClasses: "hide advanced-option",
+                    singleSelect: true,
+                    labelTitle: "Principal ID Attribute:",
+                    paramName: "attributeReleasePolicy.principalIdAttribute",
+                    title: "Define the principal ID to include in attribute release."
+                },
+                {
+                    ...attributes,
+                    cssClasses: "hide ReturnAllAttributeReleasePolicy",
+                    labelTitle: "Excluded Attributes:",
+                    paramName: "attributeReleasePolicy.excludedAttributes",
+                    title: "Define the attributes to be excluded from release, separated by comma.",
+                    renderer: palantirCollectionRenderer("java.util.HashSet")
+                },
+                {
+                    ...attributes,
+                    id: "registeredServiceAttrReleaseAllowedAttrs",
+                    cssClasses: `hide ReturnAllowedAttributeReleasePolicy AttributeQueryAttributeReleasePolicy ${OIDC_SCOPE_ATTRIBUTE_RELEASE_POLICIES
+                        .filter(policy => policy !== "OidcOpenIdScopeAttributeReleasePolicy").join(" ")}`,
+                    labelTitle: "Allowed Attributes:",
+                    paramName: "attributeReleasePolicy.allowedAttributes",
+                    title: "Define the attribute names for release, separated by comma. For an OpenID Connect standard scope, leave it empty to release the claims of that scope.",
+                    renderer: arrayList
+                },
+                {
+                    ...attributes,
+                    id: "registeredServiceAttrReleaseStaticAllowedAttrs",
+                    cssClasses: "hide ReturnStaticAttributeReleasePolicy",
+                    labelTitle: "Static Attributes:",
+                    paramName: "attributeReleasePolicy.allowedAttributes",
+                    title: "Define the attributes with static values for release, separated by comma.",
+                    renderer: arrayList
+                }
+            ]);
             cas.init("#editServiceWizardMenuItemAttributeReleasePolicy");
         });
 
-
-    createInputField({
-        cssClasses: "hide ReturnEncryptedAttributeReleasePolicy",
-        labelTitle: "Encrypted Attributes (separated by comma)",
-        name: "registeredServiceAttrReleaseEncryptedAttrs",
-        paramName: "attributeReleasePolicy.allowedAttributes",
-        required: false,
-        containerId: "editServiceWizardMenuItemAttributeReleasePolicy",
-        title: "Define the attributes to be encrypted for release, separated by comma."
-    })
-        .data("renderer", function (value) {
-            return ["java.util.ArrayList", value.split(",").filter(v => v != null && v !== "")];
-        });
-
-
-    createInputField({
-        cssClasses: "hide ReturnRestfulAttributeReleasePolicy",
-        labelTitle: "Endpoint",
-        name: "registeredServiceAttrReleaseRestEndpoint",
-        paramName: "attributeReleasePolicy.endpoint",
-        required: false,
-        containerId: "editServiceWizardMenuItemAttributeReleasePolicy",
-        title: "Define the REST endpoint to collect attributes for release."
-    });
-
-    createInputField({
-        cssClasses: "hide ReturnRestfulAttributeReleasePolicy",
-        labelTitle: "Method (i.e. <code>GET, POST, etc</code>)",
-        name: "registeredServiceAttrReleaseRestEndpointMethod",
-        paramName: "attributeReleasePolicy.method",
-        required: false,
-        containerId: "editServiceWizardMenuItemAttributeReleasePolicy",
-        title: "Define the REST endpoint method to collect attributes for release."
-    });
-
-    createMappedInputField({
-        cssClasses: "hide ReturnRestfulAttributeReleasePolicy",
-        header: "Headers",
-        containerId: "editServiceWizardMenuItemAttributeReleasePolicy",
-        keyField: "registeredServiceAttrReleaseRestHeaderName",
-        keyLabel: "Header Name",
-        valueField: "registeredServiceAttrReleasePolicyRestHeaderValue",
-        valueLabel: "Header Value",
-        containerField: "attributeReleasePolicy.headers"
-    });
-
-    createMappedInputField({
-        cssClasses: "hide ReturnRestfulAttributeReleasePolicy",
-        header: "Allowed Attributes",
-        containerId: "editServiceWizardMenuItemAttributeReleasePolicy",
-        keyField: "registeredServiceAttrReleasePolicyRestAttrName",
-        keyLabel: "Attribute Name",
-        valueField: "registeredServiceAttrReleasePolicyRestAttrValue",
-        valueLabel: "Source Attributes",
-        containerField: "attributeReleasePolicy.allowedAttributes",
-        groovyEditorTitle: "REST Attribute Release Mapping Groovy Script"
-    });
-
-    createMappedInputField({
-        cssClasses: "hide PatternMatchingAttributeReleasePolicy",
-        header: "Allowed Attributes",
-        containerId: "editServiceWizardMenuItemAttributeReleasePolicy",
-        keyField: "registeredServiceAttrReleasePatternMatchingAllowedAttrs",
-        keyLabel: "Attribute",
-        valueField: "registeredServiceAttrReleasePolicyPatternMatchingAttrValue",
-        valueLabel: "Value Pattern",
-        additionalFields: [
-            {
-                name: "transform",
-                field: "registeredServiceAttrReleasePolicyPatternMatchingAttrTransform",
-                label: "Transform",
-                cssClasses: "ml-2",
-                groovyEditorTitle: "Pattern-Matching Attribute Transform Groovy Script"
+    createWizardFields(container, [
+        {
+            cssClasses: "hide ReturnEncryptedAttributeReleasePolicy",
+            labelTitle: "Encrypted Attributes (separated by comma)",
+            name: "registeredServiceAttrReleaseEncryptedAttrs",
+            paramName: "attributeReleasePolicy.allowedAttributes",
+            title: "Define the attributes to be encrypted for release, separated by comma.",
+            renderer: arrayList
+        },
+        {
+            cssClasses: "hide ReturnRestfulAttributeReleasePolicy",
+            labelTitle: "Endpoint",
+            name: "registeredServiceAttrReleaseRestEndpoint",
+            paramName: "attributeReleasePolicy.endpoint",
+            title: "Define the REST endpoint to collect attributes for release."
+        },
+        {
+            cssClasses: "hide ReturnRestfulAttributeReleasePolicy",
+            labelTitle: "Method (i.e. <code>GET, POST, etc</code>)",
+            name: "registeredServiceAttrReleaseRestEndpointMethod",
+            paramName: "attributeReleasePolicy.method",
+            title: "Define the REST endpoint method to collect attributes for release."
+        },
+        {
+            type: "mapped",
+            cssClasses: "hide ReturnRestfulAttributeReleasePolicy",
+            header: "Headers",
+            keyField: "registeredServiceAttrReleaseRestHeaderName",
+            keyLabel: "Header Name",
+            valueField: "registeredServiceAttrReleasePolicyRestHeaderValue",
+            valueLabel: "Header Value",
+            containerField: "attributeReleasePolicy.headers"
+        },
+        {
+            type: "mapped",
+            cssClasses: "hide ReturnRestfulAttributeReleasePolicy",
+            header: "Allowed Attributes",
+            keyField: "registeredServiceAttrReleasePolicyRestAttrName",
+            keyLabel: "Attribute Name",
+            valueField: "registeredServiceAttrReleasePolicyRestAttrValue",
+            valueLabel: "Source Attributes",
+            containerField: "attributeReleasePolicy.allowedAttributes",
+            groovyEditorTitle: "REST Attribute Release Mapping Groovy Script"
+        },
+        {
+            type: "mapped",
+            cssClasses: "hide PatternMatchingAttributeReleasePolicy",
+            header: "Allowed Attributes",
+            keyField: "registeredServiceAttrReleasePatternMatchingAllowedAttrs",
+            keyLabel: "Attribute",
+            valueField: "registeredServiceAttrReleasePolicyPatternMatchingAttrValue",
+            valueLabel: "Value Pattern",
+            additionalFields: [
+                {
+                    name: "transform",
+                    field: "registeredServiceAttrReleasePolicyPatternMatchingAttrTransform",
+                    label: "Transform",
+                    cssClasses: "ml-2",
+                    groovyEditorTitle: "Pattern-Matching Attribute Transform Groovy Script"
+                }
+            ],
+            containerField: "attributeReleasePolicy.allowedAttributes",
+            valueFieldRenderer: function ($inputKey, $inputValue, additionalInputs) {
+                const rule = {
+                    "@class": "org.apereo.cas.services.PatternMatchingAttributeReleasePolicy$Rule",
+                    "pattern": $inputValue.val().trim()
+                };
+                const transform = additionalInputs.transform?.val()?.trim();
+                if (transform && transform.length > 0) {
+                    rule.transform = transform;
+                }
+                return rule;
             }
-        ],
-        containerField: "attributeReleasePolicy.allowedAttributes",
-        valueFieldRenderer: function ($inputKey, $inputValue, additionalInputs) {
-            const rule = {
-                "@class": "org.apereo.cas.services.PatternMatchingAttributeReleasePolicy$Rule",
-                "pattern": $inputValue.val().trim()
-            };
-            const transform = additionalInputs.transform?.val()?.trim();
-            if (transform && transform.length > 0) {
-                rule.transform = transform;
-            }
-            return rule;
-        }
-    });
-
-
-    if (PalantirDashboardConfiguration.scriptFactoryAvailable()) {
-        const scriptInput = createInputField({
+        },
+        groovy && {
             cssClasses: "hide GroovyScriptAttributeReleasePolicy",
             labelTitle: "Groovy Script",
             name: "registeredServiceAttrReleaseGroovyScript",
             paramName: "attributeReleasePolicy.groovyScript",
-            required: false,
-            containerId: "editServiceWizardMenuItemAttributeReleasePolicy",
-            title: "Define the Groovy script location, inline or external, to determine attribute release."
-        });
-        attachPalantirGroovyEditorButton({
-            target: scriptInput,
-            title: "Attribute Release Policy Groovy Script"
-        });
-    }
-
-    createMappedInputField({
-        cssClasses: "hide ReturnMappedAttributeReleasePolicy",
-        header: "Allowed Attributes",
-        containerId: "editServiceWizardMenuItemAttributeReleasePolicy",
-        keyField: "registeredServiceAttrReleasePolicyMappedAttrName",
-        keyLabel: "Source Attribute",
-        valueField: "registeredServiceAttrReleasePolicyMappedAttrValue",
-        valueLabel: "CAS Attribute",
-        containerField: "attributeReleasePolicy.allowedAttributes",
-        multipleValues: true,
-        unwrapSingleElement: true,
-        groovyEditorTitle: "Mapped Attribute Release Groovy Script"
-    });
-
-    createMappedInputField({
-        cssClasses: "hide ReturnLinkedAttributeReleasePolicy",
-        header: "Allowed Attributes",
-        containerId: "editServiceWizardMenuItemAttributeReleasePolicy",
-        keyField: "registeredServiceAttrReleasePolicyLinkedAttrName",
-        keyLabel: "Attribute Name",
-        valueField: "registeredServiceAttrReleasePolicyLinkedAttrValue",
-        valueLabel: "Source Attributes (separated by comma)",
-        containerField: "attributeReleasePolicy.allowedAttributes",
-        multipleValues: true
-    });
-
-    createInputField({
-        cssClasses: "hide OidcCustomScopeAttributeReleasePolicy",
-        labelTitle: "Scope Name",
-        name: "registeredServiceAttrReleaseOidcScopeName",
-        paramName: "attributeReleasePolicy.scopeName",
-        required: false,
-        containerId: "editServiceWizardMenuItemAttributeReleasePolicy",
-        title: "Define the name of the custom scope whose claims this policy releases."
-    });
-
-    createMappedInputField({
-        cssClasses: `hide ${OIDC_SCOPE_ATTRIBUTE_RELEASE_POLICIES.join(" ")}`,
-        header: "Claim Mappings",
-        containerId: "editServiceWizardMenuItemAttributeReleasePolicy",
-        keyField: "registeredServiceAttrReleasePolicyOidcClaimName",
-        keyLabel: "Claim",
-        valueField: "registeredServiceAttrReleasePolicyOidcClaimAttribute",
-        valueLabel: "Attribute",
-        containerField: "attributeReleasePolicy.claimMappings"
-    });
-
-    createMappedInputField({
-        cssClasses: "hide ReturnEnvironmentAttributeReleasePolicy",
-        header: "Environment Variables",
-        containerId: "editServiceWizardMenuItemAttributeReleasePolicy",
-        keyField: "registeredServiceAttrReleasePolicyEnvVarAttrName",
-        keyLabel: "Environment Variable Name",
-        valueField: "registeredServiceAttrReleasePolicyEnvVarAttrValue",
-        valueLabel: "Attribute Name",
-        containerField: "attributeReleasePolicy.environmentVariables"
-    });
-
-    createMappedInputField({
-        cssClasses: "hide ReturnEnvironmentAttributeReleasePolicy",
-        header: "System Property",
-        containerId: "editServiceWizardMenuItemAttributeReleasePolicy",
-        keyField: "registeredServiceAttrReleasePolicySysPropAttrName",
-        keyLabel: "System Property",
-        valueField: "registeredServiceAttrReleasePolicySysPropAttrValue",
-        valueLabel: "Attribute Name",
-        containerField: "attributeReleasePolicy.systemProperties"
-    });
-
-
-    createInputField({
-        cssClasses: "hide AuthnRequestRequesterIdAttributeReleasePolicy",
-        labelTitle: "Requester ID Pattern",
-        name: "registeredServiceAttrReleasePolicyRequesterIdPatternAuthnRequest",
-        paramName: "attributeReleasePolicy.requesterIdPattern",
-        required: false,
-        containerId: "editServiceWizardMenuItemAttributeReleasePolicy",
-        title: "Define the requester ID pattern to match for this policy."
-    });
-
-    createInputField({
-        cssClasses: "hide AuthnRequestRequesterIdAttributeReleasePolicy",
-        labelTitle: "Allowed Attributes (separated by comma)",
-        name: "registeredServiceAttrReleasePolicyAllowedAttributesAuthnRequest",
-        paramName: "attributeReleasePolicy.allowedAttributes",
-        required: false,
-        containerId: "editServiceWizardMenuItemAttributeReleasePolicy",
-        title: "Define the attributes allowed to be released by this policy as a comma-separated list."
-    })
-        .data("renderer", function (value) {
-            return ["java.util.ArrayList", value.split(",").filter(v => v != null && v !== "")];
-        });
-
-
-    createInputField({
-        cssClasses: "hide MetadataEntityAttributesAttributeReleasePolicy",
-        labelTitle: "Allowed Attributes (separated by comma)",
-        name: "registeredServiceAttrReleasePolicyAllowedAttributesMetadataEntity",
-        paramName: "attributeReleasePolicy.allowedAttributes",
-        required: false,
-        containerId: "editServiceWizardMenuItemAttributeReleasePolicy",
-        title: "Define the attributes allowed to be released by this policy as a comma-separated list."
-    })
-        .data("renderer", function (value) {
-            return ["java.util.ArrayList", value.split(",").filter(v => v != null && v !== "")];
-        });
-
-    createInputField({
-        cssClasses: "hide MetadataEntityAttributesAttributeReleasePolicy",
-        labelTitle: "Entity Attribute Values (separated by comma)",
-        name: "registeredServiceAttrReleasePolicyEntityAttributeValues",
-        paramName: "attributeReleasePolicy.entityAttributeValues",
-        required: false,
-        containerId: "editServiceWizardMenuItemAttributeReleasePolicy",
-        title: "Define the entity attribute values allowed to be released by this policy as a comma-separated list."
-    })
-        .data("renderer", function (value) {
-            return ["java.util.LinkedHashSet", value.split(",").filter(v => v != null && v !== "")];
-        });
-
-    createInputField({
-        cssClasses: "hide MetadataEntityAttributesAttributeReleasePolicy",
-        labelTitle: "Entity Attribute",
-        name: "registeredServiceAttrReleasePolicyMetadataEntityAttribute",
-        paramName: "attributeReleasePolicy.entityAttribute",
-        required: false,
-        containerId: "editServiceWizardMenuItemAttributeReleasePolicy",
-        title: "Define the entity attribute to match for metadata-based attribute release."
-    });
-    createInputField({
-        cssClasses: "hide MetadataEntityAttributesAttributeReleasePolicy",
-        labelTitle: "Entity Attribute Format",
-        name: "registeredServiceAttrReleasePolicyMetadataEntityAttributeFormat",
-        paramName: "attributeReleasePolicy.entityAttributeFormat",
-        required: false,
-        containerId: "editServiceWizardMenuItemAttributeReleasePolicy",
-        title: "Define the entity attribute format to match for metadata-based attribute release."
-    });
-
-    createInputField({
-        cssClasses: "hide MetadataEntityAttributesAttributeReleasePolicy InCommonRSAttributeReleasePolicy RefedsRSAttributeReleasePolicy AnonymousAccessAttributeReleasePolicy PseudonymousAccessAttributeReleasePolicy PersonalizedAccessAttributeReleasePolicy",
-        labelTitle: "Entity ID Patterns (separated by comma)",
-        name: "registeredServiceAttrReleasePolicyMetadataEntityIds",
-        paramName: "attributeReleasePolicy.entityIds",
-        required: false,
-        containerId: "editServiceWizardMenuItemAttributeReleasePolicy",
-        title: "Define regular expressions matched against the service provider entity ID; attributes are also released when its metadata does not carry the entity attribute but its entity ID matches one of them."
-    })
-        .data("renderer", function (value) {
-            return ["java.util.LinkedHashSet", String(value).split(",").map(v => v.trim()).filter(v => v.length > 0)];
-        });
-
-
-    createInputField({
-        cssClasses: "hide MetadataRegistrationAuthorityAttributeReleasePolicy",
-        labelTitle: "Registration Authority",
-        name: "registeredServiceAttrReleasePolicyMetadataRegistrationAuthority",
-        paramName: "attributeReleasePolicy.registrationAuthority",
-        required: false,
-        containerId: "editServiceWizardMenuItemAttributeReleasePolicy",
-        title: "Define the registration authority pattern for metadata-based attribute release."
-    });
-
-    createInputField({
-        cssClasses: "hide MetadataRegistrationAuthorityAttributeReleasePolicy",
-        labelTitle: "Allowed Attributes (separated by comma)",
-        name: "registeredServiceAttrReleasePolicyAllowedAttributesMetadataRegistrationAuthority",
-        paramName: "attributeReleasePolicy.allowedAttributes",
-        required: false,
-        containerId: "editServiceWizardMenuItemAttributeReleasePolicy",
-        title: "Define the attributes allowed to be released by this policy as a comma-separated list."
-    })
-        .data("renderer", function (value) {
-            return ["java.util.ArrayList", value.split(",").filter(v => v != null && v !== "")];
-        });
-
-    createInputField({
-        cssClasses: "hide PatternMatchingEntityIdAttributeReleasePolicy",
-        labelTitle: "Allowed Attributes (separated by comma)",
-        name: "registeredServiceAttrReleasePolicyAllowedAttributesPatternMatchingEntityId",
-        paramName: "attributeReleasePolicy.allowedAttributes",
-        required: false,
-        containerId: "editServiceWizardMenuItemAttributeReleasePolicy",
-        title: "Define the attributes allowed to be released by this policy as a comma-separated list."
-    })
-        .data("renderer", function (value) {
-            return ["java.util.ArrayList", value.split(",").filter(v => v != null && v !== "")];
-        });
-
-    createInputField({
-        cssClasses: "hide PatternMatchingEntityIdAttributeReleasePolicy",
-        labelTitle: "Entity IDs",
-        name: "registeredServiceAttrReleasePolicyEntityIdsPatternMatching",
-        paramName: "attributeReleasePolicy.entityIds",
-        required: false,
-        containerId: "editServiceWizardMenuItemAttributeReleasePolicy",
-        title: "Define the entity IDs patterns to match for this policy"
-    });
-
-    const groovySamlScriptInput = createInputField({
-        cssClasses: "hide GroovySamlRegisteredServiceAttributeReleasePolicy",
-        labelTitle: "Groovy Script",
-        name: "registeredServiceAttrReleasePolicyGroovySamlScript",
-        paramName: "attributeReleasePolicy.groovyScript",
-        required: false,
-        containerId: "editServiceWizardMenuItemAttributeReleasePolicy",
-        title: "Define the Groovy script location to determine attribute release."
-    });
-    if (PalantirDashboardConfiguration.scriptFactoryAvailable()) {
-        attachPalantirGroovyEditorButton({
-            target: groovySamlScriptInput,
-            title: "SAML Attribute Release Policy Groovy Script"
-        });
-    }
-
-
-    createInputField({
-        cssClasses: "hide EduPersonTargetedIdAttributeReleasePolicy",
-        labelTitle: "Salt",
-        name: "registeredServiceAttrReleasePolicyEduPersonTargetedIdSalt",
-        paramName: "attributeReleasePolicy.salt",
-        required: false,
-        containerId: "editServiceWizardMenuItemAttributeReleasePolicy",
-        title: "Define the salt value used in generating the EduPersonTargetedID."
-    });
-    createInputField({
-        cssClasses: "hide EduPersonTargetedIdAttributeReleasePolicy",
-        labelTitle: "Attribute",
-        name: "registeredServiceAttrReleasePolicyEduPersonTargetedIdAttribute",
-        paramName: "attributeReleasePolicy.attribute",
-        required: false,
-        containerId: "editServiceWizardMenuItemAttributeReleasePolicy",
-        title: "Define the attribute name to store the EduPersonTargetedID."
-    });
-
-
+            title: "Define the Groovy script location, inline or external, to determine attribute release.",
+            groovyEditor: "Attribute Release Policy Groovy Script"
+        },
+        {
+            type: "mapped",
+            cssClasses: "hide ReturnMappedAttributeReleasePolicy",
+            header: "Allowed Attributes",
+            keyField: "registeredServiceAttrReleasePolicyMappedAttrName",
+            keyLabel: "Source Attribute",
+            valueField: "registeredServiceAttrReleasePolicyMappedAttrValue",
+            valueLabel: "CAS Attribute",
+            containerField: "attributeReleasePolicy.allowedAttributes",
+            multipleValues: true,
+            unwrapSingleElement: true,
+            groovyEditorTitle: "Mapped Attribute Release Groovy Script"
+        },
+        {
+            type: "mapped",
+            cssClasses: "hide ReturnLinkedAttributeReleasePolicy",
+            header: "Allowed Attributes",
+            keyField: "registeredServiceAttrReleasePolicyLinkedAttrName",
+            keyLabel: "Attribute Name",
+            valueField: "registeredServiceAttrReleasePolicyLinkedAttrValue",
+            valueLabel: "Source Attributes (separated by comma)",
+            containerField: "attributeReleasePolicy.allowedAttributes",
+            multipleValues: true
+        },
+        {
+            cssClasses: "hide OidcCustomScopeAttributeReleasePolicy",
+            labelTitle: "Scope Name",
+            name: "registeredServiceAttrReleaseOidcScopeName",
+            paramName: "attributeReleasePolicy.scopeName",
+            title: "Define the name of the custom scope whose claims this policy releases."
+        },
+        {
+            type: "mapped",
+            cssClasses: `hide ${OIDC_SCOPE_ATTRIBUTE_RELEASE_POLICIES.join(" ")}`,
+            header: "Claim Mappings",
+            keyField: "registeredServiceAttrReleasePolicyOidcClaimName",
+            keyLabel: "Claim",
+            valueField: "registeredServiceAttrReleasePolicyOidcClaimAttribute",
+            valueLabel: "Attribute",
+            containerField: "attributeReleasePolicy.claimMappings"
+        },
+        {
+            type: "mapped",
+            cssClasses: "hide ReturnEnvironmentAttributeReleasePolicy",
+            header: "Environment Variables",
+            keyField: "registeredServiceAttrReleasePolicyEnvVarAttrName",
+            keyLabel: "Environment Variable Name",
+            valueField: "registeredServiceAttrReleasePolicyEnvVarAttrValue",
+            valueLabel: "Attribute Name",
+            containerField: "attributeReleasePolicy.environmentVariables"
+        },
+        {
+            type: "mapped",
+            cssClasses: "hide ReturnEnvironmentAttributeReleasePolicy",
+            header: "System Property",
+            keyField: "registeredServiceAttrReleasePolicySysPropAttrName",
+            keyLabel: "System Property",
+            valueField: "registeredServiceAttrReleasePolicySysPropAttrValue",
+            valueLabel: "Attribute Name",
+            containerField: "attributeReleasePolicy.systemProperties"
+        },
+        {
+            cssClasses: "hide AuthnRequestRequesterIdAttributeReleasePolicy",
+            labelTitle: "Requester ID Pattern",
+            name: "registeredServiceAttrReleasePolicyRequesterIdPatternAuthnRequest",
+            paramName: "attributeReleasePolicy.requesterIdPattern",
+            title: "Define the requester ID pattern to match for this policy."
+        },
+        allowedAttributes("AuthnRequestRequesterIdAttributeReleasePolicy", "registeredServiceAttrReleasePolicyAllowedAttributesAuthnRequest"),
+        allowedAttributes("MetadataEntityAttributesAttributeReleasePolicy", "registeredServiceAttrReleasePolicyAllowedAttributesMetadataEntity"),
+        {
+            cssClasses: "hide MetadataEntityAttributesAttributeReleasePolicy",
+            labelTitle: "Entity Attribute Values (separated by comma)",
+            name: "registeredServiceAttrReleasePolicyEntityAttributeValues",
+            paramName: "attributeReleasePolicy.entityAttributeValues",
+            title: "Define the entity attribute values allowed to be released by this policy as a comma-separated list.",
+            renderer: palantirCollectionRenderer("java.util.LinkedHashSet")
+        },
+        {
+            cssClasses: "hide MetadataEntityAttributesAttributeReleasePolicy",
+            labelTitle: "Entity Attribute",
+            name: "registeredServiceAttrReleasePolicyMetadataEntityAttribute",
+            paramName: "attributeReleasePolicy.entityAttribute",
+            title: "Define the entity attribute to match for metadata-based attribute release."
+        },
+        {
+            cssClasses: "hide MetadataEntityAttributesAttributeReleasePolicy",
+            labelTitle: "Entity Attribute Format",
+            name: "registeredServiceAttrReleasePolicyMetadataEntityAttributeFormat",
+            paramName: "attributeReleasePolicy.entityAttributeFormat",
+            title: "Define the entity attribute format to match for metadata-based attribute release."
+        },
+        {
+            cssClasses: "hide MetadataEntityAttributesAttributeReleasePolicy InCommonRSAttributeReleasePolicy RefedsRSAttributeReleasePolicy AnonymousAccessAttributeReleasePolicy PseudonymousAccessAttributeReleasePolicy PersonalizedAccessAttributeReleasePolicy",
+            labelTitle: "Entity ID Patterns (separated by comma)",
+            name: "registeredServiceAttrReleasePolicyMetadataEntityIds",
+            paramName: "attributeReleasePolicy.entityIds",
+            title: "Define regular expressions matched against the service provider entity ID; attributes are also released when its metadata does not carry the entity attribute but its entity ID matches one of them.",
+            renderer: palantirCollectionRenderer("java.util.LinkedHashSet", true)
+        },
+        {
+            cssClasses: "hide MetadataRegistrationAuthorityAttributeReleasePolicy",
+            labelTitle: "Registration Authority",
+            name: "registeredServiceAttrReleasePolicyMetadataRegistrationAuthority",
+            paramName: "attributeReleasePolicy.registrationAuthority",
+            title: "Define the registration authority pattern for metadata-based attribute release."
+        },
+        allowedAttributes("MetadataRegistrationAuthorityAttributeReleasePolicy", "registeredServiceAttrReleasePolicyAllowedAttributesMetadataRegistrationAuthority"),
+        allowedAttributes("PatternMatchingEntityIdAttributeReleasePolicy", "registeredServiceAttrReleasePolicyAllowedAttributesPatternMatchingEntityId"),
+        {
+            cssClasses: "hide PatternMatchingEntityIdAttributeReleasePolicy",
+            labelTitle: "Entity IDs",
+            name: "registeredServiceAttrReleasePolicyEntityIdsPatternMatching",
+            paramName: "attributeReleasePolicy.entityIds",
+            title: "Define the entity IDs patterns to match for this policy"
+        },
+        {
+            cssClasses: "hide GroovySamlRegisteredServiceAttributeReleasePolicy",
+            labelTitle: "Groovy Script",
+            name: "registeredServiceAttrReleasePolicyGroovySamlScript",
+            paramName: "attributeReleasePolicy.groovyScript",
+            title: "Define the Groovy script location to determine attribute release.",
+            groovyEditor: groovy && "SAML Attribute Release Policy Groovy Script"
+        },
+        {
+            cssClasses: "hide EduPersonTargetedIdAttributeReleasePolicy",
+            labelTitle: "Salt",
+            name: "registeredServiceAttrReleasePolicyEduPersonTargetedIdSalt",
+            paramName: "attributeReleasePolicy.salt",
+            title: "Define the salt value used in generating the EduPersonTargetedID."
+        },
+        {
+            cssClasses: "hide EduPersonTargetedIdAttributeReleasePolicy",
+            labelTitle: "Attribute",
+            name: "registeredServiceAttrReleasePolicyEduPersonTargetedIdAttribute",
+            paramName: "attributeReleasePolicy.attribute",
+            title: "Define the attribute name to store the EduPersonTargetedID."
+        }
+    ]);
 }
 
 function createRegisteredServiceAttributeReleaseConsentPolicy() {
-    createSelectField({
-        cssClasses: "always-show",
-        containerId: "editServiceWizardMenuItemAttributeReleaseValueConsentPolicy",
-        labelTitle: "Consent Policy:",
-        paramName: "attributeReleasePolicy.consentPolicy",
-        options: [
-            {
-                value: "",
-                text: "UNDEFINED",
-                selected: true
-            },
-            {
-                value: "org.apereo.cas.services.consent.DefaultRegisteredServiceConsentPolicy",
-                text: "DEFAULT"
-            }
-        ],
-        helpText: "Specifies the consent policy for attribute release.",
-        changeEventHandlers: "handleAttributeReleaseConsentPolicyChange"
-    }).data("renderer", function (value) {
-        return {"@class": value};
-    });
-
-    createInputField({
+    const consentField = {
         paramType: "org.apereo.cas.services.consent.DefaultRegisteredServiceConsentPolicy",
-        containerId: "editServiceWizardMenuItemAttributeReleaseValueConsentPolicy",
-        cssClasses: "hide DefaultRegisteredServiceConsentPolicy",
-        labelTitle: "Include Only Attributes",
-        name: "registeredServiceAttrReleaseConsentIncludedAttrs",
-        paramName: "attributeReleasePolicy.consentPolicy.includeOnlyAttributes",
-        required: false,
-        title: "Define the attribute names for release, separated by comma."
-    })
-        .data("renderer", function (value) {
-            return ["java.util.HashSet", value.split(",").filter(v => v != null && v !== "")];
-        });
-
-    createSelectField({
-        cssClasses: "hide DefaultRegisteredServiceConsentPolicy",
-        containerId: "editServiceWizardMenuItemAttributeReleaseValueConsentPolicy",
-        labelTitle: "Status:",
-        paramName: "attributeReleasePolicy.consentPolicy.status",
-        options: [
-            {value: "UNDEFINED", text: "UNDEFINED", selected: true},
-            {value: "TRUE", text: "TRUE"},
-            {value: "FALSE", text: "FALSE"}
-        ],
-        helpText: "Specify whether consent is enabled for attribute release."
-    });
-
-    createInputField({
-        paramType: "org.apereo.cas.services.consent.DefaultRegisteredServiceConsentPolicy",
-        containerId: "editServiceWizardMenuItemAttributeReleaseValueConsentPolicy",
-        cssClasses: "hide DefaultRegisteredServiceConsentPolicy",
-        labelTitle: "Excluded Attributes (separated by comma)",
-        name: "registeredServiceAttrReleaseConsentExcludedAttrs",
-        paramName: "attributeReleasePolicy.consentPolicy.excludedAttributes",
-        required: false,
-        title: "Attributes released without asking for consent, separated by comma."
-    })
-        .data("renderer", function (value) {
-            return ["java.util.HashSet", value.split(",").map(entry => entry.trim()).filter(entry => entry.length > 0)];
-        });
-
-    createInputField({
-        paramType: "org.apereo.cas.services.consent.DefaultRegisteredServiceConsentPolicy",
-        containerId: "editServiceWizardMenuItemAttributeReleaseValueConsentPolicy",
-        cssClasses: "hide DefaultRegisteredServiceConsentPolicy",
-        labelTitle: "Excluded Services (separated by comma)",
-        name: "registeredServiceAttrReleaseConsentExcludedServices",
-        paramName: "attributeReleasePolicy.consentPolicy.excludedServices",
-        required: false,
-        title: "Patterns of service URLs for which consent is not asked, separated by comma."
-    })
-        .data("renderer", function (value) {
-            return ["java.util.HashSet", value.split(",").map(entry => entry.trim()).filter(entry => entry.length > 0)];
-        });
-
-    createInputField({
-        paramType: "org.apereo.cas.services.consent.DefaultRegisteredServiceConsentPolicy",
-        containerId: "editServiceWizardMenuItemAttributeReleaseValueConsentPolicy",
-        cssClasses: "hide DefaultRegisteredServiceConsentPolicy",
-        labelTitle: "Order",
-        name: "registeredServiceAttrReleaseConsentOrder",
-        paramName: "attributeReleasePolicy.consentPolicy.order",
-        required: false,
-        dataType: "number",
-        title: "The position of this consent policy when consent policies are combined; lower runs first."
-    });
+        cssClasses: "hide DefaultRegisteredServiceConsentPolicy"
+    };
+    createWizardFields("editServiceWizardMenuItemAttributeReleaseValueConsentPolicy", [
+        {
+            type: "select",
+            cssClasses: "always-show",
+            labelTitle: "Consent Policy:",
+            paramName: "attributeReleasePolicy.consentPolicy",
+            options: [
+                {value: "", text: "UNDEFINED", selected: true},
+                {value: "org.apereo.cas.services.consent.DefaultRegisteredServiceConsentPolicy", text: "DEFAULT"}
+            ],
+            helpText: "Specifies the consent policy for attribute release.",
+            changeEventHandlers: "handleAttributeReleaseConsentPolicyChange",
+            renderer: palantirClassRenderer
+        },
+        {
+            ...consentField,
+            labelTitle: "Include Only Attributes",
+            name: "registeredServiceAttrReleaseConsentIncludedAttrs",
+            paramName: "attributeReleasePolicy.consentPolicy.includeOnlyAttributes",
+            title: "Define the attribute names for release, separated by comma.",
+            renderer: palantirCollectionRenderer("java.util.HashSet")
+        },
+        {
+            type: "select",
+            cssClasses: "hide DefaultRegisteredServiceConsentPolicy",
+            labelTitle: "Status:",
+            paramName: "attributeReleasePolicy.consentPolicy.status",
+            options: [
+                {value: "UNDEFINED", text: "UNDEFINED", selected: true},
+                {value: "TRUE", text: "TRUE"},
+                {value: "FALSE", text: "FALSE"}
+            ],
+            helpText: "Specify whether consent is enabled for attribute release."
+        },
+        {
+            ...consentField,
+            labelTitle: "Excluded Attributes (separated by comma)",
+            name: "registeredServiceAttrReleaseConsentExcludedAttrs",
+            paramName: "attributeReleasePolicy.consentPolicy.excludedAttributes",
+            title: "Attributes released without asking for consent, separated by comma.",
+            renderer: palantirCollectionRenderer("java.util.HashSet", true)
+        },
+        {
+            ...consentField,
+            labelTitle: "Excluded Services (separated by comma)",
+            name: "registeredServiceAttrReleaseConsentExcludedServices",
+            paramName: "attributeReleasePolicy.consentPolicy.excludedServices",
+            title: "Patterns of service URLs for which consent is not asked, separated by comma.",
+            renderer: palantirCollectionRenderer("java.util.HashSet", true)
+        },
+        {
+            ...consentField,
+            labelTitle: "Order",
+            name: "registeredServiceAttrReleaseConsentOrder",
+            paramName: "attributeReleasePolicy.consentPolicy.order",
+            dataType: "number",
+            title: "The position of this consent policy when consent policies are combined; lower runs first."
+        }
+    ]);
 }
 
 function handleAttributeReleaseConsentPolicyChange(select) {

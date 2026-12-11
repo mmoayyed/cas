@@ -159,6 +159,11 @@ Palantir's shell, helpers, widgets and escaping rules are in the `cas-palantir` 
   `data-palantir-wizard-arg` for one argument), in document order; `PalantirWizardFields.builders()` runs global builder
   functions by name, or a `SECTIONS` entry for a section that builds more than one thing. No inline `<script>` in
   servicestab.html.
+- New or reworked wizard sections are written as definition lists for `createWizardFields(containerId, [...])`
+  (palantir-services-wizard-fields.js): `type` (input by default, select, multi, mapped), the field builder's options,
+  `renderer` (`palantirCollectionRenderer`, `palantirClassRenderer` or a function), `groovyEditor` and `then`; write a
+  conditional field as `condition && {...}`. Keep fields that must come after an asynchronous step in their own list
+  inside that step, so the order in the form stays the same.
 - A registered service description is HTML (the login page renders it with `th:utext`). Palantir shows it through
   `renderPalantirDescription`, an allowlist of `p`, `br`, `b`/`strong`, `i`/`em` and `u` without attributes, and uses
   `describePalantirDescription` for plain text (search, tooltips); never `escapePalantirMarkup`, which shows the markup.

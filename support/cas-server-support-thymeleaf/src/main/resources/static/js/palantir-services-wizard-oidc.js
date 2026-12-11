@@ -47,25 +47,39 @@ function createOidcRegisteredServiceFields() {
 }
 
 async function createRegisteredServiceOidcFields() {
-    createInputField({
-        labelTitle: "Client ID",
-        name: "registeredServiceClientId",
-        paramName: "clientId",
-        required: true,
-        containerId: "editServiceWizardOAuthOidcContainer",
-        title: "Define the client identifier for this OAuth/OpenID Connect relying party."
-    }).after($(`
+    const containerId = "editServiceWizardOAuthOidcContainer";
+    const oidc = {serviceClass: "class-OidcRegisteredService"};
+    const advanced = (labelTitle, name, paramName, title, extra = {}) => ({
+        cssClasses: "advanced-option",
+        labelTitle,
+        name: `registeredService${name}`,
+        paramName,
+        title,
+        ...extra
+    });
+    const hashSet = palantirCollectionRenderer("java.util.HashSet");
+
+    createWizardFields(containerId, [
+        {
+            labelTitle: "Client ID",
+            name: "registeredServiceClientId",
+            paramName: "clientId",
+            required: true,
+            title: "Define the client identifier for this OAuth/OpenID Connect relying party.",
+            then: field => field.after($(`
         <button class="mdc-button mdc-button--unelevated mdc-input-group-append mdc-icon-button mr-2" 
                 type="button">
             <i class="mdi mdi-refresh" aria-hidden="true"></i>
             <span class="sr-only">Generate</span>
         </button>
     `).on("click", () => {
-        $("#registeredServiceClientId").val(generateRandom()).focus();
-        generateServiceDefinition();
-    }));
+                $("#registeredServiceClientId").val(generateRandom()).focus();
+                generateServiceDefinition();
+            }))
+        }
+    ]);
 
-    createRegisteredServiceClientSecretsField("editServiceWizardOAuthOidcContainer");
+    createRegisteredServiceClientSecretsField(containerId);
 
     const features = await fetchCasFeatures();
     if (features.includes("OpenIDConnect")) {
@@ -75,307 +89,92 @@ async function createRegisteredServiceOidcFields() {
         } catch (error) {
             console.warn("The OpenID Connect discovery document is not available; its choices are not offered", error);
         }
-        const choices = values => (Array.isArray(values) ? values : []).map(value => ({value: value, text: value.toUpperCase()}));
-        const supportedScopes = choices(discovery.scopes_supported);
-        const supportedGrantTypes = choices(discovery.grant_types_supported);
-        const supportedResponseTypes = choices(discovery.response_types_supported);
-
-        createMultiSelectField({
-            containerId: "editServiceWizardOAuthOidcContainer",
-            labelTitle: "Scope(s):",
-            paramName: "scopes",
-            title: "Define the scope(s) for this OAuth/OpenID Connect relying party.",
-            options: supportedScopes,
-            allowCreateOption: supportedScopes.length === 0
-        })
-            .data("renderer", function (value) {
-                return ["java.util.HashSet", value.split(",").filter(v => v != null && v !== "")];
-            });
-
-        createMultiSelectField({
-            cssClasses: "advanced-option",
-            containerId: "editServiceWizardOAuthOidcContainer",
-            labelTitle: "Grant Type(s):",
-            paramName: "supportedGrantTypes",
-            title: "Define the supported grant type(s) for this OAuth/OpenID Connect relying party, separated by comma (e.g., <code>authorization_code,refresh_token,client_credentials</code>).",
-            options: supportedGrantTypes,
-            allowCreateOption: supportedGrantTypes.length === 0
-        })
-            .data("renderer", function (value) {
-                return ["java.util.HashSet", value.split(",").filter(v => v != null && v !== "")];
-            });
-
-        createMultiSelectField({
-            cssClasses: "advanced-option",
-            containerId: "editServiceWizardOAuthOidcContainer",
-            labelTitle: "Response Type(s):",
-            paramName: "supportedResponseTypes",
-            title: "Define the supported response type(s) for this OAuth/OpenID Connect relying party, separated by comma (e.g., <code>code,id_token,token</code>).",
-            options: supportedResponseTypes,
-            allowCreateOption: supportedResponseTypes.length === 0
-        })
-            .data("renderer", function (value) {
-                return ["java.util.HashSet", value.split(",").filter(v => v != null && v !== "")];
-            });
+        const supported = values => (Array.isArray(values) ? values : []).map(value => ({value: value, text: value.toUpperCase()}));
+        const multi = (labelTitle, paramName, title, options, extra = {}) => ({
+            type: "multi",
+            ...extra,
+            labelTitle,
+            paramName,
+            title,
+            options,
+            allowCreateOption: options.length === 0,
+            renderer: hashSet
+        });
+        createWizardFields(containerId, [
+            multi("Scope(s):", "scopes",
+                "Define the scope(s) for this OAuth/OpenID Connect relying party.",
+                supported(discovery.scopes_supported)),
+            multi("Grant Type(s):", "supportedGrantTypes",
+                "Define the supported grant type(s) for this OAuth/OpenID Connect relying party, separated by comma (e.g., <code>authorization_code,refresh_token,client_credentials</code>).",
+                supported(discovery.grant_types_supported), {cssClasses: "advanced-option"}),
+            multi("Response Type(s):", "supportedResponseTypes",
+                "Define the supported response type(s) for this OAuth/OpenID Connect relying party, separated by comma (e.g., <code>code,id_token,token</code>).",
+                supported(discovery.response_types_supported), {cssClasses: "advanced-option"})
+        ]);
     }
 
-
-    createInputField({
-        cssClasses: "advanced-option",
-        labelTitle: "Audience(s)",
-        name: "registeredServiceAudience",
-        paramName: "audience",
-        required: false,
-        containerId: "editServiceWizardOAuthOidcContainer",
-        title: "Define the audience(s) for this OAuth/OpenID Connect relying party, separated by comma."
-    })
-        .data("renderer", function (value) {
-            return ["java.util.HashSet", value.split(",").filter(v => v != null && v !== "")];
-        });
-
-    createInputField({
-        cssClasses: "advanced-option",
-        labelTitle: "Allowed Resources",
-        name: "registeredServiceAllowedResources",
-        paramName: "allowedResources",
-        required: false,
-        containerId: "editServiceWizardOAuthOidcContainer",
-        title: "Define the resource URIs this OAuth/OpenID Connect relying party may request with the <code>resource</code> parameter (RFC 8707), as regular expressions separated by comma. A requested resource must match one in full; requested resources are added to the access token audience."
-    })
-        .data("renderer", function (value) {
-            return ["java.util.HashSet", value.split(",").map(v => v.trim()).filter(v => v !== "")];
-        });
-
-    createInputField({
-        cssClasses: "advanced-option",
-        labelTitle: "JWKS",
-        name: "registeredServiceJwksUrl",
-        paramName: "jwks",
-        required: false,
-        serviceClass: "class-OidcRegisteredService",
-        containerId: "editServiceWizardOAuthOidcContainer",
-        title: "Define the JSON Web Key Set (JWKS) URL for this OpenID Connect relying party."
-    });
-
-    createInputField({
-        cssClasses: "advanced-option",
-        labelTitle: "JWKS Key ID",
-        name: "registeredServiceJwksKeyId",
-        paramName: "jwksKeyId",
-        required: false,
-        serviceClass: "class-OidcRegisteredService",
-        containerId: "editServiceWizardOAuthOidcContainer",
-        title: "Define the JSON Web Key Set (JWKS) Key ID in the keystore for this OpenID Connect relying party."
-    });
-
-    createInputField({
-        cssClasses: "advanced-option",
-        labelTitle: "JWKS Cache Duration",
-        name: "registeredServiceCacheDuration",
-        paramName: "jwksCacheDuration",
-        required: false,
-        serviceClass: "class-OidcRegisteredService",
-        containerId: "editServiceWizardOAuthOidcContainer",
-        title: "Define the cache duration <code>PT5S</code> for the JSON Web Key Set (JWKS) for this OpenID Connect relying party."
-    });
-
-    createInputField({
-        cssClasses: "advanced-option",
-        labelTitle: "ID Token Issuer",
-        name: "registeredServiceIdTokenIssuer",
-        paramName: "idTokenIssuer",
-        required: false,
-        serviceClass: "class-OidcRegisteredService",
-        containerId: "editServiceWizardOAuthOidcContainer",
-        title: "Define the ID token issuer for this OpenID Connect relying party. Override the <code>iss</code> claim in the ID Token, which should only be used in special circumstances. Do NOT use this setting carelessly as the ID token’s issuer MUST ALWAYS match the identity provider’s issuer."
-    });
-
-    createInputField({
-        cssClasses: "advanced-option",
-        labelTitle: "ID Token Encryption Algorithm",
-        name: "registeredServiceIdTokenEncryptionAlg",
-        paramName: "idTokenEncryptionAlg",
-        required: false,
-        serviceClass: "class-OidcRegisteredService",
-        containerId: "editServiceWizardOAuthOidcContainer",
-        title: "Define the ID token encryption algorithm for this OpenID Connect relying party."
-    });
-
-    createInputField({
-        cssClasses: "advanced-option",
-        labelTitle: "ID Token Encryption Encoding",
-        name: "registeredServiceIdTokenEncryptionEncoding",
-        paramName: "idTokenEncryptionEncoding",
-        required: false,
-        serviceClass: "class-OidcRegisteredService",
-        containerId: "editServiceWizardOAuthOidcContainer",
-        title: "Define the ID token encryption encoding for this OpenID Connect relying party."
-    });
-
-    createInputField({
-        cssClasses: "advanced-option",
-        labelTitle: "ID Token Signing Algorithm",
-        name: "registeredServiceIdTokenSigningAlg",
-        paramName: "idTokenSigningAlg",
-        required: false,
-        serviceClass: "class-OidcRegisteredService",
-        containerId: "editServiceWizardOAuthOidcContainer",
-        title: "Define the ID token signing algorithm for this OpenID Connect relying party."
-    });
-
-    createInputField({
-        cssClasses: "advanced-option",
-        labelTitle: "User Info Signing Algorithm",
-        name: "registeredServiceUserInfoSigningAlg",
-        paramName: "userInfoSigningAlg",
-        required: false,
-        serviceClass: "class-OidcRegisteredService",
-        containerId: "editServiceWizardOAuthOidcContainer",
-        title: "Define the user info signing algorithm for this OpenID Connect relying party."
-    });
-
-    createInputField({
-        cssClasses: "advanced-option",
-        labelTitle: "User Info Encryption Response Algorithm",
-        name: "registeredServiceUserInfoEncryptionResponseAlg",
-        paramName: "userInfoEncryptedResponseAlg",
-        required: false,
-        serviceClass: "class-OidcRegisteredService",
-        containerId: "editServiceWizardOAuthOidcContainer",
-        title: "Define the user info encryption response algorithm for this OpenID Connect relying party."
-    });
-
-    createInputField({
-        cssClasses: "advanced-option",
-        labelTitle: "User Info Encryption Response Encoding",
-        name: "registeredServiceUserInfoEncryptionResponseEncoding",
-        paramName: "userInfoEncryptedResponseEncoding",
-        required: false,
-        serviceClass: "class-OidcRegisteredService",
-        containerId: "editServiceWizardOAuthOidcContainer",
-        title: "Define the user info encryption response encoding for this OpenID Connect relying party."
-    });
-
-    createInputField({
-        cssClasses: "advanced-option",
-        labelTitle: "JWT Access Token Signing Algorithm",
-        name: "registeredServiceJwtAccessTokenSigningAlg",
-        paramName: "jwtAccessTokenSigningAlg",
-        required: false,
-        containerId: "editServiceWizardOAuthOidcContainer",
-        title: "Define the JWT signing algorithm for access tokens issued to this OAuth/OpenID Connect relying party."
-    });
-
-    createInputField({
-        cssClasses: "advanced-option",
-        labelTitle: "Introspection Response Signing Algorithm",
-        name: "registeredServiceIntrospectionSignedResponseAlg",
-        paramName: "introspectionSignedResponseAlg",
-        required: false,
-        containerId: "editServiceWizardOAuthOidcContainer",
-        title: "Define the signing algorithm for introspection responses issued to this OAuth/OpenID Connect relying party."
-    });
-
-    createInputField({
-        cssClasses: "advanced-option",
-        labelTitle: "Introspection Response Encryption Algorithm",
-        name: "registeredServiceIntrospectionEncryptedResponseAlg",
-        paramName: "introspectionEncryptedResponseAlg",
-        required: false,
-        containerId: "editServiceWizardOAuthOidcContainer",
-        title: "Define the encryption algorithm for introspection responses issued to this OAuth/OpenID Connect relying party."
-    });
-
-    createInputField({
-        cssClasses: "advanced-option",
-        labelTitle: "Introspection Response Encryption Encoding",
-        name: "registeredServiceIntrospectionEncryptedResponseEncoding",
-        paramName: "introspectionEncryptedResponseEncoding",
-        required: false,
-        containerId: "editServiceWizardOAuthOidcContainer",
-        title: "Define the encryption encoding for introspection responses issued to this OAuth/OpenID Connect relying party."
-    });
-
-    createInputField({
-        cssClasses: "advanced-option",
-        labelTitle: "Token Endpoint Authentication Method",
-        name: "registeredServiceTokenEndpointAuthenticationMethod",
-        paramName: "tokenEndpointAuthenticationMethod",
-        required: false,
-        containerId: "editServiceWizardOAuthOidcContainer",
-        title: "Define the token endpoint authentication method for this OAuth/OpenID Connect relying party. Examples include <code>client_secret_basic,client_secret_jwt,etc</code>"
-    });
-
-
-    createInputField({
-        cssClasses: "advanced-option",
-        labelTitle: "Application Type",
-        name: "registeredServiceApplicationType",
-        paramName: "applicationType",
-        required: false,
-        containerId: "editServiceWizardOAuthOidcContainer",
-        serviceClass: "class-OidcRegisteredService",
-        title: "Define the application type for this OpenID Connect relying party (e.g., <code>web, native, user_agent</code>)."
-    });
-
-    createInputField({
-        cssClasses: "advanced-option",
-        labelTitle: "Subject Type",
-        name: "registeredServiceSubjectType",
-        paramName: "subjectType",
-        required: false,
-        containerId: "editServiceWizardOAuthOidcContainer",
-        serviceClass: "class-OidcRegisteredService",
-        title: "Define the subject type for this OpenID Connect relying party (e.g., <code>public,pairwise</code>)."
-    });
-
-    createInputField({
-        cssClasses: "advanced-option",
-        labelTitle: "Sector Identifier URI",
-        name: "registeredServiceSectorIdentifierUri",
-        paramName: "sectorIdentifierUri",
-        required: false,
-        containerId: "editServiceWizardOAuthOidcContainer",
-        serviceClass: "class-OidcRegisteredService",
-        title: "Define the sector identifier URI for this OpenID Connect relying party."
-    });
-
-    createSelectField({
-        cssClasses: "advanced-option",
-        containerId: "editServiceWizardOAuthOidcContainer",
-        labelTitle: "Backchannel Token Delivery Mode:",
-        paramName: "backchannelTokenDeliveryMode",
-        serviceClass: "class-OidcRegisteredService",
-        options: [
-            {value: "", text: "DEFAULT", selected: true},
-            {value: "ping", text: "PING"},
-            {value: "push", text: "PUSH"},
-            {value: "poll", text: "POLL"}
-        ],
-        helpText: "Specify the backchannel token delivery mode for this OpenID Connect relying party."
-    });
-
-    createInputField({
-        cssClasses: "advanced-option",
-        labelTitle: "Backchannel Client Notification Endpoint",
-        name: "registeredServiceBackchannelClientNotificationEndpoint",
-        paramName: "backchannelClientNotificationEndpoint",
-        required: false,
-        serviceClass: "class-OidcRegisteredService",
-        containerId: "editServiceWizardOAuthOidcContainer",
-        title: "Define the backchannel client notification endpoint for this OpenID Connect relying party."
-    });
-
-    createInputField({
-        cssClasses: "advanced-option",
-        labelTitle: "Backchannel Authentication Request Signing Algorithm",
-        name: "registeredServiceBackchannelAuthenticationRequestSigningAlg",
-        paramName: "backchannelAuthenticationRequestSigningAlg",
-        required: false,
-        serviceClass: "class-OidcRegisteredService",
-        containerId: "editServiceWizardOAuthOidcContainer",
-        title: "Define the algorithm this OpenID Connect relying party signs backchannel authentication requests with."
-    });
+    createWizardFields(containerId, [
+        advanced("Audience(s)", "Audience", "audience",
+            "Define the audience(s) for this OAuth/OpenID Connect relying party, separated by comma.",
+            {renderer: hashSet}),
+        advanced("Allowed Resources", "AllowedResources", "allowedResources",
+            "Define the resource URIs this OAuth/OpenID Connect relying party may request with the <code>resource</code> parameter (RFC 8707), as regular expressions separated by comma. A requested resource must match one in full; requested resources are added to the access token audience.",
+            {renderer: palantirCollectionRenderer("java.util.HashSet", true)}),
+        advanced("JWKS", "JwksUrl", "jwks",
+            "Define the JSON Web Key Set (JWKS) URL for this OpenID Connect relying party.", oidc),
+        advanced("JWKS Key ID", "JwksKeyId", "jwksKeyId",
+            "Define the JSON Web Key Set (JWKS) Key ID in the keystore for this OpenID Connect relying party.", oidc),
+        advanced("JWKS Cache Duration", "CacheDuration", "jwksCacheDuration",
+            "Define the cache duration <code>PT5S</code> for the JSON Web Key Set (JWKS) for this OpenID Connect relying party.", oidc),
+        advanced("ID Token Issuer", "IdTokenIssuer", "idTokenIssuer",
+            "Define the ID token issuer for this OpenID Connect relying party. Override the <code>iss</code> claim in the ID Token, which should only be used in special circumstances. Do NOT use this setting carelessly as the ID token’s issuer MUST ALWAYS match the identity provider’s issuer.", oidc),
+        advanced("ID Token Encryption Algorithm", "IdTokenEncryptionAlg", "idTokenEncryptionAlg",
+            "Define the ID token encryption algorithm for this OpenID Connect relying party.", oidc),
+        advanced("ID Token Encryption Encoding", "IdTokenEncryptionEncoding", "idTokenEncryptionEncoding",
+            "Define the ID token encryption encoding for this OpenID Connect relying party.", oidc),
+        advanced("ID Token Signing Algorithm", "IdTokenSigningAlg", "idTokenSigningAlg",
+            "Define the ID token signing algorithm for this OpenID Connect relying party.", oidc),
+        advanced("User Info Signing Algorithm", "UserInfoSigningAlg", "userInfoSigningAlg",
+            "Define the user info signing algorithm for this OpenID Connect relying party.", oidc),
+        advanced("User Info Encryption Response Algorithm", "UserInfoEncryptionResponseAlg", "userInfoEncryptedResponseAlg",
+            "Define the user info encryption response algorithm for this OpenID Connect relying party.", oidc),
+        advanced("User Info Encryption Response Encoding", "UserInfoEncryptionResponseEncoding", "userInfoEncryptedResponseEncoding",
+            "Define the user info encryption response encoding for this OpenID Connect relying party.", oidc),
+        advanced("JWT Access Token Signing Algorithm", "JwtAccessTokenSigningAlg", "jwtAccessTokenSigningAlg",
+            "Define the JWT signing algorithm for access tokens issued to this OAuth/OpenID Connect relying party."),
+        advanced("Introspection Response Signing Algorithm", "IntrospectionSignedResponseAlg", "introspectionSignedResponseAlg",
+            "Define the signing algorithm for introspection responses issued to this OAuth/OpenID Connect relying party."),
+        advanced("Introspection Response Encryption Algorithm", "IntrospectionEncryptedResponseAlg", "introspectionEncryptedResponseAlg",
+            "Define the encryption algorithm for introspection responses issued to this OAuth/OpenID Connect relying party."),
+        advanced("Introspection Response Encryption Encoding", "IntrospectionEncryptedResponseEncoding", "introspectionEncryptedResponseEncoding",
+            "Define the encryption encoding for introspection responses issued to this OAuth/OpenID Connect relying party."),
+        advanced("Token Endpoint Authentication Method", "TokenEndpointAuthenticationMethod", "tokenEndpointAuthenticationMethod",
+            "Define the token endpoint authentication method for this OAuth/OpenID Connect relying party. Examples include <code>client_secret_basic,client_secret_jwt,etc</code>"),
+        advanced("Application Type", "ApplicationType", "applicationType",
+            "Define the application type for this OpenID Connect relying party (e.g., <code>web, native, user_agent</code>).", oidc),
+        advanced("Subject Type", "SubjectType", "subjectType",
+            "Define the subject type for this OpenID Connect relying party (e.g., <code>public,pairwise</code>).", oidc),
+        advanced("Sector Identifier URI", "SectorIdentifierUri", "sectorIdentifierUri",
+            "Define the sector identifier URI for this OpenID Connect relying party.", oidc),
+        {
+            type: "select",
+            cssClasses: "advanced-option",
+            labelTitle: "Backchannel Token Delivery Mode:",
+            paramName: "backchannelTokenDeliveryMode",
+            ...oidc,
+            options: [
+                {value: "", text: "DEFAULT", selected: true},
+                {value: "ping", text: "PING"},
+                {value: "push", text: "PUSH"},
+                {value: "poll", text: "POLL"}
+            ],
+            helpText: "Specify the backchannel token delivery mode for this OpenID Connect relying party."
+        },
+        advanced("Backchannel Client Notification Endpoint", "BackchannelClientNotificationEndpoint", "backchannelClientNotificationEndpoint",
+            "Define the backchannel client notification endpoint for this OpenID Connect relying party.", oidc),
+        advanced("Backchannel Authentication Request Signing Algorithm", "BackchannelAuthenticationRequestSigningAlg", "backchannelAuthenticationRequestSigningAlg",
+            "Define the algorithm this OpenID Connect relying party signs backchannel authentication requests with.", oidc)
+    ]);
 }
 
 function createRegisteredServiceClientSecretsField(containerId) {
