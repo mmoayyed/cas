@@ -907,8 +907,8 @@ class OidcAccessTokenEndpointControllerTests {
             return jwt.serialize();
         }
 
-        private MockHttpServletRequestBuilder outsideSubjectRequest(final OidcRegisteredService registeredService, final String subjectToken,
-                                                                    final OAuth20TokenExchangeTypes subjectTokenType) {
+        private static MockHttpServletRequestBuilder outsideSubjectRequest(final OidcRegisteredService registeredService, final String subjectToken,
+                                                                           final OAuth20TokenExchangeTypes subjectTokenType) {
             return post("/cas/" + OidcConstants.BASE_OIDC_URL + '/' + OidcConstants.TOKEN_URL)
                 .secure(true)
                 .param(OAuth20Constants.CLIENT_ID, registeredService.getClientId())
@@ -919,8 +919,8 @@ class OidcAccessTokenEndpointControllerTests {
                 .queryParam(OAuth20Constants.GRANT_TYPE, OAuth20GrantTypes.TOKEN_EXCHANGE.getType());
         }
 
-        private MockHttpServletRequestBuilder identityAssertionGrantRedemptionRequest(final OidcRegisteredService registeredService,
-                                                                                      final String grant) {
+        private static MockHttpServletRequestBuilder identityAssertionGrantRedemptionRequest(final OidcRegisteredService registeredService,
+                                                                                             final String grant) {
             return post("/cas/" + OidcConstants.BASE_OIDC_URL + '/' + OidcConstants.TOKEN_URL)
                 .secure(true)
                 .param(OAuth20Constants.CLIENT_ID, registeredService.getClientId())
@@ -930,9 +930,9 @@ class OidcAccessTokenEndpointControllerTests {
                 .param(OAuth20Constants.ASSERTION, grant);
         }
 
-        private MockHttpServletRequestBuilder identityAssertionGrantRequest(final OidcRegisteredService registeredService,
-                                                                            final String subjectToken, final String subjectTokenType,
-                                                                            final String audience) {
+        private static MockHttpServletRequestBuilder identityAssertionGrantRequest(final OidcRegisteredService registeredService,
+                                                                                   final String subjectToken, final String subjectTokenType,
+                                                                                   final String audience) {
             return post("/cas/" + OidcConstants.BASE_OIDC_URL + '/' + OidcConstants.TOKEN_URL)
                 .secure(true)
                 .param(OAuth20Constants.CLIENT_ID, registeredService.getClientId())
