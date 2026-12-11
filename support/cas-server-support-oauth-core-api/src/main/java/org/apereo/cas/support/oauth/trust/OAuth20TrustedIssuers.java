@@ -20,6 +20,11 @@ public interface OAuth20TrustedIssuers {
     String BEAN_NAME = "oauthTrustedIssuers";
 
     /**
+     * The clock skew allowed when the expiration and not-before times of a token are verified.
+     */
+    Duration MAXIMUM_CLOCK_SKEW = Duration.ofSeconds(60);
+
+    /**
      * The trusted issuer a token claims, read from its {@code iss} claim before anything is verified. A token that is
      * not a signed JWT, or whose issuer is not trusted, gives nothing; what it claims is to be verified with
      * {@link #verify(String, Set)}.
@@ -40,14 +45,6 @@ public interface OAuth20TrustedIssuers {
      * @throws Exception when the token is not issued by a trusted issuer or cannot be verified
      */
     JWTClaimsSet verify(String token, Set<JOSEObjectType> types) throws Exception;
-
-    /**
-     * The audiences, other than this server, that subject tokens of the issuer may name.
-     *
-     * @param issuer the issuer
-     * @return the audiences
-     */
-    Set<String> getAudiences(String issuer);
 
     /**
      * Whether any issuer is trusted.

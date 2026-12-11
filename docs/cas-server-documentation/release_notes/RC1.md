@@ -319,8 +319,8 @@ These numbers come from single runs on one machine and show orders of magnitude 
   used by the client it was issued to. An authorization request that named another client could be answered from the
   pushed request after the consent and access strategy of the named client were applied; it is now refused with an error
   page.
-- {: .fixed data-area="oidc"} An OpenID Connect authorization request with `prompt=none` for an application that would ask
-  for consent is answered with [`consent_required`](../authentication/OIDC-Authentication-Clients-ScopeApproval.html#silent-requests)
+- {: .fixed data-area="oidc"} An authorization request with `prompt=none` for an application that would ask
+  for consent, at the OpenID Connect or the OAuth authorization endpoint, is answered with [`consent_required`](../authentication/OIDC-Authentication-Clients-ScopeApproval.html#silent-requests)
   at the validated redirect URI, instead of showing the consent screen. Applications that renew sessions silently should
   bypass the approval prompt, since consent remembered by the browser no longer applies to such requests. The `prompt` and
   `max_age` of a request object or a pushed authorization request are honored as if they were sent as parameters,
@@ -329,7 +329,7 @@ These numbers come from single runs on one machine and show orders of magnitude 
   a pushed authorization request or a request object. A refused dynamic registration is logged as a warning without a
   stack trace.
 - {: .fixed data-area="oidc"} CAS fetches [OpenID Connect client keys](../authentication/OIDC-Authentication-JWKS-Clients.html)
-  using the IP addresses it validated. Remote key sets must be reachable directly from CAS. [OpenID Federation](../authentication/OIDC-Authentication-Federation.html)
+  using the IP addresses it validated, and read no key set larger than 1 MiB. Remote key sets must be reachable directly from CAS. [OpenID Federation](../authentication/OIDC-Authentication-Federation.html)
   requests sent directly connect to the addresses CAS validated as well.
 - {: .fixed data-area="oidc"} Clients that register [dynamically](../authentication/OIDC-Authentication-Dynamic-Registration.html)
   or through a client ID metadata document without asking for scopes no longer receive `uma_protection` and
@@ -356,7 +356,8 @@ These numbers come from single runs on one machine and show orders of magnitude 
   now activates the matching multifactor authentication provider, as `acr_values` does.
 - {: .changed data-area="oidc"} A [loopback redirect URI](../authentication/OAuth-Authentication-Clients.html#loopback-redirect-uris),
   `http` on `localhost`, `127.0.0.1` or `[::1]`, is accepted whatever its port, as RFC 8252 and OAuth 2.1 require for
-  native and command-line applications such as MCP clients.
+  native and command-line applications such as MCP clients, including when errors such as `login_required` or
+  `unmet_authentication_requirements` are sent back and when the request resumes after login.
 - {: .fixed data-area="oidc"} A token request must name the redirect URI of the authorization request its code was issued
   for, not merely another redirect URI of the client. Tokens are never returned in the query of a redirect URI, and an ID
   token is only returned from the authorization endpoint for a request that carries a `nonce`.
@@ -383,12 +384,18 @@ These numbers come from single runs on one machine and show orders of magnitude 
   (`cas.authn.oauth.trusted-issuers`{: .cas-setting}), with their keys named in settings or fetched from their published
   metadata. Applications whose token exchange policy lists such an issuer can
   [exchange its tokens](../authentication/OAuth-ProtocolFlow-TokenExchange.html#trusted-issuers), JWTs or the ID tokens of
-  another OpenID provider, for an access token of CAS, and OpenID Connect applications can
+  another OpenID provider, issued for CAS or for an audience the policy lists, for an access token of CAS, and OpenID Connect applications can
   [redeem the identity assertion grants](../authentication/OIDC-Authentication-JWT-Bearer.html#identity-assertion-grants)
   (ID-JAG) it issues for CAS with the JWT bearer grant, which the discovery document advertises. The subject of such a
   token names the user, resolved as CAS resolves any user, to whom the application's access strategy applies, and none of
-  its other claims are carried over; tokens bound to a DPoP key or client certificate need their proof. Palantir edits
+  its other claims are carried over; tokens bound to a DPoP key or client certificate need their proof. Each identity
+  assertion grant is redeemed once, and refusals use the error codes the specification profiles. Palantir edits
   the new policy field. The JWT bearer grant documentation also names the grant type correctly now.
+- {: .fixed data-area="oidc"} A `prompt` or `max_age` in a request object or pushed authorization request now replaces
+  the one of the authorize URL, as RFC 9101 requires, instead of both applying. The `unmet_authentication_requirements`
+  error is sent the way the request asked for its answer, in the fragment for implicit and hybrid clients by default or
+  with a form post, rather than always in the query, and only to a redirect URI registered by the application the request
+  names; it could be sent to the redirect URI of another application.
 
 ### MCP Server
 {: .new data-area="operations"}
@@ -438,6 +445,10 @@ The [MCP server](../installation/Admin-MCP-Server.html) offers more tools, promp
   [list and end](../installation/Admin-MCP-Server.html#transport) the MCP sessions of a node.
 - {: .fixed data-area="operations"} The time limit of MCP tools that call systems outside of CAS applies even when the
   tools that change CAS are turned off.
+- {: .fixed data-area="operations"} Browsers are no longer refused at the MCP endpoint, Palantir's MCP Server page
+  included, when the CAS server name carries the default port of its scheme, such as `:443`. Failed authentications at the
+  MCP endpoint are only counted while throttling is on, and only as many per client address as the throttling threshold,
+  so requests with bad credentials can no longer grow the memory of CAS.
 
 ### REST Ticket API
 {: .fixed data-area="protocols"}
@@ -579,6 +590,9 @@ The [MCP server](../installation/Admin-MCP-Server.html) offers more tools, promp
 ## Other Stuff
 
 - {: .fixed} [Themed protocol views](../ux/User-Interface-Customization-ThemedViews.html) keep each request’s theme isolated. CAS ignores malformed theme names in request headers and cookies.
+- {: .fixed data-area="operations"} Actuator endpoints that import a single record as JSON, such as consent decisions,
+  registered services, trusted devices and multifactor registrations, refuse a document larger than an archive record may
+  be (1 MiB) with `413 Content Too Large`, instead of reading the whole request body.
 - {: .changed data-area="operations"} When CAS reads JSON that names the class of a value, such as tickets in a ticket
   registry or records in JSON and REST repositories, it refuses classes it does not know where the declared type is a
   general one: an object, a number, a collection or map entry. CAS classes, classes that extend or implement them, common

@@ -101,4 +101,6 @@ system picks when they start. As [RFC 8252](https://www.rfc-editor.org/rfc/rfc82
 a redirect URI that uses `http` on `localhost`, an address of `127.0.0.0/8` or `[::1]` is accepted whatever its port:
 it is allowed when the `serviceId` matches it without its port, such as `^http://127\.0\.0\.1/callback$`, or when the
 `serviceId` names it literally with another port, as the `serviceId` of a client registered dynamically or through a client
-ID metadata document does. The path and query must still match. Any other redirect URI is matched with its port.
+ID metadata document does. The path and query must still match. Any other redirect URI is matched with its port. The
+same rule applies wherever CAS sends a response or an error to the redirect URI, such as `login_required` for a silent
+request or after the login when the request resumes.

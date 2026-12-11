@@ -57,7 +57,7 @@ application or globally.
 ## Silent Requests
 
 An authorization request that carries `prompt=none`, in its parameters, its request object or its pushed authorization
-request, never shows the consent screen. When the application would ask the user
+request, never shows the consent screen, whether it reaches the OpenID Connect or the OAuth authorization endpoint. When the application would ask the user
 for consent, CAS answers the application with the `consent_required` error at its redirect URI instead, as
 the [OpenID Connect specification](https://openid.net/specs/openid-connect-core-1_0.html#AuthError) describes. Approvals
 remembered by the browser are kept on the consent screen itself, so they cannot be used for such requests: an application that

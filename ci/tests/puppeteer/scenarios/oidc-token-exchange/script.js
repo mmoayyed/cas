@@ -524,6 +524,15 @@ async function verifyTrustedOutsideIssuer() {
     assert(exchanged.refresh_token === undefined);
     assert(exchanged.expires_in <= 120);
 
+    await cas.log("Exchanging a JWT of a trusted outside issuer issued to the application's client at that issuer...");
+    const forClient = await cas.doPost(`${BASE_TOKEN_URL}?${exchangeParams(await signOutsideToken("JWT", {...claims, aud: "outside-client"}))}`, "", {
+        "Content-Type": "application/json",
+        "Authorization": `Basic ${btoa("client:secret")}`
+    }, (res) => res.data, (error) => {
+        throw `Operation failed to exchange the token issued to the client at the trusted outside issuer: ${error}`;
+    });
+    assert(forClient.access_token !== undefined);
+
     await cas.log("Tokens of a trusted outside issuer are refused for other token types, other audiences, or applications that do not list the issuer...");
     await verifyRefusedExchange(`${exchangeParams(subjectToken)}&requested_token_type=${encodeURIComponent("urn:ietf:params:oauth:token-type:refresh_token")}`,
         "client:secret", "invalid_request");
@@ -544,9 +553,11 @@ async function verifyTrustedOutsideIssuer() {
     assert(redeemed.token_type === "Bearer");
     assert(redeemed.refresh_token === undefined);
     assert(redeemed.scope.split(" ").includes("openid"));
-    await verifyRefusedExchange(grantParams(await signOutsideToken("oauth-id-jag+jwt", {...claims, client_id: "client2"})),
+    await cas.log("An identity assertion grant is redeemed once...");
+    await verifyRefusedExchange(grantParams(grant), "client:secret", "invalid_grant");
+    await verifyRefusedExchange(grantParams(await signOutsideToken("oauth-id-jag+jwt", {...claims, jti: crypto.randomUUID(), client_id: "client2"})),
         "client:secret", "invalid_grant");
-    await verifyRefusedExchange(grantParams(await signOutsideToken("oauth-id-jag+jwt", {...claims, client_id: "client", aud: "https://other.example.org"})),
+    await verifyRefusedExchange(grantParams(await signOutsideToken("oauth-id-jag+jwt", {...claims, jti: crypto.randomUUID(), client_id: "client", aud: "https://other.example.org"})),
         "client:secret", "invalid_grant");
 
     await cas.doGet("https://localhost:8443/cas/oidc/.well-known/openid-configuration", (res) => {

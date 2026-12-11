@@ -13,6 +13,7 @@ import org.apereo.cas.oidc.web.flow.OidcWebflowConfigurer;
 import org.apereo.cas.oidc.web.flow.account.OidcAccountProfileAccessTokenAction;
 import org.apereo.cas.oidc.web.flow.account.OidcAccountProfileRemoveAccessTokenAction;
 import org.apereo.cas.services.ServicesManager;
+import org.apereo.cas.support.oauth.web.response.callback.OAuth20AuthorizationModelAndViewBuilder;
 import org.apereo.cas.ticket.registry.TicketRegistry;
 import org.apereo.cas.util.spring.boot.ConditionalOnFeatureEnabled;
 import org.apereo.cas.web.flow.CasWebflowConfigurer;
@@ -54,8 +55,10 @@ class OidcWebflowConfiguration {
     @RefreshScope(proxyMode = ScopedProxyMode.DEFAULT)
     public CasWebflowExceptionHandler oidcUnmetAuthenticationRequirementWebflowExceptionHandler(
         @Qualifier(OidcConfigurationContext.BEAN_NAME)
-        final OidcConfigurationContext oidcConfigurationContext) {
-        return new OidcUnmetAuthenticationRequirementWebflowExceptionHandler(oidcConfigurationContext);
+        final OidcConfigurationContext oidcConfigurationContext,
+        @Qualifier("oauthAuthorizationModelAndViewBuilder")
+        final OAuth20AuthorizationModelAndViewBuilder oauthAuthorizationModelAndViewBuilder) {
+        return new OidcUnmetAuthenticationRequirementWebflowExceptionHandler(oidcConfigurationContext, oauthAuthorizationModelAndViewBuilder);
     }
 
     @ConditionalOnMissingBean(name = "oidcCasWebflowExecutionPlanConfigurer")

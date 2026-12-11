@@ -171,7 +171,9 @@ Protocol behavior (token errors, resource indicators, discovery, DPoP, client ID
 - `OidcUnmetAuthenticationRequirementWebflowExceptionHandler` sends `unmet_authentication_requirements` through the
   authorization model-and-view builder: the requested `response_mode`, else the fragment for response types with `token`
   or `id_token`; a redirect view becomes `requestScope.url`, a form post fills `originalUrl`/`parameters` and answers `post`
-  (the login flow's authentication failure state has a `post` transition to the post view).
+  (the login flow's authentication failure state has a `post` transition to the post view). It finds the application by
+  the request's `client_id` (never by redirect URI, which could pick another client's application) and refuses, with
+  `UnauthorizedServiceException`, a redirect URI that `OAuth20Utils.checkCallbackValid` does not accept.
 - Access strategies at the authorization endpoint (`buildAccessStrategyPrincipal`) and at the authorization-code exchange
   see the principal's attributes merged with the attributes of the SSO session's root authentication (TGT id from the
   profile attribute `TicketGrantingTicket.class.getName()`; the profile's authentication attributes when stateless), as

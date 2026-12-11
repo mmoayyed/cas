@@ -63,6 +63,8 @@ public class DefaultRegisteredServiceOAuthTokenExchangePolicy implements Registe
 
     private Set<String> allowedSubjectIssuers;
 
+    private Set<String> allowedSubjectAudiences;
+
     private boolean requireActorToken;
 
     private boolean allowRefreshTokenSubject;
@@ -231,6 +233,18 @@ public class DefaultRegisteredServiceOAuthTokenExchangePolicy implements Registe
     @Override
     public boolean isSubjectIssuerAllowed(final String issuer) {
         return allowedSubjectIssuers != null && allowedSubjectIssuers.contains(issuer);
+    }
+
+    /**
+     * Whether a token of a trusted issuer outside CAS that names the audience is issued for this client: the audience
+     * must be one of {@link #allowedSubjectAudiences}, exactly.
+     *
+     * @param audience the audience the token names
+     * @return true/false
+     */
+    @Override
+    public boolean isSubjectAudienceAllowed(final String audience) {
+        return allowedSubjectAudiences != null && allowedSubjectAudiences.contains(audience);
     }
 
     /**

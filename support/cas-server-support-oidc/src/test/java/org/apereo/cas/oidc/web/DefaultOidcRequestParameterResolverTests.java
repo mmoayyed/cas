@@ -221,7 +221,8 @@ class DefaultOidcRequestParameterResolverTests extends AbstractOidcTests {
 
     /**
      * The prompt of a request object takes part in the request (OpenID Connect Core 1.0, section 6.3.3), except
-     * {@code login}, which CAS can only take off the authorize URL once the end-user logged in again.
+     * {@code login}, which CAS can only take off the authorize URL once the end-user logged in again; it replaces the
+     * prompt of the authorize URL (RFC 9101, section 5).
      */
     @Test
     void verifyPromptOfRequestObject() throws Throwable {
@@ -236,6 +237,7 @@ class DefaultOidcRequestParameterResolverTests extends AbstractOidcTests {
         val jwt = new SignedJWT(new JWSHeader(JWSAlgorithm.HS256), claims);
         jwt.sign(new MACSigner(service.getClientSecret().getBytes(StandardCharsets.UTF_8)));
         val request = requestWith(service.getClientId(), jwt.serialize());
+        request.addParameter(OAuth20Constants.PROMPT, OidcConstants.PROMPT_CONSENT);
         assertEquals(Set.of(OidcConstants.PROMPT_NONE), oauthRequestParameterResolver.resolveSupportedPromptValues(request));
         assertEquals("none login", oauthRequestParameterResolver.resolveEmbeddedRequestParameter(request, OAuth20Constants.PROMPT).orElseThrow());
         assertEquals("300", oauthRequestParameterResolver.resolveEmbeddedRequestParameter(request, OidcConstants.MAX_AGE).orElseThrow());
@@ -265,6 +267,7 @@ class DefaultOidcRequestParameterResolverTests extends AbstractOidcTests {
         val request = new MockHttpServletRequest();
         request.addParameter(OAuth20Constants.CLIENT_ID, service.getClientId());
         request.addParameter(OidcConstants.REQUEST_URI, ticket.getId());
+        request.addParameter(OAuth20Constants.PROMPT, OidcConstants.PROMPT_NONE);
         assertEquals(Set.of(OidcConstants.PROMPT_CONSENT), oauthRequestParameterResolver.resolveSupportedPromptValues(request));
         assertEquals("0", oauthRequestParameterResolver.resolveEmbeddedRequestParameter(request, OidcConstants.MAX_AGE).orElseThrow());
 

@@ -44,6 +44,7 @@ import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.mock.web.MockHttpSession;
 import org.springframework.test.web.servlet.MvcResult;
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders;
+import org.springframework.web.servlet.ModelAndView;
 import org.springframework.web.servlet.view.RedirectView;
 import jakarta.servlet.http.Cookie;
 import static org.junit.jupiter.api.Assertions.*;
@@ -570,6 +571,42 @@ class OAuth20AuthorizeEndpointControllerTests extends AbstractOAuth20Tests {
         val result = performAuthorizeRequest(mockRequest);
         assertEquals(OAuth20Constants.CONFIRM_VIEW, getModelAndView(result).getViewName());
         assertNotNull(getModelAndView(result).getModel().get("approvalKey"));
+    }
+
+    /**
+     * A request asking for {@code prompt=none} for an application that asks for consent is answered with
+     * {@code consent_required} and the state at its redirect URI, without the consent view.
+     */
+    @Test
+    void verifyPromptNoneAnswersConsentRequired() throws Throwable {
+        val service = getOAuthRegisteredService(REDIRECT_URI, SERVICE_NAME);
+        service.setBypassApprovalPrompt(false);
+        servicesManager.save(service);
+
+        val mockRequest = new MockHttpServletRequest(HttpMethod.GET.name(), CONTEXT + OAuth20Constants.AUTHORIZE_URL);
+        mockRequest.addHeader(HttpHeaders.USER_AGENT, "MSIE");
+        mockRequest.setParameter(OAuth20Constants.CLIENT_ID, service.getClientId());
+        mockRequest.setParameter(OAuth20Constants.REDIRECT_URI, REDIRECT_URI);
+        mockRequest.setParameter(OAuth20Constants.RESPONSE_TYPE, OAuth20ResponseTypes.CODE.name().toLowerCase(Locale.ENGLISH));
+        mockRequest.setParameter(OAuth20Constants.PROMPT, OAuth20Constants.PROMPT_NONE);
+        mockRequest.setParameter(OAuth20Constants.STATE, STATE);
+        mockRequest.setServerName(CAS_SERVER);
+        mockRequest.setServerPort(CAS_PORT);
+        mockRequest.setScheme(CAS_SCHEME);
+        mockRequest.setContextPath(StringUtils.EMPTY);
+        val mockResponse = new MockHttpServletResponse();
+
+        configureAuthorizeSessionReplication();
+        mockRequest.setSession(new MockHttpSession());
+        seedAuthorizeRequest(mockRequest, mockResponse, buildCasProfile());
+        val result = performAuthorizeRequest(mockRequest);
+        assertNotEquals(OAuth20Constants.CONFIRM_VIEW, Optional.ofNullable(result.getModelAndView()).map(ModelAndView::getViewName).orElse(null));
+        val redirectUrl = getRedirectUrl(result);
+        assertNotNull(redirectUrl);
+        assertRedirectBaseUrl(redirectUrl, REDIRECT_URI);
+        assertEquals(OAuth20Constants.CONSENT_REQUIRED, getRedirectParameterValue(redirectUrl, OAuth20Constants.ERROR));
+        assertEquals(STATE, getRedirectParameterValue(redirectUrl, OAuth20Constants.STATE));
+        assertNull(getRedirectParameterValue(redirectUrl, OAuth20Constants.CODE));
     }
 
     /**

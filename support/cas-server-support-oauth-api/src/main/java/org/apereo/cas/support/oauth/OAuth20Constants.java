@@ -53,6 +53,11 @@ public interface OAuth20Constants {
     String PROMPT = "prompt";
 
     /**
+     * The prompt value that forbids any authentication or consent user interface.
+     */
+    String PROMPT_NONE = "none";
+
+    /**
      * Device code flow verification uri.
      */
     String DEVICE_VERIFICATION_URI = "verification_uri";
@@ -342,6 +347,11 @@ public interface OAuth20Constants {
      * Access denied error.
      */
     String ACCESS_DENIED = "access_denied";
+
+    /**
+     * Consent of the end-user is required and could not be asked for.
+     */
+    String CONSENT_REQUIRED = "consent_required";
 
     /**
      * Authz pending error.

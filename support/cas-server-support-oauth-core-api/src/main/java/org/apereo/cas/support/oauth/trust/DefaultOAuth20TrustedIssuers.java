@@ -57,8 +57,6 @@ public class DefaultOAuth20TrustedIssuers implements OAuth20TrustedIssuers {
 
     private static final Duration MINIMUM_KEYS_RELOAD_INTERVAL = Duration.ofMinutes(1);
 
-    private static final int MAXIMUM_CLOCK_SKEW_SECONDS = 60;
-
     private final List<OAuthTrustedIssuerProperties> trustedIssuers;
 
     private final Map<String, IssuerKeys> keys = new ConcurrentHashMap<>();
@@ -98,19 +96,9 @@ public class DefaultOAuth20TrustedIssuers implements OAuth20TrustedIssuers {
             (selector, _) -> selectKeys(properties, selector)));
         val claimsVerifier = new DefaultJWTClaimsVerifier<>(null, new JWTClaimsSet.Builder().issuer(issuer).build(),
             Set.of(JWTClaimNames.ISSUER, JWTClaimNames.SUBJECT, JWTClaimNames.EXPIRATION_TIME));
-        claimsVerifier.setMaxClockSkew(MAXIMUM_CLOCK_SKEW_SECONDS);
+        claimsVerifier.setMaxClockSkew(Math.toIntExact(MAXIMUM_CLOCK_SKEW.toSeconds()));
         processor.setJWTClaimsSetVerifier(claimsVerifier);
         return processor.process(token, null);
-    }
-
-    @Override
-    public Set<String> getAudiences(final String issuer) {
-        return findTrustedIssuer(issuer)
-            .map(OAuthTrustedIssuerProperties::getAudiences)
-            .stream()
-            .flatMap(List::stream)
-            .filter(StringUtils::isNotBlank)
-            .collect(Collectors.toCollection(LinkedHashSet::new));
     }
 
     @Override

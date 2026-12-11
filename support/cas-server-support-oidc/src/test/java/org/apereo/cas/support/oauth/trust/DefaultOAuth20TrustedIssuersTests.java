@@ -38,13 +38,11 @@ class DefaultOAuth20TrustedIssuersTests {
         val key = new RSAKeyGenerator(2048).keyID("idp").generate();
         val trustedIssuers = new DefaultOAuth20TrustedIssuers(List.of(new OAuthTrustedIssuerProperties()
             .setIssuer(ISSUER)
-            .setJwks("{\"keys\":[" + key.toPublicJWK().toJSONString() + "]}")
-            .setAudiences(List.of("outside-client"))));
+            .setJwks("{\"keys\":[" + key.toPublicJWK().toJSONString() + "]}")));
         assertFalse(trustedIssuers.isEmpty());
         val token = sign(new RSASSASigner(key), JWSAlgorithm.RS256, key.getKeyID(), JOSEObjectType.JWT, claims(ISSUER).build());
         assertEquals(Optional.of(ISSUER), trustedIssuers.findIssuer(token));
         assertEquals("casuser", trustedIssuers.verify(token, JWT_TYPES).getSubject());
-        assertEquals(Set.of("outside-client"), trustedIssuers.getAudiences(ISSUER));
 
         assertTrue(trustedIssuers.findIssuer("not-a-jwt").isEmpty());
         assertTrue(trustedIssuers.findIssuer(sign(new RSASSASigner(key), JWSAlgorithm.RS256, key.getKeyID(), JOSEObjectType.JWT,

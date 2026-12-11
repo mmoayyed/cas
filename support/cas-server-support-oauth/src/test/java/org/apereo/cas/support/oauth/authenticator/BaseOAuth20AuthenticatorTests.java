@@ -257,7 +257,7 @@ public abstract class BaseOAuth20AuthenticatorTests {
 
         val refreshToken = mock(OAuth20RefreshToken.class);
         when(refreshToken.getCreationTime()).thenReturn(ZonedDateTime.now(Clock.systemUTC()));
-        when(refreshToken.getId()).thenReturn("ABCD");
+        when(refreshToken.getId()).thenReturn(OAuth20RefreshToken.PREFIX + '-' + UUID.randomUUID());
         when(refreshToken.getTicketGrantingTicket()).thenReturn(tgt);
         when(refreshToken.getAuthentication()).thenReturn(tgt.getAuthentication());
         when(refreshToken.getClientId()).thenReturn(service.getClientId());

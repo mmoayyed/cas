@@ -84,10 +84,16 @@ class OidcJsonWebKeyStoreUtilsTests extends AbstractOidcTests {
         key.setKeyId("published");
         key.setUse(Use.SIGNATURE);
         val service = getOidcRegisteredService();
+        val oversized = "{\"keys\":[%s],\"padding\":\"%s\"}".formatted(key.toJson(), "a".repeat(1024 * 1024));
         try (val keysServer = new MockWebServer(false, new JsonWebKeySet(key).toJson());
-             val redirectingServer = new MockWebServer(false, "{\"keys\":[]}")) {
+             val redirectingServer = new MockWebServer(false, "{\"keys\":[]}");
+             val oversizedServer = new MockWebServer(false, oversized)) {
             keysServer.start();
             redirectingServer.start();
+            oversizedServer.start();
+            service.setJwks("http://localhost:%s/jwks".formatted(oversizedServer.getPort()));
+            assertTrue(OidcJsonWebKeyStoreUtils.getJsonWebKeySet(service, applicationContext, Optional.of(OidcJsonWebKeyUsage.SIGNING)).isEmpty());
+
             service.setJwks("http://localhost:%s/jwks".formatted(keysServer.getPort()));
             val published = OidcJsonWebKeyStoreUtils.getJsonWebKeySet(service, applicationContext, Optional.of(OidcJsonWebKeyUsage.SIGNING));
             assertEquals("published", published.orElseThrow().getJsonWebKeys().getFirst().getKeyId());

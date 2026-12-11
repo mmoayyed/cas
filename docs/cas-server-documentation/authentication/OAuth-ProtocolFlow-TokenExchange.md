@@ -434,7 +434,9 @@ refused.
 A token of a trusted issuer is accepted as the subject token of a token exchange, as `urn:ietf:params:oauth:token-type:jwt`
 or, for OpenID Connect applications, as `urn:ietf:params:oauth:token-type:id_token`, the ID token of another OpenID
 provider. It must be signed by the issuer, unexpired, and issued for CAS, naming its issuer or token endpoint as its
-audience, or an audience the settings of the issuer add, such as the client id the application has at that issuer. Its
+audience, or an audience the token exchange policy of the application lists, such as the client id the application has
+at that issuer, which it puts in the ID tokens it issues to the application. The audiences are listed per application,
+so that an application cannot exchange a token the issuer issued to another one. Its
 subject names the user: it is resolved as CAS resolves any user, which gives the user the id and attributes CAS knows
 them by, and none of the other claims of the token are carried over; the issuer is trusted to name the user, not to
 describe them. The user never signed in to CAS, so the access strategy of the application is enforced for them at the
@@ -460,12 +462,13 @@ with it, or an issuer the policy does not list is refused with `invalid_request`
   ] ],
   "tokenExchangePolicy": {
     "@class": "org.apereo.cas.support.oauth.services.DefaultRegisteredServiceOAuthTokenExchangePolicy",
-    "allowedSubjectIssuers": [ "java.util.HashSet", [ "https://idp.example.org" ] ]
+    "allowedSubjectIssuers": [ "java.util.HashSet", [ "https://idp.example.org" ] ],
+    "allowedSubjectAudiences": [ "java.util.HashSet", [ "client-at-idp" ] ]
   }
 }
 ```
 
-The same list also lets the application redeem the [identity assertion grants](OIDC-Authentication-JWT-Bearer.html#identity-assertion-grants)
+The same list of issuers also lets the application redeem the [identity assertion grants](OIDC-Authentication-JWT-Bearer.html#identity-assertion-grants)
 those issuers issue for CAS with the JWT bearer grant.
 
 ## Errors

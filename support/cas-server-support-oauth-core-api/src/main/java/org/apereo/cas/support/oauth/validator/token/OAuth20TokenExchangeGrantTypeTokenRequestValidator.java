@@ -165,9 +165,10 @@ public class OAuth20TokenExchangeGrantTypeTokenRequestValidator<T extends OAuth2
      * the server). The token exchange policy of the requesting client must list the issuer (see
      * {@link org.apereo.cas.support.oauth.services.RegisteredServiceOAuthTokenExchangePolicy#isSubjectIssuerAllowed(String)}),
      * checked before anything is fetched or verified. The token must be signed with the keys of that issuer and an
-     * algorithm accepted for it, unexpired, name a subject, and name this server, or an audience the settings of the
-     * issuer add, as its audience, as the receiving server of identity chaining checks (OAuth Identity and
-     * Authorization Chaining Across Domains, section 2.4.2). A token that names an actor ({@code act}) is refused: what
+     * algorithm accepted for it, unexpired, name a subject, and name this server, or an audience the token exchange
+     * policy of the requesting client lists (so never a token the issuer issued to another client), as its audience, as
+     * the receiving server of identity chaining checks (OAuth Identity and Authorization Chaining Across Domains, section
+     * 2.4.2). A token that names an actor ({@code act}) is refused: what
      * the issuer delegated is not carried over. A token bound to a DPoP key or a client certificate ({@code cnf}) needs
      * the request to prove possession of it, as a bound token of CAS does (see
      * {@link #verifyTokenBinding(OAuth20Token, OAuth20UserProfile)}), and a public client, which proves nothing about
@@ -199,10 +200,11 @@ public class OAuth20TokenExchangeGrantTypeTokenRequestValidator<T extends OAuth2
             types.add(new JOSEObjectType("at+jwt"));
         }
         val claims = trustedIssuers.verify(subjectToken, types);
-        val audiences = new HashSet<>(getOwnAudiences());
-        audiences.addAll(trustedIssuers.getAudiences(issuer));
-        if (claims.getAudience() == null || claims.getAudience().stream().noneMatch(audiences::contains)) {
-            throw new IllegalArgumentException("Subject token of issuer %s is not issued for this server".formatted(issuer));
+        val ownAudiences = getOwnAudiences();
+        if (claims.getAudience() == null || claims.getAudience().stream()
+            .noneMatch(audience -> ownAudiences.contains(audience) || tokenExchangePolicy.isSubjectAudienceAllowed(audience))) {
+            throw new IllegalArgumentException("Subject token of issuer %s is not issued for this server or client %s"
+                .formatted(issuer, registeredService.getClientId()));
         }
         if (claims.getClaim(OAuth20Constants.CLAIM_ACT) != null) {
             throw new IllegalArgumentException("Subject token of issuer %s names an actor".formatted(issuer));

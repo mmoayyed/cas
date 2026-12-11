@@ -38,8 +38,10 @@ public class OidcCasClientRedirectActionBuilder extends OAuth20DefaultCasClientR
         val prompts = parameterResolver.resolveSupportedPromptValues(request);
         if (prompts.contains(OidcConstants.PROMPT_NONE)) {
             gateway = true;
-        } else if (prompts.contains(OidcConstants.PROMPT_LOGIN) || OidcRequestSupport.isZeroMaxAgeAuthorizationRequest(request)
-            || oidcRequestSupport.isCasAuthenticationOldForMaxAgeAuthorizationRequest(request)
+        } else if (prompts.contains(OidcConstants.PROMPT_LOGIN)
+            || (!OidcRequestSupport.isEmbeddedRequestParameter(request, parameterResolver, OidcConstants.MAX_AGE)
+                && (OidcRequestSupport.isZeroMaxAgeAuthorizationRequest(request)
+                    || oidcRequestSupport.isCasAuthenticationOldForMaxAgeAuthorizationRequest(request)))
             || OidcRequestSupport.isFreshLoginRequestedByEmbeddedRequest(request, parameterResolver)
             || isCasAuthenticationOlderThanEmbeddedMaxAge(request)) {
             renew = true;

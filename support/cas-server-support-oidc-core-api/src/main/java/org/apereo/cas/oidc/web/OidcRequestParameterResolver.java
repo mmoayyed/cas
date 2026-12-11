@@ -60,25 +60,26 @@ public class OidcRequestParameterResolver extends DefaultOAuth20RequestParameter
     }
 
     /**
-     * The prompt values of the authorization request: those of the authorize URL or form, and those of the request object,
-     * or of the pushed authorization request that the request refers to with {@code request_uri}, which take part in the
-     * request as its other parameters do (OpenID Connect Core 1.0, section 6.3.3; RFC 9101, section 5; RFC 9126,
-     * section 4). These prompt values leave out the {@code prompt=login} of a request object or pushed request: CAS takes
-     * {@code prompt=login} off the authorize URL to resume the request after a fresh login, which it cannot do for those,
-     * so their fresh login is handled through session records instead ({@link org.apereo.cas.oidc.util.OidcEmbeddedFreshLogin}).
+     * The prompt values of the authorization request: those of the request object, or of the pushed authorization request
+     * that the request refers to with {@code request_uri}, when it has a {@code prompt}, which then replaces the one of
+     * the authorize URL or form (OpenID Connect Core 1.0, section 6.3.3; RFC 9101, section 5; RFC 9126, section 4), and
+     * those of the authorize URL or form otherwise. These prompt values leave out the {@code prompt=login} of a request
+     * object or pushed request: CAS takes {@code prompt=login} off the authorize URL to resume the request after a fresh
+     * login, which it cannot do for those, so their fresh login is handled through session records instead
+     * ({@link org.apereo.cas.oidc.util.OidcEmbeddedFreshLogin}).
      *
      * @param request the request
      * @return the prompt values
      */
     @Override
     public Set<String> resolveRequestedPromptValues(final HttpServletRequest request) {
-        val values = super.resolveRequestedPromptValues(request);
-        resolveEmbeddedRequestParameter(request, OAuth20Constants.PROMPT).stream()
-            .map(value -> StringUtils.split(value, ' '))
-            .flatMap(Arrays::stream)
-            .filter(value -> !OidcConstants.PROMPT_LOGIN.equalsIgnoreCase(value))
-            .forEach(values::add);
-        return values;
+        val embedded = resolveEmbeddedRequestParameter(request, OAuth20Constants.PROMPT).filter(StringUtils::isNotBlank);
+        if (embedded.isEmpty()) {
+            return super.resolveRequestedPromptValues(request);
+        }
+        return Arrays.stream(StringUtils.split(embedded.get(), ' '))
+            .filter(prompt -> !OidcConstants.PROMPT_LOGIN.equalsIgnoreCase(prompt))
+            .collect(Collectors.toCollection(LinkedHashSet::new));
     }
 
     /**

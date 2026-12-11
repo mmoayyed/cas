@@ -48,12 +48,6 @@ public class OAuthTrustedIssuerProperties implements Serializable {
         "ES256", "ES384", "ES512", "EdDSA", "Ed25519").collect(Collectors.toCollection(ArrayList::new));
 
     /**
-     * Audiences, other than this server, that a subject token of this issuer presented to the token exchange may name,
-     * such as the client id an application has at the issuer, which the issuer puts in the ID tokens it issues to it.
-     */
-    private List<String> audiences = new ArrayList<>();
-
-    /**
      * How long the keys of the issuer are kept before they are fetched again. Keys are also fetched again, at most once
      * a minute, when a token names a key that is not among them.
      */

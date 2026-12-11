@@ -63,7 +63,8 @@ public class OidcCasAuthenticationInterceptor extends OAuth20CasAuthenticationIn
 
     /**
      * The profile in the session is not used when the authorization request asks for a fresh login, or for a login more
-     * recent than its {@code max_age}. On the authorize URL, {@code prompt=login} and {@code max_age=0} are removed once the
+     * recent than its {@code max_age}. A {@code prompt} or {@code max_age} of a request object or pushed authorization request
+     * replaces the one of the authorize URL. On the authorize URL, {@code prompt=login} and {@code max_age=0} are removed once the
      * end-user logged in again. Those of a request object or a pushed authorization request cannot be removed: they are
      * met by the login that follows the record {@link #preHandle} makes in the session ({@link OidcEmbeddedFreshLogin}),
      * so the request resumes after that login, and on the consent view, without asking again (OpenID Connect Core 1.0,
@@ -77,8 +78,10 @@ public class OidcCasAuthenticationInterceptor extends OAuth20CasAuthenticationIn
     protected boolean isAuthenticationUsable(final HttpServletRequest request, final OAuth20UserProfile profile) {
         val prompts = requestParameterResolver.resolveSupportedPromptValues(request);
         LOGGER.debug("Located OpenID Connect prompts from request as [{}]", prompts);
-        if (prompts.contains(OidcConstants.PROMPT_LOGIN) || OidcRequestSupport.isZeroMaxAgeAuthorizationRequest(request)
-            || OidcRequestSupport.isCasAuthenticationOldForMaxAgeAuthorizationRequest(request, profile)
+        val urlMaxAge = !OidcRequestSupport.isEmbeddedRequestParameter(request, requestParameterResolver, OidcConstants.MAX_AGE);
+        if (prompts.contains(OidcConstants.PROMPT_LOGIN)
+            || (urlMaxAge && (OidcRequestSupport.isZeroMaxAgeAuthorizationRequest(request)
+                || OidcRequestSupport.isCasAuthenticationOldForMaxAgeAuthorizationRequest(request, profile)))
             || OidcRequestSupport.isAuthenticationOlderThanEmbeddedMaxAge(request, requestParameterResolver, profile)) {
             LOGGER.debug("Authorization request asks for a fresh login; the profile in the session is not used");
             return false;

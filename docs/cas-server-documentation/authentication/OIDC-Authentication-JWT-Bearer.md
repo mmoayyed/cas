@@ -64,17 +64,29 @@ the token exchange policy of the application lists.
 
 Unlike the application's own assertions, an ID-JAG is redeemed only by an application that authenticates as it
 otherwise does at the token endpoint; a public application, which proves nothing about itself, only redeems an ID-JAG
-bound to its request. The ID-JAG must be signed by its issuer, unexpired, issued for CAS alone, naming
-the issuer of CAS as its only audience, for the authenticated application, as its `client_id`, and for no actor. An
-ID-JAG bound to a DPoP key or a client certificate, with `cnf`, is redeemed only along with a proof of that key or with
-that certificate; other binding methods are not supported. A DPoP-bound ID-JAG is presented with the JWT bearer grant,
-`urn:ietf:params:oauth:grant-type:jwt-bearer`, along with its DPoP proof; the grant type
-`urn:ietf:params:oauth:grant-type:jwt-dpop` that the specification also names is not supported yet. The resources it names must be absolute URIs the application
-may ask for. Its subject names the user, resolved as CAS resolves any user, and none of its other claims are carried
-over; the user never signed in to CAS, so the access strategy of the application is enforced for them. The access token is granted the scopes the ID-JAG names, without the privileged scopes the application is not
-registered with, and neither an ID token, as CAS issues those only within its own single
-sign-on sessions, nor a refresh token is issued: the application presents the ID-JAG again until it expires, then obtains a new one. Every refusal is
-`invalid_grant`, and an application that does not authenticate is refused with `invalid_client`.
+bound to its request. The ID-JAG must be signed by its issuer, unexpired, carry its identifier (`jti`) and issue time
+(`iat`), and be issued for CAS alone, naming the issuer of CAS as its only audience, for the authenticated application,
+as its `client_id`, and for no actor. An ID-JAG bound to a DPoP key or a client certificate, with `cnf`, is redeemed only
+along with a proof of that key or with that certificate; other binding methods are not supported. A DPoP-bound ID-JAG is
+presented with the JWT bearer grant, `urn:ietf:params:oauth:grant-type:jwt-bearer`, along with its DPoP proof; the grant
+type `urn:ietf:params:oauth:grant-type:jwt-dpop` that the specification also names is not supported yet. The resources
+it names must be absolute URIs; when the application lists the resources it may ask for, the access token is issued for
+those of them the ID-JAG names. Its subject names the user, resolved as CAS resolves any user, and none of its other
+claims are carried over; the user never signed in to CAS, so the access strategy of the application is enforced for
+them. The access token is granted the scopes the ID-JAG names, without the privileged scopes the application is not
+registered with, and neither an ID token, as CAS issues those only within its own single sign-on sessions, nor a refresh
+token is issued.
+
+Each ID-JAG is redeemed once: CAS remembers the issuer and identifier of a redeemed ID-JAG until it expires and refuses
+it if presented again, so the application obtains a new ID-JAG from its identity provider whenever it needs a new access
+token. With a [stateless ticket registry](../ticketing/Stateless-Ticket-Registry.html), which keeps no records, an ID-JAG
+may be presented again until it expires.
+
+| Error            | Reason                                                                                                                                                                       |
+|------------------|------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| `invalid_grant`  | The ID-JAG is not issued by an issuer the application's policy lists, cannot be verified, has expired, lacks its identifier or issue time, was redeemed before, is not issued for CAS or for the application, names an actor, is bound to a key or certificate the request does not prove possession of, or names a resource that is not an absolute URI without a fragment. |
+| `invalid_client` | The application does not authenticate, or is public and presents an ID-JAG that is not bound to its request.                                                                |
+| `access_denied`  | The ID-JAG is valid, but the access strategy of the application refuses its user, or it names no resource the application may ask for.                                     |
 
 ```json
 {

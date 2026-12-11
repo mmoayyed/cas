@@ -899,11 +899,18 @@ class OidcAccessTokenEndpointControllerTests {
 
             registeredService.setAccessStrategy(new DefaultRegisteredServiceAccessStrategy(Map.of("memberOf", Set.of("admins"))));
             servicesManager.save(registeredService);
-            mvc.perform(identityAssertionGrantRedemptionRequest(registeredService,
-                    signOutsideToken(idJagType, identityAssertionGrantClaims(issuer, registeredService).build())))
+            val deniedGrant = signOutsideToken(idJagType, identityAssertionGrantClaims(issuer, registeredService).build());
+            mvc.perform(identityAssertionGrantRedemptionRequest(registeredService, deniedGrant))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.error").value(OAuth20Constants.ACCESS_DENIED))
                 .andExpect(jsonPath("$.access_token").doesNotExist());
+            registeredService.setAccessStrategy(new DefaultRegisteredServiceAccessStrategy());
+            servicesManager.save(registeredService);
+            mvc.perform(identityAssertionGrantRedemptionRequest(registeredService, deniedGrant))
+                .andExpect(status().isOk());
+            mvc.perform(identityAssertionGrantRedemptionRequest(registeredService, deniedGrant))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error").value(OAuth20Constants.INVALID_GRANT));
         }
 
         private static String dpopProof(final ECKey ecJwk) throws Exception {

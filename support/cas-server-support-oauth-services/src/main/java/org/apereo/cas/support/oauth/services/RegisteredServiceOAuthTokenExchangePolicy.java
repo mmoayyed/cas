@@ -85,6 +85,19 @@ public interface RegisteredServiceOAuthTokenExchangePolicy extends Serializable 
     }
 
     /**
+     * Whether a token of a trusted issuer outside CAS that names the audience, other than this server, is issued for
+     * this client, such as the client id the client has at that issuer, which the issuer puts in the ID tokens it issues
+     * to it. A token naming only audiences of other clients is refused, so that a client cannot exchange tokens the
+     * issuer issued to another one.
+     *
+     * @param audience the audience the token names
+     * @return true/false
+     */
+    default boolean isSubjectAudienceAllowed(final String audience) {
+        return false;
+    }
+
+    /**
      * Whether the client may present an actor token issued to another client. A client always acts with its own
      * tokens; with tokens of other clients only when the policy lists them.
      *

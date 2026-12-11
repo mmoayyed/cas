@@ -56,6 +56,8 @@ public class OidcJsonWebKeyStoreUtils {
 
     private static final Duration REMOTE_KEYS_TIMEOUT = Duration.ofSeconds(5);
 
+    private static final long MAXIMUM_REMOTE_KEYS_SIZE = 1024 * 1024;
+
     /**
      * Gets json web key set.
      *
@@ -182,7 +184,7 @@ public class OidcJsonWebKeyStoreUtils {
      * inline. Keys published at an {@code http} or {@code https} URL are never requested at a link-local, unspecified or
      * multicast address, such as the metadata service of a cloud provider, and redirects are not followed, so that a
      * redirect cannot lead there either; addresses of private and loopback networks are allowed, since applications may
-     * run there.
+     * run there. A key set larger than 1 MiB is not read, since the URL may come from open dynamic client registration.
      *
      * @param service        the service
      * @param resourceLoader the resource loader
@@ -211,6 +213,7 @@ public class OidcJsonWebKeyStoreUtils {
                 .redirectsEnabled(false)
                 .maximumRetryAttempts(1)
                 .responseTimeout(REMOTE_KEYS_TIMEOUT)
+                .maximumResponseSize(MAXIMUM_REMOTE_KEYS_SIZE)
                 .build();
             val response = HttpUtils.execute(execution);
             try {

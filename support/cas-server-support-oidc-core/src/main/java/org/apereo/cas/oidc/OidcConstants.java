@@ -87,7 +87,7 @@ public interface OidcConstants {
     /**
      * The Authorization Server MUST NOT display any authentication or consent user interface pages.
      */
-    String PROMPT_NONE = "none";
+    String PROMPT_NONE = OAuth20Constants.PROMPT_NONE;
     /**
      * The Authorization Server SHOULD prompt the End-User for re-authentication.
      */
@@ -349,7 +349,7 @@ public interface OidcConstants {
     /**
      * Indicates consent of the end-user is required and could not be asked for.
      */
-    String CONSENT_REQUIRED = "consent_required";
+    String CONSENT_REQUIRED = OAuth20Constants.CONSENT_REQUIRED;
     /**
      * The confirm/consent view.
      */

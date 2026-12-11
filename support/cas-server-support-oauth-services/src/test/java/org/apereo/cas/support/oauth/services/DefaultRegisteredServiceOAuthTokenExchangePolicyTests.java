@@ -171,6 +171,10 @@ class DefaultRegisteredServiceOAuthTokenExchangePolicyTests {
         assertFalse(policy.isSubjectIssuerAllowed("https://IDP.example.org"));
         assertFalse(policy.isSubjectIssuerAllowed("https://idp.example.org/other"));
         assertFalse(policy.isSubjectIssuerAllowed("https://idp-example.org"));
+        assertFalse(policy.isSubjectAudienceAllowed("outside-client"));
+        policy.setAllowedSubjectAudiences(new HashSet<>(Set.of("outside-client")));
+        assertTrue(policy.isSubjectAudienceAllowed("outside-client"));
+        assertFalse(policy.isSubjectAudienceAllowed("outside-client-2"));
 
         val jsonFile = new File(FileUtils.getTempDirectoryPath(), "%s.json".formatted(UUID.randomUUID()));
         MAPPER.writeValue(jsonFile, policy);

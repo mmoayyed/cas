@@ -5,6 +5,7 @@ import org.apereo.cas.CasProtocolConstants;
 import org.apereo.cas.authentication.AuthenticationException;
 import org.apereo.cas.authentication.MultifactorAuthenticationProviderAbsentException;
 import org.apereo.cas.oidc.AbstractOidcTests;
+import org.apereo.cas.services.UnauthorizedServiceException;
 import org.apereo.cas.util.MockRequestContext;
 import org.apereo.cas.web.flow.CasWebflowConstants;
 import org.apereo.cas.web.flow.authentication.CasWebflowExceptionHandler;
@@ -32,7 +33,7 @@ class OidcUnmetAuthenticationRequirementWebflowExceptionHandlerTests extends Abs
         val context = MockRequestContext.create(applicationContext);
 
         servicesManager.save(getOidcRegisteredService());
-        val serviceUrl = "https://localhost:8443/cas?redirect_uri=https://oauth.example.org";
+        val serviceUrl = "https://localhost:8443/cas?client_id=clientid&redirect_uri=https://oauth.example.org";
         context.setParameter(CasProtocolConstants.PARAMETER_SERVICE, serviceUrl);
 
         val authException = new AuthenticationException(new MultifactorAuthenticationProviderAbsentException());
@@ -49,11 +50,73 @@ class OidcUnmetAuthenticationRequirementWebflowExceptionHandlerTests extends Abs
         val context = MockRequestContext.create(applicationContext);
         servicesManager.save(getOidcRegisteredService());
         context.setParameter(CasProtocolConstants.PARAMETER_SERVICE,
-            "https://localhost:8443/cas?redirect_uri=https://oauth.example.org&state=af0ifjsldkj");
+            "https://localhost:8443/cas?client_id=clientid&redirect_uri=https://oauth.example.org&state=af0ifjsldkj");
 
         val authException = new AuthenticationException(new MultifactorAuthenticationProviderAbsentException());
         oidcUnmetAuthenticationRequirementWebflowExceptionHandler.handle(authException, context);
         val url = context.getRequestScope().get("url").toString();
         assertTrue(url.startsWith("https://oauth.example.org?error=unmet_authentication_requirements&state=af0ifjsldkj&iss="), url);
+    }
+
+    /**
+     * A response type that returns tokens from the authorization endpoint gets the error in the fragment by default, where
+     * the client reads its answer, and the query of the redirect URI is kept.
+     */
+    @Test
+    void verifyErrorInFragmentForImplicitResponseType() throws Throwable {
+        val context = MockRequestContext.create(applicationContext);
+        servicesManager.save(getOidcRegisteredService());
+        context.setParameter(CasProtocolConstants.PARAMETER_SERVICE,
+            "https://localhost:8443/cas?client_id=clientid&redirect_uri=https://oauth.example.org&state=af0&response_type=id_token%20token");
+        val event = oidcUnmetAuthenticationRequirementWebflowExceptionHandler.handle(
+            new AuthenticationException(new MultifactorAuthenticationProviderAbsentException()), context);
+        assertEquals(CasWebflowConstants.TRANSITION_ID_REDIRECT, event.getId());
+        val url = context.getRequestScope().get("url").toString();
+        assertTrue(url.startsWith("https://oauth.example.org#error=unmet_authentication_requirements&state=af0&iss="), url);
+    }
+
+    /**
+     * The response mode the request asked for decides how the error is sent: with {@code form_post}, through the view
+     * that posts it.
+     */
+    @Test
+    void verifyErrorPostedForFormPostResponseMode() throws Throwable {
+        val context = MockRequestContext.create(applicationContext);
+        servicesManager.save(getOidcRegisteredService());
+        context.setParameter(CasProtocolConstants.PARAMETER_SERVICE,
+            "https://localhost:8443/cas?client_id=clientid&redirect_uri=https://oauth.example.org&state=af0&response_type=code&response_mode=form_post");
+        val event = oidcUnmetAuthenticationRequirementWebflowExceptionHandler.handle(
+            new AuthenticationException(new MultifactorAuthenticationProviderAbsentException()), context);
+        assertEquals(CasWebflowConstants.TRANSITION_ID_POST, event.getId());
+        assertEquals("https://oauth.example.org", context.getRequestScope().get("originalUrl"));
+        val parameters = (Map<?, ?>) context.getRequestScope().get("parameters");
+        assertEquals("unmet_authentication_requirements", parameters.get("error"));
+        assertEquals("af0", parameters.get("state"));
+    }
+
+    /**
+     * A loopback redirect URI matches on any port; the client is found by its client id, so a redirect URI that another
+     * client registered is never answered.
+     */
+    @Test
+    void verifyLoopbackRedirectUriAndClientId() throws Throwable {
+        val clientId = UUID.randomUUID().toString();
+        servicesManager.save(getOidcRegisteredService(clientId, "http://127.0.0.1:8080/callback"));
+        val context = MockRequestContext.create(applicationContext);
+        context.setParameter(CasProtocolConstants.PARAMETER_SERVICE,
+            "https://localhost:8443/cas?client_id=%s&redirect_uri=http://127.0.0.1:53111/callback&state=af0".formatted(clientId));
+        val event = oidcUnmetAuthenticationRequirementWebflowExceptionHandler.handle(
+            new AuthenticationException(new MultifactorAuthenticationProviderAbsentException()), context);
+        assertEquals(CasWebflowConstants.TRANSITION_ID_REDIRECT, event.getId());
+        val url = context.getRequestScope().get("url").toString();
+        assertTrue(url.startsWith("http://127.0.0.1:53111/callback?error=unmet_authentication_requirements&state=af0"), url);
+
+        servicesManager.save(getOidcRegisteredService());
+        val otherContext = MockRequestContext.create(applicationContext);
+        otherContext.setParameter(CasProtocolConstants.PARAMETER_SERVICE,
+            "https://localhost:8443/cas?client_id=%s&redirect_uri=https://oauth.example.org&state=af0".formatted(clientId));
+        assertThrows(UnauthorizedServiceException.class, () -> oidcUnmetAuthenticationRequirementWebflowExceptionHandler.handle(
+            new AuthenticationException(new MultifactorAuthenticationProviderAbsentException()), otherContext));
+        assertNull(otherContext.getRequestScope().get("url"));
     }
 }

@@ -156,6 +156,21 @@ class OidcCallbackAuthorizeViewResolverTests extends AbstractOidcTests {
         assertEquals(OidcConstants.LOGIN_REQUIRED, refused.getModel().get(OAuth20Constants.ERROR));
     }
 
+    @Test
+    void verifyPromptNoneWithoutProfileToLoopbackRedirectUriOnAnotherPort() {
+        val registeredService = getOidcRegisteredService(UUID.randomUUID().toString(), "http://127.0.0.1:8080/callback");
+        servicesManager.save(registeredService);
+        val request = new MockHttpServletRequest();
+        request.addParameter(OAuth20Constants.CLIENT_ID, registeredService.getClientId());
+        request.addParameter(OAuth20Constants.REDIRECT_URI, "http://127.0.0.1:53111/callback");
+        request.addParameter(OAuth20Constants.PROMPT, OidcConstants.PROMPT_NONE);
+        val url = "https://cas.org/something?" + OAuth20Constants.PROMPT + "=none";
+        val mv = callbackAuthorizeViewResolver.resolve(request, new MockHttpServletResponse(), null, url);
+        val view = assertInstanceOf(RedirectView.class, mv.getView());
+        assertEquals("http://127.0.0.1:53111/callback", view.getUrl());
+        assertEquals(OidcConstants.LOGIN_REQUIRED, mv.getModel().get(OAuth20Constants.ERROR));
+    }
+
     /**
      * The authorize URL of a request object carries no prompt; the callback carries the request object, whose
      * {@code prompt=none} is answered with {@code login_required} at its redirect URI instead of another gateway login.
@@ -187,7 +202,8 @@ class OidcCallbackAuthorizeViewResolverTests extends AbstractOidcTests {
 
     /**
      * The {@code prompt=none} of a pushed authorization request is answered with {@code login_required} at the redirect
-     * URI and with the state of the pushed request, which the authorize URL does not carry.
+     * URI and with the state of the pushed request, which the authorize URL does not carry. A {@code prompt} of the pushed
+     * request replaces the one of the authorize URL.
      */
     @Test
     void verifyPromptNoneOfPushedAuthorizationRequestWithoutProfile() throws Throwable {
@@ -225,6 +241,18 @@ class OidcCallbackAuthorizeViewResolverTests extends AbstractOidcTests {
         freshLoginRequest.setAttribute(OAuth20Constants.REQUEST_ATTRIBUTE_AUTHENTICATED_PROFILE, profile);
         val refused = callbackAuthorizeViewResolver.resolve(freshLoginRequest, new MockHttpServletResponse(), profile, url);
         assertEquals(OidcConstants.LOGIN_REQUIRED, refused.getModel().get(OAuth20Constants.ERROR));
+
+        holder.getParameters().put(OAuth20Constants.PROMPT, OidcConstants.PROMPT_CONSENT);
+        holder.getParameters().remove(OidcConstants.MAX_AGE);
+        val consentTicket = ((OidcPushedAuthorizationRequestFactory) defaultTicketFactory.get(OidcPushedAuthorizationRequest.class)).create(holder);
+        ticketRegistry.addTicket(consentTicket);
+        val consentRequest = new MockHttpServletRequest();
+        consentRequest.addParameter(OAuth20Constants.CLIENT_ID, registeredService.getClientId());
+        consentRequest.addParameter(OidcConstants.REQUEST_URI, consentTicket.getId());
+        val promptNoneUrl = url + '&' + OAuth20Constants.PROMPT + '=' + OidcConstants.PROMPT_NONE;
+        val resumed = callbackAuthorizeViewResolver.resolve(consentRequest, new MockHttpServletResponse(), null, promptNoneUrl);
+        assertNull(resumed.getModel().get(OAuth20Constants.ERROR));
+        assertEquals(promptNoneUrl, assertInstanceOf(RedirectView.class, resumed.getView()).getUrl());
     }
 
     /**

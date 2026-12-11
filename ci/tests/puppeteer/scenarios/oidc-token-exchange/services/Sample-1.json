@@ -22,6 +22,7 @@
       "^https://localhost:9859/anything/backend.*"
     ] ],
     "allowedSubjectIssuers": [ "java.util.HashSet", [ "https://idp.example.org" ] ],
+    "allowedSubjectAudiences": [ "java.util.HashSet", [ "outside-client" ] ],
     "idJagAudiences": {
       "@class": "java.util.HashMap",
       "https://as.example.org": "remote-client"

@@ -245,6 +245,22 @@ public class OidcRequestSupport {
     }
 
     /**
+     * Whether the request object of the authorization request, or the pushed authorization request it refers to, has the
+     * parameter. Its value then replaces the one of the authorize URL, which is not used at all (OpenID Connect Core 1.0,
+     * section 6.3.3; RFC 9101, section 5; RFC 9126, section 4).
+     *
+     * @param request           the request
+     * @param parameterResolver the parameter resolver
+     * @param name              the parameter name
+     * @return true or false
+     */
+    public static boolean isEmbeddedRequestParameter(final HttpServletRequest request,
+                                                     final OAuth20RequestParameterResolver parameterResolver,
+                                                     final String name) {
+        return parameterResolver.resolveEmbeddedRequestParameter(request, name).filter(StringUtils::isNotBlank).isPresent();
+    }
+
+    /**
      * Whether the request object of the authorization request, or the pushed authorization request it refers to, asks for a
      * fresh login with {@code prompt=login} or {@code max_age=0}. Unlike the same values on the authorize URL, these cannot be
      * removed from the request once the end-user logged in again, so such a login is recorded instead

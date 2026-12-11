@@ -128,6 +128,9 @@ class OidcCasAuthenticationInterceptorTests extends AbstractOidcTests {
         assertTrue(interceptor.preHandle(request, response, new Object()));
     }
 
+    /**
+     * The {@code max_age} of a pushed authorization request applies, and replaces the one of the authorize URL.
+     */
     @Test
     void verifyMaxAgeOfPushedAuthorizationRequest() throws Throwable {
         val clientId = pushAuthorizationRequest(Map.of(OidcConstants.MAX_AGE, "5"));
@@ -135,6 +138,7 @@ class OidcCasAuthenticationInterceptorTests extends AbstractOidcTests {
         storeProfileIntoSession(request, profileAuthenticatedAt(clientId, ZonedDateTime.now(Clock.systemUTC()).minusSeconds(30)));
         assertRedirectsToLogin(newInterceptor());
 
+        request.addParameter(OidcConstants.MAX_AGE, "0");
         storeProfileIntoSession(request, profileAuthenticatedAt(clientId, ZonedDateTime.now(Clock.systemUTC())));
         response = new MockHttpServletResponse();
         assertTrue(newInterceptor().preHandle(request, response, new Object()));

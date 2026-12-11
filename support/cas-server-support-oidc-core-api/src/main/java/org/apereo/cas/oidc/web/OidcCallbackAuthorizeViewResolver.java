@@ -69,7 +69,10 @@ public class OidcCallbackAuthorizeViewResolver implements OAuth20CallbackAuthori
             && OidcRequestSupport.isFreshLoginRequestedByEmbeddedRequest(request, oauthRequestParameterResolver)) {
             OidcEmbeddedFreshLogin.recordMet(request, response, sessionStore);
         }
-        val prompt = new HashSet<>(oauthRequestParameterResolver.resolveSupportedPromptValues(url));
+        val prompt = new HashSet<String>();
+        if (!OidcRequestSupport.isEmbeddedRequestParameter(request, oauthRequestParameterResolver, OAuth20Constants.PROMPT)) {
+            prompt.addAll(oauthRequestParameterResolver.resolveSupportedPromptValues(url));
+        }
         prompt.addAll(oauthRequestParameterResolver.resolveSupportedPromptValues(request));
         if (prompt.contains(OidcConstants.PROMPT_NONE)) {
             val validatedProfile = request.getAttribute(OAuth20Constants.REQUEST_ATTRIBUTE_AUTHENTICATED_PROFILE) != null ? profile : null;
@@ -100,7 +103,7 @@ public class OidcCallbackAuthorizeViewResolver implements OAuth20CallbackAuthori
 
             OAuth20Utils.validateRedirectUri(originalRedirectUrl.get(), true);
             val redirect = originalRedirectUrl.get();
-            if (registeredService == null || !registeredService.matches(redirect)) {
+            if (registeredService == null || !OAuth20Utils.checkCallbackValid(registeredService, redirect)) {
                 LOGGER.warn("Redirect URI [{}] is not registered for client [{}]; the error is not sent to it", redirect, clientId);
                 val model = new HashMap<String, String>();
                 model.put(OAuth20Constants.ERROR, OidcConstants.LOGIN_REQUIRED);
@@ -116,7 +119,7 @@ public class OidcCallbackAuthorizeViewResolver implements OAuth20CallbackAuthori
             });
         }
         if (Boolean.TRUE.equals(request.getAttribute(OAuth20Constants.REQUEST_ATTRIBUTE_NEW_LOGIN))
-            && (prompt.contains(OidcConstants.PROMPT_LOGIN) || OidcRequestSupport.isZeroMaxAgeAuthorizationRequest(url))) {
+            && (prompt.contains(OidcConstants.PROMPT_LOGIN) || (isUrlMaxAge(request) && OidcRequestSupport.isZeroMaxAgeAuthorizationRequest(url)))) {
             LOGGER.trace("Removing the request for a fresh login from URL [{}]", url);
             val newUrl = OidcRequestSupport.removeZeroMaxAgeFromAuthorizationRequest(
                 OidcRequestSupport.removeOidcPromptFromAuthorizationRequest(url, OidcConstants.PROMPT_LOGIN));
@@ -143,10 +146,21 @@ public class OidcCallbackAuthorizeViewResolver implements OAuth20CallbackAuthori
     protected boolean isFreshLoginRequired(final HttpServletRequest request, final Set<String> prompt,
                                            final String url, final OAuth20UserProfile profile) {
         return prompt.contains(OidcConstants.PROMPT_LOGIN)
-            || OidcRequestSupport.isZeroMaxAgeAuthorizationRequest(url)
-            || OidcRequestSupport.isCasAuthenticationOldForMaxAgeAuthorizationRequest(url, profile)
+            || (isUrlMaxAge(request) && (OidcRequestSupport.isZeroMaxAgeAuthorizationRequest(url)
+                || OidcRequestSupport.isCasAuthenticationOldForMaxAgeAuthorizationRequest(url, profile)))
             || OidcRequestSupport.isFreshLoginRequestedByEmbeddedRequest(request, oauthRequestParameterResolver)
             || OidcRequestSupport.isAuthenticationOlderThanEmbeddedMaxAge(request, oauthRequestParameterResolver, profile);
+    }
+
+    /**
+     * Whether the {@code max_age} of the authorize URL applies: it does not when the request object or pushed authorization
+     * request that the callback carries has one of its own, which replaces it.
+     *
+     * @param request the callback request
+     * @return true or false
+     */
+    private boolean isUrlMaxAge(final HttpServletRequest request) {
+        return !OidcRequestSupport.isEmbeddedRequestParameter(request, oauthRequestParameterResolver, OidcConstants.MAX_AGE);
     }
 
 }

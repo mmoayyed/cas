@@ -23,10 +23,11 @@ description: "CAS OAuth2/OIDC protocol behavior: token endpoint errors, RFC 8707
   answered (response mode, JARM, RFC 9207 `iss`; fragment by default for token response types), never to the access
   strategy's `unauthorizedRedirectUrl`. `oidc-debugger-code-login-par` (form_post, `iss`) and `oauth2-login-authzcode`
   (query) cover it; the latter also covers RFC 7009 revocation refusals.
-- `prompt=none` and consent: `OidcAuthorizeEndpointController.presentConsentApprovalView` answers `consent_required`
-  through `redirectToCallbackWithError` whenever the consent view would be shown; the page (and so IndexedDB) is never
-  loaded, so browser-remembered approvals do not renew silently (Misagh's choice: strict server-side). Plain OAuth keeps
-  the view. Client ID metadata document clients always get `consent_required`. `oidc-authzcode-login-prompt-none` covers
+- `prompt=none` and consent: `OAuth20AuthorizeEndpointController.presentConsentApprovalView` answers `consent_required`
+  through `redirectToCallbackWithError` whenever the consent view would be shown, at both /oidc/authorize and
+  /oauth2.0/authorize (an OIDC client sent to the OAuth endpoint must not get the page); the page (and so IndexedDB) is
+  never loaded, so browser-remembered approvals do not renew silently (Misagh's choice: strict server-side). Client ID
+  metadata document clients always get `consent_required`. `oidc-authzcode-login-prompt-none` covers
   it (client `consentclient`).
 - Prompt sources: `OAuth20RequestParameterResolver.resolveEmbeddedRequestParameter` (OIDC override) reads a parameter
   of the request object, else of the pushed request (`holder.getParameters()` keeps the pushed form fields, its `request`
