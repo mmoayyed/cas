@@ -148,6 +148,10 @@ class WebAuthnRegisteredDevicesEndpointTests {
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(content))
             .andExpect(status().isCreated());
+        mockMvc.perform(post("/actuator/webAuthnDevices/import")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"record\":\"%s\"}".formatted("a".repeat(1024 * 1024))))
+            .andExpect(status().isContentTooLarge());
     }
 
     @Test

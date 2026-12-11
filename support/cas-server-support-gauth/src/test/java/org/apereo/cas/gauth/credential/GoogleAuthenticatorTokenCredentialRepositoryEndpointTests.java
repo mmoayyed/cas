@@ -220,6 +220,10 @@ class GoogleAuthenticatorTokenCredentialRepositoryEndpointTests extends Abstract
                 .contentType(MediaType.APPLICATION_JSON)
                 .content("not a record"))
             .andExpect(status().isBadRequest());
+        mockMvc.perform(post("/actuator/gauthCredentialRepository/import")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"record\":\"%s\"}".formatted("a".repeat(1024 * 1024))))
+            .andExpect(status().isContentTooLarge());
     }
 
     private static byte[] archiveOf(final String... records) throws Exception {

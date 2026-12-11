@@ -2,6 +2,7 @@ package org.apereo.cas.mcp;
 
 import module java.base;
 import org.apereo.cas.configuration.CasConfigurationProperties;
+import org.apereo.cas.configuration.model.support.throttle.ThrottleFailureProperties;
 import org.apereo.cas.configuration.support.Beans;
 import org.apereo.cas.mcp.audit.CasMcpAuditor;
 import org.apereo.cas.mcp.audit.CasMcpOperation;
@@ -44,7 +45,8 @@ import jakarta.servlet.http.HttpServletResponse;
  *     authenticate, is neither recorded nor counted), an access token that lacks the scope a request needs, which asks the client
  *     to step up, and a caller without an MCP role.</li>
  * </ul>
- * Failures are counted in memory, per CAS node.
+ * Failures are counted in memory, per CAS node, only while throttling is on, and no more of them are kept for an address
+ * than the threshold.
  *
  * @author Misagh Moayyed
  * @since 8.2.0
@@ -69,6 +71,10 @@ public class CasMcpAccessFilter extends OncePerRequestFilter {
     private static final String SCOPE = "scope";
 
     private static final int MAX_TRACKED_ADDRESSES = 100_000;
+
+    private static final int HTTPS_PORT = 443;
+
+    private static final int HTTP_PORT = 80;
 
     private final Cache<String, Deque<Instant>> failures = Caffeine.newBuilder()
         .expireAfterAccess(Duration.ofDays(1))
@@ -112,13 +118,15 @@ public class CasMcpAccessFilter extends OncePerRequestFilter {
 
     /**
      * Whether a browser may call the MCP endpoint from an origin: the origin of CAS, or one allowed by the CORS settings
-     * of CAS when CORS is turned on.
+     * of CAS when CORS is turned on. Origins are compared without the default port of their scheme, which browsers never
+     * send, so a server name such as {@code https://cas.example.org:443} matches the origin {@code https://cas.example.org}.
      *
      * @param origin the origin
      * @return true or false
      */
     protected boolean isAllowedOrigin(final String origin) {
-        if (Strings.CI.equals(origin, toOrigin(casProperties.getServer().getName()))) {
+        val casOrigin = toOrigin(casProperties.getServer().getName());
+        if (casOrigin != null && Strings.CI.equals(toOrigin(origin), casOrigin)) {
             return true;
         }
         val cors = casProperties.getHttpWebRequest().getCors();
@@ -136,7 +144,7 @@ public class CasMcpAccessFilter extends OncePerRequestFilter {
             if (StringUtils.isBlank(request.getHeader(HttpHeaders.AUTHORIZATION))) {
                 return;
             }
-            Objects.requireNonNull(failures.get(address, _ -> new ConcurrentLinkedDeque<>())).add(Instant.now(Clock.systemUTC()));
+            recordFailure(address);
             audit(request, "authentication", Map.of(), CasMcpOperation.Outcome.UNAUTHENTICATED);
         } else if (response.getStatus() == HttpStatus.FORBIDDEN.value()) {
             val challenge = StringUtils.defaultString(response.getHeader(HttpHeaders.WWW_AUTHENTICATE));
@@ -149,10 +157,38 @@ public class CasMcpAccessFilter extends OncePerRequestFilter {
         }
     }
 
+    /**
+     * Count a failed authentication of a client address, when failed authentications are throttled at all. Only the most
+     * recent failures, as many as the threshold, are kept, since no older one can decide whether the address is throttled;
+     * an address that fails without end, from a client that is never authenticated, therefore takes a bounded amount of
+     * memory, and none while throttling is off.
+     *
+     * @param address the client address
+     */
+    private void recordFailure(final String address) {
+        val failure = casProperties.getAuthn().getThrottle().getFailure();
+        if (!isThrottlingEnabled(failure)) {
+            return;
+        }
+        val now = Instant.now(Clock.systemUTC());
+        failures.asMap().compute(address, (_, previous) -> {
+            val attempts = Objects.requireNonNullElseGet(previous, ConcurrentLinkedDeque<Instant>::new);
+            attempts.add(now);
+            while (attempts.size() > failure.getThreshold()) {
+                attempts.pollFirst();
+            }
+            return attempts;
+        });
+    }
+
+    private static boolean isThrottlingEnabled(final ThrottleFailureProperties failure) {
+        return failure.getThreshold() > 0 && failure.getRangeSeconds() > 0;
+    }
+
     private Optional<Duration> throttledFor(final String address) {
         val failure = casProperties.getAuthn().getThrottle().getFailure();
         val attempts = failures.getIfPresent(address);
-        if (failure.getThreshold() <= 0 || failure.getRangeSeconds() <= 0 || attempts == null) {
+        if (!isThrottlingEnabled(failure) || attempts == null) {
             return Optional.empty();
         }
         val now = Instant.now(Clock.systemUTC());
@@ -204,10 +240,21 @@ public class CasMcpAccessFilter extends OncePerRequestFilter {
             .orElseGet(request::getRemoteAddr);
     }
 
+    /**
+     * The origin of a URL, its scheme, host and port, without the port when it is the default one of the scheme.
+     *
+     * @param url the url
+     * @return the origin, or nothing when the url cannot be read
+     */
     private static @Nullable String toOrigin(final String url) {
         try {
             val uri = URI.create(url);
-            return uri.getScheme() + "://" + uri.getHost() + (uri.getPort() > 0 ? ":" + uri.getPort() : StringUtils.EMPTY);
+            if (uri.getScheme() == null || uri.getHost() == null) {
+                return null;
+            }
+            val defaultPort = Strings.CI.equals(uri.getScheme(), "https") ? HTTPS_PORT : HTTP_PORT;
+            val port = uri.getPort() > 0 && uri.getPort() != defaultPort ? ":" + uri.getPort() : StringUtils.EMPTY;
+            return uri.getScheme() + "://" + uri.getHost() + port;
         } catch (final IllegalArgumentException e) {
             return null;
         }

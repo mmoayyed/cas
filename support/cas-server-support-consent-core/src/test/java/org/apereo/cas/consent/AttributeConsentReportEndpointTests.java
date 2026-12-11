@@ -108,6 +108,11 @@ class AttributeConsentReportEndpointTests extends AbstractCasEndpointTests {
                 .content("{\"palantir\":\"not a consent decision\"}")
                 .contentType(MediaType.APPLICATION_JSON))
             .andExpect(status().isBadRequest());
+        mockMvc.perform(post("/actuator/attributeConsent/import")
+                .with(csrf())
+                .content("{\"record\":\"%s\"}".formatted("a".repeat(1024 * 1024)))
+                .contentType(MediaType.APPLICATION_JSON))
+            .andExpect(status().isContentTooLarge());
     }
 
     @Test

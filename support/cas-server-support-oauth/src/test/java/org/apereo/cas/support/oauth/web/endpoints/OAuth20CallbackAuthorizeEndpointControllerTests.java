@@ -57,6 +57,17 @@ class OAuth20CallbackAuthorizeEndpointControllerTests extends AbstractOAuth20Tes
     }
 
     @Test
+    void verifyOperationWithLoopbackRedirectUriOnAnotherPort() throws Throwable {
+        val loopbackService = addRegisteredService(Set.of(), UUID.randomUUID().toString(), "http://127.0.0.1:8080/callback");
+        val request = new MockHttpServletRequest(HttpMethod.GET.name(), CONTEXT + OAuth20Constants.CALLBACK_AUTHORIZE_URL);
+        request.addParameter(OAuth20Constants.CLIENT_ID, loopbackService.getClientId());
+        request.addParameter(OAuth20Constants.REDIRECT_URI, "http://127.0.0.1:53111/callback");
+        val result = performOAuthRequest(request);
+        assertEquals(302, result.getResponse().getStatus());
+        assertEquals("http://127.0.0.1:53111/callback", result.getResponse().getRedirectedUrl());
+    }
+
+    @Test
     void verifyOperationClientsWithSameRedirectUri() throws Throwable {
         addRegisteredService();
         val newRegisteredService = addRegisteredService();

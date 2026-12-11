@@ -79,8 +79,7 @@ class OidcAccessTokenEndpointControllerTests {
     @TestPropertySource(properties = {
         "cas.authn.oidc.core.accepted-issuers-pattern=.*",
         "cas.authn.oauth.trusted-issuers[0].issuer=" + MvcTests.TRUSTED_ISSUER,
-        "cas.authn.oauth.trusted-issuers[0].jwks=classpath:trusted-issuer-jwks.json",
-        "cas.authn.oauth.trusted-issuers[0].audiences=outside-client"
+        "cas.authn.oauth.trusted-issuers[0].jwks=classpath:trusted-issuer-jwks.json"
     })
     class MvcTests extends AbstractOidcTests {
         private static final String TRUSTED_ISSUER = "https://idp.example.org";
@@ -674,7 +673,7 @@ class OidcAccessTokenEndpointControllerTests {
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.error").value(OAuth20Constants.INVALID_REQUEST));
 
-            tokenExchangePolicy.setAllowedSubjectIssuers(Set.of(TRUSTED_ISSUER));
+            tokenExchangePolicy.setAllowedSubjectIssuers(Set.of(TRUSTED_ISSUER)).setAllowedSubjectAudiences(Set.of("outside-client"));
             servicesManager.save(registeredService);
             val result = mvc.perform(outsideSubjectRequest(registeredService, subjectToken, OAuth20TokenExchangeTypes.JWT))
                 .andExpect(status().isOk())
@@ -696,6 +695,24 @@ class OidcAccessTokenEndpointControllerTests {
                 .andExpect(jsonPath("$.access_token").exists())
                 .andExpect(jsonPath("$.refresh_token").doesNotExist())
                 .andExpect(jsonPath("$.id_token").doesNotExist());
+
+            val otherService = getOidcRegisteredService(UUID.randomUUID().toString());
+            otherService.setSupportedGrantTypes(Set.of(OAuth20GrantTypes.TOKEN_EXCHANGE.getType()));
+            otherService.setTokenExchangePolicy(new DefaultRegisteredServiceOAuthTokenExchangePolicy().setAllowedSubjectIssuers(Set.of(TRUSTED_ISSUER)));
+            servicesManager.save(otherService);
+            mvc.perform(outsideSubjectRequest(otherService, outsideIdToken, OAuth20TokenExchangeTypes.ID_TOKEN)
+                    .queryParam(OAuth20Constants.SCOPE, OidcConstants.StandardScopes.OPENID.getScope()))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error").value(OAuth20Constants.INVALID_REQUEST))
+                .andExpect(jsonPath("$.access_token").doesNotExist());
+            otherService.setTokenExchangePolicy(new DefaultRegisteredServiceOAuthTokenExchangePolicy()
+                .setAllowedSubjectIssuers(Set.of(TRUSTED_ISSUER)).setAllowedSubjectAudiences(Set.of("other-outside-client")));
+            servicesManager.save(otherService);
+            mvc.perform(outsideSubjectRequest(otherService, outsideIdToken, OAuth20TokenExchangeTypes.ID_TOKEN)
+                    .queryParam(OAuth20Constants.SCOPE, OidcConstants.StandardScopes.OPENID.getScope()))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error").value(OAuth20Constants.INVALID_REQUEST))
+                .andExpect(jsonPath("$.access_token").doesNotExist());
 
             val refused = List.of(
                 outsideSubjectRequest(registeredService, signOutsideToken(JOSEObjectType.JWT, outsideClaims("https://other.example.org").build()),
@@ -790,6 +807,10 @@ class OidcAccessTokenEndpointControllerTests {
             assertEquals("casuser", accessToken.getAuthentication().getPrincipal().getId());
             assertEquals(registeredService.getClientId(), accessToken.getClientId());
             assertFalse(accessToken.getAuthentication().getPrincipal().getAttributes().containsKey("outside-claim"));
+            mvc.perform(identityAssertionGrantRedemptionRequest(registeredService, grant))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error").value(OAuth20Constants.INVALID_GRANT))
+                .andExpect(jsonPath("$.access_token").doesNotExist());
 
             mvc.perform(post("/cas/" + OidcConstants.BASE_OIDC_URL + '/' + OidcConstants.TOKEN_URL)
                     .secure(true)
@@ -800,16 +821,21 @@ class OidcAccessTokenEndpointControllerTests {
                 .andExpect(jsonPath("$.access_token").doesNotExist());
 
             val ecJwk = new ECKeyGenerator(Curve.P_256).keyID(UUID.randomUUID().toString()).generate();
-            val boundGrant = signOutsideToken(idJagType, identityAssertionGrantClaims(issuer, registeredService)
-                .claim(OAuth20Constants.CLAIM_CONFIRMATION, Map.of(OAuth20Constants.CONFIRMATION_JWK_THUMBPRINT, ecJwk.computeThumbprint().toString())).build());
-            mvc.perform(identityAssertionGrantRedemptionRequest(registeredService, boundGrant)
+            val keyConfirmation = Map.of(OAuth20Constants.CONFIRMATION_JWK_THUMBPRINT, ecJwk.computeThumbprint().toString());
+            mvc.perform(identityAssertionGrantRedemptionRequest(registeredService, signOutsideToken(idJagType, identityAssertionGrantClaims(issuer, registeredService)
+                    .claim(OAuth20Constants.CLAIM_CONFIRMATION, keyConfirmation).build()))
                     .with(withHttpRequestProcessor())
                     .header(OAuth20Constants.DPOP, dpopProof(ecJwk)))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.token_type").value(OAuth20Constants.TOKEN_TYPE_DPOP));
 
             val refused = List.of(
-                identityAssertionGrantRedemptionRequest(registeredService, boundGrant),
+                identityAssertionGrantRedemptionRequest(registeredService, signOutsideToken(idJagType, identityAssertionGrantClaims(issuer, registeredService)
+                    .claim(OAuth20Constants.CLAIM_CONFIRMATION, keyConfirmation).build())),
+                identityAssertionGrantRedemptionRequest(registeredService, signOutsideToken(idJagType,
+                    identityAssertionGrantClaims(issuer, registeredService).jwtID(null).build())),
+                identityAssertionGrantRedemptionRequest(registeredService, signOutsideToken(idJagType,
+                    identityAssertionGrantClaims(issuer, registeredService).issueTime(null).build())),
                 identityAssertionGrantRedemptionRequest(registeredService, signOutsideToken(idJagType,
                     identityAssertionGrantClaims(issuer, registeredService).claim(OAuth20Constants.CLAIM_CONFIRMATION,
                         Map.of(OAuth20Constants.CONFIRMATION_CERTIFICATE_THUMBPRINT, "thumbprint")).build())),
@@ -840,10 +866,10 @@ class OidcAccessTokenEndpointControllerTests {
             mvc.perform(identityAssertionGrantRedemptionRequest(publicService,
                     signOutsideToken(idJagType, identityAssertionGrantClaims(issuer, publicService).build())))
                 .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.error").value(OAuth20Constants.INVALID_GRANT))
+                .andExpect(jsonPath("$.error").value(OAuth20Constants.INVALID_CLIENT))
                 .andExpect(jsonPath("$.access_token").doesNotExist());
             mvc.perform(identityAssertionGrantRedemptionRequest(publicService, signOutsideToken(idJagType, identityAssertionGrantClaims(issuer, publicService)
-                    .claim(OAuth20Constants.CLAIM_CONFIRMATION, Map.of(OAuth20Constants.CONFIRMATION_JWK_THUMBPRINT, ecJwk.computeThumbprint().toString())).build()))
+                    .claim(OAuth20Constants.CLAIM_CONFIRMATION, keyConfirmation).build()))
                     .with(withHttpRequestProcessor())
                     .header(OAuth20Constants.DPOP, dpopProof(ecJwk)))
                 .andExpect(status().isOk())
@@ -852,7 +878,8 @@ class OidcAccessTokenEndpointControllerTests {
             registeredService.setAllowedResources(Set.of("https://api.example.org/files"));
             registeredService.setTokenExchangePolicy(new DefaultRegisteredServiceOAuthTokenExchangePolicy());
             servicesManager.save(registeredService);
-            mvc.perform(identityAssertionGrantRedemptionRequest(registeredService, grant))
+            mvc.perform(identityAssertionGrantRedemptionRequest(registeredService,
+                    signOutsideToken(idJagType, identityAssertionGrantClaims(issuer, registeredService).build())))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.error").value(OAuth20Constants.INVALID_GRANT));
             registeredService.setTokenExchangePolicy(tokenExchangePolicy);
@@ -860,16 +887,22 @@ class OidcAccessTokenEndpointControllerTests {
             mvc.perform(identityAssertionGrantRedemptionRequest(registeredService, signOutsideToken(idJagType, identityAssertionGrantClaims(issuer, registeredService)
                     .claim("resource", "https://other.example.org/api").build())))
                 .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.error").value(OAuth20Constants.INVALID_GRANT));
-            mvc.perform(identityAssertionGrantRedemptionRequest(registeredService, signOutsideToken(idJagType, identityAssertionGrantClaims(issuer, registeredService)
-                    .claim("resource", "https://api.example.org/files").build())))
-                .andExpect(status().isOk());
+                .andExpect(jsonPath("$.error").value(OAuth20Constants.ACCESS_DENIED));
+            val resourceResult = mvc.perform(identityAssertionGrantRedemptionRequest(registeredService, signOutsideToken(idJagType,
+                    identityAssertionGrantClaims(issuer, registeredService)
+                        .claim("resource", List.of("https://api.example.org/files", "https://other.example.org/api")).build())))
+                .andExpect(status().isOk())
+                .andReturn();
+            val resourceToken = ticketRegistry.getTicket(JsonPath.read(resourceResult.getResponse().getContentAsString(), "$.access_token").toString(),
+                OAuth20AccessToken.class);
+            assertEquals(Set.of("https://api.example.org/files"), resourceToken.getResources());
 
             registeredService.setAccessStrategy(new DefaultRegisteredServiceAccessStrategy(Map.of("memberOf", Set.of("admins"))));
             servicesManager.save(registeredService);
-            mvc.perform(identityAssertionGrantRedemptionRequest(registeredService, grant))
+            mvc.perform(identityAssertionGrantRedemptionRequest(registeredService,
+                    signOutsideToken(idJagType, identityAssertionGrantClaims(issuer, registeredService).build())))
                 .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.error").value(OAuth20Constants.INVALID_GRANT))
+                .andExpect(jsonPath("$.error").value(OAuth20Constants.ACCESS_DENIED))
                 .andExpect(jsonPath("$.access_token").doesNotExist());
         }
 

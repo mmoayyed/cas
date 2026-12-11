@@ -10,7 +10,6 @@ import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import lombok.extern.slf4j.Slf4j;
 import lombok.val;
-import org.apache.commons.io.IOUtils;
 import org.jooq.lambda.Unchecked;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.boot.actuate.endpoint.Access;
@@ -129,7 +128,7 @@ public class AttributeConsentReportEndpoint extends BaseCasRestActuatorEndpoint 
 
     /**
      * Import one consent decision, as the export writes it. A document that is not a consent decision, or that the
-     * repository does not store, is refused as a bad request.
+     * repository does not store, is refused as a bad request, and one larger than an imported record may be as too large.
      *
      * @param request  the request
      * @param tenantId the tenant id
@@ -142,10 +141,13 @@ public class AttributeConsentReportEndpoint extends BaseCasRestActuatorEndpoint 
         @RequestHeader(value = TenantExtractor.HEADER_TENANT_ID, required = false) final String tenantId)
             throws Throwable {
         try (val is = request.getInputStream()) {
-            val requestBody = IOUtils.toString(is, StandardCharsets.UTF_8);
-            LOGGER.trace("Submitted consent decision: [{}]", requestBody);
+            val requestBody = readImportedRecord(is);
+            if (requestBody.isEmpty()) {
+                return importedRecordTooLarge();
+            }
+            LOGGER.trace("Submitted consent decision: [{}]", requestBody.get());
             val repository = consentEngine.getObject().toConsentRepository(tenantId);
-            return importDecisionQuietly(repository, requestBody)
+            return importDecisionQuietly(repository, requestBody.get())
                 ? ResponseEntity.status(HttpStatus.CREATED).build()
                 : ResponseEntity.badRequest().build();
         }

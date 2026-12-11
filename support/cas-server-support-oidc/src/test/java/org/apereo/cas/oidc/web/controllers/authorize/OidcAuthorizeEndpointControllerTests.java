@@ -241,6 +241,18 @@ class OidcAuthorizeEndpointControllerTests {
             assertEquals(STATE, parameters.get(OAuth20Constants.STATE));
             assertEquals(ISSUER, parameters.get(OidcConstants.ISS));
             assertFalse(parameters.containsKey(OAuth20Constants.CODE));
+
+            val oauthAuthorizeUrl = "https://sso.example.org/cas%s/%s?client_id=%s&redirect_uri=%s&response_type=code&scope=openid&prompt=none&state=%s"
+                .formatted(OAuth20Constants.BASE_OAUTH20_URL, OAuth20Constants.AUTHORIZE_URL, id,
+                    URLEncoder.encode("https://oauth.example.org/silent", StandardCharsets.UTF_8), UriUtils.encodeQueryParam(STATE, StandardCharsets.UTF_8));
+            val oauthResult = perform(oauthAuthorizeUrl, seedAuthenticatedSession(id));
+            assertNotEquals(OidcConstants.CONFIRM_VIEW, Optional.ofNullable(oauthResult.getModelAndView()).map(ModelAndView::getViewName).orElse(null));
+            val oauthRedirectUrl = oauthResult.getResponse().getRedirectedUrl();
+            assertNotNull(oauthRedirectUrl);
+            val oauthParameters = getQueryParameters(URI.create(oauthRedirectUrl));
+            assertEquals(OidcConstants.CONSENT_REQUIRED, oauthParameters.get(OAuth20Constants.ERROR));
+            assertEquals(STATE, oauthParameters.get(OAuth20Constants.STATE));
+            assertFalse(oauthParameters.containsKey(OAuth20Constants.CODE));
         }
 
         /**

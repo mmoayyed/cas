@@ -10,7 +10,6 @@ import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import lombok.extern.slf4j.Slf4j;
 import lombok.val;
-import org.apache.commons.io.IOUtils;
 import org.jooq.lambda.Unchecked;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.boot.actuate.endpoint.Access;
@@ -159,10 +158,15 @@ public class GoogleAuthenticatorTokenCredentialRepositoryEndpoint extends BaseCa
     @PostMapping(path = "/import", consumes = MediaType.APPLICATION_JSON_VALUE)
     @Operation(summary = "Import account as a JSON document", parameters = @Parameter(name = "request", required = true, description = "The request"))
     public ResponseEntity importAccount(final HttpServletRequest request) throws Exception {
-        val requestBody = IOUtils.toString(request.getInputStream(), StandardCharsets.UTF_8);
-        return importRecordQuietly(requestBody)
-            ? ResponseEntity.status(HttpStatus.CREATED).build()
-            : ResponseEntity.badRequest().build();
+        try (val is = request.getInputStream()) {
+            val requestBody = readImportedRecord(is);
+            if (requestBody.isEmpty()) {
+                return importedRecordTooLarge();
+            }
+            return importRecordQuietly(requestBody.get())
+                ? ResponseEntity.status(HttpStatus.CREATED).build()
+                : ResponseEntity.badRequest().build();
+        }
     }
 
     /**

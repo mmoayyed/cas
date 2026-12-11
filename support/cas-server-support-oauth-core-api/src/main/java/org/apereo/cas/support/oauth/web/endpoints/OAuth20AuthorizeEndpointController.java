@@ -212,7 +212,11 @@ public class OAuth20AuthorizeEndpointController<T extends OAuth20ConfigurationCo
     }
 
     /**
-     * Present the consent view to the end-user, who must approve the authorization request before it is granted.
+     * Present the consent view to the end-user, who must approve the authorization request before it is granted. A
+     * request asking for {@code prompt=none} is answered with {@code consent_required} instead, since no consent user
+     * interface may then be displayed (OpenID Connect Core 1.0, sections 3.1.2.1 and 3.1.2.6), whichever authorization
+     * endpoint it reaches. Approvals that the browser remembers are not consulted: a client that renews silently must be
+     * registered to skip consent.
      *
      * @param registeredService the registered service
      * @param request           the request
@@ -224,6 +228,12 @@ public class OAuth20AuthorizeEndpointController<T extends OAuth20ConfigurationCo
                                                       final HttpServletRequest request,
                                                       final HttpServletResponse response,
                                                       final ModelAndView consentView) {
+        if (getConfigurationContext().getRequestParameterResolver().resolveSupportedPromptValues(request).contains(OAuth20Constants.PROMPT_NONE)) {
+            LOGGER.debug("Client [{}] needs consent of the end-user, which prompt [{}] does not allow to ask for",
+                registeredService.getClientId(), OAuth20Constants.PROMPT_NONE);
+            return redirectToCallbackWithError(registeredService, request, response, OAuth20Constants.CONSENT_REQUIRED,
+                "The end-user must consent to the authorization request");
+        }
         LOGGER.debug("Redirecting to consent-approval view with model [{}]", consentView.getModel());
         return consentView;
     }

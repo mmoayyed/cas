@@ -156,6 +156,10 @@ class YubiKeyAccountRegistryEndpointTests {
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(content))
             .andExpect(status().isCreated());
+        mockMvc.perform(post("/actuator/yubikeyAccountRepository/import")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"record\":\"%s\"}".formatted("a".repeat(1024 * 1024))))
+            .andExpect(status().isContentTooLarge());
     }
 
     @Test

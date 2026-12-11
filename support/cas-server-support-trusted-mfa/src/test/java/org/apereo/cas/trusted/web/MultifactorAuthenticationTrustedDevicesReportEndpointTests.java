@@ -97,6 +97,12 @@ class MultifactorAuthenticationTrustedDevicesReportEndpointTests extends Abstrac
                 .contentType(MediaType.APPLICATION_JSON)
                 .accept(MediaType.APPLICATION_JSON))
             .andExpect(status().isCreated());
+        mockMvc.perform(post("/actuator/multifactorTrustedDevices/import")
+                .with(csrf())
+                .content("{\"record\":\"%s\"}".formatted("a".repeat(1024 * 1024)))
+                .contentType(MediaType.APPLICATION_JSON)
+                .accept(MediaType.APPLICATION_JSON))
+            .andExpect(status().isContentTooLarge());
         mockMvc.perform(get("/actuator/multifactorTrustedDevices/export")
                 .accept(MediaType.APPLICATION_OCTET_STREAM))
             .andExpect(status().isOk())

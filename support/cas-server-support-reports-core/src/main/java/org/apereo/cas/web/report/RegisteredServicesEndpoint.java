@@ -25,7 +25,6 @@ import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.enums.ParameterIn;
 import lombok.extern.slf4j.Slf4j;
 import lombok.val;
-import org.apache.commons.io.IOUtils;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.Strings;
 import org.jooq.lambda.Unchecked;
@@ -565,7 +564,11 @@ public class RegisteredServicesEndpoint extends BaseCasRestActuatorEndpoint {
     }
 
     private ResponseEntity<RegisteredService> importSingleService(final HttpServletRequest request) throws IOException {
-        val requestBody = IOUtils.toString(request.getInputStream(), StandardCharsets.UTF_8);
+        val body = readImportedRecord(request.getInputStream());
+        if (body.isEmpty()) {
+            return importedRecordTooLarge();
+        }
+        val requestBody = body.get();
         LOGGER.trace("Submitted registered service:\n[{}]", requestBody);
 
         if (StringUtils.isBlank(requestBody)) {

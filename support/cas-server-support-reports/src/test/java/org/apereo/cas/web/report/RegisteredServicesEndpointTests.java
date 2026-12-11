@@ -95,6 +95,10 @@ class RegisteredServicesEndpointTests extends AbstractCasEndpointTests {
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(StringUtils.EMPTY))
             .andExpect(status().isBadRequest());
+        mockMvc.perform(post("/actuator/registeredServices/import")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"record\":\"%s\"}".formatted("a".repeat(1024 * 1024))))
+            .andExpect(status().isContentTooLarge());
     }
 
     @Test

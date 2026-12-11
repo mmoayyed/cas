@@ -7,9 +7,11 @@ import org.apereo.cas.support.oauth.OAuth20Constants;
 import org.apereo.cas.support.oauth.events.OAuth20AccessTokenRequestEvent;
 import org.apereo.cas.support.oauth.util.OAuth20Utils;
 import org.apereo.cas.support.oauth.validator.CertificateBoundAccessTokenRequiredException;
+import org.apereo.cas.support.oauth.validator.token.OAuth20AccessDeniedException;
 import org.apereo.cas.support.oauth.validator.token.OAuth20AuthorizationPendingException;
 import org.apereo.cas.support.oauth.validator.token.OAuth20ExpiredTokenException;
 import org.apereo.cas.support.oauth.validator.token.OAuth20InteractionRequiredException;
+import org.apereo.cas.support.oauth.validator.token.OAuth20InvalidClientException;
 import org.apereo.cas.support.oauth.validator.token.OAuth20InvalidRequestException;
 import org.apereo.cas.support.oauth.validator.token.OAuth20InvalidTargetException;
 import org.apereo.cas.support.oauth.validator.token.device.InvalidOAuth20DeviceTokenException;
@@ -83,7 +85,15 @@ public class OAuth20AccessTokenEndpointController<T extends OAuth20Configuration
 
         OAuth20InvalidRequestException.class.getName(),
         new AccessTokenExceptionResponses(OAuth20Constants.INVALID_REQUEST,
-            "The request is invalid or names a token that is not accepted for it")
+            "The request is invalid or names a token that is not accepted for it"),
+
+        OAuth20InvalidClientException.class.getName(),
+        new AccessTokenExceptionResponses(OAuth20Constants.INVALID_CLIENT,
+            "The client is not authenticated well enough for the request"),
+
+        OAuth20AccessDeniedException.class.getName(),
+        new AccessTokenExceptionResponses(OAuth20Constants.ACCESS_DENIED,
+            "The grant is valid but the user or the client is not authorized for the request")
     );
 
     private final AuditableExecution accessTokenGrantAuditableRequestExtractor;

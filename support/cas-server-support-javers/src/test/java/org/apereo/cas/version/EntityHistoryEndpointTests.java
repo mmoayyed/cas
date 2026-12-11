@@ -6,6 +6,7 @@ import org.apereo.cas.services.DefaultRegisteredServiceAccessStrategy;
 import org.apereo.cas.services.DefaultRegisteredServiceExpirationPolicy;
 import org.apereo.cas.services.DenyAllAttributeReleasePolicy;
 import org.apereo.cas.services.RegisteredService;
+import org.apereo.cas.services.RegisteredServiceAccessStrategyUtils;
 import org.apereo.cas.services.RegisteredServiceTestUtils;
 import org.apereo.cas.services.ReturnAllowedAttributeReleasePolicy;
 import org.apereo.cas.services.ServiceRegistry;
@@ -78,11 +79,13 @@ class EntityHistoryEndpointTests extends BaseEntityHistoryTests {
     private EntityHistoryRepository objectVersionRepository;
 
     @Test
-    void verifyForbiddenOperation() throws Throwable {
+    void verifyUnknownService() throws Throwable {
         mockMvc.perform(get("/actuator/entityHistory/registeredServices/112233")
             .contentType(MediaType.APPLICATION_JSON)
             .accept(MediaType.APPLICATION_JSON)
-        ).andExpect(status().isForbidden());
+        ).andExpect(status().isNotFound());
+        mockMvc.perform(get("/actuator/entityHistory/registeredServices/112233/changelog"))
+            .andExpect(status().isNotFound());
     }
 
     @Test
@@ -328,9 +331,13 @@ class EntityHistoryEndpointTests extends BaseEntityHistoryTests {
     @Test
     void verifyRestoreUnknownService() throws Throwable {
         mockMvc.perform(post("/actuator/entityHistory/registeredServices/{id}/restore/{version}", Long.MAX_VALUE, "1.00"))
-            .andExpect(status().isForbidden());
+            .andExpect(status().isNotFound());
     }
 
+    /**
+     * A disabled service keeps its history and changelog, and restoring a revision from before it was disabled
+     * enables it again; restoring it as deleted is refused, since the registry still holds it.
+     */
     @Test
     void verifyRestoreDisabledService() throws Throwable {
         val service = RegisteredServiceTestUtils.getRegisteredService(UUID.randomUUID().toString());
@@ -338,11 +345,52 @@ class EntityHistoryEndpointTests extends BaseEntityHistoryTests {
         val original = objectVersionRepository.getHistory(service).getFirst();
         service.setAccessStrategy(new DefaultRegisteredServiceAccessStrategy(false, false));
         servicesManager.save(service);
-        val history = objectVersionRepository.getHistory(service);
-        mockMvc.perform(post("/actuator/entityHistory/registeredServices/{id}/restore/{version}", service.getId(), original.id()))
-            .andExpect(status().isForbidden());
-        assertEquals(service, serviceRegistry.findServiceById(service.getId()));
-        assertEquals(history, objectVersionRepository.getHistory(service));
+
+        mockMvc.perform(get("/actuator/entityHistory/registeredServices/" + service.getId())
+                .accept(MediaType.APPLICATION_JSON))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.length()").value(2));
+        mockMvc.perform(get("/actuator/entityHistory/registeredServices/" + service.getId() + "/changelog"))
+            .andExpect(status().isOk());
+        mockMvc.perform(post("/actuator/entityHistory/registeredServices/{id}/restore", service.getId()))
+            .andExpect(status().isConflict());
+
+        mockMvc.perform(post("/actuator/entityHistory/registeredServices/{id}/restore/{version}", service.getId(), original.id())
+                .accept(MediaType.APPLICATION_JSON))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.id").value(service.getId()));
+        val restored = serviceRegistry.findServiceById(service.getId());
+        assertTrue(restored.getAccessStrategy().isServiceAccessAllowed(restored, null));
+        assertNotNull(servicesManager.findServiceBy(service.getId()));
+        assertEquals(3, objectVersionRepository.getHistory(restored).size());
+    }
+
+    /**
+     * An expired service that is kept once expired keeps its history, and restoring a revision from before it expired
+     * makes it usable again.
+     */
+    @Test
+    void verifyRestoreExpiredService() throws Throwable {
+        val service = RegisteredServiceTestUtils.getRegisteredService(UUID.randomUUID().toString());
+        servicesManager.save(service);
+        val original = objectVersionRepository.getHistory(service).getFirst();
+        val expiration = new DefaultRegisteredServiceExpirationPolicy();
+        expiration.setExpirationDate(ZonedDateTime.now(ZoneOffset.UTC).minusDays(2).toString());
+        service.setExpirationPolicy(expiration);
+        servicesManager.save(service);
+
+        mockMvc.perform(get("/actuator/entityHistory/registeredServices/" + service.getId())
+                .accept(MediaType.APPLICATION_JSON))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.length()").value(2));
+        mockMvc.perform(get("/actuator/entityHistory/registeredServices/" + service.getId() + "/changelog"))
+            .andExpect(status().isOk());
+
+        mockMvc.perform(post("/actuator/entityHistory/registeredServices/{id}/restore/{version}", service.getId(), original.id())
+                .accept(MediaType.APPLICATION_JSON))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.id").value(service.getId()));
+        assertTrue(RegisteredServiceAccessStrategyUtils.ensureServiceIsNotExpired(serviceRegistry.findServiceById(service.getId())));
     }
 
     @TestConfiguration(proxyBeanMethods = false)

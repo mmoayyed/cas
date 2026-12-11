@@ -12,7 +12,6 @@ import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.enums.ParameterIn;
 import lombok.extern.slf4j.Slf4j;
 import lombok.val;
-import org.apache.commons.io.IOUtils;
 import org.jooq.lambda.Unchecked;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.boot.actuate.endpoint.Access;
@@ -132,9 +131,12 @@ public class MultifactorAuthenticationTrustedDevicesReportEndpoint extends BaseC
     @PostMapping(path = "/import", consumes = MediaType.APPLICATION_JSON_VALUE)
     @Operation(summary = "Import a single trusted device record as a JSON document in the request body")
     public ResponseEntity importDevice(final HttpServletRequest request) throws Exception {
-        val requestBody = IOUtils.toString(request.getInputStream(), StandardCharsets.UTF_8);
-        LOGGER.trace("Submitted record: [{}]", requestBody);
-        val deviceRec = MAPPER.readValue(requestBody, new TypeReference<MultifactorAuthenticationTrustRecord>() {
+        val requestBody = readImportedRecord(request.getInputStream());
+        if (requestBody.isEmpty()) {
+            return importedRecordTooLarge();
+        }
+        LOGGER.trace("Submitted record: [{}]", requestBody.get());
+        val deviceRec = MAPPER.readValue(requestBody.get(), new TypeReference<MultifactorAuthenticationTrustRecord>() {
         });
         LOGGER.trace("Storing device record: [{}]", deviceRec);
         val created = mfaTrustEngine.getObject().save(deviceRec);

@@ -2,9 +2,9 @@ package org.apereo.cas.version;
 
 import module java.base;
 import org.apereo.cas.configuration.CasConfigurationProperties;
+import org.apereo.cas.services.CacheableServicesManager;
 import org.apereo.cas.services.ChainingServicesManager;
 import org.apereo.cas.services.RegisteredService;
-import org.apereo.cas.services.RegisteredServiceAccessStrategyUtils;
 import org.apereo.cas.services.ServicesManager;
 import org.apereo.cas.web.BaseCasRestActuatorEndpoint;
 import io.swagger.v3.oas.annotations.Operation;
@@ -46,11 +46,12 @@ public class EntityHistoryEndpoint extends BaseCasRestActuatorEndpoint {
     }
 
     /**
-     * History by service id as list, newest first.
+     * History by service id as list, newest first. The service may be disabled, expired or limited to other
+     * environments; history is offered for any service a service registry holds.
      *
      * @param id    the id
      * @param limit how many of the latest versions to return, or all of them when absent or not positive
-     * @return the list
+     * @return the list, or not found when the service is unknown
      */
     @GetMapping(path = "/registeredServices/{id}", produces = MediaType.APPLICATION_JSON_VALUE)
     @Operation(summary = "Get history for a service by id", parameters = {
@@ -58,22 +59,26 @@ public class EntityHistoryEndpoint extends BaseCasRestActuatorEndpoint {
         @Parameter(description = "How many of the latest versions to return; all of them when absent",
             name = "limit", in = ParameterIn.QUERY)
     })
-    public List<HistoricalEntity> historyByServiceId(@PathVariable final long id,
-                                                     @RequestParam(required = false) final Integer limit) {
-        val registeredService = servicesManager.getObject().findServiceBy(id);
-        RegisteredServiceAccessStrategyUtils.ensureServiceAccessIsAllowed(registeredService);
+    public ResponseEntity<List<HistoricalEntity>> historyByServiceId(@PathVariable final long id,
+                                                                     @RequestParam(required = false) final Integer limit) {
         val repository = objectVersionRepository.getObject();
-        return limit != null && limit > 0
-            ? repository.getHistory(registeredService, limit)
-            : repository.getHistory(registeredService);
+        return findRegisteredService(servicesManager.getObject(), id)
+            .map(registeredService -> limit != null && limit > 0
+                ? repository.getHistory(registeredService, limit)
+                : repository.getHistory(registeredService))
+            .map(ResponseEntity::ok)
+            .orElseGet(() -> ResponseEntity.notFound().build());
     }
 
     /**
      * Restore a historical service revision.
      *
+     * The service may be disabled, expired or limited to other environments, so a revision that enabled it can bring
+     * it back.
+     *
      * @param id the service id
      * @param version the historical revision id
-     * @return the restored service, or not found if the revision does not belong to this service
+     * @return the restored service, or not found if the service is unknown or the revision does not belong to it
      */
     @PostMapping(path = "/registeredServices/{id}/restore/{version}", produces = MediaType.APPLICATION_JSON_VALUE)
     @Operation(summary = "Restore a registered service from history", parameters = {
@@ -83,10 +88,9 @@ public class EntityHistoryEndpoint extends BaseCasRestActuatorEndpoint {
     public ResponseEntity<RegisteredService> restoreServiceById(@PathVariable final long id,
                                                                @PathVariable final String version) {
         val manager = servicesManager.getObject();
-        val registeredService = manager.findServiceBy(id);
-        RegisteredServiceAccessStrategyUtils.ensureServiceAccessIsAllowed(registeredService);
-        return objectVersionRepository.getObject().getHistory(registeredService)
+        return findRegisteredService(manager, id)
             .stream()
+            .flatMap(registeredService -> objectVersionRepository.getObject().getHistory(registeredService).stream())
             .filter(revision -> revision.id().equals(version))
             .map(HistoricalEntity::entity)
             .filter(RegisteredService.class::isInstance)
@@ -126,28 +130,49 @@ public class EntityHistoryEndpoint extends BaseCasRestActuatorEndpoint {
      * as an expired service or one limited to other environments, so restoring never replaces it.
      */
     private static boolean isRegistered(final ServicesManager manager, final long id) {
-        val managers = manager instanceof final ChainingServicesManager chain ? chain.getServiceManagers() : List.of(manager);
-        return managers.stream().anyMatch(each -> {
-            try (val services = each.stream()) {
-                return services.anyMatch(service -> service.getId() == id);
-            }
-        });
+        return servicesManagers(manager).stream().anyMatch(each -> findStreamedService(each, id).isPresent());
+    }
+
+    private static List<ServicesManager> servicesManagers(final ServicesManager manager) {
+        return manager instanceof final ChainingServicesManager chain ? chain.getServiceManagers() : List.of(manager);
+    }
+
+    /**
+     * Find the service with the id as the services manager holds it, read from its cache or else from its service
+     * registry, without the checks that end-user requests apply: a disabled or expired service, or one limited to
+     * other environments, is found too. Whether a deleted service may be restored is decided by {@link #isRegistered},
+     * which reads the service registry itself.
+     */
+    private static Optional<RegisteredService> findRegisteredService(final ServicesManager manager, final long id) {
+        return servicesManagers(manager).stream()
+            .map(each -> each instanceof final CacheableServicesManager cacheable
+                ? Optional.ofNullable(cacheable.findCachedRegisteredService(id, RegisteredService.class))
+                : findStreamedService(each, id))
+            .flatMap(Optional::stream)
+            .findFirst();
+    }
+
+    private static Optional<RegisteredService> findStreamedService(final ServicesManager manager, final long id) {
+        try (val services = manager.stream()) {
+            return services.filter(service -> service.getId() == id).findFirst().map(RegisteredService.class::cast);
+        }
     }
 
     /**
      * History change log by id.
      *
      * @param id the id
-     * @return the response entity
+     * @return the changelog, or not found when the service is unknown
      */
     @GetMapping(path = "/registeredServices/{id}/changelog", produces = MediaType.TEXT_PLAIN_VALUE)
     @Operation(summary = "Get history changelog for a service by id", parameters = @Parameter(
         description = "The service numeric id",
         name = "id", required = true, in = ParameterIn.PATH))
-    public ResponseEntity serviceIdHistoryChangeLog(@PathVariable final long id) {
-        val registeredService = servicesManager.getObject().findServiceBy(id);
-        RegisteredServiceAccessStrategyUtils.ensureServiceAccessIsAllowed(registeredService);
-        return ResponseEntity.ok(objectVersionRepository.getObject().getChangelog(registeredService));
+    public ResponseEntity<String> serviceIdHistoryChangeLog(@PathVariable final long id) {
+        return findRegisteredService(servicesManager.getObject(), id)
+            .map(registeredService -> objectVersionRepository.getObject().getChangelog(registeredService))
+            .map(ResponseEntity::ok)
+            .orElseGet(() -> ResponseEntity.notFound().build());
     }
 
 }

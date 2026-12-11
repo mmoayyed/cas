@@ -111,7 +111,7 @@ public class OAuth20CallbackAuthorizeEndpointController extends BaseOAuth20Contr
         val redirectUri = request.getParameter(OAuth20Constants.REDIRECT_URI);
         if (StringUtils.isNoneBlank(clientId, redirectUri)) {
             val registeredService = OAuth20Utils.getRegisteredOAuthServiceByClientId(getConfigurationContext().getServicesManager(), clientId);
-            if (registeredService != null && registeredService.matches(redirectUri)) {
+            if (registeredService != null && OAuth20Utils.checkCallbackValid(registeredService, redirectUri)) {
                 return redirectUri;
             }
         }

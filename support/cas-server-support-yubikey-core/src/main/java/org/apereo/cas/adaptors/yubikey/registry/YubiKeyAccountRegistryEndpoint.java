@@ -11,7 +11,6 @@ import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import lombok.extern.slf4j.Slf4j;
 import lombok.val;
-import org.apache.commons.io.IOUtils;
 import org.jooq.lambda.Unchecked;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.boot.actuate.endpoint.Access;
@@ -144,7 +143,11 @@ public class YubiKeyAccountRegistryEndpoint extends BaseCasRestActuatorEndpoint 
     @PostMapping(path = "/import", consumes = MediaType.APPLICATION_JSON_VALUE)
     public ResponseEntity importAccount(final HttpServletRequest request) throws Exception {
         try (val is = request.getInputStream()) {
-            return importRecordQuietly(IOUtils.toString(is, StandardCharsets.UTF_8))
+            val requestBody = readImportedRecord(is);
+            if (requestBody.isEmpty()) {
+                return importedRecordTooLarge();
+            }
+            return importRecordQuietly(requestBody.get())
                 ? ResponseEntity.status(HttpStatus.CREATED).build()
                 : ResponseEntity.badRequest().build();
         }
