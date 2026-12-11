@@ -364,24 +364,29 @@ class CasMcpServerTests {
             val auditor = new RecordingCasMcpAuditor();
             val filter = new CasMcpAccessFilter(PathPatternRequestMatcher.withDefaults().matcher("/mcp"), properties,
                 new StaticListableBeanFactory(Map.<String, Object>of("casMcpAuditor", auditor)).getBeanProvider(CasMcpAuditor.class));
+            val previousClientInfo = ClientInfoHolder.getClientInfo();
             ClientInfoHolder.clear();
-            val failing = (FilterChain) (_, response) -> ((HttpServletResponse) response).setStatus(HttpStatus.UNAUTHORIZED.value());
-            val anonymous = new MockHttpServletResponse();
-            filter.doFilter(new MockHttpServletRequest("POST", "/mcp"), anonymous, failing);
-            assertEquals(HttpStatus.UNAUTHORIZED.value(), anonymous.getStatus());
-            for (var attempt = 0; attempt < 2; attempt++) {
-                val response = new MockHttpServletResponse();
-                filter.doFilter(newMcpRequest("intruder"), response, failing);
-                assertEquals(HttpStatus.UNAUTHORIZED.value(), response.getStatus());
+            try {
+                val failing = (FilterChain) (_, response) -> ((HttpServletResponse) response).setStatus(HttpStatus.UNAUTHORIZED.value());
+                val anonymous = new MockHttpServletResponse();
+                filter.doFilter(new MockHttpServletRequest("POST", "/mcp"), anonymous, failing);
+                assertEquals(HttpStatus.UNAUTHORIZED.value(), anonymous.getStatus());
+                for (var attempt = 0; attempt < 2; attempt++) {
+                    val response = new MockHttpServletResponse();
+                    filter.doFilter(newMcpRequest("intruder"), response, failing);
+                    assertEquals(HttpStatus.UNAUTHORIZED.value(), response.getStatus());
+                }
+                val throttled = new MockHttpServletResponse();
+                filter.doFilter(newMcpRequest("intruder"), throttled, failing);
+                assertEquals(HttpStatus.TOO_MANY_REQUESTS.value(), throttled.getStatus());
+                assertTrue(Long.parseLong(Objects.requireNonNull(throttled.getHeader(HttpHeaders.RETRY_AFTER))) > 0);
+                val outcomes = auditor.getAccessOperations().stream().map(CasMcpOperation::outcome).toList();
+                assertEquals(List.of(CasMcpOperation.Outcome.UNAUTHENTICATED, CasMcpOperation.Outcome.UNAUTHENTICATED,
+                    CasMcpOperation.Outcome.THROTTLED), outcomes);
+                assertTrue(auditor.getAccessOperations().stream().allMatch(operation -> "intruder".equals(operation.operator())));
+            } finally {
+                ClientInfoHolder.setClientInfo(previousClientInfo);
             }
-            val throttled = new MockHttpServletResponse();
-            filter.doFilter(newMcpRequest("intruder"), throttled, failing);
-            assertEquals(HttpStatus.TOO_MANY_REQUESTS.value(), throttled.getStatus());
-            assertTrue(Long.parseLong(Objects.requireNonNull(throttled.getHeader(HttpHeaders.RETRY_AFTER))) > 0);
-            val outcomes = auditor.getAccessOperations().stream().map(CasMcpOperation::outcome).toList();
-            assertEquals(List.of(CasMcpOperation.Outcome.UNAUTHENTICATED, CasMcpOperation.Outcome.UNAUTHENTICATED,
-                CasMcpOperation.Outcome.THROTTLED), outcomes);
-            assertTrue(auditor.getAccessOperations().stream().allMatch(operation -> "intruder".equals(operation.operator())));
         }
 
         private static MockHttpServletRequest newMcpRequest(final String username) {

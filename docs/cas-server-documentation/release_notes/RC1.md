@@ -127,7 +127,7 @@ release:
       value: Spring Boot 4.2
     - label: Built with
       value: Gradle 9.9
-    - value: "638"
+    - value: "639"
       suffix: browser test scenarios
       url: ../../developer/Test-Process.html
     - value: "95%"
@@ -160,7 +160,7 @@ to build and verify Graal VM native images and we plan to extend the coverage to
 {: data-area="project"}
 
 The collection of end-to-end [browser tests based on Puppeteer](../../developer/Test-Process.html) continue to grow to cover more use cases
-and scenarios. At the moment, total number of jobs stands at approximately `638` distinct scenarios. The overall
+and scenarios. At the moment, total number of jobs stands at approximately `639` distinct scenarios. The overall
 test coverage of the CAS codebase is approximately `95%`.
 
 - {: .changed data-area="project"} Browser tests now cover token exchange actor policies (`allowedActorClientIds`,

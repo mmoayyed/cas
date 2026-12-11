@@ -271,7 +271,7 @@ description: "Write and review puppeteer scenarios (ci/tests/puppeteer/scenarios
 - A SAML2 metadata module with `SAMLIdentityProviderMetadata` on replaces the file-system IdP metadata beans even when
   its own IdP metadata is off; scenarios that keep IdP metadata on disk switch it off with
   `CasFeatureModule.SAMLIdentityProviderMetadata.<module>.enabled=false`.
-- One puppeteer scenario can cover several storage backends: put every backend module in `dependencies`, list the init scripts comma-separated in `initScript`, and give each backend a `variations` entry that turns the others off with `--CasFeatureModule.<Feature>.<module>.enabled=false` (each backend auto-configuration carries `@ConditionalOnFeatureEnabled`). `SCENARIO_VARIATION` holds the variation name. `mfa-gauth-login-encrypted-stores` does this for GAuth on JPA and Redis, with encryption on.
+- One puppeteer scenario can cover several storage backends: put every backend module in `dependencies`, list the init scripts comma-separated in `initScript`, and give each backend a `variations` entry that turns the others off with `--CasFeatureModule.<Feature>.<module>.enabled=false` (each backend auto-configuration carries `@ConditionalOnFeatureEnabled`). `SCENARIO_VARIATION` holds the variation name. `mfa-gauth-login-encrypted` does this for GAuth on JPA and Redis, with encryption on.
 
 ## Actuator endpoint coverage in scenarios
 

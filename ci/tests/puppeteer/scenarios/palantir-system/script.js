@@ -225,8 +225,9 @@ async function verifyStartupTimeline(page) {
 }
 
 /**
- * Open the Authentication Flows page: the flow catalog loads, the diagram renderer is fetched once from its WebJAR on
- * first use, and the first flow is drawn as a state diagram with its definition shown below it.
+ * Open the Authentication Flows page: the flow catalog loads, the diagram renderer is loaded from its WebJAR, at most
+ * once, and the first flow is drawn as a state diagram with its definition shown below it. The renderer may already be
+ * on the page before this step starts listening, so its presence is checked rather than a fetch counted.
  *
  * @param page the puppeteer page
  */
@@ -256,7 +257,9 @@ async function verifyAuthenticationFlowDiagram(page) {
         definition: $("#webflowMarkdown").text()
     }));
     await cas.logg(`Drew the ${drawn.flow} flow with ${drawn.nodes} node(s); renderer responses: ${renderers.join(", ")}`);
-    assert(renderers.length === 1 && renderers[0] === 200);
+    assert(renderers.length <= 1 && renderers.every((status) => status === 200), `Renderer responses: ${renderers.join(", ")}`);
+    assert(await page.evaluate(() => typeof mermaid !== "undefined"
+        && $("script[src*='/webjars/mermaid/']").length === 1), "The diagram renderer is loaded once");
     assert(drawn.definition.startsWith("stateDiagram-v2"));
     assert(await page.evaluate(() => !$("#webflowMagnifyButton").hasClass("hide")));
 }

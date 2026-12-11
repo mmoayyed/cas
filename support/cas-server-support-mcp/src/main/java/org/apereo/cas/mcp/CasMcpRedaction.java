@@ -141,7 +141,7 @@ public class CasMcpRedaction {
         if (SECRET_NAME.matcher(name).matches() || (CREDENTIAL_NAME.matcher(name).matches() && value.isString())) {
             return true;
         }
-        return JWKS_NAME.equalsIgnoreCase(name) && value.isString()
+        return Strings.CI.equals(JWKS_NAME, name) && value.isString()
             && !Strings.CI.startsWithAny(value.asString(), "http://", "https://", "file:", "classpath:");
     }
 

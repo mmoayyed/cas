@@ -70,7 +70,7 @@ class AmazonS3ServiceRegistryTests extends AbstractServiceRegistryTests {
 
     @Test
     void verifyBucketNamesAreValid() {
-        val validBucketName = RegexUtils.createPattern("^[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]$");
+        val validBucketName = RegexUtils.createPattern("^[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]$", 0);
         Stream.of("Sample Service", "^https://app.example.org/.*", "Service_Name..With Spaces!", "x".repeat(100))
             .map(name -> {
                 val service = new CasRegisteredService();

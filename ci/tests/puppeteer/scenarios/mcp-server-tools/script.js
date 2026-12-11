@@ -367,6 +367,8 @@ async function failLogin(username, expectedStatus) {
     assert((await send(MCP_ADMIN, leaked, "tools/list", {})).tools.length > 0);
 
     await cas.separator();
+    await cas.log("Waiting for the failed logins of earlier steps to leave the 10-second throttling range...");
+    await cas.sleep(11000);
     await cas.log("A client that fails to authenticate too often is told to wait, even with valid credentials");
     const guessing = mcpHeaders(`Basic ${btoa("mcpadmin:bad-password")}`);
     await cas.doRequest(MCP_ENDPOINT, "POST", guessing, 401, jsonRpc("initialize", {}));
