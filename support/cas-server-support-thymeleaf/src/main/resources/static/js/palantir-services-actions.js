@@ -209,8 +209,8 @@ class PalantirApplicationAccess {
         const strategyName = getLastWord(known.accessStrategy?.["@class"] ?? PalantirApplicationAccess.DEFAULT)
             .replace(/(Registered)?ServiceAccessStrategy$/, "");
         const wraps = disable && PalantirApplicationAccess.wraps(known.accessStrategy);
-        const result = await Swal.fire({
-            titleText: disable ? `Disable ${name}?` : `Enable ${name}?`,
+        const result = await PalantirDialogs.confirm({
+            title: disable ? `Disable ${name}?` : `Enable ${name}?`,
             text: disable
                 ? `Nobody can sign in to this application until it is enabled again.${wraps
                     ? ` Its ${strategyName} access strategy has no switch of its own, so it is combined with a disabled default strategy; enabling the application removes that again.`
@@ -288,8 +288,8 @@ class PalantirApplicationAccess {
         const note = skipped > 0
             ? `<p>${skipped} selected application${skipped === 1 ? " is" : "s are"} already ${disable ? "disabled" : "enabled"} and ${skipped === 1 ? "is" : "are"} left as ${skipped === 1 ? "it is" : "they are"}.</p>`
             : "";
-        const result = await Swal.fire({
-            titleText: `${verb} ${ids.length} Application${ids.length === 1 ? "" : "s"}?`,
+        const result = await PalantirDialogs.confirm({
+            title: `${verb} ${ids.length} Application${ids.length === 1 ? "" : "s"}?`,
             html: `<p>${disable
                 ? "Nobody can sign in to these applications until they are enabled again."
                 : "People can sign in to these applications again, as their access strategies allow."}</p>
@@ -320,11 +320,11 @@ class PalantirApplicationAccess {
             PalantirApplicationSelection.clear();
         }
         const changed = ids.length - failed.length;
-        Swal.fire({
-            icon: failed.length === 0 ? "success" : "warning",
-            titleText: `${changed} Application${changed === 1 ? "" : "s"} ${disable ? "Disabled" : "Enabled"}`,
-            text: failed.length === 0 ? "" : `These were not changed, and the selection is kept: ${failed.join(", ")}.`
-        });
+        PalantirDialogs.say(
+            failed.length === 0 ? "success" : "warning",
+            `${changed} Application${changed === 1 ? "" : "s"} ${disable ? "Disabled" : "Enabled"}`,
+            failed.length === 0 ? "" : `These were not changed, and the selection is kept: ${failed.join(", ")}.`
+        );
     }
 }
 
@@ -530,8 +530,8 @@ class PalantirApplicationSelection {
         const names = ids.map(id => registeredServicesById.get(id)?.name ?? id);
         const listed = names.slice(0, 8).map(name => `<li>${escapePalantirMarkup(name)}</li>`).join("");
         const more = names.length > 8 ? `<li>and ${names.length - 8} more</li>` : "";
-        const result = await Swal.fire({
-            titleText: `Delete ${ids.length} Application${ids.length === 1 ? "" : "s"}?`,
+        const result = await PalantirDialogs.confirm({
+            title: `Delete ${ids.length} Application${ids.length === 1 ? "" : "s"}?`,
             html: `<p>These applications are removed from the service registry. ${PalantirApplicationRestore.available()
                 ? "They can be restored from the service history afterwards." : "This cannot be undone."}</p>
                    <ul class="palantir-selection-list">${listed}${more}</ul>`,
@@ -584,11 +584,11 @@ class PalantirApplicationSelection {
     static async deleteAll() {
         const count = registeredServicesById.size;
         if (count === 0) {
-            Swal.fire({icon: "info", titleText: "No Applications Are Registered"});
+            PalantirDialogs.info("No Applications Are Registered");
             return;
         }
-        const result = await Swal.fire({
-            titleText: `Delete All ${count} Application${count === 1 ? "" : "s"}?`,
+        const result = await PalantirDialogs.confirm({
+            title: `Delete All ${count} Application${count === 1 ? "" : "s"}?`,
             text: "Every application is removed from the service registry, including its stored definition, and nobody can "
                 + "sign in to any of them. This cannot be undone; export them first if you may need them.",
             icon: "warning",
@@ -733,17 +733,16 @@ class PalantirClientSecretRotation {
         const name = service?.name ?? String(serviceId);
         const secrets = PalantirClientSecretRotation.secrets(service);
         if (!service?.clientId || secrets.length === 0) {
-            await Swal.fire({
-                icon: "info",
-                titleText: "This Application Has No Client Secrets",
-                text: `${name} is a public client, so it has no secrets to rotate.`
-            });
+            await PalantirDialogs.info(
+                "This Application Has No Client Secrets",
+                `${name} is a public client, so it has no secrets to rotate.`
+            );
             return;
         }
-        const result = await Swal.fire({
-            titleText: `Rotate Client Secrets of ${name}?`,
+        const result = await PalantirDialogs.confirm({
+            title: `Rotate Client Secrets of ${name}?`,
             html: `
-                <form class="palantir-client-secret-rotation" onsubmit="return false;">
+                <form class="palantir-client-secret-rotation" data-palantir-no-submit>
                     <p>Each secret is replaced by a new one at once; ${escapePalantirMarkup(service.clientId)} stops working with the
                        replaced secrets until it is given the new ones.</p>
                     <label class="palantir-feature-switch" for="clientSecretRotationExpiredOnly">
@@ -806,11 +805,10 @@ class PalantirClientSecretRotation {
 
     static async show(name, fresh) {
         if (fresh.length === 0) {
-            await Swal.fire({
-                icon: "info",
-                titleText: "No Secrets Were Rotated",
-                text: `None of the secrets of ${name} had expired, so they were all kept.`
-            });
+            await PalantirDialogs.info(
+                "No Secrets Were Rotated",
+                `None of the secrets of ${name} had expired, so they were all kept.`
+            );
             return;
         }
         const rows = fresh.map((secret, index) => `

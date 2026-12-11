@@ -16,7 +16,7 @@
 
              <div id="ssosessions-tab">
                 <p>You can query the ticket registry to find the active single sign-on sessions for a given CAS principal.</p>
-                <form id="fmSsoSessions" class="d-block" onsubmit="return false;">
+                <form id="fmSsoSessions" class="d-block" data-palantir-no-submit>
                     <section class="cas-field form-group my-3 mdc-input-group d-flex">
                         <div class="mdc-input-group-field mdc-input-group-field-append w-100">
                             <label for="ssoSessionUsername"
@@ -144,7 +144,7 @@
 
              <div id="springsession-tab">
                 <p>You can query the Spring Session repository to find the active Spring sessions for a given CAS principal.</p>
-                <form id="fmSpringSessions" class="d-block" onsubmit="return false;">
+                <form id="fmSpringSessions" class="d-block" data-palantir-no-submit>
                     <section class="cas-field form-group my-3 mdc-input-group d-flex">
                         <div class="mdc-input-group-field mdc-input-group-field-append w-100">
                             <label for="springSessionUsername"

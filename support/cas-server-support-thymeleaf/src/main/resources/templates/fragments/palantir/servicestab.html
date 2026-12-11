@@ -42,7 +42,7 @@
                 <section class="palantir-application-detail__card" aria-labelledby="applicationDetailAccessTitle">
                     <h3 id="applicationDetailAccessTitle">Access</h3>
                     <div class="palantir-application-detail__access" id="applicationDetailAccess"></div>
-                    <form class="palantir-application-detail__access-check" id="applicationDetailAccessCheck" onsubmit="return false;" hidden>
+                    <form class="palantir-application-detail__access-check" id="applicationDetailAccessCheck" data-palantir-no-submit hidden>
                         <label for="applicationDetailAccessUser">Check Access for a User</label>
                         <div class="palantir-application-detail__access-row">
                             <input id="applicationDetailAccessUser" type="text" autocomplete="off" spellcheck="false" placeholder="Username"/>
@@ -83,18 +83,17 @@
                     <div class="mdc-touch-target-wrapper">
                         <span class="mdc-menu-surface--anchor">
                             <button data-palantir-write="registeredServices" name="newService" id="newService"
-                                    onclick="cas.openMenu();"
                                     title="Create New Application"
                                     class="mdc-button mdc-button--raised" aria-label="Create">
                                 <span class="mdc-button__label"><i class="mdc-tab__icon mdi mdi-plus"
                                                                    aria-hidden="true"></i>New</span>
                             </button>
-                            <div class="mdc-menu mdc-menu-surface" style="min-width: max(500px, 50%);)">
+                            <div class="mdc-menu mdc-menu-surface palantir-new-service-menu">
                                 <ul class="mdc-list" aria-orientation="vertical" role="menu" aria-hidden="true"
                                     tabindex="-1">
                                     <li class="mdc-list-item pb-3" role="menuitem">
                                         <span class="mdc-list-item__ripple"></span>
-                                        <i class="mdi mdi-pencil fas fa-pencil" style="margin-top: 2px;"
+                                        <i class="mdi mdi-pencil fas fa-pencil palantir-new-service-menu__icon"
                                            aria-hidden="true"></i>
                                         <div class="text-justify">
                                             <h3>Editor</h3>
@@ -110,18 +109,17 @@
                                         </div>
                                     </li>
 
-                                    <li class="mdc-list-item pb-3" role="menuitem" style="margin-top: 10px;">
+                                    <li class="mdc-list-item pb-3 palantir-new-service-menu__next" role="menuitem">
                                         <span class="mdc-list-item__ripple"></span>
                                         <i class="mdi mdi-wizard-hat" aria-hidden="true"></i>
                                         <div class="text-justify">
-                                            <h3 style="margin-top: 2px;">Wizard</h3>
+                                            <h3 class="palantir-new-service-menu__title">Wizard</h3>
                                             <span>Create a service definition using a step-by-step wizard and form editor, allowing
                                                 you to modify individual settings and policies without prior knowledge of
                                                 the internal service definition model.</span>
                                             <p></p>
                                             <button name="newServiceWizard" id="newServiceWizard"
-                                                    class="mdc-button mdc-button--raised"
-                                                    style="margin-bottom: 2px;"
+                                                    class="mdc-button mdc-button--raised palantir-new-service-menu__proceed"
                                                     aria-label="Create">
                                                 <span class="mdc-button__label"><i class="mdc-tab__icon mdi mdi-plus"
                                                                                    aria-hidden="true"></i>Proceed</span>
@@ -131,7 +129,7 @@
                                 </ul>
                             </div>
                         </span>
-                        <input type="file" id="serviceFileInput" style="display: none;">
+                        <input type="file" id="serviceFileInput" hidden>
                         <button data-palantir-write="registeredServices" name="importService" id="importService" class="mdc-button mdc-button--raised"
                                 title="Import applications and service definitions" aria-label="Import">
                              <span class="mdc-button__label"><i class="mdc-tab__icon mdi mdi-file-import"
@@ -144,8 +142,7 @@
                         </button>
                         <button name="reloadAll" id="reloadAll" class="mdc-button mdc-button--raised"
                                 aria-label="Reload"
-                                title="Reload applications and service definitions from the service registry"
-                                onclick="fetchServices();">
+                                title="Reload applications and service definitions from the service registry">
                              <span class="mdc-button__label"><i class="mdc-tab__icon mdi mdi-refresh"
                                                                 aria-hidden="true"></i>Reload</span>
                         </button>
@@ -1246,7 +1243,6 @@
                                 <input class="mdc-text-field__input form-control" type="text"
                                        name="providedPattern" tabindex="0" id="providedPattern"
                                        size="50"
-                                       oninput="validatePatterns()"
                                        autocomplete="off" required/>
                             </label>
                             <label for="serviceIdTestValue"
@@ -1260,7 +1256,6 @@
                                 </span>
                                 <input class="mdc-text-field__input form-control" type="text"
                                        name="serviceIdTestValue" tabindex="0" id="serviceIdTestValue"
-                                       oninput="validatePatterns()"
                                        size="50" autocomplete="off" required/>
                             </label>
 

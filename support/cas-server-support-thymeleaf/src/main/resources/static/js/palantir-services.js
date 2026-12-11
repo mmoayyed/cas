@@ -7,32 +7,27 @@ async function initializeServicesOperations() {
         {visible: false, targets: 4}
     ];
 
-    const applicationsTable = $("#applicationsTable").DataTable({
+    const applicationsTable = palantirDataTable($("#applicationsTable"), {
         deferRender: true,
         pageLength: 25,
-        autoWidth: false,
         columnDefs: columnDefinitions,
         rowCallback: (row, data) => {
             row.classList.toggle("is-disabled", PalantirApplicationAccess.isServiceDisabled(data.serviceId));
             row.classList.toggle("is-checked", PalantirApplicationSelection.has(data.serviceId));
         },
         drawCallback: settings => {
-            decoratePalantirTableRows("#applicationsTable");
             PalantirApplicationSelection.refresh();
         }
     });
     applicationsTable.on("click", "tbody tr", e => e.currentTarget.classList.remove("selected"));
     PalantirApplicationSelection.initialize();
 
-    $("#entityHistoryTable").DataTable({
-        pageLength: 10,
-        autoWidth: false,
+    palantirDataTable($("#entityHistoryTable"), {
         order: [[3, "asc"]],
         layout: {topStart: null, topEnd: null},
         columnDefs: [
             {visible: false, type: "num", targets: 3}
-        ],
-        drawCallback: () => decoratePalantirTableRows("#entityHistoryTable")
+        ]
     });
 
     initializeApplicationCards();
@@ -200,12 +195,11 @@ function palantirSavedApplication(response) {
  * The dialog stays open and the draft is kept, so nothing typed is lost.
  */
 function showUnconfirmedSave() {
-    Swal.fire({
-        icon: "warning",
-        title: "Not Saved",
-        text: "CAS did not confirm that it saved the application, and your session may have expired. Your changes and their "
+    PalantirDialogs.warning(
+        "Not Saved",
+        "CAS did not confirm that it saved the application, and your session may have expired. Your changes and their "
             + "draft are kept: sign in again, then save once more."
-    });
+    );
 }
 
 /**
@@ -290,11 +284,10 @@ async function palantirDownloadExport(url, fallbackName) {
 async function importServiceFiles(files) {
     const kinds = new Set(files.map(file => serviceImportContentType(file)));
     if (kinds.has("application/octet-stream") || kinds.size > 1) {
-        Swal.fire({
-            icon: "info",
-            titleText: "Choose Files of One Kind",
-            text: "Several JSON definitions, or several YAML definitions, can be imported together; an archive is imported on its own."
-        });
+        PalantirDialogs.info(
+            "Choose Files of One Kind",
+            "Several JSON definitions, or several YAML definitions, can be imported together; an archive is imported on its own."
+        );
         return;
     }
     const contentType = [...kinds][0];
@@ -357,25 +350,24 @@ async function importServiceFiles(files) {
         if (stopped) {
             PalantirProgress.close();
             const left = files.slice(settled).map(file => file.name);
-            Swal.fire({
-                icon: "warning",
-                titleText: "Import Stopped",
-                text: `CAS no longer accepts imports in this session, which may have expired. ${imported.length} of ${files.length} `
+            PalantirDialogs.warning(
+                "Import Stopped",
+                `CAS no longer accepts imports in this session, which may have expired. ${imported.length} of ${files.length} `
                     + `were imported; sign in again to import the rest: ${left.join(", ")}.`
                     + (failed.length === 0 ? "" : ` CAS could not read or save these: ${failed.join(", ")}.`)
                     + unanswered()
-            });
+            );
             return;
         }
         PalantirProgress.update("Refreshing the applications...", null);
         await PalantirApplicationSelection.reload(imported.length > 0);
         PalantirProgress.close();
-        Swal.fire({
-            icon: failed.length === 0 && unknown.length === 0 ? "success" : imported.length === 0 && unknown.length === 0 ? "error" : "warning",
-            titleText: `${imported.length} Application${imported.length === 1 ? "" : "s"} Imported`,
-            text: ((failed.length === 0 ? "" : `CAS could not read or save these, and they were not imported: ${failed.join(", ")}.`)
+        PalantirDialogs.say(
+            failed.length === 0 && unknown.length === 0 ? "success" : imported.length === 0 && unknown.length === 0 ? "error" : "warning",
+            `${imported.length} Application${imported.length === 1 ? "" : "s"} Imported`,
+            ((failed.length === 0 ? "" : `CAS could not read or save these, and they were not imported: ${failed.join(", ")}.`)
                 + unanswered()).trim()
-        });
+        );
     } finally {
         PalantirProgress.close();
         button.prop("disabled", wasDisabled);
@@ -445,23 +437,22 @@ async function importServiceFile(file) {
         await PalantirApplicationSelection.reload();
         PalantirProgress.close();
         const id = request.getResponseHeader("id");
-        Swal.fire({
-            title: "Imported",
-            text: archive
+        PalantirDialogs.say(
+            archive && palantirArchiveCounts(request).skipped > 0 ? "warning" : "success",
+            "Imported",
+            archive
                 ? palantirArchiveImported(file.name, request)
-                : `${file.name} is imported${id ? ` as application ${id}` : ""}.`,
-            icon: archive && palantirArchiveCounts(request).skipped > 0 ? "warning" : "success"
-        });
+                : `${file.name} is imported${id ? ` as application ${id}` : ""}.`
+        );
     } catch (xhr) {
         PalantirProgress.close();
         if (palantirImportOutcome(xhr, archive) === "unknown") {
             await PalantirApplicationSelection.reload(false);
-            Swal.fire({
-                title: "Import Outcome Unknown",
-                text: `CAS did not answer for ${file.name}, so it may already be imported. Check the applications before `
-                    + "importing it again, or an application may be created twice.",
-                icon: "warning"
-            });
+            PalantirDialogs.warning(
+                "Import Outcome Unknown",
+                `CAS did not answer for ${file.name}, so it may already be imported. Check the applications before `
+                    + "importing it again, or an application may be created twice."
+            );
         } else if (palantirImportOutcome(xhr, archive) === "stopped") {
             PalantirDialogs.error("Nothing Imported", `CAS no longer accepts imports in this session, which may have expired. Sign in again to import ${file.name}.`);
         } else if (xhr?.status === 400 || xhr?.status === 422) {
@@ -1035,6 +1026,9 @@ async function initializeFooterButtons() {
             }
         });
 
+    $("#newService").off("click.palantirMenu").on("click.palantirMenu", () => cas.openMenu());
+    $("button[name=reloadAll]").off("click.palantirReload").on("click.palantirReload", () => fetchServices());
+
     $("button[name=importService]").off().on("click", () => {
         if (CasActuatorEndpoints.registeredServices()) {
             $("#serviceFileInput").trigger("click");
@@ -1460,7 +1454,7 @@ function renderApplicationCards() {
         const message = searching || filtered
             ? `No application matches ${searching && filtered ? "that search and filter" : searching ? "that search" : "that filter"}.`
             : "No applications are registered yet.";
-        container.html(`<p class="palantir-empty-state">${message}</p>`);
+        container.html(palantirHtml`<p class="palantir-empty-state">${message}</p>`);
     } else {
         container.html(cards.join(""));
     }

@@ -13,7 +13,7 @@
                 <li><a id="registeredTenantsTab" href="#tenants-tab">Registered Tenants</a></li>
             </ul>
             <div id="tenants-tab">
-                <div id="newTenantDialogFields" style="display:none;">
+                <div id="newTenantDialogFields" class="palantir-hidden">
                     <div th:replace="~{fragments/switchbutton :: switchbutton (id='showTenantJsonEditor', label='#Show JSON Editor', cssClass='always-show pb-2 pt-2', selected=true, dataAttrs='changeEventHandler=toggleTenantJsonEditorVisibility')}"/>
                 </div>
                 <table id="tenantsTable" class="mdc-data-table__table table table-striped noborder">

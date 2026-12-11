@@ -1,48 +1,45 @@
 async function initializePersonDirectoryOperations() {
-    const personDirectoryTable = $("#personDirectoryTable").DataTable({
-        pageLength: 10,
-        autoWidth: false,
-        drawCallback: () => decoratePalantirTableRows("#personDirectoryTable")
-    });
+    const personDirectoryTable = palantirDataTable($("#personDirectoryTable"));
 
     const attrDefToolbar = document.createElement("div");
     let attrDefToolbarEntries = "";
     if (CasActuatorEndpoints.attributeDefinitions()) {
         attrDefToolbarEntries += `
             <button type="button" data-palantir-write="attributeDefinitions" id="newAttributeDefinitionButton"
-                    onclick="newAttributeDefinition()"
                     title="Create a new attribute definition"
                     class="mdc-button mdc-button--raised">
                 <span class="mdc-button__label"><i class="mdc-tab__icon mdi mdi-plus-thick" aria-hidden="true"></i>New</span>
             </button>
             <button type="button" data-palantir-write="attributeDefinitions" id="deleteAllAttributeDefinitionsButton"
-                    onclick="deleteAllAttributeDefinitions()"
                     title="Delete all attribute definitions"
                     class="mdc-button mdc-button--raised">
                 <span class="mdc-button__label"><i class="mdc-tab__icon mdi mdi-delete-sweep" aria-hidden="true"></i>Delete All</span>
             </button>
             <button type="button" id="exportAttributeDefinitionsButton"
-                    onclick="exportAttributeDefinitions()"
                     title="Export attribute definitions as JSON"
                     class="mdc-button mdc-button--raised">
                 <span class="mdc-button__label"><i class="mdc-tab__icon mdi mdi-export" aria-hidden="true"></i>Export</span>
             </button>
             <button type="button" data-palantir-write="attributeDefinitions" id="importAttributeDefinitionsButton"
-                    onclick="document.getElementById('importAttrDefFileInput').click()"
                     title="Import attribute definitions from JSON"
                     class="mdc-button mdc-button--raised">
                 <span class="mdc-button__label"><i class="mdc-tab__icon mdi mdi-import" aria-hidden="true"></i>Import</span>
             </button>
-            <input type="file" id="importAttrDefFileInput" accept=".json" style="display:none"
-                   onchange="importAttributeDefinitions(this)"/>
+            <input type="file" id="importAttrDefFileInput" accept=".json" hidden/>
         `;
     }
     attrDefToolbar.innerHTML = attrDefToolbarEntries;
+    const attrDefButtons = $(attrDefToolbar);
+    attrDefButtons.find("#newAttributeDefinitionButton").on("click", () => newAttributeDefinition());
+    attrDefButtons.find("#deleteAllAttributeDefinitionsButton").on("click", () => deleteAllAttributeDefinitions());
+    attrDefButtons.find("#exportAttributeDefinitionsButton").on("click", () => exportAttributeDefinitions());
+    attrDefButtons.find("#importAttributeDefinitionsButton").on("click", () => document.getElementById("importAttrDefFileInput").click());
+    attrDefButtons.find("#importAttrDefFileInput").on("change", function () {
+        importAttributeDefinitions(this);
+    });
 
-    const attributeDefinitionsTable = $("#attributeDefinitionsTable").DataTable({
+    const attributeDefinitionsTable = palantirDataTable($("#attributeDefinitionsTable"), {
         deferRender: true,
-        pageLength: 10,
-        autoWidth: false,
         columnDefs: [
             {width: "32px", targets: 0, className: "text-center"}
         ],
@@ -50,7 +47,6 @@ async function initializePersonDirectoryOperations() {
             topStart: attrDefToolbar
         },
         drawCallback: function () {
-            decoratePalantirTableRows("#attributeDefinitionsTable");
             renderAttributeDefinitionCards(this.api());
         }
     });
@@ -60,7 +56,6 @@ async function initializePersonDirectoryOperations() {
     if (attributeRepositoryPropertiesMutable()) {
         attributeRepositoriesToolbar.innerHTML = `
             <button type="button" data-palantir-write="casConfig" id="newAttributeRepositoryButton"
-                    onclick="openNewAttributeRepositoryDialog()"
                     title="Create a new attribute repository"
                     class="mdc-button mdc-button--raised">
                 <span class="mdc-button__label"><i class="mdc-tab__icon mdi mdi-plus-thick" aria-hidden="true"></i>New</span>
@@ -68,9 +63,9 @@ async function initializePersonDirectoryOperations() {
         `;
     }
 
-    const attributeRepositoriesTable = $("#attributeRepositoriesTable").DataTable({
-        pageLength: 10,
-        autoWidth: false,
+    $(attributeRepositoriesToolbar).find("#newAttributeRepositoryButton").on("click", () => openNewAttributeRepositoryDialog());
+
+    const attributeRepositoriesTable = palantirDataTable($("#attributeRepositoriesTable"), {
         layout: {
             topStart: attributeRepositoriesToolbar
         },
@@ -81,13 +76,10 @@ async function initializePersonDirectoryOperations() {
                     ? `${palantirCode(data)}`
                     : data
             }
-        ],
-        drawCallback: () => decoratePalantirTableRows("#attributeRepositoriesTable")
+        ]
     });
 
-    const attributeRepositoryConfigTable = $("#attributeRepositoryConfigTable").DataTable({
-        pageLength: 10,
-        autoWidth: false,
+    const attributeRepositoryConfigTable = palantirDataTable($("#attributeRepositoryConfigTable"), {
         columns: [
             {
                 data: "property",
@@ -102,8 +94,7 @@ async function initializePersonDirectoryOperations() {
                     ? `${palantirCode(formatAttributeRepositoryConfigValue(data))}`
                     : formatAttributeRepositoryConfigValue(data)
             }
-        ],
-        drawCallback: () => decoratePalantirTableRows("#attributeRepositoryConfigTable")
+        ]
     });
 
     $("#attributeRepositoryConfigDialog").dialog({
@@ -379,7 +370,7 @@ function createAttributeRepositorySwitch({containerId, id, label, title, selecte
         id: `${id}SwitchButtonPanel`,
         class: `d-flex align-items-center gap-2 mb-2 ${cssClasses ?? ""}`
     });
-    const button = $(`
+    const button = $(palantirHtml`
         <button id="${buttonId}" name="${buttonId}"
                 class="mdc-switch ${selected ? "mdc-switch--selected" : "mdc-switch--unselected"}"
                 type="button" role="switch" aria-labelledby="${buttonId}Label" aria-checked="${selected}">
@@ -748,11 +739,10 @@ function renderNewAttributeRepositoryDialog() {
                     }
                     if (repositoryType === "JDBC"
                         && (!$("#attributeRepositoryJdbcDriverClass").val() || !$("#attributeRepositoryJdbcDialect").val())) {
-                        Swal.fire({
-                            title: "JDBC Configuration Required",
-                            text: "Select or enter both a JDBC driver class and dialect.",
-                            icon: "warning"
-                        });
+                        PalantirDialogs.warning(
+                            "JDBC Configuration Required",
+                            "Select or enter both a JDBC driver class and dialect."
+                        );
                         return;
                     }
                     const attributes = repositoryType === "LDAP"
@@ -761,11 +751,10 @@ function renderNewAttributeRepositoryDialog() {
                             ? collectJdbcAttributeRepositoryAttributes()
                             : collectStubAttributeRepositoryAttributes();
                     if (Object.keys(attributes).length === 0) {
-                        Swal.fire({
-                            title: "Mapped Attributes Required",
-                            text: `Add at least one attribute and value for the ${repositoryType} repository.`,
-                            icon: "warning"
-                        });
+                        PalantirDialogs.warning(
+                            "Mapped Attributes Required",
+                            `Add at least one attribute and value for the ${repositoryType} repository.`
+                        );
                         return;
                     }
 
@@ -773,7 +762,7 @@ function renderNewAttributeRepositoryDialog() {
                     if (propertySources.length === 1) {
                         submitAttributeRepository(repositoryType, propertySources[0]);
                     } else {
-                        Swal.fire({
+                        PalantirDialogs.confirm({
                             title: "Which Property Source Should Receive the Configuration?",
                             input: "select",
                             icon: "question",
@@ -965,7 +954,7 @@ function renderAttributeDefinitionCards(table) {
         const message = table.search() === ""
             ? "No attribute definitions are registered yet."
             : "No attribute definition matches that search.";
-        container.html(`<p class="palantir-empty-state">${message}</p>`);
+        container.html(palantirHtml`<p class="palantir-empty-state">${message}</p>`);
     }
 }
 

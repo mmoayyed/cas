@@ -475,10 +475,8 @@ class PalantirSystemCharts {
             const signIns = series.slice(0, 3).flat().reduce((total, value) => total + value, 0);
             $("#signInsChartStatus").text(`${signIns.toLocaleString()} sign-ins · counted at `
                 + `${new Date(palantirGeneratedTime(response.generated)).toLocaleTimeString()} · every minute`);
-            signInsChart.data.labels = hours.map(hour => new Date(hour).toLocaleTimeString([], {hour: "2-digit", minute: "2-digit"}));
-            signInsChart.data.hours = hours.map(hour => new Date(hour).toLocaleString([], {
-                weekday: "short", hour: "2-digit", minute: "2-digit"
-            }));
+            signInsChart.data.labels = hours.map(palantirClockTime);
+            signInsChart.data.hours = hours.map(palantirHourLabel);
             series.forEach((values, position) => signInsChart.data.datasets[position].data = values);
             signInsChart.update();
         }).fail(() => {
@@ -708,9 +706,9 @@ class PalantirRestart {
     static async finish(started, stopped) {
         PalantirProgress.close();
         const took = PalantirRestart.duration(Date.now() - started);
-        const result = await Swal.fire({
+        const result = await PalantirDialogs.confirm({
             icon: stopped ? "success" : "info",
-            titleText: "CAS Is Back",
+            title: "CAS Is Back",
             text: stopped
                 ? `CAS restarted in ${took}. Reload Palantir to see it as it is now; you may have to sign in again.`
                 : `CAS answered every time within ${took}; it may have restarted too quickly to notice. Reload Palantir to be sure you see it as it is now.`,

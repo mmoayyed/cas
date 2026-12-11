@@ -1,0 +1,47 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<head>
+    <meta charset="UTF-8">
+    <title>Palantir Lookup Fragments</title>
+</head>
+<body>
+<!--/*
+    The parts of the lookup forms Palantir's pages share: a text field with a leading icon and a floating label, and
+    a button beside it. A form composes them and keeps its own id, classes and extra fields or buttons.
+
+    field (id, label): the input's id, also its name, and its label. Optional: icon (an mdi class, mdi-account-search
+    by default), type (text by default), required (false by default) and describedBy (the id of a hint).
+
+    button (id, label, icon): the button's id, label and mdi icon. Optional: type (submit by default), outlined
+    (false: a raised button), hidden (false), write (the endpoint the button changes, for read-only handling) and
+    title (its tooltip).
+*/-->
+<th:block th:fragment="field (id, label)">
+    <label th:for="${id}"
+           class="mdc-text-field mdc-text-field--outlined mdc-text-field--with-leading-icon passwordless-account-search-field">
+        <i class="mdi mdc-text-field__icon mdc-text-field__icon--leading" th:classappend="${icon ?: 'mdi-account-search'}"
+           aria-hidden="true"></i>
+        <input class="mdc-text-field__input form-control" th:type="${type ?: 'text'}" th:name="${id}" th:id="${id}"
+               autocomplete="off" spellcheck="false" th:aria-labelledby="${id + 'Label'}"
+               th:aria-describedby="${describedBy}" th:required="${#cas.isTrue(required)}"/>
+        <span class="mdc-notched-outline">
+            <span class="mdc-notched-outline__leading"></span>
+            <span class="mdc-notched-outline__notch">
+                <span class="mdc-floating-label" th:id="${id + 'Label'}" th:text="${label}">Username</span>
+            </span>
+            <span class="mdc-notched-outline__trailing"></span>
+        </span>
+    </label>
+</th:block>
+
+<th:block th:fragment="button (id, label, icon)">
+    <button th:type="${type ?: 'submit'}" th:id="${id}" class="mdc-button passwordless-account-search-button"
+            th:classappend="${#cas.isTrue(outlined) ? 'mdc-button--outlined' : 'mdc-button--raised'}"
+            th:hidden="${#cas.isTrue(hidden)}" th:data-palantir-write="${write}" th:title="${title}">
+        <span class="mdc-button__label">
+            <i class="mdc-tab__icon mdi" th:classappend="${icon}" aria-hidden="true"></i><th:block th:text="${label}">Look Up</th:block>
+        </span>
+    </button>
+</th:block>
+</body>
+</html>

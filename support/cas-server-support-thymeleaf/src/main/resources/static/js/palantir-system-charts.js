@@ -31,419 +31,322 @@ let prometheusInitializationPromise = null;
 
 let prometheusInitialized = false;
 
-function showSystemStatusChartDialog(chart, title) {
-    if (!chart) {
-        return;
-    }
-    $("#systemStatusChartDialog").remove();
-
-    const dialogHtml = `
-        <div id="systemStatusChartDialog" class="system-status-chart-dialog" title="${title}">
-            <canvas id="systemStatusChartDialogCanvas"></canvas>
-        </div>`;
-    $("body").append(dialogHtml);
-
-    $("#systemStatusChartDialog").dialog({
-        modal: true,
-        width: Math.min($(window).width() * 0.9, 1400),
-        height: Math.min($(window).height() * 0.85, 820),
-        resizable: true,
-        close: function () {
-            if (window.systemStatusDialogChart) {
-                unfollowPalantirChart(chart, window.systemStatusDialogChart);
-                window.systemStatusDialogChart.destroy();
-                window.systemStatusDialogChart = null;
-            }
-            $(this).dialog("destroy").remove();
-        },
-        open: function () {
-            const canvas = document.getElementById("systemStatusChartDialogCanvas");
-            if (!canvas) {
-                return;
-            }
-            const options = cloneChartValue(chart.config.options ?? chart.options ?? {});
-            options.responsive = true;
-            options.maintainAspectRatio = false;
-            options.plugins = options.plugins ?? {};
-            options.plugins.title = {
-                ...(options.plugins.title ?? {}),
-                display: true,
-                text: options.plugins.title?.text || title,
-                font: {size: 18}
-            };
-            window.systemStatusDialogChart = new Chart(canvas.getContext("2d"), {
-                type: chart.config.type,
-                data: cloneChartValue(chart.data),
-                options,
-                plugins: chart.config.plugins ?? []
-            });
-            followPalantirChart(chart, window.systemStatusDialogChart);
-        }
-    });
-}
-
-function makeSystemStatusChartClickable(canvasId, chartAccessor, title) {
-    const canvas = document.getElementById(canvasId);
-    const cell = canvas?.closest(".mdc-layout-grid__cell");
-    if (!cell) {
-        return;
-    }
-    cell.classList.add("system-status-chart-cell");
-    cell.setAttribute("role", "button");
-    cell.setAttribute("tabindex", "0");
-    cell.setAttribute("aria-label", `Open ${title} chart`);
-    const open = () => showSystemStatusChartDialog(chartAccessor(), title);
-    cell.addEventListener("click", open);
-    cell.addEventListener("keydown", event => {
-        if (event.key === "Enter" || event.key === " ") {
-            event.preventDefault();
-            open();
-        }
-    });
+/**
+ * Charts owned by the System tab: built empty here, filled by the System page as it reads CAS. Each status chart opens
+ * larger in a dialog when clicked.
+ */
+async function initializeSystemCharts() {
+    memoryChart = createPalantirChart("memoryChart", PalantirStatusCharts.memory());
+    statisticsChart = createPalantirChart("statisticsChart", PalantirStatusCharts.statistics());
+    auditEventsChart = createPalantirChart("auditEventsChart", PalantirStatusCharts.counts("Audit Events"));
+    httpRequestResponsesChart = createPalantirChart("httpRequestResponsesChart", PalantirStatusCharts.httpRequests("HTTP Requests/Responses (Date)"));
+    httpRequestsByUrlChart = createPalantirChart("httpRequestsByUrlChart", PalantirStatusCharts.httpRequests("HTTP Requests/Responses (URL)"));
+    systemHealthChart = createPalantirChart("systemHealthChart", PalantirStatusCharts.systemHealth());
+    signInsChart = createPalantirChart("signInsChart", PalantirStatusCharts.signIns());
+    multifactorProvidersChart = createPalantirCountsByTargetChart("multifactorProvidersChart", "Multifactor by Provider · last 2 hours", "Triggered");
+    slowestEndpointsChart = createPalantirChart("slowestEndpointsChart", PalantirStatusCharts.slowestEndpoints());
+    const shown = (id, chart) => () => $(`#${id}`).is(":visible") ? chart() : null;
+    [
+        ["memoryChart", () => memoryChart, "Memory"],
+        ["statisticsChart", () => statisticsChart, "Ticket Registry"],
+        ["systemHealthChart", () => systemHealthChart, "System Health"],
+        ["multifactorProvidersChart", shown("multifactorProvidersChart", () => multifactorProvidersChart), "Multifactor by Provider"],
+        ["slowestEndpointsChart", shown("slowestEndpointsChart", () => slowestEndpointsChart), "Slowest Endpoints"],
+        ["signInsChart", shown("signInsChart", () => signInsChart), "Sign-ins"],
+        ["httpRequestResponsesChart", () => httpRequestResponsesChart, "HTTP Requests/Responses (Date)"],
+        ["httpRequestsByUrlChart", () => httpRequestsByUrlChart, "HTTP Requests/Responses (URL)"],
+        ["auditEventsChart", () => auditEventsChart, "Audit Events"]
+    ].forEach(([canvasId, chart, title]) => PalantirStatusCharts.clickable(canvasId, chart, title));
 }
 
 /**
- * Charts owned by the System tab.
+ * The configurations of the System page's status charts, built fresh on every call because Chart.js takes ownership of
+ * the object it is handed, and the dialog that shows one of them larger.
  */
-async function initializeSystemCharts() {
-    memoryChart = createPalantirChart("memoryChart", {
-        type: "bar",
-        data: {
-            labels: ["Used", "Allocated", "Maximum"],
-            datasets: [{
-                label: "Heap Memory",
-                data: [0, 0, 0],
-                backgroundColor: context => palantirChartColor([0, 1, 5][context.dataIndex] ?? context.dataIndex, .45),
-                borderColor: context => palantirChartColor([0, 1, 5][context.dataIndex] ?? context.dataIndex),
-                borderWidth: 2,
-                borderRadius: 4
-            }]
-        },
-        options: {
-            indexAxis: "y",
-            scales: {
-                x: {
-                    beginAtZero: true,
-                    ticks: {
-                        callback: value => `${Number(value).toLocaleString()} GB`
-                    }
-                },
-                y: {
-                    grid: {
-                        display: false
-                    }
-                }
-            },
-            plugins: {
-                tooltip: {
-                    callbacks: {
-                        label: context => `${Number(context.parsed.x).toFixed(2)} GB`
-                    }
-                }
-            }
-        }
-    });
+class PalantirStatusCharts {
+    static fill(index, ...alpha) {
+        return context => palantirChartColor(index(context), ...alpha);
+    }
 
-    statisticsChart = createPalantirChart("statisticsChart", {
-        type: "bar",
-        data: {
-            labels: ["All Tickets"],
-            datasets: [{
-                label: "Ticket Registry",
-                data: [0],
-                backgroundColor: context => palantirChartColor(context.dataIndex, .45),
-                borderColor: context => palantirChartColor(context.dataIndex),
-                borderWidth: 2,
-                borderRadius: 4
-            }]
-        },
-        options: {
-            indexAxis: "y",
-            scales: {
-                x: {
-                    beginAtZero: true,
-                    ticks: {
-                        precision: 0
-                    }
-                },
-                y: {
-                    grid: {
-                        display: false
-                    }
-                }
+    static status(status) {
+        return {backgroundColor: () => palantirStatusColor(status, .45), borderColor: () => palantirStatusColor(status)};
+    }
+
+    static paint(index) {
+        return {backgroundColor: () => palantirChartColor(index, .45), borderColor: () => palantirChartColor(index)};
+    }
+
+    static memory() {
+        const index = context => [0, 1, 5][context.dataIndex] ?? context.dataIndex;
+        return {
+            type: "bar",
+            data: {
+                labels: ["Used", "Allocated", "Maximum"],
+                datasets: [{
+                    label: "Heap Memory",
+                    data: [0, 0, 0],
+                    backgroundColor: PalantirStatusCharts.fill(index, .45),
+                    borderColor: PalantirStatusCharts.fill(index),
+                    borderWidth: 2,
+                    borderRadius: 4
+                }]
             },
-            plugins: {
-                tooltip: {
-                    callbacks: {
-                        title: items => items[0]?.chart.data.ticketTypes?.[items[0].dataIndex] ?? items[0]?.label
-                    }
+            options: {
+                indexAxis: "y",
+                scales: {
+                    x: {beginAtZero: true, ticks: {callback: value => `${Number(value).toLocaleString()} GB`}},
+                    y: {grid: {display: false}}
+                },
+                plugins: {
+                    tooltip: {callbacks: {label: context => `${Number(context.parsed.x).toFixed(2)} GB`}}
                 }
             }
-        }
-    });
-    auditEventsChart = createPalantirChart("auditEventsChart", {
-        type: "bar",
-        options: {
+        };
+    }
+
+    static statistics() {
+        const index = context => context.dataIndex;
+        return {
+            type: "bar",
+            data: {
+                labels: ["All Tickets"],
+                datasets: [{
+                    label: "Ticket Registry",
+                    data: [0],
+                    backgroundColor: PalantirStatusCharts.fill(index, .45),
+                    borderColor: PalantirStatusCharts.fill(index),
+                    borderWidth: 2,
+                    borderRadius: 4
+                }]
+            },
+            options: {
+                indexAxis: "y",
+                scales: {
+                    x: {beginAtZero: true, ticks: {precision: 0}},
+                    y: {grid: {display: false}}
+                },
+                plugins: {
+                    tooltip: {callbacks: {title: items => items[0]?.chart.data.ticketTypes?.[items[0].dataIndex] ?? items[0]?.label}}
+                }
+            }
+        };
+    }
+
+    static countOptions(title) {
+        return {
             scales: {
                 x: {grid: {display: false}},
                 y: {beginAtZero: true, ticks: {precision: 0}}
             },
             plugins: {
-                title: {
-                    display: true,
-                    text: "Audit Events"
-                }
+                title: {display: true, text: title}
             }
-        }
-    });
+        };
+    }
 
-    httpRequestResponsesChart = createPalantirChart("httpRequestResponsesChart", {
-        type: "bar",
-        data: {
-            datasets: [
-                {
-                    data: [{x: "N/A", y: 0}, {x: "N/A", y: 0}],
-                    label: "Success",
-                    backgroundColor: () => palantirStatusColor("UP", .45),
-                    borderColor: () => palantirStatusColor("UP")
-                },
-                {
-                    data: [{x: "N/A", y: 0}, {x: "N/A", y: 0}],
-                    label: "Failure",
-                    backgroundColor: () => palantirStatusColor("DOWN", .45),
-                    borderColor: () => palantirStatusColor("DOWN")
-                }
-            ]
-        },
-        options: {
-            scales: {
-                x: {grid: {display: false}},
-                y: {beginAtZero: true, ticks: {precision: 0}}
+    static counts(title) {
+        return {type: "bar", options: PalantirStatusCharts.countOptions(title)};
+    }
+
+    static httpRequests(title) {
+        const empty = () => [{x: "N/A", y: 0}, {x: "N/A", y: 0}];
+        return {
+            type: "bar",
+            data: {
+                datasets: [
+                    {data: empty(), label: "Success", ...PalantirStatusCharts.status("UP")},
+                    {data: empty(), label: "Failure", ...PalantirStatusCharts.status("DOWN")}
+                ]
             },
-            plugins: {
-                title: {
-                    display: true,
-                    text: "HTTP Requests/Responses (Date)"
-                }
-            }
-        }
-    });
+            options: PalantirStatusCharts.countOptions(title)
+        };
+    }
 
-    httpRequestsByUrlChart = createPalantirChart("httpRequestsByUrlChart", {
-        type: "bar",
-        data: {
-            datasets: [
-                {
-                    data: [{x: "N/A", y: 0}, {x: "N/A", y: 0}],
-                    label: "Success",
-                    backgroundColor: () => palantirStatusColor("UP", .45),
-                    borderColor: () => palantirStatusColor("UP")
-                },
-                {
-                    data: [{x: "N/A", y: 0}, {x: "N/A", y: 0}],
-                    label: "Failure",
-                    backgroundColor: () => palantirStatusColor("DOWN", .45),
-                    borderColor: () => palantirStatusColor("DOWN")
-                }
-            ]
-        },
-        options: {
-            scales: {
-                x: {grid: {display: false}},
-                y: {beginAtZero: true, ticks: {precision: 0}}
+    static systemHealth() {
+        return {
+            type: "bar",
+            data: {
+                datasets: [{label: "System Health", borderWidth: 2, borderRadius: 4}]
             },
-            plugins: {
-                title: {
-                    display: true,
-                    text: "HTTP Requests/Responses (URL)"
+            options: {
+                indexAxis: "y",
+                scales: palantirHealthScales(false),
+                plugins: {
+                    legend: {display: false},
+                    title: {display: true, text: "System Health · Time Each Check Took"}
                 }
             }
-        }
-    });
+        };
+    }
 
-    systemHealthChart = createPalantirChart("systemHealthChart", {
-        type: "bar",
-        data: {
-            datasets: [{
-                label: "System Health",
-                borderWidth: 2,
-                borderRadius: 4
-            }]
-        },
-        options: {
-            indexAxis: "y",
-            scales: palantirHealthScales(false),
-            plugins: {
-                legend: {
-                    display: false
-                },
-                title: {
-                    display: true,
-                    text: "System Health · Time Each Check Took"
-                }
-            }
-        }
-    });
-
-    signInsChart = createPalantirChart("signInsChart", {
-        type: "bar",
-        data: {
-            labels: [],
-            datasets: [
-                {
-                    label: "Succeeded",
-                    data: [],
-                    stack: "sign-ins",
-                    backgroundColor: () => palantirStatusColor("UP", .45),
-                    borderColor: () => palantirStatusColor("UP")
-                },
-                {
-                    label: "Failed",
-                    data: [],
-                    stack: "sign-ins",
-                    backgroundColor: () => palantirStatusColor("DOWN", .45),
-                    borderColor: () => palantirStatusColor("DOWN")
-                },
-                {
-                    label: "Throttled",
-                    data: [],
-                    stack: "sign-ins",
-                    backgroundColor: () => palantirStatusColor("WARN", .45),
-                    borderColor: () => palantirStatusColor("WARN")
-                },
-                {
-                    type: "line",
-                    label: "Multifactor Triggered",
-                    data: [],
-                    stack: "multifactor",
-                    order: -1,
-                    tension: .3,
-                    pointRadius: 0,
-                    pointHoverRadius: 4,
-                    backgroundColor: () => palantirChartColor(2, .15),
-                    borderColor: () => palantirChartColor(2)
-                }
-            ]
-        },
-        options: {
-            responsive: true,
-            maintainAspectRatio: false,
-            interaction: {
-                mode: "index",
-                intersect: false
+    static signIns() {
+        const stacked = (label, status) => ({label, data: [], stack: "sign-ins", ...PalantirStatusCharts.status(status)});
+        return {
+            type: "bar",
+            data: {
+                labels: [],
+                datasets: [
+                    stacked("Succeeded", "UP"),
+                    stacked("Failed", "DOWN"),
+                    stacked("Throttled", "WARN"),
+                    {
+                        type: "line",
+                        label: "Multifactor Triggered",
+                        data: [],
+                        stack: "multifactor",
+                        order: -1,
+                        tension: .3,
+                        pointRadius: 0,
+                        pointHoverRadius: 4,
+                        backgroundColor: () => palantirChartColor(2, .15),
+                        borderColor: () => palantirChartColor(2)
+                    }
+                ]
             },
-            scales: {
-                x: {
-                    stacked: true,
-                    grid: {
-                        display: false
-                    },
-                    ticks: {
-                        maxRotation: 0,
-                        autoSkip: true
-                    }
+            options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                interaction: {mode: "index", intersect: false},
+                scales: {
+                    x: {stacked: true, grid: {display: false}, ticks: {maxRotation: 0, autoSkip: true}},
+                    y: {stacked: true, beginAtZero: true, ticks: {precision: 0}}
                 },
-                y: {
-                    stacked: true,
-                    beginAtZero: true,
-                    ticks: {
-                        precision: 0
-                    }
-                }
-            },
-            plugins: {
-                title: {
-                    display: true,
-                    text: "Sign-Ins · Last 2 Hours"
-                },
-                legend: {
-                    labels: {
-                        sort: (first, second) => first.datasetIndex - second.datasetIndex
-                    }
-                },
-                tooltip: {
-                    callbacks: {
-                        title: items => items[0]?.chart.data.hours?.[items[0].dataIndex] ?? items[0]?.label
-                    }
+                plugins: {
+                    title: {display: true, text: "Sign-Ins · Last 2 Hours"},
+                    legend: {labels: {sort: (first, second) => first.datasetIndex - second.datasetIndex}},
+                    tooltip: {callbacks: {title: items => items[0]?.chart.data.hours?.[items[0].dataIndex] ?? items[0]?.label}}
                 }
             }
-        }
-    });
+        };
+    }
 
-    multifactorProvidersChart = createPalantirCountsByTargetChart("multifactorProvidersChart", "Multifactor by Provider · last 2 hours", "Triggered");
-
-    slowestEndpointsChart = createPalantirChart("slowestEndpointsChart", {
-        type: "bar",
-        data: {
-            labels: [],
-            datasets: [
-                {
-                    label: "Average",
-                    data: [],
-                    backgroundColor: () => palantirChartColor(1, .45),
-                    borderColor: () => palantirChartColor(1)
-                },
-                {
-                    label: "Longest Recently",
-                    data: [],
-                    backgroundColor: () => palantirChartColor(3, .45),
-                    borderColor: () => palantirChartColor(3)
-                }
-            ]
-        },
-        options: {
-            indexAxis: "y",
-            responsive: true,
-            maintainAspectRatio: false,
-            scales: {
-                x: {
-                    beginAtZero: true,
-                    ticks: {
-                        callback: value => `${Number(value).toLocaleString()} ms`
+    static slowestEndpoints() {
+        return {
+            type: "bar",
+            data: {
+                labels: [],
+                datasets: [
+                    {label: "Average", data: [], ...PalantirStatusCharts.paint(1)},
+                    {label: "Longest Recently", data: [], ...PalantirStatusCharts.paint(3)}
+                ]
+            },
+            options: {
+                indexAxis: "y",
+                responsive: true,
+                maintainAspectRatio: false,
+                scales: {
+                    x: {beginAtZero: true, ticks: {callback: value => `${Number(value).toLocaleString()} ms`}},
+                    y: {
+                        grid: {display: false},
+                        ticks: {
+                            callback(value) {
+                                const label = String(this.getLabelForValue(value));
+                                return label.length > 40 ? `${label.slice(0, 39)}…` : label;
+                            }
+                        }
                     }
                 },
-                y: {
-                    grid: {
-                        display: false
-                    },
-                    ticks: {
-                        callback(value) {
-                            const label = String(this.getLabelForValue(value));
-                            return label.length > 40 ? `${label.slice(0, 39)}…` : label;
+                plugins: {
+                    title: {display: true, text: "Slowest Endpoints"},
+                    tooltip: {
+                        callbacks: {
+                            footer: items => {
+                                const endpoint = items[0]?.chart.data.endpoints?.[items[0].dataIndex];
+                                return endpoint
+                                    ? `${Number(endpoint.count).toLocaleString()} requests · ${Number(endpoint.errors).toLocaleString()} server errors`
+                                    : "";
+                            },
+                            label: context => `${context.dataset.label}: ${Number(context.parsed.x).toLocaleString(undefined, {maximumFractionDigits: 1})} ms`
                         }
                     }
                 }
-            },
-            plugins: {
-                title: {
-                    display: true,
-                    text: "Slowest Endpoints"
-                },
-                tooltip: {
-                    callbacks: {
-                        footer: items => {
-                            const endpoint = items[0]?.chart.data.endpoints?.[items[0].dataIndex];
-                            return endpoint
-                                ? `${Number(endpoint.count).toLocaleString()} requests · ${Number(endpoint.errors).toLocaleString()} server errors`
-                                : "";
-                        },
-                        label: context => `${context.dataset.label}: ${Number(context.parsed.x).toLocaleString(undefined, {maximumFractionDigits: 1})} ms`
-                    }
-                }
             }
+        };
+    }
+
+    /**
+     * Let the grid cell of a chart open it larger in a dialog, by click or by Enter and Space.
+     *
+     * @param canvasId the chart's canvas
+     * @param chart answers the chart, or nothing while it is not shown
+     * @param title the dialog's title
+     */
+    static clickable(canvasId, chart, title) {
+        const cell = document.getElementById(canvasId)?.closest(".mdc-layout-grid__cell");
+        if (!cell) {
+            return;
         }
-    });
+        cell.classList.add("system-status-chart-cell");
+        cell.setAttribute("role", "button");
+        cell.setAttribute("tabindex", "0");
+        cell.setAttribute("aria-label", `Open ${title} chart`);
+        const open = () => PalantirStatusCharts.openDialog(chart(), title);
+        cell.addEventListener("click", open);
+        cell.addEventListener("keydown", event => {
+            if (event.key === "Enter" || event.key === " ") {
+                event.preventDefault();
+                open();
+            }
+        });
+    }
 
-    makeSystemStatusChartClickable("memoryChart", () => memoryChart, "Memory");
-    makeSystemStatusChartClickable("statisticsChart", () => statisticsChart, "Ticket Registry");
-    makeSystemStatusChartClickable("systemHealthChart", () => systemHealthChart, "System Health");
-    makeSystemStatusChartClickable("multifactorProvidersChart", () => $("#multifactorProvidersChart").is(":visible") ? multifactorProvidersChart : null, "Multifactor by Provider");
-    makeSystemStatusChartClickable("slowestEndpointsChart", () => $("#slowestEndpointsChart").is(":visible") ? slowestEndpointsChart : null, "Slowest Endpoints");
-    makeSystemStatusChartClickable("signInsChart", () => $("#signInsChart").is(":visible") ? signInsChart : null, "Sign-ins");
-    makeSystemStatusChartClickable("httpRequestResponsesChart", () => httpRequestResponsesChart, "HTTP Requests/Responses (Date)");
-    makeSystemStatusChartClickable("httpRequestsByUrlChart", () => httpRequestsByUrlChart, "HTTP Requests/Responses (URL)");
-    makeSystemStatusChartClickable("auditEventsChart", () => auditEventsChart, "Audit Events");
+    /**
+     * Show a copy of a chart in a large dialog, kept in step with the chart while it is open.
+     *
+     * @param chart the chart
+     * @param title the dialog's title
+     */
+    static openDialog(chart, title) {
+        if (!chart) {
+            return;
+        }
+        $("#systemStatusChartDialog").remove();
+        $("body").append(palantirHtml`
+            <div id="systemStatusChartDialog" class="system-status-chart-dialog" title="${title}">
+                <canvas id="systemStatusChartDialogCanvas"></canvas>
+            </div>`);
+        $("#systemStatusChartDialog").dialog({
+            modal: true,
+            width: Math.min($(window).width() * 0.9, 1400),
+            height: Math.min($(window).height() * 0.85, 820),
+            resizable: true,
+            close: function () {
+                if (window.systemStatusDialogChart) {
+                    unfollowPalantirChart(chart, window.systemStatusDialogChart);
+                    window.systemStatusDialogChart.destroy();
+                    window.systemStatusDialogChart = null;
+                }
+                $(this).dialog("destroy").remove();
+            },
+            open: () => {
+                const canvas = document.getElementById("systemStatusChartDialogCanvas");
+                if (!canvas) {
+                    return;
+                }
+                window.systemStatusDialogChart = new Chart(canvas.getContext("2d"), {
+                    type: chart.config.type,
+                    data: cloneChartValue(chart.data),
+                    options: PalantirStatusCharts.dialogOptions(chart, title),
+                    plugins: chart.config.plugins ?? []
+                });
+                followPalantirChart(chart, window.systemStatusDialogChart);
+            }
+        });
+    }
 
+    static dialogOptions(chart, title) {
+        const options = cloneChartValue(chart.config.options ?? chart.options ?? {});
+        options.responsive = true;
+        options.maintainAspectRatio = false;
+        options.plugins = options.plugins ?? {};
+        options.plugins.title = {
+            ...(options.plugins.title ?? {}),
+            display: true,
+            text: options.plugins.title?.text || title,
+            font: {size: 18}
+        };
+        return options;
+    }
 }
 
 async function initializePrometheusCharts() {

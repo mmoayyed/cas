@@ -33,6 +33,8 @@ function ensureMermaidLoaded() {
 }
 
 async function initializeCasSpringWebflowOperations() {
+    $("#copyWebflowMarkdownButton").off("click").on("click",
+        () => copyToClipboard($("#webflowMarkdown").text()).then(() => notyf.success("Copied the diagram definition.")));
     function drawFlowStateDiagram() {
         $("#webflowMarkdownContainer").addClass("hide");
         $("#webflowDiagram").addClass("hide");

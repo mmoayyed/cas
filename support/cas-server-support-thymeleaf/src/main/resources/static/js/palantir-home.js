@@ -668,11 +668,6 @@ class PalantirHome {
         return Number.isFinite(value) ? new Intl.NumberFormat().format(value) : "—";
     }
 
-    static time(value) {
-        const date = new Date(value);
-        return Number.isNaN(date.getTime()) ? "" : date.toLocaleTimeString([], {hour: "2-digit", minute: "2-digit"});
-    }
-
     static staleNote(section) {
         if (section?.pending) {
             return PalantirHome.muted("Still being worked out; it shows at the next refresh.");
@@ -681,7 +676,7 @@ class PalantirHome {
             const computed = new Date(section.computed);
             return PalantirHome.muted(Number.isNaN(computed.getTime())
                 ? "Being counted again; the last count is shown."
-                : `Counted ${PalantirHome.ago(computed)}, at ${PalantirHome.time(section.computed)}; being counted again.`);
+                : `Counted ${PalantirHome.ago(computed)}, at ${palantirClockTime(section.computed)}; being counted again.`);
         }
         return null;
     }
@@ -818,10 +813,10 @@ class PalantirHome {
         const up = components.filter(component => component.status === "UP").length;
         const label = `Overall health ${status}; ${up} of ${components.length} checks up`;
         return $("<div>", {class: `palantir-home__ring is-${tone}`, role: "img", "aria-label": label, title: label})
-            .append($(`<svg viewBox="0 0 120 120" aria-hidden="true" focusable="false">
+            .append($(palantirHtml`<svg viewBox="0 0 120 120" aria-hidden="true" focusable="false">
                 <circle class="palantir-home__ring-track" cx="60" cy="60" r="48"/>
                 <circle class="palantir-home__ring-value" cx="60" cy="60" r="48"/>
-                <text x="60" y="60" class="palantir-home__ring-status">${escapePalantirMarkup(status)}</text>
+                <text x="60" y="60" class="palantir-home__ring-status">${status}</text>
                 <text x="60" y="82" class="palantir-home__ring-note">${up}/${components.length} up</text>
             </svg>`));
     }
@@ -1058,7 +1053,7 @@ class PalantirHome {
         if (recent.length === 0) {
             return PalantirHome.muted(cluster
                 ? "No application changes are recorded in the service history yet."
-                : `No application was added, changed or deleted on this server since ${new Date(changes.since).toLocaleString()}.`);
+                : `No application was added, changed or deleted on this server since ${palantirLocalTime(changes.since)}.`);
         }
         const verbs = {created: "created", updated: "updated", saved: "saved", deleted: "deleted"};
         const list = $("<ul>", {class: "palantir-home__changes"});

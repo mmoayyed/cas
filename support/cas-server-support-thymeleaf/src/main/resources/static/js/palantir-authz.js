@@ -298,7 +298,7 @@ function renderHeimdallAuthZenMapping(resource) {
 
 function heimdallTextField({id, label, type = "text", title = "", required = false, value = ""}) {
     const field = $(
-        `<label for="${id}" class="mdc-text-field mdc-text-field--outlined mdc-text-field--with-trailing-icon control-label mb-2 w-100">
+        palantirHtml`<label for="${id}" class="mdc-text-field mdc-text-field--outlined mdc-text-field--with-trailing-icon control-label mb-2 w-100">
             <span class="mdc-notched-outline">
                 <span class="mdc-notched-outline__leading"></span>
                 <span class="mdc-notched-outline__notch"><span class="mdc-floating-label">${label}</span></span>
@@ -315,7 +315,7 @@ function heimdallTextField({id, label, type = "text", title = "", required = fal
 
 function heimdallTextArea({id, label, title = "", rows = 4}) {
     return $(
-        `<label for="${id}" class="mdc-text-field mdc-text-field--outlined mdc-text-field--textarea control-label mb-2 w-100">
+        palantirHtml`<label for="${id}" class="mdc-text-field mdc-text-field--outlined mdc-text-field--textarea control-label mb-2 w-100">
             <span class="mdc-notched-outline">
                 <span class="mdc-notched-outline__leading"></span>
                 <span class="mdc-notched-outline__notch"><span class="mdc-floating-label">${label}</span></span>
@@ -328,7 +328,7 @@ function heimdallTextArea({id, label, title = "", rows = 4}) {
 
 function heimdallSelectField({id, label, options}) {
     const field = $(
-        `<label for="${id}" class="heimdall-select-field mb-2 w-100">
+        palantirHtml`<label for="${id}" class="heimdall-select-field mb-2 w-100">
             <span>${label}</span>
             <select class="jqueryui-selectmenu w-100" id="${id}" name="${id}"></select>
         </label>`);
@@ -417,7 +417,7 @@ function addHeimdallPolicy(policy = null) {
         "data-policy-index": policyIndex
     });
     const header = $(
-        `<div class="heimdall-policy-card-header mb-3">
+        palantirHtml`<div class="heimdall-policy-card-header mb-3">
             <label class="heimdall-policy-type-label mb-0">
                 <span>Policy Type</span>
                 <select class="jqueryui-selectmenu w-100" data-policy-type aria-label="Policy type"></select>
@@ -1105,8 +1105,8 @@ function editHeimdallResource(namespace, resourceId) {
 }
 
 function deleteHeimdallResource(namespace, resourceId) {
-    Swal.fire({
-        title: `Delete Resource <strong>${escapePalantirMarkup(resourceId)}</strong> from <strong>${escapePalantirMarkup(namespace)}</strong>?`,
+    PalantirDialogs.confirm({
+        title: `Delete Resource ${resourceId} from ${namespace}?`,
         text: "This change is written to the namespace's authorization resource file.",
         icon: "question",
         showConfirmButton: true,
@@ -1180,22 +1180,19 @@ async function initializeHeimdallOperations() {
 
     const heimdallToolbar = document.createElement("div");
     heimdallToolbar.innerHTML = `
-        <button type="button" data-palantir-write="heimdall" id="newHeimdallResourceButton" onclick="newHeimdallResource()"
+        <button type="button" data-palantir-write="heimdall" id="newHeimdallResourceButton"
                 title="Create Authorizable Resource" class="mdc-button mdc-button--raised">
             <span class="mdc-button__label"><i class="mdc-tab__icon mdi mdi-plus-thick" aria-hidden="true"></i>NEW</span>
         </button>`;
+    $(heimdallToolbar).find("#newHeimdallResourceButton").on("click", () => newHeimdallResource());
 
-    const heimdallResourcesTable = $("#heimdallResourcesTable").DataTable({
-        pageLength: 10,
+    const heimdallResourcesTable = palantirDataTable($("#heimdallResourcesTable"), {
         columnDefs: [
             {visible: false, targets: 0, render: palantirTextColumn},
             {visible: false, targets: 1, render: palantirTextColumn}
         ],
-        autoWidth: false,
         layout: {topStart: heimdallToolbar},
         drawCallback: settings => {
-            decoratePalantirTableRows("#heimdallResourcesTable");
-
             const api = settings.api;
             const rows = api.rows({page: "current"}).nodes();
             let last = null;
@@ -1514,19 +1511,19 @@ class PalantirAccessCheck {
                 </span>`;
         };
         if (choices) {
-            hint.addClass("is-pending").html(`<i class="mdi mdi-call-split" aria-hidden="true"></i>
+            hint.addClass("is-pending").html(palantirHtml`<i class="mdi mdi-call-split" aria-hidden="true"></i>
                 <span class="palantir-access__hint-text"><span>More than one application answers this. Pick the one to check:</span>
-                <span class="palantir-access__hint-choices">${choices.map(entry => `
-                    <button type="button" class="palantir-button" data-access-action="pick" data-service-id="${escape(entry.id)}">
-                        ${escape(applicationProtocolOf(entry["@class"]).short)} · ${escape(entry.name ?? `#${entry.id}`)}</button>`).join("")}</span></span>`);
+                <span class="palantir-access__hint-choices">${choices.map(entry => palantirHtml`
+                    <button type="button" class="palantir-button" data-access-action="pick" data-service-id="${entry.id}">
+                        ${applicationProtocolOf(entry["@class"]).short} · ${entry.name ?? `#${entry.id}`}</button>`)}</span></span>`);
         } else if (service && selected && service.id !== selected.id && PalantirAccessCheck.answers(selected, text.trim())) {
             hint.addClass("is-resolved is-shadowed").html(card(service,
                 `CAS matches this first, before ${escape(selected.name ?? "the application you picked")}`));
         } else if (selected && service?.id !== selected.id) {
-            hint.addClass("is-pending").html(`<i class="mdi mdi-pencil-outline" aria-hidden="true"></i>
+            hint.addClass("is-pending").html(palantirHtml`<i class="mdi mdi-pencil-outline" aria-hidden="true"></i>
                 <span class="palantir-access__hint-text"><span>${PalantirAccessCheck.protocolOf(selected) === "saml" ? "Enter an entity id" : "Complete a URL"}
-                that <strong>${escape(selected.name ?? "the application")}</strong> answers: it matches
-                <code>${escape(selected.serviceId ?? "")}</code></span></span>`);
+                that <strong>${selected.name ?? "the application"}</strong> answers: it matches
+                <code>${selected.serviceId ?? ""}</code></span></span>`);
         } else if (service) {
             const protocol = applicationProtocolOf(service["@class"]);
             const sent = {client_id: "client id", entityId: "entity id", service: "service URL"}[parameter.name];
@@ -1665,8 +1662,8 @@ class PalantirAccessCheck {
         }
         hideBanner();
         const button = $("#accessStrategyButton").prop("disabled", true);
-        $("#accessResult").html(`<div class="palantir-access__card palantir-access__empty"><i class="mdi mdi-loading mdi-spin" aria-hidden="true"></i>
-            <p>Checking whether ${escapePalantirMarkup(request.username)} may access ${escapePalantirMarkup(request.label)}…</p></div>`);
+        $("#accessResult").html(palantirHtml`<div class="palantir-access__card palantir-access__empty"><i class="mdi mdi-loading mdi-spin" aria-hidden="true"></i>
+            <p>Checking whether ${request.username} may access ${request.label}…</p></div>`);
         let answer;
         let status;
         try {
@@ -1813,36 +1810,35 @@ class PalantirAccessCheck {
      * @param answer the explanation CAS answered, if any
      */
     static show(request, status, answer) {
-        const escape = escapePalantirMarkup;
         const steps = Array.isArray(answer?.steps) ? answer.steps : [];
         const verdict = PalantirAccessCheck.verdict(request, status, answer);
         const service = answer?.registeredService ?? null;
         const reason = PalantirAccessCheck.explained(answer)
             ? answer.reason
             : status === 0 ? "CAS could not be reached." : `The service access endpoint answered ${status}, without a decision.`;
-        $("#accessResult").html(`
+        $("#accessResult").html(palantirHtml`
             <section class="palantir-access__verdict ${verdict.style}" aria-label="Verdict">
                 <span class="palantir-access__verdict-icon" aria-hidden="true"><i class="mdi ${verdict.icon}"></i></span>
                 <div class="palantir-access__verdict-text">
-                    <h3>${escape(verdict.title)}</h3>
-                    <p>${escape(reason)}</p>
+                    <h3>${verdict.title}</h3>
+                    <p>${reason}</p>
                 </div>
-                ${service?.id !== undefined ? `<div class="palantir-access__verdict-actions">
-                    <button type="button" class="palantir-button" data-access-action="open" data-service-id="${escape(service.id)}">
+                ${service?.id !== undefined ? palantirHtml`<div class="palantir-access__verdict-actions">
+                    <button type="button" class="palantir-button" data-access-action="open" data-service-id="${service.id}">
                         <i class="mdi mdi-open-in-new" aria-hidden="true"></i>Open Application</button>
-                    <button type="button" class="palantir-button" data-access-action="edit" data-service-id="${escape(service.id)}"
+                    <button type="button" class="palantir-button" data-access-action="edit" data-service-id="${service.id}"
                             data-palantir-write="registeredServices">
                         <i class="mdi mdi-pencil-outline" aria-hidden="true"></i>Edit Access Strategy</button>
                 </div>` : ""}
             </section>
-            ${steps.length > 0 ? `
+            ${steps.length > 0 ? palantirHtml`
             <section class="palantir-access__card" aria-label="Steps">
                 <p class="palantir-access__label">How CAS Decided</p>
-                <ol class="palantir-access__flow">${steps.map(PalantirAccessCheck.gate).join("")}</ol>
+                <ol class="palantir-access__flow">${palantirHtml.raw(steps.map(PalantirAccessCheck.gate).join(""))}</ol>
             </section>
             <section class="palantir-access__card" aria-label="Why">
                 <p class="palantir-access__label">Why</p>
-                <ul class="palantir-access__reasons">${steps.map(PalantirAccessCheck.reason).join("")}</ul>
+                <ul class="palantir-access__reasons">${palantirHtml.raw(steps.map(PalantirAccessCheck.reason).join(""))}</ul>
             </section>` : ""}`);
         applyPalantirEndpointAccess(document.getElementById("accessResult"));
         PalantirAccessCheck.showAttributes(answer, steps);
@@ -2180,16 +2176,15 @@ class PalantirApplicationSuggestions {
             items.forEach(item => this._renderItemData(list, item));
         };
         widget._renderItem = (list, item) => {
-            const escape = escapePalantirMarkup;
             const protocol = applicationProtocolOf(item.service["@class"]);
-            return $("<li>").append(`
+            return $("<li>").append(palantirHtml`
                 <div class="palantir-access__suggestion">
-                    <span class="palantir-protocol-badge is-${escape(protocol.key)}" aria-hidden="true">${escape(PalantirAccessCheck.initials(item.service.name))}</span>
+                    <span class="palantir-protocol-badge is-${protocol.key}" aria-hidden="true">${PalantirAccessCheck.initials(item.service.name)}</span>
                     <span class="palantir-access__suggestion-text">
-                        <strong>${PalantirAccessCheck.highlight(item.label, state.term)}</strong>
-                        <code>${PalantirAccessCheck.highlight(PalantirAccessCheck.identifierOf(item.service), state.term)}</code>
+                        <strong>${palantirHtml.raw(PalantirAccessCheck.highlight(item.label, state.term))}</strong>
+                        <code>${palantirHtml.raw(PalantirAccessCheck.highlight(PalantirAccessCheck.identifierOf(item.service), state.term))}</code>
                     </span>
-                    <span class="palantir-access__suggestion-meta">${escape(protocol.short)}<small>#${escape(item.service.id)}</small></span>
+                    <span class="palantir-access__suggestion-meta">${protocol.short}<small>#${item.service.id}</small></span>
                 </div>`).appendTo(list);
         };
         widget.widget().addClass("palantir-access__suggestions");
@@ -2199,10 +2194,7 @@ class PalantirApplicationSuggestions {
 async function initializeAccessStrategyOperations() {
     PalantirAccessCheck.editor = initializeAceEditor("accessStrategyEditor");
     PalantirAccessCheck.editor.setReadOnly(true);
-    PalantirAccessCheck.attributesTable = $("#accessStrategyAttributesTable").DataTable({
-        pageLength: 10,
-        drawCallback: () => decoratePalantirTableRows("#accessStrategyAttributesTable")
-    });
+    PalantirAccessCheck.attributesTable = palantirDataTable($("#accessStrategyAttributesTable"), {autoWidth: true});
     PalantirAccessCheck.bind();
     PalantirAccessCheck.showRecent();
     PalantirApplicationMatcher.initialize();

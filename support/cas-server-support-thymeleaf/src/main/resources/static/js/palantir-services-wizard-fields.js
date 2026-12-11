@@ -86,7 +86,7 @@ class PalantirWizardValidity {
             const shown = names.slice(0, 3).join(", ");
             hint.prop("hidden", false)
                 .attr("title", names.join(", "))
-                .html(`<i class="mdi mdi-alert-circle-outline" aria-hidden="true"></i><span>Required: ${escapePalantirMarkup(shown)}${names.length > 3 ? ` and ${names.length - 3} more` : ""}</span>`);
+                .html(palantirHtml`<i class="mdi mdi-alert-circle-outline" aria-hidden="true"></i><span>Required: ${shown}${names.length > 3 ? ` and ${names.length - 3} more` : ""}</span>`);
         }
     }
 
@@ -520,7 +520,7 @@ function createMultiSelectField(config) {
         selectId = `registeredService${capitalize(paramName.replace(".", ""))}`;
     }
 
-    const $select = $(`<select ${singleSelect ? "" : "multiple"}>`)
+    const $select = $(palantirHtml`<select ${singleSelect ? "" : "multiple"}>`)
         .attr("id", selectId)
         .attr("data-change-handler", `${`${changeEventHandlers},`}generateServiceDefinition`)
         .attr("data-param-name", paramName)

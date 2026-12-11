@@ -170,7 +170,7 @@ function openPalantirCodeEditorDialog(options = {}) {
             + "Runtime behavior requires an active CAS context and depends on the binding variables and services available when the script runs."
         : "");
     const dialog = $(
-        `<div id="${dialogId}" class="palantir-code-editor-dialog">
+        palantirHtml`<div id="${dialogId}" class="palantir-code-editor-dialog">
             <div id="${statusId}" class="palantir-code-editor-status d-none" role="status" aria-live="polite"></div>
             <pre id="${editorId}" class="ace-editor ace-relative palantir-code-editor"></pre>
         </div>`);
@@ -280,7 +280,7 @@ function attachPalantirCodeEditorButton(options = {}) {
     inputGroup.addClass(visibilityClasses.join(" "));
     const inputField = $("<div>", {class: "mdc-input-group-field mdc-input-group-field-append flex-grow-1"});
     const button = $(
-        `<button type="button" class="mdc-button mdc-button--raised mdc-input-group-append palantir-code-editor-button"
+        palantirHtml`<button type="button" class="mdc-button mdc-button--raised mdc-input-group-append palantir-code-editor-button"
                  title="${options.buttonTitle ?? "Open code editor"}">
             <span class="mdc-button__label"><i class="mdi mdi-code-braces" aria-hidden="true"></i>${options.buttonLabel ?? "Edit"}</span>
         </button>`);
@@ -575,6 +575,8 @@ function closeAllDialogs() {
 
 const PALANTIR_READ_ONLY = "palantir-read-only";
 
+$(document).on("submit", "form[data-palantir-no-submit]", event => event.preventDefault());
+
 /**
  * The pop-ups Palantir shows again and again, so they look and behave the same everywhere: one that asks the operator
  * to wait, one that asks before a change, and ones that report an error or a change done. Titles are text, never
@@ -599,8 +601,9 @@ class PalantirDialogs {
     }
 
     /**
-     * Ask the operator before a change, with a button to go ahead and one to decline. Any other option of the pop-up,
-     * such as html, the labels of the buttons or the icon, can be given as well; <code>title</code> is shown as text.
+     * Ask the operator before a change, with a button to go ahead and one to decline: a deny button, unless the pop-up
+     * asks for a cancel button instead. Any other option of the pop-up, such as html, an input, the labels of the
+     * buttons or the icon, can be given as well; <code>title</code> is shown as text.
      *
      * @param options the options of the pop-up, with its title
      * @returns {Promise<object>} the answer, whose <code>isConfirmed</code> says whether to go ahead
@@ -610,7 +613,7 @@ class PalantirDialogs {
         return Swal.fire({
             icon: "question",
             showConfirmButton: true,
-            showDenyButton: true,
+            showDenyButton: rest.showCancelButton !== true,
             ...rest,
             ...(title === undefined ? {} : {titleText: title})
         });
@@ -648,6 +651,29 @@ class PalantirDialogs {
      */
     static info(title, text = "") {
         return Swal.fire({icon: "info", titleText: title, text: text});
+    }
+
+    /**
+     * Warn about something that was only partly done, or that needs the operator's attention before going on.
+     *
+     * @param title what it is about
+     * @param text more about it, if anything
+     * @returns {Promise<object>} resolved once the pop-up is closed
+     */
+    static warning(title, text = "") {
+        return Swal.fire({icon: "warning", titleText: title, text: text});
+    }
+
+    /**
+     * Report an outcome whose kind is known only when it happens, such as a batch that may have partly failed.
+     *
+     * @param icon success, warning, info or error
+     * @param title what happened
+     * @param text more about it, if anything
+     * @returns {Promise<object>} resolved once the pop-up is closed
+     */
+    static say(icon, title, text = "") {
+        return Swal.fire({icon: icon, titleText: title, text: text});
     }
 }
 
@@ -958,16 +984,6 @@ class PalantirPolling {
  * clock, as text only. The pill offers Pause, so a table can be read or copied from without rows moving under it.
  */
 class PalantirPollStatus {
-    static STATES = Object.freeze({
-        live: "mdi-check-circle-outline",
-        waiting: "mdi-timer-sand",
-        refreshing: "mdi-refresh mdi-spin",
-        paused: "mdi-pause",
-        background: "mdi-eye-off-outline",
-        held: "mdi-hand-back-left-outline",
-        failed: "mdi-alert-outline"
-    });
-
     /**
      * Follow a read the clock or the page started: on its way until it settles, then read or failed. A request CAS
      * answered counts as read, whatever its body says, even <code>false</code> or <code>null</code>. Any other read that
@@ -1042,7 +1058,7 @@ class PalantirPollStatus {
             return {state: "held", text: "Waiting while a menu is open or text is selected", action: "Pause"};
         }
         if (poll.failed !== null) {
-            const time = new Date(poll.failed).toLocaleTimeString([], {hour: "2-digit", minute: "2-digit"});
+            const time = palantirClockTime(poll.failed);
             return {state: "failed", text: `Refresh failed ${time} · retrying`, action: "Pause"};
         }
         const period = Math.round(poll.period() / 1000);
@@ -1067,15 +1083,14 @@ class PalantirPollStatus {
         }
         const {state, text, action} = PalantirPollStatus.describe(poll, now);
         for (const panel of PalantirPollStatus.panels(poll)) {
-            const pill = PalantirPollStatus.pill(poll, panel);
-            if (pill.dataset.state !== state) {
-                pill.dataset.state = state;
-                pill.querySelector(".palantir-poll-status__icon").className = `palantir-poll-status__icon mdi ${PalantirPollStatus.STATES[state]}`;
-            }
-            const label = pill.querySelector(".palantir-poll-status__text");
-            if (label.textContent !== text) {
-                label.textContent = text;
-            }
+            const pill = PalantirStatusPill.in(panel, {
+                data: {poll: poll.name},
+                title: `Pause or resume reading ${poll.name} again`,
+                icon: "mdi-pause",
+                label: "Pause",
+                click: () => PalantirPollStatus.toggle(poll)
+            });
+            PalantirStatusPill.show(pill, state, text);
             const toggle = pill.querySelector(".palantir-poll-status__toggle");
             toggle.hidden = action === null;
             if (action !== null && toggle.dataset.action !== action) {
@@ -1085,32 +1100,6 @@ class PalantirPollStatus {
                 toggle.querySelector(".palantir-poll-status__action").textContent = action;
             }
         }
-    }
-
-    /**
-     * The pill of a poll in a panel, made the first time it is shown: in the panel's place for it, marked
-     * <code>data-palantir-poll-status</code>, such as a toolbar, or else at the top of the panel.
-     *
-     * @param poll the poll
-     * @param panel the panel
-     * @returns {HTMLElement} the pill
-     */
-    static pill(poll, panel) {
-        const slot = panel.querySelector("[data-palantir-poll-status]") ?? panel;
-        const existing = Array.from(slot.children).find(child => child.matches(".palantir-poll-status"));
-        if (existing) {
-            return existing;
-        }
-        const pill = $("<div>", {class: "palantir-poll-status", "data-poll": poll.name})
-            .append($("<span>", {class: "palantir-poll-status__state"}).append(
-                $("<i>", {class: "palantir-poll-status__icon mdi", "aria-hidden": "true"}),
-                $("<span>", {class: "palantir-poll-status__text"})))
-            .append($("<button>", {type: "button", class: "palantir-poll-status__toggle", title: `Pause or resume reading ${poll.name} again`})
-                .append($("<i>", {class: "mdi mdi-pause", "aria-hidden": "true"}),
-                    $("<span>", {class: "palantir-poll-status__action", text: "Pause"}))
-                .on("click", () => PalantirPollStatus.toggle(poll)))[0];
-        slot.prepend(pill);
-        return pill;
     }
 
     /**
@@ -1207,7 +1196,7 @@ class PalantirReadStatus {
             return {state: "refreshing", text: "Reading…"};
         }
         if (reader.failed !== null) {
-            const time = new Date(reader.failed).toLocaleTimeString([], {hour: "2-digit", minute: "2-digit"});
+            const time = palantirClockTime(reader.failed);
             return {state: "failed", text: `Reading failed ${time}`};
         }
         if (reader.succeeded === null) {
@@ -1220,35 +1209,74 @@ class PalantirReadStatus {
 
     static render(reader) {
         const {state, text} = PalantirReadStatus.describe(reader);
-        $(reader.panel).each((index, panel) => {
-            const pill = PalantirReadStatus.pill(reader, panel);
-            if (pill.dataset.state !== state) {
-                pill.dataset.state = state;
-                pill.querySelector(".palantir-poll-status__icon").className = `palantir-poll-status__icon mdi ${PalantirPollStatus.STATES[state]}`;
-            }
-            const label = pill.querySelector(".palantir-poll-status__text");
-            if (label.textContent !== text) {
-                label.textContent = text;
-            }
-        });
+        $(reader.panel).each((index, panel) => PalantirStatusPill.show(PalantirStatusPill.in(panel, {
+            data: {read: reader.name},
+            title: `Read ${reader.name} again`,
+            icon: "mdi-refresh",
+            label: "Refresh",
+            click: () => reader.refresh()
+        }), state, text));
     }
+}
 
-    static pill(reader, panel) {
+/**
+ * The status pill that polled panels and read-once panels share: a state icon, a line of text and one button, in the
+ * panel's place for it, marked <code>data-palantir-poll-status</code>, such as a toolbar, or else at the top of the panel.
+ */
+class PalantirStatusPill {
+    static STATES = Object.freeze({
+        live: "mdi-check-circle-outline",
+        waiting: "mdi-timer-sand",
+        refreshing: "mdi-refresh mdi-spin",
+        paused: "mdi-pause",
+        background: "mdi-eye-off-outline",
+        held: "mdi-hand-back-left-outline",
+        failed: "mdi-alert-outline"
+    });
+
+    /**
+     * The pill of a panel, made the first time it is shown.
+     *
+     * @param panel the panel
+     * @param options its <code>data</code> attributes, and the <code>title</code>, <code>icon</code>, <code>label</code>
+     *        and <code>click</code> of its button
+     * @returns {HTMLElement} the pill
+     */
+    static in(panel, {data, title, icon, label, click}) {
         const slot = panel.querySelector("[data-palantir-poll-status]") ?? panel;
         const existing = Array.from(slot.children).find(child => child.matches(".palantir-poll-status"));
         if (existing) {
             return existing;
         }
-        const pill = $("<div>", {class: "palantir-poll-status", "data-read": reader.name})
+        const attributes = Object.fromEntries(Object.entries(data).map(([key, value]) => [`data-${key}`, value]));
+        const pill = $("<div>", {class: "palantir-poll-status", ...attributes})
             .append($("<span>", {class: "palantir-poll-status__state"}).append(
                 $("<i>", {class: "palantir-poll-status__icon mdi", "aria-hidden": "true"}),
                 $("<span>", {class: "palantir-poll-status__text"})))
-            .append($("<button>", {type: "button", class: "palantir-poll-status__toggle", title: `Read ${reader.name} again`})
-                .append($("<i>", {class: "mdi mdi-refresh", "aria-hidden": "true"}),
-                    $("<span>", {class: "palantir-poll-status__action", text: "Refresh"}))
-                .on("click", () => reader.refresh()))[0];
+            .append($("<button>", {type: "button", class: "palantir-poll-status__toggle", title})
+                .append($("<i>", {class: `mdi ${icon}`, "aria-hidden": "true"}),
+                    $("<span>", {class: "palantir-poll-status__action", text: label}))
+                .on("click", click))[0];
         slot.prepend(pill);
         return pill;
+    }
+
+    /**
+     * Show a state and its text in a pill, changing only what changed.
+     *
+     * @param pill the pill
+     * @param state the state, one of {@link PalantirStatusPill.STATES}
+     * @param text the text
+     */
+    static show(pill, state, text) {
+        if (pill.dataset.state !== state) {
+            pill.dataset.state = state;
+            pill.querySelector(".palantir-poll-status__icon").className = `palantir-poll-status__icon mdi ${PalantirStatusPill.STATES[state]}`;
+        }
+        const label = pill.querySelector(".palantir-poll-status__text");
+        if (label.textContent !== text) {
+            label.textContent = text;
+        }
     }
 }
 
@@ -1553,12 +1581,6 @@ function allowAlertsOverModalDialogs() {
 }
 
 /**
- * Explain why a change cannot be made from Palantir.
- *
- * @param name the endpoint id
- * @returns {string} the explanation
- */
-/**
  * Read a date as the actuator endpoints answer it: an ISO date, possibly followed by a zone id in brackets, or a
  * number of seconds or milliseconds since the epoch.
  *
@@ -1633,6 +1655,29 @@ function decoratePalantirTableRows(table) {
 }
 
 /**
+ * Make a data table with the settings the dashboard's tables share: ten rows a page, column widths left to the page's
+ * styles rather than measured by DataTables, and rows and cells given the dashboard's Material look after every draw.
+ * Any setting can be overridden. A table's own <code>drawCallback</code> runs after the rows are decorated, with the
+ * same <code>this</code> and arguments DataTables passes.
+ *
+ * @param {string|Element|jQuery} table the table, or a selector of it
+ * @param {object} options the DataTables settings of this table
+ * @returns {*} the DataTables API of the table
+ */
+function palantirDataTable(table, {drawCallback, ...options} = {}) {
+    const element = $(table);
+    return element.DataTable({
+        pageLength: 10,
+        autoWidth: false,
+        ...options,
+        drawCallback: function (...settings) {
+            decoratePalantirTableRows(element);
+            drawCallback?.apply(this, settings);
+        }
+    });
+}
+
+/**
  * Give the search box, page length menu and paging buttons around a data table the Material look of the dashboard.
  *
  * @param {string|Element} selector the table, or a selector of it
@@ -1660,6 +1705,41 @@ function palantirLocalTime(value) {
     }
     const date = new Date(value);
     return Number.isNaN(date.getTime()) ? String(value) : date.toLocaleString();
+}
+
+/**
+ * A time the server reports as an element that shows it as the browser shows times and gives its exact ISO time as
+ * a tooltip; the value itself, escaped, when it is not a time.
+ *
+ * @param value the time, as text or milliseconds since the epoch
+ * @returns {string} the markup
+ */
+function palantirTimeMarkup(value) {
+    const date = new Date(value ?? "");
+    return Number.isNaN(date.getTime())
+        ? escapePalantirMarkup(String(value ?? ""))
+        : `<span title="${escapePalantirMarkup(date.toISOString())}">${escapePalantirMarkup(date.toLocaleString())}</span>`;
+}
+
+/**
+ * The hour and minute of a time, as the browser shows them, for status lines and chart labels.
+ *
+ * @param value the time, as a date, text or milliseconds since the epoch
+ * @returns {string} the hour and minute, or nothing when it is not a time
+ */
+function palantirClockTime(value) {
+    const date = new Date(value);
+    return Number.isNaN(date.getTime()) ? "" : date.toLocaleTimeString([], {hour: "2-digit", minute: "2-digit"});
+}
+
+/**
+ * The day and time of an hour of a chart, as the browser shows them, for the chart's tooltips.
+ *
+ * @param value the hour, as a date or milliseconds since the epoch
+ * @returns {string} the short weekday, hour and minute
+ */
+function palantirHourLabel(value) {
+    return new Date(value).toLocaleString([], {weekday: "short", hour: "2-digit", minute: "2-digit"});
 }
 
 /**
@@ -1795,7 +1875,7 @@ function placePalantirRecordCards(tableId, cardsId, prompt) {
     if (tableRow.length > 0) {
         $(`#${cardsId}`).insertAfter(tableRow);
     }
-    $(`#${cardsId}`).html(`<p class="palantir-empty-state">${escapePalantirMarkup(prompt)}</p>`);
+    $(`#${cardsId}`).html(palantirHtml`<p class="palantir-empty-state">${prompt}</p>`);
 }
 
 /**
@@ -1821,8 +1901,8 @@ function palantirRowCards(table, record, card) {
  * @returns {string} the button markup
  */
 function palantirRecordCardMenuButton(label) {
-    return `<button type="button" class="palantir-icon-button palantir-record-card__menu" data-palantir-card-menu
-                aria-label="Actions for ${escapePalantirMarkup(label)}" title="More actions" aria-haspopup="menu">
+    return palantirHtml`<button type="button" class="palantir-icon-button palantir-record-card__menu" data-palantir-card-menu
+                aria-label="Actions for ${label}" title="More actions" aria-haspopup="menu">
                 <i class="mdi mdi-dots-vertical" aria-hidden="true"></i>
             </button>`;
 }
@@ -1847,7 +1927,7 @@ function renderPalantirRecordCards(table, cardsId, card, emptyMessage) {
         applyPalantirEndpointAccess(container[0]);
     } else {
         const message = table.search() === "" ? emptyMessage(container.data("searched")) : "Nothing matches that search.";
-        container.html(`<p class="palantir-empty-state">${escapePalantirMarkup(message)}</p>`);
+        container.html(palantirHtml`<p class="palantir-empty-state">${message}</p>`);
     }
 }
 
@@ -1862,6 +1942,75 @@ function escapePalantirMarkup(value) {
     return String(value ?? "").replace(/[&<>"']/g, character => ({
         "&": "&amp;", "<": "&lt;", ">": "&gt;", "\"": "&quot;", "'": "&#39;"
     })[character]);
+}
+
+/**
+ * Markup written on purpose, which {@link palantirHtml} puts in as it is, such as an icon or the markup of a
+ * jQuery-built element. Made by {@link palantirHtml.raw}.
+ */
+class PalantirMarkup {
+    constructor(markup) {
+        this.markup = markup;
+    }
+
+    toString() {
+        return this.markup;
+    }
+}
+
+const PALANTIR_MARKUP_MADE = new Set();
+
+/**
+ * Build markup from a template, escaping every value put in it, in elements and attributes alike, so a value from CAS or
+ * from what someone typed is always text. Between tags, these go in as markup: what another <code>palantirHtml</code>
+ * template made in the same step (the same run of code, before any <code>await</code>), arrays of such values, which
+ * are joined, and what {@link palantirHtml.raw} marks; there, <code>null</code>, <code>undefined</code> and
+ * <code>false</code> write nothing, so <code>${shown && palantirHtml`…`}</code> works. Inside a tag, such as in an
+ * attribute value, every value is escaped text except what {@link palantirHtml.raw} marks, and only <code>null</code>
+ * and <code>undefined</code> write nothing, so <code>aria-checked="${checked}"</code> reads <code>true</code> or
+ * <code>false</code>.
+ *
+ * @param strings the template's text
+ * @param values the values put in it
+ * @returns {string} the markup
+ */
+function palantirHtml(strings, ...values) {
+    let markup = strings[0];
+    values.forEach((value, index) => {
+        const inTag = markup.lastIndexOf("<") > markup.lastIndexOf(">");
+        markup += (inTag ? palantirAttributeOf(value) : palantirMarkupOf(value)) + strings[index + 1];
+    });
+    if (PALANTIR_MARKUP_MADE.size === 0) {
+        queueMicrotask(() => PALANTIR_MARKUP_MADE.clear());
+    }
+    PALANTIR_MARKUP_MADE.add(markup);
+    return markup;
+}
+
+palantirHtml.raw = markup => new PalantirMarkup(String(markup ?? ""));
+
+function palantirAttributeOf(value) {
+    if (value === null || value === undefined) {
+        return "";
+    }
+    if (Array.isArray(value)) {
+        return value.map(palantirAttributeOf).join("");
+    }
+    return value instanceof PalantirMarkup ? value.markup : escapePalantirMarkup(value);
+}
+
+function palantirMarkupOf(value) {
+    if (value === null || value === undefined || value === false) {
+        return "";
+    }
+    if (Array.isArray(value)) {
+        return value.map(palantirMarkupOf).join("");
+    }
+    if (value instanceof PalantirMarkup) {
+        return value.markup;
+    }
+    const text = String(value);
+    return PALANTIR_MARKUP_MADE.has(text) ? text : escapePalantirMarkup(text);
 }
 
 /**
@@ -1976,6 +2125,12 @@ class PalantirSessionSecrets {
     }
 }
 
+/**
+ * Explain why a change cannot be made from Palantir.
+ *
+ * @param name the endpoint id
+ * @returns {string} the explanation
+ */
 function palantirReadOnlyMessage(name) {
     return `The ${name} endpoint is read-only on this CAS server, so this change cannot be made from Palantir.`;
 }
@@ -3608,7 +3763,7 @@ function configPropertySourceName(propertySource) {
  */
 function refreshCasServerConfiguration(title) {
     if (CasActuatorEndpoints.refresh()) {
-        Swal.fire({
+        PalantirDialogs.confirm({
             showConfirmButton: true,
             showCancelButton: true,
             icon: "question",

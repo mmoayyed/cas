@@ -1,15 +1,12 @@
 async function initializeThrottlesOperations() {
-    const throttlesTable = $("#throttlesTable").DataTable({
-        pageLength: 10,
-        autoWidth: false,
+    const throttlesTable = palantirDataTable($("#throttlesTable"), {
         columnDefs: [
             {width: "15%", targets: 1},
             {width: "10%", targets: 2},
             {width: "15%", targets: 3},
             {width: "10%", targets: 4},
             {width: "20%", targets: 5}
-        ],
-        drawCallback: () => decoratePalantirTableRows("#throttlesTable")
+        ]
     });
 
     function removeThrottledAttempt(context) {

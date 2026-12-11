@@ -1,10 +1,7 @@
 async function initializeCasEventsOperations() {
     if (CasActuatorEndpoints.events()) {
-        const casEventsTable = $("#casEventsTable").DataTable({
-        deferRender: true,
-            pageLength: 10,
-            autoWidth: false,
-            drawCallback: () => decoratePalantirTableRows("#casEventsTable")
+        const casEventsTable = palantirDataTable($("#casEventsTable"), {
+            deferRender: true
         });
 
         const casEvents = new PalantirCasEvents();
@@ -439,10 +436,8 @@ async function initializeAuditEventsOperations() {
             );
         }
 
-        auditEventsTable = $("#auditEventsTable").DataTable({
+        auditEventsTable = palantirDataTable($("#auditEventsTable"), {
         deferRender: true,
-            pageLength: 10,
-            autoWidth: false,
             columns: [
                 {
                     data: "principal",
@@ -481,7 +476,6 @@ async function initializeAuditEventsOperations() {
                 }
             ],
             drawCallback: settings => {
-                decoratePalantirTableRows("#auditEventsTable");
                 namePalantirAuditTargetApplications("#auditEventsTable");
                 updateAuditActionsChart();
             }

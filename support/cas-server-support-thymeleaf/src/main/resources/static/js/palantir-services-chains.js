@@ -496,9 +496,9 @@ class PalantirWizardChains {
         const chain = PalantirWizardChains.state.get(path);
         const kept = chain?.members.filter(Boolean).length ?? 0;
         if (kept > 1) {
-            const answer = await Swal.fire({
+            const answer = await PalantirDialogs.confirm({
                 icon: "question",
-                titleText: `Keep Only ${PalantirWizardChains.label(kind, chain.members[chain.active])}?`,
+                title: `Keep Only ${PalantirWizardChains.label(kind, chain.members[chain.active])}?`,
                 text: `The other ${kept - 1} ${kept - 1 === 1 ? kind.one : kind.many} of the chain are removed.`,
                 showCancelButton: true,
                 confirmButtonText: "Keep One"
@@ -713,7 +713,7 @@ class PalantirWizardChains {
             }
             PalantirWizardChains.signatures.set(kind.path, signature);
             if (bar.length === 0) {
-                bar = $(`<div class="palantir-chain" data-chain-path="${escape(kind.path)}"></div>`)
+                bar = $(palantirHtml`<div class="palantir-chain" data-chain-path="${kind.path}"></div>`)
                     .toggleClass("advanced-option", anchor.hasClass("advanced-option"))
                     .insertBefore(anchor);
             }
@@ -772,15 +772,15 @@ class PalantirWizardChains {
                     </span>
                    </div>`
                 : `<p class="palantir-chain__member is-json">Every ${escape(kind.one)} of this chain is edited as JSON: choose one above.</p>`;
-            bar.addClass("is-on").html(`
-                ${switchMarkup}
-                ${combine}
-                <div class="palantir-chain__tabs" role="tablist" aria-label="${escape(kind.many)} of the chain">
-                    ${tabs}
-                    <button type="button" class="palantir-chain__add" data-chain-action="add" title="Add a ${escape(kind.one)}"
-                            aria-label="Add a ${escape(kind.one)} to the chain"><i class="mdi mdi-plus" aria-hidden="true"></i></button>
+            bar.addClass("is-on").html(palantirHtml`
+                ${palantirHtml.raw(switchMarkup)}
+                ${palantirHtml.raw(combine)}
+                <div class="palantir-chain__tabs" role="tablist" aria-label="${kind.many} of the chain">
+                    ${palantirHtml.raw(tabs)}
+                    <button type="button" class="palantir-chain__add" data-chain-action="add" title="Add a ${kind.one}"
+                            aria-label="Add a ${kind.one} to the chain"><i class="mdi mdi-plus" aria-hidden="true"></i></button>
                 </div>
-                ${header}`);
+                ${palantirHtml.raw(header)}`);
         });
     }
 

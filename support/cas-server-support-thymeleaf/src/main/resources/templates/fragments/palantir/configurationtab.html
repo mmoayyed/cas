@@ -38,10 +38,10 @@
 
                  <input type="file" multiple id="configurationFilesToImport"
                         accept=".properties,.yaml,.yml"
-                        style="display: none;">
+                        hidden>
                 
                 <div id="newConfigurationDialog" title="New Configuration Property" class="hide">
-                  <form id="newConfigurationForm" onsubmit="return false;">
+                  <form id="newConfigurationForm" data-palantir-no-submit>
                         <section class="cas-field form-group my-3 mdc-input-group d-flex">
                             <div id="newConfigurationMainPanel"
                                  class="mdc-input-group-field mdc-input-group-field-append w-100">
@@ -128,7 +128,7 @@
             <div id="config-encryption-tab">
                 <p>You can ask CAS to encrypt or decrypt a configuration property value for you.</p>
                 
-                <form id="fmConfigEncryption" class="d-block" onsubmit="return false;">
+                <form id="fmConfigEncryption" class="d-block" data-palantir-no-submit>
                     <section class="cas-field form-group my-3 mdc-input-group d-flex">
                         <div class="mdc-input-group-field mdc-input-group-field-append w-100">
                             <label for="configValue"
@@ -165,7 +165,7 @@
 
             <div id="config-search">
                 <p>You can search the CAS configuration metadata to query for a configuration property.</p>
-                <form id="fmConfigSearch" class="d-block" onsubmit="return false;">
+                <form id="fmConfigSearch" class="d-block" data-palantir-no-submit>
                     <section class="cas-field form-group my-3 mdc-input-group d-flex">
                         <div class="mdc-input-group-field mdc-input-group-field-append w-100">
                             <label for="configSearchQuery"

@@ -558,10 +558,8 @@ class PalantirMfaProviders {
     static drawSettingsTable(entries, state) {
         const groupIndex = group => PalantirMfaProviders.GROUPS.indexOf(group);
         const display = (field, sortField) => (data, type, row) => type === "display" ? row[field] : row[sortField ?? field];
-        $("#mfaProviderSettingsTable").DataTable({
+        palantirDataTable($("#mfaProviderSettingsTable"), {
             data: entries,
-            pageLength: 10,
-            autoWidth: false,
             orderFixed: [[0, "asc"]],
             order: [[1, "asc"]],
             columns: [
@@ -577,7 +575,6 @@ class PalantirMfaProviders {
                 }
             },
             drawCallback: settings => {
-                decoratePalantirTableRows("#mfaProviderSettingsTable");
                 const api = settings.api;
                 const rows = api.rows({page: "current"}).nodes();
                 let last = null;
@@ -615,7 +612,7 @@ class PalantirMfaProviders {
         const typing = document.activeElement?.id === "mfaDuoUsername";
         $("#mfaProviderDetail").attr("aria-label", provider.name);
         if (!provider.loaded) {
-            detail.html(`<p class="palantir-empty-state">Reading the settings of ${escape(provider.name)}…</p>`);
+            detail.html(palantirHtml`<p class="palantir-empty-state">Reading the settings of ${provider.name}…</p>`);
             return;
         }
         const settings = provider.settings.filter(setting => PalantirMfaProviders.matchesSetting(provider, setting));
@@ -661,24 +658,24 @@ class PalantirMfaProviders {
         const empty = provider.settingsError
             ? `<p class="palantir-empty-state">${escape(provider.settingsError)}</p>`
             : `<p class="palantir-empty-state">${PalantirMfaProviders.term() === "" ? "Every setting of this provider has its default value." : "No setting matches that filter."}</p>`;
-        detail.html(`
+        detail.html(palantirHtml`
             <header class="palantir-mfa-providers__head">
-                <span class="palantir-mfa-providers__badge is-large" aria-hidden="true">${escape(PalantirMfaProviders.initials(provider.name))}</span>
+                <span class="palantir-mfa-providers__badge is-large" aria-hidden="true">${PalantirMfaProviders.initials(provider.name)}</span>
                 <div class="palantir-mfa-providers__title">
-                    <h3>${escape(provider.name)}</h3>
-                    <code>${escape(provider.id)}</code>
-                    <span class="palantir-mfa-providers__chip ${status.style}" title="${escape(status.title)}">${escape(status.text)}</span>
+                    <h3>${provider.name}</h3>
+                    <code>${provider.id}</code>
+                    <span class="palantir-mfa-providers__chip ${status.style}" title="${status.title}">${status.text}</span>
                 </div>
                 <div class="palantir-mfa-providers__buttons">
-                    ${isDuo && CasActuatorEndpoints.duoPing() ? `<button type="button" class="palantir-button" data-mfa-provider-action="ping"${provider.status?.state === "checking" ? " disabled" : ""}><i class="mdi mdi-access-point-network" aria-hidden="true"></i>Ping Duo</button>` : ""}
-                    ${repository && CasActuatorEndpoints[repository]?.() && !$("#mfaRepositoriesTab").parent().hasClass("d-none") ? `<button type="button" class="palantir-button" data-mfa-provider-action="repository"><i class="mdi mdi-database-outline" aria-hidden="true"></i>Credential Repository</button>` : ""}
-                    ${CasActuatorEndpoints.mfaDevices() && !$("#mfaDevicesTab").parent().hasClass("d-none") ? `<button type="button" class="palantir-button" data-mfa-provider-action="devices"><i class="mdi mdi-cellphone-link" aria-hidden="true"></i>Devices</button>` : ""}
+                    ${isDuo && CasActuatorEndpoints.duoPing() ? palantirHtml`<button type="button" class="palantir-button" data-mfa-provider-action="ping"${provider.status?.state === "checking" ? " disabled" : ""}><i class="mdi mdi-access-point-network" aria-hidden="true"></i>Ping Duo</button>` : ""}
+                    ${repository && CasActuatorEndpoints[repository]?.() && !$("#mfaRepositoriesTab").parent().hasClass("d-none") ? palantirHtml`<button type="button" class="palantir-button" data-mfa-provider-action="repository"><i class="mdi mdi-database-outline" aria-hidden="true"></i>Credential Repository</button>` : ""}
+                    ${CasActuatorEndpoints.mfaDevices() && !$("#mfaDevicesTab").parent().hasClass("d-none") ? palantirHtml`<button type="button" class="palantir-button" data-mfa-provider-action="devices"><i class="mdi mdi-cellphone-link" aria-hidden="true"></i>Devices</button>` : ""}
                 </div>
             </header>
-            <div class="palantir-mfa-providers__facts">${facts}</div>
-            ${isDuo ? PalantirMfaProviders.duoAccountSection(provider) : ""}
-            ${table || empty}
-            ${PalantirMfaProviders.unsetCount(provider) > 0 || PalantirMfaProviders.showUnset ? `<footer class="palantir-mfa-providers__footer">
+            <div class="palantir-mfa-providers__facts">${palantirHtml.raw(facts)}</div>
+            ${isDuo ? palantirHtml.raw(PalantirMfaProviders.duoAccountSection(provider)) : ""}
+            ${palantirHtml.raw(table || empty)}
+            ${PalantirMfaProviders.unsetCount(provider) > 0 || PalantirMfaProviders.showUnset ? palantirHtml`<footer class="palantir-mfa-providers__footer">
                 <button type="button" class="palantir-mfa-providers__link" data-mfa-provider-action="unset">${PalantirMfaProviders.showUnset
             ? "Show only the settings that are set" : `Also show the ${PalantirMfaProviders.unsetCount(provider)} settings left at their default`}</button>
             </footer>` : ""}`);
@@ -805,8 +802,8 @@ class PalantirMfaProviders {
             return;
         }
         const escape = escapePalantirMarkup;
-        const confirmed = await Swal.fire({
-            titleText: `Create Bypass Codes for ${state.username}?`,
+        const confirmed = await PalantirDialogs.confirm({
+            title: `Create Bypass Codes for ${state.username}?`,
             text: "Duo creates new bypass codes for this user. They are shown once, so pass them on before closing.",
             icon: "question",
             showCancelButton: true,
@@ -829,11 +826,11 @@ class PalantirMfaProviders {
             });
             const codes = (response?.[provider.id] ?? Object.values(response ?? {})[0] ?? []).map(String);
             if (codes.length === 0) {
-                Swal.fire({icon: "warning", titleText: "No Bypass Codes", text: `Duo created no bypass codes for ${state.username}.`});
+                PalantirDialogs.warning("No Bypass Codes", `Duo created no bypass codes for ${state.username}.`);
                 return;
             }
-            const copied = await Swal.fire({
-                titleText: `Bypass Codes for ${state.username}`,
+            const copied = await PalantirDialogs.confirm({
+                title: `Bypass Codes for ${state.username}`,
                 html: `<p>Each code signs ${escape(state.username)} in once. They are not shown again.</p>
                        <ul class="palantir-mfa-duo__codes">${codes.map(code => `<li><code>${escape(code)}</code></li>`).join("")}</ul>`,
                 icon: "success",
@@ -1046,14 +1043,12 @@ function mfaDeviceCard(device) {
 }
 
 async function initializeMultifactorOperations() {
-    const mfaDevicesTable = $("#mfaDevicesTable").DataTable({
-        pageLength: 10,
+    const mfaDevicesTable = palantirDataTable($("#mfaDevicesTable"), {
         autoWidth: true,
         columnDefs: [
             {visible: false, targets: 8}
         ],
         drawCallback: function () {
-            decoratePalantirTableRows("#mfaDevicesTable");
             renderPalantirRecordCards(this.api(), "mfaDevicesCards", mfaDeviceCard,
                 username => `No multifactor devices are registered for ${username}.`);
         }
@@ -1150,13 +1145,11 @@ async function initializeMultifactorOperations() {
 }
 
 async function initializeTrustedMultifactorOperations() {
-    const mfaTrustedDevicesTable = $("#mfaTrustedDevicesTable").DataTable({
-        pageLength: 10,
+    const mfaTrustedDevicesTable = palantirDataTable($("#mfaTrustedDevicesTable"), {
         autoWidth: true,
         columnDefs: [
             {visible: false, targets: 7}
-        ],
-        drawCallback: () => decoratePalantirTableRows("#mfaTrustedDevicesTable")
+        ]
     });
 
     function removeMfaTrustedDevice(context) {
@@ -1432,11 +1425,10 @@ class PalantirCredentialRepositories {
                     ? `CAS refused all ${PalantirCredentialRepositories.count(skipped, records)} in ${file.name}.`
                     : `${file.name} holds no ${repository.title} records.`);
         } else if (skipped > 0) {
-            Swal.fire({
-                icon: "warning",
-                titleText: "Partly Imported",
-                text: `${PalantirCredentialRepositories.count(imported, records)} imported into ${repository.title}; CAS refused ${PalantirCredentialRepositories.count(skipped, records)}.`
-            });
+            PalantirDialogs.warning(
+                "Partly Imported",
+                `${PalantirCredentialRepositories.count(imported, records)} imported into ${repository.title}; CAS refused ${PalantirCredentialRepositories.count(skipped, records)}.`
+            );
         } else {
             PalantirDialogs.done("Imported", `${PalantirCredentialRepositories.count(imported, records)} imported into ${repository.title}.`);
         }
@@ -1451,8 +1443,8 @@ class PalantirCredentialRepositories {
      */
     static async import(repository, file) {
         const archive = /\.zip$/i.test(file.name) || /zip/i.test(file.type);
-        const result = await Swal.fire({
-            titleText: `Import ${file.name} into ${repository.title}?`,
+        const result = await PalantirDialogs.confirm({
+            title: `Import ${file.name} into ${repository.title}?`,
             text: archive
                 ? `Every record in the archive is added to the ${repository.title} repository.`
                 : `The record is added to the ${repository.title} repository.`,
@@ -1496,8 +1488,8 @@ class PalantirCredentialRepositories {
      * @returns {Promise<void>} resolved once the records are removed or the operator declined
      */
     static async deleteAll(repository) {
-        const result = await Swal.fire({
-            titleText: `Delete Every ${repository.title} Record?`,
+        const result = await PalantirDialogs.confirm({
+            title: `Delete Every ${repository.title} Record?`,
             html: `<p>Every user registered with ${escapePalantirMarkup(repository.title)} has to register again, and this
                    cannot be undone. Export the records first to keep a copy.</p>`,
             icon: "warning",

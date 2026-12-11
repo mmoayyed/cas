@@ -1,71 +1,187 @@
+/**
+ * The Tasks page: the scheduled tasks, read once or when asked, and the thread dump with the JVM thread metrics, polled
+ * while the page shows.
+ */
 async function initializeScheduledTasksOperations() {
+    PalantirThreadDump.initialize();
+    PalantirScheduledTasks.initialize();
+    if (CasActuatorEndpoints.scheduledTasks()) {
+        PalantirReadStatus.track("#scheduledtasks-tab", "the scheduled tasks", () => PalantirScheduledTasks.read());
+    }
+    if (CasActuatorEndpoints.metrics() || CasActuatorEndpoints.threadDump()) {
+        const refreshTasks = PalantirPolling.every("tasks", () => PalantirTasksPage.refresh(), {tab: Tabs.TASKS, status: "#threaddump-tab"});
+        await refreshTasks();
+    }
+}
 
-    const threadDumpStacks = new Map();
-    const threadDumpStackDialogElement = document.getElementById("threadDumpStackDialog");
-    const threadDumpStackDialog = threadDumpStackDialogElement
-        ? window.mdc.dialog.MDCDialog.attachTo(threadDumpStackDialogElement)
-        : undefined;
+/**
+ * What the Tasks page polls: the JVM thread metrics and the thread dump, read together, with one banner while either
+ * keeps failing.
+ */
+class PalantirTasksPage {
+    static failing = false;
 
-    function toThreadStackKey(thread) {
+    /**
+     * Read the thread metrics and the thread dump.
+     *
+     * @returns {Promise<boolean>} whether both were read
+     */
+    static async refresh() {
+        const failures = (await Promise.all([initializeJvmMetrics().then(() => null, xhr => xhr), PalantirThreadDump.read()]))
+            .filter(failure => failure !== null);
+        if (failures.length > 0 && !PalantirTasksPage.failing) {
+            displayBanner(failures[0]);
+        }
+        PalantirTasksPage.failing = failures.length > 0;
+        return !PalantirTasksPage.failing;
+    }
+}
+
+/**
+ * The thread dump: its table, the stack of a thread in a dialog, and the thread-state chart. One read feeds the table
+ * and the chart.
+ */
+class PalantirThreadDump {
+    static stacks = new Map();
+
+    static table = null;
+
+    static dialog = null;
+
+    static STATES = Object.freeze({
+        RUNNABLE: "thread-state-runnable",
+        BLOCKED: "thread-state-blocked",
+        WAITING: "thread-state-waiting",
+        TIMED_WAITING: "thread-state-waiting",
+        TERMINATED: "thread-state-terminated"
+    });
+
+    /**
+     * Build the table, its Download button and its row menu, and the stack dialog.
+     */
+    static initialize() {
+        const dialog = document.getElementById("threadDumpStackDialog");
+        PalantirThreadDump.dialog = dialog ? window.mdc.dialog.MDCDialog.attachTo(dialog) : null;
+        PalantirThreadDump.table = palantirDataTable($("#threadDumpTable"), {
+            layout: {
+                topStart: PalantirThreadDump.toolbar()
+            },
+            deferRender: true,
+            order: [],
+            columns: PalantirThreadDump.columns(),
+            initComplete: () => applyMdcDataTableControls("#threadDumpTable"),
+            drawCallback: () => applyMdcDataTableControls("#threadDumpTable")
+        });
+        initializeDataTableContextMenu({
+            table: PalantirThreadDump.table,
+            selector: "#threadDumpTable tbody tr",
+            items: {
+                stack: {
+                    name: "View Stack Trace",
+                    icon: contextMenuIcon("mdi-cog-outline"),
+                    visible: context => PalantirThreadDump.frames(context.rowData).length > 0
+                }
+            },
+            callback: (key, context) => {
+                if (key === "stack") {
+                    PalantirThreadDump.showStack(PalantirThreadDump.key(context.rowData));
+                }
+            }
+        });
+    }
+
+    static toolbar() {
+        const toolbar = document.createElement("div");
+        toolbar.innerHTML = palantirHtml`
+            <button type="button" id="downloadThreadDumpButton" class="mdc-button mdc-button--raised" title="Save the thread dump as text">
+                <span class="mdc-button__label"><i class="mdc-tab__icon mdi mdi-download" aria-hidden="true"></i>Download</span>
+            </button>`;
+        $(toolbar).find("button").on("click", () => downloadPalantirThreadDump());
+        return toolbar;
+    }
+
+    static columns() {
+        const display = renderer => (data, type, row) => type === "display" ? renderer(data, row) : data;
+        return [
+            {data: "threadName", width: "31%", render: display((data, row) => PalantirThreadDump.nameCell(row))},
+            {data: "threadId", width: "8%", render: display(data => palantirCode(data))},
+            {data: "threadState", width: "15%", render: display(data => PalantirThreadDump.stateBadge(data))},
+            {data: "priority", width: "8%", render: display(data => palantirCode(data))},
+            {data: "daemon", width: "8%", render: display(data => PalantirThreadDump.flag(data))},
+            {
+                data: null,
+                width: "12%",
+                render: (data, type, row) => type === "sort" || type === "type"
+                    ? PalantirThreadDump.cpuTime(row) ?? -1
+                    : PalantirThreadDump.cpuText(row)
+            }
+        ];
+    }
+
+    /**
+     * Read the thread dump and show it in the table and the chart.
+     *
+     * @returns {Promise<*>} nothing when it was read or there is no thread dump endpoint, otherwise the failed request
+     */
+    static async read() {
+        if (!CasActuatorEndpoints.threadDump()) {
+            return null;
+        }
+        try {
+            const response = await $.get(CasActuatorEndpoints.threadDump());
+            PalantirThreadDump.stacks.clear();
+            const states = {};
+            for (const thread of response.threads) {
+                PalantirThreadDump.stacks.set(PalantirThreadDump.key(thread), thread);
+                states[thread.threadState] = (states[thread.threadState] ?? 0) + 1;
+            }
+            replacePalantirTableRows(PalantirThreadDump.table, response.threads);
+            updateThreadDumpChart(states);
+            return null;
+        } catch (xhr) {
+            console.error("Error fetching thread dump:", xhr);
+            return xhr;
+        }
+    }
+
+    static key(thread) {
         return String(thread.threadId ?? thread.id ?? thread.threadName ?? "");
     }
 
-    function threadStackTrace(thread) {
+    static frames(thread) {
         return Array.isArray(thread.stackTrace) ? thread.stackTrace : [];
     }
 
-    function isVirtualThread(thread) {
+    static isVirtual(thread) {
         return thread.virtual === true || thread.virtualThread === true || String(thread.threadName ?? "").startsWith("VirtualThread[");
     }
 
-    function threadStateClass(state) {
-        switch (state) {
-            case "RUNNABLE":
-                return "thread-state-runnable";
-            case "BLOCKED":
-                return "thread-state-blocked";
-            case "WAITING":
-            case "TIMED_WAITING":
-                return "thread-state-waiting";
-            case "TERMINATED":
-                return "thread-state-terminated";
-            default:
-                return "thread-state-other";
-        }
-    }
-
-    function renderThreadName(thread) {
+    static nameCell(thread) {
         const name = thread.threadName ?? "N/A";
-        const virtualBadge = isVirtualThread(thread)
-            ? "<span class=\"thread-dump-virtual-badge\">virtual</span>"
-            : "";
-        return `<div class="thread-dump-name-cell">
-                    <code title="${escapePalantirMarkup(name)}">${escapePalantirMarkup(name)}</code>
-                    ${virtualBadge}
+        return palantirHtml`<div class="thread-dump-name-cell">
+                    <code title="${name}">${name}</code>
+                    ${PalantirThreadDump.isVirtual(thread) && palantirHtml`<span class="thread-dump-virtual-badge">virtual</span>`}
                 </div>`;
     }
 
-    function renderThreadState(state) {
-        const safeState = escapePalantirMarkup(state ?? "UNKNOWN");
-        return `<span class="thread-state-badge ${threadStateClass(state)}">${safeState}</span>`;
+    static stateBadge(state) {
+        const style = Object.hasOwn(PalantirThreadDump.STATES, state) ? PalantirThreadDump.STATES[state] : "thread-state-other";
+        return palantirHtml`<span class="thread-state-badge ${style}">${state ?? "UNKNOWN"}</span>`;
     }
 
-    function renderBoolean(value) {
+    static flag(value) {
         return value === true
-            ? "<i class=\"mdc-tab__icon mdi mdi-check\" aria-label=\"true\"></i>"
-            : "<span aria-label=\"false\">-</span>";
+            ? palantirHtml`<i class="mdc-tab__icon mdi mdi-check" aria-label="true"></i>`
+            : palantirHtml`<span aria-label="false">-</span>`;
     }
 
-    function threadCpuTime(thread) {
+    static cpuTime(thread) {
         const cpuTime = thread.cpuTime ?? thread.cpuTimeNanos ?? thread.threadCpuTime ?? thread.threadCpuTimeNanos ?? thread.cpu;
-        if (cpuTime === undefined || cpuTime === null || cpuTime < 0) {
-            return null;
-        }
-        return cpuTime;
+        return cpuTime === undefined || cpuTime === null || cpuTime < 0 ? null : cpuTime;
     }
 
-    function formatThreadCpuTime(thread) {
-        const cpuTime = threadCpuTime(thread);
+    static cpuText(thread) {
+        const cpuTime = PalantirThreadDump.cpuTime(thread);
         if (cpuTime === null) {
             return "-";
         }
@@ -76,238 +192,122 @@ async function initializeScheduledTasksOperations() {
         return `${Math.round(milliseconds)} ms`;
     }
 
-    function formatStackFrame(frame) {
+    static frame(frame) {
         if (typeof frame === "string") {
             return frame;
         }
-        const className = frame.className ?? "";
-        const methodName = frame.methodName ?? "";
-        const fileName = frame.fileName ?? "Unknown Source";
         const lineNumber = Number.isFinite(frame.lineNumber) && frame.lineNumber >= 0 ? `:${frame.lineNumber}` : "";
-        const location = frame.nativeMethod === true ? "Native Method" : `${fileName}${lineNumber}`;
-        return `at ${className}.${methodName}(${location})`;
+        const location = frame.nativeMethod === true ? "Native Method" : `${frame.fileName ?? "Unknown Source"}${lineNumber}`;
+        return `at ${frame.className ?? ""}.${frame.methodName ?? ""}(${location})`;
     }
 
-    function showThreadStack(stackKey) {
-        const thread = threadDumpStacks.get(stackKey);
+    /**
+     * Show the stack of a thread of the last read in the stack dialog.
+     *
+     * @param key the thread's key
+     */
+    static showStack(key) {
+        const thread = PalantirThreadDump.stacks.get(key);
         if (!thread) {
             return;
         }
-        const stackTrace = threadStackTrace(thread);
+        const frames = PalantirThreadDump.frames(thread);
         $("#threadDumpStackDialog-title").text(`Thread Stack: ${thread.threadName ?? "N/A"}`);
-        $("#threadDumpStackSummary").html(`
-            <span><strong>ID:</strong> ${escapePalantirMarkup(thread.threadId ?? "N/A")}</span>
-            <span><strong>State:</strong> ${escapePalantirMarkup(thread.threadState ?? "UNKNOWN")}</span>
-            <span><strong>Frames:</strong> ${stackTrace.length}</span>
+        $("#threadDumpStackSummary").html(palantirHtml`
+            <span><strong>ID:</strong> ${thread.threadId ?? "N/A"}</span>
+            <span><strong>State:</strong> ${thread.threadState ?? "UNKNOWN"}</span>
+            <span><strong>Frames:</strong> ${frames.length}</span>
         `);
-        $("#threadDumpStackTrace").text(stackTrace.map(formatStackFrame).join("\n"));
-        threadDumpStackDialog?.open();
+        $("#threadDumpStackTrace").text(frames.map(PalantirThreadDump.frame).join("\n"));
+        PalantirThreadDump.dialog?.open();
     }
+}
 
-    const threadDumpToolbar = document.createElement("div");
-    threadDumpToolbar.innerHTML = `
-        <button type="button" id="downloadThreadDumpButton" class="mdc-button mdc-button--raised" title="Save the thread dump as text">
-            <span class="mdc-button__label"><i class="mdc-tab__icon mdi mdi-download" aria-hidden="true"></i>Download</span>
-        </button>
-    `;
-    $(threadDumpToolbar).find("button").on("click", () => downloadPalantirThreadDump());
+/**
+ * The scheduled tasks: one row per task of each kind CAS reports, with its last run, its next run and its last failure.
+ */
+class PalantirScheduledTasks {
+    static table = null;
 
-    const threadDumpTable = $("#threadDumpTable").DataTable({
-        layout: {
-            topStart: threadDumpToolbar
-        },
-        deferRender: true,
-        pageLength: 10,
-        autoWidth: false,
-        order: [],
-        columns: [
-            {
-                data: "threadName",
-                width: "31%",
-                render: (data, type, row) => type === "display" ? renderThreadName(row) : data
-            },
-            {
-                data: "threadId",
-                width: "8%",
-                render: (data, type) => type === "display" ? `${palantirCode(data)}` : data
-            },
-            {
-                data: "threadState",
-                width: "15%",
-                render: (data, type) => type === "display" ? renderThreadState(data) : data
-            },
-            {
-                data: "priority",
-                width: "8%",
-                render: (data, type) => type === "display" ? `${palantirCode(data)}` : data
-            },
-            {
-                data: "daemon",
-                width: "8%",
-                render: (data, type) => type === "display" ? renderBoolean(data) : data
-            },
-            {
-                data: null,
-                width: "12%",
-                render: (data, type, row) => {
-                    const cpuTime = threadCpuTime(row);
-                    if (type === "sort" || type === "type") {
-                        return cpuTime ?? -1;
-                    }
-                    return formatThreadCpuTime(row);
+    static STATUSES = Object.freeze({
+        SUCCESS: "scheduled-task-status-success",
+        ERROR: "scheduled-task-status-error",
+        FAILURE: "scheduled-task-status-error",
+        FAILED: "scheduled-task-status-error",
+        STARTED: "scheduled-task-status-running",
+        RUNNING: "scheduled-task-status-running"
+    });
+
+    /**
+     * Build the table and its row menu.
+     */
+    static initialize() {
+        const display = renderer => (data, type, row) => type === "display" ? renderer(data, row) : data;
+        PalantirScheduledTasks.table = palantirDataTable($("#scheduledTasksTable"), {
+            deferRender: true,
+            pageLength: 25,
+            order: [[0, "asc"], [1, "asc"]],
+            columns: [
+                {data: "type", width: "8%", render: display(data => PalantirScheduledTasks.typeChip(data))},
+                {data: "task", width: "14%", render: display(data => palantirCode(data))},
+                {data: "target", width: "20%", render: display(data => PalantirScheduledTasks.target(data))},
+                {data: "initialDelay", width: "8%", render: display(data => PalantirScheduledTasks.duration(data))},
+                {data: "interval", width: "8%", render: display(data => PalantirScheduledTasks.duration(data))},
+                {data: "lastStatus", width: "9%", render: display((data, row) => PalantirScheduledTasks.status(data, row.exception))},
+                {data: "lastExecution", width: "10%", render: display(data => escapePalantirMarkup(palantirLocalTime(data) ?? "-"))},
+                {data: "nextExecution", width: "10%", render: display(data => escapePalantirMarkup(palantirLocalTime(data) ?? "-"))}
+            ],
+            drawCallback: () => applyMdcDataTableControls("#scheduledTasksTable")
+        });
+        initializeDataTableContextMenu({
+            table: PalantirScheduledTasks.table,
+            selector: "#scheduledTasksTable tbody tr",
+            items: context => ({
+                copy: {name: "Copy Task Target", icon: contextMenuIcon("mdi-content-copy"), visible: String(context.rowData.target ?? "") !== ""},
+                failure: {
+                    name: "Show Last Failure",
+                    icon: contextMenuIcon("mdi-alert-circle-outline"),
+                    visible: Boolean(context.rowData.exception)
+                }
+            }),
+            callback: (key, context) => {
+                if (key === "copy") {
+                    copyToClipboard(context.rowData.target);
+                } else if (key === "failure") {
+                    const exception = context.rowData.exception;
+                    PalantirDialogs.error(`${context.rowData.task} Failed`, [exception?.type, exception?.message].filter(Boolean).join(": "));
                 }
             }
-        ],
-        initComplete: () => applyMdcDataTableControls("#threadDumpTable"),
-        drawCallback: settings => {
-            decoratePalantirTableRows("#threadDumpTable");
-            applyMdcDataTableControls("#threadDumpTable");
-        }
-    });
-
-    initializeDataTableContextMenu({
-        table: threadDumpTable,
-        selector: "#threadDumpTable tbody tr",
-        items: {
-            stack: {
-                name: "View Stack Trace",
-                icon: contextMenuIcon("mdi-cog-outline"),
-                visible: context => threadStackTrace(context.rowData).length > 0
-            }
-        },
-        callback: (key, context) => {
-            if (key === "stack") {
-                showThreadStack(toThreadStackKey(context.rowData));
-            }
-        }
-    });
-
-
-    const scheduledtasks = $("#scheduledTasksTable").DataTable({
-        deferRender: true,
-        pageLength: 25,
-        autoWidth: false,
-        order: [[0, "asc"], [1, "asc"]],
-        columns: [
-            {
-                data: "type",
-                width: "8%",
-                render: (data, type) => type === "display" ? renderScheduledTaskType(data) : data
-            },
-            {
-                data: "task",
-                width: "14%",
-                render: (data, type) => type === "display" ? `${palantirCode(data)}` : data
-            },
-            {
-                data: "target",
-                width: "20%",
-                render: (data, type) => type === "display" ? renderScheduledTaskTarget(data) : data
-            },
-            {
-                data: "initialDelay",
-                width: "8%",
-                render: (data, type) => type === "display" ? formatScheduledTaskDuration(data) : data
-            },
-            {
-                data: "interval",
-                width: "8%",
-                render: (data, type) => type === "display" ? formatScheduledTaskDuration(data) : data
-            },
-            {
-                data: "lastStatus",
-                width: "9%",
-                render: (data, type, row) => type === "display" ? renderScheduledTaskStatus(data, row.exception) : data
-            },
-            {
-                data: "lastExecution",
-                width: "10%",
-                render: (data, type) => type === "display" ? escapePalantirMarkup(palantirLocalTime(data) ?? "-") : data
-            },
-            {
-                data: "nextExecution",
-                width: "10%",
-                render: (data, type) => type === "display" ? escapePalantirMarkup(palantirLocalTime(data) ?? "-") : data
-            }
-        ],
-        drawCallback: settings => {
-            decoratePalantirTableRows("#scheduledTasksTable");
-            applyMdcDataTableControls("#scheduledTasksTable");
-        }
-    });
-
-    initializeDataTableContextMenu({
-        table: scheduledtasks,
-        selector: "#scheduledTasksTable tbody tr",
-        items: context => ({
-            copy: {name: "Copy Task Target", icon: contextMenuIcon("mdi-content-copy"), visible: String(context.rowData.target ?? "") !== ""},
-            failure: {
-                name: "Show Last Failure",
-                icon: contextMenuIcon("mdi-alert-circle-outline"),
-                visible: Boolean(context.rowData.exception)
-            }
-        }),
-        callback: (key, context) => {
-            if (key === "copy") {
-                copyToClipboard(context.rowData.target);
-            } else if (key === "failure") {
-                const exception = context.rowData.exception;
-                PalantirDialogs.error(`${context.rowData.task} Failed`, [exception?.type, exception?.message].filter(Boolean).join(": "));
-            }
-        }
-    });
-
-    function renderScheduledTaskType(value) {
-        return `<span class="scheduled-task-type">${escapePalantirMarkup(camelcaseToTitleCase(value ?? "Unknown"))}</span>`;
+        });
     }
 
-    function renderScheduledTaskTarget(value) {
-        if (!value) {
-            return "-";
-        }
-        return `<code class="scheduled-task-target" title="${escapePalantirMarkup(value)}">${escapePalantirMarkup(value)}</code>`;
+    /**
+     * Read the scheduled tasks and show them.
+     *
+     * @returns {*} the request
+     */
+    static read() {
+        return $.get(CasActuatorEndpoints.scheduledTasks(), response => {
+            PalantirScheduledTasks.table.clear();
+            for (const [kind, tasks] of Object.entries(response)) {
+                if (Array.isArray(tasks)) {
+                    tasks.forEach(task => PalantirScheduledTasks.table.row.add(PalantirScheduledTasks.row(kind, task)));
+                }
+            }
+            PalantirScheduledTasks.table.draw();
+        }).fail((xhr, status, error) => {
+            console.error("Error fetching data:", error);
+            displayBanner(xhr);
+        });
     }
 
-    function formatScheduledTaskDuration(value) {
-        const millis = PalantirDurations.millis(value);
-        if (millis === null) {
-            return value === undefined || value === null || value === "" ? "-" : escapePalantirMarkup(value);
-        }
-        return PalantirDurations.exact(millis);
-    }
-
-    function scheduledTaskStatusClass(status) {
-        switch (status) {
-            case "SUCCESS":
-                return "scheduled-task-status-success";
-            case "ERROR":
-            case "FAILURE":
-            case "FAILED":
-                return "scheduled-task-status-error";
-            case "STARTED":
-            case "RUNNING":
-                return "scheduled-task-status-running";
-            default:
-                return "scheduled-task-status-none";
-        }
-    }
-
-    function renderScheduledTaskStatus(status, exception) {
-        const value = status ?? "NONE";
-        const title = exception?.message ?? exception?.type ?? value;
-        return `<span class="scheduled-task-status ${scheduledTaskStatusClass(value)}" title="${escapePalantirMarkup(title)}">
-                    ${escapePalantirMarkup(value)}
-                </span>`;
-    }
-
-    function toScheduledTaskRow(groupName, task) {
+    static row(kind, task) {
         const target = task.runnable?.target ?? "";
         const lastExecution = task.lastExecution ?? {};
-        const taskName = target ? getLastTwoWords(target) : camelcaseToTitleCase(groupName ?? "Scheduled Task");
         return {
-            type: groupName,
-            task: taskName,
-            target: target,
+            type: kind,
+            task: target ? getLastTwoWords(target) : camelcaseToTitleCase(kind ?? "Scheduled Task"),
+            target,
             expression: task.expression ?? null,
             trigger: task.trigger ?? null,
             initialDelay: task.initialDelay ?? null,
@@ -319,71 +319,30 @@ async function initializeScheduledTasksOperations() {
         };
     }
 
-    function addScheduledTaskCategory(groupName, items) {
-        if (items !== undefined && Array.isArray(items)) {
-            for (const task of items) {
-                scheduledtasks.row.add(toScheduledTaskRow(groupName, task));
-            }
-        }
+    static typeChip(value) {
+        return palantirHtml`<span class="scheduled-task-type">${camelcaseToTitleCase(value ?? "Unknown")}</span>`;
     }
 
-    if (CasActuatorEndpoints.scheduledTasks()) {
-        PalantirReadStatus.track("#scheduledtasks-tab", "the scheduled tasks", () => $.get(CasActuatorEndpoints.scheduledTasks(), response => {
-            scheduledtasks.clear();
-            for (const group of Object.keys(response)) {
-                addScheduledTaskCategory(group, response[group]);
-            }
-            scheduledtasks.draw();
-        }).fail((xhr, status, error) => {
-            console.error("Error fetching data:", error);
-            displayBanner(xhr);
-        }));
+    static target(value) {
+        return value
+            ? palantirHtml`<code class="scheduled-task-target" title="${value}">${value}</code>`
+            : "-";
     }
 
-    /**
-     * Read the thread dump once and render both views it feeds.
-     *
-     * The table and the thread-state chart each used to issue their own request for the same
-     * payload, so every refresh dumped the JVM's threads twice.
-     *
-     * @returns {Promise<void>} resolved once both views have been updated
-     */
-    async function refreshThreadDump() {
-        if (!CasActuatorEndpoints.threadDump()) {
-            return null;
+    static duration(value) {
+        const millis = PalantirDurations.millis(value);
+        if (millis !== null) {
+            return PalantirDurations.exact(millis);
         }
-        try {
-            const response = await $.get(CasActuatorEndpoints.threadDump());
-            threadDumpStacks.clear();
-            const threadStates = {};
-            for (const thread of response.threads) {
-                threadDumpStacks.set(toThreadStackKey(thread), thread);
-                threadStates[thread.threadState] = (threadStates[thread.threadState] ?? 0) + 1;
-            }
-            replacePalantirTableRows(threadDumpTable, response.threads);
-            updateThreadDumpChart(threadStates);
-            return null;
-        } catch (xhr) {
-            console.error("Error fetching thread dump:", xhr);
-            return xhr;
-        }
+        return value === undefined || value === null || value === "" ? "-" : escapePalantirMarkup(value);
     }
 
-    let tasksFailing = false;
-
-    async function refreshTasksMetrics() {
-        const failures = (await Promise.all([initializeJvmMetrics().then(() => null, xhr => xhr), refreshThreadDump()]))
-            .filter(failure => failure !== null);
-        if (failures.length > 0 && !tasksFailing) {
-            displayBanner(failures[0]);
-        }
-        tasksFailing = failures.length > 0;
-        return !tasksFailing;
-    }
-
-    if (CasActuatorEndpoints.metrics() || CasActuatorEndpoints.threadDump()) {
-        const refreshTasks = PalantirPolling.every("tasks", refreshTasksMetrics, {tab: Tabs.TASKS, status: "#threaddump-tab"});
-        await refreshTasks();
+    static status(status, exception) {
+        const value = status ?? "NONE";
+        const style = Object.hasOwn(PalantirScheduledTasks.STATUSES, value) ? PalantirScheduledTasks.STATUSES[value] : "scheduled-task-status-none";
+        return palantirHtml`<span class="scheduled-task-status ${style}" title="${exception?.message ?? exception?.type ?? value}">
+                    ${value}
+                </span>`;
     }
 }
 

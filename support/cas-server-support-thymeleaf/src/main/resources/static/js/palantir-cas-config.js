@@ -224,7 +224,7 @@ function deleteAllConfigurationProperties(button) {
     if (PalantirDashboardConfiguration.mutablePropertySources().length === 1) {
         deletePropertiesFromSource(PalantirDashboardConfiguration.mutablePropertySources()[0]);
     } else {
-        Swal.fire({
+        PalantirDialogs.confirm({
             title: "Which Property Source Do You Want to Clear?",
             input: "select",
             icon: "question",
@@ -802,9 +802,7 @@ function initializeGroovyScriptCacheManagerOperations() {
         }
     });
 
-    const groovyScriptCacheTable = $("#groovyScriptCacheTable").DataTable({
-        pageLength: 10,
-        autoWidth: false,
+    const groovyScriptCacheTable = palantirDataTable($("#groovyScriptCacheTable"), {
         order: [[0, "asc"]],
         columns: [
             {
@@ -819,8 +817,7 @@ function initializeGroovyScriptCacheManagerOperations() {
                     ? `${palantirCode(data || "N/A")}`
                     : data
             }
-        ],
-        drawCallback: () => decoratePalantirTableRows("#groovyScriptCacheTable")
+        ]
     });
 
     function fetchGroovyScriptResource(entry) {
@@ -952,17 +949,13 @@ function initializeGroovyScriptCacheManagerOperations() {
  * and load them from the environment endpoint.
  */
 function initializeEnvironmentTables() {
-    const configurationTable = $("#configurationTable").DataTable({
+    const configurationTable = palantirDataTable($("#configurationTable"), {
         deferRender: true,
-        pageLength: 10,
-        autoWidth: false,
         columnDefs: [
             {visible: false, targets: 0, render: palantirTextColumn}
         ],
         order: [0, "asc"],
         drawCallback: settings => {
-            decoratePalantirTableRows("#configurationTable");
-
             const api = settings.api;
             const rows = api.rows({page: "current"}).nodes();
             let last = null;
@@ -1011,25 +1004,23 @@ function initializeEnvironmentTables() {
     let toolbarEntries = `
             <button type="button" id="reloadConfigurationTableButton"
                     title="Reload Configuration Table"
-                    onclick="$.get(CasActuatorEndpoints.env(), res => { reloadConfigurationTable(res); }).fail((xhr) => { displayBanner(xhr); });"
                     class="mdc-button mdc-button--raised">
                 <span class="mdc-button__label"><i class="mdc-tab__icon mdi mdi-database-arrow-down" aria-hidden="true"></i>Reload</span>
             </button>
     `;
     if (PalantirDashboardConfiguration.mutablePropertySourcesAvailable()) {
         toolbarEntries += `
-            <button type="button" data-palantir-write="casConfig" title="Create a new configuration property" onclick="createNewConfigurationProperty(this);" id="newConfigPropertyButton" class="mdc-button mdc-button--raised">
+            <button type="button" data-palantir-write="casConfig" title="Create a new configuration property" id="newConfigPropertyButton" class="mdc-button mdc-button--raised">
                 <span class="mdc-button__label"><i class="mdc-tab__icon mdi mdi-plus" aria-hidden="true"></i>New Property</span>
             </button>
-            <button type="button" data-palantir-write="casConfig" title="Delete all configuration properties" onclick="deleteAllConfigurationProperties(this);" id="deleteAllConfigurationPropertiesButton" class="mdc-button mdc-button--raised">
+            <button type="button" data-palantir-write="casConfig" title="Delete all configuration properties" id="deleteAllConfigurationPropertiesButton" class="mdc-button mdc-button--raised">
                 <span class="mdc-button__label"><i class="mdc-tab__icon mdi mdi-delete" aria-hidden="true"></i>Delete All</span>
             </button>
-            <button type="button" data-palantir-write="casConfig" title="Import configuration from properties from files" onclick="importConfigurationProperties(this);" id="importConfigurationPropertiesButton" class="mdc-button mdc-button--raised">
+            <button type="button" data-palantir-write="casConfig" title="Import configuration from properties from files" id="importConfigurationPropertiesButton" class="mdc-button mdc-button--raised">
                 <span class="mdc-button__label"><i class="mdc-tab__icon mdi mdi-file-import" aria-hidden="true"></i>Import</span>
             </button>
             <button type="button" data-palantir-write="refresh" id="refreshConfigurationButton"
                     title="Refresh CAS Server Configuration"
-                    onclick="refreshCasServerConfiguration('Context Refresh');"
                     class="mdc-button mdc-button--raised">
                 <span class="mdc-button__label"><i class="mdc-tab__icon mdi mdi-refresh" aria-hidden="true"></i>Refresh CAS</span>
             </button>
@@ -1037,10 +1028,21 @@ function initializeEnvironmentTables() {
     }
 
     toolbar.innerHTML = toolbarEntries;
-    const mutableConfigurationTable = $("#mutableConfigurationTable").DataTable({
+    const toolbarButtons = $(toolbar);
+    toolbarButtons.find("#reloadConfigurationTableButton").on("click",
+        () => $.get(CasActuatorEndpoints.env(), res => reloadConfigurationTable(res)).fail(xhr => displayBanner(xhr)));
+    toolbarButtons.find("#newConfigPropertyButton").on("click", function () {
+        createNewConfigurationProperty(this);
+    });
+    toolbarButtons.find("#deleteAllConfigurationPropertiesButton").on("click", function () {
+        deleteAllConfigurationProperties(this);
+    });
+    toolbarButtons.find("#importConfigurationPropertiesButton").on("click", function () {
+        importConfigurationProperties(this);
+    });
+    toolbarButtons.find("#refreshConfigurationButton").on("click", () => refreshCasServerConfiguration("Context Refresh"));
+    const mutableConfigurationTable = palantirDataTable($("#mutableConfigurationTable"), {
         deferRender: true,
-        pageLength: 10,
-        autoWidth: false,
         layout: {
             topStart: toolbar
         },
@@ -1049,8 +1051,6 @@ function initializeEnvironmentTables() {
         ],
         order: [0, "asc"],
         drawCallback: settings => {
-            decoratePalantirTableRows("#mutableConfigurationTable");
-
             const api = settings.api;
             const rows = api.rows({page: "current"}).nodes();
             let last = null;
@@ -1141,17 +1141,13 @@ function initializeEnvironmentTables() {
  * Build the table of the configuration properties beans bind, and load it.
  */
 function initializeConfigPropsTable() {
-    const configPropsTable = $("#configPropsTable").DataTable({
+    const configPropsTable = palantirDataTable($("#configPropsTable"), {
         deferRender: true,
-        pageLength: 10,
-        autoWidth: false,
         columnDefs: [
             {visible: false, targets: 0, render: palantirTextColumn}
         ],
         order: [0, "asc"],
         drawCallback: settings => {
-            decoratePalantirTableRows("#configPropsTable");
-
             const api = settings.api;
             const rows = api.rows({page: "current"}).nodes();
             let last = null;
@@ -1238,10 +1234,8 @@ function initializeConfigPropsTable() {
  */
 function initializeSpringBeans() {
     let springBeansEntries = [];
-    const springBeansTable = $("#springBeansTable").DataTable({
+    const springBeansTable = palantirDataTable($("#springBeansTable"), {
         deferRender: true,
-        pageLength: 10,
-        autoWidth: false,
         order: [[1, "asc"]],
         columns: [
             {
@@ -1301,8 +1295,7 @@ function initializeSpringBeans() {
                 visible: false,
                 render: data => Array.isArray(data) ? data.join(" ") : ""
             }
-        ],
-        drawCallback: () => decoratePalantirTableRows("#springBeansTable")
+        ]
     });
 
     /**
@@ -1389,10 +1382,8 @@ function initializeSpringBeans() {
  */
 function initializeSpringConditions() {
     let springConditionsEntries = {positive: [], negative: []};
-    const createSpringConditionsTable = (selector, positive) => $(selector).DataTable({
+    const createSpringConditionsTable = (selector, positive) => palantirDataTable($(selector), {
         deferRender: true,
-        pageLength: 10,
-        autoWidth: false,
         order: [[0, "asc"]],
         columns: [
             {
@@ -1421,8 +1412,7 @@ function initializeSpringConditions() {
                 data: "message",
                 render: (data, type) => type === "display" ? springConditionMessage(data) : data
             }
-        ],
-        drawCallback: () => decoratePalantirTableRows(selector)
+        ]
     });
     const springConditionsPositiveTable = createSpringConditionsTable("#springConditionsPositiveTable", true);
     const springConditionsNegativeTable = createSpringConditionsTable("#springConditionsNegativeTable", false);
@@ -1540,12 +1530,12 @@ function initializeConfigurationPropertySelects() {
                 const description = escapePalantirMarkup(selected.description).replace(/\{@code\s+([^}]+)}/g, "<code>$1</code>");
                 info.append(`Description: ${description} `);
             }
-            info.append(`<p>Type: <code>${escapePalantirMarkup(selected.type ?? "")}</code> `);
+            info.append(palantirHtml`<p>Type: <code>${selected.type ?? ""}</code> `);
             if (selected.defaultValue) {
-                info.append(`Default: <code>${escapePalantirMarkup(selected.defaultValue)}</code> `);
+                info.append(palantirHtml`Default: <code>${selected.defaultValue}</code> `);
             }
             if (selected.deprecated) {
-                info.append(`Deprecated: <code>${escapePalantirMarkup(selected.deprecated)}</code> `);
+                info.append(palantirHtml`Deprecated: <code>${selected.deprecated}</code> `);
             }
         }
     });
@@ -1586,16 +1576,15 @@ async function initializeConfigurationOperations() {
         await loadConfigurationMetadata();
         await populateConfigurationNameSelectOptions();
 
-        const configSearchResultsTable = $("#configSearchResultsTable").DataTable({
+        const configSearchResultsTable = palantirDataTable($("#configSearchResultsTable"), {
+            autoWidth: true,
             deferRender: true,
-            pageLength: 10,
             columnDefs: [
                 {targets: 0, render: palantirTextColumn},
                 {targets: 1, render: (data, type) => type === "display" ? sanitizePalantirHtml(data) : palantirHtmlText(data)}
             ],
-            drawCallback: settings => {
-                $("#configSearchResultsTable tr").addClass("mdc-data-table__row");
-                $("#configSearchResultsTable td").addClass("mdc-data-table__cell").addClass("text-wrap");
+            drawCallback: function () {
+                $(this).find("td").addClass("text-wrap");
             }
         });
         configSearchResultsTable.clear();

@@ -795,10 +795,9 @@ class PalantirHttpActivity {
      * Build the tables of this part of the System page.
      */
     static initialize() {
-        PalantirHttpActivity.httpRequestMappingsTable = $("#httpRequestMappingsTable").DataTable({
+        PalantirHttpActivity.httpRequestMappingsTable = palantirDataTable($("#httpRequestMappingsTable"), {
             deferRender: true,
             pageLength: 25,
-            autoWidth: false,
             order: [[1, "asc"]],
             columns: [
                 {
@@ -833,15 +832,12 @@ class PalantirHttpActivity {
             ],
             initComplete: () => applyMdcDataTableControls("#httpRequestMappingsTable"),
             drawCallback: settings => {
-                decoratePalantirTableRows("#httpRequestMappingsTable");
                 applyMdcDataTableControls("#httpRequestMappingsTable");
             }
         });
 
-        PalantirHttpActivity.httpExchangesTable = $("#httpExchangesTable").DataTable({
+        PalantirHttpActivity.httpExchangesTable = palantirDataTable($("#httpExchangesTable"), {
             deferRender: true,
-            pageLength: 10,
-            autoWidth: false,
             order: [[0, "desc"]],
             columns: [
                 {
@@ -884,8 +880,7 @@ class PalantirHttpActivity {
                     width: "7rem",
                     render: (data, type, row) => type === "display" ? escapePalantirMarkup(row.durationLabel) : data
                 }
-            ],
-            drawCallback: () => decoratePalantirTableRows("#httpExchangesTable")
+            ]
         });
 
         initializeDataTableContextMenu({
@@ -908,10 +903,8 @@ class PalantirHttpActivity {
             }
         });
 
-        PalantirHttpActivity.httpTracesTable = $("#httpTracesTable").DataTable({
+        PalantirHttpActivity.httpTracesTable = palantirDataTable($("#httpTracesTable"), {
             deferRender: true,
-            pageLength: 10,
-            autoWidth: false,
             order: [[0, "desc"]],
             columns: [
                 {
@@ -972,7 +965,6 @@ class PalantirHttpActivity {
             },
             initComplete: () => applyMdcDataTableControls("#httpTracesTable"),
             drawCallback: settings => {
-                decoratePalantirTableRows("#httpTracesTable");
                 applyMdcDataTableControls("#httpTracesTable");
             }
         });

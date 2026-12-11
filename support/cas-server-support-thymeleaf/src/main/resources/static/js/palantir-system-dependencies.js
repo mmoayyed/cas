@@ -212,9 +212,9 @@ function renderVulnerabilitySeverityBreakdown(vulnerabilities) {
                 <span class="cas-vulnerability-breakdown-count">${count}</span>
             </div>`;
     }).join("");
-    $("#casVulnerabilitiesSeverityBreakdown").html(`
+    $("#casVulnerabilitiesSeverityBreakdown").html(palantirHtml`
         <div class="cas-vulnerability-breakdown-title">Severity breakdown</div>
-        <div class="cas-vulnerability-breakdown-body">${rows}</div>`);
+        <div class="cas-vulnerability-breakdown-body">${palantirHtml.raw(rows)}</div>`);
     showElements($("#casVulnerabilitiesSeverityBreakdown"));
 }
 
@@ -277,17 +277,12 @@ class PalantirSystemInfo {
      * Build the tables of this part of the System page.
      */
     static initialize() {
-        PalantirSystemInfo.systemTable = $("#systemTable").DataTable({
-            deferRender: true,
-            pageLength: 10,
-            autoWidth: false,
-            drawCallback: () => decoratePalantirTableRows("#systemTable")
+        PalantirSystemInfo.systemTable = palantirDataTable($("#systemTable"), {
+            deferRender: true
         });
 
-        PalantirSystemInfo.casDependenciesTable = $("#casDependenciesTable").DataTable({
+        PalantirSystemInfo.casDependenciesTable = palantirDataTable($("#casDependenciesTable"), {
             deferRender: true,
-            pageLength: 10,
-            autoWidth: false,
             order: [[1, "asc"]],
             columns: [
                 {
@@ -313,15 +308,12 @@ class PalantirSystemInfo {
             ],
             initComplete: () => applyMdcDataTableControls("#casDependenciesTable"),
             drawCallback: settings => {
-                decoratePalantirTableRows("#casDependenciesTable");
                 applyMdcDataTableControls("#casDependenciesTable");
             }
         });
 
-        PalantirSystemInfo.casVulnerabilitiesTable = $("#casVulnerabilitiesTable").DataTable({
+        PalantirSystemInfo.casVulnerabilitiesTable = palantirDataTable($("#casVulnerabilitiesTable"), {
             deferRender: true,
-            pageLength: 10,
-            autoWidth: false,
             order: [[6, "desc"]],
             columns: [
                 {
@@ -368,7 +360,6 @@ class PalantirSystemInfo {
             ],
             initComplete: () => applyMdcDataTableControls("#casVulnerabilitiesTable"),
             drawCallback: settings => {
-                decoratePalantirTableRows("#casVulnerabilitiesTable");
                 applyMdcDataTableControls("#casVulnerabilitiesTable");
             }
         });

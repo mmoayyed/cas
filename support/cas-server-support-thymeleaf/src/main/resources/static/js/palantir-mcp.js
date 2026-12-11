@@ -218,23 +218,23 @@ class PalantirMcp {
         const catalog = PalantirMcp.catalog;
         const meta = `<span class="palantir-mcp__meta"><i class="mdi mdi-server-network" aria-hidden="true"></i>${escape(catalog.name)} ${escape(catalog.version)} · Streamable HTTP</span>`;
         if (!PalantirMcp.connection) {
-            $("#mcpConnection").html(`
+            $("#mcpConnection").html(palantirHtml`
                 <span class="palantir-mcp__dot" aria-hidden="true"></span>
                 <span class="palantir-mcp__who">Not connected. Browse freely; connect to run anything.</span>
-                ${meta}
+                ${palantirHtml.raw(meta)}
                 <button type="button" class="palantir-button is-primary" data-mcp-action="connect"><i class="mdi mdi-connection" aria-hidden="true"></i>Connect</button>`);
             return;
         }
         const allowed = PalantirMcp.allowed ?? new Set();
         const operator = PalantirMcp.entries.some(entry => entry.kind === "write" && allowed.has(entry.name));
         const admin = PalantirMcp.entries.some(entry => entry.kind === "read" && allowed.has(entry.name));
-        $("#mcpConnection").html(`
+        $("#mcpConnection").html(palantirHtml`
             <span class="palantir-mcp__dot is-on" aria-hidden="true"></span>
-            <span class="palantir-mcp__who">Connected as <strong>${escape(PalantirMcp.connection.user)}</strong>
-                ${admin ? "<span class=\"palantir-mcp__chip is-read\"><i class=\"mdi mdi-shield-check-outline\" aria-hidden=\"true\"></i>MCP Admin</span>" : ""}
-                ${operator ? "<span class=\"palantir-mcp__chip is-write\"><i class=\"mdi mdi-pencil-lock-outline\" aria-hidden=\"true\"></i>MCP Operator</span>" : ""}
+            <span class="palantir-mcp__who">Connected as <strong>${PalantirMcp.connection.user}</strong>
+                ${admin ? palantirHtml.raw("<span class=\"palantir-mcp__chip is-read\"><i class=\"mdi mdi-shield-check-outline\" aria-hidden=\"true\"></i>MCP Admin</span>") : ""}
+                ${operator ? palantirHtml.raw("<span class=\"palantir-mcp__chip is-write\"><i class=\"mdi mdi-pencil-lock-outline\" aria-hidden=\"true\"></i>MCP Operator</span>") : ""}
             </span>
-            ${meta}
+            ${palantirHtml.raw(meta)}
             <button type="button" class="palantir-button" data-mcp-action="disconnect"><i class="mdi mdi-link-off" aria-hidden="true"></i>Disconnect</button>`);
     }
 
@@ -278,31 +278,31 @@ class PalantirMcp {
         } else if (item.mimeType) {
             chips.push(`<span class="palantir-mcp__chip"><i class="mdi mdi-file-outline" aria-hidden="true"></i>${escape(item.mimeType)}</span>`);
         }
-        $("#mcpDetail").html(`
+        $("#mcpDetail").html(palantirHtml`
             <header class="palantir-mcp__head">
-                <h3><span class="palantir-mcp__icon is-${entry.kind}"><i class="mdi ${PalantirMcp.KINDS[entry.kind].icon}" aria-hidden="true"></i></span>${escape(entry.name)}</h3>
-                ${entry.title && entry.title !== entry.name ? `<p class="palantir-mcp__title">${escape(entry.title)}</p>` : ""}
-                <p class="palantir-mcp__description">${escape(entry.description)}</p>
-                ${chips.length > 0 ? `<div class="palantir-mcp__chips">${chips.join("")}</div>` : ""}
+                <h3><span class="palantir-mcp__icon is-${entry.kind}"><i class="mdi ${PalantirMcp.KINDS[entry.kind].icon}" aria-hidden="true"></i></span>${entry.name}</h3>
+                ${entry.title && entry.title !== entry.name ? palantirHtml`<p class="palantir-mcp__title">${entry.title}</p>` : ""}
+                <p class="palantir-mcp__description">${entry.description}</p>
+                ${chips.length > 0 ? palantirHtml`<div class="palantir-mcp__chips">${palantirHtml.raw(chips.join(""))}</div>` : ""}
             </header>
             <div class="palantir-mcp__body">
                 <form class="palantir-mcp__form" novalidate>
                     <p class="palantir-mcp__label">${entry.type === "tool" ? "Parameters" : entry.type === "prompt" ? "Arguments" : entry.type === "template" ? "Address" : "Resource"}</p>
-                    <div class="palantir-mcp__fields">${PalantirMcp.fields(entry)}</div>
+                    <div class="palantir-mcp__fields">${palantirHtml.raw(PalantirMcp.fields(entry))}</div>
                     <pre class="ace-editor ace-relative palantir-mcp__json" id="mcpArgumentsJson" aria-label="Arguments as JSON" hidden></pre>
                     <div class="palantir-mcp__actions"${PalantirMcp.connection ? "" : " hidden"}>
                         <button type="submit" class="palantir-button is-primary"${PalantirMcp.connection && !PalantirMcp.isLocked(entry) ? "" : " disabled"}>
                             <i class="mdi mdi-play" aria-hidden="true"></i>${entry.type === "tool" ? "Run Tool" : entry.type === "prompt" ? "Get Prompt" : "Read Resource"}
                         </button>
-                        ${entry.type === "resource" ? "" : "<button type=\"button\" class=\"palantir-button\" data-mcp-action=\"json\"><i class=\"mdi mdi-code-json\" aria-hidden=\"true\"></i>Edit as JSON</button>"}
+                        ${entry.type === "resource" ? "" : palantirHtml.raw("<button type=\"button\" class=\"palantir-button\" data-mcp-action=\"json\"><i class=\"mdi mdi-code-json\" aria-hidden=\"true\"></i>Edit as JSON</button>")}
                         <span class="palantir-mcp__note">${PalantirMcp.isLocked(entry) ? "Your MCP roles do not allow this tool." : "Ctrl+Enter runs"}</span>
                     </div>
                 </form>
                 <section class="palantir-mcp__result" aria-label="Result">
                     <div class="palantir-mcp__tabs" role="tablist">
-                        ${[["result", "Result"], ["raw", "Raw JSON-RPC"], ["history", `History ${PalantirMcp.history.length}`]].map(([view, label]) => `
+                        ${[["result", "Result"], ["raw", "Raw JSON-RPC"], ["history", `History ${PalantirMcp.history.length}`]].map(([view, label]) => palantirHtml`
                             <button type="button" role="tab" class="palantir-mcp__tab${PalantirMcp.view === view ? " is-selected" : ""}" aria-controls="mcpOutput"
-                                    aria-selected="${PalantirMcp.view === view}" data-mcp-action="view-${view}">${escape(label)}</button>`).join("")}
+                                    aria-selected="${PalantirMcp.view === view}" data-mcp-action="view-${view}">${label}</button>`)}
                     </div>
                     <div class="palantir-mcp__output" id="mcpOutput" role="tabpanel" aria-live="polite"></div>
                 </section>
@@ -483,7 +483,7 @@ class PalantirMcp {
         }
         const last = PalantirMcp.last;
         if (!last) {
-            output.html(`<p class="palantir-empty-state">${PalantirMcp.connection ? "Run it to see what CAS answers." : "Connect, then run it to see what CAS answers."}</p>`);
+            output.html(palantirHtml`<p class="palantir-empty-state">${PalantirMcp.connection ? "Run it to see what CAS answers." : "Connect, then run it to see what CAS answers."}</p>`);
             return;
         }
         if (PalantirMcp.view === "raw") {
@@ -494,10 +494,10 @@ class PalantirMcp {
         }
         const result = last.response?.result;
         const content = result?.structuredContent ?? PalantirMcp.textOf(result) ?? last.response?.error ?? last.error;
-        output.html(`
+        output.html(palantirHtml`
             <div class="palantir-mcp__status">
                 <span class="${last.ok ? "is-ok" : "is-failed"}"><i class="mdi ${last.ok ? "mdi-check-circle" : "mdi-alert-circle"}" aria-hidden="true"></i>${last.ok ? "Succeeded" : "Failed"}</span>
-                <span>in ${escape(last.millis)} ms${last.confirmed ? " · confirmed" : ""} · ${escape(palantirRecordWhen(last.at))}</span>
+                <span>in ${last.millis} ms${last.confirmed ? " · confirmed" : ""} · ${palantirRecordWhen(last.at)}</span>
                 <button type="button" class="palantir-icon-button" data-mcp-action="copy-result" title="Copy the result" aria-label="Copy the Result">
                     <i class="mdi mdi-content-copy" aria-hidden="true"></i></button>
             </div>

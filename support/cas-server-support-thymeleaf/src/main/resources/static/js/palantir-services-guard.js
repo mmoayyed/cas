@@ -609,12 +609,11 @@ class PalantirServiceEditGuard {
         if (PalantirServiceEditGuard.leftOut(text) === 0) {
             return true;
         }
-        Swal.fire({
-            title: "Enter the Left-Out Secrets",
-            text: `Drafts keep no secrets, and this definition still shows "${PalantirServiceEditGuard.REDACTED}" where one was. `
-                + "Enter each such secret again, or remove the setting, before saving.",
-            icon: "warning"
-        });
+        PalantirDialogs.warning(
+            "Enter the Left-Out Secrets",
+            `Drafts keep no secrets, and this definition still shows "${PalantirServiceEditGuard.REDACTED}" where one was. `
+                + "Enter each such secret again, or remove the setting, before saving."
+        );
         return false;
     }
 
@@ -629,7 +628,7 @@ class PalantirServiceEditGuard {
         const status = Number(xhr?.status);
         const expired = status === 401 || status === 403 || (status >= 200 && status < 300)
             || /text\/html/i.test(xhr?.getResponseHeader?.("Content-Type") ?? "");
-        const result = await Swal.fire({
+        const result = await PalantirDialogs.confirm({
             title: "Could Not Check for Changes",
             text: expired
                 ? "CAS did not answer with the application, and your session may have expired. Sign in again before saving, "
@@ -690,7 +689,7 @@ class PalantirServiceEditGuard {
                 PalantirServiceHistory.compare(PalantirServiceHistory.canonical(palantirParseJson(original.text)),
                     PalantirServiceHistory.canonical(current)))}</div>`
             : "";
-        const result = await Swal.fire({
+        const result = await PalantirDialogs.confirm({
             title: current ? "This Application Has Changed" : "This Application Was Deleted",
             html: `<p class="palantir-conflict__message">${escapePalantirMarkup(message)}</p>${diff}`,
             icon: "warning",
@@ -878,7 +877,7 @@ class PalantirServiceEditGuard {
         if (!state || state.allowClose || !PalantirServiceEditGuard.isDirty(mode)) {
             return true;
         }
-        Swal.fire({
+        PalantirDialogs.confirm({
             title: "Discard Your Changes?",
             text: "This application has changes that are not saved.",
             icon: "warning",

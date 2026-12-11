@@ -462,7 +462,7 @@ class PalantirServiceHistory {
      * @param revisionId the version to restore
      */
     static restore(serviceId, revisionId) {
-        Swal.fire({
+        PalantirDialogs.confirm({
             title: "Restore This Version?",
             text: `Version ${revisionId} will replace the current definition of service ${serviceId}.`,
             icon: "question",

@@ -128,11 +128,7 @@ class PalantirUserLookup {
                         </tbody>
                     </table>`,
                 afterRender: attributes => {
-                    const table = $("#userLookupAttributesTable").DataTable({
-                        pageLength: 10,
-                        autoWidth: false,
-                        drawCallback: () => decoratePalantirTableRows("#userLookupAttributesTable")
-                    });
+                    const table = palantirDataTable($("#userLookupAttributesTable"));
                     for (const [name, values] of attributes) {
                         table.row.add({
                             0: `${palantirCode(name)}`,
@@ -303,9 +299,7 @@ class PalantirUserLookup {
                         </tbody>
                     </table>`,
                 afterRender: records => {
-                    const table = $("#userLookupActivityTable").DataTable({
-                        pageLength: 10,
-                        autoWidth: false,
+                    const table = palantirDataTable($("#userLookupActivityTable"), {
                         order: [],
                         columnDefs: [
                             {
@@ -320,7 +314,6 @@ class PalantirUserLookup {
                             {targets: 3, className: "palantir-user-card__resource"}
                         ],
                         drawCallback: () => {
-                            decoratePalantirTableRows("#userLookupActivityTable");
                             namePalantirAuditTargetApplications("#userLookupActivityTable");
                         }
                     });
@@ -1251,8 +1244,8 @@ async function initializeUserLookupOperations() {
     $("#userLookupResults").on("click", "[data-user-release]", async event => {
         const picked = PalantirAttributeRelease.picked(String($("#userReleaseApplication").val() ?? ""));
         if (picked === null) {
-            $("#userReleaseResult").html(`<p class="palantir-user-card__note is-error"><i class="mdi mdi-alert-circle-outline" aria-hidden="true"></i>${
-                escapePalantirMarkup("Pick an application from the list: what is typed names no single application.")}</p>`);
+            $("#userReleaseResult").html(palantirHtml`<p class="palantir-user-card__note is-error"><i class="mdi mdi-alert-circle-outline" aria-hidden="true"></i>${
+                "Pick an application from the list: what is typed names no single application."}</p>`);
             $("#userReleaseApplication").trigger("focus");
             return;
         }
@@ -1265,7 +1258,7 @@ async function initializeUserLookupOperations() {
             result.html(PalantirAttributeRelease.render(released.attributes,
                 resolved?.username === PalantirUserLookup.currentUsername ? resolved.attributes : null));
         } catch (error) {
-            result.html(`<p class="palantir-user-card__note is-error"><i class="mdi mdi-alert-circle-outline" aria-hidden="true"></i>${escapePalantirMarkup(error.message)}</p>`);
+            result.html(palantirHtml`<p class="palantir-user-card__note is-error"><i class="mdi mdi-alert-circle-outline" aria-hidden="true"></i>${error.message}</p>`);
         } finally {
             button.prop("disabled", false);
         }

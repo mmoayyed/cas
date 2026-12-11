@@ -19,7 +19,7 @@
             <div id="casprotocol-tab">
               <section id="casProtocolContainer">
                 <p>You can simulate CAS protocol validation responses for CAS-enabled client applications.</p>
-                <form id="fmCasProtocol" class="d-block" onsubmit="return false;">
+                <form id="fmCasProtocol" class="d-block" data-palantir-no-submit>
                     <section class="cas-field form-group my-3 mdc-input-group d-flex">
                         <div class="mdc-input-group-field mdc-input-group-field-append w-100">
                             <label for="casProtocolService"
@@ -65,7 +65,6 @@
                                         tabindex="-1"
                                         type="button">
                                     <i class="mdi mdi-eye fas fa-eye reveal-password-icon"
-                                       style="vertical-align: middle;"
                                        aria-hidden="true"></i>
                                     <span class="visually-hidden">Toggle Token</span>
                                 </button>
@@ -128,7 +127,7 @@
 
                         <div id="saml2requests-tab">
                             <p>You can simulate SAML2 responses for SAML2 service providers.</p>
-                            <form id="fmSaml2Protocol" class="d-block" onsubmit="return false;">
+                            <form id="fmSaml2Protocol" class="d-block" data-palantir-no-submit>
                                 <section class="saml2-field form-group my-3 mdc-input-group d-flex">
                                     <div class="mdc-input-group-field mdc-input-group-field-append w-100">
                                         <label for="saml2ProtocolEntityId"
@@ -173,7 +172,7 @@
                                                     class="reveal-password align-self-end mdc-button mdc-button--raised btn btn-primary mdc-input-group-append mdc-icon-button"
                                                     tabindex="-1"
                                                     type="button">
-                                                <i class="mdi mdi-eye fas fa-eye reveal-password-icon" style="vertical-align: middle;"
+                                                <i class="mdi mdi-eye fas fa-eye reveal-password-icon"
                                                    aria-hidden="true"></i>
                                                 <span class="visually-hidden">Toggle Token</span>
                                             </button>
@@ -211,7 +210,7 @@
                                 SAML2 service provider within that aggregate. If you do not specify a service, all entries in
                                 the SAML2 metadata cache will be invalidated.</p>
 
-                            <form id="fmSaml2MetadataCache" class="d-block" onsubmit="return false;">
+                            <form id="fmSaml2MetadataCache" class="d-block" data-palantir-no-submit>
                                 <section class="saml2-field form-group my-3 mdc-input-group d-flex">
                                     <div class="mdc-input-group-field mdc-input-group-field-append w-100">
                                         <label for="saml2MetadataCacheService"
@@ -279,7 +278,7 @@
                             </div>
 
                             <div id="saml2MetadataUploadDialog" title="Upload Metadata" class="hide">
-                                <form id="saml2MetadataUploadForm" onsubmit="return false;">
+                                <form id="saml2MetadataUploadForm" data-palantir-no-submit>
                                     <section class="cas-field form-group my-3 mdc-input-group d-flex">
                                         <div class="mdc-input-group-field mdc-input-group-field-append w-100">
                                             <div class="palantir-control-row mb-2 d-none" id="saml2MetadataUploadManagerRow">
@@ -318,7 +317,7 @@
                                                     </button>
                                                 </div>
                                             </div>
-                                            <div class="d-flex mb-2" id="saml2MetadataUploadEditorsRow" style="height: 600px;">
+                                            <div class="d-flex mb-2" id="saml2MetadataUploadEditorsRow">
                                                 <div class="d-none h-100 mr-2" id="saml2MetadataUploadXmlEditorContainer">
                                                     <pre class="ace-editor ace-relative w-100 h-100" id="saml2MetadataUploadXmlEditor"></pre>
                                                 </div>
@@ -376,7 +375,7 @@
                     </div>
                 </section>
 
-                <div id="saml2MetadataDialog" class="palantir-code-dialog__body" title="SAML2 Identity Provider Metadata" style="display: none;">
+                <div id="saml2MetadataDialog" class="palantir-code-dialog__body palantir-hidden" title="SAML2 Identity Provider Metadata">
                     <div class="ace-editor palantir-code-dialog__editor" id="saml2MetadataDialogEditor"></div>
                 </div>
             </div>
@@ -386,7 +385,7 @@
                 <section id="saml1ProtocolContainer">
                     <p>You can simulate SAML1 responses for SAML1 service providers.</p>
 
-                    <form id="fmSaml1Protocol" class="d-block" onsubmit="return false;">
+                    <form id="fmSaml1Protocol" class="d-block" data-palantir-no-submit>
                         <section class="saml1-field form-group my-3 mdc-input-group d-flex">
                             <div class="mdc-input-group-field mdc-input-group-field-append w-100">
                                 <label for="saml1ProtocolService"
@@ -434,7 +433,6 @@
                                             tabindex="-1"
                                             type="button">
                                         <i class="mdi mdi-eye fas fa-eye reveal-password-icon"
-                                           style="vertical-align: middle;"
                                            aria-hidden="true"></i>
                                         <span class="visually-hidden">Toggle Token</span>
                                     </button>
@@ -479,7 +477,7 @@
                         <div id="oidcclientsecretrotation-tab">
                             <p>You can rotate client secrets for OAuth and OpenID Connect relying party applications.</p>
 
-                            <form id="fmOidcClientSecretRotation" class="d-block" onsubmit="return false;">
+                            <form id="fmOidcClientSecretRotation" class="d-block" data-palantir-no-submit>
                                 <section class="oidc-field form-group my-3 mdc-input-group d-flex">
                                     <div class="mdc-input-group-field mdc-input-group-field-append w-100">
                                         <label for="oidcClientSecretRotationClientId"
@@ -543,7 +541,7 @@
                         <div id="oidctokenexchange-tab">
                             <p>You can simulate OpenID connect responses to relying party applications and clients.</p>
 
-                            <form id="fmOidcProtocol" class="d-block" onsubmit="return false;">
+                            <form id="fmOidcProtocol" class="d-block" data-palantir-no-submit>
                                 <section class="oidc-field form-group my-3 mdc-input-group d-flex">
                                     <div class="mdc-input-group-field mdc-input-group-field-append w-100">
                                         <label for="oidcProtocolClientId"
@@ -576,7 +574,6 @@
                                                     tabindex="-1"
                                                     type="button">
                                                 <i class="mdi mdi-eye fas fa-eye reveal-password-icon"
-                                                   style="vertical-align: middle;"
                                                    aria-hidden="true"></i>
                                                 <span class="visually-hidden">Toggle Token</span>
                                             </button>
@@ -696,7 +693,7 @@
                                 </div>
                             </section>
 
-                            <div id="oidcOpConfigurationDialog" class="palantir-code-dialog__body" title="OpenID Connect Configuration" style="display: none;">
+                            <div id="oidcOpConfigurationDialog" class="palantir-code-dialog__body palantir-hidden" title="OpenID Connect Configuration">
                                 <div class="ace-editor palantir-code-dialog__editor" id="oidcOpConfigurationDialogEditor"></div>
                             </div>
                         </div>

@@ -1,19 +1,12 @@
 async function initializeConsentOperations() {
     if (CasActuatorEndpoints.attributeConsent()) {
-        const consentAttributesTable = $("#consentAttributesTable").DataTable({
-            pageLength: 10,
-            autoWidth: false,
-            drawCallback: () => decoratePalantirTableRows("#consentAttributesTable")
-        });
+        const consentAttributesTable = palantirDataTable($("#consentAttributesTable"));
 
-        const consentTable = $("#consentTable").DataTable({
-            pageLength: 10,
-            autoWidth: false,
+        const consentTable = palantirDataTable($("#consentTable"), {
             columnDefs: [
                 {visible: false, targets: 0},
                 {visible: false, targets: 3},
-            ],
-            drawCallback: () => decoratePalantirTableRows("#consentTable")
+            ]
         });
         consentTable.clear();
 
@@ -205,8 +198,10 @@ async function importConsentDecisions(file) {
         const skipped = Number(counts.skipped ?? 0);
         const decisions = count => `${count} consent decision${count === 1 ? "" : "s"}`;
         if (skipped > 0) {
-            await Swal.fire({icon: "warning", titleText: "Partly Imported",
-                text: `${decisions(imported)} imported; CAS could not read or store ${decisions(skipped)}.`});
+            await PalantirDialogs.warning(
+                "Partly Imported",
+                `${decisions(imported)} imported; CAS could not read or store ${decisions(skipped)}.`
+            );
         } else {
             await PalantirDialogs.done("Imported", `${decisions(imported)} imported.`);
         }

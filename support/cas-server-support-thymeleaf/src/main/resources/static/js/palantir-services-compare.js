@@ -49,7 +49,8 @@ class PalantirApplicationCompare {
                 classes: {"ui-dialog": "ui-corner-all palantir-compare-dialog"},
                 buttons: [{text: "Close", click: () => element.dialog("close")}]
             });
-            PalantirApplicationCompare.table = $("#compareApplicationsTable").DataTable({
+            PalantirApplicationCompare.table = palantirDataTable($("#compareApplicationsTable"), {
+                autoWidth: true,
                 pageLength: 25,
                 order: [],
                 columns: [
@@ -57,8 +58,7 @@ class PalantirApplicationCompare {
                     {data: "first", render: palantirTextColumn, orderable: false},
                     {data: "second", render: palantirTextColumn, orderable: false}
                 ],
-                createdRow: (row, data) => $(row).toggleClass("is-changed", data.changed),
-                drawCallback: () => decoratePalantirTableRows("#compareApplicationsTable")
+                createdRow: (row, data) => $(row).toggleClass("is-changed", data.changed)
             });
             $("#compareApplicationsViews").off("click").on("click", "button[data-compare-view]", event => {
                 PalantirApplicationCompare.view = event.currentTarget.dataset.compareView;

@@ -361,11 +361,7 @@ class PalantirSamlMetadataUpload {
                     }
                     const xmlText = metadataXmlEditor.getValue().trim();
                     if (!xmlText) {
-                        Swal.fire({
-                            title: "Missing File",
-                            text: "Please select a metadata XML file to upload.",
-                            icon: "warning"
-                        });
+                        PalantirDialogs.warning("Missing File", "Please select a metadata XML file to upload.");
                         return;
                     }
                     const manager = managers[Number(managerSelect.val())] ?? managers[0];
@@ -937,7 +933,8 @@ async function initializeOidcProtocolOperations() {
         });
 
         if (CasActuatorEndpoints.env()) {
-            const oidcConfigurationPropsTable = $("#oidcConfigurationPropsTable").DataTable({
+            const oidcConfigurationPropsTable = palantirDataTable($("#oidcConfigurationPropsTable"), {
+                autoWidth: true,
                 deferRender: true,
                 lengthChange: false,
                 columnDefs: [
@@ -945,8 +942,7 @@ async function initializeOidcProtocolOperations() {
                         targets: 1,
                         className: "dt-left"
                     }
-                ],
-                drawCallback: () => decoratePalantirTableRows("#oidcConfigurationPropsTable")
+                ]
             });
             oidcConfigurationPropsTable.clear();
             initializeProtocolConfigurationPropertiesContextMenu(
@@ -979,11 +975,7 @@ async function initializeOidcProtocolOperations() {
         if (CasActuatorEndpoints.oidcJwks() && CAS_FEATURES.includes("OpenIDConnect.client-jwks-registration")) {
             showElements($("#oidcclientjwks-li"));
 
-            const oidcClientJwksTable = $("#oidcClientJwksTable").DataTable({
-                pageLength: 10,
-                autoWidth: false,
-                drawCallback: () => decoratePalantirTableRows("#oidcClientJwksTable")
-            });
+            const oidcClientJwksTable = palantirDataTable($("#oidcClientJwksTable"));
 
             function deleteOidcClientJwksEntry(context) {
                 const {jkt, clientId} = context.rowData;
@@ -1046,356 +1038,411 @@ async function initializeOidcProtocolOperations() {
     }
 }
 
+/**
+ * The SAML2 part of the Protocols page: the identity provider's entity id, test requests (a POST profile response and
+ * a logout request), the metadata cache of a service provider, the metadata managers and the identity provider's
+ * settings.
+ */
 async function initializeSAML2ProtocolOperations() {
-    if (CAS_FEATURES.includes("SAMLIdentityProvider")) {
-        if (CasActuatorEndpoints.info()) {
-            $.get(CasActuatorEndpoints.info(), response => {
-                highlightElements(`#attribute-tab-${Tabs.PROTOCOLS.index}`);
-                $("#saml2EntityId").text(response.saml2.entityId);
-            }).fail((xhr, status, error) => {
-                console.error("Error fetching data:", error);
-                displayBanner(xhr);
-            });
-        }
+    if (!CAS_FEATURES.includes("SAMLIdentityProvider")) {
+        return;
+    }
+    PalantirSaml2Requests.showEntityId();
+    PalantirSaml2Requests.bind();
+    PalantirSaml2MetadataCache.bind();
+    if (CasActuatorEndpoints.samlIdpRegisteredServiceMetadata()) {
+        PalantirSaml2MetadataManagers.initialize();
+    } else {
+        hideElements("#saml2metadatamgmt-li");
+    }
+    if (CasActuatorEndpoints.env()) {
+        PalantirSaml2Settings.initialize();
+    } else {
+        hideElements("#saml2ConfigurationPropsPanel");
+    }
+}
 
-        $("button[name=saml2ProtocolPostButton]").off().on("click", async () => {
-            const form = document.getElementById("fmSaml2Protocol");
-            if (!form.reportValidity()) {
-                return false;
+/**
+ * Test requests against the SAML2 identity provider: sign a user in to a service provider and show the SAML2 response,
+ * or build a logout request for a service provider and show the page and the request.
+ */
+class PalantirSaml2Requests {
+    static showEntityId() {
+        if (!CasActuatorEndpoints.info()) {
+            return;
+        }
+        $.get(CasActuatorEndpoints.info(), response => {
+            highlightElements(`#attribute-tab-${Tabs.PROTOCOLS.index}`);
+            $("#saml2EntityId").text(response.saml2.entityId);
+        }).fail((xhr, status, error) => {
+            console.error("Error fetching data:", error);
+            displayBanner(xhr);
+        });
+    }
+
+    static bind() {
+        $("button[name=saml2ProtocolPostButton]").off().on("click", () => PalantirSaml2Requests.postProfile());
+        $("button[name=saml2ProtocolLogoutButton]").off().on("click", () => PalantirSaml2Requests.logout());
+    }
+
+    static showXml(id, value, mode = "xml") {
+        const editor = initializeAceEditor(id, mode, mode === "xml" ? {useWorker: false} : undefined);
+        editor.setReadOnly(true);
+        editor.setValue(value);
+        editor.gotoLine(1);
+        return editor;
+    }
+
+    /**
+     * Sign the user of the form in to its service provider and show the SAML2 response CAS builds.
+     *
+     * @returns {Promise<boolean>} whether it was shown
+     */
+    static async postProfile() {
+        if (!document.getElementById("fmSaml2Protocol").reportValidity()) {
+            return false;
+        }
+        const username = $("#saml2ProtocolUsername").val();
+        const password = $("#saml2ProtocolPassword").val();
+        const entityId = $("#saml2ProtocolEntityId").val();
+        const {answered, value: data} = await PalantirBusy.during({
+            region: "#saml2requests-tab",
+            after: "#fmSaml2Protocol",
+            button: "button[name=saml2ProtocolPostButton]",
+            busy: "Building",
+            label: `Signing ${username} in to ${entityId} and building the SAML2 response`,
+            failure: `CAS could not build a SAML2 response for ${username}`,
+            request: () => $.post(`${CasActuatorEndpoints.samlPostProfileResponse()}`, {username, password, entityId})
+        });
+        if (!answered) {
+            hideElements("#saml2ProtocolEditorContainer");
+            return false;
+        }
+        PalantirSaml2Requests.showXml("saml2ProtocolEditor", new XMLSerializer().serializeToString(data));
+        showElements("#saml2ProtocolEditorContainer");
+        hideElements("#saml2ProtocolLogoutEditor");
+        return true;
+    }
+
+    /**
+     * Build a logout request for the service provider of the form, and show the page CAS answers and the request.
+     *
+     * @returns {Promise<boolean>} whether they were shown
+     */
+    static async logout() {
+        const entityId = document.getElementById("saml2ProtocolEntityId");
+        if (!entityId.checkValidity()) {
+            entityId.reportValidity();
+            return false;
+        }
+        let answer = null;
+        const {answered, value: response} = await PalantirBusy.during({
+            region: "#saml2requests-tab",
+            after: "#fmSaml2Protocol",
+            button: "button[name=saml2ProtocolLogoutButton]",
+            busy: "Building",
+            label: `Building a SAML2 logout request for ${entityId.value}`,
+            failure: `CAS could not build a SAML2 logout request for ${entityId.value}`,
+            request: () => {
+                answer = $.ajax({
+                    url: `${CasActuatorEndpoints.samlPostProfileResponse()}/logout/post`,
+                    type: "POST",
+                    data: {entityId: entityId.value}
+                });
+                return answer;
             }
-            const username = $("#saml2ProtocolUsername").val();
-            const password = $("#saml2ProtocolPassword").val();
-            const entityId = $("#saml2ProtocolEntityId").val();
-            const {answered, value: data} = await PalantirBusy.during({
-                region: "#saml2requests-tab",
-                after: "#fmSaml2Protocol",
-                button: "button[name=saml2ProtocolPostButton]",
-                busy: "Building",
-                label: `Signing ${username} in to ${entityId} and building the SAML2 response`,
-                failure: `CAS could not build a SAML2 response for ${username}`,
-                request: () => $.post(`${CasActuatorEndpoints.samlPostProfileResponse()}`, {username, password, entityId})
-            });
-            if (!answered) {
-                hideElements("#saml2ProtocolEditorContainer");
-                return false;
-            }
-            const editor = initializeAceEditor("saml2ProtocolEditor", "xml", {useWorker: false});
-            editor.setReadOnly(true);
-            editor.setValue(new XMLSerializer().serializeToString(data));
-            editor.gotoLine(1);
-            showElements("#saml2ProtocolEditorContainer");
+        });
+        if (!answered) {
+            hideElements("#saml2ProtocolEditorContainer");
             hideElements("#saml2ProtocolLogoutEditor");
-            return true;
-        });
+            return false;
+        }
+        PalantirSaml2Requests.showXml("saml2ProtocolEditor", response, "html");
+        PalantirSaml2Requests.showXml("saml2ProtocolLogoutEditor", atob(answer.getResponseHeader("LogoutRequest") ?? ""));
+        showElements("#saml2ProtocolEditorContainer");
+        showElements("#saml2ProtocolLogoutEditor");
+        return true;
+    }
+}
 
-        $("button[name=saml2ProtocolLogoutButton]").off().on("click", async () => {
-            const entityId = document.getElementById("saml2ProtocolEntityId");
-            if (!entityId.checkValidity()) {
-                entityId.reportValidity();
-                return false;
-            }
-            let answer = null;
-            const {answered, value: response} = await PalantirBusy.during({
-                region: "#saml2requests-tab",
-                after: "#fmSaml2Protocol",
-                button: "button[name=saml2ProtocolLogoutButton]",
-                busy: "Building",
-                label: `Building a SAML2 logout request for ${entityId.value}`,
-                failure: `CAS could not build a SAML2 logout request for ${entityId.value}`,
-                request: () => {
-                    answer = $.ajax({
-                        url: `${CasActuatorEndpoints.samlPostProfileResponse()}/logout/post`,
-                        type: "POST",
-                        data: {entityId: entityId.value}
-                    });
-                    return answer;
-                }
-            });
-            if (!answered) {
-                hideElements("#saml2ProtocolEditorContainer");
-                hideElements("#saml2ProtocolLogoutEditor");
-                return false;
-            }
-            const saml2ProtocolEditor = initializeAceEditor("saml2ProtocolEditor", "html");
-            saml2ProtocolEditor.setReadOnly(true);
-            saml2ProtocolEditor.setValue(response);
-            saml2ProtocolEditor.gotoLine(1);
+/**
+ * The metadata CAS keeps cached for a service provider: show it with when it was cached, or remove it.
+ */
+class PalantirSaml2MetadataCache {
+    static bind() {
+        $("button[name=saml2MetadataCacheInvalidateButton]").off().on("click", () => PalantirSaml2MetadataCache.invalidate());
+        $("button[name=saml2MetadataCacheFetchButton]").off().on("click", () => PalantirSaml2MetadataCache.fetch());
+    }
 
-            const logoutRequest = atob(answer.getResponseHeader("LogoutRequest") ?? "");
-            const saml2ProtocolLogoutEditor = initializeAceEditor("saml2ProtocolLogoutEditor", "xml", {useWorker: false});
-            saml2ProtocolLogoutEditor.setReadOnly(true);
-            saml2ProtocolLogoutEditor.setValue(logoutRequest);
-            saml2ProtocolLogoutEditor.gotoLine(1);
+    static query() {
+        return {entityId: $("#saml2MetadataCacheEntityId").val(), serviceId: $("#saml2MetadataCacheService").val()};
+    }
 
-            showElements("#saml2ProtocolEditorContainer");
-            showElements("#saml2ProtocolLogoutEditor");
-            return true;
-        });
-
-        $("button[name=saml2MetadataCacheInvalidateButton]").off().on("click", () => {
-            hideBanner();
-            hideElements("#saml2MetadataCacheEditorContainer");
-
-            PalantirDialogs.confirm({
-                title: "Are you sure you want to invalidate the cache entry?",
-                text: "Once deleted, the change will take effect immediately."
-            })
-                .then((result) => {
-                    if (result.isConfirmed) {
-                        $.ajax({
-                            url: CasActuatorEndpoints.samlIdpRegisteredServiceMetadataCache(),
-                            type: "DELETE",
-                            data: {
-                                entityId: $("#saml2MetadataCacheEntityId").val(),
-                                serviceId: $("#saml2MetadataCacheService").val()
-                            },
-                            success: (response, textStatus, jqXHR) =>
-                                PalantirDialogs.done("Cached Metadata Removed", "The cached metadata entry is removed."),
-                            error: (jqXHR, textStatus, errorThrown) => displayBanner(jqXHR)
-                        });
-                    }
-                });
-        });
-
-        $("button[name=saml2MetadataCacheFetchButton]").off().on("click", async () => {
-            hideBanner();
-            const entityId = $("#saml2MetadataCacheEntityId").val();
-            const {answered, value: response} = await PalantirBusy.during({
-                region: "#saml2metadata-tab",
-                after: "#fmSaml2MetadataCache",
-                button: "button[name=saml2MetadataCacheFetchButton]",
-                label: `Reading the cached metadata of ${entityId}`,
-                failure: `The cached metadata of ${entityId} could not be read`,
-                request: () => $.ajax({
+    static invalidate() {
+        hideBanner();
+        hideElements("#saml2MetadataCacheEditorContainer");
+        PalantirDialogs.confirm({
+            title: "Are you sure you want to invalidate the cache entry?",
+            text: "Once deleted, the change will take effect immediately."
+        }).then(result => {
+            if (result.isConfirmed) {
+                $.ajax({
                     url: CasActuatorEndpoints.samlIdpRegisteredServiceMetadataCache(),
-                    type: "GET",
-                    data: {entityId, serviceId: $("#saml2MetadataCacheService").val()}
-                })
-            });
-            if (!answered) {
-                hideElements("#saml2MetadataCacheEditorContainer");
-                hideElements("#saml2MetadataCacheDetails");
-                return;
+                    type: "DELETE",
+                    data: PalantirSaml2MetadataCache.query(),
+                    success: () => PalantirDialogs.done("Cached Metadata Removed", "The cached metadata entry is removed."),
+                    error: jqXHR => displayBanner(jqXHR)
+                });
             }
-            const editor = initializeAceEditor("saml2MetadataCacheEditor", "xml", {useWorker: false});
-            editor.setReadOnly(true);
-            for (const entry of Object.values(response ?? {})) {
-                editor.setValue(entry.metadata);
-                $("#saml2MetadataCacheDetails").html(`<i class="mdc-tab__icon mdi mdi-clock" aria-hidden="true"></i> Cache Instant: ${palantirCode(entry.cachedInstant)}`);
-            }
-            editor.gotoLine(1);
-            showElements("#saml2MetadataCacheEditorContainer");
-            showElements("#saml2MetadataCacheDetails");
         });
+    }
 
-
-        if (CasActuatorEndpoints.samlIdpRegisteredServiceMetadata()) {
-            showElements($("#saml2metadatamgmt-li"));
-
-            const saml2MetadataManagerEntriesTable = $("#saml2MetadataManagerEntriesTable").DataTable({
-                pageLength: 10,
-                autoWidth: false,
-                drawCallback: () => decoratePalantirTableRows("#saml2MetadataManagerEntriesTable")
-            });
-
-            const saml2MetadataManagerEntryEditor = initializeAceEditor("saml2MetadataManagerEntryDialogEditor", "xml", {useWorker: false});
-            saml2MetadataManagerEntryEditor.setReadOnly(true);
-
-            function parseEntityIdFromMetadata(xmlValue) {
-                try {
-                    const parser = new DOMParser();
-                    const doc = parser.parseFromString(xmlValue, "application/xml");
-                    const entityDescriptor = doc.querySelector("EntityDescriptor") || doc.documentElement;
-                    return entityDescriptor.getAttribute("entityID") || "N/A";
-                } catch (e) {
-                    console.error("Error parsing entity ID from metadata:", e);
-                    return "N/A";
-                }
-            }
-
-            function viewSaml2MetadataManagerEntry(entryId, managerName) {
-                $.get(`${CasActuatorEndpoints.samlIdpRegisteredServiceMetadata()}/managers/${encodeURIComponent(managerName)}/${encodeURIComponent(entryId)}`, entry => {
-                    saml2MetadataManagerEntryEditor.setValue(entry.value);
-                    saml2MetadataManagerEntryEditor.gotoLine(1);
-                    const dialog = window.mdc.dialog.MDCDialog.attachTo(document.getElementById("saml2MetadataManagerEntryDialog"));
-                    dialog["open"]();
-                }).fail((xhr, status, error) => {
-                    console.error("Error fetching data:", error);
-                    displayBanner(xhr);
-                });
-            }
-
-            function copySaml2MetadataEntityId(entityIdValue) {
-                copyToClipboard(entityIdValue).then(() => {
-                    notyf.success(`Entity ID ${entityIdValue} copied.`);
-                }).catch(err => {
-                    console.error("Failed to copy entity ID to clipboard:", err);
-                    displayBanner({responseJSON: {message: "Failed to copy entity ID to clipboard."}});
-                });
-            }
-
-            function registerSaml2MetadataManagerEntry(entryName, entityIdValue) {
-                const saml2ServiceClass = Object.keys(PalantirDashboardConfiguration.supportedServiceTypes()).find(cls => cls.includes("SamlRegisteredService"));
-                if (saml2ServiceClass) {
-                    const partialService = {
-                        "@class": saml2ServiceClass,
-                        "name": entryName,
-                        "serviceId": entityIdValue,
-                        "metadataLocation": "mongodb://"
-                    };
-                    PalantirPages.open(Tabs.APPLICATIONS);
-                    setTimeout(() => openPalantirWizard(partialService), 150);
-                } else {
-                    displayBanner("CAS is unable to register this entry as a SAML2 Service Provider");
-                }
-            }
-
-            function deleteSaml2MetadataManagerEntry(entryId, managerName) {
-                PalantirDialogs.confirm({
-                    title: "Are you sure you want to delete this metadata entry?",
-                    text: "Once deleted, the change will take effect immediately."
-                }).then((result) => {
-                    if (result.isConfirmed) {
-                        $.ajax({
-                            url: `${CasActuatorEndpoints.samlIdpRegisteredServiceMetadata()}/managers/${encodeURIComponent(managerName)}/${encodeURIComponent(entryId)}`,
-                            type: "DELETE",
-                            contentType: "application/x-www-form-urlencoded",
-                            success: (response, textStatus, jqXHR) => {
-                                PalantirDialogs.done("Metadata Entry Deleted", "The metadata entry is deleted.");
-                                fetchMetadataManagerEntries(managerName);
-                            },
-                            error: (jqXHR, textStatus, errorThrown) => {
-                                console.error("Error deleting metadata entry:", errorThrown);
-                                displayBanner(jqXHR);
-                            }
-                        });
-                    }
-                });
-            }
-
-            initializeDataTableContextMenu({
-                table: saml2MetadataManagerEntriesTable,
-                selector: "#saml2MetadataManagerEntriesTable tbody tr",
-                items: {
-                    view: {name: "View Metadata", icon: contextMenuIcon("mdi-eye")},
-                    copyEntityId: {name: "Copy Entity ID", icon: contextMenuIcon("mdi-content-copy")},
-                    register: {name: "Register as SAML2 Service Provider", write: "registeredServices", icon: contextMenuIcon("mdi-plus-circle")},
-                    delete: {name: "Delete Metadata", write: "samlIdPRegisteredServiceMetadata", icon: contextMenuIcon("mdi-delete")}
-                },
-                callback: (key, context) => {
-                    const {entryId, managerName, entityId, entryName} = context.rowData;
-                    if (key === "view") {
-                        viewSaml2MetadataManagerEntry(entryId, managerName);
-                    } else if (key === "copyEntityId") {
-                        copySaml2MetadataEntityId(entityId);
-                    } else if (key === "register") {
-                        registerSaml2MetadataManagerEntry(entryName, entityId);
-                    } else if (key === "delete") {
-                        deleteSaml2MetadataManagerEntry(entryId, managerName);
-                    }
-                }
-            });
-
-            function fetchMetadataManagerEntries(managerName) {
-                saml2MetadataManagerEntriesTable.clear().draw();
-                $.get(`${CasActuatorEndpoints.samlIdpRegisteredServiceMetadata()}/managers/${encodeURIComponent(managerName)}`, response => {
-                    for (const entry of response) {
-                        const entityId = parseEntityIdFromMetadata(entry.value);
-                        saml2MetadataManagerEntriesTable.row.add({
-                            0: `${palantirCode(entry.id)}`,
-                            1: `${palantirCode(entry.name)}`,
-                            2: `${palantirCode(entityId)}`,
-                            entryId: entry.id,
-                            managerName: managerName,
-                            entityId: entityId,
-                            entryName: entry.name
-                        });
-                    }
-                    saml2MetadataManagerEntriesTable.draw();
-                }).fail((xhr, status, error) => {
-                    console.error("Error fetching data:", error);
-                    displayBanner(xhr);
-                });
-            }
-
-            $("button[name=saml2MetadataUploadButton]").off().on("click", () => {
-                const selected = $("#saml2MetadataManagersSelect option:selected");
-                PalantirSamlMetadataUpload.open({
-                    managers: [{name: selected.text(), sourceId: selected.val()}],
-                    onUploaded: manager => fetchMetadataManagerEntries(manager.name)
-                });
-            });
-
-            $("#saml2MetadataManagersSelect").empty().selectmenu({
-                width: "500px",
-                change: function (event, ui) {
-                    fetchMetadataManagerEntries(ui.item.label);
-                }
-            });
-            $("#saml2MetadataManagersSelect")
-                .off("palantir:managerselected")
-                .on("palantir:managerselected", () => fetchMetadataManagerEntries($("#saml2MetadataManagersSelect option:selected").text()));
-            $.get(`${CasActuatorEndpoints.samlIdpRegisteredServiceMetadata()}/managers`, response => {
-                response.forEach((manager, idx) => {
-                    $("#saml2MetadataManagersSelect").append(
-                        $("<option>", {
-                            value: manager.sourceId,
-                            text: manager.name,
-                            selected: idx === 0
-                        })
-                    );
-                });
-                $("#saml2MetadataManagersSelect").selectmenu("refresh");
-                if (!selectPendingSamlMetadataManager() && response.length > 0) {
-                    fetchMetadataManagerEntries(response[0].name);
-                }
-            }).fail((xhr, status, error) => {
-                console.error("Error fetching data:", error);
-                displayBanner(xhr);
-            });
-        } else {
-            hideElements("#saml2metadatamgmt-li");
+    /**
+     * Read the cached metadata of the service provider of the form and show it.
+     */
+    static async fetch() {
+        hideBanner();
+        const {entityId, serviceId} = PalantirSaml2MetadataCache.query();
+        const {answered, value: response} = await PalantirBusy.during({
+            region: "#saml2metadata-tab",
+            after: "#fmSaml2MetadataCache",
+            button: "button[name=saml2MetadataCacheFetchButton]",
+            label: `Reading the cached metadata of ${entityId}`,
+            failure: `The cached metadata of ${entityId} could not be read`,
+            request: () => $.ajax({
+                url: CasActuatorEndpoints.samlIdpRegisteredServiceMetadataCache(),
+                type: "GET",
+                data: {entityId, serviceId}
+            })
+        });
+        if (!answered) {
+            hideElements("#saml2MetadataCacheEditorContainer");
+            hideElements("#saml2MetadataCacheDetails");
+            return;
         }
-
-        if (CasActuatorEndpoints.env()) {
-            const saml2ConfigurationPropsTable = $("#saml2ConfigurationPropsTable").DataTable({
-                deferRender: true,
-                lengthChange: false,
-                columnDefs: [
-                    {
-                        targets: 1,
-                        className: "dt-left"
-                    }
-                ],
-                drawCallback: () => decoratePalantirTableRows("#saml2ConfigurationPropsTable")
-            });
-            saml2ConfigurationPropsTable.clear();
-            initializeProtocolConfigurationPropertiesContextMenu(
-                saml2ConfigurationPropsTable,
-                "#saml2ConfigurationPropsTable tbody tr");
-
-            $.get(`${CasActuatorEndpoints.env()}?pattern=cas.authn.saml-idp`, response => {
-                response.propertySources.forEach(source => {
-                    let properties = source.properties && Object.entries(source.properties || {});
-                    properties.forEach(([propKey, propValue]) => {
-                        saml2ConfigurationPropsTable.row.add({
-                            0: `${palantirCode(propKey)}`,
-                            1: `${palantirCode(propValue.value)}`,
-                            propertyName: propKey,
-                            propertyValue: propValue.value
-                        });
-                    });
-                });
-                saml2ConfigurationPropsTable.draw(false);
-                updateNavigationSidebar();
-                showElements("#saml2ConfigurationPropsPanel");
-            }).fail(xhr => {
-                console.error("The SAML2 identity provider settings could not be read", xhr);
-                displayBanner(xhr);
-            });
-        } else {
-            hideElements("#saml2ConfigurationPropsPanel");
+        const editor = initializeAceEditor("saml2MetadataCacheEditor", "xml", {useWorker: false});
+        editor.setReadOnly(true);
+        for (const entry of Object.values(response ?? {})) {
+            editor.setValue(entry.metadata);
+            $("#saml2MetadataCacheDetails").html(palantirHtml`<i class="mdc-tab__icon mdi mdi-clock" aria-hidden="true"></i> Cache Instant: ${palantirHtml.raw(palantirCode(entry.cachedInstant))}`);
         }
+        editor.gotoLine(1);
+        showElements("#saml2MetadataCacheEditorContainer");
+        showElements("#saml2MetadataCacheDetails");
+    }
+}
+
+/**
+ * The metadata managers: pick one, see its entries, and view, copy, register, upload or delete an entry.
+ */
+class PalantirSaml2MetadataManagers {
+    static table = null;
+
+    static editor = null;
+
+    static initialize() {
+        showElements($("#saml2metadatamgmt-li"));
+        PalantirSaml2MetadataManagers.table = palantirDataTable($("#saml2MetadataManagerEntriesTable"));
+        PalantirSaml2MetadataManagers.editor = initializeAceEditor("saml2MetadataManagerEntryDialogEditor", "xml", {useWorker: false});
+        PalantirSaml2MetadataManagers.editor.setReadOnly(true);
+        initializeDataTableContextMenu({
+            table: PalantirSaml2MetadataManagers.table,
+            selector: "#saml2MetadataManagerEntriesTable tbody tr",
+            items: {
+                view: {name: "View Metadata", icon: contextMenuIcon("mdi-eye")},
+                copyEntityId: {name: "Copy Entity ID", icon: contextMenuIcon("mdi-content-copy")},
+                register: {name: "Register as SAML2 Service Provider", write: "registeredServices", icon: contextMenuIcon("mdi-plus-circle")},
+                delete: {name: "Delete Metadata", write: "samlIdPRegisteredServiceMetadata", icon: contextMenuIcon("mdi-delete")}
+            },
+            callback: (key, context) => {
+                const {entryId, managerName, entityId, entryName} = context.rowData;
+                if (key === "view") {
+                    PalantirSaml2MetadataManagers.view(entryId, managerName);
+                } else if (key === "copyEntityId") {
+                    PalantirSaml2MetadataManagers.copyEntityId(entityId);
+                } else if (key === "register") {
+                    PalantirSaml2MetadataManagers.register(entryName, entityId);
+                } else if (key === "delete") {
+                    PalantirSaml2MetadataManagers.remove(entryId, managerName);
+                }
+            }
+        });
+        $("button[name=saml2MetadataUploadButton]").off().on("click", () => {
+            const selected = $("#saml2MetadataManagersSelect option:selected");
+            PalantirSamlMetadataUpload.open({
+                managers: [{name: selected.text(), sourceId: selected.val()}],
+                onUploaded: manager => PalantirSaml2MetadataManagers.read(manager.name)
+            });
+        });
+        PalantirSaml2MetadataManagers.readManagers();
+    }
+
+    /**
+     * Fill the managers select, and show the entries of the first manager unless another one was asked for.
+     */
+    static readManagers() {
+        const select = $("#saml2MetadataManagersSelect");
+        select.empty().selectmenu({
+            width: "500px",
+            change: (event, ui) => PalantirSaml2MetadataManagers.read(ui.item.label)
+        });
+        select.off("palantir:managerselected")
+            .on("palantir:managerselected", () => PalantirSaml2MetadataManagers.read($("#saml2MetadataManagersSelect option:selected").text()));
+        $.get(`${CasActuatorEndpoints.samlIdpRegisteredServiceMetadata()}/managers`, response => {
+            response.forEach((manager, index) => select.append($("<option>", {value: manager.sourceId, text: manager.name, selected: index === 0})));
+            select.selectmenu("refresh");
+            if (!selectPendingSamlMetadataManager() && response.length > 0) {
+                PalantirSaml2MetadataManagers.read(response[0].name);
+            }
+        }).fail((xhr, status, error) => {
+            console.error("Error fetching data:", error);
+            displayBanner(xhr);
+        });
+    }
+
+    static entryUrl(managerName, entryId = null) {
+        const manager = `${CasActuatorEndpoints.samlIdpRegisteredServiceMetadata()}/managers/${encodeURIComponent(managerName)}`;
+        return entryId === null ? manager : `${manager}/${encodeURIComponent(entryId)}`;
+    }
+
+    /**
+     * Read the entries of a manager and show them.
+     *
+     * @param managerName the name of the manager
+     */
+    static read(managerName) {
+        const table = PalantirSaml2MetadataManagers.table;
+        table.clear().draw();
+        $.get(PalantirSaml2MetadataManagers.entryUrl(managerName), response => {
+            for (const entry of response) {
+                const entityId = PalantirSaml2MetadataManagers.entityIdOf(entry.value);
+                table.row.add({
+                    0: palantirCode(entry.id),
+                    1: palantirCode(entry.name),
+                    2: palantirCode(entityId),
+                    entryId: entry.id,
+                    managerName,
+                    entityId,
+                    entryName: entry.name
+                });
+            }
+            table.draw();
+        }).fail((xhr, status, error) => {
+            console.error("Error fetching data:", error);
+            displayBanner(xhr);
+        });
+    }
+
+    static entityIdOf(xmlValue) {
+        try {
+            const doc = new DOMParser().parseFromString(xmlValue, "application/xml");
+            const entityDescriptor = doc.querySelector("EntityDescriptor") || doc.documentElement;
+            return entityDescriptor.getAttribute("entityID") || "N/A";
+        } catch (e) {
+            console.error("Error parsing entity ID from metadata:", e);
+            return "N/A";
+        }
+    }
+
+    static view(entryId, managerName) {
+        $.get(PalantirSaml2MetadataManagers.entryUrl(managerName, entryId), entry => {
+            PalantirSaml2MetadataManagers.editor.setValue(entry.value);
+            PalantirSaml2MetadataManagers.editor.gotoLine(1);
+            window.mdc.dialog.MDCDialog.attachTo(document.getElementById("saml2MetadataManagerEntryDialog")).open();
+        }).fail((xhr, status, error) => {
+            console.error("Error fetching data:", error);
+            displayBanner(xhr);
+        });
+    }
+
+    static copyEntityId(entityId) {
+        copyToClipboard(entityId).then(() => {
+            notyf.success(`Entity ID ${entityId} copied.`);
+        }).catch(err => {
+            console.error("Failed to copy entity ID to clipboard:", err);
+            displayBanner({responseJSON: {message: "Failed to copy entity ID to clipboard."}});
+        });
+    }
+
+    /**
+     * Open the application wizard with a SAML2 service provider for an entry, its metadata read from the manager.
+     *
+     * @param entryName the name of the entry
+     * @param entityId the entity id in its metadata
+     */
+    static register(entryName, entityId) {
+        const saml2ServiceClass = Object.keys(PalantirDashboardConfiguration.supportedServiceTypes()).find(cls => cls.includes("SamlRegisteredService"));
+        if (!saml2ServiceClass) {
+            displayBanner("CAS is unable to register this entry as a SAML2 Service Provider");
+            return;
+        }
+        PalantirPages.open(Tabs.APPLICATIONS);
+        setTimeout(() => openPalantirWizard({
+            "@class": saml2ServiceClass,
+            "name": entryName,
+            "serviceId": entityId,
+            "metadataLocation": "mongodb://"
+        }), 150);
+    }
+
+    static remove(entryId, managerName) {
+        PalantirDialogs.confirm({
+            title: "Are you sure you want to delete this metadata entry?",
+            text: "Once deleted, the change will take effect immediately."
+        }).then(result => {
+            if (result.isConfirmed) {
+                $.ajax({
+                    url: PalantirSaml2MetadataManagers.entryUrl(managerName, entryId),
+                    type: "DELETE",
+                    contentType: "application/x-www-form-urlencoded",
+                    success: () => {
+                        PalantirDialogs.done("Metadata Entry Deleted", "The metadata entry is deleted.");
+                        PalantirSaml2MetadataManagers.read(managerName);
+                    },
+                    error: (jqXHR, textStatus, errorThrown) => {
+                        console.error("Error deleting metadata entry:", errorThrown);
+                        displayBanner(jqXHR);
+                    }
+                });
+            }
+        });
+    }
+}
+
+/**
+ * The settings of the SAML2 identity provider, with the same row menu as the other protocols' settings.
+ */
+class PalantirSaml2Settings {
+    static initialize() {
+        const table = palantirDataTable($("#saml2ConfigurationPropsTable"), {
+            autoWidth: true,
+            deferRender: true,
+            lengthChange: false,
+            columnDefs: [
+                {
+                    targets: 1,
+                    className: "dt-left"
+                }
+            ]
+        });
+        table.clear();
+        initializeProtocolConfigurationPropertiesContextMenu(table, "#saml2ConfigurationPropsTable tbody tr");
+        $.get(`${CasActuatorEndpoints.env()}?pattern=cas.authn.saml-idp`, response => {
+            response.propertySources.forEach(source => {
+                Object.entries(source.properties || {}).forEach(([name, property]) => table.row.add({
+                    0: palantirCode(name),
+                    1: palantirCode(property.value),
+                    propertyName: name,
+                    propertyValue: property.value
+                }));
+            });
+            table.draw(false);
+            updateNavigationSidebar();
+            showElements("#saml2ConfigurationPropsPanel");
+        }).fail(xhr => {
+            console.error("The SAML2 identity provider settings could not be read", xhr);
+            displayBanner(xhr);
+        });
     }
 }
 

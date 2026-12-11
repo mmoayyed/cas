@@ -180,22 +180,20 @@ function initializeInterruptInquiry() {
         return;
     }
     showElements($("#interrupts").parent());
-    const tableOptions = (id, emptyTable, columns, widths = []) => ({
+    const tableOptions = (emptyTable, columns, widths = []) => ({
         pageLength: 5,
         lengthMenu: [5, 10, 25, 50],
-        autoWidth: false,
         order: [],
         language: {emptyTable: emptyTable},
         columnDefs: [
             {targets: columns, render: renderInterruptInquiryCell},
             ...widths.map((width, target) => ({targets: target, width: width}))
-        ],
-        drawCallback: () => decoratePalantirTableRows(`#${id}`)
+        ]
     });
-    interruptInquiryDataTable = $("#interruptInquiryDataTable").DataTable(
-        tableOptions("interruptInquiryDataTable", "The interrupt carries no data.", [0, 1]));
-    interruptInquirersTable = $("#interruptInquirersTable").DataTable(
-        tableOptions("interruptInquirersTable", "No interrupt sources are configured.", [0, 1, 2], ["25%", "18%"]));
+    interruptInquiryDataTable = palantirDataTable($("#interruptInquiryDataTable"),
+        tableOptions("The interrupt carries no data.", [0, 1]));
+    interruptInquirersTable = palantirDataTable($("#interruptInquirersTable"),
+        tableOptions("No interrupt sources are configured.", [0, 1, 2], ["25%", "18%"]));
 
     $("#inquireInterruptButton").off("click.interrupts").on("click.interrupts", () => {
         const form = document.getElementById("fmInterruptInquiry");

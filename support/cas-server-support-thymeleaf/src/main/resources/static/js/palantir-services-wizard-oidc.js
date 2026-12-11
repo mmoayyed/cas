@@ -54,14 +54,16 @@ async function createRegisteredServiceOidcFields() {
         required: true,
         containerId: "editServiceWizardOAuthOidcContainer",
         title: "Define the client identifier for this OAuth/OpenID Connect relying party."
-    }).after(`
+    }).after($(`
         <button class="mdc-button mdc-button--unelevated mdc-input-group-append mdc-icon-button mr-2" 
-                type="button"
-                onclick="$('#registeredServiceClientId').val(generateRandom()).focus();generateServiceDefinition()">
+                type="button">
             <i class="mdi mdi-refresh" aria-hidden="true"></i>
             <span class="sr-only">Generate</span>
         </button>
-    `);
+    `).on("click", () => {
+        $("#registeredServiceClientId").val(generateRandom()).focus();
+        generateServiceDefinition();
+    }));
 
     createRegisteredServiceClientSecretsField("editServiceWizardOAuthOidcContainer");
 
@@ -464,9 +466,9 @@ function addRegisteredServiceClientSecretRow(secret = {}) {
     const removeButtonId = `registeredServiceClientSecretRemove${rowIndex}`;
     const generateButtonId = `registeredServiceClientSecretGenerate${rowIndex}`;
 
-    const row = $(`
+    const row = $(palantirHtml`
         <div class="registered-service-client-secret-row" id="${rowId}">
-            ${createClientSecretTextField({
+            ${palantirHtml.raw(createClientSecretTextField({
                 id: secretId,
                 label: "Client Secret",
                 type: "password",
@@ -479,8 +481,8 @@ function addRegisteredServiceClientSecretRow(secret = {}) {
                              <i class="mdi mdi-refresh" aria-hidden="true"></i>
                              <span class="sr-only">Generate Client Secret</span>
                          </button>`
-            })}
-            ${createClientSecretTextField({
+            }))}
+            ${palantirHtml.raw(createClientSecretTextField({
                 id: expirationDateId,
                 label: "Expiration Date",
                 cssClasses: "jquery-datepicker registered-service-client-secret-expiration-date",
@@ -492,7 +494,7 @@ function addRegisteredServiceClientSecretRow(secret = {}) {
                              <i class="mdi mdi-minus" aria-hidden="true"></i>
                              <span class="sr-only">Remove Client Secret</span>
                          </button>`
-            })}
+            }))}
         </div>`);
 
     decoratePalantirInputIcons(row[0]);

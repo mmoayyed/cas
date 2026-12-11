@@ -193,8 +193,8 @@ class CasFeatureToggles {
         const holder = properties.map(name => CasFeatureToggles.flags.get(name)?.source).find(Boolean) ?? sources[0];
         const subject = CasFeatureToggles.subject(group, module);
         const value = enable ? "true" : "false";
-        const result = await Swal.fire({
-            titleText: `${enable ? "Turn On" : "Turn Off"} ${subject}?`,
+        const result = await PalantirDialogs.confirm({
+            title: `${enable ? "Turn On" : "Turn Off"} ${subject}?`,
             html: `
                 <p class="palantir-feature-toggle__note">${sources.length > 1 ? "Choose the configuration source to store" : "Palantir stores"}
                 ${properties.length === 1 ? "this feature flag" : "these feature flags"}${sources.length > 1 ? " in" : ` in <strong>${escapePalantirMarkup(sources[0])}</strong>`}:</p>

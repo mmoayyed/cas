@@ -137,14 +137,15 @@ function createRegisteredServiceFields() {
         dataType: "regex",
         containerId: "editServiceWizardGeneralContainer",
         title: "Define a pattern that determines which requests are mapped to this application. This is typically a URL pattern or a regular expression."
-    }).after(`
+    }).after($(`
         <button class="mdc-button mdc-button--unelevated mdc-input-group-append mdc-icon-button mr-2" 
-                type="button"
-                onclick="validatePattern(this)">
+                type="button">
             <i class="mdi mdi-check-circle" aria-hidden="true"></i>
             <span class="sr-only">Validate</span>
         </button>
-    `);
+    `).on("click", function () {
+        validatePattern(this);
+    }));
 
     $("#registeredServiceIdFieldContainer").after($("<span>", {id: "registeredServiceIdHome", hidden: true}));
 

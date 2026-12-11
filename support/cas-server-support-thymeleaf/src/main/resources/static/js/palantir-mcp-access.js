@@ -87,9 +87,7 @@ class PalantirMcpAccess {
     }
 
     static initializeAccess() {
-        PalantirMcpAccess.accessTable = $("#mcpAccessTable").DataTable({
-            pageLength: 10,
-            autoWidth: false,
+        PalantirMcpAccess.accessTable = palantirDataTable($("#mcpAccessTable"), {
             order: [[0, "desc"]],
             columnDefs: [
                 {width: "16%", targets: 0, render: (data, type, row) => type === "sort" || type === "type" ? row.time : data},
@@ -98,8 +96,7 @@ class PalantirMcpAccess {
                 {width: "26%", targets: 3},
                 {width: "14%", targets: 4},
                 {width: "12%", targets: 5}
-            ],
-            drawCallback: () => decoratePalantirTableRows("#mcpAccessTable")
+            ]
         });
         PalantirMcpAccess.chart = createPalantirChart("mcpAccessChart", {
             type: "bar",
@@ -178,7 +175,7 @@ class PalantirMcpAccess {
         const when = record.whenActionWasPerformed ?? "";
         const time = Date.parse(when);
         return {
-            0: escapePalantirMarkup(Number.isFinite(time) ? new Date(time).toLocaleString() : when),
+            0: escapePalantirMarkup(palantirLocalTime(when) ?? ""),
             1: PalantirEntityLinks.user(record.principal, palantirCode(record.principal)),
             2: PalantirMcpAccess.renderAction(record.actionPerformed),
             3: `${palantirCode(operation)}${argumentsText && argumentsText !== "{}"
@@ -229,10 +226,8 @@ class PalantirMcpAccess {
                 $("#mcpAccessChartStatus").text(total === 0 ? ""
                     : `${total.toLocaleString()} request${total === 1 ? "" : "s"} · counted at `
                     + `${new Date(palantirGeneratedTime(response.generated)).toLocaleTimeString()}`);
-                PalantirMcpAccess.chart.data.labels = hours.map(hour => new Date(hour).toLocaleTimeString([], {hour: "2-digit", minute: "2-digit"}));
-                PalantirMcpAccess.chart.data.hours = hours.map(hour => new Date(hour).toLocaleString([], {
-                    weekday: "short", hour: "2-digit", minute: "2-digit"
-                }));
+                PalantirMcpAccess.chart.data.labels = hours.map(palantirClockTime);
+                PalantirMcpAccess.chart.data.hours = hours.map(palantirHourLabel);
                 series.forEach((values, position) => PalantirMcpAccess.chart.data.datasets[position].data = values);
                 PalantirMcpAccess.chart.update();
             })
@@ -240,9 +235,7 @@ class PalantirMcpAccess {
     }
 
     static initializeSessions() {
-        PalantirMcpAccess.sessionsTable = $("#mcpSessionsTable").DataTable({
-            pageLength: 10,
-            autoWidth: false,
+        PalantirMcpAccess.sessionsTable = palantirDataTable($("#mcpSessionsTable"), {
             order: [[4, "desc"]],
             columnDefs: [
                 {width: "18%", targets: 0},
@@ -250,8 +243,7 @@ class PalantirMcpAccess {
                 {width: "16%", targets: 2},
                 {width: "16%", targets: [3, 4, 5], render: (data, type, row, meta) => type === "sort" || type === "type"
                     ? row.times[meta.col - 3] : data}
-            ],
-            drawCallback: () => decoratePalantirTableRows("#mcpSessionsTable")
+            ]
         });
         initializeDataTableContextMenu({
             table: PalantirMcpAccess.sessionsTable,
@@ -280,9 +272,9 @@ class PalantirMcpAccess {
                     0: palantirCode(session.reference),
                     1: PalantirEntityLinks.user(session.user, palantirCode(session.user)),
                     2: session.client ? palantirCode(session.client) : "",
-                    3: PalantirMcpAccess.renderTime(session.started),
-                    4: PalantirMcpAccess.renderTime(session.lastUsed),
-                    5: session.expires ? PalantirMcpAccess.renderTime(session.expires) : "When the client ends it",
+                    3: palantirTimeMarkup(session.started),
+                    4: palantirTimeMarkup(session.lastUsed),
+                    5: session.expires ? palantirTimeMarkup(session.expires) : "When the client ends it",
                     times: [session.started, session.lastUsed, session.expires].map(value => Date.parse(value ?? "") || 0),
                     reference: session.reference,
                     user: session.user
@@ -292,13 +284,6 @@ class PalantirMcpAccess {
                     + "Each node lists only the sessions it keeps.");
             })
             .fail(xhr => displayBanner(xhr));
-    }
-
-    static renderTime(value) {
-        const time = Date.parse(value ?? "");
-        return Number.isFinite(time)
-            ? `<span title="${escapePalantirMarkup(new Date(time).toISOString())}">${escapePalantirMarkup(new Date(time).toLocaleString())}</span>`
-            : escapePalantirMarkup(String(value ?? ""));
     }
 
     /**

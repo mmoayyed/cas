@@ -156,6 +156,10 @@ build does not run it, but most of its inspections are set to error, so code is 
   no redundant `toString()`, `String.format` or temporaries in conversions.
 - `String.matches`, `replaceAll`, `replaceFirst` and `split` with a literal regular expression become a precompiled
   `Pattern` constant (`DynamicRegexReplaceableByCompiledPattern`); `replaceAll(".")` is flagged.
+- `RegexUtils.createPattern(pattern)` compiles with `CASE_INSENSITIVE`, unlike `Pattern.compile`. When case matters
+  (`[a-z]` against `[A-Z]`, a camel-case word split, a pattern an administrator or client registers to restrict input),
+  pass the flags: `RegexUtils.createPattern(pattern, 0)`. A wholesale switch from `Pattern.compile` turned
+  `(?<=[a-z0-9])(?=[A-Z])` into a split between every letter and loosened registered X.509 subject patterns.
 - No `synchronized` on `this`, a local, a parameter or a non-final field (CAS avoids `synchronized` altogether);
   no `System.gc()`, `Thread.dumpStack()`, `printStackTrace()` or `System.out`/`err`.
 - Logging calls have as many arguments as `{}` placeholders (`PlaceholderCountMatchesArgumentCount`); one logger per

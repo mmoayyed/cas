@@ -705,9 +705,9 @@ class PalantirSamlMetadataSources {
         }
         PalantirSamlMetadataSources.asked = location;
         const escape = escapePalantirMarkup;
-        const answer = await Swal.fire({
+        const answer = await PalantirDialogs.confirm({
             icon: "question",
-            titleText: "Accept Every Service Provider From This Source?",
+            title: "Accept Every Service Provider From This Source?",
             html: `<p>${escape(source)} (<code>${escape(location)}</code>) can provide metadata for many service providers.</p>
                 <p>If you accept all of them, CAS will trust every service provider whose metadata it finds there:
                 they need no application of their own, and the policies of this application, such as the attributes it
@@ -861,7 +861,7 @@ class PalantirSamlMetadataImport {
         const result = await Swal.fire({
             title: "Fill from Service Provider Metadata",
             html: `
-                <form class="palantir-saml-metadata-import" onsubmit="return false;">
+                <form class="palantir-saml-metadata-import" data-palantir-no-submit>
                     <label for="samlMetadataImportUrl">Metadata URL</label>
                     <input id="samlMetadataImportUrl" type="url" class="swal2-input" placeholder="https://sp.example.org/metadata"
                            value="${/^https?:\/\//i.test(location) ? escapePalantirMarkup(location) : ""}" ${canReadUrls ? "" : "disabled"}>
@@ -1549,7 +1549,7 @@ class PalantirSamlMetadataHealth {
         PalantirSamlMetadataHealth.serviceId = serviceId;
         $(".palantir-metadata-health-again").button("option", "disabled", true);
         $("#samlMetadataHealthSummary").attr("data-status", "pending")
-            .html(`<span class="palantir-metadata-health__status">Checking</span> ${escapePalantirMarkup(service.serviceId)}`);
+            .html(palantirHtml`<span class="palantir-metadata-health__status">Checking</span> ${service.serviceId}`);
         $("#samlMetadataHealthChecks").empty();
         $("#samlMetadataHealthMetadata").prop("hidden", true);
         const report = await PalantirSamlMetadataHealth.check(service);
@@ -1569,7 +1569,7 @@ class PalantirSamlMetadataHealth {
     static render(service, report) {
         const overall = PalantirSamlMetadataHealth.overall(report.checks);
         $("#samlMetadataHealthSummary").attr("data-status", overall.status)
-            .html(`<span class="palantir-metadata-health__status">${overall.label}</span> ${escapePalantirMarkup(service.serviceId)}`);
+            .html(palantirHtml`<span class="palantir-metadata-health__status">${overall.label}</span> ${service.serviceId}`);
         $("#samlMetadataHealthChecks").html(report.checks.map(check => {
             const status = PalantirSamlMetadataHealth.STATUS[check.status];
             return `

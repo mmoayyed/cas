@@ -42,8 +42,8 @@ function forgetPalantirSettings() {
  * @returns {Promise<void>} resolved once the operator declined or the page is reloading
  */
 async function resetPalantirPreferences() {
-    const result = await Swal.fire({
-        titleText: "Reset All Preferences?",
+    const result = await PalantirDialogs.confirm({
+        title: "Reset All Preferences?",
         text: "Everything Palantir keeps in this browser is removed: the theme, zen mode, refresh interval, last pages and tabs, "
             + "views and filters, editor and wizard options, and drafts of unsaved edits. You stay signed in, and "
             + "Palantir reloads with its defaults.",
@@ -94,15 +94,15 @@ async function initializePalantirActuatorsTable() {
         return;
     }
     palantirActuatorsTableBuilt = true;
-    const palantirActuatorsTable = $("#palantirActuatorsTable").DataTable({
+    const palantirActuatorsTable = palantirDataTable($("#palantirActuatorsTable"), {
+        autoWidth: true,
         pageLength: 5,
         columns: [
             { width: "10%", targets: 0},
             { width: "90%", targets: 1}
         ],
         order: [[1, "asc"]],
-        lengthChange: false,
-        drawCallback: () => decoratePalantirTableRows("#palantirActuatorsTable")
+        lengthChange: false
     });
 
 

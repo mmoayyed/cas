@@ -296,10 +296,8 @@ class PalantirHeapDump {
      * Build the tables of this part of the System page.
      */
     static initialize() {
-        PalantirHeapDump.heapDumpClassesTable = $("#heapDumpClassesTable").DataTable({
+        PalantirHeapDump.heapDumpClassesTable = palantirDataTable($("#heapDumpClassesTable"), {
             deferRender: true,
-            pageLength: 10,
-            autoWidth: false,
             order: [[0, "asc"]],
             columns: [
                 {data: "rank", width: "3rem", className: "text-end text-muted"},
@@ -344,8 +342,7 @@ class PalantirHeapDump {
                         ? formatHeapDumpRatio(data)
                         : data
                 }
-            ],
-            drawCallback: () => decoratePalantirTableRows("#heapDumpClassesTable")
+            ]
         });
     }
 
@@ -475,11 +472,7 @@ class PalantirLiveMemory {
      * Build the tables of this part of the System page.
      */
     static initialize() {
-        PalantirLiveMemory.liveMemoryPoolsTable = $("#systemLiveMemoryPoolsTable").DataTable({
-            pageLength: 10,
-            autoWidth: false,
-            drawCallback: () => decoratePalantirTableRows("#systemLiveMemoryPoolsTable")
-        });
+        PalantirLiveMemory.liveMemoryPoolsTable = palantirDataTable($("#systemLiveMemoryPoolsTable"));
     }
 
     static async configureLiveMemory() {

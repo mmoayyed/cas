@@ -11,37 +11,10 @@
         <h3>Throttled Authentications</h3>
         <form id="fmThrottlesUsername" class="passwordless-account-search throttles-username-search mt-3 mb-3"
               aria-label="Show the throttled attempts of a username">
-            <label for="throttlesUsername"
-                   class="mdc-text-field mdc-text-field--outlined mdc-text-field--with-leading-icon passwordless-account-search-field">
-                <i class="mdi mdi-account-search mdc-text-field__icon mdc-text-field__icon--leading" aria-hidden="true"></i>
-                <input class="mdc-text-field__input form-control" type="text" name="throttlesUsername" id="throttlesUsername"
-                       autocomplete="off" spellcheck="false" aria-labelledby="throttlesUsernameLabel"
-                       aria-describedby="throttlesUsernameHint"/>
-                <span class="mdc-notched-outline">
-                    <span class="mdc-notched-outline__leading"></span>
-                    <span class="mdc-notched-outline__notch">
-                        <span class="mdc-floating-label" id="throttlesUsernameLabel">Username</span>
-                    </span>
-                    <span class="mdc-notched-outline__trailing"></span>
-                </span>
-            </label>
-            <button type="submit" id="filterThrottlesButton" class="mdc-button mdc-button--raised passwordless-account-search-button">
-                <span class="mdc-button__label">
-                    <i class="mdc-tab__icon mdi mdi-filter-variant" aria-hidden="true"></i>Show Attempts
-                </span>
-            </button>
-            <button type="button" id="showAllThrottlesButton" class="mdc-button mdc-button--outlined passwordless-account-search-button" hidden>
-                <span class="mdc-button__label">
-                    <i class="mdc-tab__icon mdi mdi-close" aria-hidden="true"></i>Show All
-                </span>
-            </button>
-            <button type="button" id="unlockThrottledUserButton" data-palantir-write="throttles"
-                    class="mdc-button mdc-button--raised passwordless-account-search-button" hidden
-                    title="Remove every throttled attempt of this username, so the user can sign in again at once">
-                <span class="mdc-button__label">
-                    <i class="mdc-tab__icon mdi mdi-lock-open-variant" aria-hidden="true"></i>Unlock User
-                </span>
-            </button>
+            <th:block th:replace="~{fragments/palantir/lookup :: field(id='throttlesUsername', label='Username', describedBy='throttlesUsernameHint')}"/>
+            <th:block th:replace="~{fragments/palantir/lookup :: button(id='filterThrottlesButton', label='Show Attempts', icon='mdi-filter-variant')}"/>
+            <th:block th:replace="~{fragments/palantir/lookup :: button(id='showAllThrottlesButton', label='Show All', icon='mdi-close', type='button', outlined=true, hidden=true)}"/>
+            <th:block th:replace="~{fragments/palantir/lookup :: button(id='unlockThrottledUserButton', label='Unlock User', icon='mdi-lock-open-variant', type='button', hidden=true, write='throttles', title='Remove every throttled attempt of this username, so the user can sign in again at once')}"/>
         </form>
         <p id="throttlesUsernameHint" class="throttles-username-hint" aria-live="polite">
             Every throttled attempt is shown; enter a username to see only that username's attempts, matched regardless of case.

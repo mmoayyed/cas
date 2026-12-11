@@ -1,6 +1,6 @@
 ---
 name: cas-palantir
-description: "Palantir, the CAS admin dashboard (palantir/ templates, palantir-*.js, palantir-meridian.css): layout, navigation and command palette, shared script helpers, widgets, escaping server values, lookup, MFA and Home pages, metrics, feature toggles and endpoint access. Use when touching Palantir UI code, controllers or scenarios; the applications pages are in cas-palantir-applications."
+description: "Palantir, the CAS admin dashboard (palantir/ templates, palantir-*.js, palantir.css): layout, navigation and command palette, shared script helpers, widgets, escaping server values, lookup, MFA and Home pages, metrics, feature toggles and endpoint access. Use when touching Palantir UI code, controllers or scenarios; the applications pages are in cas-palantir-applications."
 ---
 
 # Palantir admin dashboard
@@ -9,10 +9,18 @@ General view, theme and template rules are in the `cas-ui` skill.
 
 ## Layout, themes, navigation and accessibility
 
-- Palantir's layout and themes live in `palantir-meridian.css` (loaded after `palantir.css`): `--palantir-*` tokens are defined
-  for light and for dark on `html.palantir-page[data-theme]`, and the shared `--cas-ui-*`/`--cas-theme-*` variables are pointed
-  at them inside Palantir. Color new rules with the tokens (`var(--palantir-surface, #fff)` in `palantir.css`), never a bare
-  light color; where the brand color sits behind white text, dark needs `--palantir-brand-fill`. The page head applies the
+- Palantir's styles, layout and themes live in one file, `palantir.css`: the tokens first, then the page and widget rules,
+  then the Meridian layout rules, which refine them and must stay after them. `--palantir-*` tokens are defined
+  for light on `html.palantir-page` and for dark on `html.palantir-page[data-theme="dark"]`, and the shared `--cas-ui-*`/`--cas-theme-*` variables are pointed
+  at them inside Palantir. Color new rules with the tokens (`var(--palantir-surface, #fff)`), never a bare
+  light color; where the brand color sits behind white text, dark needs `--palantir-brand-fill`.
+  A rule that paints a fixed (non-token) chip background keeps its fixed text color; move the text to a token only
+  together with the background. When a page rule moves to tokens, drop the Meridian dark override that
+  only repeated those tokens for it. Shadows mix `--palantir-shadow-ink`
+  (`color-mix(in srgb, var(--palantir-shadow-ink, #1f3549) 8%, transparent)`) instead of a fixed rgba. When checking CSS changes in a
+  browser by editing rules live, turn transitions off first: a transition keeps the old computed value. A lone test
+  element misses sibling rules (`:last-child`), the extra classes widgets add (`ui-widget-header`) and the jQuery UI
+  theme, so a declaration that looks repainted there still needs a read of every rule that reaches the real element. The page head applies the
   stored theme (`PalantirTheme` in localStorage: system, light, dark) before first paint; `palantir-theme.js` owns the toggle,
   the settings choice, Chart.js defaults and the `palantir:theme-changed` event. Never set `Chart.defaults.borderColor` or
   `backgroundColor`: Chart.js only applies its dataset palette while both keep their stock values; theme the grid through
@@ -97,7 +105,8 @@ General view, theme and template rules are in the `cas-ui` skill.
   panes carry `hljs nohighlight` and are never highlighted. The log file is read with `Range` requests from where the
   last read stopped (`refreshLogFile`), CAS events with `since` from the newest one shown (`PalantirCasEvents`).
 - A panel read once, or when asked, shows its read status with `PalantirReadStatus.track(panel, name, read)` (a pill
-  like a poll's, with Refresh); call the function it returns to read again so the pill follows. A lookup that fills a
+  like a poll's, with Refresh); call the function it returns to read again so the pill follows. Both kinds draw their
+  pill with `PalantirStatusPill` (`in(panel, …)`, `show(pill, state, text)`); a new status pill uses it too. A lookup that fills a
   panel goes through `PalantirBusy.during`; a request nobody awaits still gets a `.fail`. Outcomes use
   `PalantirDialogs.done/error/info/confirm/wait`, never `Swal.fire("Success", ...)`. Remove table rows with
   `removePalantirRows(rows)`, which keeps the focus on the table and takes `table.row(...)` (whose API has
@@ -124,11 +133,11 @@ General view, theme and template rules are in the `cas-ui` skill.
   jQuery 4 dropped `isWindow`/`isFunction`, which the jQuery UI 1.12 position plugin shipped with contextMenu still calls and
   which replaces jQuery UI's own position: `installJQueryCompatibility()` must run before any dialog, menu or tooltip opens.
   Tom Select wrappers carry `z-index: 10000`; open select menus are raised above them.
-- Text fields never draw the `#dashboard :focus-visible` ring (one rule near the top of palantir-meridian.css): a
+- Text fields never draw the `#dashboard :focus-visible` ring (one rule at the start of the Meridian section of palantir.css): a
   field inside a rounded search wrapper shows focus on the wrapper with `:focus-within`, a bordered field changes its
   border color. A new search wrapper needs its own `:focus-within` rule.
 - Every switch and checkbox in Palantir has one look: a pill track, `--palantir-toggle-off` grey and `--palantir-toggle-on`
-  green, with a white knob (`palantir-meridian.css`, end of file). MDC switches keep their markup and classes, since
+  green, with a white knob (`palantir.css`, end of file). MDC switches keep their markup and classes, since
   scripts read and set `mdc-switch--selected` and `aria-checked`; only their drawing is overridden. Visible checkboxes
   are drawn the same way with `appearance: none`; checkboxes marked `palantir-sr-only` and `role="switch"` inputs with
   their own track are left alone. A new switch reuses the switchbutton fragment, an MDC switch or a checkbox, never a
@@ -210,7 +219,7 @@ General view, theme and template rules are in the `cas-ui` skill.
   answer is a 401 or comes from the login page (`/adminlogin`; jQuery's own XHR is kept on the settings as
   `palantirXhr` for its `responseURL`). The check asks `/dashboard/session`, so nothing else ends the session. It also
   logs unhandled promise rejections, ignoring aborted and read-only requests.
-- A data table wider than its page scrolls inside its `.dt-layout-cell` (one rule at the end of palantir-meridian.css);
+- A data table wider than its page scrolls inside its `.dt-layout-cell` (one rule at the end of palantir.css);
   do not add per-table `overflow-x` wrappers around a DataTable.
 - `palantirSettings()` is read from the browser once and kept; whatever writes the settings calls
   `forgetPalantirSettings()` (another tab's change is picked up from the `storage` event).
@@ -251,7 +260,7 @@ General view, theme and template rules are in the `cas-ui` skill.
 - Palantir date fields use the jQuery UI date picker: give the input the `jquery-datepicker` class and, for a format other
   than the picker's default, a `dateFormat` data value (`createInputField({data: {dateFormat: "yy-mm-dd"}})`; quoted text is
   literal, e.g. `yy-mm-dd'T'00:00:00` for a date-time field). `initializeDatePickers` attaches it and fires `input` on pick.
-  The picker's `#ui-datepicker-div` is raised above dialogs in `palantir-meridian.css`. Don't add another date library.
+  The picker's `#ui-datepicker-div` is raised above dialogs in `palantir.css`. Don't add another date library.
 - A SweetAlert opened over a modal jQuery UI dialog can only take focus because `allowAlertsOverModalDialogs` extends
   `_allowInteraction`; without it the dialog pulls focus back and the alert's inputs cannot be typed into.
 - `PalantirProgress` (palantir-utils.js) is the modal progress dialog for waits: `open(title, message, detail)`,
@@ -288,10 +297,28 @@ General view, theme and template rules are in the `cas-ui` skill.
   inert parse, allow-listed tags without attributes, http/https/mailto links only); use `palantirHtmlText` for plain-text
   cells. Never put such markup in the page with `.html()` directly.
 - Values from the server go into markup through `palantirCode(value)` (escaped `<code>`) or
-  `escapePalantirMarkup`; never `<code>${value}</code>`. User agents, principals and attribute values are
+  `escapePalantirMarkup`; outside `palantirHtml`, never `<code>${value}</code>`. User agents, principals and attribute values are
   attacker-controlled.
 - Text that comes from the server or from users, such as log messages, logger names and metric tag values, is put in
   the page with jQuery `text` or text nodes, or `escapePalantirMarkup` inside markup, never as raw HTML.
+- New markup is built with the `palantirHtml` template tag (palantir-utils.js): it escapes every value, in text and
+  attributes, so write `${value}`, not `${escapePalantirMarkup(value)}`. Nested `palantirHtml` templates and arrays of
+  them (`${items.map(item => palantirHtml`<li>${item}</li>`)}`, no `.join("")`) go in as markup when built in the same
+  step (no `await` between); between tags `null`, `undefined` and `false` write nothing. Inside a tag (attribute
+  values) every value is escaped text, made markup included, and booleans print, so `aria-checked="${checked}"` works. Markup from a helper not yet built with
+  `palantirHtml` goes in through `palantirHtml.raw(…)`; convert the helper when its page is touched and drop the `raw`.
+  A lone value as text is `escapePalantirMarkup(value)`, never ``palantirHtml`${value}` ``, which would let text equal
+  to markup made in the same step through unescaped.
+- A page's `initialize*Operations` function stays a short entry point; the work lives in static classes per panel
+  (`initialize`, `read`, renderers, menu and dialog methods), as on Tasks (`PalantirThreadDump`, `PalantirScheduledTasks`)
+  and Logging (`PalantirLoggers`, `PalantirLogStreams`). When splitting one, keep the entry name, ids, requests and texts,
+  convert its markup helpers to `palantirHtml`, and compare old and new rendering in a browser harness.
+  Every Palantir script is a classic script sharing one global scope: a new top-level class, `let`, `const` or
+  `function` name must not exist in any other script (a clash stops a whole file with a SyntaxError, and a second
+  function of the same name silently replaces the first), so check before naming one.
+- No inline event handlers (`onclick=`, `oninput=`, `onsubmit=`…) in Palantir templates or in markup built in scripts,
+  and no `style` attributes in templates: bind handlers with jQuery after the markup is inserted, put layout in
+  palantir.css, and mark a form that must never submit with `data-palantir-no-submit`.
 - There is one escaper, `escapePalantirMarkup` in palantir-utils.js; do not add file-local `escapeHtml` helpers.
   DataTables renders every column as HTML, hidden ones included: a column of plain text declares
   `render: palantirTextColumn` and its rows hold the raw value (so sorting, searching and group rows see the real
@@ -503,5 +530,12 @@ General view, theme and template rules are in the `cas-ui` skill.
   A page bundle that draws a chart must list `charts` in `PalantirScripts.NEEDS`; it works by accident when another page
   loaded Chart.js first, and fails when the page is the first one opened (reload, link). Page initializers run one after
   another, so an initializer must not await slow network work that later ones do not depend on.
+  Make every data table with `palantirDataTable(table, options)` (palantir-utils.js): it sets `pageLength: 10` and
+  `autoWidth: false` and decorates rows and cells after each draw, then runs the table's own `drawCallback` with the
+  same `this`. Pass only what differs; never call `.DataTable({...})` directly (`.DataTable()` to get the API is fine).
+  Lookup forms (Username + button) are composed from `fragments/palantir/lookup.html`: `field(id, label)` with optional
+  icon/type/required/describedBy, and `button(id, label, icon)` with optional type/outlined/hidden/write/title; the form
+  element keeps its own id and classes. Inside `th:` expressions never write `__` (it is Thymeleaf's preprocessing
+  marker): put BEM classes in the plain `class` and the variable part in `th:classappend`.
   Material caps `.mdc-dialog__surface` at 560px; a wide `mdc-dialog` needs `html.palantir-page .mdc-dialog.<name>` selectors
   for both the container and the surface.

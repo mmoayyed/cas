@@ -41,7 +41,7 @@
                 */-->
                 <div id="authenticationHandlersCards" class="palantir-record-cards" aria-live="polite"></div>
 
-                <div id="addAuthenticationHandlerDialogFields" style="display:none;">
+                <div id="addAuthenticationHandlerDialogFields" class="palantir-hidden">
                     <div th:replace="~{fragments/switchbutton :: switchbutton (id='showAuthnHandlerEditor', label='#Show Configuration', cssClass='always-show pb-2 pt-2', selected=true, dataAttrs='changeEventHandler=toggleAuthnHandlerEditorVisibility')}"/>
                     <div th:replace="~{fragments/switchbutton :: switchbutton (id='showAuthnHandlerAdvancedOptions', label='#Show Advanced Options', cssClass='always-show pb-2 pt-2 pl-2', selected=false, dataAttrs='changeEventHandler=toggleAuthnHandlerAdvancedOptions')}"/>
                     <div th:replace="~{fragments/switchbutton :: switchbutton (id='authnHandlerSubtreeSearch', label='#Subtree Search', selected=true, cssClass='LDAP hide pt-1 pb-1 advanced-option', paramName='subtree-search')}"/>
@@ -105,7 +105,7 @@
 
             <div id="passwordmanagement-tab">
                 <h3 class="mt-2 mb-3">Initiate Password Reset</h3>
-                <form id="fmPasswordReset" class="d-block" onsubmit="return false;">
+                <form id="fmPasswordReset" class="d-block" data-palantir-no-submit>
                     <section class="cas-field form-group my-2 mdc-input-group d-flex">
                         <div class="mdc-input-group-field mdc-input-group-field-append w-100">
                             <label for="pmUsername"
@@ -149,7 +149,7 @@
 
                 <hr/>
                 <h3 class="mt-3 mb-3">Password History</h3>
-                <form id="fmPasswordHistory" class="d-block" onsubmit="return false;">
+                <form id="fmPasswordHistory" class="d-block" data-palantir-no-submit>
                 <div class="d-flex align-items-center mb-2" id="pmHistorySearchContainer">
                     <label for="pmHistoryUsername"
                            class="mdc-text-field mdc-text-field--outlined control-label mdc-text-field--with-trailing-icon mr-2">
@@ -186,29 +186,9 @@
             <div id="surrogacy-tab">
                 <p>You may query CAS to fetch eligible accounts that can be impersonated by a primary user.</p>
                 
-                <form id="fmSurrogateAccounts" class="passwordless-account-search mt-3" onsubmit="return false;">
-                    <label for="surrogateUsername"
-                           class="mdc-text-field mdc-text-field--outlined mdc-text-field--with-leading-icon passwordless-account-search-field">
-                        <i class="mdi mdi-account-search mdc-text-field__icon mdc-text-field__icon--leading"
-                           aria-hidden="true"></i>
-                        <input class="mdc-text-field__input form-control" type="text"
-                               name="surrogateUsername" id="surrogateUsername"
-                               autocomplete="off" aria-labelledby="surrogateUsernameLabel" required/>
-                        <span class="mdc-notched-outline">
-                            <span class="mdc-notched-outline__leading"></span>
-                            <span class="mdc-notched-outline__notch">
-                                <span class="mdc-floating-label" id="surrogateUsernameLabel">Username</span>
-                            </span>
-                            <span class="mdc-notched-outline__trailing"></span>
-                        </span>
-                    </label>
-                    <button type="submit" name="fetchSurrogateAccountsButton" id="fetchSurrogateAccountsButton"
-                            class="mdc-button mdc-button--raised passwordless-account-search-button">
-                        <span class="mdc-button__label">
-                            <i class="mdc-tab__icon mdi mdi-magnify" aria-hidden="true"></i>
-                            Fetch
-                        </span>
-                    </button>
+                <form id="fmSurrogateAccounts" class="passwordless-account-search mt-3" data-palantir-no-submit>
+                    <th:block th:replace="~{fragments/palantir/lookup :: field(id='surrogateUsername', label='Username', required=true)}"/>
+                    <th:block th:replace="~{fragments/palantir/lookup :: button(id='fetchSurrogateAccountsButton', label='Fetch', icon='mdi-magnify')}"/>
                 </form>
                 <div id="surrogateAccountsContainer" class="d-none mt-3">
                     <p id="surrogateAccountsSummary" class="palantir-surrogate-accounts__summary" aria-live="polite"></p>
@@ -224,28 +204,8 @@
                     </p>
 
                     <form id="fmPasswordlessAccount" class="passwordless-account-search mt-3">
-                        <label for="passwordlessUsername"
-                               class="mdc-text-field mdc-text-field--outlined mdc-text-field--with-leading-icon passwordless-account-search-field">
-                            <i class="mdi mdi-account-search mdc-text-field__icon mdc-text-field__icon--leading"
-                               aria-hidden="true"></i>
-                            <input class="mdc-text-field__input form-control" type="text"
-                                   name="passwordlessUsername" id="passwordlessUsername"
-                                   autocomplete="off" aria-labelledby="passwordlessUsernameLabel" required/>
-                            <span class="mdc-notched-outline">
-                                <span class="mdc-notched-outline__leading"></span>
-                                <span class="mdc-notched-outline__notch">
-                                    <span class="mdc-floating-label" id="passwordlessUsernameLabel">Username</span>
-                                </span>
-                                <span class="mdc-notched-outline__trailing"></span>
-                            </span>
-                        </label>
-                        <button type="submit" id="fetchPasswordlessAccountButton"
-                                class="mdc-button mdc-button--raised passwordless-account-search-button">
-                            <span class="mdc-button__label">
-                                <i class="mdc-tab__icon mdi mdi-magnify" aria-hidden="true"></i>
-                                Look Up Account
-                            </span>
-                        </button>
+                        <th:block th:replace="~{fragments/palantir/lookup :: field(id='passwordlessUsername', label='Username', required=true)}"/>
+                        <th:block th:replace="~{fragments/palantir/lookup :: button(id='fetchPasswordlessAccountButton', label='Look Up Account', icon='mdi-magnify')}"/>
                     </form>
 
                     <div id="passwordlessAccountLookupMessage"
@@ -360,44 +320,10 @@
                     </p>
 
                     <form id="fmInterruptInquiry" class="passwordless-account-search interrupt-inquiry-search mt-3"
-                          onsubmit="return false;">
-                        <label for="interruptUsername"
-                               class="mdc-text-field mdc-text-field--outlined mdc-text-field--with-leading-icon passwordless-account-search-field">
-                            <i class="mdi mdi-account-search mdc-text-field__icon mdc-text-field__icon--leading"
-                               aria-hidden="true"></i>
-                            <input class="mdc-text-field__input form-control" type="text"
-                                   name="interruptUsername" id="interruptUsername"
-                                   autocomplete="off" aria-labelledby="interruptUsernameLabel" required/>
-                            <span class="mdc-notched-outline">
-                                <span class="mdc-notched-outline__leading"></span>
-                                <span class="mdc-notched-outline__notch">
-                                    <span class="mdc-floating-label" id="interruptUsernameLabel">Username</span>
-                                </span>
-                                <span class="mdc-notched-outline__trailing"></span>
-                            </span>
-                        </label>
-                        <label for="interruptService"
-                               class="mdc-text-field mdc-text-field--outlined mdc-text-field--with-leading-icon passwordless-account-search-field">
-                            <i class="mdi mdi-web mdc-text-field__icon mdc-text-field__icon--leading"
-                               aria-hidden="true"></i>
-                            <input class="mdc-text-field__input form-control" type="url"
-                                   name="interruptService" id="interruptService"
-                                   autocomplete="off" aria-labelledby="interruptServiceLabel"/>
-                            <span class="mdc-notched-outline">
-                                <span class="mdc-notched-outline__leading"></span>
-                                <span class="mdc-notched-outline__notch">
-                                    <span class="mdc-floating-label" id="interruptServiceLabel">Application URL (Optional)</span>
-                                </span>
-                                <span class="mdc-notched-outline__trailing"></span>
-                            </span>
-                        </label>
-                        <button type="submit" id="inquireInterruptButton"
-                                class="mdc-button mdc-button--raised passwordless-account-search-button">
-                            <span class="mdc-button__label">
-                                <i class="mdc-tab__icon mdi mdi-magnify" aria-hidden="true"></i>
-                                Inquire
-                            </span>
-                        </button>
+                          data-palantir-no-submit>
+                        <th:block th:replace="~{fragments/palantir/lookup :: field(id='interruptUsername', label='Username', required=true)}"/>
+                        <th:block th:replace="~{fragments/palantir/lookup :: field(id='interruptService', label='Application URL (Optional)', icon='mdi-web', type='url')}"/>
+                        <th:block th:replace="~{fragments/palantir/lookup :: button(id='inquireInterruptButton', label='Inquire', icon='mdi-magnify')}"/>
                     </form>
 
                     <div id="interruptInquiryMessage"
@@ -518,29 +444,9 @@
                                 reinstate one. Wallets and verifiers see the change the next time they read the status list.
                             </p>
 
-                            <form id="fmCredentialStatus" class="passwordless-account-search mt-3" onsubmit="return false;">
-                                <label for="credentialStatusUsername"
-                                       class="mdc-text-field mdc-text-field--outlined mdc-text-field--with-leading-icon passwordless-account-search-field">
-                                    <i class="mdi mdi-account-search mdc-text-field__icon mdc-text-field__icon--leading"
-                                       aria-hidden="true"></i>
-                                    <input class="mdc-text-field__input form-control" type="text"
-                                           name="credentialStatusUsername" id="credentialStatusUsername"
-                                           autocomplete="off" aria-labelledby="credentialStatusUsernameLabel" required/>
-                                    <span class="mdc-notched-outline">
-                                        <span class="mdc-notched-outline__leading"></span>
-                                        <span class="mdc-notched-outline__notch">
-                                            <span class="mdc-floating-label" id="credentialStatusUsernameLabel">Username</span>
-                                        </span>
-                                        <span class="mdc-notched-outline__trailing"></span>
-                                    </span>
-                                </label>
-                                <button type="submit" id="credentialStatusLookupButton"
-                                        class="mdc-button mdc-button--raised passwordless-account-search-button">
-                                    <span class="mdc-button__label">
-                                        <i class="mdc-tab__icon mdi mdi-magnify" aria-hidden="true"></i>
-                                        Look Up
-                                    </span>
-                                </button>
+                            <form id="fmCredentialStatus" class="passwordless-account-search mt-3" data-palantir-no-submit>
+                                <th:block th:replace="~{fragments/palantir/lookup :: field(id='credentialStatusUsername', label='Username', required=true)}"/>
+                                <th:block th:replace="~{fragments/palantir/lookup :: button(id='credentialStatusLookupButton', label='Look Up', icon='mdi-magnify')}"/>
                             </form>
 
                             <section id="credentialStatusResults" class="palantir-credentials__results mt-4"

@@ -1063,9 +1063,9 @@ class PalantirApplicationRestore {
      */
     static async deleted({ids, names, title, text = "", icon = "success"}) {
         const undo = ids.length > 0 && PalantirApplicationRestore.available();
-        const answer = await Swal.fire({
+        const answer = await PalantirDialogs.confirm({
             icon,
-            titleText: title,
+            title: title,
             text: undo ? [text, `Undo brings ${ids.length === 1 ? "it" : "them"} back as ${ids.length === 1 ? "it was" : "they were"} before.`]
                 .filter(Boolean).join(" ") : text,
             showDenyButton: undo,
@@ -1583,11 +1583,10 @@ async function openTopApplication(id) {
         palantirSawApplication(id, true);
     } else if (!xhr || xhr.status === 404) {
         palantirSawApplication(id, false);
-        Swal.fire({
-            icon: "info",
-            title: "This Application No Longer Exists",
-            text: `Application ${id} was deleted; what the audit log recorded about it is kept.`
-        });
+        PalantirDialogs.info(
+            "This Application No Longer Exists",
+            `Application ${id} was deleted; what the audit log recorded about it is kept.`
+        );
         return;
     }
     if (xhr) {

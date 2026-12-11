@@ -116,20 +116,15 @@ function showClusterMemberDetails(member) {
             const dialogShell = dialog.closest(".ui-dialog");
             const dialogClass = healthy ? "cluster-member-dialog-healthy" : "cluster-member-dialog-unhealthy";
             dialogShell.addClass(dialogClass);
-            detailsDataTable = details.DataTable({
+            detailsDataTable = palantirDataTable(details, {
                 paging: false,
                 searching: false,
                 ordering: false,
                 info: false,
-                autoWidth: false,
                 columns: [
                     {width: "30%"},
                     {width: "70%"}
-                ],
-                drawCallback: () => {
-                    details.find("tr").addClass("mdc-data-table__row");
-                    details.find("td").addClass("mdc-data-table__cell");
-                }
+                ]
             });
             cas.init(`.${dialogClass} .ui-dialog-buttonpane`);
         },

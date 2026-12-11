@@ -330,7 +330,7 @@ function openNewAuthenticationHandlerDialog() {
                 if (PalantirDashboardConfiguration.mutablePropertySources().length === 1) {
                     submitAuthenticationHandler(PalantirDashboardConfiguration.mutablePropertySources()[0]);
                 } else {
-                    Swal.fire({
+                    PalantirDialogs.confirm({
                         title: "Which Property Source Should Receive the Configuration?",
                         input: "select",
                         icon: "question",
@@ -1118,7 +1118,7 @@ function renderAuthenticationHandlerCards(table) {
     if (cards.length > 0) {
         container.empty().append(cards);
     } else {
-        container.html(`<p class="palantir-empty-state">${table.search() === ""
+        container.html(palantirHtml`<p class="palantir-empty-state">${table.search() === ""
             ? "No authentication handlers are registered."
             : "No authentication handler matches that search."}</p>`);
     }
@@ -1295,59 +1295,129 @@ function renderPasswordlessAccount(account) {
     passwordlessAccountAttributesTable.columns.adjust();
 }
 
+/**
+ * The Authentication page: the authentication handlers, the authentication policies, the external identity providers,
+ * password management, impersonation, passwordless accounts, interrupts and verifiable credentials.
+ */
 async function initializeAuthenticationOperations() {
-    const authnHandlersToolbar = document.createElement("div");
-    let authnHandlersToolbarEntries = "";
-    if (PalantirDashboardConfiguration.mutablePropertySourcesAvailable() && CasActuatorEndpoints.casConfig()) {
-        authnHandlersToolbarEntries += `
-            <button type="button" data-palantir-write="casConfig" id="newAuthenticationHandlerButton"
-                    onclick="openNewAuthenticationHandlerDialog()"
-                    title="Add a new authentication handler"
-                    class="mdc-button mdc-button--raised">
-                <span class="mdc-button__label"><i class="mdc-tab__icon mdi mdi-plus-thick" aria-hidden="true"></i>New</span>
-            </button>
-        `;
+    PalantirAuthenticationHandlers.initialize();
+    PalantirAuthenticationPolicies.read();
+    PalantirExternalIdentityProviders.toolbar();
+    await loadExternalIdentityProvidersTable();
+    if (CasActuatorEndpoints.passwordManagement()) {
+        PalantirPasswordManagement.initialize();
     }
-    authnHandlersToolbar.innerHTML = authnHandlersToolbarEntries;
-    const authenticationHandlersTable = $("#authenticationHandlersTable").DataTable({
-        pageLength: 10,
-        autoWidth: false,
-        layout: {
-            topStart: authnHandlersToolbar
-        },
-        order: [],
-        drawCallback: function () {
-            decoratePalantirTableRows("#authenticationHandlersTable");
-            renderAuthenticationHandlerCards(this.api());
+    if (CasActuatorEndpoints.impersonation()) {
+        PalantirSurrogateLookup.initialize();
+    }
+    if (CasActuatorEndpoints.passwordless()) {
+        PalantirPasswordlessLookup.initialize();
+    } else {
+        hideElements($("#passwordless").parent());
+        hideElements($("#passwordlessauthn-tab"));
+    }
+    initializeInterruptInquiry();
+    PalantirCredentialStatus.initialize();
+    PalantirDeferredIssuance.initialize();
+}
+
+/**
+ * Whether new authentication handlers and external identity providers can be added: CAS must have a property source it
+ * can change and the endpoint that changes it.
+ *
+ * @returns {boolean} true when they can be added
+ */
+function palantirAuthenticationConfigurable() {
+    return Boolean(PalantirDashboardConfiguration.mutablePropertySourcesAvailable() && CasActuatorEndpoints.casConfig());
+}
+
+/**
+ * The authentication handlers: a table with a card per handler, a New button where handlers can be added, and a row
+ * menu that copies a handler's name or type.
+ */
+class PalantirAuthenticationHandlers {
+    static initialize() {
+        const toolbar = document.createElement("div");
+        if (palantirAuthenticationConfigurable()) {
+            toolbar.innerHTML = palantirHtml`
+                <button type="button" data-palantir-write="casConfig" id="newAuthenticationHandlerButton"
+                        title="Add a new authentication handler"
+                        class="mdc-button mdc-button--raised">
+                    <span class="mdc-button__label"><i class="mdc-tab__icon mdi mdi-plus-thick" aria-hidden="true"></i>New</span>
+                </button>`;
+            $(toolbar).find("button").on("click", () => openNewAuthenticationHandlerDialog());
         }
-    });
-    const authenticationHandlersTableRow = $("#authenticationHandlersTable").closest(".dt-layout-row");
-    if (authenticationHandlersTableRow.length > 0) {
-        $("#authenticationHandlersCards").insertAfter(authenticationHandlersTableRow);
+        const table = palantirDataTable($("#authenticationHandlersTable"), {
+            layout: {
+                topStart: toolbar
+            },
+            order: [],
+            drawCallback: function () {
+                renderAuthenticationHandlerCards(this.api());
+            }
+        });
+        const row = $("#authenticationHandlersTable").closest(".dt-layout-row");
+        if (row.length > 0) {
+            $("#authenticationHandlersCards").insertAfter(row);
+        }
+        initializeDataTableContextMenu({
+            table,
+            selector: "#authenticationHandlersTable tbody tr",
+            cards: "authenticationHandlersCards",
+            items: {
+                name: {name: "Copy Handler Name", icon: contextMenuIcon("mdi-content-copy")},
+                type: {name: "Copy Handler Type", icon: contextMenuIcon("mdi-code-braces")}
+            },
+            callback: (key, context) => copyToClipboard(String(key === "type" ? context.rowData.handler.type : context.rowData.handler.name))
+        });
+        reloadAuthenticationHandlersTable();
+    }
+}
+
+/**
+ * The authentication policies, in order, each as a card; a policy with properties shows them in a dialog.
+ */
+class PalantirAuthenticationPolicies {
+    /**
+     * Read the policies and show them, or say that there are none or that they could not be read.
+     */
+    static read() {
+        if (!CasActuatorEndpoints.authenticationPolicies()) {
+            return;
+        }
+        $.get(CasActuatorEndpoints.authenticationPolicies(), response => {
+            const policies = Array.isArray(response)
+                ? [...response].sort((first, second) =>
+                    (first?.order ?? Number.MAX_SAFE_INTEGER) - (second?.order ?? Number.MAX_SAFE_INTEGER)
+                    || String(first?.name ?? "").localeCompare(String(second?.name ?? "")))
+                : [];
+            const cards = $("#authenticationPoliciesCards").empty();
+            $("#authenticationPoliciesCount").text(policies.length);
+            $("#authenticationPoliciesSummary").removeClass("d-none");
+            if (policies.length === 0) {
+                PalantirAuthenticationPolicies.status("mdi-shield-off-outline", "No authentication policies are available.");
+                return;
+            }
+            PalantirAuthenticationPolicies.status("", "");
+            policies.forEach(policy => cards.append(PalantirAuthenticationPolicies.card(policy)));
+            cas.init("#authenticationPoliciesCards");
+        }).fail((xhr, status, error) => {
+            console.error("Error fetching data:", error);
+            $("#authenticationPoliciesCards").empty();
+            $("#authenticationPoliciesSummary").addClass("d-none");
+            PalantirAuthenticationPolicies.status("mdi-alert-circle", "Unable to load authentication policies.");
+            displayBanner(xhr);
+        });
     }
 
-    initializeDataTableContextMenu({
-        table: authenticationHandlersTable,
-        selector: "#authenticationHandlersTable tbody tr",
-        cards: "authenticationHandlersCards",
-        items: {
-            name: {name: "Copy Handler Name", icon: contextMenuIcon("mdi-content-copy")},
-            type: {name: "Copy Handler Type", icon: contextMenuIcon("mdi-code-braces")}
-        },
-        callback: (key, context) => copyToClipboard(String(key === "type" ? context.rowData.handler.type : context.rowData.handler.name))
-    });
-
-    reloadAuthenticationHandlersTable();
-
-    function authenticationPolicyProperties(policy) {
+    static properties(policy) {
         const properties = policy?.properties;
-        return properties && typeof properties === "object" && !Array.isArray(properties)
-            && Object.keys(properties).length > 0
+        return properties && typeof properties === "object" && !Array.isArray(properties) && Object.keys(properties).length > 0
             ? properties
             : null;
     }
 
-    function authenticationPolicyPropertyValue(value) {
+    static propertyValue(value) {
         if (value === null) {
             return "null";
         }
@@ -1364,15 +1434,75 @@ async function initializeAuthenticationOperations() {
         return String(value);
     }
 
-    function showAuthenticationPolicyDetails(policy) {
-        const properties = authenticationPolicyProperties(policy);
+    static status(icon, message) {
+        const status = $("#authenticationPoliciesStatus").empty();
+        if (!message) {
+            status.addClass("d-none");
+            return;
+        }
+        status.append($("<i>", {class: `mdi ${icon}`, "aria-hidden": "true"}));
+        status.append(document.createTextNode(message));
+        status.removeClass("d-none");
+    }
+
+    /**
+     * One policy as a card: its name, its order, how many properties it has, and a button to view them.
+     *
+     * @param policy the policy as the endpoint answers it
+     * @returns {jQuery} the card
+     */
+    static card(policy) {
+        const policyName = String(policy?.name ?? "Unnamed policy");
+        const policyOrder = policy?.order ?? "N/A";
+        const cardData = {policyName, order: policyOrder, properties: policy?.properties};
+        const properties = PalantirAuthenticationPolicies.properties(cardData);
+        const propertyCount = properties ? Object.keys(properties).length : 0;
+        const card = $("<article>", {
+            class: "mdc-card ticket-item-card ticket-item-card-catalog authentication-policy-card",
+            "aria-label": `Authentication policy: ${policyName}`
+        });
+        const identity = $("<div>", {class: "ticket-item-identity"})
+            .append($("<i>", {class: "mdi mdi-shield-account", "aria-hidden": "true"}))
+            .append($("<div>", {class: "ticket-item-title-group"})
+                .append($("<code>", {class: "ticket-item-title"}).text(policyName))
+                .append($("<p>", {class: "ticket-item-subtitle"}).text("Authentication Policy")));
+        card.append($("<div>", {class: "ticket-item-card-header"})
+            .append(identity)
+            .append($("<span>", {class: "ticket-item-badge ticket-item-badge-catalog"})
+                .append($("<i>", {class: "mdi mdi-numeric", "aria-hidden": "true"}))
+                .append(document.createTextNode(`Order ${policyOrder}`))));
+        card.append($("<section>", {class: "ticket-card-fields"})
+            .append($("<div>", {class: "ticket-card-fields-title"})
+                .append($("<i>", {class: "mdi mdi-information-outline", "aria-hidden": "true"}))
+                .append(document.createTextNode(`${propertyCount} ${propertyCount === 1 ? "property" : "properties"}`)))
+            .append($("<p>", {class: "ticket-card-no-fields"})
+                .text(properties ? "Policy configuration details are available." : "No policy details are available.")));
+        if (properties) {
+            const button = $("<button>", {
+                type: "button",
+                class: "mdc-button mdc-button--raised authentication-policy-details-button",
+                title: `View details for ${policyName}`
+            }).append($("<span>", {class: "mdc-button__label"})
+                .append($("<i>", {class: "mdc-tab__icon mdi mdi-eye", "aria-hidden": "true"}))
+                .append(document.createTextNode("View Details")))
+                .on("click", () => PalantirAuthenticationPolicies.showDetails(cardData));
+            card.append($("<div>", {class: "authentication-policy-card-actions"}).append(button));
+        }
+        return card;
+    }
+
+    /**
+     * Show the properties of a policy in a dialog, as a table.
+     *
+     * @param policy the policy, with its name and properties
+     */
+    static showDetails(policy) {
+        const properties = PalantirAuthenticationPolicies.properties(policy);
         if (!properties) {
             return;
         }
-
         const dialog = $("<div>", {class: "authentication-policy-details-dialog"});
-        const detailsTable = $(
-            `<table class="mdc-data-table__table table table-striped noborder authentication-policy-details-table">
+        const detailsTable = $(palantirHtml`<table class="mdc-data-table__table table table-striped noborder authentication-policy-details-table">
                 <thead>
                     <tr class="mdc-data-table__header-row">
                         <th class="mdc-data-table__header-cell" role="columnheader" scope="col">Property</th>
@@ -1380,20 +1510,16 @@ async function initializeAuthenticationOperations() {
                     </tr>
                 </thead>
                 <tbody class="mdc-data-table__content"></tbody>
-            </table>`
-        );
-        const detailsBody = detailsTable.find("tbody");
+            </table>`);
+        const body = detailsTable.find("tbody");
         for (const [name, value] of Object.entries(properties)) {
-            const row = $("<tr>", {class: "mdc-data-table__row"});
-            row.append($("<td>", {class: "mdc-data-table__cell authentication-policy-property-name"})
-                .append($("<code>").text(name)));
-            row.append($("<td>", {class: "mdc-data-table__cell authentication-policy-property-value"})
-                .append($("<code>").text(authenticationPolicyPropertyValue(value))));
-            detailsBody.append(row);
+            body.append($("<tr>", {class: "mdc-data-table__row"})
+                .append($("<td>", {class: "mdc-data-table__cell authentication-policy-property-name"}).append($("<code>").text(name)))
+                .append($("<td>", {class: "mdc-data-table__cell authentication-policy-property-value"})
+                    .append($("<code>").text(PalantirAuthenticationPolicies.propertyValue(value)))));
         }
         dialog.append(detailsTable);
         $("body").append(dialog);
-
         let detailsDataTable;
         dialog.dialog({
             title: `Authentication Policy: ${policy.policyName}`,
@@ -1406,252 +1532,167 @@ async function initializeAuthenticationOperations() {
                     $(this).dialog("close");
                 }
             },
-            open: function () {
+            open: () => {
                 dialog.closest(".ui-dialog").addClass("authentication-policy-details-dialog-shell");
-                detailsDataTable = detailsTable.DataTable({
+                detailsDataTable = palantirDataTable(detailsTable, {
                     paging: false,
                     searching: false,
                     ordering: true,
                     info: false,
-                    autoWidth: false,
                     columns: [
                         {width: "35%"},
                         {width: "65%"}
-                    ],
-                    drawCallback: () => {
-                        detailsTable.find("tr").addClass("mdc-data-table__row");
-                        detailsTable.find("td").addClass("mdc-data-table__cell");
-                    }
+                    ]
                 });
                 cas.init(".authentication-policy-details-dialog-shell .ui-dialog-buttonpane");
             },
-            close: function () {
+            close: () => {
                 detailsDataTable?.destroy();
                 dialog.dialog("destroy").remove();
             }
         });
     }
+}
 
-    function setAuthenticationPoliciesStatus(icon, message) {
-        const status = $("#authenticationPoliciesStatus").empty();
-        if (!message) {
-            status.addClass("d-none");
-            return;
-        }
-        status.append($("<i>", {class: `mdi ${icon}`, "aria-hidden": "true"}));
-        status.append(document.createTextNode(message));
-        status.removeClass("d-none");
-    }
-
-    function createAuthenticationPolicyCard(policy) {
-        const policyName = String(policy?.name ?? "Unnamed policy");
-        const policyOrder = policy?.order ?? "N/A";
-        const cardData = {
-            policyName,
-            order: policyOrder,
-            properties: policy?.properties
-        };
-        const properties = authenticationPolicyProperties(cardData);
-        const propertyCount = properties ? Object.keys(properties).length : 0;
-        const card = $("<article>", {
-            class: "mdc-card ticket-item-card ticket-item-card-catalog authentication-policy-card",
-            "aria-label": `Authentication policy: ${policyName}`
-        });
-        const header = $("<div>", {class: "ticket-item-card-header"});
-        const identity = $("<div>", {class: "ticket-item-identity"});
-        identity.append($("<i>", {class: "mdi mdi-shield-account", "aria-hidden": "true"}));
-        const titleGroup = $("<div>", {class: "ticket-item-title-group"});
-        titleGroup.append($("<code>", {class: "ticket-item-title"}).text(policyName));
-        titleGroup.append($("<p>", {class: "ticket-item-subtitle"}).text("Authentication Policy"));
-        identity.append(titleGroup);
-        header.append(identity);
-        header.append($("<span>", {class: "ticket-item-badge ticket-item-badge-catalog"})
-            .append($("<i>", {class: "mdi mdi-numeric", "aria-hidden": "true"}))
-            .append(document.createTextNode(`Order ${policyOrder}`)));
-        card.append(header);
-
-        const fields = $("<section>", {class: "ticket-card-fields"});
-        fields.append($("<div>", {class: "ticket-card-fields-title"})
-            .append($("<i>", {class: "mdi mdi-information-outline", "aria-hidden": "true"}))
-            .append(document.createTextNode(
-                `${propertyCount} ${propertyCount === 1 ? "property" : "properties"}`
-            )));
-        fields.append($("<p>", {class: "ticket-card-no-fields"})
-            .text(properties ? "Policy configuration details are available." : "No policy details are available."));
-        card.append(fields);
-
-        if (properties) {
-            const actions = $("<div>", {class: "authentication-policy-card-actions"});
-            const detailsButton = $("<button>", {
-                type: "button",
-                class: "mdc-button mdc-button--raised authentication-policy-details-button",
-                title: `View details for ${policyName}`
-            });
-            detailsButton.append($("<span>", {class: "mdc-button__label"})
-                .append($("<i>", {
-                    class: "mdc-tab__icon mdi mdi-eye",
-                    "aria-hidden": "true"
-                }))
-                .append(document.createTextNode("View Details")));
-            detailsButton.on("click", () => showAuthenticationPolicyDetails(cardData));
-            actions.append(detailsButton);
-            card.append(actions);
-        }
-        return card;
-    }
-
-    if (CasActuatorEndpoints.authenticationPolicies()) {
-        $.get(CasActuatorEndpoints.authenticationPolicies(), response => {
-            const policies = Array.isArray(response)
-                ? [...response].sort((first, second) =>
-                    (first?.order ?? Number.MAX_SAFE_INTEGER) - (second?.order ?? Number.MAX_SAFE_INTEGER)
-                    || String(first?.name ?? "").localeCompare(String(second?.name ?? "")))
-                : [];
-            const cards = $("#authenticationPoliciesCards").empty();
-            $("#authenticationPoliciesCount").text(policies.length);
-            $("#authenticationPoliciesSummary").removeClass("d-none");
-            if (policies.length === 0) {
-                setAuthenticationPoliciesStatus("mdi-shield-off-outline",
-                    "No authentication policies are available.");
-                return;
-            }
-            setAuthenticationPoliciesStatus("", "");
-            for (const policy of policies) {
-                cards.append(createAuthenticationPolicyCard(policy));
-            }
-            cas.init("#authenticationPoliciesCards");
-        }).fail((xhr, status, error) => {
-            console.error("Error fetching data:", error);
-            $("#authenticationPoliciesCards").empty();
-            $("#authenticationPoliciesSummary").addClass("d-none");
-            setAuthenticationPoliciesStatus("mdi-alert-circle", "Unable to load authentication policies.");
-            displayBanner(xhr);
-        });
-    }
-
-    let toolbarEntries = `
-        <button type="button" id="loadExternalIdentityProvidersTableButton"
-                onclick="loadExternalIdentityProvidersTable()"
-                title="Reload external identity providers from sources"
-                class="mdc-button mdc-button--raised mr-2">
-            <span class="mdc-button__label"><i class="mdc-tab__icon mdi mdi-refresh" aria-hidden="true"></i>Reload</span>
-        </button>
-    `;
-
-    if (PalantirDashboardConfiguration.mutablePropertySourcesAvailable() && CasActuatorEndpoints.casConfig()) {
-        toolbarEntries += `
+/**
+ * The toolbar of the external identity providers: Reload, and New where providers can be added.
+ */
+class PalantirExternalIdentityProviders {
+    static toolbar() {
+        const toolbar = $("#delegatedClientsToolbar").html(palantirHtml`
+            <button type="button" id="loadExternalIdentityProvidersTableButton"
+                    title="Reload external identity providers from sources"
+                    class="mdc-button mdc-button--raised mr-2">
+                <span class="mdc-button__label"><i class="mdc-tab__icon mdi mdi-refresh" aria-hidden="true"></i>Reload</span>
+            </button>
+            ${palantirAuthenticationConfigurable() && palantirHtml`
             <button type="button" data-palantir-write="casConfig" id="newExternalIdentityProvider"
-                    onclick="newExternalIdentityProvider()"
                     title="Create a new external identity provider"
                     class="mdc-button mdc-button--raised">
                 <span class="mdc-button__label"><i class="mdc-tab__icon mdi mdi-plus-thick" aria-hidden="true"></i>New</span>
-            </button>
-        `;
+            </button>`}`);
+        toolbar.find("#loadExternalIdentityProvidersTableButton").on("click", () => loadExternalIdentityProvidersTable());
+        toolbar.find("#newExternalIdentityProvider").on("click", () => newExternalIdentityProvider());
+        cas.init("#delegatedClientsToolbar");
     }
+}
 
-    $("#delegatedClientsToolbar").html(toolbarEntries);
-    cas.init("#delegatedClientsToolbar");
+/**
+ * Password management: send a user password reset instructions, or read a user's password history.
+ */
+class PalantirPasswordManagement {
+    static historyTable = null;
 
-    await loadExternalIdentityProvidersTable();
+    static historyShown = null;
 
-    if (CasActuatorEndpoints.passwordManagement()) {
+    static initialize() {
         showElements($("#passwordmanagement").parent());
+        $("#pmInitiateButton").on("click", () => PalantirPasswordManagement.sendReset());
+        PalantirPasswordManagement.historyTable = palantirDataTable($("#pmPasswordHistoryTable"), {
+            order: [[0, "asc"]]
+        });
+        $("#pmFetchHistoryButton").on("click", () => PalantirPasswordManagement.readHistory());
+    }
 
-        $("#pmInitiateButton").on("click", () => {
-            const form = document.getElementById("fmPasswordReset");
-            if (!form.reportValidity()) {
-                return;
-            }
-            const username = $("#pmUsername").val().trim();
-            const service = $("#pmService").val().trim();
-            $.ajax({
-                url: `${CasActuatorEndpoints.passwordManagement()}/reset/requests/${encodeURIComponent(username)}`,
-                method: "POST",
-                data: {service: service},
-                statusCode: {
-                    200: () => {
-                        PalantirDialogs.done("Password Reset Sent", `Password reset instructions have been sent for ${username}.`);
-                    }
-                },
-                error: (xhr) => {
-                    if (xhr?.statusText !== PALANTIR_READ_ONLY) {
-                        PalantirDialogs.error("Password Reset Could Not Be Sent",
-                            `Failed to send password reset for ${username}. ${xhr.responseText || "An unknown error occurred."}`);
-                    }
+    static sendReset() {
+        if (!document.getElementById("fmPasswordReset").reportValidity()) {
+            return;
+        }
+        const username = $("#pmUsername").val().trim();
+        const service = $("#pmService").val().trim();
+        $.ajax({
+            url: `${CasActuatorEndpoints.passwordManagement()}/reset/requests/${encodeURIComponent(username)}`,
+            method: "POST",
+            data: {service},
+            statusCode: {
+                200: () => PalantirDialogs.done("Password Reset Sent", `Password reset instructions have been sent for ${username}.`)
+            },
+            error: xhr => {
+                if (xhr?.statusText !== PALANTIR_READ_ONLY) {
+                    PalantirDialogs.error("Password Reset Could Not Be Sent",
+                        `Failed to send password reset for ${username}. ${xhr.responseText || "An unknown error occurred."}`);
                 }
-            });
-        });
-
-        const pmPasswordHistoryTable = $("#pmPasswordHistoryTable").DataTable({
-            pageLength: 10,
-            autoWidth: false,
-            order: [[0, "asc"]],
-            drawCallback: () => decoratePalantirTableRows("#pmPasswordHistoryTable")
-        });
-
-        let pmPasswordHistoryShown = null;
-        $("#pmFetchHistoryButton").on("click", async () => {
-            const form = document.getElementById("fmPasswordHistory");
-            if (!form.reportValidity()) {
-                return;
-            }
-            const username = $("#pmHistoryUsername").val().trim();
-            const {answered, value: records} = await PalantirBusy.during({
-                region: "#passwordmanagement-tab",
-                after: "#fmPasswordHistory",
-                button: "#pmFetchHistoryButton",
-                label: `Reading the password history of ${username}`,
-                failure: `The password history of ${username} could not be read`,
-                showing: () => pmPasswordHistoryShown === null ? null : `the password history of ${pmPasswordHistoryShown}`,
-                request: () => $.get(`${CasActuatorEndpoints.passwordManagement()}/history/${encodeURIComponent(username)}`)
-            });
-            if (answered) {
-                pmPasswordHistoryShown = username;
-                pmPasswordHistoryTable.clear();
-                pmPasswordHistoryTable.rows.add((Array.isArray(records) ? records : []).map(record => [
-                    `${palantirCode(record.id)}`,
-                    escapePalantirMarkup(record.username),
-                    `${palantirCode(record.password)}`,
-                    escapePalantirMarkup(record.recordDate)
-                ]));
-                pmPasswordHistoryTable.draw();
             }
         });
     }
 
-    if (CasActuatorEndpoints.impersonation()) {
+    /**
+     * Read the password history of the username in the form and show it.
+     */
+    static async readHistory() {
+        if (!document.getElementById("fmPasswordHistory").reportValidity()) {
+            return;
+        }
+        const username = $("#pmHistoryUsername").val().trim();
+        const {answered, value: records} = await PalantirBusy.during({
+            region: "#passwordmanagement-tab",
+            after: "#fmPasswordHistory",
+            button: "#pmFetchHistoryButton",
+            label: `Reading the password history of ${username}`,
+            failure: `The password history of ${username} could not be read`,
+            showing: () => PalantirPasswordManagement.historyShown === null ? null : `the password history of ${PalantirPasswordManagement.historyShown}`,
+            request: () => $.get(`${CasActuatorEndpoints.passwordManagement()}/history/${encodeURIComponent(username)}`)
+        });
+        if (!answered) {
+            return;
+        }
+        const table = PalantirPasswordManagement.historyTable;
+        PalantirPasswordManagement.historyShown = username;
+        table.clear();
+        table.rows.add((Array.isArray(records) ? records : []).map(record => [
+            palantirCode(record.id),
+            escapePalantirMarkup(record.username),
+            palantirCode(record.password),
+            escapePalantirMarkup(record.recordDate)
+        ]));
+        table.draw();
+    }
+}
+
+/**
+ * Impersonation: the accounts a user may sign in as, and the attributes of one of them.
+ */
+class PalantirSurrogateLookup {
+    static initialize() {
         showElements($("#surrogacy").parent());
         $("#surrogateAccountsCards").off("click").on("click", "[data-surrogate-attributes]", event => {
             resolveSurrogateAccountAttributes(String($(event.currentTarget).attr("data-surrogate-attributes")));
         });
-
-        $("#fetchSurrogateAccountsButton").on("click", () => {
-            const form = document.getElementById("fmSurrogateAccounts");
-            if (!form.reportValidity()) {
-                return;
-            }
-            const username = $("#surrogateUsername").val().trim();
-            $.ajax({
-                url: `${CasActuatorEndpoints.impersonation()}/${encodeURIComponent(username)}`,
-                method: "GET",
-                contentType: "application/json",
-                success: accounts => renderSurrogateAccounts(username, Array.isArray(accounts) ? accounts : []),
-                error: (xhr) => {
-                    console.error("Error fetching surrogate accounts:", xhr.responseText);
-                    hideElements($("#surrogateAccountsContainer"));
-                    displayBanner(xhr);
-                }
-            });
-        });
+        $("#fetchSurrogateAccountsButton").on("click", () => PalantirSurrogateLookup.read());
     }
 
-    const passwordlessEndpoint = CasActuatorEndpoints.passwordless();
-    if (passwordlessEndpoint) {
+    static read() {
+        if (!document.getElementById("fmSurrogateAccounts").reportValidity()) {
+            return;
+        }
+        const username = $("#surrogateUsername").val().trim();
+        $.ajax({
+            url: `${CasActuatorEndpoints.impersonation()}/${encodeURIComponent(username)}`,
+            method: "GET",
+            contentType: "application/json",
+            success: accounts => renderSurrogateAccounts(username, Array.isArray(accounts) ? accounts : []),
+            error: xhr => {
+                console.error("Error fetching surrogate accounts:", xhr.responseText);
+                hideElements($("#surrogateAccountsContainer"));
+                displayBanner(xhr);
+            }
+        });
+    }
+}
+
+/**
+ * Passwordless accounts: look an account up by username and show it with its resolved attributes.
+ */
+class PalantirPasswordlessLookup {
+    static LOOKING = palantirHtml`<i class="mdc-tab__icon mdi mdi-loading mdi-spin" aria-hidden="true"></i>Looking Up...`;
+
+    static LOOK_UP = palantirHtml`<i class="mdc-tab__icon mdi mdi-magnify" aria-hidden="true"></i>Look Up Account`;
+
+    static initialize() {
         showElements($("#passwordless").parent());
-        passwordlessAccountAttributesTable = $("#passwordlessAccountAttributesTable").DataTable({
+        passwordlessAccountAttributesTable = palantirDataTable($("#passwordlessAccountAttributesTable"), {
             pageLength: 5,
             lengthMenu: [5, 10, 25, 50],
-            autoWidth: false,
             order: [[0, "asc"]],
             language: {
                 emptyTable: "The account store did not return resolved attributes."
@@ -1665,60 +1706,56 @@ async function initializeAuthenticationOperations() {
                     targets: [0, 1],
                     render: palantirTextColumn
                 }
-            ],
-            drawCallback: () => decoratePalantirTableRows("#passwordlessAccountAttributesTable")
+            ]
         });
-
         $("#fmPasswordlessAccount").off("submit.passwordless").on("submit.passwordless", event => {
             event.preventDefault();
-            const form = document.getElementById("fmPasswordlessAccount");
-            if (!form.reportValidity()) {
-                return;
-            }
-
-            const username = $("#passwordlessUsername").val().trim();
-            const $button = $("#fetchPasswordlessAccountButton");
-            const $buttonLabel = $button.find(".mdc-button__label");
-            $button.prop("disabled", true);
-            $buttonLabel.html('<i class="mdc-tab__icon mdi mdi-loading mdi-spin" aria-hidden="true"></i>Looking Up...');
-            hideElements($("#passwordlessAccountResult"));
-            hideElements($("#passwordlessAccountLookupMessage"));
-            showPasswordlessAccountProgress(username);
-
-            $.ajax({
-                url: passwordlessEndpoint,
-                method: "GET",
-                data: {username: username},
-                dataType: "json",
-                success: account => {
-                    if (account) {
-                        hideElements($("#passwordlessAccountLookupMessage"));
-                        renderPasswordlessAccount(account);
-                    } else {
-                        showPasswordlessAccountMessage("warning", `No passwordless account was found for ${username}.`);
-                    }
-                },
-                error: xhr => {
-                    if (xhr.status === 404) {
-                        showPasswordlessAccountMessage("warning", `No passwordless account was found for ${username}.`);
-                    } else {
-                        console.error("Error fetching passwordless account:", xhr.responseText);
-                        showPasswordlessAccountMessage("danger", `Unable to retrieve the passwordless account for ${username}.`);
-                    }
-                },
-                complete: () => {
-                    Swal.close();
-                    $button.prop("disabled", false);
-                    $buttonLabel.html('<i class="mdc-tab__icon mdi mdi-magnify" aria-hidden="true"></i>Look Up Account');
-                }
-            });
+            PalantirPasswordlessLookup.read();
         });
-    } else {
-        hideElements($("#passwordless").parent());
-        hideElements($("#passwordlessauthn-tab"));
     }
 
-    initializeInterruptInquiry();
-    PalantirCredentialStatus.initialize();
-    PalantirDeferredIssuance.initialize();
+    /**
+     * Look up the account of the username in the form, with the button busy until CAS answers.
+     */
+    static read() {
+        if (!document.getElementById("fmPasswordlessAccount").reportValidity()) {
+            return;
+        }
+        const username = $("#passwordlessUsername").val().trim();
+        const button = $("#fetchPasswordlessAccountButton");
+        const label = button.find(".mdc-button__label");
+        button.prop("disabled", true);
+        label.html(PalantirPasswordlessLookup.LOOKING);
+        hideElements($("#passwordlessAccountResult"));
+        hideElements($("#passwordlessAccountLookupMessage"));
+        showPasswordlessAccountProgress(username);
+        const missing = `No passwordless account was found for ${username}.`;
+        $.ajax({
+            url: CasActuatorEndpoints.passwordless(),
+            method: "GET",
+            data: {username},
+            dataType: "json",
+            success: account => {
+                if (account) {
+                    hideElements($("#passwordlessAccountLookupMessage"));
+                    renderPasswordlessAccount(account);
+                } else {
+                    showPasswordlessAccountMessage("warning", missing);
+                }
+            },
+            error: xhr => {
+                if (xhr.status === 404) {
+                    showPasswordlessAccountMessage("warning", missing);
+                } else {
+                    console.error("Error fetching passwordless account:", xhr.responseText);
+                    showPasswordlessAccountMessage("danger", `Unable to retrieve the passwordless account for ${username}.`);
+                }
+            },
+            complete: () => {
+                Swal.close();
+                button.prop("disabled", false);
+                label.html(PalantirPasswordlessLookup.LOOK_UP);
+            }
+        });
+    }
 }

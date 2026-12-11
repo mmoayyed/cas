@@ -33,14 +33,11 @@ class PalantirDeferredIssuance {
         if (PalantirDeferredIssuance.table !== null) {
             return;
         }
-        PalantirDeferredIssuance.table = $("#deferredIssuanceTable").DataTable({
-            pageLength: 10,
-            autoWidth: false,
+        PalantirDeferredIssuance.table = palantirDataTable($("#deferredIssuanceTable"), {
             order: [[6, "desc"]],
             columnDefs: [
                 {targets: 6, render: (data, type, row) => type === "sort" || type === "type" ? row.createdAt : data}
-            ],
-            drawCallback: () => decoratePalantirTableRows("#deferredIssuanceTable")
+            ]
         });
         initializeDataTableContextMenu({
             table: PalantirDeferredIssuance.table,
@@ -112,9 +109,7 @@ class PalantirDeferredIssuance {
             3: `<span title="${escapePalantirMarkup(kind)}">${escapePalantirMarkup(name)}</span>`,
             4: escapePalantirMarkup(String(transaction.credentials ?? "")),
             5: `<span class="audit-action-tag audit-action-${status.tone}">${escapePalantirMarkup(status.label)}</span>`,
-            6: Number.isFinite(created) && created > 0
-                ? `<span title="${escapePalantirMarkup(new Date(created).toISOString())}">${escapePalantirMarkup(new Date(created).toLocaleString())}</span>`
-                : "",
+            6: Number.isFinite(created) && created > 0 ? palantirTimeMarkup(created) : "",
             createdAt: Number.isFinite(created) ? created : 0,
             transactionId: transaction.transactionId,
             principal: transaction.principal,

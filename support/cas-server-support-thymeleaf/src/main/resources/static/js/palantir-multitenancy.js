@@ -4,13 +4,11 @@ async function initializeMultitenancyOperations() {
     const tenantsToolbar = document.createElement("div");
     tenantsToolbar.innerHTML = `
         <button type="button" data-palantir-write="multitenancy" id="newTenantButton"
-                onclick="newTenant()"
                 title="Create New Tenant"
                 class="mdc-button mdc-button--raised">
             <span class="mdc-button__label"><i class="mdc-tab__icon mdi mdi-plus-thick" aria-hidden="true"></i>New</span>
         </button>
         <button type="button" id="exportTenantsButton"
-                onclick="exportTenants()"
                 title="Export Tenants"
                 class="mdc-button mdc-button--raised ms-2">
             <span class="mdc-button__label"><i class="mdc-tab__icon mdi mdi-download" aria-hidden="true"></i>Export</span>
@@ -23,13 +21,13 @@ async function initializeMultitenancyOperations() {
         <input type="file" id="importTenantsFile" accept=".json,application/json" hidden/>
     `;
 
-    const tenantsTable = $("#tenantsTable").DataTable({
-        pageLength: 10,
-        autoWidth: false,
+    $(tenantsToolbar).find("#newTenantButton").on("click", () => newTenant());
+    $(tenantsToolbar).find("#exportTenantsButton").on("click", () => exportTenants());
+
+    const tenantsTable = palantirDataTable($("#tenantsTable"), {
         layout: {
             topStart: tenantsToolbar
-        },
-        drawCallback: () => decoratePalantirTableRows("#tenantsTable")
+        }
     });
 
     initializeDataTableContextMenu({

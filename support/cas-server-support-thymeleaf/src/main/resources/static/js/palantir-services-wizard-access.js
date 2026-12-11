@@ -155,14 +155,15 @@ function createRegisteredServiceMultifactorPolicy() {
         required: false,
         containerId: "editServiceWizardMenuItemMfaPolicy",
         title: "Specifies the request IP address pattern that bypasses multifactor authentication."
-    }).after(`
+    }).after($(`
        <button class="mdc-button mdc-button--unelevated mdc-input-group-append mdc-icon-button mr-2" 
-                type="button"
-                onclick="validatePattern(this, '#registeredServiceMfaBypassRequestIpPattern')">
+                type="button">
             <i class="mdi mdi-check-circle" aria-hidden="true"></i>
             <span class="sr-only">Validate</span>
         </button>
-    `);
+    `).on("click", function () {
+        validatePattern(this, "#registeredServiceMfaBypassRequestIpPattern");
+    }));
 
     if (PalantirDashboardConfiguration.scriptFactoryAvailable()) {
         const scriptInput = createInputField({

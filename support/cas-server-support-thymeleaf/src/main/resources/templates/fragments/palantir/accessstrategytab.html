@@ -105,7 +105,7 @@
                     CAS uses for it.</p>
 
                 <section class="palantir-matching">
-                    <form id="fmApplicationMatching" class="palantir-access__card palantir-matching__form" onsubmit="return false;" novalidate>
+                    <form id="fmApplicationMatching" class="palantir-access__card palantir-matching__form" data-palantir-no-submit novalidate>
                         <label class="palantir-access__field palantir-matching__field">
                             <i class="mdi mdi-link-variant" aria-hidden="true"></i>
                             <span class="palantir-sr-only">Service URL or entity id</span>
@@ -139,7 +139,7 @@
             <div id="heimdall-tab">
                <p>Examine the list of authorizable resources and APIs registered with the CAS authorization engine.</p>
 
-                <div id="newHeimdallResourceDialogFields" style="display: none">
+                <div id="newHeimdallResourceDialogFields" class="palantir-hidden">
                     <div th:replace="~{fragments/switchbutton :: switchbutton (id='showHeimdallResourceJsonEditor', label='#Show JSON Editor', cssClass='always-show', selected=true, dataAttrs='changeEventHandler=toggleHeimdallResourceEditorVisibility')}"/>
                     <div th:replace="~{fragments/switchbutton :: switchbutton (id='heimdallEnforceAllPolicies', label='#Enforce All Policies', cssClass='always-show mb-2', selected=false, dataAttrs='changeEventHandler=generateHeimdallResourcePayload')}"/>
                 </div>

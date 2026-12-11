@@ -16,7 +16,7 @@
             </ul>
             <div id="attributeresolution-tab">
                  <p>You can examine person attributes from the CAS attribute repositories.</p>
-                <form id="fmPersonDirectory" class="d-block" onsubmit="return false;">
+                <form id="fmPersonDirectory" class="d-block" data-palantir-no-submit>
                     <section class="cas-field form-group my-3 mdc-input-group d-flex">
                         <div class="mdc-input-group-field mdc-input-group-field-append w-100">
                             <label for="personUsername"
@@ -64,7 +64,7 @@
                     An attribute definition allows one to describe metadata about necessary attributes
                     with special decorations to be considered during attribute resolution and release.
                 </p>
-                <div id="newAttributeDefinitionDialogFields" style="display:none;">
+                <div id="newAttributeDefinitionDialogFields" class="palantir-hidden">
                     <div th:replace="~{fragments/switchbutton :: switchbutton (id='showAttrDefEditor', label='#Show JSON Editor', cssClass='always-show pb-2 pt-2', selected=true, dataAttrs='changeEventHandler=toggleAttrDefEditorVisibility')}"/>
                     <div th:replace="~{fragments/switchbutton :: switchbutton (id='attributeDefinitionScoped', label='#Scoped', cssClass='always-show pt-1 pb-1')}"/>
                     <div th:replace="~{fragments/switchbutton :: switchbutton (id='attributeDefinitionEncrypted', label='#Encrypted', cssClass='always-show pt-1 pb-1')}"/>

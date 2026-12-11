@@ -628,14 +628,15 @@ function createRegisteredServiceUsernameAttributeProvider() {
         required: false,
         containerId: "editServiceWizardMenuItemUsernameAttribute",
         title: "Specifies a regex pattern to remove from the username."
-    }).after(`
+    }).after($(`
        <button class="mdc-button mdc-button--unelevated mdc-input-group-append mdc-icon-button mr-2" 
-                type="button"
-                onclick="validatePattern(this, '#registeredServiceUsernameAttributeRemovePattern')">
+                type="button">
             <i class="mdi mdi-check-circle" aria-hidden="true"></i>
             <span class="sr-only">Validate</span>
         </button>
-    `);
+    `).on("click", function () {
+        validatePattern(this, "#registeredServiceUsernameAttributeRemovePattern");
+    }));
 
     createSelectField({
         cssClasses: "DefaultRegisteredServiceUsernameProvider",

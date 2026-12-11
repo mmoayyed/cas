@@ -33,7 +33,7 @@
             
             <div id="mfadevices-tab">
                 <p>You can examine multifactor registered devices for a given user.</p>
-                <form id="fmMfaDevices" class="d-block" onsubmit="return false;">
+                <form id="fmMfaDevices" class="d-block" data-palantir-no-submit>
                     <section class="cas-field form-group my-3 mdc-input-group d-flex">
                         <div class="mdc-input-group-field mdc-input-group-field-append w-100">
                             <label for="mfaUsername"
@@ -85,7 +85,7 @@
             </div>
             <div id="trustedmfadevices-tab">
                 <p>You can examine trusted multifactor registered devices for a given user.</p>
-                <form id="fmTrustedMfaDevices" class="d-block" onsubmit="return false;">
+                <form id="fmTrustedMfaDevices" class="d-block" data-palantir-no-submit>
                     <section class="cas-field form-group my-3 mdc-input-group d-flex">
                         <div class="mdc-input-group-field mdc-input-group-field-append w-100">
                             <label for="mfaTrustedUsername"
