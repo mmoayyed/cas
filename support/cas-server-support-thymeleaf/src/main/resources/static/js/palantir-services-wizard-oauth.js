@@ -211,6 +211,19 @@ function createRegisteredServiceOidcTokenExchangePolicy() {
     createInputField({
         cssClasses: "hide DefaultRegisteredServiceOAuthTokenExchangePolicy",
         paramType: "org.apereo.cas.support.oauth.services.DefaultRegisteredServiceOAuthTokenExchangePolicy",
+        labelTitle: "Allowed Subject Audiences (separated by comma)",
+        name: "registeredServiceOAuthTokenExchangePolicyAllowedSubjectAudiences",
+        paramName: "tokenExchangePolicy.allowedSubjectAudiences",
+        required: false,
+        containerId: "editServiceWizardMenuItemOAuthOidcTokenExchangePolicy",
+        title: "Define the audiences other than CAS, separated by comma and each matching exactly, that tokens of the issuers outside CAS this application exchanges may name, such as the client id the application has at such an issuer. Tokens naming only audiences of other applications are refused."
+    }).data("renderer", function (value) {
+        return ["java.util.HashSet", value.split(",").filter(v => v != null && v !== "")];
+    });
+
+    createInputField({
+        cssClasses: "hide DefaultRegisteredServiceOAuthTokenExchangePolicy",
+        paramType: "org.apereo.cas.support.oauth.services.DefaultRegisteredServiceOAuthTokenExchangePolicy",
         labelTitle: "Allowed Token Types(s) (separated by comma)",
         name: "registeredServiceOAuthTokenExchangePolicyAllowedTokenTypes",
         paramName: "tokenExchangePolicy.allowedTokenTypes",

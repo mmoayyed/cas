@@ -95,7 +95,7 @@ General OAuth/OIDC protocol rules (resource indicators, DPoP, request objects) a
   match) lists the issuers an application accepts, for token exchange subjects and ID-JAG redemption alike. Token
   exchange: `findOutsideIssuer` (base validator; `jwt`, OIDC also `id_token`; never CAS's own issuers) routes the
   subject to `verifyOutsideSubjectToken` (policy listing the issuer checked before any fetch; `aud` =
-  `getOwnAudiences()` or the issuer's settings audiences, no `act`, `cnf` proven through `OAuth20Utils.isConfirmationProven`
+  `getOwnAudiences()` or an audience the client's policy lists (`allowedSubjectAudiences`, exact; never issuer-wide settings, which let client B exchange client A's tokens), no `act`, `cnf` proven through `OAuth20Utils.isConfirmationProven`
   (`invalid_dpop_proof` / certificate `invalid_request`), a public client only with a bound token; claims kept as
   `OUTSIDE_SUBJECT_CLAIMS`) and `verifyOutsideSubject` (no actor token, access token or JWT only); the subject belongs to the requester. The extractor treats the subject as outside only when the validator kept
   those claims, builds the user with `buildOutsideSubjectProfile` (principal resolution of `sub`; a `NullPrincipal`
@@ -107,8 +107,16 @@ General OAuth/OIDC protocol rules (resource indicators, DPoP, request objects) a
   jwt-bearer classes skip those, and the interceptor authenticates jwt-bearer requests whose extractor
   `requestMustBeAuthenticated()`. Checks: issuer listed, `aud` exactly the CAS issuer, `client_id` the authenticated
   client, no `act`, `cnf` proven (`OAuth20Utils.isConfirmationProven`: `jkt` against the DPoP confirmation, `x5t#S256` against
-  the certificate digest, else refused), a public client only with a bound grant (draft 4.4), `jwt-dpop` not supported, resources valid and allowed, scopes from the `scope` claim, no refresh token; every refusal is
-  `invalid_grant` (extractor exceptions). Discovery adds `authorization_grant_profiles_supported` when jwt-bearer is
+  the certificate digest, else refused), `jti` and `iat` present (draft 3.1), a public client only with a bound grant
+  (draft 4.4), `jwt-dpop` not supported, resources valid, issued for those the client may ask for (a subset), scopes from
+  the `scope` claim, no refresh token. Each grant is redeemed once (draft 4.4.4): a service-less `TransientSessionTicket`
+  keyed by a digest of issuer + `jti`, recorded after the access strategy passes and kept until `exp` plus
+  `OAuth20TrustedIssuers.MAXIMUM_CLOCK_SKEW` (a stateless registry keeps none). Error codes follow draft 4.4.3:
+  verification failures and replays are `invalid_grant` (plain extractor exceptions); a public client with an unbound
+  grant is `invalid_client` (`OAuth20InvalidClientException`); no acceptable resource, or an access strategy refusing
+  the user (`PrincipalException`/`UnauthorizedServiceException` only), is `access_denied` (`OAuth20AccessDeniedException`);
+  an issuer the policy does not list stays `invalid_grant`, checked before any key fetch. `ACCESS_TOKEN_RESPONSE_EXCEPTIONS`
+  is a `Map.of` at its 10-pair limit; switch to `Map.ofEntries` before adding another. Discovery adds `authorization_grant_profiles_supported` when jwt-bearer is
   supported and trusted issuers exist. Tests: `OidcAccessTokenEndpointControllerTests.MvcTests` (trusted issuer from
   `trusted-issuer-jwks.json`), `DefaultOAuth20TrustedIssuersTests` (in the OIDC test tree); scenario `oidc-token-exchange` signs with `trusted-issuer-keys.json` (`*.jwks` files under ci/tests/puppeteer are git-ignored).
 - Token exchange resolves each token, application, ID token and native SSO session once per request through

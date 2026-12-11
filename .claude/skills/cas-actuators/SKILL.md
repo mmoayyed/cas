@@ -130,3 +130,6 @@ description: "Review and change CAS actuator endpoints: the security filter chai
   sees values after conversion, so a boolean would fail before it could be decrypted.
 - `casConfig` `/encrypt` and `/decrypt` answer 400 when the cipher fails; Palantir only offers encryption when the dashboard
   model's `configurationEncryptionAvailable` is true.
+- Imports: an archive goes through `BaseCasRestActuatorEndpoint.importArchive` (1 MiB a record, 64 MiB in all, 413 above);
+  a single JSON record goes through `readImportedRecord` (same 1 MiB, `importedRecordTooLarge()` answers 413). Never read
+  a request body with `IOUtils.toString`/`readAllBytes` in an endpoint: the body is unbounded.

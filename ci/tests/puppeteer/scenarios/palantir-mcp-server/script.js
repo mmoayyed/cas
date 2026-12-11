@@ -1,4 +1,4 @@
-/* global $, CasActuatorEndpoints, CAS_FEATURES, PalantirMcp, PalantirMcpAccess, PalantirScripts, Tabs, currentActiveTab */
+/* global $, CasActuatorEndpoints, CAS_FEATURES, PalantirMcp, PalantirMcpAccess, PalantirScripts, Swal, Tabs, currentActiveTab */
 const assert = require("assert");
 const cas = require("../../cas.js");
 
@@ -31,7 +31,16 @@ async function openMcpServer(page) {
 }
 
 /**
- * Connect with MCP credentials through the connect dialog.
+ * Wait for a dialog to close; until its backdrop is gone, it takes the clicks meant for the page.
+ *
+ * @param page the puppeteer page
+ */
+async function waitForDialogToClose(page) {
+    await page.waitForFunction(() => !Swal.isVisible() && $(".swal2-container").length === 0, {timeout: 10000});
+}
+
+/**
+ * Connect with MCP credentials through the connect dialog, and wait for the dialog to close.
  *
  * @param page the puppeteer page
  * @param username the username
@@ -43,6 +52,7 @@ async function connect(page, username) {
     await page.type("#mcpPassword", "Mellon");
     await page.keyboard.press("Enter");
     await page.waitForFunction(() => PalantirMcp.connection !== null && PalantirMcp.allowed !== null, {timeout: 30000});
+    await waitForDialogToClose(page);
     const connected = await page.$eval("#mcpConnection", (element) => element.textContent);
     assert(connected.includes(username), connected);
     assert(await page.evaluate(() => !$("#mcpDetail .palantir-mcp__actions").prop("hidden")), "The run buttons show once connected");
@@ -80,6 +90,7 @@ async function verifyReadTool(page) {
     assert(result.ok && result.text.includes("Succeeded") && result.text.includes("https://localhost:8443"));
     await page.click("#mcpConnection [data-mcp-action='disconnect']");
     await page.waitForFunction(() => PalantirMcp.connection === null, {timeout: 10000});
+    await page.waitForSelector("#mcpConnection [data-mcp-action='connect']", {visible: true, timeout: 10000});
     await cas.logg("An MCP administrator runs a read tool from Palantir");
 }
 
@@ -99,6 +110,7 @@ async function verifyConfirmedChange(page) {
     await cas.log(`Declined: ${JSON.stringify(declined).slice(0, 300)}`);
     assert(!declined.ok && !declined.confirmed && declined.text.includes("not confirmed"));
 
+    await waitForDialogToClose(page);
     await page.click("#mcpDetail [type=submit]");
     await page.waitForSelector(".swal2-popup [data-mcp-elicit='confirm']", {visible: true, timeout: 30000});
     await page.click(".swal2-popup [data-mcp-elicit='confirm']");

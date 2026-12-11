@@ -164,6 +164,14 @@ Protocol behavior (token errors, resource indicators, discovery, DPoP, client ID
   `.param()` sets no query string, so a URL-only reading misses them. They must come from where the callback can read and
   remove them: a `prompt` inside a request object or a pushed authorization request is not read, because the callback
   cannot drop it from the saved URL after a fresh login and the browser would go back to the login without end.
+- In OIDC, a `prompt` or `max_age` of the request object or pushed authorization request replaces the one of the
+  authorize URL or form (RFC 9101 §5, OIDC Core 6.3.3): `OidcRequestParameterResolver.resolveRequestedPromptValues` returns
+  the embedded values alone (minus `login`, kept in `OidcEmbeddedFreshLogin`), and every URL-based `max_age` check is gated
+  by `OidcRequestSupport.isEmbeddedRequestParameter(..., MAX_AGE)` (interceptor, redirect action builder, callback resolver).
+- `OidcUnmetAuthenticationRequirementWebflowExceptionHandler` sends `unmet_authentication_requirements` through the
+  authorization model-and-view builder: the requested `response_mode`, else the fragment for response types with `token`
+  or `id_token`; a redirect view becomes `requestScope.url`, a form post fills `originalUrl`/`parameters` and answers `post`
+  (the login flow's authentication failure state has a `post` transition to the post view).
 - Access strategies at the authorization endpoint (`buildAccessStrategyPrincipal`) and at the authorization-code exchange
   see the principal's attributes merged with the attributes of the SSO session's root authentication (TGT id from the
   profile attribute `TicketGrantingTicket.class.getName()`; the profile's authentication attributes when stateless), as

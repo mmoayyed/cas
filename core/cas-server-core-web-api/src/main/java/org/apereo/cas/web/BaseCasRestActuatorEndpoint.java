@@ -72,6 +72,33 @@ public abstract class BaseCasRestActuatorEndpoint extends BaseCasActuatorEndpoin
     }
 
     /**
+     * Read one record submitted to an import as a document of its own, with the size limit that applies to each record of
+     * an imported archive, so that a request body is never read whole into memory whatever its size.
+     *
+     * @param input the request body
+     * @return the record, or nothing when it is larger than an imported record may be
+     * @throws IOException when the body cannot be read
+     */
+    protected static Optional<String> readImportedRecord(final InputStream input) throws IOException {
+        val bytes = input.readNBytes(MAXIMUM_IMPORTED_RECORD_SIZE + 1);
+        if (bytes.length > MAXIMUM_IMPORTED_RECORD_SIZE) {
+            LOGGER.warn("Unable to import a record larger than [{}] bytes", MAXIMUM_IMPORTED_RECORD_SIZE);
+            return Optional.empty();
+        }
+        return Optional.of(new String(bytes, StandardCharsets.UTF_8));
+    }
+
+    /**
+     * The answer to a record that is larger than an imported record may be.
+     *
+     * @param <T> the type of the answer
+     * @return the answer
+     */
+    protected static <T> ResponseEntity<T> importedRecordTooLarge() {
+        return ResponseEntity.status(HttpStatus.CONTENT_TOO_LARGE).build();
+    }
+
+    /**
      * Import every record of a zip archive, as an export writes it, one record per file. An archive with a file, or
      * files together, larger than the import allows is refused as too large, and nothing of it is imported.
      *

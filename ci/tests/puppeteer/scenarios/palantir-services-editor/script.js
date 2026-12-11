@@ -1017,6 +1017,7 @@ async function verifyAdditionalPolicyTypesRoundTrip(page) {
             allowedSubjectClientIds: ["java.util.HashSet", ["subject-client"]],
             allowedActorClientIds: ["java.util.HashSet", ["actor-client"]],
             allowedSubjectIssuers: ["java.util.HashSet", ["https://idp.example.org"]],
+            allowedSubjectAudiences: ["java.util.HashSet", ["outside-client"]],
             requireActorToken: true,
             allowRefreshTokenSubject: true,
             allowedActorsAttribute: "delegates",
@@ -1030,6 +1031,7 @@ async function verifyAdditionalPolicyTypesRoundTrip(page) {
     assert(JSON.stringify(exchange.allowedSubjectClientIds).includes("subject-client"));
     assert(JSON.stringify(exchange.allowedActorClientIds).includes("actor-client"));
     assert(JSON.stringify(exchange.allowedSubjectIssuers).includes("https://idp.example.org"));
+    assert(JSON.stringify(exchange.allowedSubjectAudiences).includes("outside-client"));
     assert(exchange.requireActorToken === true);
     assert(exchange.allowRefreshTokenSubject === true);
     assert(exchange.allowedActorsAttribute === "delegates");
