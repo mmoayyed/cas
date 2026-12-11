@@ -182,8 +182,16 @@ public class OAuth20X509Authenticator implements OAuth20ClientCredentialsAuthent
         }
     }
 
+    /**
+     * The subject pattern the client registered, as a regular expression that matches the certificate's subject exactly
+     * as written, case included: a pattern is how the client restricts the certificates it accepts, so it must not
+     * accept more than it names.
+     *
+     * @param subjectPattern the subject pattern
+     * @return the pattern
+     */
     private static @Nullable Pattern compileSubjectPattern(final String subjectPattern) {
-        return RegexUtils.createPattern(subjectPattern);
+        return RegexUtils.createPattern(subjectPattern, 0);
     }
 
     private static boolean hasSpiffeIdOf(final X509Certificate certificate, final String clientId) {

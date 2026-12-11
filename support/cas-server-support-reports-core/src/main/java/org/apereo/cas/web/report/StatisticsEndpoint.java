@@ -36,7 +36,7 @@ import org.springframework.boot.actuate.endpoint.annotation.ReadOperation;
 public class StatisticsEndpoint extends BaseCasActuatorEndpoint {
     private static final Duration COUNTS_LIFETIME = Duration.ofSeconds(15);
 
-    private static final Pattern WORD_BOUNDARY = RegexUtils.createPattern("(?<=[a-z0-9])(?=[A-Z])");
+    private static final Pattern WORD_BOUNDARY = RegexUtils.createPattern("(?<=[a-z0-9])(?=[A-Z])", 0);
 
     private final ZonedDateTime upTimeStartDate = ZonedDateTime.now(ZoneOffset.UTC);
 

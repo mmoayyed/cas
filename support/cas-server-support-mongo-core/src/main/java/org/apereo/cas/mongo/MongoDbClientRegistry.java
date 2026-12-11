@@ -25,7 +25,7 @@ import org.jspecify.annotations.Nullable;
  */
 @UtilityClass
 public class MongoDbClientRegistry {
-    private static final Pattern WORD_BOUNDARY = RegexUtils.createPattern("(?<=[a-z0-9])(?=[A-Z])");
+    private static final Pattern WORD_BOUNDARY = RegexUtils.createPattern("(?<=[a-z0-9])(?=[A-Z])", 0);
 
     private static final Map<String, String> LABELS = Map.of(
         "MongoDbMonitorProperties", "Health Monitor",

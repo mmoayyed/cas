@@ -151,6 +151,8 @@ public class OAuth20X509AuthenticatorTests extends BaseOAuth20AuthenticatorTests
         assertEquals("apereo.org", x509Authenticator.buildCertificateProfile(certificate,
             "CN=([^,]+),OU=CAS,O=Apereo,L=Gilbert,ST=AZ,C=US").getId());
         assertThrows(BadCredentialsException.class, () -> x509Authenticator.buildCertificateProfile(certificate, "CN=([^,]+),OU=CAS"));
+        assertThrows(BadCredentialsException.class, () -> x509Authenticator.buildCertificateProfile(certificate,
+            "CN=([^,]+),OU=cas,O=apereo,L=Gilbert,ST=AZ,C=US"));
         assertThrows(BadCredentialsException.class, () -> x509Authenticator.buildCertificateProfile(certificate, "CN=(\\w+)"));
         assertThrows(BadCredentialsException.class, () -> x509Authenticator.buildCertificateProfile(certificate, "O=(Apereo)"));
     }

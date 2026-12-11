@@ -23,6 +23,7 @@ import static org.junit.jupiter.api.Assertions.*;
 @TestPropertySource(properties = {
     "management.endpoints.web.exposure.include=*",
     "management.endpoint.mcpServer.access=UNRESTRICTED",
+    "CasFeatureModule.AI.mcp-write.enabled=true",
     "cas.mcp.tool-timeout=PT20S"
 })
 class CasMcpServerEndpointTests extends BaseCasMcpTests {

@@ -47,7 +47,6 @@ import java.util.Properties;
 import java.util.Set;
 import java.util.jar.JarFile;
 import java.util.jar.JarInputStream;
-import java.util.regex.Pattern;
 
 /**
  * This is {@link DependenciesEndpoint}.
