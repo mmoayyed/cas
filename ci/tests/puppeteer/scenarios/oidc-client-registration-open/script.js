@@ -1,5 +1,7 @@
 const cas = require("../../cas.js");
 const assert = require("assert");
+const crypto = require("crypto");
+const http = require("http");
 
 function sortedScopes(scope) {
     return `${scope ?? ""}`.split(" ").filter((value) => value.length > 0).sort().join(" ");
@@ -133,6 +135,7 @@ function serviceProperty(value) {
             });
 
         await verifyPublicClient();
+        await verifyLoopbackRedirectOnAnyPort();
         await verifyGlobalApprovalPromptBypass();
     } finally {
         await cas.doDelete("https://localhost:8443/cas/actuator/registeredServices", 200);
@@ -210,6 +213,186 @@ async function verifyPublicClient() {
         assert(reusedStatus >= 400, `A rotated refresh token must not be accepted again, but got ${reusedStatus}`);
     } finally {
         await cas.closeBrowser(browser);
+    }
+}
+
+/**
+ * A local HTTP server on a port the operating system picks, as a native application listens for its redirect
+ * (RFC 8252, section 7.3); it records every request it receives.
+ */
+async function startLoopbackServer() {
+    const requests = [];
+    const server = http.createServer((req, res) => {
+        const url = new URL(req.url, `http://${req.headers.host}`);
+        if (url.pathname !== "/favicon.ico") {
+            requests.push(url);
+        }
+        res.writeHead(200, {"Content-Type": "text/plain", "Connection": "close"});
+        res.end("Loopback redirect received");
+    });
+    await new Promise((resolve, reject) => {
+        server.once("error", reject);
+        server.listen(0, "127.0.0.1", resolve);
+    });
+    const port = server.address().port;
+    await cas.log(`Loopback redirect server listens on port ${port}`);
+    return {server, requests, port};
+}
+
+async function stopLoopbackServer(loopback) {
+    loopback.server.closeAllConnections();
+    await new Promise((resolve) => loopback.server.close(() => resolve()));
+}
+
+async function waitForLoopbackRequest(loopback, count) {
+    for (let attempt = 0; attempt < 20 && loopback.requests.length < count; attempt++) {
+        await cas.sleep(500);
+    }
+    assert(loopback.requests.length >= count, `The loopback server received ${loopback.requests.length} request(s), expected ${count}`);
+    const received = loopback.requests[count - 1];
+    await cas.log(`Loopback server received ${received}`);
+    assert.equal(received.pathname, "/callback");
+    return received;
+}
+
+async function registerLoopbackClient(registeredRedirectUri) {
+    const body = JSON.stringify({
+        "application_type": "native",
+        "client_name": "Loopback Client",
+        "redirect_uris": [registeredRedirectUri],
+        "grant_types": ["authorization_code"],
+        "response_types": ["code"],
+        "scope": "openid profile",
+        "token_endpoint_auth_method": "none"
+    }, undefined, 2);
+    const result = await cas.doRequest("https://localhost:8443/cas/oidc/register", "POST",
+        {
+            "Content-Length": body.length,
+            "Content-Type": "application/json"
+        }, 201, body);
+    const client = JSON.parse(result.toString());
+    await cas.log(client);
+    assert(client.client_secret === undefined, "A public client must not receive a client secret");
+    assert.deepStrictEqual(client.redirect_uris, [registeredRedirectUri]);
+    return client;
+}
+
+function newProofKey() {
+    const verifier = crypto.randomBytes(48).toString("base64url");
+    return {
+        verifier,
+        challenge: crypto.createHash("sha256").update(verifier).digest("base64url")
+    };
+}
+
+function loopbackAuthorizeUrl(client, redirectUri, state, proofKey, extraParameters = "") {
+    return `https://localhost:8443/cas/oidc/authorize?response_type=code&client_id=${client.client_id}`
+        + `&scope=openid%20profile&redirect_uri=${encodeURIComponent(redirectUri)}&state=${state}`
+        + `&code_challenge=${proofKey.challenge}&code_challenge_method=S256${extraParameters}`;
+}
+
+async function exchangeLoopbackCode(clientId, redirectUri, code, codeVerifier) {
+    const parameters = new URLSearchParams({
+        grant_type: "authorization_code",
+        client_id: clientId,
+        redirect_uri: redirectUri,
+        code,
+        code_verifier: codeVerifier
+    });
+    return cas.doPost("https://localhost:8443/cas/oidc/token", parameters,
+        {"Content-Type": "application/x-www-form-urlencoded"}, (res) => res, (error) => {
+            if (error.response === undefined) {
+                throw error;
+            }
+            return error.response;
+        });
+}
+
+/**
+ * A redirect URI that only shares the loopback host and port with the registered one is not the client's: the port is
+ * the only part of a loopback redirect URI that may differ. CAS refuses the request with its 401 error page, before any
+ * login, and nothing reaches the loopback server.
+ */
+async function verifyLoopbackRedirectOnAnotherPathIsRefused(page, loopback, client) {
+    const received = loopback.requests.length;
+    const redirectUri = `http://127.0.0.1:${loopback.port}/other`;
+    const response = await cas.goto(page, loopbackAuthorizeUrl(client, redirectUri, await cas.randomWord(12, false), newProofKey()));
+    await cas.sleep(1000);
+    assert(response !== null, "The authorization request was not answered");
+    assert.equal(response.status(), 401);
+    await cas.assertPageUrlStartsWith(page, "https://localhost:8443/cas/oidc/authorize");
+    assert.equal(loopback.requests.length, received, "Nothing may reach the loopback server for a redirect URI on another path");
+}
+
+/**
+ * Without a single sign-on session, prompt=none is answered with login_required at the redirect URI of the request,
+ * which for a loopback redirect URI is on the port the application listens on, not on the registered one.
+ */
+async function verifyLoopbackPromptNoneWithoutSession(page, loopback, client, redirectUri) {
+    const received = loopback.requests.length;
+    const state = await cas.randomWord(12, false);
+    await cas.goto(page, loopbackAuthorizeUrl(client, redirectUri, state, newProofKey(), "&prompt=none"));
+    const answer = await waitForLoopbackRequest(loopback, received + 1);
+    assert.equal(answer.searchParams.get("error"), "login_required");
+    assert.equal(answer.searchParams.get("state"), state);
+    assert.equal(answer.searchParams.get("code"), null);
+    await cas.assertPageUrlStartsWith(page, `${redirectUri}?`);
+}
+
+/**
+ * A native client registers http://127.0.0.1/callback and receives its code on whatever port it listens on
+ * (RFC 8252, section 7.3; OAuth 2.1, section 8.4.2). The code is bound to the redirect URI of the authorization request,
+ * port included: the token request must name that same URI (RFC 6749, section 4.1.3), so the registered URI or the same
+ * URI on another port is invalid_grant, and the code is still good for the right one.
+ */
+async function verifyLoopbackRedirectOnAnyPort() {
+    await cas.separator();
+    await cas.log("A native client registers a loopback redirect URI without a port and receives its code on any port");
+    const registeredRedirectUri = "http://127.0.0.1/callback";
+    const client = await registerLoopbackClient(registeredRedirectUri);
+    const loopback = await startLoopbackServer();
+    const redirectUri = `http://127.0.0.1:${loopback.port}/callback`;
+    const browser = await cas.newBrowser(cas.browserOptions());
+    try {
+        const page = await cas.newPage(browser);
+        await cas.gotoLogout(page);
+
+        await verifyLoopbackRedirectOnAnotherPathIsRefused(page, loopback, client);
+        await verifyLoopbackPromptNoneWithoutSession(page, loopback, client, redirectUri);
+
+        const proofKey = newProofKey();
+        const state = await cas.randomWord(12, false);
+        const received = loopback.requests.length;
+        await cas.goto(page, loopbackAuthorizeUrl(client, redirectUri, state, proofKey));
+        await cas.loginWith(page);
+        await cas.sleep(1000);
+        await cas.assertVisibility(page, "#dynamic");
+        await cas.assertInnerText(page, "#dynamicRedirectHost", "127.0.0.1");
+        await cas.assertVisibility(page, "#dynamicLoopbackRedirect");
+        await cas.click(page, "#allow");
+        const callback = await waitForLoopbackRequest(loopback, received + 1);
+        assert.equal(callback.searchParams.get("state"), state);
+        const code = callback.searchParams.get("code");
+        assert(code !== null && code.length > 0, "The authorization code did not reach the loopback server");
+
+        const otherPort = loopback.port === 65535 ? loopback.port - 1 : loopback.port + 1;
+        for (const refusedRedirectUri of [`http://127.0.0.1:${otherPort}/callback`, registeredRedirectUri]) {
+            await cas.log(`Exchanging the code with redirect URI ${refusedRedirectUri} is refused`);
+            const refused = await exchangeLoopbackCode(client.client_id, refusedRedirectUri, code, proofKey.verifier);
+            assert.equal(refused.status, 400);
+            assert.equal(refused.data.error, "invalid_grant");
+        }
+
+        await cas.log(`Exchanging the code with redirect URI ${redirectUri} succeeds`);
+        const accepted = await exchangeLoopbackCode(client.client_id, redirectUri, code, proofKey.verifier);
+        assert.equal(accepted.status, 200);
+        assert(accepted.data.access_token !== undefined);
+        assert(accepted.data.id_token !== undefined);
+        const idToken = await cas.decodeJwt(accepted.data.id_token);
+        assert.equal(idToken.aud, client.client_id);
+    } finally {
+        await cas.closeBrowser(browser);
+        await stopLoopbackServer(loopback);
     }
 }
 

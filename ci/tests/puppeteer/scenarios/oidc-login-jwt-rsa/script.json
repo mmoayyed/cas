@@ -1,5 +1,11 @@
 {
   "dependencies": "oidc",
+  "systemProperties": [
+    "TEST_TYPE=PUPPETEER",
+    "javax.net.ssl.trustStore=ci/tests/puppeteer/overlay/oidc-login-jwt-rsa/httpbin-truststore.p12",
+    "javax.net.ssl.trustStorePassword=changeit",
+    "javax.net.ssl.trustStoreType=PKCS12"
+  ],
   "conditions": {
     "docker": "true"
   },

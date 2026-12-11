@@ -12,6 +12,7 @@ description: "Write and review puppeteer scenarios (ci/tests/puppeteer/scenarios
   predicate throws then stops puppeteer's polling, so the wait times out (`palantir-search-users`, `PalantirApplicationMatcher`).
 - Drive jQuery UI select menus in dialogs through the widget (`selectmenu("open")`, then the `menuWidget()`'s `menu("focus", null, item)` and `menu("select", $.Event("click", {target}))`), not with a coordinate click on the item, which misses when the dialog scrolls; then wait for the result with `page.waitForFunction` rather than asserting at once.
 - After a SweetAlert dialog closes, wait for `!Swal.isVisible() && $(".swal2-container").length === 0` before the next `page.click`: the fading backdrop takes the click, and on a warm server (retries) the dialog's work finishes before the fade does. After a state change that redraws a control (such as Palantir MCP Disconnect, which redraws Connect only after its `DELETE` returns), wait for the control itself, not for the state.
+- Retries (`Attempt: #1`, `#2`) run the script again against the same CAS instance. Clean up files CAS still reads, such as generated SAML2 IdP keys in `saml-md`, only once the scenario succeeded, never in a `finally` that also runs on failure, or every retry fails for a reason the first attempt did not have ("Credential private key cannot be null", `stateless-ticket-registry-load`).
 - `cas.newPage(browser)` returns the browser's first tab when one exists; it opens a new one only with `cas.newPage(browser, true)`. A helper that takes a page, intercepts its requests and closes it must force a new page, or it closes the scenario's main page and later calls fail with "Attempted to use detached Frame" (`saml2-idp-login-acs`).
 - After a redirect to a `custom://` scheme, the tab stops taking keyboard input in CI (most likely Chrome's tab-modal external-protocol prompt): `cas.type` and `cas.pressEnter` report success but the form is never submitted, so a later `cas.loginWith` times out while navigation still works and CAS logs nothing. Continue on a fresh tab (`cas.newPage(context, true)`) after a custom-scheme step (`oidc-logout`).
 - A new function goes above the JSDoc of the function it precedes, never between that JSDoc and its function, or the
@@ -130,6 +131,23 @@ description: "Write and review puppeteer scenarios (ci/tests/puppeteer/scenarios
   without `ROLE_ADMIN`) with every endpoint `READ_ONLY`, and ends the session by deleting the cookies; the dashboard
   notices within one session check (15 seconds). Add a new Palantir check to the scenario of its area, with only the
   modules that area needs.
+
+- A public client's authorize request needs an S256 `code_challenge` even when the step only checks a refusal or
+  `prompt=none`; without it the PKCE validator answers first with `invalid_request` at the redirect URI.
+- Native-app loopback redirects: run an in-script `http.createServer().listen(0, "127.0.0.1")` as the redirect target and
+  close it with `closeAllConnections()` and `close()` in `finally`; a server left open keeps node alive until the script
+  timeout (`oidc-client-registration-open`).
+- CAS fetches OIDC client key sets at https URLs with the JVM's trust, not `cas.http-client.*`: a scenario that serves
+  them from httpbin's TLS port builds a truststore in `init.sh` and passes it as `systemProperties` (paths relative to
+  the repository root, plus `TEST_TYPE=PUPPETEER`, which `systemProperties` otherwise replaces). `jvmArgs` never reach a
+  native launch (`oidc-login-jwt-rsa`).
+- Theme checks: the theme cookie is `org.apereo.cas.web.support.CookieThemeResolver.THEME`, the header is named by
+  `cas.theme.param-name`, and `?theme=` changes nothing. A rejected theme name must be one that would resolve to a
+  defined theme without the check (`themes/../fancy`, not `../fancy`, which is undefined anyway). Themed copies of a view
+  under a template prefix go before the default copy renders: Thymeleaf caches templates by name only
+  (`themes-external-per-service`).
+- A scenario that signs in or sets cookies starts with `cas.gotoLogout(page)` and clears those cookies: in-process
+  retries share the browser profile.
 
 ## Storage backend scenarios (service registry, SAML2 metadata, MFA devices, consent)
 
@@ -273,6 +291,15 @@ description: "Write and review puppeteer scenarios (ci/tests/puppeteer/scenarios
   its own IdP metadata is off; scenarios that keep IdP metadata on disk switch it off with
   `CasFeatureModule.SAMLIdentityProviderMetadata.<module>.enabled=false`.
 - One puppeteer scenario can cover several storage backends: put every backend module in `dependencies`, list the init scripts comma-separated in `initScript`, and give each backend a `variations` entry that turns the others off with `--CasFeatureModule.<Feature>.<module>.enabled=false` (each backend auto-configuration carries `@ConditionalOnFeatureEnabled`). `SCENARIO_VARIATION` holds the variation name. `mfa-gauth-login-encrypted` does this for GAuth on JPA and Redis, with encryption on.
+
+- A JPA ticket registry on a file HSQLDB (`jdbc:hsqldb:file:...`) lets a script read what was stored (the `.log` holds
+  the inserts as SQL text); it is not an embedded database, so turn locking off (`cas.ticket.registry.core.enable-locking=false`)
+  or the `INT_LOCK` tables are missing (`x509-login`, variation `jpa`).
+- Palantir's Multitenancy page needs the `multitenancy` dependency and a tenants JSON copied to `${TMPDIR}` by `init.sh`,
+  since the tenants manager writes the file back (`palantir-system`).
+- `service-registry-git` uses a local bare remote with a `production` branch and a tag of the same name; REFEDS MFA for a
+  Duo-bypassed user is covered in `saml2-idp-login-local-storage`, because a service's `requiredAuthenticationContextClass`
+  sets the class even when Duo is skipped.
 
 ## Actuator endpoint coverage in scenarios
 

@@ -57,6 +57,14 @@ description: "Compile and test CAS changes from a restricted sandbox or remote V
   general-purpose agent told to `cat .claude/agents/<name>.md` first, follow it, and reach the repository only through
   `device_bash` with read-only commands; their JSON replies work as defined (2026-12-05).
 
+- Gradle in the cloud workspace from a staged `git archive` (2026-12-11): include `docs/cas-server-documentation-processor`
+  and `docs/cas-server-documentation/build.gradle` (both are projects in `settings.gradle`), replace the Google mirror
+  URL with `https://repo.maven.apache.org/maven2/` in `build.gradle`, `buildSrc/build.gradle` and `settings.gradle`
+  (webjars resolve only from that mirror, which answers 403 there), lower `-Xmx` and set `org.gradle.parallel=false` in
+  the copy's `gradle.properties`, keep the configuration cache (Isolated Projects refuses `--no-configuration-cache`),
+  and retry on Maven Central's `429` after a pause. With `--max-workers=1`, `CI=true` and JDK 25 from apt, a module's
+  first test run takes about 5 minutes and later ones 1 to 2.
+
 ## Compile checks without Gradle
 
 - The `ci/checks` codebase checks need only JDK 25, no Gradle or Maven Central: `java ci/checks/<Check>.java .` from

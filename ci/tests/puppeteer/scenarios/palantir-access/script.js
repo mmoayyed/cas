@@ -5,6 +5,9 @@ const cas = require("../../cas.js");
 
 const DASHBOARD_URL = "https://localhost:8443/cas/palantir/dashboard";
 
+const DEFAULT_CONTENT_SECURITY_POLICY = "script-src 'self' 'unsafe-inline' 'unsafe-eval' https://www.googletagmanager.com "
+    + "https://www.google.com; object-src 'none'; worker-src 'self' blob: 'unsafe-inline';";
+
 const ADMIN_PAGES = [
     {tab: "HOME", button: "#homeTabButton"},
     {tab: "SYSTEM", button: "#systemTabButton"},
@@ -48,6 +51,31 @@ function trackFailures(page) {
             page.off("response", onResponse);
         }
     };
+}
+
+/**
+ * Record, for the whole run, every content security policy message the browser writes to the page's console (a refused
+ * script, worker, eval or inline handler, or a policy it cannot parse) and every securitypolicyviolation event of the
+ * page, logged from a listener added before any script of the page runs.
+ *
+ * @param page the puppeteer page
+ * @returns {Promise<string[]>} the live array violations are appended to
+ */
+async function trackContentSecurityPolicyViolations(page) {
+    const violations = [];
+    await page.evaluateOnNewDocument(() => {
+        document.addEventListener("securitypolicyviolation", (event) => {
+            console.warn(`Content Security Policy violation: ${event.violatedDirective} blocked ${event.blockedURI} `
+                + `at ${event.sourceFile}:${event.lineNumber}`);
+        });
+    });
+    page.on("console", (message) => {
+        if (/Content Security Policy/i.test(message.text())) {
+            const url = message.location()?.url;
+            violations.push(url ? `${message.text()} [${url}]` : message.text());
+        }
+    });
+    return violations;
 }
 
 async function assertNoFailures(stage, tracker) {
@@ -94,6 +122,9 @@ async function verifyNonAdministrator(page) {
     await page.evaluate(() => window.sessionStorage.setItem("PalantirSelectedTab", "system"));
     const response = await cas.goto(page, DASHBOARD_URL);
     assert(response.ok());
+    const policy = response.headers()["content-security-policy"];
+    await cas.log(`Content security policy of the dashboard: ${policy}`);
+    assert(policy === DEFAULT_CONTENT_SECURITY_POLICY, `The dashboard carries the default content security policy: ${policy}`);
     await waitForDashboard(page);
     await page.waitForFunction(() => $.fn.dataTable.isDataTable("#applicationsTable"), {timeout: 60000});
 
@@ -260,8 +291,14 @@ async function verifyAllReadOnly(page) {
 (async () => {
     const browser = await cas.newBrowser(cas.browserOptions());
     const page = await cas.newPage(browser);
+    const violations = await trackContentSecurityPolicyViolations(page);
     await verifyNonAdministrator(page);
     await verifyExpiredSession(page);
     await verifyAllReadOnly(page);
+    await cas.log(`Content security policy violations: ${violations.length}`);
+    for (const violation of violations) {
+        await cas.logr(`  ${violation}`);
+    }
+    assert(violations.length === 0, `Palantir runs under the default content security policy: ${violations.join(" | ")}`);
     await cas.closeBrowser(browser);
 })();

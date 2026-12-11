@@ -15,12 +15,13 @@
     "--cas.authn.saml-idp.core.entity-id=https://cas.apereo.org/saml/idp",
     "--cas.authn.saml-idp.metadata.file-system.location=file:${PWD}/ci/tests/puppeteer/scenarios/${SCENARIO}/saml-md",
     "--cas.authn.saml-idp.core.session-storage-type=BROWSER_STORAGE",
+    "--cas.authn.saml-idp.core.context.authentication-context-class-mappings=https://refeds.org/profile/mfa->mfa-duo",
 
     "--cas.server.name=https://localhost:8443",
     "--cas.server.prefix=https://localhost:8443/cas",
     "--cas.server.scope=example.net",
 
-    "--cas.authn.accept.users=duocode::Mellon",
+    "--cas.authn.accept.users=duocode::Mellon,duobypass::Mellon",
     "--cas.authn.mfa.duo[0].account-status-enabled=true",
 
     "--cas.authn.mfa.duo[0].duo-admin-secret-key=${#environmentVars['DUO_SECURITY_ADMIN_SKEY']}",

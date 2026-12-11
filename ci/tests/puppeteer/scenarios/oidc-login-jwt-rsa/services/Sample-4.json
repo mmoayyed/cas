@@ -1,0 +1,14 @@
+{
+  "@class": "org.apereo.cas.services.OidcRegisteredService",
+  "clientId": "httpsjwksclient",
+  "serviceId": "^https://localhost:9859/anything/httpsjwksclient.*",
+  "name": "SampleHttpsJwks",
+  "id": 4,
+  "description": "private_key_jwt with the public keys of keystore.json published at an https URL (httpbin decodes the base64 path)",
+  "evaluationOrder": 4,
+  "generateRefreshToken": true,
+  "scopes" : [ "java.util.HashSet", [ "profile", "email" ] ],
+  "supportedGrantTypes": [ "java.util.HashSet", [ "client_credentials" ] ],
+  "tokenEndpointAuthenticationMethod": "private_key_jwt",
+  "jwks": "https://localhost:9859/base64/eyJrZXlzIjpbeyJrdHkiOiJSU0EiLCJraWQiOiJjYXMta2lkIiwidXNlIjoic2lnIiwibiI6InlpV1FqSUVucWxVSWowc210bUFoUllZX1F0VEJzX2Q2aVVmbVlrMktWRUxzOVJ0cU0yYnRES1phaXhUNmpDZ1dMUXlRQ0QxWXBya1lyeE91cGptTHd0NmdoakRjdnFWT2tRbDJyQVZLemZJUlpzczg1MXJrMy1EMlRsNUk2OTgyOWlzZDBRVnlmR3EtSy1PQ3VlRXd2RGhoczA1bG84SnJoaWJYMTM1WWxFZFo3TmI5dXRkdGhuNmJWZWpjRGVyZGpBZTZ6MUJ3Nkx4NVRoTG9UQ1ZLUFM3Nmx2YzlRMWxJZnE5aWxVRlRuZGhJWjFIaXFBbm9PR3ZaQWtjSi0wc243bzNRZDllcjJ4cG9jbGdpNDNrTVFETFhmQzlyQ203SVpJV1NsTTJGajJwYTBTYkhXSDA4aW9vSGVFZlJNRVJpYVBfTVlVVXVjVWFKRTZnRGNQTElrUSIsImUiOiJBUUFCIn1dfQ=="
+}

@@ -111,10 +111,23 @@ public class DefaultRegisteredServiceIndexService extends BaseRegisteredServiceI
         return Stream.empty();
     }
 
+    /**
+     * Index a service in place of the one indexed with the same identifier. The service is added before the previous
+     * one is removed, so that a query running at the same time, such as a lookup by client id while services reload,
+     * finds the old or the new service but never neither; the collection's own update removes first. A previous service
+     * equal to the given one is kept as it is, since adding an equal service changes nothing.
+     *
+     * @param service the service
+     */
     @Override
     public void indexService(final RegisteredService service) {
         if (isEnabled()) {
-            indexedRegisteredServices.update(findIndexedServicesBy(service.getId()), List.of(service));
+            val previousServices = findIndexedServicesBy(service.getId())
+                .stream()
+                .filter(previous -> !previous.equals(service))
+                .toList();
+            indexedRegisteredServices.add(service);
+            indexedRegisteredServices.removeAll(previousServices);
         }
     }
 

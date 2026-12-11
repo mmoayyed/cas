@@ -7,7 +7,9 @@ const path = require("path");
 
 const WORK_DIR = path.join(__dirname, "..", "..", "overlay", path.basename(__dirname));
 const CRL_SERVER_PORT = 5615;
-const CRL_FILES = ["ca.crl", "expired-ca.crl", "unlisted-ca.crl"];
+const UNTRUSTED_CERTIFICATE = "crluntrusted";
+const UNTRUSTED_CRL = "untrusted-ca.crl";
+const CRL_FILES = ["ca.crl", "expired-ca.crl", "unlisted-ca.crl", UNTRUSTED_CRL];
 
 /*
  * Whether each client certificate (made by init.sh) logs in, per variation:
@@ -43,6 +45,19 @@ async function verifyLogin(page, name, loginExpected) {
     }
 }
 
+/*
+ * crluntrusted comes from UntrustedIssuerCA, which the trusted issuer pattern does not match. CAS refuses it with
+ * FailedLoginException (its own message, not the generic one of revocation failures) before checking revocation,
+ * whatever the revocation policy: even resource-lenient, which would let a certificate with no CRL through.
+ */
+async function verifyUntrustedIssuerRefused(page) {
+    await cas.log(`Presenting certificate ${UNTRUSTED_CERTIFICATE} from an issuer that is not trusted; login is expected to fail`);
+    await cas.gotoLogin(page);
+    await cas.sleep(3000);
+    await cas.assertInnerTextStartsWith(page, "#loginErrorsPanel p", "Authentication attempt has failed, likely due to invalid credentials");
+    await cas.assertCookie(page, false);
+}
+
 async function verifyRevocation(crlRequests) {
     const variation = process.env.SCENARIO_VARIATION;
     const expectations = EXPECTATIONS[variation];
@@ -66,9 +81,12 @@ async function verifyRevocation(crlRequests) {
         certificate = certificateHeader(name);
         await verifyLogin(page, name, loginExpected);
     }
+    certificate = certificateHeader(UNTRUSTED_CERTIFICATE);
+    await verifyUntrustedIssuerRefused(page);
     await cas.closeBrowser(browser);
 
     await cas.log(`CRL requests received: ${crlRequests}`);
+    assert(!crlRequests.includes(UNTRUSTED_CRL), "CAS fetched the CRL of an issuer it does not trust");
     if (variation === "crl") {
         /*
             CAS caches fetched CRLs, so a retried attempt may not fetch ca.crl or expired-ca.crl again;

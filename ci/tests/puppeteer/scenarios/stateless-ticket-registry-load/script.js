@@ -758,9 +758,9 @@ async function closeBrowser(browser) {
         await cas.logg("Closing connections and the browser");
         HTTPS_AGENT.destroy();
         HTTP_AGENT.destroy();
-        await cas.removeDirectoryOrFile(path.join(__dirname, "/saml-md"));
         await closeBrowser(browser);
         if (!failed) {
+            await cas.removeDirectoryOrFile(path.join(__dirname, "/saml-md"));
             await cas.logg("Scenario completed");
             await process.exit(0);
         }

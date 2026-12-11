@@ -1,8 +1,10 @@
 {
-  "dependencies": "x509-webflow",
+  "dependencies": "x509-webflow,jpa-ticket-registry",
   "properties": [
     "--cas.server.name=https://localhost:8443",
     "--cas.server.prefix=${cas.server.name}/cas",
+
+    "--cas.service-registry.core.init-from-json=true",
 
     "--server.ssl.trust-store=file:${PWD}/ci/tests/puppeteer/scenarios/${SCENARIO}/truststore.jks",
     "--server.ssl.trust-store-password=changeit",
@@ -13,9 +15,26 @@
     "--cas.authn.attribute-repository.stub.attributes.mail=casuser@example.org",
     "--cas.authn.attribute-repository.stub.attributes.givenName=ApereoCAS",
     "--cas.authn.attribute-repository.stub.attributes.sn=CAS",
+    "--cas.authn.attribute-repository.core.default-attributes-to-release=subjectDn,issuerDn,mail",
 
     "--cas.authn.x509.principal-type=SUBJECT_ALT_NAME",
-    "--cas.authn.x509.subject-alt-name.alternate-principal-attribute=subjectDn"
+    "--cas.authn.x509.subject-alt-name.alternate-principal-attribute=subjectDn",
+
+    "--cas.ticket.registry.jpa.url=jdbc:hsqldb:file:${PWD}/ci/tests/puppeteer/overlay/${SCENARIO}/tickets/registry"
+  ],
+  "variations": [
+    {
+      "name": "in-memory",
+      "properties": [
+        "--CasFeatureModule.TicketRegistry.jpa.enabled=false"
+      ]
+    },
+    {
+      "name": "jpa",
+      "properties": [
+        "--cas.ticket.registry.core.enable-locking=false"
+      ]
+    }
   ],
   "initScript": "${PWD}/ci/tests/puppeteer/scenarios/${SCENARIO}/init.sh",
   "trustStoreCertificateFile": "./ci/tests/puppeteer/scenarios/x509-login/cert.pem",

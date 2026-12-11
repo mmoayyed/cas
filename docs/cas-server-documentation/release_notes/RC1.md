@@ -593,6 +593,9 @@ The [MCP server](../installation/Admin-MCP-Server.html) offers more tools, promp
   an object that cannot be read as a service definition is skipped instead of stopping the load or the Pub/Sub listener,
   definitions are looked up by their exact identifier, renaming a definition no longer leaves its earlier copy behind,
   deleting a definition no longer creates its bucket, and a definition without a description can be saved.
+- {: .fixed} Applications looked up through the service index, such as OAuth and OpenID Connect clients by their client
+  id, are no longer missed for a moment while services reload on schedule, which could fail a token or profile request
+  with `401` or an error under load.
 
 ## Other Stuff
 

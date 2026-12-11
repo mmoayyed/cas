@@ -1,7 +1,10 @@
 /* global $, CAS_FEATURES, CasActuatorEndpoints, PalantirDashboardConfiguration,
    currentActiveTab, notyf, Tabs, PalantirModules, signInsChart,
-   PalantirStartupTimeline, initializeDashboardTab, PalantirScripts */
+   PalantirStartupTimeline, initializeDashboardTab, PalantirScripts, PalantirPages, Swal */
 const assert = require("assert");
+const fs = require("fs");
+const os = require("os");
+const path = require("path");
 const cas = require("../../cas.js");
 
 const DASHBOARD_URL = "https://localhost:8443/cas/palantir/dashboard";
@@ -264,6 +267,74 @@ async function verifyAuthenticationFlowDiagram(page) {
     assert(await page.evaluate(() => !$("#webflowMagnifyButton").hasClass("hide")));
 }
 
+/**
+ * Import tenants on the Multitenancy page. A file as Export writes it, a list of tenant definitions, chosen with
+ * Import, is registered once the operator confirms, and its tenant shows up in the tenants table. A JSON file that
+ * holds no tenant definition is refused in the page, naming the file, and nothing is sent to CAS.
+ *
+ * @param page the puppeteer page
+ */
+async function verifyTenantImport(page) {
+    await cas.separator();
+    assert(await page.evaluate(() => PalantirPages.available(Tabs.MULTITENANCY)), "The Multitenancy page is offered");
+    await page.evaluate(() => PalantirPages.open(Tabs.MULTITENANCY));
+    await page.waitForFunction(() => $.fn.dataTable.isDataTable("#tenantsTable")
+        && $("#tenantsTable").DataTable().rows().data().toArray().some((row) => row.tenantId === "shire")
+        && $("#importTenantsButton").is(":visible"), {timeout: 30000});
+
+    const tenantId = `palantir-imported-${Date.now()}`;
+    const directory = fs.mkdtempSync(path.join(os.tmpdir(), "palantir-tenants-"));
+    const exported = path.join(directory, "tenants.json");
+    fs.writeFileSync(exported, JSON.stringify([{
+        "@class": "org.apereo.cas.multitenancy.TenantDefinition",
+        id: tenantId,
+        description: "Imported through Palantir"
+    }], null, 2));
+    const registrations = [];
+    const onRequest = (request) => {
+        if (request.method() === "POST" && /\/actuator\/multitenancy\/tenants$/.test(request.url())) {
+            registrations.push(request.postData());
+        }
+    };
+    page.on("request", onRequest);
+
+    const [chooser] = await Promise.all([
+        page.waitForFileChooser({timeout: 10000}),
+        page.click("#importTenantsButton")
+    ]);
+    await chooser.accept([exported]);
+    await page.waitForFunction((id) => Swal.isVisible() && Swal.getTitle()?.textContent === `Import Tenant ${id}?`,
+        {timeout: 10000}, tenantId);
+    const [response] = await Promise.all([
+        page.waitForResponse((answer) => answer.request().method() === "POST"
+            && /\/actuator\/multitenancy\/tenants$/.test(answer.url()), {timeout: 30000}),
+        page.click(".swal2-confirm")
+    ]);
+    await cas.log(`Registering tenant ${tenantId}: ${response.status()}`);
+    assert(response.status() === 200, `CAS registers the imported tenant: ${response.status()}`);
+    await page.waitForFunction((id) => Swal.isVisible() && Swal.getTitle()?.textContent === `Tenant ${id} Imported`,
+        {timeout: 30000}, tenantId);
+    await page.click(".swal2-confirm");
+    await page.waitForFunction(() => !Swal.isVisible() && $(".swal2-container").length === 0, {timeout: 10000});
+    await page.waitForFunction((id) => $("#tenantsTable").DataTable().rows().data().toArray().some((row) => row.tenantId === id)
+        && $("#tenantsTable tbody").text().includes(id), {timeout: 30000}, tenantId);
+    assert(registrations.length === 1 && JSON.parse(registrations[0]).id === tenantId, `Registrations: ${registrations.join(" | ")}`);
+    await cas.logg(`Imported tenant ${tenantId} is listed`);
+
+    const notTenants = path.join(directory, "palantir-not-tenants.json");
+    fs.writeFileSync(notTenants, JSON.stringify({palantir: "not a tenant definition"}));
+    await (await page.$("#importTenantsFile")).uploadFile(notTenants);
+    await page.waitForFunction(() => Swal.isVisible() && Swal.getTitle()?.textContent === "Nothing Imported", {timeout: 10000});
+    const text = await page.evaluate(() => Swal.getHtmlContainer()?.textContent ?? "");
+    await cas.log(`Importing a file without a tenant definition: ${text}`);
+    assert(text === "palantir-not-tenants.json is not a tenant definition, or a list of them as Export writes it.", text);
+    await page.click(".swal2-confirm");
+    await page.waitForFunction(() => !Swal.isVisible() && $(".swal2-container").length === 0, {timeout: 10000});
+    page.off("request", onRequest);
+    assert(registrations.length === 1, `A file without a tenant definition sends nothing to CAS: ${registrations.length}`);
+    fs.rmSync(directory, {recursive: true, force: true});
+}
+
 (async () => {
     const browser = await cas.newBrowser(cas.browserOptions());
     const page = await cas.newPage(browser);
@@ -292,6 +363,7 @@ async function verifyAuthenticationFlowDiagram(page) {
     await verifySignIns(page);
     await verifyStartupTimeline(page);
     await verifyAuthenticationFlowDiagram(page);
+    await verifyTenantImport(page);
 
     if (failures.length > 0) {
         await cas.logr(`Browser reported ${failures.length} error(s):`);

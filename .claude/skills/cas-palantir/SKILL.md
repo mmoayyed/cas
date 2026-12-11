@@ -192,7 +192,9 @@ General view, theme and template rules are in the `cas-ui` skill.
 - In a `th:inline="javascript"` block, never write `[` directly before an inlined `/*[[...]]*/` (as in `[/*[[...]]*/]`):
   Thymeleaf reads `[/` as a closing element and the page fails to render. Put the value on its own line.
 - Pop-ups go through `PalantirDialogs` (palantir-utils.js): `wait(title, text)`, `confirm({title, text, ...})` (whose
-  answer has `isConfirmed`), `error(title, text)` and `done(title, text)`; titles are text. Use `Swal.fire` directly
+  answer has `isConfirmed`; it shows a deny button only without `showCancelButton: true`, so a pop-up that wants deny and
+  cancel both, like the MCP elicitation's Decline and Cancel, passes `showDenyButton: true`), `error(title, text)` and
+  `done(title, text)`; titles are text. Use `Swal.fire` directly
   only for pop-ups with their own buttons or content, such as forms.
 - Anything read again on its own goes through `PalantirPolling.every(name, run, {tab, panel, when, every})`: one clock,
   paused while the browser tab is hidden or the poll does not apply, one request at a time. The clock asks `applies`
@@ -506,7 +508,8 @@ General view, theme and template rules are in the `cas-ui` skill.
   and answer `elicitation/create` with a dialog. Scenario: `palantir-mcp-server`.
   The panel has inner tabs (`#mcp-server-tabs`): Workbench, Access and Sessions (`palantir-mcp-access.js`, same bundle,
   `PalantirMcpAccess.show()` beside `PalantirMcp.show()`). Access reads `auditLog` with `MCP_*` action patterns and its
-  `/summary` for the chart; Sessions reads `mcpSessions` (this node only) and ends a session from the row menu. Each tab
+  `/summary` for the chart; Access also charts the slowest tools from `mcpSessions/calls` (this node's timers); Sessions reads `mcpSessions` (all
+  nodes sharing the ticket registry) and ends a session from the row menu. Each tab
   is hidden when its endpoint is missing.
   Sign In With CAS: offered when the catalog carries `signIn` (MCP + OIDC + Palantir). The popup is opened inside
   `preConfirm` (user gesture) as about:blank, then sent to the discovered authorization endpoint with PKCE S256, state,

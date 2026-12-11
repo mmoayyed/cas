@@ -66,6 +66,12 @@ class OidcPushedAuthorizationRequestValidatorTests extends AbstractOidcTests {
         otherRequest.addParameter(OidcConstants.REQUEST_URI, ticket.getId());
         assertFalse(oidcPushedAuthorizationRequestValidator.validate(otherRequest, response));
         assertEquals(OAuth20Constants.INVALID_REQUEST, otherRequest.getAttribute(OAuth20Constants.ERROR));
+        assertEquals(Boolean.FALSE, otherRequest.getAttribute(OAuth20Constants.ERROR_WITH_CALLBACK));
+        assertNull(otherRequest.getAttribute(OidcPushedAuthorizationRequest.class.getName()));
+        val pushedRequest = ticketRegistry.getTicket(ticket.getId(), OidcPushedAuthorizationRequest.class);
+        assertNotNull(pushedRequest);
+        assertFalse(pushedRequest.isExpired());
+        assertTrue(oidcPushedAuthorizationRequestValidator.validate(request, response));
 
         val unknownRequest = new MockHttpServletRequest();
         unknownRequest.addParameter(OAuth20Constants.CLIENT_ID, holder.getClientId());

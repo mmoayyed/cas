@@ -4,6 +4,7 @@ import module java.base;
 import org.apereo.cas.config.CasGitServiceRegistryAutoConfiguration;
 import org.apereo.cas.configuration.model.support.git.services.GitServiceRegistryProperties;
 import org.apereo.cas.git.GitRepository;
+import org.apereo.cas.git.GitRepositoryBuilder;
 import org.apereo.cas.services.util.RegisteredServiceJsonSerializer;
 import org.apereo.cas.test.CasTestExtension;
 import org.apereo.cas.util.CollectionUtils;
@@ -23,10 +24,12 @@ import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.api.io.TempDir;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.ConfigurableApplicationContext;
+import org.springframework.core.io.FileSystemResource;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
@@ -160,6 +163,56 @@ class GitServiceRegistryTests extends AbstractServiceRegistryTests {
         assertThrows(RuntimeException.class, registry::load);
         assertNotNull(registry.findServiceById(service.getId()));
         verify(gitRepository, never()).getRepositoryDirectory();
+    }
+
+    /**
+     * Services come from the committed tree of the active branch, found by its full name: neither a tag with the name of
+     * the branch nor a definition written into the root directory of the clone without being committed is loaded.
+     */
+    @Test
+    void verifyUncommittedServiceDefinitionsAreIgnored(@TempDir final Path directory) throws Throwable {
+        val source = directory.resolve("source");
+        val clone = directory.resolve("clone");
+        val serializer = new RegisteredServiceJsonSerializer(applicationContext);
+        val tagged = buildRegisteredServiceInstance(RandomUtils.nextLong(), CasRegisteredService.class);
+        val committed = buildRegisteredServiceInstance(RandomUtils.nextLong(), CasRegisteredService.class);
+        try (val git = Git.init().setInitialBranch("production").setDirectory(source.toFile()).call()) {
+            val taggedFile = source.resolve("svc-cfg").resolve("Tagged-%s.json".formatted(tagged.getId()));
+            Files.createDirectories(taggedFile.getParent());
+            Files.writeString(taggedFile, serializer.toString(tagged));
+            git.add().addFilepattern(".").call();
+            git.commit().setSign(false).setMessage("Service only the tag holds").call();
+            git.tag().setName("production").setAnnotated(false).call();
+            Files.delete(taggedFile);
+            Files.writeString(source.resolve("svc-cfg").resolve("Committed-%s.json".formatted(committed.getId())), serializer.toString(committed));
+            git.add().addFilepattern(".").call();
+            git.commit().setSign(false).setAll(true).setMessage("Service of the production branch").call();
+        }
+        val properties = new GitServiceRegistryProperties();
+        properties.setRepositoryUrl(source.toUri().toString());
+        properties.setActiveBranch("production");
+        properties.setBranchesToClone("production");
+        properties.setSignCommits(false);
+        properties.getCloneDirectory().setLocation(new FileSystemResource(clone));
+        val repository = GitRepositoryBuilder.newInstance(properties).build();
+        try {
+            val registry = new GitServiceRegistry(applicationContext, repository, CollectionUtils.wrapList(serializer),
+                false, "svc-cfg", List.of(), List.of());
+            assertEquals(List.of(committed.getId()), registry.load().stream().map(RegisteredService::getId).toList());
+
+            val uncommitted = buildRegisteredServiceInstance(RandomUtils.nextLong(), CasRegisteredService.class);
+            val uncommittedFile = clone.resolve("svc-cfg").resolve("Uncommitted-%s.json".formatted(uncommitted.getId()));
+            Files.writeString(uncommittedFile, serializer.toString(uncommitted));
+            assertEquals(List.of(committed.getId()), registry.load().stream().map(RegisteredService::getId).toList());
+            assertNull(registry.findServiceById(uncommitted.getId()));
+            assertTrue(Files.exists(uncommittedFile));
+
+            repository.commitAll("Commit the service");
+            assertEquals(Set.of(committed.getId(), uncommitted.getId()),
+                registry.load().stream().map(RegisteredService::getId).collect(Collectors.toSet()));
+        } finally {
+            repository.destroy();
+        }
     }
 
     /**

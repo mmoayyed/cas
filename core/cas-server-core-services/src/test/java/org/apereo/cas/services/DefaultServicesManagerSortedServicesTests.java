@@ -153,6 +153,45 @@ class DefaultServicesManagerSortedServicesTests {
             RegisteredServiceQuery.of(CasRegisteredService.class, "name", originalService.getName())).count());
     }
 
+    @Test
+    void verifyIndexKeepsServiceFoundWhileReplaced() throws Exception {
+        val indexService = newIndexService(new CasConfigurationProperties());
+        indexService.initialize();
+        val originalService = newRegisteredService();
+        indexService.indexService(originalService);
+
+        val replacing = new AtomicBoolean(true);
+        val misses = new AtomicLong();
+        val reader = Thread.ofPlatform().start(() -> {
+            while (replacing.get()) {
+                if (indexService.findServiceBy(originalService.getId()).isEmpty()) {
+                    misses.incrementAndGet();
+                }
+            }
+        });
+        try {
+            for (var count = 0; count < 20_000; count++) {
+                val updatedService = newRegisteredService();
+                updatedService.setId(originalService.getId());
+                indexService.indexService(updatedService);
+            }
+        } finally {
+            replacing.set(false);
+            reader.join();
+        }
+        assertEquals(0, misses.get());
+        assertEquals(1, indexService.count());
+
+        val indexedService = (CasRegisteredService) indexService.findServiceBy(originalService.getId()).orElseThrow();
+        val equalService = new CasRegisteredService();
+        equalService.setId(indexedService.getId());
+        equalService.setName(indexedService.getName());
+        equalService.setServiceId(indexedService.getServiceId());
+        indexService.indexServices(List.of(equalService));
+        assertEquals(1, indexService.count());
+        assertEquals(indexedService.getName(), indexService.findServiceBy(originalService.getId()).orElseThrow().getName());
+    }
+
     private ServiceRegistry newServiceRegistry() {
         return spy(new InMemoryServiceRegistry(configurationContext.getApplicationContext()));
     }

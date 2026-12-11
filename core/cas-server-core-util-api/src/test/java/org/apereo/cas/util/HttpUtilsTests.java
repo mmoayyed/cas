@@ -4,9 +4,13 @@ import module java.base;
 import org.apereo.cas.util.http.HttpExecutionRequest;
 import org.apereo.cas.util.http.HttpUtils;
 import org.apereo.cas.util.http.SimpleHttpClientFactoryBean;
+import lombok.Getter;
+import lombok.RequiredArgsConstructor;
 import lombok.val;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.hc.client5.http.impl.classic.CloseableHttpResponse;
+import org.apache.hc.client5.http.ssl.DefaultHostnameVerifier;
+import org.apache.hc.client5.http.ssl.NoopHostnameVerifier;
 import org.apache.hc.core5.http.HttpEntityContainer;
 import org.apache.hc.core5.http.io.entity.EntityUtils;
 import org.junit.jupiter.api.Tag;
@@ -14,8 +18,11 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.core.io.ByteArrayResource;
+import org.springframework.core.io.ClassPathResource;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
+import java.security.cert.CertificateException;
+import java.security.cert.X509Certificate;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
@@ -222,6 +229,77 @@ class HttpUtilsTests {
         }
     }
 
+    /**
+     * A request pinned to resolved addresses connects over TLS to the pinned address and still verifies the server
+     * certificate for the host of its URL, as client key sets fetched over {@code https} are. The URL names a host that
+     * does not resolve ({@code .invalid}), so only the pinned loopback address can reach the server: with host name
+     * verification off it is answered, and with the default verifier the same certificate, issued to {@code localhost},
+     * is refused for that host after the handshake reached the server. The test certificate has expired, so the trust
+     * manager accepts exactly that certificate instead of validating a certification path; each client gets its own SSL
+     * context, so no TLS session is resumed between them, and the default proxy selector is replaced with a direct one,
+     * since a pinned request refuses any proxy the build environment may configure.
+     */
+    @Test
+    void verifyPinnedAddressOverTls() throws Exception {
+        val keystore = KeyStore.getInstance("JKS");
+        try (val input = new ClassPathResource("localhost.keystore").getInputStream()) {
+            keystore.load(input, "changeit".toCharArray());
+        }
+        val certificate = (X509Certificate) keystore.getCertificate("cas");
+        val body = "{\"keys\":[]}";
+        val direct = ProxySelector.of(null);
+        try (val webServer = new MockWebServer(true, body);
+             val selectors = mockStatic(ProxySelector.class)) {
+            selectors.when(ProxySelector::getDefault).thenReturn(direct);
+            webServer.start();
+            val host = "jwks.example.invalid";
+            val execution = HttpExecutionRequest.builder()
+                .method(HttpMethod.GET)
+                .url("https://%s:%s/jwks".formatted(host, webServer.getPort()))
+                .resolvedAddresses(Map.of(host, new InetAddress[]{InetAddress.getLoopbackAddress()}))
+                .redirectsEnabled(false)
+                .build()
+                .withoutRetry();
+
+            val trusting = new ServerCertificateTrustManager(certificate);
+            val withoutHostNameVerification = newHttpClientFactory(trusting, NoopHostnameVerifier.INSTANCE);
+            try {
+                val response = HttpUtils.execute(execution.withHttpClient(withoutHostNameVerification.getObject()));
+                try {
+                    assertEquals(HttpStatus.OK.value(), response.getCode());
+                    assertEquals(body, EntityUtils.toString(((HttpEntityContainer) response).getEntity()));
+                } finally {
+                    HttpUtils.close(response);
+                }
+            } finally {
+                withoutHostNameVerification.destroy();
+            }
+            assertEquals(1, webServer.getRequestCount());
+            assertTrue(trusting.getHandshakes().get() > 0);
+
+            val verifying = new ServerCertificateTrustManager(certificate);
+            val withHostNameVerification = newHttpClientFactory(verifying, new DefaultHostnameVerifier());
+            try {
+                val response = HttpUtils.execute(execution.withHttpClient(withHostNameVerification.getObject()));
+                assertTrue(HttpStatus.valueOf(response.getCode()).isError());
+            } finally {
+                withHostNameVerification.destroy();
+            }
+            assertTrue(verifying.getHandshakes().get() > 0);
+        }
+    }
+
+    private static SimpleHttpClientFactoryBean newHttpClientFactory(final TrustManager trustManager,
+                                                                    final HostnameVerifier hostnameVerifier)
+            throws Exception {
+        val sslContext = SSLContext.getInstance("TLS");
+        sslContext.init(null, new TrustManager[]{trustManager}, null);
+        val factory = new SimpleHttpClientFactoryBean();
+        factory.setSslContext(sslContext);
+        factory.setHostnameVerifier(hostnameVerifier);
+        return factory;
+    }
+
     @Test
     void verifyPinnedRequestRefusesProxyRoute() throws Exception {
         try (val server = new MockWebServer(HttpStatus.OK)) {
@@ -320,6 +398,32 @@ class HttpUtilsTests {
             assertTrue(HttpStatus.valueOf(response.getCode()).is5xxServerError());
             assertTrue(response.getReasonPhrase().contains(endpoint));
             assertFalse(response.getReasonPhrase().contains("sensitiveinfo"));
+        }
+    }
+
+    @RequiredArgsConstructor
+    @Getter
+    private static final class ServerCertificateTrustManager implements X509TrustManager {
+        private final AtomicInteger handshakes = new AtomicInteger();
+
+        private final X509Certificate certificate;
+
+        @Override
+        public void checkClientTrusted(final X509Certificate[] chain, final String authType) throws CertificateException {
+            throw new CertificateException("Client certificates are not expected");
+        }
+
+        @Override
+        public void checkServerTrusted(final X509Certificate[] chain, final String authType) throws CertificateException {
+            handshakes.incrementAndGet();
+            if (chain.length == 0 || !certificate.equals(chain[0])) {
+                throw new CertificateException("The server did not present the expected certificate");
+            }
+        }
+
+        @Override
+        public X509Certificate[] getAcceptedIssuers() {
+            return new X509Certificate[]{certificate};
         }
     }
 }

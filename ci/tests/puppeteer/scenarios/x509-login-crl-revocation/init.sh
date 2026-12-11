@@ -5,6 +5,8 @@
 # CRL exists, and a client certificate from CasTestExpiredCrlCA, whose CRL (expired-ca.crl, committed with its key in
 # the scenario folder) expired on 2025-01-02. Every client certificate names a CRL distribution point on the express
 # server the script starts (port 5615), for the variation that uses revocation-checker=CRL.
+# crluntrusted comes from UntrustedIssuerCA, whose subject does not match the trusted issuer pattern (CN=CasTest.+):
+# CAS must refuse it before checking its revocation, so its CRL (untrusted-ca.crl, served on 5615) is never fetched.
 # This script is sourced by run.sh: it must not exit on success.
 
 CRL_SCENARIO_DIR="${PWD}/ci/tests/puppeteer/scenarios/${SCENARIO}"
@@ -90,6 +92,11 @@ cp "${CRL_SCENARIO_DIR}/expired-ca.pem" "${CRL_WORK_DIR}/CasTestExpiredCrlCA/ca.
 cp "${CRL_SCENARIO_DIR}/expired-ca.key" "${CRL_WORK_DIR}/CasTestExpiredCrlCA/ca.key"
 crlIssueCert "${CRL_WORK_DIR}/CasTestExpiredCrlCA" "crlexpired" "expired-ca.crl"
 cp "${CRL_SCENARIO_DIR}/expired-ca.crl" "${CRL_WORK_DIR}/expired-ca.crl"
+
+crlCreateCa "UntrustedIssuerCA"
+crlIssueCert "${CRL_WORK_DIR}/UntrustedIssuerCA" "crluntrusted" "untrusted-ca.crl"
+openssl ca -config "${CRL_WORK_DIR}/UntrustedIssuerCA/ca.cnf" -gencrl -out "${CRL_WORK_DIR}/untrusted-ca.crl" >/dev/null 2>&1 \
+  || crlFail "the CRL of UntrustedIssuerCA could not be generated"
 
 openssl crl -in "${CRL_WORK_DIR}/ca.crl" -noout -text | grep -A1 "Serial Number" \
   || crlFail "the CRL of CasTestCA does not list the revoked certificate"

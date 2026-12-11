@@ -151,6 +151,11 @@ async function verifyAuthorizationCodeWithPrivateKeyJwt(privateKey) {
     await verifyAssertionRefused("basicclient", await createClientAssertion("basicclient", privateKey),
         "client registered for client_secret_basic presents a client assertion");
 
+    await cas.log("Keys published at an https URL are fetched over TLS from the validated addresses of its host");
+    await verifyAssertionAccepted("httpsjwksclient", await createClientAssertion("httpsjwksclient", privateKey));
+    await verifyAssertionRefused("httpsjwksclient", await createClientAssertion("httpsjwksclient", foreignKey),
+        "signed by a key that is not published at the client's https key set URL");
+
     await cas.log("private_key_jwt authenticates the authorization code grant");
     await verifyAuthorizationCodeWithPrivateKeyJwt(privateKey);
 })();

@@ -1,0 +1,17 @@
+{
+  "@class" : "org.apereo.cas.support.saml.services.SamlRegisteredService",
+  "serviceId" : "http://localhost:9443/simplesaml/module.php/saml/sp/metadata.php/refeds-sp",
+  "name" : "Refeds",
+  "id" : 2,
+  "evaluationOrder" : 2,
+  "requiredAuthenticationContextClass": "https://refeds.org/profile/mfa",
+  "metadataLocation" : "http://localhost:9443/simplesaml/module.php/saml/sp/metadata.php/refeds-sp",
+  "usernameAttributeProvider" : {
+    "@class" : "org.apereo.cas.services.PrincipalAttributeRegisteredServiceUsernameProvider",
+    "usernameAttribute" : "mail",
+    "canonicalizationMode" : "LOWER"
+  },
+  "attributeReleasePolicy" : {
+    "@class" : "org.apereo.cas.services.ReturnAllAttributeReleasePolicy"
+  }
+}

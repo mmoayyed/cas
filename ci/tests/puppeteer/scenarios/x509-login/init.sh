@@ -8,3 +8,7 @@ rm ${SCENARIO_FOLDER}/cert.csr
 #openssl x509 -in ${SCENARIO_FOLDER}/cert.pem -text
 keytool -delete -alias "cas" -keystore ${SCENARIO_FOLDER}/truststore.jks -storepass changeit
 keytool -importcert -file ${SCENARIO_FOLDER}/cert.pem -keystore ${SCENARIO_FOLDER}/truststore.jks -alias "cas" --storepass changeit -noprompt
+
+echo "Removing the JPA ticket registry database of earlier runs..."
+rm -rf "${PWD}/ci/tests/puppeteer/overlay/${SCENARIO}/tickets"
+mkdir -p "${PWD}/ci/tests/puppeteer/overlay/${SCENARIO}/tickets"

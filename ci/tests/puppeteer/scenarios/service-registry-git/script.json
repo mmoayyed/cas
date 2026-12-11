@@ -8,14 +8,15 @@
     "--cas.service-registry.core.init-from-json=false",
 
     "--cas.service-registry.git.root-directory=production",
-    "--cas.service-registry.git.repository-url=https://github.com/mmoayyed/sample-data",
+    "--cas.service-registry.git.repository-url=file:///tmp/cas-service-registry-git/remote.git",
+    "--cas.service-registry.git.clone-directory.location=file:/tmp/cas-service-registry-git/clone",
     "--cas.service-registry.git.active-branch=production",
     "--cas.service-registry.git.branches-to-clone=production",
+    "--cas.service-registry.git.sign-commits=false",
 
-    "--spring.profiles.include=production",
-    
     "--management.endpoints.access.default=UNRESTRICTED",
     "--management.endpoints.web.exposure.include=*",
     "--cas.monitor.endpoints.endpoint.defaults.access=ANONYMOUS"
-  ]
+  ],
+  "initScript": "${PWD}/ci/tests/puppeteer/scenarios/${SCENARIO}/init.sh"
 }

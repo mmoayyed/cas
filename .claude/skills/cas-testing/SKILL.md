@@ -102,6 +102,12 @@ description: "Run and write tests: testcas.sh categories, JUnit tags and module 
   random crypto keys and another context reads (the SAML IdP global metadata document, for one) needs fixed keys in
   the shared base test class, and tests that create search indexes drop them.
 
+- A request pinned with `resolvedAddresses` refuses any proxy the default `ProxySelector` returns, and sandboxes set
+  `https.proxyHost` through `JAVA_TOOL_OPTIONS`; a test of pinned requests to a host other than `localhost` replaces
+  the selector with `mockStatic(ProxySelector.class)`, building `ProxySelector.of(null)` before opening the static mock
+  (inside it, `ProxySelector.of` is mocked too). `MockWebServer` counts a connection whose TLS handshake failed as a
+  request, so assert on the response, not on `getRequestCount()` (`HttpUtilsTests.verifyPinnedAddressOverTls`).
+
 ## Test authentications and principal attributes
 
 - `CoreAuthenticationTestUtils.getAuthentication(name, attributes)` puts the attributes on the authentication; its principal
