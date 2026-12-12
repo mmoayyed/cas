@@ -130,6 +130,7 @@ async function verifyConfirmedChange(page) {
  */
 async function verifySessionsAndAccess(page) {
     await cas.separator();
+    await waitForDialogToClose(page);
     await page.evaluate(() => $("#mcp-server-tabs").tabs("option", "active", 2));
     await page.waitForFunction(() => $("#mcpSessionsTable").DataTable().rows().data().toArray()
         .some((row) => row.user === "mcpoperator"), {timeout: 30000});

@@ -9,6 +9,5 @@ rm ${SCENARIO_FOLDER}/cert.csr
 keytool -delete -alias "cas" -keystore ${SCENARIO_FOLDER}/truststore.jks -storepass changeit
 keytool -importcert -file ${SCENARIO_FOLDER}/cert.pem -keystore ${SCENARIO_FOLDER}/truststore.jks -alias "cas" --storepass changeit -noprompt
 
-echo "Removing the JPA ticket registry database of earlier runs..."
-rm -rf "${PWD}/ci/tests/puppeteer/overlay/${SCENARIO}/tickets"
-mkdir -p "${PWD}/ci/tests/puppeteer/overlay/${SCENARIO}/tickets"
+echo "Starting PostgreSQL for the JPA ticket registry of the jpa variation..."
+${PWD}/ci/tests/postgres/run-postgres-server.sh

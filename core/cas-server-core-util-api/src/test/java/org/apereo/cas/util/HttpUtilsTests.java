@@ -395,8 +395,8 @@ class HttpUtilsTests {
                 .withoutRetry();
             val response = HttpUtils.execute(exec);
             assertNotNull(response);
-            assertTrue(HttpStatus.valueOf(response.getCode()).is5xxServerError());
-            assertTrue(response.getReasonPhrase().contains(endpoint));
+            assertTrue(HttpStatus.valueOf(response.getCode()).is5xxServerError(), () -> response.getCode() + " " + response.getReasonPhrase());
+            assertTrue(response.getReasonPhrase().contains(endpoint), () -> response.getCode() + " " + response.getReasonPhrase());
             assertFalse(response.getReasonPhrase().contains("sensitiveinfo"));
         }
     }

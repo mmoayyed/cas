@@ -1,5 +1,8 @@
 {
   "dependencies": "reports,palantir,audit-jdbc,multitenancy",
+  "healthcheck": {
+    "urls": ["https://localhost:8443/cas/actuator/health"]
+  },
   "properties": [
     "--cas.server.name=https://localhost:8443",
     "--cas.server.prefix=${cas.server.name}/cas",

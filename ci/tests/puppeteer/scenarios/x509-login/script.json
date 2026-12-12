@@ -1,5 +1,8 @@
 {
   "dependencies": "x509-webflow,jpa-ticket-registry",
+  "conditions": {
+    "docker": "true"
+  },
   "properties": [
     "--cas.server.name=https://localhost:8443",
     "--cas.server.prefix=${cas.server.name}/cas",
@@ -18,9 +21,7 @@
     "--cas.authn.attribute-repository.core.default-attributes-to-release=subjectDn,issuerDn,mail",
 
     "--cas.authn.x509.principal-type=SUBJECT_ALT_NAME",
-    "--cas.authn.x509.subject-alt-name.alternate-principal-attribute=subjectDn",
-
-    "--cas.ticket.registry.jpa.url=jdbc:hsqldb:file:${PWD}/ci/tests/puppeteer/overlay/${SCENARIO}/tickets/registry"
+    "--cas.authn.x509.subject-alt-name.alternate-principal-attribute=subjectDn"
   ],
   "variations": [
     {
@@ -32,7 +33,13 @@
     {
       "name": "jpa",
       "properties": [
-        "--cas.ticket.registry.core.enable-locking=false"
+        "--cas.ticket.registry.core.enable-locking=false",
+        "--cas.ticket.registry.jpa.driver-class=org.postgresql.Driver",
+        "--cas.ticket.registry.jpa.ddl-auto=create-drop",
+        "--cas.ticket.registry.jpa.dialect=org.hibernate.dialect.PostgreSQLDialect",
+        "--cas.ticket.registry.jpa.user=postgres",
+        "--cas.ticket.registry.jpa.password=password",
+        "--cas.ticket.registry.jpa.url=jdbc:postgresql://localhost:5432/tickets"
       ]
     }
   ],

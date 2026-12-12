@@ -599,6 +599,8 @@ The [MCP server](../installation/Admin-MCP-Server.html) offers more tools, promp
 
 ## Other Stuff
 
+- {: .fixed data-area="operations"} A failed outgoing HTTP request is logged with its actual error, such as a timeout or a refused
+  connection, instead of only a message that the retry attempts were used up.
 - {: .new data-area="project"} Each page of the documentation has a Markdown copy next to it, listed with a short
   description in an `llms.txt` file for its version, so AI assistants can read the documentation without parsing HTML. An
   `llms.txt` at the root of the documentation site points to the one of every published version.

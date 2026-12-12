@@ -209,6 +209,7 @@ description: "Review and change ticket registries: stateless (compact tickets), 
 
 ## JPA ticket registry
 
+- The generic `JpaTicketEntity` (any database other than Oracle, MySQL/MariaDB, PostgreSQL and SQL Server, so HSQLDB too) declares `attributes` with `columnDefinition = "json"`, which HSQLDB does not support; the table is never created, and the DDL warning is hidden because CAS logs `org.hibernate` at `error` (`--logging.level.org.hibernate=warn` shows it). Scenarios that exercise the JPA ticket registry use the PostgreSQL container (`ci/tests/postgres/run-postgres-server.sh`, database `tickets`) and read rows with `cas.dockerExec("postgres-server", ["psql", ...])` (`x509-login`).
 - JPA ticket registry locking needs Spring Integration's `INT_LOCK` tables, which Spring only creates for embedded
   databases. Scenarios on MySQL/PostgreSQL with `cas.ticket.registry.core.enable-locking=true` must set
   `spring.integration.jdbc.initialize-schema=always`, or every lock fails ("Failed to lock for: TGT-...") and no service

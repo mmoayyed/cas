@@ -1,6 +1,7 @@
 package org.apereo.cas.authentication;
 
 import module java.base;
+import org.apereo.cas.util.MockWebServer;
 import lombok.val;
 import org.apache.commons.io.IOUtils;
 import org.apache.hc.client5.http.ssl.NoopHostnameVerifier;
@@ -41,6 +42,10 @@ class CasSSLContextTests {
         assertThrows(Exception.class, () -> contactUrl("https://self-signed.badssl.com/", system));
     }
 
+    /**
+     * The disabled context trusts any server; it is shown with a local server whose certificate is self-signed and
+     * expired, rather than with public test sites whose outages fail the test.
+     */
     @Test
     void verifyOperationDisabled() throws Throwable {
         val disabled = CasSSLContext.disabled();
@@ -50,8 +55,9 @@ class CasSSLContextTests {
         assertNotNull(disabled.getHostnameVerifier());
         assertNotNull(disabled.getTrustManagerFactory());
         assertNotNull(disabled.getKeyManagerFactory());
-        assertNotNull(contactUrl("https://expired.badssl.com/", disabled));
-        assertNotNull(contactUrl("https://self-signed.badssl.com/", disabled));
-        assertNotNull(contactUrl("https://untrusted-root.badssl.com/", disabled));
+        try (val webServer = new MockWebServer(true)) {
+            webServer.start();
+            assertEquals("OK", contactUrl("https://localhost:%s/".formatted(webServer.getPort()), disabled));
+        }
     }
 }

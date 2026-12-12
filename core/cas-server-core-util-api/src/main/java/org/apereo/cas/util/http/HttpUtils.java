@@ -45,6 +45,7 @@ import org.apache.hc.core5.pool.PoolReusePolicy;
 import org.apache.hc.core5.ssl.SSLContexts;
 import org.apache.hc.core5.util.Timeout;
 import org.jspecify.annotations.Nullable;
+import org.springframework.core.retry.RetryException;
 import org.springframework.core.retry.Retryable;
 import org.springframework.http.MediaType;
 import java.net.Proxy;
@@ -94,7 +95,8 @@ public class HttpUtils {
     }
 
     /**
-     * Execute http request and produce a response.
+     * Execute http request and produce a response. A failed request is logged with the error of its last attempt, not
+     * with the retry template's own message, which only says that the attempts were used up.
      *
      * @param execution the request
      * @return the http response
@@ -121,7 +123,8 @@ public class HttpUtils {
                 return res;
             }, execution.getMaximumRetryAttempts());
         } catch (final Exception e) {
-            LoggingUtils.error(LOGGER, e);
+            val cause = e.getCause();
+            LoggingUtils.error(LOGGER, e instanceof RetryException && cause != null ? cause : e);
             if (e.getCause() instanceof final SSLHandshakeException she) {
                 val sanitizedUrl = FunctionUtils.doUnchecked(
                     () -> new URIBuilder(execution.getUrl()).removeQuery().clearParameters().build().toASCIIString());

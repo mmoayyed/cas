@@ -3,13 +3,11 @@ const cas = require("../../cas.js");
 const assert = require("assert");
 const fs = require("fs");
 const https = require("https");
-const path = require("path");
 const request = require("request");
 
 const SERVICE = "https://localhost:9859/anything/x509-login";
 const SUBJECT_DN = "CN=mmoayyed, OU=dev, O=bft, L=mt, C=world";
 const USER_AGENT = "x509-login-scenario";
-const TICKET_DATABASE = path.join(__dirname, "..", "..", "overlay", path.basename(__dirname), "tickets", "registry");
 
 /*
  * Asks CAS for a service ticket over a connection of its own, presenting the client certificate (tlsOptions) or
@@ -55,24 +53,17 @@ async function validateServiceTicket(ticket) {
 }
 
 /*
- * The jpa variation keeps tickets in a file-based HSQLDB, whose log holds every insert as SQL: the service ticket's
- * JSON body, which embeds its ticket-granting ticket with the certificate-derived principal attributes and the
- * credential metadata, must be there before CAS reads it back to validate the ticket.
+ * The jpa variation keeps tickets in PostgreSQL: the service ticket's JSON body, which embeds its ticket-granting ticket
+ * with the certificate-derived principal attributes and the credential metadata, must be in its row before CAS reads it
+ * back to validate the ticket.
  */
 async function verifyTicketStoredAsJson(ticket) {
-    const files = [`${TICKET_DATABASE}.log`, `${TICKET_DATABASE}.script`];
-    const expected = [ticket, "\"subjectX500Principal\"", "X509CertificateCredential"];
-    let content = "";
-    for (let attempt = 0; attempt < 20; attempt++) {
-        content = files.filter((file) => fs.existsSync(file)).map((file) => fs.readFileSync(file, "utf8")).join("\n");
-        if (expected.every((value) => content.includes(value))) {
-            await cas.log(`${ticket} is stored as JSON in the JPA ticket registry`);
-            return;
-        }
-        await cas.sleep(500);
+    const body = await cas.dockerExec("postgres-server", ["psql", "-U", "postgres", "-d", "tickets", "-tA", "-c",
+        `SELECT body FROM cas_tickets WHERE id = '${ticket}'`]);
+    for (const expected of ["\"subjectX500Principal\"", "X509CertificateCredential"]) {
+        assert(body.includes(expected), `The JPA ticket registry does not hold ${expected} for ${ticket}: ${body}`);
     }
-    const missing = expected.filter((value) => !content.includes(value));
-    assert.fail(`The JPA ticket registry database ${TICKET_DATABASE} does not hold ${missing.join(", ")}`);
+    await cas.log(`${ticket} is stored as JSON in the JPA ticket registry`);
 }
 
 async function verifyServiceTickets(cert, key) {

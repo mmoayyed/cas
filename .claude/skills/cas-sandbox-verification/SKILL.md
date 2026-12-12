@@ -57,6 +57,10 @@ description: "Compile and test CAS changes from a restricted sandbox or remote V
   general-purpose agent told to `cat .claude/agents/<name>.md` first, follow it, and reach the repository only through
   `device_bash` with read-only commands; their JSON replies work as defined (2026-12-05).
 
+- When other work is also uncommitted in the tree (parallel sessions), write only the task's own paths into
+  `build/sandbox/changed.txt` before taring `changes.tgz`, rather than the device command's `git diff` list, so the
+  compile and test steps cover the task and not the other work. A change to `api/cas-server-core-api-configuration-model`
+  makes `select-scenarios.py` select every scenario; find the affected ones by searching for the settings instead.
 - Gradle in the cloud workspace from a staged `git archive` (2026-12-11): include `docs/cas-server-documentation-processor`
   and `docs/cas-server-documentation/build.gradle` (both are projects in `settings.gradle`), replace the Google mirror
   URL with `https://repo.maven.apache.org/maven2/` in `build.gradle`, `buildSrc/build.gradle` and `settings.gradle`
