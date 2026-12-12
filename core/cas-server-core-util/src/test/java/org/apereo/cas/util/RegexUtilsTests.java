@@ -54,6 +54,7 @@ class RegexUtilsTests {
         assertFalse(RegexUtils.matchesIpAddress("86.151", "86.0.0.151"));
         assertTrue(RegexUtils.matchesIpAddress("0:0:0:0:0:0:0:1", "::1"));
         assertTrue(RegexUtils.matchesIpAddress("fe80::/10", "fe80:0:0:0:0:0:0:1"));
+        assertTrue(RegexUtils.matchesIpAddress("[::1]", "0:0:0:0:0:0:0:1"));
     }
 
     @Test

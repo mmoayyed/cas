@@ -1,6 +1,7 @@
 import org.apache.tools.ant.taskdefs.condition.Os
 import org.apereo.cas.gradle.Ansi
 import org.apereo.cas.gradle.CasBuildSettings
+import org.gradle.api.artifacts.component.ModuleComponentIdentifier
 import org.gradle.api.attributes.Bundling
 import org.gradle.api.attributes.Category
 import org.gradle.api.attributes.DocsType
@@ -129,16 +130,30 @@ tasks.register('javadocJar', Jar) {
     }
 }
 
+/*
+ * Downloads the external artifacts of every resolvable configuration, so CI can resolve them in one job and share the
+ * Gradle cache with the test matrix instead of each matrix job downloading the same jars from Maven Central.
+ * The files are resolved while the configuration cache entry is stored, and project components are filtered out, so
+ * the task builds nothing. A run that reuses a stored entry only checks that the files are still there, so CI deletes
+ * the configuration cache entries before running it.
+ */
+def externalDependencyFiles = objects.fileCollection()
+externalDependencyFiles.from(provider {
+    configurations.findAll { it.canBeResolved }.collect { configuration ->
+        configuration.incoming.artifactView {
+            componentFilter { it instanceof ModuleComponentIdentifier }
+        }.files
+    }
+})
 tasks.register('downloadDependencies') {
-    description 'Pre-download project dependencies for all configurations'
-    doLast {
-        configurations.getAsMap().each { name, config ->
-            logger.info "Retrieving dependencies for $project:$name"
-            try {
-                config.files
-            } catch (e) {
-                project.logger.info e.message
-            }
+    description = 'Downloads the external dependencies of all resolvable configurations'
+    doLast { task ->
+        def files = externalDependencyFiles.files
+        def missing = files.findAll { !it.exists() }
+        if (!missing.isEmpty()) {
+            throw new GradleException("${missing.size()} of ${files.size()} dependency files are missing, "
+                + "such as ${missing.first()}; delete .gradle/configuration-cache and run again")
         }
+        task.logger.info("Found ${files.size()} external dependency files")
     }
 }

@@ -32,7 +32,7 @@ public class RegexUtils {
     public static final int FLAG_CASE_SENSITIVE = 0;
 
     private static final Pattern IP_ADDRESS_OR_RANGE = Pattern.compile(
-        "(\\d{1,3}(\\.\\d{1,3}){3}|[0-9a-f.]*:[0-9a-f:.]*)(/\\d{1,3})?", Pattern.CASE_INSENSITIVE);
+        "(\\d{1,3}(\\.\\d{1,3}){3}|\\[?[0-9a-f.]*:[0-9a-f:.]*]?)(/\\d{1,3})?", Pattern.CASE_INSENSITIVE);
 
     private static final Cache<String, Pattern> PATTERN_CACHE = Caffeine.newBuilder()
         .expireAfterAccess(15, TimeUnit.MINUTES)

@@ -25,6 +25,13 @@ env:
   RETRY_MINUTES: 45
   CATEGORY_REGEX: ".*"
   RETRY_FAILED_JOBS: ${{ inputs.retryFailedScenarios == true }}
+  # Gradle's dependency cache, resolved once in testcategories and restored read-only by each test category job, so
+  # the matrix does not download the same artifacts from Maven Central once per category. Saving and restoring must
+  # name the same paths, or the entry is not found. Keys start over every month, so versions no longer used drop out.
+  DEPENDENCY_CACHE_PATHS: |
+    ~/.gradle/caches/modules-2
+    !~/.gradle/caches/modules-2/**/*.lock
+    !~/.gradle/caches/modules-2/gc.properties
 ##########################################################################
 
 on:
@@ -96,6 +103,8 @@ jobs:
       contents: read
     outputs:
       categories: ${{ steps.get-categories.outputs.categories }}
+      dependency-cache-key: ${{ steps.dependency-cache-key.outputs.key }}
+      dependency-cache-prefix: ${{ steps.dependency-cache-key.outputs.prefix }}
     steps:
       - name: Checkout
         uses: actions/checkout@v7
@@ -109,12 +118,52 @@ jobs:
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v6
         with:
-          gradle-home-cache-excludes: caches/build-cache-1
+          gradle-home-cache-excludes: |
+            caches/build-cache-1
+            caches/modules-2
           cache-encryption-key: ${{ secrets.GRADLE_ENCRYPTION_KEY }}
+      - name: Dependency Cache Key
+        id: dependency-cache-key
+        shell: bash
+        run: |
+          prefix="gradle-dependencies-${{ runner.os }}-$(date -u +%Y-%m)-"
+          echo "prefix=$prefix" >> "$GITHUB_OUTPUT"
+          echo "key=$prefix${{ hashFiles('gradle/libs.versions.toml', 'gradle/*.gradle', 'gradle/wrapper/gradle-wrapper.properties', '*.gradle', 'buildSrc/*.gradle', 'buildSrc/src/main/groovy/*.gradle') }}" >> "$GITHUB_OUTPUT"
+      - name: Restore Dependency Cache
+        id: restore-dependencies
+        uses: actions/cache/restore@v6.1.0
+        with:
+          path: ${{ env.DEPENDENCY_CACHE_PATHS }}
+          key: ${{ steps.dependency-cache-key.outputs.key }}
+          restore-keys: ${{ steps.dependency-cache-key.outputs.prefix }}
 
       - name: List Categories
         shell: bash
         run: ./gradlew --build-cache --configure-on-demand -q testCategories > "$RUNNER_TEMP/test-categories.json"
+      - name: Download Dependencies
+        id: download-dependencies
+        if: ${{ steps.restore-dependencies.outputs.cache-hit != 'true' }}
+        continue-on-error: true
+        shell: bash
+        run: |
+          for attempt in 1 2 3; do
+            # A reused configuration cache entry would skip resolution, so always store a new one.
+            rm -rf .gradle/configuration-cache
+            ./gradlew --build-cache --configure-on-demand -q downloadDependencies && exit 0
+            echo "Downloading dependencies failed on attempt $attempt"
+            [[ $attempt -lt 3 ]] && sleep 60
+          done
+          exit 1
+      - name: Stop Gradle
+        if: ${{ steps.download-dependencies.outcome == 'success' }}
+        shell: bash
+        run: ./gradlew --stop
+      - name: Save Dependency Cache
+        if: ${{ steps.download-dependencies.outcome == 'success' }}
+        uses: actions/cache/save@v6.1.0
+        with:
+          path: ${{ env.DEPENDENCY_CACHE_PATHS }}
+          key: ${{ steps.dependency-cache-key.outputs.key }}
       - name: Select Previously Failed Jobs
         if: ${{ inputs.retryFailedScenarios }}
         shell: bash
@@ -151,8 +200,18 @@ jobs:
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v6
         with:
-          gradle-home-cache-excludes: caches/build-cache-1
+          gradle-home-cache-excludes: |
+            caches/build-cache-1
+            caches/modules-2
           cache-encryption-key: ${{ secrets.GRADLE_ENCRYPTION_KEY }}
+      - name: Restore Dependency Cache
+        uses: actions/cache/restore@v6.1.0
+        with:
+          path: ${{ env.DEPENDENCY_CACHE_PATHS }}
+          key: ${{ needs.testcategories.outputs.dependency-cache-key }}
+          restore-keys: |
+            ${{ needs.testcategories.outputs.dependency-cache-prefix }}
+            gradle-dependencies-${{ runner.os }}-
       - name: Initialize
         run: find ./ci -type f -name "*.sh" -exec chmod +x "{}" \; && ./ci/init-build.sh
         shell: bash

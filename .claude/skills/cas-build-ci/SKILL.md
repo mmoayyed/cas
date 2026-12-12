@@ -60,6 +60,19 @@ description: "Gradle build logic and CI: configuration and build cache, Isolated
   outputs, and the encryption key enables saving/restoring the project configuration cache. Fork PRs without this secret
   can still build, but cannot restore the encrypted configuration cache. Do not layer `setup-java` or GraalVM Gradle
   caching over `setup-gradle` in the same job.
+- `tests.yml` resolves dependencies once: `testcategories` restores `caches/modules-2` (`actions/cache`), runs
+  `downloadDependencies` on a miss and saves the entry only when it succeeded; each category job restores that key
+  read-only. The key is the month plus a hash of the files that declare versions (`libs.versions.toml`,
+  `gradle/*.gradle`, the root and buildSrc build scripts and conventions, the wrapper properties, since a new Gradle
+  version keeps its metadata elsewhere); module `build.gradle` files are left out so routine edits do not save a new
+  multi-GB entry. Both jobs add `caches/modules-2` to `gradle-home-cache-excludes`, and the save and restore steps share
+  `DEPENDENCY_CACHE_PATHS`, since a different path list does not find the entry. Without this every category downloads
+  each new version from Maven Central at once (429).
+- `downloadDependencies` resolves the external artifacts of every resolvable configuration while the configuration
+  cache entry is stored (project components filtered out, so nothing is built). A reused entry skips resolution and
+  the task only checks the files exist, so CI deletes `.gradle/configuration-cache` before running it; the
+  configuration cache cannot be turned off here, since Isolated Projects requires it, and an unused `-P` value does
+  not invalidate an entry.
 - CI permits Gradle daemon reuse within a job; `ci/init-build.sh` must not append a disabling user-home property.
   Release, documentation and scenario scripts preserve daemon reuse across their Gradle invocations. CodeQL keeps
   `--no-daemon` for compiler tracing. Test categories and Puppeteer scenarios are fetched once per discovery
