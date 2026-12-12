@@ -1263,7 +1263,6 @@ ${BUILD_SCRIPT:+ $BUILD_SCRIPT}${DAEMON:+ $DAEMON} \
           fi
           runArgs="${runArgs} -Xrunjdwp:transport=dt_socket,address=*:$DEBUG_PORT,server=y,suspend=$DEBUG_SUSPEND"
         fi
-        runArgs="${runArgs} -XX:TieredStopAtLevel=1 "
 
         if [[ "${launchEnabled}" == "true" ]]; then
           printcyan "Launching CAS instance #${c} with properties [${properties}], system properties [${systemProperties}], run arguments [${runArgs}] and dependencies [${dependencies}]"

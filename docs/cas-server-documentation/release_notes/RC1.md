@@ -338,7 +338,8 @@ These numbers come from single runs on one machine and show orders of magnitude 
   stack trace.
 - {: .fixed data-area="oidc"} CAS fetches [OpenID Connect client keys](../authentication/OIDC-Authentication-JWKS-Clients.html)
   using the IP addresses it validated, and read no key set larger than 1 MiB. Remote key sets must be reachable directly from CAS. [OpenID Federation](../authentication/OIDC-Authentication-Federation.html)
-  requests sent directly connect to the addresses CAS validated as well.
+  requests sent directly connect to the addresses CAS validated as well. CAS reloads client keys on the first use after
+  the configured cache duration, even when the client sends requests continuously.
 - {: .fixed data-area="oidc"} Clients that register [dynamically](../authentication/OIDC-Authentication-Dynamic-Registration.html)
   or through a client ID metadata document without asking for scopes no longer receive `uma_protection` and
   `uma_authorization`. An application that is not registered with these UMA scopes is not granted them when it asks for

@@ -123,7 +123,7 @@ if (project.ext.forceBootifulArtifact || (!publishFlag && !skipBootifulArtifact)
         def list = []
         list.add('-Djava.net.preferIPv4Stack=true ')
         list.add('-Djava.net.preferIPv4Addresses=true')
-        list.add('-XX:TieredStopAtLevel=1')
+        
         list.add('--add-modules')
         list.add('java.se')
         list.add('--add-exports')
