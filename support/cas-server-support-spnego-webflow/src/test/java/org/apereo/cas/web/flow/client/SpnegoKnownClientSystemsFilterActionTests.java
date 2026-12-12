@@ -1,6 +1,7 @@
 package org.apereo.cas.web.flow.client;
 
 import module java.base;
+import org.apereo.cas.configuration.model.support.spnego.SpnegoProperties;
 import org.apereo.cas.util.MockRequestContext;
 import org.apereo.cas.util.RegexUtils;
 import lombok.val;
@@ -53,6 +54,18 @@ class SpnegoKnownClientSystemsFilterActionTests {
         context.addHeader("alternateRemoteIp", ALTERNATE_REMOTE_IP);
         val ev = action.execute(context);
         assertEquals(new EventFactorySupport().yes(this).getId(), ev.getId());
+    }
+
+    @Test
+    void ensureRemoteIpHeaderIgnoredByDefault() throws Exception {
+        val properties = new SpnegoProperties();
+        val action = new BaseSpnegoKnownClientSystemsFilterAction(RegexUtils.createPattern(properties.getIpsToCheckPattern()),
+            properties.getAlternativeRemoteHostAttribute(), 0);
+        val context = MockRequestContext.create();
+        context.setRemoteAddr("203.0.113.9");
+        context.addHeader("alternateRemoteHeader", "127.0.0.1");
+        val ev = action.execute(context);
+        assertEquals(new EventFactorySupport().no(this).getId(), ev.getId());
     }
 
     @Test

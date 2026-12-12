@@ -199,7 +199,10 @@ or resume normally, depending on the client action strategy chosen below.
 
 ### By Remote IP
 
-Checks to see if the request's remote ip address matches a predefine pattern.
+Checks to see if the request's remote ip address matches a predefine pattern. Behind a proxy, this is the client
+address that the [servlet container resolves](../installation/Configuring-Servlet-Container-Embedded.html#behind-a-proxy).
+When the container cannot resolve it, a request header that carries the client address can be defined through CAS
+properties. Any client can send such a header, so only name one that the proxy in front of CAS always overwrites.
 
 ### By Hostname
 

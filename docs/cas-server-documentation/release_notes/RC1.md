@@ -118,6 +118,14 @@ release:
         Possible breaking change: regular expressions that grant or relax access by IP address, such as actuator access,
         multifactor bypass, session pinning and remember-me, must match the entire client address. Complete patterns that
         match only part of it, such as `10\.1`, or use a CIDR range instead.
+    - title: SPNEGO client address
+      type: action
+      area: authentication
+      section: Other Stuff
+      text: >-
+        Possible breaking change: SPNEGO no longer reads the client address from a request header by default; it uses the
+        address the servlet container resolves, as described under Client address behind a proxy. Name a header only when
+        the container cannot resolve it, and only one the proxy always overwrites.
   highlights:
     - section: Redis Ticket Registry
       type: changed
@@ -702,6 +710,14 @@ The [MCP server](../installation/Admin-MCP-Server.html) offers more tools, promp
   must be completed (`10\.1\..+`) or replaced with a CIDR range (`10.1.0.0/16`), which all of these settings now
   accept. An IP address now matches only that address, a CIDR range only the addresses inside it, and a list of
   addresses matches neither; host names must match entirely as well.
+- {: .action} **Possible breaking change:** in mixed mode,
+  [SPNEGO](../authentication/SPNEGO-Authentication.html#client-selection-strategy) takes the client address that the
+  servlet container resolves, and no longer the `alternateRemoteHeader` request header by default. Any client could send
+  that header to choose whether SPNEGO is attempted and which address or host name CAS looks up in DNS or LDAP. Behind a
+  proxy the embedded Apache Tomcat trusts, nothing else is needed; name a header
+  (`cas.authn.spnego.alternative-remote-host-attribute`{: .cas-setting}) only when the container cannot resolve the
+  client address, and only one the proxy always overwrites. Requests without the header no longer log a warning each
+  time.
 - {: .fixed data-area="authentication"} [X.509 authentication](../authentication/X509-Authentication.html) checks that a
   certificate comes from a trusted issuer before checking its revocation, so certificates of other issuers no longer make
   CAS fetch revocation lists.
