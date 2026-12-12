@@ -31,6 +31,9 @@ public class RegexUtils {
      */
     public static final int FLAG_CASE_SENSITIVE = 0;
 
+    private static final Pattern IP_ADDRESS_OR_RANGE = Pattern.compile(
+        "(\\d{1,3}(\\.\\d{1,3}){3}|[0-9a-f.]*:[0-9a-f:.]*)(/\\d{1,3})?", Pattern.CASE_INSENSITIVE);
+
     private static final Cache<String, Pattern> PATTERN_CACHE = Caffeine.newBuilder()
         .expireAfterAccess(15, TimeUnit.MINUTES)
         .maximumSize(10_000)
@@ -197,20 +200,29 @@ public class RegexUtils {
 
     /**
      * Matches ip address.
+     * <p>
+     * The pattern is a full IP address or a netmask; otherwise, it is a regular expression
+     * that must match the entire address, so that {@code 127.+} does not match {@code 10.127.0.1}.
+     * Shortened IPv4 forms such as {@code 10.1} are regular expressions, not the address {@code 10.0.0.1}.
+     * A list of addresses, as a forwarded header can carry, never matches.
      *
      * @param pattern    the pattern
      * @param remoteAddr the remote addr
      * @return true or false
      */
     public static boolean matchesIpAddress(final String pattern, final String remoteAddr) {
-        try {
-            val ipAddressMatcher = new IpAddressMatcher(pattern);
-            LOGGER.trace("Attempting to match [{}] against [{}] as a IP or netmask", remoteAddr, pattern);
-            return ipAddressMatcher.matches(remoteAddr);
-        } catch (final Exception e) {
-            LOGGER.trace("Falling back to regex match. Couldn't treat [{}] as an IP address or netmask: [{}]", pattern, e.getMessage());
-            return find(pattern, remoteAddr);
+        if (IP_ADDRESS_OR_RANGE.matcher(pattern).matches()) {
+            try {
+                val ipAddressMatcher = new IpAddressMatcher(pattern);
+                LOGGER.trace("Attempting to match [{}] against [{}] as a IP or netmask", remoteAddr, pattern);
+                return ipAddressMatcher.matches(remoteAddr);
+            } catch (final Exception e) {
+                LOGGER.trace("Falling back to regex match. Couldn't match [{}] against [{}] as an IP address or netmask: [{}]",
+                    remoteAddr, pattern, e.getMessage());
+            }
         }
+        return StringUtils.isNotBlank(remoteAddr) && !StringUtils.contains(remoteAddr, ',')
+            && matches(createPattern(pattern), remoteAddr);
     }
 
     private static Pattern computePattern(final String pattern) {

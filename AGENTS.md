@@ -231,6 +231,8 @@ limited as described above. Hooks run with `python3`.
   wrap consumption in a shared lock, and keep a bucket at least as long as a blocking wait can owe it tokens.
 - The client address is the request's remote address unless a deployment names a header for it; never default to a
   header such as `X-Forwarded-For`, which any client can send. New code takes the address from `ClientInfo` rather than
-  reading headers again, so throttling, IP restrictions and audits agree.
+  reading headers again, so throttling, IP restrictions and audits agree. Match a client address against a configured
+  pattern only with `RegexUtils.matchesIpAddress` (IP address, CIDR range, or a regex that must match the whole
+  address), never with `find()`, which lets `127.+` match `10.127.0.1`.
 - Treat authentication, tickets, webflow, logout, MFA, and crypto as security-sensitive areas. Match existing CAS utilities and flows instead of introducing parallel mechanisms.
 - Keep diffs surgical: this codebase already has strong patterns, so the fastest path is usually “copy the nearest module family pattern and adapt it” rather than inventing a new abstraction.

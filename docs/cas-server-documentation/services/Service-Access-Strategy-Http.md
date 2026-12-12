@@ -12,7 +12,7 @@ This strategy allows one to configure a service with the following properties:
 
 | Field       | Description                                                                                                    |
 |-------------|----------------------------------------------------------------------------------------------------------------|
-| `ipAddress` | (Optional) Regular expression pattern that must match the entire client IP address.                            |
+| `ipAddress` | (Optional) IP address, CIDR range, or regular expression pattern that must match the entire client IP address. |
 | `userAgent` | (Optional) Regular expression pattern that must match the entire browser user agent.                           |
 | `headers`   | (Optional) Map of request header names to regular expression patterns that must match the entire header value. |
 

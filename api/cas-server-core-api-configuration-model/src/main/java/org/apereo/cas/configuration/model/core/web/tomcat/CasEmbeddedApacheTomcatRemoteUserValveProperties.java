@@ -34,7 +34,8 @@ public class CasEmbeddedApacheTomcatRemoteUserValveProperties implements Seriali
     private String remoteUserHeader;
 
     /**
-     * A regular expression (using java.util.regex) that the remote client's IP address is compared to.
+     * A regular expression (using java.util.regex) that must match the remote client's entire IP address.
+     * An IP address or a CIDR range is also accepted.
      * If this attribute is specified, the remote address MUST match for this request to be accepted.
      * If this attribute is not specified, all requests will be accepted.
      */

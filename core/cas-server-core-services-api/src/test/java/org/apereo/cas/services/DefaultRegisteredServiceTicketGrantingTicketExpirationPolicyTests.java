@@ -53,5 +53,9 @@ class DefaultRegisteredServiceTicketGrantingTicketExpirationPolicyTests {
         policy.setIpAddresses(Map.of(".+86.151.+", 10L));
         val expirationPolicy = policy.toExpirationPolicy().orElseThrow();
         assertEquals(10L, expirationPolicy.getTimeToLive());
+        policy.setIpAddresses(Map.of("86\\.151", 10L));
+        assertTrue(policy.toExpirationPolicy().isEmpty());
+        policy.setIpAddresses(Map.of("185.86.0.0/16", 20L));
+        assertEquals(20L, policy.toExpirationPolicy().orElseThrow().getTimeToLive());
     }
 }

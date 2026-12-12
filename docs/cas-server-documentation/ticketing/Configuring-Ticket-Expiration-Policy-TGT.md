@@ -76,6 +76,9 @@ whose ticket granting ticket expiration policy is to deviate from the default co
 }
 ```
 
+User agent patterns may match any part of the user agent. IP address patterns are IP addresses, CIDR ranges, or regular
+expressions that must match the entire client address.
+
 Remember that applications are responsible to manage their own session. CAS will not and cannot manage the application session
 and generally has no control over the application's timeout policies, logout practices, etc. The expiration policy
 of the ticket-granting ticket per application allows CAS to use that policy as an override and separate from the global defaults,

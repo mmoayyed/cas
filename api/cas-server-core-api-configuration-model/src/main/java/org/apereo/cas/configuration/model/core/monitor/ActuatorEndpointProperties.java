@@ -35,6 +35,7 @@ public class ActuatorEndpointProperties implements Serializable {
 
     /**
      * Required IP addresses. CIDR ranges are accepted.
+     * Any other value is a regular expression that must match the entire client address.
      */
     @RegularExpressionCapable
     private List<String> requiredIpAddresses = new ArrayList<>();

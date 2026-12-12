@@ -53,7 +53,7 @@ public class RegisteredServiceMultifactorAuthenticationProviderBypassEvaluator e
 
             if (bypassEnabled) {
                 val remoteAddr = Objects.requireNonNull(request).getRemoteAddr();
-                val bypass = RegexUtils.find(mfaPolicy.getBypassForRequestIpAddress(), remoteAddr);
+                val bypass = RegexUtils.matchesIpAddress(mfaPolicy.getBypassForRequestIpAddress(), remoteAddr);
                 if (bypass) {
                     LOGGER.debug("Bypass rules for IP [{}] indicate the request may be ignored", remoteAddr);
                     return false;

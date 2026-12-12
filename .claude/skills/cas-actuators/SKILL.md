@@ -39,7 +39,9 @@ description: "Review and change CAS actuator endpoints: the security filter chai
   send one (spoofing `X-Forwarded-For: 127.0.0.1` passed loopback-only endpoints). A deployment that
   names the header must have a proxy that overwrites it, or let Tomcat's remote IP valve resolve the
   address from trusted proxies instead. Never give this setting a default again; spoofing through a
-  header the deployer chose to trust is not a CAS finding.
+  header the deployer chose to trust is not a CAS finding. `RegexUtils.matchesIpAddress` takes an IP
+  address or CIDR range, and otherwise a regular expression that must match the entire address (never
+  `find()`, which let `127.+` match `10.127.0.1`); a comma-separated list never matches.
 - `BaseCasRestActuatorEndpoint` endpoints are NOT Spring Boot operations. They are discovered by
   CAS's own `RestActuatorEndpointDiscoverer`, mapped by `RestActuatorEndpointHandlerMapping`, and
   their handlers are Spring MVC mappings rather than `@ReadOperation`/`@WriteOperation` methods.

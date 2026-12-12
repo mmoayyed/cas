@@ -110,6 +110,14 @@ release:
         that the embedded Apache Tomcat does not trust, such as a public one or a CDN in front of a private one, or on an
         external servlet container, trust the proxies, or name a header they always overwrite; otherwise CAS sees the proxy as
         the client.
+    - title: IP address patterns
+      type: action
+      area: operations
+      section: Other Stuff
+      text: >-
+        Possible breaking change: regular expressions that grant or relax access by IP address, such as actuator access,
+        multifactor bypass, session pinning and remember-me, must match the entire client address. Complete patterns that
+        match only part of it, such as `10\.1`, or use a CIDR range instead.
   highlights:
     - section: Redis Ticket Registry
       type: changed
@@ -679,6 +687,21 @@ The [MCP server](../installation/Admin-MCP-Server.html) offers more tools, promp
   so it belongs only behind a proxy that overwrites them. On an external servlet container, let the container resolve
   the client address, or name a header the proxy always overwrites
   (`cas.audit.engine.alternate-client-addr-header-name`{: .cas-setting}).
+- {: .action data-area="operations"} **Possible breaking change:** a regular expression that grants or relaxes access by
+  IP address must match the entire client address, as it does in the servlet container's own address filters. This
+  applies to actuator endpoints restricted to IP addresses, the remote user valve
+  (`cas.server.tomcat.remote-user-valve.allowed-ip-address-regex`{: .cas-setting}),
+  [trusted authentication](../authentication/Trusted-Authentication.html),
+  [multifactor bypass](../mfa/Configuring-Multifactor-Authentication-Bypass.html) by client address or host name, globally
+  or per application, addresses allowed to reuse a session cookie pinned to another address, remember-me by client address,
+  JSON account locations, [ticket-granting ticket lifetimes](../ticketing/Configuring-Ticket-Expiration-Policy-TGT.html)
+  by client address and [application access](../services/Service-Access-Strategy-Http.html) by client address. A
+  pattern such as `127.+` used to match any address containing `127`, such as `10.127.0.1`, which could skip
+  multifactor authentication or open an actuator endpoint for the wrong network, and a list of addresses taken from a
+  forwarded header could match through any of its entries. Patterns that match only part of an address, such as `10\.1`,
+  must be completed (`10\.1\..+`) or replaced with a CIDR range (`10.1.0.0/16`), which all of these settings now
+  accept. An IP address now matches only that address, a CIDR range only the addresses inside it, and a list of
+  addresses matches neither; host names must match entirely as well.
 - {: .fixed data-area="authentication"} [X.509 authentication](../authentication/X509-Authentication.html) checks that a
   certificate comes from a trusted issuer before checking its revocation, so certificates of other issuers no longer make
   CAS fetch revocation lists.

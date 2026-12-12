@@ -108,6 +108,7 @@ are defined, the <code>bypassEnabled</code> is expected to be <code>true</code> 
 {% tab bypassmfaforservice IP Address %}
 
 This bypass rule is only activated for the registered application if the request comes from a specific IP address or range of addresses.
+The value is an IP address, a CIDR range, or a regular expression that must match the entire client address.
 
 ```json
 {
