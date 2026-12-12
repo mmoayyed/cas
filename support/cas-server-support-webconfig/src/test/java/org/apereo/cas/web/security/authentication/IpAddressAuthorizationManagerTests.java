@@ -63,10 +63,36 @@ class IpAddressAuthorizationManagerTests {
         assertTrue(results.isGranted());
     }
 
+    @Test
+    void verifyForwardedHeaderIgnoredByDefault() {
+        val request = new MockHttpServletRequest();
+        request.setRemoteAddr("203.0.113.9");
+        request.addHeader("X-Forwarded-For", "127.0.0.1");
+        val results = getAuthorizationDecision(casProperties, List.of("127.+"), request);
+        assertFalse(results.isGranted());
+    }
+
+    @Test
+    void verifyDefinedHeaderUsed() {
+        val properties = new CasConfigurationProperties();
+        properties.getAudit().getEngine().setAlternateClientAddrHeaderName("X-Forwarded-For");
+        val request = new MockHttpServletRequest();
+        request.setRemoteAddr("203.0.113.9");
+        request.addHeader("X-Forwarded-For", "127.0.0.1");
+        assertTrue(getAuthorizationDecision(properties, List.of("127.+"), request).isGranted());
+        assertFalse(getAuthorizationDecision(properties, List.of("203.+"), request).isGranted());
+    }
+
     private AuthorizationResult getAuthorizationDecision(final List<String> addresses, final String remoteAddr) {
         val request = new MockHttpServletRequest();
         request.setRemoteAddr(remoteAddr);
-        val manager = new IpAddressAuthorizationManager(casProperties,
+        return getAuthorizationDecision(casProperties, addresses, request);
+    }
+
+    private static AuthorizationResult getAuthorizationDecision(final CasConfigurationProperties properties,
+                                                                final List<String> addresses,
+                                                                final MockHttpServletRequest request) {
+        val manager = new IpAddressAuthorizationManager(properties,
             new ActuatorEndpointProperties().setRequiredIpAddresses(addresses));
         return manager.authorize(() -> new TestingAuthenticationToken("cas", "cas"), new RequestAuthorizationContext(request));
     }

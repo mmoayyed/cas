@@ -78,10 +78,13 @@ description: "Write and review puppeteer scenarios (ci/tests/puppeteer/scenarios
   started by a page on `https://127.0.0.1:8443` tests SameSite. With `cas.tgc.crypto.enabled=false` the TGC is built by
   `NoOpCookieValueManager`, whose same-site policy is always off and which never pins, so `same-site-policy` and
   `pin-to-session` only show with crypto on; the warning cookie (`CASPRIVACY`) never gets a SameSite attribute.
-- Client addresses are read from `X-Forwarded-For` by default (`cas.audit.engine.alternate-client-addr-header-name`),
-  from any client: the Tomcat remote address filter (`cas.server.tomcat.remote-addr`, refuses with 401), cookie pinning
-  and actuator `IP_ADDRESS` access all use it, so a scenario can play a remote client by sending that header
-  (`tomcat-port-redirect`). Its defaults (`.+` allowed and denied) refuse every request, including run.sh's health check.
+- CAS reads no client-address header by default (`cas.audit.engine.alternate-client-addr-header-name` is unset), but the
+  embedded Tomcat's remote IP valve trusts internal addresses (loopback, private, shared and link-local) as proxies and
+  takes the address from `X-Forwarded-For`. The Tomcat remote address filter (`cas.server.tomcat.remote-addr`, refuses
+  with 401), throttling, cookie pinning and actuator `IP_ADDRESS` access all use that address, so a scenario plays a
+  remote client by sending the header from the runner (`tomcat-port-redirect`). To prove a spoofed header is ignored,
+  narrow `server.tomcat.remoteip.internal-proxies` to an address the runner does not use (`remote-addr-untrusted`).
+  The filter's defaults (`.+` allowed and denied) refuse every request, including run.sh's health check.
 - `actuator-endpoint-roles` is the table-driven check of endpoint security: every row is called anonymously (401), as `casviewer` without `ADMIN` (403) and as `casadmin` (2xx, or "reachable" for operations needing a payload). Users come from its `users.json` (`cas.monitor.endpoints.json.location`). Add a row there when adding an actuator endpoint whose module needs no external service; rows default to `Content-Type: application/json`, so give operations that consume form parameters (the `casValidate` ones) `contentType: FORM`, or they answer 415.
 - To prove CAS refuses a tampered SAML2 AuthnRequest, intercept the browser hop from the SP to `/cas/idp/profile/SAML2/*/SSO` with `page.setRequestInterception(true)` (see `saml2-idp-login-acs`). POST binding: rewrite `SAMLRequest` in `postData` and `request.continue({postData})`. Redirect binding: inflate with `zlib.inflateRawSync`, alter, deflate, then `request.abort()` and `cas.goto` the altered URL rather than overriding `url` on a redirected request. Assert that the tampering really happened, otherwise a request without the attribute passes for the wrong reason.
 - An MFA bypass sets only `bypassMultifactorAuthentication` and the provider id, not `authnContextClass`, so a SAML2

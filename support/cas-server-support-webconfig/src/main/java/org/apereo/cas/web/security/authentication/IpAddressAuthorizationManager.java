@@ -32,8 +32,9 @@ public class IpAddressAuthorizationManager implements AuthorizationManager<Reque
     @Override
     public @Nullable AuthorizationResult authorize(final @NonNull Supplier<? extends Authentication> authentication,
                                                    final RequestAuthorizationContext context) {
+        val headerName = casProperties.getAudit().getEngine().getAlternateClientAddrHeaderName();
         val remoteAddr = StringUtils.defaultIfBlank(
-            context.getRequest().getHeader(casProperties.getAudit().getEngine().getAlternateClientAddrHeaderName()),
+            StringUtils.isNotBlank(headerName) ? context.getRequest().getHeader(headerName) : null,
             context.getRequest().getRemoteAddr());
 
         val granted = properties.getRequiredIpAddresses()

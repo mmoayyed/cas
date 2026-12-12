@@ -101,6 +101,15 @@ release:
         Define both the failure threshold and its range, or neither; CAS refuses to start with only one. LDAP account
         locking writes the time of the lock into `pwdAccountLockedTime` by default; deployments with another attribute
         must also set the value it expects.
+    - title: Client address behind a proxy
+      type: action
+      area: operations
+      section: Other Stuff
+      text: >-
+        Possible breaking change: CAS no longer reads the client address from `X-Forwarded-For` by default. Behind proxies
+        that the embedded Apache Tomcat does not trust, such as a public one or a CDN in front of a private one, or on an
+        external servlet container, trust the proxies, or name a header they always overwrite; otherwise CAS sees the proxy as
+        the client.
   highlights:
     - section: Redis Ticket Registry
       type: changed
@@ -657,6 +666,19 @@ The [MCP server](../installation/Admin-MCP-Server.html) offers more tools, promp
   its failures are throttled rather than on every failed attempt, and by default writes the time of the lock into
   `pwdAccountLockedTime`, so the directory lifts it after its lockout duration
   (`cas.authn.throttle.ldap.account-locked-value`{: .cas-setting}).
+- {: .action data-area="operations"} **Possible breaking change:** CAS takes the client address from the connection and no
+  longer from the `X-Forwarded-For` header by default. Any client could send that header to pick its own address, to get
+  around [authentication throttling](../authentication/Configuring-Authentication-Throttling-Failure.html), to pass
+  actuator endpoints restricted to IP addresses, or to change the address that audits record. Behind a single proxy at
+  an internal address, the [embedded Apache Tomcat](../installation/Configuring-Servlet-Container-Embedded.html#behind-a-proxy)
+  already resolves the client address from that header. Behind other proxies, such as a public one or a content
+  delivery network in front of an internal one, CAS sees the proxy as the client until the embedded Tomcat trusts them
+  (`server.tomcat.remoteip.internal-proxies`{: .cas-setting}, `server.tomcat.remoteip.trusted-proxies`{: .cas-setting}).
+  Tomcat trusts every internal address (private, shared, link-local or loopback) as a proxy by default, so narrow that
+  list to the real proxies. The embedded Jetty takes the client address from the forwarded headers of every request,
+  so it belongs only behind a proxy that overwrites them. On an external servlet container, let the container resolve
+  the client address, or name a header the proxy always overwrites
+  (`cas.audit.engine.alternate-client-addr-header-name`{: .cas-setting}).
 - {: .fixed data-area="authentication"} [X.509 authentication](../authentication/X509-Authentication.html) checks that a
   certificate comes from a trusted issuer before checking its revocation, so certificates of other issuers no longer make
   CAS fetch revocation lists.

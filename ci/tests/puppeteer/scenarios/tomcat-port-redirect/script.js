@@ -29,8 +29,8 @@ async function verifyPortRedirect() {
 
 /*
  * A request cannot come from another address on the runner, so the client address is given the way CAS reads it
- * behind a proxy: the filter checks the address of the client info, which comes from the header named by
- * cas.audit.engine.alternate-client-addr-header-name (X-Forwarded-For by default).
+ * behind a proxy: the embedded Tomcat trusts loopback as a proxy by default and takes the client address from
+ * X-Forwarded-For, and the filter checks that address.
  */
 async function verifyRemoteAddress() {
     await cas.log("The loopback address is in the allowed list");
@@ -45,10 +45,16 @@ async function verifyRemoteAddress() {
     response = await httpGet(LOGIN_URL, {"X-Forwarded-For": "10.7.7.7"});
     assert.equal(response.status, 401);
 
-    /*
-     * Not asserted: since the header is trusted from any client, a direct client sending an allowed address in
-     * X-Forwarded-For passes the filter. Reported as a security finding; the header must only be trusted from a proxy.
-     */
+}
+
+/*
+ * Here Tomcat trusts no proxy on the runner, so X-Forwarded-For comes from an untrusted client and must not change the
+ * client address that the remote address filter checks.
+ */
+async function verifyUntrustedForwardedAddress() {
+    await cas.log("A denied address in X-Forwarded-For from an untrusted client is ignored");
+    const response = await httpGet(LOGIN_URL, {"X-Forwarded-For": "10.6.6.6"});
+    assert.equal(response.status, 200);
 }
 
 async function verifyBasicAuthentication() {
@@ -73,6 +79,9 @@ async function verifyBasicAuthentication() {
     switch (process.env.SCENARIO_VARIATION) {
     case "remote-addr":
         await verifyRemoteAddress();
+        break;
+    case "remote-addr-untrusted":
+        await verifyUntrustedForwardedAddress();
         break;
     case "basic-authn":
         await verifyBasicAuthentication();

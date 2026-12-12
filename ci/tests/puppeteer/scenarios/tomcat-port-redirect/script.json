@@ -19,6 +19,15 @@
       ]
     },
     {
+      "name": "remote-addr-untrusted",
+      "properties": [
+        "--cas.server.tomcat.remote-addr.enabled=true",
+        "--cas.server.tomcat.remote-addr.allowed-client-ip-address-regex=127\\.0\\.0\\.1|0:0:0:0:0:0:0:1",
+        "--cas.server.tomcat.remote-addr.denied-client-ip-address-regex=10\\.6\\.6\\..+",
+        "--server.tomcat.remoteip.internal-proxies=192.0.2.1/32"
+      ]
+    },
+    {
       "name": "basic-authn",
       "properties": [
         "--cas.server.tomcat.basic-authn.enabled=true",

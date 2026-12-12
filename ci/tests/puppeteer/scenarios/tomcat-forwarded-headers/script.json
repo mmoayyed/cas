@@ -16,8 +16,6 @@
     "--management.endpoints.web.exposure.include=info",
     "--management.endpoints.access.default=UNRESTRICTED",
 
-    "--cas.audit.engine.alternate-client-addr-header-name=",
-    
     "--cas.monitor.endpoints.endpoint.info.access=IP_ADDRESS",
     "--cas.monitor.endpoints.endpoint.info.required-ip-addresses=172\\..+",
 
