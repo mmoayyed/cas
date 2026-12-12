@@ -5,16 +5,19 @@ import org.apereo.cas.config.CasRedisThrottlingAutoConfiguration;
 import org.apereo.cas.config.CasSupportRedisAuditAutoConfiguration;
 import org.apereo.cas.redis.core.CasRedisTemplate;
 import org.apereo.cas.test.CasTestExtension;
+import org.apereo.cas.throttle.DefaultThrottledSubmissionHandlerInterceptorAdapter;
 import org.apereo.cas.util.RandomUtils;
 import org.apereo.cas.util.junit.EnabledIfListeningOnPort;
 import lombok.Getter;
 import lombok.val;
+import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.test.context.NestedTestConfiguration;
 import static org.junit.jupiter.api.Assertions.*;
 
 /**
@@ -73,5 +76,30 @@ class RedisThrottledSubmissionHandlerInterceptorAdapterTests extends BaseThrottl
         assertEquals(2L, throttleRedisTemplate.opsForZSet().size(key));
         throttle.clear();
         assertEquals(0L, throttleRedisTemplate.opsForZSet().size(key));
+    }
+
+    /**
+     * With the Redis throttle turned off, failed attempts are throttled in memory rather than not at all.
+     */
+    @Nested
+    @NestedTestConfiguration(NestedTestConfiguration.EnclosingConfiguration.OVERRIDE)
+    @SpringBootTest(classes = {
+        CasRedisThrottlingAutoConfiguration.class,
+        BaseThrottledSubmissionHandlerInterceptorAdapterTests.SharedTestConfiguration.class
+    }, properties = {
+        "cas.audit.redis.enabled=false",
+        "cas.authn.throttle.failure.range-seconds=3",
+        "cas.authn.throttle.failure.threshold=3"
+    })
+    @ExtendWith(CasTestExtension.class)
+    class DisabledTests {
+        @Autowired
+        @Qualifier(ThrottledSubmissionHandlerInterceptor.BEAN_NAME)
+        private ThrottledSubmissionHandlerInterceptor throttle;
+
+        @Test
+        void verifyInMemoryThrottle() {
+            assertInstanceOf(DefaultThrottledSubmissionHandlerInterceptorAdapter.class, throttle);
+        }
     }
 }

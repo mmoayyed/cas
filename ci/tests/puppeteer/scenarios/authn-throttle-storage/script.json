@@ -85,7 +85,8 @@
         "--cas.authn.throttle.ldap.search-filter=cn={0}",
         "--cas.authn.throttle.ldap.bind-dn=${CAS_LDAP_BIND_DN}",
         "--cas.authn.throttle.ldap.bind-credential=password",
-        "--cas.authn.throttle.ldap.account-locked-attribute=postalCode"
+        "--cas.authn.throttle.ldap.account-locked-attribute=postalCode",
+        "--cas.authn.throttle.ldap.account-locked-value=true"
       ]
     }
   ],

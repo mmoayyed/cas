@@ -7,8 +7,10 @@ category: Authentication
 
 # Hazelcast Throttling Authentication Attempts
 
-This feature uses a distributed Hazelcast map to record throttled authentication attempts. 
-This component requires and depends on the [CAS auditing functionality](../audits/Audits.html)
+This feature uses a distributed Hazelcast map to record throttled authentication attempts, so that every CAS node
+sees the same failed attempts. The map lives in the Hazelcast cluster of the
+[Hazelcast ticket registry](../ticketing/Hazelcast-Ticket-Registry.html), which must be present; of the settings below,
+only those that shape the map itself, such as eviction, backups and the merge policy, apply.
 
 Enable the following module in your configuration overlay:
 

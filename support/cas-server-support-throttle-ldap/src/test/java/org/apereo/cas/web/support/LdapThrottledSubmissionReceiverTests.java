@@ -11,6 +11,7 @@ import org.apereo.inspektr.common.web.ClientInfo;
 import org.apereo.inspektr.common.web.ClientInfoHolder;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -21,6 +22,7 @@ import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.mock.web.MockHttpServletRequest;
+import org.springframework.test.context.NestedTestConfiguration;
 import static org.junit.jupiter.api.Assertions.*;
 
 /**
@@ -36,7 +38,7 @@ import static org.junit.jupiter.api.Assertions.*;
     properties = {
         "cas.authn.throttle.ldap.ldap-url=ldap://localhost:11389",
         "cas.authn.throttle.ldap.base-dn=ou=people,dc=example,dc=org",
-        "cas.authn.throttle.ldap.search-filter=cn={0}",
+        "cas.authn.throttle.ldap.search-filter=(cn={0})",
         "cas.authn.throttle.ldap.bind-dn=cn=admin,dc=example,dc=org",
         "cas.authn.throttle.ldap.bind-credential=P@ssw0rd",
         "cas.authn.throttle.ldap.account-locked-attribute=postalCode"
@@ -66,11 +68,63 @@ class LdapThrottledSubmissionReceiverTests {
         ClientInfoHolder.setClientInfo(ClientInfo.from(new MockHttpServletRequest()));
     }
 
+    /**
+     * A filter already enclosed in parentheses is used as configured, and with no account-locked value defined the
+     * account gets the time of the lock as a generalized time, as the password policy expects.
+     *
+     * @throws Exception in case the directory cannot be read
+     */
     @Test
-    void verifyOperation() {
+    void verifyOperation() throws Exception {
         assertDoesNotThrow(() -> {
             val submission = ThrottledSubmission.builder().username("throttled").build();
             ldapThrottledSubmissionReceiver.receive(submission);
         });
+        try (val connection = new LDAPConnection("localhost", LDAP_PORT, "cn=admin,dc=example,dc=org", "P@ssw0rd")) {
+            val entry = connection.getEntry("cn=throttled,ou=people,dc=example,dc=org", "postalCode");
+            val lockedAt = entry.getAttributeValue("postalCode");
+            assertTrue(lockedAt.matches("\\d{14}Z"), lockedAt);
+            val time = LocalDateTime.parse(lockedAt, DateTimeFormatter.ofPattern("yyyyMMddHHmmss'Z'")).toInstant(ZoneOffset.UTC);
+            assertTrue(Duration.between(time, Instant.now(Clock.systemUTC())).abs().toMinutes() < 5);
+        }
+    }
+
+    @Test
+    void verifySubmissionWithoutUsername() {
+        assertDoesNotThrow(() -> ldapThrottledSubmissionReceiver.receive(ThrottledSubmission.builder().key("1.2.3.4").build()));
+    }
+
+    /**
+     * A filter written without parentheses is enclosed in them, and a defined account-locked value is written as is.
+     */
+    @Nested
+    @NestedTestConfiguration(NestedTestConfiguration.EnclosingConfiguration.OVERRIDE)
+    @SpringBootTest(classes = {
+        CasLdapThrottlingAutoConfiguration.class,
+        BaseThrottledSubmissionHandlerInterceptorAdapterTests.SharedTestConfiguration.class
+    },
+        properties = {
+            "cas.authn.throttle.ldap.ldap-url=ldap://localhost:11389",
+            "cas.authn.throttle.ldap.base-dn=ou=people,dc=example,dc=org",
+            "cas.authn.throttle.ldap.search-filter=cn={0}",
+            "cas.authn.throttle.ldap.bind-dn=cn=admin,dc=example,dc=org",
+            "cas.authn.throttle.ldap.bind-credential=P@ssw0rd",
+            "cas.authn.throttle.ldap.account-locked-attribute=roomNumber",
+            "cas.authn.throttle.ldap.account-locked-value=true"
+        })
+    @ExtendWith(CasTestExtension.class)
+    class FilterWithoutParenthesesTests {
+        @Autowired
+        @Qualifier("ldapThrottledSubmissionReceiver")
+        private ThrottledSubmissionReceiver ldapThrottledSubmissionReceiver;
+
+        @Test
+        void verifyOperation() throws Exception {
+            ldapThrottledSubmissionReceiver.receive(ThrottledSubmission.builder().username("throttled").build());
+            try (val connection = new LDAPConnection("localhost", LDAP_PORT, "cn=admin,dc=example,dc=org", "P@ssw0rd")) {
+                val entry = connection.getEntry("cn=throttled,ou=people,dc=example,dc=org", "roomNumber");
+                assertEquals("true", entry.getAttributeValue("roomNumber"));
+            }
+        }
     }
 }

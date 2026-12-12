@@ -24,9 +24,19 @@ public class LdapThrottleProperties extends AbstractLdapSearchProperties {
 
     /**
      * Name of LDAP attribute that represents the account locked status.
-     * The value of the attribute is set to {@code "true"} if the account is
-     * ever updated to indicated a locked status.
+     * It is set to the account-locked value once failed authentication attempts
+     * for the account are throttled. The default is the attribute of the LDAP
+     * password policy (ppolicy) that records when an account was locked.
      */
     @RequiredProperty
-    private String accountLockedAttribute = "pwdLockout";
+    private String accountLockedAttribute = "pwdAccountLockedTime";
+
+    /**
+     * Value written into the account-locked attribute when the account is locked.
+     * When left undefined, the time of the lock is written as a generalized time, which is what the password
+     * policy expects: the directory then unlocks the account once its lockout duration has passed. Use a value
+     * that matches the attribute's syntax otherwise, such as {@code true} for a boolean attribute, or
+     * {@code 000001010000Z} for a password-policy lock that stays until an administrator resets it.
+     */
+    private String accountLockedValue;
 }

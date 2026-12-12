@@ -2,6 +2,7 @@ package org.apereo.cas.throttle;
 
 import module java.base;
 import org.apereo.cas.CasProtocolConstants;
+import org.apereo.cas.configuration.CasConfigurationProperties;
 import org.apereo.cas.configuration.support.Beans;
 import org.apereo.cas.util.DateTimeUtils;
 import org.apereo.cas.web.support.ThrottledSubmission;
@@ -45,11 +46,40 @@ public abstract class AbstractThrottledSubmissionHandlerInterceptorAdapter
 
     private double thresholdRate = -1;
 
+    /**
+     * Refuse a failure throttling configuration that defines only one of the threshold and its range: such a
+     * configuration used to throttle after a single failure, and silently turning it off would drop protection a
+     * deployment may rely on. Both or neither must be positive.
+     *
+     * @param casProperties the CAS properties
+     */
+    public static void verifyFailureThrottlingSettings(final CasConfigurationProperties casProperties) {
+        val failure = casProperties.getAuthn().getThrottle().getFailure();
+        if ((failure.getThreshold() > 0) != (failure.getRangeSeconds() > 0)) {
+            throw new IllegalStateException(("Throttling of failed authentication attempts needs both "
+                + "cas.authn.throttle.failure.threshold and cas.authn.throttle.failure.range-seconds to be positive, "
+                + "but they are [%s] and [%s]. Define both, or neither to turn it off.")
+                .formatted(failure.getThreshold(), failure.getRangeSeconds()));
+        }
+    }
+
     @Override
     public void afterPropertiesSet() {
+        verifyFailureThrottlingSettings(getConfigurationContext().getCasProperties());
         val throttle = getConfigurationContext().getCasProperties().getAuthn().getThrottle().getFailure();
-        this.thresholdRate = (double) throttle.getThreshold() / throttle.getRangeSeconds();
+        this.thresholdRate = isFailureThrottlingEnabled() ? (double) throttle.getThreshold() / throttle.getRangeSeconds() : -1;
         LOGGER.trace("Calculated threshold rate as [{}]", this.thresholdRate);
+    }
+
+    /**
+     * Whether failed attempts are tracked and throttled: only when both the failure threshold and its range are
+     * positive. Otherwise only capacity throttling, if any, applies.
+     *
+     * @return true if failure throttling is enabled
+     */
+    protected boolean isFailureThrottlingEnabled() {
+        val throttle = getConfigurationContext().getCasProperties().getAuthn().getThrottle().getFailure();
+        return throttle.getThreshold() > 0 && throttle.getRangeSeconds() > 0;
     }
 
     @Override
@@ -61,10 +91,15 @@ public abstract class AbstractThrottledSubmissionHandlerInterceptorAdapter
             return true;
         }
 
-        val throttled = throttleRequest(request, response) || exceedsThreshold(request);
+        val capacityExceeded = throttleRequest(request, response);
+        val throttled = capacityExceeded || (isFailureThrottlingEnabled() && exceedsThreshold(request));
         if (throttled) {
-            LOGGER.warn("Throttling submission from [{}]. Authentication attempt exceeds the failure threshold [{}]",
-                request.getRemoteAddr(), this.thresholdRate);
+            if (capacityExceeded) {
+                LOGGER.warn("Throttling submission from [{}]: the capacity for authentication requests is used up", getClientIpAddress(request));
+            } else {
+                LOGGER.warn("Throttling submission from [{}]: authentication failures exceed the threshold rate [{}]",
+                    getClientIpAddress(request), this.thresholdRate);
+            }
             recordThrottle(request);
             updateThrottledSubmission(request);
             return configurationContext.getThrottledRequestResponseHandler().handle(request, response);
@@ -79,7 +114,7 @@ public abstract class AbstractThrottledSubmissionHandlerInterceptorAdapter
             LOGGER.trace("Skipping authentication throttling for requests; no filters support it.");
             return;
         }
-        if (shouldResponseBeRecordedAsFailure(request, response)) {
+        if (isFailureThrottlingEnabled() && shouldResponseBeRecordedAsFailure(request, response)) {
             LOGGER.debug("Recording submission failure for request URI [{}]", request.getRequestURI());
             recordSubmissionFailure(request);
         } else {
@@ -115,6 +150,21 @@ public abstract class AbstractThrottledSubmissionHandlerInterceptorAdapter
             }
         }
         return false;
+    }
+
+    /**
+     * The client address the throttle keys on, which is the address resolved for the request
+     * (honoring the configured client address header) rather than the address of the last proxy,
+     * with whitespace collapsed so that it stays on one line in logs.
+     *
+     * @param request the request
+     * @return the client address
+     */
+    protected String getClientIpAddress(final HttpServletRequest request) {
+        val clientInfo = ClientInfoHolder.getClientInfo();
+        return StringUtils.normalizeSpace(clientInfo != null && StringUtils.isNotBlank(clientInfo.getClientIpAddress())
+            ? clientInfo.getClientIpAddress()
+            : request.getRemoteAddr());
     }
 
     protected String getUsernameParameterFromRequest(final HttpServletRequest request) {
@@ -163,7 +213,7 @@ public abstract class AbstractThrottledSubmissionHandlerInterceptorAdapter
         val submission = (ThrottledSubmission) request.getAttribute(ThrottledSubmission.class.getSimpleName());
         if (submission != null && !submission.isStillInExpirationWindow()) {
             submission.setExpiration(expiration);
-            LOGGER.info("Updated throttled submission's expiration date: [{}]", submission);
+            LOGGER.debug("Updated throttled submission's expiration date: [{}]", submission);
             getConfigurationContext().getThrottledSubmissionStore().put(submission);
         }
     }

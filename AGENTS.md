@@ -225,5 +225,9 @@ limited as described above. Hooks run with `python3`.
   (wizard and JSON editor, `cas-palantir-applications` skill).
 - For service-aware logic, look for `ServicesManager.findServiceBy(...)`; for ticket-aware logic, look for `ticketRegistry.getTicket(...)`. Those seams are used repeatedly across `core/` and `support/` and are usually the right integration points.
 - SCIM group members are identified by `value` (the user id, RFC 7643); `$ref` is the user's URI. When merging a group update, match members on `value`, keep the stored member as the server returned it and add each new `value` once: member sub-attributes are immutable, so a PUT that rewrites them (dropping `display` or `$ref`) can be refused with `mutability` (RFC 7644).
+- Authentication throttling: failure throttling needs both the threshold and its range (a half configuration fails
+  startup), capacity throttling runs without it, and side effects of a throttle (receivers such as the LDAP lock) run
+  after the throttle is stored, once per failure that turns into a throttle. Bucket4j buckets are thread-safe; never
+  wrap consumption in a shared lock, and keep a bucket at least as long as a blocking wait can owe it tokens.
 - Treat authentication, tickets, webflow, logout, MFA, and crypto as security-sensitive areas. Match existing CAS utilities and flows instead of introducing parallel mechanisms.
 - Keep diffs surgical: this codebase already has strong patterns, so the fastest path is usually “copy the nearest module family pattern and adapt it” rather than inventing a new abstraction.

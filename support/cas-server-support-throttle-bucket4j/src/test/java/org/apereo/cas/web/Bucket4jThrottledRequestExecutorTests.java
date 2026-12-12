@@ -1,9 +1,24 @@
 package org.apereo.cas.web;
 
 import module java.base;
+import org.apereo.cas.config.CasBucket4jThrottlingAutoConfiguration;
+import org.apereo.cas.test.CasTestExtension;
+import org.apereo.cas.throttle.ThrottledRequestExecutor;
+import org.apereo.cas.util.spring.boot.SpringBootTestAutoConfigurations;
+import lombok.val;
+import org.apereo.inspektr.common.web.ClientInfo;
+import org.apereo.inspektr.common.web.ClientInfoHolder;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Tag;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Qualifier;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.mock.web.MockHttpServletRequest;
+import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.test.context.TestPropertySource;
+import static org.junit.jupiter.api.Assertions.*;
 
 /**
  * This is {@link Bucket4jThrottledRequestExecutorTests}.
@@ -28,5 +43,31 @@ class Bucket4jThrottledRequestExecutorTests {
     })
     @Nested
     class NonBlockingTests extends BaseBucket4jThrottledRequestTests {
+    }
+
+    /**
+     * Without a bandwidth there is nothing to limit: capacity throttling is off rather than failing every request.
+     */
+    @Nested
+    @SpringBootTestAutoConfigurations
+    @SpringBootTest(classes = CasBucket4jThrottlingAutoConfiguration.class)
+    @ExtendWith(CasTestExtension.class)
+    class NoBandwidthTests {
+        @Autowired
+        @Qualifier(ThrottledRequestExecutor.DEFAULT_BEAN_NAME)
+        private ThrottledRequestExecutor throttledRequestExecutor;
+
+        @Test
+        void verifyCapacityThrottlingIsOff() {
+            val request = new MockHttpServletRequest();
+            request.setRemoteAddr("223.456.789.101");
+            val previous = ClientInfoHolder.getClientInfo();
+            try {
+                ClientInfoHolder.setClientInfo(ClientInfo.from(request));
+                assertFalse(throttledRequestExecutor.throttle(request, new MockHttpServletResponse()));
+            } finally {
+                ClientInfoHolder.setClientInfo(previous);
+            }
+        }
     }
 }

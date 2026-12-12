@@ -284,6 +284,8 @@ description: "CAS OAuth2/OIDC protocol behavior: token endpoint errors, RFC 8707
   `::ffff:0:0/96` is a 16-byte `AddressBlock` built from bytes: `InetAddress.getByName("::ffff:…")` returns an
   `Inet4Address`, so tests of mapped DNS answers need `Inet6Address.getByAddress(null, bytes, null)`. Client JWKS fetches resolve once, validate every address and pass the same set to
   `HttpExecutionRequest.resolvedAddresses`. Pinned requests require a direct route and retain the URL hostname for TLS.
+- Service JWKS cache reads preserve the deadline set when the keys were loaded. Returning the full duration from
+  `expireAfterRead` allows regular traffic to keep retired client keys trusted indefinitely.
 
 ## Authorization response modes
 

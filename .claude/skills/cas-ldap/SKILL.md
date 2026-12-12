@@ -27,3 +27,7 @@ description: "Review and change LDAP integration: LdapUtils, connection factorie
   that are silently ignored when the operator's template does not reference them.
 - Secrets and directory internals must not reach logs or released attributes: password-reset answers, bind
   credentials, diagnostic messages and matched DNs all deserve a second look.
+- Anything that writes a lock into the directory can be triggered by an anonymous caller who knows a username (the
+  throttle's LDAP receiver locks once failures turn into a throttle). Default to a lock the directory lifts by itself
+  (`pwdAccountLockedTime` set to the current generalized time, lifted after the policy's lockout duration), never to a
+  permanent value such as `000001010000Z`, which stays opt-in.

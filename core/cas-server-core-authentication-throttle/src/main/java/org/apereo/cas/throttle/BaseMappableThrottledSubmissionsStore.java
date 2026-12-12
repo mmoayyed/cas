@@ -35,13 +35,16 @@ public abstract class BaseMappableThrottledSubmissionsStore<T extends ThrottledS
 
     /**
      * Computes the instantaneous rate in between two given dates corresponding to two submissions.
+     * A submission recorded later than now, as when another node's clock runs ahead, counts as one made just now,
+     * so its rate is the highest rather than negative.
      *
      * @param now First date.
      * @param entry Second date.
      * @return Instantaneous submission rate in submissions/sec, e.g. {@code a - b}.
      */
     private static double submissionRate(final ZonedDateTime now, final ZonedDateTime entry) {
-        val rate = SUBMISSION_RATE_DIVIDEND / (now.toInstant().toEpochMilli() - entry.toInstant().toEpochMilli());
+        val elapsed = Math.max(0, now.toInstant().toEpochMilli() - entry.toInstant().toEpochMilli());
+        val rate = SUBMISSION_RATE_DIVIDEND / elapsed;
         LOGGER.debug("Submission rate between [{}] and [{}] is [{}]", now, entry, rate);
         return rate;
     }

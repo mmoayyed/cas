@@ -39,6 +39,10 @@ async function submitLoginFailure(page) {
 (async () => {
     await cas.log(`Running with the ${process.env.SCENARIO_VARIATION} throttle`);
     await cas.doDelete(`${THROTTLES}?clear=true`);
+    if (process.env.SCENARIO_VARIATION === "ldap") {
+        await cas.dockerExec("ldap-server", ["sh", "-c", "ldapmodify -x -D 'cn=Directory Manager' -w password -H ldap:// || true"],
+            "dn: cn=casuser,ou=throttle,dc=example,dc=org\nchangetype: modify\ndelete: postalCode\n");
+    }
 
     const browser = await cas.newBrowser(cas.browserOptions());
     try {
@@ -47,6 +51,9 @@ async function submitLoginFailure(page) {
         await cas.log("Log in attempt: #1");
         await submitLoginFailure(page);
         await cas.assertInnerTextStartsWith(page, "#content div.banner p", "Authentication attempt has failed");
+        if (process.env.SCENARIO_VARIATION === "ldap") {
+            assert(!(await recordedInBackend()), "A single failed login must not lock the LDAP account");
+        }
 
         await cas.log("Log in attempt: #2");
         await submitLoginFailure(page);

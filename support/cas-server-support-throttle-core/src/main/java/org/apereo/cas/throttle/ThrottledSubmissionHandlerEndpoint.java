@@ -95,6 +95,7 @@ public class ThrottledSubmissionHandlerEndpoint extends BaseCasRestActuatorEndpo
             val interceptors = authenticationThrottlingExecutionPlan.getObject().getAuthenticationThrottleInterceptors();
             interceptors
                 .stream()
+                .filter(ThrottledSubmissionHandlerInterceptor.class::isInstance)
                 .map(ThrottledSubmissionHandlerInterceptor.class::cast)
                 .forEach(interceptor -> {
                     if (clear) {

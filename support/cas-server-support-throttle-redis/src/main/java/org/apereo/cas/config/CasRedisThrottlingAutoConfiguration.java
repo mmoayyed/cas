@@ -6,6 +6,7 @@ import org.apereo.cas.configuration.CasConfigurationProperties;
 import org.apereo.cas.configuration.features.CasFeatureModule;
 import org.apereo.cas.redis.core.CasRedisTemplate;
 import org.apereo.cas.redis.core.RedisObjectFactory;
+import org.apereo.cas.throttle.DefaultThrottledSubmissionHandlerInterceptorAdapter;
 import org.apereo.cas.throttle.ThrottledSubmissionHandlerConfigurationContext;
 import org.apereo.cas.util.spring.beans.BeanCondition;
 import org.apereo.cas.util.spring.beans.BeanSupplier;
@@ -32,7 +33,7 @@ import org.springframework.data.redis.connection.RedisConnectionFactory;
  */
 @EnableConfigurationProperties(CasConfigurationProperties.class)
 @ConditionalOnFeatureEnabled(feature = CasFeatureModule.FeatureCatalog.Throttling, module = "redis")
-@AutoConfiguration
+@AutoConfiguration(before = CasThrottlingAutoConfiguration.class)
 public class CasRedisThrottlingAutoConfiguration {
     private static final BeanCondition CONDITION = BeanCondition.on("cas.audit.redis.enabled").isTrue().evenIfMissing();
 
@@ -70,6 +71,7 @@ public class CasRedisThrottlingAutoConfiguration {
 
     @Bean
     @RefreshScope(proxyMode = ScopedProxyMode.DEFAULT)
+    @ConditionalOnMissingBean(name = ThrottledSubmissionHandlerInterceptor.BEAN_NAME)
     public ThrottledSubmissionHandlerInterceptor authenticationThrottle(
         final ConfigurableApplicationContext applicationContext,
         @Qualifier("throttleRedisTemplate")
@@ -81,7 +83,7 @@ public class CasRedisThrottlingAutoConfiguration {
             .when(CONDITION.given(applicationContext.getEnvironment()))
             .supply(() -> new RedisThrottledSubmissionHandlerInterceptorAdapter(
                 authenticationThrottlingConfigurationContext, throttleRedisTemplate))
-            .otherwise(ThrottledSubmissionHandlerInterceptor::noOp)
+            .otherwise(() -> new DefaultThrottledSubmissionHandlerInterceptorAdapter(authenticationThrottlingConfigurationContext))
             .get();
     }
 }

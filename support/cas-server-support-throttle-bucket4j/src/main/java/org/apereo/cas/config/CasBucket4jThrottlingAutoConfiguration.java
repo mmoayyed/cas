@@ -12,6 +12,7 @@ import org.apereo.cas.util.spring.beans.BeanCondition;
 import org.apereo.cas.util.spring.beans.BeanSupplier;
 import org.apereo.cas.util.spring.boot.ConditionalOnFeatureEnabled;
 import org.apereo.cas.web.Bucket4jThrottledRequestExecutor;
+import lombok.extern.slf4j.Slf4j;
 import lombok.val;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.autoconfigure.AutoConfiguration;
@@ -31,6 +32,7 @@ import org.springframework.context.annotation.ScopedProxyMode;
 @EnableConfigurationProperties(CasConfigurationProperties.class)
 @ConditionalOnFeatureEnabled(feature = CasFeatureModule.FeatureCatalog.Throttling, module = "bucket4j")
 @AutoConfiguration
+@Slf4j
 public class CasBucket4jThrottlingAutoConfiguration {
     private static final BeanCondition CONDITION = BeanCondition.on("cas.authn.throttle.bucket4j.enabled")
         .isTrue().evenIfMissing();
@@ -39,10 +41,18 @@ public class CasBucket4jThrottlingAutoConfiguration {
     @RefreshScope(proxyMode = ScopedProxyMode.DEFAULT)
     public ThrottledRequestExecutor throttledRequestExecutor(
         final ConfigurableApplicationContext applicationContext,
+        final CasConfigurationProperties casProperties,
         @Qualifier("bucket4jThrottledRequestConsumer")
         final BucketConsumer bucket4jThrottledRequestConsumer) {
         return BeanSupplier.of(ThrottledRequestExecutor.class)
             .when(CONDITION.given(applicationContext.getEnvironment()))
+            .when(() -> {
+                val defined = !casProperties.getAuthn().getThrottle().getBucket4j().getBandwidth().isEmpty();
+                if (!defined) {
+                    LOGGER.warn("Capacity throttling is turned off since no bandwidth is defined for it");
+                }
+                return defined;
+            })
             .supply(() -> new Bucket4jThrottledRequestExecutor(bucket4jThrottledRequestConsumer))
             .otherwiseProxy()
             .get();

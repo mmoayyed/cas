@@ -4,6 +4,7 @@ import module java.base;
 import org.apereo.cas.audit.AuditTrailExecutionPlan;
 import org.apereo.cas.configuration.CasConfigurationProperties;
 import org.apereo.cas.configuration.features.CasFeatureModule;
+import org.apereo.cas.throttle.AbstractThrottledSubmissionHandlerInterceptorAdapter;
 import org.apereo.cas.throttle.AuthenticationThrottlingExecutionPlan;
 import org.apereo.cas.throttle.AuthenticationThrottlingExecutionPlanConfigurer;
 import org.apereo.cas.throttle.ConcurrentThrottledSubmissionsStore;
@@ -24,6 +25,7 @@ import org.apereo.cas.web.support.ThrottledSubmissionHandlerInterceptor;
 import org.apereo.cas.web.support.ThrottledSubmissionsStore;
 import lombok.extern.slf4j.Slf4j;
 import lombok.val;
+import org.apache.commons.lang3.BooleanUtils;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.actuate.autoconfigure.endpoint.condition.ConditionalOnAvailableEndpoint;
@@ -59,12 +61,17 @@ public class CasThrottlingAutoConfiguration {
             final CasConfigurationProperties casProperties,
             @Qualifier("authenticationThrottlingConfigurationContext")
             final ThrottledSubmissionHandlerConfigurationContext authenticationThrottlingConfigurationContext) {
+            AbstractThrottledSubmissionHandlerInterceptorAdapter.verifyFailureThrottlingSettings(casProperties);
             val throttle = casProperties.getAuthn().getThrottle();
-            if (throttle.getFailure().getRangeSeconds() <= 0 && throttle.getFailure().getThreshold() <= 0) {
-                LOGGER.trace("Authentication throttling is disabled since no range-seconds or failure-threshold is defined");
+            val failure = throttle.getFailure();
+            val failureThrottling = failure.getRangeSeconds() > 0 && failure.getThreshold() > 0;
+            val capacityThrottling = throttle.getBucket4j().isEnabled() && !throttle.getBucket4j().getBandwidth().isEmpty();
+            if (!failureThrottling && !capacityThrottling) {
+                LOGGER.trace("Authentication throttling is disabled since neither failure nor capacity throttling is defined");
                 return ThrottledSubmissionHandlerInterceptor.noOp();
             }
-            LOGGER.trace("Activating authentication throttling...");
+            LOGGER.info("Activating authentication throttling with failure throttling [{}] and capacity throttling [{}]",
+                BooleanUtils.toStringOnOff(failureThrottling), BooleanUtils.toStringOnOff(capacityThrottling));
             return new DefaultThrottledSubmissionHandlerInterceptorAdapter(authenticationThrottlingConfigurationContext);
         }
     }

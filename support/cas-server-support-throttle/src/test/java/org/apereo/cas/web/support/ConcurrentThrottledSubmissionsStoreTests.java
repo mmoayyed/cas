@@ -63,6 +63,19 @@ class ConcurrentThrottledSubmissionsStoreTests {
     }
 
     /**
+     * A failure recorded by a node whose clock runs ahead still throttles, instead of yielding a negative rate.
+     */
+    @Test
+    void verifySubmissionFromClockAhead() {
+        val ahead = ThrottledSubmission.builder()
+            .key(UUID.randomUUID().toString())
+            .value(ZonedDateTime.now(Clock.systemUTC()).plusMinutes(1))
+            .build();
+        throttleSubmissionStore.put(ahead);
+        assertTrue(throttleSubmissionStore.exceedsThreshold(ahead.getKey(), 0.5));
+    }
+
+    /**
      * A failure without a lock window must outlive a release for as long as it still throttles the next attempt:
      * one recorded a moment ago against a rate of one failure every 100 seconds is kept, one recorded ten minutes
      * ago is removed, and nothing outside a lock window survives a threshold rate that is not positive.

@@ -1,13 +1,13 @@
 package org.apereo.cas.throttle;
 
 import module java.base;
+import org.apereo.cas.util.LoggingUtils;
 import org.apereo.cas.web.support.InMemoryThrottledSubmissionHandlerInterceptor;
 import org.apereo.cas.web.support.ThrottledSubmission;
 import org.apereo.cas.web.support.ThrottledSubmissionReceiver;
 import lombok.extern.slf4j.Slf4j;
 import lombok.val;
-import org.apereo.inspektr.common.web.ClientInfoHolder;
-import org.jooq.lambda.Unchecked;
+import org.apache.commons.lang3.StringUtils;
 import org.springframework.core.annotation.AnnotationAwareOrderComparator;
 import jakarta.servlet.http.HttpServletRequest;
 
@@ -44,35 +44,66 @@ public abstract class AbstractInMemoryThrottledSubmissionHandlerInterceptorAdapt
             .id(UUID.randomUUID().toString())
             .key(key)
             .username(getUsernameParameterFromRequest(request))
-            .clientIpAddress(ClientInfoHolder.getClientInfo().getClientIpAddress())
+            .clientIpAddress(getClientIpAddress(request))
             .build();
         LOGGER.debug("Recording submission failure entry [{}]", submission);
         getConfigurationContext().getThrottledSubmissionStore().put(submission);
-        throttledSubmissionReceivers.forEach(Unchecked.consumer(receiver -> receiver.receive(submission)));
-        LOGGER.info("Recorded submission failure [{}] for [{}]", submission, key);
     }
 
+    /**
+     * Determine whether the request is throttled, reading the key's submission from the store once: a submission
+     * that the cleaner removes in the meantime counts as none rather than failing the request.
+     *
+     * @param request the request
+     * @return true if the request is throttled
+     */
     @Override
     public boolean exceedsThreshold(final HttpServletRequest request) {
         val key = constructKey(request);
         LOGGER.trace("Throttling threshold key is [{}] with calculated threshold [{}]", key, getThresholdRate());
         val store = getConfigurationContext().getThrottledSubmissionStore();
-
-        if (store.contains(key)) {
-            val submission = store.get(key);
-            LOGGER.trace("Found existing throttled submission [{}] for key [{}]", submission, key);
-            if (!Objects.requireNonNull(submission).hasExpiredAlready()) {
-                LOGGER.warn("Throttled submission [{}] remains throttled; submission expires at [{}]", key, submission.getExpiration());
-                request.setAttribute(ThrottledSubmission.class.getSimpleName(), submission);
-                return true;
-            }
+        val submission = store.get(key);
+        if (submission == null) {
+            return false;
+        }
+        LOGGER.trace("Found existing throttled submission [{}] for key [{}]", submission, key);
+        if (!submission.hasExpiredAlready()) {
+            LOGGER.warn("Throttled submission [{}] remains throttled; submission expires at [{}]",
+                StringUtils.normalizeSpace(key), submission.getExpiration());
+            request.setAttribute(ThrottledSubmission.class.getSimpleName(), submission);
+            return true;
         }
         if (store.exceedsThreshold(key, getThresholdRate())) {
-            val submission = store.get(key);
             request.setAttribute(ThrottledSubmission.class.getSimpleName(), submission);
             return true;
         }
         return false;
+    }
+
+    /**
+     * Store the throttle on the submission, then hand the submission to the receivers if a failure has just turned
+     * into a throttle, which is when the submission carried no expiration yet. The expiration is stored before the
+     * receivers run, so that requests arriving while a receiver is slow see the throttle and do not hand the
+     * submission over again. A submission that stays throttled, or a request throttled for capacity rather than for
+     * failures, is not handed over. A receiver that fails is logged, and the other receivers still run and the request
+     * is still throttled.
+     *
+     * @param request the request
+     */
+    @Override
+    protected void updateThrottledSubmission(final HttpServletRequest request) {
+        val submission = (ThrottledSubmission) request.getAttribute(ThrottledSubmission.class.getSimpleName());
+        val firstThrottle = submission != null && submission.getExpiration() == null;
+        super.updateThrottledSubmission(request);
+        if (firstThrottle) {
+            throttledSubmissionReceivers.forEach(receiver -> {
+                try {
+                    receiver.receive(submission);
+                } catch (final Exception e) {
+                    LoggingUtils.error(LOGGER, e);
+                }
+            });
+        }
     }
 
     @Override

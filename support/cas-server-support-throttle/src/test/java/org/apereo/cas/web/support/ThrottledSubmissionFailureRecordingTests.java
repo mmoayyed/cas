@@ -15,6 +15,9 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.context.TestConfiguration;
+import org.springframework.context.annotation.Bean;
+import org.springframework.core.Ordered;
 import org.springframework.http.HttpMethod;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
@@ -28,9 +31,12 @@ import static org.junit.jupiter.api.Assertions.*;
  */
 @Tag("AuthenticationThrottling")
 @ExtendWith(CasTestExtension.class)
-@SpringBootTest(classes = BaseThrottledSubmissionHandlerInterceptorAdapterTests.SharedTestConfiguration.class,
+@SpringBootTest(classes = {
+    ThrottledSubmissionFailureRecordingTests.ReceiverTestConfiguration.class,
+    BaseThrottledSubmissionHandlerInterceptorAdapterTests.SharedTestConfiguration.class
+},
     properties = {
-        "cas.authn.throttle.failure.range-seconds=3",
+        "cas.authn.throttle.failure.range-seconds=30",
         "cas.authn.throttle.failure.threshold=3"
     })
 @EnableConfigurationProperties(CasConfigurationProperties.class)
@@ -42,6 +48,10 @@ class ThrottledSubmissionFailureRecordingTests {
     @Autowired
     @Qualifier(ThrottledSubmissionsStore.BEAN_NAME)
     private ThrottledSubmissionsStore<ThrottledSubmission> throttleSubmissionStore;
+
+    @Autowired
+    @Qualifier("recordingThrottledSubmissionReceiver")
+    private RecordingThrottledSubmissionReceiver receiver;
 
     private static MockHttpServletRequest newRequest(final String address) {
         val request = new MockHttpServletRequest(HttpMethod.POST.name(), "/cas/v1/tickets");
@@ -80,6 +90,33 @@ class ThrottledSubmissionFailureRecordingTests {
         assertFalse(throttleSubmissionStore.contains(address));
     }
 
+    /**
+     * Receivers, such as the one that locks the account in LDAP, run when failures turn into a throttle, not on every
+     * failure, and only once while the same failure keeps the key throttled. A receiver that fails, which runs first
+     * here, neither stops the next receiver nor keeps the request from being throttled.
+     */
+    @Test
+    void verifyReceiversRunOnceWhenFailuresTurnIntoThrottle() {
+        val previous = ClientInfoHolder.getClientInfo();
+        try {
+            val address = "10.40.0.1";
+            val failed = newRequest(address);
+            assertTrue(throttle.preHandle(failed, newResponse(200), throttle));
+            throttle.afterCompletion(failed, newResponse(401), throttle, null);
+            assertTrue(throttleSubmissionStore.contains(address));
+            assertEquals(0, receiver.countFor(address));
+
+            val throttled = new MockHttpServletResponse();
+            assertFalse(throttle.preHandle(newRequest(address), throttled, throttle));
+            assertEquals(423, throttled.getStatus());
+            assertEquals(1, receiver.countFor(address));
+            assertFalse(throttle.preHandle(newRequest(address), new MockHttpServletResponse(), throttle));
+            assertEquals(1, receiver.countFor(address));
+        } finally {
+            ClientInfoHolder.setClientInfo(previous);
+        }
+    }
+
     @Test
     void verifyMarkedFailureIsRecorded() {
         val address = "10.30.0.1";
@@ -88,5 +125,43 @@ class ThrottledSubmissionFailureRecordingTests {
         assertTrue(ThrottledSubmissionHandlerInterceptor.isAuthenticationFailure(request));
         throttle.afterCompletion(request, newResponse(500), throttle, null);
         assertTrue(throttleSubmissionStore.contains(address));
+    }
+
+    @TestConfiguration(value = "ReceiverTestConfiguration", proxyBeanMethods = false)
+    static class ReceiverTestConfiguration {
+        @Bean
+        public RecordingThrottledSubmissionReceiver recordingThrottledSubmissionReceiver() {
+            return new RecordingThrottledSubmissionReceiver();
+        }
+
+        @Bean
+        public ThrottledSubmissionReceiver<ThrottledSubmission> failingThrottledSubmissionReceiver() {
+            return new FailingThrottledSubmissionReceiver();
+        }
+    }
+
+    static class FailingThrottledSubmissionReceiver implements ThrottledSubmissionReceiver<ThrottledSubmission>, Ordered {
+        @Override
+        public void receive(final ThrottledSubmission submission) throws Exception {
+            throw new IllegalStateException("Directory is unavailable");
+        }
+
+        @Override
+        public int getOrder() {
+            return Ordered.HIGHEST_PRECEDENCE;
+        }
+    }
+
+    static class RecordingThrottledSubmissionReceiver implements ThrottledSubmissionReceiver<ThrottledSubmission> {
+        private final Queue<String> keys = new ConcurrentLinkedQueue<>();
+
+        @Override
+        public void receive(final ThrottledSubmission submission) {
+            keys.add(submission.getKey());
+        }
+
+        long countFor(final String key) {
+            return keys.stream().filter(key::equals).count();
+        }
     }
 }

@@ -21,6 +21,7 @@ import org.bson.json.JsonWriterSettings;
 import org.jspecify.annotations.NonNull;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.autoconfigure.AutoConfiguration;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.cloud.context.config.annotation.RefreshScope;
 import org.springframework.context.annotation.Bean;
@@ -35,11 +36,12 @@ import tools.jackson.databind.ObjectMapper;
  */
 @EnableConfigurationProperties(CasConfigurationProperties.class)
 @ConditionalOnFeatureEnabled(feature = CasFeatureModule.FeatureCatalog.Throttling, module = "mongo")
-@AutoConfiguration
+@AutoConfiguration(before = CasThrottlingAutoConfiguration.class)
 public class CasMongoDbThrottlingAutoConfiguration {
 
     @Bean
     @RefreshScope(proxyMode = ScopedProxyMode.DEFAULT)
+    @ConditionalOnMissingBean(name = ThrottledSubmissionHandlerInterceptor.BEAN_NAME)
     public ThrottledSubmissionHandlerInterceptor authenticationThrottle(
         final CasConfigurationProperties casProperties,
         @Qualifier("authenticationThrottlingConfigurationContext")

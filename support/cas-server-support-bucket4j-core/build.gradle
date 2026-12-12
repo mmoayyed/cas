@@ -3,6 +3,7 @@ apply plugin: "org.apereo.cas.project-conventions"
 description = "Provides Bucket4j rate-limiting support used by CAS throttling features."
 dependencies {
     implementation libraries.bucket4j
+    implementation libraries.caffein
     
     implementation project(":core:cas-server-core-configuration-api")
     implementation project(":core:cas-server-core-util")

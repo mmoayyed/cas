@@ -1,16 +1,35 @@
 package org.apereo.cas.web.support;
 
 import module java.base;
+import org.apereo.cas.configuration.CasConfigurationProperties;
 import org.apereo.cas.test.CasTestExtension;
+import org.apereo.cas.throttle.AbstractThrottledSubmissionHandlerInterceptorAdapter;
 import org.apereo.cas.throttle.DefaultThrottledSubmissionHandlerInterceptorAdapter;
+import org.apereo.cas.throttle.ThrottledRequestExecutor;
+import org.apereo.cas.throttle.ThrottledSubmissionHandlerConfigurationContext;
 import lombok.Getter;
+import lombok.val;
+import org.apache.hc.core5.http.HttpStatus;
+import org.apereo.inspektr.common.web.ClientInfo;
+import org.apereo.inspektr.common.web.ClientInfoHolder;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Tag;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.context.TestConfiguration;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.support.StaticApplicationContext;
+import org.springframework.http.HttpMethod;
+import org.springframework.mock.web.MockHttpServletRequest;
+import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.scheduling.annotation.EnableScheduling;
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
+import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.Mockito.*;
 
 /**
  * Unit test for {@link DefaultThrottledSubmissionHandlerInterceptorAdapter}.
@@ -22,6 +41,58 @@ import org.springframework.scheduling.annotation.EnableScheduling;
 @Tag("AuthenticationThrottling")
 @ExtendWith(CasTestExtension.class)
 class DefaultThrottledSubmissionHandlerInterceptorAdapterTests {
+
+    /**
+     * A submission that the cleaner removes while a request is being checked counts as none, instead of failing the
+     * request: the store reports the key, but the submission is gone by the time it is read.
+     */
+    @Test
+    @SuppressWarnings("unchecked")
+    void verifySubmissionRemovedWhileChecked() {
+        val store = (ThrottledSubmissionsStore<ThrottledSubmission>) mock(ThrottledSubmissionsStore.class);
+        when(store.contains(anyString())).thenReturn(true);
+        when(store.get(anyString())).thenReturn(null);
+        val casProperties = new CasConfigurationProperties();
+        casProperties.getAuthn().getThrottle().getFailure().setThreshold(3).setRangeSeconds(3);
+        val previous = ClientInfoHolder.getClientInfo();
+        try (val applicationContext = new StaticApplicationContext()) {
+            applicationContext.refresh();
+            val context = ThrottledSubmissionHandlerConfigurationContext.builder()
+                .casProperties(casProperties)
+                .applicationContext(applicationContext)
+                .throttledSubmissionStore(store)
+                .build();
+            val adapter = new DefaultThrottledSubmissionHandlerInterceptorAdapter(context);
+            adapter.afterPropertiesSet();
+            val request = new MockHttpServletRequest(HttpMethod.POST.name(), "/cas/login");
+            request.setRemoteAddr("10.60.0.1");
+            ClientInfoHolder.setClientInfo(ClientInfo.from(request));
+            assertFalse(adapter.exceedsThreshold(request));
+        } finally {
+            ClientInfoHolder.setClientInfo(previous);
+        }
+    }
+
+    /**
+     * A failure threshold without its range, or a range without its threshold, is refused rather than throttling
+     * after a single failure or being turned off without notice. Defining neither turns failure throttling off.
+     */
+    @Test
+    void verifyHalfConfigurationIsRefused() {
+        val casProperties = new CasConfigurationProperties();
+        val failure = casProperties.getAuthn().getThrottle().getFailure();
+        failure.setThreshold(3);
+        assertThrows(IllegalStateException.class,
+            () -> AbstractThrottledSubmissionHandlerInterceptorAdapter.verifyFailureThrottlingSettings(casProperties));
+        failure.setThreshold(-1).setRangeSeconds(5);
+        assertThrows(IllegalStateException.class,
+            () -> AbstractThrottledSubmissionHandlerInterceptorAdapter.verifyFailureThrottlingSettings(casProperties));
+        failure.setRangeSeconds(-1);
+        assertDoesNotThrow(() -> AbstractThrottledSubmissionHandlerInterceptorAdapter.verifyFailureThrottlingSettings(casProperties));
+        failure.setThreshold(3).setRangeSeconds(5);
+        assertDoesNotThrow(() -> AbstractThrottledSubmissionHandlerInterceptorAdapter.verifyFailureThrottlingSettings(casProperties));
+    }
+
     @Nested
     @EnableScheduling
     @SpringBootTest(classes = BaseThrottledSubmissionHandlerInterceptorAdapterTests.SharedTestConfiguration.class,
@@ -37,5 +108,58 @@ class DefaultThrottledSubmissionHandlerInterceptorAdapterTests {
         @Autowired
         @Qualifier(ThrottledSubmissionHandlerInterceptor.BEAN_NAME)
         private ThrottledSubmissionHandlerInterceptor throttle;
+    }
+
+    /**
+     * Capacity throttling applies without failure throttling, and failures are then not tracked.
+     */
+    @Nested
+    @SpringBootTest(classes = {
+        CapacityThrottlingTestConfiguration.class,
+        BaseThrottledSubmissionHandlerInterceptorAdapterTests.SharedTestConfiguration.class
+    }, properties = "cas.authn.throttle.bucket4j.bandwidth[0].capacity=1")
+    class WithCapacityOnly {
+        @Autowired
+        @Qualifier(ThrottledSubmissionHandlerInterceptor.BEAN_NAME)
+        private ThrottledSubmissionHandlerInterceptor throttle;
+
+        @Autowired
+        @Qualifier(ThrottledSubmissionsStore.BEAN_NAME)
+        private ThrottledSubmissionsStore<ThrottledSubmission> throttleSubmissionStore;
+
+        @Test
+        void verifyCapacityIsThrottled() {
+            val address = "10.50.0.1";
+            val request = new MockHttpServletRequest(HttpMethod.POST.name(), "/cas/login");
+            request.setRemoteAddr(address);
+            request.setLocalAddr(address);
+            val previous = ClientInfoHolder.getClientInfo();
+            try {
+                ClientInfoHolder.setClientInfo(ClientInfo.from(request));
+                val response = new MockHttpServletResponse();
+                assertFalse(throttle.preHandle(request, response, throttle));
+                assertEquals(HttpStatus.SC_LOCKED, response.getStatus());
+
+                val failed = new MockHttpServletResponse();
+                failed.setStatus(HttpStatus.SC_UNAUTHORIZED);
+                throttle.afterCompletion(request, failed, throttle, null);
+                assertFalse(throttleSubmissionStore.contains(address));
+            } finally {
+                ClientInfoHolder.setClientInfo(previous);
+            }
+        }
+    }
+
+    @TestConfiguration(value = "CapacityThrottlingTestConfiguration", proxyBeanMethods = false)
+    static class CapacityThrottlingTestConfiguration {
+        @Bean
+        public ThrottledRequestExecutor throttledRequestExecutor() {
+            return new ThrottledRequestExecutor() {
+                @Override
+                public boolean throttle(final HttpServletRequest request, final HttpServletResponse response) {
+                    return true;
+                }
+            };
+        }
     }
 }

@@ -8,16 +8,15 @@ category: Authentication
 # Throttling Authentication Attempts - Failure
 
 CAS provides a facility for limiting failed login attempts to support password guessing and related abuse scenarios.
-A couple strategies are provided for tracking failed attempts:
+Failed attempts are tracked by the client IP address together with the submitted username, so that successive failed
+logins against a particular user from the same IP address are throttled. The request parameter that carries the username,
+and optionally a request header whose value is added to the tracking key, can be defined through CAS properties. A request
+that carries no username, such as a multifactor token submission, is tracked by its IP address alone.
 
-1. Source IP - Limit successive failed logins against any username from the same IP address.
-2. Source IP and username - Limit successive failed logins against a particular user from the same IP address.
-
-All login throttling components that ship with CAS limit successive failed login attempts that exceed a threshold
-rate, which is a time in seconds between two failures. The following properties are provided to define the failure rate.
-
-* `threshold` - Number of failed login attempts.
-* `rangeSeconds` - Period of time in seconds.
+Failure throttling is defined by a number of failed attempts and a period of time in seconds, both defined through CAS
+properties. Define both to throttle failed attempts, or neither to turn this off, in which case
+[capacity throttling](Configuring-Authentication-Throttling-Capacity.html) still applies; CAS refuses to start when only
+one of them is defined.
 
 A request counts as a failed attempt when its response has the status `401`, which is how CAS endpoints
 answer a failed authentication; endpoints that must answer with another status, such as SAML2 ECP with a SOAP fault,
@@ -30,11 +29,17 @@ taken to weigh security against access;
 overly restrictive policies may prevent legitimate authentication attempts.
 
 <div class="alert alert-info mt-3">:information_source: <strong>Threshold Rate</strong><p>
-The failure threshold rate is calculated as: <code>threshold / rangeSeconds</code>. For instance,
-the failure rate for the above scenario would be <code>0.333333</code>. An authentication attempt may be considered throttled
-if the request submission rate (calculated as the difference between the current date and the last submission date) exceeds
-the failure threshold rate.
+The failure threshold rate is the number of failed attempts divided by the period. For instance, three failed attempts
+in ten seconds give a rate of <code>0.3</code>, which is one failure every 3.33 seconds. How an attempt is compared with
+that rate depends on where failed attempts are kept: the in-memory and Hazelcast stores throttle an attempt when the last
+recorded failure is more recent than that interval, while the JDBC, MongoDb and Redis stores throttle it when the two most
+recent failures within the period are closer together than that interval.
 </p></div>
+
+Once an attempt is throttled, the in-memory and Hazelcast stores can hold it throttled for a fixed window of time,
+defined through CAS properties, during which every attempt is refused. A scheduled job, every 30 seconds by default,
+removes the failed attempts that no longer throttle anyone. The Hazelcast store also drops an entry that nobody has
+touched for that interval, which ends a longer window or failure interval early once attempts pause for that long.
 
 Enable the following module in your configuration overlay:
 
@@ -56,8 +61,7 @@ The following throttling strategies are offered by CAS.
 
 | Storage          | Description                                         
 |--------------------------------------------------------------------------------------------------------------------------
-| IP Address       | Uses a memory map to prevent successive failed login attempts from the same IP address.
-| IP Address and Username | Uses a memory map to prevent successive failed login attempts for a username from the same IP address.
+| In-memory        | Keeps failed attempts in memory on each CAS node, tracked by IP address and username.
 | JDBC             | [See this guide](Configuring-Authentication-Throttling-JDBC.html).
 | MongoDb          | [See this guide](Configuring-Authentication-Throttling-MongoDb.html).
 | Redis            | [See this guide](Configuring-Authentication-Throttling-Redis.html).

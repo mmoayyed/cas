@@ -93,6 +93,14 @@ release:
         Where stored JSON names the class of a general value, CAS only creates its own classes, classes that extend or
         implement them, a set of JDK value and collection types and exceptions. Mark other custom classes with
         `@CasSerializable`, or list them through a `JacksonObjectMapperCustomizer` registered with the service loader.
+    - title: Authentication throttling
+      type: action
+      area: authentication
+      section: Other Stuff
+      text: >-
+        Define both the failure threshold and its range, or neither; CAS refuses to start with only one. LDAP account
+        locking writes the time of the lock into `pwdAccountLockedTime` by default; deployments with another attribute
+        must also set the value it expects.
   highlights:
     - section: Redis Ticket Registry
       type: changed
@@ -636,6 +644,18 @@ The [MCP server](../installation/Admin-MCP-Server.html) offers more tools, promp
   refills, and by default refuse a request at once when capacity is used up, as documented. Waiting can be turned back
   on for each of them (`cas.authn.throttle.bucket4j.blocking`{: .cas-setting},
   `cas.authn.mfa.simple.bucket4j.blocking`{: .cas-setting}, `cas.authn.mfa.twilio.bucket4j.blocking`{: .cas-setting}).
+  Capacity throttling also applies without failure throttling, turns itself off with a warning when no bandwidth is
+  defined, and no longer keeps a bucket for every client address it has ever seen. Throttling logs name the client
+  address the throttle keys on and the cause, and no longer log every failed username. A JDBC or Redis throttle that is
+  turned off falls back to in-memory throttling instead of none, and the cleanup runs every 30 seconds by default, as
+  documented, instead of 15.
+- {: .action} [Authentication throttling](../authentication/Configuring-Authentication-Throttling-Failure.html) of failed
+  attempts needs both `cas.authn.throttle.failure.threshold`{: .cas-setting} and
+  `cas.authn.throttle.failure.range-seconds`{: .cas-setting}, or neither; CAS refuses to start with only one of them.
+  [LDAP account locking](../authentication/Configuring-Authentication-Throttling-LDAP.html) locks an account once when
+  its failures are throttled rather than on every failed attempt, and by default writes the time of the lock into
+  `pwdAccountLockedTime`, so the directory lifts it after its lockout duration
+  (`cas.authn.throttle.ldap.account-locked-value`{: .cas-setting}).
 - {: .fixed data-area="authentication"} [X.509 authentication](../authentication/X509-Authentication.html) checks that a
   certificate comes from a trusted issuer before checking its revocation, so certificates of other issuers no longer make
   CAS fetch revocation lists.
