@@ -4,6 +4,8 @@
  * Usage: node ci/docs/markdown.js <rendered site directory> <version> [site base URL]
  * The site directory holds one folder per version (for example gh-pages/_site), and the base URL defaults to
  * https://apereo.github.io/cas. Pages are read as Jekyll rendered them; no dependency beyond Node is needed.
+ * With --index, it writes the llms.txt of the whole site instead, which points to the llms.txt of every version folder
+ * that has one: node ci/docs/markdown.js --index <published site directory> [site base URL]
  */
 "use strict";
 
@@ -610,7 +612,54 @@ function llmsText(version, baseUrl, pages, sidebar, extras) {
     return `${lines.join("\n")}\n`;
 }
 
+function compareVersions(first, second) {
+    if (first === second) {
+        return 0;
+    }
+    if (first === "development" || second === "development") {
+        return first === "development" ? -1 : 1;
+    }
+    const parts = version => version.split(".").map(part => Number.parseInt(part, 10));
+    const at = (numbers, index) => Number.isInteger(numbers[index]) ? numbers[index] : -1;
+    const [left, right] = [parts(first), parts(second)];
+    for (let index = 0; index < Math.max(left.length, right.length); index++) {
+        const difference = at(right, index) - at(left, index);
+        if (difference !== 0) {
+            return difference;
+        }
+    }
+    return second.localeCompare(first);
+}
+
+function llmsIndex(baseUrl, versions) {
+    const lines = ["# Apereo CAS documentation", "",
+        "> Apereo CAS is an enterprise identity provider and single sign-on server for the web, with support for CAS, SAML2, " +
+        "OpenID Connect, OAuth2, WS-Federation, multifactor authentication, delegated authentication and more. The " +
+        "documentation is published for each CAS version; each link below points to the llms.txt of one version, which " +
+        "lists Markdown copies of its pages.", "", "## Versions", ""];
+    [...new Set(versions)].sort(compareVersions).forEach(version => lines.push(`- [${version}](${baseUrl}/${version}/llms.txt): ` +
+        (version === "development" ? "the CAS version in development, toward the next release" : `CAS ${version}`)));
+    return `${lines.join("\n")}\n`;
+}
+
+function writeIndex(siteDirectory, baseUrl) {
+    const versions = fs.readdirSync(siteDirectory, {withFileTypes: true})
+        .filter(entry => entry.isDirectory() && !/^[._]/.test(entry.name) && fs.existsSync(path.join(siteDirectory, entry.name, "llms.txt")))
+        .map(entry => entry.name);
+    fs.writeFileSync(path.join(siteDirectory, "llms.txt"), llmsIndex(baseUrl, versions));
+    console.log(`Wrote llms.txt for ${versions.length} version(s): ${versions.sort(compareVersions).join(", ")}.`);
+}
+
 function main() {
+    if (process.argv[2] === "--index") {
+        const [siteDirectory, base] = process.argv.slice(3);
+        if (!siteDirectory) {
+            console.error("Usage: node ci/docs/markdown.js --index <published site directory> [site base URL]");
+            process.exit(2);
+        }
+        writeIndex(siteDirectory, (base || "https://apereo.github.io/cas").replace(/\/+$/, ""));
+        return;
+    }
     const [siteDirectory, version, base] = process.argv.slice(2);
     if (!siteDirectory || !version) {
         console.error("Usage: node ci/docs/markdown.js <rendered site directory> <version> [site base URL]");
@@ -658,4 +707,4 @@ if (require.main === module) {
     main();
 }
 
-module.exports = {parseHtml, decodeEntities, findFirst, pageMarkdown, sidebarSections, llmsText};
+module.exports = {parseHtml, decodeEntities, findFirst, pageMarkdown, sidebarSections, llmsText, llmsIndex};

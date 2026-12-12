@@ -103,6 +103,9 @@ description: "Edit the CAS documentation site (docs/cas-server-documentation, Je
   The `.md` files carry no front matter so GitHub Pages serves them as is. The layout adds
   `<link rel="alternate" type="text/markdown">` for versioned pages and the toolbar's Markdown button copies that file.
   When adding a new interactive widget, teach `markdown.js` to skip its controls. Tests: `node --test ci/docs/scripts.test.cjs`.
+  Only `_site/<version>` is published (the other versions come from the cloned `gh-pages`), so the site-wide
+  `/cas/llms.txt` is written in the `gh-pages` root after that move, by `markdown.js --index .`: it lists every version
+  folder that has an `llms.txt`, development first, then newest release first.
 - Settings changes: in the data phase `ci/docs/settings-changes.js` compares `assets/data/<version>/index.json` with the
   catalog of the next entry in `documentation_versions` (CAS settings only; names compared without `[0]`/`[key]`; equal
   durations such as `10000` and `PT10S` are not a change) and writes `assets/data/<version>/settings-changes.json` and

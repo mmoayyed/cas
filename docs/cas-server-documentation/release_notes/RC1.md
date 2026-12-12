@@ -599,6 +599,9 @@ The [MCP server](../installation/Admin-MCP-Server.html) offers more tools, promp
 
 ## Other Stuff
 
+- {: .new data-area="project"} Each page of the documentation has a Markdown copy next to it, listed with a short
+  description in an `llms.txt` file for its version, so AI assistants can read the documentation without parsing HTML. An
+  `llms.txt` at the root of the documentation site points to the one of every published version.
 - {: .fixed} [Themed protocol views](../ux/User-Interface-Customization-ThemedViews.html) keep each request’s theme isolated. CAS ignores malformed theme names in request headers and cookies.
 - {: .fixed data-area="operations"} Actuator endpoints that import a single record as JSON, such as consent decisions,
   registered services, trusted devices and multifactor registrations, refuse a document larger than an archive record may

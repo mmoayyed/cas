@@ -626,6 +626,7 @@ fi
 
 recordPhase "proofread"
 
+markdownScript="$PWD/ci/docs/markdown.js"
 pushd .
 cd "$PWD/gh-pages" || exit
 
@@ -641,6 +642,7 @@ if [[ $clone == "true" ]]; then
   touch "$branchVersion/.nojekyll"
   rm -Rf _site
   rm -Rf _data
+  node "${markdownScript}" --index . || printyellow "Unable to write the llms.txt of the documentation site."
 
   printgreen "Starting a new single-commit history on top of the cloned objects..."
   git checkout --quiet --orphan gh-pages-publish

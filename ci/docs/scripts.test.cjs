@@ -1,7 +1,7 @@
 // Usage: node --test ci/docs/scripts.test.cjs (after npm --prefix ci/docs install)
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const {parseHtml, pageMarkdown, sidebarSections} = require("./markdown.js");
+const {parseHtml, pageMarkdown, sidebarSections, llmsIndex} = require("./markdown.js");
 const {compare, settingKey, sameDefault} = require("./settings-changes.js");
 
 const page = body => `<!DOCTYPE html><html><head><title>CAS - Sample Page · Apereo CAS Documentation</title>
@@ -66,6 +66,14 @@ test("reads sidebar sections and names nested entries after their parents", () =
         {name: "Architecture", href: "/cas/development/planning/Architecture.html"},
         {name: "WAR Overlays", href: "/cas/development/installation/WAR.html"},
         {name: "WAR Overlays: Bill of Materials", href: "/cas/development/installation/BOM.html"}]}]);
+});
+
+test("indexes the llms.txt of every version, development first and newest release next", () => {
+    const index = llmsIndex("https://apereo.github.io/cas", ["7.3.x", "development", "8.0.x", "7.10.x"]);
+    assert.match(index, /^# Apereo CAS documentation\n\n> /);
+    const links = [...index.matchAll(/^- \[([^\]]+)]\(([^)]+)\)/gm)].map(match => [match[1], match[2]]);
+    assert.deepEqual(links.map(([version]) => version), ["development", "8.0.x", "7.10.x", "7.3.x"]);
+    assert.equal(links[1][1], "https://apereo.github.io/cas/8.0.x/llms.txt");
 });
 
 test("compares catalogs while ignoring collection notation and equal durations", () => {
