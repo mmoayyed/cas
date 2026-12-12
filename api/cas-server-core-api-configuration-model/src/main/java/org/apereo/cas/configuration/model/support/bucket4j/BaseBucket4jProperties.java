@@ -33,7 +33,7 @@ public abstract class BaseBucket4jProperties implements CasFeatureModule, Serial
      * thread-pool exhaustion, so throttling rejects the request immediately by
      * default and only waits when this is explicitly turned on.
      */
-    private boolean blocking = true;
+    private boolean blocking;
 
     /**
      * Describe the available bandwidth and the overall limitations.

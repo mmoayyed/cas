@@ -99,19 +99,30 @@ public abstract class BaseMappableThrottledSubmissionsStore<T extends ThrottledS
         backingMap.clear();
     }
 
+    /**
+     * Release the records that no longer throttle anyone. A record whose lock window is still open is kept until
+     * the window closes. Any other record, with or without a lock window behind it, is kept while its submission rate
+     * (one failure per the time since its last failure) still reaches the threshold rate, the comparison
+     * {@link #exceedsThreshold(String, double)} makes for the next attempt, and is removed once the rate falls below
+     * it. A threshold rate that is not positive cannot be compared against, so every record outside a lock window is
+     * removed then.
+     *
+     * @param thresholdRate the threshold rate
+     */
     @Override
     public void release(final double thresholdRate) {
         val now = ZonedDateTime.now(ZoneOffset.UTC);
         LOGGER.debug("Attempting to release throttled records for now [{}]", now);
         removeIf(entry -> {
-            if (entry.hasExpiredAlready()) {
-                LOGGER.debug("Throttled submission [{}] has expired and will be removed", entry.getKey());
-                return true;
-            }
             if (entry.isStillInExpirationWindow()) {
                 LOGGER.debug("Throttled submission [{}] has not expired and can only be released at [{}]",
                     entry.getKey(), entry.getExpiration());
                 return false;
+            }
+            if (thresholdRate <= 0) {
+                LOGGER.debug("Throttled submission [{}] will be removed since the threshold rate [{}] is not positive",
+                    entry.getKey(), thresholdRate);
+                return true;
             }
             val submissionRate = submissionRate(now, entry.getValue());
             val result = submissionRate < thresholdRate;

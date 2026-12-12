@@ -54,11 +54,42 @@ class ConcurrentThrottledSubmissionsStoreTests {
         val expiredSubmission = ThrottledSubmission
             .builder()
             .key(UUID.randomUUID().toString())
+            .value(ZonedDateTime.now(Clock.systemUTC()).minusMinutes(10))
             .expiration(ZonedDateTime.now(Clock.systemUTC()).minusSeconds(2))
             .build();
         throttleSubmissionStore.put(expiredSubmission);
         throttleSubmissionStore.release(0.01);
         assertNull(throttleSubmissionStore.get(expiredSubmission.getKey()));
+    }
+
+    /**
+     * A failure without a lock window must outlive a release for as long as it still throttles the next attempt:
+     * one recorded a moment ago against a rate of one failure every 100 seconds is kept, one recorded ten minutes
+     * ago is removed, and nothing outside a lock window survives a threshold rate that is not positive.
+     */
+    @Test
+    void verifyReleaseKeepsFailuresThatStillThrottle() {
+        val recent = ThrottledSubmission.builder().key(UUID.randomUUID().toString()).build();
+        val old = ThrottledSubmission.builder()
+            .key(UUID.randomUUID().toString())
+            .value(ZonedDateTime.now(Clock.systemUTC()).minusMinutes(10))
+            .build();
+        val lockExpiredRecently = ThrottledSubmission.builder()
+            .key(UUID.randomUUID().toString())
+            .expiration(ZonedDateTime.now(Clock.systemUTC()).minusSeconds(1))
+            .build();
+        throttleSubmissionStore.put(recent);
+        throttleSubmissionStore.put(old);
+        throttleSubmissionStore.put(lockExpiredRecently);
+        throttleSubmissionStore.release(0.01);
+        assertNotNull(throttleSubmissionStore.get(recent.getKey()));
+        assertNull(throttleSubmissionStore.get(old.getKey()));
+        assertNotNull(throttleSubmissionStore.get(lockExpiredRecently.getKey()));
+        assertTrue(throttleSubmissionStore.exceedsThreshold(recent.getKey(), 0.01));
+
+        throttleSubmissionStore.release(-1);
+        assertNull(throttleSubmissionStore.get(recent.getKey()));
+        assertNull(throttleSubmissionStore.get(lockExpiredRecently.getKey()));
     }
 
     @Test

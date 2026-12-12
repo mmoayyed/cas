@@ -75,9 +75,13 @@ class DefaultOidcRequestParameterResolverTests extends AbstractOidcTests {
         assertEquals(Set.of(OidcConstants.StandardScopes.OPENID.getScope(), "UniversityDegree"), scopes);
     }
 
+    /**
+     * The client id is unique to this test, since other test classes sharing the application context register clients
+     * named {@code client} with keys of their own, and the request object is verified with the keys of whichever is found.
+     */
     @Test
     void verifySignedJwtWithClientId() throws Throwable {
-        val registeredService = getOidcRegisteredService("client");
+        val registeredService = getOidcRegisteredService(UUID.randomUUID().toString());
         servicesManager.save(registeredService);
 
         val payload = JwtBuilder.JwtRequest.builder()

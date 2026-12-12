@@ -628,6 +628,14 @@ The [MCP server](../installation/Admin-MCP-Server.html) offers more tools, promp
   the pages that use them, rather than with every page.
 - {: .fixed data-area="ui"} The menu, language and notification controls of the CAS header no longer show a white border
   when they are hovered, clicked or selected; keyboard focus highlights them instead.
+- {: .fixed} [Authentication throttling](../authentication/Configuring-Authentication-Throttling-Failure.html)
+  keeps a failed attempt until it can no longer throttle the next one; the scheduled cleanup used to remove every
+  attempt on each run, which cut the configured failure rate down to the cleanup interval.
+  [Capacity throttling](../authentication/Configuring-Authentication-Throttling-Capacity.html), and the token rate limits
+  of simple and Twilio multifactor authentication, no longer make every client wait while one client's capacity
+  refills, and by default refuse a request at once when capacity is used up, as documented. Waiting can be turned back
+  on for each of them (`cas.authn.throttle.bucket4j.blocking`{: .cas-setting},
+  `cas.authn.mfa.simple.bucket4j.blocking`{: .cas-setting}, `cas.authn.mfa.twilio.bucket4j.blocking`{: .cas-setting}).
 - {: .fixed data-area="authentication"} [X.509 authentication](../authentication/X509-Authentication.html) checks that a
   certificate comes from a trusted issuer before checking its revocation, so certificates of other issuers no longer make
   CAS fetch revocation lists.
