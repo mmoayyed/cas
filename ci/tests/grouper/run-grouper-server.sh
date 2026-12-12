@@ -21,11 +21,10 @@ docker compose -f $COMPOSE_FILE down >/dev/null 2>/dev/null || true
 docker compose -f $COMPOSE_FILE up --quiet-pull -d
 docker compose -f $COMPOSE_FILE logs &
 printgreen "Waiting for Grouper server to come online..."
-sleep 60
 docker ps | grep "grouper"
 retVal=$?
 if [ $retVal == 0 ]; then
-  max_attempts=5
+  max_attempts=40
   attempt=1
   until curl --connect-timeout 10 -k -L -u "GrouperSystem:@4HHXr6SS42@IHz2" --fail https://localhost:7443/grouper; do
     if [ $attempt -ge $max_attempts ]; then

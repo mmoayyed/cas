@@ -15,7 +15,7 @@ services:
     ports:
       - "9859:443"
   request-baskets:
-    image: darklynx/request-baskets
+    image: darklynx/request-baskets:v1.2.3
     ports:
       - "56789:55555"
     environment:
@@ -23,7 +23,7 @@ services:
       BASKET: cas
       TOKEN: "SV00cPIKRdWjGkN1vkbEbPdhtvV5vIJ0ajygcdnZVBgl"
   mockserver:
-    image: mockserver/mockserver:latest
+    image: mockserver/mockserver:9.4.1
     container_name: mockserver
     ports:
       - "56565:1080"

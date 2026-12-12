@@ -219,6 +219,10 @@ test coverage of the CAS codebase is approximately `95%`.
   time it started and often failed when Maven Central limited its downloads. They also check that CAS refuses an
   unsigned or altered authentication request whose assertion consumer service is not in the metadata, and that when a
   Groovy bypass skips the multifactor authentication a SAML2 request asks for, CAS does not claim it in the response.
+- {: .changed data-area="project"} Tests now run against Microsoft SQL Server 2022 instead of the retired Azure SQL
+  Edge. The containers that tests start use fixed image versions, which Renovate keeps up to date, rather than whatever
+  was published last. Test databases and servers are used as soon as they accept connections, instead of after a
+  fixed wait.
 
 ### JSpecify & NullAway
 {: data-area="project"}

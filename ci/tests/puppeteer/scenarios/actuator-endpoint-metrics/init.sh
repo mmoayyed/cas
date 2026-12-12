@@ -1,10 +1,11 @@
 #!/bin/bash
 
 echo "Running Prometheus docker container..."
+export DOCKER_IMAGE="prom/prometheus:v3.17.0"
 docker stop prom-server || true && docker rm prom-server || true
 docker run --quiet  --rm -d -p 9090:9090 --name "prom-server" \
   -v "${SCENARIO_FOLDER}/prometheus.yml":/etc/prometheus/prometheus.yml \
-  prom/prometheus
+  ${DOCKER_IMAGE}
 sleep 1
 docker ps | grep "prom-server"
 retVal=$?
@@ -18,22 +19,25 @@ else
 fi
 
 echo "Running Grafana docker container..."
+export DOCKER_IMAGE="grafana/grafana-oss:13.0.2"
 docker stop grafana-server || true && docker rm grafana-server || true
 docker run --quiet  --rm -d -p 3000:3000 --name "grafana-server" \
   -e GF_SECURITY_ADMIN_PASSWORD=admin \
   -e GF_SERVER_DOMAIN=localhost \
   -e GF_INSTALL_PLUGINS=grafana-clock-panel,grafana-simple-json-datasource \
   -e "GF_LOG_MODE=console file" \
-  grafana/grafana-oss
-sleep 20
-docker ps | grep "grafana-server"
-retVal=$?
-if [ $retVal == 0 ]; then
-    echo "Grafana docker container is running"
-else
-    echo "Grafana docker container failed to start"
-    exit $retVal
-fi
+  ${DOCKER_IMAGE}
+echo "Waiting for Grafana to answer..."
+attempt=0
+until curl --silent --fail --output /dev/null http://localhost:3000/api/health; do
+    if [[ $((++attempt)) -ge 90 ]] || ! docker ps --format '{{.Names}}' | grep -qx "grafana-server"; then
+        echo "Grafana did not start"
+        docker logs grafana-server
+        exit 1
+    fi
+    sleep 2
+done
+echo "Grafana docker container is running"
 
 echo "Setting up Grafana data source"
 generate_post_data()
@@ -61,11 +65,11 @@ EOF
 }
 
 generate_post_data
-curl -v -X POST http://admin:admin@localhost:3000/api/datasources \
+curl -v --fail -X POST http://admin:admin@localhost:3000/api/datasources \
   -H 'Content-Type: application/json' \
   -d "$(generate_post_data)"
 retVal=$?
-if [ $retVal == 0 ]; then
+if [ $retVal != 0 ]; then
     echo "Grafana data source setup failed"
     exit $retVal
 fi

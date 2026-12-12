@@ -28,7 +28,15 @@ else
 fi
 
 echo "Waiting for Cassandra server to come online..."
-sleep 70
+attempt=0
+until docker exec cassandra cqlsh --ssl -e "SELECT release_version FROM system.local" &>/dev/null; do
+    if [[ $((++attempt)) -ge 120 ]] || ! docker ps --format '{{.Names}}' | grep -qx "cassandra"; then
+        echo "Cassandra did not accept CQL connections."
+        docker logs cassandra 2>&1 | tail -200
+        exit 1
+    fi
+    sleep 2
+done
 
 echo "Creating Cassandra keyspace: cas"
 docker exec cassandra cqlsh --ssl -e "CREATE KEYSPACE cas WITH REPLICATION = {'class' : 'SimpleStrategy', 'replication_factor' : 1}"

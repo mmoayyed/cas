@@ -1,6 +1,6 @@
 services:
   nginx:
-    image: nginx:latest
+    image: nginx:1.31
     container_name: nginx
     restart: always
     command: sh -c "if [ ! -f /etc/nginx/mime.types ]; then touch /etc/nginx/mime.types; fi && nginx -g 'daemon off;'"

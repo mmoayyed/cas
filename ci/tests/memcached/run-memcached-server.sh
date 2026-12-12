@@ -1,7 +1,7 @@
 #!/bin/bash
 
 # while sleep 9m; do echo -e '\n=====[ Gradle build is still running ]====='; done &
-export DOCKER_IMAGE="memcached:alpine"
+export DOCKER_IMAGE="memcached:1.6.46-alpine"
 echo "Running image for memcached..."
 docker stop memcached || true && docker rm memcached || true
 docker run --quiet  --rm  -p 11211:11211 --name memcached -d ${DOCKER_IMAGE} memcached -m 256

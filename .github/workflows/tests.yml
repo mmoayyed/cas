@@ -128,7 +128,7 @@ jobs:
         run: |
           prefix="gradle-dependencies-${{ runner.os }}-$(date -u +%Y-%m)-"
           echo "prefix=$prefix" >> "$GITHUB_OUTPUT"
-          echo "key=$prefix${{ hashFiles('gradle/libs.versions.toml', 'gradle/*.gradle', 'gradle/wrapper/gradle-wrapper.properties', '*.gradle', 'buildSrc/*.gradle', 'buildSrc/src/main/groovy/*.gradle') }}" >> "$GITHUB_OUTPUT"
+          echo "key=${prefix}${{ hashFiles('gradle/libs.versions.toml', 'gradle/*.gradle', 'gradle/wrapper/gradle-wrapper.properties', '*.gradle', 'buildSrc/*.gradle', 'buildSrc/src/main/groovy/*.gradle') }}" >> "$GITHUB_OUTPUT"
       - name: Restore Dependency Cache
         id: restore-dependencies
         uses: actions/cache/restore@v6.1.0

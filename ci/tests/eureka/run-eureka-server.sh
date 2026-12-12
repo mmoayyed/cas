@@ -16,5 +16,6 @@ function printred() {
 
 printgreen "Starting Eureka Server..."
 docker stop eureka-server || true && docker rm eureka-server || true
-docker run -d --name eureka-server -p 8761:8761 steeltoeoss/eureka-server
+export DOCKER_IMAGE="steeltoeoss/eureka-server:4.1.1"
+docker run -d --name eureka-server -p 8761:8761 ${DOCKER_IMAGE}
 docker ps

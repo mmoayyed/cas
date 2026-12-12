@@ -1,5 +1,5 @@
 {
-  "dependencies": "reports,hazelcast-ticket-registry,hazelcast-monitor,hazelcast-discovery-zookeeper,rest",
+  "dependencies": "reports,hazelcast-ticket-registry,hazelcast-monitor,hazelcast-discovery-zookeeper,rest,mcp",
   "conditions": {
     "docker": "true"
   },
@@ -31,7 +31,12 @@
     "--cas.ticket.registry.hazelcast.crypto.encryption.key-size=256",
 
     "--cas.ticket.registry.hazelcast.crypto.encryption.key=eAeP4KjGe+y2IrQDxOgL8LeEwfo4YmfYq/fW+b3mS4c=",
-    "--cas.ticket.registry.hazelcast.crypto.signing.key=LqQXn8X66Oiob-lLAcvOGbDQO8J4PkiybTgKRIDNuyLjis-X-dBsvZNANlDO_VGPnpxdl7Nxfhkbn_lm57MgHQ"
+    "--cas.ticket.registry.hazelcast.crypto.signing.key=LqQXn8X66Oiob-lLAcvOGbDQO8J4PkiybTgKRIDNuyLjis-X-dBsvZNANlDO_VGPnpxdl7Nxfhkbn_lm57MgHQ",
+
+    "--cas.monitor.endpoints.json.location=file:${PWD}/ci/tests/puppeteer/scenarios/${SCENARIO}/users.json",
+    "--cas.authn.throttle.failure.threshold=3",
+    "--cas.authn.throttle.failure.range-seconds=10",
+    "--cas.mcp.tool-calls-per-minute=2"
   ],
   "initScript": "${PWD}/ci/tests/zookeeper/run-zookeeper-server.sh,${PWD}/ci/tests/httpbin/run-httpbin-server.sh",
   "instances": 2

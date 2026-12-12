@@ -1,5 +1,5 @@
 {
-  "dependencies": "reports,palantir,audit-jdbc,multitenancy",
+  "dependencies": "reports,palantir,audit-jdbc,multitenancy,oidc",
   "healthcheck": {
     "urls": ["https://localhost:8443/cas/actuator/health"]
   },
@@ -13,10 +13,16 @@
 
     "--cas.http-web-request.header.content-security-policy=",
 
+    "--cas.service-registry.core.init-from-json=true",
+
+    "--cas.authn.oidc.core.issuer=https://localhost:8443/cas/oidc",
+    "--cas.authn.oidc.jwks.file-system.jwks-file=file:${#systemProperties['java.io.tmpdir']}/keystore.jwks",
+
     "--cas.monitor.endpoints.endpoint.defaults.access=ANONYMOUS",
     "--management.endpoints.web.exposure.include=*",
     "--management.endpoints.access.default=UNRESTRICTED",
     "--management.endpoint.ticketRegistry.access=READ_ONLY",
+    "--management.endpoint.logfile.external-file=${PWD}/ci/tests/puppeteer/scenarios/${SCENARIO}/script.js",
 
     "--cas.multitenancy.core.enabled=true",
     "--cas.multitenancy.json.location=file:${TMPDIR}/${SCENARIO}-tenants.json"

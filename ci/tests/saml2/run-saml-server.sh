@@ -8,7 +8,7 @@ function printgreen() {
 }
 
 
-export DOCKER_IMAGE="kenchan0130/simplesamlphp:latest"
+export DOCKER_IMAGE="kenchan0130/simplesamlphp:1.19.9"
 
 tmp="${TMPDIR}"
 if [[ -z "${tmp}" ]]; then

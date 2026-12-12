@@ -1,6 +1,6 @@
 #!/bin/bash
 
-export DOCKER_IMAGE="zookeeper:latest"
+export DOCKER_IMAGE="zookeeper:3.10.0"
 echo "Running ZooKeeper docker container..."
 docker stop zookeeper || true && docker rm zookeeper || true
 docker run --quiet  --rm --name zookeeper -p 2181:2181 -p 2888:2888 -p 3888:3888 -p 8080:8080 -d ${DOCKER_IMAGE}

@@ -1,5 +1,5 @@
 #!/bin/bash
-export DOCKER_IMAGE="openzipkin/zipkin:latest"
+export DOCKER_IMAGE="openzipkin/zipkin:3.6.1"
 echo "Running SCIM docker container..."
 docker stop zipkin-server || true && docker rm zipkin-server || true
 docker run --quiet  --rm --name="zipkin-server" \

@@ -180,6 +180,18 @@ async function verifyMoreThanOneReadBatch() {
     assert.equal(sessionsPage.totalSsoSessions, keysBefore.length + BULK_TOTAL + OTHER_TOTAL);
 
     /*
+     * Sessions are listed for the user id exactly, while the ticket registry query above matches it regardless of
+     * case: RedisTicketRegistry.getSessionsFor keeps the sessions under the lower-cased id but hands out those of the
+     * exact id only, and SingleSignOnSessionsEndpoint keeps only sessions whose user id equals the one asked for.
+     */
+    const otherSpelling = BULK_USER.toUpperCase();
+    await cas.logg(`Listing no sessions for ${otherSpelling}, which differs from ${BULK_USER} only in case`);
+    assert.equal((await actuator(`ssoSessions/users/${otherSpelling}`)).activeSsoSessions.length, 0);
+    const pageOfOtherSpelling = await actuator(`ssoSessions?type=ALL&username=${otherSpelling}&from=0&count=${2 * BULK_TOTAL}`);
+    assert.equal(pageOfOtherSpelling.activeSsoSessions.length, 0);
+    assert.equal(pageOfOtherSpelling.totalSsoSessions, keysBefore.length + BULK_TOTAL + OTHER_TOTAL);
+
+    /*
      * The sessions of a user are all read and then paged, so pages past the first read batch of 1000 hold what they
      * ask for, and the last page what is left.
      */

@@ -19,7 +19,7 @@ function printgreen() {
 
 
 # while sleep 9m; do echo -e '\n=====[ Gradle build is still running ]====='; done &
-export DOCKER_IMAGE="quay.io/keycloak/keycloak:latest"
+export DOCKER_IMAGE="quay.io/keycloak/keycloak:26.8.2"
 printgreen "Running Keycloak docker container..."
 docker stop keycloak || true && docker rm keycloak || true
 

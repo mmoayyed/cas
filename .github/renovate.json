@@ -169,6 +169,16 @@
       "allowedVersions": "<2"
     },
     {
+      "description": "SQL Server image tags name the cumulative update and its security fix (2022-CU28-GDR1-ubuntu-22.04); compare them by update",
+      "matchDatasources": [
+        "docker"
+      ],
+      "matchPackageNames": [
+        "mcr.microsoft.com/mssql/server"
+      ],
+      "versioning": "regex:^(?<major>\\d+)-CU(?<minor>\\d+)(-GDR(?<patch>\\d+))?-ubuntu-(?<compatibility>.+)$"
+    },
+    {
       "description": "One pull request for the minor and patch updates of npm packages",
       "matchManagers": [
         "npm"
