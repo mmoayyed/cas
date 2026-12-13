@@ -3,7 +3,6 @@ package org.apereo.cas.config;
 import module java.base;
 import org.apereo.cas.configuration.CasConfigurationProperties;
 import org.apereo.cas.configuration.features.CasFeatureModule;
-import org.apereo.cas.configuration.support.Beans;
 import org.apereo.cas.hz.HazelcastConfigurationFactory;
 import org.apereo.cas.util.spring.boot.ConditionalOnFeatureEnabled;
 import org.apereo.cas.web.support.HazelcastMapThrottledSubmissionsStore;
@@ -43,9 +42,8 @@ public class CasHazelcastThrottlingAutoConfiguration {
         final HazelcastInstance casTicketRegistryHazelcastInstance,
         final CasConfigurationProperties casProperties) {
         val hz = casProperties.getAuthn().getThrottle().getHazelcast();
-        val timeout = Beans.newDuration(casProperties.getAuthn().getThrottle().getSchedule().getRepeatInterval()).toSeconds();
-        LOGGER.debug("Creating [{}] to record failed logins for throttling with timeout set to [{}]", MAP_KEY, timeout);
-        val ipMapConfig = HazelcastConfigurationFactory.buildMapConfig(hz, MAP_KEY, timeout);
+        LOGGER.debug("Creating [{}] to record failed logins for throttling", MAP_KEY);
+        val ipMapConfig = HazelcastConfigurationFactory.buildMapConfig(hz, MAP_KEY, 0);
         HazelcastConfigurationFactory.setConfigMap(ipMapConfig, casTicketRegistryHazelcastInstance.getConfig());
         return new HazelcastMapThrottledSubmissionsStore(casTicketRegistryHazelcastInstance.getMap(MAP_KEY), casProperties);
     }

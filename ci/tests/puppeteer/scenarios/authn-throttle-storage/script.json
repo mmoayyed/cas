@@ -1,5 +1,5 @@
 {
-  "dependencies": "throttle,throttle-jdbc,throttle-redis,throttle-mongo,throttle-ldap,audit-jdbc,audit-mongo,reports",
+  "dependencies": "throttle,throttle-jdbc,throttle-redis,throttle-mongo,throttle-ldap,reports",
   "conditions": {
     "docker": "true"
   },
@@ -13,7 +13,6 @@
 
     "--cas.authn.throttle.failure.threshold=2",
     "--cas.authn.throttle.failure.range-seconds=90",
-    "--cas.authn.throttle.failure.code=AUTHENTICATION_FAILED",
     "--cas.authn.throttle.schedule.enabled=false",
 
     "--cas.monitor.endpoints.endpoint.defaults.access=ANONYMOUS",
@@ -27,13 +26,6 @@
         "--CasFeatureModule.Throttling.redis.enabled=false",
         "--CasFeatureModule.Throttling.mongo.enabled=false",
         "--CasFeatureModule.Throttling.ldap.enabled=false",
-        "--CasFeatureModule.Audit.mongo.enabled=false",
-        "--cas.audit.jdbc.leak-threshold=PT10S",
-        "--cas.audit.jdbc.user=postgres",
-        "--cas.audit.jdbc.password=password",
-        "--cas.audit.jdbc.driver-class=org.postgresql.Driver",
-        "--cas.audit.jdbc.url=jdbc:postgresql://localhost:5432/audit",
-        "--cas.audit.jdbc.dialect=org.hibernate.dialect.PostgreSQLDialect",
         "--cas.authn.throttle.jdbc.leak-threshold=PT10S",
         "--cas.authn.throttle.jdbc.user=postgres",
         "--cas.authn.throttle.jdbc.password=password",
@@ -48,10 +40,8 @@
         "--CasFeatureModule.Throttling.jdbc.enabled=false",
         "--CasFeatureModule.Throttling.mongo.enabled=false",
         "--CasFeatureModule.Throttling.ldap.enabled=false",
-        "--CasFeatureModule.Audit.jdbc.enabled=false",
-        "--CasFeatureModule.Audit.mongo.enabled=false",
-        "--cas.audit.redis.host=localhost",
-        "--cas.audit.redis.port=6379"
+        "--cas.authn.throttle.redis.host=localhost",
+        "--cas.authn.throttle.redis.port=6379"
       ]
     },
     {
@@ -60,16 +50,13 @@
         "--CasFeatureModule.Throttling.jdbc.enabled=false",
         "--CasFeatureModule.Throttling.redis.enabled=false",
         "--CasFeatureModule.Throttling.ldap.enabled=false",
-        "--CasFeatureModule.Audit.jdbc.enabled=false",
-        "--cas.audit.mongo.host=localhost",
-        "--cas.audit.mongo.port=27017",
-        "--cas.audit.mongo.user-id=root",
-        "--cas.audit.mongo.password=secret",
-        "--cas.audit.mongo.authentication-database-name=admin",
-        "--cas.audit.mongo.database-name=audit",
-        "--cas.audit.mongo.collection=MongoDbCasAuditRepository",
-        "--cas.audit.mongo.drop-collection=true",
-        "--cas.audit.mongo.asynchronous=false"
+        "--cas.authn.throttle.mongo.host=localhost",
+        "--cas.authn.throttle.mongo.port=27017",
+        "--cas.authn.throttle.mongo.user-id=root",
+        "--cas.authn.throttle.mongo.password=secret",
+        "--cas.authn.throttle.mongo.authentication-database-name=admin",
+        "--cas.authn.throttle.mongo.database-name=throttle",
+        "--cas.authn.throttle.mongo.drop-collection=true"
       ]
     },
     {
@@ -78,8 +65,6 @@
         "--CasFeatureModule.Throttling.jdbc.enabled=false",
         "--CasFeatureModule.Throttling.redis.enabled=false",
         "--CasFeatureModule.Throttling.mongo.enabled=false",
-        "--CasFeatureModule.Audit.jdbc.enabled=false",
-        "--CasFeatureModule.Audit.mongo.enabled=false",
         "--cas.authn.throttle.ldap.ldap-url=ldap://localhost:10389",
         "--cas.authn.throttle.ldap.base-dn=ou=throttle,dc=example,dc=org",
         "--cas.authn.throttle.ldap.search-filter=cn={0}",

@@ -1,9 +1,13 @@
 package org.apereo.cas.web.support;
 
 import module java.base;
+import org.apereo.cas.audit.AuditTrailExecutionPlanConfigurer;
+import org.apereo.cas.audit.spi.MockAuditTrailManager;
 import org.apereo.cas.configuration.CasConfigurationProperties;
 import org.apereo.cas.test.CasTestExtension;
+import org.apereo.cas.throttle.AbstractThrottledSubmissionHandlerInterceptorAdapter;
 import lombok.val;
+import org.apereo.inspektr.common.spi.PrincipalResolver;
 import org.apereo.inspektr.common.web.ClientInfo;
 import org.apereo.inspektr.common.web.ClientInfoHolder;
 import org.junit.jupiter.api.Tag;
@@ -52,6 +56,10 @@ class ThrottledSubmissionFailureRecordingTests {
     @Autowired
     @Qualifier("recordingThrottledSubmissionReceiver")
     private RecordingThrottledSubmissionReceiver receiver;
+
+    @Autowired
+    @Qualifier("throttleAuditTrailManager")
+    private MockAuditTrailManager auditTrailManager;
 
     private static MockHttpServletRequest newRequest(final String address) {
         val request = new MockHttpServletRequest(HttpMethod.POST.name(), "/cas/v1/tickets");
@@ -110,11 +118,35 @@ class ThrottledSubmissionFailureRecordingTests {
             assertFalse(throttle.preHandle(newRequest(address), throttled, throttle));
             assertEquals(423, throttled.getStatus());
             assertEquals(1, receiver.countFor(address));
+            assertTrue(auditTrailManager.getAuditRecords().stream().anyMatch(record ->
+                AbstractThrottledSubmissionHandlerInterceptorAdapter.ACTION_THROTTLED_LOGIN_ATTEMPT.equals(record.getActionPerformed())
+                    && address.equals(record.getClientInfo().getClientIpAddress())
+                    && PrincipalResolver.UNKNOWN_USER.equals(record.getPrincipal())));
             assertFalse(throttle.preHandle(newRequest(address), new MockHttpServletResponse(), throttle));
             assertEquals(1, receiver.countFor(address));
         } finally {
             ClientInfoHolder.setClientInfo(previous);
         }
+    }
+
+    /**
+     * A failure that completes while its key is locked keeps the lock, so that a request that started before the lock
+     * does not lift it.
+     */
+    @Test
+    void verifyFailureKeepsOpenLock() {
+        val address = "10.50.0.1";
+        val expiration = ZonedDateTime.now(ZoneOffset.UTC).plusMinutes(5);
+        throttleSubmissionStore.put(ThrottledSubmission.builder()
+            .id(UUID.randomUUID().toString())
+            .key(address)
+            .clientIpAddress(address)
+            .expiration(expiration)
+            .build());
+        throttle.afterCompletion(newRequest(address), newResponse(401), throttle, null);
+        val submission = Objects.requireNonNull(throttleSubmissionStore.get(address));
+        assertEquals(expiration.toInstant(), submission.getExpiration().toInstant());
+        assertTrue(throttle.exceedsThreshold(newRequest(address)));
     }
 
     @Test
@@ -137,6 +169,18 @@ class ThrottledSubmissionFailureRecordingTests {
         @Bean
         public ThrottledSubmissionReceiver<ThrottledSubmission> failingThrottledSubmissionReceiver() {
             return new FailingThrottledSubmissionReceiver();
+        }
+
+        @Bean
+        public MockAuditTrailManager throttleAuditTrailManager() {
+            return new MockAuditTrailManager();
+        }
+
+        @Bean
+        public AuditTrailExecutionPlanConfigurer throttleAuditTrailExecutionPlanConfigurer(
+            @Qualifier("throttleAuditTrailManager")
+            final MockAuditTrailManager throttleAuditTrailManager) {
+            return plan -> plan.registerAuditTrailManager(throttleAuditTrailManager);
         }
     }
 

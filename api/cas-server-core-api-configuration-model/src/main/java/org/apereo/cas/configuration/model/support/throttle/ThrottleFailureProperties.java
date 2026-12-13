@@ -18,19 +18,8 @@ import lombok.experimental.Accessors;
 @Setter
 @Accessors(chain = true)
 public class ThrottleFailureProperties implements Serializable {
-    /**
-     * Default authentication failed action used as the code.
-     */
-    private static final String DEFAULT_AUTHN_FAILED_ACTION = "AUTHENTICATION_FAILED";
-
     @Serial
     private static final long serialVersionUID = 7647772524660134142L;
-
-    /**
-     * Failure code to record in the audit log.
-     * Generally this indicates an authentication failure event.
-     */
-    private String code = DEFAULT_AUTHN_FAILED_ACTION;
 
     /**
      * Number of failed login attempts for the threshold rate.

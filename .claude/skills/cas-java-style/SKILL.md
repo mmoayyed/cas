@@ -135,6 +135,7 @@ without Gradle is in `cas-handoff`; general conventions stay in AGENTS.md.
 - Limits: files 2,600 lines, methods 180 lines (tests exempt), constructors 15 parameters, methods 20 (configuration
   classes exempt), anonymous classes 45 lines, boolean expressions 10 operators, class fan-out 130.
 - Group `&&` inside `||` with parentheses (Error Prone, see AGENTS.md); `OperatorPrecedence` warnings fail the build.
+- When a parameter is renamed or retyped, update its `@param` in the javadoc: Error Prone `InvalidParam` fails the build on a `@param` that names no parameter (`OidcJwtAuthenticator.isClientAuthenticationJwt`).
 
 ## IntelliJ inspection profile
 

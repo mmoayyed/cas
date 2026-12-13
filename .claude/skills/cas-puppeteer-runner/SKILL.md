@@ -81,6 +81,10 @@ Writing the scenario scripts themselves is in the `cas-puppeteer-scenarios` skil
   to `INFO` locally to see every batch). It publishes only the OTLP ports (4317/4318; 8888 belongs to the config server
   scenarios) and polls `POST /v1/traces` for a 200 rather than sleeping.
 - A scenario that navigates to `https://localhost:9859/anything/...` needs `ci/tests/httpbin/run-httpbin-server.sh` among its init scripts; without it the redirect lands on `chrome-error://` and the ticket assertion fails.
+- httpbin is the PSF-maintained fork of the original (`ghcr.io/psf/httpbin`, listening on 8080, published as 9889)
+  behind `fsouza/docker-ssl-proxy` for TLS on 9859 (`TARGET_PORT: 8080`); `run-httpbin-server.sh` returns only once both
+  ports answer. Do not swap in go-httpbin: it encodes every header, query and form value as a list of strings, and
+  about 30 scenarios read `.form.SAMLResponse`, `.form.code`, `.args.state` and the like as strings.
 - The `oidc-login-strapi` image must install Corepack explicitly before `corepack enable` on Node 26: Node stopped
   bundling it in v25. Check the pinned Strapi creator's published `engines.node`, not only the latest documentation;
   `create-strapi@5.43.0` excludes Node 26, while `5.61.1` accepts it and generates a SQLite app with `better-sqlite3@12.11.1`.

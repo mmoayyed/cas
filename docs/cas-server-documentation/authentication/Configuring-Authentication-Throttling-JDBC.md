@@ -7,14 +7,11 @@ category: Authentication
 
 # JDBC Throttling Authentication Attempts
 
-Queries a database data source used by the CAS audit facility to 
-prevent successive failed login attempts for a particular username 
-from the same IP address. This component requires and 
-depends on the [JDBC auditing functionality](../audits/Audits-Database.html).
-
-The throttle opens its own connection to the database, defined through CAS properties, which must point at the database
-that holds the audit trail. Failed attempts are found by the audit action that records an authentication failure and by
-the application code of the audit records, both of which can be defined through CAS properties.
+Keeps failed login attempts and throttling locks in a relational database, so that every CAS node sees the same
+attempts and locks. The records live in a table of their own, which CAS creates and updates according to the schema
+settings of its database connection, all defined through CAS properties. The audit trail is not read. Each record is
+removed once it can no longer throttle anyone; unlocking a user through the actuator endpoint, the admin dashboard or the
+MCP server removes the user's records from the table. When the database is turned off, failed attempts are kept in memory.
 
 Enable the following module in your configuration overlay:
 

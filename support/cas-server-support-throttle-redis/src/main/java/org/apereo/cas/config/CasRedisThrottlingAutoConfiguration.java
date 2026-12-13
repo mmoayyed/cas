@@ -6,14 +6,13 @@ import org.apereo.cas.configuration.CasConfigurationProperties;
 import org.apereo.cas.configuration.features.CasFeatureModule;
 import org.apereo.cas.redis.core.CasRedisTemplate;
 import org.apereo.cas.redis.core.RedisObjectFactory;
-import org.apereo.cas.throttle.DefaultThrottledSubmissionHandlerInterceptorAdapter;
-import org.apereo.cas.throttle.ThrottledSubmissionHandlerConfigurationContext;
+import org.apereo.cas.throttle.ConcurrentThrottledSubmissionsStore;
 import org.apereo.cas.util.spring.beans.BeanCondition;
 import org.apereo.cas.util.spring.beans.BeanSupplier;
 import org.apereo.cas.util.spring.boot.ConditionalOnFeatureEnabled;
-import org.apereo.cas.web.support.RedisThrottledSubmissionHandlerInterceptorAdapter;
-import org.apereo.cas.web.support.ThrottledSubmissionHandlerInterceptor;
-import lombok.val;
+import org.apereo.cas.web.support.RedisThrottledSubmissionsStore;
+import org.apereo.cas.web.support.ThrottledSubmission;
+import org.apereo.cas.web.support.ThrottledSubmissionsStore;
 import org.jooq.lambda.Unchecked;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.autoconfigure.AutoConfiguration;
@@ -24,9 +23,11 @@ import org.springframework.context.ConfigurableApplicationContext;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.ScopedProxyMode;
 import org.springframework.data.redis.connection.RedisConnectionFactory;
+import org.springframework.data.redis.serializer.StringRedisSerializer;
 
 /**
- * This is {@link CasRedisThrottlingAutoConfiguration}.
+ * This is {@link CasRedisThrottlingAutoConfiguration}, which keeps the failed attempts and locks of authentication
+ * throttling in Redis.
  *
  * @author Misagh Moayyed
  * @since 6.1.0
@@ -35,7 +36,7 @@ import org.springframework.data.redis.connection.RedisConnectionFactory;
 @ConditionalOnFeatureEnabled(feature = CasFeatureModule.FeatureCatalog.Throttling, module = "redis")
 @AutoConfiguration(before = CasThrottlingAutoConfiguration.class)
 public class CasRedisThrottlingAutoConfiguration {
-    private static final BeanCondition CONDITION = BeanCondition.on("cas.audit.redis.enabled").isTrue().evenIfMissing();
+    private static final BeanCondition CONDITION = BeanCondition.on("cas.authn.throttle.redis.enabled").isTrue().evenIfMissing();
 
     @Bean(defaultCandidate = false)
     @ConditionalOnMissingBean(name = "redisThrottleConnectionFactory")
@@ -47,10 +48,8 @@ public class CasRedisThrottlingAutoConfiguration {
         final CasConfigurationProperties casProperties) {
         return BeanSupplier.of(RedisConnectionFactory.class)
             .when(CONDITION.given(applicationContext.getEnvironment()))
-            .supply(Unchecked.supplier(() -> {
-                val redis = casProperties.getAudit().getRedis();
-                return RedisObjectFactory.newRedisConnectionFactory(redis, casSslContext);
-            }))
+            .supply(Unchecked.supplier(() -> RedisObjectFactory.newRedisConnectionFactory(
+                casProperties.getAuthn().getThrottle().getRedis(), casSslContext)))
             .otherwiseProxy()
             .get();
     }
@@ -64,26 +63,23 @@ public class CasRedisThrottlingAutoConfiguration {
         final RedisConnectionFactory redisThrottleConnectionFactory) {
         return BeanSupplier.of(CasRedisTemplate.class)
             .when(CONDITION.given(applicationContext.getEnvironment()))
-            .supply(() -> RedisObjectFactory.newRedisTemplate(redisThrottleConnectionFactory))
+            .supply(() -> RedisObjectFactory.newRedisTemplate(redisThrottleConnectionFactory, new StringRedisSerializer()))
             .otherwiseProxy()
             .get();
     }
 
     @Bean
     @RefreshScope(proxyMode = ScopedProxyMode.DEFAULT)
-    @ConditionalOnMissingBean(name = ThrottledSubmissionHandlerInterceptor.BEAN_NAME)
-    public ThrottledSubmissionHandlerInterceptor authenticationThrottle(
+    @ConditionalOnMissingBean(name = ThrottledSubmissionsStore.BEAN_NAME)
+    public ThrottledSubmissionsStore<ThrottledSubmission> throttleSubmissionStore(
         final ConfigurableApplicationContext applicationContext,
         @Qualifier("throttleRedisTemplate")
         final CasRedisTemplate throttleRedisTemplate,
-        @Qualifier("authenticationThrottlingConfigurationContext")
-        final ThrottledSubmissionHandlerConfigurationContext authenticationThrottlingConfigurationContext,
         final CasConfigurationProperties casProperties) {
-        return BeanSupplier.of(ThrottledSubmissionHandlerInterceptor.class)
+        return BeanSupplier.of(ThrottledSubmissionsStore.class)
             .when(CONDITION.given(applicationContext.getEnvironment()))
-            .supply(() -> new RedisThrottledSubmissionHandlerInterceptorAdapter(
-                authenticationThrottlingConfigurationContext, throttleRedisTemplate))
-            .otherwise(() -> new DefaultThrottledSubmissionHandlerInterceptorAdapter(authenticationThrottlingConfigurationContext))
+            .supply(() -> new RedisThrottledSubmissionsStore(casProperties, throttleRedisTemplate))
+            .otherwise(() -> new ConcurrentThrottledSubmissionsStore(casProperties))
             .get();
     }
 }

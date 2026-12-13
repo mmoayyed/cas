@@ -38,8 +38,10 @@ address policy) is in the `cas-oauth-oidc` skill; unsigned JWTs are in `cas-jwt`
 - go-oidfed (OFFA) sends the request object by value (`request_uri` only when it has a request URI generator, which OFFA
   does not), and signs it with the first of its `signing.oidc.algs` the OP lists. CAS accepts a client assertion only with
   its issuer as the sole audience (RFC 7523 update); go-oidfed does that from v0.15.0, while OFFA 0.7.0 and its `main`
-  (v0.14.0) address the token endpoint, so `oidc-federation-end2end` fails at the OFFA login until OFFA publishes an
-  image on v0.15.0 (Misagh chose to wait for that rather than build OFFA from source). It signs ID token and userinfo algorithms into its RP metadata from the same setting, so keep OFFA on `RS256`
+  (v0.14.0) address the token endpoint (go-oidfed `authcode.go` passes `opMetadata.TokenEndpoint`, with no option), so the
+  OP of `oidc-federation-end2end` sets `cas.authn.oidc.core.accept-token-endpoint-client-assertion-audience=true` until
+  OFFA publishes an image on go-oidfed v0.15.0; then pin that image and drop the setting. Misagh chose the setting over
+  building OFFA from source. It signs ID token and userinfo algorithms into its RP metadata from the same setting, so keep OFFA on `RS256`
   against CAS's RSA keystore.
 
 ## Automatic registration and request handling

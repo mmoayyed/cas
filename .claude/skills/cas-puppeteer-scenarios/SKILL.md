@@ -162,8 +162,8 @@ description: "Write and review puppeteer scenarios (ci/tests/puppeteer/scenarios
   `ldap/mongo/redis/rest/dynamodb`, WebAuthn `jpa/mongo/redis/ldap/dynamodb/rest`); the init scripts start every backend. Examples:
   `mfa-webauthn-register-logout-login`, `mfa-gauth-login-encrypted`, `mfa-gauth-login-trusted-devices-storage`
   (formerly `-jdbc`), `attribute-consent-storage`, `aup-login-storage`, `authn-throttle-storage` (formerly
-  `authn-throttle-with-jdbc`; each throttle reads its own store, so the audit module it needs stays on: JDBC and
-  MongoDb throttles read the audit trail), `passwordless-login-storage` (formerly `passwordless-login-jpa`; the mongo
+  `authn-throttle-with-jdbc`; each throttle keeps its own records, so no audit module is needed, and every variation
+  unlocks through the actuator by username), `passwordless-login-storage` (formerly `passwordless-login-jpa`; the mongo
   variation also keeps the account in MongoDb), `http-session-storage` (formerly `http-session-mongodb`). Storage modules that share a bean name without a module toggle cannot
   ship together; WebAuthn's had none until its storage auto-configurations got `module = "..."`.
 - Each such scenario also reads the backend directly with `cas.dockerExec(container, args)` (containers: `mariadb`,

@@ -228,7 +228,10 @@ limited as described above. Hooks run with `python3`.
 - Authentication throttling: failure throttling needs both the threshold and its range (a half configuration fails
   startup), capacity throttling runs without it, and side effects of a throttle (receivers such as the LDAP lock) run
   after the throttle is stored, once per failure that turns into a throttle. Bucket4j buckets are thread-safe; never
-  wrap consumption in a shared lock, and keep a bucket at least as long as a blocking wait can owe it tokens.
+  wrap consumption in a shared lock, and keep a bucket at least as long as a blocking wait can owe it tokens. Every
+  throttle backend (in-memory, Hazelcast, JDBC, MongoDB, Redis) is a `ThrottledSubmissionsStore` behind the one default
+  throttle, so locks, unlocking and the LDAP receiver work the same everywhere; add a store, never a throttle subclass,
+  and never read the audit trail to throttle.
 - The client address is the request's remote address unless a deployment names a header for it; never default to a
   header such as `X-Forwarded-For`, which any client can send. New code takes the address from `ClientInfo` rather than
   reading headers again, so throttling, IP restrictions and audits agree. Match a client address against a configured

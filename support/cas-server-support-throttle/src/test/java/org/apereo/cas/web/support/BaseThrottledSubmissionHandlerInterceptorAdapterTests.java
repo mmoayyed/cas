@@ -25,6 +25,7 @@ import org.apereo.cas.util.MockRequestContext;
 import org.apereo.cas.util.spring.boot.SpringBootTestAutoConfigurations;
 import lombok.val;
 import org.apache.commons.lang3.StringUtils;
+import org.apache.commons.lang3.Strings;
 import org.apache.hc.core5.http.HttpStatus;
 import org.apereo.inspektr.common.web.ClientInfo;
 import org.apereo.inspektr.common.web.ClientInfoHolder;
@@ -96,6 +97,29 @@ public abstract class BaseThrottledSubmissionHandlerInterceptorAdapterTests {
     }
 
     public abstract ThrottledSubmissionHandlerInterceptor getThrottle();
+
+    /**
+     * A throttled user stays locked for the lock window, which the store keeps, and is let through again as soon as
+     * the user's records are removed from the store, the way the actuator endpoint, Palantir and MCP unlock a user.
+     * The test configuration must allow one failure in a range long enough for two quick attempts to throttle, and a
+     * lock window that outlasts the test.
+     *
+     * @param store the throttle store
+     * @throws Exception in case of any failure
+     */
+    protected void verifyLockedUntilUnlocked(final ThrottledSubmissionsStore<ThrottledSubmission> store) throws Exception {
+        val username = "locked-" + UUID.randomUUID();
+        assertEquals(HttpStatus.SC_UNAUTHORIZED, login(username, "badpassword", IP_ADDRESS).getStatus());
+        await().atMost(Duration.ofSeconds(30))
+            .until(() -> login(username, "badpassword", IP_ADDRESS).getStatus() == HttpStatus.SC_LOCKED);
+        val records = store.entries().filter(record -> Strings.CI.equals(username, record.getUsername())).toList();
+        assertEquals(1, records.size());
+        assertTrue(records.getFirst().isStillInExpirationWindow());
+        getThrottle().release();
+        assertEquals(HttpStatus.SC_LOCKED, login(username, "badpassword", IP_ADDRESS).getStatus());
+        store.removeIf(record -> Strings.CI.equals(username, record.getUsername()));
+        assertEquals(HttpStatus.SC_UNAUTHORIZED, login(username, "badpassword", IP_ADDRESS).getStatus());
+    }
 
     /**
      * Submits the same failing credentials repeatedly and asserts the status of the final attempt.

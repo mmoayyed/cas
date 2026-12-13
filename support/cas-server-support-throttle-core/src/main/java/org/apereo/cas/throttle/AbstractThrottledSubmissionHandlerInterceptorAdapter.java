@@ -4,7 +4,6 @@ import module java.base;
 import org.apereo.cas.CasProtocolConstants;
 import org.apereo.cas.configuration.CasConfigurationProperties;
 import org.apereo.cas.configuration.support.Beans;
-import org.apereo.cas.util.DateTimeUtils;
 import org.apereo.cas.web.support.ThrottledSubmission;
 import org.apereo.cas.web.support.ThrottledSubmissionHandlerInterceptor;
 import lombok.AccessLevel;
@@ -15,6 +14,7 @@ import lombok.extern.slf4j.Slf4j;
 import lombok.val;
 import org.apache.commons.lang3.StringUtils;
 import org.apereo.inspektr.audit.AuditActionContext;
+import org.apereo.inspektr.common.spi.PrincipalResolver;
 import org.apereo.inspektr.common.web.ClientInfoHolder;
 import org.jspecify.annotations.NonNull;
 import org.springframework.beans.factory.InitializingBean;
@@ -39,8 +39,6 @@ public abstract class AbstractThrottledSubmissionHandlerInterceptorAdapter
      * Throttled login attempt action code used to tag the attempt in audit records.
      */
     public static final String ACTION_THROTTLED_LOGIN_ATTEMPT = "THROTTLED_LOGIN_ATTEMPT";
-
-    private static final double NUMBER_OF_MILLISECONDS_IN_SECOND = 1000.0;
 
     private final ThrottledSubmissionHandlerConfigurationContext configurationContext;
 
@@ -133,23 +131,13 @@ public abstract class AbstractThrottledSubmissionHandlerInterceptorAdapter
             || ThrottledSubmissionHandlerInterceptor.isAuthenticationFailure(request);
     }
 
+    /**
+     * Record the throttled attempt in the audit trail.
+     *
+     * @param request the request
+     */
     protected void recordThrottle(final HttpServletRequest request) {
-    }
-
-    protected boolean calculateFailureThresholdRateAndCompare(final List<? extends ThrottledSubmission> failures) {
-        if (failures.size() >= 2) {
-            val lastTime = DateTimeUtils.dateOf(failures.getFirst().getValue()).getTime();
-            val secondToLastTime = DateTimeUtils.dateOf(failures.get(1).getValue()).getTime();
-            val difference = lastTime - secondToLastTime;
-            val rate = NUMBER_OF_MILLISECONDS_IN_SECOND / difference;
-            LOGGER.debug("Last attempt was at [{}] and the one before that was at [{}]. Difference is [{}] calculated as rate of [{}]",
-                lastTime, secondToLastTime, difference, rate);
-            if (rate > getThresholdRate()) {
-                LOGGER.warn("Authentication throttling rate [{}] exceeds the defined threshold [{}]", rate, getThresholdRate());
-                return true;
-            }
-        }
-        return false;
+        recordAuditAction(request, ACTION_THROTTLED_LOGIN_ATTEMPT);
     }
 
     /**
@@ -172,13 +160,8 @@ public abstract class AbstractThrottledSubmissionHandlerInterceptorAdapter
         return request.getParameter(StringUtils.defaultIfBlank(throttle.getUsernameParameter(), "username"));
     }
 
-    protected LocalDateTime getFailureInRangeCutOffDate() {
-        val throttle = getConfigurationContext().getCasProperties().getAuthn().getThrottle().getFailure();
-        return LocalDateTime.now(ZoneOffset.UTC).minusSeconds(throttle.getRangeSeconds());
-    }
-
     protected void recordAuditAction(final HttpServletRequest request, final String actionName) {
-        val userToUse = getUsernameParameterFromRequest(request);
+        val userToUse = StringUtils.defaultIfBlank(getUsernameParameterFromRequest(request), PrincipalResolver.UNKNOWN_USER);
         val clientInfo = ClientInfoHolder.getClientInfo();
         val throttle = getConfigurationContext().getCasProperties().getAuthn().getThrottle().getCore();
         val resource = StringUtils.defaultIfBlank(request.getParameter(CasProtocolConstants.PARAMETER_SERVICE), "N/A");
@@ -196,14 +179,6 @@ public abstract class AbstractThrottledSubmissionHandlerInterceptorAdapter
     private boolean isRequestIgnoredForThrottling(final HttpServletRequest request, final HttpServletResponse response) {
         val plan = configurationContext.getApplicationContext().getBean(AuthenticationThrottlingExecutionPlan.class);
         return !plan.getAuthenticationThrottleFilter().supports(request, response);
-    }
-
-    protected ThrottledSubmission toThrottledSubmission(
-        final AuditActionContext context) {
-        return ThrottledSubmission.builder()
-            .key(UUID.randomUUID().toString())
-            .value(context.getWhenActionWasPerformed().atZone(ZoneOffset.UTC))
-            .build();
     }
 
     protected void updateThrottledSubmission(final HttpServletRequest request) {

@@ -21,7 +21,6 @@ dependencies {
     implementation project(":core:cas-server-core-authentication-throttle")
     implementation project(":support:cas-server-support-throttle")
     implementation project(":support:cas-server-support-throttle-core")
-    implementation project(":support:cas-server-support-audit-redis")
     implementation project(":support:cas-server-support-redis-core")
     
     testImplementation project(path: ":support:cas-server-support-throttle", configuration: "tests")

@@ -36,18 +36,27 @@ public abstract class AbstractInMemoryThrottledSubmissionHandlerInterceptorAdapt
         AnnotationAwareOrderComparator.sort(throttledSubmissionReceivers);
     }
 
+    /**
+     * Record the failure as the key's last failure. A lock that is still open for the key is kept, so that a request
+     * that started before the key was locked does not lift the lock when it fails.
+     *
+     * @param request the request
+     */
     @Override
     public void recordSubmissionFailure(final HttpServletRequest request) {
         val key = constructKey(request);
+        val store = getConfigurationContext().getThrottledSubmissionStore();
+        val existing = store.get(key);
         val submission = ThrottledSubmission
             .builder()
             .id(UUID.randomUUID().toString())
             .key(key)
             .username(getUsernameParameterFromRequest(request))
             .clientIpAddress(getClientIpAddress(request))
+            .expiration(existing != null && existing.isStillInExpirationWindow() ? existing.getExpiration() : null)
             .build();
         LOGGER.debug("Recording submission failure entry [{}]", submission);
-        getConfigurationContext().getThrottledSubmissionStore().put(submission);
+        store.put(submission);
     }
 
     /**
@@ -109,7 +118,7 @@ public abstract class AbstractInMemoryThrottledSubmissionHandlerInterceptorAdapt
     @Override
     public void release() {
         try {
-            LOGGER.debug("Beginning audit cleanup...");
+            LOGGER.debug("Releasing throttled submissions...");
             getConfigurationContext().getThrottledSubmissionStore().release(getThresholdRate());
         } finally {
             LOGGER.debug("Done releasing throttled entries.");

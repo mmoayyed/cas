@@ -134,6 +134,14 @@ release:
         Possible breaking change: SPNEGO removes the realm or domain only from names of the realms and domains that CAS
         is configured for, or the default realm of the Kerberos configuration file. Users from other trusted realms or
         domains keep the full name, which attribute repositories and application access must account for.
+    - title: Throttling with JDBC, MongoDb and Redis
+      type: action
+      area: authentication
+      section: Other Stuff
+      text: >-
+        Possible breaking change: these throttles keep their own records instead of reading the audit trail. MongoDb and
+        Redis connect through throttle settings of their own, the JDBC audit query and failure code settings are gone, and
+        every store follows the in-memory throttling rule.
   highlights:
     - section: Redis Ticket Registry
       type: changed
@@ -228,9 +236,9 @@ test coverage of the CAS codebase is approximately `95%`.
   unsigned or altered authentication request whose assertion consumer service is not in the metadata, and that when a
   Groovy bypass skips the multifactor authentication a SAML2 request asks for, CAS does not claim it in the response.
 - {: .changed data-area="project"} Tests now run against Microsoft SQL Server 2022 instead of the retired Azure SQL
-  Edge. The containers that tests start use fixed image versions, which Renovate keeps up to date, rather than whatever
-  was published last. Test databases and servers are used as soon as they accept connections, instead of after a
-  fixed wait.
+  Edge, and against the maintained httpbin image instead of one unchanged since 2018. The containers that tests start
+  use fixed image versions, which Renovate keeps up to date, rather than whatever was published last. Test databases
+  and servers are used as soon as they accept connections, instead of after a fixed wait.
 
 ### JSpecify & NullAway
 {: data-area="project"}
@@ -702,6 +710,20 @@ The [MCP server](../installation/Admin-MCP-Server.html) offers more tools, promp
   its failures are throttled rather than on every failed attempt, and by default writes the time of the lock into
   `pwdAccountLockedTime`, so the directory lifts it after its lockout duration
   (`cas.authn.throttle.ldap.account-locked-value`{: .cas-setting}).
+- {: .action} **Possible breaking change:**
+  [Authentication throttling](../authentication/Configuring-Authentication-Throttling-Failure.html) in a
+  [database](../authentication/Configuring-Authentication-Throttling-JDBC.html),
+  [MongoDb](../authentication/Configuring-Authentication-Throttling-MongoDb.html) or
+  [Redis](../authentication/Configuring-Authentication-Throttling-Redis.html) keeps failed attempts and locks as records of
+  its own instead of reading the audit trail. Every store now follows the in-memory rule, honors the lock window, works
+  with LDAP account locking, and can be listed and unlocked through the actuator endpoint, the admin dashboard and the MCP
+  server; unlocking these stores used to report success and change nothing. MongoDb and Redis connect through throttle
+  settings of their own (`cas.authn.throttle.mongo.host`{: .cas-setting}, `cas.authn.throttle.redis.host`{: .cas-setting}),
+  the JDBC audit query and failure code settings are removed, and throttled attempts are audited for every store.
+- {: .fixed} [Hazelcast throttling](../authentication/Configuring-Authentication-Throttling-Hazelcast.html) keeps a
+  throttled user locked for the whole lock window; the map used to drop a record once nobody had touched it for the
+  cleanup interval, so waiting 30 seconds ended any lock. Cleanup no longer removes a record that another node has just
+  changed.
 - {: .action data-area="operations"} **Possible breaking change:** CAS takes the client address from the connection and no
   longer from the `X-Forwarded-For` header by default. Any client could send that header to pick its own address, to get
   around [authentication throttling](../authentication/Configuring-Authentication-Throttling-Failure.html), to pass

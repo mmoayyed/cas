@@ -240,6 +240,17 @@ description: "Review and extend the CAS MCP server (support/cas-server-support-m
   The `mcpSessions` actuator endpoint (`CasMcpSessionsEndpoint`) lists sessions of all nodes by reference (`mcp:` +
   digest, never the id), ends one (`CasMcpAuditor.recordSessionEnded`, `MCP_SESSION_END_SUCCESS`), and its read-only
   `/calls` operation summarizes this node's `cas.mcp.calls` timers per kind and name for Palantir's Slowest Tools chart.
+- Ending a binding does not end the transport session: Spring AI 2.1's `WebMvcStreamableServerTransportProvider` counts
+  `sessions.size()` against `maxSessions`, its `removeSession` is private, and only its DELETE handler (reached through
+  `getRouterFunction()`) or its idle sweep frees a slot. Each `CasMcpSessionRegistry` remembers the session ids its node
+  started; `unboundSessions()` hands over those ended on this node at once and, at most once a minute, those whose ticket
+  is gone (one registry query, after snapshotting `started`), and `CasMcpSessionBindingFilter` closes them by routing a
+  DELETE view of the current request (`SessionDeleteRequest`); a refused close is `retain`ed for the next sweep, and
+  `destroy()` removes the node's tickets on shutdown. The owner's request on a node whose transport lacks the session gets
+  the transport's 404 (`McpError`, not the filter's `-32001`) and is not ended. `-1`/`INFINITE` idle timeouts map to zero
+  (`idleTimeoutOf`): no transport sweep, `NeverExpiresExpirationPolicy` (a `Duration.ofDays(Integer.MAX_VALUE)` would
+  overflow the transport's `Flux.interval`). Tests: `CasMcpSessionEndTests`, `CasMcpSessionLimitsTests` (one cap per
+  context, so transport-starting tests stay one per class).
 - Cluster-wide counts go through `CasMcpSharedCounters`: one TST per kind and key (`TST-<kind>-` + 32 hex of the key's
   SHA-256) holding a capped list of epoch millis, kept for the counting window. Ticket registries have no atomic increment,
   so the shared count is approximate: callers keep their exact per-node count and refuse when either is over the limit.

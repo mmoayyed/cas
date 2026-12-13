@@ -263,3 +263,8 @@ lists it, as its only audience, whichever endpoint it is sent to. This is what t
 on client assertions: the token endpoint URL, which RFC 7523 and OpenID Connect Core once allowed, is refused, and so is an
 assertion with more than one audience. An assertion that is explicitly typed must be typed `client-authentication+jwt`;
 one typed for another purpose, such as a DPoP proof, is refused.
+
+A client that cannot address the issuer yet, such as one built on a library that still follows RFC 7523, can be served
+for as long as it needs by also accepting the token endpoint as the only audience, with
+`cas.authn.oidc.core.accept-token-endpoint-client-assertion-audience=true`{: .cas-setting}. This reopens the attack the
+update closes for every client, so turn it off again once those clients address the issuer.

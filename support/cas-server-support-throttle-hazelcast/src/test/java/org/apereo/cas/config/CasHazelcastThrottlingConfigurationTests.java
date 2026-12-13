@@ -8,7 +8,9 @@ import org.apereo.cas.web.support.HazelcastMapThrottledSubmissionsStore;
 import org.apereo.cas.web.support.ThrottledSubmission;
 import org.apereo.cas.web.support.ThrottledSubmissionsStore;
 import com.hazelcast.config.Config;
+import com.hazelcast.config.MapConfig;
 import com.hazelcast.core.Hazelcast;
+import com.hazelcast.core.HazelcastInstance;
 import lombok.val;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -42,7 +44,9 @@ import static org.junit.jupiter.api.Assertions.*;
         "cas.authn.throttle.hazelcast.cluster.network.port=5710",
         "cas.authn.throttle.hazelcast.cluster.network.tcpip-enabled=false",
         "cas.ticket.registry.hazelcast.cluster.network.tcpip-enabled=false",
-        "cas.authn.throttle.hazelcast.cluster.core.instance-name=throttlehzstore"
+        "cas.authn.throttle.hazelcast.cluster.core.instance-name=throttlehzstore",
+        "cas.authn.throttle.failure.threshold=3",
+        "cas.authn.throttle.failure.range-seconds=60"
     })
 @Tag("Hazelcast")
 @ExtendWith(CasTestExtension.class)
@@ -54,6 +58,41 @@ class CasHazelcastThrottlingConfigurationTests {
 
     @Autowired
     private CasConfigurationProperties casProperties;
+
+    @Autowired
+    @Qualifier("casTicketRegistryHazelcastInstance")
+    private HazelcastInstance casTicketRegistryHazelcastInstance;
+
+    /**
+     * An entry lasts through its whole lock window rather than the time the map keeps idle entries, and an entry that
+     * changes after cleanup evaluated it is not removed on the strength of its old value.
+     */
+    @Test
+    void verifyLockOutlivesIdleTimeAndCleanup() {
+        assertEquals(0, casTicketRegistryHazelcastInstance.getConfig().getMapConfig("ipMap").getMaxIdleSeconds());
+        val mapName = "ipMap-" + UUID.randomUUID();
+        casTicketRegistryHazelcastInstance.getConfig().addMapConfig(new MapConfig(mapName).setMaxIdleSeconds(30));
+        val map = casTicketRegistryHazelcastInstance.<String, ThrottledSubmission>getMap(mapName);
+        val store = new HazelcastMapThrottledSubmissionsStore<>(map, casProperties);
+        val key = UUID.randomUUID().toString();
+        store.put(ThrottledSubmission.builder()
+            .key(key)
+            .expiration(ZonedDateTime.now(ZoneOffset.UTC).plusMinutes(10))
+            .build());
+        assertTrue(map.getEntryView(key).getTtl() > Duration.ofMinutes(9).toMillis());
+        assertTrue(map.getEntryView(key).getMaxIdle() > Duration.ofMinutes(9).toMillis());
+
+        val renewed = ThrottledSubmission.builder().key(key).expiration(ZonedDateTime.now(ZoneOffset.UTC).plusMinutes(20)).build();
+        store.removeIf(entry -> {
+            if (entry.getKey().equals(key)) {
+                store.put(renewed);
+                return true;
+            }
+            return false;
+        });
+        assertEquals(renewed, store.get(key));
+        map.destroy();
+    }
 
     @Test
     void verifyOperation() {

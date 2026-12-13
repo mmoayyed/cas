@@ -30,10 +30,22 @@ public class ThrottleProperties implements Serializable {
     private ThrottleFailureProperties failure = new ThrottleFailureProperties();
 
     /**
-     * Record authentication throttling events in a JDBC resource.
+     * Keep failed authentication attempts and throttling locks in a relational database.
      */
     @NestedConfigurationProperty
     private JdbcThrottleProperties jdbc = new JdbcThrottleProperties();
+
+    /**
+     * Keep failed authentication attempts and throttling locks in MongoDb.
+     */
+    @NestedConfigurationProperty
+    private MongoDbThrottleProperties mongo = new MongoDbThrottleProperties();
+
+    /**
+     * Keep failed authentication attempts and throttling locks in Redis.
+     */
+    @NestedConfigurationProperty
+    private RedisThrottleProperties redis = new RedisThrottleProperties();
 
     /**
      * Settings related to throttling requests using bucket4j.

@@ -19,7 +19,6 @@ dependencies {
     implementation project(":core:cas-server-core-authentication-throttle")
     implementation project(":support:cas-server-support-throttle")
     implementation project(":support:cas-server-support-throttle-core")
-    implementation project(":support:cas-server-support-audit-mongo")
     implementation project(":support:cas-server-support-mongo-core")
     
     implementation libraries.mongo

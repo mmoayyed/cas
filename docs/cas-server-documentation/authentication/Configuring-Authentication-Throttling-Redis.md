@@ -7,16 +7,14 @@ category: Authentication
 
 # Redis Throttling Authentication Attempts
 
-Uses Redis to prevent successive failed login attempts for a particular username from the same IP address.
-Each failed attempt is recorded under a key built from the client IP address and the username (compared without regard to case),
-which holds only the two most recent failures and expires on its own once the configured failure range has passed.
-Checking an attempt reads that single key, so its cost does not grow with the number of users or audit records.
-
-The Redis connection is configured through the same settings as [Redis audits](../audits/Audits-Redis.html), and throttled
-attempts are still recorded in the [CAS audit log](../audits/Audits.html).
+Keeps failed login attempts and throttling locks in Redis, so that every CAS node sees the same attempts and locks.
+Each record is kept under a key built from the client IP address and the username (compared without regard to case),
+which expires on its own once the record can no longer throttle anyone. The Redis connection is defined through CAS
+properties of its own; the audit trail is not read. Unlocking a user through the actuator endpoint, the admin dashboard or
+the MCP server removes the user's records. When Redis is turned off, failed attempts are kept in memory.
 
 Enable the following module in your configuration overlay:
 
 {% include_cached casmodule.html group="org.apereo.cas" module="cas-server-support-throttle-redis" %}
 
-{% include_cached casproperties.html properties="cas.audit.redis" %}
+{% include_cached casproperties.html properties="cas.authn.throttle.redis" %}

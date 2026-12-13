@@ -3,7 +3,6 @@ package org.apereo.cas.mcp.tools;
 import module java.base;
 import org.apereo.cas.configuration.CasConfigurationProperties;
 import org.apereo.cas.throttle.AuthenticationThrottlingExecutionPlan;
-import org.apereo.cas.web.support.InMemoryThrottledSubmissionHandlerInterceptor;
 import org.apereo.cas.web.support.ThrottledSubmission;
 import org.apereo.cas.web.support.ThrottledSubmissionsStore;
 import com.fasterxml.jackson.annotation.JsonInclude;
@@ -43,9 +42,8 @@ public class CasThrottleTools {
      */
     @McpTool(description = "Find failed login attempts that CAS authentication throttling is tracking, and whether each one is "
         + "throttled (locked out) right now: username, client IP address, time of the last failure and the end of the lock. "
-        + "Also reports the failure threshold, range and lock window. Covers in-memory and Hazelcast throttling; "
-        + "throttling backed by JDBC, MongoDB or Redis keeps its records in the audit trail, so use findAuditRecords "
-        + "for those. At most " + MAX_RECORDS + " records are returned, most recent first."
+        + "Also reports the failure threshold, range and lock window. Covers every throttle store: in memory, Hazelcast, "
+        + "a database, MongoDB or Redis. At most " + MAX_RECORDS + " records are returned, most recent first."
         + CasMcpToolDescriptions.UNTRUSTED_DATA,
         title = "Find Throttled Logins",
         generateOutputSchema = true,
@@ -59,14 +57,13 @@ public class CasThrottleTools {
         @Nullable final String clientIpAddress) {
         val failure = casProperties.getAuthn().getThrottle().getFailure();
         val settings = new ThrottleSettings(failure.getThreshold(), failure.getRangeSeconds(),
-            failure.getThrottleWindowSeconds(), failure.getCode());
+            failure.getThrottleWindowSeconds());
         val plan = authenticationThrottlingExecutionPlan.getIfAvailable();
         val interceptors = plan != null ? plan.getAuthenticationThrottleInterceptors() : List.<HandlerInterceptor>of();
         val interceptorTypes = interceptors.stream().map(CasDeploymentTools::typeOf).toList();
-        val auditBased = interceptors.stream().anyMatch(interceptor -> !(interceptor instanceof InMemoryThrottledSubmissionHandlerInterceptor));
         val store = throttledSubmissionsStore.getIfAvailable();
         if (interceptors.isEmpty() || store == null) {
-            return new ThrottledLogins(settings, interceptorTypes, auditBased, 0, List.of(),
+            return new ThrottledLogins(settings, interceptorTypes, 0, List.of(),
                 interceptors.isEmpty() ? "Authentication throttling is not turned on" : "No throttle store is available");
         }
         val thresholdRate = failure.getThreshold() > 0 && failure.getRangeSeconds() > 0
@@ -84,7 +81,7 @@ public class CasThrottleTools {
                 format(submission.getValue()), format(submission.getExpiration()),
                 submission.isStillInExpirationWindow() || (thresholdRate > 0 && store.exceedsThreshold(submission.getKey(), thresholdRate))))
             .toList();
-        return new ThrottledLogins(settings, interceptorTypes, auditBased, matches.size(), logins, null);
+        return new ThrottledLogins(settings, interceptorTypes, matches.size(), logins, null);
     }
 
     private static @Nullable String format(@Nullable final ZonedDateTime dateTime) {
@@ -92,11 +89,11 @@ public class CasThrottleTools {
     }
 
     @JsonInclude(JsonInclude.Include.NON_NULL)
-    public record ThrottledLogins(ThrottleSettings settings, List<String> interceptors, boolean auditBased, long count,
+    public record ThrottledLogins(ThrottleSettings settings, List<String> interceptors, long count,
                                   List<ThrottledLogin> logins, @Nullable String reason) {
     }
 
-    public record ThrottleSettings(int failureThreshold, int rangeSeconds, String throttleWindow, String failureCode) {
+    public record ThrottleSettings(int failureThreshold, int rangeSeconds, String throttleWindow) {
     }
 
     @JsonInclude(JsonInclude.Include.NON_NULL)

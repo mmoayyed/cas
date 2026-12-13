@@ -23,8 +23,7 @@ blocks the user in every other application that uses the directory. Prefer a loc
 after a short duration to one that waits for an administrator.
 </p></div>
 
-Handing attempts to LDAP works with the in-memory and [Hazelcast](Configuring-Authentication-Throttling-Hazelcast.html)
-throttling stores.
+Handing attempts to LDAP works with every throttling store.
 
 <div class="alert alert-info">:information_source: <strong>Usage</strong><p>
 To locate the user account, the throttled submission must be able to locate the username

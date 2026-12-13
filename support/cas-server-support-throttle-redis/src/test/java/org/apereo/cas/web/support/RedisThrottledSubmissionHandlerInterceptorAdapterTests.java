@@ -2,14 +2,15 @@ package org.apereo.cas.web.support;
 
 import module java.base;
 import org.apereo.cas.config.CasRedisThrottlingAutoConfiguration;
-import org.apereo.cas.config.CasSupportRedisAuditAutoConfiguration;
 import org.apereo.cas.redis.core.CasRedisTemplate;
 import org.apereo.cas.test.CasTestExtension;
+import org.apereo.cas.throttle.ConcurrentThrottledSubmissionsStore;
 import org.apereo.cas.throttle.DefaultThrottledSubmissionHandlerInterceptorAdapter;
 import org.apereo.cas.util.RandomUtils;
 import org.apereo.cas.util.junit.EnabledIfListeningOnPort;
 import lombok.Getter;
 import lombok.val;
+import org.apache.commons.lang3.Strings;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -21,7 +22,8 @@ import org.springframework.test.context.NestedTestConfiguration;
 import static org.junit.jupiter.api.Assertions.*;
 
 /**
- * This is  {@link RedisThrottledSubmissionHandlerInterceptorAdapterTests}.
+ * This is  {@link RedisThrottledSubmissionHandlerInterceptorAdapterTests}, for authentication throttling that keeps its
+ * records in Redis through {@link RedisThrottledSubmissionsStore}.
  *
  * @author Timur Duehr
  * @since 6.0.0
@@ -30,16 +32,14 @@ import static org.junit.jupiter.api.Assertions.*;
 @ExtendWith(CasTestExtension.class)
 @SpringBootTest(classes = {
     CasRedisThrottlingAutoConfiguration.class,
-    CasSupportRedisAuditAutoConfiguration.class,
     BaseThrottledSubmissionHandlerInterceptorAdapterTests.SharedTestConfiguration.class
 },
     properties = {
         "cas.authn.throttle.core.username-parameter=username",
         "cas.authn.throttle.failure.range-seconds=3",
         "cas.authn.throttle.failure.threshold=3",
-        "cas.audit.redis.host=localhost",
-        "cas.audit.redis.port=6379",
-        "cas.audit.redis.asynchronous=false"
+        "cas.authn.throttle.redis.host=localhost",
+        "cas.authn.throttle.redis.port=6379"
     })
 @Getter
 @EnabledIfListeningOnPort(port = 6379)
@@ -50,19 +50,24 @@ class RedisThrottledSubmissionHandlerInterceptorAdapterTests extends BaseThrottl
     private ThrottledSubmissionHandlerInterceptor throttle;
 
     @Autowired
+    @Qualifier(ThrottledSubmissionsStore.BEAN_NAME)
+    private ThrottledSubmissionsStore<ThrottledSubmission> throttleSubmissionStore;
+
+    @Autowired
     @Qualifier("throttleRedisTemplate")
     private CasRedisTemplate throttleRedisTemplate;
 
     @Test
-    void verifyFailuresAreBoundedAndExpire() throws Throwable {
+    void verifyRecordsExpire() throws Throwable {
+        assertInstanceOf(DefaultThrottledSubmissionHandlerInterceptorAdapter.class, throttle);
+        assertInstanceOf(RedisThrottledSubmissionsStore.class, throttleSubmissionStore);
         val username = RandomUtils.randomAlphabetic(12);
-        for (var i = 0; i < 5; i++) {
-            login(username, "badpassword", IP_ADDRESS);
-        }
-        val key = RedisThrottledSubmissionHandlerInterceptorAdapter.THROTTLED_SUBMISSION_PREFIX
-            + IP_ADDRESS + ':' + username.toLowerCase(Locale.ROOT);
-        assertEquals(2L, throttleRedisTemplate.opsForZSet().size(key));
-        val ttl = throttleRedisTemplate.getExpire(key, TimeUnit.MILLISECONDS);
+        login(username, "badpassword", IP_ADDRESS);
+        val record = throttleSubmissionStore.entries()
+            .filter(entry -> Strings.CI.equals(entry.getUsername(), username))
+            .findFirst()
+            .orElseThrow();
+        val ttl = throttleRedisTemplate.getExpire(RedisThrottledSubmissionsStore.KEY_PREFIX + record.getKey(), TimeUnit.MILLISECONDS);
         assertTrue(ttl > 0 && ttl <= Duration.ofSeconds(3).toMillis());
     }
 
@@ -71,15 +76,13 @@ class RedisThrottledSubmissionHandlerInterceptorAdapterTests extends BaseThrottl
         val username = RandomUtils.randomAlphabetic(12);
         login(username.toUpperCase(Locale.ROOT), "badpassword", IP_ADDRESS);
         login(username.toLowerCase(Locale.ROOT), "badpassword", IP_ADDRESS);
-        val key = RedisThrottledSubmissionHandlerInterceptorAdapter.THROTTLED_SUBMISSION_PREFIX
-            + IP_ADDRESS + ':' + username.toLowerCase(Locale.ROOT);
-        assertEquals(2L, throttleRedisTemplate.opsForZSet().size(key));
-        throttle.clear();
-        assertEquals(0L, throttleRedisTemplate.opsForZSet().size(key));
+        assertEquals(1, throttleSubmissionStore.entries().filter(entry -> Strings.CI.equals(entry.getUsername(), username)).count());
+        throttleSubmissionStore.removeIf(entry -> Strings.CI.equals(entry.getUsername(), username));
+        assertEquals(0, throttleSubmissionStore.entries().filter(entry -> Strings.CI.equals(entry.getUsername(), username)).count());
     }
 
     /**
-     * With the Redis throttle turned off, failed attempts are throttled in memory rather than not at all.
+     * A lock is kept in Redis for its whole window, and removing the user's records unlocks the user.
      */
     @Nested
     @NestedTestConfiguration(NestedTestConfiguration.EnclosingConfiguration.OVERRIDE)
@@ -87,7 +90,40 @@ class RedisThrottledSubmissionHandlerInterceptorAdapterTests extends BaseThrottl
         CasRedisThrottlingAutoConfiguration.class,
         BaseThrottledSubmissionHandlerInterceptorAdapterTests.SharedTestConfiguration.class
     }, properties = {
-        "cas.audit.redis.enabled=false",
+        "cas.authn.throttle.failure.range-seconds=30",
+        "cas.authn.throttle.failure.threshold=1",
+        "cas.authn.throttle.failure.throttle-window-seconds=PT5M",
+        "cas.authn.throttle.redis.host=localhost",
+        "cas.authn.throttle.redis.port=6379"
+    })
+    @ExtendWith(CasTestExtension.class)
+    @Getter
+    class LockWindowTests extends BaseThrottledSubmissionHandlerInterceptorAdapterTests {
+        @Autowired
+        @Qualifier(ThrottledSubmissionHandlerInterceptor.BEAN_NAME)
+        private ThrottledSubmissionHandlerInterceptor throttle;
+
+        @Autowired
+        @Qualifier(ThrottledSubmissionsStore.BEAN_NAME)
+        private ThrottledSubmissionsStore<ThrottledSubmission> throttleSubmissionStore;
+
+        @Override
+        @Test
+        void verifyThrottle() throws Throwable {
+            verifyLockedUntilUnlocked(throttleSubmissionStore);
+        }
+    }
+
+    /**
+     * With the Redis throttle turned off, failed attempts are kept in memory rather than not at all.
+     */
+    @Nested
+    @NestedTestConfiguration(NestedTestConfiguration.EnclosingConfiguration.OVERRIDE)
+    @SpringBootTest(classes = {
+        CasRedisThrottlingAutoConfiguration.class,
+        BaseThrottledSubmissionHandlerInterceptorAdapterTests.SharedTestConfiguration.class
+    }, properties = {
+        "cas.authn.throttle.redis.enabled=false",
         "cas.authn.throttle.failure.range-seconds=3",
         "cas.authn.throttle.failure.threshold=3"
     })
@@ -97,9 +133,14 @@ class RedisThrottledSubmissionHandlerInterceptorAdapterTests extends BaseThrottl
         @Qualifier(ThrottledSubmissionHandlerInterceptor.BEAN_NAME)
         private ThrottledSubmissionHandlerInterceptor throttle;
 
+        @Autowired
+        @Qualifier(ThrottledSubmissionsStore.BEAN_NAME)
+        private ThrottledSubmissionsStore<ThrottledSubmission> throttleSubmissionStore;
+
         @Test
         void verifyInMemoryThrottle() {
             assertInstanceOf(DefaultThrottledSubmissionHandlerInterceptorAdapter.class, throttle);
+            assertInstanceOf(ConcurrentThrottledSubmissionsStore.class, throttleSubmissionStore);
         }
     }
 }

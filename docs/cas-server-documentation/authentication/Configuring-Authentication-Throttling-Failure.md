@@ -30,16 +30,16 @@ overly restrictive policies may prevent legitimate authentication attempts.
 
 <div class="alert alert-info mt-3">:information_source: <strong>Threshold Rate</strong><p>
 The failure threshold rate is the number of failed attempts divided by the period. For instance, three failed attempts
-in ten seconds give a rate of <code>0.3</code>, which is one failure every 3.33 seconds. How an attempt is compared with
-that rate depends on where failed attempts are kept: the in-memory and Hazelcast stores throttle an attempt when the last
-recorded failure is more recent than that interval, while the JDBC, MongoDb and Redis stores throttle it when the two most
-recent failures within the period are closer together than that interval.
+in ten seconds give a rate of <code>0.3</code>, which is one failure every 3.33 seconds. An attempt is throttled when the
+last recorded failure is more recent than that interval, wherever failed attempts are kept.
 </p></div>
 
-Once an attempt is throttled, the in-memory and Hazelcast stores can hold it throttled for a fixed window of time,
-defined through CAS properties, during which every attempt is refused. A scheduled job, every 30 seconds by default,
-removes the failed attempts that no longer throttle anyone. The Hazelcast store also drops an entry that nobody has
-touched for that interval, which ends a longer window or failure interval early once attempts pause for that long.
+Once an attempt is throttled, it can be held throttled for a fixed window of time, defined through CAS properties, during
+which every attempt is refused. Throttled attempts are recorded in the [audit log](../audits/Audits.html). A scheduled
+job, every 30 seconds by default, removes the failed attempts that no longer throttle anyone; records in Hazelcast,
+MongoDb and Redis also expire on their own once they can no longer throttle anyone. Unlocking a user or an address through the actuator endpoint below, the
+[admin dashboard](../installation/Admin-Dashboard.html) or the [MCP server](../installation/Admin-MCP-Server.html) removes
+its failed attempts and locks, wherever they are kept.
 
 Enable the following module in your configuration overlay:
 
@@ -72,7 +72,7 @@ The following throttling strategies are offered by CAS.
 All of the throttling components are suitable for a CAS deployment that satisfies the
 [recommended HA architecture](../high_availability/High-Availability-Guide.html). In particular 
 deployments with multiple CAS nodes behind a load balancer configured with session 
-affinity can use either in-memory or _inspektr_ components. It is
+affinity can use either in-memory or shared throttling stores. It is
 instructive to discuss the rationale. Since load balancer session affinity is determined by source IP address, which
 is the same criterion by which throttle policy is applied, an attacker from a fixed location should be bound to the
 same CAS server node for successive authentication attempts. A distributed attack, on the other hand, where successive

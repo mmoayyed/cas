@@ -18,27 +18,13 @@ import lombok.experimental.Accessors;
 @Setter
 @Accessors(chain = true)
 public class JdbcThrottleProperties extends AbstractJpaProperties {
-    /**
-     * SQL throttling query.
-     */
-    private static final String SQL_AUDIT_QUERY_BY_USER_AND_IP = "SELECT * FROM COM_AUDIT_TRAIL "
-                                                                 + "WHERE AUD_CLIENT_IP = ? AND AUD_USER = ? "
-                                                                 + "AND AUD_ACTION = ? AND APPLIC_CD = ? AND AUD_DATE >= ? "
-                                                                 + "ORDER BY AUD_DATE DESC";
-
     @Serial
     private static final long serialVersionUID = -9199878384425691919L;
 
     /**
-     * Decide whether JDBC audits should be enabled.
+     * Whether failed authentication attempts and throttling locks are kept in the database.
+     * When turned off, they are kept in memory.
      */
     private boolean enabled = true;
-
-    /**
-     * Audit query to execute against the database
-     * to locate audit records based on IP, user, date and
-     * an application code along with the relevant audit action.
-     */
-    private String auditQuery = SQL_AUDIT_QUERY_BY_USER_AND_IP;
 
 }

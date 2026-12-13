@@ -3,11 +3,6 @@ package org.apereo.cas.throttle;
 import module java.base;
 import org.apereo.cas.configuration.CasConfigurationProperties;
 import org.apereo.cas.web.support.ThrottledSubmission;
-import org.apereo.cas.web.support.ThrottledSubmissionsStore;
-import lombok.RequiredArgsConstructor;
-import lombok.extern.slf4j.Slf4j;
-import lombok.val;
-import org.apache.commons.lang3.BooleanUtils;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -16,37 +11,17 @@ import org.jspecify.annotations.Nullable;
  * @author Misagh Moayyed
  * @since 6.5.0
  */
-@RequiredArgsConstructor
-@Slf4j
 public abstract class BaseMappableThrottledSubmissionsStore<T extends ThrottledSubmission>
-    implements ThrottledSubmissionsStore<T> {
-
-    private static final double SUBMISSION_RATE_DIVIDEND = 1000.0;
+    extends AbstractThrottledSubmissionsStore<T> {
 
     /**
      * The backend map that tracks the submission attempts.
      */
     protected final Map<String, T> backingMap;
 
-    /**
-     * CAS configuration properties.
-     */
-    protected final CasConfigurationProperties casProperties;
-
-    /**
-     * Computes the instantaneous rate in between two given dates corresponding to two submissions.
-     * A submission recorded later than now, as when another node's clock runs ahead, counts as one made just now,
-     * so its rate is the highest rather than negative.
-     *
-     * @param now First date.
-     * @param entry Second date.
-     * @return Instantaneous submission rate in submissions/sec, e.g. {@code a - b}.
-     */
-    private static double submissionRate(final ZonedDateTime now, final ZonedDateTime entry) {
-        val elapsed = Math.max(0, now.toInstant().toEpochMilli() - entry.toInstant().toEpochMilli());
-        val rate = SUBMISSION_RATE_DIVIDEND / elapsed;
-        LOGGER.debug("Submission rate between [{}] and [{}] is [{}]", now, entry, rate);
-        return rate;
+    protected BaseMappableThrottledSubmissionsStore(final Map<String, T> backingMap, final CasConfigurationProperties casProperties) {
+        super(casProperties);
+        this.backingMap = backingMap;
     }
 
     @Override
@@ -80,61 +55,7 @@ public abstract class BaseMappableThrottledSubmissionsStore<T extends ThrottledS
     }
 
     @Override
-    public boolean exceedsThreshold(final String key, final double thresholdRate) {
-        val submissionEntry = get(key);
-        LOGGER.debug("Last throttled submission for key [{}] is [{}]", key, submissionEntry);
-        if (submissionEntry != null) {
-            val now = ZonedDateTime.now(ZoneOffset.UTC);
-            val submissionRate = submissionRate(now, submissionEntry.getValue());
-            val result = submissionRate > thresholdRate;
-            LOGGER.debug("Current time is [{}] and submission date is [{}]. Submission rate between these dates is [{}] and your threshold rate [{}]. "
-                    + "The submission rate is [{}] than the threshold rate, so the request [{}] be throttled.",
-                now, submissionEntry.getValue(), submissionRate, thresholdRate,
-                BooleanUtils.toString(result, "greater", "less"),
-                BooleanUtils.toString(result, "may", "may not"));
-            return result;
-        }
-        return false;
-    }
-
-    @Override
     public void clear() {
         backingMap.clear();
-    }
-
-    /**
-     * Release the records that no longer throttle anyone. A record whose lock window is still open is kept until
-     * the window closes. Any other record, with or without a lock window behind it, is kept while its submission rate
-     * (one failure per the time since its last failure) still reaches the threshold rate, the comparison
-     * {@link #exceedsThreshold(String, double)} makes for the next attempt, and is removed once the rate falls below
-     * it. A threshold rate that is not positive cannot be compared against, so every record outside a lock window is
-     * removed then.
-     *
-     * @param thresholdRate the threshold rate
-     */
-    @Override
-    public void release(final double thresholdRate) {
-        val now = ZonedDateTime.now(ZoneOffset.UTC);
-        LOGGER.debug("Attempting to release throttled records for now [{}]", now);
-        removeIf(entry -> {
-            if (entry.isStillInExpirationWindow()) {
-                LOGGER.debug("Throttled submission [{}] has not expired and can only be released at [{}]",
-                    entry.getKey(), entry.getExpiration());
-                return false;
-            }
-            if (thresholdRate <= 0) {
-                LOGGER.debug("Throttled submission [{}] will be removed since the threshold rate [{}] is not positive",
-                    entry.getKey(), thresholdRate);
-                return true;
-            }
-            val submissionRate = submissionRate(now, entry.getValue());
-            val result = submissionRate < thresholdRate;
-            LOGGER.trace("Your threshold rate is [{}]. Submission rate between now [{}] and throttled entry [{}] @ [{}] is [{}]. "
-                    + "This is [{}] than the threshold rate so the submission [{}] be released and removed from the store.",
-                thresholdRate, now, entry.getId(), entry.getValue(), submissionRate,
-                BooleanUtils.toString(result, "less", "greater"),
-                BooleanUtils.toString(result, "may", "may not"));
-            return result;
-        });
     }
 }

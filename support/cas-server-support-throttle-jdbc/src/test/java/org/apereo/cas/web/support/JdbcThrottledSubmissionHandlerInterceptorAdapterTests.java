@@ -2,14 +2,14 @@ package org.apereo.cas.web.support;
 
 import module java.base;
 import org.apereo.cas.config.CasHibernateJpaAutoConfiguration;
-import org.apereo.cas.config.CasJdbcAuditAutoConfiguration;
 import org.apereo.cas.config.CasJdbcThrottlingAutoConfiguration;
 import org.apereo.cas.test.CasTestExtension;
+import org.apereo.cas.throttle.ConcurrentThrottledSubmissionsStore;
 import org.apereo.cas.throttle.DefaultThrottledSubmissionHandlerInterceptorAdapter;
 import lombok.Getter;
 import lombok.val;
-import org.apereo.inspektr.common.web.ClientInfo;
-import org.apereo.inspektr.common.web.ClientInfoHolder;
+import org.apache.commons.lang3.Strings;
+import org.apache.hc.core5.http.HttpStatus;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -19,29 +19,24 @@ import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.context.annotation.Bean;
-import org.springframework.http.HttpHeaders;
-import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.test.context.NestedTestConfiguration;
 import static org.junit.jupiter.api.Assertions.*;
 
 /**
- * Unit test for {@link JdbcThrottledSubmissionHandlerInterceptorAdapter}.
+ * Unit test for authentication throttling that keeps its records in a relational database,
+ * through {@link JpaThrottledSubmissionsStore}.
  *
  * @author Marvin S. Addison
  * @since 3.0.0
  */
 @SpringBootTest(classes = {
     CasJdbcThrottlingAutoConfiguration.class,
-    CasJdbcAuditAutoConfiguration.class,
     CasHibernateJpaAutoConfiguration.class,
     BaseThrottledSubmissionHandlerInterceptorAdapterTests.SharedTestConfiguration.class
 }, properties = {
     "cas.authn.throttle.core.username-parameter=username",
-    "cas.authn.throttle.failure.code=AUTHENTICATION_FAILED",
-    "cas.authn.throttle.core.username-parameter=username",
     "cas.authn.throttle.failure.range-seconds=3",
-    "cas.authn.throttle.failure.threshold=3",
-    "cas.audit.jdbc.asynchronous=false"
+    "cas.authn.throttle.failure.threshold=3"
 })
 @Getter
 @Tag("JDBC")
@@ -52,27 +47,84 @@ class JdbcThrottledSubmissionHandlerInterceptorAdapterTests extends BaseThrottle
     @Qualifier(ThrottledSubmissionHandlerInterceptor.BEAN_NAME)
     private ThrottledSubmissionHandlerInterceptor throttle;
 
+    @Autowired
+    @Qualifier(ThrottledSubmissionsStore.BEAN_NAME)
+    private ThrottledSubmissionsStore<ThrottledSubmission> throttleSubmissionStore;
+
     @Test
-    void verifyRecords() {
-        val request = new MockHttpServletRequest();
-        request.setRemoteAddr("1.2.3.4");
-        request.setLocalAddr("4.5.6.7");
-        request.setRemoteUser("cas");
-        request.addHeader(HttpHeaders.USER_AGENT, "Firefox");
-        ClientInfoHolder.setClientInfo(ClientInfo.from(request));
-        assertInstanceOf(JdbcThrottledSubmissionHandlerInterceptorAdapter.class, throttle);
-        throttle.recordSubmissionFailure(request);
+    void verifyRecords() throws Throwable {
+        assertInstanceOf(DefaultThrottledSubmissionHandlerInterceptorAdapter.class, throttle);
+        assertInstanceOf(JpaThrottledSubmissionsStore.class, throttleSubmissionStore);
+        val username = "casuser-" + UUID.randomUUID() + "-".repeat(600);
+        assertEquals(HttpStatus.SC_UNAUTHORIZED, login(username, "badpassword", IP_ADDRESS).getStatus());
+        val record = throttleSubmissionStore.entries()
+            .filter(entry -> Strings.CI.contains(entry.getKey(), username))
+            .findFirst()
+            .orElseThrow();
+        assertEquals(IP_ADDRESS, record.getClientIpAddress());
+        assertNotNull(throttleSubmissionStore.get(record.getKey()));
+        throttleSubmissionStore.remove(record.getKey());
+        assertFalse(throttleSubmissionStore.contains(record.getKey()));
     }
 
     /**
-     * A throttle bean the deployment defines under the throttle's bean name is kept, not replaced by the JDBC one.
+     * Releasing removes the records that no longer throttle anyone and keeps recent failures and open locks.
+     */
+    @Test
+    void verifyReleaseKeepsLocksAndRecentFailures() {
+        val now = ZonedDateTime.now(ZoneOffset.UTC);
+        val prefix = UUID.randomUUID().toString();
+        val stale = ThrottledSubmission.builder().id(prefix).key(prefix + "-stale").value(now.minusMinutes(5)).build();
+        val recent = ThrottledSubmission.builder().id(prefix).key(prefix + "-recent").value(now).build();
+        val locked = ThrottledSubmission.builder().id(prefix).key(prefix + "-locked").value(now.minusMinutes(5))
+            .expiration(now.plusMinutes(5)).build();
+        List.of(stale, recent, locked).forEach(throttleSubmissionStore::put);
+        throttleSubmissionStore.release(1);
+        assertFalse(throttleSubmissionStore.contains(stale.getKey()));
+        assertTrue(throttleSubmissionStore.contains(recent.getKey()));
+        assertTrue(throttleSubmissionStore.contains(locked.getKey()));
+    }
+
+    /**
+     * A lock is kept in the database for its whole window, and removing the user's records unlocks the user.
+     */
+    @Nested
+    @NestedTestConfiguration(NestedTestConfiguration.EnclosingConfiguration.OVERRIDE)
+    @SpringBootTest(classes = {
+        CasJdbcThrottlingAutoConfiguration.class,
+        CasHibernateJpaAutoConfiguration.class,
+        BaseThrottledSubmissionHandlerInterceptorAdapterTests.SharedTestConfiguration.class
+    }, properties = {
+        "cas.authn.throttle.failure.range-seconds=30",
+        "cas.authn.throttle.failure.threshold=1",
+        "cas.authn.throttle.failure.throttle-window-seconds=PT5M"
+    })
+    @ExtendWith(CasTestExtension.class)
+    @Getter
+    class LockWindowTests extends BaseThrottledSubmissionHandlerInterceptorAdapterTests {
+        @Autowired
+        @Qualifier(ThrottledSubmissionHandlerInterceptor.BEAN_NAME)
+        private ThrottledSubmissionHandlerInterceptor throttle;
+
+        @Autowired
+        @Qualifier(ThrottledSubmissionsStore.BEAN_NAME)
+        private ThrottledSubmissionsStore<ThrottledSubmission> throttleSubmissionStore;
+
+        @Override
+        @Test
+        void verifyThrottle() throws Throwable {
+            verifyLockedUntilUnlocked(throttleSubmissionStore);
+        }
+    }
+
+    /**
+     * A throttle bean the deployment defines under the throttle's bean name is kept.
      */
     @Nested
     @NestedTestConfiguration(NestedTestConfiguration.EnclosingConfiguration.OVERRIDE)
     @SpringBootTest(classes = {
         CustomThrottleTestConfiguration.class,
         CasJdbcThrottlingAutoConfiguration.class,
-        CasJdbcAuditAutoConfiguration.class,
         CasHibernateJpaAutoConfiguration.class,
         BaseThrottledSubmissionHandlerInterceptorAdapterTests.SharedTestConfiguration.class
     }, properties = {
@@ -92,13 +144,12 @@ class JdbcThrottledSubmissionHandlerInterceptorAdapterTests extends BaseThrottle
     }
 
     /**
-     * With the JDBC throttle turned off, failed attempts are throttled in memory rather than not at all.
+     * With the database turned off, failed attempts are kept in memory rather than not at all.
      */
     @Nested
     @NestedTestConfiguration(NestedTestConfiguration.EnclosingConfiguration.OVERRIDE)
     @SpringBootTest(classes = {
         CasJdbcThrottlingAutoConfiguration.class,
-        CasJdbcAuditAutoConfiguration.class,
         CasHibernateJpaAutoConfiguration.class,
         BaseThrottledSubmissionHandlerInterceptorAdapterTests.SharedTestConfiguration.class
     }, properties = {
@@ -112,9 +163,14 @@ class JdbcThrottledSubmissionHandlerInterceptorAdapterTests extends BaseThrottle
         @Qualifier(ThrottledSubmissionHandlerInterceptor.BEAN_NAME)
         private ThrottledSubmissionHandlerInterceptor throttle;
 
+        @Autowired
+        @Qualifier(ThrottledSubmissionsStore.BEAN_NAME)
+        private ThrottledSubmissionsStore<ThrottledSubmission> throttleSubmissionStore;
+
         @Test
         void verifyInMemoryThrottle() {
             assertInstanceOf(DefaultThrottledSubmissionHandlerInterceptorAdapter.class, throttle);
+            assertInstanceOf(ConcurrentThrottledSubmissionsStore.class, throttleSubmissionStore);
         }
     }
 
