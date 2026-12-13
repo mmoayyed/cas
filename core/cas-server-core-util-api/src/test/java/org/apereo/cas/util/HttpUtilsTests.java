@@ -13,6 +13,13 @@ import org.apache.hc.client5.http.ssl.DefaultHostnameVerifier;
 import org.apache.hc.client5.http.ssl.NoopHostnameVerifier;
 import org.apache.hc.core5.http.HttpEntityContainer;
 import org.apache.hc.core5.http.io.entity.EntityUtils;
+import org.apache.logging.log4j.Level;
+import org.apache.logging.log4j.core.LogEvent;
+import org.apache.logging.log4j.core.LoggerContext;
+import org.apache.logging.log4j.core.appender.AbstractAppender;
+import org.apache.logging.log4j.core.config.LoggerConfig;
+import org.apache.logging.log4j.core.config.Property;
+import org.apache.logging.log4j.core.layout.PatternLayout;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -383,8 +390,21 @@ class HttpUtilsTests {
         });
     }
 
+    /**
+     * A request to a server whose certificate is not trusted is answered with the URL of the server, without its query.
+     * What {@link HttpUtils} logs is captured and shown when the test fails, since the build does not print the output
+     * of passing or failing tests; the error logged is the request's own, not the message of the retry template.
+     */
     @Test
     void verifyBadSSLLogging() throws Exception {
+        val context = LoggerContext.getContext(false);
+        val configuration = context.getConfiguration();
+        val appender = new InMemoryLogAppender("HttpUtilsTestsAppender");
+        appender.start();
+        val loggerConfig = new LoggerConfig(HttpUtils.class.getName(), Level.ERROR, true);
+        loggerConfig.addAppender(appender, Level.ERROR, null);
+        configuration.addLogger(loggerConfig.getName(), loggerConfig);
+        context.updateLoggers();
         try (val server = new MockWebServer(true)) {
             server.start();
             val endpoint = "https://localhost:%s/endpoint".formatted(server.getPort());
@@ -395,9 +415,32 @@ class HttpUtilsTests {
                 .withoutRetry();
             val response = HttpUtils.execute(exec);
             assertNotNull(response);
-            assertTrue(HttpStatus.valueOf(response.getCode()).is5xxServerError(), () -> response.getCode() + " " + response.getReasonPhrase());
-            assertTrue(response.getReasonPhrase().contains(endpoint), () -> response.getCode() + " " + response.getReasonPhrase());
+            Supplier<String> outcome = () -> response.getCode() + " " + response.getReasonPhrase() + ", logged: " + appender.getMessages();
+            assertTrue(HttpStatus.valueOf(response.getCode()).is5xxServerError(), outcome);
+            assertTrue(response.getReasonPhrase().contains(endpoint), outcome);
             assertFalse(response.getReasonPhrase().contains("sensitiveinfo"));
+            assertTrue(appender.getMessages().stream().noneMatch(message -> message.contains("Retry policy")), outcome);
+        } finally {
+            configuration.removeLogger(loggerConfig.getName());
+            appender.stop();
+            context.updateLoggers();
+        }
+    }
+
+    private static final class InMemoryLogAppender extends AbstractAppender {
+        private final List<String> messages = new CopyOnWriteArrayList<>();
+
+        private InMemoryLogAppender(final String name) {
+            super(name, null, PatternLayout.createDefaultLayout(), true, Property.EMPTY_ARRAY);
+        }
+
+        @Override
+        public void append(final LogEvent event) {
+            messages.add(event.getMessage().getFormattedMessage());
+        }
+
+        List<String> getMessages() {
+            return List.copyOf(messages);
         }
     }
 

@@ -746,6 +746,9 @@ The [MCP server](../installation/Admin-MCP-Server.html) offers more tools, promp
   itself is removed from local names, so a name with more than one `@` keeps everything before the last one. A principal
   transformation that removes the realm from every name brings the collision back. Keeping the full name for everyone is
   unchanged (`cas.authn.spnego.principal-with-domain-name`{: .cas-setting}).
+- {: .fixed} [SPNEGO](../authentication/SPNEGO-Authentication.html) no longer writes the value of an `Authorization`
+  header that is not a SPNEGO token to the logs as a warning, which could record Basic credentials or bearer tokens;
+  only the scheme is logged.
 - {: .fixed data-area="authentication"} [X.509 authentication](../authentication/X509-Authentication.html) checks that a
   certificate comes from a trusted issuer before checking its revocation, so certificates of other issuers no longer make
   CAS fetch revocation lists.

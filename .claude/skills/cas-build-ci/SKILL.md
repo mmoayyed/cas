@@ -60,14 +60,17 @@ description: "Gradle build logic and CI: configuration and build cache, Isolated
   outputs, and the encryption key enables saving/restoring the project configuration cache. Fork PRs without this secret
   can still build, but cannot restore the encrypted configuration cache. Do not layer `setup-java` or GraalVM Gradle
   caching over `setup-gradle` in the same job.
-- `tests.yml` resolves dependencies once: `testcategories` restores `caches/modules-2` (`actions/cache`), runs
-  `downloadDependencies` on a miss and saves the entry only when it succeeded; each category job restores that key
-  read-only. The key is the month plus a hash of the files that declare versions (`libs.versions.toml`,
-  `gradle/*.gradle`, the root and buildSrc build scripts and conventions, the wrapper properties, since a new Gradle
-  version keeps its metadata elsewhere); module `build.gradle` files are left out so routine edits do not save a new
-  multi-GB entry. Both jobs add `caches/modules-2` to `gradle-home-cache-excludes`, and the save and restore steps share
-  `DEPENDENCY_CACHE_PATHS`, since a different path list does not find the entry. Without this every category downloads
-  each new version from Maven Central at once (429).
+- Matrix workflows resolve dependencies once through the local action `.github/actions/gradle-dependency-cache`:
+  one job runs it with `mode: resolve` (`testcategories` in `tests.yml`, `gradle-dependencies` in
+  `functional-tests.yml`, beside the scenario selection) and the matrix jobs run it with `mode: restore` and that job's
+  `key` and `prefix` outputs. It restores `caches/modules-2` (about 1 GB), runs `downloadDependencies` when the key is
+  missing and saves only when that succeeded, without failing the job. The key is the month plus a hash of the files
+  that declare versions (`libs.versions.toml`, `gradle/*.gradle`, the root and buildSrc build scripts and conventions,
+  the wrapper properties, since a new Gradle version keeps its metadata elsewhere); module `build.gradle` files are
+  left out so routine edits do not save another entry. The key does not name the workflow, so both share one entry.
+  Every job using it adds `caches/modules-2` to `gradle-home-cache-excludes`. Keep the three path lists in the action
+  identical: a different list does not find the entry. Without this every matrix job downloads each new version from
+  Maven Central at once (429).
 - `downloadDependencies` resolves the external artifacts of every resolvable configuration while the configuration
   cache entry is stored (project components filtered out, so nothing is built). A reused entry skips resolution and
   the task only checks the files exist, so CI deletes `.gradle/configuration-cache` before running it; the

@@ -1,0 +1,96 @@
+name: Gradle Dependency Cache
+description: >-
+  Shares Gradle's dependency cache (caches/modules-2) between the jobs of a workflow, so a matrix does not download
+  the same artifacts from Maven Central once per job and trip its rate limit (429). One job runs it with mode
+  'resolve' and passes the key and prefix outputs to the matrix jobs, which run it with mode 'restore'. Jobs using it
+  add caches/modules-2 to the gradle-home-cache-excludes of setup-gradle. Workflows share the entry, since the key
+  does not name the workflow.
+
+inputs:
+  mode:
+    description: >-
+      'resolve' restores the cache, runs downloadDependencies when the key is missing and saves the cache only when
+      that succeeded; it never fails the job. 'restore' only restores the key it is given.
+    required: true
+  key:
+    description: The key output of the resolving job ('restore' mode).
+    required: false
+    default: ''
+  prefix:
+    description: The prefix output of the resolving job ('restore' mode).
+    required: false
+    default: ''
+
+outputs:
+  key:
+    description: The cache key ('resolve' mode).
+    value: ${{ steps.key.outputs.key }}
+  prefix:
+    description: The key prefix, used to restore an older entry of the same month ('resolve' mode).
+    value: ${{ steps.key.outputs.prefix }}
+
+runs:
+  using: composite
+  steps:
+    # The month starts keys over, so versions no longer used drop out. The hash covers the files that declare versions
+    # and the wrapper, whose new version keeps its metadata elsewhere; module build files are left out so routine edits
+    # do not save another multi-GB entry. Both restore steps and the save step must name the same paths.
+    - name: Dependency Cache Key
+      id: key
+      if: ${{ inputs.mode == 'resolve' }}
+      shell: bash
+      run: |
+        prefix="gradle-dependencies-${{ runner.os }}-$(date -u +%Y-%m)-"
+        echo "prefix=${prefix}" >> "$GITHUB_OUTPUT"
+        echo "key=${prefix}${{ hashFiles('gradle/libs.versions.toml', 'gradle/*.gradle', 'gradle/wrapper/gradle-wrapper.properties', '*.gradle', 'buildSrc/*.gradle', 'buildSrc/src/main/groovy/*.gradle') }}" >> "$GITHUB_OUTPUT"
+    - name: Restore Dependency Cache
+      id: restore
+      if: ${{ inputs.mode == 'resolve' }}
+      uses: actions/cache/restore@v6.1.0
+      with:
+        path: |
+          ~/.gradle/caches/modules-2
+          !~/.gradle/caches/modules-2/**/*.lock
+          !~/.gradle/caches/modules-2/gc.properties
+        key: ${{ steps.key.outputs.key }}
+        restore-keys: ${{ steps.key.outputs.prefix }}
+    # A reused configuration cache entry would skip resolution, so each attempt stores a new one.
+    - name: Download Dependencies
+      id: download
+      if: ${{ inputs.mode == 'resolve' && steps.restore.outputs.cache-hit != 'true' }}
+      shell: bash
+      run: |
+        for attempt in 1 2 3; do
+          rm -rf .gradle/configuration-cache
+          if ./gradlew --build-cache --configure-on-demand -q downloadDependencies; then
+            echo "resolved=true" >> "$GITHUB_OUTPUT"
+            ./gradlew --stop
+            exit 0
+          fi
+          echo "::warning::Downloading dependencies failed on attempt ${attempt}"
+          if [[ ${attempt} -lt 3 ]]; then
+            sleep 60
+          fi
+        done
+        echo "::warning::Dependencies were not downloaded; the cache is not saved and jobs download what they miss"
+    - name: Save Dependency Cache
+      if: ${{ steps.download.outputs.resolved == 'true' }}
+      uses: actions/cache/save@v6.1.0
+      with:
+        path: |
+          ~/.gradle/caches/modules-2
+          !~/.gradle/caches/modules-2/**/*.lock
+          !~/.gradle/caches/modules-2/gc.properties
+        key: ${{ steps.key.outputs.key }}
+    - name: Restore Dependency Cache
+      if: ${{ inputs.mode == 'restore' && inputs.key != '' }}
+      uses: actions/cache/restore@v6.1.0
+      with:
+        path: |
+          ~/.gradle/caches/modules-2
+          !~/.gradle/caches/modules-2/**/*.lock
+          !~/.gradle/caches/modules-2/gc.properties
+        key: ${{ inputs.key }}
+        restore-keys: |
+          ${{ inputs.prefix }}
+          gradle-dependencies-${{ runner.os }}-

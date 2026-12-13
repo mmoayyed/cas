@@ -110,6 +110,40 @@ jobs:
 
   ##########################################################################
             
+  # Resolved once while the scenarios are selected and restored by each scenario job, so the matrix does not download
+  # the same artifacts from Maven Central once per scenario. The entry is shared with tests.yml.
+  gradle-dependencies:
+    needs: [initialize]
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    outputs:
+      key: ${{ steps.dependencies.outputs.key }}
+      prefix: ${{ steps.dependencies.outputs.prefix }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Set up JDK
+        uses: actions/setup-java@v6
+        with:
+          java-version: ${{ env.JDK_CURRENT }}
+          distribution: ${{ env.JDK_DISTRIBUTION }}
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v6
+        with:
+          gradle-home-cache-excludes: |
+            caches/build-cache-1
+            caches/modules-2
+          cache-encryption-key: ${{ secrets.GRADLE_ENCRYPTION_KEY }}
+      - name: Resolve Dependencies
+        id: dependencies
+        uses: ./.github/actions/gradle-dependency-cache
+        with:
+          mode: resolve
+
+  ##########################################################################
+
   puppeteer-scenarios:
     needs: [initialize]
     runs-on: ubuntu-latest
@@ -210,7 +244,7 @@ jobs:
   ##########################################################################
   puppeteer-tests-255:
     runs-on: ubuntu-latest
-    needs: [puppeteer-scenarios]
+    needs: [puppeteer-scenarios, gradle-dependencies]
     if: ${{ !cancelled() && needs.puppeteer-scenarios.outputs.scenarios255 != '' && needs.puppeteer-scenarios.outputs.scenarios255 != '[]' }}
     continue-on-error: false
     strategy:
@@ -235,9 +269,17 @@ jobs:
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v6
         with:
-          gradle-home-cache-excludes: caches/build-cache-1
+          gradle-home-cache-excludes: |
+            caches/build-cache-1
+            caches/modules-2
           cache-encryption-key: ${{ secrets.GRADLE_ENCRYPTION_KEY }}
           cache-read-only: true
+      - name: Restore Dependencies
+        uses: ./.github/actions/gradle-dependency-cache
+        with:
+          mode: restore
+          key: ${{ needs.gradle-dependencies.outputs.key }}
+          prefix: ${{ needs.gradle-dependencies.outputs.prefix }}
       - name: Initialize
         run: find ./ci -type f -name "*.sh" -exec chmod +x "{}" \;
       - name: Configure CI
@@ -293,7 +335,7 @@ jobs:
 
   puppeteer-tests-511:
     runs-on: ubuntu-latest
-    needs: [puppeteer-scenarios]
+    needs: [puppeteer-scenarios, gradle-dependencies]
     if: ${{ !cancelled() && needs.puppeteer-scenarios.outputs.scenarios511 != '' && needs.puppeteer-scenarios.outputs.scenarios511 != '[]' }}
     continue-on-error: false
     strategy:
@@ -318,9 +360,17 @@ jobs:
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v6
         with:
-          gradle-home-cache-excludes: caches/build-cache-1
+          gradle-home-cache-excludes: |
+            caches/build-cache-1
+            caches/modules-2
           cache-encryption-key: ${{ secrets.GRADLE_ENCRYPTION_KEY }}
           cache-read-only: true
+      - name: Restore Dependencies
+        uses: ./.github/actions/gradle-dependency-cache
+        with:
+          mode: restore
+          key: ${{ needs.gradle-dependencies.outputs.key }}
+          prefix: ${{ needs.gradle-dependencies.outputs.prefix }}
       - name: Initialize
         run: find ./ci -type f -name "*.sh" -exec chmod +x "{}" \;
       - name: Configure CI
@@ -376,7 +426,7 @@ jobs:
 
   puppeteer-tests-766:
     runs-on: ubuntu-latest
-    needs: [puppeteer-scenarios]
+    needs: [puppeteer-scenarios, gradle-dependencies]
     if: ${{ !cancelled() && needs.puppeteer-scenarios.outputs.scenarios766 != '' && needs.puppeteer-scenarios.outputs.scenarios766 != '[]' }}
     continue-on-error: false
     strategy:
@@ -401,9 +451,17 @@ jobs:
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v6
         with:
-          gradle-home-cache-excludes: caches/build-cache-1
+          gradle-home-cache-excludes: |
+            caches/build-cache-1
+            caches/modules-2
           cache-encryption-key: ${{ secrets.GRADLE_ENCRYPTION_KEY }}
           cache-read-only: true
+      - name: Restore Dependencies
+        uses: ./.github/actions/gradle-dependency-cache
+        with:
+          mode: restore
+          key: ${{ needs.gradle-dependencies.outputs.key }}
+          prefix: ${{ needs.gradle-dependencies.outputs.prefix }}
       - name: Initialize
         run: find ./ci -type f -name "*.sh" -exec chmod +x "{}" \;
       - name: Configure CI

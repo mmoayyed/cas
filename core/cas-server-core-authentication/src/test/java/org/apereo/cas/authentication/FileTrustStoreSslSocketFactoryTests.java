@@ -4,6 +4,7 @@ import module java.base;
 import org.apereo.cas.configuration.model.core.authentication.HttpClientProperties;
 import org.apereo.cas.test.CasTestExtension;
 import org.apereo.cas.util.LoggingUtils;
+import org.apereo.cas.util.MockWebServer;
 import org.apereo.cas.util.http.SimpleHttpClient;
 import org.apereo.cas.util.http.SimpleHttpClientFactoryBean;
 import lombok.extern.slf4j.Slf4j;
@@ -25,7 +26,8 @@ import static org.junit.jupiter.api.Assertions.*;
 
 /**
  * Tests for the {@code FileTrustStoreSslSocketFactory} class, checking for self-signed
- * and missing certificates via a local truststore.
+ * and missing certificates via a local truststore. The self-signed server is a local {@link MockWebServer}, whose
+ * certificate is added to the truststore before the tests run, rather than a public test site whose outages fail them.
  *
  * @author Misagh Moayyed
  * @since 4.1.0
@@ -37,31 +39,28 @@ class FileTrustStoreSslSocketFactoryTests {
 
     static {
         try {
-            val url = URI.create("https://self-signed.badssl.com").toURL();
-            val conn = (HttpsURLConnection) url.openConnection();
-            conn.setSSLSocketFactory(CasSSLContext.disabled().getSslContext().getSocketFactory());
-            conn.connect();
-            val certs = conn.getServerCertificates();
-            for (val cert : certs) {
-                if (cert instanceof final X509Certificate x509) {
-                    val keyStore = KeyStore.getInstance(KeyStore.getDefaultType());
-                    val keystoreResource = new ClassPathResource("truststore.jks");
-                    try (val keyStoreData = keystoreResource.getInputStream()) {
-                        keyStore.load(keyStoreData, "changeit".toCharArray());
-                    }
-                    if (keyStore.containsAlias("badssl")) {
-                        keyStore.deleteEntry("badssl");
-                    }
-                    keyStore.setCertificateEntry("badssl", x509);
-                    try (val fos = new FileOutputStream(keystoreResource.getFile())) {
-                        keyStore.store(fos, "changeit".toCharArray());
-                    }
-                }
+            val serverKeyStore = KeyStore.getInstance("JKS");
+            try (val serverKeyStoreData = new ClassPathResource("localhost.keystore").getInputStream()) {
+                serverKeyStore.load(serverKeyStoreData, "changeit".toCharArray());
+            }
+            val certificate = (X509Certificate) serverKeyStore.getCertificate("cas");
+            val keyStore = KeyStore.getInstance(KeyStore.getDefaultType());
+            val keystoreResource = new ClassPathResource("truststore.jks");
+            try (val keyStoreData = keystoreResource.getInputStream()) {
+                keyStore.load(keyStoreData, "changeit".toCharArray());
+            }
+            if (keyStore.containsAlias("badssl")) {
+                keyStore.deleteEntry("badssl");
+            }
+            keyStore.setCertificateEntry("localhost", certificate);
+            try (val fos = new FileOutputStream(keystoreResource.getFile())) {
+                keyStore.store(fos, "changeit".toCharArray());
             }
         } catch (final Exception e) {
             LoggingUtils.error(LOGGER, e);
         }
     }
+
     
     @Nested
     class SslSocketFactoryTests {
@@ -92,7 +91,10 @@ class FileTrustStoreSslSocketFactoryTests {
         @Test
         void verifyTrustStoreLoadingSuccessfullyWithCertAvailable() throws Throwable {
             val client = getSimpleHttpClient(sslFactory());
-            assertTrue(client.isValidEndPoint("https://self-signed.badssl.com"));
+            try (val webServer = new MockWebServer(true)) {
+                webServer.start();
+                assertTrue(client.isValidEndPoint("https://localhost:%s".formatted(webServer.getPort())));
+            }
         }
 
         @Test
@@ -135,7 +137,11 @@ class FileTrustStoreSslSocketFactoryTests {
         @Test
         void verifyOperation() throws Throwable {
             assertNotNull(casSslContext.getTrustManagerFactory());
-            assertNotNull(DefaultCasSSLContextTests.SharedTestConfiguration.contactUrl("https://self-signed.badssl.com", casSslContext));
+            try (val webServer = new MockWebServer(true)) {
+                webServer.start();
+                assertEquals("OK", DefaultCasSSLContextTests.SharedTestConfiguration.contactUrl(
+                    "https://localhost:%s".formatted(webServer.getPort()), casSslContext));
+            }
         }
     }
 }

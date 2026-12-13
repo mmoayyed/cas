@@ -9,6 +9,7 @@ import com.googlecode.cqengine.IndexedCollection;
 import com.googlecode.cqengine.attribute.SimpleAttribute;
 import com.googlecode.cqengine.index.AttributeIndex;
 import com.googlecode.cqengine.index.hash.HashIndex;
+import com.googlecode.cqengine.query.Query;
 import com.googlecode.cqengine.query.QueryFactory;
 import com.googlecode.cqengine.query.option.QueryOptions;
 import lombok.extern.slf4j.Slf4j;
@@ -16,6 +17,11 @@ import lombok.val;
 
 /**
  * This is {@link DefaultRegisteredServiceIndexService}.
+ * <p>
+ * Reads of the index and changes to it are serialized with a read-write lock. The collection reads its index through
+ * weakly consistent iterators, so a lookup that runs while a service is replaced can miss both the previous and the new
+ * service, such as an OAuth client looked up by its client id while services reload on schedule. Changes are rare, so
+ * lookups only wait while a change is made.
  *
  * @author Misagh Moayyed
  * @since 7.3.0
@@ -27,6 +33,8 @@ public class DefaultRegisteredServiceIndexService extends BaseRegisteredServiceI
 
     private final IndexedCollection<RegisteredService> indexedRegisteredServices = new ConcurrentIndexedCollection<>();
 
+    private final ReadWriteLock lock = new ReentrantReadWriteLock();
+
     public DefaultRegisteredServiceIndexService(
         final List<ServicesManagerRegisteredServiceLocator> registeredServiceLocators,
         final CasConfigurationProperties casProperties) {
@@ -37,7 +45,7 @@ public class DefaultRegisteredServiceIndexService extends BaseRegisteredServiceI
     @Override
     public void clear() {
         if (isEnabled()) {
-            indexedRegisteredServices.clear();
+            write(indexedRegisteredServices::clear);
         }
     }
 
@@ -67,12 +75,14 @@ public class DefaultRegisteredServiceIndexService extends BaseRegisteredServiceI
     @Override
     public void indexServices(final Collection<RegisteredService> services) {
         if (isEnabled()) {
-            services.forEach(this::indexService);
-            val serviceIds = services.stream().map(RegisteredService::getId).collect(Collectors.toSet());
-            val staleServices = indexedRegisteredServices.stream()
-                .filter(service -> !serviceIds.contains(service.getId()))
-                .toList();
-            staleServices.forEach(indexedRegisteredServices::remove);
+            write(() -> {
+                services.forEach(this::indexService);
+                val serviceIds = services.stream().map(RegisteredService::getId).collect(Collectors.toSet());
+                val staleServices = indexedRegisteredServices.stream()
+                    .filter(service -> !serviceIds.contains(service.getId()))
+                    .toList();
+                staleServices.forEach(indexedRegisteredServices::remove);
+            });
         }
     }
 
@@ -98,36 +108,19 @@ public class DefaultRegisteredServiceIndexService extends BaseRegisteredServiceI
             }
 
             if (serviceQueries.size() == 1) {
-                try (val results = indexedRegisteredServices.retrieve(serviceQueries.getFirst())) {
-                    return results.stream().toList().stream();
-                }
+                return retrieve(serviceQueries.getFirst()).stream();
             }
             val subQueries = serviceQueries.subList(2, serviceQueries.size());
             val query = QueryFactory.and(serviceQueries.getFirst(), serviceQueries.get(1), (Collection) subQueries);
-            try (val results = indexedRegisteredServices.retrieve(query)) {
-                return results.stream().toList().stream();
-            }
+            return retrieve(query).stream();
         }
         return Stream.empty();
     }
 
-    /**
-     * Index a service in place of the one indexed with the same identifier. The service is added before the previous
-     * one is removed, so that a query running at the same time, such as a lookup by client id while services reload,
-     * finds the old or the new service but never neither; the collection's own update removes first. A previous service
-     * equal to the given one is kept as it is, since adding an equal service changes nothing.
-     *
-     * @param service the service
-     */
     @Override
     public void indexService(final RegisteredService service) {
         if (isEnabled()) {
-            val previousServices = findIndexedServicesBy(service.getId())
-                .stream()
-                .filter(previous -> !previous.equals(service))
-                .toList();
-            indexedRegisteredServices.add(service);
-            indexedRegisteredServices.removeAll(previousServices);
+            write(() -> indexedRegisteredServices.update(findIndexedServicesBy(service.getId()), List.of(service)));
         }
     }
 
@@ -139,8 +132,24 @@ public class DefaultRegisteredServiceIndexService extends BaseRegisteredServiceI
     }
 
     private List<RegisteredService> findIndexedServicesBy(final long id) {
-        try (val results = indexedRegisteredServices.retrieve(QueryFactory.equal(REGISTERED_SERVICE_ID, id))) {
+        return retrieve(QueryFactory.equal(REGISTERED_SERVICE_ID, id));
+    }
+
+    private List<RegisteredService> retrieve(final Query<RegisteredService> query) {
+        lock.readLock().lock();
+        try (val results = indexedRegisteredServices.retrieve(query)) {
             return results.stream().toList();
+        } finally {
+            lock.readLock().unlock();
+        }
+    }
+
+    private void write(final Runnable change) {
+        lock.writeLock().lock();
+        try {
+            change.run();
+        } finally {
+            lock.writeLock().unlock();
         }
     }
 
