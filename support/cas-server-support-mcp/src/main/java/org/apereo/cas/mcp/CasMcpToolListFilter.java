@@ -23,7 +23,8 @@ import org.springframework.web.servlet.function.ServerRequest;
  * Lists to each caller only the tools its roles let it call: the tools that change CAS to callers with the
  * {@code MCP_OPERATOR} role, or with {@link CasMcpBearerTokenAuthenticationFilter#MCP_OPERATOR_STEP_UP} when their token
  * only lacks the {@code mcp:write} scope, so that calling one leads the client to step up; every other tool to callers
- * with the {@code MCP_ADMIN} role. A hidden tool can still be called
+ * with the {@code MCP_ADMIN} role. Callers bound to a tenant are only offered the tools marked {@link CasMcpTenantAware}.
+ * A hidden tool can still be called
  * by name, which the role check of the tool itself refuses; the filter only keeps clients and their models from being
  * offered tools they cannot use. The caller is the Spring Security authentication of the MCP request, which
  * {@link #toTransportContext(ServerRequest)} puts in the transport context of the request; without it, every tool is listed.
@@ -42,6 +43,8 @@ public class CasMcpToolListFilter implements McpSyncListFilter<McpSchema.Tool> {
 
     private final Set<String> operatorTools;
 
+    private final Set<String> tenantAwareTools;
+
     /**
      * The names of the tools that change CAS, which require the {@code MCP_OPERATOR} role, among the MCP tools of CAS
      * defined in the application context.
@@ -50,16 +53,31 @@ public class CasMcpToolListFilter implements McpSyncListFilter<McpSchema.Tool> {
      * @return the tool names
      */
     public static Set<String> findOperatorTools(final ListableBeanFactory beanFactory) {
+        return findTools(beanFactory, method -> Optional.ofNullable(method.getAnnotation(PreAuthorize.class))
+            .filter(authorize -> Strings.CS.contains(authorize.value(),
+                Strings.CS.removeStart(CasMcpBearerTokenAuthenticationFilter.ROLE_MCP_OPERATOR, "ROLE_")))
+            .isPresent());
+    }
+
+    /**
+     * The names of the tools marked {@link CasMcpTenantAware}, which callers bound to a tenant may use, among the MCP tools
+     * of CAS defined in the application context.
+     *
+     * @param beanFactory the bean factory
+     * @return the tool names
+     */
+    public static Set<String> findTenantAwareTools(final ListableBeanFactory beanFactory) {
+        return findTools(beanFactory, method -> method.isAnnotationPresent(CasMcpTenantAware.class));
+    }
+
+    private static Set<String> findTools(final ListableBeanFactory beanFactory, final Predicate<Method> filter) {
         return Arrays.stream(beanFactory.getBeanNamesForType(Object.class, false, false))
             .map(name -> beanFactory.getType(name, false))
             .filter(Objects::nonNull)
             .map(ClassUtils::getUserClass)
             .filter(type -> type.getName().startsWith(MCP_PACKAGE))
             .flatMap(type -> Arrays.stream(ReflectionUtils.getUniqueDeclaredMethods(type)))
-            .filter(method -> Optional.ofNullable(method.getAnnotation(PreAuthorize.class))
-                .filter(authorize -> Strings.CS.contains(authorize.value(),
-                    Strings.CS.removeStart(CasMcpBearerTokenAuthenticationFilter.ROLE_MCP_OPERATOR, "ROLE_")))
-                .isPresent())
+            .filter(filter)
             .flatMap(method -> Optional.ofNullable(method.getAnnotation(McpTool.class))
                 .map(tool -> StringUtils.defaultIfBlank(tool.name(), method.getName()))
                 .stream())
@@ -86,6 +104,9 @@ public class CasMcpToolListFilter implements McpSyncListFilter<McpSchema.Tool> {
             .filter(Authentication.class::isInstance)
             .map(Authentication.class::cast)
             .map(authentication -> {
+                if (CasMcpTenants.boundTenant(authentication) != null && !tenantAwareTools.contains(tool.name())) {
+                    return false;
+                }
                 val roles = operatorTools.contains(tool.name())
                     ? Set.of(CasMcpBearerTokenAuthenticationFilter.ROLE_MCP_OPERATOR, CasMcpBearerTokenAuthenticationFilter.MCP_OPERATOR_STEP_UP)
                     : Set.of(CasMcpBearerTokenAuthenticationFilter.ROLE_MCP_ADMIN);

@@ -3,6 +3,7 @@ package org.apereo.cas.mcp.tools;
 import module java.base;
 import org.apereo.cas.authentication.adaptive.geo.GeoLocationResponse;
 import org.apereo.cas.authentication.adaptive.geo.GeoLocationService;
+import org.apereo.cas.mcp.CasMcpTenantAware;
 import org.apereo.cas.util.RegexUtils;
 import com.fasterxml.jackson.annotation.JsonInclude;
 import lombok.RequiredArgsConstructor;
@@ -41,6 +42,7 @@ public class CasGeoLocationTools {
         annotations = @McpTool.McpAnnotations(readOnlyHint = true, destructiveHint = false,
             idempotentHint = true, openWorldHint = true))
     @PreAuthorize("hasRole('MCP_ADMIN')")
+    @CasMcpTenantAware
     public GeoLocation geolocateAddress(
         @McpToolParam(description = "An IPv4 or IPv6 address, or a position as latitude,longitude such as 40.71,-74.00")
         final String address) {

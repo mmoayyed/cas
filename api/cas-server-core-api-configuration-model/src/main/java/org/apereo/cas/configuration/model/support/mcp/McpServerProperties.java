@@ -38,8 +38,10 @@ public class McpServerProperties implements Serializable {
 
     /**
      * How long an MCP session may stay unused before it is ended, so that sessions that clients start and abandon do not
-     * accumulate; a client whose session has ended starts a new one. A value of zero keeps sessions until the client
-     * ends them. It must be longer than the keep-alive interval of the MCP server, when one is set.
+     * accumulate; a client whose session has ended starts a new one. A value of zero, {@code -1} or {@code INFINITE} means
+     * there is no idle timeout: sessions are kept until the client or an administrator ends them, or their node stops (the
+     * session of a node that stopped abruptly stays listed until an administrator ends it). It must be longer than the
+     * keep-alive interval of the MCP server, when one is set.
      */
     @DurationCapable
     private String sessionIdleTimeout = "PT30M";

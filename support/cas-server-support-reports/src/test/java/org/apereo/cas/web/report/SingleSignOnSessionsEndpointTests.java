@@ -208,6 +208,33 @@ class SingleSignOnSessionsEndpointTests extends AbstractCasEndpointTests {
     }
 
     @Test
+    void verifySessionsAreListedForExactUserOnly() throws Exception {
+        val otherSpelling = username.toUpperCase(Locale.ROOT);
+        assertNotEquals(username, otherSpelling);
+        mockMvc.perform(get("/actuator/ssoSessions")
+                .accept(MediaType.APPLICATION_JSON)
+                .queryParam("username", otherSpelling))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.activeSsoSessions.length()", equalTo(0)));
+        mockMvc.perform(get("/actuator/ssoSessions/users/{username}", otherSpelling)
+                .accept(MediaType.APPLICATION_JSON))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.activeSsoSessions.length()", equalTo(0)));
+
+        mockMvc.perform(get("/actuator/ssoSessions")
+                .accept(MediaType.APPLICATION_JSON)
+                .queryParam("username", username))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.activeSsoSessions.length()", equalTo(1)))
+            .andExpect(jsonPath("$.activeSsoSessions[0].authenticated_principal", equalTo(username)));
+        mockMvc.perform(get("/actuator/ssoSessions/users/{username}", username)
+                .accept(MediaType.APPLICATION_JSON))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.activeSsoSessions.length()", equalTo(1)))
+            .andExpect(jsonPath("$.activeSsoSessions[0].authenticated_principal", equalTo(username)));
+    }
+
+    @Test
     void verifyRegistryIsReadInsideTicketTransaction() {
         val transactionActive = new ArrayList<Boolean>();
         val registry = mock(TicketRegistry.class);

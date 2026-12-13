@@ -7,6 +7,8 @@ import org.apereo.cas.logout.slo.SingleLogoutRequestExecutor;
 import org.apereo.cas.mcp.CasMcpEvaluationContextFactory;
 import org.apereo.cas.mcp.CasMcpProgress;
 import org.apereo.cas.mcp.CasMcpSessionReferences;
+import org.apereo.cas.mcp.CasMcpTenantAware;
+import org.apereo.cas.mcp.CasMcpTenants;
 import org.apereo.cas.services.ChainingRegisteredServiceAccessStrategy;
 import org.apereo.cas.services.DefaultRegisteredServiceAccessStrategy;
 import org.apereo.cas.services.RegisteredService;
@@ -76,6 +78,7 @@ public class CasAdministrationTools {
         annotations = @McpTool.McpAnnotations(readOnlyHint = false, destructiveHint = true,
             idempotentHint = true, openWorldHint = true))
     @PreAuthorize("hasRole('MCP_OPERATOR')")
+    @CasMcpTenantAware
     public RevokedSessions revokeSessions(
         @McpToolParam(description = "The username (principal id) of the person")
         final String username,
@@ -97,8 +100,9 @@ public class CasAdministrationTools {
                 return new RevokedSessions(username, 0, List.of(), "No single sign-on session of the person has this session reference");
             }
         } else {
+            val inTenant = CasMcpTenants.scope();
             try (val sessions = ticketRegistry.getSessionsFor(username)) {
-                sessions.map(Ticket::getId).forEach(ticketIds::add);
+                sessions.filter(ticket -> inTenant.test(ticket.getTenantId())).map(Ticket::getId).forEach(ticketIds::add);
             }
         }
         val httpExchange = casMcpEvaluationContextFactory.currentHttpExchange();

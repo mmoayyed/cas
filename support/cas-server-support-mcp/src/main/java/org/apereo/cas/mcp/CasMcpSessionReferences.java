@@ -48,7 +48,8 @@ public class CasMcpSessionReferences {
     }
 
     /**
-     * Find a ticket by its id, or a single sign-on session by its reference among the sessions of a person.
+     * Find a ticket by its id, or a single sign-on session by its reference among the sessions of a person. Within a tenant,
+     * only the tickets of that tenant are found.
      *
      * @param ticketRegistry      the ticket registry
      * @param ticketIdOrReference the ticket id or session reference
@@ -57,15 +58,17 @@ public class CasMcpSessionReferences {
      */
     public static Optional<Ticket> resolve(final TicketRegistry ticketRegistry, final String ticketIdOrReference,
                                            final @Nullable String username) {
+        val inTenant = CasMcpTenants.scope();
         if (!isReference(ticketIdOrReference)) {
-            return Optional.ofNullable(ticketRegistry.getTicket(ticketIdOrReference));
+            return Optional.ofNullable(ticketRegistry.getTicket(ticketIdOrReference))
+                .filter(ticket -> inTenant.test(ticket.getTenantId()));
         }
         if (StringUtils.isBlank(username)) {
             return Optional.empty();
         }
         try (val sessions = ticketRegistry.getSessionsFor(username)) {
             return sessions
-                .filter(ticket -> of(ticket.getId()).equals(ticketIdOrReference))
+                .filter(ticket -> of(ticket.getId()).equals(ticketIdOrReference) && inTenant.test(ticket.getTenantId()))
                 .<Ticket>map(Ticket.class::cast)
                 .findFirst();
         }

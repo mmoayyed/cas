@@ -40,6 +40,9 @@ curl --location
 
 A request that carries a tenant header and a tenant url naming different tenants is refused with a bad request.
 
+The [MCP server](../installation/Admin-MCP-Server.html#multitenancy) acts in the tenant its requests name with the same
+header, and may limit its callers to a single tenant.
+
 ## Tenant Isolation
 
 Tickets and single sign-on sessions belong to the tenant in which they were created. A single sign-on session

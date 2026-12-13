@@ -6,6 +6,7 @@ import org.apereo.cas.authentication.AuthenticationHandler;
 import org.apereo.cas.authentication.principal.PrincipalResolver;
 import org.apereo.cas.configuration.CasConfigurationProperties;
 import org.apereo.cas.configuration.model.support.x509.X509Properties;
+import org.apereo.cas.mcp.CasMcpTenantAware;
 import org.apereo.cas.util.DigestUtils;
 import com.fasterxml.jackson.annotation.JsonInclude;
 import lombok.RequiredArgsConstructor;
@@ -70,6 +71,7 @@ public class CasX509Tools {
         annotations = @McpTool.McpAnnotations(readOnlyHint = true, destructiveHint = false,
             idempotentHint = true, openWorldHint = true))
     @PreAuthorize("hasRole('MCP_ADMIN')")
+    @CasMcpTenantAware
     public CertificateInspection inspectCertificate(
         @McpToolParam(description = "The client certificate in PEM format, between BEGIN CERTIFICATE and END CERTIFICATE lines, "
             + "optionally followed by its issuing certificates")

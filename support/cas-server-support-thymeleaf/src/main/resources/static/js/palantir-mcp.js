@@ -2,7 +2,9 @@
  * The MCP Server page: what the MCP server of CAS offers, as its catalog endpoint describes it, and a workbench that
  * calls it through the MCP endpoint itself, either with an access token CAS issues when the operator signs in with CAS,
  * or with MCP credentials the operator gives for the page. Neither is kept anywhere but in the memory of the page. Calls go through the same authentication, confirmation and auditing as those of any MCP client;
- * a tool that changes CAS asks for confirmation, which the panel shows as a dialog.
+ * a tool that changes CAS asks for confirmation, which the panel shows as a dialog. When CAS knows tenants, the page may
+ * act in one of them: the workbench names it with the tenant header, so the MCP server lists and runs tools as that
+ * tenant, and the Access and Sessions tabs only show that tenant's requests and sessions.
  */
 class PalantirMcp {
     static PROTOCOL_VERSION = "2025-06-18";
@@ -33,6 +35,8 @@ class PalantirMcp {
     static selected = null;
 
     static connection = null;
+
+    static tenant = null;
 
     static allowed = null;
 
@@ -73,7 +77,72 @@ class PalantirMcp {
         PalantirMcp.drawFilters();
         PalantirMcp.drawList();
         PalantirMcp.select(PalantirMcp.selected?.key ?? PalantirMcp.entries[0]?.key);
+        PalantirMcp.loadTenants().catch(error => console.debug("Could not list the tenants", error));
         PalantirMcp.resume().catch(error => console.debug("Could not connect to the MCP server again", error));
+    }
+
+    /**
+     * Offer the tenants CAS knows in the tenant picker, once; the picker stays hidden when there are none.
+     *
+     * @returns {Promise<void>} resolved once the tenants are offered
+     */
+    static async loadTenants() {
+        const picker = $("#mcpTenant");
+        if (!CasActuatorEndpoints.multitenancy() || !CAS_FEATURES.includes("Multitenancy") || picker.data("loaded")) {
+            return;
+        }
+        picker.data("loaded", true);
+        const response = await $.get(`${CasActuatorEndpoints.multitenancy()}/tenants`);
+        const tenants = Object.values(response ?? {}).map(tenant => tenant?.id).filter(Boolean).sort();
+        tenants.forEach(tenant => picker.append($("<option>").val(tenant).text(tenant)));
+        $("#mcpTenantPicker").toggleClass("hide", tenants.length === 0);
+        if (picker.selectmenu("instance")) {
+            picker.selectmenu("refresh");
+        }
+    }
+
+    /**
+     * The header that names the tenant the page acts in, if any.
+     *
+     * @returns {object} the header, or nothing outside any tenant
+     */
+    static tenantHeaders() {
+        return PalantirMcp.tenant ? {"X-Tenant-Id": PalantirMcp.tenant} : {};
+    }
+
+    /**
+     * Act in another tenant, or outside any tenant: an MCP session belongs to the tenant it was started in, so the
+     * workbench ends its session and connects again with the same credentials, and the Access and Sessions tabs are read
+     * again for that tenant.
+     *
+     * @param tenant the tenant id, or nothing for no tenant
+     * @returns {Promise<void>} resolved once the page acts in the tenant
+     */
+    static async changeTenant(tenant) {
+        const chosen = tenant || null;
+        if (chosen === PalantirMcp.tenant) {
+            return;
+        }
+        const connection = PalantirMcp.connection;
+        if (connection?.session) {
+            try {
+                await fetch(PalantirMcp.url(), {method: "DELETE", credentials: "omit", headers: PalantirMcp.headers(connection)});
+            } catch (error) {
+                console.debug("The MCP session could not be ended", error);
+            }
+        }
+        PalantirMcp.tenant = chosen;
+        if (connection) {
+            PalantirMcp.connection = null;
+            const reconnected = await PalantirMcp.open({kind: connection.kind, authorization: connection.authorization, user: connection.user}, true);
+            if (reconnected) {
+                notyf.success(chosen ? `The MCP server now acts in tenant ${chosen}.` : "The MCP server now acts outside any tenant.");
+            } else {
+                notyf.error(chosen ? `Could not connect to the MCP server in tenant ${chosen}.` : "Could not connect to the MCP server.");
+            }
+        }
+        PalantirMcpAccess.readAccess();
+        PalantirMcpAccess.readSessions();
     }
 
     /**
@@ -115,6 +184,8 @@ class PalantirMcp {
         $("#mcpCatalogList")
             .off("click.mcp").on("click.mcp", "[data-mcp-entry]", event => PalantirMcp.select(event.currentTarget.dataset.mcpEntry))
             .off("keydown.mcp").on("keydown.mcp", "[data-mcp-entry]", event => PalantirMcp.moveInList(event));
+        $("#mcpTenant").off("selectmenuchange.mcp change.mcp").on("selectmenuchange.mcp change.mcp",
+            () => PalantirMcp.changeTenant(String($("#mcpTenant").val() ?? "")));
         $("#mcpConnection").off("click.mcp").on("click.mcp", "[data-mcp-action]", event => {
             const action = event.currentTarget.dataset.mcpAction;
             if (action === "connect") {
@@ -900,7 +971,8 @@ class PalantirMcp {
         const headers = {
             "Content-Type": "application/json",
             Accept: "application/json, text/event-stream",
-            Authorization: connection.authorization
+            Authorization: connection.authorization,
+            ...PalantirMcp.tenantHeaders()
         };
         if (connection.session) {
             headers["Mcp-Session-Id"] = connection.session;

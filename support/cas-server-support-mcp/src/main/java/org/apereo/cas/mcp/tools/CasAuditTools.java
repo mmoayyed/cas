@@ -2,6 +2,8 @@ package org.apereo.cas.mcp.tools;
 
 import module java.base;
 import org.apereo.cas.audit.AuditTrailExecutionPlan;
+import org.apereo.cas.mcp.CasMcpTenantAware;
+import org.apereo.cas.mcp.CasMcpTenants;
 import com.fasterxml.jackson.annotation.JsonInclude;
 import lombok.RequiredArgsConstructor;
 import lombok.val;
@@ -44,6 +46,7 @@ public class CasAuditTools {
         annotations = @McpTool.McpAnnotations(readOnlyHint = true, destructiveHint = false,
             idempotentHint = true, openWorldHint = false))
     @PreAuthorize("hasRole('MCP_ADMIN')")
+    @CasMcpTenantAware
     public AuditRecords findAuditRecords(
         @McpToolParam(description = "The username (principal) recorded in the audit log")
         final String username,
@@ -58,9 +61,11 @@ public class CasAuditTools {
             AuditTrailManager.WhereClauseFields.DATE, since,
             AuditTrailManager.WhereClauseFields.PRINCIPAL, username,
             AuditTrailManager.WhereClauseFields.COUNT, (long) MAX_RECORDS);
+        val inTenant = CasMcpTenants.scope();
         val records = auditTrailExecutionPlan.getAuditRecords(criteria)
             .stream()
             .filter(record -> Strings.CI.equals(record.getPrincipal(), username))
+            .filter(record -> inTenant.test(record.getClientInfo() != null ? record.getClientInfo().getTenant() : null))
             .filter(record -> StringUtils.isBlank(action) || Strings.CI.contains(record.getActionPerformed(), action))
             .filter(record -> record.getWhenActionWasPerformed() != null && record.getWhenActionWasPerformed().isAfter(since))
             .sorted(Comparator.comparing(AuditActionContext::getWhenActionWasPerformed).reversed())

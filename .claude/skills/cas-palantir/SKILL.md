@@ -510,7 +510,10 @@ General view, theme and template rules are in the `cas-ui` skill.
   `PalantirMcpAccess.show()` beside `PalantirMcp.show()`). Access reads `auditLog` with `MCP_*` action patterns and its
   `/summary` for the chart; Access also charts the slowest tools from `mcpSessions/calls` (this node's timers); Sessions reads `mcpSessions` (all
   nodes sharing the ticket registry) and ends a session from the row menu. Each tab
-  is hidden when its endpoint is missing.
+  is hidden when its endpoint is missing. A tenant picker (`#mcpTenantPicker`, shown when the `multitenancy` endpoint
+  lists tenants) sets `PalantirMcp.tenant`: MCP calls and the `mcpSessions` requests carry `X-Tenant-Id`
+  (`PalantirMcp.tenantHeaders()`), a change ends the session and reconnects with the same credentials, and Access filters
+  audit records by `clientInfo.tenant`.
   Sign In With CAS: offered when the catalog carries `signIn` (MCP + OIDC + Palantir). The popup is opened inside
   `preConfirm` (user gesture) as about:blank, then sent to the discovered authorization endpoint with PKCE S256, state,
   nonce and `resource`; `/palantir/mcp-callback` (`casPalantirMcpCallbackView` + `palantir-mcp-callback.js`) posts the

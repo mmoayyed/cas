@@ -8,6 +8,17 @@
 <body>
 <span th:fragment="main">
     <div class="attribute-tab w-100 d-none" id="attribute-tab-18">
+        <!--/*
+            The tenant the page acts in, offered when CAS knows tenants: the workbench, Access and Sessions follow it.
+        */-->
+        <div class="palantir-control-row mt-2 hide" id="mcpTenantPicker">
+            <label for="mcpTenant">
+                Tenant:
+                <select id="mcpTenant" class="jqueryui-selectmenu">
+                    <option value="" selected>All Tenants</option>
+                </select>
+            </label>
+        </div>
         <div class="jqueryui-tabs mcp-server-tabs" id="mcp-server-tabs">
             <ul>
                 <li data-palantir-link="workbench"><a id="mcpworkbenchtab" href="#mcpworkbench-tab">Workbench</a></li>
@@ -119,6 +130,7 @@
                         <th class="mdc-data-table__header-cell" role="columnheader" scope="col">Reference</th>
                         <th class="mdc-data-table__header-cell" role="columnheader" scope="col">User</th>
                         <th class="mdc-data-table__header-cell" role="columnheader" scope="col">Client</th>
+                        <th class="mdc-data-table__header-cell" role="columnheader" scope="col">Tenant</th>
                         <th class="mdc-data-table__header-cell" role="columnheader" scope="col">Started</th>
                         <th class="mdc-data-table__header-cell" role="columnheader" scope="col">Last Used</th>
                         <th class="mdc-data-table__header-cell" role="columnheader" scope="col">Expires</th>

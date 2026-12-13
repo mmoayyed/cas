@@ -2,6 +2,7 @@ package org.apereo.cas.mcp.tools;
 
 import module java.base;
 import org.apereo.cas.configuration.support.Beans;
+import org.apereo.cas.mcp.CasMcpTenantAware;
 import org.apereo.cas.services.ServicesManager;
 import org.apereo.cas.support.oauth.services.OAuthRegisteredServiceClientSecret;
 import org.apereo.cas.support.oauth.util.OAuth20Utils;
@@ -57,6 +58,7 @@ public class CasOAuthAdministrationTools {
         annotations = @McpTool.McpAnnotations(readOnlyHint = false, destructiveHint = true,
             idempotentHint = true, openWorldHint = false))
     @PreAuthorize("hasRole('MCP_OPERATOR')")
+    @CasMcpTenantAware
     public RevokedOAuthTokens revokeOAuthTokens(
         @McpToolParam(description = "Only tokens issued to this username (principal id)", required = false)
         @Nullable final String username,

@@ -5,6 +5,7 @@ import org.apereo.cas.authentication.principal.WebApplicationService;
 import org.apereo.cas.configuration.CasConfigurationProperties;
 import org.apereo.cas.logout.slo.SingleLogoutServiceLogoutUrlBuilder;
 import org.apereo.cas.mcp.CasMcpSessionReferences;
+import org.apereo.cas.mcp.CasMcpTenantAware;
 import org.apereo.cas.services.RegisteredServiceLogoutType;
 import org.apereo.cas.services.ServicesManager;
 import org.apereo.cas.ticket.TicketGrantingTicket;
@@ -49,6 +50,7 @@ public class CasSingleLogoutTools {
         annotations = @McpTool.McpAnnotations(readOnlyHint = true, destructiveHint = false,
             idempotentHint = true, openWorldHint = false))
     @PreAuthorize("hasRole('MCP_ADMIN')")
+    @CasMcpTenantAware
     public LogoutPreview previewLogout(
         @McpToolParam(description = "The ticket-granting ticket id, or a session reference returned by findSessions")
         final String ticketId,

@@ -1,0 +1,15 @@
+[
+  "java.util.ArrayList",
+  [
+    {
+      "@class": "org.apereo.cas.multitenancy.TenantDefinition",
+      "id": "shire",
+      "description": "The Shire tenant, examined through the CAS MCP server"
+    },
+    {
+      "@class": "org.apereo.cas.multitenancy.TenantDefinition",
+      "id": "london",
+      "description": "The London tenant, examined through the CAS MCP server"
+    }
+  ]
+]

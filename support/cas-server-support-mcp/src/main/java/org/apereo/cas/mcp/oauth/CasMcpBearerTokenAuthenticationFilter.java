@@ -7,6 +7,9 @@ import org.apereo.cas.authentication.principal.Principal;
 import org.apereo.cas.authentication.principal.PrincipalResolver;
 import org.apereo.cas.configuration.model.support.mcp.McpOAuthProperties;
 import org.apereo.cas.mcp.CasMcpAccessFilter;
+import org.apereo.cas.multitenancy.TenantDefinition;
+import org.apereo.cas.multitenancy.TenantExtractor;
+import org.apereo.cas.multitenancy.TenantsManager;
 import org.apereo.cas.services.RegisteredServiceAccessStrategyUtils;
 import org.apereo.cas.services.ServicesManager;
 import org.apereo.cas.services.UnauthorizedServiceException;
@@ -21,6 +24,8 @@ import org.apereo.cas.token.JwtBuilder;
 import org.apereo.cas.util.RegexUtils;
 import org.apereo.cas.util.function.FunctionUtils;
 import org.apereo.cas.util.serialization.JacksonObjectMapperFactory;
+import com.github.benmanes.caffeine.cache.Cache;
+import com.github.benmanes.caffeine.cache.Caffeine;
 import com.nimbusds.jose.JWSAlgorithm;
 import lombok.Getter;
 import lombok.RequiredArgsConstructor;
@@ -60,10 +65,11 @@ import jakarta.servlet.http.HttpServletResponse;
  * be allowed. Such a token is refused with {@code 401 invalid_token}. A sender-constrained token is accepted as
  * {@link #verifyProofOfPossession(HttpServletRequest, HttpServletResponse, String, OAuth20AccessToken)} describes. A valid
  * token without the {@code mcp:read} scope, or the {@code mcp:write} scope that includes it, is refused with {@code 403 insufficient_scope}, and so is a call to a tool that
- * changes CAS with a token without the {@code mcp:write} scope, as {@link #isOperatorToolCallWithoutScope(byte[], OAuth20AccessToken)}
+ * changes CAS with a token without the {@code mcp:write} scope, as {@link #isOperatorToolCallWithoutScope(byte[], CallerAccess)}
  * describes, so that clients ask the person to authorize that scope (step-up authorization). Every refusal carries a
  * challenge in the scheme the token was presented with, which names the protected resource metadata. The caller is
- * granted the {@code MCP_ADMIN} and {@code MCP_OPERATOR} roles as {@link #grantRoles(OAuth20AccessToken)} describes;
+ * granted the {@code MCP_ADMIN} and {@code MCP_OPERATOR} roles as {@link #grantRoles(OAuth20AccessToken, CallerAccess)} describes, by the rules of CAS or of the
+ * tenant the caller is bound to as {@link #resolveAccess(HttpServletRequest, OAuth20AccessToken)} describes;
  * without them the caller may connect but is listed no tools, and tool calls are refused. The security context is kept in a
  * request attribute only, so that asynchronous dispatches of the same request see it, and never in the HTTP session:
  * every request must present the token again.
@@ -112,7 +118,11 @@ public class CasMcpBearerTokenAuthenticationFilter extends OncePerRequestFilter 
 
     private final Set<String> operatorTools;
 
+    private final ObjectProvider<TenantsManager> tenantsManager;
+
     private final SecurityContextRepository securityContextRepository = new RequestAttributeSecurityContextRepository();
+
+    private final Cache<TenantDefinition, Optional<McpOAuthProperties>> tenantRules = Caffeine.newBuilder().weakKeys().build();
 
     @Override
     protected boolean shouldNotFilter(final HttpServletRequest request) {
@@ -148,18 +158,19 @@ public class CasMcpBearerTokenAuthenticationFilter extends OncePerRequestFilter 
                 "The access token does not grant the %s scope".formatted(CasMcpProtectedResource.SCOPE_READ));
             return;
         }
-        val forwardedRequest = requiresOperatorScopeCheck(request, accessToken) ? new CachedBodyRequest(request) : request;
+        val access = resolveAccess(request, accessToken);
+        val forwardedRequest = requiresOperatorScopeCheck(request, accessToken, access) ? new CachedBodyRequest(request) : request;
         if (forwardedRequest instanceof final CachedBodyRequest cachedRequest
-            && isOperatorToolCallWithoutScope(cachedRequest.getBody(), accessToken)) {
+            && isOperatorToolCallWithoutScope(cachedRequest.getBody(), access)) {
             reject(request, response, HttpStatus.FORBIDDEN, OAuth20Constants.INSUFFICIENT_SCOPE,
                 "The tool changes CAS and requires the %s scope".formatted(CasMcpProtectedResource.SCOPE_WRITE),
                 CasMcpProtectedResource.SCOPE_READ + ' ' + CasMcpProtectedResource.SCOPE_WRITE);
             return;
         }
         val principal = accessToken.getAuthentication().getPrincipal();
-        val authorities = grantRoles(accessToken);
+        val authorities = grantRoles(accessToken, access);
         val authentication = new CasMcpBearerTokenAuthentication(principal.getId(), accessToken.getClientId(),
-            accessToken.getScopes(), authorities);
+            accessToken.getScopes(), authorities, access.tenant());
         val strategy = SecurityContextHolder.getContextHolderStrategy();
         val context = strategy.createEmptyContext();
         context.setAuthentication(authentication);
@@ -175,11 +186,11 @@ public class CasMcpBearerTokenAuthenticationFilter extends OncePerRequestFilter 
      * that clients obtain a token with the larger scope and try again. A person who would not be an operator anyway gets
      * the tool's own refusal instead, since authorizing the scope would not help.
      *
-     * @param body        the body of the request
-     * @param accessToken the access token
+     * @param body   the body of the request
+     * @param access the person behind the token and the rules that apply to them
      * @return true if the call needs the {@code mcp:write} scope
      */
-    protected boolean isOperatorToolCallWithoutScope(final byte[] body, final OAuth20AccessToken accessToken) {
+    protected boolean isOperatorToolCallWithoutScope(final byte[] body, final CallerAccess access) {
         try {
             val message = MAPPER.readTree(body);
             if (message == null) {
@@ -188,19 +199,86 @@ public class CasMcpBearerTokenAuthenticationFilter extends OncePerRequestFilter 
             val calls = message.isArray() ? message.valueStream() : Stream.of(message);
             val callsOperatorTool = calls.anyMatch(call -> "tools/call".equals(call.path("method").asString())
                 && operatorTools.contains(call.path("params").path("name").asString()));
-            return callsOperatorTool
-                && hasAttributes(resolvePrincipal(accessToken.getAuthentication().getPrincipal()), properties.getOperatorRequiredAttributes());
+            return callsOperatorTool && hasAttributes(access.principal(), access.rules().getOperatorRequiredAttributes());
         } catch (final JacksonException e) {
             LOGGER.debug("Unable to read the MCP request as JSON-RPC: [{}]", e.getMessage());
             return false;
         }
     }
 
-    private boolean requiresOperatorScopeCheck(final HttpServletRequest request, final OAuth20AccessToken accessToken) {
+    private boolean requiresOperatorScopeCheck(final HttpServletRequest request, final OAuth20AccessToken accessToken,
+                                               final CallerAccess access) {
         return !operatorTools.isEmpty()
             && HttpMethod.POST.matches(request.getMethod())
             && !accessToken.getScopes().contains(CasMcpProtectedResource.SCOPE_WRITE)
-            && !properties.getOperatorRequiredAttributes().isEmpty();
+            && !access.rules().getOperatorRequiredAttributes().isEmpty();
+    }
+
+    /**
+     * Find the person behind a token, the rules that make them an MCP administrator or operator, and the tenant they may
+     * act in. The rules of CAS apply to everyone, in any tenant, while a tenant may define its own in its properties,
+     * which make the person an MCP administrator or operator of that tenant only. A token issued in a tenant, as an access
+     * token obtained at the URL of a tenant is, binds its caller to that tenant, whichever rules apply. Otherwise a person
+     * the rules of CAS do not cover is bound to the tenant whose rules cover them: the tenant the request names, or the only
+     * tenant whose rules do when it names none; a person that several tenants cover must name one. Attributes are resolved
+     * for each tenant the way that tenant resolves them.
+     *
+     * @param request     the request
+     * @param accessToken the access token
+     * @return the person, the rules that apply to them and the tenant they are bound to, if any
+     */
+    protected CallerAccess resolveAccess(final HttpServletRequest request, final OAuth20AccessToken accessToken) {
+        val tokenPrincipal = accessToken.getAuthentication().getPrincipal();
+        val tokenTenant = StringUtils.trimToNull(accessToken.getTenantId());
+        if (tokenTenant == null && definesRoles(properties)) {
+            val principal = resolvePrincipal(tokenPrincipal, null);
+            if (grantsAnyRole(principal, properties)) {
+                return new CallerAccess(null, principal, properties);
+            }
+        }
+        val requested = StringUtils.trimToNull(request.getHeader(TenantExtractor.HEADER_TENANT_ID));
+        val manager = tenantsManager.getIfAvailable();
+        val candidates = manager == null
+            ? Stream.<TenantDefinition>empty()
+            : tokenTenant != null || requested != null
+                ? manager.findTenant(Objects.requireNonNullElse(tokenTenant, requested)).stream()
+                : manager.findTenants().stream().filter(tenant -> rulesOf(tenant).isPresent());
+        val matches = candidates
+            .flatMap(tenant -> rulesOf(tenant).filter(CasMcpBearerTokenAuthenticationFilter::definesRoles).stream().flatMap(rules -> {
+                val principal = resolvePrincipal(tokenPrincipal, tenant.getId());
+                return grantsAnyRole(principal, rules) ? Stream.of(new CallerAccess(tenant.getId(), principal, rules)) : Stream.empty();
+            }))
+            .limit(2)
+            .toList();
+        if (matches.size() == 1) {
+            return matches.getFirst();
+        }
+        if (tokenTenant != null && definesRoles(properties)) {
+            val principal = resolvePrincipal(tokenPrincipal, tokenTenant);
+            return new CallerAccess(tokenTenant, principal, grantsAnyRole(principal, properties) ? properties : new McpOAuthProperties());
+        }
+        if (tokenTenant != null) {
+            return new CallerAccess(tokenTenant, tokenPrincipal, new McpOAuthProperties());
+        }
+        LOGGER.debug("No MCP role applies to [{}]; [{}] tenants would grant one if the request named it", tokenPrincipal.getId(), matches.size());
+        return new CallerAccess(null, tokenPrincipal, new McpOAuthProperties());
+    }
+
+    private Optional<McpOAuthProperties> rulesOf(final TenantDefinition tenant) {
+        return tenantRules.get(tenant, definition -> {
+            val binding = definition.bindProperties();
+            return binding.isBound() && binding.containsBindingUnder("cas.mcp.oauth")
+                ? Optional.of(binding.value().getMcp().getOauth())
+                : Optional.empty();
+        });
+    }
+
+    private static boolean definesRoles(final McpOAuthProperties rules) {
+        return !rules.getRequiredAttributes().isEmpty() || !rules.getOperatorRequiredAttributes().isEmpty();
+    }
+
+    private static boolean grantsAnyRole(final Principal principal, final McpOAuthProperties rules) {
+        return hasAttributes(principal, rules.getRequiredAttributes()) || hasAttributes(principal, rules.getOperatorRequiredAttributes());
     }
 
     /**
@@ -261,7 +339,8 @@ public class CasMcpBearerTokenAuthenticationFilter extends OncePerRequestFilter 
     }
 
     /**
-     * The roles of the person behind the token. {@code MCP_ADMIN} is granted when the person has every attribute in
+     * The roles of the person behind the token, by the rules of CAS or of the tenant the caller is bound to.
+     * {@code MCP_ADMIN} is granted when the person has every attribute in
      * {@link McpOAuthProperties#getRequiredAttributes()}, and {@code MCP_OPERATOR}, which the tools that change CAS
      * require, when the token carries the {@code mcp:write} scope and the person has every attribute in {@link
      * McpOAuthProperties#getOperatorRequiredAttributes()}; when the token lacks that scope, such a person is given
@@ -272,15 +351,16 @@ public class CasMcpBearerTokenAuthenticationFilter extends OncePerRequestFilter 
      * resolved, the attributes of the token's principal are used.
      *
      * @param accessToken the access token
+     * @param access      the person behind the token and the rules that apply to them
      * @return the granted roles
      */
-    protected List<SimpleGrantedAuthority> grantRoles(final OAuth20AccessToken accessToken) {
-        val administrator = properties.getRequiredAttributes();
-        val operator = properties.getOperatorRequiredAttributes();
+    protected List<SimpleGrantedAuthority> grantRoles(final OAuth20AccessToken accessToken, final CallerAccess access) {
+        val administrator = access.rules().getRequiredAttributes();
+        val operator = access.rules().getOperatorRequiredAttributes();
         if (administrator.isEmpty() && operator.isEmpty()) {
             return List.of();
         }
-        val principal = resolvePrincipal(accessToken.getAuthentication().getPrincipal());
+        val principal = access.principal();
         val roles = new ArrayList<SimpleGrantedAuthority>();
         if (hasAttributes(principal, administrator)) {
             roles.add(new SimpleGrantedAuthority(ROLE_MCP_ADMIN));
@@ -328,8 +408,11 @@ public class CasMcpBearerTokenAuthenticationFilter extends OncePerRequestFilter 
         return null;
     }
 
-    private Principal resolvePrincipal(final Principal tokenPrincipal) {
+    private Principal resolvePrincipal(final Principal tokenPrincipal, final @Nullable String tenant) {
         val credential = new BasicIdentifiableCredential(tokenPrincipal.getId());
+        if (tenant != null) {
+            credential.getCredentialMetadata().setTenant(tenant);
+        }
         val resolved = FunctionUtils.doAndHandle(() -> principalResolver.resolve(credential,
             Optional.of(tokenPrincipal), Optional.empty(), Optional.empty()));
         return resolved == null || resolved instanceof NullPrincipal ? tokenPrincipal : resolved;
@@ -375,6 +458,17 @@ public class CasMcpBearerTokenAuthenticationFilter extends OncePerRequestFilter 
         val metadata = "resource_metadata=\"%s\"".formatted(protectedResource.metadataUrl());
         response.setHeader(HttpHeaders.WWW_AUTHENTICATE, challenge + (challenge.contains(" ") ? ", " : " ") + metadata);
         response.setStatus(refusal.getStatusCode().value());
+    }
+
+    /**
+     * The person behind an access token, as CAS or a tenant resolves them, the rules that make them an MCP administrator or
+     * operator, and the tenant they are bound to.
+     *
+     * @param tenant    the tenant the caller is bound to, or null when the caller may act in any tenant
+     * @param principal the person
+     * @param rules     the rules that apply to the person
+     */
+    public record CallerAccess(@Nullable String tenant, Principal principal, McpOAuthProperties rules) {
     }
 
     /**

@@ -4,6 +4,8 @@ import module java.base;
 import org.apereo.cas.consent.ConsentDecision;
 import org.apereo.cas.consent.ConsentDecisionBuilder;
 import org.apereo.cas.consent.ConsentRepository;
+import org.apereo.cas.mcp.CasMcpTenantAware;
+import org.apereo.cas.mcp.CasMcpTenants;
 import com.fasterxml.jackson.annotation.JsonInclude;
 import lombok.RequiredArgsConstructor;
 import lombok.val;
@@ -38,6 +40,7 @@ public class CasConsentTools {
         annotations = @McpTool.McpAnnotations(readOnlyHint = true, destructiveHint = false,
             idempotentHint = true, openWorldHint = false))
     @PreAuthorize("hasRole('MCP_ADMIN')")
+    @CasMcpTenantAware
     public ConsentDecisions findConsentDecisions(
         @McpToolParam(description = "The username (principal id) of the person")
         final String username) {
@@ -46,8 +49,10 @@ public class CasConsentTools {
             return new ConsentDecisions(username, 0, List.of(), "Attribute consent is not configured");
         }
         val builder = consentDecisionBuilder.getIfAvailable();
+        val inTenant = CasMcpTenants.scope();
         val decisions = repository.findConsentDecisions(username)
             .stream()
+            .filter(decision -> inTenant.test(decision.getTenant()))
             .sorted(Comparator.comparing(ConsentDecision::getCreatedDate, Comparator.nullsLast(Comparator.<LocalDateTime>reverseOrder())))
             .map(decision -> summarize(decision, builder))
             .toList();

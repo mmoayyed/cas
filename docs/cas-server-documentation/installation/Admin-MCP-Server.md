@@ -32,21 +32,26 @@ CAS settings. Unless a version is set, the server reports the version of CAS.
 
 Streamable HTTP sessions live in the memory of the CAS node that started them. When CAS runs as a cluster, route the
 requests of an MCP session to the same node, for example with a load balancer that keeps requests carrying the same
-`Mcp-Session-Id` header on one node; a request that reaches another node is refused as one for an unknown session, and the
-client has to connect again. Who each session belongs to is kept in the
+`Mcp-Session-Id` header on one node; a request that reaches another node is refused as one for an unknown session, so a
+load balancer must send each session back to its node. Who each session belongs to is kept in the
 [ticket registry](../ticketing/Configuring-Ticketing-Components.html), so every node can list and end the sessions of all
 nodes; with a ticket registry that is not shared between nodes, each node only knows its own.
 
-A session that is not used for thirty minutes is ended, and a CAS node keeps at most a thousand sessions at once; a client
-whose session has ended starts a new one, and a client that would start one more session than allowed is refused until
-others end. Both limits can be changed in CAS settings. Each session belongs to the user who started it, and to the OAuth
+A session that is not used for thirty minutes is ended, unless sessions are set to have no idle timeout and are kept until
+they are ended or their node stops (a node that stops abruptly leaves its sessions listed until an administrator ends
+them), and a CAS node keeps at most a thousand sessions at once; a client whose session has ended starts a new
+one, and a client that would start one more session than allowed is refused until others end. Both limits can be changed
+in CAS settings. Each session belongs to the user who started it, and to the OAuth
 client when the user presented an access token: a request from anyone else that names the session is answered as one for
 an unknown session, and the attempt is recorded in the audit log.
 
 Administrators can list the sessions of all nodes, with the user and OAuth client of each and when it was started and
 last used, and end one from any node, so that its client has to start a new session; sessions are named by a reference
 derived from the session identifier, which is never shown, and when a session was last used is recorded about once a
-minute. Ending a session is recorded in the audit log. [Palantir](Admin-Dashboard.html) shows them on its *MCP Server* page.
+minute. Ending a session is recorded in the audit log. A session that was ended, by an administrator on any node or because
+it was not used for too long, stops counting against the sessions its node keeps once that node handles its next MCP
+request: right away when it was ended on that node or when its client names it, and within about a minute otherwise.
+[Palantir](Admin-Dashboard.html) shows the sessions on its *MCP Server* page.
 
 {% include_cached actuators.html endpoints="mcpSessions,mcpServer" casModule="cas-server-support-mcp" %}
 
@@ -211,6 +216,38 @@ MCP clients usually have no prior relationship with CAS. Besides applications re
 can identify themselves with [client ID metadata documents](../authentication/OIDC-Authentication-Client-ID-Metadata-Documents.html),
 which the MCP authorization specification recommends, or register through
 [dynamic client registration](../authentication/OIDC-Authentication-Dynamic-Registration.html).
+
+### Multitenancy
+
+When [multitenancy](../multitenancy/Multitenancy-Overview.html) is turned on, an MCP request acts in a tenant by naming it
+with the `X-Tenant-Id` header. A tenant that CAS does not know is refused with `400`, rather than taken as no tenant at all.
+Within a tenant, the tools only see what belongs to it: the single sign-on sessions, tickets and OAuth tokens issued in it,
+the authentication events and audit records recorded in it, and the one-time password devices registered and the consent
+decisions made in it; records that belong to no tenant are not part of any tenant. People and applications are resolved
+the way the tenant resolves them, with its own attribute repositories when it defines any. A request without the header
+acts outside any tenant and sees the records of every tenant, as the other administrative endpoints do. An MCP session
+belongs to the tenant it was started in: a request that names another tenant, or none, is answered as for an unknown
+session.
+
+A tenant may define its own MCP administrators and operators in its properties, with the same kind of attribute rules that
+CAS applies to the people behind access tokens. A person whom only the rules of one tenant make an administrator or an
+operator, and anyone whose access token was issued in a tenant, may act in that tenant alone: their requests act in it
+without the header, and a request that names another tenant is refused with `403`. A person that the rules of several
+tenants cover has to name one. Basic users, and people whom the rules of CAS cover, may act in any tenant.
+
+Callers bound to a tenant are only offered the tools that are limited to a tenant: `findSessions`,
+`findSessionsWithAttribute`, `findTicket`, `previewLogout`, `revokeSessions`, `findOAuthTokens`, `revokeOAuthTokens`,
+`findAuthenticationEvents`, `findAuditRecords`, `findOneTimeTokenAccounts`, `removeOneTimeTokenAccounts`,
+`findConsentDecisions`, `revokeConsentDecisions`, `findPerson`, `evaluateAccess`, `previewAttributeRelease`,
+`previewValidationResponse`, `evaluateMultifactorTriggers`, `findTenant`, which only finds their own tenant,
+`inspectCertificate` and `geolocateAddress`. The other tools read or change what the whole deployment shares, such as
+registered services, settings, log levels, signing keys and SAML2 metadata, or records that belong to no tenant, such as
+trusted devices, WebAuthn devices and throttled logins: they are not listed to such callers and are refused, and
+audited as denied, when called, as are the resources and the completion of arguments. Callers that may act in any tenant keep every tool, and the tools
+that are not limited to a tenant ignore the tenant the request names.
+
+The [MCP sessions](#transport) endpoint lists and ends only the sessions of a tenant when the request names it with the
+same header, and the MCP Server page of [Palantir](Admin-Dashboard.html) can act in a tenant.
 
 ## Tools
 

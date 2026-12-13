@@ -2,6 +2,8 @@ package org.apereo.cas.mcp.tools;
 
 import module java.base;
 import org.apereo.cas.authentication.OneTimeTokenAccount;
+import org.apereo.cas.mcp.CasMcpTenantAware;
+import org.apereo.cas.mcp.CasMcpTenants;
 import org.apereo.cas.otp.repository.credentials.OneTimeTokenCredentialRepository;
 import com.fasterxml.jackson.annotation.JsonInclude;
 import lombok.RequiredArgsConstructor;
@@ -37,6 +39,7 @@ public class CasOneTimeTokenTools {
         annotations = @McpTool.McpAnnotations(readOnlyHint = true, destructiveHint = false,
             idempotentHint = true, openWorldHint = false))
     @PreAuthorize("hasRole('MCP_ADMIN')")
+    @CasMcpTenantAware
     public OneTimeTokenAccounts findOneTimeTokenAccounts(
         @McpToolParam(description = "The username (principal id) of the person")
         final String username) {
@@ -44,8 +47,10 @@ public class CasOneTimeTokenTools {
         if (repository == null) {
             return new OneTimeTokenAccounts(username, 0, List.of(), "One-time password multifactor authentication is not configured");
         }
+        val inTenant = CasMcpTenants.scope();
         val accounts = repository.get(username)
             .stream()
+            .filter(account -> inTenant.test(account.getTenant()))
             .sorted(Comparator.comparing(OneTimeTokenAccount::getRegistrationDate,
                 Comparator.nullsLast(Comparator.<ZonedDateTime>reverseOrder())))
             .map(CasOneTimeTokenTools::summarize)

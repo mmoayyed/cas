@@ -4,6 +4,8 @@ import module java.base;
 import org.apereo.cas.authentication.Authentication;
 import org.apereo.cas.authentication.principal.Service;
 import org.apereo.cas.mcp.CasMcpSessionReferences;
+import org.apereo.cas.mcp.CasMcpTenantAware;
+import org.apereo.cas.mcp.CasMcpTenants;
 import org.apereo.cas.ticket.AuthenticationAwareTicket;
 import org.apereo.cas.ticket.PropertiesAwareTicket;
 import org.apereo.cas.ticket.RenewableServiceTicket;
@@ -52,6 +54,7 @@ public class CasTicketRegistryTools {
         annotations = @McpTool.McpAnnotations(readOnlyHint = true, destructiveHint = false,
             idempotentHint = true, openWorldHint = false))
     @PreAuthorize("hasRole('MCP_ADMIN')")
+    @CasMcpTenantAware
     public TicketSummary findTicket(
         @McpToolParam(description = "The id of the ticket to look up, or a session reference returned by findSessions")
         final String ticketId,
@@ -119,18 +122,21 @@ public class CasTicketRegistryTools {
         annotations = @McpTool.McpAnnotations(readOnlyHint = true, destructiveHint = false,
             idempotentHint = true, openWorldHint = false))
     @PreAuthorize("hasRole('MCP_ADMIN')")
+    @CasMcpTenantAware
     public UserSessions findSessions(
         @McpToolParam(description = "The username (principal id) of the person")
         final String username) {
+        val inTenant = CasMcpTenants.scope();
         try (val sessions = ticketRegistry.getSessionsFor(username)) {
-            val summaries = sessions
+            val found = sessions
                 .filter(TicketGrantingTicket.class::isInstance)
                 .map(TicketGrantingTicket.class::cast)
+                .filter(ticket -> inTenant.test(ticket.getTenantId()))
                 .sorted(Comparator.comparing(TicketGrantingTicket::getCreationTime, Comparator.nullsLast(Comparator.<ZonedDateTime>reverseOrder())))
-                .limit(MAX_SESSIONS)
-                .map(CasTicketRegistryTools::summarize)
                 .toList();
-            return new UserSessions(username, ticketRegistry.countSessionsFor(username), summaries);
+            val summaries = found.stream().limit(MAX_SESSIONS).map(CasTicketRegistryTools::summarize).toList();
+            val count = CasMcpTenants.currentTenant() == null ? ticketRegistry.countSessionsFor(username) : found.size();
+            return new UserSessions(username, count, summaries);
         }
     }
 
@@ -149,15 +155,18 @@ public class CasTicketRegistryTools {
         annotations = @McpTool.McpAnnotations(readOnlyHint = true, destructiveHint = false,
             idempotentHint = true, openWorldHint = false))
     @PreAuthorize("hasRole('MCP_ADMIN')")
+    @CasMcpTenantAware
     public AttributeSessions findSessionsWithAttribute(
         @McpToolParam(description = "The name of the principal or authentication attribute")
         final String attributeName,
         @McpToolParam(description = "The attribute value to look for")
         final String attributeValue) {
+        val inTenant = CasMcpTenants.scope();
         try (val sessions = ticketRegistry.getSessionsWithAttributes(Map.of(attributeName, List.of(attributeValue)))) {
             val summaries = sessions
                 .filter(TicketGrantingTicket.class::isInstance)
                 .map(TicketGrantingTicket.class::cast)
+                .filter(ticket -> inTenant.test(ticket.getTenantId()))
                 .limit(MAX_SESSIONS)
                 .map(CasTicketRegistryTools::summarize)
                 .toList();

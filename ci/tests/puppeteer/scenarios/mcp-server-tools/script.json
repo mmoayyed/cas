@@ -1,5 +1,5 @@
 {
-  "dependencies": "mcp,json-service-registry,rest,events-memory,surrogate-webflow,throttle",
+  "dependencies": "mcp,json-service-registry,rest,events-memory,surrogate-webflow,throttle,multitenancy",
   "properties": [
     "--cas.server.name=https://localhost:8443",
     "--cas.server.prefix=${cas.server.name}/cas",
@@ -14,6 +14,9 @@
 
     "--cas.service-registry.core.init-from-json=false",
     "--cas.service-registry.json.location=file:${PWD}/ci/tests/puppeteer/scenarios/${SCENARIO}/services",
+
+    "--cas.multitenancy.core.enabled=true",
+    "--cas.multitenancy.json.location=file:${PWD}/ci/tests/puppeteer/scenarios/${SCENARIO}/tenants.json",
 
     "--cas.monitor.endpoints.json.location=file:${PWD}/ci/tests/puppeteer/scenarios/${SCENARIO}/users.json"
   ]

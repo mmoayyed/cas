@@ -2,6 +2,8 @@ package org.apereo.cas.mcp.tools;
 
 import module java.base;
 import org.apereo.cas.consent.ConsentRepository;
+import org.apereo.cas.mcp.CasMcpTenantAware;
+import org.apereo.cas.mcp.CasMcpTenants;
 import org.apereo.cas.util.function.FunctionUtils;
 import com.fasterxml.jackson.annotation.JsonInclude;
 import io.modelcontextprotocol.server.McpSyncServerExchange;
@@ -25,7 +27,8 @@ public class CasConsentAdministrationTools {
     private final ObjectProvider<ConsentRepository> consentRepository;
 
     /**
-     * Revoke the attribute consent decisions of a person.
+     * Revoke the attribute consent decisions of a person. Within a tenant, only the decisions made in that tenant are
+     * revoked, one by one.
      *
      * @param username   the username
      * @param decisionId the id of a single decision, optional
@@ -39,6 +42,7 @@ public class CasConsentAdministrationTools {
         annotations = @McpTool.McpAnnotations(readOnlyHint = false, destructiveHint = true,
             idempotentHint = true, openWorldHint = false))
     @PreAuthorize("hasRole('MCP_OPERATOR')")
+    @CasMcpTenantAware
     public RevokedConsentDecisions revokeConsentDecisions(
         @McpToolParam(description = "The username (principal id) of the person")
         final String username,
@@ -49,11 +53,22 @@ public class CasConsentAdministrationTools {
         if (repository == null) {
             return new RevokedConsentDecisions(username, 0, "Attribute consent is not configured");
         }
+        val tenant = CasMcpTenants.currentTenant();
+        val inTenant = CasMcpTenants.scope();
         if (decisionId != null) {
             val id = decisionId.longValue();
-            val deleted = FunctionUtils.doUnchecked(() -> repository.deleteConsentDecision(id, username));
+            val withinTenant = tenant == null || repository.findConsentDecisions(username).stream()
+                .anyMatch(decision -> decision.getId() == id && inTenant.test(decision.getTenant()));
+            val deleted = withinTenant && FunctionUtils.doUnchecked(() -> repository.deleteConsentDecision(id, username));
             return new RevokedConsentDecisions(username, deleted ? 1 : 0,
                 deleted ? null : "No consent decision of the person has this id");
+        }
+        if (tenant != null) {
+            val decisions = repository.findConsentDecisions(username).stream()
+                .filter(decision -> inTenant.test(decision.getTenant()))
+                .toList();
+            decisions.forEach(decision -> FunctionUtils.doUnchecked(() -> repository.deleteConsentDecision(decision.getId(), username)));
+            return new RevokedConsentDecisions(username, decisions.size(), null);
         }
         val decisions = repository.findConsentDecisions(username).size();
         FunctionUtils.doUnchecked(() -> repository.deleteConsentDecisions(username));

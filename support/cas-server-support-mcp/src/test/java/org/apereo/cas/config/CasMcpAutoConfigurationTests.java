@@ -97,7 +97,13 @@ import org.apereo.cas.support.saml.services.idp.metadata.cache.CachedMetadataRes
 import org.apereo.cas.support.saml.services.idp.metadata.cache.SamlRegisteredServiceCachingMetadataResolver;
 import org.apereo.cas.support.saml.web.idp.profile.builders.SamlProfileObjectBuilder;
 import org.apereo.cas.syncope.SyncopeUtils;
+import org.apereo.cas.ticket.ExpirationPolicy;
+import org.apereo.cas.ticket.Ticket;
+import org.apereo.cas.ticket.TicketFactory;
+import org.apereo.cas.ticket.TransientSessionTicket;
+import org.apereo.cas.ticket.TransientSessionTicketFactory;
 import org.apereo.cas.ticket.accesstoken.OAuth20AccessToken;
+import org.apereo.cas.ticket.expiration.NeverExpiresExpirationPolicy;
 import org.apereo.cas.ticket.registry.TicketRegistry;
 import org.apereo.cas.token.JwtBuilder;
 import org.apereo.cas.trusted.authentication.api.MultifactorAuthenticationTrustStorage;
@@ -802,10 +808,12 @@ class CasMcpAutoConfigurationTests {
     /**
      * The transport keeps no more sessions than {@code cas.mcp.max-sessions} and ends sessions idle for longer than
      * {@code cas.mcp.session-idle-timeout}, never sooner than twice a keep-alive interval at least as long as the timeout,
-     * since the transport refuses an idle timeout that is not longer than the keep-alive interval; zero keeps sessions.
+     * since the transport refuses an idle timeout that is not longer than the keep-alive interval; zero keeps sessions, and
+     * so do {@code -1} and {@code INFINITE}, which the transport could not schedule as an idle timeout, and the sessions CAS
+     * keeps then never expire either.
      */
     @Test
-    void verifyTransportSessionLimits() {
+    void verifyTransportSessionLimits() throws Throwable {
         val casProperties = new CasConfigurationProperties();
         casProperties.getMcp().setMaxSessions(7).setSessionIdleTimeout("PT10S");
         val streamableHttp = new McpServerStreamableHttpProperties();
@@ -831,6 +839,32 @@ class CasMcpAutoConfigurationTests {
         configuration.casMcpTransportContextCustomizer(casProperties, streamableHttp).customize(withoutIdleTimeout);
         assertNull(ReflectionTestUtils.getField(withoutIdleTimeout, "sessionIdleTimeout"));
         assertEquals(7L, ReflectionTestUtils.getField(withoutIdleTimeout, "maxSessions"));
+
+        for (val infinite : List.of("-1", "INFINITE")) {
+            casProperties.getMcp().setSessionIdleTimeout(infinite);
+            val withInfiniteIdleTimeout = WebMvcStreamableServerTransportProvider.builder();
+            configuration.casMcpTransportContextCustomizer(casProperties, streamableHttp).customize(withInfiniteIdleTimeout);
+            assertNull(ReflectionTestUtils.getField(withInfiniteIdleTimeout, "sessionIdleTimeout"), infinite);
+            assertEquals(7L, ReflectionTestUtils.getField(withInfiniteIdleTimeout, "maxSessions"), infinite);
+
+            val properties = new AtomicReference<Map<?, ?>>();
+            val transientFactory = mock(TransientSessionTicketFactory.class);
+            when(transientFactory.create(anyString(), anyMap())).thenAnswer(invocation -> {
+                properties.set(invocation.getArgument(1));
+                return mock(TransientSessionTicket.class);
+            });
+            val ticketFactory = mock(TicketFactory.class);
+            when(ticketFactory.get(TransientSessionTicket.class)).thenReturn(transientFactory);
+            val ticketRegistry = mock(TicketRegistry.class);
+            when(ticketRegistry.addTicket(any(Ticket.class))).thenThrow(new IllegalStateException("The ticket registry is unavailable"));
+            val sessionRegistry = new CasMcpAutoConfiguration().casMcpSessionRegistry(casProperties,
+                providerOf(TicketRegistry.class, ticketRegistry), providerOf(TicketFactory.class, ticketFactory));
+            sessionRegistry.register(UUID.randomUUID().toString(), "casuser", null, null);
+            assertInstanceOf(NeverExpiresExpirationPolicy.class, Objects.requireNonNull(properties.get()).get(ExpirationPolicy.class.getName()), infinite);
+            val sessions = sessionRegistry.sessions();
+            assertEquals(1, sessions.size(), infinite);
+            assertNull(sessions.getFirst().expires(), infinite);
+        }
     }
 
     private static <T> ObjectProvider<T> providerOf(final Class<T> type, final T bean) {

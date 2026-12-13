@@ -1,6 +1,8 @@
 package org.apereo.cas.mcp.tools;
 
 import module java.base;
+import org.apereo.cas.mcp.CasMcpTenantAware;
+import org.apereo.cas.mcp.CasMcpTenants;
 import org.apereo.cas.otp.repository.credentials.OneTimeTokenCredentialRepository;
 import com.fasterxml.jackson.annotation.JsonInclude;
 import io.modelcontextprotocol.server.McpSyncServerExchange;
@@ -24,7 +26,8 @@ public class CasOneTimeTokenAdministrationTools {
     private final ObjectProvider<OneTimeTokenCredentialRepository> credentialRepository;
 
     /**
-     * Remove the one-time password devices of a person.
+     * Remove the one-time password devices of a person. Within a tenant, only the devices registered in that tenant are
+     * removed, one by one.
      *
      * @param username  the username
      * @param accountId the id of a single device, optional
@@ -39,6 +42,7 @@ public class CasOneTimeTokenAdministrationTools {
         annotations = @McpTool.McpAnnotations(readOnlyHint = false, destructiveHint = true,
             idempotentHint = true, openWorldHint = false))
     @PreAuthorize("hasRole('MCP_OPERATOR')")
+    @CasMcpTenantAware
     public RemovedOneTimeTokenAccounts removeOneTimeTokenAccounts(
         @McpToolParam(description = "The username (principal id) of the person")
         final String username,
@@ -49,14 +53,21 @@ public class CasOneTimeTokenAdministrationTools {
         if (repository == null) {
             return new RemovedOneTimeTokenAccounts(username, 0, "One-time password multifactor authentication is not configured");
         }
+        val inTenant = CasMcpTenants.scope();
         if (accountId != null) {
             val id = accountId.longValue();
-            val found = repository.get(username).stream().anyMatch(account -> account.getId() == id);
+            val found = repository.get(username).stream()
+                .anyMatch(account -> account.getId() == id && inTenant.test(account.getTenant()));
             if (found) {
                 repository.delete(id);
             }
             return new RemovedOneTimeTokenAccounts(username, found ? 1 : 0,
                 found ? null : "No one-time password device of the person has this id");
+        }
+        if (CasMcpTenants.currentTenant() != null) {
+            val accounts = repository.get(username).stream().filter(account -> inTenant.test(account.getTenant())).toList();
+            accounts.forEach(account -> repository.delete(account.getId()));
+            return new RemovedOneTimeTokenAccounts(username, accounts.size(), null);
         }
         val accounts = repository.get(username).size();
         repository.delete(username);

@@ -17,7 +17,6 @@ import org.apereo.cas.authentication.principal.WebApplicationService;
 import org.apereo.cas.authentication.surrogate.SurrogateAuthenticationService;
 import org.apereo.cas.configuration.CasConfigurationProperties;
 import org.apereo.cas.configuration.features.CasFeatureModule;
-import org.apereo.cas.configuration.support.Beans;
 import org.apereo.cas.consent.ConsentDecisionBuilder;
 import org.apereo.cas.consent.ConsentRepository;
 import org.apereo.cas.grouper.GrouperFacade;
@@ -43,6 +42,8 @@ import org.apereo.cas.mcp.CasMcpSessionBindingFilter;
 import org.apereo.cas.mcp.CasMcpSessionRegistry;
 import org.apereo.cas.mcp.CasMcpSessionsEndpoint;
 import org.apereo.cas.mcp.CasMcpSharedCounters;
+import org.apereo.cas.mcp.CasMcpTenantFilter;
+import org.apereo.cas.mcp.CasMcpTenantInterceptor;
 import org.apereo.cas.mcp.CasMcpToolListFilter;
 import org.apereo.cas.mcp.CasMcpToolRateLimitInterceptor;
 import org.apereo.cas.mcp.audit.CasMcpAuditInterceptor;
@@ -177,6 +178,7 @@ import lombok.val;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.Strings;
 import org.opensaml.saml.common.SAMLObject;
+import org.springframework.ai.mcp.annotation.McpComplete;
 import org.springframework.ai.mcp.annotation.McpPrompt;
 import org.springframework.ai.mcp.annotation.McpResource;
 import org.springframework.ai.mcp.annotation.McpTool;
@@ -484,7 +486,7 @@ public class CasMcpAutoConfiguration {
         @Qualifier(TicketFactory.BEAN_NAME)
         final ObjectProvider<TicketFactory> ticketFactory) {
         val mcp = casProperties.getMcp();
-        return new CasMcpSessionRegistry(ticketRegistry, ticketFactory, Beans.newDuration(mcp.getSessionIdleTimeout()), mcp.getMaxSessions());
+        return new CasMcpSessionRegistry(ticketRegistry, ticketFactory, CasMcpSessionRegistry.idleTimeoutOf(mcp.getSessionIdleTimeout()), mcp.getMaxSessions());
     }
 
     @Bean
@@ -514,13 +516,15 @@ public class CasMcpAutoConfiguration {
     /**
      * Secure the MCP endpoint. Only users with an MCP role, or the role that lets a token holder step up to one, may use
      * it, so other users cannot start sessions. Before any credentials are checked, unexpected origins and clients that
-     * fail to authenticate too often are refused; once the user is known, each session is bound to the user who started it.
+     * fail to authenticate too often are refused; once the user is known, the tenant of the request is decided and each
+     * session is bound to the user who started it, in that tenant.
      *
      * @param casProperties                     the CAS properties
      * @param mcpServerStreamableHttpProperties the MCP transport properties
      * @param casMcpAuditor                     the auditor of MCP requests
      * @param casMcpSessionRegistry             the sessions, each bound to the user who started it
      * @param casMcpSharedCounters              the counts all nodes share
+     * @param mcpTransportProvider              the Streamable HTTP transport, which closes the sessions that are no longer kept
      * @return the configurer
      */
     @Bean
@@ -533,7 +537,10 @@ public class CasMcpAutoConfiguration {
         @Qualifier("casMcpSessionRegistry")
         final CasMcpSessionRegistry casMcpSessionRegistry,
         @Qualifier("casMcpSharedCounters")
-        final ObjectProvider<CasMcpSharedCounters> casMcpSharedCounters) {
+        final ObjectProvider<CasMcpSharedCounters> casMcpSharedCounters,
+        final ObjectProvider<WebMvcStreamableServerTransportProvider> mcpTransportProvider,
+        @Qualifier(TenantsManager.BEAN_NAME)
+        final ObjectProvider<TenantsManager> tenantsManager) {
         val endpoint = mcpServerStreamableHttpProperties.getMcpEndpoint();
         return new CasWebSecurityConfigurer<>() {
             @Override
@@ -547,7 +554,9 @@ public class CasMcpAutoConfiguration {
                     .addFilterAfter(new CasMcpAccessFilter(matcher, casProperties, casMcpAuditor, casMcpSharedCounters), SecurityContextHolderFilter.class)
                     .addFilterAfter(new CasMcpEventStreamFilter(PathPatternRequestMatcher.withDefaults().matcher(HttpMethod.GET, endpoint)),
                         AuthorizationFilter.class)
-                    .addFilterAfter(new CasMcpSessionBindingFilter(matcher, casMcpAuditor, casMcpSessionRegistry), AuthorizationFilter.class);
+                    .addFilterAfter(new CasMcpTenantFilter(matcher, tenantsManager, casMcpAuditor), CasMcpEventStreamFilter.class)
+                    .addFilterAfter(new CasMcpSessionBindingFilter(matcher, casMcpAuditor, casMcpSessionRegistry, mcpTransportProvider),
+                        CasMcpTenantFilter.class);
                 return this;
             }
         };
@@ -558,7 +567,8 @@ public class CasMcpAutoConfiguration {
         /**
          * Customize the Streamable HTTP transport: the roles of the caller travel with each request, so that tools can be
          * listed by role; sessions unused for longer than the idle timeout of CAS are ended, never sooner than twice the
-         * keep-alive interval, which the transport requires to be shorter; and a CAS node keeps no more sessions than allowed.
+         * keep-alive interval, which the transport requires to be shorter, while sessions are kept until they are ended
+         * when there is no idle timeout (zero, {@code -1} or {@code INFINITE}); and a CAS node keeps no more sessions than allowed.
          *
          * @param casProperties                     the CAS properties
          * @param mcpServerStreamableHttpProperties the MCP transport properties
@@ -570,7 +580,7 @@ public class CasMcpAutoConfiguration {
             final CasConfigurationProperties casProperties,
             final McpServerStreamableHttpProperties mcpServerStreamableHttpProperties) {
             val mcp = casProperties.getMcp();
-            val idleTimeout = Beans.newDuration(mcp.getSessionIdleTimeout());
+            val idleTimeout = CasMcpSessionRegistry.idleTimeoutOf(mcp.getSessionIdleTimeout());
             val keepAlive = mcpServerStreamableHttpProperties.getKeepAliveInterval();
             return builder -> {
                 builder.contextExtractor(CasMcpToolListFilter::toTransportContext).maxSessions(mcp.getMaxSessions());
@@ -585,7 +595,8 @@ public class CasMcpAutoConfiguration {
         public McpServerCustomizer<McpServer.SyncSpecification<?>> casMcpToolListCustomizer(
             final ConfigurableApplicationContext applicationContext) {
             return specification -> specification.addToolFilter(
-                new CasMcpToolListFilter(CasMcpToolListFilter.findOperatorTools(applicationContext.getBeanFactory())));
+                new CasMcpToolListFilter(CasMcpToolListFilter.findOperatorTools(applicationContext.getBeanFactory()),
+                    CasMcpToolListFilter.findTenantAwareTools(applicationContext.getBeanFactory())));
         }
     }
 
@@ -804,6 +815,8 @@ public class CasMcpAutoConfiguration {
             final ObjectProvider<PrincipalResolver> principalResolver,
             @Qualifier("oauthProofOfPossessionValidator")
             final ObjectProvider<OAuth20ProofOfPossessionValidator> oauthProofOfPossessionValidator,
+            @Qualifier(TenantsManager.BEAN_NAME)
+            final ObjectProvider<TenantsManager> tenantsManager,
             final ConfigurableApplicationContext applicationContext) {
             val endpoint = mcpServerStreamableHttpProperties.getMcpEndpoint();
             val protectedResource = CasMcpProtectedResource.of(casProperties, endpoint);
@@ -820,7 +833,7 @@ public class CasMcpAutoConfiguration {
                     val filter = new CasMcpBearerTokenAuthenticationFilter(matcher, protectedResource,
                         casProperties.getMcp().getOauth(), ticketRegistry.getObject(), servicesManager.getObject(), accessTokenJwtBuilder,
                         principalResolver.getObject(), oauthProofOfPossessionValidator,
-                        CasMcpToolListFilter.findOperatorTools(applicationContext.getBeanFactory()));
+                        CasMcpToolListFilter.findOperatorTools(applicationContext.getBeanFactory()), tenantsManager);
                     http.addFilterBefore(filter, BasicAuthenticationFilter.class)
                         .exceptionHandling(customizer -> customizer.defaultAuthenticationEntryPointFor(
                             new CasMcpAuthenticationEntryPoint(matcher, protectedResource), matcher));
@@ -1369,7 +1382,8 @@ public class CasMcpAutoConfiguration {
 
     /**
      * Interceptors of MCP calls. The observation of each call comes right after its audit, before method security, so that
-     * denied calls are measured too. Past method security, the rate limit comes first, so that a call over the limit is
+     * denied calls are measured too, and then the refusal of tools, resources and completions that are not limited to a
+     * tenant, for callers bound to one. Past method security, the rate limit comes first, so that a call over the limit is
      * refused before the person is asked to confirm it, then the confirmation of tools that change CAS and the deadline of
      * tools that call systems outside of CAS.
      */
@@ -1384,6 +1398,18 @@ public class CasMcpAutoConfiguration {
                 .union(new AnnotationMatchingPointcut(null, McpPrompt.class, true));
             val advisor = new DefaultPointcutAdvisor(pointcut, new CasMcpObservationInterceptor(observationRegistry));
             advisor.setOrder(Ordered.HIGHEST_PRECEDENCE + 1);
+            return advisor;
+        }
+
+        @Bean
+        @Role(BeanDefinition.ROLE_INFRASTRUCTURE)
+        @ConditionalOnMissingBean(name = "casMcpTenantAdvisor")
+        public static Advisor casMcpTenantAdvisor() {
+            val pointcut = new ComposablePointcut(new AnnotationMatchingPointcut(null, McpTool.class, true))
+                .union(new AnnotationMatchingPointcut(null, McpResource.class, true))
+                .union(new AnnotationMatchingPointcut(null, McpComplete.class, true));
+            val advisor = new DefaultPointcutAdvisor(pointcut, new CasMcpTenantInterceptor());
+            advisor.setOrder(Ordered.HIGHEST_PRECEDENCE + 2);
             return advisor;
         }
 

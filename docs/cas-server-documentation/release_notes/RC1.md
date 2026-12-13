@@ -494,6 +494,14 @@ The [MCP server](../installation/Admin-MCP-Server.html) offers more tools, promp
 - {: .new data-area="operations"} Every MCP tool call, resource read and prompt request is
   [timed and traced](../installation/Admin-MCP-Server.html#metrics-and-tracing) by kind, name and outcome, as a span within
   the span of its HTTP request when tracing is included.
+- {: .new data-area="operations"} The MCP server [acts within a tenant](../installation/Admin-MCP-Server.html#multitenancy)
+  named by the `X-Tenant-Id` header: sessions, tokens, events, audit records, one-time password devices and consent
+  decisions of other tenants are left out, people are resolved the way the tenant does, and a session stays in the tenant
+  it was started in. An unknown tenant is refused instead of being ignored. A tenant may name its own MCP administrators and
+  operators with `cas.mcp.oauth.required-attributes`{: .cas-setting} and
+  `cas.mcp.oauth.operator-required-attributes`{: .cas-setting} in its properties; they, and callers whose token was issued
+  in a tenant, act in that tenant alone and are offered only the tools limited to a tenant. Palantir's MCP Server page can
+  act in a tenant.
 
 ### REST Ticket API
 {: .fixed data-area="protocols"}

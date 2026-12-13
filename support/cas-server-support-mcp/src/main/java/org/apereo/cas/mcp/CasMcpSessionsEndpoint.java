@@ -29,7 +29,8 @@ import org.springframework.web.bind.annotation.PathVariable;
  * Lists the MCP sessions of all CAS nodes, as the ticket registry keeps them, with the user and OAuth client each is bound
  * to and when it was started and last used, and lets an administrator end one from any node. Sessions are named by their
  * reference, never their identifier, which a client presents to use the session. Ending a session is audited; its client
- * starts a new session with its next request. It also summarizes the MCP calls this node measured.
+ * starts a new session with its next request. A request that names a tenant with the tenant header only lists and ends
+ * the sessions started in that tenant. It also summarizes the MCP calls this node measured.
  *
  * @author Misagh Moayyed
  * @since 8.2.0
@@ -54,14 +55,18 @@ public class CasMcpSessionsEndpoint extends BaseCasRestActuatorEndpoint {
     }
 
     /**
-     * List the MCP sessions of all nodes.
+     * List the MCP sessions of all nodes, or of the tenant the request names.
      *
      * @return the sessions, the most recently used first
      */
     @GetMapping(produces = MediaType.APPLICATION_JSON_VALUE)
     @Operation(summary = "List the MCP sessions of all CAS nodes, the most recently used first")
     public List<CasMcpSessionRegistry.McpSession> sessions() {
-        return sessionRegistry.stream().flatMap(registry -> registry.sessions().stream()).toList();
+        val inTenant = CasMcpTenants.scope();
+        return sessionRegistry.stream()
+            .flatMap(registry -> registry.sessions().stream())
+            .filter(session -> inTenant.test(session.tenant()))
+            .toList();
     }
 
     /**
@@ -91,7 +96,7 @@ public class CasMcpSessionsEndpoint extends BaseCasRestActuatorEndpoint {
     }
 
     /**
-     * End an MCP session, whichever node started it.
+     * End an MCP session, whichever node started it; a request that names a tenant only ends a session of that tenant.
      *
      * @param reference the reference of the session
      * @return the ended session, or {@code 404} when no node has a session with that reference
@@ -100,6 +105,9 @@ public class CasMcpSessionsEndpoint extends BaseCasRestActuatorEndpoint {
     @Operation(summary = "End an MCP session of any CAS node; its client starts a new session with its next request",
         parameters = @Parameter(name = "reference", required = true, in = ParameterIn.PATH, description = "The reference of the session"))
     public ResponseEntity<CasMcpSessionRegistry.McpSession> end(@PathVariable final String reference) {
+        if (CasMcpTenants.currentTenant() != null && sessions().stream().noneMatch(session -> session.reference().equals(reference))) {
+            return ResponseEntity.notFound().build();
+        }
         val ended = sessionRegistry.stream().flatMap(registry -> registry.end(reference).stream()).findFirst();
         ended.ifPresent(session -> auditor.ifAvailable(instance -> instance.recordSessionEnded(new CasMcpOperation(currentAdministrator(),
             "session", Map.of("session", session.reference(), "user", session.user()), CasMcpOperation.Outcome.SUCCESS, session.client()))));

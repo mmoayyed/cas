@@ -207,7 +207,10 @@ failed or throttled authentications and access tokens that lack a scope, and the
 requests per hour by outcome when the audit storage can count them, and the slowest tools, resources and prompts this
 CAS node ran since it started, by average and longest time, with how often each was called and failed. *Sessions* lists
 the MCP sessions of all CAS nodes that share the ticket registry, with the user and client of each and when it was
-started and last used, and ends one from its menu; its client then has to start a new session.
+started and last used, and ends one from its menu; its client then has to start a new session. When CAS knows [tenants](../multitenancy/Multitenancy-Overview.html), a
+picker above the tabs makes the page act in one of them: the workbench connects again in that tenant, so that it lists and
+runs tools the way the [MCP server](Admin-MCP-Server.html#multitenancy) does for the tenant, and *Access* and *Sessions* only
+show the requests and sessions of the tenant.
 
 *System Metrics* opens on a board of pinned metrics, each with its current value in its own unit, a trend while the
 page is open and a warning when usage passes three quarters or nine tenths; the pins are kept in the browser. The

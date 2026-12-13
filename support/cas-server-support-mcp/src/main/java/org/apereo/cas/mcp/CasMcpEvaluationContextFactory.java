@@ -58,6 +58,8 @@ public class CasMcpEvaluationContextFactory {
      * Build the evaluation context for a person signing in to an application. The username is handed to the principal
      * resolvers as the current principal, the way an authentication handler hands over the principal it authenticated,
      * so that a deployment without attribute repositories still resolves the person rather than an unknown principal.
+     * Within a tenant, the application and the credential carry the tenant, so that the person is resolved, and the
+     * application judged, the way that tenant does.
      *
      * @param username   the username of the person
      * @param serviceUrl the application URL
@@ -66,8 +68,15 @@ public class CasMcpEvaluationContextFactory {
     public CasMcpEvaluationContext build(final String username, final String serviceUrl) {
         val service = Objects.requireNonNull(serviceFactory.createService(serviceUrl),
             () -> "Unable to build a service for " + serviceUrl);
+        val tenant = CasMcpTenants.currentTenant();
+        if (tenant != null) {
+            service.setTenant(tenant);
+        }
         val registeredService = servicesManager.findServiceBy(service);
         val credential = new BasicIdentifiableCredential(username);
+        if (tenant != null) {
+            credential.getCredentialMetadata().setTenant(tenant);
+        }
         val principal = Objects.requireNonNull(FunctionUtils.doUnchecked(() -> principalResolver.resolve(credential,
                 Optional.ofNullable(PRINCIPAL_FACTORY.createPrincipal(username)), Optional.empty(), Optional.of(service))),
             () -> "Unable to resolve a principal for " + username);

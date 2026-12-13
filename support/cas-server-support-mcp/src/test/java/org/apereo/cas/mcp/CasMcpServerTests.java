@@ -4,12 +4,15 @@ import module java.base;
 import org.apereo.cas.audit.spi.MockAuditTrailManager;
 import org.apereo.cas.authentication.CoreAuthenticationTestUtils;
 import org.apereo.cas.authentication.mfa.TestMultifactorAuthenticationProvider;
+import org.apereo.cas.authentication.principal.PrincipalResolver;
 import org.apereo.cas.configuration.CasConfigurationProperties;
+import org.apereo.cas.configuration.model.support.mcp.McpOAuthProperties;
 import org.apereo.cas.consent.ConsentDecisionBuilder;
 import org.apereo.cas.consent.ConsentRepository;
 import org.apereo.cas.mcp.audit.CasMcpAuditor;
 import org.apereo.cas.mcp.audit.CasMcpOperation;
 import org.apereo.cas.mcp.oauth.CasMcpAuthenticationEntryPoint;
+import org.apereo.cas.mcp.oauth.CasMcpBearerTokenAuthentication;
 import org.apereo.cas.mcp.oauth.CasMcpBearerTokenAuthenticationFilter;
 import org.apereo.cas.mcp.oauth.CasMcpProtectedResource;
 import org.apereo.cas.mcp.prompts.CasMcpPrompts;
@@ -29,6 +32,7 @@ import org.apereo.cas.support.events.dao.CasEvent;
 import org.apereo.cas.support.oauth.OAuth20Constants;
 import org.apereo.cas.support.oauth.OAuth20GrantTypes;
 import org.apereo.cas.support.oauth.OAuth20ResponseTypes;
+import org.apereo.cas.support.oauth.validator.OAuth20ProofOfPossessionValidator;
 import org.apereo.cas.test.CasTestExtension;
 import org.apereo.cas.ticket.TicketFactory;
 import org.apereo.cas.ticket.TicketGrantingTicket;
@@ -38,6 +42,7 @@ import org.apereo.cas.ticket.accesstoken.OAuth20AccessToken;
 import org.apereo.cas.ticket.accesstoken.OAuth20DefaultAccessToken;
 import org.apereo.cas.ticket.expiration.NeverExpiresExpirationPolicy;
 import org.apereo.cas.ticket.registry.TicketRegistry;
+import org.apereo.cas.token.JwtBuilder;
 import org.apereo.cas.util.CasVersion;
 import org.apereo.cas.util.DefaultUniqueTicketIdGenerator;
 import org.apereo.cas.util.EncodingUtils;
@@ -71,12 +76,16 @@ import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.beans.factory.support.StaticListableBeanFactory;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.security.authentication.InsufficientAuthenticationException;
 import org.springframework.security.authentication.TestingAuthenticationToken;
+import org.springframework.security.core.Authentication;
+import org.springframework.security.core.authority.SimpleGrantedAuthority;
+import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.web.authentication.www.BasicAuthenticationEntryPoint;
 import org.springframework.security.web.servlet.util.matcher.PathPatternRequestMatcher;
 import org.springframework.test.context.TestPropertySource;
@@ -315,8 +324,9 @@ class CasMcpServerTests {
             assertFalse(ticket.getProperties().toString().contains(sessionId));
             val otherNode = new CasMcpSessionRegistry(providerOf(TicketRegistry.class, ticketRegistry),
                 providerOf(TicketFactory.class, ticketFactory), Duration.ofMinutes(30), 10);
-            assertTrue(otherNode.use(sessionId, "mcpadmin", null));
-            assertFalse(otherNode.use(sessionId, "mcpadmin", "some-client"));
+            assertTrue(otherNode.use(sessionId, "mcpadmin", null, null));
+            assertFalse(otherNode.use(sessionId, "mcpadmin", "some-client", null));
+            assertFalse(otherNode.use(sessionId, "mcpadmin", null, "some-tenant"));
             assertTrue(otherNode.sessions().stream().anyMatch(session -> reference.equals(session.reference())));
             val listed = casMcpSessionsEndpoint.sessions().stream()
                 .filter(session -> reference.equals(session.reference())).findFirst().orElseThrow();
@@ -465,10 +475,6 @@ class CasMcpServerTests {
             val request = newMcpRequest(username);
             request.setRemoteAddr(address);
             return request;
-        }
-
-        private static <T> ObjectProvider<T> providerOf(final Class<T> type, final T bean) {
-            return new StaticListableBeanFactory(Map.<String, Object>of(type.getSimpleName(), bean)).getBeanProvider(type);
         }
 
         @Test
@@ -1059,6 +1065,53 @@ class CasMcpServerTests {
             assertTrue(JsonPath.<List<String>>read(unknown, "$.knownTenants").contains(tenant.getId()), unknown);
         }
 
+        /**
+         * A request names its tenant with the tenant header: an unknown tenant is refused, the tools only see the records
+         * of the tenant, and the session belongs to the tenant it was started in.
+         */
+        @Test
+        void verifyRequestsActWithinTenant() throws Throwable {
+            val tenant = newTenant(tenantsManager, Map.of());
+            val other = newTenant(tenantsManager, Map.of());
+            mockMvc.perform(post(MCP_ENDPOINT)
+                    .with(inTenant(MCP_ADMIN, "unknown-" + UUID.randomUUID()))
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .accept(MediaType.APPLICATION_JSON, MediaType.TEXT_EVENT_STREAM)
+                    .content(jsonRpcRequest("initialize", "{}")))
+                .andExpect(status().isBadRequest());
+
+            val username = "tenantuser-" + UUID.randomUUID();
+            for (val tenantId : Arrays.asList(tenant.getId(), null)) {
+                val authentication = CoreAuthenticationTestUtils.getAuthentication(username);
+                val ticket = new TicketGrantingTicketImpl(new DefaultUniqueTicketIdGenerator().getNewTicketId(TicketGrantingTicket.PREFIX),
+                    authentication, NeverExpiresExpirationPolicy.INSTANCE);
+                ticket.setTenantId(tenantId);
+                ticketRegistry.addTicket(ticket);
+            }
+            val administrator = inTenant(MCP_ADMIN, tenant.getId());
+            val sessionId = initialize(administrator);
+            val withinTenant = send(administrator, sessionId, callToolRequest("findSessions", "{\"username\":\"%s\"}".formatted(username)));
+            assertEquals(1, JsonPath.<Number>read(withinTenant, "$.result.structuredContent.count").intValue(), withinTenant);
+            val everywhere = send(MCP_ADMIN, initialize(MCP_ADMIN), callToolRequest("findSessions", "{\"username\":\"%s\"}".formatted(username)));
+            assertEquals(2, JsonPath.<Number>read(everywhere, "$.result.structuredContent.count").intValue(), everywhere);
+
+            val lookup = send(administrator, sessionId, callToolRequest("findTenant", "{\"tenantId\":\"%s\"}".formatted(other.getId())));
+            val result = JsonPath.<String>read(lookup, "$.result.content[0].text");
+            assertEquals(List.of(tenant.getId()), JsonPath.read(result, "$.knownTenants"), result);
+
+            assertTrue(casMcpSessionsEndpoint.sessions().stream()
+                .anyMatch(session -> tenant.getId().equals(session.tenant()) && session.reference().equals(CasMcpSessionRegistry.referenceOf(sessionId))));
+            for (val elsewhere : List.of(inTenant(MCP_ADMIN, other.getId()), MCP_ADMIN)) {
+                mockMvc.perform(post(MCP_ENDPOINT)
+                        .with(elsewhere)
+                        .header(MCP_SESSION_ID, sessionId)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .accept(MediaType.APPLICATION_JSON, MediaType.TEXT_EVENT_STREAM)
+                        .content(jsonRpcRequest("tools/list", "{}")))
+                    .andExpect(status().isNotFound());
+            }
+        }
+
         private String toolResult(final String sessionId, final String tool, final String serviceUrl) throws Exception {
             val response = send(MCP_ADMIN, sessionId,
                 callToolRequest(tool, "{\"username\":\"casuser\",\"service\":\"%s\"}".formatted(serviceUrl)));
@@ -1161,6 +1214,17 @@ class CasMcpServerTests {
         @Qualifier("casMcpAuditor")
         private RecordingCasMcpAuditor casMcpAuditor;
 
+        @Autowired
+        @Qualifier(TenantsManager.BEAN_NAME)
+        private TenantsManager tenantsManager;
+
+        @Autowired
+        @Qualifier(PrincipalResolver.BEAN_NAME_PRINCIPAL_RESOLVER)
+        private PrincipalResolver principalResolver;
+
+        @Autowired
+        private CasConfigurationProperties casProperties;
+
         @Test
         void verifyAdministratorToken() throws Throwable {
             val clientId = registerOidcClient(servicesManager, true);
@@ -1235,6 +1299,81 @@ class CasMcpServerTests {
         @Test
         void verifyBasicAuthenticationStillWorks() throws Throwable {
             assertNotNull(initialize(MCP_ADMIN));
+        }
+
+        /**
+         * A token issued in a tenant acts in that tenant alone: the tenant is implied when the request names none, another
+         * tenant is refused, and only the tools limited to a tenant are offered and may be called.
+         */
+        @Test
+        void verifyTokenIssuedInTenantActsInTenant() throws Throwable {
+            val tenant = newTenant(tenantsManager, Map.of());
+            val other = newTenant(tenantsManager, Map.of());
+            val clientId = registerOidcClient(servicesManager, true);
+            val id = newAccessToken(ticketRegistry, clientId, Set.of("mcp:read"), Set.of(RESOURCE), Map.of(), Map.of());
+            val accessToken = (OAuth20DefaultAccessToken) ticketRegistry.getTicket(id, OAuth20AccessToken.class);
+            accessToken.setTenantId(tenant.getId());
+            ticketRegistry.updateTicket(accessToken);
+            val token = bearer(id);
+            val sessionId = initialize(token);
+            val tools = JsonPath.<List<String>>read(send(token, sessionId, jsonRpcRequest("tools/list", "{}")), "$.result.tools[*].name");
+            assertTrue(tools.containsAll(List.of("findSessions", "findPerson", "findTenant")), tools::toString);
+            assertFalse(tools.contains("describeDeployment"), tools::toString);
+            val refused = send(token, sessionId, callToolRequest("describeDeployment", "{}"));
+            assertTrue(isToolError(refused), refused);
+            assertTrue(casMcpAuditor.getOperations().stream().anyMatch(operation -> "describeDeployment".equals(operation.operation())
+                && operation.outcome() == CasMcpOperation.Outcome.DENIED && clientId.equals(operation.client())));
+            val completion = mockMvc.perform(post(MCP_ENDPOINT)
+                    .with(token)
+                    .header(MCP_SESSION_ID, sessionId)
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .accept(MediaType.APPLICATION_JSON, MediaType.TEXT_EVENT_STREAM)
+                    .content(jsonRpcRequest("completion/complete", """
+                        {"ref":{"type":"ref/resource","uri":"cas://settings/{name}"},"argument":{"name":"name","value":"server.na"}}
+                        """)))
+                .andReturn()
+                .getResponse()
+                .getContentAsString(StandardCharsets.UTF_8);
+            assertFalse(completion.contains("cas.server.name"), completion);
+            mockMvc.perform(post(MCP_ENDPOINT)
+                    .with(inTenant(token, other.getId()))
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .accept(MediaType.APPLICATION_JSON, MediaType.TEXT_EVENT_STREAM)
+                    .content(jsonRpcRequest("initialize", "{}")))
+                .andExpect(status().isForbidden());
+        }
+
+        /**
+         * A person whom only the MCP rules of a tenant make an MCP administrator is bound to that tenant, whether the
+         * request names it or not.
+         */
+        @Test
+        void verifyTenantRulesBindCallers() throws Throwable {
+            val tenant = newTenant(tenantsManager, Map.of("cas.mcp.oauth.required-attributes.mail", "casuser@apereo.org"));
+            try {
+                val clientId = registerOidcClient(servicesManager, true);
+                val id = newAccessToken(ticketRegistry, clientId, Set.of("mcp:read"), Set.of(RESOURCE), Map.of(), Map.of());
+                val filter = new CasMcpBearerTokenAuthenticationFilter(PathPatternRequestMatcher.withDefaults().matcher(MCP_ENDPOINT),
+                    CasMcpProtectedResource.of(casProperties, MCP_ENDPOINT), new McpOAuthProperties(), ticketRegistry, servicesManager,
+                    new StaticListableBeanFactory().getBeanProvider(JwtBuilder.class), principalResolver,
+                    new StaticListableBeanFactory().getBeanProvider(OAuth20ProofOfPossessionValidator.class), Set.of(),
+                    providerOf(TenantsManager.class, tenantsManager));
+                for (val named : Arrays.asList(tenant.getId(), null)) {
+                    val request = new MockHttpServletRequest(HttpMethod.POST.name(), MCP_ENDPOINT);
+                    request.addHeader(HttpHeaders.AUTHORIZATION, "Bearer " + id);
+                    Optional.ofNullable(named).ifPresent(value -> request.addHeader("X-Tenant-Id", value));
+                    val caller = new AtomicReference<Authentication>();
+                    filter.doFilter(request, new MockHttpServletResponse(),
+                        (_, _) -> caller.set(SecurityContextHolder.getContext().getAuthentication()));
+                    val authentication = assertInstanceOf(CasMcpBearerTokenAuthentication.class, caller.get());
+                    assertEquals(tenant.getId(), authentication.getTenant());
+                    assertTrue(authentication.getAuthorities().stream()
+                        .anyMatch(authority -> CasMcpBearerTokenAuthenticationFilter.ROLE_MCP_ADMIN.equals(authority.getAuthority())));
+                }
+            } finally {
+                tenantsManager.delete(tenant.getId());
+                SecurityContextHolder.clearContext();
+            }
         }
 
         @Test
@@ -1437,7 +1576,7 @@ class CasMcpServerTests {
 
         @Test
         void verifyStepUpAuthorityListsOnlyOperatorTools() {
-            val filter = new CasMcpToolListFilter(Set.of("setLogLevel"));
+            val filter = new CasMcpToolListFilter(Set.of("setLogLevel"), Set.of("findPerson"));
             val operatorTool = McpSchema.Tool.builder("setLogLevel", Map.of()).build();
             val readTool = McpSchema.Tool.builder("findPerson", Map.of()).build();
             val stepUp = McpTransportContext.create(Map.of(CasMcpToolListFilter.AUTHENTICATION,
@@ -1448,6 +1587,13 @@ class CasMcpServerTests {
                 new TestingAuthenticationToken("casuser", null, CasMcpBearerTokenAuthenticationFilter.ROLE_MCP_ADMIN)));
             assertFalse(filter.isVisible(administrator, operatorTool));
             assertTrue(filter.isVisible(administrator, readTool));
+            val deploymentTool = McpSchema.Tool.builder("describeDeployment", Map.of()).build();
+            assertTrue(filter.isVisible(administrator, deploymentTool));
+            val tenantAdministrator = McpTransportContext.create(Map.of(CasMcpToolListFilter.AUTHENTICATION,
+                new CasMcpBearerTokenAuthentication("casuser", "client", Set.of("mcp:read"),
+                    List.of(new SimpleGrantedAuthority(CasMcpBearerTokenAuthenticationFilter.ROLE_MCP_ADMIN)), "shire")));
+            assertTrue(filter.isVisible(tenantAdministrator, readTool));
+            assertFalse(filter.isVisible(tenantAdministrator, deploymentTool));
         }
 
         /**
@@ -1680,6 +1826,25 @@ class CasMcpServerTests {
         service.setAccessStrategy(new DefaultRegisteredServiceAccessStrategy(enabled, true));
         servicesManager.save(service);
         return clientId;
+    }
+
+    private static <T> ObjectProvider<T> providerOf(final Class<T> type, final T bean) {
+        return new StaticListableBeanFactory(Map.<String, Object>of(type.getSimpleName(), bean)).getBeanProvider(type);
+    }
+
+    private static RequestPostProcessor inTenant(final RequestPostProcessor user, final String tenant) {
+        return request -> {
+            request.addHeader("X-Tenant-Id", tenant);
+            return user.postProcessRequest(request);
+        };
+    }
+
+    private static TenantDefinition newTenant(final TenantsManager tenantsManager, final Map<String, Object> properties) {
+        val tenant = new TenantDefinition();
+        tenant.setId("tenant-" + UUID.randomUUID());
+        tenant.setProperties(new LinkedHashMap<>(properties));
+        tenantsManager.save(tenant);
+        return tenant;
     }
 
     private static String newAccessToken(final TicketRegistry ticketRegistry, final String clientId, final Set<String> scopes,

@@ -15,7 +15,7 @@ const FREE_FORM_TOOLS = ["findService", "matchService"];
 
 let requestId = 0;
 
-function mcpHeaders(authorization, sessionId) {
+function mcpHeaders(authorization, sessionId, tenant) {
     const headers = {
         "Content-Type": "application/json",
         "Accept": "application/json, text/event-stream"
@@ -25,6 +25,9 @@ function mcpHeaders(authorization, sessionId) {
     }
     if (sessionId !== undefined) {
         headers["Mcp-Session-Id"] = sessionId;
+    }
+    if (tenant !== undefined) {
+        headers["X-Tenant-Id"] = tenant;
     }
     return headers;
 }
@@ -56,8 +59,8 @@ async function initialize(authorization) {
     return sessionId;
 }
 
-async function send(authorization, sessionId, method, params) {
-    const body = await cas.doRequest(MCP_ENDPOINT, "POST", mcpHeaders(authorization, sessionId), 200,
+async function send(authorization, sessionId, method, params, tenant) {
+    const body = await cas.doRequest(MCP_ENDPOINT, "POST", mcpHeaders(authorization, sessionId, tenant), 200,
         jsonRpc(method, params));
     const events = body.split(/\r?\n/)
         .filter((line) => line.startsWith("data:"))
@@ -365,6 +368,25 @@ async function failLogin(username, expectedStatus) {
     const leaked = await initialize(MCP_ADMIN);
     await cas.doRequest(MCP_ENDPOINT, "POST", mcpHeaders(`Basic ${btoa("mcpauditor:Mellon")}`, leaked), 404, jsonRpc("tools/list", {}));
     assert((await send(MCP_ADMIN, leaked, "tools/list", {})).tools.length > 0);
+
+    await cas.separator();
+    await cas.log("A request names its tenant with the tenant header, and a session belongs to the tenant it was started in");
+    const hello = jsonRpc("initialize", {protocolVersion: "2025-11-25", capabilities: {}, clientInfo: {name: "cas-puppeteer", version: "1.0.0"}});
+    await cas.doRequest(MCP_ENDPOINT, "POST", mcpHeaders(MCP_ADMIN, undefined, "mordor"), 400, hello);
+    let tenantSession = undefined;
+    await cas.doRequest(MCP_ENDPOINT, "POST", mcpHeaders(MCP_ADMIN, undefined, "shire"), 200,
+        jsonRpc("initialize", {protocolVersion: "2025-11-25", capabilities: {}, clientInfo: {name: "cas-puppeteer", version: "1.0.0"}}),
+        async (res) => {
+            tenantSession = res.headers["mcp-session-id"];
+        });
+    assert(tenantSession !== undefined, "MCP session id must be returned");
+    await cas.doRequest(MCP_ENDPOINT, "POST", mcpHeaders(MCP_ADMIN, tenantSession, "shire"), 202,
+        JSON.stringify({jsonrpc: "2.0", method: "notifications/initialized"}));
+    const shire = await send(MCP_ADMIN, tenantSession, "tools/call", {name: "findTenant", arguments: {tenantId: "london"}}, "shire");
+    const lookup = JSON.parse(shire.content[0].text);
+    assert(lookup.tenant === undefined && lookup.knownTenants.join(",") === "shire", JSON.stringify(lookup));
+    await cas.doRequest(MCP_ENDPOINT, "POST", mcpHeaders(MCP_ADMIN, tenantSession), 404, jsonRpc("tools/list", {}));
+    await cas.doRequest(MCP_ENDPOINT, "POST", mcpHeaders(MCP_ADMIN, tenantSession, "london"), 404, jsonRpc("tools/list", {}));
 
     await cas.separator();
     await cas.log("Waiting for the failed logins of earlier steps to leave the 10-second throttling range...");

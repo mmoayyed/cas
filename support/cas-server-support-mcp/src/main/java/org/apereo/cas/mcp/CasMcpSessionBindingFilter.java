@@ -8,7 +8,9 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import lombok.val;
 import org.apache.commons.lang3.StringUtils;
+import org.apache.commons.lang3.Strings;
 import org.jspecify.annotations.Nullable;
+import org.springframework.ai.mcp.server.webmvc.transport.WebMvcStreamableServerTransportProvider;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
@@ -17,17 +19,26 @@ import org.springframework.http.MediaType;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.web.util.matcher.RequestMatcher;
 import org.springframework.web.filter.OncePerRequestFilter;
+import org.springframework.web.servlet.function.ServerRequest;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletRequestWrapper;
 import jakarta.servlet.http.HttpServletResponse;
 
 /**
  * This is {@link CasMcpSessionBindingFilter}. It binds every MCP session to the user who started it, and to the OAuth
  * client when the user presented an access token, as the MCP specification asks so that a session identifier that leaks
- * cannot be used by anyone else: a request that names a session started by someone else, a session this node did not
- * start, or one an administrator ended, is answered with {@code 404}, as for a session that does not exist, and the attempt
- * is audited. The sessions are kept in the {@link CasMcpSessionRegistry}, which forgets a session its client ends.
+ * cannot be used by anyone else: a request that names a session started by someone else, or one an administrator ended,
+ * is answered with {@code 404}, as for a session that does not exist, and the attempt is audited. A request of its owner
+ * that reaches a node whose transport does not hold the session is answered with {@code 404} by that transport, and the
+ * session stays with the node that started it. The sessions are kept in the {@link CasMcpSessionRegistry}, which forgets
+ * a session its client ends.
+ * <p>
+ * The transport of this node counts every session it started against the largest number of sessions it keeps, until the
+ * client ends the session or it is idle for longer than the idle timeout. So that a session that CAS no longer keeps, such as
+ * one an administrator ended, does not keep taking a place, every request first closes the sessions of this node that are no
+ * longer kept, by handing the transport a request to end each one, as its client would.
  * <p>
  * It runs after authorization, so the user is known.
  *
@@ -48,6 +59,8 @@ public class CasMcpSessionBindingFilter extends OncePerRequestFilter {
 
     private final CasMcpSessionRegistry sessionRegistry;
 
+    private final ObjectProvider<WebMvcStreamableServerTransportProvider> transportProvider;
+
     @Override
     protected boolean shouldNotFilter(final HttpServletRequest request) {
         return !endpoint.matches(request);
@@ -57,12 +70,16 @@ public class CasMcpSessionBindingFilter extends OncePerRequestFilter {
     protected void doFilterInternal(final HttpServletRequest request, final HttpServletResponse response,
                                     final FilterChain chain)
             throws ServletException, IOException {
+        closeTransportSessions(request, sessionRegistry.unboundSessions());
         val authentication = SecurityContextHolder.getContext().getAuthentication();
         val user = authentication != null ? authentication.getName() : StringUtils.EMPTY;
         val client = currentClient();
         val sessionId = request.getHeader(MCP_SESSION_ID);
         if (StringUtils.isNotBlank(sessionId)) {
-            if (!sessionRegistry.use(sessionId, user, client)) {
+            if (!sessionRegistry.use(sessionId, user, client, CasMcpTenants.currentTenant())) {
+                if (sessionRegistry.release(sessionId)) {
+                    closeTransportSessions(request, Set.of(sessionId));
+                }
                 LOGGER.warn("MCP request of [{}] names a session it did not start", user);
                 auditRefusal(user, client);
                 response.setStatus(HttpStatus.NOT_FOUND.value());
@@ -79,7 +96,35 @@ public class CasMcpSessionBindingFilter extends OncePerRequestFilter {
         chain.doFilter(request, response);
         val startedSession = response.getHeader(MCP_SESSION_ID);
         if (StringUtils.isNotBlank(startedSession)) {
-            sessionRegistry.register(startedSession, user, client);
+            sessionRegistry.register(startedSession, user, client, CasMcpTenants.currentTenant());
+        }
+    }
+
+    private void closeTransportSessions(final HttpServletRequest request, final Set<String> sessionIds) {
+        val transport = sessionIds.isEmpty() ? null : transportProvider.getIfUnique();
+        if (transport == null) {
+            return;
+        }
+        for (val sessionId : sessionIds) {
+            try {
+                val deleteRequest = ServerRequest.create(new SessionDeleteRequest(request, sessionId), List.of());
+                val handler = transport.getRouterFunction().route(deleteRequest);
+                if (handler.isPresent()) {
+                    val status = handler.get().handle(deleteRequest).statusCode();
+                    if (status.is2xxSuccessful() || status.value() == HttpStatus.NOT_FOUND.value()) {
+                        LOGGER.debug("Closed MCP session [{}] in the transport of this node: [{}]",
+                            CasMcpSessionRegistry.referenceOf(sessionId), status);
+                    } else {
+                        LOGGER.warn("The transport of this node refused to close MCP session [{}] with [{}]; it is tried again later",
+                            CasMcpSessionRegistry.referenceOf(sessionId), status);
+                        sessionRegistry.retain(sessionId);
+                    }
+                }
+            } catch (final Exception e) {
+                LOGGER.warn("Unable to close MCP session [{}] in the transport of this node; it is tried again later: [{}]",
+                    CasMcpSessionRegistry.referenceOf(sessionId), e.getMessage());
+                sessionRegistry.retain(sessionId);
+            }
         }
     }
 
@@ -94,5 +139,42 @@ public class CasMcpSessionBindingFilter extends OncePerRequestFilter {
         return SecurityContextHolder.getContext().getAuthentication() instanceof final CasMcpBearerTokenAuthentication token
             ? token.getClientId()
             : null;
+    }
+
+    /**
+     * The request of a client to end its session, as the transport expects it, made from the request at hand: the method
+     * is {@code DELETE} and the session header names the session to end; the rest is the request at hand, and its body
+     * is never read.
+     */
+    private static final class SessionDeleteRequest extends HttpServletRequestWrapper {
+        private final String sessionId;
+
+        SessionDeleteRequest(final HttpServletRequest request, final String sessionId) {
+            super(request);
+            this.sessionId = sessionId;
+        }
+
+        @Override
+        public String getMethod() {
+            return HttpMethod.DELETE.name();
+        }
+
+        @Override
+        public String getHeader(final String name) {
+            return Strings.CI.equals(MCP_SESSION_ID, name) ? sessionId : super.getHeader(name);
+        }
+
+        @Override
+        public Enumeration<String> getHeaders(final String name) {
+            return Strings.CI.equals(MCP_SESSION_ID, name) ? Collections.enumeration(List.of(sessionId)) : super.getHeaders(name);
+        }
+
+        @Override
+        public Enumeration<String> getHeaderNames() {
+            val names = Collections.list(super.getHeaderNames());
+            names.removeIf(name -> Strings.CI.equals(MCP_SESSION_ID, name));
+            names.add(MCP_SESSION_ID);
+            return Collections.enumeration(names);
+        }
     }
 }

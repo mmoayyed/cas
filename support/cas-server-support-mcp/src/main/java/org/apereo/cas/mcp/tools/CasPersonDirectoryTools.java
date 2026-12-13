@@ -4,6 +4,8 @@ import module java.base;
 import org.apereo.cas.authentication.credential.BasicIdentifiableCredential;
 import org.apereo.cas.authentication.principal.NullPrincipal;
 import org.apereo.cas.authentication.principal.PrincipalResolver;
+import org.apereo.cas.mcp.CasMcpTenantAware;
+import org.apereo.cas.mcp.CasMcpTenants;
 import org.apereo.cas.util.function.FunctionUtils;
 import com.fasterxml.jackson.annotation.JsonInclude;
 import lombok.RequiredArgsConstructor;
@@ -35,10 +37,13 @@ public class CasPersonDirectoryTools {
         annotations = @McpTool.McpAnnotations(readOnlyHint = true, destructiveHint = false,
             idempotentHint = true, openWorldHint = false))
     @PreAuthorize("hasRole('MCP_ADMIN')")
+    @CasMcpTenantAware
     public Person findPerson(
         @McpToolParam(description = "The username of the person to look up")
         final String username) {
-        val principal = FunctionUtils.doUnchecked(() -> principalResolver.resolve(new BasicIdentifiableCredential(username)));
+        val credential = new BasicIdentifiableCredential(username);
+        Optional.ofNullable(CasMcpTenants.currentTenant()).ifPresent(tenant -> credential.getCredentialMetadata().setTenant(tenant));
+        val principal = FunctionUtils.doUnchecked(() -> principalResolver.resolve(credential));
         if (principal == null || principal instanceof NullPrincipal) {
             return new Person(username, Map.of(), "No person is found for " + username);
         }

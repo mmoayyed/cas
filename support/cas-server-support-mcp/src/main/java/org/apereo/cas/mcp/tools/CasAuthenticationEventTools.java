@@ -1,6 +1,8 @@
 package org.apereo.cas.mcp.tools;
 
 import module java.base;
+import org.apereo.cas.mcp.CasMcpTenantAware;
+import org.apereo.cas.mcp.CasMcpTenants;
 import org.apereo.cas.support.events.CasEventRepository;
 import org.apereo.cas.support.events.dao.CasEvent;
 import org.apereo.cas.util.spring.beans.BeanSupplier;
@@ -45,6 +47,7 @@ public class CasAuthenticationEventTools {
         annotations = @McpTool.McpAnnotations(readOnlyHint = true, destructiveHint = false,
             idempotentHint = true, openWorldHint = false))
     @PreAuthorize("hasRole('MCP_ADMIN')")
+    @CasMcpTenantAware
     public AuthenticationEvents findAuthenticationEvents(
         @McpToolParam(description = "The username (principal id) of the person")
         final String username,
@@ -56,9 +59,11 @@ public class CasAuthenticationEventTools {
         if (repository == null || BeanSupplier.isProxy(repository)) {
             return new AuthenticationEvents(username, since.toString(), 0, List.of(), "Authentication events are not recorded");
         }
+        val inTenant = CasMcpTenants.scope();
         try (val stream = repository.getEventsForPrincipal(username, since)) {
             val events = stream
                 .filter(event -> event.getCreationTime() != null && event.getCreationTime().isAfter(since.toInstant()))
+                .filter(event -> inTenant.test(event.getTenant()))
                 .sorted(Comparator.comparing(CasEvent::getCreationTime).reversed())
                 .limit(MAX_EVENTS)
                 .map(CasAuthenticationEventTools::summarize)

@@ -1,11 +1,14 @@
 package org.apereo.cas.mcp.tools;
 
 import module java.base;
+import org.apereo.cas.mcp.CasMcpTenantAware;
+import org.apereo.cas.mcp.CasMcpTenants;
 import org.apereo.cas.multitenancy.TenantDefinition;
 import org.apereo.cas.multitenancy.TenantsManager;
 import com.fasterxml.jackson.annotation.JsonInclude;
 import lombok.RequiredArgsConstructor;
 import lombok.val;
+import org.apache.commons.lang3.Strings;
 import org.jspecify.annotations.Nullable;
 import org.springframework.ai.mcp.annotation.McpTool;
 import org.springframework.ai.mcp.annotation.McpToolParam;
@@ -23,7 +26,7 @@ public class CasTenantTools {
     private final ObjectProvider<TenantsManager> tenantsManager;
 
     /**
-     * Find a tenant.
+     * Find a tenant. Within a tenant, only that tenant can be found, and no other tenant is named.
      *
      * @param tenantId the tenant id
      * @return the tenant, or the known tenant ids when it cannot be found
@@ -36,6 +39,7 @@ public class CasTenantTools {
         annotations = @McpTool.McpAnnotations(readOnlyHint = true, destructiveHint = false,
             idempotentHint = true, openWorldHint = false))
     @PreAuthorize("hasRole('MCP_ADMIN')")
+    @CasMcpTenantAware
     public TenantLookup findTenant(
         @McpToolParam(description = "The id of the tenant")
         final String tenantId) {
@@ -43,10 +47,13 @@ public class CasTenantTools {
         if (manager == null) {
             return new TenantLookup(tenantId, null, null, "Multitenancy is not configured");
         }
+        val current = CasMcpTenants.currentTenant();
         return manager.findTenant(tenantId)
+            .filter(tenant -> current == null || Strings.CI.equals(current, tenant.getId()))
             .map(tenant -> new TenantLookup(tenantId, summarize(tenant), null, null))
             .orElseGet(() -> new TenantLookup(tenantId, null,
-                manager.findTenants().stream().map(TenantDefinition::getId).sorted().toList(), "No tenant matches " + tenantId));
+                current != null ? List.of(current) : manager.findTenants().stream().map(TenantDefinition::getId).sorted().toList(),
+                "No tenant matches " + tenantId));
     }
 
     private static TenantSummary summarize(final TenantDefinition tenant) {

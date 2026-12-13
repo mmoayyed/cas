@@ -160,12 +160,15 @@ class PalantirMcpAccess {
             headers: {"Content-Type": "application/x-www-form-urlencoded"}
         }).done(response => {
             const records = (typeof response === "string" ? JSON.parse(response) : response) ?? [];
+            const tenant = PalantirMcp.tenant?.toLowerCase();
             const rows = (Array.isArray(records) ? records : [])
                 .filter(record => new RegExp(PalantirMcpAccess.RECORDS).test(record?.actionPerformed ?? ""))
+                .filter(record => !tenant || String(record?.clientInfo?.tenant ?? "").toLowerCase() === tenant)
                 .map(PalantirMcpAccess.accessRow);
             replacePalantirTableRows(PalantirMcpAccess.accessTable, rows);
             $("#mcpAccessHint").text(`${rows.length} record${rows.length === 1 ? "" : "s"} of the MCP endpoint in the chosen `
-                + `interval${rows.length >= PalantirMcpAccess.RECORD_LIMIT ? `; only the newest ${PalantirMcpAccess.RECORD_LIMIT} are shown` : ""}.`);
+                + `interval${tenant ? ` for tenant ${PalantirMcp.tenant}` : ""}`
+                + `${rows.length >= PalantirMcpAccess.RECORD_LIMIT ? `; only the newest ${PalantirMcpAccess.RECORD_LIMIT} are shown` : ""}.`);
         }).fail(xhr => displayBanner(xhr));
     }
 
@@ -312,13 +315,14 @@ class PalantirMcpAccess {
 
     static initializeSessions() {
         PalantirMcpAccess.sessionsTable = palantirDataTable($("#mcpSessionsTable"), {
-            order: [[4, "desc"]],
+            order: [[5, "desc"]],
             columnDefs: [
-                {width: "18%", targets: 0},
-                {width: "18%", targets: 1},
-                {width: "16%", targets: 2},
-                {width: "16%", targets: [3, 4, 5], render: (data, type, row, meta) => type === "sort" || type === "type"
-                    ? row.times[meta.col - 3] : data}
+                {width: "16%", targets: 0},
+                {width: "16%", targets: 1},
+                {width: "14%", targets: 2},
+                {width: "12%", targets: 3},
+                {width: "14%", targets: [4, 5, 6], render: (data, type, row, meta) => type === "sort" || type === "type"
+                    ? row.times[meta.col - 4] : data}
             ]
         });
         initializeDataTableContextMenu({
@@ -342,22 +346,23 @@ class PalantirMcpAccess {
     }
 
     static fetchSessions() {
-        return $.get(CasActuatorEndpoints.mcpSessions())
+        return $.ajax({url: CasActuatorEndpoints.mcpSessions(), type: "GET", headers: PalantirMcp.tenantHeaders()})
             .done(sessions => {
                 const rows = (sessions ?? []).map(session => ({
                     0: palantirCode(session.reference),
                     1: PalantirEntityLinks.user(session.user, palantirCode(session.user)),
                     2: session.client ? palantirCode(session.client) : "",
-                    3: palantirTimeMarkup(session.started),
-                    4: palantirTimeMarkup(session.lastUsed),
-                    5: session.expires ? palantirTimeMarkup(session.expires) : "When the client ends it",
+                    3: session.tenant ? palantirCode(session.tenant) : "",
+                    4: palantirTimeMarkup(session.started),
+                    5: palantirTimeMarkup(session.lastUsed),
+                    6: session.expires ? palantirTimeMarkup(session.expires) : "When the client ends it",
                     times: [session.started, session.lastUsed, session.expires].map(value => Date.parse(value ?? "") || 0),
                     reference: session.reference,
                     user: session.user
                 }));
                 replacePalantirTableRows(PalantirMcpAccess.sessionsTable, rows);
-                $("#mcpSessionsHint").text(`${rows.length} MCP session${rows.length === 1 ? "" : "s"} on all CAS nodes. `
-                    + "A session's requests are served by the node that started it.");
+                $("#mcpSessionsHint").text(`${rows.length} MCP session${rows.length === 1 ? "" : "s"} on all CAS nodes`
+                    + `${PalantirMcp.tenant ? ` in tenant ${PalantirMcp.tenant}` : ""}. A session's requests are served by the node that started it.`);
             })
             .fail(xhr => displayBanner(xhr));
     }
@@ -378,7 +383,8 @@ class PalantirMcpAccess {
             }
             $.ajax({
                 url: `${CasActuatorEndpoints.mcpSessions()}/${encodeURIComponent(reference)}`,
-                type: "DELETE"
+                type: "DELETE",
+                headers: PalantirMcp.tenantHeaders()
             }).done(() => {
                 removePalantirRows(context.row);
                 notyf.success(`Ended the MCP session of ${user}.`);

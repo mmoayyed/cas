@@ -1,6 +1,8 @@
 package org.apereo.cas.mcp.tools;
 
 import module java.base;
+import org.apereo.cas.mcp.CasMcpTenantAware;
+import org.apereo.cas.mcp.CasMcpTenants;
 import org.apereo.cas.support.oauth.OAuth20Constants;
 import org.apereo.cas.support.oauth.util.OAuth20Utils;
 import org.apereo.cas.ticket.OAuth20Token;
@@ -52,6 +54,7 @@ public class CasOAuthTools {
         annotations = @McpTool.McpAnnotations(readOnlyHint = true, destructiveHint = false,
             idempotentHint = true, openWorldHint = false))
     @PreAuthorize("hasRole('MCP_ADMIN')")
+    @CasMcpTenantAware
     public OAuthTokens findOAuthTokens(
         @McpToolParam(description = "Only tokens issued to this username (principal id)", required = false)
         @Nullable final String username,
@@ -73,7 +76,8 @@ public class CasOAuthTools {
      * Find the unexpired access and refresh tokens issued to a person, to a client application, or to a person for one client.
      * The tokens of a person are asked of the registry by token type and principal, which registries that keep the tickets
      * of each principal apart, such as Redis, answer without reading the tickets of anyone else; the tokens of a client
-     * alone are found by reading every ticket. The username and client id must match exactly.
+     * alone are found by reading every ticket. The username and client id must match exactly. Within a tenant, only the
+     * tokens issued in that tenant are found.
      *
      * @param ticketRegistry the ticket registry
      * @param username       the username, optional
@@ -81,26 +85,29 @@ public class CasOAuthTools {
      * @return the tokens
      */
     static List<OAuth20Token> findTokens(final TicketRegistry ticketRegistry, @Nullable final String username, @Nullable final String clientId) {
+        val tenant = CasMcpTenants.currentTenant();
         if (StringUtils.isNotBlank(username)) {
             return Stream.of(OAuth20AccessToken.PREFIX, OAuth20RefreshToken.PREFIX)
                 .map(prefix -> new TicketRegistryQueryCriteria().setType(prefix).setPrincipal(username).setDecode(true))
                 .flatMap(criteria -> ticketRegistry.query(criteria).stream())
                 .filter(OAuth20Token.class::isInstance)
                 .map(OAuth20Token.class::cast)
-                .filter(token -> !token.isExpired() && matches(token, username, clientId))
+                .filter(token -> !token.isExpired() && matches(token, username, clientId, tenant))
                 .toList();
         }
         try (val found = ticketRegistry.getTickets(ticket -> (ticket instanceof OAuth20AccessToken || ticket instanceof OAuth20RefreshToken)
-            && !ticket.isExpired() && matches((OAuth20Token) ticket, username, clientId))) {
+            && !ticket.isExpired() && matches((OAuth20Token) ticket, username, clientId, tenant))) {
             return found.map(OAuth20Token.class::cast).toList();
         }
     }
 
-    private static boolean matches(final OAuth20Token token, @Nullable final String username, @Nullable final String clientId) {
+    private static boolean matches(final OAuth20Token token, @Nullable final String username, @Nullable final String clientId,
+                                   @Nullable final String tenant) {
         val authentication = token.getAuthentication();
         val principal = authentication != null ? authentication.getPrincipal().getId() : null;
         return (StringUtils.isBlank(clientId) || Strings.CS.equals(token.getClientId(), clientId))
-            && (StringUtils.isBlank(username) || Strings.CS.equals(principal, username));
+            && (StringUtils.isBlank(username) || Strings.CS.equals(principal, username))
+            && (tenant == null || Strings.CI.equals(tenant, StringUtils.trimToNull(token.getTenantId())));
     }
 
     private static OAuthTokenSummary summarize(final OAuth20Token token) {

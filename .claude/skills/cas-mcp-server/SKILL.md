@@ -255,6 +255,22 @@ description: "Review and extend the CAS MCP server (support/cas-server-support-m
   (`CasMcpOperation.Outcome.of(Throwable)`, lowercased); nested calls are skipped through a `ScopedValue` carried to
   deadline threads with `carryObservedCall`. Spans join the HTTP server observation, which reads `traceparent`; the MCP SDK
   does not expose `_meta` trace context, so it is not read.
+- Multitenancy: the tenant of a request is the client info tenant, set by `CasMcpTenantFilter` (after the event stream
+  filter, before session binding) from `X-Tenant-Id` (unknown tenant 400) or the caller's bound tenant (another tenant 403,
+  both audited `MCP_ACCESS_DENIED`). `CasMcpTenants` reads it: `currentTenant()`, `scope()` (a predicate captured on the request
+  thread: outside a tenant everything; inside, only that tenant's records, never tenant-less ones), `boundTenant()`. Never
+  read the client info inside a registry stream: `getSessionsFor` and friends may run in parallel on ForkJoin threads that
+  lack it, which once leaked other tenants' sessions. A token caller is bound by
+  `CasMcpBearerTokenAuthenticationFilter.resolveAccess`: a token whose ticket carries a tenant, or a person matched only by
+  one tenant's `cas.mcp.oauth.*` rules (tenant properties, bound per `TenantDefinition` and cached); the bound tenant lives
+  on `CasMcpBearerTokenAuthentication`. Bound callers only see and may call tools/resources marked `@CasMcpTenantAware`
+  (`CasMcpToolListFilter` + `CasMcpTenantInterceptor` at `HIGHEST_PRECEDENCE + 2` on tools, resources and completions,
+  before method security). Fail-closed:
+  a new tool is deployment-wide until it filters by `CasMcpTenants.scope()` (tickets, tokens, events, audit, devices,
+  consent) or resolves people/services with the tenant (`CasMcpEvaluationContextFactory.build` sets the service and
+  credential metadata tenant) and gets the annotation. Session tickets keep a `tenant` property; `use()` requires the same
+  tenant, and `mcpSessions` filters by the request tenant. MockMvc has no `ClientInfoThreadLocalFilter`, so the tenant
+  filter creates the client info when missing.
 - Advisors that apply to every tool (`CasMcpToolCallConfiguration`) must not sit in a feature-toggled configuration such as
   `mcp-write`: the deadline advisor once lived there and read-only tools ran without a time limit unless write tools were on.
   Integration tests run with `mcp-write` on, so `CasMcpAutoConfigurationTests` checks those advisors without it.
