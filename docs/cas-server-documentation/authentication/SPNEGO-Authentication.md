@@ -172,6 +172,14 @@ URL, e.g. `https://cas.example.com`.
 
 Make sure you have at least specified the JCIFS Service Principal in the CAS configuration.
 
+By default, CAS removes the Kerberos realm or NTLM domain from the authenticated name, so `casuser@EXAMPLE.ORG`
+becomes `casuser`. It only does so for the Kerberos realm defined in the CAS configuration or the default realm of the
+Kerberos configuration file, the realms of the service principals and the JCIFS domains. A user from another realm or
+domain, such as one trusted across a forest, keeps the full name, so that it is not taken for a local account with the
+same name. All of these local realms and domains share one set of short names. A principal transformation that removes
+the realm or domain from every name brings the collision back. Keeping the full name for every user can be defined
+through CAS properties.
+
 {% include_cached casproperties.html properties="cas.authn.spnego" %}
 
 You may provide a JAAS `login.conf` file:

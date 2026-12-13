@@ -126,6 +126,14 @@ release:
         Possible breaking change: SPNEGO no longer reads the client address from a request header by default; it uses the
         address the servlet container resolves, as described under Client address behind a proxy. Name a header only when
         the container cannot resolve it, and only one the proxy always overwrites.
+    - title: SPNEGO principal names
+      type: action
+      area: authentication
+      section: Other Stuff
+      text: >-
+        Possible breaking change: SPNEGO removes the realm or domain only from names of the realms and domains that CAS
+        is configured for, or the default realm of the Kerberos configuration file. Users from other trusted realms or
+        domains keep the full name, which attribute repositories and application access must account for.
   highlights:
     - section: Redis Ticket Registry
       type: changed
@@ -730,6 +738,14 @@ The [MCP server](../installation/Admin-MCP-Server.html) offers more tools, promp
   (`cas.authn.spnego.alternative-remote-host-attribute`{: .cas-setting}) only when the container cannot resolve the
   client address, and only one the proxy always overwrites. Requests without the header no longer log a warning each
   time.
+- {: .action} **Possible breaking change:** [SPNEGO](../authentication/SPNEGO-Authentication.html#authentication-configuration)
+  removes the realm or domain from an authenticated name only when it is the configured Kerberos realm or the default
+  realm of the Kerberos configuration file, the realm of a configured service principal or a configured JCIFS domain.
+  Before, `alice@OTHER.REALM` or `OTHER\alice` from a trusted realm or domain became the local user `alice`, with her
+  attributes, multifactor policy and application access. Such names now keep their realm or domain, and only the realm
+  itself is removed from local names, so a name with more than one `@` keeps everything before the last one. A principal
+  transformation that removes the realm from every name brings the collision back. Keeping the full name for everyone is
+  unchanged (`cas.authn.spnego.principal-with-domain-name`{: .cas-setting}).
 - {: .fixed data-area="authentication"} [X.509 authentication](../authentication/X509-Authentication.html) checks that a
   certificate comes from a trusted issuer before checking its revocation, so certificates of other issuers no longer make
   CAS fetch revocation lists.

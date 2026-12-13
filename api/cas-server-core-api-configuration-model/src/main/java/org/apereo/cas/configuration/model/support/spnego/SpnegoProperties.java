@@ -41,6 +41,10 @@ public class SpnegoProperties implements Serializable {
 
     /**
      * If specified, will create the principal by this name on successful authentication.
+     * Otherwise, the realm or domain is removed from the name only when it is the Kerberos realm
+     * or the default realm of the Kerberos configuration file, the realm of a service principal
+     * or a JCIFS domain defined here; names from other realms
+     * or domains keep it, so they cannot be taken for local accounts with the same name.
      */
     private boolean principalWithDomainName;
 
