@@ -120,9 +120,9 @@ class CasMcpSessionEndTests extends BaseCasMcpTests {
 
     /**
      * The sweep of a node hands over, for its transport to close, the sessions it started that were ended on another node or
-     * whose ticket is gone, as after the idle timeout, and only those; a session handed over and kept again because the
-     * transport could not close it is handed over by a later sweep; and the tickets of the sessions a node started are
-     * removed when the node stops. These sessions exist in the ticket registry only, not in the transport.
+     * whose ticket is gone, as after the idle timeout, and only those, which it then no longer remembers; a session kept
+     * again because the transport could not close it is handed over once more; and the tickets of the sessions a node
+     * started are removed when the node stops. These sessions exist in the ticket registry only, not in the transport.
      */
     @Test
     void verifySweepHandsOverSessionsNoLongerKept() throws Throwable {
@@ -138,13 +138,14 @@ class CasMcpSessionEndTests extends BaseCasMcpTests {
         assertTrue(nodeB.end(CasMcpSessionRegistry.referenceOf(endedElsewhere)).isPresent());
         ticketRegistry.deleteTicket(CasMcpSessionRegistry.ticketIdOf(CasMcpSessionRegistry.referenceOf(expired)));
         assertEquals(Set.of(endedElsewhere, expired), nodeA.unboundSessions());
-        assertTrue(nodeA.unboundSessions().isEmpty());
+        assertFalse(nodeA.release(endedElsewhere));
+        assertFalse(nodeA.release(expired));
+        assertFalse(nodeA.release(kept));
         assertTrue(nodeA.use(kept, "casuser", null, null));
 
-        val retried = new CasMcpSessionRegistry(providerOf(TicketRegistry.class, ticketRegistry),
-            providerOf(TicketFactory.class, ticketFactory), Duration.ofHours(1), 10);
-        retried.retain(endedElsewhere);
-        assertEquals(Set.of(endedElsewhere), retried.unboundSessions());
+        nodeA.retain(endedElsewhere);
+        assertTrue(nodeA.release(endedElsewhere));
+        assertFalse(nodeA.release(endedElsewhere));
 
         val keptTicket = CasMcpSessionRegistry.ticketIdOf(CasMcpSessionRegistry.referenceOf(kept));
         assertNotNull(ticketRegistry.getTicket(keptTicket));

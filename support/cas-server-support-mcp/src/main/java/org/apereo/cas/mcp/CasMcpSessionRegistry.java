@@ -248,8 +248,9 @@ public class CasMcpSessionRegistry implements DisposableBean {
         val now = Instant.now(Clock.systemUTC()).toEpochMilli();
         val due = nextSweep.get();
         if (!started.isEmpty() && now >= due && nextSweep.compareAndSet(due, now + lastUsePrecision().toMillis())) {
+            val candidates = List.copyOf(started.keySet());
             keptSessionDigests().ifPresent(kept -> {
-                for (val sessionId : List.copyOf(started.keySet())) {
+                for (val sessionId : candidates) {
                     if (unshared.policy().getIfPresentQuietly(sessionId) == null
                         && !kept.contains(DigestUtils.sha256(sessionId)) && started.remove(sessionId) != null) {
                         ended.remove(sessionId);

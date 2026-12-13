@@ -1,15 +1,16 @@
 services:
   httpbin-http:
     container_name: "httpbin-http"
-    image: kennethreitz/httpbin
+    image: ghcr.io/psf/httpbin:0.10.4
     ports:
-      - "9889:80"
+      - "9889:8080"
   httpbin-https:
-    image: fsouza/docker-ssl-proxy
+    image: fsouza/docker-ssl-proxy:1.6.0
     container_name: "httpbin-https"
     environment:
       DOMAIN: localhost
       TARGET_HOST: httpbin-http
+      TARGET_PORT: 8080
     links:
       - "httpbin-http"
     ports:

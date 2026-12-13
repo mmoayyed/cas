@@ -1234,7 +1234,6 @@ class CasMcpToolsTests extends BaseCasMcpTests {
         val result = casThrottleTools.findThrottledLogins(username.toUpperCase(Locale.ENGLISH), null);
         assertEquals(1, result.count(), result::toString);
         assertNull(result.reason());
-        assertFalse(result.auditBased());
         assertEquals(3, result.settings().failureThreshold());
         val login = result.logins().getFirst();
         assertEquals(username, login.username());

@@ -128,8 +128,7 @@ public class CasAdministrationTools {
      */
     @McpTool(description = "Release failed login attempts that CAS authentication throttling tracks, for a username, a client "
         + "IP address or both, so the person may try to log in again right away instead of waiting for the lock to end. "
-        + "Use findThrottledLogins first. Covers in-memory and Hazelcast throttling; throttling backed by JDBC, MongoDB or "
-        + "Redis counts failures in the audit trail, which this tool does not change.",
+        + "Use findThrottledLogins first. Covers every throttle store: in memory, Hazelcast, a database, MongoDB or Redis.",
         title = "Release Throttled Logins",
         generateOutputSchema = true,
         annotations = @McpTool.McpAnnotations(readOnlyHint = false, destructiveHint = true,

@@ -1,5 +1,8 @@
 {
   "dependencies": "mcp,json-service-registry,rest,events-memory,surrogate-webflow,throttle,multitenancy",
+  "healthcheck": {
+    "urls": ["https://localhost:8443/cas/actuator/health"]
+  },
   "properties": [
     "--cas.server.name=https://localhost:8443",
     "--cas.server.prefix=${cas.server.name}/cas",
@@ -18,6 +21,7 @@
     "--cas.multitenancy.core.enabled=true",
     "--cas.multitenancy.json.location=file:${PWD}/ci/tests/puppeteer/scenarios/${SCENARIO}/tenants.json",
 
-    "--cas.monitor.endpoints.json.location=file:${PWD}/ci/tests/puppeteer/scenarios/${SCENARIO}/users.json"
+    "--cas.monitor.endpoints.json.location=file:${PWD}/ci/tests/puppeteer/scenarios/${SCENARIO}/users.json",
+    "--cas.monitor.endpoints.endpoint.health.access=ANONYMOUS"
   ]
 }

@@ -18,7 +18,6 @@
 
     "--cas.authn.throttle.failure.threshold=2",
     "--cas.authn.throttle.failure.range-seconds=3",
-    "--cas.authn.throttle.failure.code=AUTHENTICATION_FAILED",
     "--cas.authn.throttle.schedule.start-delay=PT60S",
 
     "--management.endpoints.web.exposure.include=heimdall",

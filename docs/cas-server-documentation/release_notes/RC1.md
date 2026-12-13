@@ -39,7 +39,8 @@ release:
       area: oidc
       section: OAuth & OpenID Connect
       text: >-
-        Client assertions must name the issuer as their only audience; assertions addressed to the token endpoint are refused.
+        Client assertions must name the issuer as their only audience; assertions addressed to the token endpoint are refused
+        unless `cas.authn.oidc.core.accept-token-endpoint-client-assertion-audience` is turned on for clients that need time.
         An explicit JWT type must be `client-authentication+jwt`. Every confidential client must authenticate to revoke tokens.
     - title: Authorization requests and responses
       type: action
@@ -88,7 +89,7 @@ release:
     - title: Custom classes in stored JSON
       type: action
       area: operations
-      section: Other Stuff
+      section: JSON Processing
       text: >-
         Where stored JSON names the class of a general value, CAS only creates its own classes, classes that extend or
         implement them, a set of JDK value and collection types and exceptions. Mark other custom classes with
@@ -96,7 +97,7 @@ release:
     - title: Authentication throttling
       type: action
       area: authentication
-      section: Other Stuff
+      section: Authentication Throttling
       text: >-
         Define both the failure threshold and its range, or neither; CAS refuses to start with only one. LDAP account
         locking writes the time of the lock into `pwdAccountLockedTime` by default; deployments with another attribute
@@ -104,7 +105,7 @@ release:
     - title: Client address behind a proxy
       type: action
       area: operations
-      section: Other Stuff
+      section: Client IP Addresses
       text: >-
         Possible breaking change: CAS no longer reads the client address from `X-Forwarded-For` by default. Behind proxies
         that the embedded Apache Tomcat does not trust, such as a public one or a CDN in front of a private one, or on an
@@ -113,7 +114,7 @@ release:
     - title: IP address patterns
       type: action
       area: operations
-      section: Other Stuff
+      section: Client IP Addresses
       text: >-
         Possible breaking change: regular expressions that grant or relax access by IP address, such as actuator access,
         multifactor bypass, session pinning and remember-me, must match the entire client address. Complete patterns that
@@ -121,7 +122,7 @@ release:
     - title: SPNEGO client address
       type: action
       area: authentication
-      section: Other Stuff
+      section: SPNEGO
       text: >-
         Possible breaking change: SPNEGO no longer reads the client address from a request header by default; it uses the
         address the servlet container resolves, as described under Client address behind a proxy. Name a header only when
@@ -129,7 +130,7 @@ release:
     - title: SPNEGO principal names
       type: action
       area: authentication
-      section: Other Stuff
+      section: SPNEGO
       text: >-
         Possible breaking change: SPNEGO removes the realm or domain only from names of the realms and domains that CAS
         is configured for, or the default realm of the Kerberos configuration file. Users from other trusted realms or
@@ -137,7 +138,7 @@ release:
     - title: Throttling with JDBC, MongoDb and Redis
       type: action
       area: authentication
-      section: Other Stuff
+      section: Authentication Throttling
       text: >-
         Possible breaking change: these throttles keep their own records instead of reading the audit trail. MongoDb and
         Redis connect through throttle settings of their own, the JDBC audit query and failure code settings are gone, and
@@ -418,7 +419,8 @@ These numbers come from single runs on one machine and show orders of magnitude 
 - {: .changed data-area="oidc"} A [client assertion](../authentication/OIDC-Authentication-AccessToken-AuthMethods.html#client-assertions)
   must name the issuer as its only audience, as the update of RFC 7523 requires against audience injection: assertions
   addressed to the token endpoint, which older clients send, are refused, and so are assertions explicitly typed for
-  another purpose than `client-authentication+jwt`.
+  another purpose than `client-authentication+jwt`. Until such clients address the issuer, the token endpoint can be
+  accepted as well with `cas.authn.oidc.core.accept-token-endpoint-client-assertion-audience`{: .cas-setting}.
 - {: .changed data-area="oidc"} A rotated refresh token never outlives the refresh token it replaces, so a grant ends when
   its first refresh token would have expired, and token responses carry `refresh_token_expires_in`.
 - {: .changed data-area="oidc"} The [discovery document](../authentication/OIDC-Authentication-Discovery.html) no longer
@@ -534,6 +536,12 @@ The [MCP server](../installation/Admin-MCP-Server.html) offers more tools, promp
 - {: .changed data-area="tickets"} The [Hazelcast ticket registry](../ticketing/Hazelcast-Ticket-Registry.html) removes a single
   ticket, such as a service ticket once it is validated, without sending the removed ticket back over the network, and counts
   tickets by type with one call per ticket map.
+- {: .changed data-area="ticketing"} [Hazelcast discovery with Apache jclouds](../ticketing/Hazelcast-Ticket-Registry-AutoDiscovery-Apache-JClouds.html)
+  is deprecated and scheduled for removal: Apache jclouds has been retired. Use the discovery strategy of your platform
+  instead, such as [AWS EC2](../ticketing/Hazelcast-Ticket-Registry-AutoDiscovery-AWS-EC2.html),
+  [Azure](../ticketing/Hazelcast-Ticket-Registry-AutoDiscovery-Azure.html),
+  [Google Cloud](../ticketing/Hazelcast-Ticket-Registry-AutoDiscovery-Docker-GCP.html) or
+  [Kubernetes](../ticketing/Hazelcast-Ticket-Registry-AutoDiscovery-Kubernetes.html).
 - {: .changed data-area="tickets"} Features that used to read every ticket of the registry now ask it for the tickets of
   one person or of one type, which registries such as Redis answer from their per-user index or search index: finding or
   revoking a person's OAuth tokens through the [MCP server](../installation/Admin-MCP-Server.html) (tokens of a client
@@ -635,6 +643,11 @@ The [MCP server](../installation/Admin-MCP-Server.html) offers more tools, promp
 - {: .changed data-area="ui"} [Palantir](../installation/Admin-Dashboard.html) loads its charting library and charts
   with the pages that draw them instead of up front, and its System page reads the names of the metrics and the audit
   events it charts at most every few minutes instead of at every refresh.
+- {: .changed data-area="operations"} CAS compresses style sheets and scripts served as `text/javascript`, and SVG images,
+  along with the other text it already compressed (`server.compression.mime-types`{: .cas-setting}), so pages such as
+  [Palantir](../installation/Admin-Dashboard.html) load a fraction of the bytes they did. Palantir also fetches syntax
+  highlighting, searchable selects, the command palette, the application edit guard and the feature catalog only with
+  the pages that use them, rather than with every page.
 - {: .new data-area="authentication"} The [throttling](../authentication/Configuring-Authentication-Throttling-Failure.html)
   endpoint removes every throttled attempt of a username, and [Palantir](../installation/Admin-Dashboard.html) unlocks a
   user from the Throttles page, which now refreshes on its own.
@@ -659,37 +672,9 @@ The [MCP server](../installation/Admin-MCP-Server.html) offers more tools, promp
   id, are no longer missed for a moment while services reload on schedule, which could fail a token or profile request
   with `401` or an error under load.
 
-## Other Stuff
+### Authentication Throttling
+{: data-area="authentication"}
 
-- {: .fixed data-area="operations"} A failed outgoing HTTP request is logged with its actual error, such as a timeout or a refused
-  connection, instead of only a message that the retry attempts were used up.
-- {: .new data-area="project"} Each page of the documentation has a Markdown copy next to it, listed with a short
-  description in an `llms.txt` file for its version, so AI assistants can read the documentation without parsing HTML. An
-  `llms.txt` at the root of the documentation site points to the one of every published version.
-- {: .fixed} [Themed protocol views](../ux/User-Interface-Customization-ThemedViews.html) keep each request’s theme isolated. CAS ignores malformed theme names in request headers and cookies.
-- {: .fixed data-area="operations"} Actuator endpoints that import a single record as JSON, such as consent decisions,
-  registered services, trusted devices and multifactor registrations, refuse a document larger than an archive record may
-  be (1 MiB) with `413 Content Too Large`, instead of reading the whole request body.
-- {: .changed data-area="operations"} When CAS reads JSON that names the class of a value, such as tickets in a ticket
-  registry or records in JSON and REST repositories, it refuses classes it does not know where the declared type is a
-  general one: an object, a number, a collection or map entry. CAS classes, classes that extend or implement them, common
-  JDK value and collection types, exceptions and enums outside the JDK are read; other classes, including JDK types such as
-  calendars, time zones and URLs, are refused before they are created, and the refusal is logged with what to do. Custom
-  classes are allowed with the `@CasSerializable` annotation, or by listing them through a `JacksonObjectMapperCustomizer`
-  registered with the service loader; JDK classes are listed one by one. Attribute values read by JDBC attribute
-  repositories and stored-procedure authentication are kept as plain values: SQL arrays as multiple values, other
-  driver-specific types as their text.
-- {: .changed data-area="project"} Pull requests to CAS carry an *AI Disclosure* block and ask the contributor to confirm,
-  as a person, that they built, tested and read the change. Pull requests that look like unverified agent output are
-  labeled for human verification with one explanatory comment. See
-  [Can I use AI tools?](../../developer/Contributor-Guidelines.html#can-i-use-ai-tools).
-- {: .changed data-area="operations"} CAS compresses style sheets and scripts served as `text/javascript`, and SVG images,
-  along with the other text it already compressed (`server.compression.mime-types`{: .cas-setting}), so pages such as
-  [Palantir](../installation/Admin-Dashboard.html) load a fraction of the bytes they did. Palantir also fetches syntax
-  highlighting, searchable selects, the command palette, the application edit guard and the feature catalog only with
-  the pages that use them, rather than with every page.
-- {: .fixed data-area="ui"} The menu, language and notification controls of the CAS header no longer show a white border
-  when they are hovered, clicked or selected; keyboard focus highlights them instead.
 - {: .fixed} [Authentication throttling](../authentication/Configuring-Authentication-Throttling-Failure.html)
   keeps a failed attempt until it can no longer throttle the next one; the scheduled cleanup used to remove every
   attempt on each run, which cut the configured failure rate down to the cleanup interval.
@@ -724,6 +709,33 @@ The [MCP server](../installation/Admin-MCP-Server.html) offers more tools, promp
   throttled user locked for the whole lock window; the map used to drop a record once nobody had touched it for the
   cleanup interval, so waiting 30 seconds ended any lock. Cleanup no longer removes a record that another node has just
   changed.
+
+### SPNEGO
+{: data-area="authentication"}
+
+- {: .action} **Possible breaking change:** in mixed mode,
+  [SPNEGO](../authentication/SPNEGO-Authentication.html#client-selection-strategy) takes the client address that the
+  servlet container resolves, and no longer the `alternateRemoteHeader` request header by default. Any client could send
+  that header to choose whether SPNEGO is attempted and which address or host name CAS looks up in DNS or LDAP. Behind a
+  proxy the embedded Apache Tomcat trusts, nothing else is needed; name a header
+  (`cas.authn.spnego.alternative-remote-host-attribute`{: .cas-setting}) only when the container cannot resolve the
+  client address, and only one the proxy always overwrites. Requests without the header no longer log a warning each
+  time.
+- {: .action} **Possible breaking change:** [SPNEGO](../authentication/SPNEGO-Authentication.html#authentication-configuration)
+  removes the realm or domain from an authenticated name only when it is the configured Kerberos realm or the default
+  realm of the Kerberos configuration file, the realm of a configured service principal or a configured JCIFS domain.
+  Before, `alice@OTHER.REALM` or `OTHER\alice` from a trusted realm or domain became the local user `alice`, with her
+  attributes, multifactor policy and application access. Such names now keep their realm or domain, and only the realm
+  itself is removed from local names, so a name with more than one `@` keeps everything before the last one. A principal
+  transformation that removes the realm from every name brings the collision back. Keeping the full name for everyone is
+  unchanged (`cas.authn.spnego.principal-with-domain-name`{: .cas-setting}).
+- {: .fixed} [SPNEGO](../authentication/SPNEGO-Authentication.html) no longer writes the value of an `Authorization`
+  header that is not a SPNEGO token to the logs as a warning, which could record Basic credentials or bearer tokens;
+  only the scheme is logged.
+
+### Client IP Addresses
+{: .action data-area="operations"}
+
 - {: .action data-area="operations"} **Possible breaking change:** CAS takes the client address from the connection and no
   longer from the `X-Forwarded-For` header by default. Any client could send that header to pick its own address, to get
   around [authentication throttling](../authentication/Configuring-Authentication-Throttling-Failure.html), to pass
@@ -752,25 +764,37 @@ The [MCP server](../installation/Admin-MCP-Server.html) offers more tools, promp
   must be completed (`10\.1\..+`) or replaced with a CIDR range (`10.1.0.0/16`), which all of these settings now
   accept. An IP address now matches only that address, a CIDR range only the addresses inside it, and a list of
   addresses matches neither; host names must match entirely as well.
-- {: .action} **Possible breaking change:** in mixed mode,
-  [SPNEGO](../authentication/SPNEGO-Authentication.html#client-selection-strategy) takes the client address that the
-  servlet container resolves, and no longer the `alternateRemoteHeader` request header by default. Any client could send
-  that header to choose whether SPNEGO is attempted and which address or host name CAS looks up in DNS or LDAP. Behind a
-  proxy the embedded Apache Tomcat trusts, nothing else is needed; name a header
-  (`cas.authn.spnego.alternative-remote-host-attribute`{: .cas-setting}) only when the container cannot resolve the
-  client address, and only one the proxy always overwrites. Requests without the header no longer log a warning each
-  time.
-- {: .action} **Possible breaking change:** [SPNEGO](../authentication/SPNEGO-Authentication.html#authentication-configuration)
-  removes the realm or domain from an authenticated name only when it is the configured Kerberos realm or the default
-  realm of the Kerberos configuration file, the realm of a configured service principal or a configured JCIFS domain.
-  Before, `alice@OTHER.REALM` or `OTHER\alice` from a trusted realm or domain became the local user `alice`, with her
-  attributes, multifactor policy and application access. Such names now keep their realm or domain, and only the realm
-  itself is removed from local names, so a name with more than one `@` keeps everything before the last one. A principal
-  transformation that removes the realm from every name brings the collision back. Keeping the full name for everyone is
-  unchanged (`cas.authn.spnego.principal-with-domain-name`{: .cas-setting}).
-- {: .fixed} [SPNEGO](../authentication/SPNEGO-Authentication.html) no longer writes the value of an `Authorization`
-  header that is not a SPNEGO token to the logs as a warning, which could record Basic credentials or bearer tokens;
-  only the scheme is logged.
+
+### JSON Processing
+{: data-area="operations"}
+
+- {: .fixed data-area="operations"} Actuator endpoints that import a single record as JSON, such as consent decisions,
+  registered services, trusted devices and multifactor registrations, refuse a document larger than an archive record may
+  be (1 MiB) with `413 Content Too Large`, instead of reading the whole request body.
+- {: .changed data-area="operations"} When CAS reads JSON that names the class of a value, such as tickets in a ticket
+  registry or records in JSON and REST repositories, it refuses classes it does not know where the declared type is a
+  general one: an object, a number, a collection or map entry. CAS classes, classes that extend or implement them, common
+  JDK value and collection types, exceptions and enums outside the JDK are read; other classes, including JDK types such as
+  calendars, time zones and URLs, are refused before they are created, and the refusal is logged with what to do. Custom
+  classes are allowed with the `@CasSerializable` annotation, or by listing them through a `JacksonObjectMapperCustomizer`
+  registered with the service loader; JDK classes are listed one by one. Attribute values read by JDBC attribute
+  repositories and stored-procedure authentication are kept as plain values: SQL arrays as multiple values, other
+  driver-specific types as their text.
+
+## Other Stuff
+
+- {: .fixed data-area="operations"} A failed outgoing HTTP request is logged with its actual error, such as a timeout or a refused
+  connection, instead of only a message that the retry attempts were used up.
+- {: .new data-area="project"} Each page of the documentation has a Markdown copy next to it, listed with a short
+  description in an `llms.txt` file for its version, so AI assistants can read the documentation without parsing HTML. An
+  `llms.txt` at the root of the documentation site points to the one of every published version.
+- {: .fixed} [Themed protocol views](../ux/User-Interface-Customization-ThemedViews.html) keep each request’s theme isolated. CAS ignores malformed theme names in request headers and cookies.
+- {: .changed data-area="project"} Pull requests to CAS carry an *AI Disclosure* block and ask the contributor to confirm,
+  as a person, that they built, tested and read the change. Pull requests that look like unverified agent output are
+  labeled for human verification with one explanatory comment. See
+  [Can I use AI tools?](../../developer/Contributor-Guidelines.html#can-i-use-ai-tools).
+- {: .fixed data-area="ui"} The menu, language and notification controls of the CAS header no longer show a white border
+  when they are hovered, clicked or selected; keyboard focus highlights them instead.
 - {: .fixed data-area="authentication"} [X.509 authentication](../authentication/X509-Authentication.html) checks that a
   certificate comes from a trusted issuer before checking its revocation, so certificates of other issuers no longer make
   CAS fetch revocation lists.
@@ -788,12 +812,6 @@ The [MCP server](../installation/Admin-MCP-Server.html) offers more tools, promp
   longer carries an outdated copy of the Google Compute Engine provider or a second Bouncy Castle provider. An unused
   OkHttp 2 client is gone, and tests no longer put the Apache Pulsar client and other unused test libraries on the
   class path of every module.
-- {: .changed data-area="ticketing"} [Hazelcast discovery with Apache jclouds](../ticketing/Hazelcast-Ticket-Registry-AutoDiscovery-Apache-JClouds.html)
-  is deprecated and scheduled for removal: Apache jclouds has been retired. Use the discovery strategy of your platform
-  instead, such as [AWS EC2](../ticketing/Hazelcast-Ticket-Registry-AutoDiscovery-AWS-EC2.html),
-  [Azure](../ticketing/Hazelcast-Ticket-Registry-AutoDiscovery-Azure.html),
-  [Google Cloud](../ticketing/Hazelcast-Ticket-Registry-AutoDiscovery-Docker-GCP.html) or
-  [Kubernetes](../ticketing/Hazelcast-Ticket-Registry-AutoDiscovery-Kubernetes.html).
 - {: .changed data-area="configuration"} [Spring Cloud Kubernetes](../configuration/Configuration-Server-Management-SpringCloud-Kubernetes.html)
   reads `ConfigMap`s and `Secret`s through the Kubernetes client's built-in Java HTTP client rather than Vert.x, and no
   longer carries a second Kubernetes client for service discovery, which CAS did not use.

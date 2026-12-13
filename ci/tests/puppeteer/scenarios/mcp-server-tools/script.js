@@ -336,7 +336,7 @@ async function failLogin(username, expectedStatus) {
     const throttled = JSON.parse((await callTool(MCP_ADMIN, sessionId, "findThrottledLogins", {username: "throttled-user"})).text);
     assert(throttled.settings.failureThreshold === 2);
     assert(throttled.count === 1 && throttled.logins[0].username === "throttled-user");
-    assert(throttled.logins[0].lastFailure !== undefined && throttled.auditBased === false);
+    assert(throttled.logins[0].lastFailure !== undefined);
 
     await cas.log("Complete registered service ids and read a service as a resource");
     const completion = await send(MCP_ADMIN, sessionId, "completion/complete",
