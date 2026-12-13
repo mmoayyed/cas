@@ -73,9 +73,21 @@ public class SpnegoCredentialsAction extends AbstractNonInteractiveCredentialsAc
             LOGGER.debug("Obtained token: [{}]. Creating credential...", tokenString);
             return new SpnegoCredential(token);
         }
-        LOGGER.warn("SPNEGO Authorization header [{}] does not begin with the prefix [{}]",
-            authorizationHeader, SpnegoConstants.NEGOTIATE);
+        LOGGER.warn("SPNEGO Authorization header with the scheme [{}] does not begin with the prefix [{}]",
+            getAuthorizationScheme(authorizationHeader), SpnegoConstants.NEGOTIATE);
         return null;
+    }
+
+    /**
+     * The scheme of an authorization header, which can be logged without its credentials.
+     *
+     * @param authorizationHeader the authorization header
+     * @return the scheme, or {@code unknown} when the header carries no separate scheme
+     */
+    private static String getAuthorizationScheme(final String authorizationHeader) {
+        return StringUtils.contains(authorizationHeader, ' ')
+            ? StringUtils.substringBefore(authorizationHeader, ' ')
+            : "unknown";
     }
 
     @Override

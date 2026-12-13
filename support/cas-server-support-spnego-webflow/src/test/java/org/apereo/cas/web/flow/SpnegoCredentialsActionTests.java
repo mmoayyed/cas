@@ -10,7 +10,15 @@ import org.apereo.cas.util.MockRequestContext;
 import org.apereo.cas.web.flow.resolver.CasDelegatingWebflowEventResolver;
 import org.apereo.cas.web.flow.resolver.CasWebflowEventResolver;
 import jcifs.spnego.Authentication;
+import lombok.Getter;
 import lombok.val;
+import org.apache.logging.log4j.Level;
+import org.apache.logging.log4j.core.LogEvent;
+import org.apache.logging.log4j.core.LoggerContext;
+import org.apache.logging.log4j.core.appender.AbstractAppender;
+import org.apache.logging.log4j.core.config.LoggerConfig;
+import org.apache.logging.log4j.core.config.Property;
+import org.apache.logging.log4j.core.layout.PatternLayout;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.test.context.TestConfiguration;
@@ -65,6 +73,48 @@ class SpnegoCredentialsActionTests extends AbstractSpnegoTests {
         val context = MockRequestContext.create(applicationContext);
         context.addHeader(HttpHeaders.AUTHORIZATION, "XYZ");
         assertEquals(CasWebflowConstants.TRANSITION_ID_ERROR, spnegoAction.execute(context).getId());
+    }
+
+    @Test
+    void verifyAuthorizationCredentialsAreNotLogged() throws Throwable {
+        val loggerContext = LoggerContext.getContext(false);
+        val configuration = loggerContext.getConfiguration();
+        val appender = new InMemoryLogAppender("SpnegoCredentialsActionTestsAppender");
+        appender.start();
+        val loggerConfig = new LoggerConfig(SpnegoCredentialsAction.class.getName(), Level.WARN, false);
+        loggerConfig.addAppender(appender, Level.WARN, null);
+        configuration.addLogger(loggerConfig.getName(), loggerConfig);
+        loggerContext.updateLoggers();
+        try {
+            val credentials = EncodingUtils.encodeBase64("casuser:" + UUID.randomUUID());
+            val context = MockRequestContext.create(applicationContext);
+            context.addHeader(HttpHeaders.AUTHORIZATION, "Basic " + credentials);
+            assertEquals(CasWebflowConstants.TRANSITION_ID_ERROR, spnegoAction.execute(context).getId());
+            val messages = appender.getEvents()
+                .stream()
+                .map(event -> event.getMessage().getFormattedMessage())
+                .toList();
+            assertTrue(messages.stream().anyMatch(message -> message.contains("[Basic]")));
+            assertTrue(messages.stream().noneMatch(message -> message.contains(credentials)));
+        } finally {
+            configuration.removeLogger(loggerConfig.getName());
+            appender.stop();
+            loggerContext.updateLoggers();
+        }
+    }
+
+    @Getter
+    private static final class InMemoryLogAppender extends AbstractAppender {
+        private final List<LogEvent> events = new CopyOnWriteArrayList<>();
+
+        private InMemoryLogAppender(final String name) {
+            super(name, null, PatternLayout.createDefaultLayout(), true, Property.EMPTY_ARRAY);
+        }
+
+        @Override
+        public void append(final LogEvent event) {
+            events.add(event.toImmutable());
+        }
     }
 
     @TestConfiguration(value = "SpnegoAuthenticationTestConfiguration", proxyBeanMethods = false)
