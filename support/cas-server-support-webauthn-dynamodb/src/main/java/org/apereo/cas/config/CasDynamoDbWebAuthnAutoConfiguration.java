@@ -10,12 +10,14 @@ import org.apereo.cas.webauthn.DynamoDbWebAuthnCredentialRepository;
 import org.apereo.cas.webauthn.DynamoDbWebAuthnFacilitator;
 import org.apereo.cas.webauthn.storage.WebAuthnCredentialRepository;
 import lombok.val;
+import org.springframework.beans.factory.InitializingBean;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.autoconfigure.AutoConfiguration;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.cloud.context.config.annotation.RefreshScope;
 import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.DependsOn;
 import org.springframework.context.annotation.ScopedProxyMode;
 import software.amazon.awssdk.services.dynamodb.DynamoDbClient;
 
@@ -39,19 +41,29 @@ public class CasDynamoDbWebAuthnAutoConfiguration {
         return factory.createAmazonDynamoDb(db);
     }
 
+    @Bean
+    @ConditionalOnMissingBean(name = "dynamoDbWebAuthnInitializer")
+    public InitializingBean dynamoDbWebAuthnInitializer(
+        final CasConfigurationProperties casProperties,
+        @Qualifier("amazonDynamoDbWebAuthnClient")
+        final DynamoDbClient amazonDynamoDbWebAuthnClient) {
+        return () -> {
+            val db = casProperties.getAuthn().getMfa().getWebAuthn().getDynamoDb();
+            if (!db.isPreventTableCreationOnStartup()) {
+                new DynamoDbWebAuthnFacilitator(db, amazonDynamoDbWebAuthnClient).createTable(db.isDropTablesOnStartup());
+            }
+        };
+    }
+
     @RefreshScope(proxyMode = ScopedProxyMode.DEFAULT)
     @Bean
+    @DependsOn("dynamoDbWebAuthnInitializer")
     @ConditionalOnMissingBean(name = "dynamoDbWebAuthnFacilitator")
     public DynamoDbWebAuthnFacilitator dynamoDbWebAuthnFacilitator(
         final CasConfigurationProperties casProperties,
         @Qualifier("amazonDynamoDbWebAuthnClient")
         final DynamoDbClient amazonDynamoDbWebAuthnClient) {
-        val db = casProperties.getAuthn().getMfa().getWebAuthn().getDynamoDb();
-        val f = new DynamoDbWebAuthnFacilitator(db, amazonDynamoDbWebAuthnClient);
-        if (!db.isPreventTableCreationOnStartup()) {
-            f.createTable(db.isDropTablesOnStartup());
-        }
-        return f;
+        return new DynamoDbWebAuthnFacilitator(casProperties.getAuthn().getMfa().getWebAuthn().getDynamoDb(), amazonDynamoDbWebAuthnClient);
     }
 
     @RefreshScope(proxyMode = ScopedProxyMode.DEFAULT)

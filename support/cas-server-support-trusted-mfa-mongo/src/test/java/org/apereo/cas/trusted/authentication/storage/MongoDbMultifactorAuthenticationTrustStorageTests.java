@@ -65,4 +65,16 @@ class MongoDbMultifactorAuthenticationTrustStorageTests extends AbstractMultifac
         val definition = (AbstractBeanDefinition) applicationContext.getBeanFactory().getBeanDefinition("mongoMfaTrustedAuthnTemplate");
         assertFalse(definition.isDefaultCandidate());
     }
+
+    /**
+     * Storage is set up, and dropped first when configured to, once per application context by a singleton that the
+     * refresh-scoped beans depend on, so rebuilding them on a configuration refresh drops nothing.
+     */
+    @Test
+    void verifyStorageSetUpOncePerContext() {
+        val beanFactory = applicationContext.getBeanFactory();
+        assertTrue(beanFactory.getBeanDefinition("mongoMfaTrustedAuthnInitializer").isSingleton());
+        assertTrue(List.of(Objects.requireNonNull(beanFactory.getBeanDefinition("mfaTrustEngine").getDependsOn()))
+            .contains("mongoMfaTrustedAuthnInitializer"));
+    }
 }

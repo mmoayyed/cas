@@ -8,6 +8,7 @@
       "properties": {
         "@class": "java.util.LinkedHashMap",
         "cas.consent.mongo.collection": "TenantsConsentRepository",
+        "cas.consent.mongo.drop-collection": "true",
         "cas.consent.mongo.host": "localhost",
         "cas.consent.mongo.port": "27017",
         "cas.consent.mongo.user-id": "root",

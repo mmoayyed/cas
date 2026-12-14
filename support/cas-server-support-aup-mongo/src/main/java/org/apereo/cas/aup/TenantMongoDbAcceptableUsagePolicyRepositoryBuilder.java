@@ -12,7 +12,8 @@ import lombok.val;
 import org.jspecify.annotations.Nullable;
 
 /**
- * This is {@link TenantMongoDbAcceptableUsagePolicyRepositoryBuilder}.
+ * This is {@link TenantMongoDbAcceptableUsagePolicyRepositoryBuilder}. The collection is created if it is missing but
+ * never dropped, since a repository is built for every request of a tenant.
  *
  * @author Misagh Moayyed
  * @since 8.1.0
@@ -29,7 +30,7 @@ public class TenantMongoDbAcceptableUsagePolicyRepositoryBuilder implements Tena
             val mongo = casProperties.getAcceptableUsagePolicy().getMongo();
             val factory = new MongoDbConnectionFactory(casSslContext.getSslContext());
             val mongoTemplate = factory.buildMongoTemplate(mongo);
-            MongoDbConnectionFactory.createCollection(mongoTemplate, mongo.getCollection(), mongo.isDropCollection());
+            MongoDbConnectionFactory.createCollection(mongoTemplate, mongo.getCollection(), false);
             return new MongoDbAcceptableUsagePolicyRepository(casProperties.getAcceptableUsagePolicy(), mongoTemplate);
         }
         return null;

@@ -11,12 +11,14 @@ import org.apereo.cas.trusted.authentication.storage.MongoDbMultifactorAuthentic
 import org.apereo.cas.util.crypto.CipherExecutor;
 import org.apereo.cas.util.spring.boot.ConditionalOnFeatureEnabled;
 import lombok.val;
+import org.springframework.beans.factory.InitializingBean;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.autoconfigure.AutoConfiguration;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.cloud.context.config.annotation.RefreshScope;
 import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.DependsOn;
 import org.springframework.context.annotation.ScopedProxyMode;
 import org.springframework.dao.annotation.PersistenceExceptionTranslationPostProcessor;
 import org.springframework.data.mongodb.core.MongoOperations;
@@ -47,13 +49,24 @@ public class CasMongoDbMultifactorAuthenticationTrustAutoConfiguration {
                                                         final CasSSLContext casSslContext) {
         val mongo = casProperties.getAuthn().getMfa().getTrusted().getMongo();
         val factory = new MongoDbConnectionFactory(casSslContext.getSslContext());
-        val mongoTemplate = factory.buildMongoTemplate(mongo);
-        MongoDbConnectionFactory.createCollection(mongoTemplate, mongo.getCollection(), mongo.isDropCollection());
-        return mongoTemplate.asMongoTemplate();
+        return factory.buildMongoTemplate(mongo).asMongoTemplate();
+    }
+
+    @Bean
+    @ConditionalOnMissingBean(name = "mongoMfaTrustedAuthnInitializer")
+    public InitializingBean mongoMfaTrustedAuthnInitializer(
+        final CasConfigurationProperties casProperties,
+        @Qualifier("mongoMfaTrustedAuthnTemplate")
+        final MongoOperations mongoMfaTrustedAuthnTemplate) {
+        return () -> {
+            val mongo = casProperties.getAuthn().getMfa().getTrusted().getMongo();
+            MongoDbConnectionFactory.createCollection(mongoMfaTrustedAuthnTemplate, mongo.getCollection(), mongo.isDropCollection());
+        };
     }
 
     @RefreshScope(proxyMode = ScopedProxyMode.DEFAULT)
     @Bean
+    @DependsOn("mongoMfaTrustedAuthnInitializer")
     public MultifactorAuthenticationTrustStorage mfaTrustEngine(
         final CasConfigurationProperties casProperties,
         @Qualifier("mongoMfaTrustedAuthnTemplate")

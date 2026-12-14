@@ -47,9 +47,6 @@ public class DynamoDbServiceRegistryFacilitator {
         this.jsonSerializer = new RegisteredServiceJsonSerializer(applicationContext);
         this.dynamoDbProperties = dynamoDbProperties;
         this.amazonDynamoDBClient = amazonDynamoDBClient;
-        if (!dynamoDbProperties.isPreventTableCreationOnStartup()) {
-            createServicesTable(dynamoDbProperties.isDropTablesOnStartup());
-        }
     }
 
     /**

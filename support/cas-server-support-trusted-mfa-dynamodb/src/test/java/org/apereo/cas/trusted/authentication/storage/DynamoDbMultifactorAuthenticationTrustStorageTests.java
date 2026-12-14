@@ -99,4 +99,16 @@ class DynamoDbMultifactorAuthenticationTrustStorageTests extends AbstractMultifa
             .filter(record -> principal.equals(record.getPrincipal()))
             .count();
     }
+
+    /**
+     * Storage is set up, and dropped first when configured to, once per application context by a singleton that the
+     * refresh-scoped beans depend on, so rebuilding them on a configuration refresh drops nothing.
+     */
+    @Test
+    void verifyStorageSetUpOncePerContext() {
+        val beanFactory = applicationContext.getBeanFactory();
+        assertTrue(beanFactory.getBeanDefinition("dynamoDbMultifactorTrustEngineInitializer").isSingleton());
+        assertTrue(List.of(Objects.requireNonNull(beanFactory.getBeanDefinition("dynamoDbMultifactorTrustEngineFacilitator").getDependsOn()))
+            .contains("dynamoDbMultifactorTrustEngineInitializer"));
+    }
 }

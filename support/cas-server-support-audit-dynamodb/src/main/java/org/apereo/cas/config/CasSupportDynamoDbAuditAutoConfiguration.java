@@ -10,12 +10,14 @@ import org.apereo.cas.dynamodb.AmazonDynamoDbClientFactory;
 import org.apereo.cas.util.spring.boot.ConditionalOnFeatureEnabled;
 import lombok.val;
 import org.apereo.inspektr.audit.AuditTrailManager;
+import org.springframework.beans.factory.InitializingBean;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.autoconfigure.AutoConfiguration;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.cloud.context.config.annotation.RefreshScope;
 import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.DependsOn;
 import org.springframework.context.annotation.ScopedProxyMode;
 import software.amazon.awssdk.services.dynamodb.DynamoDbClient;
 
@@ -49,19 +51,29 @@ public class CasSupportDynamoDbAuditAutoConfiguration {
         return factory.createAmazonDynamoDb(db);
     }
 
+    @Bean
+    @ConditionalOnMissingBean(name = "dynamoDbAuditTrailManagerInitializer")
+    public InitializingBean dynamoDbAuditTrailManagerInitializer(
+        @Qualifier("amazonDynamoDbAuditTrailManagerClient")
+        final DynamoDbClient amazonDynamoDbAuditTrailManagerClient,
+        final CasConfigurationProperties casProperties) {
+        return () -> {
+            val db = casProperties.getAudit().getDynamoDb();
+            if (!db.isPreventTableCreationOnStartup()) {
+                new DynamoDbAuditTrailManagerFacilitator(db, amazonDynamoDbAuditTrailManagerClient).createTable(db.isDropTablesOnStartup());
+            }
+        };
+    }
+
     @RefreshScope(proxyMode = ScopedProxyMode.DEFAULT)
     @Bean
+    @DependsOn("dynamoDbAuditTrailManagerInitializer")
     @ConditionalOnMissingBean(name = "dynamoDbAuditTrailManagerFacilitator")
     public DynamoDbAuditTrailManagerFacilitator dynamoDbAuditTrailManagerFacilitator(
         @Qualifier("amazonDynamoDbAuditTrailManagerClient")
         final DynamoDbClient amazonDynamoDbAuditTrailManagerClient,
         final CasConfigurationProperties casProperties) {
-        val db = casProperties.getAudit().getDynamoDb();
-        val facilitator = new DynamoDbAuditTrailManagerFacilitator(db, amazonDynamoDbAuditTrailManagerClient);
-        if (!db.isPreventTableCreationOnStartup()) {
-            facilitator.createTable(db.isDropTablesOnStartup());
-        }
-        return facilitator;
+        return new DynamoDbAuditTrailManagerFacilitator(casProperties.getAudit().getDynamoDb(), amazonDynamoDbAuditTrailManagerClient);
     }
 
     @Bean

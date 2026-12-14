@@ -14,6 +14,7 @@ import org.apereo.cas.ticket.serialization.TicketSerializationManager;
 import org.apereo.cas.util.CoreTicketUtils;
 import org.apereo.cas.util.spring.boot.ConditionalOnFeatureEnabled;
 import lombok.val;
+import org.springframework.beans.factory.InitializingBean;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.autoconfigure.AutoConfiguration;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
@@ -21,6 +22,7 @@ import org.springframework.boot.context.properties.EnableConfigurationProperties
 import org.springframework.cloud.context.config.annotation.RefreshScope;
 import org.springframework.context.ConfigurableApplicationContext;
 import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.DependsOn;
 import org.springframework.context.annotation.ScopedProxyMode;
 
 /**
@@ -43,7 +45,20 @@ public class CassandraTicketRegistryAutoConfiguration {
     }
     
     @Bean
+    @ConditionalOnMissingBean(name = "cassandraTicketRegistryInitializer")
+    public InitializingBean cassandraTicketRegistryInitializer(
+        @Qualifier(TicketCatalog.BEAN_NAME)
+        final TicketCatalog ticketCatalog,
+        final CasConfigurationProperties casProperties,
+        @Qualifier("cassandraTicketRegistrySessionFactory")
+        final CassandraSessionFactory cassandraTicketRegistrySessionFactory) {
+        return () -> CassandraTicketRegistry.createTables(cassandraTicketRegistrySessionFactory, ticketCatalog,
+            casProperties.getTicket().getRegistry().getCassandra());
+    }
+
+    @Bean
     @RefreshScope(proxyMode = ScopedProxyMode.DEFAULT)
+    @DependsOn("cassandraTicketRegistryInitializer")
     public TicketRegistry ticketRegistry(
         @Qualifier(TicketCatalog.BEAN_NAME)
         final TicketCatalog ticketCatalog,

@@ -6,12 +6,16 @@ import org.apereo.cas.test.CasTestExtension;
 import org.apereo.cas.util.junit.EnabledIfListeningOnPort;
 import org.apereo.cas.util.spring.boot.SpringBootTestAutoConfigurations;
 import lombok.Getter;
+import lombok.val;
 import org.junit.jupiter.api.Tag;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.context.ConfigurableApplicationContext;
 import software.amazon.awssdk.core.SdkSystemSetting;
+import static org.junit.jupiter.api.Assertions.*;
 
 /**
  * This is {@link DynamoDbCasEventRepositoryTests}.
@@ -39,4 +43,18 @@ class DynamoDbCasEventRepositoryTests extends AbstractCasEventRepositoryTests {
     @Autowired
     @Qualifier(CasEventRepository.BEAN_NAME)
     private CasEventRepository eventRepository;
+
+    /**
+     * Storage is set up, and dropped first when configured to, once per application context by a singleton that the
+     * refresh-scoped beans depend on, so rebuilding them on a configuration refresh drops nothing.
+     *
+     * @param applicationContext the application context
+     */
+    @Test
+    void verifyStorageSetUpOncePerContext(final ConfigurableApplicationContext applicationContext) {
+        val beanFactory = applicationContext.getBeanFactory();
+        assertTrue(beanFactory.getBeanDefinition("dynamoDbCasEventsInitializer").isSingleton());
+        assertTrue(List.of(Objects.requireNonNull(beanFactory.getBeanDefinition("dynamoDbCasEventsFacilitator").getDependsOn()))
+            .contains("dynamoDbCasEventsInitializer"));
+    }
 }

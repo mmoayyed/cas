@@ -12,11 +12,14 @@ import org.apereo.cas.mongo.MongoDbConnectionFactory;
 import org.apereo.cas.util.crypto.CipherExecutor;
 import org.apereo.cas.util.spring.boot.ConditionalOnFeatureEnabled;
 import lombok.val;
+import org.springframework.beans.factory.InitializingBean;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.autoconfigure.AutoConfiguration;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.cloud.context.config.annotation.RefreshScope;
 import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.DependsOn;
 import org.springframework.context.annotation.ScopedProxyMode;
 import org.springframework.dao.annotation.PersistenceExceptionTranslationPostProcessor;
 import org.springframework.data.domain.Sort;
@@ -49,16 +52,26 @@ public class CasMongoDbYubiKeyAutoConfiguration {
         final CasConfigurationProperties casProperties) {
         val mongo = casProperties.getAuthn().getMfa().getYubikey().getMongo();
         val factory = new MongoDbConnectionFactory(casSslContext.getSslContext());
-        val mongoTemplate = factory.buildMongoTemplate(mongo);
-        MongoDbConnectionFactory.createCollection(mongoTemplate, mongo.getCollection(), mongo.isDropCollection());
-        val template = mongoTemplate.asMongoTemplate();
-        MongoDbConnectionFactory.createOrUpdateIndexes(template, template.getCollection(mongo.getCollection()),
-            List.of(new Index(YubiKeyAccount.FIELD_USERNAME, Sort.Direction.ASC).unique()));
-        return template;
+        return factory.buildMongoTemplate(mongo).asMongoTemplate();
+    }
+
+    @Bean
+    @ConditionalOnMissingBean(name = "mongoYubiKeyInitializer")
+    public InitializingBean mongoYubiKeyInitializer(
+        final CasConfigurationProperties casProperties,
+        @Qualifier("mongoYubiKeyTemplate")
+        final MongoOperations mongoYubiKeyTemplate) {
+        return () -> {
+            val mongo = casProperties.getAuthn().getMfa().getYubikey().getMongo();
+            MongoDbConnectionFactory.createCollection(mongoYubiKeyTemplate, mongo.getCollection(), mongo.isDropCollection());
+            MongoDbConnectionFactory.createOrUpdateIndexes(mongoYubiKeyTemplate, mongoYubiKeyTemplate.getCollection(mongo.getCollection()),
+                List.of(new Index(YubiKeyAccount.FIELD_USERNAME, Sort.Direction.ASC).unique()));
+        };
     }
 
     @RefreshScope(proxyMode = ScopedProxyMode.DEFAULT)
     @Bean
+    @DependsOn("mongoYubiKeyInitializer")
     public YubiKeyAccountRegistry yubiKeyAccountRegistry(
         @Qualifier("yubiKeyAccountValidator")
         final YubiKeyAccountValidator yubiKeyAccountValidator,

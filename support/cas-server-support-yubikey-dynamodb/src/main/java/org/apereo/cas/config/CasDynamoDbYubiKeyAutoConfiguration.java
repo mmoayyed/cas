@@ -11,12 +11,14 @@ import org.apereo.cas.dynamodb.AmazonDynamoDbClientFactory;
 import org.apereo.cas.util.crypto.CipherExecutor;
 import org.apereo.cas.util.spring.boot.ConditionalOnFeatureEnabled;
 import lombok.val;
+import org.springframework.beans.factory.InitializingBean;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.autoconfigure.AutoConfiguration;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.cloud.context.config.annotation.RefreshScope;
 import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.DependsOn;
 import org.springframework.context.annotation.ScopedProxyMode;
 import software.amazon.awssdk.services.dynamodb.DynamoDbClient;
 
@@ -31,18 +33,28 @@ import software.amazon.awssdk.services.dynamodb.DynamoDbClient;
 @AutoConfiguration
 public class CasDynamoDbYubiKeyAutoConfiguration {
 
+    @Bean
+    @ConditionalOnMissingBean(name = "yubikeyDynamoDbInitializer")
+    public InitializingBean yubikeyDynamoDbInitializer(
+        final CasConfigurationProperties casProperties,
+        @Qualifier("yubikeyDynamoDbClient")
+        final DynamoDbClient yubikeyDynamoDbClient) {
+        return () -> {
+            val db = casProperties.getAuthn().getMfa().getYubikey().getDynamoDb();
+            if (!db.isPreventTableCreationOnStartup()) {
+                new DynamoDbYubiKeyFacilitator(db, yubikeyDynamoDbClient).createTable(db.isDropTablesOnStartup());
+            }
+        };
+    }
+
     @RefreshScope(proxyMode = ScopedProxyMode.DEFAULT)
     @Bean
+    @DependsOn("yubikeyDynamoDbInitializer")
     public DynamoDbYubiKeyFacilitator yubikeyDynamoDbFacilitator(
         final CasConfigurationProperties casProperties,
         @Qualifier("yubikeyDynamoDbClient")
         final DynamoDbClient yubikeyDynamoDbClient) {
-        val db = casProperties.getAuthn().getMfa().getYubikey().getDynamoDb();
-        val facilitator = new DynamoDbYubiKeyFacilitator(db, yubikeyDynamoDbClient);
-        if (!db.isPreventTableCreationOnStartup()) {
-            facilitator.createTable(db.isDropTablesOnStartup());
-        }
-        return facilitator;
+        return new DynamoDbYubiKeyFacilitator(casProperties.getAuthn().getMfa().getYubikey().getDynamoDb(), yubikeyDynamoDbClient);
     }
 
     @RefreshScope(proxyMode = ScopedProxyMode.DEFAULT)

@@ -5,12 +5,16 @@ import org.apereo.cas.config.CasDynamoDbServiceRegistryAutoConfiguration;
 import org.apereo.cas.test.CasTestExtension;
 import org.apereo.cas.util.junit.EnabledIfListeningOnPort;
 import lombok.Getter;
+import lombok.val;
 import org.junit.jupiter.api.Tag;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.context.ConfigurableApplicationContext;
 import software.amazon.awssdk.core.SdkSystemSetting;
+import static org.junit.jupiter.api.Assertions.*;
 
 /**
  * This is {@link DynamoDbServiceRegistryTests}.
@@ -42,4 +46,18 @@ class DynamoDbServiceRegistryTests extends AbstractServiceRegistryTests {
     @Autowired
     @Qualifier(ServiceRegistry.BEAN_NAME)
     private ServiceRegistry newServiceRegistry;
+
+    /**
+     * Storage is set up, and dropped first when configured to, once per application context by a singleton that the
+     * refresh-scoped beans depend on, so rebuilding them on a configuration refresh drops nothing.
+     *
+     * @param applicationContext the application context
+     */
+    @Test
+    void verifyStorageSetUpOncePerContext(final ConfigurableApplicationContext applicationContext) {
+        val beanFactory = applicationContext.getBeanFactory();
+        assertTrue(beanFactory.getBeanDefinition("dynamoDbServiceRegistryInitializer").isSingleton());
+        assertTrue(List.of(Objects.requireNonNull(beanFactory.getBeanDefinition("dynamoDbServiceRegistryFacilitator").getDependsOn()))
+            .contains("dynamoDbServiceRegistryInitializer"));
+    }
 }

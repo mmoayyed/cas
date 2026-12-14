@@ -11,12 +11,14 @@ import org.apereo.cas.support.saml.services.idp.metadata.cache.resolver.SamlRegi
 import org.apereo.cas.support.saml.services.idp.metadata.plan.SamlRegisteredServiceMetadataResolutionPlanConfigurer;
 import org.apereo.cas.util.spring.boot.ConditionalOnFeatureEnabled;
 import lombok.val;
+import org.springframework.beans.factory.InitializingBean;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.cloud.context.config.annotation.RefreshScope;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.context.annotation.DependsOn;
 import org.springframework.context.annotation.ScopedProxyMode;
 import org.springframework.data.domain.Sort;
 import org.springframework.data.mongodb.core.MongoOperations;
@@ -37,6 +39,7 @@ class SamlIdPMongoDbRegisteredServiceMetadataConfiguration {
     @Bean
     @ConditionalOnMissingBean(name = "mongoDbSamlRegisteredServiceMetadataResolver")
     @RefreshScope(proxyMode = ScopedProxyMode.DEFAULT)
+    @DependsOn("mongoDbSamlMetadataResolverInitializer")
     public SamlRegisteredServiceMetadataResolver mongoDbSamlRegisteredServiceMetadataResolver(
         final CasConfigurationProperties casProperties,
         @Qualifier("mongoDbSamlMetadataResolverTemplate")
@@ -56,12 +59,22 @@ class SamlIdPMongoDbRegisteredServiceMetadataConfiguration {
         final CasSSLContext casSslContext) {
         val mongo = casProperties.getAuthn().getSamlIdp().getMetadata().getMongo();
         val factory = new MongoDbConnectionFactory(casSslContext.getSslContext());
-        val mongoTemplate = factory.buildMongoTemplate(mongo);
-        MongoDbConnectionFactory.createCollection(mongoTemplate, mongo.getCollection(), mongo.isDropCollection());
-        val collection = mongoTemplate.getCollection(mongo.getCollection());
-        val entityIdIndex = new Index().on("entityId", Sort.Direction.ASC);
-        MongoDbConnectionFactory.createOrUpdateIndexes(mongoTemplate, collection, List.of(entityIdIndex));
-        return mongoTemplate.asMongoTemplate();
+        return factory.buildMongoTemplate(mongo).asMongoTemplate();
+    }
+
+    @Bean
+    @ConditionalOnMissingBean(name = "mongoDbSamlMetadataResolverInitializer")
+    public InitializingBean mongoDbSamlMetadataResolverInitializer(
+        final CasConfigurationProperties casProperties,
+        @Qualifier("mongoDbSamlMetadataResolverTemplate")
+        final MongoOperations mongoDbSamlMetadataResolverTemplate) {
+        return () -> {
+            val mongo = casProperties.getAuthn().getSamlIdp().getMetadata().getMongo();
+            MongoDbConnectionFactory.createCollection(mongoDbSamlMetadataResolverTemplate, mongo.getCollection(), mongo.isDropCollection());
+            val collection = mongoDbSamlMetadataResolverTemplate.getCollection(mongo.getCollection());
+            val entityIdIndex = new Index().on("entityId", Sort.Direction.ASC);
+            MongoDbConnectionFactory.createOrUpdateIndexes(mongoDbSamlMetadataResolverTemplate, collection, List.of(entityIdIndex));
+        };
     }
 
     @Bean

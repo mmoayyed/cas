@@ -21,6 +21,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.context.ConfigurableApplicationContext;
 import static org.junit.jupiter.api.Assertions.*;
 
 /**
@@ -156,5 +157,19 @@ class MongoDbYubiKeyAccountRegistryTests extends AbstractYubiKeyAccountRegistryT
     @Test
     void verifyDeviceRemovalForUnknownAccount() {
         assertDoesNotThrow(() -> yubiKeyAccountRegistry.delete(UUID.randomUUID().toString(), 1L));
+    }
+
+    /**
+     * Storage is set up, and dropped first when configured to, once per application context by a singleton that the
+     * refresh-scoped beans depend on, so rebuilding them on a configuration refresh drops nothing.
+     *
+     * @param applicationContext the application context
+     */
+    @Test
+    void verifyStorageSetUpOncePerContext(final ConfigurableApplicationContext applicationContext) {
+        val beanFactory = applicationContext.getBeanFactory();
+        assertTrue(beanFactory.getBeanDefinition("mongoYubiKeyInitializer").isSingleton());
+        assertTrue(List.of(Objects.requireNonNull(beanFactory.getBeanDefinition("yubiKeyAccountRegistry").getDependsOn()))
+            .contains("mongoYubiKeyInitializer"));
     }
 }

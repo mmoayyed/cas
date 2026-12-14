@@ -34,19 +34,11 @@ import software.amazon.awssdk.services.dynamodb.model.UpdateItemRequest;
  * @since 6.3.0
  */
 @Slf4j
+@RequiredArgsConstructor
 public class DynamoDbYubiKeyFacilitator {
     private final YubiKeyDynamoDbMultifactorProperties dynamoDbProperties;
 
     private final DynamoDbClient amazonDynamoDBClient;
-
-    public DynamoDbYubiKeyFacilitator(final YubiKeyDynamoDbMultifactorProperties dynamoDbProperties,
-                                      final DynamoDbClient amazonDynamoDBClient) {
-        this.dynamoDbProperties = dynamoDbProperties;
-        this.amazonDynamoDBClient = amazonDynamoDBClient;
-        if (!dynamoDbProperties.isPreventTableCreationOnStartup()) {
-            createTable(dynamoDbProperties.isDropTablesOnStartup());
-        }
-    }
 
     private static AttributeValue toAttributeValue(final YubiKeyAccount account) {
         val devices = account.getDevices()

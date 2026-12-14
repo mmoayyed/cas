@@ -2,6 +2,7 @@ package org.apereo.cas.ticket.registry;
 
 import module java.base;
 import org.apereo.cas.authentication.CoreAuthenticationTestUtils;
+import org.apereo.cas.cassandra.CassandraSessionFactory;
 import org.apereo.cas.config.CassandraTicketRegistryAutoConfiguration;
 import org.apereo.cas.configuration.CasConfigurationProperties;
 import org.apereo.cas.ticket.Ticket;
@@ -17,7 +18,6 @@ import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.autoconfigure.ImportAutoConfiguration;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.test.context.TestPropertySource;
-import org.springframework.test.util.AopTestUtils;
 import static org.junit.jupiter.api.Assertions.*;
 
 /**
@@ -48,6 +48,10 @@ class CassandraTicketRegistryTests extends BaseTicketRegistryTests {
 
     @Autowired
     private CasConfigurationProperties casConfigurationProperties;
+
+    @Autowired
+    @Qualifier("cassandraTicketRegistrySessionFactory")
+    private CassandraSessionFactory cassandraTicketRegistrySessionFactory;
 
     @Override
     protected boolean isCipherExecutorOwnedByContext() {
@@ -83,16 +87,27 @@ class CassandraTicketRegistryTests extends BaseTicketRegistryTests {
         val ticket = new TicketGrantingTicketImpl(TestTicketIdentifiers.generate().ticketGrantingTicketId(),
             CoreAuthenticationTestUtils.getAuthentication(principal), NeverExpiresExpirationPolicy.INSTANCE);
         newTicketRegistry.addTicket(ticket);
-        val registry = (CassandraTicketRegistry) AopTestUtils.getUltimateTargetObject(newTicketRegistry);
         val cassandra = casConfigurationProperties.getTicket().getRegistry().getCassandra();
         cassandra.setDropTablesOnStartup(false);
         try {
-            registry.afterPropertiesSet();
-            registry.afterPropertiesSet();
+            CassandraTicketRegistry.createTables(cassandraTicketRegistrySessionFactory, ticketCatalog, cassandra);
+            CassandraTicketRegistry.createTables(cassandraTicketRegistrySessionFactory, ticketCatalog, cassandra);
         } finally {
             cassandra.setDropTablesOnStartup(true);
         }
         assertEquals(ticket.getId(), newTicketRegistry.getTicket(ticket.getId()).getId());
         assertEquals(1, newTicketRegistry.countSessionsFor(principal));
+    }
+
+    /**
+     * The tables are created, and dropped first when configured to, once per application context by a singleton
+     * that the refresh-scoped registry depends on, so rebuilding the registry on a configuration refresh drops nothing.
+     */
+    @RepeatedTest(1)
+    void verifyTablesCreatedOncePerContext() {
+        val beanFactory = applicationContext.getBeanFactory();
+        assertTrue(beanFactory.getBeanDefinition("cassandraTicketRegistryInitializer").isSingleton());
+        assertTrue(List.of(Objects.requireNonNull(beanFactory.getBeanDefinition(TicketRegistry.BEAN_NAME).getDependsOn()))
+            .contains("cassandraTicketRegistryInitializer"));
     }
 }

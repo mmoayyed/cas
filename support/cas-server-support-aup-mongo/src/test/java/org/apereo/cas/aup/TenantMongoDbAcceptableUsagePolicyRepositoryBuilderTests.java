@@ -61,6 +61,10 @@ public class TenantMongoDbAcceptableUsagePolicyRepositoryBuilderTests {
         assertNotNull(repository);
         val verification = repository.verify(requestContext);
         assertTrue(verification.getStatus().isFalse());
+        assertTrue(repository.submit(requestContext));
+        val rebuilt = repositoryBuilder.build(tenantDefinition);
+        assertNotNull(rebuilt);
+        assertTrue(rebuilt.verify(requestContext).getStatus().isTrue());
     }
 
     @Test

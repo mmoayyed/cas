@@ -20,6 +20,7 @@ import org.apereo.cas.util.spring.boot.ConditionalOnFeatureEnabled;
 import com.github.benmanes.caffeine.cache.Cache;
 import lombok.extern.slf4j.Slf4j;
 import lombok.val;
+import org.springframework.beans.factory.InitializingBean;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
@@ -27,6 +28,7 @@ import org.springframework.cloud.context.config.annotation.RefreshScope;
 import org.springframework.context.ConfigurableApplicationContext;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.context.annotation.DependsOn;
 import org.springframework.context.annotation.ScopedProxyMode;
 import org.springframework.data.mongodb.core.MongoOperations;
 
@@ -76,19 +78,31 @@ class SamlIdPMongoDbIdPMetadataConfiguration {
         return BeanSupplier.of(MongoOperations.class)
             .when(CONDITION.given(applicationContext.getEnvironment()))
             .supply(() -> {
-                val idp = casProperties.getAuthn().getSamlIdp();
-                val mongo = idp.getMetadata().getMongo();
+                val mongo = casProperties.getAuthn().getSamlIdp().getMetadata().getMongo();
                 val factory = new MongoDbConnectionFactory(casSslContext.getSslContext());
-                val mongoTemplate = factory.buildMongoTemplate(mongo);
-                MongoDbConnectionFactory.createCollection(mongoTemplate, mongo.getIdpMetadataCollection(), mongo.isDropCollection());
-                return mongoTemplate;
+                return factory.buildMongoTemplate(mongo);
             })
             .otherwiseProxy()
             .get();
     }
 
     @Bean
+    @ConditionalOnMissingBean(name = "mongoDbSamlIdPMetadataInitializer")
+    public InitializingBean mongoDbSamlIdPMetadataInitializer(
+        final CasConfigurationProperties casProperties,
+        @Qualifier("mongoDbSamlIdPMetadataTemplate")
+        final MongoOperations mongoDbSamlIdPMetadataTemplate) {
+        return () -> {
+            if (BeanSupplier.isNotProxy(mongoDbSamlIdPMetadataTemplate)) {
+                val mongo = casProperties.getAuthn().getSamlIdp().getMetadata().getMongo();
+                MongoDbConnectionFactory.createCollection(mongoDbSamlIdPMetadataTemplate, mongo.getIdpMetadataCollection(), mongo.isDropCollection());
+            }
+        };
+    }
+
+    @Bean
     @RefreshScope(proxyMode = ScopedProxyMode.DEFAULT)
+    @DependsOn("mongoDbSamlIdPMetadataInitializer")
     public SamlIdPMetadataGenerator samlIdPMetadataGenerator(
         final ConfigurableApplicationContext applicationContext,
         final CasConfigurationProperties casProperties,
@@ -109,6 +123,7 @@ class SamlIdPMongoDbIdPMetadataConfiguration {
 
     @Bean
     @RefreshScope(proxyMode = ScopedProxyMode.DEFAULT)
+    @DependsOn("mongoDbSamlIdPMetadataInitializer")
     public SamlIdPMetadataLocator samlIdPMetadataLocator(
         final ConfigurableApplicationContext applicationContext,
         final CasConfigurationProperties casProperties,

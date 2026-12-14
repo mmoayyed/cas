@@ -75,7 +75,8 @@ public class MongoDbConsentRepository extends BaseConsentRepository {
     }
 
     /**
-     * Create repository instance from properties.
+     * Create repository instance from properties. The collection is created if it is missing but never dropped,
+     * since a repository is built for every request of a tenant.
      *
      * @param casSslContext the cas ssl context
      * @param casProperties the cas properties
@@ -87,7 +88,7 @@ public class MongoDbConsentRepository extends BaseConsentRepository {
         val mongo = casProperties.getConsent().getMongo();
         val factory = new MongoDbConnectionFactory(casSslContext.getSslContext());
         val mongoTemplate = factory.buildMongoTemplate(mongo);
-        MongoDbConnectionFactory.createCollection(mongoTemplate, mongo.getCollection(), mongo.isDropCollection());
+        MongoDbConnectionFactory.createCollection(mongoTemplate, mongo.getCollection(), false);
         return new MongoDbConsentRepository(mongoTemplate, mongo.getCollection());
     }
 }

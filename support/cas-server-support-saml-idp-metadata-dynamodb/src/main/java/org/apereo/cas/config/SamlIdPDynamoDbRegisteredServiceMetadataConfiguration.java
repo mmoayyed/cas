@@ -13,12 +13,14 @@ import org.apereo.cas.support.saml.services.idp.metadata.cache.resolver.SamlRegi
 import org.apereo.cas.support.saml.services.idp.metadata.plan.SamlRegisteredServiceMetadataResolutionPlanConfigurer;
 import org.apereo.cas.util.spring.boot.ConditionalOnFeatureEnabled;
 import lombok.val;
+import org.springframework.beans.factory.InitializingBean;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.cloud.context.config.annotation.RefreshScope;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.context.annotation.DependsOn;
 import org.springframework.context.annotation.ScopedProxyMode;
 import software.amazon.awssdk.services.dynamodb.DynamoDbClient;
 import software.amazon.awssdk.services.dynamodb.model.AttributeDefinition;
@@ -44,6 +46,7 @@ class SamlIdPDynamoDbRegisteredServiceMetadataConfiguration {
     @Bean
     @ConditionalOnMissingBean(name = "dynamoDbSamlRegisteredServiceMetadataResolver")
     @RefreshScope(proxyMode = ScopedProxyMode.DEFAULT)
+    @DependsOn("amazonDynamoDbSamlRegisteredServiceMetadataInitializer")
     public SamlRegisteredServiceMetadataResolver dynamoDbSamlRegisteredServiceMetadataResolver(
         final CasConfigurationProperties casProperties,
         @Qualifier("amazonDynamoDbSamlRegisteredServiceMetadataClient")
@@ -55,47 +58,56 @@ class SamlIdPDynamoDbRegisteredServiceMetadataConfiguration {
             openSamlConfigBean, amazonDynamoDbSamlRegisteredServiceMetadataClient);
     }
 
+    @Bean
+    @ConditionalOnMissingBean(name = "amazonDynamoDbSamlRegisteredServiceMetadataInitializer")
+    public InitializingBean amazonDynamoDbSamlRegisteredServiceMetadataInitializer(
+        final CasConfigurationProperties casProperties,
+        @Qualifier("amazonDynamoDbSamlRegisteredServiceMetadataClient")
+        final DynamoDbClient amazonDynamoDbSamlRegisteredServiceMetadataClient) {
+        return () -> {
+            val dynamoDbProperties = casProperties.getAuthn().getSamlIdp().getMetadata().getDynamoDb();
+            if (!dynamoDbProperties.isPreventTableCreationOnStartup()) {
+                val attributes = List.of(
+                    AttributeDefinition.builder()
+                        .attributeName(SamlRegisteredServiceMetadataColumns.NAME.getColumnName())
+                        .attributeType(ScalarAttributeType.S)
+                        .build(),
+                    AttributeDefinition.builder()
+                        .attributeName(SamlRegisteredServiceMetadataColumns.ENTITY_ID.getColumnName())
+                        .attributeType(ScalarAttributeType.S)
+                        .build());
+                val schema = List.of(KeySchemaElement.builder()
+                    .attributeName(SamlRegisteredServiceMetadataColumns.NAME.getColumnName())
+                    .keyType(KeyType.HASH)
+                    .build());
+                val entityIdIndexBuilder = GlobalSecondaryIndex.builder()
+                    .indexName(DynamoDbSamlRegisteredServiceMetadataResolver.ENTITY_ID_INDEX_NAME)
+                    .keySchema(List.of(KeySchemaElement.builder()
+                        .attributeName(SamlRegisteredServiceMetadataColumns.ENTITY_ID.getColumnName())
+                        .keyType(KeyType.HASH)
+                        .build()))
+                    .projection(Projection.builder().projectionType(ProjectionType.ALL).build());
+                if (dynamoDbProperties.getBillingMode() == AbstractDynamoDbProperties.BillingMode.PROVISIONED) {
+                    entityIdIndexBuilder.provisionedThroughput(ProvisionedThroughput.builder()
+                        .readCapacityUnits(dynamoDbProperties.getReadCapacity())
+                        .writeCapacityUnits(dynamoDbProperties.getWriteCapacity())
+                        .build());
+                }
+                DynamoDbTableUtils.createTable(amazonDynamoDbSamlRegisteredServiceMetadataClient, dynamoDbProperties,
+                    dynamoDbProperties.getTableName(), dynamoDbProperties.isDropTablesOnStartup(),
+                    attributes, schema, List.of(entityIdIndexBuilder.build()));
+            }
+        };
+    }
+
     @RefreshScope(proxyMode = ScopedProxyMode.DEFAULT)
     @Bean
     @ConditionalOnMissingBean(name = "amazonDynamoDbSamlRegisteredServiceMetadataClient")
     public DynamoDbClient amazonDynamoDbSamlRegisteredServiceMetadataClient(
-        final CasConfigurationProperties casProperties)
-            throws Exception {
+        final CasConfigurationProperties casProperties) {
         val dynamoDbProperties = casProperties.getAuthn().getSamlIdp().getMetadata().getDynamoDb();
         val factory = new AmazonDynamoDbClientFactory();
-        val client = factory.createAmazonDynamoDb(dynamoDbProperties);
-        if (!dynamoDbProperties.isPreventTableCreationOnStartup()) {
-            val attributes = List.of(
-                AttributeDefinition.builder()
-                    .attributeName(SamlRegisteredServiceMetadataColumns.NAME.getColumnName())
-                    .attributeType(ScalarAttributeType.S)
-                    .build(),
-                AttributeDefinition.builder()
-                    .attributeName(SamlRegisteredServiceMetadataColumns.ENTITY_ID.getColumnName())
-                    .attributeType(ScalarAttributeType.S)
-                    .build());
-            val schema = List.of(KeySchemaElement.builder()
-                .attributeName(SamlRegisteredServiceMetadataColumns.NAME.getColumnName())
-                .keyType(KeyType.HASH)
-                .build());
-            val entityIdIndexBuilder = GlobalSecondaryIndex.builder()
-                .indexName(DynamoDbSamlRegisteredServiceMetadataResolver.ENTITY_ID_INDEX_NAME)
-                .keySchema(List.of(KeySchemaElement.builder()
-                    .attributeName(SamlRegisteredServiceMetadataColumns.ENTITY_ID.getColumnName())
-                    .keyType(KeyType.HASH)
-                    .build()))
-                .projection(Projection.builder().projectionType(ProjectionType.ALL).build());
-            if (dynamoDbProperties.getBillingMode() == AbstractDynamoDbProperties.BillingMode.PROVISIONED) {
-                entityIdIndexBuilder.provisionedThroughput(ProvisionedThroughput.builder()
-                    .readCapacityUnits(dynamoDbProperties.getReadCapacity())
-                    .writeCapacityUnits(dynamoDbProperties.getWriteCapacity())
-                    .build());
-            }
-            DynamoDbTableUtils.createTable(client, dynamoDbProperties,
-                dynamoDbProperties.getTableName(), dynamoDbProperties.isDropTablesOnStartup(),
-                attributes, schema, List.of(entityIdIndexBuilder.build()));
-        }
-        return client;
+        return factory.createAmazonDynamoDb(dynamoDbProperties);
     }
 
     @Bean

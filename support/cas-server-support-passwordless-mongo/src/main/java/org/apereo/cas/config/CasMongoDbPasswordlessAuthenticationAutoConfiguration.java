@@ -19,6 +19,7 @@ import org.apereo.cas.util.spring.boot.ConditionalOnFeatureEnabled;
 import org.apereo.cas.util.thread.Cleanable;
 import lombok.RequiredArgsConstructor;
 import lombok.val;
+import org.springframework.beans.factory.InitializingBean;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.autoconfigure.AutoConfiguration;
@@ -28,6 +29,7 @@ import org.springframework.cloud.context.config.annotation.RefreshScope;
 import org.springframework.context.ConfigurableApplicationContext;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.context.annotation.DependsOn;
 import org.springframework.context.annotation.Lazy;
 import org.springframework.context.annotation.ScopedProxyMode;
 import org.springframework.data.mongodb.core.MongoOperations;
@@ -56,14 +58,25 @@ public class CasMongoDbPasswordlessAuthenticationAutoConfiguration {
             @Qualifier(CasSSLContext.BEAN_NAME) final CasSSLContext casSslContext) {
             val mongo = casProperties.getAuthn().getPasswordless().getAccounts().getMongo();
             val factory = new MongoDbConnectionFactory(casSslContext.getSslContext());
-            val mongoTemplate = factory.buildMongoTemplate(mongo);
-            MongoDbConnectionFactory.createCollection(mongoTemplate, mongo.getCollection(), mongo.isDropCollection());
-            return mongoTemplate.asMongoTemplate();
+            return factory.buildMongoTemplate(mongo).asMongoTemplate();
+        }
+
+        @Bean
+        @ConditionalOnMissingBean(name = "mongoDbPasswordlessAuthenticationInitializer")
+        public InitializingBean mongoDbPasswordlessAuthenticationInitializer(
+            final CasConfigurationProperties casProperties,
+            @Qualifier("mongoDbPasswordlessAuthenticationTemplate")
+            final MongoOperations mongoDbPasswordlessAuthenticationTemplate) {
+            return () -> {
+                val mongo = casProperties.getAuthn().getPasswordless().getAccounts().getMongo();
+                MongoDbConnectionFactory.createCollection(mongoDbPasswordlessAuthenticationTemplate, mongo.getCollection(), mongo.isDropCollection());
+            };
         }
 
         @Bean
         @ConditionalOnMissingBean(name = "mongoDbPasswordlessUserAccountStore")
         @RefreshScope(proxyMode = ScopedProxyMode.DEFAULT)
+        @DependsOn("mongoDbPasswordlessAuthenticationInitializer")
         public BeanSupplier<PasswordlessUserAccountStore> mongoDbPasswordlessUserAccountStore(
             final List<PasswordlessUserAccountCustomizer> customizerList,
             final ConfigurableApplicationContext applicationContext,
@@ -90,13 +103,25 @@ public class CasMongoDbPasswordlessAuthenticationAutoConfiguration {
             @Qualifier(CasSSLContext.BEAN_NAME) final CasSSLContext casSslContext) {
             val mongo = casProperties.getAuthn().getPasswordless().getTokens().getMongo();
             val factory = new MongoDbConnectionFactory(casSslContext.getSslContext());
-            val mongoTemplate = factory.buildMongoTemplate(mongo);
-            MongoDbConnectionFactory.createCollection(mongoTemplate, mongo.getCollection(), mongo.isDropCollection());
-            return mongoTemplate.asMongoTemplate();
+            return factory.buildMongoTemplate(mongo).asMongoTemplate();
+        }
+
+        @Bean
+        @ConditionalOnMissingBean(name = "mongoDbPasswordlessAuthenticationTokensInitializer")
+        public InitializingBean mongoDbPasswordlessAuthenticationTokensInitializer(
+            final CasConfigurationProperties casProperties,
+            @Qualifier("mongoDbPasswordlessAuthenticationTokensTemplate")
+            final MongoOperations mongoDbPasswordlessAuthenticationTokensTemplate) {
+            return () -> {
+                val mongo = casProperties.getAuthn().getPasswordless().getTokens().getMongo();
+                MongoDbConnectionFactory.createCollection(mongoDbPasswordlessAuthenticationTokensTemplate,
+                    mongo.getCollection(), mongo.isDropCollection());
+            };
         }
 
         @Bean
         @RefreshScope(proxyMode = ScopedProxyMode.DEFAULT)
+        @DependsOn("mongoDbPasswordlessAuthenticationTokensInitializer")
         public PasswordlessTokenRepository passwordlessTokenRepository(
             @Qualifier("mongoDbPasswordlessAuthenticationTokensTemplate") final MongoOperations mongoDbPasswordlessAuthenticationTokensTemplate,
             @Qualifier("passwordlessCipherExecutor") final CipherExecutor passwordlessCipherExecutor,

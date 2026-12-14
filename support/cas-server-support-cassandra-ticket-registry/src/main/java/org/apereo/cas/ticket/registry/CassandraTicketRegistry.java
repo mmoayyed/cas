@@ -23,7 +23,6 @@ import lombok.val;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.tuple.Pair;
 import org.springframework.beans.factory.DisposableBean;
-import org.springframework.beans.factory.InitializingBean;
 import org.springframework.context.ConfigurableApplicationContext;
 import org.springframework.data.cassandra.core.cql.BeanPropertyRowMapper;
 import tools.jackson.databind.ObjectMapper;
@@ -36,7 +35,7 @@ import tools.jackson.databind.ObjectMapper;
  * @since 6.1.0
  */
 @Slf4j
-public class CassandraTicketRegistry extends AbstractTicketRegistry implements DisposableBean, InitializingBean {
+public class CassandraTicketRegistry extends AbstractTicketRegistry implements DisposableBean {
     private static final ObjectMapper MAPPER = JacksonObjectMapperFactory.builder()
         .defaultTypingEnabled(false).build().toObjectMapper();
 
@@ -310,11 +309,6 @@ public class CassandraTicketRegistry extends AbstractTicketRegistry implements D
         cassandraSessionFactory.close();
     }
 
-    @Override
-    public void afterPropertiesSet() {
-        createTablesIfNecessary();
-    }
-
 
     private Collection<CassandraTicketHolder> findCassandraTicketBy(final TicketDefinition definition) {
         return findCassandraTicketBy(definition, null);
@@ -345,7 +339,17 @@ public class CassandraTicketRegistry extends AbstractTicketRegistry implements D
         return cassandraSessionFactory.getCqlTemplate().queryForStream(select, rowMapper);
     }
 
-    private void createTablesIfNecessary() {
+    /**
+     * Create the keyspace, the ticket tables and their indexes if they do not exist, dropping the tables first when
+     * configured to. Dropping destroys every ticket, so this runs once per application context, never when the
+     * registry is rebuilt on a configuration refresh.
+     *
+     * @param cassandraSessionFactory the cassandra session factory
+     * @param ticketCatalog           the ticket catalog
+     * @param properties              the properties
+     */
+    public static void createTables(final CassandraSessionFactory cassandraSessionFactory, final TicketCatalog ticketCatalog,
+                                    final CassandraTicketRegistryProperties properties) {
         val createNs = "CREATE KEYSPACE IF NOT EXISTS %s WITH replication = { 'class':'SimpleStrategy','replication_factor':1 };"
             .formatted(properties.getKeyspace()).stripIndent().strip();
         LOGGER.trace("Creating Cassandra keyspace with query [{}]", createNs);
@@ -377,10 +381,10 @@ public class CassandraTicketRegistry extends AbstractTicketRegistry implements D
                 LOGGER.trace("Creating Cassandra table with query [{}]", createTable);
                 cassandraSessionFactory.getCqlTemplate().execute(createTable);
 
-                createIndexIfNecessary(metadata, "entries_index", "ENTRIES(attributes)");
-                createIndexIfNecessary(metadata, "values_index", "VALUES(attributes)");
-                createIndexIfNecessary(metadata, "keys_index", "KEYS(attributes)");
-                createIndexIfNecessary(metadata, "principal_index", "principal");
+                createIndexIfNecessary(cassandraSessionFactory, properties, metadata, "entries_index", "ENTRIES(attributes)");
+                createIndexIfNecessary(cassandraSessionFactory, properties, metadata, "values_index", "VALUES(attributes)");
+                createIndexIfNecessary(cassandraSessionFactory, properties, metadata, "keys_index", "KEYS(attributes)");
+                createIndexIfNecessary(cassandraSessionFactory, properties, metadata, "principal_index", "principal");
             });
     }
 
@@ -389,11 +393,15 @@ public class CassandraTicketRegistry extends AbstractTicketRegistry implements D
      * node that starts while other nodes are serving requests neither drops the indexes they query nor fails on an index
      * another node has just created.
      *
-     * @param metadata the ticket definition whose table is indexed
-     * @param suffix   the suffix of the index name
-     * @param target   the indexed column or collection
+     * @param cassandraSessionFactory the cassandra session factory
+     * @param properties              the properties
+     * @param metadata                the ticket definition whose table is indexed
+     * @param suffix                  the suffix of the index name
+     * @param target                  the indexed column or collection
      */
-    private void createIndexIfNecessary(final TicketDefinition metadata, final String suffix, final String target) {
+    private static void createIndexIfNecessary(final CassandraSessionFactory cassandraSessionFactory,
+                                               final CassandraTicketRegistryProperties properties,
+                                               final TicketDefinition metadata, final String suffix, final String target) {
         val storageName = metadata.getProperties().getStorageName();
         val createIndex = "CREATE INDEX IF NOT EXISTS %s_%s ON %s.%s (%s);".formatted(storageName, suffix, properties.getKeyspace(), storageName, target);
         LOGGER.trace("Creating Cassandra index with query [{}]", createIndex);

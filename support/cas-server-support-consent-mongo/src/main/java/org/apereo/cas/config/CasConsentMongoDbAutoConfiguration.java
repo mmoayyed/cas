@@ -13,6 +13,7 @@ import org.apereo.cas.util.spring.beans.BeanCondition;
 import org.apereo.cas.util.spring.beans.BeanSupplier;
 import org.apereo.cas.util.spring.boot.ConditionalOnFeatureEnabled;
 import lombok.val;
+import org.springframework.beans.factory.InitializingBean;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.autoconfigure.AutoConfiguration;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
@@ -21,7 +22,9 @@ import org.springframework.cloud.context.config.annotation.RefreshScope;
 import org.springframework.context.ConfigurableApplicationContext;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.context.annotation.DependsOn;
 import org.springframework.context.annotation.ScopedProxyMode;
+import org.springframework.data.mongodb.core.MongoOperations;
 
 /**
  * This is {@link CasConsentMongoDbAutoConfiguration}.
@@ -33,24 +36,46 @@ import org.springframework.context.annotation.ScopedProxyMode;
 @ConditionalOnFeatureEnabled(feature = CasFeatureModule.FeatureCatalog.Consent, module = "mongo")
 @AutoConfiguration
 public class CasConsentMongoDbAutoConfiguration {
+    private static final BeanCondition CONDITION = BeanCondition.on("cas.consent.mongo.enabled").isTrue().evenIfMissing();
+
+    @Bean(defaultCandidate = false)
+    @RefreshScope(proxyMode = ScopedProxyMode.DEFAULT)
+    @ConditionalOnMissingBean(name = "mongoDbConsentTemplate")
+    public MongoOperations mongoDbConsentTemplate(
+        final ConfigurableApplicationContext applicationContext,
+        final CasConfigurationProperties casProperties,
+        @Qualifier(CasSSLContext.BEAN_NAME) final CasSSLContext casSslContext) {
+        return BeanSupplier.of(MongoOperations.class)
+            .when(CONDITION.given(applicationContext.getEnvironment()))
+            .supply(() -> new MongoDbConnectionFactory(casSslContext.getSslContext()).buildMongoTemplate(casProperties.getConsent().getMongo()))
+            .otherwiseProxy()
+            .get();
+    }
+
+    @Bean
+    @ConditionalOnMissingBean(name = "mongoDbConsentInitializer")
+    public InitializingBean mongoDbConsentInitializer(
+        final CasConfigurationProperties casProperties,
+        @Qualifier("mongoDbConsentTemplate") final MongoOperations mongoDbConsentTemplate) {
+        return () -> {
+            if (BeanSupplier.isNotProxy(mongoDbConsentTemplate)) {
+                val mongo = casProperties.getConsent().getMongo();
+                MongoDbConnectionFactory.createCollection(mongoDbConsentTemplate, mongo.getCollection(), mongo.isDropCollection());
+            }
+        };
+    }
 
     @Bean
     @RefreshScope(proxyMode = ScopedProxyMode.DEFAULT)
     @ConditionalOnMissingBean(name = "mongoDbConsentRepositoryBuilder")
+    @DependsOn("mongoDbConsentInitializer")
     public ConsentRepositoryBuilder mongoDbConsentRepositoryBuilder(
         final ConfigurableApplicationContext applicationContext,
         final CasConfigurationProperties casProperties,
-        @Qualifier(CasSSLContext.BEAN_NAME) final CasSSLContext casSslContext) {
+        @Qualifier("mongoDbConsentTemplate") final MongoOperations mongoDbConsentTemplate) {
         return BeanSupplier.of(ConsentRepositoryBuilder.class)
-            .when(BeanCondition.on("cas.consent.mongo.enabled").isTrue().evenIfMissing()
-                .given(applicationContext.getEnvironment()))
-            .supply(() -> {
-                val mongo = casProperties.getConsent().getMongo();
-                val factory = new MongoDbConnectionFactory(casSslContext.getSslContext());
-                val mongoTemplate = factory.buildMongoTemplate(mongo);
-                MongoDbConnectionFactory.createCollection(mongoTemplate, mongo.getCollection(), mongo.isDropCollection());
-                return () -> new MongoDbConsentRepository(mongoTemplate, mongo.getCollection());
-            })
+            .when(CONDITION.given(applicationContext.getEnvironment()))
+            .supply(() -> () -> new MongoDbConsentRepository(mongoDbConsentTemplate, casProperties.getConsent().getMongo().getCollection()))
             .otherwiseProxy()
             .get();
     }

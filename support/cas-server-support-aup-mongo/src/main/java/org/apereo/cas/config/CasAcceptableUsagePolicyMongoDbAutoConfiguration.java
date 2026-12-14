@@ -14,6 +14,7 @@ import org.apereo.cas.util.spring.beans.BeanCondition;
 import org.apereo.cas.util.spring.beans.BeanSupplier;
 import org.apereo.cas.util.spring.boot.ConditionalOnFeatureEnabled;
 import lombok.val;
+import org.springframework.beans.factory.InitializingBean;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.autoconfigure.AutoConfiguration;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
@@ -22,6 +23,7 @@ import org.springframework.cloud.context.config.annotation.RefreshScope;
 import org.springframework.context.ConfigurableApplicationContext;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.context.annotation.DependsOn;
 import org.springframework.context.annotation.ScopedProxyMode;
 import org.springframework.data.mongodb.core.MongoOperations;
 
@@ -53,16 +55,29 @@ public class CasAcceptableUsagePolicyMongoDbAutoConfiguration {
                 .supply(() -> {
                     val mongo = casProperties.getAcceptableUsagePolicy().getMongo();
                     val factory = new MongoDbConnectionFactory(casSslContext.getSslContext());
-                    val mongoTemplate = factory.buildMongoTemplate(mongo);
-                    MongoDbConnectionFactory.createCollection(mongoTemplate, mongo.getCollection(), mongo.isDropCollection());
-                    return mongoTemplate;
+                    return factory.buildMongoTemplate(mongo);
                 })
                 .otherwiseProxy()
                 .get();
         }
 
+        @Bean
+        @ConditionalOnMissingBean(name = "mongoAcceptableUsagePolicyInitializer")
+        public InitializingBean mongoAcceptableUsagePolicyInitializer(
+            final CasConfigurationProperties casProperties,
+            @Qualifier("mongoAcceptableUsagePolicyTemplate")
+            final MongoOperations mongoAcceptableUsagePolicyTemplate) {
+            return () -> {
+                if (BeanSupplier.isNotProxy(mongoAcceptableUsagePolicyTemplate)) {
+                    val mongo = casProperties.getAcceptableUsagePolicy().getMongo();
+                    MongoDbConnectionFactory.createCollection(mongoAcceptableUsagePolicyTemplate, mongo.getCollection(), mongo.isDropCollection());
+                }
+            };
+        }
+
         @RefreshScope(proxyMode = ScopedProxyMode.DEFAULT)
         @Bean
+        @DependsOn("mongoAcceptableUsagePolicyInitializer")
         public AcceptableUsagePolicyRepository acceptableUsagePolicyRepository(
             final ConfigurableApplicationContext applicationContext,
             final CasConfigurationProperties casProperties,

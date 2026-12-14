@@ -8,6 +8,7 @@ import org.apereo.cas.util.junit.EnabledIfListeningOnPort;
 import lombok.val;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.springframework.context.ConfigurableApplicationContext;
 import static org.junit.jupiter.api.Assertions.*;
 
 /**
@@ -75,5 +76,22 @@ class MongoDbPasswordlessTokenRepositoryTests extends BaseMongoDbPasswordlessTes
         val token = passwordlessTokenRepository.createToken(passwordlessUserAccount, passwordlessRequest)
             .withExpirationDate(expirationDate);
         passwordlessTokenRepository.saveToken(passwordlessUserAccount, passwordlessRequest, token);
+    }
+
+    /**
+     * Storage is set up, and dropped first when configured to, once per application context by a singleton that the
+     * refresh-scoped beans depend on, so rebuilding them on a configuration refresh drops nothing.
+     *
+     * @param applicationContext the application context
+     */
+    @Test
+    void verifyStorageSetUpOncePerContext(final ConfigurableApplicationContext applicationContext) {
+        val beanFactory = applicationContext.getBeanFactory();
+        assertTrue(beanFactory.getBeanDefinition("mongoDbPasswordlessAuthenticationInitializer").isSingleton());
+        assertTrue(List.of(Objects.requireNonNull(beanFactory.getBeanDefinition("mongoDbPasswordlessUserAccountStore").getDependsOn()))
+            .contains("mongoDbPasswordlessAuthenticationInitializer"));
+        assertTrue(beanFactory.getBeanDefinition("mongoDbPasswordlessAuthenticationTokensInitializer").isSingleton());
+        assertTrue(List.of(Objects.requireNonNull(beanFactory.getBeanDefinition("passwordlessTokenRepository").getDependsOn()))
+            .contains("mongoDbPasswordlessAuthenticationTokensInitializer"));
     }
 }

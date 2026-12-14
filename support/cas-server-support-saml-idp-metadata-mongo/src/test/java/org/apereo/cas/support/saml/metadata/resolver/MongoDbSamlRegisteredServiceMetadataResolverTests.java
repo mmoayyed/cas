@@ -12,6 +12,7 @@ import org.apache.commons.io.IOUtils;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.opensaml.core.criterion.EntityIdCriterion;
+import org.springframework.context.ConfigurableApplicationContext;
 import org.springframework.core.io.ByteArrayResource;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.test.context.TestPropertySource;
@@ -110,5 +111,24 @@ class MongoDbSamlRegisteredServiceMetadataResolverTests extends BaseMongoDbSamlM
     @Test
     void verifyResolverDoesNotSupport() {
         assertFalse(resolver.supports(null));
+    }
+
+    /**
+     * Storage is set up, and dropped first when configured to, once per application context by a singleton that the
+     * refresh-scoped beans depend on, so rebuilding them on a configuration refresh drops nothing.
+     *
+     * @param applicationContext the application context
+     */
+    @Test
+    void verifyStorageSetUpOncePerContext(final ConfigurableApplicationContext applicationContext) {
+        val beanFactory = applicationContext.getBeanFactory();
+        assertTrue(beanFactory.getBeanDefinition("mongoDbSamlMetadataResolverInitializer").isSingleton());
+        assertTrue(List.of(Objects.requireNonNull(beanFactory.getBeanDefinition("mongoDbSamlRegisteredServiceMetadataResolver").getDependsOn()))
+            .contains("mongoDbSamlMetadataResolverInitializer"));
+        assertTrue(beanFactory.getBeanDefinition("mongoDbSamlIdPMetadataInitializer").isSingleton());
+        assertTrue(List.of(Objects.requireNonNull(beanFactory.getBeanDefinition("samlIdPMetadataGenerator").getDependsOn()))
+            .contains("mongoDbSamlIdPMetadataInitializer"));
+        assertTrue(List.of(Objects.requireNonNull(beanFactory.getBeanDefinition("samlIdPMetadataLocator").getDependsOn()))
+            .contains("mongoDbSamlIdPMetadataInitializer"));
     }
 }

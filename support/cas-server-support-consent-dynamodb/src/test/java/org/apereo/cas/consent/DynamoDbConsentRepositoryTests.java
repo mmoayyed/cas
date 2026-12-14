@@ -5,12 +5,15 @@ import org.apereo.cas.config.CasConsentDynamoDbAutoConfiguration;
 import org.apereo.cas.test.CasTestExtension;
 import org.apereo.cas.util.junit.EnabledIfListeningOnPort;
 import lombok.Getter;
+import lombok.val;
 import org.junit.jupiter.api.Tag;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.test.context.SpringBootTest;
 import software.amazon.awssdk.core.SdkSystemSetting;
+import static org.junit.jupiter.api.Assertions.*;
 
 /**
  * This is {@link DynamoDbConsentRepositoryTests}.
@@ -42,4 +45,15 @@ class DynamoDbConsentRepositoryTests extends BaseConsentRepositoryTests {
     @Qualifier(ConsentRepository.BEAN_NAME)
     protected ConsentRepository repository;
 
+    /**
+     * Storage is set up, and dropped first when configured to, once per application context by a singleton that the
+     * refresh-scoped beans depend on, so rebuilding them on a configuration refresh drops nothing.
+     */
+    @Test
+    void verifyStorageSetUpOncePerContext() {
+        val beanFactory = applicationContext.getBeanFactory();
+        assertTrue(beanFactory.getBeanDefinition("dynamoDbConsentInitializer").isSingleton());
+        assertTrue(List.of(Objects.requireNonNull(beanFactory.getBeanDefinition("dynamoDbConsentFacilitator").getDependsOn()))
+            .contains("dynamoDbConsentInitializer"));
+    }
 }

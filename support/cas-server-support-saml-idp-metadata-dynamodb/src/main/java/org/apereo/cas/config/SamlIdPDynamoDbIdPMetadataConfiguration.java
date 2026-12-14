@@ -21,6 +21,7 @@ import org.apereo.cas.util.spring.boot.ConditionalOnFeatureEnabled;
 import com.github.benmanes.caffeine.cache.Cache;
 import lombok.extern.slf4j.Slf4j;
 import lombok.val;
+import org.springframework.beans.factory.InitializingBean;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
@@ -28,6 +29,7 @@ import org.springframework.cloud.context.config.annotation.RefreshScope;
 import org.springframework.context.ConfigurableApplicationContext;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.context.annotation.DependsOn;
 import org.springframework.context.annotation.ScopedProxyMode;
 import software.amazon.awssdk.services.dynamodb.DynamoDbClient;
 import software.amazon.awssdk.services.dynamodb.model.AttributeDefinition;
@@ -73,6 +75,7 @@ class SamlIdPDynamoDbIdPMetadataConfiguration {
 
     @Bean
     @RefreshScope(proxyMode = ScopedProxyMode.DEFAULT)
+    @DependsOn("amazonDynamoDbSamlIdPMetadataInitializer")
     public SamlIdPMetadataGenerator samlIdPMetadataGenerator(
         final ConfigurableApplicationContext applicationContext,
         final CasConfigurationProperties casProperties,
@@ -89,6 +92,7 @@ class SamlIdPDynamoDbIdPMetadataConfiguration {
 
     @Bean
     @RefreshScope(proxyMode = ScopedProxyMode.DEFAULT)
+    @DependsOn("amazonDynamoDbSamlIdPMetadataInitializer")
     public SamlIdPMetadataLocator samlIdPMetadataLocator(
         final ConfigurableApplicationContext applicationContext,
         final CasConfigurationProperties casProperties,
@@ -106,6 +110,31 @@ class SamlIdPDynamoDbIdPMetadataConfiguration {
             .get();
     }
 
+    @Bean
+    @ConditionalOnMissingBean(name = "amazonDynamoDbSamlIdPMetadataInitializer")
+    public InitializingBean amazonDynamoDbSamlIdPMetadataInitializer(
+        final CasConfigurationProperties casProperties,
+        @Qualifier("amazonDynamoDbSamlIdPMetadataClient")
+        final DynamoDbClient amazonDynamoDbSamlIdPMetadataClient) {
+        return () -> {
+            val dynamoDbProperties = casProperties.getAuthn().getSamlIdp().getMetadata().getDynamoDb();
+            if (BeanSupplier.isNotProxy(amazonDynamoDbSamlIdPMetadataClient)
+                && !dynamoDbProperties.isPreventTableCreationOnStartup()) {
+                val attributes = List.of(AttributeDefinition.builder()
+                    .attributeName(SamlIdPMetadataColumns.APPLIES_TO.getColumnName())
+                    .attributeType(ScalarAttributeType.S)
+                    .build());
+                val schema = List.of(KeySchemaElement.builder()
+                    .attributeName(SamlIdPMetadataColumns.APPLIES_TO.getColumnName())
+                    .keyType(KeyType.HASH)
+                    .build());
+                DynamoDbTableUtils.createTable(amazonDynamoDbSamlIdPMetadataClient, dynamoDbProperties,
+                    dynamoDbProperties.getIdpMetadataTableName(), dynamoDbProperties.isDropTablesOnStartup(),
+                    attributes, schema);
+            }
+        };
+    }
+
     @RefreshScope(proxyMode = ScopedProxyMode.DEFAULT)
     @Bean
     @ConditionalOnMissingBean(name = "amazonDynamoDbSamlIdPMetadataClient")
@@ -117,21 +146,7 @@ class SamlIdPDynamoDbIdPMetadataConfiguration {
             .supplyUnchecked(() -> {
                 val dynamoDbProperties = casProperties.getAuthn().getSamlIdp().getMetadata().getDynamoDb();
                 val factory = new AmazonDynamoDbClientFactory();
-                val client = factory.createAmazonDynamoDb(dynamoDbProperties);
-                if (!dynamoDbProperties.isPreventTableCreationOnStartup()) {
-                    val attributes = List.of(AttributeDefinition.builder()
-                        .attributeName(SamlIdPMetadataColumns.APPLIES_TO.getColumnName())
-                        .attributeType(ScalarAttributeType.S)
-                        .build());
-                    val schema = List.of(KeySchemaElement.builder()
-                        .attributeName(SamlIdPMetadataColumns.APPLIES_TO.getColumnName())
-                        .keyType(KeyType.HASH)
-                        .build());
-                    DynamoDbTableUtils.createTable(client, dynamoDbProperties,
-                        dynamoDbProperties.getIdpMetadataTableName(), dynamoDbProperties.isDropTablesOnStartup(),
-                        attributes, schema);
-                }
-                return client;
+                return factory.createAmazonDynamoDb(dynamoDbProperties);
             })
             .otherwiseProxy()
             .get();

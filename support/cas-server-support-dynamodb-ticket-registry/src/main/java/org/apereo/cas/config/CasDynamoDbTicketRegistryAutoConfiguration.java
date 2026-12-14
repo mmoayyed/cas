@@ -13,6 +13,7 @@ import org.apereo.cas.ticket.serialization.TicketSerializationManager;
 import org.apereo.cas.util.CoreTicketUtils;
 import org.apereo.cas.util.spring.boot.ConditionalOnFeatureEnabled;
 import lombok.val;
+import org.springframework.beans.factory.InitializingBean;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.autoconfigure.AutoConfiguration;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
@@ -21,6 +22,7 @@ import org.springframework.cloud.context.config.annotation.RefreshScope;
 import org.springframework.context.ConfigurableApplicationContext;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.context.annotation.DependsOn;
 import org.springframework.context.annotation.ScopedProxyMode;
 import software.amazon.awssdk.services.dynamodb.DynamoDbClient;
 
@@ -94,8 +96,26 @@ public class CasDynamoDbTicketRegistryAutoConfiguration {
     @Configuration(value = "DynamoDbTicketRegistryHelperConfiguration", proxyBeanMethods = false)
     @EnableConfigurationProperties(CasConfigurationProperties.class)
     static class DynamoDbTicketRegistryHelperConfiguration {
+        @Bean
+        @ConditionalOnMissingBean(name = "dynamoDbTicketRegistryInitializer")
+        public InitializingBean dynamoDbTicketRegistryInitializer(
+            @Qualifier("amazonDynamoDbTicketRegistryClient")
+            final DynamoDbClient amazonDynamoDbTicketRegistryClient,
+            final CasConfigurationProperties casProperties,
+            @Qualifier(TicketCatalog.BEAN_NAME)
+            final TicketCatalog ticketCatalog) {
+            return () -> {
+                val db = casProperties.getTicket().getRegistry().getDynamoDb();
+                if (!db.isPreventTableCreationOnStartup()) {
+                    new DynamoDbTicketRegistryFacilitator(ticketCatalog, db, amazonDynamoDbTicketRegistryClient)
+                        .createTicketTables(db.isDropTablesOnStartup());
+                }
+            };
+        }
+
         @RefreshScope(proxyMode = ScopedProxyMode.DEFAULT)
         @Bean
+        @DependsOn("dynamoDbTicketRegistryInitializer")
         public DynamoDbTicketRegistryFacilitator dynamoDbTicketRegistryFacilitator(
             @Qualifier("amazonDynamoDbTicketRegistryClient")
             final DynamoDbClient amazonDynamoDbTicketRegistryClient,
@@ -103,11 +123,7 @@ public class CasDynamoDbTicketRegistryAutoConfiguration {
             @Qualifier(TicketCatalog.BEAN_NAME)
             final TicketCatalog ticketCatalog) {
             val db = casProperties.getTicket().getRegistry().getDynamoDb();
-            val facilitator = new DynamoDbTicketRegistryFacilitator(ticketCatalog, db, amazonDynamoDbTicketRegistryClient);
-            if (!db.isPreventTableCreationOnStartup()) {
-                facilitator.createTicketTables(db.isDropTablesOnStartup());
-            }
-            return facilitator;
+            return new DynamoDbTicketRegistryFacilitator(ticketCatalog, db, amazonDynamoDbTicketRegistryClient);
         }
 
     }

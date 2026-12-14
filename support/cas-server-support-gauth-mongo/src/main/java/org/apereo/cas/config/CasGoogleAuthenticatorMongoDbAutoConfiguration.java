@@ -13,12 +13,14 @@ import org.apereo.cas.otp.repository.token.OneTimeTokenRepository;
 import org.apereo.cas.util.crypto.CipherExecutor;
 import org.apereo.cas.util.spring.boot.ConditionalOnFeatureEnabled;
 import lombok.val;
+import org.springframework.beans.factory.InitializingBean;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.autoconfigure.AutoConfiguration;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.cloud.context.config.annotation.RefreshScope;
 import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.DependsOn;
 import org.springframework.context.annotation.ScopedProxyMode;
 import org.springframework.dao.annotation.PersistenceExceptionTranslationPostProcessor;
 import org.springframework.data.mongodb.core.MongoOperations;
@@ -53,14 +55,25 @@ public class CasGoogleAuthenticatorMongoDbAutoConfiguration {
         final CasSSLContext casSslContext) {
         val mongo = casProperties.getAuthn().getMfa().getGauth().getMongo();
         val factory = new MongoDbConnectionFactory(casSslContext.getSslContext());
-        val mongoTemplate = factory.buildMongoTemplate(mongo);
-        MongoDbConnectionFactory.createCollection(mongoTemplate, mongo.getTokenCollection(), mongo.isDropCollection());
-        return mongoTemplate.asMongoTemplate();
+        return factory.buildMongoTemplate(mongo).asMongoTemplate();
+    }
+
+    @Bean
+    @ConditionalOnMissingBean(name = "mongoDbGoogleAuthenticatorInitializer")
+    public InitializingBean mongoDbGoogleAuthenticatorInitializer(
+        final CasConfigurationProperties casProperties,
+        @Qualifier("mongoDbGoogleAuthenticatorTemplate")
+        final MongoOperations mongoDbGoogleAuthenticatorTemplate) {
+        return () -> {
+            val mongo = casProperties.getAuthn().getMfa().getGauth().getMongo();
+            MongoDbConnectionFactory.createCollection(mongoDbGoogleAuthenticatorTemplate, mongo.getTokenCollection(), mongo.isDropCollection());
+        };
     }
 
     @Bean
     @RefreshScope(proxyMode = ScopedProxyMode.DEFAULT)
     @ConditionalOnMissingBean(name = "mongoDbGoogleAuthenticatorAccountRegistry")
+    @DependsOn("mongoDbGoogleAuthenticatorInitializer")
     public OneTimeTokenCredentialRepository googleAuthenticatorAccountRegistry(
         @Qualifier(CasGoogleAuthenticator.BEAN_NAME)
         final CasGoogleAuthenticator googleAuthenticatorInstance,
@@ -81,6 +94,7 @@ public class CasGoogleAuthenticatorMongoDbAutoConfiguration {
 
     @Bean
     @RefreshScope(proxyMode = ScopedProxyMode.DEFAULT)
+    @DependsOn("mongoDbGoogleAuthenticatorInitializer")
     public OneTimeTokenRepository oneTimeTokenAuthenticatorTokenRepository(
         final CasConfigurationProperties casProperties,
         @Qualifier("mongoDbGoogleAuthenticatorTemplate")

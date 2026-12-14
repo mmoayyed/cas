@@ -5,6 +5,7 @@ import org.apereo.cas.config.CasAcceptableUsagePolicyMongoDbAutoConfiguration;
 import org.apereo.cas.util.CollectionUtils;
 import org.apereo.cas.util.junit.EnabledIfListeningOnPort;
 import lombok.Getter;
+import lombok.val;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -50,5 +51,17 @@ class MongoDbAcceptableUsagePolicyRepositoryTests extends BaseAcceptableUsagePol
     @Override
     public boolean hasLiveUpdates() {
         return true;
+    }
+
+    /**
+     * Storage is set up, and dropped first when configured to, once per application context by a singleton that the
+     * refresh-scoped beans depend on, so rebuilding them on a configuration refresh drops nothing.
+     */
+    @Test
+    void verifyStorageSetUpOncePerContext() {
+        val beanFactory = applicationContext.getBeanFactory();
+        assertTrue(beanFactory.getBeanDefinition("mongoAcceptableUsagePolicyInitializer").isSingleton());
+        assertTrue(List.of(Objects.requireNonNull(beanFactory.getBeanDefinition("acceptableUsagePolicyRepository").getDependsOn()))
+            .contains("mongoAcceptableUsagePolicyInitializer"));
     }
 }

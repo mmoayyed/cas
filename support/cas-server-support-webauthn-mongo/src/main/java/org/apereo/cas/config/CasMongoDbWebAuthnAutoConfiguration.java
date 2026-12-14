@@ -10,11 +10,14 @@ import org.apereo.cas.util.spring.boot.ConditionalOnFeatureEnabled;
 import org.apereo.cas.webauthn.MongoDbWebAuthnCredentialRepository;
 import org.apereo.cas.webauthn.storage.WebAuthnCredentialRepository;
 import lombok.val;
+import org.springframework.beans.factory.InitializingBean;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.autoconfigure.AutoConfiguration;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.cloud.context.config.annotation.RefreshScope;
 import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.DependsOn;
 import org.springframework.context.annotation.ScopedProxyMode;
 import org.springframework.dao.annotation.PersistenceExceptionTranslationPostProcessor;
 import org.springframework.data.mongodb.core.MongoOperations;
@@ -45,13 +48,24 @@ public class CasMongoDbWebAuthnAutoConfiguration {
         final CasSSLContext casSslContext) {
         val mongo = casProperties.getAuthn().getMfa().getWebAuthn().getMongo();
         val factory = new MongoDbConnectionFactory(casSslContext.getSslContext());
-        val mongoTemplate = factory.buildMongoTemplate(mongo);
-        MongoDbConnectionFactory.createCollection(mongoTemplate, mongo.getCollection(), mongo.isDropCollection());
-        return mongoTemplate.asMongoTemplate();
+        return factory.buildMongoTemplate(mongo).asMongoTemplate();
+    }
+
+    @Bean
+    @ConditionalOnMissingBean(name = "mongoWebAuthnInitializer")
+    public InitializingBean mongoWebAuthnInitializer(
+        final CasConfigurationProperties casProperties,
+        @Qualifier("mongoWebAuthnTemplate")
+        final MongoOperations mongoWebAuthnTemplate) {
+        return () -> {
+            val mongo = casProperties.getAuthn().getMfa().getWebAuthn().getMongo();
+            MongoDbConnectionFactory.createCollection(mongoWebAuthnTemplate, mongo.getCollection(), mongo.isDropCollection());
+        };
     }
 
     @RefreshScope(proxyMode = ScopedProxyMode.DEFAULT)
     @Bean
+    @DependsOn("mongoWebAuthnInitializer")
     public WebAuthnCredentialRepository webAuthnCredentialRepository(
         final CasConfigurationProperties casProperties,
         @Qualifier("mongoWebAuthnTemplate")

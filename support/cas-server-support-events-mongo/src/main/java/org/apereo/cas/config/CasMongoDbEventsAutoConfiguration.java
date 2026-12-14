@@ -10,12 +10,14 @@ import org.apereo.cas.support.events.CasEventRepositoryFilter;
 import org.apereo.cas.support.events.mongo.MongoDbCasEventRepository;
 import org.apereo.cas.util.spring.boot.ConditionalOnFeatureEnabled;
 import lombok.val;
+import org.springframework.beans.factory.InitializingBean;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.autoconfigure.AutoConfiguration;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.cloud.context.config.annotation.RefreshScope;
 import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.DependsOn;
 import org.springframework.context.annotation.ScopedProxyMode;
 import org.springframework.dao.annotation.PersistenceExceptionTranslationPostProcessor;
 import org.springframework.data.mongodb.core.MongoOperations;
@@ -47,9 +49,19 @@ public class CasMongoDbEventsAutoConfiguration {
                                              final CasSSLContext casSslContext) {
         val mongo = casProperties.getEvents().getMongo();
         val factory = new MongoDbConnectionFactory(casSslContext.getSslContext());
-        val mongoTemplate = factory.buildMongoTemplate(mongo);
-        MongoDbConnectionFactory.createCollection(mongoTemplate, mongo.getCollection(), mongo.isDropCollection());
-        return mongoTemplate.asMongoTemplate();
+        return factory.buildMongoTemplate(mongo).asMongoTemplate();
+    }
+
+    @Bean
+    @ConditionalOnMissingBean(name = "mongoEventsInitializer")
+    public InitializingBean mongoEventsInitializer(
+        final CasConfigurationProperties casProperties,
+        @Qualifier("mongoEventsTemplate")
+        final MongoOperations mongoEventsTemplate) {
+        return () -> {
+            val mongo = casProperties.getEvents().getMongo();
+            MongoDbConnectionFactory.createCollection(mongoEventsTemplate, mongo.getCollection(), mongo.isDropCollection());
+        };
     }
 
     @ConditionalOnMissingBean(name = "mongoEventRepositoryFilter")
@@ -61,6 +73,7 @@ public class CasMongoDbEventsAutoConfiguration {
 
     @Bean
     @RefreshScope(proxyMode = ScopedProxyMode.DEFAULT)
+    @DependsOn("mongoEventsInitializer")
     public CasEventRepository casEventRepository(
         final CasConfigurationProperties casProperties,
         @Qualifier("mongoEventRepositoryFilter")

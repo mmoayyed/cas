@@ -13,12 +13,14 @@ import lombok.val;
 import org.apache.commons.lang3.StringUtils;
 import org.pac4j.saml.client.SAML2Client;
 import org.pac4j.saml.metadata.mongo.SAML2MongoMetadataGenerator;
+import org.springframework.beans.factory.InitializingBean;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnClass;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
 import org.springframework.cloud.context.config.annotation.RefreshScope;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.context.annotation.DependsOn;
 import org.springframework.context.annotation.ScopedProxyMode;
 
 /**
@@ -34,8 +36,27 @@ import org.springframework.context.annotation.ScopedProxyMode;
 class DelegatedAuthenticationSaml2MongoDbConfiguration {
 
     @Bean
+    @ConditionalOnMissingBean(name = "delegatedSaml2ClientMongoDbMetadataInitializer")
+    public InitializingBean delegatedSaml2ClientMongoDbMetadataInitializer(
+        final CasConfigurationProperties casProperties,
+        @Qualifier(CasSSLContext.BEAN_NAME) final CasSSLContext casSslContext) {
+        return () -> casProperties.getAuthn().getPac4j().getSaml()
+            .stream()
+            .map(saml -> saml.getMetadata().getServiceProvider().getMongo())
+            .filter(saml -> StringUtils.isNotBlank(saml.getCollection()))
+            .forEach(mongo -> {
+                val factory = new MongoDbConnectionFactory(casSslContext.getSslContext());
+                try (val mongoClient = factory.buildMongoDbClient(mongo)) {
+                    MongoDbConnectionFactory.createCollection(factory.buildMongoTemplate(mongoClient, mongo),
+                        mongo.getCollection(), mongo.isDropCollection());
+                }
+            });
+    }
+
+    @Bean
     @RefreshScope(proxyMode = ScopedProxyMode.DEFAULT)
     @ConditionalOnMissingBean(name = "delegatedSaml2ClientMongoDbMetadataCustomizer")
+    @DependsOn("delegatedSaml2ClientMongoDbMetadataInitializer")
     public DelegatedClientFactoryCustomizer delegatedSaml2ClientMongoDbMetadataCustomizer(
         final CasConfigurationProperties casProperties,
         @Qualifier(CasSSLContext.BEAN_NAME) final CasSSLContext casSslContext) {
@@ -49,8 +70,6 @@ class DelegatedAuthenticationSaml2MongoDbConfiguration {
                     .forEach(mongo -> {
                         val factory = new MongoDbConnectionFactory(casSslContext.getSslContext());
                         val mongoClient = factory.buildMongoDbClient(mongo);
-                        val mongoTemplate = factory.buildMongoTemplate(mongoClient, mongo);
-                        MongoDbConnectionFactory.createCollection(mongoTemplate, mongo.getCollection(), mongo.isDropCollection());
                         val metadataGenerator = new SAML2MongoMetadataGenerator(mongoClient, configuration.getServiceProviderEntityId());
                         metadataGenerator.setMetadataCollection(mongo.getCollection());
                         metadataGenerator.setMetadataDatabase(mongo.getDatabaseName());

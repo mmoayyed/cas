@@ -99,7 +99,7 @@ public class DynamoDbTableUtils {
         var table = dynamo.describeTable(request).table();
         while (!isIndexActive(table, indexName)) {
             if (System.currentTimeMillis() >= endTime) {
-                throw new TableNeverTransitionedToStateException(tableName, indexName);
+                throw new TableNeverTransitionedToStateException(tableName, indexName, table);
             }
             LOGGER.debug("Waiting for global secondary index [{}] of DynamoDb table [{}] to become active", indexName, tableName);
             FunctionUtils.doUnchecked(_ -> Thread.sleep(interval));
@@ -555,8 +555,19 @@ public class DynamoDbTableUtils {
             super("Table " + tableName + " never transitioned to desired state of " + desiredStatus.toString());
         }
 
-        TableNeverTransitionedToStateException(final String tableName, final String indexName) {
-            super("Global secondary index " + indexName + " of table " + tableName + " never became active");
+        TableNeverTransitionedToStateException(final String tableName, final String indexName, final TableDescription table) {
+            super("Global secondary index " + indexName + " of table " + tableName + " never became active; last seen with table status "
+                + table.tableStatusAsString() + " and index " + describeIndex(table, indexName));
+        }
+
+        private static String describeIndex(final TableDescription table, final String indexName) {
+            return Optional.ofNullable(table.globalSecondaryIndexes())
+                .orElseGet(List::of)
+                .stream()
+                .filter(index -> indexName.equals(index.indexName()))
+                .findFirst()
+                .map(index -> "status " + index.indexStatusAsString() + ", backfilling " + index.backfilling())
+                .orElse("missing");
         }
 
     }

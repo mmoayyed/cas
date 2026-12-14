@@ -61,4 +61,16 @@ class MongoDbClientJwksRegistrationStoreTests extends AbstractOidcTests {
         val removedEntry = clientJwksRegistrationStore.findBy(clientId, jkt);
         assertFalse(removedEntry.isPresent());
     }
+
+    /**
+     * Storage is set up, and dropped first when configured to, once per application context by a singleton that the
+     * refresh-scoped beans depend on, so rebuilding them on a configuration refresh drops nothing.
+     */
+    @Test
+    void verifyStorageSetUpOncePerContext() {
+        val beanFactory = applicationContext.getBeanFactory();
+        assertTrue(beanFactory.getBeanDefinition("mongoOidcClientJsonWebKeystoreInitializer").isSingleton());
+        assertTrue(List.of(Objects.requireNonNull(beanFactory.getBeanDefinition("clientJwksRegistrationStore").getDependsOn()))
+            .contains("mongoOidcClientJsonWebKeystoreInitializer"));
+    }
 }

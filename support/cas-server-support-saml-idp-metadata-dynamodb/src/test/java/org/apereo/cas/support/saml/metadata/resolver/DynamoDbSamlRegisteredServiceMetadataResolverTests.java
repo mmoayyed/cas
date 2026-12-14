@@ -14,6 +14,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.parallel.ResourceLock;
 import org.junitpioneer.jupiter.RetryingTest;
 import org.opensaml.core.criterion.EntityIdCriterion;
+import org.springframework.context.ConfigurableApplicationContext;
 import org.springframework.core.io.ByteArrayResource;
 import org.springframework.core.io.ClassPathResource;
 import static org.junit.jupiter.api.Assertions.*;
@@ -90,5 +91,24 @@ class DynamoDbSamlRegisteredServiceMetadataResolverTests extends BaseDynamoDbSam
     @Test
     void verifyResolverDoesNotSupport() {
         assertFalse(resolver.supports(null));
+    }
+
+    /**
+     * Storage is set up, and dropped first when configured to, once per application context by a singleton that the
+     * refresh-scoped beans depend on, so rebuilding them on a configuration refresh drops nothing.
+     *
+     * @param applicationContext the application context
+     */
+    @Test
+    void verifyStorageSetUpOncePerContext(final ConfigurableApplicationContext applicationContext) {
+        val beanFactory = applicationContext.getBeanFactory();
+        assertTrue(beanFactory.getBeanDefinition("amazonDynamoDbSamlRegisteredServiceMetadataInitializer").isSingleton());
+        assertTrue(List.of(Objects.requireNonNull(beanFactory.getBeanDefinition("dynamoDbSamlRegisteredServiceMetadataResolver").getDependsOn()))
+            .contains("amazonDynamoDbSamlRegisteredServiceMetadataInitializer"));
+        assertTrue(beanFactory.getBeanDefinition("amazonDynamoDbSamlIdPMetadataInitializer").isSingleton());
+        assertTrue(List.of(Objects.requireNonNull(beanFactory.getBeanDefinition("samlIdPMetadataGenerator").getDependsOn()))
+            .contains("amazonDynamoDbSamlIdPMetadataInitializer"));
+        assertTrue(List.of(Objects.requireNonNull(beanFactory.getBeanDefinition("samlIdPMetadataLocator").getDependsOn()))
+            .contains("amazonDynamoDbSamlIdPMetadataInitializer"));
     }
 }

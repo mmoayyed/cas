@@ -19,6 +19,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.context.ConfigurableApplicationContext;
 import software.amazon.awssdk.core.SdkSystemSetting;
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -70,5 +71,19 @@ class DynamoDbYubiKeyAccountRegistryTests extends AbstractYubiKeyAccountRegistry
         assertEquals("shire", account.getTenant());
         assertEquals("shire", account.getDevices().getFirst().getTenant());
         yubiKeyAccountRegistry.delete(username);
+    }
+
+    /**
+     * Storage is set up, and dropped first when configured to, once per application context by a singleton that the
+     * refresh-scoped beans depend on, so rebuilding them on a configuration refresh drops nothing.
+     *
+     * @param applicationContext the application context
+     */
+    @Test
+    void verifyStorageSetUpOncePerContext(final ConfigurableApplicationContext applicationContext) {
+        val beanFactory = applicationContext.getBeanFactory();
+        assertTrue(beanFactory.getBeanDefinition("yubikeyDynamoDbInitializer").isSingleton());
+        assertTrue(List.of(Objects.requireNonNull(beanFactory.getBeanDefinition("yubikeyDynamoDbFacilitator").getDependsOn()))
+            .contains("yubikeyDynamoDbInitializer"));
     }
 }

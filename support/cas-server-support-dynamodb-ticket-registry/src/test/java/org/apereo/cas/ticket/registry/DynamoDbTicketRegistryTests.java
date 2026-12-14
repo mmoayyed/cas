@@ -311,4 +311,16 @@ class DynamoDbTicketRegistryTests extends BaseTicketRegistryTests {
                 "code-challenge-method", "clientId1234567", new HashMap<>(),
                 OAuth20ResponseTypes.CODE, OAuth20GrantTypes.AUTHORIZATION_CODE);
     }
+
+    /**
+     * Storage is set up, and dropped first when configured to, once per application context by a singleton that the
+     * refresh-scoped beans depend on, so rebuilding them on a configuration refresh drops nothing.
+     */
+    @RepeatedTest(1)
+    void verifyStorageSetUpOncePerContext() {
+        val beanFactory = applicationContext.getBeanFactory();
+        assertTrue(beanFactory.getBeanDefinition("dynamoDbTicketRegistryInitializer").isSingleton());
+        assertTrue(List.of(Objects.requireNonNull(beanFactory.getBeanDefinition("dynamoDbTicketRegistryFacilitator").getDependsOn()))
+            .contains("dynamoDbTicketRegistryInitializer"));
+    }
 }

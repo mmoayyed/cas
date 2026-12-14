@@ -9,12 +9,14 @@ import org.apereo.cas.consent.DynamoDbConsentRepository;
 import org.apereo.cas.dynamodb.AmazonDynamoDbClientFactory;
 import org.apereo.cas.util.spring.boot.ConditionalOnFeatureEnabled;
 import lombok.val;
+import org.springframework.beans.factory.InitializingBean;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.autoconfigure.AutoConfiguration;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.cloud.context.config.annotation.RefreshScope;
 import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.DependsOn;
 import org.springframework.context.annotation.ScopedProxyMode;
 import software.amazon.awssdk.services.dynamodb.DynamoDbClient;
 
@@ -47,19 +49,29 @@ public class CasConsentDynamoDbAutoConfiguration {
         return factory.createAmazonDynamoDb(db);
     }
 
+    @Bean
+    @ConditionalOnMissingBean(name = "dynamoDbConsentInitializer")
+    public InitializingBean dynamoDbConsentInitializer(
+        @Qualifier("amazonDynamoDbConsentClient")
+        final DynamoDbClient amazonDynamoDbConsentClient,
+        final CasConfigurationProperties casProperties) {
+        return () -> {
+            val db = casProperties.getConsent().getDynamoDb();
+            if (!db.isPreventTableCreationOnStartup()) {
+                new DynamoDbConsentFacilitator(db, amazonDynamoDbConsentClient).createTable(db.isDropTablesOnStartup());
+            }
+        };
+    }
+
     @RefreshScope(proxyMode = ScopedProxyMode.DEFAULT)
     @Bean
+    @DependsOn("dynamoDbConsentInitializer")
     @ConditionalOnMissingBean(name = "dynamoDbConsentFacilitator")
     public DynamoDbConsentFacilitator dynamoDbConsentFacilitator(
         @Qualifier("amazonDynamoDbConsentClient")
         final DynamoDbClient amazonDynamoDbConsentClient,
         final CasConfigurationProperties casProperties) {
-        val db = casProperties.getConsent().getDynamoDb();
-        val facilitator = new DynamoDbConsentFacilitator(db, amazonDynamoDbConsentClient);
-        if (!db.isPreventTableCreationOnStartup()) {
-            facilitator.createTable(db.isDropTablesOnStartup());
-        }
-        return facilitator;
+        return new DynamoDbConsentFacilitator(casProperties.getConsent().getDynamoDb(), amazonDynamoDbConsentClient);
     }
 
 }

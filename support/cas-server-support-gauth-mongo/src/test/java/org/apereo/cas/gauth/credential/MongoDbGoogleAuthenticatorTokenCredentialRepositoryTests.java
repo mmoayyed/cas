@@ -15,6 +15,7 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.context.ConfigurableApplicationContext;
 import org.springframework.context.annotation.EnableAspectJAutoProxy;
 import org.springframework.data.mongodb.core.MongoOperations;
 import org.springframework.scheduling.annotation.EnableScheduling;
@@ -84,5 +85,21 @@ class MongoDbGoogleAuthenticatorTokenCredentialRepositoryTests extends BaseOneTi
             .orElseThrow();
         assertEquals(2, ((Number) index.getCollation().orElseThrow().get("strength")).intValue());
         assertEquals("en", index.getCollation().orElseThrow().get("locale"));
+    }
+
+    /**
+     * Storage is set up, and dropped first when configured to, once per application context by a singleton that the
+     * refresh-scoped beans depend on, so rebuilding them on a configuration refresh drops nothing.
+     *
+     * @param applicationContext the application context
+     */
+    @Test
+    void verifyStorageSetUpOncePerContext(final ConfigurableApplicationContext applicationContext) {
+        val beanFactory = applicationContext.getBeanFactory();
+        assertTrue(beanFactory.getBeanDefinition("mongoDbGoogleAuthenticatorInitializer").isSingleton());
+        assertTrue(List.of(Objects.requireNonNull(beanFactory.getBeanDefinition("googleAuthenticatorAccountRegistry").getDependsOn()))
+            .contains("mongoDbGoogleAuthenticatorInitializer"));
+        assertTrue(List.of(Objects.requireNonNull(beanFactory.getBeanDefinition("oneTimeTokenAuthenticatorTokenRepository").getDependsOn()))
+            .contains("mongoDbGoogleAuthenticatorInitializer"));
     }
 }

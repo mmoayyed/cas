@@ -10,12 +10,14 @@ import org.apereo.cas.support.events.DynamoDbCasEventRepository;
 import org.apereo.cas.support.events.DynamoDbCasEventsFacilitator;
 import org.apereo.cas.util.spring.boot.ConditionalOnFeatureEnabled;
 import lombok.val;
+import org.springframework.beans.factory.InitializingBean;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.autoconfigure.AutoConfiguration;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.cloud.context.config.annotation.RefreshScope;
 import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.DependsOn;
 import org.springframework.context.annotation.ScopedProxyMode;
 import software.amazon.awssdk.services.dynamodb.DynamoDbClient;
 
@@ -47,19 +49,28 @@ public class CasEventsDynamoDbRepositoryAutoConfiguration {
         return CasEventRepositoryFilter.noOp();
     }
 
+    @Bean
+    @ConditionalOnMissingBean(name = "dynamoDbCasEventsInitializer")
+    public InitializingBean dynamoDbCasEventsInitializer(
+        @Qualifier("dynamoDbEventRepositoryClient")
+        final DynamoDbClient dynamoDbEventRepositoryClient,
+        final CasConfigurationProperties casProperties) {
+        return () -> {
+            val db = casProperties.getEvents().getDynamoDb();
+            if (!db.isPreventTableCreationOnStartup()) {
+                new DynamoDbCasEventsFacilitator(db, dynamoDbEventRepositoryClient).createTable(db.isDropTablesOnStartup());
+            }
+        };
+    }
+
     @RefreshScope(proxyMode = ScopedProxyMode.DEFAULT)
     @Bean
+    @DependsOn("dynamoDbCasEventsInitializer")
     public DynamoDbCasEventsFacilitator dynamoDbCasEventsFacilitator(
         @Qualifier("dynamoDbEventRepositoryClient")
         final DynamoDbClient dynamoDbEventRepositoryClient,
-        final CasConfigurationProperties casProperties)
-            throws Exception {
-        val db = casProperties.getEvents().getDynamoDb();
-        val facilitator = new DynamoDbCasEventsFacilitator(db, dynamoDbEventRepositoryClient);
-        if (!db.isPreventTableCreationOnStartup()) {
-            facilitator.createTable(db.isDropTablesOnStartup());
-        }
-        return facilitator;
+        final CasConfigurationProperties casProperties) {
+        return new DynamoDbCasEventsFacilitator(casProperties.getEvents().getDynamoDb(), dynamoDbEventRepositoryClient);
     }
 
     @RefreshScope(proxyMode = ScopedProxyMode.DEFAULT)

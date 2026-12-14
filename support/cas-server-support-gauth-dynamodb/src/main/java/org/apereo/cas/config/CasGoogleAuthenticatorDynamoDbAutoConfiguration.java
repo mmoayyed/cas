@@ -14,12 +14,14 @@ import org.apereo.cas.otp.repository.token.OneTimeTokenRepository;
 import org.apereo.cas.util.crypto.CipherExecutor;
 import org.apereo.cas.util.spring.boot.ConditionalOnFeatureEnabled;
 import lombok.val;
+import org.springframework.beans.factory.InitializingBean;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.autoconfigure.AutoConfiguration;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.cloud.context.config.annotation.RefreshScope;
 import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.DependsOn;
 import org.springframework.context.annotation.ScopedProxyMode;
 import software.amazon.awssdk.services.dynamodb.DynamoDbClient;
 
@@ -61,35 +63,44 @@ public class CasGoogleAuthenticatorDynamoDbAutoConfiguration {
     }
 
     @Bean
+    @ConditionalOnMissingBean(name = "googleAuthenticatorDynamoDbInitializer")
+    public InitializingBean googleAuthenticatorDynamoDbInitializer(
+        final CasConfigurationProperties casProperties,
+        @Qualifier("amazonDynamoDbGoogleAuthenticatorClient")
+        final DynamoDbClient amazonDynamoDbGoogleAuthenticatorClient) {
+        return () -> {
+            val dynamoDbProperties = casProperties.getAuthn().getMfa().getGauth().getDynamoDb();
+            if (!dynamoDbProperties.isPreventTableCreationOnStartup()) {
+                new GoogleAuthenticatorDynamoDbTokenRepositoryFacilitator(dynamoDbProperties, amazonDynamoDbGoogleAuthenticatorClient)
+                    .createTable(dynamoDbProperties.isDropTablesOnStartup());
+                new DynamoDbGoogleAuthenticatorTokenCredentialRepositoryFacilitator(dynamoDbProperties, amazonDynamoDbGoogleAuthenticatorClient)
+                    .createTable(dynamoDbProperties.isDropTablesOnStartup());
+            }
+        };
+    }
+
+    @Bean
+    @DependsOn("googleAuthenticatorDynamoDbInitializer")
     @ConditionalOnMissingBean(name = "googleAuthenticatorDynamoDbTokenRepositoryFacilitator")
     @RefreshScope(proxyMode = ScopedProxyMode.DEFAULT)
     public GoogleAuthenticatorDynamoDbTokenRepositoryFacilitator googleAuthenticatorDynamoDbTokenRepositoryFacilitator(
         final CasConfigurationProperties casProperties,
         @Qualifier("amazonDynamoDbGoogleAuthenticatorClient")
         final DynamoDbClient amazonDynamoDbGoogleAuthenticatorClient) {
-        val dynamoDbProperties = casProperties.getAuthn().getMfa().getGauth().getDynamoDb();
-        val facilitator = new GoogleAuthenticatorDynamoDbTokenRepositoryFacilitator(
-            dynamoDbProperties, amazonDynamoDbGoogleAuthenticatorClient);
-        if (!dynamoDbProperties.isPreventTableCreationOnStartup()) {
-            facilitator.createTable(dynamoDbProperties.isDropTablesOnStartup());
-        }
-        return facilitator;
+        return new GoogleAuthenticatorDynamoDbTokenRepositoryFacilitator(
+            casProperties.getAuthn().getMfa().getGauth().getDynamoDb(), amazonDynamoDbGoogleAuthenticatorClient);
     }
 
     @Bean
     @RefreshScope(proxyMode = ScopedProxyMode.DEFAULT)
     @ConditionalOnMissingBean(name = "googleAuthenticatorTokenCredentialRepositoryFacilitator")
+    @DependsOn("googleAuthenticatorDynamoDbInitializer")
     public DynamoDbGoogleAuthenticatorTokenCredentialRepositoryFacilitator googleAuthenticatorTokenCredentialRepositoryFacilitator(
         final CasConfigurationProperties casProperties,
         @Qualifier("amazonDynamoDbGoogleAuthenticatorClient")
         final DynamoDbClient amazonDynamoDbGoogleAuthenticatorClient) {
-        val dynamoDbProperties = casProperties.getAuthn().getMfa().getGauth().getDynamoDb();
-        val facilitator = new DynamoDbGoogleAuthenticatorTokenCredentialRepositoryFacilitator(
-            dynamoDbProperties, amazonDynamoDbGoogleAuthenticatorClient);
-        if (!dynamoDbProperties.isPreventTableCreationOnStartup()) {
-            facilitator.createTable(dynamoDbProperties.isDropTablesOnStartup());
-        }
-        return facilitator;
+        return new DynamoDbGoogleAuthenticatorTokenCredentialRepositoryFacilitator(
+            casProperties.getAuthn().getMfa().getGauth().getDynamoDb(), amazonDynamoDbGoogleAuthenticatorClient);
     }
 
     @RefreshScope(proxyMode = ScopedProxyMode.DEFAULT)

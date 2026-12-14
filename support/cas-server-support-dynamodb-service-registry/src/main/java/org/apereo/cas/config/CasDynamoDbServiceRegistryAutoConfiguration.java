@@ -11,6 +11,7 @@ import org.apereo.cas.services.ServiceRegistryExecutionPlanConfigurer;
 import org.apereo.cas.services.ServiceRegistryListener;
 import org.apereo.cas.util.spring.boot.ConditionalOnFeatureEnabled;
 import lombok.val;
+import org.springframework.beans.factory.InitializingBean;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.autoconfigure.AutoConfiguration;
@@ -19,6 +20,7 @@ import org.springframework.boot.context.properties.EnableConfigurationProperties
 import org.springframework.cloud.context.config.annotation.RefreshScope;
 import org.springframework.context.ConfigurableApplicationContext;
 import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.DependsOn;
 import org.springframework.context.annotation.ScopedProxyMode;
 import software.amazon.awssdk.services.dynamodb.DynamoDbClient;
 
@@ -33,8 +35,25 @@ import software.amazon.awssdk.services.dynamodb.DynamoDbClient;
 @AutoConfiguration
 public class CasDynamoDbServiceRegistryAutoConfiguration {
 
+    @Bean
+    @ConditionalOnMissingBean(name = "dynamoDbServiceRegistryInitializer")
+    public InitializingBean dynamoDbServiceRegistryInitializer(
+        final ConfigurableApplicationContext applicationContext,
+        final CasConfigurationProperties casProperties,
+        @Qualifier("amazonDynamoDbServiceRegistryClient")
+        final DynamoDbClient amazonDynamoDbServiceRegistryClient) {
+        return () -> {
+            val db = casProperties.getServiceRegistry().getDynamoDb();
+            if (!db.isPreventTableCreationOnStartup()) {
+                new DynamoDbServiceRegistryFacilitator(db, amazonDynamoDbServiceRegistryClient, applicationContext)
+                    .createServicesTable(db.isDropTablesOnStartup());
+            }
+        };
+    }
+
     @RefreshScope(proxyMode = ScopedProxyMode.DEFAULT)
     @Bean
+    @DependsOn("dynamoDbServiceRegistryInitializer")
     public DynamoDbServiceRegistryFacilitator dynamoDbServiceRegistryFacilitator(
         final ConfigurableApplicationContext applicationContext,
         final CasConfigurationProperties casProperties,

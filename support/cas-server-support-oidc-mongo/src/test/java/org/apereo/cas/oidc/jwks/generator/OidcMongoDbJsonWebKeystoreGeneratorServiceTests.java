@@ -69,4 +69,16 @@ class OidcMongoDbJsonWebKeystoreGeneratorServiceTests extends AbstractOidcTests 
         val definition = (AbstractBeanDefinition) applicationContext.getBeanFactory().getBeanDefinition("mongoOidcJsonWebKeystoreTemplate");
         assertFalse(definition.isDefaultCandidate());
     }
+
+    /**
+     * Storage is set up, and dropped first when configured to, once per application context by a singleton that the
+     * refresh-scoped beans depend on, so rebuilding them on a configuration refresh drops nothing.
+     */
+    @Test
+    void verifyStorageSetUpOncePerContext() {
+        val beanFactory = applicationContext.getBeanFactory();
+        assertTrue(beanFactory.getBeanDefinition("mongoOidcJsonWebKeystoreInitializer").isSingleton());
+        assertTrue(List.of(Objects.requireNonNull(beanFactory.getBeanDefinition("mongoOidcJsonWebKeystoreGeneratorService").getDependsOn()))
+            .contains("mongoOidcJsonWebKeystoreInitializer"));
+    }
 }

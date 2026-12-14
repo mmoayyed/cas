@@ -801,9 +801,15 @@ The [MCP server](../installation/Admin-MCP-Server.html) offers more tools, promp
 
 ## Other Stuff
 
-- {: .fixed data-area="operations"} [MongoDb auditing](../audits/Audits-MongoDb.html) creates its collection, and
-  drops it first when configured to, once at startup; it used to do so again on every configuration refresh, which
-  removed the whole audit trail.
+- {: .fixed data-area="operations"} Several features that keep their data in MongoDb, DynamoDB or Cassandra create their
+  collections and tables, and drop them first when configured to, once at startup; they used to do so again on every
+  configuration refresh, which could remove every ticket, audit record, registered service, multifactor device or
+  SAML2 identity provider key. This covers [auditing](../audits/Audits-MongoDb.html), the
+  [DynamoDB](../ticketing/DynamoDb-Ticket-Registry.html) and [Cassandra](../ticketing/Cassandra-Ticket-Registry.html)
+  ticket registries, the [DynamoDB service registry](../services/DynamoDb-Service-Management.html), acceptable usage
+  policy, consent, events, Google Authenticator, trusted devices, WebAuthn, YubiKey, passwordless authentication, OpenID
+  Connect keys and SAML2 metadata. Collections that a tenant builds for its own requests are created when missing but
+  never dropped.
 - {: .fixed} [Interrupt notifications](../webflow/Webflow-Customization-Interrupt.html) no longer fail a login or a
   request to the interrupts endpoint that runs while another one is asking the same interrupt sources.
 - {: .fixed data-area="operations"} A failed outgoing HTTP request is logged with its actual error, such as a timeout or a refused

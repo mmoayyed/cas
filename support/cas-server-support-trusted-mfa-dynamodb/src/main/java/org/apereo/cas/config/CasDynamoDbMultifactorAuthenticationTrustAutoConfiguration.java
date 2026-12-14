@@ -11,12 +11,14 @@ import org.apereo.cas.trusted.authentication.storage.DynamoDbMultifactorTrustEng
 import org.apereo.cas.util.crypto.CipherExecutor;
 import org.apereo.cas.util.spring.boot.ConditionalOnFeatureEnabled;
 import lombok.val;
+import org.springframework.beans.factory.InitializingBean;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.autoconfigure.AutoConfiguration;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.cloud.context.config.annotation.RefreshScope;
 import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.DependsOn;
 import org.springframework.context.annotation.ScopedProxyMode;
 import software.amazon.awssdk.services.dynamodb.DynamoDbClient;
 
@@ -40,19 +42,30 @@ public class CasDynamoDbMultifactorAuthenticationTrustAutoConfiguration {
         return factory.createAmazonDynamoDb(db);
     }
 
+    @Bean
+    @ConditionalOnMissingBean(name = "dynamoDbMultifactorTrustEngineInitializer")
+    public InitializingBean dynamoDbMultifactorTrustEngineInitializer(
+        final CasConfigurationProperties casProperties,
+        @Qualifier("amazonDynamoDbMultifactorTrustEngineClient")
+        final DynamoDbClient amazonDynamoDbMultifactorTrustEngineClient) {
+        return () -> {
+            val db = casProperties.getAuthn().getMfa().getTrusted().getDynamoDb();
+            if (!db.isPreventTableCreationOnStartup()) {
+                new DynamoDbMultifactorTrustEngineFacilitator(db, amazonDynamoDbMultifactorTrustEngineClient).createTable(db.isDropTablesOnStartup());
+            }
+        };
+    }
+
     @RefreshScope(proxyMode = ScopedProxyMode.DEFAULT)
     @Bean
+    @DependsOn("dynamoDbMultifactorTrustEngineInitializer")
     @ConditionalOnMissingBean(name = "dynamoDbMultifactorTrustEngineFacilitator")
     public DynamoDbMultifactorTrustEngineFacilitator dynamoDbMultifactorTrustEngineFacilitator(
         final CasConfigurationProperties casProperties,
         @Qualifier("amazonDynamoDbMultifactorTrustEngineClient")
         final DynamoDbClient amazonDynamoDbMultifactorTrustEngineClient) {
-        val db = casProperties.getAuthn().getMfa().getTrusted().getDynamoDb();
-        val f = new DynamoDbMultifactorTrustEngineFacilitator(db, amazonDynamoDbMultifactorTrustEngineClient);
-        if (!db.isPreventTableCreationOnStartup()) {
-            f.createTable(db.isDropTablesOnStartup());
-        }
-        return f;
+        return new DynamoDbMultifactorTrustEngineFacilitator(casProperties.getAuthn().getMfa().getTrusted().getDynamoDb(),
+            amazonDynamoDbMultifactorTrustEngineClient);
     }
 
     @RefreshScope(proxyMode = ScopedProxyMode.DEFAULT)
