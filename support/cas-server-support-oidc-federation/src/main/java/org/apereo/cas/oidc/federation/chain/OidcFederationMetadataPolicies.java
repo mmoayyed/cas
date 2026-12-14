@@ -151,7 +151,7 @@ public class OidcFederationMetadataPolicies {
             values.forEach((name, value) -> result.put(String.valueOf(name), value));
             return result;
         }
-        return Map.of();
+        return new LinkedHashMap<>();
     }
 
     private static List<String> splitScope(final String scope) {

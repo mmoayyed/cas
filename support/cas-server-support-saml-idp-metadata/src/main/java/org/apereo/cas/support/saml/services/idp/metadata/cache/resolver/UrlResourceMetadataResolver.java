@@ -394,7 +394,7 @@ public class UrlResourceMetadataResolver extends BaseSamlRegisteredServiceMetada
     protected Map<String, String> getConditionalRequestHeaders(final File backupFile) {
         val validatorsFile = getMetadataValidatorsFile(backupFile);
         if (!backupFile.canRead() || !validatorsFile.canRead()) {
-            return Map.of();
+            return new LinkedHashMap<>();
         }
         try (val reader = Files.newBufferedReader(validatorsFile.toPath(), StandardCharsets.UTF_8)) {
             val validators = new Properties();
@@ -402,7 +402,7 @@ public class UrlResourceMetadataResolver extends BaseSamlRegisteredServiceMetada
             val digest = DigestUtils.sha256(Files.readAllBytes(backupFile.toPath()));
             if (!digest.equals(validators.getProperty(VALIDATOR_DIGEST))) {
                 LOGGER.debug("Validators at [{}] belong to another metadata document than [{}]", validatorsFile, backupFile);
-                return Map.of();
+                return new LinkedHashMap<>();
             }
             val headers = new LinkedHashMap<String, String>();
             val etag = validators.getProperty(VALIDATOR_ETAG);
@@ -416,7 +416,7 @@ public class UrlResourceMetadataResolver extends BaseSamlRegisteredServiceMetada
             return headers;
         } catch (final Exception e) {
             LOGGER.debug("Unable to read metadata validators at [{}]: [{}]", validatorsFile, e.getMessage());
-            return Map.of();
+            return new LinkedHashMap<>();
         }
     }
 

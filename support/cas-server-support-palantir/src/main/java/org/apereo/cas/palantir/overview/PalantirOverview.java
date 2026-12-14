@@ -231,13 +231,13 @@ public class PalantirOverview implements DisposableBean {
                 stale.put("computed", cached.computed().toString());
                 return stale;
             }
-            return Map.of("pending", true);
+            return flagged("pending");
         } catch (final InterruptedException e) {
             Thread.currentThread().interrupt();
-            return Map.of("unavailable", true);
+            return flagged("unavailable");
         } catch (final Exception e) {
             LOGGER.debug("Overview section [{}] failed: [{}]", name, e.getMessage());
-            return Map.of("unavailable", true);
+            return flagged("unavailable");
         }
     }
 
@@ -403,7 +403,7 @@ public class PalantirOverview implements DisposableBean {
     private Map<String, Object> tickets() {
         val registry = ticketRegistry.getIfAvailable();
         if (registry == null) {
-            return Map.of("unavailable", true);
+            return flagged("unavailable");
         }
         val tickets = new LinkedHashMap<String, Object>();
         tickets.put("sessions", registry.sessionCount());
@@ -413,7 +413,7 @@ public class PalantirOverview implements DisposableBean {
     private Map<String, Object> applications() {
         val manager = servicesManager.getIfAvailable();
         if (manager == null) {
-            return Map.of("unavailable", true);
+            return flagged("unavailable");
         }
         val services = manager.getAllServices().stream().filter(Predicate.not(RegisteredService::isInternal)).toList();
         val byType = new TreeMap<String, Long>();
@@ -596,7 +596,7 @@ public class PalantirOverview implements DisposableBean {
     private Map<String, Object> traffic() {
         val registry = meterRegistry.getIfAvailable();
         if (registry == null) {
-            return Map.of("unavailable", true);
+            return flagged("unavailable");
         }
         val traffic = new LinkedHashMap<String, Object>();
         val requests = registry.find("http.server.requests").timers();
@@ -669,7 +669,7 @@ public class PalantirOverview implements DisposableBean {
     private Map<String, Object> endpoints() {
         val registry = meterRegistry.getIfAvailable();
         if (registry == null) {
-            return Map.of("unavailable", true);
+            return flagged("unavailable");
         }
         val byUri = registry.find("http.server.requests").timers()
             .stream()
@@ -694,6 +694,12 @@ public class PalantirOverview implements DisposableBean {
             .limit(SLOWEST_ENDPOINTS)
             .toList();
         return Map.of("slowest", slowest, "measured", byUri.size());
+    }
+
+    private static Map<String, Object> flagged(final String flag) {
+        val section = new LinkedHashMap<String, Object>();
+        section.put(flag, true);
+        return section;
     }
 
     private static long countWhere(final Collection<Timer> timers, final String tag, final String value) {

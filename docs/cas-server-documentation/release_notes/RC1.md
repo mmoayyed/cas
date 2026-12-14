@@ -705,6 +705,8 @@ The [MCP server](../installation/Admin-MCP-Server.html) offers more tools, promp
   server; unlocking these stores used to report success and change nothing. MongoDb and Redis connect through throttle
   settings of their own (`cas.authn.throttle.mongo.host`{: .cas-setting}, `cas.authn.throttle.redis.host`{: .cas-setting}),
   the JDBC audit query and failure code settings are removed, and throttled attempts are audited for every store.
+  MongoDb throttling creates its collection, and drops it first when configured to, once at startup rather than on
+  every configuration refresh.
 - {: .fixed} [Hazelcast throttling](../authentication/Configuring-Authentication-Throttling-Hazelcast.html) keeps a
   throttled user locked for the whole lock window; the map used to drop a record once nobody had touched it for the
   cleanup interval, so waiting 30 seconds ended any lock. Cleanup no longer removes a record that another node has just
@@ -714,6 +716,17 @@ The [MCP server](../installation/Admin-MCP-Server.html) offers more tools, promp
   [authentication throttling](../authentication/Configuring-Authentication-Throttling-Failure.html). Such a request now
   shows the form again and processes nothing; customized templates that send a form or a link with a webflow event by
   `GET` must switch to `POST`.
+- {: .fixed} [Basic authentication](../authentication/Basic-Authentication.html) at the login endpoint is subject to
+  [authentication throttling](../authentication/Configuring-Authentication-Throttling-Failure.html); the credentials it
+  checks come with `GET` requests, which throttling used to ignore, so passwords could be guessed without limit. Failed
+  attempts count toward the username in the credentials.
+- {: .fixed} [Authentication throttling](../authentication/Configuring-Authentication-Throttling-Failure.html) of
+  [OAuth](../authentication/OAuth-Authentication.html) and OpenID Connect covers every `GET` request that authenticates
+  the client: requests to the token and introspection endpoints, which were not throttled on the OAuth paths or on the
+  main OpenID Connect token paths, requests that carry a grant type, and requests to the OpenID Connect endpoints for
+  initial access tokens, pushed authorization requests and verifiable credential presentation results. Other OpenID
+  Connect `GET` requests, such as fetching keys or user profiles with an expired token, are no longer throttled or
+  counted as failures.
 
 ### SPNEGO
 {: data-area="authentication"}
@@ -788,6 +801,9 @@ The [MCP server](../installation/Admin-MCP-Server.html) offers more tools, promp
 
 ## Other Stuff
 
+- {: .fixed data-area="operations"} [MongoDb auditing](../audits/Audits-MongoDb.html) creates its collection, and
+  drops it first when configured to, once at startup; it used to do so again on every configuration refresh, which
+  removed the whole audit trail.
 - {: .fixed} [Interrupt notifications](../webflow/Webflow-Customization-Interrupt.html) no longer fail a login or a
   request to the interrupts endpoint that runs while another one is asking the same interrupt sources.
 - {: .fixed data-area="operations"} A failed outgoing HTTP request is logged with its actual error, such as a timeout or a refused

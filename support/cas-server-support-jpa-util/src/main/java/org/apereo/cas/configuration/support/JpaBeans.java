@@ -38,11 +38,11 @@ public class JpaBeans {
      */
     public Map<String, String> getDataSourceConfig(final DataSource ds) {
         if (ds instanceof final SimpleDriverDataSource sds) {
-            return Map.of(
+            return new LinkedHashMap<>(Map.of(
                 "url", Objects.requireNonNull(sds.getUrl()),
                 "username", Objects.requireNonNull(sds.getUsername()),
                 "driverClass", Objects.requireNonNull(sds.getDriver()).getClass().getName()
-            );
+            ));
         }
         if (ds instanceof CloseableDataSource cds
             && cds.getTargetDataSource() instanceof final HikariConfig cfg) {
@@ -61,7 +61,7 @@ public class JpaBeans {
             map.put("initializationFailTimeout", String.valueOf(cfg.getInitializationFailTimeout()));
             return map;
         }
-        return Map.of();
+        return new LinkedHashMap<>();
     }
 
     /**

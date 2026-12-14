@@ -4,6 +4,7 @@ import module java.base;
 import org.apereo.cas.configuration.CasConfigurationProperties;
 import org.apereo.cas.configuration.features.CasFeatureModule;
 import org.apereo.cas.services.ServicesManager;
+import org.apereo.cas.support.oauth.OAuth20Constants;
 import org.apereo.cas.support.oauth.authenticator.OAuth20ClientAuthenticationProvider;
 import org.apereo.cas.support.oauth.validator.authorization.OAuth20AuthorizationRequestValidator;
 import org.apereo.cas.support.oauth.web.OAuth20CasAuthenticationInterceptor;
@@ -15,12 +16,15 @@ import org.apereo.cas.support.oauth.web.endpoints.OAuth20ConfigurationContext;
 import org.apereo.cas.support.oauth.web.response.OAuth20CasClientRedirectActionBuilder;
 import org.apereo.cas.support.oauth.web.response.accesstoken.ext.AccessTokenGrantRequestExtractor;
 import org.apereo.cas.throttle.AuthenticationThrottlingExecutionPlan;
+import org.apereo.cas.throttle.AuthenticationThrottlingExecutionPlanConfigurer;
+import org.apereo.cas.throttle.ThrottledRequestFilter;
 import org.apereo.cas.ticket.registry.TicketRegistry;
 import org.apereo.cas.util.spring.RefreshableHandlerInterceptor;
 import org.apereo.cas.util.spring.boot.ConditionalOnFeatureEnabled;
 import org.apereo.cas.web.CasSessionStore;
 import org.apereo.cas.web.cookie.CasCookieBuilder;
 import lombok.val;
+import org.apache.commons.lang3.StringUtils;
 import org.jspecify.annotations.NonNull;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Qualifier;
@@ -35,6 +39,7 @@ import org.springframework.core.Ordered;
 import org.springframework.web.servlet.HandlerInterceptor;
 import org.springframework.web.servlet.config.annotation.InterceptorRegistry;
 import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
+import org.springframework.web.util.UriUtils;
 import static org.apereo.cas.support.oauth.OAuth20Constants.BASE_OAUTH20_URL;
 
 /**
@@ -68,6 +73,49 @@ class CasOAuth20ThrottleConfiguration {
                     });
                 }
             };
+        }
+    }
+
+    @ConditionalOnFeatureEnabled(feature = CasFeatureModule.FeatureCatalog.Throttling)
+    @Configuration(value = "CasOAuth20ThrottleFilterConfiguration", proxyBeanMethods = false)
+    static class CasOAuth20ThrottleFilterConfiguration {
+        /**
+         * Endpoints that authenticate the client on requests other than {@code POST}, which every throttle already
+         * claims: the token and introspection endpoints also answer {@code GET}.
+         */
+        private static final List<String> THROTTLED_ENDPOINTS = List.of(
+            '/' + OAuth20Constants.ACCESS_TOKEN_URL,
+            '/' + OAuth20Constants.TOKEN_URL,
+            '/' + OAuth20Constants.INTROSPECTION_URL);
+
+        private static final Pattern PATH_PARAMETERS = Pattern.compile(";[^/]*");
+
+        /**
+         * Claims requests to the endpoints that authenticate the client whatever their method, matched on the decoded
+         * path without path parameters or trailing slashes, and requests that carry a grant type, which the OAuth
+         * interceptor authenticates on any endpoint.
+         *
+         * @return the throttled request filter
+         */
+        @Bean
+        @ConditionalOnMissingBean(name = "oauthThrottledRequestFilter")
+        @RefreshScope(proxyMode = ScopedProxyMode.DEFAULT)
+        public ThrottledRequestFilter oauthThrottledRequestFilter() {
+            return (request, response) -> {
+                val path = StringUtils.stripEnd(UriUtils.decode(PATH_PARAMETERS.matcher(request.getRequestURI())
+                    .replaceAll(StringUtils.EMPTY), StandardCharsets.UTF_8), "/");
+                return StringUtils.isNotBlank(request.getParameter(OAuth20Constants.GRANT_TYPE))
+                    || THROTTLED_ENDPOINTS.stream().anyMatch(path::endsWith);
+            };
+        }
+
+        @Bean
+        @ConditionalOnMissingBean(name = "oauthAuthenticationThrottlingExecutionPlanConfigurer")
+        @RefreshScope(proxyMode = ScopedProxyMode.DEFAULT)
+        public AuthenticationThrottlingExecutionPlanConfigurer oauthAuthenticationThrottlingExecutionPlanConfigurer(
+            @Qualifier("oauthThrottledRequestFilter")
+            final ThrottledRequestFilter oauthThrottledRequestFilter) {
+            return plan -> plan.registerAuthenticationThrottleFilter(oauthThrottledRequestFilter);
         }
     }
 

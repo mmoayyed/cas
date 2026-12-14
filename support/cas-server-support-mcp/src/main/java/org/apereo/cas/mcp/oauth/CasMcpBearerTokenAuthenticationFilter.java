@@ -358,7 +358,7 @@ public class CasMcpBearerTokenAuthenticationFilter extends OncePerRequestFilter 
         val administrator = access.rules().getRequiredAttributes();
         val operator = access.rules().getOperatorRequiredAttributes();
         if (administrator.isEmpty() && operator.isEmpty()) {
-            return List.of();
+            return new ArrayList<>();
         }
         val principal = access.principal();
         val roles = new ArrayList<SimpleGrantedAuthority>();

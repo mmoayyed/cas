@@ -19,13 +19,17 @@ import org.bson.Document;
 import org.bson.json.JsonMode;
 import org.bson.json.JsonWriterSettings;
 import org.jspecify.annotations.NonNull;
+import org.springframework.beans.factory.InitializingBean;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.autoconfigure.AutoConfiguration;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.cloud.context.config.annotation.RefreshScope;
 import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.DependsOn;
+import org.springframework.context.annotation.Lazy;
 import org.springframework.context.annotation.ScopedProxyMode;
+import org.springframework.data.mongodb.core.MongoOperations;
 import tools.jackson.databind.ObjectMapper;
 
 /**
@@ -39,17 +43,37 @@ import tools.jackson.databind.ObjectMapper;
 @AutoConfiguration
 public class CasSupportMongoDbAuditAutoConfiguration {
 
+    @Bean(defaultCandidate = false)
+    @RefreshScope(proxyMode = ScopedProxyMode.DEFAULT)
+    @ConditionalOnMissingBean(name = "mongoDbAuditTemplate")
+    public MongoOperations mongoDbAuditTemplate(
+        final CasConfigurationProperties casProperties,
+        @Qualifier(CasSSLContext.BEAN_NAME) final CasSSLContext casSslContext) {
+        val factory = new MongoDbConnectionFactory(List.of(new AuditActionContextConverter()), casSslContext.getSslContext());
+        return factory.buildMongoTemplate(casProperties.getAudit().getMongo());
+    }
+
+    @Bean
+    @Lazy
+    @ConditionalOnMissingBean(name = "mongoDbAuditInitializer")
+    public InitializingBean mongoDbAuditInitializer(
+        final CasConfigurationProperties casProperties,
+        @Qualifier("mongoDbAuditTemplate") final MongoOperations mongoDbAuditTemplate) {
+        return () -> {
+            val mongo = casProperties.getAudit().getMongo();
+            MongoDbConnectionFactory.createCollection(mongoDbAuditTemplate, mongo.getCollection(), mongo.isDropCollection());
+        };
+    }
+
     @Bean
     @RefreshScope(proxyMode = ScopedProxyMode.DEFAULT)
     @ConditionalOnMissingBean(name = "mongoDbAuditTrailManager")
+    @DependsOn("mongoDbAuditInitializer")
     public AuditTrailManager mongoDbAuditTrailManager(
         final CasConfigurationProperties casProperties,
-        @Qualifier(CasSSLContext.BEAN_NAME) final CasSSLContext casSslContext) {
+        @Qualifier("mongoDbAuditTemplate") final MongoOperations mongoDbAuditTemplate) {
         val mongo = casProperties.getAudit().getMongo();
-        val factory = new MongoDbConnectionFactory(List.of(new AuditActionContextConverter()), casSslContext.getSslContext());
-        val mongoTemplate = factory.buildMongoTemplate(mongo);
-        MongoDbConnectionFactory.createCollection(mongoTemplate, mongo.getCollection(), mongo.isDropCollection());
-        return new MongoDbAuditTrailManager(mongoTemplate, mongo.getCollection(), mongo.isAsynchronous());
+        return new MongoDbAuditTrailManager(mongoDbAuditTemplate, mongo.getCollection(), mongo.isAsynchronous());
     }
 
     @Bean

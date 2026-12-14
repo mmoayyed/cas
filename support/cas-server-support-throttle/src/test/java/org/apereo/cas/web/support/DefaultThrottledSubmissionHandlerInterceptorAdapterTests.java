@@ -1,11 +1,14 @@
 package org.apereo.cas.web.support;
 
 import module java.base;
+import org.apereo.cas.CasProtocolConstants;
 import org.apereo.cas.configuration.CasConfigurationProperties;
 import org.apereo.cas.test.CasTestExtension;
 import org.apereo.cas.throttle.AbstractThrottledSubmissionHandlerInterceptorAdapter;
+import org.apereo.cas.throttle.AuthenticationThrottlingExecutionPlanConfigurer;
 import org.apereo.cas.throttle.DefaultThrottledSubmissionHandlerInterceptorAdapter;
 import org.apereo.cas.throttle.ThrottledRequestExecutor;
+import org.apereo.cas.throttle.ThrottledRequestFilter;
 import org.apereo.cas.throttle.ThrottledSubmissionHandlerConfigurationContext;
 import lombok.Getter;
 import lombok.val;
@@ -22,6 +25,7 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.support.StaticApplicationContext;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
@@ -147,6 +151,72 @@ class DefaultThrottledSubmissionHandlerInterceptorAdapterTests {
             } finally {
                 ClientInfoHolder.setClientInfo(previous);
             }
+        }
+    }
+
+    /**
+     * Basic authentication checks the credentials of a {@code GET} to the login endpoint, so such a request is
+     * throttled when Basic credentials come with it, keyed by their username.
+     */
+    @Nested
+    @SpringBootTest(classes = {
+        BasicLoginThrottlingTestConfiguration.class,
+        BaseThrottledSubmissionHandlerInterceptorAdapterTests.SharedTestConfiguration.class
+    }, properties = {
+        "cas.authn.throttle.failure.range-seconds=60",
+        "cas.authn.throttle.failure.threshold=1"
+    })
+    class WithBasicAuthentication {
+        @Autowired
+        @Qualifier(ThrottledSubmissionHandlerInterceptor.BEAN_NAME)
+        private ThrottledSubmissionHandlerInterceptor throttle;
+
+        @Autowired
+        @Qualifier(ThrottledSubmissionsStore.BEAN_NAME)
+        private ThrottledSubmissionsStore<ThrottledSubmission> throttleSubmissionStore;
+
+        @Test
+        void verifyBasicLoginByGetIsThrottled() {
+            val address = "10.70.0.1";
+            val request = new MockHttpServletRequest(HttpMethod.GET.name(), "/cas/login");
+            request.setServletPath(CasProtocolConstants.ENDPOINT_LOGIN);
+            request.setRemoteAddr(address);
+            request.setLocalAddr(address);
+            val previous = ClientInfoHolder.getClientInfo();
+            try {
+                ClientInfoHolder.setClientInfo(ClientInfo.from(request));
+                val unclaimed = new MockHttpServletResponse();
+                unclaimed.setStatus(HttpStatus.SC_UNAUTHORIZED);
+                throttle.afterCompletion(request, unclaimed, throttle, null);
+                assertFalse(throttleSubmissionStore.contains(address));
+
+                request.addHeader(HttpHeaders.AUTHORIZATION, "Basic "
+                    + Base64.getEncoder().encodeToString("CasUser:badpassword".getBytes(StandardCharsets.UTF_8)));
+                assertTrue(throttle.preHandle(request, new MockHttpServletResponse(), throttle));
+                val failed = new MockHttpServletResponse();
+                failed.setStatus(HttpStatus.SC_UNAUTHORIZED);
+                throttle.afterCompletion(request, failed, throttle, null);
+                assertTrue(throttleSubmissionStore.contains(address + ";casuser"));
+
+                val response = new MockHttpServletResponse();
+                assertFalse(throttle.preHandle(request, response, throttle));
+                assertEquals(HttpStatus.SC_LOCKED, response.getStatus());
+
+                request.setParameter(CasProtocolConstants.PARAMETER_USERNAME, "someone-else");
+                val renamed = new MockHttpServletResponse();
+                assertFalse(throttle.preHandle(request, renamed, throttle));
+                assertEquals(HttpStatus.SC_LOCKED, renamed.getStatus());
+            } finally {
+                ClientInfoHolder.setClientInfo(previous);
+            }
+        }
+    }
+
+    @TestConfiguration(value = "BasicLoginThrottlingTestConfiguration", proxyBeanMethods = false)
+    static class BasicLoginThrottlingTestConfiguration {
+        @Bean
+        public AuthenticationThrottlingExecutionPlanConfigurer basicLoginThrottlingExecutionPlanConfigurer() {
+            return plan -> plan.registerAuthenticationThrottleFilter(ThrottledRequestFilter.httpBasicLogin());
         }
     }
 

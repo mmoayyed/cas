@@ -15,7 +15,10 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
+import org.springframework.beans.factory.support.AbstractBeanDefinition;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.cloud.context.scope.refresh.RefreshScope;
+import org.springframework.context.ConfigurableApplicationContext;
 import org.springframework.test.context.NestedTestConfiguration;
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -89,6 +92,54 @@ class MongoDbThrottledSubmissionHandlerInterceptorAdapterTests extends
         assertFalse(throttleSubmissionStore.contains(stale.getKey()));
         assertTrue(throttleSubmissionStore.contains(recent.getKey()));
         assertTrue(throttleSubmissionStore.contains(locked.getKey()));
+    }
+
+    /**
+     * Refreshing the configuration rebuilds the store without dropping its collection, which the configuration asks
+     * for at startup, so a lock survives the refresh. The refresh runs in a context of its own.
+     */
+    @Nested
+    @NestedTestConfiguration(NestedTestConfiguration.EnclosingConfiguration.OVERRIDE)
+    @SpringBootTest(classes = {
+        CasMongoDbThrottlingAutoConfiguration.class,
+        BaseThrottledSubmissionHandlerInterceptorAdapterTests.SharedTestConfiguration.class
+    }, properties = {
+        "cas.authn.throttle.failure.range-seconds=3",
+        "cas.authn.throttle.failure.threshold=3",
+        "cas.authn.throttle.mongo.database-name=throttle",
+        "cas.authn.throttle.mongo.collection=MongoDbCasThrottleRefreshRepository",
+        "cas.authn.throttle.mongo.host=localhost",
+        "cas.authn.throttle.mongo.port=27017",
+        "cas.authn.throttle.mongo.drop-collection=true",
+        "cas.authn.throttle.mongo.user-id=root",
+        "cas.authn.throttle.mongo.password=secret",
+        "cas.authn.throttle.mongo.authentication-database-name=admin"
+    })
+    @ExtendWith(CasTestExtension.class)
+    class RefreshTests {
+        @Autowired
+        @Qualifier(ThrottledSubmissionsStore.BEAN_NAME)
+        private ThrottledSubmissionsStore<ThrottledSubmission> throttleSubmissionStore;
+
+        @Autowired
+        @Qualifier("refreshScope")
+        private RefreshScope refreshScope;
+
+        @Autowired
+        private ConfigurableApplicationContext applicationContext;
+
+        @Test
+        void verifyLocksSurviveRefresh() {
+            val key = "refresh-" + UUID.randomUUID();
+            val now = ZonedDateTime.now(ZoneOffset.UTC);
+            throttleSubmissionStore.put(ThrottledSubmission.builder().id(key).key(key).value(now).expiration(now.plusMinutes(5)).build());
+            refreshScope.refreshAll();
+            val store = applicationContext.getBean(ThrottledSubmissionsStore.BEAN_NAME, ThrottledSubmissionsStore.class);
+            assertNotSame(throttleSubmissionStore, store);
+            assertTrue(store.contains(key));
+            val definition = (AbstractBeanDefinition) applicationContext.getBeanFactory().getBeanDefinition("mongoDbThrottleTemplate");
+            assertFalse(definition.isDefaultCandidate());
+        }
     }
 
     /**

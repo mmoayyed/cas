@@ -172,7 +172,7 @@ async function failLogin(username, expectedStatus) {
     assert(triggers.provider === undefined);
     assert(triggers.registeredService === "MCP");
     const tenant = JSON.parse((await callTool(MCP_ADMIN, sessionId, "findTenant", {tenantId: "unknown"})).text);
-    assert(tenant.reason !== undefined && tenant.knownTenants.length === 0);
+    assert(tenant.reason !== undefined && tenant.knownTenants.join(",") === "london,shire", JSON.stringify(tenant));
 
     await cas.separator();
     const release = JSON.parse((await callTool(MCP_ADMIN, sessionId, "previewAttributeRelease",

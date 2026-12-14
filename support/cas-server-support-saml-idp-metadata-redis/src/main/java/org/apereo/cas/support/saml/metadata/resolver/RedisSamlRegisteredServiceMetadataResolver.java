@@ -111,7 +111,7 @@ public class RedisSamlRegisteredServiceMetadataResolver extends BaseSamlRegister
         val indexKey = getIndexKey(entityId);
         val redisKeys = List.copyOf(redisTemplate.<String, String>opsForHash().keys(indexKey));
         if (redisKeys.isEmpty()) {
-            return List.of();
+            return new ArrayList<>();
         }
         val documents = Objects.requireNonNull(redisTemplate.opsForValue().multiGet(redisKeys));
         val found = new ArrayList<SamlMetadataDocument>();

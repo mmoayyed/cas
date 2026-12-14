@@ -156,10 +156,11 @@ public class OidcFederationDefaultEntityResolver implements OidcFederationEntity
     private Map<EntityID, TrustChainResolver> buildTrustChainResolvers(final EntityID entityId) {
         val localRetriever = new OidcFederationLocalEntityStatementRetriever(new OidcFederationBudgetedEntityStatementRetriever(retriever),
             entityId, entityConfiguration, subordinateStatements);
-        if (properties.getRole() == OidcFederationRole.TRUST_ANCHOR) {
-            return Map.of(entityId, OidcFederationDefaultTrustChainResolver.buildTrustChainResolver(entityId, null, properties, localRetriever));
-        }
         val resolvers = new LinkedHashMap<EntityID, TrustChainResolver>();
+        if (properties.getRole() == OidcFederationRole.TRUST_ANCHOR) {
+            resolvers.put(entityId, OidcFederationDefaultTrustChainResolver.buildTrustChainResolver(entityId, null, properties, localRetriever));
+            return resolvers;
+        }
         OidcFederationDefaultTrustChainResolver.buildTrustChainResolvers(properties, localRetriever)
             .forEach(resolver -> resolver.getTrustAnchors().keySet().forEach(trustAnchor -> resolvers.putIfAbsent(trustAnchor, resolver)));
         return resolvers;

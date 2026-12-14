@@ -62,7 +62,7 @@ public class DefaultGitRepository implements GitRepository {
         if (ref == null || ref.getObjectId() == null) {
             if (readRef.equals(repository.getFullBranch())) {
                 LOGGER.debug("Branch [{}] has no commits yet", readRef);
-                return List.of();
+                return new ArrayList<>();
             }
             throw new IOException("Cannot read Git ref " + readRef);
         }

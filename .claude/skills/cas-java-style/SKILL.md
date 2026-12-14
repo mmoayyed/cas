@@ -56,6 +56,11 @@ without Gradle is in `cas-handoff`; general conventions stay in AGENTS.md.
   (`ReferenceEquality`); `==` stays for enums, primitives and `null`.
 - With Error Prone on (CI), return types must not mix mutable and immutable collections across branches
   (`MixedMutabilityReturnType`): return `new LinkedHashSet<>()` beside `new LinkedHashSet<>(...)`, not `Set.of()`.
+  Since Error Prone 2.54 an empty `List.of()`/`Map.of()` early return beside a filled `ArrayList`/`LinkedHashMap` is
+  flagged (`DefaultGitRepository`, `PatternMatchingAttributeReleasePolicy`). Do not wrap the filled one in
+  `Collections.unmodifiable*`: Checkstyle refuses it (`collectionsUnmodifiable`). Return a mutable empty collection
+  instead, or for a one-entry result put the entry into the collection the other path fills. A `collect(...)` that ends
+  in a `LinkedHashMap::new` or `ArrayList::new` supplier counts as mutable; returns inside lambdas do not count.
 - `lombok.config` adds `@lombok.Generated` to generated code, which keeps it out of coverage reports; do not hand-write
   generated-looking code to "help" coverage.
 

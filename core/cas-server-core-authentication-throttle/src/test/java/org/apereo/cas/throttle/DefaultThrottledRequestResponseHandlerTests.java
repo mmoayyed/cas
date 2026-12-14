@@ -8,6 +8,8 @@ import org.apereo.inspektr.common.web.ClientInfoExtractionOptions;
 import org.apereo.inspektr.common.web.ClientInfoHolder;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpMethod;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 import static org.junit.jupiter.api.Assertions.*;
@@ -29,6 +31,18 @@ class DefaultThrottledRequestResponseHandlerTests {
         val response = new MockHttpServletResponse();
         assertFalse(handler.handle(request, response));
         assertEquals(HttpStatus.SC_LOCKED, response.getStatus());
+        assertTrue(Objects.requireNonNull(response.getErrorMessage()).contains("[casuser]"));
+    }
+
+    @Test
+    void verifyMessageNamesBasicLoginUsername() {
+        val request = new MockHttpServletRequest(HttpMethod.GET.name(), "/cas/login");
+        request.setServletPath("/login");
+        request.addParameter("username", "admin");
+        request.addHeader(HttpHeaders.AUTHORIZATION, "Basic Y2FzdXNlcjpNZWxsb24=");
+        val response = new MockHttpServletResponse();
+        assertFalse(new DefaultThrottledRequestResponseHandler("username").handle(request, response));
+        assertTrue(Objects.requireNonNull(response.getErrorMessage()).contains("[casuser]"));
     }
 
     /**

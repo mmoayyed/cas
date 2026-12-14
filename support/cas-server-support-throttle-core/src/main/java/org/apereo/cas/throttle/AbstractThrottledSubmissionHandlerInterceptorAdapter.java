@@ -17,6 +17,7 @@ import org.apereo.inspektr.audit.AuditActionContext;
 import org.apereo.inspektr.common.spi.PrincipalResolver;
 import org.apereo.inspektr.common.web.ClientInfoHolder;
 import org.jspecify.annotations.NonNull;
+import org.jspecify.annotations.Nullable;
 import org.springframework.beans.factory.InitializingBean;
 import org.springframework.http.HttpStatus;
 import jakarta.servlet.http.HttpServletRequest;
@@ -155,9 +156,20 @@ public abstract class AbstractThrottledSubmissionHandlerInterceptorAdapter
             : request.getRemoteAddr());
     }
 
-    protected String getUsernameParameterFromRequest(final HttpServletRequest request) {
+    /**
+     * The username the throttle keys on: for a request starting the login flow with HTTP Basic credentials,
+     * which Basic authentication checks there, the username of those credentials; otherwise the configured
+     * username parameter.
+     *
+     * @param request the request
+     * @return the username, or null if there is none
+     */
+    protected @Nullable String getUsernameParameterFromRequest(final HttpServletRequest request) {
         val throttle = getConfigurationContext().getCasProperties().getAuthn().getThrottle().getCore();
-        return request.getParameter(StringUtils.defaultIfBlank(throttle.getUsernameParameter(), "username"));
+        val basicUsername = ThrottledRequestFilter.getBasicLoginUsername(request);
+        return basicUsername != null
+            ? basicUsername
+            : request.getParameter(StringUtils.defaultIfBlank(throttle.getUsernameParameter(), "username"));
     }
 
     protected void recordAuditAction(final HttpServletRequest request, final String actionName) {

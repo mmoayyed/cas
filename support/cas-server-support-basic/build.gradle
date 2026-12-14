@@ -22,6 +22,7 @@ dependencies {
     implementation project(":core:cas-server-core-webflow-mfa-api")
     implementation project(":core:cas-server-core-notifications")
     implementation project(":core:cas-server-core-authentication-mfa")
+    implementation project(":core:cas-server-core-authentication-throttle")
 
     implementation libraries.springsecurityweb
 

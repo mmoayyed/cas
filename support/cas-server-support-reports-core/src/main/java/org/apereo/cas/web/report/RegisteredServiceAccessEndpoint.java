@@ -708,7 +708,7 @@ public class RegisteredServiceAccessEndpoint extends BaseCasRestActuatorEndpoint
                                                      final RegisteredServiceAccessStrategyRequest request)
                 throws Throwable {
             if (!(criteria instanceof final ChainingRegisteredServiceAccessStrategyActivationCriteria chain)) {
-                return List.of();
+                return new ArrayList<>();
             }
             val steps = new ArrayList<AccessStep>();
             for (val condition : chain.getConditions()) {

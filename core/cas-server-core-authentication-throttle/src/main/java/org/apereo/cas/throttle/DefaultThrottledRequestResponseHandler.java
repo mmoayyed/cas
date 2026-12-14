@@ -25,8 +25,8 @@ public class DefaultThrottledRequestResponseHandler implements ThrottledRequestR
 
     /**
      * Answer the throttled request. The message names the client address the throttle keys on, as resolved for
-     * the request, and the submitted username with line breaks and other whitespace collapsed, so that a username
-     * cannot forge log lines.
+     * the request, and the username it keys on (the HTTP Basic username of a request starting the login flow, or the
+     * submitted username) with line breaks and other whitespace collapsed, so that a username cannot forge log lines.
      *
      * @param request  the request
      * @param response the response
@@ -35,9 +35,11 @@ public class DefaultThrottledRequestResponseHandler implements ThrottledRequestR
     @Override
     public boolean handle(final HttpServletRequest request, final HttpServletResponse response) {
         return FunctionUtils.doUnchecked(() -> {
-            val username = StringUtils.isNotBlank(this.usernameParameter)
-                ? StringUtils.defaultIfBlank(StringUtils.normalizeSpace(request.getParameter(this.usernameParameter)), "N/A")
-                : "N/A";
+            val basicUsername = ThrottledRequestFilter.getBasicLoginUsername(request);
+            val submittedUsername = basicUsername != null || StringUtils.isBlank(this.usernameParameter)
+                ? basicUsername
+                : request.getParameter(this.usernameParameter);
+            val username = StringUtils.defaultIfBlank(StringUtils.normalizeSpace(submittedUsername), "N/A");
             val clientInfo = ClientInfoHolder.getClientInfo();
             val clientAddress = clientInfo != null && StringUtils.isNotBlank(clientInfo.getClientIpAddress())
                 ? clientInfo.getClientIpAddress()

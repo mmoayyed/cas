@@ -10,13 +10,17 @@ import org.apereo.cas.web.support.MongoDbThrottledSubmissionsStore;
 import org.apereo.cas.web.support.ThrottledSubmission;
 import org.apereo.cas.web.support.ThrottledSubmissionsStore;
 import lombok.val;
+import org.springframework.beans.factory.InitializingBean;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.autoconfigure.AutoConfiguration;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.cloud.context.config.annotation.RefreshScope;
 import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.DependsOn;
+import org.springframework.context.annotation.Lazy;
 import org.springframework.context.annotation.ScopedProxyMode;
+import org.springframework.data.mongodb.core.MongoOperations;
 
 /**
  * This is {@link CasMongoDbThrottlingAutoConfiguration}, which keeps the failed attempts and locks of authentication
@@ -29,17 +33,39 @@ import org.springframework.context.annotation.ScopedProxyMode;
 @ConditionalOnFeatureEnabled(feature = CasFeatureModule.FeatureCatalog.Throttling, module = "mongo")
 @AutoConfiguration(before = CasThrottlingAutoConfiguration.class)
 public class CasMongoDbThrottlingAutoConfiguration {
-    @Bean
+    @Bean(defaultCandidate = false)
     @RefreshScope(proxyMode = ScopedProxyMode.DEFAULT)
-    @ConditionalOnMissingBean(name = ThrottledSubmissionsStore.BEAN_NAME)
-    public ThrottledSubmissionsStore<ThrottledSubmission> throttleSubmissionStore(
+    @ConditionalOnMissingBean(name = "mongoDbThrottleTemplate")
+    public MongoOperations mongoDbThrottleTemplate(
         final CasConfigurationProperties casProperties,
         @Qualifier(CasSSLContext.BEAN_NAME)
         final CasSSLContext casSslContext) {
-        val mongo = casProperties.getAuthn().getThrottle().getMongo();
         val factory = new MongoDbConnectionFactory(casSslContext.getSslContext());
-        val mongoTemplate = factory.buildMongoTemplate(mongo);
-        MongoDbConnectionFactory.createCollection(mongoTemplate, mongo.getCollection(), mongo.isDropCollection());
-        return new MongoDbThrottledSubmissionsStore(casProperties, mongoTemplate, mongo.getCollection());
+        return factory.buildMongoTemplate(casProperties.getAuthn().getThrottle().getMongo());
+    }
+
+    @Bean
+    @Lazy
+    @ConditionalOnMissingBean(name = "mongoDbThrottleInitializer")
+    public InitializingBean mongoDbThrottleInitializer(
+        final CasConfigurationProperties casProperties,
+        @Qualifier("mongoDbThrottleTemplate")
+        final MongoOperations mongoDbThrottleTemplate) {
+        return () -> {
+            val mongo = casProperties.getAuthn().getThrottle().getMongo();
+            MongoDbThrottledSubmissionsStore.createCollection(mongoDbThrottleTemplate, mongo.getCollection(), mongo.isDropCollection());
+        };
+    }
+
+    @Bean
+    @RefreshScope(proxyMode = ScopedProxyMode.DEFAULT)
+    @ConditionalOnMissingBean(name = ThrottledSubmissionsStore.BEAN_NAME)
+    @DependsOn("mongoDbThrottleInitializer")
+    public ThrottledSubmissionsStore<ThrottledSubmission> throttleSubmissionStore(
+        final CasConfigurationProperties casProperties,
+        @Qualifier("mongoDbThrottleTemplate")
+        final MongoOperations mongoDbThrottleTemplate) {
+        return new MongoDbThrottledSubmissionsStore(casProperties, mongoDbThrottleTemplate,
+            casProperties.getAuthn().getThrottle().getMongo().getCollection());
     }
 }

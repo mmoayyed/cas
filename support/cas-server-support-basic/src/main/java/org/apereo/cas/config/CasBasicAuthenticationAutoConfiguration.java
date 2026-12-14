@@ -6,6 +6,8 @@ import org.apereo.cas.authentication.principal.PrincipalFactory;
 import org.apereo.cas.authentication.principal.PrincipalFactoryUtils;
 import org.apereo.cas.configuration.CasConfigurationProperties;
 import org.apereo.cas.configuration.features.CasFeatureModule;
+import org.apereo.cas.throttle.AuthenticationThrottlingExecutionPlanConfigurer;
+import org.apereo.cas.throttle.ThrottledRequestFilter;
 import org.apereo.cas.util.spring.boot.ConditionalOnFeatureEnabled;
 import org.apereo.cas.web.flow.BasicAuthenticationAction;
 import org.apereo.cas.web.flow.BasicAuthenticationCasMultifactorWebflowCustomizer;
@@ -24,6 +26,7 @@ import org.springframework.boot.context.properties.EnableConfigurationProperties
 import org.springframework.cloud.context.config.annotation.RefreshScope;
 import org.springframework.context.ConfigurableApplicationContext;
 import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.ScopedProxyMode;
 import org.springframework.webflow.definition.registry.FlowDefinitionRegistry;
 import org.springframework.webflow.engine.builder.support.FlowBuilderServices;
@@ -95,5 +98,25 @@ public class CasBasicAuthenticationAutoConfiguration {
     @RefreshScope(proxyMode = ScopedProxyMode.DEFAULT)
     public CasMultifactorWebflowCustomizer basicAuthenticationCasMultifactorWebflowCustomizer() {
         return new BasicAuthenticationCasMultifactorWebflowCustomizer();
+    }
+
+    @ConditionalOnFeatureEnabled(feature = CasFeatureModule.FeatureCatalog.Throttling)
+    @Configuration(value = "BasicAuthenticationThrottleConfiguration", proxyBeanMethods = false)
+    static class BasicAuthenticationThrottleConfiguration {
+        @Bean
+        @ConditionalOnMissingBean(name = "basicAuthenticationThrottledRequestFilter")
+        @RefreshScope(proxyMode = ScopedProxyMode.DEFAULT)
+        public ThrottledRequestFilter basicAuthenticationThrottledRequestFilter() {
+            return ThrottledRequestFilter.httpBasicLogin();
+        }
+
+        @Bean
+        @ConditionalOnMissingBean(name = "basicAuthenticationThrottlingExecutionPlanConfigurer")
+        @RefreshScope(proxyMode = ScopedProxyMode.DEFAULT)
+        public AuthenticationThrottlingExecutionPlanConfigurer basicAuthenticationThrottlingExecutionPlanConfigurer(
+            @Qualifier("basicAuthenticationThrottledRequestFilter")
+            final ThrottledRequestFilter basicAuthenticationThrottledRequestFilter) {
+            return plan -> plan.registerAuthenticationThrottleFilter(basicAuthenticationThrottledRequestFilter);
+        }
     }
 }

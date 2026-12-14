@@ -53,6 +53,20 @@ public class MongoDbThrottledSubmissionsStore extends AbstractThrottledSubmissio
         super(casProperties);
         this.mongoTemplate = mongoTemplate;
         this.collectionName = collectionName;
+    }
+
+    /**
+     * Create the collection, dropping it first if asked to, and the index on the time after which a record can no
+     * longer throttle anyone, which MongoDb uses to remove the record. Dropping destroys every failure and lock,
+     * so this runs once per application context, never when the store is rebuilt on a configuration refresh.
+     *
+     * @param mongoTemplate  the mongo template
+     * @param collectionName the collection name
+     * @param dropCollection whether to drop the collection first
+     */
+    public static void createCollection(final MongoOperations mongoTemplate, final String collectionName,
+                                        final boolean dropCollection) {
+        MongoDbConnectionFactory.createCollection(mongoTemplate, collectionName, dropCollection);
         val expireAtIndex = new Index().on(FIELD_EXPIRE_AT, Sort.Direction.ASC).expire(0);
         MongoDbConnectionFactory.createOrUpdateIndexes(mongoTemplate, mongoTemplate.getCollection(collectionName), List.of(expireAtIndex));
     }

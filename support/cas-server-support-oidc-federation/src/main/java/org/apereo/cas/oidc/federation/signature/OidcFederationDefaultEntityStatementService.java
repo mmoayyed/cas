@@ -148,7 +148,7 @@ public class OidcFederationDefaultEntityStatementService implements OidcFederati
     protected Map<String, List<String>> resolveTrustMarkIssuers() {
         val federation = oidcProperties.getFederation();
         if (federation.getRole() != OidcFederationRole.TRUST_ANCHOR) {
-            return Map.of();
+            return new LinkedHashMap<>();
         }
         return federation.getTrustMarkIssuers()
             .stream()
@@ -167,7 +167,7 @@ public class OidcFederationDefaultEntityStatementService implements OidcFederati
     protected Map<String, Map<String, Object>> resolveTrustMarkOwners() {
         val federation = oidcProperties.getFederation();
         if (federation.getRole() != OidcFederationRole.TRUST_ANCHOR) {
-            return Map.of();
+            return new LinkedHashMap<>();
         }
         val owners = new LinkedHashMap<String, Map<String, Object>>();
         federation.getTrustMarkOwners()

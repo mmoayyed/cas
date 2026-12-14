@@ -14,6 +14,7 @@ import org.apereo.cas.support.oauth.profile.DefaultOAuth20UserProfile;
 import org.apereo.cas.support.oauth.profile.OAuth20UserProfile;
 import org.apereo.cas.support.oauth.util.OAuth20Utils;
 import org.apereo.cas.support.oauth.web.endpoints.OAuth20ConfigurationContext;
+import org.apereo.cas.throttle.ThrottledRequestFilter;
 import org.apereo.cas.util.EncodingUtils;
 import org.apereo.cas.util.spring.DirectObjectProvider;
 import org.apereo.cas.web.session.DefaultCasSessionStore;
@@ -22,7 +23,10 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
@@ -39,6 +43,27 @@ import static org.mockito.Mockito.*;
  */
 @Tag("OAuthWeb")
 class OAuth20HandlerInterceptorAdapterTests extends AbstractOAuth20Tests {
+    @Autowired
+    @Qualifier("oauthThrottledRequestFilter")
+    private ThrottledRequestFilter oauthThrottledRequestFilter;
+
+    /**
+     * The token and introspection endpoints authenticate the client on {@code GET} too, and so does any endpoint
+     * for a request that carries a grant type, so such requests are throttled; other {@code GET} requests check
+     * no client credentials and are not.
+     *
+     * @param endpoint the endpoint
+     */
+    @ParameterizedTest
+    @ValueSource(strings = {"accessToken", "token", "introspect", "%74oken", "token/", "token;jsessionid=x",
+        "authorize", "profile", "callbackAuthorize"})
+    void verifyThrottledEndpoints(final String endpoint) {
+        val request = new MockHttpServletRequest(HttpMethod.GET.name(), "/cas" + OAuth20Constants.BASE_OAUTH20_URL + '/' + endpoint);
+        val throttled = Set.of("accessToken", "token", "introspect", "%74oken", "token/", "token;jsessionid=x").contains(endpoint);
+        assertEquals(throttled, oauthThrottledRequestFilter.supports(request, new MockHttpServletResponse()));
+        request.setParameter(OAuth20Constants.GRANT_TYPE, OAuth20GrantTypes.PASSWORD.getType());
+        assertTrue(oauthThrottledRequestFilter.supports(request, new MockHttpServletResponse()));
+    }
 
     @ParameterizedTest
     @ValueSource(strings = {"%61uthorize", "%61ccessToken", "%74oken", "%72evoke", "%64evice"})

@@ -57,10 +57,13 @@ The following protocol flows, response and grant types are supported.
 
 ## Throttling
 
-Authentication throttling may be enabled for the `/oauth2.0/accessToken` provided support 
-is included in the overlay to [turn on authentication throttling](Configuring-Authentication-Throttling.html) support. The throttling 
-mechanism that handles the usual CAS server endpoints for authentication
-and ticket validation, etc is then activated for the OAuth endpoints that are supported for throttling.
+Authentication throttling applies to OAuth endpoints once support is included in the overlay
+to [turn on authentication throttling](Configuring-Authentication-Throttling.html). Failed client authentication
+is throttled on every `POST` request, and on `GET` requests to the token and introspection endpoints or that carry
+a grant type, which also authenticate the client. Other `GET` requests, such as fetching keys or user profiles with a
+bearer token, are not throttled. With OpenID Connect, the same holds for its endpoints, along with `GET` requests to the endpoints
+that also check credentials on `GET`: initial access tokens for dynamic client registration, pushed authorization
+requests and verifiable credential presentation results.
 
 ## Sample Client Applications
 

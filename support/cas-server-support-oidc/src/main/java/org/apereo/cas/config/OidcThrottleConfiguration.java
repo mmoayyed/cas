@@ -10,6 +10,7 @@ import org.apereo.cas.throttle.ThrottledRequestFilter;
 import org.apereo.cas.util.spring.RefreshableHandlerInterceptor;
 import org.apereo.cas.util.spring.boot.ConditionalOnFeatureEnabled;
 import lombok.val;
+import org.apache.commons.lang3.StringUtils;
 import org.jspecify.annotations.NonNull;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Qualifier;
@@ -75,23 +76,34 @@ class OidcThrottleConfiguration {
     @Configuration(value = "OidcThrottleFilterConfiguration", proxyBeanMethods = false)
     @EnableConfigurationProperties(CasConfigurationProperties.class)
     static class OidcThrottleFilterConfiguration {
+        /**
+         * OpenID Connect endpoints that check client or user credentials on requests other than {@code POST}, which
+         * every throttle already claims. The OAuth token and introspection endpoints, which the OpenID Connect paths
+         * also serve, are claimed by the OAuth throttle filter.
+         */
         private static final List<String> THROTTLED_ENDPOINTS = List.of(
-            OidcConstants.AUTHORIZE_URL,
-            OidcConstants.ACCESS_TOKEN_URL,
-            OidcConstants.TOKEN_URL,
-            OidcConstants.PROFILE_URL,
-            OidcConstants.JWKS_URL,
-            OidcConstants.CLIENT_CONFIGURATION_URL,
-            OidcConstants.REVOCATION_URL,
-            OidcConstants.INTROSPECTION_URL);
+            '/' + OidcConstants.ACCESS_TOKEN_URL,
+            '/' + OidcConstants.TOKEN_URL,
+            '/' + OidcConstants.REGISTRATION_INITIAL_TOKEN_URL,
+            '/' + OidcConstants.PUSHED_AUTHORIZE_URL,
+            '/' + OidcConstants.VC_PRESENTATION_RESULT_URL);
 
+        private static final Pattern PATH_PARAMETERS = Pattern.compile(";[^/]*");
+
+        /**
+         * Claims requests to the endpoints that check credentials whatever their method, matched on the decoded path
+         * without path parameters or trailing slashes.
+         *
+         * @return the throttled request filter
+         */
         @Bean
         @ConditionalOnMissingBean(name = "oidcThrottledRequestFilter")
         @RefreshScope(proxyMode = ScopedProxyMode.DEFAULT)
         public ThrottledRequestFilter oidcThrottledRequestFilter() {
             return (request, response) -> {
-                val url = UriUtils.decode(request.getRequestURL().toString(), StandardCharsets.UTF_8);
-                return THROTTLED_ENDPOINTS.stream().anyMatch(url::endsWith);
+                val path = StringUtils.stripEnd(UriUtils.decode(PATH_PARAMETERS.matcher(request.getRequestURI())
+                    .replaceAll(StringUtils.EMPTY), StandardCharsets.UTF_8), "/");
+                return THROTTLED_ENDPOINTS.stream().anyMatch(path::endsWith);
             };
         }
     }

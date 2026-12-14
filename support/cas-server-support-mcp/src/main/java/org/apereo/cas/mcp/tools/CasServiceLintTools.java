@@ -102,7 +102,7 @@ public class CasServiceLintTools {
 
     private static List<ServiceLintFinding> clientFindings(final RegisteredService service) {
         if (StringUtils.isBlank(clientId(service))) {
-            return List.of();
+            return new ArrayList<>();
         }
         val properties = PropertyAccessorFactory.forBeanPropertyAccess(service);
         val findings = new ArrayList<ServiceLintFinding>();

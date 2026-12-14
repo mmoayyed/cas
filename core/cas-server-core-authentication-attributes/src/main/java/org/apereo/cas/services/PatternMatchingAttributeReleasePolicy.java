@@ -149,7 +149,7 @@ public class PatternMatchingAttributeReleasePolicy extends AbstractRegisteredSer
     private static Map<String, List<Object>> normalizeTransformationResult(final Map<?, ?> result,
                                                                            final Object attributeValue) {
         if (result == null || result.isEmpty()) {
-            return Map.of();
+            return new LinkedHashMap<>();
         }
         val normalized = new LinkedHashMap<String, List<Object>>();
         result.forEach((key, value) -> {

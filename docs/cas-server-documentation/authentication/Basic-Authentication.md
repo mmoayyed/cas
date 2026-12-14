@@ -33,3 +33,9 @@ From CURL man page:
         not introduce a security breach if the site redirects you to a site to which you'll send your authentication info 
         (which is plaintext in the case of HTTP Basic authentication).
 ```
+
+## Throttling
+
+Basic authentication requests to CAS, including those a browser sends with `GET`, are subject to
+[authentication throttling](Configuring-Authentication-Throttling.html) when it is turned on. A failed attempt
+counts toward the username in the credentials, the same way a failed login form does.
