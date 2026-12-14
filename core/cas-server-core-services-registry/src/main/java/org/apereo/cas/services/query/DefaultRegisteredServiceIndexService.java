@@ -4,6 +4,7 @@ import module java.base;
 import org.apereo.cas.configuration.CasConfigurationProperties;
 import org.apereo.cas.services.RegisteredService;
 import org.apereo.cas.services.ServicesManagerRegisteredServiceLocator;
+import org.apereo.cas.util.concurrent.CasReentrantLock;
 import com.googlecode.cqengine.ConcurrentIndexedCollection;
 import com.googlecode.cqengine.IndexedCollection;
 import com.googlecode.cqengine.attribute.SimpleAttribute;
@@ -18,10 +19,10 @@ import lombok.val;
 /**
  * This is {@link DefaultRegisteredServiceIndexService}.
  * <p>
- * Reads of the index and changes to it are serialized with a read-write lock. The collection reads its index through
- * weakly consistent iterators, so a lookup that runs while a service is replaced can miss both the previous and the new
- * service, such as an OAuth client looked up by its client id while services reload on schedule. Changes are rare, so
- * lookups only wait while a change is made.
+ * Reads of the index and changes to it are serialized with a read-write lock ({@link CasReentrantLock#readWrite()}). The
+ * collection reads its index through weakly consistent iterators, so a lookup that runs while a service is replaced can
+ * miss both the previous and the new service, such as an OAuth client looked up by its client id while services reload
+ * on schedule. Changes are rare, so lookups only wait while a change is made.
  *
  * @author Misagh Moayyed
  * @since 7.3.0
@@ -33,7 +34,7 @@ public class DefaultRegisteredServiceIndexService extends BaseRegisteredServiceI
 
     private final IndexedCollection<RegisteredService> indexedRegisteredServices = new ConcurrentIndexedCollection<>();
 
-    private final ReadWriteLock lock = new ReentrantReadWriteLock();
+    private final CasReentrantLock lock = CasReentrantLock.readWrite();
 
     public DefaultRegisteredServiceIndexService(
         final List<ServicesManagerRegisteredServiceLocator> registeredServiceLocators,
@@ -45,7 +46,7 @@ public class DefaultRegisteredServiceIndexService extends BaseRegisteredServiceI
     @Override
     public void clear() {
         if (isEnabled()) {
-            write(indexedRegisteredServices::clear);
+            lock.execute(indexedRegisteredServices::clear);
         }
     }
 
@@ -75,7 +76,7 @@ public class DefaultRegisteredServiceIndexService extends BaseRegisteredServiceI
     @Override
     public void indexServices(final Collection<RegisteredService> services) {
         if (isEnabled()) {
-            write(() -> {
+            lock.execute(() -> {
                 services.forEach(this::indexService);
                 val serviceIds = services.stream().map(RegisteredService::getId).collect(Collectors.toSet());
                 val staleServices = indexedRegisteredServices.stream()
@@ -120,7 +121,9 @@ public class DefaultRegisteredServiceIndexService extends BaseRegisteredServiceI
     @Override
     public void indexService(final RegisteredService service) {
         if (isEnabled()) {
-            write(() -> indexedRegisteredServices.update(findIndexedServicesBy(service.getId()), List.of(service)));
+            lock.execute(() -> {
+                indexedRegisteredServices.update(findIndexedServicesBy(service.getId()), List.of(service));
+            });
         }
     }
 
@@ -136,21 +139,11 @@ public class DefaultRegisteredServiceIndexService extends BaseRegisteredServiceI
     }
 
     private List<RegisteredService> retrieve(final Query<RegisteredService> query) {
-        lock.readLock().lock();
-        try (val results = indexedRegisteredServices.retrieve(query)) {
-            return results.stream().toList();
-        } finally {
-            lock.readLock().unlock();
-        }
-    }
-
-    private void write(final Runnable change) {
-        lock.writeLock().lock();
-        try {
-            change.run();
-        } finally {
-            lock.writeLock().unlock();
-        }
+        return lock.read(() -> {
+            try (val results = indexedRegisteredServices.retrieve(query)) {
+                return results.stream().toList();
+            }
+        });
     }
 
 }

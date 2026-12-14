@@ -16,6 +16,7 @@ import com.nimbusds.jose.jwk.gen.RSAKeyGenerator;
 import com.nimbusds.jwt.JWTClaimsSet;
 import com.nimbusds.jwt.SignedJWT;
 import lombok.val;
+import org.apache.commons.lang3.StringUtils;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.HttpStatus;
@@ -92,6 +93,71 @@ class DefaultOAuth20TrustedIssuersTests {
             webServer.responseBody(metadata("https://other.example.org", key.toPublicJWK().toJSONString()));
             val otherIssuers = new DefaultOAuth20TrustedIssuers(List.of(new OAuthTrustedIssuerProperties().setIssuer(issuer)));
             assertThrows(Exception.class, () -> otherIssuers.verify(token, JWT_TYPES));
+        }
+    }
+
+    /**
+     * An issuer that publishes no OpenID Connect discovery document is asked for its authorization server metadata, at
+     * the location that puts the well-known suffix between the host and the path of the issuer (RFC 8414, section 3.1).
+     */
+    @Test
+    void verifyKeysFromAuthorizationServerMetadata() throws Throwable {
+        val key = new RSAKeyGenerator(2048).keyID("idp").generate();
+        try (val webServer = new MockWebServer(HttpStatus.NOT_FOUND)) {
+            val issuer = "http://localhost:%s/tenants/idp".formatted(webServer.getPort());
+            val documents = Map.of(
+                "/.well-known/oauth-authorization-server/tenants/idp", "{\"issuer\": \"%s\", \"jwks_uri\": \"%s/jwks\"}".formatted(issuer, issuer),
+                "/tenants/idp/jwks", "{\"keys\":[" + key.toPublicJWK().toJSONString() + "]}");
+            val requested = new CopyOnWriteArrayList<String>();
+            webServer.requestLineConsumer(requestLine -> {
+                val path = StringUtils.split(requestLine, ' ')[1];
+                requested.add(path);
+                val document = documents.get(path);
+                webServer.responseStatus(document == null ? HttpStatus.NOT_FOUND : HttpStatus.OK);
+                webServer.responseBody(StringUtils.defaultString(document));
+            });
+            webServer.start();
+            val trustedIssuers = new DefaultOAuth20TrustedIssuers(List.of(new OAuthTrustedIssuerProperties().setIssuer(issuer)));
+            val token = sign(new RSASSASigner(key), JWSAlgorithm.RS256, key.getKeyID(), JOSEObjectType.JWT, claims(issuer).build());
+            assertEquals("casuser", trustedIssuers.verify(token, JWT_TYPES).getSubject());
+            assertEquals(List.of("/tenants/idp/.well-known/openid-configuration",
+                "/.well-known/oauth-authorization-server/tenants/idp", "/tenants/idp/jwks"), requested);
+        }
+    }
+
+    /**
+     * Keys older than the settings allow are fetched again; when that fetch fails, the keys fetched before stay in use,
+     * and a key rotation is picked up once the issuer answers again. The clock of the trusted issuers is moved past the
+     * minute between two fetches rather than waited for.
+     */
+    @Test
+    void verifyKeysStayInUseWhenFetchFails() throws Throwable {
+        val key = new RSAKeyGenerator(2048).keyID("idp").generate();
+        val rotated = new RSAKeyGenerator(2048).keyID("idp-rotated").generate();
+        try (val webServer = new MockWebServer(HttpStatus.OK)) {
+            webServer.start();
+            val issuer = "http://localhost:" + webServer.getPort();
+            webServer.responseBody(metadata(issuer, key.toPublicJWK().toJSONString()));
+            val trustedIssuers = new DefaultOAuth20TrustedIssuers(List.of(new OAuthTrustedIssuerProperties()
+                .setIssuer(issuer)
+                .setKeysCacheExpiration("PT2M")));
+            val start = Instant.now();
+            trustedIssuers.setClock(Clock.fixed(start, ZoneOffset.UTC));
+            val token = sign(new RSASSASigner(key), JWSAlgorithm.RS256, key.getKeyID(), JOSEObjectType.JWT, claims(issuer).build());
+            assertEquals("casuser", trustedIssuers.verify(token, JWT_TYPES).getSubject());
+            val fetched = webServer.getRequestCount();
+
+            webServer.responseStatus(HttpStatus.INTERNAL_SERVER_ERROR);
+            trustedIssuers.setClock(Clock.fixed(start.plus(Duration.ofMinutes(3)), ZoneOffset.UTC));
+            assertEquals("casuser", trustedIssuers.verify(token, JWT_TYPES).getSubject());
+            assertTrue(webServer.getRequestCount() > fetched);
+
+            webServer.responseStatus(HttpStatus.OK);
+            webServer.responseBody(metadata(issuer, rotated.toPublicJWK().toJSONString()));
+            trustedIssuers.setClock(Clock.fixed(start.plus(Duration.ofMinutes(6)), ZoneOffset.UTC));
+            val rotatedToken = sign(new RSASSASigner(rotated), JWSAlgorithm.RS256, rotated.getKeyID(), JOSEObjectType.JWT, claims(issuer).build());
+            assertEquals("casuser", trustedIssuers.verify(rotatedToken, JWT_TYPES).getSubject());
+            assertThrows(Exception.class, () -> trustedIssuers.verify(token, JWT_TYPES));
         }
     }
 

@@ -9,6 +9,7 @@ import org.apereo.cas.util.JsonUtils;
 import org.apereo.cas.util.LoggingUtils;
 import org.apereo.cas.util.ResourceUtils;
 import org.apereo.cas.util.function.FunctionUtils;
+import org.apereo.cas.util.http.HttpClient;
 import org.apereo.cas.util.http.HttpExecutionRequest;
 import org.apereo.cas.util.http.HttpUtils;
 import org.apereo.cas.util.spring.SpringExpressionLanguageValueResolver;
@@ -36,6 +37,7 @@ import org.jose4j.keys.AesKey;
 import org.jose4j.keys.EllipticCurves;
 import org.jose4j.lang.InvalidAlgorithmException;
 import org.jspecify.annotations.Nullable;
+import org.springframework.beans.factory.BeanFactory;
 import org.springframework.core.io.ResourceLoader;
 import org.springframework.http.HttpMethod;
 
@@ -185,6 +187,8 @@ public class OidcJsonWebKeyStoreUtils {
      * multicast address, such as the metadata service of a cloud provider, and redirects are not followed, so that a
      * redirect cannot lead there either; addresses of private and loopback networks are allowed, since applications may
      * run there. A key set larger than 1 MiB is not read, since the URL may come from open dynamic client registration.
+     * Keys are requested with the TLS settings of the CAS HTTP client (trust store, host name verification) when the
+     * resource loader is the application context that defines it, and with those of the JVM otherwise.
      *
      * @param service        the service
      * @param resourceLoader the resource loader
@@ -209,6 +213,7 @@ public class OidcJsonWebKeyStoreUtils {
             val execution = HttpExecutionRequest.builder()
                 .method(HttpMethod.GET)
                 .url(serviceJwks)
+                .httpClient(getHttpClient(resourceLoader))
                 .resolvedAddresses(Map.of(host, addresses))
                 .redirectsEnabled(false)
                 .maximumRetryAttempts(1)
@@ -232,6 +237,21 @@ public class OidcJsonWebKeyStoreUtils {
             return resourceLoader.getResource(serviceJwks).getContentAsString(StandardCharsets.UTF_8);
         }
         return serviceJwks;
+    }
+
+    /**
+     * The CAS HTTP client that follows no redirects, whose TLS settings are those of every CAS HTTP client. It is the
+     * one looked up, rather than the default client, because the application context builds it once, while the default
+     * client is a factory whose every lookup builds a new client with its own connection pool.
+     *
+     * @param resourceLoader the resource loader, usually the application context
+     * @return the HTTP client, or null when the resource loader defines none
+     */
+    private static @Nullable HttpClient getHttpClient(final ResourceLoader resourceLoader) {
+        if (resourceLoader instanceof final BeanFactory beanFactory && beanFactory.containsBean(HttpClient.BEAN_NAME_HTTPCLIENT_NO_REDIRECT)) {
+            return beanFactory.getBean(HttpClient.BEAN_NAME_HTTPCLIENT_NO_REDIRECT, HttpClient.class);
+        }
+        return null;
     }
 
     /**

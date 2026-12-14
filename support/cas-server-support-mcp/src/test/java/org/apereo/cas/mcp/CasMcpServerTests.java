@@ -34,6 +34,7 @@ import org.apereo.cas.support.oauth.OAuth20GrantTypes;
 import org.apereo.cas.support.oauth.OAuth20ResponseTypes;
 import org.apereo.cas.support.oauth.validator.OAuth20ProofOfPossessionValidator;
 import org.apereo.cas.test.CasTestExtension;
+import org.apereo.cas.ticket.DefaultTicketCatalog;
 import org.apereo.cas.ticket.TicketFactory;
 import org.apereo.cas.ticket.TicketGrantingTicket;
 import org.apereo.cas.ticket.TicketGrantingTicketImpl;
@@ -41,10 +42,13 @@ import org.apereo.cas.ticket.TransientSessionTicket;
 import org.apereo.cas.ticket.accesstoken.OAuth20AccessToken;
 import org.apereo.cas.ticket.accesstoken.OAuth20DefaultAccessToken;
 import org.apereo.cas.ticket.expiration.NeverExpiresExpirationPolicy;
+import org.apereo.cas.ticket.registry.DefaultTicketRegistry;
 import org.apereo.cas.ticket.registry.TicketRegistry;
+import org.apereo.cas.ticket.serialization.TicketSerializationManager;
 import org.apereo.cas.token.JwtBuilder;
 import org.apereo.cas.util.CasVersion;
 import org.apereo.cas.util.DefaultUniqueTicketIdGenerator;
+import org.apereo.cas.util.DigestUtils;
 import org.apereo.cas.util.EncodingUtils;
 import org.apereo.cas.util.RandomUtils;
 import org.apereo.cas.util.function.FunctionUtils;
@@ -75,6 +79,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.beans.factory.support.StaticListableBeanFactory;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.context.ConfigurableApplicationContext;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
@@ -396,7 +401,9 @@ class CasMcpServerTests {
          * answered with 429 until the range passes; requests without credentials are not counted, and every failure is audited.
          * No more failures are kept for an address than the threshold, and none while throttling is off, so failures from
          * clients that never authenticate cannot grow the memory of CAS. Failures are counted for all nodes too, so another
-         * node throttles the address as well.
+         * node throttles the address as well. The ticket that holds the count of an address is named by a digest of the
+         * address keyed with a secret that both nodes read from the ticket registry, never by the bare digest of the
+         * address, which anybody could compute.
          */
         @Test
         void verifyFailedAuthenticationIsThrottled() throws Throwable {
@@ -447,16 +454,26 @@ class CasMcpServerTests {
                 unthrottledFilter.doFilter(newMcpRequest("intruder"), afterwards, failing);
                 assertEquals(HttpStatus.UNAUTHORIZED.value(), afterwards.getStatus());
 
-                val shared = new CasMcpSharedCounters(providerOf(TicketRegistry.class, ticketRegistry), providerOf(TicketFactory.class, ticketFactory));
+                val sharedRegistry = new DefaultTicketRegistry(mock(TicketSerializationManager.class), new DefaultTicketCatalog(),
+                    mock(ConfigurableApplicationContext.class));
+                val shared = new CasMcpSharedCounters(providerOf(TicketRegistry.class, sharedRegistry), providerOf(TicketFactory.class, ticketFactory));
+                val sharedOnSecondNode = new CasMcpSharedCounters(providerOf(TicketRegistry.class, sharedRegistry),
+                    providerOf(TicketFactory.class, ticketFactory));
                 val firstNode = new CasMcpAccessFilter(PathPatternRequestMatcher.withDefaults().matcher("/mcp"), properties,
                     new StaticListableBeanFactory().getBeanProvider(CasMcpAuditor.class), providerOf(CasMcpSharedCounters.class, shared));
                 val secondNode = new CasMcpAccessFilter(PathPatternRequestMatcher.withDefaults().matcher("/mcp"), properties,
-                    new StaticListableBeanFactory().getBeanProvider(CasMcpAuditor.class), providerOf(CasMcpSharedCounters.class, shared));
+                    new StaticListableBeanFactory().getBeanProvider(CasMcpAuditor.class), providerOf(CasMcpSharedCounters.class, sharedOnSecondNode));
                 val address = "198.51.100.%s".formatted(RandomUtils.nextInt(1, 250));
                 for (var attempt = 0; attempt < 2; attempt++) {
                     firstNode.doFilter(newMcpRequest("intruder", address), new MockHttpServletResponse(), failing);
                 }
-                assertNotNull(ticketRegistry.getTicket(CasMcpSharedCounters.ticketIdOf(CasMcpSharedCounters.FAILED_AUTHENTICATIONS, address)));
+                val countTicketId = shared.ticketIdOf(CasMcpSharedCounters.FAILED_AUTHENTICATIONS, address);
+                assertNotNull(sharedRegistry.getTicket(countTicketId));
+                assertEquals(countTicketId, sharedOnSecondNode.ticketIdOf(CasMcpSharedCounters.FAILED_AUTHENTICATIONS, address));
+                val unkeyedTicketId = TransientSessionTicket.PREFIX + '-' + CasMcpSharedCounters.FAILED_AUTHENTICATIONS + '-'
+                    + DigestUtils.sha256(address).substring(0, 32);
+                assertNotEquals(unkeyedTicketId, countTicketId);
+                assertNull(sharedRegistry.getTicket(unkeyedTicketId));
                 val elsewhere = new MockHttpServletResponse();
                 secondNode.doFilter(newMcpRequest("intruder", address), elsewhere, failing);
                 assertEquals(HttpStatus.TOO_MANY_REQUESTS.value(), elsewhere.getStatus());

@@ -185,6 +185,13 @@ class OidcRequestSupportTests extends AbstractOidcTests {
         sessionStore.set(request, response, key, null);
         assertFalse(OidcEmbeddedFreshLogin.isMet(request, sessionStore, undated));
 
+        val recent = Instant.now(Clock.systemUTC()).minus(Duration.ofMinutes(9));
+        sessionStore.set(request, response, key, "met:" + recent.getEpochSecond());
+        assertTrue(OidcEmbeddedFreshLogin.isMet(request, sessionStore, undated));
+        val expired = Instant.now(Clock.systemUTC()).minus(Duration.ofMinutes(11));
+        sessionStore.set(request, response, key, "met:" + expired.getEpochSecond());
+        assertFalse(OidcEmbeddedFreshLogin.isMet(request, sessionStore, undated));
+
         val stale = Instant.now(Clock.systemUTC()).minus(OidcEmbeddedFreshLogin.RECORD_LIFETIME).minusSeconds(60);
         sessionStore.set(request, response, key, "met:" + stale.getEpochSecond());
         assertFalse(OidcEmbeddedFreshLogin.isMet(request, sessionStore, undated));

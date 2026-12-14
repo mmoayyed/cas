@@ -6,11 +6,14 @@
  * https://apereo.github.io/cas. Pages are read as Jekyll rendered them; no dependency beyond Node is needed.
  * With --index, it writes the llms.txt of the whole site instead, which points to the llms.txt of every version folder
  * that has one: node ci/docs/markdown.js --index <published site directory> [site base URL]
+ * The published site directory is usually a sparse checkout of gh-pages that holds only the version being published, so
+ * the other versions are found in the git tree of its HEAD commit as well as on disk.
  */
 "use strict";
 
 const fs = require("node:fs");
 const path = require("node:path");
+const {execFileSync} = require("node:child_process");
 
 const VOID_TAGS = new Set(["area", "base", "br", "col", "embed", "hr", "img", "input", "link", "meta", "source", "track", "wbr"]);
 const RAW_TAGS = new Set(["script", "style", "textarea"]);
@@ -642,12 +645,32 @@ function llmsIndex(baseUrl, versions) {
     return `${lines.join("\n")}\n`;
 }
 
-function writeIndex(siteDirectory, baseUrl) {
-    const versions = fs.readdirSync(siteDirectory, {withFileTypes: true})
-        .filter(entry => entry.isDirectory() && !/^[._]/.test(entry.name) && fs.existsSync(path.join(siteDirectory, entry.name, "llms.txt")))
+function committedVersions(siteDirectory, isVersion) {
+    const git = args => execFileSync("git", ["-C", siteDirectory, ...args], {encoding: "utf8", stdio: ["ignore", "pipe", "ignore"]})
+        .split("\0").filter(Boolean);
+    try {
+        const folders = git(["ls-tree", "-d", "-z", "--name-only", "HEAD"]).filter(isVersion);
+        if (folders.length === 0) {
+            return [];
+        }
+        return git(["ls-tree", "-z", "--name-only", "HEAD", "--", ...folders.map(folder => `${folder}/llms.txt`)])
+            .map(file => file.split("/")[0]);
+    } catch {
+        return [];
+    }
+}
+
+function publishedVersions(siteDirectory) {
+    const isVersion = name => !/^[._]/.test(name);
+    const onDisk = fs.readdirSync(siteDirectory, {withFileTypes: true})
+        .filter(entry => entry.isDirectory() && isVersion(entry.name) && fs.existsSync(path.join(siteDirectory, entry.name, "llms.txt")))
         .map(entry => entry.name);
+    return [...new Set([...onDisk, ...committedVersions(siteDirectory, isVersion)])].sort(compareVersions);
+}
+
+function writeIndex(siteDirectory, baseUrl, versions) {
     fs.writeFileSync(path.join(siteDirectory, "llms.txt"), llmsIndex(baseUrl, versions));
-    console.log(`Wrote llms.txt for ${versions.length} version(s): ${versions.sort(compareVersions).join(", ")}.`);
+    console.log(`Wrote llms.txt for ${versions.length} version(s): ${[...versions].sort(compareVersions).join(", ")}.`);
 }
 
 function main() {
@@ -657,7 +680,7 @@ function main() {
             console.error("Usage: node ci/docs/markdown.js --index <published site directory> [site base URL]");
             process.exit(2);
         }
-        writeIndex(siteDirectory, (base || "https://apereo.github.io/cas").replace(/\/+$/, ""));
+        writeIndex(siteDirectory, (base || "https://apereo.github.io/cas").replace(/\/+$/, ""), publishedVersions(siteDirectory));
         return;
     }
     const [siteDirectory, version, base] = process.argv.slice(2);
@@ -707,4 +730,4 @@ if (require.main === module) {
     main();
 }
 
-module.exports = {parseHtml, decodeEntities, findFirst, pageMarkdown, sidebarSections, llmsText, llmsIndex};
+module.exports = {parseHtml, decodeEntities, findFirst, pageMarkdown, sidebarSections, llmsText, llmsIndex, publishedVersions, writeIndex};

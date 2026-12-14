@@ -59,6 +59,7 @@ on:
       - 'pr-*'
     paths-ignore:
       - 'docs/**'
+      - 'ci/docs/**'
       - '**/*.md'
       - '.claude/**'
       - '**/src/test/**'
@@ -70,6 +71,7 @@ on:
       - '!**.**.**'
     paths-ignore:
       - 'docs/**'
+      - 'ci/docs/**'
       - '**/*.md'
       - '.claude/**'
       - '**/src/test/**'

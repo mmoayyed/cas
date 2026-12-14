@@ -182,7 +182,10 @@ public class CasMcpSessionRegistry implements DisposableBean {
     }
 
     /**
-     * The sessions of all nodes, along with those only this node knows, the most recently used first.
+     * The sessions of all nodes, along with those only this node knows, the most recently used first. The sessions of all
+     * nodes are found with one query of the transient session tickets of the registry, read and decoded, since registries
+     * that encrypt tickets, and Redis in any case, keep only digests of ticket identifiers, so an MCP session cannot be
+     * told apart from other transient session tickets before it is read.
      *
      * @return the sessions
      */
@@ -232,8 +235,10 @@ public class CasMcpSessionRegistry implements DisposableBean {
     /**
      * The sessions this node started that are no longer kept, for this node to close in its transport: those ended on this
      * node, and, at most once a minute (or twice per idle timeout when that is shorter), those that are no longer kept
-     * because they were ended on another node or not used for longer than the idle timeout. Once handed over, a session is
-     * no longer remembered as started here.
+     * because they were ended on another node or not used for longer than the idle timeout. The sweep reads the ticket of
+     * each session this node started by its identifier, and never lists the transient session tickets of the registry, which
+     * hold much more than MCP sessions; it stops at the first ticket the registry cannot read. Once handed over, a session
+     * is no longer remembered as started here.
      *
      * @return the identifiers of the sessions to close
      */
@@ -248,16 +253,19 @@ public class CasMcpSessionRegistry implements DisposableBean {
         val now = Instant.now(Clock.systemUTC()).toEpochMilli();
         val due = nextSweep.get();
         if (!started.isEmpty() && now >= due && nextSweep.compareAndSet(due, now + lastUsePrecision().toMillis())) {
-            val candidates = List.copyOf(started.keySet());
-            keptSessionDigests().ifPresent(kept -> {
-                for (val sessionId : candidates) {
-                    if (unshared.policy().getIfPresentQuietly(sessionId) == null
-                        && !kept.contains(DigestUtils.sha256(sessionId)) && started.remove(sessionId) != null) {
-                        ended.remove(sessionId);
-                        unbound.add(sessionId);
-                    }
+            for (val sessionId : List.copyOf(started.keySet())) {
+                if (unshared.policy().getIfPresentQuietly(sessionId) != null) {
+                    continue;
                 }
-            });
+                val kept = isKept(sessionId);
+                if (kept.isEmpty()) {
+                    break;
+                }
+                if (!kept.orElseThrow() && started.remove(sessionId) != null) {
+                    ended.remove(sessionId);
+                    unbound.add(sessionId);
+                }
+            }
         }
         return unbound;
     }
@@ -297,16 +305,17 @@ public class CasMcpSessionRegistry implements DisposableBean {
     }
 
     private boolean isUnbound(final String sessionId) {
-        if (unshared.policy().getIfPresentQuietly(sessionId) != null) {
-            return false;
-        }
+        return unshared.policy().getIfPresentQuietly(sessionId) == null && !isKept(sessionId).orElse(Boolean.TRUE);
+    }
+
+    private Optional<Boolean> isKept(final String sessionId) {
         try {
             val ticket = ticketRegistry.getObject().getTicket(ticketIdOf(referenceOf(sessionId)));
-            return !(ticket instanceof final TransientSessionTicket session) || session.isExpired()
-                || !DigestUtils.sha256(sessionId).equals(session.getPropertyAsString(SESSION));
+            return Optional.of(ticket instanceof final TransientSessionTicket session && !session.isExpired()
+                && DigestUtils.sha256(sessionId).equals(session.getPropertyAsString(SESSION)));
         } catch (final Throwable e) {
             LOGGER.debug("Unable to tell whether MCP session [{}] is still kept: [{}]", referenceOf(sessionId), e.getMessage());
-            return false;
+            return Optional.empty();
         }
     }
 
@@ -336,23 +345,6 @@ public class CasMcpSessionRegistry implements DisposableBean {
                 .filter(ticket -> !ticket.isExpired());
         } catch (final Throwable e) {
             LOGGER.debug("Unable to read MCP session [{}] from the ticket registry: [{}]", ticketId, e.getMessage());
-            return Optional.empty();
-        }
-    }
-
-    private Optional<Set<String>> keptSessionDigests() {
-        try {
-            val criteria = TicketRegistryQueryCriteria.builder().type(TransientSessionTicket.PREFIX).decode(true).build();
-            val digests = ticketRegistry.getObject().query(criteria).stream()
-                .filter(TransientSessionTicket.class::isInstance)
-                .map(TransientSessionTicket.class::cast)
-                .filter(ticket -> Strings.CS.startsWith(ticket.getId(), TICKET_ID_PREFIX) && !ticket.isExpired())
-                .map(ticket -> ticket.getPropertyAsString(SESSION))
-                .filter(Objects::nonNull)
-                .collect(Collectors.toSet());
-            return Optional.of(digests);
-        } catch (final Throwable e) {
-            LOGGER.debug("Unable to read the MCP sessions kept in the ticket registry, so none is closed: [{}]", e.getMessage());
             return Optional.empty();
         }
     }

@@ -4,6 +4,7 @@ import module java.base;
 import org.apereo.cas.configuration.CasConfigurationProperties;
 import org.apereo.cas.test.CasTestExtension;
 import org.apereo.cas.util.spring.boot.SpringBootTestAutoConfigurations;
+import org.apereo.cas.web.support.CookieThemeResolver;
 import lombok.val;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
@@ -14,9 +15,11 @@ import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.mock.web.MockHttpServletRequest;
+import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.web.context.WebApplicationContext;
+import org.springframework.web.servlet.HandlerInterceptor;
 import org.springframework.web.servlet.LocaleResolver;
 import org.springframework.web.servlet.view.RedirectView;
 import static org.junit.jupiter.api.Assertions.*;
@@ -64,6 +67,10 @@ class WiringConfigurationTests {
     private LocaleResolver localeResolver;
 
     @Autowired
+    @Qualifier("themeChangeInterceptor")
+    private HandlerInterceptor themeChangeInterceptor;
+
+    @Autowired
     private WebApplicationContext webApplicationContext;
 
     private MockMvc mvc;
@@ -93,6 +100,23 @@ class WiringConfigurationTests {
         request = new MockHttpServletRequest();
         request.setPreferredLocales(List.of(Locale.ITALIAN));
         assertEquals(Locale.ITALIAN, localeResolver.resolveLocale(request));
+    }
+
+    @Test
+    void verifyThemeParameterChangesTheme() throws Throwable {
+        val request = new MockHttpServletRequest();
+        request.setParameter("theme", "cas-theme-custom");
+        val response = new MockHttpServletResponse();
+        assertTrue(themeChangeInterceptor.preHandle(request, response, new Object()));
+        val cookie = response.getCookie(CookieThemeResolver.DEFAULT_COOKIE_NAME);
+        assertNotNull(cookie);
+        assertEquals("cas-theme-custom", cookie.getValue());
+
+        val refusedRequest = new MockHttpServletRequest();
+        refusedRequest.setParameter("theme", "themes/../cas-theme-custom");
+        val refused = new MockHttpServletResponse();
+        assertTrue(themeChangeInterceptor.preHandle(refusedRequest, refused, new Object()));
+        assertNull(refused.getCookie(CookieThemeResolver.DEFAULT_COOKIE_NAME));
     }
 
 }

@@ -14,10 +14,14 @@ for a different type of audience are entirely different structurally that using 
 to augment the default views. In such cases, new view pages may be required.
 
 Views associated with a particular theme by default are expected to be found at: `src/main/resources/templates/<theme-id>`. Note that CAS 
-views and theme-based views may both be externalized out of the web application context. When externalized, themed 
-views are expected to be found at the specified path via CAS properties under a 
-directory named after the theme. For instance, if the external path for CAS views is `/etc/cas/templates`, view template files for 
-theme `sample` may be located `/etc/cas/templates/sample/`.
+views and theme-based views may both be externalized out of the web application context, into the external paths (template
+prefixes) given in CAS settings. When externalized, a theme is defined by a `<theme-id>.properties` file at the root of a
+template prefix, and its views are expected in the `themes` directory of that prefix, in a directory named after the theme.
+For instance, if the external path for CAS views is `/etc/cas/templates`, theme `sample` is defined by
+`/etc/cas/templates/sample.properties` and its view template files are located in `/etc/cas/templates/themes/sample/`, such as
+`/etc/cas/templates/themes/sample/login/casLoginView.html`. Static files in that directory are served under `/themes/sample/`,
+so `/etc/cas/templates/themes/sample/css/cas.css` is the stylesheet the theme definition names as `/themes/sample/css/cas.css`.
+CAS uses only defined themes: themed views whose theme has no definition are never selected.
 
 Use letters A–Z or a–z, digits, hyphens and underscores in a theme identifier. A single dot may separate nonempty segments,
 as in `campus.staff`. CAS ignores a malformed identifier and tries the next theme resolver.
@@ -38,4 +42,5 @@ cas.standard.js.file=/themes/[theme_name]/js/cas.js
 ```
 
 - Clone the default set of view pages into a new directory based on the theme id (i.e. `src/main/resources/templates/<theme-id>`).
+  For external views, put the theme definition at the root of the template prefix and the view pages under its `themes/<theme-id>` directory, as shown above.
 - Specify the name of your theme for the service definition under the `theme` property.

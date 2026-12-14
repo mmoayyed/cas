@@ -44,7 +44,9 @@ without Gradle is in `cas-handoff`; general conventions stay in AGENTS.md.
   initialized to `null`. Declare the type only where `val` cannot infer it (see the Lombok `val` notes under
   Conventions in AGENTS.md). Enhanced `for` loops use `val`/`var` too.
 - Not allowed or discouraged: `@SneakyThrows` (Checkstyle; use the `FunctionUtils` helpers for checked exceptions),
-  `@Cleanup` (prefer try-with-resources), `@Synchronized` and `synchronized` (use `CasReentrantLock`).
+  `@Cleanup` (prefer try-with-resources), `@Synchronized` and `synchronized` (use `CasReentrantLock`; for state read on
+  every request and changed rarely, `CasReentrantLock.readWrite()` with `read(...)` for readers, so they do not wait for
+  each other, never a plain `ReentrantReadWriteLock`).
 - `FunctionUtils.throwIf` declares `throws Throwable`: use it only in methods that declare `throws Throwable` (as
   `validateInternal` does); elsewhere write `if (...) { throw ...; }`, or the compile fails with an unreported exception.
   The consumer forms of `doIfNotNull` and `doIfNotBlank` handle checked exceptions themselves and are safe anywhere.

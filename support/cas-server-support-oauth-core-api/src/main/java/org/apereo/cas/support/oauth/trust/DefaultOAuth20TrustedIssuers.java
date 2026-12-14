@@ -24,6 +24,7 @@ import com.nimbusds.jwt.SignedJWT;
 import com.nimbusds.jwt.proc.DefaultJWTClaimsVerifier;
 import com.nimbusds.jwt.proc.DefaultJWTProcessor;
 import lombok.RequiredArgsConstructor;
+import lombok.Setter;
 import lombok.extern.slf4j.Slf4j;
 import lombok.val;
 import org.apache.commons.io.IOUtils;
@@ -62,6 +63,9 @@ public class DefaultOAuth20TrustedIssuers implements OAuth20TrustedIssuers {
     private final Map<String, IssuerKeys> keys = new ConcurrentHashMap<>();
 
     private final Map<String, Lock> locks = new ConcurrentHashMap<>();
+
+    @Setter
+    private Clock clock = Clock.systemUTC();
 
     @Override
     public Optional<String> findIssuer(final String token) {
@@ -123,7 +127,7 @@ public class DefaultOAuth20TrustedIssuers implements OAuth20TrustedIssuers {
     }
 
     private List<JWK> selectKeysOf(final OAuthTrustedIssuerProperties properties, final JWKSelector selector) throws Exception {
-        val now = Instant.now();
+        val now = Instant.now(clock);
         val expiration = Beans.newDuration(properties.getKeysCacheExpiration());
         val cached = keys.get(properties.getIssuer());
         val current = cached == null || !cached.loadedAt().plus(expiration).isAfter(now)

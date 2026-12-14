@@ -3,7 +3,10 @@ package org.apereo.cas.util.concurrent;
 import module java.base;
 import org.apereo.cas.util.LoggingUtils;
 import org.apereo.cas.util.function.FunctionUtils;
+import lombok.AccessLevel;
+import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import lombok.val;
 import org.jooq.lambda.fi.lang.CheckedRunnable;
 import org.jooq.lambda.fi.util.function.CheckedConsumer;
 import org.jooq.lambda.fi.util.function.CheckedSupplier;
@@ -19,15 +22,59 @@ import org.jooq.lambda.fi.util.function.CheckedSupplier;
  * OS thread. Thus, you would not gain the benefits of switching to virtual threads.
  * <p>
  * The following components provides an alternative to synchronized locking with {@link ReentrantLock}.
+ * <p>
+ * A lock made by {@link #readWrite()} is the write lock of a {@link ReentrantReadWriteLock}: every method takes it
+ * exclusively as before, while {@link #read(Supplier)} takes its read lock, which any number of readers hold at once.
+ * Use it where reads are frequent and changes rare, such as an index that lookups read on every request.
  *
  * @author Misagh Moayyed
  * @since 7.0.0
  */
 @Slf4j
+@RequiredArgsConstructor(access = AccessLevel.PRIVATE)
 public class CasReentrantLock {
     private static final int LOCK_TIMEOUT_SECONDS = 5;
 
-    private final ReentrantLock lock = new ReentrantLock();
+    private final Lock lock;
+
+    private final Lock readLock;
+
+    public CasReentrantLock() {
+        this(new ReentrantLock());
+    }
+
+    private CasReentrantLock(final Lock lock) {
+        this(lock, lock);
+    }
+
+    /**
+     * A lock whose readers share it: {@link #read(Supplier)} lets them in together, and they wait only while a thread
+     * holds the lock through any other method. A thread that holds the lock may also read, but a reader must not ask
+     * for the lock itself, which would wait for its own read to end.
+     *
+     * @return the lock
+     */
+    public static CasReentrantLock readWrite() {
+        val readWriteLock = new ReentrantReadWriteLock();
+        return new CasReentrantLock(readWriteLock.writeLock(), readWriteLock.readLock());
+    }
+
+    /**
+     * Acquire the lock for reading without a timeout, execute the supplier and release it. Readers of a lock made by
+     * {@link #readWrite()} hold it together; any other lock is taken exclusively, as by {@link #execute(Supplier)}.
+     *
+     * @param supplier the supplier
+     * @param <T>      the result type
+     * @return the supplied result
+     */
+    public <T> T read(final Supplier<T> supplier) {
+        readLock.lock();
+        try {
+            return supplier.get();
+        } finally {
+            readLock.unlock();
+        }
+    }
 
     /**
      * Acquire the lock without a timeout, execute the supplier and release the lock.

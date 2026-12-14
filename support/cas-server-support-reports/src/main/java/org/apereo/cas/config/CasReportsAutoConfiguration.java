@@ -169,9 +169,11 @@ public class CasReportsAutoConfiguration {
             final ObjectProvider<TicketRegistry> ticketRegistry,
             @Qualifier(SingleLogoutRequestExecutor.BEAN_NAME)
             final ObjectProvider<SingleLogoutRequestExecutor> defaultSingleLogoutRequestExecutor,
+            @Qualifier(TicketCatalog.BEAN_NAME)
+            final ObjectProvider<TicketCatalog> ticketCatalog,
             final CasConfigurationProperties casProperties) {
             return new SingleSignOnSessionsEndpoint(ticketRegistry, applicationContext,
-                casProperties, defaultSingleLogoutRequestExecutor);
+                casProperties, defaultSingleLogoutRequestExecutor, ticketCatalog);
         }
 
         @Bean

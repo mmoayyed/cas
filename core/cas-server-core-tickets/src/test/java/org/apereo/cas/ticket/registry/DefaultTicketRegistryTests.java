@@ -12,9 +12,11 @@ import org.apereo.cas.support.events.logout.CasRequestSingleLogoutEvent;
 import org.apereo.cas.support.events.ticket.CasTicketGrantingTicketDestroyedEvent;
 import org.apereo.cas.test.CasTestExtension;
 import org.apereo.cas.ticket.DefaultTicketCatalog;
+import org.apereo.cas.ticket.EncodedTicket;
 import org.apereo.cas.ticket.ProxyGrantingTicketIssuerTicket;
 import org.apereo.cas.ticket.ServiceTicket;
 import org.apereo.cas.ticket.Ticket;
+import org.apereo.cas.ticket.TicketCatalog;
 import org.apereo.cas.ticket.TicketGrantingTicket;
 import org.apereo.cas.ticket.TicketGrantingTicketImpl;
 import org.apereo.cas.ticket.expiration.HardTimeoutExpirationPolicy;
@@ -126,6 +128,63 @@ class DefaultTicketRegistryTests {
                 .type(TicketGrantingTicket.PREFIX).principal("nobody").build()));
             assertEquals(List.of(serviceTicket), registry.query(TicketRegistryQueryCriteria.builder()
                 .type(ServiceTicket.PREFIX).id("ST-654321").build()));
+        }
+
+        /**
+         * A registry that stores encoded tickets and answers with the default query, as Cassandra, Firestore, Geode and
+         * Ignite do, returns the tickets in their stored, encoded form when decoding is not asked, and decoded otherwise.
+         */
+        @RepeatedTest(2)
+        void verifyDefaultQueryReturnsStoredTicketsWithoutDecoding() throws Throwable {
+            val registry = new EncodingTicketRegistry(useEncryption ? setupCipherExecutor() : CipherExecutor.noOp(),
+                ticketSerializationManager, ticketCatalog);
+            val principal = UUID.randomUUID().toString();
+            val ticketGrantingTicket = new TicketGrantingTicketImpl(TestTicketIdentifiers.generate().ticketGrantingTicketId(),
+                CoreAuthenticationTestUtils.getAuthentication(principal), NeverExpiresExpirationPolicy.INSTANCE);
+            registry.addTicket(ticketGrantingTicket);
+            val criteria = new TicketRegistryQueryCriteria().setType(TicketGrantingTicket.PREFIX).setPrincipal(principal);
+
+            val decoded = registry.query(criteria.withDecode(true));
+            assertEquals(1, decoded.size());
+            assertEquals(ticketGrantingTicket.getId(), assertInstanceOf(TicketGrantingTicket.class, decoded.getFirst()).getId());
+
+            val stored = registry.query(criteria.withDecode(false));
+            assertEquals(1, stored.size());
+            if (useEncryption) {
+                val encoded = assertInstanceOf(EncodedTicket.class, stored.getFirst());
+                assertEquals(registry.digestIdentifier(ticketGrantingTicket.getId()), encoded.getId());
+                assertEquals(ticketGrantingTicket.getId(), Objects.requireNonNull(registry.decodeTicket(encoded)).getId());
+            } else {
+                assertEquals(ticketGrantingTicket.getId(), assertInstanceOf(TicketGrantingTicket.class, stored.getFirst()).getId());
+            }
+        }
+
+        /**
+         * Expired tickets are left out of a query, whether it decodes the tickets or returns them as they are stored.
+         */
+        @RepeatedTest(2)
+        void verifyQueryLeavesOutExpiredTickets() throws Throwable {
+            val registry = new DefaultTicketRegistry(useEncryption ? setupCipherExecutor() : CipherExecutor.noOp(),
+                ticketSerializationManager, ticketCatalog, mock(ConfigurableApplicationContext.class));
+            val principal = UUID.randomUUID().toString();
+            val expired = new TicketGrantingTicketImpl(TestTicketIdentifiers.generate().ticketGrantingTicketId(),
+                CoreAuthenticationTestUtils.getAuthentication(principal), NeverExpiresExpirationPolicy.INSTANCE);
+            expired.markTicketExpired();
+            val storedExpired = Objects.requireNonNull(registry.encodeTicket(expired));
+            registry.getMapInstance().put(storedExpired.getId(), storedExpired);
+            val active = new TicketGrantingTicketImpl(TestTicketIdentifiers.generate().ticketGrantingTicketId(),
+                CoreAuthenticationTestUtils.getAuthentication(principal), NeverExpiresExpirationPolicy.INSTANCE);
+            registry.addTicket(active);
+
+            for (val decode : List.of(Boolean.TRUE, Boolean.FALSE)) {
+                val criteria = new TicketRegistryQueryCriteria().setType(TicketGrantingTicket.PREFIX).setDecode(decode);
+                assertEquals(List.of(), registry.query(criteria.withId(expired.getId())),
+                    () -> "Expired ticket by id. decode[" + decode + "], useEncryption[" + useEncryption + ']');
+                assertEquals(1, registry.query(criteria.withPrincipal(principal)).size(),
+                    () -> "Tickets of principal. decode[" + decode + "], useEncryption[" + useEncryption + ']');
+                assertEquals(1, registry.query(criteria).size(),
+                    () -> "Tickets of type. decode[" + decode + "], useEncryption[" + useEncryption + ']');
+            }
         }
 
         @RepeatedTest(2)
@@ -331,6 +390,44 @@ class DefaultTicketRegistryTests {
             await().atMost(Duration.ofSeconds(10)).untilAsserted(() -> assertNull(registry.getTicket(tgtId)));
             assertNull(registry.getMapInstance().get(tgtId));
             await().atMost(3, TimeUnit.SECONDS).untilAsserted(() -> assertTrue(LogoutManagerTestConfiguration.getNbCalls() > 0));
+        }
+    }
+
+    /**
+     * A registry that stores tickets encoded when tickets are encrypted, reads them back decoded, and leaves queries to
+     * the default query, as the registries without a query of their own do.
+     */
+    private static final class EncodingTicketRegistry extends AbstractTicketRegistry {
+        private final Map<String, Ticket> tickets = new ConcurrentHashMap<>();
+
+        EncodingTicketRegistry(final CipherExecutor cipherExecutor, final TicketSerializationManager ticketSerializationManager,
+                               final TicketCatalog ticketCatalog) {
+            super(cipherExecutor, ticketSerializationManager, ticketCatalog, mock(ConfigurableApplicationContext.class));
+        }
+
+        @Override
+        protected Ticket addSingleTicket(final Ticket ticket) throws Exception {
+            val encoded = Objects.requireNonNull(encodeTicket(ticket));
+            tickets.put(encoded.getId(), encoded);
+            return ticket;
+        }
+
+        @Override
+        public Ticket getTicket(final String ticketId, final Predicate<Ticket> predicate) {
+            return Optional.ofNullable(tickets.get(digestIdentifier(ticketId)))
+                .map(this::decodeTicket)
+                .filter(predicate)
+                .orElse(null);
+        }
+
+        @Override
+        public Collection<? extends Ticket> getTickets() {
+            return decodeTickets(tickets.values());
+        }
+
+        @Override
+        public Ticket updateTicket(final Ticket ticket) throws Exception {
+            return addSingleTicket(ticket);
         }
     }
 }

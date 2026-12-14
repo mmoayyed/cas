@@ -40,7 +40,7 @@ release:
       section: OAuth & OpenID Connect
       text: >-
         Client assertions must name the issuer as their only audience; assertions addressed to the token endpoint are refused
-        unless `cas.authn.oidc.core.accept-token-endpoint-client-assertion-audience` is turned on for clients that need time.
+        unless CAS is told to accept them for clients that need time.
         An explicit JWT type must be `client-authentication+jwt`. Every confidential client must authenticate to revoke tokens.
     - title: Authorization requests and responses
       type: action
@@ -709,6 +709,11 @@ The [MCP server](../installation/Admin-MCP-Server.html) offers more tools, promp
   throttled user locked for the whole lock window; the map used to drop a record once nobody had touched it for the
   cleanup interval, so waiting 30 seconds ended any lock. Cleanup no longer removes a record that another node has just
   changed.
+- {: .fixed} Forms in the login flow and every other CAS webflow, such as multifactor authentication token forms, accept
+  a submission only by `POST`; a form sent by `GET` used to be processed without any
+  [authentication throttling](../authentication/Configuring-Authentication-Throttling-Failure.html). Such a request now
+  shows the form again and processes nothing; customized templates that send a form or a link with a webflow event by
+  `GET` must switch to `POST`.
 
 ### SPNEGO
 {: data-area="authentication"}
@@ -783,6 +788,8 @@ The [MCP server](../installation/Admin-MCP-Server.html) offers more tools, promp
 
 ## Other Stuff
 
+- {: .fixed} [Interrupt notifications](../webflow/Webflow-Customization-Interrupt.html) no longer fail a login or a
+  request to the interrupts endpoint that runs while another one is asking the same interrupt sources.
 - {: .fixed data-area="operations"} A failed outgoing HTTP request is logged with its actual error, such as a timeout or a refused
   connection, instead of only a message that the retry attempts were used up.
 - {: .new data-area="project"} Each page of the documentation has a Markdown copy next to it, listed with a short

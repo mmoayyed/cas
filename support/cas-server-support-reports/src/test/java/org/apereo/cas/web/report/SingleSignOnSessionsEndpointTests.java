@@ -5,9 +5,12 @@ import org.apereo.cas.CentralAuthenticationService;
 import org.apereo.cas.authentication.CoreAuthenticationTestUtils;
 import org.apereo.cas.configuration.CasConfigurationProperties;
 import org.apereo.cas.logout.slo.SingleLogoutRequestExecutor;
+import org.apereo.cas.mock.MockServiceTicket;
 import org.apereo.cas.mock.MockTicketGrantingTicket;
 import org.apereo.cas.services.RegisteredServiceTestUtils;
+import org.apereo.cas.ticket.AuthenticationAwareTicket;
 import org.apereo.cas.ticket.ProxyGrantingTicketImpl;
+import org.apereo.cas.ticket.TicketCatalog;
 import org.apereo.cas.ticket.expiration.NeverExpiresExpirationPolicy;
 import org.apereo.cas.ticket.proxy.ProxyGrantingTicket;
 import org.apereo.cas.ticket.registry.TicketRegistry;
@@ -234,6 +237,48 @@ class SingleSignOnSessionsEndpointTests extends AbstractCasEndpointTests {
             .andExpect(jsonPath("$.activeSsoSessions[0].authenticated_principal", equalTo(username)));
     }
 
+    /**
+     * Removing the sessions of the user id spelled in another case leaves the sessions and tickets of the user alone, since
+     * the sessions listed for that spelling are those of the exact user id only; removing them for the exact user id removes
+     * the sessions and the tickets left for the user, such as a service ticket whose session is gone.
+     *
+     * @throws Exception in case of failure
+     */
+    @Test
+    void verifySessionsAreRemovedForExactUserOnly() throws Exception {
+        val leftover = new MockServiceTicket("ST-" + UUID.randomUUID(), RegisteredServiceTestUtils.getService(),
+            new MockTicketGrantingTicket(username));
+        ticketRegistry.addTicket(leftover);
+        val ticketsOfUser = countTicketsOf(username);
+        assertTrue(ticketsOfUser >= 3, () -> "Tickets of user: " + ticketsOfUser);
+
+        val otherSpelling = username.toUpperCase(Locale.ROOT);
+        assertNotEquals(username, otherSpelling);
+        mockMvc.perform(delete("/actuator/ssoSessions/users/{username}", otherSpelling)
+                .accept(MediaType.APPLICATION_JSON))
+            .andExpect(status().isOk());
+        mockMvc.perform(delete("/actuator/ssoSessions")
+                .accept(MediaType.APPLICATION_JSON)
+                .queryParam("username", otherSpelling))
+            .andExpect(status().isOk());
+        assertEquals(ticketsOfUser, countTicketsOf(username));
+        assertNotNull(ticketRegistry.getTicket(leftover.getId()));
+        mockMvc.perform(get("/actuator/ssoSessions/users/{username}", username)
+                .accept(MediaType.APPLICATION_JSON))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.activeSsoSessions.length()", equalTo(1)));
+
+        mockMvc.perform(delete("/actuator/ssoSessions/users/{username}", username)
+                .accept(MediaType.APPLICATION_JSON))
+            .andExpect(status().isOk());
+        mockMvc.perform(get("/actuator/ssoSessions/users/{username}", username)
+                .accept(MediaType.APPLICATION_JSON))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.activeSsoSessions.length()", equalTo(0)));
+        assertEquals(0, countTicketsOf(username));
+        assertNull(ticketRegistry.getTicket(leftover.getId()));
+    }
+
     @Test
     void verifyRegistryIsReadInsideTicketTransaction() {
         val transactionActive = new ArrayList<Boolean>();
@@ -247,10 +292,19 @@ class SingleSignOnSessionsEndpointTests extends AbstractCasEndpointTests {
             return Stream.empty();
         });
         val endpoint = new SingleSignOnSessionsEndpoint(new DirectObjectProvider<>(registry), applicationContext,
-            applicationContext.getBean(CasConfigurationProperties.class), new DirectObjectProvider<>(mock(SingleLogoutRequestExecutor.class)));
+            applicationContext.getBean(CasConfigurationProperties.class), new DirectObjectProvider<>(mock(SingleLogoutRequestExecutor.class)),
+            new DirectObjectProvider<>(applicationContext.getBean(TicketCatalog.BEAN_NAME, TicketCatalog.class)));
         endpoint.getSsoSessions(new SingleSignOnSessionsEndpoint.SsoSessionsRequest());
         endpoint.getSsoSessionsForUser(username);
         assertEquals(List.of(true, true, true), transactionActive);
+    }
+
+    private long countTicketsOf(final String principal) {
+        try (val tickets = ticketRegistry.getTickets(ticket -> ticket instanceof final AuthenticationAwareTicket aware
+            && !ticket.isExpired() && aware.getAuthentication() != null
+            && principal.equals(aware.getAuthentication().getPrincipal().getId()))) {
+            return tickets.count();
+        }
     }
 
     @Test

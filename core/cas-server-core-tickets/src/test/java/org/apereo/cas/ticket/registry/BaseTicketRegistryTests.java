@@ -402,10 +402,16 @@ public abstract class BaseTicketRegistryTests {
             assertEquals(expected.getValue(), results.size());
             assertTrue(results.stream().allMatch(ticket -> ticket instanceof final TicketGrantingTicket tgt
                 && expected.getKey().equals(tgt.getAuthentication().getPrincipal().getId())));
-            assertEquals(expected.getValue(), ticketRegistry.query(new TicketRegistryQueryCriteria()
+            val undecoded = ticketRegistry.query(new TicketRegistryQueryCriteria()
                 .setType(TicketGrantingTicket.PREFIX)
                 .setPrincipal(expected.getKey())
-                .setDecode(false)).size(), () -> "Undecoded query of principal. useEncryption[" + useEncryption + ']');
+                .setDecode(false));
+            assertEquals(expected.getValue(), undecoded.size(), () -> "Undecoded query of principal. useEncryption[" + useEncryption + ']');
+            val cipherExecutor = ticketRegistry.getCipherExecutor();
+            if (cipherExecutor != null && cipherExecutor.isEnabled()) {
+                assertTrue(undecoded.stream().noneMatch(TicketGrantingTicket.class::isInstance),
+                    () -> "Undecoded query of principal returned decoded tickets: " + undecoded);
+            }
         }
         assertEquals(2, ticketRegistry.query(new TicketRegistryQueryCriteria()
             .setType(TicketGrantingTicket.PREFIX)

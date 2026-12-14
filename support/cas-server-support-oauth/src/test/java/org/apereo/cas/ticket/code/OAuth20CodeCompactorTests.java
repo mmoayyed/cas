@@ -75,7 +75,8 @@ class OAuth20CodeCompactorTests extends AbstractOAuth20Tests {
             result.getAuthentication().getAttributes().get(OAuth20Constants.DPOP_JKT));
         assertEquals(token.getAuthentication().getAttributes().get(OAuth20Constants.NONCE),
             result.getAuthentication().getAttributes().get(OAuth20Constants.NONCE));
-
+        assertEquals(token.getAuthentication().getAttributes().get(OAuth20Constants.REDIRECT_URI),
+            result.getAuthentication().getAttributes().get(OAuth20Constants.REDIRECT_URI));
     }
 
     static Stream<Arguments> codeProvider() {
@@ -86,7 +87,8 @@ class OAuth20CodeCompactorTests extends AbstractOAuth20Tests {
         return Stream.of(
             Arguments.of(service, RegisteredServiceTestUtils.getAuthentication("casuser",
                     Map.of(OAuth20Constants.DPOP_JKT, List.of("NzbLsXh8uDCcd-6MNwXF4W_7noWXFZAfHkxZsRGC9Xs"),
-                        OAuth20Constants.NONCE, List.of("n-0S6_WzA2Mj"))),
+                        OAuth20Constants.NONCE, List.of("n-0S6_WzA2Mj"),
+                        OAuth20Constants.REDIRECT_URI, List.of("https://code.oauth.org/callback?tenant=a,b|c:d#e"))),
                 tgt, Set.of("Scope1", "Scope2"), "code-challenge", "plain",
                 "clientid-code", Map.of(), OAuth20ResponseTypes.CODE, OAuth20GrantTypes.AUTHORIZATION_CODE),
             Arguments.of(service, authentication,

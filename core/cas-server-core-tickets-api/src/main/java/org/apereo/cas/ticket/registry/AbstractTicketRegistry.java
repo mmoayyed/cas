@@ -287,6 +287,29 @@ public abstract class AbstractTicketRegistry implements TicketRegistry {
         });
     }
 
+    /**
+     * Query the registry as every registry does by default, matching type, id, principal and expiry on the decoded
+     * tickets. When decoding is not asked and tickets are encrypted, each ticket is returned in the encoded form the
+     * registry stores, with its digested id and the encrypted ticket, rather than decoded. The encoded form is built
+     * again from the decoded ticket, so its ciphertext differs from the stored bytes while it carries the same ticket.
+     *
+     * @param criteria the criteria
+     * @return the tickets, decoded or encoded
+     */
+    @Override
+    public List<? extends Serializable> query(final TicketRegistryQueryCriteria criteria) {
+        val tickets = TicketRegistry.super.query(criteria);
+        if (criteria.isDecode() || !isCipherExecutorEnabled()) {
+            return tickets;
+        }
+        return tickets
+            .stream()
+            .map(Ticket.class::cast)
+            .map(Unchecked.function(this::encodeTicket))
+            .filter(Objects::nonNull)
+            .collect(Collectors.toList());
+    }
+
     protected long deleteSingleTicket(final Ticket ticket) {
         return 0;
     }

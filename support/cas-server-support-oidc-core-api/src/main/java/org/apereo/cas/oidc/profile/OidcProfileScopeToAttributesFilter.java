@@ -5,11 +5,11 @@ import org.apereo.cas.authentication.principal.Principal;
 import org.apereo.cas.authentication.principal.PrincipalFactory;
 import org.apereo.cas.authentication.principal.Service;
 import org.apereo.cas.configuration.CasConfigurationProperties;
-import org.apereo.cas.oidc.OidcConstants;
 import org.apereo.cas.oidc.claims.BaseOidcScopeAttributeReleasePolicy;
 import org.apereo.cas.oidc.claims.OidcRegisteredServiceAttributeReleasePolicy;
 import org.apereo.cas.oidc.claims.OidcScopeFreeAttributeReleasePolicy;
 import org.apereo.cas.oidc.scopes.OidcAttributeReleasePolicyFactory;
+import org.apereo.cas.oidc.services.OidcServiceRegistryListener;
 import org.apereo.cas.services.OidcRegisteredService;
 import org.apereo.cas.services.RegisteredService;
 import org.apereo.cas.services.RegisteredServiceAttributeReleasePolicyContext;
@@ -143,6 +143,20 @@ public class OidcProfileScopeToAttributesFilter extends DefaultOAuth20ProfileSco
         });
     }
 
+    /**
+     * The claims the service may receive. A service that defines no scope, or only scopes that release no claims of their
+     * own ({@link OidcServiceRegistryListener#CLAIMLESS_SCOPES}), releases what its assigned attribute release policy allows,
+     * whatever the requested scopes, as the service registry listener keeps that policy for it; any other service releases
+     * what the policies of the requested scopes it defines allow.
+     *
+     * @param scopes      the requested scopes
+     * @param principal   the principal
+     * @param service     the service
+     * @param oidcService the registered service
+     * @param accessToken the access token
+     * @return the claims
+     * @throws Throwable the throwable
+     */
     protected Map<String, List<Object>> getAttributesAllowedForService(
         final Collection<String> scopes,
         final Principal principal,
@@ -152,8 +166,7 @@ public class OidcProfileScopeToAttributesFilter extends DefaultOAuth20ProfileSco
             throws Throwable {
         val serviceScopes = oidcService.getScopes();
         LOGGER.trace("Scopes assigned to service definition [{}] are [{}]", oidcService.getName(), serviceScopes);
-        val scopeFree = serviceScopes.isEmpty() || (serviceScopes.size() == 1
-            && serviceScopes.contains(OidcConstants.StandardScopes.OPENID.getScope()));
+        val scopeFree = serviceScopes.isEmpty() || OidcServiceRegistryListener.CLAIMLESS_SCOPES.containsAll(serviceScopes);
         if (!scopeFree) {
             scopes.retainAll(serviceScopes);
             LOGGER.trace("Service definition [{}] will filter claims based on scopes [{}]", oidcService.getName(), scopes);

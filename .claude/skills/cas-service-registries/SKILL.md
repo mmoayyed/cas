@@ -38,8 +38,9 @@ description: "Services manager and service registries: lookups vs loads, caching
   with `401` (`stateless-ticket-registry-load`). Ordering the change does not help: the collection reads its indexes
   through weakly consistent `ConcurrentHashMap` iterators, so a lookup can miss both the old and the new service even
   when the new one is added first (`verifyIndexKeepsServiceFoundWhileReplaced` still saw misses). Reads and changes of
-  the index go through its read-write lock; `TransactionalIndexedCollection` is no drop-in, since it refuses replacing an
-  object with an equal one and `RegisteredService.equals` ignores the id.
+  the index go through `CasReentrantLock.readWrite()` (`read(...)` for lookups, `execute(...)` for changes);
+  `TransactionalIndexedCollection` is no drop-in, since it refuses replacing an object with an equal one and
+  `RegisteredService.equals` ignores the id.
 - The logout flow looks its `service` parameter up once per request: `AbstractLogoutAction` remembers the outcome,
   found or not, in the webflow request scope for the other logout actions of that request, and
   `DefaultLogoutRedirectionStrategy` looks the service up only when `cas.logout.follow-service-redirects` is on, then asks

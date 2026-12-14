@@ -2,22 +2,30 @@ package org.apereo.cas.mcp;
 
 import module java.base;
 import org.apereo.cas.ticket.ExpirationPolicy;
+import org.apereo.cas.ticket.Ticket;
 import org.apereo.cas.ticket.TicketFactory;
 import org.apereo.cas.ticket.TransientSessionTicket;
 import org.apereo.cas.ticket.TransientSessionTicketFactory;
+import org.apereo.cas.ticket.expiration.NeverExpiresExpirationPolicy;
 import org.apereo.cas.ticket.expiration.TimeoutExpirationPolicy;
 import org.apereo.cas.ticket.registry.TicketRegistry;
 import org.apereo.cas.util.DigestUtils;
+import org.apereo.cas.util.RandomUtils;
+import org.apereo.cas.util.concurrent.CasReentrantLock;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import lombok.val;
+import org.apache.commons.lang3.StringUtils;
+import org.jspecify.annotations.Nullable;
 import org.springframework.beans.factory.ObjectProvider;
 
 /**
  * This is {@link CasMcpSharedCounters}, counts that every CAS node sees, kept in the ticket registry: the recent failed
  * authentications of a client address at the MCP endpoint, and the recent calls of a caller to a tool. Each count is a
  * transient session ticket that holds the times of the recent events, no more of them than can matter, and that expires once
- * none of them can matter anymore; its identifier is a digest of what is counted. A ticket registry cannot add to a ticket
+ * none of them can matter anymore. Its identifier is a digest of what is counted keyed with a secret that every node reads
+ * from the ticket registry, so that nobody can tell the identifier of a count from what is counted, such as a client address,
+ * and remove or replace that count through another feature that handles tickets by identifier. A ticket registry cannot add to a ticket
  * atomically, so two nodes that record an event for the same key at the same instant may keep only one of them, which is
  * why each node checks its own exact count as well. When the ticket registry cannot be used, a count is empty, and only the
  * count of each node applies.
@@ -43,21 +51,39 @@ public class CasMcpSharedCounters {
      */
     static final String EVENTS = "events";
 
+    /**
+     * The identifier of the ticket that holds the secret that keys the identifiers of counts.
+     */
+    static final String SECRET_TICKET_ID = TransientSessionTicket.PREFIX + "-mcpcounters";
+
+    /**
+     * The property of the secret ticket that holds the secret.
+     */
+    static final String SECRET = "secret";
+
     private static final int DIGEST_LENGTH = 32;
+
+    private static final int SECRET_LENGTH = 64;
+
+    private static final Duration SECRET_REFRESH = Duration.ofMinutes(1);
+
+    private final CasReentrantLock lock = new CasReentrantLock();
+
+    private final AtomicReference<KeyingSecret> secret = new AtomicReference<>();
 
     private final ObjectProvider<TicketRegistry> ticketRegistry;
 
     private final ObjectProvider<TicketFactory> ticketFactory;
 
     /**
-     * The identifier of the ticket that holds a count.
+     * The identifier of the ticket that holds a count: a digest of the key, keyed with the secret of the counts.
      *
      * @param kind what is counted
      * @param key  whose events are counted
      * @return the ticket identifier
      */
-    public static String ticketIdOf(final String kind, final String key) {
-        return TransientSessionTicket.PREFIX + '-' + kind + '-' + DigestUtils.sha256(key).substring(0, DIGEST_LENGTH);
+    public String ticketIdOf(final String kind, final String key) {
+        return TransientSessionTicket.PREFIX + '-' + kind + '-' + DigestUtils.sha512Hmac(secret(), key).substring(0, DIGEST_LENGTH);
     }
 
     /**
@@ -113,6 +139,58 @@ public class CasMcpSharedCounters {
         return events;
     }
 
+    /**
+     * The secret that keys the identifiers of counts. It is kept once in the ticket registry, created by the first node that
+     * finds none, so that every node uses the same one, and read again once a minute, so that nodes that created one at the
+     * same moment, or after the ticket was removed, come to use the same one again. When the ticket registry cannot be used,
+     * the node keeps the secret it has, or makes one of its own, and its counts are then its own as well.
+     *
+     * @return the secret
+     */
+    private String secret() {
+        val now = Instant.now(Clock.systemUTC());
+        val current = secret.get();
+        if (current != null && now.isBefore(current.readAt().plus(SECRET_REFRESH))) {
+            return current.value();
+        }
+        return lock.execute(() -> {
+            val latest = secret.get();
+            if (latest != null && now.isBefore(latest.readAt().plus(SECRET_REFRESH))) {
+                return latest.value();
+            }
+            val value = readOrCreateSecret().orElseGet(() -> latest != null ? latest.value() : RandomUtils.randomAlphanumeric(SECRET_LENGTH));
+            secret.set(new KeyingSecret(value, now));
+            return value;
+        });
+    }
+
+    private Optional<String> readOrCreateSecret() {
+        try {
+            val registry = ticketRegistry.getObject();
+            val stored = secretOf(registry.getTicket(SECRET_TICKET_ID));
+            if (stored.isPresent()) {
+                return stored;
+            }
+            val created = RandomUtils.randomAlphanumeric(SECRET_LENGTH);
+            val factory = (TransientSessionTicketFactory) ticketFactory.getObject().get(TransientSessionTicket.class);
+            val properties = new HashMap<String, Serializable>();
+            properties.put(SECRET, created);
+            properties.put(ExpirationPolicy.class.getName(), NeverExpiresExpirationPolicy.INSTANCE);
+            registry.addTicket(factory.create(SECRET_TICKET_ID, properties));
+            return secretOf(registry.getTicket(SECRET_TICKET_ID)).or(() -> Optional.of(created));
+        } catch (final Throwable e) {
+            LOGGER.debug("Unable to read the secret of shared counts from the ticket registry: [{}]", e.getMessage());
+            return Optional.empty();
+        }
+    }
+
+    private static Optional<String> secretOf(final @Nullable Ticket ticket) {
+        if (ticket instanceof final TransientSessionTicket transientTicket && !transientTicket.isExpired()) {
+            return Optional.ofNullable(transientTicket.getPropertyAsString(SECRET)).filter(StringUtils::isNotBlank);
+        }
+        return Optional.empty();
+    }
+
     private Optional<TransientSessionTicket> find(final String id) {
         try {
             return Optional.ofNullable(ticketRegistry.getObject().getTicket(id, TransientSessionTicket.class))
@@ -134,5 +212,8 @@ public class CasMcpSharedCounters {
             .filter(event -> event.isAfter(since))
             .sorted()
             .toList();
+    }
+
+    private record KeyingSecret(String value, Instant readAt) {
     }
 }

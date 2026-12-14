@@ -22,6 +22,7 @@
     "--cas.multitenancy.json.location=file:${PWD}/ci/tests/puppeteer/scenarios/${SCENARIO}/tenants.json",
 
     "--cas.monitor.endpoints.json.location=file:${PWD}/ci/tests/puppeteer/scenarios/${SCENARIO}/users.json",
-    "--cas.monitor.endpoints.endpoint.health.access=ANONYMOUS"
+    "--cas.monitor.endpoints.endpoint.health.access=ANONYMOUS",
+    "--management.endpoint.health.access=UNRESTRICTED"
   ]
 }

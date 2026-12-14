@@ -110,7 +110,9 @@ says when to try again, before the person is asked to confirm it, and is recorde
 Other tools are not limited, and the tools a tool runs in turn, as `explainLogin` does, are not counted. Calls are counted by
 each CAS node and, in the ticket registry, for all nodes together; a call is refused when either count is over the limit.
 Since a ticket registry cannot add to a count atomically, calls made at the same instant on different nodes may count once
-in the shared count, but never in the count of each node.
+in the shared count, but never in the count of each node. Shared counts are named by a digest keyed with a secret that
+CAS creates once in the ticket registry and every node reads, so their names cannot be worked out from a client address
+or a user name.
 
 ### Metrics and Tracing
 

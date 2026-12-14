@@ -9,6 +9,8 @@ import org.apereo.cas.services.ServicesManager;
 import org.apereo.cas.services.UnauthorizedServiceException;
 import org.apereo.cas.test.CasTestExtension;
 import org.apereo.cas.ticket.Ticket;
+import org.apereo.cas.ticket.TransientSessionTicket;
+import org.apereo.cas.ticket.TransientSessionTicketFactory;
 import org.apereo.cas.ticket.registry.TicketRegistry;
 import org.apereo.cas.util.MockRequestContext;
 import org.apereo.cas.util.RandomUtils;
@@ -214,6 +216,30 @@ class DefaultDelegatedClientAuthenticationWebflowManagerTests {
         requestContext.setParameter(CasProtocolConstants.PARAMETER_SERVICE, RegisteredServiceTestUtils.CONST_TEST_URL);
         val service = delegatedClientAuthenticationWebflowManager.retrieve(requestContext, context, client);
         assertEquals(RegisteredServiceTestUtils.CONST_TEST_URL, service.getId());
+    }
+
+    /**
+     * A transient session ticket that the manager did not store as a delegated authentication request, such as one another
+     * feature keeps under an identifier anybody can compute, is refused as an unknown ticket is, and left in place.
+     */
+    @Test
+    void verifyTransientSessionTicketNotStoredByManagerIsRefusedAndKept() throws Throwable {
+        val factory = (TransientSessionTicketFactory) configurationContext.getTicketFactory().get(TransientSessionTicket.class);
+        val properties = new HashMap<String, Serializable>();
+        properties.put("events", new ArrayList<>(List.of(System.currentTimeMillis())));
+        val foreign = factory.create(TransientSessionTicket.PREFIX + "-mcpfailures-" + RandomUtils.randomAlphanumeric(32), properties);
+        ticketRegistry.addTicket(foreign);
+        val client = new SAML2Client(new SAML2Configuration());
+
+        requestContext.setParameter(DelegatedClientAuthenticationWebflowManager.PARAMETER_CLIENT_ID, foreign.getId());
+        assertThrows(UnauthorizedServiceException.class,
+            () -> delegatedClientAuthenticationWebflowManager.retrieve(requestContext, context, client));
+        assertNotNull(ticketRegistry.getTicket(foreign.getId()));
+
+        requestContext.setParameter(DelegatedClientAuthenticationWebflowManager.PARAMETER_CLIENT_ID,
+            TransientSessionTicket.PREFIX + '-' + RandomUtils.randomAlphanumeric(32));
+        assertThrows(UnauthorizedServiceException.class,
+            () -> delegatedClientAuthenticationWebflowManager.retrieve(requestContext, context, client));
     }
 
     @Test

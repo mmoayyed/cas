@@ -35,7 +35,9 @@ or classpath and referenced in the application registration entry as follows:
 {% tab clientjwks URL Resource %}
 
 CAS requires a direct route to a remote JWKS URL. It resolves the hostname once and connects to an address from the
-validated set. Private and loopback addresses are allowed. A key set larger than 1 MiB is not read. The application registration entry can reference a remote
+validated set. Private and loopback addresses are allowed. A key set larger than 1 MiB is not read. A key set at an `https` URL
+is requested with the TLS settings of the [HTTP client of CAS](../authentication/Configuring-Proxy-Authentication.html#handling-ssl-enabled-proxy-urls),
+such as its trust store and host name verification. The application registration entry can reference a remote
 key set as follows:
 
 ```json

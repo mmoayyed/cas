@@ -7,6 +7,7 @@ import org.apereo.cas.config.CasInterruptAutoConfiguration;
 import org.apereo.cas.configuration.CasConfigurationProperties;
 import org.apereo.cas.test.CasTestExtension;
 import org.apereo.cas.util.spring.boot.SpringBootTestAutoConfigurations;
+import lombok.val;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -46,6 +47,17 @@ class CasInterruptConfigurationTests {
     @Test
     void verifyOperation() {
         assertEquals(2, interruptInquirer.getInterruptInquirers().size());
+    }
+
+    /**
+     * Reading the inquirers while another caller reads them, as concurrent logins and the interrupts endpoint do, leaves
+     * the first caller's inquirers untouched.
+     */
+    @Test
+    void verifyInquirersReadWhileReading() {
+        val inquirers = interruptInquirer.getInterruptInquirers();
+        assertDoesNotThrow(() -> inquirers.forEach(_ -> interruptInquirer.getInterruptInquirers()));
+        assertEquals(inquirers, interruptInquirer.getInterruptInquirers());
     }
 
 }

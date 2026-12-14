@@ -45,7 +45,7 @@ import jakarta.servlet.http.HttpServletResponse;
 class CasWebAppConfiguration {
     @RefreshScope(proxyMode = ScopedProxyMode.DEFAULT)
     @Bean
-    @ConditionalOnMissingBean(name = "casThemeChangeInterceptor")
+    @ConditionalOnMissingBean(name = "themeChangeInterceptor")
     public HandlerInterceptor themeChangeInterceptor(
         @Qualifier("themeResolver") final ThemeResolver themeResolver,
         final CasConfigurationProperties casProperties) {

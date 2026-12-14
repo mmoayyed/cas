@@ -4,8 +4,11 @@ import module java.base;
 import org.apereo.cas.oidc.AbstractOidcTests;
 import org.apereo.cas.oidc.jwks.generator.OidcJsonWebKeystoreGeneratorService;
 import org.apereo.cas.util.MockWebServer;
+import org.apereo.cas.util.http.HttpClient;
+import org.apereo.cas.util.http.SimpleHttpClientFactoryBean;
 import lombok.val;
 import org.apache.commons.lang3.StringUtils;
+import org.apache.hc.client5.http.ssl.DefaultHostnameVerifier;
 import org.jose4j.jwk.EcJwkGenerator;
 import org.jose4j.jwk.EllipticCurveJsonWebKey;
 import org.jose4j.jwk.JsonWebKey;
@@ -19,7 +22,9 @@ import org.jose4j.jws.JsonWebSignature;
 import org.jose4j.keys.EllipticCurves;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.springframework.context.support.StaticApplicationContext;
 import org.springframework.core.io.ByteArrayResource;
+import org.springframework.core.io.ClassPathResource;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import static org.junit.jupiter.api.Assertions.*;
@@ -125,6 +130,50 @@ class OidcJsonWebKeyStoreUtilsTests extends AbstractOidcTests {
                 dns.verify(() -> InetAddress.getAllByName(host));
             }
             assertEquals(1, server.getRequestCount());
+        }
+    }
+
+    /**
+     * Keys published at an {@code https} URL are requested with the TLS settings of the CAS HTTP client: a server whose
+     * self-signed certificate is in the trust store of that client is trusted, as it is not with the trust of the JVM.
+     * The trusted request goes first, since the server may stop answering after a handshake that the client gave up.
+     */
+    @Test
+    void verifyKeysPublishedOverTlsUseCasHttpClient() throws Throwable {
+        val key = RsaJwkGenerator.generateJwk(2048);
+        key.setKeyId("published-over-tls");
+        key.setUse(Use.SIGNATURE);
+        val service = getOidcRegisteredService(UUID.randomUUID().toString());
+
+        val serverKeyStore = KeyStore.getInstance("JKS");
+        try (val input = new ClassPathResource("localhost.keystore").getInputStream()) {
+            serverKeyStore.load(input, "changeit".toCharArray());
+        }
+        val trustStore = KeyStore.getInstance(KeyStore.getDefaultType());
+        trustStore.load(null, null);
+        trustStore.setCertificateEntry("localhost", serverKeyStore.getCertificate("cas"));
+        val trustManagerFactory = TrustManagerFactory.getInstance(TrustManagerFactory.getDefaultAlgorithm());
+        trustManagerFactory.init(trustStore);
+        val sslContext = SSLContext.getInstance("TLS");
+        sslContext.init(null, trustManagerFactory.getTrustManagers(), null);
+        val httpClientFactory = new SimpleHttpClientFactoryBean();
+        httpClientFactory.setSslContext(sslContext);
+        httpClientFactory.setHostnameVerifier(new DefaultHostnameVerifier());
+
+        try (val server = new MockWebServer(true, new JsonWebKeySet(key).toJson());
+             val trustingContext = new StaticApplicationContext()) {
+            server.start();
+            trustingContext.getBeanFactory().registerSingleton(HttpClient.BEAN_NAME_HTTPCLIENT_NO_REDIRECT, httpClientFactory.getObject());
+            trustingContext.refresh();
+            service.setJwks("https://localhost:%s/jwks".formatted(server.getPort()));
+
+            val published = OidcJsonWebKeyStoreUtils.getJsonWebKeySet(service, trustingContext, Optional.of(OidcJsonWebKeyUsage.SIGNING));
+            assertEquals("published-over-tls", published.orElseThrow().getJsonWebKeys().getFirst().getKeyId());
+            assertEquals(1, server.getRequestCount());
+
+            assertTrue(OidcJsonWebKeyStoreUtils.getJsonWebKeySet(service, applicationContext, Optional.of(OidcJsonWebKeyUsage.SIGNING)).isEmpty());
+        } finally {
+            httpClientFactory.destroy();
         }
     }
 

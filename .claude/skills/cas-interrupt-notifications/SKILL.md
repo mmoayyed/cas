@@ -27,3 +27,8 @@ description: "Review and change interrupt notifications: InterruptWebflowConfigu
   login flow, which stops at the first interrupting inquirer, it asks every inquirer and reports each response or failure
   plus the first interrupt; it does not evaluate the service interrupt policy's attribute, script or force conditions.
   Scenario coverage: a row in `actuator-endpoint-roles` and a call in `interrupt-aftersso-login-groovy`.
+- `DefaultInterruptInquiryExecutionPlan.getInterruptInquirers()` returns an ordered copy of a `CopyOnWriteArrayList`.
+  It used to sort the registered `ArrayList` in place on every call, so a login or an `interrupts` endpoint call that
+  read the list while another caller sorted it failed with `ConcurrentModificationException`
+  (`InterruptInquiryEndpointTests`, `CasInterruptConfigurationTests.verifyInquirersReadWhileReading`). Never sort or
+  otherwise change a shared list from a getter.

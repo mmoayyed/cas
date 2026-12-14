@@ -93,7 +93,8 @@ class OidcJwtAuthenticatorRsaTests extends AbstractOidcTests {
     }
 
     private Optional<OAuth20UserProfile> authenticateWithAudience(final OidcJwtAuthenticator auth, final Map<String, Object> headers,
-                                                                  final String... audience) throws Throwable {
+                                                                  final String... audience)
+            throws Throwable {
         val request = new MockHttpServletRequest();
         val registeredService = getOidcRegisteredService();
         registeredService.setClientId(UUID.randomUUID().toString());

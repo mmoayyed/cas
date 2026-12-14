@@ -4,8 +4,11 @@ import module java.base;
 import org.apereo.cas.authentication.CoreAuthenticationUtils;
 import org.apereo.cas.configuration.CasConfigurationProperties;
 import org.apereo.cas.logout.slo.SingleLogoutRequestExecutor;
+import org.apereo.cas.ticket.AuthenticationAwareTicket;
 import org.apereo.cas.ticket.IdleExpirationPolicy;
 import org.apereo.cas.ticket.Ticket;
+import org.apereo.cas.ticket.TicketCatalog;
+import org.apereo.cas.ticket.TicketDefinition;
 import org.apereo.cas.ticket.TicketGrantingTicket;
 import org.apereo.cas.ticket.proxy.ProxyGrantingTicket;
 import org.apereo.cas.ticket.registry.TicketRegistry;
@@ -13,6 +16,7 @@ import org.apereo.cas.ticket.registry.TicketRegistryQueryCriteria;
 import org.apereo.cas.util.DateTimeUtils;
 import org.apereo.cas.util.ISOStandardDateFormat;
 import org.apereo.cas.util.LoggingUtils;
+import org.apereo.cas.util.function.FunctionUtils;
 import org.apereo.cas.web.BaseCasRestActuatorEndpoint;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
@@ -71,14 +75,18 @@ public class SingleSignOnSessionsEndpoint extends BaseCasRestActuatorEndpoint {
 
     private final ObjectProvider<SingleLogoutRequestExecutor> singleLogoutRequestExecutor;
 
+    private final ObjectProvider<TicketCatalog> ticketCatalogProvider;
+
     public SingleSignOnSessionsEndpoint(
         final ObjectProvider<TicketRegistry> ticketRegistry,
         final ConfigurableApplicationContext applicationContext,
         final CasConfigurationProperties casProperties,
-        final ObjectProvider<SingleLogoutRequestExecutor> singleLogoutRequestExecutor) {
+        final ObjectProvider<SingleLogoutRequestExecutor> singleLogoutRequestExecutor,
+        final ObjectProvider<TicketCatalog> ticketCatalog) {
         super(casProperties, applicationContext);
         this.ticketRegistryProvider = ticketRegistry;
         this.singleLogoutRequestExecutor = singleLogoutRequestExecutor;
+        this.ticketCatalogProvider = ticketCatalog;
     }
 
     /**
@@ -114,7 +122,8 @@ public class SingleSignOnSessionsEndpoint extends BaseCasRestActuatorEndpoint {
      * @return the sso sessions for user
      */
     @DeleteMapping(path = "/users/{username}", produces = MediaType.APPLICATION_JSON_VALUE)
-    @Operation(summary = "Destroy all single sign-on sessions for username. " + MESSAGE_FEATURE_SUPPORTED_TICKET_REGISTRY,
+    @Operation(summary = "Destroy all single sign-on sessions and remaining tickets for username, matched exactly, case included. "
+        + MESSAGE_FEATURE_SUPPORTED_TICKET_REGISTRY,
         parameters = @Parameter(name = "username", required = true, in = ParameterIn.PATH, description = "The username to look up"))
     public Map<String, Object> destroySsoSessionsForUser(
         @PathVariable final String username,
@@ -183,7 +192,9 @@ public class SingleSignOnSessionsEndpoint extends BaseCasRestActuatorEndpoint {
     }
 
     /**
-     * Destroy sso sessions map.
+     * Destroy sso sessions map. With a username, the sessions of that exact user id are destroyed, and then the tickets
+     * left for that exact user id, such as tokens that outlive the sessions; the sessions and tickets of the same user id
+     * spelled in another case are left alone, as the sessions listed for a username are those of the exact user id.
      *
      * @param ssoSessionsRequest the sso sessions request
      * @param request            the request
@@ -193,7 +204,8 @@ public class SingleSignOnSessionsEndpoint extends BaseCasRestActuatorEndpoint {
     @Operation(summary = "Remove single sign-on session for type and user",
         parameters = {
             @Parameter(name = "type", in = ParameterIn.QUERY, description = "Type of sessions to retrieve (ALL, DIRECT, PROXIED)"),
-            @Parameter(name = "username", in = ParameterIn.QUERY, description = "Username assigned to each session"),
+            @Parameter(name = "username", in = ParameterIn.QUERY,
+                description = "Username assigned to each session, matched exactly, case included; its remaining tickets are removed as well"),
             @Parameter(name = "from", schema = @Schema(type = "integer"), in = ParameterIn.QUERY, description = "Starting position/index of the query"),
             @Parameter(name = "count", schema = @Schema(type = "integer"), in = ParameterIn.QUERY, description = "Total number of sessions to return")
         })
@@ -218,7 +230,7 @@ public class SingleSignOnSessionsEndpoint extends BaseCasRestActuatorEndpoint {
                 }
             });
             ticketGrantingTickets.forEach(ticketId -> sessionsMap.put(ticketId, destroySsoSession(ticketId, request, response)));
-            val deletedCount = sessionsMap.size() + getTicketRegistryProvider().getObject().deleteTicketsFor(ssoSessionsRequest.getUsername());
+            val deletedCount = sessionsMap.size() + deleteTicketsOfUser(ssoSessionsRequest.getUsername());
             sessionsMap.put("deleted", deletedCount);
             return sessionsMap;
         }
@@ -372,6 +384,39 @@ public class SingleSignOnSessionsEndpoint extends BaseCasRestActuatorEndpoint {
         val transactionTemplate = new TransactionTemplate(transactionManager);
         transactionTemplate.setReadOnly(true);
         return Objects.requireNonNullElseGet(transactionTemplate.execute(_ -> reader.get()), List::of);
+    }
+
+    /**
+     * Delete the tickets of a user id, such as tokens, that remain once the user's sessions are destroyed. Each kind of
+     * ticket that carries an authentication is asked for by user id, which registries answer from what they index by user
+     * and may match regardless of case, and only the tickets whose user id is exactly the given one are deleted. The
+     * registry's own removal of a user's tickets is not used for that reason: it matches the user id regardless of case.
+     *
+     * @param username the user id
+     * @return the number of tickets deleted
+     */
+    private long deleteTicketsOfUser(final String username) {
+        val registry = ticketRegistryProvider.getObject();
+        val ticketIds = readInTicketTransaction(() -> ticketCatalogProvider.getObject()
+            .findTicketImplementations(AuthenticationAwareTicket.class)
+            .stream()
+            .map(TicketDefinition::getPrefix)
+            .distinct()
+            .flatMap(prefix -> registry.query(new TicketRegistryQueryCriteria()
+                .setType(prefix)
+                .setPrincipal(username)
+                .setDecode(true)).stream())
+            .filter(AuthenticationAwareTicket.class::isInstance)
+            .map(AuthenticationAwareTicket.class::cast)
+            .filter(ticket -> ticket.getAuthentication() != null
+                && Strings.CS.equals(username, ticket.getAuthentication().getPrincipal().getId()))
+            .map(Ticket::getId)
+            .distinct()
+            .toList());
+        return ticketIds
+            .stream()
+            .mapToLong(ticketId -> FunctionUtils.doAndHandle(() -> (long) registry.deleteTicket(ticketId), _ -> 0L).get())
+            .sum();
     }
 
     private Stream<Map<String, Object>> getActiveSsoSessions(final SsoSessionsRequest ssoSessionsRequest) {

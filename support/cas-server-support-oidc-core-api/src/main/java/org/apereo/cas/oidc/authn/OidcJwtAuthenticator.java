@@ -66,9 +66,7 @@ import jakarta.servlet.http.HttpServletRequest;
  * {@code rfc7523bis}, which closes the audience injection attack on {@code private_key_jwt}; OpenID Federation 1.0,
  * section 12.1.1.2): the token endpoint URLs that RFC 7523 and OpenID Connect Core once allowed are refused. An assertion
  * that is explicitly typed must be typed {@code client-authentication+jwt}, so that a JWT made for another purpose, such
- * as a DPoP proof or a request object, is never taken for one. The token endpoint of the issuer is accepted as well only
- * while {@code cas.authn.oidc.core.accept-token-endpoint-client-assertion-audience} is turned on, for clients that cannot
- * address the issuer yet.
+ * as a DPoP proof or a request object, is never taken for one. 
  *
  * @author Misagh Moayyed
  * @since 6.1.0

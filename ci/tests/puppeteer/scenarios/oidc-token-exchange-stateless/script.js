@@ -68,6 +68,24 @@ async function refreshWithDeviceSecret(refreshToken, deviceSecret) {
     });
 }
 
+/**
+ * The application's scopes are only openid and device_sso, neither of which releases claims of its own, so it keeps its
+ * attribute release policy and releases its allowed attributes, whatever the requested scopes. With the code flow they are
+ * not ID token claims, which the discovery claims settle; the userinfo endpoint returns them.
+ */
+async function verifyReleasedClaims(accessToken) {
+    await cas.log("An application with only the openid and device_sso scopes releases what its attribute release policy allows");
+    const profile = await cas.doGet("https://localhost:8443/cas/oidc/profile", (res) => res.data, (error) => {
+        throw `Operation failed to fetch the user profile: ${error}`;
+    }, {"Authorization": `Bearer ${accessToken}`});
+    assert.equal(profile.sub, "casuser");
+    assert.equal(profile.attributes.firstName, "CAS");
+    assert.equal(profile.attributes.lastName, "Apereo");
+    assert.equal(profile.attributes.displayName, "ApereoCAS");
+    assert.equal(profile.attributes.mail, "casuser2@apereo.org");
+    assert.equal(profile.attributes.email, undefined, "email is not among the attributes the policy allows");
+}
+
 async function verifyDeviceSecretIsReissuedOnRefresh() {
     const browser = await cas.newBrowser(cas.browserOptions());
     try {
@@ -91,12 +109,14 @@ async function verifyDeviceSecretIsReissuedOnRefresh() {
             const idToken = await cas.decodeJwt(res.data.id_token);
             assert(idToken.ds_hash === deviceSecretHash(res.data.device_secret));
             return {
+                access_token: res.data.access_token,
                 refresh_token: res.data.refresh_token,
                 device_secret: res.data.device_secret
             };
         }, (error) => {
             throw `Operation failed to obtain access token: ${error}`;
         });
+        await verifyReleasedClaims(tokens.access_token);
 
         await cas.log("A stateless ticket registry records no device secret, so a refresh with a device secret issues a new one");
         const refreshed = await refreshWithDeviceSecret(tokens.refresh_token, tokens.device_secret);

@@ -2,6 +2,7 @@ package org.apereo.cas.util.concurrent;
 
 import module java.base;
 import lombok.val;
+import org.jooq.lambda.Unchecked;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
@@ -86,6 +87,55 @@ class CasReentrantLockTests {
             assertNull(contended.get(30, TimeUnit.SECONDS));
             release.countDown();
             assertEquals("held", holder.get(30, TimeUnit.SECONDS));
+        }
+    }
+
+    /**
+     * Readers of a read-write lock hold it together, and a change waits until they are done; the waiting is established
+     * by latches rather than by durations.
+     *
+     * @throws Exception in case the tasks cannot be started or joined
+     */
+    @Test
+    void verifyReadersShareReadWriteLock() throws Exception {
+        val lock = CasReentrantLock.readWrite();
+        val inside = new CountDownLatch(2);
+        val release = new CountDownLatch(1);
+        try (val executor = Executors.newVirtualThreadPerTaskExecutor()) {
+            val readers = Stream.of("first", "second")
+                .map(name -> executor.submit(() -> lock.read(() -> {
+                    inside.countDown();
+                    return Unchecked.supplier(() -> release.await(30, TimeUnit.SECONDS) ? name : null).get();
+                })))
+                .toList();
+            assertTrue(inside.await(30, TimeUnit.SECONDS));
+            val change = executor.submit(() -> lock.execute(() -> "changed"));
+            assertThrows(TimeoutException.class, () -> change.get(250, TimeUnit.MILLISECONDS));
+            release.countDown();
+            assertEquals("changed", change.get(30, TimeUnit.SECONDS));
+            assertEquals("first", readers.getFirst().get(30, TimeUnit.SECONDS));
+            assertEquals("second", readers.getLast().get(30, TimeUnit.SECONDS));
+        }
+        assertEquals("read", lock.execute(() -> lock.read(() -> "read")));
+    }
+
+    @Test
+    void verifyReadOfExclusiveLock() throws Exception {
+        val lock = new CasReentrantLock();
+        val acquired = new CountDownLatch(1);
+        val release = new CountDownLatch(1);
+        try (val executor = Executors.newVirtualThreadPerTaskExecutor()) {
+            val holder = executor.submit(() -> lock.executeAndThrow(() -> {
+                acquired.countDown();
+                release.await();
+                return "held";
+            }));
+            assertTrue(acquired.await(30, TimeUnit.SECONDS));
+            val reader = executor.submit(() -> lock.read(() -> "read"));
+            assertThrows(TimeoutException.class, () -> reader.get(250, TimeUnit.MILLISECONDS));
+            release.countDown();
+            assertEquals("held", holder.get(30, TimeUnit.SECONDS));
+            assertEquals("read", reader.get(30, TimeUnit.SECONDS));
         }
     }
 

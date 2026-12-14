@@ -81,7 +81,8 @@ Writing the scenario scripts themselves is in the `cas-puppeteer-scenarios` skil
   to `INFO` locally to see every batch). It publishes only the OTLP ports (4317/4318; 8888 belongs to the config server
   scenarios) and polls `POST /v1/traces` for a 200 rather than sleeping.
 - A scenario that navigates to `https://localhost:9859/anything/...` needs `ci/tests/httpbin/run-httpbin-server.sh` among its init scripts; without it the redirect lands on `chrome-error://` and the ticket assertion fails.
-- httpbin is the PSF-maintained fork of the original (`ghcr.io/psf/httpbin`, listening on 8080, published as 9889)
+- httpbin is the PSF-maintained fork of the original (`ghcr.io/psf/httpbin:0.10.2`, listening on 8080, published as 9889;
+  images 0.10.3 and later exit at startup, "gevent worker requires gevent 24.10.1 or higher", psf/httpbin#69)
   behind `fsouza/docker-ssl-proxy` for TLS on 9859 (`TARGET_PORT: 8080`); `run-httpbin-server.sh` returns only once both
   ports answer. Do not swap in go-httpbin: it encodes every header, query and form value as a list of strings, and
   about 30 scenarios read `.form.SAMLResponse`, `.form.code`, `.args.state` and the like as strings.

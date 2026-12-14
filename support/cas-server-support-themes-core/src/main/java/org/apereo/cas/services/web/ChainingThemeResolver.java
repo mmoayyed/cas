@@ -14,6 +14,7 @@ import org.apache.commons.lang3.Strings;
 import org.jspecify.annotations.NonNull;
 import org.springframework.beans.factory.ObjectProvider;
 import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
 import static org.springframework.util.ResourceUtils.CLASSPATH_URL_PREFIX;
 
 /**
@@ -62,6 +63,27 @@ public class ChainingThemeResolver extends AbstractThemeResolver {
         }
         LOGGER.trace("No specific theme could be found. Using default theme [{}]", getDefaultThemeName());
         return getDefaultThemeName();
+    }
+
+    /**
+     * Hand a theme that a request chose, such as through the theme parameter, to the resolvers of the chain, so that those
+     * that remember a theme (the theme cookie and the HTTP session) use it for this request and the next ones. Only a plain
+     * identifier that names a defined theme is passed on; a blank name resets the remembered theme, and any other name is
+     * ignored, leaving the remembered theme as it was.
+     *
+     * @param request   the request
+     * @param response  the response
+     * @param themeName the theme name, or a blank one to reset it
+     */
+    @Override
+    public void setThemeName(final HttpServletRequest request, final HttpServletResponse response, final String themeName) {
+        if (StringUtils.isBlank(themeName)) {
+            chain.forEach(resolver -> resolver.setThemeName(request, response, StringUtils.EMPTY));
+        } else if (isValidThemeName(themeName) && isThemeDefined(themeName)) {
+            chain.forEach(resolver -> resolver.setThemeName(request, response, themeName));
+        } else {
+            LOGGER.debug("Ignoring request to change to an invalid or undefined theme");
+        }
     }
 
     protected boolean isThemeDefined(final String themeName) {

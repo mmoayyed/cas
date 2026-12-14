@@ -106,7 +106,8 @@ public class TicketRegistryEndpoint extends BaseCasRestActuatorEndpoint {
                 in = ParameterIn.QUERY),
             @Parameter(name = "decode", required = false,
                 schema = @Schema(type = "boolean"),
-                description = "Whether the registry should return objects in raw form or decode and transform and check each ticket",
+                description = "Whether the registry should decode each ticket, or return what it stores: encoded tickets when tickets are encrypted, "
+                    + "or the keys of the tickets, depending on the registry. The type, id and principal are honoured either way",
                 in = ParameterIn.QUERY),
             @Parameter(name = "count",
                 schema = @Schema(type = "integer"),

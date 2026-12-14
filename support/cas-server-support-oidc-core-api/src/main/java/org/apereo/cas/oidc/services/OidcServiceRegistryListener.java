@@ -32,15 +32,15 @@ import lombok.val;
 @Slf4j
 @RequiredArgsConstructor
 public class OidcServiceRegistryListener implements ServiceRegistryListener {
-    @Serial
-    private static final long serialVersionUID = -2492163812728091841L;
-
     /**
      * Scopes that release no claims of their own: a service that defines no other scope keeps the attribute release
      * policy assigned to it, as it would without scopes.
      */
-    private static final Set<String> CLAIMLESS_SCOPES = Set.of(OidcConstants.StandardScopes.OPENID.getScope(),
+    public static final Set<String> CLAIMLESS_SCOPES = Set.of(OidcConstants.StandardScopes.OPENID.getScope(),
         OidcConstants.StandardScopes.DEVICE_SSO.getScope());
+
+    @Serial
+    private static final long serialVersionUID = -2492163812728091841L;
 
     private final OidcAttributeReleasePolicyFactory attributeReleasePolicyFactory;
 

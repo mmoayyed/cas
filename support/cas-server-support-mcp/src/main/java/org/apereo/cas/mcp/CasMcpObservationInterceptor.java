@@ -19,7 +19,9 @@ import org.springframework.beans.factory.ObjectProvider;
  * with a tracing module, each call is a span, a child of the span of the HTTP request, which takes its parent from the
  * trace context headers the client sends. A tool that calls other tools is observed once: the calls it makes, on its own
  * thread or on another thread that carries the call with {@link #carryObservedCall(ScopedValue.Carrier)}, are not.
- * It runs outside method security, so denied calls are observed too.
+ * It runs outside method security, so denied calls are observed too. A call that fails is recorded with the class name of
+ * what it threw and nothing else: exception messages, causes and stack traces can carry people's names, directory entries or
+ * queries, and tracing would send them to the tracing backend with the span.
  *
  * @author Misagh Moayyed
  * @since 8.2.0
@@ -80,7 +82,7 @@ public class CasMcpObservationInterceptor implements MethodInterceptor {
             return result;
         } catch (final Throwable e) {
             observation.lowCardinalityKeyValue(OUTCOME, outcomeOf(CasMcpOperation.Outcome.of(e)));
-            observation.error(e);
+            observation.error(new ObservedFailure(e));
             throw e;
         } finally {
             observation.stop();
@@ -89,5 +91,18 @@ public class CasMcpObservationInterceptor implements MethodInterceptor {
 
     private static String outcomeOf(final CasMcpOperation.Outcome outcome) {
         return outcome.name().toLowerCase(Locale.ENGLISH);
+    }
+
+    /**
+     * The failure of an observed call, as observation handlers see it: the class name of what the call threw, without its
+     * message, cause or stack trace.
+     */
+    static final class ObservedFailure extends Exception {
+        @Serial
+        private static final long serialVersionUID = -4162367906436258217L;
+
+        ObservedFailure(final Throwable failure) {
+            super(failure.getClass().getName(), null, false, false);
+        }
     }
 }

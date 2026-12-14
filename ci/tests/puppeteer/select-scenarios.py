@@ -10,7 +10,8 @@ Selects the puppeteer scenarios a functional test run should execute, as a JSON 
    one that needs an environment variable (a secret) that is not set, and one outside its conditions.runsOn window.
 3. With --changed-files, the scenarios are narrowed to those the changed files can affect, plus the smoke scenarios.
    A change that may affect any scenario (core, api, webapp and build files, the puppeteer harness, or a support module
-   every web application includes) selects every scenario. Unit tests, documentation and agent files affect none.
+   every web application includes) selects every scenario. Unit tests, documentation (and its ci/docs tooling) and
+   agent files affect none.
    A support module change selects the scenarios whose dependencies include that module or any module that depends on
    it. A change under ci/tests/<folder> selects the scenarios whose files refer to that folder, directly or through
    another ci/tests script. Anything the rules do not know selects every scenario.
@@ -34,7 +35,7 @@ WEBAPP_CONVENTIONS = os.path.join(ROOT, "buildSrc", "src", "main", "groovy",
 # Web applications the functional tests never build; the native one includes modules dynamically for AOT.
 EXCLUDED_WEBAPPS = {":webapp:cas-server-webapp-native"}
 
-IGNORED_PREFIXES = ("docs/", ".claude/", ".idea/", ".well-known/", "style/", "etc/loadtests/", ".github/")
+IGNORED_PREFIXES = ("docs/", "ci/docs/", ".claude/", ".idea/", ".well-known/", "style/", "etc/loadtests/", ".github/")
 IGNORED_FILES = {".gitignore", ".gitattributes", ".codespellrc", "LICENSE", "NOTICE", "lombok.config"}
 EVERYTHING_PATHS = (".github/workflows/functional-tests.yml",)
 

@@ -15,6 +15,7 @@ import org.apereo.cas.support.oauth.profile.DefaultOAuth20UserProfile;
 import org.apereo.cas.support.oauth.profile.OAuth20UserProfile;
 import org.apereo.cas.ticket.TicketGrantingTicket;
 import org.apereo.cas.ticket.accesstoken.OAuth20AccessToken;
+import org.apereo.cas.ticket.code.OAuth20Code;
 import org.apereo.cas.util.jwt.JsonWebTokenSigner;
 import org.apereo.cas.validation.CasProtocolViewFactory;
 import org.apereo.cas.web.flow.CasWebflowConstants;
@@ -144,7 +145,9 @@ class OidcAuthorizeEndpointControllerTests {
     /**
      * Denying consent answers the client with {@code access_denied} at the redirect URI of the authorization request, as
      * granting it would: the pushed authorization request or the request object decides the redirect URI, the state and
-     * the response mode, and the issuer is sent as in any other authorization response (RFC 9207).
+     * the response mode, and the issuer is sent as in any other authorization response (RFC 9207). Granting it issues a
+     * code bound to the redirect URI that the pushed authorization request or the request object named, which the token
+     * request must then repeat.
      */
     @Nested
     @Import(PostResponseViewTestConfiguration.class)
@@ -217,6 +220,54 @@ class OidcAuthorizeEndpointControllerTests {
             assertEquals(STATE, parameters.get(OAuth20Constants.STATE));
             assertEquals(ISSUER, parameters.get(OidcConstants.ISS));
             assertFalse(parameters.containsKey(OAuth20Constants.CODE));
+        }
+
+        @Test
+        void verifyPushedAuthorizationRequestBindsRedirectUriToCode() throws Throwable {
+            val id = UUID.randomUUID().toString();
+            val service = getOidcRegisteredService(id);
+            service.setBypassApprovalPrompt(true);
+            servicesManager.save(service);
+
+            val pushed = mockMvc.perform(post("/cas/oidc/" + OidcConstants.PUSHED_AUTHORIZE_URL)
+                    .param(OAuth20Constants.CLIENT_ID, id)
+                    .param(OAuth20Constants.CLIENT_SECRET, service.getClientSecrets().getFirst().getValue())
+                    .param(OAuth20Constants.REDIRECT_URI, "https://oauth.example.org/pushed")
+                    .param(OAuth20Constants.RESPONSE_TYPE, OAuth20ResponseTypes.CODE.getType())
+                    .param(OAuth20Constants.SCOPE, "openid profile")
+                    .param(OAuth20Constants.STATE, STATE)
+                    .with(withHttpRequestProcessor()))
+                .andReturn();
+            assertEquals(HttpStatus.CREATED.value(), pushed.getResponse().getStatus());
+            val requestUri = JsonPath.read(pushed.getResponse().getContentAsString(), "$.request_uri").toString();
+
+            val authorizeUrl = "https://sso.example.org/cas/oidc/%s?client_id=%s&request_uri=%s".formatted(
+                OidcConstants.AUTHORIZE_URL, id, URLEncoder.encode(requestUri, StandardCharsets.UTF_8));
+            val code = getIssuedCode(perform(authorizeUrl, seedAuthenticatedSession(id)), "https://oauth.example.org/pushed");
+            assertEquals(List.of("https://oauth.example.org/pushed"), code.getAuthentication().getAttributes().get(OAuth20Constants.REDIRECT_URI));
+        }
+
+        @Test
+        void verifyRequestObjectBindsRedirectUriToCode() throws Throwable {
+            val id = UUID.randomUUID().toString();
+            val service = getOidcRegisteredService(id);
+            service.setBypassApprovalPrompt(true);
+            servicesManager.save(service);
+
+            val claims = new JWTClaimsSet.Builder()
+                .issuer(id)
+                .audience(ISSUER)
+                .claim(OAuth20Constants.CLIENT_ID, id)
+                .claim(OAuth20Constants.REDIRECT_URI, "https://oauth.example.org/request-object")
+                .claim(OAuth20Constants.RESPONSE_TYPE, OAuth20ResponseTypes.CODE.getType())
+                .claim(OAuth20Constants.SCOPE, "openid profile")
+                .claim(OAuth20Constants.STATE, STATE)
+                .build();
+            val authorizeUrl = "https://sso.example.org/cas/oidc/%s?client_id=%s&response_type=code&scope=openid&request=%s".formatted(
+                OidcConstants.AUTHORIZE_URL, id, signWithServiceKey(service, claims));
+            val code = getIssuedCode(perform(authorizeUrl, seedAuthenticatedSession(id)), "https://oauth.example.org/request-object");
+            assertEquals(List.of("https://oauth.example.org/request-object"),
+                code.getAuthentication().getAttributes().get(OAuth20Constants.REDIRECT_URI));
         }
 
         @Test
@@ -357,6 +408,18 @@ class OidcAuthorizeEndpointControllerTests {
                 assertNotEquals(CasWebflowConstants.VIEW_ID_POST_RESPONSE, modelAndView.getViewName());
                 assertNotEquals("https://oauth.example.org/pusher", modelAndView.getModel().get("originalUrl"));
             });
+        }
+
+        private OAuth20Code getIssuedCode(final MvcResult result, final String redirectUri) {
+            val redirectUrl = result.getResponse().getRedirectedUrl();
+            assertNotNull(redirectUrl, () -> "%s %s".formatted(result.getResponse().getStatus(), result.getModelAndView()));
+            val uri = URI.create(redirectUrl);
+            assertEquals(redirectUri, uri.getScheme() + "://" + uri.getAuthority() + uri.getPath());
+            val parameters = getQueryParameters(uri);
+            assertEquals(STATE, parameters.get(OAuth20Constants.STATE));
+            val code = ticketRegistry.getTicket(parameters.get(OAuth20Constants.CODE), OAuth20Code.class);
+            assertNotNull(code);
+            return code;
         }
 
         private static Map<String, String> getQueryParameters(final URI uri) {

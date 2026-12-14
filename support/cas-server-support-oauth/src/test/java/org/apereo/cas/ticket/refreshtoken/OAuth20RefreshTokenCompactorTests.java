@@ -47,12 +47,14 @@ class OAuth20RefreshTokenCompactorTests extends AbstractOAuth20Tests {
         assertSame(OAuth20RefreshToken.class, oauth20RefreshTokenTicketCompactor.getTicketType());
         val compacted = oauth20RefreshTokenTicketCompactor.compact(token);
         assertNotNull(compacted);
+        assertTrue(responseType == OAuth20ResponseTypes.CODE || compacted.contains(responseType.name()));
+        assertTrue(grantType == OAuth20GrantTypes.AUTHORIZATION_CODE || compacted.contains(grantType.name()));
         val result = (OAuth20RefreshToken) oauth20RefreshTokenTicketCompactor.expand(compacted);
         assertNotNull(result);
         assertEquals(result.getClientId(), token.getClientId());
         assertEquals(result.getScopes(), token.getScopes());
-        assertEquals(result.getResponseType(), token.getResponseType());
-        assertEquals(result.getGrantType(), token.getGrantType());
+        assertEquals(responseType, result.getResponseType());
+        assertEquals(grantType, result.getGrantType());
         assertEquals(result.getAuthentication().getPrincipal(), token.getAuthentication().getPrincipal());
         assertEquals(authorizationDetails, result.getAuthorizationDetails());
         assertEquals(token.getResources(), result.getResources());
@@ -71,7 +73,19 @@ class OAuth20RefreshTokenCompactorTests extends AbstractOAuth20Tests {
             Arguments.of(service, RegisteredServiceTestUtils.getAuthentication("casuser",
                     Map.of(OAuth20Constants.DPOP_CONFIRMATION, List.of("NzbLsXh8uDCcd-6MNwXF4W_7noWXFZAfHkxZsRGC9Xs"))),
                 Set.of("Scope1"), "clientid-dpop",
-                OAuth20ResponseTypes.CODE, OAuth20GrantTypes.AUTHORIZATION_CODE)
+                OAuth20ResponseTypes.CODE, OAuth20GrantTypes.AUTHORIZATION_CODE),
+            Arguments.of(service, authentication, Set.of("Scope1"), "clientid-rt-password",
+                OAuth20ResponseTypes.TOKEN, OAuth20GrantTypes.PASSWORD),
+            Arguments.of(service, authentication, Set.of("Scope1"), "clientid-rt-device",
+                OAuth20ResponseTypes.DEVICE_CODE, OAuth20GrantTypes.DEVICE_CODE),
+            Arguments.of(service, authentication, Set.of("Scope1"), "clientid-rt-client-credentials",
+                OAuth20ResponseTypes.NONE, OAuth20GrantTypes.CLIENT_CREDENTIALS),
+            Arguments.of(service, authentication, Set.of("Scope1"), "clientid-rt-refresh",
+                OAuth20ResponseTypes.CODE, OAuth20GrantTypes.REFRESH_TOKEN),
+            Arguments.of(service, authentication, Set.of("Scope1"), "clientid-rt-token-exchange",
+                OAuth20ResponseTypes.IDTOKEN_TOKEN, OAuth20GrantTypes.TOKEN_EXCHANGE),
+            Arguments.of(service, authentication, Set.of("Scope1"), "clientid-rt-ciba",
+                OAuth20ResponseTypes.ID_TOKEN, OAuth20GrantTypes.CIBA)
         );
     }
 }

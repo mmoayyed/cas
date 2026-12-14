@@ -3,6 +3,7 @@ const assert = require("assert");
 const cas = require("../../cas.js");
 
 const THEME_COOKIE = "org.apereo.cas.web.support.CookieThemeResolver.THEME";
+const CAS_URL = "https://localhost:8443/cas/";
 
 async function assertLoginPageTheme(page, fancy) {
     const stylesheets = await page.$$eval("link[rel=stylesheet]", (links) => links.map((link) => link.getAttribute("href") ?? ""));
@@ -14,6 +15,23 @@ async function assertLoginPageTheme(page, fancy) {
     } else {
         await cas.assertVisibility(page, "#username");
     }
+}
+
+async function themeCookieValue(page) {
+    const cookie = (await page.cookies(CAS_URL)).find((candidate) => candidate.name === THEME_COOKIE);
+    const value = cookie === undefined ? undefined : cookie.value;
+    await cas.log(`Theme cookie: ${value}`);
+    return value;
+}
+
+/*
+ * A theme chosen with the theme parameter is remembered in the theme cookie and in the HTTP session, and in-process
+ * retries share the browser profile: an empty theme parameter forgets both, and the cookies go too.
+ */
+async function forgetRememberedTheme(page) {
+    await cas.goto(page, `${CAS_URL}login?theme=`);
+    await page.deleteCookie({name: THEME_COOKIE, url: CAS_URL});
+    await page.deleteCookie({name: "JSESSIONID", url: CAS_URL});
 }
 
 async function postedToApplication(page, application) {
@@ -36,7 +54,7 @@ async function postedToApplication(page, application) {
     const browser = await cas.newBrowser(cas.browserOptions());
     const page = await cas.newPage(browser);
     await cas.gotoLogout(page);
-    await page.deleteCookie({name: THEME_COOKIE, url: "https://localhost:8443/cas/"});
+    await forgetRememberedTheme(page);
 
     await cas.log("Trying first app with a fancy theme");
     await cas.gotoLogin(page, "https://localhost:9859/anything/cas");
@@ -97,7 +115,34 @@ async function postedToApplication(page, application) {
     await page.setCookie({name: THEME_COOKIE, value: "themes/../fancy", url: "https://localhost:8443/cas/"});
     await cas.gotoLogin(page);
     await assertLoginPageTheme(page, false);
-    await page.deleteCookie({name: THEME_COOKIE, url: "https://localhost:8443/cas/"});
+    await page.deleteCookie({name: THEME_COOKIE, url: CAS_URL});
+
+    await cas.log("A theme name with path segments in the theme parameter is ignored");
+    await cas.goto(page, `${CAS_URL}login?theme=${encodeURIComponent("themes/../fancy")}`);
+    await assertLoginPageTheme(page, false);
+    assert.equal(await themeCookieValue(page), undefined);
+
+    await cas.log("A theme chosen with the theme parameter applies to the page and is remembered in the theme cookie");
+    await cas.goto(page, `${CAS_URL}login?theme=fancy`);
+    await assertLoginPageTheme(page, true);
+    assert.equal(await themeCookieValue(page), "fancy");
+
+    await cas.log("The remembered theme applies to the next request, which names no theme");
+    await cas.gotoLogin(page);
+    await assertLoginPageTheme(page, true);
+
+    await cas.log("A theme name with path segments in the theme parameter leaves the remembered theme as it was");
+    await cas.goto(page, `${CAS_URL}login?theme=${encodeURIComponent("themes/../fancy")}`);
+    await assertLoginPageTheme(page, true);
+    assert.equal(await themeCookieValue(page), "fancy");
+
+    await cas.log("An empty theme parameter forgets the remembered theme");
+    await cas.goto(page, `${CAS_URL}login?theme=`);
+    await assertLoginPageTheme(page, false);
+    assert.equal(await themeCookieValue(page), undefined);
+    await cas.gotoLogin(page);
+    await assertLoginPageTheme(page, false);
+    await forgetRememberedTheme(page);
 
     await cas.log("Signing in for the default application to start a single sign-on session");
     await cas.gotoLogin(page, "https://localhost:9859/anything/default");

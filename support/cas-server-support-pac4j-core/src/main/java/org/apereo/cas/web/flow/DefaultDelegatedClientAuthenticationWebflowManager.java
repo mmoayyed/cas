@@ -4,6 +4,7 @@ import module java.base;
 import org.apereo.cas.authentication.principal.Service;
 import org.apereo.cas.services.UnauthorizedServiceException;
 import org.apereo.cas.support.pac4j.authentication.clients.DelegatedClientSessionManager;
+import org.apereo.cas.ticket.InvalidTicketException;
 import org.apereo.cas.ticket.Ticket;
 import org.apereo.cas.ticket.TransientSessionTicket;
 import org.apereo.cas.ticket.TransientSessionTicketFactory;
@@ -38,6 +39,12 @@ import org.springframework.webflow.execution.RequestContext;
 public class DefaultDelegatedClientAuthenticationWebflowManager implements DelegatedClientAuthenticationWebflowManager {
 
     private static final String CAS_CLIENT_ID_SESSION_KEY = "CAS_CLIENT_ID";
+
+    /**
+     * The property that marks a transient session ticket as a delegated authentication request this manager stored. It is a
+     * string, so that it survives the stateless ticket registry, which keeps properties as strings.
+     */
+    private static final String PROPERTY_DELEGATED_AUTHENTICATION_REQUEST = "delegatedAuthenticationRequest";
 
     private final DelegatedClientAuthenticationConfigurationContext configContext;
 
@@ -84,6 +91,7 @@ public class DefaultDelegatedClientAuthenticationWebflowManager implements Deleg
         val properties = new LinkedHashMap<>();
         getWebflowStateContributors().forEach(
             Unchecked.consumer(contributor -> properties.putAll(contributor.store(requestContext, webContext, client))));
+        properties.put(PROPERTY_DELEGATED_AUTHENTICATION_REQUEST, Boolean.TRUE.toString());
 
         val transientFactory = (TransientSessionTicketFactory) configContext.getTicketFactory().get(TransientSessionTicket.class);
         val ticket = transientFactory.create(originalService, properties);
@@ -165,6 +173,16 @@ public class DefaultDelegatedClientAuthenticationWebflowManager implements Deleg
             });
     }
 
+    /**
+     * Find the delegated authentication request that the identifier names. The identifier comes from the request, so only a
+     * transient session ticket that this manager stored as a delegated authentication request is accepted; any other ticket,
+     * such as one another feature keeps under an identifier the caller can compute, is refused as an unknown ticket is, and
+     * left in place, since the request is removed once it is restored.
+     *
+     * @param webContext the web context
+     * @param clientId   the identifier of the request
+     * @return the request, if the identifier names one
+     */
     protected Optional<TransientSessionTicket> retrieveSessionTicketViaClientId(final WebContext webContext, final String clientId) {
         if (StringUtils.isBlank(clientId) || !clientId.startsWith(TransientSessionTicket.PREFIX)) {
             LOGGER.info("Delegated client identifier [{}] is undefined in request URL [{}]", clientId, webContext.getFullRequestURL());
@@ -173,6 +191,9 @@ public class DefaultDelegatedClientAuthenticationWebflowManager implements Deleg
 
         return FunctionUtils.doAndHandle(() -> {
             val ticket = configContext.getTicketRegistry().getTicket(clientId, TransientSessionTicket.class);
+            if (!Boolean.parseBoolean(ticket.getPropertyAsString(PROPERTY_DELEGATED_AUTHENTICATION_REQUEST))) {
+                throw new InvalidTicketException(clientId);
+            }
             LOGGER.debug("Located delegated authentication client identifier as [{}]", ticket.getId());
             return Optional.of(ticket);
         }, e -> {

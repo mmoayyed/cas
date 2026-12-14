@@ -2,6 +2,7 @@ package org.apereo.cas.mcp;
 
 import module java.base;
 import org.apereo.cas.test.CasTestExtension;
+import org.apereo.cas.ticket.Ticket;
 import org.apereo.cas.ticket.TicketFactory;
 import org.apereo.cas.ticket.registry.TicketRegistry;
 import lombok.val;
@@ -15,6 +16,7 @@ import org.springframework.beans.factory.support.StaticListableBeanFactory;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.MediaType;
 import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.Mockito.*;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
@@ -151,6 +153,39 @@ class CasMcpSessionEndTests extends BaseCasMcpTests {
         assertNotNull(ticketRegistry.getTicket(keptTicket));
         nodeA.destroy();
         assertNull(ticketRegistry.getTicket(keptTicket));
+    }
+
+    /**
+     * The sweep reads the tickets of the sessions its node started, by identifier, and never queries the transient session
+     * tickets of the registry, which also hold delegated authentication requests, web sessions and shared counters that a
+     * query would read and decode.
+     */
+    @Test
+    void verifySweepReadsOnlyTheTicketsOfItsOwnSessions() throws Throwable {
+        val stored = new ConcurrentHashMap<String, Ticket>();
+        val registry = mock(TicketRegistry.class);
+        when(registry.addTicket(any(Ticket.class))).thenAnswer(invocation -> {
+            val ticket = invocation.getArgument(0, Ticket.class);
+            stored.put(ticket.getId(), ticket);
+            return ticket;
+        });
+        when(registry.getTicket(anyString())).thenAnswer(invocation -> stored.get(invocation.getArgument(0, String.class)));
+        val node = new CasMcpSessionRegistry(providerOf(TicketRegistry.class, registry),
+            providerOf(TicketFactory.class, ticketFactory), Duration.ofHours(1), 10);
+        val kept = UUID.randomUUID().toString();
+        val gone = UUID.randomUUID().toString();
+        List.of(kept, gone).forEach(sessionId -> node.register(sessionId, "casuser", null, null));
+        stored.remove(CasMcpSessionRegistry.ticketIdOf(CasMcpSessionRegistry.referenceOf(gone)));
+
+        assertEquals(Set.of(gone), node.unboundSessions());
+        verify(registry, never()).query(any());
+        val read = mockingDetails(registry).getInvocations()
+            .stream()
+            .filter(invocation -> "getTicket".equals(invocation.getMethod().getName()))
+            .map(invocation -> invocation.getArgument(0, String.class))
+            .toList();
+        assertEquals(Set.of(CasMcpSessionRegistry.ticketIdOf(CasMcpSessionRegistry.referenceOf(kept)),
+            CasMcpSessionRegistry.ticketIdOf(CasMcpSessionRegistry.referenceOf(gone))), Set.copyOf(read));
     }
 
     private void verifyNewSessionIsRefused() throws Exception {

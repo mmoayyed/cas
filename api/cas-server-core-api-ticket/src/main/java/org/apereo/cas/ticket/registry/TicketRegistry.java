@@ -235,6 +235,10 @@ public interface TicketRegistry {
      * Registry implementations decide how to answer it best, such as reading only the tickets of the asked type.
      * By default, every ticket is read and those of the asked type, id and principal that have not expired are kept,
      * so callers such as the Spring session repository get an answer from every registry.
+     * When decoding is not asked, a registry returns what it stores rather than decoded tickets: encoded tickets when
+     * tickets are encrypted, or the keys under which tickets are kept, depending on the registry. The asked type, id
+     * and principal are honoured either way. This default cannot reach the stored form and returns the decoded tickets;
+     * registries that encrypt tickets encode them again when decoding is not asked.
      *
      * @param criteria the criteria
      * @return the results

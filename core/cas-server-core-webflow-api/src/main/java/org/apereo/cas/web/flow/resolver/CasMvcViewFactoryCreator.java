@@ -2,13 +2,16 @@ package org.apereo.cas.web.flow.resolver;
 
 import module java.base;
 import org.apereo.cas.web.support.WebUtils;
+import lombok.extern.slf4j.Slf4j;
 import lombok.val;
 import org.apache.commons.lang3.StringUtils;
+import org.jspecify.annotations.Nullable;
 import org.springframework.binding.convert.ConversionService;
 import org.springframework.binding.expression.Expression;
 import org.springframework.binding.expression.ExpressionParser;
 import org.springframework.binding.mapping.MappingResults;
 import org.springframework.binding.mapping.impl.DefaultMapper;
+import org.springframework.http.HttpMethod;
 import org.springframework.util.ReflectionUtils;
 import org.springframework.validation.MessageCodesResolver;
 import org.springframework.web.servlet.View;
@@ -29,6 +32,7 @@ import org.springframework.webflow.validation.WebFlowMessageCodesResolver;
  * @author Misagh Moayyed
  * @since 7.0.0
  */
+@Slf4j
 public class CasMvcViewFactoryCreator extends MvcViewFactoryCreator {
     @Override
     protected AbstractMvcViewFactory createMvcViewFactory(final Expression viewId,
@@ -67,14 +71,27 @@ public class CasMvcViewFactoryCreator extends MvcViewFactoryCreator {
             super(view, context);
         }
 
+        /**
+         * Determine the event submitted to the view.
+         * An event sent as a request parameter is only accepted with {@code POST},
+         * so a form cannot be submitted by {@code GET} where nothing counts or throttles it;
+         * the view is then rendered again with nothing bound.
+         *
+         * @param context the request context
+         * @return the event id, or null if there is none or it was refused
+         */
         @Override
-        protected String determineEventId(final RequestContext context) {
-            var eventId = super.determineEventId(context);
+        protected @Nullable String determineEventId(final RequestContext context) {
+            val request = WebUtils.getHttpServletRequestFromExternalWebflowContext(context);
+            val eventId = super.determineEventId(context);
             if (StringUtils.isBlank(eventId)) {
-                val request = WebUtils.getHttpServletRequestFromExternalWebflowContext(context);
-                eventId = (String) request.getAttribute("_eventId");
+                return (String) request.getAttribute("_eventId");
             }
-            return eventId;
+            if (HttpMethod.POST.matches(request.getMethod())) {
+                return eventId;
+            }
+            LOGGER.warn("Refusing a form submission sent with [{}]; forms only accept POST", request.getMethod());
+            return null;
         }
 
         @Override

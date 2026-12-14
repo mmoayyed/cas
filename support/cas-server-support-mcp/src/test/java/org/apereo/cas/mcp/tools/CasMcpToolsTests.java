@@ -77,6 +77,8 @@ import com.yubico.webauthn.data.UserIdentity;
 import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.core.instrument.observation.DefaultMeterObservationHandler;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
+import io.micrometer.observation.Observation;
+import io.micrometer.observation.ObservationHandler;
 import io.micrometer.observation.ObservationRegistry;
 import io.modelcontextprotocol.server.McpSyncServerExchange;
 import io.modelcontextprotocol.spec.McpSchema;
@@ -600,6 +602,47 @@ class CasMcpToolsTests extends BaseCasMcpTests {
         assertEquals(2, summary.calls());
         assertEquals(1, summary.failures());
         assertTrue(summary.maxMillis() >= summary.meanMillis() / 2, summary::toString);
+    }
+
+    /**
+     * A failed call reaches observation handlers with the class name of what it threw and nothing else, so tracing never
+     * sends an exception message, which can name the person looked up, to the tracing backend; the caller still gets the
+     * original exception, and the failure is still timed by outcome.
+     */
+    @Test
+    void verifyFailedCallsAreObservedWithoutTheirMessage() throws Throwable {
+        val meterRegistry = new SimpleMeterRegistry();
+        val recorder = new RecordingObservationHandler();
+        val observationRegistry = ObservationRegistry.create();
+        observationRegistry.observationConfig()
+            .observationHandler(new DefaultMeterObservationHandler(meterRegistry))
+            .observationHandler(recorder);
+        val interceptor = new CasMcpObservationInterceptor(new StaticListableBeanFactory(
+            Map.<String, Object>of("observationRegistry", observationRegistry)).getBeanProvider(ObservationRegistry.class));
+        val findTicket = Arrays.stream(CasTicketRegistryTools.class.getMethods())
+            .filter(method -> "findTicket".equals(method.getName())).findFirst().orElseThrow();
+        val failed = mock(MethodInvocation.class);
+        when(failed.getMethod()).thenReturn(findTicket);
+        when(failed.proceed()).thenThrow(new IllegalStateException("uid=casuser"));
+
+        val thrown = assertThrows(IllegalStateException.class, () -> interceptor.invoke(failed));
+        assertEquals("uid=casuser", thrown.getMessage());
+
+        assertFalse(recorder.errors.isEmpty());
+        recorder.errors.forEach(error -> {
+            assertEquals(IllegalStateException.class.getName(), error.getMessage());
+            assertNull(error.getCause());
+            assertEquals(0, error.getStackTrace().length);
+            assertFalse(error.toString().contains("casuser"), error::toString);
+        });
+        assertFalse(recorder.stopped.isEmpty());
+        recorder.stopped.forEach(context -> assertFalse(context.contains("casuser"), context));
+
+        val timer = meterRegistry.find(CasMcpObservationInterceptor.OBSERVATION_NAME)
+            .tags(CasMcpObservationInterceptor.KIND, "tool", CasMcpObservationInterceptor.NAME, "findTicket",
+                CasMcpObservationInterceptor.OUTCOME, "failed").timer();
+        assertNotNull(timer);
+        assertEquals(1, timer.count());
     }
 
     @Test
@@ -1321,6 +1364,7 @@ class CasMcpToolsTests extends BaseCasMcpTests {
     @Test
     @WithMockUser(username = "operator", roles = "MCP_ADMIN")
     void verifyExplainLogin() {
+        val previousClientInfo = ClientInfoHolder.getClientInfo();
         val serviceUrl = newServiceUrl();
         servicesManager.save(newRegisteredService(serviceUrl, Map.of(), new ReturnAllAttributeReleasePolicy()));
         val deniedUrl = newServiceUrl();
@@ -1355,7 +1399,7 @@ class CasMcpToolsTests extends BaseCasMcpTests {
             assertEquals(TestMultifactorAuthenticationProvider.ID, risky.multifactorProvider(), risky::toString);
         } finally {
             RequestContextHolder.resetRequestAttributes();
-            ClientInfoHolder.clear();
+            ClientInfoHolder.setClientInfo(previousClientInfo);
         }
     }
 
@@ -1571,6 +1615,7 @@ class CasMcpToolsTests extends BaseCasMcpTests {
     void verifyEvaluateMultifactorTriggersForClient() {
         val serviceUrl = newServiceUrl();
         servicesManager.save(newRegisteredService(serviceUrl, Map.of(), new ReturnAllAttributeReleasePolicy()));
+        val previousClientInfo = ClientInfoHolder.getClientInfo();
         val operator = new ClientInfo().setClientIpAddress("203.0.113.99");
         ClientInfoHolder.setClientInfo(operator);
         RequestContextHolder.setRequestAttributes(new ServletRequestAttributes(new MockHttpServletRequest(), new MockHttpServletResponse()));
@@ -1592,7 +1637,7 @@ class CasMcpToolsTests extends BaseCasMcpTests {
             assertSame(operator, ClientInfoHolder.getClientInfo());
         } finally {
             RequestContextHolder.resetRequestAttributes();
-            ClientInfoHolder.clear();
+            ClientInfoHolder.setClientInfo(previousClientInfo);
         }
     }
 
@@ -2089,5 +2134,27 @@ class CasMcpToolsTests extends BaseCasMcpTests {
         assertThrows(AuthenticationException.class, () -> casTicketRegistryTools.findTicket("TGT-1", null));
         assertThrows(AuthenticationException.class, () -> casPersonDirectoryTools.findPerson("casuser"));
         assertThrows(AuthenticationException.class, () -> casServiceAccessTools.evaluateAccess("casuser", "https://mcp.example.org"));
+    }
+
+    private static final class RecordingObservationHandler implements ObservationHandler<Observation.Context> {
+        private final List<Throwable> errors = new CopyOnWriteArrayList<>();
+
+        private final List<String> stopped = new CopyOnWriteArrayList<>();
+
+        @Override
+        public void onError(final Observation.Context context) {
+            Optional.ofNullable(context.getError()).ifPresent(errors::add);
+        }
+
+        @Override
+        public void onStop(final Observation.Context context) {
+            Optional.ofNullable(context.getError()).ifPresent(errors::add);
+            stopped.add(context.toString());
+        }
+
+        @Override
+        public boolean supportsContext(final Observation.Context context) {
+            return true;
+        }
     }
 }

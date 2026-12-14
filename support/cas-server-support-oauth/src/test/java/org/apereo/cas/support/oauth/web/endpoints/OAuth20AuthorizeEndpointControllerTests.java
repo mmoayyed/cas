@@ -449,7 +449,8 @@ class OAuth20AuthorizeEndpointControllerTests extends AbstractOAuth20Tests {
         seedAuthorizeRequest(mockRequest, mockResponse, profile);
 
         val result = performAuthorizeRequest(mockRequest);
-        assertCodeIssuedForProfile(result, STATE);
+        val code = assertCodeIssuedForProfile(result, STATE);
+        assertEquals(List.of(REDIRECT_URI), code.getAuthentication().getAttributes().get(OAuth20Constants.REDIRECT_URI));
     }
 
     @Test

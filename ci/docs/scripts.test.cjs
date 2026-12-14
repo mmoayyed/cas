@@ -1,7 +1,11 @@
 // Usage: node --test ci/docs/scripts.test.cjs (after npm --prefix ci/docs install)
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const {parseHtml, pageMarkdown, sidebarSections, llmsIndex} = require("./markdown.js");
+const fs = require("node:fs");
+const os = require("node:os");
+const path = require("node:path");
+const {execFileSync} = require("node:child_process");
+const {parseHtml, pageMarkdown, sidebarSections, llmsIndex, publishedVersions, writeIndex} = require("./markdown.js");
 const {compare, settingKey, sameDefault} = require("./settings-changes.js");
 
 const page = body => `<!DOCTYPE html><html><head><title>CAS - Sample Page · Apereo CAS Documentation</title>
@@ -74,6 +78,42 @@ test("indexes the llms.txt of every version, development first and newest releas
     const links = [...index.matchAll(/^- \[([^\]]+)]\(([^)]+)\)/gm)].map(match => [match[1], match[2]]);
     assert.deepEqual(links.map(([version]) => version), ["development", "8.0.x", "7.10.x", "7.3.x"]);
     assert.equal(links[1][1], "https://apereo.github.io/cas/8.0.x/llms.txt");
+});
+
+test("indexes the versions of a sparse gh-pages checkout from its git tree as well as from disk", t => {
+    const site = fs.mkdtempSync(path.join(os.tmpdir(), "cas-llms-index-"));
+    t.after(() => fs.rmSync(site, {recursive: true, force: true}));
+    const git = (...args) => execFileSync("git", ["-C", site, "-c", "user.name=CAS", "-c", "user.email=cas@example.org",
+        "-c", "commit.gpgsign=false", "-c", "core.hooksPath=/dev/null", ...args], {stdio: "ignore"});
+    const write = (file, text) => {
+        fs.mkdirSync(path.dirname(path.join(site, file)), {recursive: true});
+        fs.writeFileSync(path.join(site, file), text);
+    };
+    git("init", "--quiet");
+    ["development/llms.txt", "8.0.x/llms.txt", "7.3.x/llms.txt", "7.3.x/sub/llms.txt", "6.6.x/index.html", "_layouts/llms.txt",
+        "images/logo.png", "llms.txt"].forEach(file => write(file, file));
+    git("add", "--all");
+    git("commit", "--quiet", "--message", "Published docs");
+    git("sparse-checkout", "set", "--no-cone", "/*", "!/*/", "/development/");
+    assert.ok(!fs.existsSync(path.join(site, "8.0.x")));
+    write("8.2.x/llms.txt", "new version, not committed yet");
+
+    const versions = publishedVersions(site);
+    assert.deepEqual(versions, ["development", "8.2.x", "8.0.x", "7.3.x"]);
+    writeIndex(site, "https://apereo.github.io/cas", versions);
+    const links = [...fs.readFileSync(path.join(site, "llms.txt"), "utf8").matchAll(/^- \[([^\]]+)]\(([^)]+)\)/gm)].map(match => match[2]);
+    assert.deepEqual(links, ["development", "8.2.x", "8.0.x", "7.3.x"].map(version => `https://apereo.github.io/cas/${version}/llms.txt`));
+});
+
+test("indexes the versions on disk when the site is not a git checkout", t => {
+    const site = fs.mkdtempSync(path.join(os.tmpdir(), "cas-llms-index-"));
+    t.after(() => fs.rmSync(site, {recursive: true, force: true}));
+    ["development", "8.0.x", "_site"].forEach(folder => {
+        fs.mkdirSync(path.join(site, folder));
+        fs.writeFileSync(path.join(site, folder, "llms.txt"), folder);
+    });
+    fs.mkdirSync(path.join(site, "images"));
+    assert.deepEqual(publishedVersions(site), ["development", "8.0.x"]);
 });
 
 test("compares catalogs while ignoring collection notation and equal durations", () => {

@@ -9,6 +9,7 @@ import org.apereo.cas.oidc.claims.OidcProfileScopeAttributeReleasePolicy;
 import org.apereo.cas.oidc.claims.OidcScopeFreeAttributeReleasePolicy;
 import org.apereo.cas.services.ChainingAttributeReleasePolicy;
 import org.apereo.cas.services.ReturnAllAttributeReleasePolicy;
+import org.apereo.cas.services.ReturnAllowedAttributeReleasePolicy;
 import org.apereo.cas.ticket.accesstoken.OAuth20AccessToken;
 import org.apereo.cas.util.CollectionUtils;
 import lombok.val;
@@ -69,6 +70,31 @@ class OidcProfileScopeToAttributesFilterTests extends AbstractOidcTests {
         assertTrue(principal.getAttributes().containsKey("phone"));
     }
 
+    /**
+     * Neither {@code openid} nor {@code device_sso} releases claims of its own, so a service that defines only these
+     * scopes releases what its assigned attribute release policy allows, as with {@code openid} alone.
+     */
+    @Test
+    void verifyScopeFreeWithOpenIdAndDeviceSsoScopes() throws Throwable {
+        val service = getOidcRegisteredService(UUID.randomUUID().toString());
+        val accessToken = mock(OAuth20AccessToken.class);
+        when(accessToken.getTicketGrantingTicket()).thenReturn(new MockTicketGrantingTicket("casuser"));
+        when(accessToken.getScopes()).thenReturn(CollectionUtils.wrapSet(OidcConstants.StandardScopes.OPENID.getScope(),
+            OidcConstants.StandardScopes.DEVICE_SSO.getScope()));
+        service.getScopes().clear();
+        service.getScopes().add(OidcConstants.StandardScopes.OPENID.getScope());
+        service.getScopes().add(OidcConstants.StandardScopes.DEVICE_SSO.getScope());
+        service.setAttributeReleasePolicy(new ReturnAllowedAttributeReleasePolicy(List.of("name", "email")));
+
+        val original = CoreAuthenticationTestUtils.getPrincipal(
+            CollectionUtils.wrap("email", "casuser@example.org", "name", "CAS", "gender", "male"));
+        val principal = profileScopeToAttributesFilter.filter(CoreAuthenticationTestUtils.getService(),
+            original, service, accessToken);
+
+        assertTrue(principal.getAttributes().containsKey("name"));
+        assertTrue(principal.getAttributes().containsKey("email"));
+        assertFalse(principal.getAttributes().containsKey("gender"));
+    }
 
     @Test
     void verifyOperationFilterWithOpenId() throws Throwable {

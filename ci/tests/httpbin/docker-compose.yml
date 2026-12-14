@@ -1,7 +1,7 @@
 services:
   httpbin-http:
     container_name: "httpbin-http"
-    image: ghcr.io/psf/httpbin:0.10.4
+    image: ghcr.io/psf/httpbin:0.10.2
     ports:
       - "9889:8080"
   httpbin-https:

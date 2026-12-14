@@ -7,13 +7,17 @@ import org.springframework.core.annotation.AnnotationAwareOrderComparator;
 
 /**
  * This is {@link DefaultInterruptInquiryExecutionPlan}.
+ * <p>
+ * The inquirers are returned as an ordered copy, since logins and the interrupts endpoint read them at the same time;
+ * sorting the registered list in place on every read failed a concurrent reader with a
+ * {@link ConcurrentModificationException}.
  *
  * @author Misagh Moayyed
  * @since 6.0.0
  */
 @Getter
 public class DefaultInterruptInquiryExecutionPlan implements InterruptInquiryExecutionPlan {
-    private final List<InterruptInquirer> interruptInquirers = new ArrayList<>();
+    private final List<InterruptInquirer> interruptInquirers = new CopyOnWriteArrayList<>();
 
     @Override
     public void registerInterruptInquirer(final InterruptInquirer inquirer) {
@@ -24,7 +28,6 @@ public class DefaultInterruptInquiryExecutionPlan implements InterruptInquiryExe
 
     @Override
     public List<InterruptInquirer> getInterruptInquirers() {
-        AnnotationAwareOrderComparator.sort(interruptInquirers);
-        return interruptInquirers;
+        return interruptInquirers.stream().sorted(AnnotationAwareOrderComparator.INSTANCE).toList();
     }
 }

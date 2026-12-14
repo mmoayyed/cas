@@ -150,8 +150,9 @@ public abstract class AbstractMapBasedTicketRegistry extends AbstractTicketRegis
     }
 
     /**
-     * Find the tickets of a type, decoded or as they are stored. The principal is matched on the decoded ticket, since a
-     * stored ticket is encoded when tickets are encrypted, and the stored form is returned when decoding is not asked.
+     * Find the tickets of a type that have not expired, decoded or as they are stored. Expiry and the principal are
+     * checked on the decoded ticket, since a stored ticket is encoded when tickets are encrypted, and the stored form is
+     * returned when decoding is not asked.
      *
      * @param criteria the criteria
      * @return the tickets
@@ -165,8 +166,8 @@ public abstract class AbstractMapBasedTicketRegistry extends AbstractTicketRegis
             .filter(ticket -> criteria.getType().equals(ticket.getPrefix())
                 && (StringUtils.isBlank(criteria.getId()) || digestIdentifier(criteria.getId()).equals(ticket.getId())))
             .<Ticket>mapMulti((stored, results) -> {
-                val ticket = criteria.isDecode() || matchPrincipal ? decodeTicket(stored) : stored;
-                if (ticket != null && (!matchPrincipal || isTicketOfPrincipal(ticket, criteria.getPrincipal()))) {
+                val ticket = decodeTicket(stored);
+                if (ticket != null && !ticket.isExpired() && (!matchPrincipal || isTicketOfPrincipal(ticket, criteria.getPrincipal()))) {
                     results.accept(criteria.isDecode() ? ticket : stored);
                 }
             })
