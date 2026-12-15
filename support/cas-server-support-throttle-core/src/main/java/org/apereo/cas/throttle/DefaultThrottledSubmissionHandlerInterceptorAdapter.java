@@ -27,7 +27,7 @@ public class DefaultThrottledSubmissionHandlerInterceptorAdapter extends Abstrac
         var throttledKey = clientInfo.getClientIpAddress();
         val username = getUsernameParameterFromRequest(request);
         if (StringUtils.isNotBlank(username)) {
-            throttledKey += ';' + username.toLowerCase(Locale.ENGLISH);
+            throttledKey += ';' + ThrottledRequestFilter.foldUsername(username);
         }
         if (StringUtils.isNotBlank(throttle.getHeaderName())) {
             val headerValue = request.getHeader(throttle.getHeaderName());

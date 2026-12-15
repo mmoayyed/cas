@@ -3,6 +3,7 @@ package org.apereo.cas.mcp.tools;
 import module java.base;
 import org.apereo.cas.configuration.CasConfigurationProperties;
 import org.apereo.cas.throttle.AuthenticationThrottlingExecutionPlan;
+import org.apereo.cas.throttle.ThrottledRequestFilter;
 import org.apereo.cas.web.support.ThrottledSubmission;
 import org.apereo.cas.web.support.ThrottledSubmissionsStore;
 import com.fasterxml.jackson.annotation.JsonInclude;
@@ -51,7 +52,7 @@ public class CasThrottleTools {
             idempotentHint = true, openWorldHint = false))
     @PreAuthorize("hasRole('MCP_ADMIN')")
     public ThrottledLogins findThrottledLogins(
-        @McpToolParam(description = "Only records for this username, ignoring case", required = false)
+        @McpToolParam(description = "Only records for this username, matched the way throttling matches usernames: regardless of case, accents and spacing", required = false)
         @Nullable final String username,
         @McpToolParam(description = "Only records for this client IP address", required = false)
         @Nullable final String clientIpAddress) {
@@ -69,9 +70,10 @@ public class CasThrottleTools {
         val thresholdRate = failure.getThreshold() > 0 && failure.getRangeSeconds() > 0
             ? (double) failure.getThreshold() / failure.getRangeSeconds()
             : -1D;
+        val usernameMatcher = ThrottledRequestFilter.usernameMatcher(username);
         val matches = ((Stream<?>) store.entries())
             .map(ThrottledSubmission.class::cast)
-            .filter(submission -> StringUtils.isBlank(username) || Strings.CI.equals(submission.getUsername(), username))
+            .filter(submission -> StringUtils.isBlank(username) || usernameMatcher.test(submission.getUsername()))
             .filter(submission -> StringUtils.isBlank(clientIpAddress) || Strings.CS.equals(submission.getClientIpAddress(), clientIpAddress))
             .sorted(Comparator.comparing(ThrottledSubmission::getValue, Comparator.nullsLast(Comparator.<ZonedDateTime>reverseOrder())))
             .toList();

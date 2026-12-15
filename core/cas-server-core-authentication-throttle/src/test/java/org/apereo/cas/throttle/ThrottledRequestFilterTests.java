@@ -64,6 +64,18 @@ class ThrottledRequestFilterTests {
         assertNull(ThrottledRequestFilter.getBasicLoginUsername(basicLoginRequest("/login", "Basic Y2FzdXNlcg==")));
     }
 
+    @Test
+    void verifyUsernameNormalization() {
+        assertNull(ThrottledRequestFilter.normalizeUsername(" \u200B\t "));
+        assertEquals("Jos\u00E9 Smith", ThrottledRequestFilter.normalizeUsername("\u00A0Jose\u0301\u0001  Smith\n"));
+        assertEquals(512, Objects.requireNonNull(ThrottledRequestFilter.normalizeUsername("a".repeat(600))).length());
+        assertTrue(ThrottledRequestFilter.usernameMatcher("jos\u00E9").test(" JOSE "));
+        assertTrue(ThrottledRequestFilter.usernameMatcher("stra\u00DFe").test("STRASSE"));
+        assertTrue(ThrottledRequestFilter.usernameMatcher("\uFF41lice").test("alice\u200B"));
+        assertFalse(ThrottledRequestFilter.usernameMatcher("alice").test("alicia"));
+        assertFalse(ThrottledRequestFilter.usernameMatcher(null).test("alice"));
+    }
+
     private static MockHttpServletRequest basicLoginRequest(final String servletPath, final String authorization) {
         val request = new MockHttpServletRequest(HttpMethod.GET.name(), "/cas" + servletPath);
         request.setServletPath(servletPath);

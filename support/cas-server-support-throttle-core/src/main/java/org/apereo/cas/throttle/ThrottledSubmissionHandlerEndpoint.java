@@ -10,7 +10,6 @@ import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import lombok.val;
 import org.apache.commons.lang3.StringUtils;
-import org.apache.commons.lang3.Strings;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.boot.actuate.endpoint.Access;
 import org.springframework.boot.actuate.endpoint.annotation.Endpoint;
@@ -44,7 +43,7 @@ public class ThrottledSubmissionHandlerEndpoint extends BaseCasRestActuatorEndpo
 
     /**
      * Get throttled authentication records, all of them or only those submitted for one username.
-     * The username is matched regardless of case.
+     * The username is matched the way throttling matches usernames, regardless of case, accents and spacing.
      *
      * @param username the username whose records are returned; blank returns every record
      * @return the records
@@ -52,18 +51,19 @@ public class ThrottledSubmissionHandlerEndpoint extends BaseCasRestActuatorEndpo
     @GetMapping(produces = MediaType.APPLICATION_JSON_VALUE)
     @Operation(summary = "Get throttled authentication records, optionally only those of a username",
         parameters = @Parameter(name = "username", required = false,
-            description = "Return only the records submitted for this username, matched regardless of case"))
+            description = "Return only the records submitted for this username, matched the way throttling matches usernames, regardless of case, accents and spacing"))
     public List<ThrottledSubmission> getRecords(@RequestParam(value = "username", required = false) final String username) {
         val entries = throttledSubmissionsStore.getObject().entries();
+        val matcher = ThrottledRequestFilter.usernameMatcher(username);
         return entries
-            .filter(submission -> StringUtils.isBlank(username) || Strings.CI.equals(username, submission.getUsername()))
+            .filter(submission -> StringUtils.isBlank(username) || matcher.test(submission.getUsername()))
             .toList();
     }
     
     /**
      * Remove the throttled authentication records of a username or by key, or release or clear the throttled
-     * interceptors as necessary. A username unlocks that user: every record submitted for it, matched regardless
-     * of case, is removed, and how many were removed is answered.
+     * interceptors as necessary. A username unlocks that user: every record submitted for it, matched the way
+     * throttling matches usernames, regardless of case, accents and spacing, is removed, and how many were removed is answered.
      *
      * @param clear    whether to clear the records rather than release them, when neither a username nor a key is given
      * @param key      the key of the record to remove
@@ -75,15 +75,16 @@ public class ThrottledSubmissionHandlerEndpoint extends BaseCasRestActuatorEndpo
             parameters = { @Parameter(name = "clear", required = false, description = "Whether to clear/remove the records or simply release them"),
                            @Parameter(name = "key", required = false, description = "Selected key for removal"),
                            @Parameter(name = "username", required = false,
-                               description = "Remove every record submitted for this username, matched regardless of case")})
+                               description = "Remove every record submitted for this username, matched the way throttling matches usernames, regardless of case, accents and spacing")})
     public ResponseEntity<Map<String, Integer>> deleteByKeyOrRelease(
         @RequestParam(value = "clear", required = false) final boolean clear,
         @RequestParam(value = "key", required = false) final String key,
         @RequestParam(value = "username", required = false) final String username) {
         if (StringUtils.isNotBlank(username)) {
             val store = throttledSubmissionsStore.getObject();
+            val matcher = ThrottledRequestFilter.usernameMatcher(username);
             val keys = store.entries()
-                .filter(submission -> Strings.CI.equals(username, submission.getUsername()))
+                .filter(submission -> matcher.test(submission.getUsername()))
                 .map(ThrottledSubmission::getKey)
                 .toList();
             keys.forEach(store::remove);

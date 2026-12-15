@@ -159,7 +159,8 @@ public abstract class AbstractThrottledSubmissionHandlerInterceptorAdapter
     /**
      * The username the throttle keys on: for a request starting the login flow with HTTP Basic credentials,
      * which Basic authentication checks there, the username of those credentials; otherwise the configured
-     * username parameter.
+     * username parameter. The username is normalized as LDAP string preparation does (RFC 4518), keeping its case;
+     * the key folds it further, see {@link ThrottledRequestFilter#foldUsername(String)}.
      *
      * @param request the request
      * @return the username, or null if there is none
@@ -167,9 +168,9 @@ public abstract class AbstractThrottledSubmissionHandlerInterceptorAdapter
     protected @Nullable String getUsernameParameterFromRequest(final HttpServletRequest request) {
         val throttle = getConfigurationContext().getCasProperties().getAuthn().getThrottle().getCore();
         val basicUsername = ThrottledRequestFilter.getBasicLoginUsername(request);
-        return basicUsername != null
+        return ThrottledRequestFilter.normalizeUsername(basicUsername != null
             ? basicUsername
-            : request.getParameter(StringUtils.defaultIfBlank(throttle.getUsernameParameter(), "username"));
+            : request.getParameter(StringUtils.defaultIfBlank(throttle.getUsernameParameter(), "username")));
     }
 
     protected void recordAuditAction(final HttpServletRequest request, final String actionName) {

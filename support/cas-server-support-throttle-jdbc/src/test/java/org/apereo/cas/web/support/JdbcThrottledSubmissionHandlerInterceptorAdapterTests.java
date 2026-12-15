@@ -8,6 +8,7 @@ import org.apereo.cas.throttle.ConcurrentThrottledSubmissionsStore;
 import org.apereo.cas.throttle.DefaultThrottledSubmissionHandlerInterceptorAdapter;
 import lombok.Getter;
 import lombok.val;
+import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.Strings;
 import org.apache.hc.core5.http.HttpStatus;
 import org.junit.jupiter.api.Nested;
@@ -58,7 +59,7 @@ class JdbcThrottledSubmissionHandlerInterceptorAdapterTests extends BaseThrottle
         val username = "casuser-" + UUID.randomUUID() + "-".repeat(600);
         assertEquals(HttpStatus.SC_UNAUTHORIZED, login(username, "badpassword", IP_ADDRESS).getStatus());
         val record = throttleSubmissionStore.entries()
-            .filter(entry -> Strings.CI.contains(entry.getKey(), username))
+            .filter(entry -> Strings.CI.contains(entry.getKey(), StringUtils.left(username, 512)))
             .findFirst()
             .orElseThrow();
         assertEquals(IP_ADDRESS, record.getClientIpAddress());

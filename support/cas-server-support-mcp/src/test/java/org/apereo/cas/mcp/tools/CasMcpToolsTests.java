@@ -700,7 +700,8 @@ class CasMcpToolsTests extends BaseCasMcpTests {
                 .build());
         }
         assertEquals("A username or a client IP address is required", casAdministrationTools.releaseThrottledLogins(null, " ", null).reason());
-        assertEquals(1, casAdministrationTools.releaseThrottledLogins(username.toUpperCase(Locale.ENGLISH), "192.0.2.30", null).released());
+        assertEquals(1, casAdministrationTools.releaseThrottledLogins(' ' + username.toUpperCase(Locale.ENGLISH).replace('O', '\u00D6'),
+            "192.0.2.30", null).released());
         assertEquals(1, casAdministrationTools.releaseThrottledLogins(username, null, null).released());
         assertEquals(0, casAdministrationTools.releaseThrottledLogins(username, null, null).released());
         assertEquals(0, casThrottleTools.findThrottledLogins(username, null).count());
@@ -1274,7 +1275,7 @@ class CasMcpToolsTests extends BaseCasMcpTests {
             .value(now.minusHours(1))
             .build());
 
-        val result = casThrottleTools.findThrottledLogins(username.toUpperCase(Locale.ENGLISH), null);
+        val result = casThrottleTools.findThrottledLogins(' ' + username.toUpperCase(Locale.ENGLISH).replace('O', '\u00D6'), null);
         assertEquals(1, result.count(), result::toString);
         assertNull(result.reason());
         assertEquals(3, result.settings().failureThreshold());

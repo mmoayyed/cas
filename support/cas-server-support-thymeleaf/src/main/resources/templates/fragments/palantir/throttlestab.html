@@ -17,7 +17,7 @@
             <th:block th:replace="~{fragments/palantir/lookup :: button(id='unlockThrottledUserButton', label='Unlock User', icon='mdi-lock-open-variant', type='button', hidden=true, write='throttles', title='Remove every throttled attempt of this username, so the user can sign in again at once')}"/>
         </form>
         <p id="throttlesUsernameHint" class="throttles-username-hint" aria-live="polite">
-            Every throttled attempt is shown; enter a username to see only that username's attempts, matched regardless of case.
+            Every throttled attempt is shown; enter a username to see only that username's attempts, matched regardless of case, accents and spacing.
         </p>
         <table id="throttlesTable" class="mdc-data-table__table table table-striped noborder">
             <thead>

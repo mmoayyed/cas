@@ -14,6 +14,7 @@ import org.apereo.cas.services.DefaultRegisteredServiceAccessStrategy;
 import org.apereo.cas.services.RegisteredService;
 import org.apereo.cas.services.RegisteredServiceAccessStrategy;
 import org.apereo.cas.services.ServicesManager;
+import org.apereo.cas.throttle.ThrottledRequestFilter;
 import org.apereo.cas.ticket.Ticket;
 import org.apereo.cas.ticket.registry.TicketRegistry;
 import org.apereo.cas.web.support.ThrottledSubmission;
@@ -135,7 +136,7 @@ public class CasAdministrationTools {
             idempotentHint = true, openWorldHint = false))
     @PreAuthorize("hasRole('MCP_OPERATOR')")
     public ReleasedThrottledLogins releaseThrottledLogins(
-        @McpToolParam(description = "Release records for this username, ignoring case", required = false)
+        @McpToolParam(description = "Release records for this username, matched the way throttling matches usernames: regardless of case, accents and spacing", required = false)
         @Nullable final String username,
         @McpToolParam(description = "Release records for this client IP address", required = false)
         @Nullable final String clientIpAddress,
@@ -147,8 +148,9 @@ public class CasAdministrationTools {
         if (store == null) {
             return new ReleasedThrottledLogins(username, clientIpAddress, 0, "No throttle store is available");
         }
+        val usernameMatcher = ThrottledRequestFilter.usernameMatcher(username);
         val matches = (Predicate<ThrottledSubmission>) submission ->
-            (StringUtils.isBlank(username) || Strings.CI.equals(submission.getUsername(), username))
+            (StringUtils.isBlank(username) || usernameMatcher.test(submission.getUsername()))
                 && (StringUtils.isBlank(clientIpAddress) || Strings.CS.equals(submission.getClientIpAddress(), clientIpAddress));
         val released = ((Stream<?>) store.entries()).map(ThrottledSubmission.class::cast).filter(matches).count();
         store.removeIf(matches);

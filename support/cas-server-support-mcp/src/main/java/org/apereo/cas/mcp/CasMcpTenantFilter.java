@@ -10,6 +10,7 @@ import org.apereo.cas.multitenancy.TenantsManager;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import lombok.val;
+import org.apache.commons.lang3.SerializationUtils;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.Strings;
 import org.apereo.inspektr.common.web.ClientInfo;
@@ -32,7 +33,9 @@ import jakarta.servlet.http.HttpServletResponse;
  * {@code 400}, rather than taken as no tenant at all. A caller bound to a tenant acts in that tenant when the request names
  * none, and is refused with {@code 403} when it names another; other callers act in the tenant the request names, or
  * outside any tenant. The tenant is set on the client information of the request, which the tools, the audit trail and
- * the session registry read. Refusals are audited.
+ * the session registry read. It is set on a copy, and the client information of the thread is restored afterwards: threads
+ * inherit the client information of the thread that started them, so changing it in place would move the requests of
+ * other threads into this tenant. Refusals are audited.
  *
  * @author Misagh Moayyed
  * @since 8.2.0
@@ -72,14 +75,14 @@ public class CasMcpTenantFilter extends OncePerRequestFilter {
             return;
         }
         val previous = ClientInfoHolder.getClientInfo();
-        val clientInfo = Objects.requireNonNullElseGet(previous, () -> ClientInfo.from(request));
-        val tenantId = definition.map(TenantDefinition::getId).orElse(null);
-        clientInfo.setTenant(tenantId);
-        ClientInfoHolder.setClientInfo(clientInfo);
+        val clientInfo = previous != null ? SerializationUtils.clone(previous) : ClientInfo.from(request);
+        ClientInfoHolder.setClientInfo(clientInfo.setTenant(definition.map(TenantDefinition::getId).orElse(null)));
         try {
             chain.doFilter(request, response);
         } finally {
-            if (previous == null) {
+            if (previous != null) {
+                ClientInfoHolder.setClientInfo(previous);
+            } else {
                 ClientInfoHolder.clear();
             }
         }

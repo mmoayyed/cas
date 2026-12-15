@@ -22,6 +22,7 @@ import org.apereo.cas.config.CasPersonDirectoryAutoConfiguration;
 import org.apereo.cas.config.CasRegisteredServicesTestConfiguration;
 import org.apereo.cas.config.CasThrottlingAutoConfiguration;
 import org.apereo.cas.util.MockRequestContext;
+import org.apereo.cas.util.RandomUtils;
 import org.apereo.cas.util.spring.boot.SpringBootTestAutoConfigurations;
 import lombok.val;
 import org.apache.commons.lang3.StringUtils;
@@ -97,6 +98,43 @@ public abstract class BaseThrottledSubmissionHandlerInterceptorAdapterTests {
     }
 
     public abstract ThrottledSubmissionHandlerInterceptor getThrottle();
+
+    /**
+     * Spellings of a username that a directory or database matches to the same account count toward one key: case,
+     * surrounding whitespace, control and format characters, Unicode compatibility forms and accents are ignored, and
+     * {@code ß} matches {@code ss}. A failure with one spelling is followed at once by another, which is throttled only
+     * if both share the key.
+     *
+     * @throws Exception in case of any failure
+     */
+    @Test
+    void verifyUsernameSpellingsShareKey() throws Exception {
+        val spellings = List.<UnaryOperator<String>>of(
+            name -> ' ' + name.toUpperCase(Locale.ROOT) + "  ",
+            name -> name + '\u200B',
+            name -> '\uFF53' + name.substring(1),
+            name -> '\u00A0' + name + '\t',
+            name -> name.replace("ll", "l\u0001l"),
+            name -> name.replace('e', '\u00E9'),
+            name -> StringUtils.removeEnd(name, "ss") + '\u00DF');
+        for (val spelling : spellings) {
+            val username = "spelling" + RandomUtils.randomAlphabetic(8).toLowerCase(Locale.ROOT) + "ss";
+            assertEquals(HttpStatus.SC_UNAUTHORIZED, login(username, "badpassword", IP_ADDRESS).getStatus());
+            assertEquals(HttpStatus.SC_LOCKED, login(spelling.apply(username), "badpassword", IP_ADDRESS).getStatus());
+        }
+    }
+
+    /**
+     * A request that carries no username is tracked by its client address alone, whatever the store.
+     *
+     * @throws Exception in case of any failure
+     */
+    @Test
+    void verifyRequestWithoutUsernameIsThrottledByAddress() throws Exception {
+        val address = "2001:db8::%x:%x".formatted(RandomUtils.nextInt(1, 0xFFFF), RandomUtils.nextInt(1, 0xFFFF));
+        assertEquals(HttpStatus.SC_UNAUTHORIZED, login(StringUtils.EMPTY, "badpassword", address).getStatus());
+        assertEquals(HttpStatus.SC_LOCKED, login(StringUtils.EMPTY, "badpassword", address).getStatus());
+    }
 
     /**
      * A throttled user stays locked for the lock window, which the store keeps, and is let through again as soon as

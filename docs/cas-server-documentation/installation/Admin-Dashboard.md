@@ -151,7 +151,7 @@ the page has the whole window, while the keyboard shortcuts and the search keep 
 choice, and a small button at the top right leaves zen mode.
 
 The *Throttles* page lists every throttled login attempt, or only those of one username, matched regardless of case,
-and *Unlock User* removes every throttled attempt of that username so the user can sign in again at once. The
+accents and spacing, and *Unlock User* removes every throttled attempt of that username so the user can sign in again at once. The
 *Consent* page and the audit events likewise show the consent decisions or the audit records of one username. The
 *Consent* page imports one consent decision, or an archive of them as its *Export* writes it, and the *Multitenancy*
 page imports tenants as its *Export* writes them; an imported decision or tenant replaces one with the same id. *Export*

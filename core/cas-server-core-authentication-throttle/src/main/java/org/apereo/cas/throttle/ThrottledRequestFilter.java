@@ -2,6 +2,7 @@ package org.apereo.cas.throttle;
 
 import module java.base;
 import org.apereo.cas.CasProtocolConstants;
+import org.apereo.cas.util.RegexUtils;
 import org.apereo.cas.web.flow.CasWebflowConstants;
 import lombok.val;
 import org.apache.commons.lang3.RegExUtils;
@@ -63,6 +64,56 @@ public interface ThrottledRequestFilter extends Ordered {
         } catch (IllegalArgumentException _) {
             return null;
         }
+    }
+
+    /**
+     * Normalize a submitted username the way LDAP string preparation does (RFC 4518): line breaks and other
+     * separating controls become spaces, other controls, format characters, variation selectors and similar
+     * invisible characters are removed, the result is composed with Unicode compatibility composition (NFKC), and
+     * whitespace is trimmed and collapsed to single spaces. Case is kept. The submitted value is first cut to
+     * 512 characters, so that an oversized value cannot grow without bound.
+     *
+     * @param username the submitted username
+     * @return the normalized username, or null if nothing is left
+     */
+    static @Nullable String normalizeUsername(final @Nullable String username) {
+        if (StringUtils.isBlank(username)) {
+            return null;
+        }
+        val spaced = RegExUtils.replaceAll((CharSequence) StringUtils.left(username, 512),
+            RegexUtils.createPattern("[\\t\\n\\u000B\\f\\r\\u0085]"), " ");
+        val visible = RegExUtils.removeAll((CharSequence) spaced,
+            RegexUtils.createPattern("[\\p{Cc}\\p{Cf}\\u034F\\u1806\\u180B-\\u180D\\uFE00-\\uFE0F\\uFFFC\\x{E0100}-\\x{E01EF}]"));
+        return StringUtils.trimToNull(StringUtils.normalizeSpace(Normalizer.normalize(visible, Normalizer.Form.NFKC)));
+    }
+
+    /**
+     * Fold a normalized username for comparison, so that spellings an account store may match to the same account,
+     * as accent-insensitive database collations and full Unicode case folding do, compare equal: accents and other
+     * combining marks are removed, and case is folded through upper case so that, for example, {@code ß} and
+     * {@code ss} match. Merging more spellings than the store does throttles the same client address sooner;
+     * with LDAP account locking, the lock lands on the account of the spelling that failed last.
+     *
+     * @param username the normalized username
+     * @return the folded username
+     */
+    static String foldUsername(final String username) {
+        val decomposed = Normalizer.normalize(username, Normalizer.Form.NFKD);
+        val unmarked = RegExUtils.removeAll((CharSequence) decomposed, RegexUtils.createPattern("\\p{M}"));
+        return unmarked.toUpperCase(Locale.ROOT).toLowerCase(Locale.ROOT);
+    }
+
+    /**
+     * A test of whether usernames count as the same user as the given one for throttling, once normalized and
+     * folded. The given username is folded once, so the test is cheap to apply to every record of a store.
+     *
+     * @param username the username to match
+     * @return the test, which matches nothing if nothing is left of the username once normalized
+     */
+    static Predicate<String> usernameMatcher(final @Nullable String username) {
+        val expected = Optional.ofNullable(normalizeUsername(username)).map(ThrottledRequestFilter::foldUsername);
+        return candidate -> expected.isPresent()
+            && Optional.ofNullable(normalizeUsername(candidate)).map(ThrottledRequestFilter::foldUsername).equals(expected);
     }
 
     /**

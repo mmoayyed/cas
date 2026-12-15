@@ -92,13 +92,14 @@ class ThrottledSubmissionHandlerEndpointTests extends AbstractCasEndpointTests {
 
     @Test
     void verifyUnlockUser() throws Throwable {
-        val username = UUID.randomUUID().toString();
+        val username = "jos\u00E9-" + UUID.randomUUID();
         throttle.recordSubmissionFailure(newFailedRequest(username, "1.2.3.5"));
         val recorded = recordsOf(username).size();
         assertTrue(recorded > 0);
+        assertEquals(recorded, recordsOf(' ' + username.replace('\u00E9', 'e').toUpperCase(Locale.ENGLISH)).size());
 
         val removed = MAPPER.readValue(mockMvc.perform(delete("/actuator/throttles")
-                .queryParam("username", username.toUpperCase(Locale.ENGLISH))
+                .queryParam("username", ' ' + username.replace('\u00E9', 'e').toUpperCase(Locale.ENGLISH))
                 .accept(MediaType.APPLICATION_JSON))
             .andExpect(status().isOk())
             .andReturn()

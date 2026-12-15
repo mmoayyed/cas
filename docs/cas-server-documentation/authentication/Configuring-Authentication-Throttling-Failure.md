@@ -11,7 +11,9 @@ CAS provides a facility for limiting failed login attempts to support password g
 Failed attempts are tracked by the client IP address together with the submitted username, so that successive failed
 logins against a particular user from the same IP address are throttled. The request parameter that carries the username,
 and optionally a request header whose value is added to the tracking key, can be defined through CAS properties. A request
-that carries no username, such as a multifactor token submission, is tracked by its IP address alone.
+that carries no username, such as a multifactor token submission, is tracked by its IP address alone. Usernames that
+differ only in case, accents, surrounding or repeated whitespace, invisible characters or Unicode compatibility forms,
+which directories and databases often match to the same account, are tracked as one.
 
 Failure throttling is defined by a number of failed attempts and a period of time in seconds, both defined through CAS
 properties. Define both to throttle failed attempts, or neither to turn this off, in which case

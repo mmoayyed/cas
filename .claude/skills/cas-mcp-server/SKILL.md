@@ -266,6 +266,10 @@ description: "Review and extend the CAS MCP server (support/cas-server-support-m
   (`CasMcpOperation.Outcome.of(Throwable)`, lowercased); nested calls are skipped through a `ScopedValue` carried to
   deadline threads with `carryObservedCall`. Spans join the HTTP server observation, which reads `traceparent`; the MCP SDK
   does not expose `_meta` trace context, so it is not read.
+- `ClientInfoHolder` is an `InheritableThreadLocal`: threads share the `ClientInfo` of the thread that started them (all
+  JUnit workers of a run may hold one object). Never change it in place; set a changed copy and restore the previous one,
+  as `CasMcpTenantFilter` does. Changing it in place moved parallel requests into another tenant, so sessions failed the
+  owner check with 404 and tools filtered by the wrong tenant (`verifyTenantLeavesClientInfoOfThreadUntouched`).
 - Multitenancy: the tenant of a request is the client info tenant, set by `CasMcpTenantFilter` (after the event stream
   filter, before session binding) from `X-Tenant-Id` (unknown tenant 400) or the caller's bound tenant (another tenant 403,
   both audited `MCP_ACCESS_DENIED`). `CasMcpTenants` reads it: `currentTenant()`, `scope()` (a predicate captured on the request

@@ -711,6 +711,11 @@ The [MCP server](../installation/Admin-MCP-Server.html) offers more tools, promp
   throttled user locked for the whole lock window; the map used to drop a record once nobody had touched it for the
   cleanup interval, so waiting 30 seconds ended any lock. Cleanup no longer removes a record that another node has just
   changed.
+- {: .fixed} [Authentication throttling](../authentication/Configuring-Authentication-Throttling-Failure.html) tracks
+  usernames that differ only in accents, `ß` and `ss`, whitespace, invisible characters or Unicode compatibility forms
+  as one, since directories and databases often match them to the same account; varying the spelling of a username used
+  to start a fresh count each time. Unlocking a user through the actuator endpoint, the admin dashboard or the MCP
+  server finds the records of every such spelling.
 - {: .fixed} Forms in the login flow and every other CAS webflow, such as multifactor authentication token forms, accept
   a submission only by `POST`; a form sent by `GET` used to be processed without any
   [authentication throttling](../authentication/Configuring-Authentication-Throttling-Failure.html). Such a request now

@@ -62,7 +62,7 @@ async function initializeThrottlesOperations() {
         $("#showAllThrottlesButton").prop("hidden", throttlesUsername === "");
         $("#unlockThrottledUserButton").prop("hidden", throttlesUsername === "" || count === 0);
         $("#throttlesUsernameHint").text(throttlesUsername === ""
-            ? "Every throttled attempt is shown; enter a username to see only that username's attempts, matched regardless of case."
+            ? "Every throttled attempt is shown; enter a username to see only that username's attempts, matched regardless of case, accents and spacing."
             : `${count} throttled attempt${count === 1 ? "" : "s"} for ${throttlesUsername}. Clear and Release still apply to every attempt.`);
     }
 

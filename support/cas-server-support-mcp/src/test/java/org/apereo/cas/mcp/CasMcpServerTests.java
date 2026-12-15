@@ -1083,6 +1083,33 @@ class CasMcpServerTests {
         }
 
         /**
+         * The tenant of a request is set on a copy of the client information of the thread, which is restored afterwards:
+         * threads inherit the client information of the thread that started them, so changing it in place would move the
+         * requests of other threads into the tenant.
+         */
+        @Test
+        void verifyTenantLeavesClientInfoOfThreadUntouched() throws Throwable {
+            val tenant = newTenant(tenantsManager, Map.of());
+            val filter = new CasMcpTenantFilter(PathPatternRequestMatcher.withDefaults().matcher(MCP_ENDPOINT),
+                providerOf(TenantsManager.class, tenantsManager), new StaticListableBeanFactory().getBeanProvider(CasMcpAuditor.class));
+            val previousClientInfo = ClientInfoHolder.getClientInfo();
+            val shared = ClientInfo.empty();
+            ClientInfoHolder.setClientInfo(shared);
+            try {
+                val request = new MockHttpServletRequest(HttpMethod.POST.name(), MCP_ENDPOINT);
+                request.addHeader("X-Tenant-Id", tenant.getId());
+                val seen = new AtomicReference<String>();
+                filter.doFilter(request, new MockHttpServletResponse(), (_, _) -> seen.set(CasMcpTenants.currentTenant()));
+                assertEquals(tenant.getId(), seen.get());
+                assertSame(shared, ClientInfoHolder.getClientInfo());
+                assertNull(shared.getTenant());
+            } finally {
+                ClientInfoHolder.setClientInfo(previousClientInfo);
+                tenantsManager.delete(tenant.getId());
+            }
+        }
+
+        /**
          * A request names its tenant with the tenant header: an unknown tenant is refused, the tools only see the records
          * of the tenant, and the session belongs to the tenant it was started in.
          */
