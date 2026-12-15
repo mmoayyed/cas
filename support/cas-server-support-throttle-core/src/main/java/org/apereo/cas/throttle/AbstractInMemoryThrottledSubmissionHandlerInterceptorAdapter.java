@@ -91,7 +91,9 @@ public abstract class AbstractInMemoryThrottledSubmissionHandlerInterceptorAdapt
 
     /**
      * Store the throttle on the submission, then hand the submission to the receivers if a failure has just turned
-     * into a throttle, which is when the submission carried no expiration yet. The expiration is stored before the
+     * into a throttle, which is when neither the submission the request checked nor the one stored now carries an
+     * expiration yet: a concurrent request that read the same failure and throttled it first has already handed it
+     * over. The submission is never changed in place; the store gets a throttled copy. The expiration is stored before the
      * receivers run, so that requests arriving while a receiver is slow see the throttle and do not hand the
      * submission over again. A submission that stays throttled, or a request throttled for capacity rather than for
      * failures, is not handed over. A receiver that fails is logged, and the other receivers still run and the request
@@ -101,10 +103,14 @@ public abstract class AbstractInMemoryThrottledSubmissionHandlerInterceptorAdapt
      */
     @Override
     protected void updateThrottledSubmission(final HttpServletRequest request) {
-        val submission = (ThrottledSubmission) request.getAttribute(ThrottledSubmission.class.getSimpleName());
-        val firstThrottle = submission != null && submission.getExpiration() == null;
+        val checked = (ThrottledSubmission) request.getAttribute(ThrottledSubmission.class.getSimpleName());
+        val firstThrottle = checked != null && checked.getExpiration() == null
+            && Optional.ofNullable(getConfigurationContext().getThrottledSubmissionStore().get(checked.getKey()))
+                .map(ThrottledSubmission::getExpiration)
+                .isEmpty();
         super.updateThrottledSubmission(request);
         if (firstThrottle) {
+            val submission = (ThrottledSubmission) request.getAttribute(ThrottledSubmission.class.getSimpleName());
             throttledSubmissionReceivers.forEach(receiver -> {
                 try {
                     receiver.receive(submission);

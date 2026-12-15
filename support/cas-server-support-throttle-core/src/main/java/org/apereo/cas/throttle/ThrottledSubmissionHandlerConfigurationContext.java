@@ -9,6 +9,7 @@ import lombok.Getter;
 import lombok.Setter;
 import lombok.SuperBuilder;
 import lombok.ToString;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.context.ConfigurableApplicationContext;
 
 /**
@@ -33,4 +34,10 @@ public class ThrottledSubmissionHandlerConfigurationContext {
     private final CasConfigurationProperties casProperties;
 
     private final ThrottledSubmissionsStore<ThrottledSubmission> throttledSubmissionStore;
+
+    /**
+     * The throttling plan, resolved when it is needed: the plan holds the throttle, and it is rebuilt on a
+     * configuration refresh.
+     */
+    private final ObjectProvider<AuthenticationThrottlingExecutionPlan> authenticationThrottlingExecutionPlan;
 }

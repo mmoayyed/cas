@@ -2,13 +2,17 @@ package org.apereo.cas.web.support;
 
 import module java.base;
 import org.apereo.cas.CasProtocolConstants;
+import org.apereo.cas.audit.AuditTrailExecutionPlan;
 import org.apereo.cas.configuration.CasConfigurationProperties;
 import org.apereo.cas.test.CasTestExtension;
 import org.apereo.cas.throttle.AbstractThrottledSubmissionHandlerInterceptorAdapter;
+import org.apereo.cas.throttle.AuthenticationThrottlingExecutionPlan;
 import org.apereo.cas.throttle.AuthenticationThrottlingExecutionPlanConfigurer;
+import org.apereo.cas.throttle.DefaultAuthenticationThrottlingExecutionPlan;
 import org.apereo.cas.throttle.DefaultThrottledSubmissionHandlerInterceptorAdapter;
 import org.apereo.cas.throttle.ThrottledRequestExecutor;
 import org.apereo.cas.throttle.ThrottledRequestFilter;
+import org.apereo.cas.throttle.ThrottledRequestResponseHandler;
 import org.apereo.cas.throttle.ThrottledSubmissionHandlerConfigurationContext;
 import lombok.Getter;
 import lombok.val;
@@ -19,6 +23,7 @@ import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -72,6 +77,88 @@ class DefaultThrottledSubmissionHandlerInterceptorAdapterTests {
             request.setRemoteAddr("10.60.0.1");
             ClientInfoHolder.setClientInfo(ClientInfo.from(request));
             assertFalse(adapter.exceedsThreshold(request));
+        } finally {
+            ClientInfoHolder.setClientInfo(previous);
+        }
+    }
+
+    /**
+     * A request that read a failure before a concurrent request throttled it does not hand the submission to the
+     * receivers again: the store already holds the throttle when this request gets to it.
+     */
+    @Test
+    @SuppressWarnings("unchecked")
+    void verifyReceiversSkipFailureThrottledConcurrently() {
+        val store = (ThrottledSubmissionsStore<ThrottledSubmission>) mock(ThrottledSubmissionsStore.class);
+        val failure = ThrottledSubmission.builder().id(UUID.randomUUID().toString()).key("10.60.0.3").build();
+        when(store.get(anyString())).thenReturn(failure, failure.withExpiration(ZonedDateTime.now(Clock.systemUTC()).plusMinutes(1)));
+        when(store.exceedsThreshold(anyString(), anyDouble())).thenReturn(true);
+        val casProperties = new CasConfigurationProperties();
+        casProperties.getAuthn().getThrottle().getFailure().setThreshold(3).setRangeSeconds(3);
+        val plan = new DefaultAuthenticationThrottlingExecutionPlan().registerAuthenticationThrottleFilter(ThrottledRequestFilter.httpPost());
+        val provider = (ObjectProvider<AuthenticationThrottlingExecutionPlan>) mock(ObjectProvider.class);
+        when(provider.getObject()).thenReturn(plan);
+        val receiver = (ThrottledSubmissionReceiver<ThrottledSubmission>) mock(ThrottledSubmissionReceiver.class);
+        val previous = ClientInfoHolder.getClientInfo();
+        try (val applicationContext = new StaticApplicationContext()) {
+            applicationContext.getBeanFactory().registerSingleton("throttledSubmissionReceiver", receiver);
+            applicationContext.refresh();
+            val context = ThrottledSubmissionHandlerConfigurationContext.builder()
+                .casProperties(casProperties)
+                .applicationContext(applicationContext)
+                .throttledSubmissionStore(store)
+                .authenticationThrottlingExecutionPlan(provider)
+                .auditTrailExecutionPlan(mock(AuditTrailExecutionPlan.class))
+                .throttledRequestResponseHandler(mock(ThrottledRequestResponseHandler.class))
+                .build();
+            val adapter = new DefaultThrottledSubmissionHandlerInterceptorAdapter(context);
+            adapter.afterPropertiesSet();
+            val request = new MockHttpServletRequest(HttpMethod.POST.name(), "/cas/login");
+            request.setRemoteAddr("10.60.0.3");
+            ClientInfoHolder.setClientInfo(ClientInfo.from(request));
+            assertFalse(adapter.preHandle(request, new MockHttpServletResponse(), new Object()));
+            verify(store).put(argThat(submission -> submission.getExpiration() != null));
+            verifyNoInteractions(receiver);
+        } finally {
+            ClientInfoHolder.setClientInfo(previous);
+        }
+    }
+
+    /**
+     * The throttle asks the plan the provider resolves for each request whether to throttle it, so that a plan rebuilt
+     * by a configuration refresh takes over at once.
+     */
+    @Test
+    @SuppressWarnings("unchecked")
+    void verifyRequestFilterFollowsCurrentPlan() {
+        val store = (ThrottledSubmissionsStore<ThrottledSubmission>) mock(ThrottledSubmissionsStore.class);
+        val casProperties = new CasConfigurationProperties();
+        casProperties.getAuthn().getThrottle().getFailure().setThreshold(3).setRangeSeconds(3);
+        val plans = new ArrayDeque<AuthenticationThrottlingExecutionPlan>(List.of(
+            new DefaultAuthenticationThrottlingExecutionPlan(),
+            new DefaultAuthenticationThrottlingExecutionPlan().registerAuthenticationThrottleFilter(ThrottledRequestFilter.httpPost())));
+        val provider = (ObjectProvider<AuthenticationThrottlingExecutionPlan>) mock(ObjectProvider.class);
+        when(provider.getObject()).thenAnswer(_ -> plans.size() > 1 ? plans.poll() : plans.peek());
+        val previous = ClientInfoHolder.getClientInfo();
+        try (val applicationContext = new StaticApplicationContext()) {
+            applicationContext.refresh();
+            val context = ThrottledSubmissionHandlerConfigurationContext.builder()
+                .casProperties(casProperties)
+                .applicationContext(applicationContext)
+                .throttledSubmissionStore(store)
+                .authenticationThrottlingExecutionPlan(provider)
+                .build();
+            val adapter = new DefaultThrottledSubmissionHandlerInterceptorAdapter(context);
+            adapter.afterPropertiesSet();
+            val request = new MockHttpServletRequest(HttpMethod.POST.name(), "/cas/login");
+            request.setRemoteAddr("10.60.0.2");
+            ClientInfoHolder.setClientInfo(ClientInfo.from(request));
+            val response = new MockHttpServletResponse();
+            assertTrue(adapter.preHandle(request, response, new Object()));
+            verifyNoInteractions(store);
+            assertTrue(adapter.preHandle(request, response, new Object()));
+            verify(store).get(anyString());
+            verify(provider, times(2)).getObject();
         } finally {
             ClientInfoHolder.setClientInfo(previous);
         }

@@ -101,7 +101,9 @@ class ThrottledSubmissionFailureRecordingTests {
     /**
      * Receivers, such as the one that locks the account in LDAP, run when failures turn into a throttle, not on every
      * failure, and only once while the same failure keeps the key throttled. A receiver that fails, which runs first
-     * here, neither stops the next receiver nor keeps the request from being throttled.
+     * here, neither stops the next receiver nor keeps the request from being throttled. The throttle replaces the
+     * stored submission with a throttled copy, which the receivers get, and leaves the record that others may be
+     * reading unchanged.
      */
     @Test
     void verifyReceiversRunOnceWhenFailuresTurnIntoThrottle() {
@@ -111,13 +113,18 @@ class ThrottledSubmissionFailureRecordingTests {
             val failed = newRequest(address);
             assertTrue(throttle.preHandle(failed, newResponse(200), throttle));
             throttle.afterCompletion(failed, newResponse(401), throttle, null);
-            assertTrue(throttleSubmissionStore.contains(address));
+            val failure = Objects.requireNonNull(throttleSubmissionStore.get(address));
+            assertNull(failure.getExpiration());
             assertEquals(0, receiver.countFor(address));
 
             val throttled = new MockHttpServletResponse();
             assertFalse(throttle.preHandle(newRequest(address), throttled, throttle));
             assertEquals(423, throttled.getStatus());
             assertEquals(1, receiver.countFor(address));
+            assertNull(failure.getExpiration());
+            val lock = Objects.requireNonNull(throttleSubmissionStore.get(address));
+            assertNotNull(lock.getExpiration());
+            assertSame(lock, receiver.lastFor(address));
             assertTrue(auditTrailManager.getAuditRecords().stream().anyMatch(record ->
                 AbstractThrottledSubmissionHandlerInterceptorAdapter.ACTION_THROTTLED_LOGIN_ATTEMPT.equals(record.getActionPerformed())
                     && address.equals(record.getClientInfo().getClientIpAddress())
@@ -197,15 +204,19 @@ class ThrottledSubmissionFailureRecordingTests {
     }
 
     static class RecordingThrottledSubmissionReceiver implements ThrottledSubmissionReceiver<ThrottledSubmission> {
-        private final Queue<String> keys = new ConcurrentLinkedQueue<>();
+        private final Queue<ThrottledSubmission> submissions = new ConcurrentLinkedQueue<>();
 
         @Override
         public void receive(final ThrottledSubmission submission) {
-            keys.add(submission.getKey());
+            submissions.add(submission);
         }
 
         long countFor(final String key) {
-            return keys.stream().filter(key::equals).count();
+            return submissions.stream().filter(submission -> key.equals(submission.getKey())).count();
+        }
+
+        ThrottledSubmission lastFor(final String key) {
+            return submissions.stream().filter(submission -> key.equals(submission.getKey())).reduce((_, last) -> last).orElse(null);
         }
     }
 }

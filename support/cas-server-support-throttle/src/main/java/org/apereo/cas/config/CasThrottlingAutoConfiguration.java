@@ -93,7 +93,9 @@ public class CasThrottlingAutoConfiguration {
             @Qualifier(ThrottledRequestExecutor.DEFAULT_BEAN_NAME)
             final ThrottledRequestExecutor throttledRequestExecutor,
             @Qualifier(ThrottledSubmissionsStore.BEAN_NAME)
-            final ThrottledSubmissionsStore throttledSubmissionStore) {
+            final ThrottledSubmissionsStore throttledSubmissionStore,
+            @Qualifier(AuthenticationThrottlingExecutionPlan.BEAN_NAME)
+            final ObjectProvider<AuthenticationThrottlingExecutionPlan> authenticationThrottlingExecutionPlan) {
             return ThrottledSubmissionHandlerConfigurationContext.builder()
                 .casProperties(casProperties)
                 .throttledSubmissionStore(throttledSubmissionStore)
@@ -101,6 +103,7 @@ public class CasThrottlingAutoConfiguration {
                 .throttledRequestResponseHandler(throttledRequestResponseHandler)
                 .throttledRequestExecutor(throttledRequestExecutor)
                 .applicationContext(applicationContext)
+                .authenticationThrottlingExecutionPlan(authenticationThrottlingExecutionPlan)
                 .build();
         }
     }

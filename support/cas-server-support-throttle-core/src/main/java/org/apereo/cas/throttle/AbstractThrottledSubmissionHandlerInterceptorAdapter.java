@@ -190,19 +190,27 @@ public abstract class AbstractThrottledSubmissionHandlerInterceptorAdapter
     }
 
     private boolean isRequestIgnoredForThrottling(final HttpServletRequest request, final HttpServletResponse response) {
-        val plan = configurationContext.getApplicationContext().getBean(AuthenticationThrottlingExecutionPlan.class);
+        val plan = configurationContext.getAuthenticationThrottlingExecutionPlan().getObject();
         return !plan.getAuthenticationThrottleFilter().supports(request, response);
     }
 
+    /**
+     * Store the throttle on the request's submission. The stored submission is replaced with a changed copy, never
+     * changed in place, because the store may hand out the very object that other requests read and that listings
+     * serialize; the copy also replaces the submission on the request.
+     *
+     * @param request the request
+     */
     protected void updateThrottledSubmission(final HttpServletRequest request) {
         val duration = Beans.newDuration(getConfigurationContext().getCasProperties()
             .getAuthn().getThrottle().getFailure().getThrottleWindowSeconds());
         val expiration = ZonedDateTime.now(Clock.systemUTC()).plusSeconds(duration.toSeconds());
         val submission = (ThrottledSubmission) request.getAttribute(ThrottledSubmission.class.getSimpleName());
         if (submission != null && !submission.isStillInExpirationWindow()) {
-            submission.setExpiration(expiration);
-            LOGGER.debug("Updated throttled submission's expiration date: [{}]", submission);
-            getConfigurationContext().getThrottledSubmissionStore().put(submission);
+            val throttled = submission.withExpiration(expiration);
+            LOGGER.debug("Updated throttled submission's expiration date: [{}]", throttled);
+            getConfigurationContext().getThrottledSubmissionStore().put(throttled);
+            request.setAttribute(ThrottledSubmission.class.getSimpleName(), throttled);
         }
     }
 }
