@@ -160,6 +160,87 @@ public abstract class BaseThrottledSubmissionHandlerInterceptorAdapterTests {
     }
 
     /**
+     * Failures and locks of one key never undo each other, since the store applies each in one operation: a failure
+     * keeps a lock still open for the key and drops a closed one; a lock lands on the key's newest failure, is set
+     * only while none is open, locks the given submission when the key has no record, and reports only the lock that
+     * turns failures into a throttle, not the renewal of a closed one; and failures recorded from many threads while
+     * the key is being locked keep the lock.
+     *
+     * @param store the throttle store
+     * @throws Exception in case of any failure
+     */
+    public static void verifyStoreKeepsFailuresAndLocks(final ThrottledSubmissionsStore<ThrottledSubmission> store) throws Exception {
+        val address = "10.70.%s.%s".formatted(RandomUtils.nextInt(1, 255), RandomUtils.nextInt(1, 255));
+        val lockUntil = ZonedDateTime.now(ZoneOffset.UTC).plusMinutes(5);
+        val keys = new ArrayList<String>();
+        try {
+            val key = newKey(keys, address);
+            val checked = newFailure(key, address);
+            store.recordFailure(checked);
+            val newer = newFailure(key, address);
+            store.recordFailure(newer);
+            val locked = Objects.requireNonNull(store.lock(checked, lockUntil));
+            assertEquals(newer.getId(), locked.getId());
+            assertNull(store.lock(checked, lockUntil.plusMinutes(5)));
+            val later = newFailure(key, address);
+            store.recordFailure(later);
+            val stored = Objects.requireNonNull(store.get(key));
+            assertEquals(later.getId(), stored.getId());
+            assertTrue(stored.isStillInExpirationWindow());
+            assertTrue(Math.abs(lockUntil.toEpochSecond() - stored.getExpiration().toEpochSecond()) <= 1);
+
+            val closedKey = newKey(keys, address);
+            val closed = newFailure(closedKey, address).withExpiration(ZonedDateTime.now(ZoneOffset.UTC).minusSeconds(5));
+            store.put(closed);
+            assertNull(store.lock(closed, lockUntil));
+            assertTrue(Objects.requireNonNull(store.get(closedKey)).isStillInExpirationWindow());
+            store.put(closed);
+            store.recordFailure(newFailure(closedKey, address));
+            assertNull(Objects.requireNonNull(store.get(closedKey)).getExpiration());
+            assertNotNull(store.lock(newFailure(closedKey, address), lockUntil));
+
+            val missingKey = newKey(keys, address);
+            val missing = newFailure(missingKey, address);
+            assertEquals(missing.getId(), Objects.requireNonNull(store.lock(missing, lockUntil)).getId());
+            assertTrue(Objects.requireNonNull(store.get(missingKey)).isStillInExpirationWindow());
+
+            for (var round = 0; round < 10; round++) {
+                val racedKey = newKey(keys, address);
+                store.recordFailure(newFailure(racedKey, address));
+                val tasks = new ArrayList<Callable<Object>>();
+                IntStream.range(0, 40).forEach(_ -> tasks.add(() -> {
+                    store.recordFailure(newFailure(racedKey, address));
+                    return null;
+                }));
+                tasks.add(tasks.size() / 2, () -> store.lock(newFailure(racedKey, address), lockUntil));
+                try (val executor = Executors.newFixedThreadPool(8)) {
+                    for (val result : executor.invokeAll(tasks)) {
+                        result.get();
+                    }
+                }
+                assertTrue(Objects.requireNonNull(store.get(racedKey)).isStillInExpirationWindow());
+            }
+        } finally {
+            keys.forEach(store::remove);
+        }
+    }
+
+    private static String newKey(final List<String> keys, final String address) {
+        val key = address + ';' + UUID.randomUUID();
+        keys.add(key);
+        return key;
+    }
+
+    private static ThrottledSubmission newFailure(final String key, final String address) {
+        return ThrottledSubmission.builder()
+            .id(UUID.randomUUID().toString())
+            .key(key)
+            .username("casuser")
+            .clientIpAddress(address)
+            .build();
+    }
+
+    /**
      * Submits the same failing credentials repeatedly and asserts the status of the final attempt.
      * The pause between attempts is the subject of the test rather than a wait for something to
      * happen: the throttle decides from the interval between consecutive submissions, so the only

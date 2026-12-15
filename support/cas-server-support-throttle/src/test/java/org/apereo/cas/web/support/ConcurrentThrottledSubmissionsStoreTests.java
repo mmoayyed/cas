@@ -3,6 +3,7 @@ package org.apereo.cas.web.support;
 import module java.base;
 import org.apereo.cas.configuration.CasConfigurationProperties;
 import org.apereo.cas.test.CasTestExtension;
+import org.apereo.cas.throttle.ConcurrentThrottledSubmissionsStore;
 import lombok.val;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -28,6 +29,9 @@ class ConcurrentThrottledSubmissionsStoreTests {
     @Qualifier(ThrottledSubmissionsStore.BEAN_NAME)
     private ThrottledSubmissionsStore<ThrottledSubmission> throttleSubmissionStore;
 
+    @Autowired
+    private CasConfigurationProperties casProperties;
+
     @Test
     void verifyOperation() {
         val key = UUID.randomUUID().toString();
@@ -38,6 +42,11 @@ class ConcurrentThrottledSubmissionsStoreTests {
         throttleSubmissionStore.removeIf(entry -> entry.getKey().equals(key));
         throttleSubmissionStore.remove(key);
         assertEquals(0, throttleSubmissionStore.entries().filter(entry -> entry.getKey().equals(key)).count());
+    }
+
+    @Test
+    void verifyFailuresAndLocksDoNotUndoEachOther() throws Throwable {
+        BaseThrottledSubmissionHandlerInterceptorAdapterTests.verifyStoreKeepsFailuresAndLocks(new ConcurrentThrottledSubmissionsStore(casProperties));
     }
 
     @Test

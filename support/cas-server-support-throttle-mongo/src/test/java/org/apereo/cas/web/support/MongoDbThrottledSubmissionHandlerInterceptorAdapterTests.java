@@ -179,5 +179,10 @@ class MongoDbThrottledSubmissionHandlerInterceptorAdapterTests extends
         void verifyThrottle() throws Throwable {
             verifyLockedUntilUnlocked(throttleSubmissionStore);
         }
+
+        @Test
+        void verifyFailuresAndLocksDoNotUndoEachOther() throws Throwable {
+            verifyStoreKeepsFailuresAndLocks(throttleSubmissionStore);
+        }
     }
 }

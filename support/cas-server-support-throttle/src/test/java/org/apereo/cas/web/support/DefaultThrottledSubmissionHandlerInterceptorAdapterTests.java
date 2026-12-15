@@ -84,14 +84,15 @@ class DefaultThrottledSubmissionHandlerInterceptorAdapterTests {
 
     /**
      * A request that read a failure before a concurrent request throttled it does not hand the submission to the
-     * receivers again: the store already holds the throttle when this request gets to it.
+     * receivers again: the store finds the key already locked when this request tries to lock it.
      */
     @Test
     @SuppressWarnings("unchecked")
     void verifyReceiversSkipFailureThrottledConcurrently() {
         val store = (ThrottledSubmissionsStore<ThrottledSubmission>) mock(ThrottledSubmissionsStore.class);
         val failure = ThrottledSubmission.builder().id(UUID.randomUUID().toString()).key("10.60.0.3").build();
-        when(store.get(anyString())).thenReturn(failure, failure.withExpiration(ZonedDateTime.now(Clock.systemUTC()).plusMinutes(1)));
+        when(store.get(anyString())).thenReturn(failure);
+        when(store.lock(any(), any())).thenReturn(null);
         when(store.exceedsThreshold(anyString(), anyDouble())).thenReturn(true);
         val casProperties = new CasConfigurationProperties();
         casProperties.getAuthn().getThrottle().getFailure().setThreshold(3).setRangeSeconds(3);
@@ -117,7 +118,7 @@ class DefaultThrottledSubmissionHandlerInterceptorAdapterTests {
             request.setRemoteAddr("10.60.0.3");
             ClientInfoHolder.setClientInfo(ClientInfo.from(request));
             assertFalse(adapter.preHandle(request, new MockHttpServletResponse(), new Object()));
-            verify(store).put(argThat(submission -> submission.getExpiration() != null));
+            verify(store).lock(eq(failure), any(ZonedDateTime.class));
             verifyNoInteractions(receiver);
         } finally {
             ClientInfoHolder.setClientInfo(previous);

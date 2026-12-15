@@ -8,12 +8,14 @@ import lombok.extern.slf4j.Slf4j;
 import lombok.val;
 import org.apache.commons.lang3.StringUtils;
 import org.jspecify.annotations.Nullable;
+import org.springframework.data.redis.core.script.RedisScript;
 
 /**
  * This is {@link RedisThrottledSubmissionsStore}, which keeps throttled submissions in Redis, so that every CAS node
- * sees the same failures and locks. Each submission is a hash of text fields under its own key, every field written at
- * once so that a newer submission replaces an older one as a whole, and the key expires once the submission can no
- * longer throttle anyone.
+ * sees the same failures and locks. Each submission is a hash of plain text fields under its own key, every field
+ * written at once so that a newer submission replaces an older one as a whole, and the key expires once the submission
+ * can no longer throttle anyone. Failures and locks are recorded by scripts that read and write the hash in one step,
+ * so that neither undoes the other when two nodes write the same key at once.
  *
  * @author Misagh Moayyed
  * @since 8.2.0
@@ -37,6 +39,48 @@ public class RedisThrottledSubmissionsStore extends AbstractThrottledSubmissions
 
     private static final String FIELD_EXPIRATION = "expiration";
 
+    private static final RedisScript<Long> RECORD_FAILURE_SCRIPT = RedisScript.of("""
+        local expiration = redis.call('HGET', KEYS[1], '%6$s')
+        if not expiration or expiration == '' or tonumber(expiration) < tonumber(ARGV[1]) then
+            expiration = ''
+        end
+        redis.call('HSET', KEYS[1], '%1$s', ARGV[2], '%2$s', ARGV[3], '%3$s', ARGV[4],
+            '%4$s', ARGV[5], '%5$s', ARGV[6], '%6$s', expiration)
+        local expireAt = ARGV[7]
+        if expiration ~= '' and tonumber(expiration) > tonumber(expireAt) then
+            expireAt = expiration
+        end
+        redis.call('PEXPIREAT', KEYS[1], expireAt)
+        return 1
+        """.formatted(FIELD_KEY, FIELD_VALUE, FIELD_SUBMISSION_ID, FIELD_USERNAME, FIELD_CLIENT_IP_ADDRESS, FIELD_EXPIRATION), Long.class);
+
+    private static final long LOCK_FIRST = 2;
+
+    private static final RedisScript<Long> LOCK_SCRIPT = RedisScript.of("""
+        local expiration = redis.call('HGET', KEYS[1], '%6$s')
+        if expiration and expiration ~= '' and tonumber(expiration) >= tonumber(ARGV[1]) then
+            return 0
+        end
+        local first = 1
+        if not expiration or expiration == '' then
+            first = 2
+        end
+        local value = redis.call('HGET', KEYS[1], '%2$s')
+        if not value or value == '' then
+            value = ARGV[4]
+            redis.call('HSET', KEYS[1], '%1$s', ARGV[3], '%2$s', value, '%3$s', ARGV[5],
+                '%4$s', ARGV[6], '%5$s', ARGV[7])
+        end
+        redis.call('HSET', KEYS[1], '%6$s', ARGV[2])
+        local expireAt = tonumber(value) + tonumber(ARGV[8])
+        if tonumber(ARGV[2]) > expireAt then
+            redis.call('PEXPIREAT', KEYS[1], ARGV[2])
+        else
+            redis.call('PEXPIREAT', KEYS[1], string.format('%%.0f', expireAt))
+        end
+        return first
+        """.formatted(FIELD_KEY, FIELD_VALUE, FIELD_SUBMISSION_ID, FIELD_USERNAME, FIELD_CLIENT_IP_ADDRESS, FIELD_EXPIRATION), Long.class);
+
     private final CasRedisTemplate<String, String> redisTemplate;
 
     public RedisThrottledSubmissionsStore(final CasConfigurationProperties casProperties,
@@ -59,17 +103,65 @@ public class RedisThrottledSubmissionsStore extends AbstractThrottledSubmissions
     public void put(final ThrottledSubmission submission) {
         val fields = new LinkedHashMap<String, String>();
         fields.put(FIELD_KEY, submission.getKey());
-        fields.put(FIELD_VALUE, String.valueOf(submission.getValue().toInstant().toEpochMilli()));
+        fields.put(FIELD_VALUE, toEpochMillis(submission.getValue()));
         fields.put(FIELD_SUBMISSION_ID, StringUtils.defaultString(submission.getId()));
         fields.put(FIELD_USERNAME, StringUtils.defaultString(submission.getUsername()));
         fields.put(FIELD_CLIENT_IP_ADDRESS, StringUtils.defaultString(submission.getClientIpAddress()));
         fields.put(FIELD_EXPIRATION, Optional.ofNullable(submission.getExpiration())
-            .map(value -> String.valueOf(value.toInstant().toEpochMilli()))
+            .map(RedisThrottledSubmissionsStore::toEpochMillis)
             .orElse(StringUtils.EMPTY));
         val redisKey = KEY_PREFIX + submission.getKey();
         redisTemplate.opsForHash().putAll(redisKey, fields);
         redisTemplate.expireAt(redisKey, getExpirationInstant(submission));
         LOGGER.debug("Stored throttled submission [{}]", submission.getKey());
+    }
+
+    /**
+     * Record the failure with one script, which keeps a lock still open for the key and extends the key's expiry to
+     * the later of the lock and the failure range.
+     *
+     * @param submission the failure, without a lock
+     */
+    @Override
+    public void recordFailure(final ThrottledSubmission submission) {
+        redisTemplate.execute(RECORD_FAILURE_SCRIPT, List.of(KEY_PREFIX + submission.getKey()),
+            String.valueOf(Instant.now(Clock.systemUTC()).toEpochMilli()),
+            submission.getKey(),
+            toEpochMillis(submission.getValue()),
+            StringUtils.defaultString(submission.getId()),
+            StringUtils.defaultString(submission.getUsername()),
+            StringUtils.defaultString(submission.getClientIpAddress()),
+            String.valueOf(getExpirationInstant(submission).toEpochMilli()));
+        LOGGER.debug("Recorded throttled submission failure [{}]", submission.getKey());
+    }
+
+    /**
+     * Lock the key with one script, unless a lock is still open for it. The lock is set on the key's current record,
+     * or on the given submission when the key has none, and the key's expiry is extended to the later of the lock
+     * and the failure range after the record's last failure. The script answers 0 when a lock is
+     * still open, {@value #LOCK_FIRST} when the record carried no lock before, and 1 when a closed lock is renewed.
+     *
+     * @param submission the submission whose key to lock
+     * @param expiration the end of the lock
+     * @return the locked record when this call turned the key's failures into a throttle, or null otherwise
+     */
+    @Override
+    public @Nullable ThrottledSubmission lock(final ThrottledSubmission submission, final ZonedDateTime expiration) {
+        val result = redisTemplate.execute(LOCK_SCRIPT, List.of(KEY_PREFIX + submission.getKey()),
+            String.valueOf(Instant.now(Clock.systemUTC()).toEpochMilli()),
+            toEpochMillis(expiration),
+            submission.getKey(),
+            toEpochMillis(submission.getValue()),
+            StringUtils.defaultString(submission.getId()),
+            StringUtils.defaultString(submission.getUsername()),
+            StringUtils.defaultString(submission.getClientIpAddress()),
+            String.valueOf(getFailureRange().toMillis()));
+        if (!Objects.equals(result, LOCK_FIRST)) {
+            LOGGER.debug("Throttled submission [{}] is locked already, or its closed lock was renewed", submission.getKey());
+            return null;
+        }
+        LOGGER.debug("Locked throttled submission [{}] until [{}]", submission.getKey(), expiration);
+        return Optional.ofNullable(get(submission.getKey())).orElseGet(() -> submission.withExpiration(expiration));
     }
 
     /**
@@ -123,6 +215,10 @@ public class RedisThrottledSubmissionsStore extends AbstractThrottledSubmissions
             .value(toDateTime(fields.get(FIELD_VALUE)))
             .expiration(StringUtils.isNotBlank(fields.get(FIELD_EXPIRATION)) ? toDateTime(fields.get(FIELD_EXPIRATION)) : null)
             .build();
+    }
+
+    private static String toEpochMillis(final ZonedDateTime dateTime) {
+        return String.valueOf(dateTime.toInstant().toEpochMilli());
     }
 
     private static ZonedDateTime toDateTime(final String epochMillis) {

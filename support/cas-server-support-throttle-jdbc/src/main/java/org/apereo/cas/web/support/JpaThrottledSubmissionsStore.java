@@ -8,13 +8,18 @@ import lombok.extern.slf4j.Slf4j;
 import lombok.val;
 import org.apache.commons.lang3.StringUtils;
 import org.jspecify.annotations.Nullable;
+import org.springframework.dao.ConcurrencyFailureException;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.transaction.support.TransactionOperations;
 import jakarta.persistence.EntityManager;
+import jakarta.persistence.LockModeType;
+import jakarta.persistence.LockTimeoutException;
+import jakarta.persistence.PessimisticLockException;
 
 /**
  * This is {@link JpaThrottledSubmissionsStore}, which keeps throttled submissions in a relational database,
- * so that every CAS node sees the same failures and locks.
+ * so that every CAS node sees the same failures and locks. Failures and locks are recorded while holding a row lock
+ * on the key's record, so that neither undoes the other when two nodes write the same key at once.
  *
  * @author Misagh Moayyed
  * @since 8.2.0
@@ -54,21 +59,46 @@ public class JpaThrottledSubmissionsStore extends AbstractThrottledSubmissionsSt
 
     @Override
     public void put(final ThrottledSubmission submission) {
-        val entity = new JpaThrottledSubmission()
-            .setId(digest(submission.getKey()))
-            .setSubmissionKey(submission.getKey())
-            .setSubmissionId(submission.getId())
-            .setUsername(StringUtils.abbreviate(submission.getUsername(), MAX_COLUMN_LENGTH))
-            .setClientIpAddress(StringUtils.abbreviate(submission.getClientIpAddress(), MAX_COLUMN_LENGTH))
-            .setSubmissionDate(submission.getValue().toInstant())
-            .setExpirationDate(Optional.ofNullable(submission.getExpiration()).map(ZonedDateTime::toInstant).orElse(null));
-        try {
-            transactionTemplate.executeWithoutResult(_ -> entityManager.merge(entity));
-        } catch (final DataIntegrityViolationException e) {
-            LOGGER.debug("Throttled submission [{}] was stored concurrently; storing it again", submission.getKey(), e);
-            transactionTemplate.executeWithoutResult(_ -> entityManager.merge(entity));
-        }
+        val entity = newEntity(submission);
+        inTransaction(submission.getKey(), () -> entityManager.merge(entity));
         LOGGER.debug("Stored throttled submission [{}]", submission.getKey());
+    }
+
+    /**
+     * Record the failure while holding a row lock on the key's record, keeping a lock still open for the key.
+     *
+     * @param submission the failure, without a lock
+     */
+    @Override
+    public void recordFailure(final ThrottledSubmission submission) {
+        inTransaction(submission.getKey(), () -> {
+            val existing = findForUpdate(submission.getKey());
+            val failure = ThrottledSubmissionsStore.failureKeepingOpenLock(submission,
+                Optional.ofNullable(existing).map(JpaThrottledSubmissionsStore::toThrottledSubmission).orElse(null));
+            return store(existing, failure);
+        });
+        LOGGER.debug("Recorded throttled submission failure [{}]", submission.getKey());
+    }
+
+    /**
+     * Lock the key while holding a row lock on its record, unless a lock is still open for it.
+     *
+     * @param submission the submission whose key to lock
+     * @param expiration the end of the lock
+     * @return the locked record when this call turned the key's failures into a throttle, or null otherwise
+     */
+    @Override
+    public @Nullable ThrottledSubmission lock(final ThrottledSubmission submission, final ZonedDateTime expiration) {
+        return inTransaction(submission.getKey(), () -> {
+            val entity = findForUpdate(submission.getKey());
+            val existing = Optional.ofNullable(entity).map(JpaThrottledSubmissionsStore::toThrottledSubmission).orElse(null);
+            val locked = ThrottledSubmissionsStore.lockedUntil(submission, existing, expiration);
+            if (locked == null) {
+                return null;
+            }
+            store(entity, locked);
+            return ThrottledSubmissionsStore.isFirstLock(submission, existing) ? locked : null;
+        });
     }
 
     /**
@@ -115,6 +145,46 @@ public class JpaThrottledSubmissionsStore extends AbstractThrottledSubmissionsSt
     @Override
     public void clear() {
         transactionTemplate.executeWithoutResult(_ -> entityManager.createQuery("DELETE FROM " + ENTITY_NAME + " r").executeUpdate());
+    }
+
+    private @Nullable JpaThrottledSubmission findForUpdate(final String key) {
+        return entityManager.find(JpaThrottledSubmission.class, digest(key), LockModeType.PESSIMISTIC_WRITE);
+    }
+
+    private ThrottledSubmission store(final @Nullable JpaThrottledSubmission existing, final ThrottledSubmission submission) {
+        if (existing == null) {
+            entityManager.persist(newEntity(submission));
+        } else {
+            write(existing, submission);
+        }
+        return submission;
+    }
+
+    /**
+     * Run the action in a transaction, and run it once more when another node stored the same key at the same time,
+     * which ends the first run with a duplicate key, a lock conflict or a lock timeout.
+     */
+    private <R> @Nullable R inTransaction(final String key, final Supplier<@Nullable R> action) {
+        try {
+            return transactionTemplate.execute(_ -> action.get());
+        } catch (final DataIntegrityViolationException | ConcurrencyFailureException | PessimisticLockException | LockTimeoutException e) {
+            LOGGER.debug("Throttled submission [{}] was stored concurrently; storing it again", key, e);
+            return transactionTemplate.execute(_ -> action.get());
+        }
+    }
+
+    private static JpaThrottledSubmission newEntity(final ThrottledSubmission submission) {
+        return write(new JpaThrottledSubmission().setId(digest(submission.getKey())), submission);
+    }
+
+    private static JpaThrottledSubmission write(final JpaThrottledSubmission entity, final ThrottledSubmission submission) {
+        return entity
+            .setSubmissionKey(submission.getKey())
+            .setSubmissionId(submission.getId())
+            .setUsername(StringUtils.abbreviate(submission.getUsername(), MAX_COLUMN_LENGTH))
+            .setClientIpAddress(StringUtils.abbreviate(submission.getClientIpAddress(), MAX_COLUMN_LENGTH))
+            .setSubmissionDate(submission.getValue().toInstant())
+            .setExpirationDate(Optional.ofNullable(submission.getExpiration()).map(ZonedDateTime::toInstant).orElse(null));
     }
 
     private static String digest(final String key) {

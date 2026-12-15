@@ -43,7 +43,7 @@ class OidcAuthorizationModelAndViewBuilderTests extends AbstractOidcTests {
         servicesManager.save(registeredService);
         val request = new MockHttpServletRequest();
         request.addParameter(OAuth20Constants.CLIENT_ID, registeredService.getClientId());
-        request.addParameter(OAuth20Constants.REDIRECT_URI, "https://localhost:8443/app/redirect");
+        request.addParameter(OAuth20Constants.REDIRECT_URI, "https://oauth.example.org/app/redirect");
         request.addParameter(OAuth20Constants.STATE, "state-123");
         request.setAttribute(OAuth20Constants.ERROR, OAuth20Constants.INVALID_REQUEST);
         request.setAttribute(OAuth20Constants.ERROR_WITH_CALLBACK, Boolean.TRUE);

@@ -3,6 +3,8 @@ package org.apereo.cas.throttle;
 import module java.base;
 import org.apereo.cas.configuration.CasConfigurationProperties;
 import org.apereo.cas.web.support.ThrottledSubmission;
+import org.apereo.cas.web.support.ThrottledSubmissionsStore;
+import lombok.val;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -37,6 +39,34 @@ public abstract class BaseMappableThrottledSubmissionsStore<T extends ThrottledS
     @Override
     public void put(final T submission) {
         backingMap.put(submission.getKey(), submission);
+    }
+
+    /**
+     * Record the failure with one atomic update of the key's entry, keeping a lock still open for it.
+     *
+     * @param submission the failure, without a lock
+     */
+    @Override
+    public void recordFailure(final T submission) {
+        backingMap.compute(submission.getKey(), (_, existing) -> ThrottledSubmissionsStore.failureKeepingOpenLock(submission, existing));
+    }
+
+    /**
+     * Lock the key with one atomic update of its entry, unless a lock is still open for it.
+     *
+     * @param submission the submission whose key to lock
+     * @param expiration the end of the lock
+     * @return the locked record when this call turned the key's failures into a throttle, or null otherwise
+     */
+    @Override
+    public @Nullable T lock(final T submission, final ZonedDateTime expiration) {
+        val locked = new AtomicReference<@Nullable T>();
+        backingMap.compute(submission.getKey(), (_, existing) -> {
+            val result = ThrottledSubmissionsStore.lockedUntil(submission, existing, expiration);
+            locked.set(result != null && ThrottledSubmissionsStore.isFirstLock(submission, existing) ? result : null);
+            return result != null ? result : existing;
+        });
+        return locked.get();
     }
 
     @Override

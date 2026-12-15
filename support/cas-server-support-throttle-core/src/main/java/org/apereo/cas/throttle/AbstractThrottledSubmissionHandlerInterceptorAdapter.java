@@ -195,22 +195,27 @@ public abstract class AbstractThrottledSubmissionHandlerInterceptorAdapter
     }
 
     /**
-     * Store the throttle on the request's submission. The stored submission is replaced with a changed copy, never
-     * changed in place, because the store may hand out the very object that other requests read and that listings
-     * serialize; the copy also replaces the submission on the request.
+     * Lock the key of the request's submission for the throttle window, unless a lock is still open for it. The store
+     * locks the key's current record in one operation, so that a failure another request records at the same time is
+     * neither lost nor able to lift the lock, and replaces the record rather than changing the object it may have
+     * handed out to other requests and listings. The locked record replaces the submission on the request.
      *
      * @param request the request
+     * @return the locked record when this request locked the key, or null when it did not
      */
-    protected void updateThrottledSubmission(final HttpServletRequest request) {
+    protected @Nullable ThrottledSubmission updateThrottledSubmission(final HttpServletRequest request) {
         val duration = Beans.newDuration(getConfigurationContext().getCasProperties()
             .getAuthn().getThrottle().getFailure().getThrottleWindowSeconds());
         val expiration = ZonedDateTime.now(Clock.systemUTC()).plusSeconds(duration.toSeconds());
         val submission = (ThrottledSubmission) request.getAttribute(ThrottledSubmission.class.getSimpleName());
-        if (submission != null && !submission.isStillInExpirationWindow()) {
-            val throttled = submission.withExpiration(expiration);
-            LOGGER.debug("Updated throttled submission's expiration date: [{}]", throttled);
-            getConfigurationContext().getThrottledSubmissionStore().put(throttled);
-            request.setAttribute(ThrottledSubmission.class.getSimpleName(), throttled);
+        if (submission == null || submission.isStillInExpirationWindow()) {
+            return null;
         }
+        val locked = getConfigurationContext().getThrottledSubmissionStore().lock(submission, expiration);
+        if (locked != null) {
+            LOGGER.debug("Updated throttled submission's expiration date: [{}]", locked);
+            request.setAttribute(ThrottledSubmission.class.getSimpleName(), locked);
+        }
+        return locked;
     }
 }

@@ -4,6 +4,7 @@ import module java.base;
 import org.apereo.cas.configuration.CasConfigurationProperties;
 import org.apereo.cas.test.CasTestExtension;
 import org.apereo.cas.util.spring.boot.SpringBootTestAutoConfigurations;
+import org.apereo.cas.web.support.BaseThrottledSubmissionHandlerInterceptorAdapterTests;
 import org.apereo.cas.web.support.HazelcastMapThrottledSubmissionsStore;
 import org.apereo.cas.web.support.ThrottledSubmission;
 import org.apereo.cas.web.support.ThrottledSubmissionsStore;
@@ -94,6 +95,34 @@ class CasHazelcastThrottlingConfigurationTests {
         map.destroy();
     }
 
+    /**
+     * Cleanup leaves the map alone, since every entry expires on its own once it can no longer throttle anyone: a
+     * failure that no longer reaches the threshold rate is not removed by cleanup but at the end of the failure range.
+     */
+    @Test
+    void verifyEntriesExpireWithoutCleanup() {
+        val map = casTicketRegistryHazelcastInstance.<String, ThrottledSubmission>getMap("ipMap-" + UUID.randomUUID());
+        try {
+            val store = new HazelcastMapThrottledSubmissionsStore<>(map, casProperties);
+            val range = casProperties.getAuthn().getThrottle().getFailure().getRangeSeconds();
+            val key = UUID.randomUUID().toString();
+            store.put(ThrottledSubmission.builder()
+                .key(key)
+                .value(ZonedDateTime.now(ZoneOffset.UTC).minusSeconds(range - 10))
+                .build());
+            store.release(1000);
+            assertNotNull(store.get(key));
+            await().atMost(Duration.ofSeconds(30)).until(() -> store.get(key) == null);
+        } finally {
+            map.destroy();
+        }
+    }
+
+    @Test
+    void verifyFailuresAndLocksDoNotUndoEachOther() throws Throwable {
+        BaseThrottledSubmissionHandlerInterceptorAdapterTests.verifyStoreKeepsFailuresAndLocks(throttleSubmissionStore);
+    }
+
     @Test
     void verifyOperation() {
         assertNotNull(throttleSubmissionStore);
@@ -103,7 +132,7 @@ class CasHazelcastThrottlingConfigurationTests {
         assertNotEquals(0, throttleSubmissionStore.entries().count());
         throttleSubmissionStore.removeIf(entry -> entry.getKey().equals(submission.getKey()));
         throttleSubmissionStore.remove(submission.getKey());
-        assertEquals(0, throttleSubmissionStore.entries().count());
+        assertEquals(0, throttleSubmissionStore.entries().filter(entry -> entry.getKey().equals(submission.getKey())).count());
     }
 
     @Test

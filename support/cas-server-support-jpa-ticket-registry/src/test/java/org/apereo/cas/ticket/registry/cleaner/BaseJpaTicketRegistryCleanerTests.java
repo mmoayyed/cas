@@ -110,6 +110,12 @@ public abstract class BaseJpaTicketRegistryCleanerTests {
         assertEquals(Optional.of(Boolean.TRUE), result);
     }
 
+    /**
+     * A ticket that expires when it is updated is removed by the next run. The run does not count it: the other tests share
+     * the registry and run its cleaner too, so one of them may remove it first.
+     *
+     * @throws Throwable the throwable
+     */
     @Test
     void verifyCandidateRunRemovesTicketsExpiredOnUpdate() throws Throwable {
         val cleaner = new DefaultTicketRegistryCleaner(LockRepository.noOp(), applicationContext,
@@ -127,7 +133,7 @@ public abstract class BaseJpaTicketRegistryCleanerTests {
             expired.markTicketExpired();
             ticketRegistry.updateTicket(expired);
 
-            assertTrue(cleaner.clean() >= 1);
+            cleaner.clean();
             assertFalse(registryHolds(expired.getId()));
             assertTrue(registryHolds(active.getId()));
         } finally {

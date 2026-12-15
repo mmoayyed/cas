@@ -116,6 +116,11 @@ class JdbcThrottledSubmissionHandlerInterceptorAdapterTests extends BaseThrottle
         void verifyThrottle() throws Throwable {
             verifyLockedUntilUnlocked(throttleSubmissionStore);
         }
+
+        @Test
+        void verifyFailuresAndLocksDoNotUndoEachOther() throws Throwable {
+            verifyStoreKeepsFailuresAndLocks(throttleSubmissionStore);
+        }
     }
 
     /**

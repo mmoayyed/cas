@@ -41,6 +41,8 @@ public class SamlMetadataDocument implements Serializable {
     
     @Serial
     private static final long serialVersionUID = -721955605616455236L;
+
+    private static final AtomicLong LAST_ASSIGNED_ID = new AtomicLong();
     
     @JsonProperty("id")
     @jakarta.persistence.Id
@@ -81,14 +83,16 @@ public class SamlMetadataDocument implements Serializable {
     }
 
     /**
-     * Assign id if necessary.
+     * Assign an id if the document has none: the current value of the monotonic clock, or one more than the last id
+     * assigned when the clock has not moved on since, so that documents stored at the same moment from different
+     * threads never share an id and overwrite or remove each other.
      *
      * @return the saml metadata document
      */
     @CanIgnoreReturnValue
     public SamlMetadataDocument assignIdIfNecessary() {
         if (id <= 0) {
-            id = System.nanoTime();
+            id = LAST_ASSIGNED_ID.updateAndGet(last -> Math.max(last + 1, System.nanoTime()));
         }
         return this;
     }

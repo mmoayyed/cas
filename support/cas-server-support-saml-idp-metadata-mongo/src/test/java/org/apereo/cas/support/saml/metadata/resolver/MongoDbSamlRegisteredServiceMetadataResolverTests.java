@@ -64,6 +64,14 @@ class MongoDbSamlRegisteredServiceMetadataResolverTests extends BaseMongoDbSamlM
         assertTrue(metadataManager.findByName(storedDocument.getName()).isEmpty());
     }
 
+    private static SamlMetadataDocument newDocument() {
+        try {
+            return documentFor("https://%s.example.org/shibboleth".formatted(RandomUtils.randomAlphabetic(8)));
+        } catch (final Exception e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
     private static SamlMetadataDocument documentFor(final String entityId) throws Exception {
         val metadata = IOUtils.toString(new ClassPathResource("sp-metadata.xml").getInputStream(), StandardCharsets.UTF_8);
         return SamlMetadataDocument.builder()
@@ -106,6 +114,31 @@ class MongoDbSamlRegisteredServiceMetadataResolverTests extends BaseMongoDbSamlM
         service.setMetadataLocation("mongodb://");
         val resolvers = resolver.resolve(service, new CriteriaSet(new EntityIdCriterion(entityId)));
         assertEquals(1, resolvers.size());
+    }
+
+    /**
+     * Documents stored at the same moment from many threads each get an id of their own, so that none overwrites
+     * another in the collection, as the tests of this class do when they run in parallel.
+     *
+     * @throws Throwable the throwable
+     */
+    @Test
+    void verifyDocumentsStoredAtOnceKeepTheirIds() throws Throwable {
+        val metadataManager = resolver.getMetadataManager().orElseThrow();
+        val ids = IntStream.range(0, 10_000).parallel()
+            .mapToObj(_ -> new SamlMetadataDocument().assignIdIfNecessary().getId())
+            .collect(Collectors.toSet());
+        assertEquals(10_000, ids.size());
+        val documents = IntStream.range(0, 32).parallel()
+            .mapToObj(_ -> metadataManager.store(newDocument()))
+            .toList();
+        try {
+            assertEquals(documents.size(), documents.stream().map(SamlMetadataDocument::getId).distinct().count());
+            documents.forEach(document -> assertEquals(document.getEntityId(),
+                metadataManager.findById(document.getId()).orElseThrow().getEntityId()));
+        } finally {
+            documents.forEach(document -> metadataManager.removeById(document.getId()));
+        }
     }
 
     @Test

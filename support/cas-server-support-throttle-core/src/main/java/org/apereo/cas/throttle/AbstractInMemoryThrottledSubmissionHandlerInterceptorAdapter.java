@@ -8,6 +8,7 @@ import org.apereo.cas.web.support.ThrottledSubmissionReceiver;
 import lombok.extern.slf4j.Slf4j;
 import lombok.val;
 import org.apache.commons.lang3.StringUtils;
+import org.jspecify.annotations.Nullable;
 import org.springframework.core.annotation.AnnotationAwareOrderComparator;
 import jakarta.servlet.http.HttpServletRequest;
 
@@ -38,25 +39,23 @@ public abstract class AbstractInMemoryThrottledSubmissionHandlerInterceptorAdapt
 
     /**
      * Record the failure as the key's last failure. A lock that is still open for the key is kept, so that a request
-     * that started before the key was locked does not lift the lock when it fails.
+     * that started before the key was locked does not lift the lock when it fails; the store records the failure in
+     * one operation, so that a lock set at the same time is kept too.
      *
      * @param request the request
      */
     @Override
     public void recordSubmissionFailure(final HttpServletRequest request) {
         val key = constructKey(request);
-        val store = getConfigurationContext().getThrottledSubmissionStore();
-        val existing = store.get(key);
         val submission = ThrottledSubmission
             .builder()
             .id(UUID.randomUUID().toString())
             .key(key)
             .username(getUsernameParameterFromRequest(request))
             .clientIpAddress(getClientIpAddress(request))
-            .expiration(existing != null && existing.isStillInExpirationWindow() ? existing.getExpiration() : null)
             .build();
         LOGGER.debug("Recording submission failure entry [{}]", submission);
-        store.put(submission);
+        getConfigurationContext().getThrottledSubmissionStore().recordFailure(submission);
     }
 
     /**
@@ -90,35 +89,29 @@ public abstract class AbstractInMemoryThrottledSubmissionHandlerInterceptorAdapt
     }
 
     /**
-     * Store the throttle on the submission, then hand the submission to the receivers if a failure has just turned
-     * into a throttle, which is when neither the submission the request checked nor the one stored now carries an
-     * expiration yet: a concurrent request that read the same failure and throttled it first has already handed it
-     * over. The submission is never changed in place; the store gets a throttled copy. The expiration is stored before the
-     * receivers run, so that requests arriving while a receiver is slow see the throttle and do not hand the
-     * submission over again. A submission that stays throttled, or a request throttled for capacity rather than for
-     * failures, is not handed over. A receiver that fails is logged, and the other receivers still run and the request
-     * is still throttled.
+     * Lock the key, then hand the locked record to the receivers if this request is the one that locked it, which is
+     * when failures have just turned into a throttle: a concurrent request that throttled the same failure first has
+     * already handed it over. The lock is stored before the receivers run, so that requests arriving while a receiver
+     * is slow see the throttle and do not hand the record over again. A key that stays locked, or a request throttled
+     * for capacity rather than for failures, is not handed over. A receiver that fails is logged, and the other
+     * receivers still run and the request is still throttled.
      *
      * @param request the request
+     * @return the locked record when this request locked the key, or null when it did not
      */
     @Override
-    protected void updateThrottledSubmission(final HttpServletRequest request) {
-        val checked = (ThrottledSubmission) request.getAttribute(ThrottledSubmission.class.getSimpleName());
-        val firstThrottle = checked != null && checked.getExpiration() == null
-            && Optional.ofNullable(getConfigurationContext().getThrottledSubmissionStore().get(checked.getKey()))
-                .map(ThrottledSubmission::getExpiration)
-                .isEmpty();
-        super.updateThrottledSubmission(request);
-        if (firstThrottle) {
-            val submission = (ThrottledSubmission) request.getAttribute(ThrottledSubmission.class.getSimpleName());
+    protected @Nullable ThrottledSubmission updateThrottledSubmission(final HttpServletRequest request) {
+        val locked = super.updateThrottledSubmission(request);
+        if (locked != null) {
             throttledSubmissionReceivers.forEach(receiver -> {
                 try {
-                    receiver.receive(submission);
+                    receiver.receive(locked);
                 } catch (final Exception e) {
                     LoggingUtils.error(LOGGER, e);
                 }
             });
         }
+        return locked;
     }
 
     @Override

@@ -709,8 +709,11 @@ The [MCP server](../installation/Admin-MCP-Server.html) offers more tools, promp
   every configuration refresh.
 - {: .fixed} [Hazelcast throttling](../authentication/Configuring-Authentication-Throttling-Hazelcast.html) keeps a
   throttled user locked for the whole lock window; the map used to drop a record once nobody had touched it for the
-  cleanup interval, so waiting 30 seconds ended any lock. Cleanup no longer removes a record that another node has just
-  changed.
+  cleanup interval, so waiting 30 seconds ended any lock. Records expire on their own, and the scheduled cleanup no
+  longer copies the whole map to every node on each run or removes a record that another node has just changed.
+- {: .fixed} [Authentication throttling](../authentication/Configuring-Authentication-Throttling-Failure.html) records a
+  failed attempt and locks a user each in one step, in every store; a failed attempt that completed while another
+  request was locking the same user could lift the lock at once, so parallel attempts could escape the lock window.
 - {: .fixed} [Authentication throttling](../authentication/Configuring-Authentication-Throttling-Failure.html) tracks
   usernames that differ only in accents, `ß` and `ss`, whitespace, invisible characters or Unicode compatibility forms
   as one, since directories and databases often match them to the same account; varying the spelling of a username used

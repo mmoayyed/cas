@@ -98,6 +98,15 @@ public abstract class AbstractThrottledSubmissionsStore<T extends ThrottledSubmi
     }
 
     /**
+     * How long a failure can throttle anyone after it is recorded: the failure range, and at least a second.
+     *
+     * @return the failure range
+     */
+    protected Duration getFailureRange() {
+        return Duration.ofSeconds(Math.max(1, casProperties.getAuthn().getThrottle().getFailure().getRangeSeconds()));
+    }
+
+    /**
      * The time after which the submission can no longer throttle anyone: the end of its lock window, or the end of
      * the failure range after its last failure, whichever comes later. Stores that expire records on their own use it.
      *
@@ -105,8 +114,7 @@ public abstract class AbstractThrottledSubmissionsStore<T extends ThrottledSubmi
      * @return the time the submission can be dropped
      */
     protected Instant getExpirationInstant(final T submission) {
-        val range = Duration.ofSeconds(Math.max(1, casProperties.getAuthn().getThrottle().getFailure().getRangeSeconds()));
-        val lastFailureExpires = submission.getValue().toInstant().plus(range);
+        val lastFailureExpires = submission.getValue().toInstant().plus(getFailureRange());
         return Optional.ofNullable(submission.getExpiration())
             .map(ZonedDateTime::toInstant)
             .filter(expiration -> expiration.isAfter(lastFailureExpires))

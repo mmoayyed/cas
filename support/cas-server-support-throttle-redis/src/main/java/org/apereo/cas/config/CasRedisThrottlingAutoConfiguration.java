@@ -5,6 +5,7 @@ import org.apereo.cas.authentication.CasSSLContext;
 import org.apereo.cas.configuration.CasConfigurationProperties;
 import org.apereo.cas.configuration.features.CasFeatureModule;
 import org.apereo.cas.redis.core.CasRedisTemplate;
+import org.apereo.cas.redis.core.DefaultCasRedisTemplate;
 import org.apereo.cas.redis.core.RedisObjectFactory;
 import org.apereo.cas.throttle.ConcurrentThrottledSubmissionsStore;
 import org.apereo.cas.util.spring.beans.BeanCondition;
@@ -13,6 +14,7 @@ import org.apereo.cas.util.spring.boot.ConditionalOnFeatureEnabled;
 import org.apereo.cas.web.support.RedisThrottledSubmissionsStore;
 import org.apereo.cas.web.support.ThrottledSubmission;
 import org.apereo.cas.web.support.ThrottledSubmissionsStore;
+import lombok.val;
 import org.jooq.lambda.Unchecked;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.autoconfigure.AutoConfiguration;
@@ -23,7 +25,7 @@ import org.springframework.context.ConfigurableApplicationContext;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.ScopedProxyMode;
 import org.springframework.data.redis.connection.RedisConnectionFactory;
-import org.springframework.data.redis.serializer.StringRedisSerializer;
+import org.springframework.data.redis.serializer.RedisSerializer;
 
 /**
  * This is {@link CasRedisThrottlingAutoConfiguration}, which keeps the failed attempts and locks of authentication
@@ -63,7 +65,15 @@ public class CasRedisThrottlingAutoConfiguration {
         final RedisConnectionFactory redisThrottleConnectionFactory) {
         return BeanSupplier.of(CasRedisTemplate.class)
             .when(CONDITION.given(applicationContext.getEnvironment()))
-            .supply(() -> RedisObjectFactory.newRedisTemplate(redisThrottleConnectionFactory, new StringRedisSerializer()))
+            .supply(() -> {
+                val template = new DefaultCasRedisTemplate<String, String>();
+                template.setConnectionFactory(redisThrottleConnectionFactory);
+                template.setKeySerializer(RedisSerializer.string());
+                template.setValueSerializer(RedisSerializer.string());
+                template.setHashKeySerializer(RedisSerializer.string());
+                template.setHashValueSerializer(RedisSerializer.string());
+                return template;
+            })
             .otherwiseProxy()
             .get();
     }

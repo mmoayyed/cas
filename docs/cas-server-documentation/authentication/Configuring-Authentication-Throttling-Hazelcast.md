@@ -8,7 +8,8 @@ category: Authentication
 # Hazelcast Throttling Authentication Attempts
 
 This feature uses a distributed Hazelcast map to record throttled authentication attempts, so that every CAS node
-sees the same failed attempts. The map lives in the Hazelcast cluster of the
+sees the same failed attempts. Each record expires from the map on its own once it can no longer throttle anyone, so
+the scheduled cleanup leaves the map alone. The map lives in the Hazelcast cluster of the
 [Hazelcast ticket registry](../ticketing/Hazelcast-Ticket-Registry.html), which must be present; of the settings below,
 only those that shape the map itself, such as eviction, backups and the merge policy, apply.
 
