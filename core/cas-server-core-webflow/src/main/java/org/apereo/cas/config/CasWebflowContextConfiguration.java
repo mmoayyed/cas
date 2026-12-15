@@ -337,8 +337,8 @@ class CasWebflowContextConfiguration {
                 plan.registerWebflowInterceptor(resourceUrlProviderExposingInterceptor);
                 themeChangeInterceptor.ifAvailable(plan::registerWebflowInterceptor);
 
-                authenticationThrottlingExecutionPlan.ifAvailable(
-                    throttlingPlan -> throttlingPlan.getAuthenticationThrottleInterceptors().forEach(plan::registerWebflowInterceptor));
+                authenticationThrottlingExecutionPlan.ifAvailable(_ -> plan.registerWebflowInterceptor(
+                    AuthenticationThrottlingExecutionPlan.asHandlerInterceptor(authenticationThrottlingExecutionPlan)));
             };
         }
     }

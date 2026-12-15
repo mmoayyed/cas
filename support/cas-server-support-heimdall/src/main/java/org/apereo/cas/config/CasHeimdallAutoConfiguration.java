@@ -26,7 +26,6 @@ import org.apereo.cas.ticket.OAuth20TokenSigningAndEncryptionService;
 import org.apereo.cas.ticket.TicketFactory;
 import org.apereo.cas.ticket.registry.TicketRegistry;
 import org.apereo.cas.token.JwtBuilder;
-import org.apereo.cas.util.spring.RefreshableHandlerInterceptor;
 import org.apereo.cas.util.spring.beans.BeanSupplier;
 import org.apereo.cas.util.spring.boot.ConditionalOnFeatureEnabled;
 import org.apereo.cas.web.CasWebSecurityConfigurer;
@@ -187,8 +186,8 @@ public class CasHeimdallAutoConfiguration {
             return new WebMvcConfigurer() {
                 @Override
                 public void addInterceptors(final @NonNull InterceptorRegistry registry) {
-                    authenticationThrottlingExecutionPlan.ifAvailable(plan -> {
-                        val handler = new RefreshableHandlerInterceptor(plan::getAuthenticationThrottleInterceptors);
+                    authenticationThrottlingExecutionPlan.ifAvailable(_ -> {
+                        val handler = AuthenticationThrottlingExecutionPlan.asHandlerInterceptor(authenticationThrottlingExecutionPlan);
                         registry.addInterceptor(handler).order(0).addPathPatterns(HeimdallThrottledRequestFilter.ENDPOINTS);
                     });
                 }

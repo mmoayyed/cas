@@ -30,7 +30,6 @@ import org.apereo.cas.support.rest.resources.UserAuthenticationResource;
 import org.apereo.cas.throttle.AuthenticationThrottlingExecutionPlan;
 import org.apereo.cas.ticket.registry.TicketRegistry;
 import org.apereo.cas.ticket.registry.TicketRegistrySupport;
-import org.apereo.cas.util.spring.RefreshableHandlerInterceptor;
 import org.apereo.cas.util.spring.boot.ConditionalOnFeatureEnabled;
 import org.apereo.cas.web.CasWebSecurityConfigurer;
 import org.apereo.cas.web.support.ArgumentExtractor;
@@ -135,8 +134,8 @@ public class CasRestAutoConfiguration {
             return new WebMvcConfigurer() {
                 @Override
                 public void addInterceptors(@NonNull final InterceptorRegistry registry) {
-                    authenticationThrottlingExecutionPlan.ifAvailable(plan -> {
-                        val handler = new RefreshableHandlerInterceptor(plan::getAuthenticationThrottleInterceptors);
+                    authenticationThrottlingExecutionPlan.ifAvailable(_ -> {
+                        val handler = AuthenticationThrottlingExecutionPlan.asHandlerInterceptor(authenticationThrottlingExecutionPlan);
                         LOGGER.debug("Activating authentication throttling for REST endpoints...");
                         registry.addInterceptor(handler).order(0).addPathPatterns("/v1/**");
                     });

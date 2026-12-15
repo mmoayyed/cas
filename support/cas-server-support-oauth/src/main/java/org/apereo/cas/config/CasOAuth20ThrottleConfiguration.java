@@ -65,8 +65,8 @@ class CasOAuth20ThrottleConfiguration {
                 @Override
                 public void addInterceptors(
                     @NonNull final InterceptorRegistry registry) {
-                    authenticationThrottlingExecutionPlan.ifAvailable(plan -> {
-                        val handler = new RefreshableHandlerInterceptor(plan::getAuthenticationThrottleInterceptors);
+                    authenticationThrottlingExecutionPlan.ifAvailable(_ -> {
+                        val handler = AuthenticationThrottlingExecutionPlan.asHandlerInterceptor(authenticationThrottlingExecutionPlan);
                         registry.addInterceptor(handler)
                             .order(0)
                             .addPathPatterns(BASE_OAUTH20_URL.concat("/*"));

@@ -5,7 +5,6 @@ import org.apereo.cas.configuration.CasConfigurationProperties;
 import org.apereo.cas.configuration.features.CasFeatureModule;
 import org.apereo.cas.support.saml.SamlIdPConstants;
 import org.apereo.cas.throttle.AuthenticationThrottlingExecutionPlan;
-import org.apereo.cas.util.spring.RefreshableHandlerInterceptor;
 import org.apereo.cas.util.spring.boot.ConditionalOnFeatureEnabled;
 import lombok.val;
 import org.jspecify.annotations.NonNull;
@@ -48,8 +47,8 @@ class SamlIdPThrottleConfiguration {
             return new WebMvcConfigurer() {
                 @Override
                 public void addInterceptors(@NonNull final InterceptorRegistry registry) {
-                    authenticationThrottlingExecutionPlan.ifAvailable(plan -> {
-                        val handler = new RefreshableHandlerInterceptor(plan::getAuthenticationThrottleInterceptors);
+                    authenticationThrottlingExecutionPlan.ifAvailable(_ -> {
+                        val handler = AuthenticationThrottlingExecutionPlan.asHandlerInterceptor(authenticationThrottlingExecutionPlan);
                         registry.addInterceptor(handler)
                             .order(0)
                             .addPathPatterns('/' + SamlIdPConstants.BASE_ENDPOINT_IDP + "/**");

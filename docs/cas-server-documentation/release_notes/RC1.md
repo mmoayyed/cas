@@ -716,6 +716,10 @@ The [MCP server](../installation/Admin-MCP-Server.html) offers more tools, promp
   as one, since directories and databases often match them to the same account; varying the spelling of a username used
   to start a fresh count each time. Unlocking a user through the actuator endpoint, the admin dashboard or the MCP
   server finds the records of every such spelling.
+- {: .fixed} [Authentication throttling](../authentication/Configuring-Authentication-Throttling-Failure.html) of the
+  login flow, OAuth, OpenID Connect, the SAML2 identity provider, the REST API and Heimdall uses the refreshed settings
+  and records after a configuration refresh; it used to keep throttling with those of before the refresh, so unlocking a
+  user through the actuator endpoint, the admin dashboard or the MCP server had no effect until a restart.
 - {: .fixed} Forms in the login flow and every other CAS webflow, such as multifactor authentication token forms, accept
   a submission only by `POST`; a form sent by `GET` used to be processed without any
   [authentication throttling](../authentication/Configuring-Authentication-Throttling-Failure.html). Such a request now
