@@ -42,6 +42,11 @@ public class ThrottledSubmission implements Serializable {
 
     private final String clientIpAddress;
 
+    /**
+     * The tenant the attempts were made in, if any.
+     */
+    private final String tenant;
+
     private ZonedDateTime expiration;
 
     /**

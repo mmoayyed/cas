@@ -42,7 +42,7 @@ public class CasThrottleTools {
      * @return the throttle settings and the matching records
      */
     @McpTool(description = "Find failed login attempts that CAS authentication throttling is tracking, and whether each one is "
-        + "throttled (locked out) right now: username, client IP address, time of the last failure and the end of the lock. "
+        + "throttled (locked out) right now: username, client IP address, tenant, time of the last failure and the end of the lock. "
         + "Also reports the failure threshold, range and lock window. Covers every throttle store: in memory, Hazelcast, "
         + "a database, MongoDB or Redis. At most " + MAX_RECORDS + " records are returned, most recent first."
         + CasMcpToolDescriptions.UNTRUSTED_DATA,
@@ -79,7 +79,7 @@ public class CasThrottleTools {
             .toList();
         val logins = matches.stream()
             .limit(MAX_RECORDS)
-            .map(submission -> new ThrottledLogin(submission.getUsername(), submission.getClientIpAddress(),
+            .map(submission -> new ThrottledLogin(submission.getUsername(), submission.getClientIpAddress(), submission.getTenant(),
                 format(submission.getValue()), format(submission.getExpiration()),
                 submission.isStillInExpirationWindow() || (thresholdRate > 0 && store.exceedsThreshold(submission.getKey(), thresholdRate))))
             .toList();
@@ -99,7 +99,8 @@ public class CasThrottleTools {
     }
 
     @JsonInclude(JsonInclude.Include.NON_NULL)
-    public record ThrottledLogin(@Nullable String username, @Nullable String clientIpAddress, @Nullable String lastFailure,
+    public record ThrottledLogin(@Nullable String username, @Nullable String clientIpAddress, @Nullable String tenant,
+                                 @Nullable String lastFailure,
                                  @Nullable String lockedUntil, boolean throttled) {
     }
 }

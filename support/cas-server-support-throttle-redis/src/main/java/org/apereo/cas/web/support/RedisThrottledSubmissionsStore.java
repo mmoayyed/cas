@@ -39,20 +39,23 @@ public class RedisThrottledSubmissionsStore extends AbstractThrottledSubmissions
 
     private static final String FIELD_EXPIRATION = "expiration";
 
+    private static final String FIELD_TENANT = "tenant";
+
     private static final RedisScript<Long> RECORD_FAILURE_SCRIPT = RedisScript.of("""
         local expiration = redis.call('HGET', KEYS[1], '%6$s')
         if not expiration or expiration == '' or tonumber(expiration) < tonumber(ARGV[1]) then
             expiration = ''
         end
         redis.call('HSET', KEYS[1], '%1$s', ARGV[2], '%2$s', ARGV[3], '%3$s', ARGV[4],
-            '%4$s', ARGV[5], '%5$s', ARGV[6], '%6$s', expiration)
+            '%4$s', ARGV[5], '%5$s', ARGV[6], '%6$s', expiration, '%7$s', ARGV[8])
         local expireAt = ARGV[7]
         if expiration ~= '' and tonumber(expiration) > tonumber(expireAt) then
             expireAt = expiration
         end
         redis.call('PEXPIREAT', KEYS[1], expireAt)
         return 1
-        """.formatted(FIELD_KEY, FIELD_VALUE, FIELD_SUBMISSION_ID, FIELD_USERNAME, FIELD_CLIENT_IP_ADDRESS, FIELD_EXPIRATION), Long.class);
+        """.formatted(FIELD_KEY, FIELD_VALUE, FIELD_SUBMISSION_ID, FIELD_USERNAME, FIELD_CLIENT_IP_ADDRESS, FIELD_EXPIRATION, FIELD_TENANT),
+        Long.class);
 
     private static final long LOCK_FIRST = 2;
 
@@ -69,7 +72,7 @@ public class RedisThrottledSubmissionsStore extends AbstractThrottledSubmissions
         if not value or value == '' then
             value = ARGV[4]
             redis.call('HSET', KEYS[1], '%1$s', ARGV[3], '%2$s', value, '%3$s', ARGV[5],
-                '%4$s', ARGV[6], '%5$s', ARGV[7])
+                '%4$s', ARGV[6], '%5$s', ARGV[7], '%7$s', ARGV[9])
         end
         redis.call('HSET', KEYS[1], '%6$s', ARGV[2])
         local expireAt = tonumber(value) + tonumber(ARGV[8])
@@ -79,7 +82,8 @@ public class RedisThrottledSubmissionsStore extends AbstractThrottledSubmissions
             redis.call('PEXPIREAT', KEYS[1], string.format('%%.0f', expireAt))
         end
         return first
-        """.formatted(FIELD_KEY, FIELD_VALUE, FIELD_SUBMISSION_ID, FIELD_USERNAME, FIELD_CLIENT_IP_ADDRESS, FIELD_EXPIRATION), Long.class);
+        """.formatted(FIELD_KEY, FIELD_VALUE, FIELD_SUBMISSION_ID, FIELD_USERNAME, FIELD_CLIENT_IP_ADDRESS, FIELD_EXPIRATION, FIELD_TENANT),
+        Long.class);
 
     private final CasRedisTemplate<String, String> redisTemplate;
 
@@ -107,6 +111,7 @@ public class RedisThrottledSubmissionsStore extends AbstractThrottledSubmissions
         fields.put(FIELD_SUBMISSION_ID, StringUtils.defaultString(submission.getId()));
         fields.put(FIELD_USERNAME, StringUtils.defaultString(submission.getUsername()));
         fields.put(FIELD_CLIENT_IP_ADDRESS, StringUtils.defaultString(submission.getClientIpAddress()));
+        fields.put(FIELD_TENANT, StringUtils.defaultString(submission.getTenant()));
         fields.put(FIELD_EXPIRATION, Optional.ofNullable(submission.getExpiration())
             .map(RedisThrottledSubmissionsStore::toEpochMillis)
             .orElse(StringUtils.EMPTY));
@@ -131,7 +136,8 @@ public class RedisThrottledSubmissionsStore extends AbstractThrottledSubmissions
             StringUtils.defaultString(submission.getId()),
             StringUtils.defaultString(submission.getUsername()),
             StringUtils.defaultString(submission.getClientIpAddress()),
-            String.valueOf(getExpirationInstant(submission).toEpochMilli()));
+            String.valueOf(getExpirationInstant(submission).toEpochMilli()),
+            StringUtils.defaultString(submission.getTenant()));
         LOGGER.debug("Recorded throttled submission failure [{}]", submission.getKey());
     }
 
@@ -155,7 +161,8 @@ public class RedisThrottledSubmissionsStore extends AbstractThrottledSubmissions
             StringUtils.defaultString(submission.getId()),
             StringUtils.defaultString(submission.getUsername()),
             StringUtils.defaultString(submission.getClientIpAddress()),
-            String.valueOf(getFailureRange().toMillis()));
+            String.valueOf(getFailureRange().toMillis()),
+            StringUtils.defaultString(submission.getTenant()));
         if (!Objects.equals(result, LOCK_FIRST)) {
             LOGGER.debug("Throttled submission [{}] is locked already, or its closed lock was renewed", submission.getKey());
             return null;
@@ -212,6 +219,7 @@ public class RedisThrottledSubmissionsStore extends AbstractThrottledSubmissions
             .key(fields.get(FIELD_KEY))
             .username(StringUtils.defaultIfEmpty(fields.get(FIELD_USERNAME), null))
             .clientIpAddress(StringUtils.defaultIfEmpty(fields.get(FIELD_CLIENT_IP_ADDRESS), null))
+            .tenant(StringUtils.defaultIfEmpty(fields.get(FIELD_TENANT), null))
             .value(toDateTime(fields.get(FIELD_VALUE)))
             .expiration(StringUtils.isNotBlank(fields.get(FIELD_EXPIRATION)) ? toDateTime(fields.get(FIELD_EXPIRATION)) : null)
             .build();

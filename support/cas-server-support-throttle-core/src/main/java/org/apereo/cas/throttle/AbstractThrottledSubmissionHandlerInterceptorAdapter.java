@@ -174,6 +174,19 @@ public abstract class AbstractThrottledSubmissionHandlerInterceptorAdapter
     }
 
     /**
+     * The tenant the request is made in, which CAS resolves from the request path or the tenant header, or nothing
+     * outside any tenant. It is recorded on failures for operators to see, but is not part of the key: a tenant
+     * authenticates against the global authentication handlers unless configured otherwise and any client can name a
+     * tenant, so a key per tenant would give each tenant a failure budget of its own against the same accounts.
+     *
+     * @return the tenant id, or null
+     */
+    protected @Nullable String getTenant() {
+        val clientInfo = ClientInfoHolder.getClientInfo();
+        return clientInfo != null ? StringUtils.trimToNull(clientInfo.getTenant()) : null;
+    }
+
+    /**
      * Record the throttled attempt in the audit trail.
      *
      * @param request the request

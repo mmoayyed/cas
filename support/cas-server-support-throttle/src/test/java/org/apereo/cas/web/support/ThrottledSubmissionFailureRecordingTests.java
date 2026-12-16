@@ -69,6 +69,12 @@ class ThrottledSubmissionFailureRecordingTests {
         return request;
     }
 
+    private static MockHttpServletRequest newRequest(final String address, final String tenant) {
+        val request = newRequest(address);
+        ClientInfoHolder.getClientInfo().setTenant(tenant);
+        return request;
+    }
+
     private static MockHttpServletResponse newResponse(final int status) {
         val response = new MockHttpServletResponse();
         response.setStatus(status);
@@ -134,6 +140,24 @@ class ThrottledSubmissionFailureRecordingTests {
             assertEquals(1, auditTrailManager.getAuditRecords().stream().filter(record ->
                 AbstractThrottledSubmissionHandlerInterceptorAdapter.ACTION_THROTTLED_LOGIN_ATTEMPT.equals(record.getActionPerformed())
                     && address.equals(record.getClientInfo().getClientIpAddress())).count());
+        } finally {
+            ClientInfoHolder.setClientInfo(previous);
+        }
+    }
+
+    /**
+     * Failures are recorded with the tenant they were made in, for operators to see, but count toward one key whatever
+     * the tenant: naming another tenant, or none, does not buy a fresh budget against the same accounts.
+     */
+    @Test
+    void verifyFailuresInTenantsShareOneKey() {
+        val previous = ClientInfoHolder.getClientInfo();
+        try {
+            val address = "10.80.0.1";
+            throttle.afterCompletion(newRequest(address, "shire"), newResponse(401), throttle, null);
+            assertEquals("shire", Objects.requireNonNull(throttleSubmissionStore.get(address)).getTenant());
+            assertFalse(throttle.preHandle(newRequest(address, "mordor"), new MockHttpServletResponse(), throttle));
+            assertFalse(throttle.preHandle(newRequest(address), new MockHttpServletResponse(), throttle));
         } finally {
             ClientInfoHolder.setClientInfo(previous);
         }

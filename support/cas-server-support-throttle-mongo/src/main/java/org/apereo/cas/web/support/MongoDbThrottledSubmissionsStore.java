@@ -46,6 +46,8 @@ public class MongoDbThrottledSubmissionsStore extends AbstractThrottledSubmissio
 
     private static final String FIELD_EXPIRE_AT = "expireAt";
 
+    private static final String FIELD_TENANT = "tenant";
+
     private static final double MILLISECONDS_PER_SECOND = 1000.0;
 
     private final MongoOperations mongoTemplate;
@@ -107,6 +109,7 @@ public class MongoDbThrottledSubmissionsStore extends AbstractThrottledSubmissio
             .append(FIELD_SUBMISSION_ID, literal(submission.getId()))
             .append(FIELD_USERNAME, literal(submission.getUsername()))
             .append(FIELD_CLIENT_IP_ADDRESS, literal(submission.getClientIpAddress()))
+            .append(FIELD_TENANT, literal(submission.getTenant()))
             .append(FIELD_VALUE, Date.from(submission.getValue().toInstant()))
             .append(FIELD_EXPIRATION, openLock)
             .append(FIELD_EXPIRE_AT, new Document("$max", Arrays.asList(Date.from(getExpirationInstant(submission)), openLock)));
@@ -218,6 +221,7 @@ public class MongoDbThrottledSubmissionsStore extends AbstractThrottledSubmissio
             .append(FIELD_SUBMISSION_ID, submission.getId())
             .append(FIELD_USERNAME, submission.getUsername())
             .append(FIELD_CLIENT_IP_ADDRESS, submission.getClientIpAddress())
+            .append(FIELD_TENANT, submission.getTenant())
             .append(FIELD_VALUE, Date.from(submission.getValue().toInstant()))
             .append(FIELD_EXPIRATION, Optional.ofNullable(submission.getExpiration()).map(ZonedDateTime::toInstant).map(Date::from).orElse(null))
             .append(FIELD_EXPIRE_AT, Date.from(getExpirationInstant(submission)));
@@ -241,6 +245,7 @@ public class MongoDbThrottledSubmissionsStore extends AbstractThrottledSubmissio
             .key(document.getString(FIELD_KEY))
             .username(document.getString(FIELD_USERNAME))
             .clientIpAddress(document.getString(FIELD_CLIENT_IP_ADDRESS))
+            .tenant(document.getString(FIELD_TENANT))
             .value(document.getDate(FIELD_VALUE).toInstant().atZone(ZoneOffset.UTC))
             .expiration(Optional.ofNullable(document.getDate(FIELD_EXPIRATION)).map(date -> date.toInstant().atZone(ZoneOffset.UTC)).orElse(null))
             .build();

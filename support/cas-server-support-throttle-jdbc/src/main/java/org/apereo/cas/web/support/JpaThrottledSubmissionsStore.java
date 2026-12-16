@@ -183,6 +183,7 @@ public class JpaThrottledSubmissionsStore extends AbstractThrottledSubmissionsSt
             .setSubmissionId(submission.getId())
             .setUsername(StringUtils.abbreviate(submission.getUsername(), MAX_COLUMN_LENGTH))
             .setClientIpAddress(StringUtils.abbreviate(submission.getClientIpAddress(), MAX_COLUMN_LENGTH))
+            .setTenant(StringUtils.abbreviate(submission.getTenant(), MAX_COLUMN_LENGTH))
             .setSubmissionDate(submission.getValue().toInstant())
             .setExpirationDate(Optional.ofNullable(submission.getExpiration()).map(ZonedDateTime::toInstant).orElse(null));
     }
@@ -197,6 +198,7 @@ public class JpaThrottledSubmissionsStore extends AbstractThrottledSubmissionsSt
             .key(entity.getSubmissionKey())
             .username(entity.getUsername())
             .clientIpAddress(entity.getClientIpAddress())
+            .tenant(entity.getTenant())
             .value(entity.getSubmissionDate().atZone(ZoneOffset.UTC))
             .expiration(Optional.ofNullable(entity.getExpirationDate()).map(date -> date.atZone(ZoneOffset.UTC)).orElse(null))
             .build();

@@ -53,6 +53,7 @@ public abstract class AbstractInMemoryThrottledSubmissionHandlerInterceptorAdapt
             .key(key)
             .username(getUsernameParameterFromRequest(request))
             .clientIpAddress(getClientIpAddress(request))
+            .tenant(getTenant())
             .build();
         LOGGER.debug("Recording submission failure entry [{}]", submission);
         getConfigurationContext().getThrottledSubmissionStore().recordFailure(submission);

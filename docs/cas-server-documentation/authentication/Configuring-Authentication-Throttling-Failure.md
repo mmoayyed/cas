@@ -49,6 +49,11 @@ its failed attempts and locks, wherever they are kept, and is recorded in the au
 it: as a release of throttled attempts through the endpoint and the dashboard, and as a call of the release tool through
 the MCP server.
 
+Records carry the [tenant](../multitenancy/Multitenancy-Overview.html) a failed attempt was made in, but failed attempts
+count toward the same throttle whatever the tenant: a tenant authenticates against the accounts of CAS unless configured
+otherwise, and a client can name the tenant of its request, so counting each tenant on its own would allow more guesses
+against the same accounts.
+
 Enable the following module in your configuration overlay:
 
 {% include_cached casmodule.html group="org.apereo.cas" module="cas-server-support-throttle" %}

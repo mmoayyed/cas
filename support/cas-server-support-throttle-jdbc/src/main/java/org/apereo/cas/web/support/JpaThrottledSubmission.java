@@ -46,6 +46,9 @@ public class JpaThrottledSubmission implements Serializable {
     @Column(name = "CLIENT_IP_ADDRESS", length = 512)
     private String clientIpAddress;
 
+    @Column(name = "TENANT", length = 512)
+    private String tenant;
+
     @Column(name = "SUBMISSION_DATE", nullable = false)
     private Instant submissionDate;
 

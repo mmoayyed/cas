@@ -4,7 +4,9 @@ import module java.base;
 import org.apereo.cas.adaptors.ldap.LdapIntegrationTestsOperations;
 import org.apereo.cas.config.CasLdapThrottlingAutoConfiguration;
 import org.apereo.cas.test.CasTestExtension;
+import org.apereo.cas.util.RandomUtils;
 import org.apereo.cas.util.junit.EnabledIfListeningOnPort;
+import com.unboundid.ldap.sdk.Attribute;
 import com.unboundid.ldap.sdk.LDAPConnection;
 import lombok.val;
 import org.apereo.inspektr.common.web.ClientInfo;
@@ -86,6 +88,29 @@ class LdapThrottledSubmissionReceiverTests {
             assertTrue(lockedAt.matches("\\d{14}Z"), lockedAt);
             val time = LocalDateTime.parse(lockedAt, DateTimeFormatter.ofPattern("yyyyMMddHHmmss'Z'")).toInstant(ZoneOffset.UTC);
             assertTrue(Duration.between(time, Instant.now(Clock.systemUTC())).abs().toMinutes() < 5);
+        }
+    }
+
+    /**
+     * A throttle made in a tenant locks the account like any other, since a tenant authenticates against the
+     * directory of CAS unless configured otherwise and any client can name a tenant: naming one must not avoid the lock.
+     *
+     * @throws Exception in case the directory cannot be read
+     */
+    @Test
+    void verifyThrottleInTenantIsLocked() throws Exception {
+        val cn = "tenant-" + RandomUtils.randomAlphabetic(8).toLowerCase(Locale.ROOT);
+        val dn = "cn=%s,ou=people,dc=example,dc=org".formatted(cn);
+        try (val connection = new LDAPConnection("localhost", LDAP_PORT, "cn=admin,dc=example,dc=org", "P@ssw0rd")) {
+            connection.add(dn,
+                new Attribute("objectClass", "top", "person", "organizationalPerson", "inetOrgPerson"),
+                new Attribute("cn", cn), new Attribute("sn", cn), new Attribute("postalCode", "PostalCodeQuestion"));
+            try {
+                ldapThrottledSubmissionReceiver.receive(ThrottledSubmission.builder().username(cn).tenant("shire").build());
+                assertNotEquals("PostalCodeQuestion", connection.getEntry(dn, "postalCode").getAttributeValue("postalCode"));
+            } finally {
+                connection.delete(dn);
+            }
         }
     }
 
