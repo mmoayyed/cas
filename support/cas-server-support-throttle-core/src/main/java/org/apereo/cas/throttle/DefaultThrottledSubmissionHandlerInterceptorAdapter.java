@@ -3,7 +3,6 @@ package org.apereo.cas.throttle;
 import module java.base;
 import lombok.val;
 import org.apache.commons.lang3.StringUtils;
-import org.apereo.inspektr.common.web.ClientInfoHolder;
 import jakarta.servlet.http.HttpServletRequest;
 
 /**
@@ -22,9 +21,8 @@ public class DefaultThrottledSubmissionHandlerInterceptorAdapter extends Abstrac
 
     @Override
     public String constructKey(final HttpServletRequest request) {
-        val clientInfo = ClientInfoHolder.getClientInfo();
         val throttle = getConfigurationContext().getCasProperties().getAuthn().getThrottle().getCore();
-        var throttledKey = clientInfo.getClientIpAddress();
+        var throttledKey = getClientIpAddress(request);
         val username = getUsernameParameterFromRequest(request);
         if (StringUtils.isNotBlank(username)) {
             throttledKey += ';' + ThrottledRequestFilter.foldUsername(username);
@@ -32,7 +30,7 @@ public class DefaultThrottledSubmissionHandlerInterceptorAdapter extends Abstrac
         if (StringUtils.isNotBlank(throttle.getHeaderName())) {
             val headerValue = request.getHeader(throttle.getHeaderName());
             if (StringUtils.isNotBlank(headerValue)) {
-                throttledKey += ';' + headerValue.toLowerCase(Locale.ENGLISH);
+                throttledKey += ';' + toKeyComponent(headerValue).toLowerCase(Locale.ROOT);
             }
         }
         return throttledKey;

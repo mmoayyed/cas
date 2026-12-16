@@ -711,6 +711,10 @@ The [MCP server](../installation/Admin-MCP-Server.html) offers more tools, promp
   throttled user locked for the whole lock window; the map used to drop a record once nobody had touched it for the
   cleanup interval, so waiting 30 seconds ended any lock. Records expire on their own, and the scheduled cleanup no
   longer copies the whole map to every node on each run or removes a record that another node has just changed.
+- {: .fixed} [Authentication throttling](../authentication/Configuring-Authentication-Throttling-Failure.html) keeps
+  failed attempts in memory only until they can no longer throttle anyone, even with the scheduled cleanup turned off,
+  and caps the client address and throttle header value it keys on; a flood of attempts with new usernames or long header
+  values used to grow memory until the next cleanup, or without limit when cleanup was off.
 - {: .new} Records of [authentication throttling](../authentication/Configuring-Authentication-Throttling-Failure.html)
   show the [tenant](../multitenancy/Multitenancy-Overview.html) a failed attempt was made in, in the actuator endpoint
   and the MCP server; failed attempts still count toward one throttle whatever the tenant.

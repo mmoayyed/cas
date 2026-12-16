@@ -8,6 +8,7 @@ import org.apereo.cas.test.CasTestExtension;
 import org.apereo.cas.throttle.AbstractThrottledSubmissionHandlerInterceptorAdapter;
 import org.apereo.cas.throttle.AuthenticationThrottlingExecutionPlan;
 import org.apereo.cas.throttle.AuthenticationThrottlingExecutionPlanConfigurer;
+import org.apereo.cas.throttle.ConcurrentThrottledSubmissionsStore;
 import org.apereo.cas.throttle.DefaultAuthenticationThrottlingExecutionPlan;
 import org.apereo.cas.throttle.DefaultThrottledSubmissionHandlerInterceptorAdapter;
 import org.apereo.cas.throttle.ThrottledRequestExecutor;
@@ -120,6 +121,37 @@ class DefaultThrottledSubmissionHandlerInterceptorAdapterTests {
             assertFalse(adapter.preHandle(request, new MockHttpServletResponse(), new Object()));
             verify(store).lock(eq(failure), any(ZonedDateTime.class));
             verifyNoInteractions(receiver);
+        } finally {
+            ClientInfoHolder.setClientInfo(previous);
+        }
+    }
+
+    /**
+     * The client address and the value of the throttle header take at most a fixed number of characters of the key,
+     * whatever their length, so that keys stay small.
+     */
+    @Test
+    void verifyKeyComponentsAreCapped() {
+        val casProperties = new CasConfigurationProperties();
+        casProperties.getAuthn().getThrottle().getFailure().setThreshold(1).setRangeSeconds(1);
+        casProperties.getAuthn().getThrottle().getCore().setHeaderName("X-Throttle");
+        val previous = ClientInfoHolder.getClientInfo();
+        try (val applicationContext = new StaticApplicationContext()) {
+            applicationContext.refresh();
+            val context = ThrottledSubmissionHandlerConfigurationContext.builder()
+                .casProperties(casProperties)
+                .applicationContext(applicationContext)
+                .throttledSubmissionStore(new ConcurrentThrottledSubmissionsStore(casProperties))
+                .build();
+            val adapter = new DefaultThrottledSubmissionHandlerInterceptorAdapter(context);
+            val request = new MockHttpServletRequest(HttpMethod.POST.name(), "/cas/login");
+            request.setRemoteAddr("10.60.0.6-" + "a".repeat(5_000));
+            request.addHeader("X-Throttle", "B".repeat(5_000));
+            request.addParameter("username", "casuser");
+            ClientInfoHolder.setClientInfo(ClientInfo.from(request));
+            val key = adapter.constructKey(request);
+            assertEquals(256 + ";casuser;".length() + 256, key.length());
+            assertTrue(key.endsWith(';' + "b".repeat(256)));
         } finally {
             ClientInfoHolder.setClientInfo(previous);
         }

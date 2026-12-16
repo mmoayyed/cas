@@ -44,6 +44,11 @@ public abstract class AbstractThrottledSubmissionHandlerInterceptorAdapter
      */
     public static final String ACTION_THROTTLED_LOGIN_ATTEMPT = "THROTTLED_LOGIN_ATTEMPT";
 
+    /**
+     * The most characters a part of a key that the client chooses, other than the username, may have.
+     */
+    protected static final int MAX_KEY_COMPONENT_LENGTH = 256;
+
     private static final int MAX_AUDITED_THROTTLES = 10_000;
 
     private static final Duration DEFAULT_THROTTLE_AUDIT_INTERVAL = Duration.ofMinutes(1);
@@ -205,9 +210,22 @@ public abstract class AbstractThrottledSubmissionHandlerInterceptorAdapter
      */
     protected String getClientIpAddress(final HttpServletRequest request) {
         val clientInfo = ClientInfoHolder.getClientInfo();
-        return StringUtils.normalizeSpace(clientInfo != null && StringUtils.isNotBlank(clientInfo.getClientIpAddress())
+        return toKeyComponent(clientInfo != null && StringUtils.isNotBlank(clientInfo.getClientIpAddress())
             ? clientInfo.getClientIpAddress()
             : request.getRemoteAddr());
+    }
+
+    /**
+     * A value the client chooses, such as its address from a configured header or the value of the throttle header, as
+     * a part of a key: whitespace collapsed so that it stays on one line in logs, and at most
+     * {@value #MAX_KEY_COMPONENT_LENGTH} characters long, so that keys and records stay small however large the value
+     * is. Values that differ only past that length count as one.
+     *
+     * @param value the value
+     * @return the key component
+     */
+    protected static String toKeyComponent(final @Nullable String value) {
+        return StringUtils.left(StringUtils.normalizeSpace(value), MAX_KEY_COMPONENT_LENGTH);
     }
 
     /**
