@@ -47,18 +47,28 @@ public abstract class AbstractThrottledSubmissionsStore<T extends ThrottledSubmi
     public boolean exceedsThreshold(final String key, final double thresholdRate) {
         val submissionEntry = get(key);
         LOGGER.debug("Last throttled submission for key [{}] is [{}]", key, submissionEntry);
-        if (submissionEntry != null) {
-            val now = ZonedDateTime.now(ZoneOffset.UTC);
-            val submissionRate = submissionRate(now, submissionEntry.getValue());
-            val result = submissionRate > thresholdRate;
-            LOGGER.debug("Current time is [{}] and submission date is [{}]. Submission rate between these dates is [{}] and your threshold rate [{}]. "
-                    + "The submission rate is [{}] than the threshold rate, so the request [{}] be throttled.",
-                now, submissionEntry.getValue(), submissionRate, thresholdRate,
-                BooleanUtils.toString(result, "greater", "less"),
-                BooleanUtils.toString(result, "may", "may not"));
-            return result;
-        }
-        return false;
+        return submissionEntry != null && exceedsThresholdRate(submissionEntry, thresholdRate);
+    }
+
+    /**
+     * Whether the next attempt for the submission's key would be throttled by its last failure: whether the rate of one
+     * failure per the time since the submission's last failure exceeds the threshold rate. Callers that already hold the
+     * submission, such as listings, decide this without reading the store again.
+     *
+     * @param submission    the submission
+     * @param thresholdRate the threshold rate
+     * @return true if the rate exceeds the threshold rate
+     */
+    public static boolean exceedsThresholdRate(final ThrottledSubmission submission, final double thresholdRate) {
+        val now = ZonedDateTime.now(ZoneOffset.UTC);
+        val submissionRate = submissionRate(now, submission.getValue());
+        val result = submissionRate > thresholdRate;
+        LOGGER.debug("Current time is [{}] and submission date is [{}]. Submission rate between these dates is [{}] and your threshold rate [{}]. "
+                + "The submission rate is [{}] than the threshold rate, so the request [{}] be throttled.",
+            now, submission.getValue(), submissionRate, thresholdRate,
+            BooleanUtils.toString(result, "greater", "less"),
+            BooleanUtils.toString(result, "may", "may not"));
+        return result;
     }
 
     /**

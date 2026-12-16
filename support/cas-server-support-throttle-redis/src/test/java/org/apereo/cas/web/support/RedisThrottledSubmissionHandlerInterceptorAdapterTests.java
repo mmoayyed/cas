@@ -117,6 +117,24 @@ class RedisThrottledSubmissionHandlerInterceptorAdapterTests extends BaseThrottl
         void verifyFailuresAndLocksDoNotUndoEachOther() throws Throwable {
             verifyStoreKeepsFailuresAndLocks(throttleSubmissionStore);
         }
+
+        /**
+         * Listing reads every record, more of them than one batch of reads takes.
+         */
+        @Test
+        void verifyEntriesReadInBatches() {
+            val prefix = "listed-" + UUID.randomUUID() + ';';
+            val keys = IntStream.range(0, 1_100).mapToObj(index -> prefix + index).toList();
+            try {
+                keys.forEach(key -> throttleSubmissionStore.put(ThrottledSubmission.builder()
+                    .id(UUID.randomUUID().toString()).key(key).username(key).build()));
+                val listed = throttleSubmissionStore.entries().filter(entry -> entry.getKey().startsWith(prefix)).toList();
+                assertEquals(keys.size(), listed.size());
+                assertTrue(listed.stream().allMatch(entry -> entry.getKey().equals(entry.getUsername())));
+            } finally {
+                keys.forEach(throttleSubmissionStore::remove);
+            }
+        }
     }
 
     /**

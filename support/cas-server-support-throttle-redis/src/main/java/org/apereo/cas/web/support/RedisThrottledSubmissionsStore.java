@@ -8,6 +8,7 @@ import lombok.extern.slf4j.Slf4j;
 import lombok.val;
 import org.apache.commons.lang3.StringUtils;
 import org.jspecify.annotations.Nullable;
+import org.springframework.data.redis.core.RedisCallback;
 import org.springframework.data.redis.core.script.RedisScript;
 
 /**
@@ -58,6 +59,8 @@ public class RedisThrottledSubmissionsStore extends AbstractThrottledSubmissions
         Long.class);
 
     private static final long LOCK_FIRST = 2;
+
+    private static final int ENTRIES_BATCH_SIZE = 500;
 
     private static final RedisScript<Long> LOCK_SCRIPT = RedisScript.of("""
         local expiration = redis.call('HGET', KEYS[1], '%6$s')
@@ -197,9 +200,30 @@ public class RedisThrottledSubmissionsStore extends AbstractThrottledSubmissions
         try (val keys = redisTemplate.scan(KEY_PREFIX + '*')) {
             return keys.toList()
                 .stream()
-                .map(redisKey -> toThrottledSubmission(redisTemplate.<String, String>opsForHash().entries(redisKey)))
+                .gather(Gatherers.windowFixed(ENTRIES_BATCH_SIZE))
+                .flatMap(batch -> readRecords(batch).stream())
+                .map(RedisThrottledSubmissionsStore::toThrottledSubmission)
                 .filter(Objects::nonNull);
         }
+    }
+
+    /**
+     * Read the records under the given keys in one pipelined round trip rather than one round trip each. A key that
+     * expired since it was listed reads as an empty record.
+     *
+     * @param redisKeys the keys
+     * @return the fields of each record
+     */
+    @SuppressWarnings("unchecked")
+    private List<Map<String, String>> readRecords(final List<String> redisKeys) {
+        val callback = (RedisCallback<Object>) connection -> {
+            redisKeys.forEach(redisKey -> connection.hashCommands().hGetAll(redisKey.getBytes(StandardCharsets.UTF_8)));
+            return null;
+        };
+        return redisTemplate.executePipelined(callback)
+            .stream()
+            .map(fields -> fields instanceof final Map<?, ?> map ? (Map<String, String>) map : Map.<String, String>of())
+            .toList();
     }
 
     @Override

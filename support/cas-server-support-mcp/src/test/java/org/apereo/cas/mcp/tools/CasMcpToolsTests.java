@@ -1253,6 +1253,38 @@ class CasMcpToolsTests extends BaseCasMcpTests {
         assertEquals(23, deployment.mcpToolGroups().size());
     }
 
+    /**
+     * More matching records than are returned are all counted, and the newest of them are returned, newest first. The
+     * records are locked, so that they stay in the store however long ago their last failure was.
+     */
+    @Test
+    @WithMockUser(roles = "MCP_ADMIN")
+    void verifyFindThrottledLoginsReturnsNewest() {
+        val address = "198.51.100." + ThreadLocalRandom.current().nextInt(1, 250);
+        val now = ZonedDateTime.now(Clock.systemUTC());
+        val keys = IntStream.range(0, 105).mapToObj(index -> {
+            val key = address + ";newest-" + UUID.randomUUID();
+            throttledSubmissionsStore.put(ThrottledSubmission.builder()
+                .id(String.valueOf(index))
+                .key(key)
+                .username("newest-" + index)
+                .clientIpAddress(address)
+                .value(now.minusSeconds(200 - index))
+                .expiration(now.plusMinutes(5))
+                .build());
+            return key;
+        }).toList();
+        try {
+            val result = casThrottleTools.findThrottledLogins(null, address);
+            assertEquals(105, result.count(), result::toString);
+            assertEquals(100, result.logins().size());
+            assertEquals("newest-104", result.logins().getFirst().username());
+            assertEquals("newest-5", result.logins().getLast().username());
+        } finally {
+            keys.forEach(throttledSubmissionsStore::remove);
+        }
+    }
+
     @Test
     @WithMockUser(roles = "MCP_ADMIN")
     void verifyFindThrottledLogins() {
@@ -1272,7 +1304,7 @@ class CasMcpToolsTests extends BaseCasMcpTests {
             .key(otherAddress + ";someone-" + username)
             .username("someone-" + username)
             .clientIpAddress(otherAddress)
-            .value(now.minusHours(1))
+            .value(now.minusSeconds(4))
             .build());
 
         val result = casThrottleTools.findThrottledLogins(' ' + username.toUpperCase(Locale.ENGLISH).replace('O', '\u00D6'), null);

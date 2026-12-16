@@ -2,6 +2,7 @@ package org.apereo.cas.mcp.tools;
 
 import module java.base;
 import org.apereo.cas.configuration.CasConfigurationProperties;
+import org.apereo.cas.throttle.AbstractThrottledSubmissionsStore;
 import org.apereo.cas.throttle.AuthenticationThrottlingExecutionPlan;
 import org.apereo.cas.throttle.ThrottledRequestFilter;
 import org.apereo.cas.web.support.ThrottledSubmission;
@@ -27,6 +28,9 @@ import org.springframework.web.servlet.HandlerInterceptor;
 @RequiredArgsConstructor
 public class CasThrottleTools {
     private static final int MAX_RECORDS = 100;
+
+    private static final Comparator<ThrottledSubmission> NEWEST_LAST =
+        Comparator.comparing(ThrottledSubmission::getValue, Comparator.nullsFirst(Comparator.<ZonedDateTime>naturalOrder()));
 
     private final CasConfigurationProperties casProperties;
 
@@ -71,19 +75,38 @@ public class CasThrottleTools {
             ? (double) failure.getThreshold() / failure.getRangeSeconds()
             : -1D;
         val usernameMatcher = ThrottledRequestFilter.usernameMatcher(username);
-        val matches = ((Stream<?>) store.entries())
+        val newest = new PriorityQueue<>(NEWEST_LAST);
+        val count = new AtomicLong();
+        ((Stream<?>) store.entries())
             .map(ThrottledSubmission.class::cast)
             .filter(submission -> StringUtils.isBlank(username) || usernameMatcher.test(submission.getUsername()))
             .filter(submission -> StringUtils.isBlank(clientIpAddress) || Strings.CS.equals(submission.getClientIpAddress(), clientIpAddress))
-            .sorted(Comparator.comparing(ThrottledSubmission::getValue, Comparator.nullsLast(Comparator.<ZonedDateTime>reverseOrder())))
-            .toList();
-        val logins = matches.stream()
-            .limit(MAX_RECORDS)
+            .forEach(submission -> {
+                count.incrementAndGet();
+                keepNewest(newest, submission);
+            });
+        val logins = newest.stream()
+            .sorted(NEWEST_LAST.reversed())
             .map(submission -> new ThrottledLogin(submission.getUsername(), submission.getClientIpAddress(), submission.getTenant(),
                 format(submission.getValue()), format(submission.getExpiration()),
-                submission.isStillInExpirationWindow() || (thresholdRate > 0 && store.exceedsThreshold(submission.getKey(), thresholdRate))))
+                submission.isStillInExpirationWindow()
+                    || (thresholdRate > 0 && AbstractThrottledSubmissionsStore.exceedsThresholdRate(submission, thresholdRate))))
             .toList();
-        return new ThrottledLogins(settings, interceptorTypes, matches.size(), logins, null);
+        return new ThrottledLogins(settings, interceptorTypes, count.get(), logins, null);
+    }
+
+    /**
+     * Keep the submission among the {@value #MAX_RECORDS} newest seen so far, dropping the oldest of them once there
+     * are more, so that a listing never holds or sorts more records than it returns, however large the store is.
+     *
+     * @param newest     the newest submissions seen so far, oldest first
+     * @param submission the submission
+     */
+    private static void keepNewest(final PriorityQueue<ThrottledSubmission> newest, final ThrottledSubmission submission) {
+        newest.add(submission);
+        if (newest.size() > MAX_RECORDS) {
+            newest.poll();
+        }
     }
 
     private static @Nullable String format(@Nullable final ZonedDateTime dateTime) {
