@@ -244,17 +244,35 @@ description: "Review and extend the CAS MCP server (support/cas-server-support-m
   `sessions.size()` against `maxSessions`, its `removeSession` is private, and only its DELETE handler (reached through
   `getRouterFunction()`) or its idle sweep frees a slot. Each `CasMcpSessionRegistry` remembers the session ids its node
   started; `unboundSessions()` hands over those ended on this node at once and, at most once a minute, those whose ticket
-  is gone (one registry query, after snapshotting `started`), and `CasMcpSessionBindingFilter` closes them by routing a
+  is gone (each read by id through `isKept`, never a `query`; the sweep stops at the first registry error), and `CasMcpSessionBindingFilter` closes them by routing a
   DELETE view of the current request (`SessionDeleteRequest`); a refused close is `retain`ed for the next sweep, and
   `destroy()` removes the node's tickets on shutdown. The owner's request on a node whose transport lacks the session gets
   the transport's 404 (`McpError`, not the filter's `-32001`) and is not ended. `-1`/`INFINITE` idle timeouts map to zero
   (`idleTimeoutOf`): no transport sweep, `NeverExpiresExpirationPolicy` (a `Duration.ofDays(Integer.MAX_VALUE)` would
   overflow the transport's `Flux.interval`). Tests: `CasMcpSessionEndTests`, `CasMcpSessionLimitsTests` (one cap per
   context, so transport-starting tests stay one per class).
-- Cluster-wide counts go through `CasMcpSharedCounters`: one TST per kind and key (`TST-<kind>-` + 32 hex of the key's
-  SHA-256) holding a capped list of epoch millis, kept for the counting window. Ticket registries have no atomic increment,
+- Cluster-wide counts go through `CasMcpSharedCounters`: one TST per kind and key (`TST-<kind>-` + 32 hex of
+  `HMAC-SHA512(secret, key)`, so ids cannot be computed from an address or user name) holding a capped list of epoch
+  millis, kept for the counting window. The secret is kept once in the registry as TST `TST-mcpcounters` with its creation
+  time and re-read at most once a minute (`agreeOnSecret`): a node that holds a secret writes it back when the ticket is
+  gone and never replaces it with a newly created one; when the registry holds another, every node switches to the
+  earlier created one (ties: the lesser secret), so crossed copies on queue-backed registries converge. Ticket registries have no atomic increment,
   so the shared count is approximate: callers keep their exact per-node count and refuse when either is over the limit.
   Registry failures are logged at debug and never fail the request.
+- `CasMcpObservationInterceptor` hands observation handlers `ObservedFailure` (the original exception's class name only:
+  no message, cause or stack trace), so traces never carry messages that name people, DNs or queries; the `error` tag of
+  `cas.mcp.calls` is therefore always `ObservedFailure` on failures, and `outcome` tells success from failure.
+- `sessions()` (listing, polled by Palantir every 10 s) reuses one decoded TST query per node for `min(15 s, last-use
+  precision)`; a generation counter bumped after this node's `register`, `end` and `forget` invalidates it, and failed reads
+  are not cached, so other nodes' changes show up to 15 s late. No registry-independent filter by id prefix exists before
+  decoding (Redis keys and encrypted ids are digests), and a separate ticket type would need tables/collections in every
+  registry. A session is bound when the transport sets `Mcp-Session-Id` (`SessionBindingResponse` wraps the response),
+  before the `initialize` body is flushed. `updateTicket` is an upsert in most registries, so `end` and `forget` write a
+  2-minute tombstone `TST-mcpended-<ref>` before deleting, and `markUsed` re-reads the ticket before writing and undoes its
+  write when it then finds a tombstone. On the stateless registry `addTicket` returns a re-encoded stand-in that cannot be
+  read back by id, so the session falls back to the per-node cache (`CasMcpSharedCounters` does not, so shared counts are
+  per node there). Sessions of a node that crashed with no idle timeout stay listed: host names are not unique, so only a
+  heartbeat could tell a dead node from a live sibling.
 - `CasMcpToolRateLimitInterceptor` (advisor on every `@McpTool` at `PRE_AUTHORIZE + 1`, so denied calls are not counted and
   limited calls are not confirmed) limits open-world read tools and operator tools to `cas.mcp.tool-calls-per-minute` per
   caller (name + client id) and tool, over a sliding minute, per node and through `CasMcpSharedCounters`; it binds a `ScopedValue` for the outermost tool call

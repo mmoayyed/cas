@@ -33,7 +33,10 @@ import org.springframework.transaction.annotation.Transactional;
  * so saving a session only replaces their values and never adds or removes properties of a ticket that a registry, such as
  * the default in-memory registry, may be handing out to concurrent requests at the same time.
  * After a session is saved, its id becomes the id of the ticket as stored by the registry,
- * so the session cookie carries an id the registry can find.
+ * so the session cookie carries an id the registry can find. Every session ticket carries a marker property, and only
+ * tickets that carry it are found, listed or deleted as sessions: the session cookie is not signed, so the id it names may be
+ * that of any other transient session ticket, which must neither be read as the caller's session nor deleted when the
+ * session is invalidated.
  *
  * @author Misagh Moayyed
  * @since 7.3.0
@@ -42,6 +45,8 @@ import org.springframework.transaction.annotation.Transactional;
 @Transactional(transactionManager = TicketRegistry.TICKET_TRANSACTION_MANAGER)
 public class TicketRegistrySessionRepository extends MapSessionRepository implements FindByIndexNameSessionRepository<MapSession> {
     private static final String ATTRIBUTES_PROPERTY = "attributes";
+
+    private static final String SESSION_PROPERTY = "httpSession";
 
     private final IndexResolver<Session> indexResolver = new DelegatingIndexResolver<>(new PrincipalNameIndexResolver<>());
 
@@ -86,15 +91,26 @@ public class TicketRegistrySessionRepository extends MapSessionRepository implem
 
     @Override
     public @Nullable MapSession findById(final String id) {
+        return findSessionTicket(id).map(TicketRegistrySessionRepository::convertTicketToSession).orElse(null);
+    }
+
+    private Optional<TransientSessionTicket> findSessionTicket(final String id) {
         try {
             val ticketId = TransientSessionTicketFactory.normalizeTicketId(id);
             LOGGER.trace("Finding session by id [{}]", ticketId);
             val ticket = ticketRegistry.getObject().getTicket(ticketId, TransientSessionTicket.class);
-            return convertTicketToSession(ticket);
+            if (isSessionTicket(ticket)) {
+                return Optional.of(ticket);
+            }
+            LOGGER.debug("Ticket [{}] is not a session ticket", ticketId);
         } catch (final InvalidTicketException e) {
             LOGGER.trace("Session with id [{}] not found", id, e);
         }
-        return null;
+        return Optional.empty();
+    }
+
+    private static boolean isSessionTicket(@Nullable final TransientSessionTicket ticket) {
+        return ticket != null && Boolean.parseBoolean(Objects.toString(ticket.getProperties().get(SESSION_PROPERTY), null));
     }
 
     private static @NonNull MapSession convertTicketToSession(final TransientSessionTicket ticket) {
@@ -123,7 +139,10 @@ public class TicketRegistrySessionRepository extends MapSessionRepository implem
     public void deleteById(final String id) {
         FunctionUtils.doUnchecked(_ -> {
             LOGGER.trace("Deleting session by id [{}]", id);
-            ticketRegistry.getObject().deleteTicket(id);
+            val ticket = findSessionTicket(id);
+            if (ticket.isPresent()) {
+                ticketRegistry.getObject().deleteTicket(ticket.get());
+            }
         });
     }
 
@@ -145,6 +164,7 @@ public class TicketRegistrySessionRepository extends MapSessionRepository implem
             .stream()
             .filter(TransientSessionTicket.class::isInstance)
             .map(TransientSessionTicket.class::cast)
+            .filter(TicketRegistrySessionRepository::isSessionTicket)
             .filter(ticket -> indexValue.equals(ticket.getProperty(indexName, String.class)))
             .map(TicketRegistrySessionRepository::convertTicketToSession)
             .collect(Collectors.toMap(MapSession::getId, Function.identity()));
@@ -156,6 +176,7 @@ public class TicketRegistrySessionRepository extends MapSessionRepository implem
         properties.put("creationTime", session.getCreationTime().toString());
         properties.put("originalId", session.getOriginalId());
         properties.put("id", session.getId());
+        properties.put(SESSION_PROPERTY, Boolean.TRUE.toString());
 
         val principalName = this.indexResolver
             .resolveIndexesFor(session)

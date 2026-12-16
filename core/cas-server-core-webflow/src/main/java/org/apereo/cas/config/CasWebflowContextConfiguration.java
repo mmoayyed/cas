@@ -173,12 +173,16 @@ class CasWebflowContextConfiguration {
             @Qualifier("localeChangeInterceptor")
             final HandlerInterceptor localeChangeInterceptor,
             @Qualifier("resourceUrlProviderExposingInterceptor")
-            final HandlerInterceptor resourceUrlProviderExposingInterceptor) {
+            final HandlerInterceptor resourceUrlProviderExposingInterceptor,
+            @Qualifier("themeChangeInterceptor")
+            final ObjectProvider<HandlerInterceptor> themeChangeInterceptor) {
             val handler = new CasFlowHandlerMapping();
             handler.setFlowUrlHandler(logoutFlowUrlHandler);
             handler.setOrder(LOGOUT_FLOW_HANDLER_ORDER);
             handler.setFlowRegistry(flowDefinitionRegistry);
-            handler.setInterceptors(localeChangeInterceptor, resourceUrlProviderExposingInterceptor);
+            val interceptors = Stream.concat(Stream.of(localeChangeInterceptor, resourceUrlProviderExposingInterceptor), themeChangeInterceptor.stream())
+                .toArray();
+            handler.setInterceptors(interceptors);
             return handler;
         }
 

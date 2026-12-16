@@ -109,6 +109,14 @@ description: "Run and write tests: testcas.sh categories, JUnit tags and module 
   (inside it, `ProxySelector.of` is mocked too). `MockWebServer` counts a connection whose TLS handshake failed as a
   request, so assert on the response, not on `getRequestCount()` (`HttpUtilsTests.verifyPinnedAddressOverTls`).
 
+- Time-based throttles and caches (once-a-minute refetches, key cache expiry, secret refreshes) get a `@Setter Clock
+  clock = Clock.systemUTC()` field that tests move forward (`DefaultOAuth20TrustedIssuers`, `CasMcpSharedCounters`); never
+  `Thread.sleep`.
+- `MockWebServer`'s `requestLineConsumer` runs on the worker thread before each response, so it can set the status and
+  body per path (a 404 for one well-known location, a document for another; `DefaultOAuth20TrustedIssuersTests`). To make
+  `MockWebServer(true)` trusted through the CAS HTTP client, register a `SimpleHttpClientFactoryBean`-built client as
+  `noRedirectHttpClient` in a `StaticApplicationContext` (`OidcJsonWebKeyStoreUtilsTests`).
+
 ## Test authentications and principal attributes
 
 - `CoreAuthenticationTestUtils.getAuthentication(name, attributes)` puts the attributes on the authentication; its principal

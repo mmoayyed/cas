@@ -26,6 +26,8 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.http.MediaType;
+import org.springframework.mock.web.MockHttpServletRequest;
+import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.test.context.TestPropertySource;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 import tools.jackson.databind.ObjectMapper;
@@ -297,6 +299,35 @@ class SingleSignOnSessionsEndpointTests extends AbstractCasEndpointTests {
         endpoint.getSsoSessions(new SingleSignOnSessionsEndpoint.SsoSessionsRequest());
         endpoint.getSsoSessionsForUser(username);
         assertEquals(List.of(true, true, true), transactionActive);
+    }
+
+    /**
+     * A registry may answer the sessions of a user id with those of the same user id spelled in another case, as Hazelcast
+     * does: those sessions are neither listed nor destroyed for the other spelling, and are for the exact user id.
+     */
+    @Test
+    void verifySessionsOfAnotherSpellingFromRegistryAreIgnored() {
+        val tgt = new MockTicketGrantingTicket(username);
+        val otherSpelling = username.toUpperCase(Locale.ROOT);
+        assertNotEquals(username, otherSpelling);
+        val registry = mock(TicketRegistry.class);
+        when(registry.getSessionsFor(anyString())).thenAnswer(_ -> Stream.of(tgt));
+        when(registry.query(any(TicketRegistryQueryCriteria.class))).thenReturn(List.of());
+        val logoutExecutor = mock(SingleLogoutRequestExecutor.class);
+        val endpoint = new SingleSignOnSessionsEndpoint(new DirectObjectProvider<>(registry), applicationContext,
+            applicationContext.getBean(CasConfigurationProperties.class), new DirectObjectProvider<>(logoutExecutor),
+            new DirectObjectProvider<>(applicationContext.getBean(TicketCatalog.BEAN_NAME, TicketCatalog.class)));
+
+        assertEquals(List.of(), endpoint.getSsoSessionsForUser(otherSpelling).get("activeSsoSessions"));
+        val request = new MockHttpServletRequest();
+        val response = new MockHttpServletResponse();
+        val destroyed = endpoint.destroySsoSessionsForUser(otherSpelling, request, response);
+        assertFalse(destroyed.containsKey(tgt.getId()));
+        verify(logoutExecutor, never()).execute(eq(tgt.getId()), any(), any());
+
+        assertEquals(1, ((List<?>) endpoint.getSsoSessionsForUser(username).get("activeSsoSessions")).size());
+        assertTrue(endpoint.destroySsoSessionsForUser(username, request, response).containsKey(tgt.getId()));
+        verify(logoutExecutor).execute(eq(tgt.getId()), any(), any());
     }
 
     private long countTicketsOf(final String principal) {

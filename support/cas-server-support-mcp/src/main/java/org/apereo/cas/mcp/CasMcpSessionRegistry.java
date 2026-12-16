@@ -6,6 +6,7 @@ import org.apereo.cas.ticket.ExpirationPolicy;
 import org.apereo.cas.ticket.TicketFactory;
 import org.apereo.cas.ticket.TransientSessionTicket;
 import org.apereo.cas.ticket.TransientSessionTicketFactory;
+import org.apereo.cas.ticket.expiration.HardTimeoutExpirationPolicy;
 import org.apereo.cas.ticket.expiration.NeverExpiresExpirationPolicy;
 import org.apereo.cas.ticket.expiration.TimeoutExpirationPolicy;
 import org.apereo.cas.ticket.registry.TicketRegistry;
@@ -13,6 +14,7 @@ import org.apereo.cas.ticket.registry.TicketRegistryQueryCriteria;
 import org.apereo.cas.util.DigestUtils;
 import com.github.benmanes.caffeine.cache.Cache;
 import com.github.benmanes.caffeine.cache.Caffeine;
+import lombok.Setter;
 import lombok.extern.slf4j.Slf4j;
 import lombok.val;
 import org.apache.commons.lang3.StringUtils;
@@ -37,7 +39,16 @@ import org.springframework.beans.factory.ObjectProvider;
  * ({@link #unboundSessions()}, {@link #release(String)}), so that it no longer takes the place of a new session; one the
  * transport could not close is handed over again by a later sweep ({@link #retain(String)}). When the node stops, the
  * sessions it started end with it, and their tickets are removed. Without an idle timeout, the ticket of a session whose
- * node stopped without that chance stays until an administrator ends it.
+ * node stopped without that chance stays until an administrator ends it: no node can tell a node that stopped from one
+ * that is alive but idle, since nodes keep no shared record of being alive and may share a host name.
+ * <p>
+ * The sessions of all nodes are listed from one query of the transient session tickets of the registry, which also hold
+ * web sessions, delegated authentication requests and shared counts. So that a page that keeps asking for the list does not
+ * read them all every time, a node reuses the list it read for a few seconds, unless it started, ended or forgot a session
+ * since: sessions started or ended on other nodes may show up that much later.
+ * <p>
+ * Ending a session leaves a short-lived mark in the registry, so that a request of its client that was marking the
+ * session as used at that moment, on any node, does not write the ended session back.
  *
  * @author Misagh Moayyed
  * @since 8.2.0
@@ -53,6 +64,11 @@ public class CasMcpSessionRegistry implements DisposableBean {
      * The prefix of the identifier of the ticket that keeps an MCP session.
      */
     public static final String TICKET_ID_PREFIX = TransientSessionTicket.PREFIX + "-mcpsession-";
+
+    /**
+     * The prefix of the identifier of the ticket that marks an MCP session as ended for a short while.
+     */
+    public static final String ENDED_TICKET_ID_PREFIX = TransientSessionTicket.PREFIX + "-mcpended-";
 
     static final String SESSION = "session";
 
@@ -70,6 +86,10 @@ public class CasMcpSessionRegistry implements DisposableBean {
 
     private static final Duration LAST_USE_PRECISION = Duration.ofMinutes(1);
 
+    private static final Duration ENDED_MARK_LIFETIME = LAST_USE_PRECISION.multipliedBy(2);
+
+    private static final Duration LISTING_LIFETIME = Duration.ofSeconds(15);
+
     private final ObjectProvider<TicketRegistry> ticketRegistry;
 
     private final ObjectProvider<TicketFactory> ticketFactory;
@@ -83,6 +103,13 @@ public class CasMcpSessionRegistry implements DisposableBean {
     private final Set<String> ended = ConcurrentHashMap.newKeySet();
 
     private final AtomicLong nextSweep = new AtomicLong();
+
+    private final AtomicLong listingGeneration = new AtomicLong();
+
+    private final AtomicReference<SharedListing> sharedListing = new AtomicReference<>(new SharedListing(-1L, Instant.EPOCH, List.of()));
+
+    @Setter
+    private Clock clock = Clock.systemUTC();
 
     public CasMcpSessionRegistry(final ObjectProvider<TicketRegistry> ticketRegistry, final ObjectProvider<TicketFactory> ticketFactory,
                                  final Duration idleTimeout, final long maxSessions) {
@@ -125,7 +152,8 @@ public class CasMcpSessionRegistry implements DisposableBean {
     }
 
     /**
-     * Remember a session that a user started, for all nodes.
+     * Remember a session that a user started, for all nodes. A ticket registry that keeps no tickets, such as the stateless
+     * one, which hands back a ticket that stands in for the one it was given, cannot keep it: this node keeps it instead.
      *
      * @param sessionId the session identifier
      * @param user      the user who started it
@@ -133,7 +161,7 @@ public class CasMcpSessionRegistry implements DisposableBean {
      * @param tenant    the tenant the session was started in, if any
      */
     public void register(final String sessionId, final String user, final @Nullable String client, final @Nullable String tenant) {
-        val now = Instant.now(Clock.systemUTC());
+        val now = Instant.now(clock);
         val reference = referenceOf(sessionId);
         try {
             val properties = new HashMap<String, Serializable>();
@@ -147,12 +175,16 @@ public class CasMcpSessionRegistry implements DisposableBean {
                 ? new TimeoutExpirationPolicy(Math.max(1L, idleTimeout.toSeconds()))
                 : NeverExpiresExpirationPolicy.INSTANCE);
             val factory = (TransientSessionTicketFactory) ticketFactory.getObject().get(TransientSessionTicket.class);
-            ticketRegistry.getObject().addTicket(factory.create(ticketIdOf(reference), properties));
+            val kept = ticketRegistry.getObject().addTicket(factory.create(ticketIdOf(reference), properties));
+            if (kept != null && kept.isStateless()) {
+                throw new IllegalStateException("The ticket registry keeps no tickets that could be read back by their identifier");
+            }
         } catch (final Throwable e) {
             LOGGER.warn("MCP session [{}] cannot be kept in the ticket registry, so only this node knows it: [{}]", reference, e.getMessage());
             unshared.put(sessionId, new McpSession(reference, user, client, tenant, now, now, expiry(now)));
         }
         started.put(sessionId, reference);
+        listingGeneration.incrementAndGet();
     }
 
     /**
@@ -166,7 +198,7 @@ public class CasMcpSessionRegistry implements DisposableBean {
      * @return true or false
      */
     public boolean use(final String sessionId, final String user, final @Nullable String client, final @Nullable String tenant) {
-        val now = Instant.now(Clock.systemUTC());
+        val now = Instant.now(clock);
         val local = unshared.policy().getIfPresentQuietly(sessionId);
         if (local != null) {
             return local.isOwnedBy(user, client, tenant)
@@ -185,14 +217,15 @@ public class CasMcpSessionRegistry implements DisposableBean {
      * The sessions of all nodes, along with those only this node knows, the most recently used first. The sessions of all
      * nodes are found with one query of the transient session tickets of the registry, read and decoded, since registries
      * that encrypt tickets, and Redis in any case, keep only digests of ticket identifiers, so an MCP session cannot be
-     * told apart from other transient session tickets before it is read.
+     * told apart from other transient session tickets before it is read. The sessions found are reused for a few seconds,
+     * never longer than the precision of when a session was last used, until this node starts, ends or forgets a session;
+     * a query the registry fails is not reused.
      *
      * @return the sessions
      */
     public List<McpSession> sessions() {
         unshared.cleanUp();
-        val shared = sharedTickets().map(this::toSession);
-        return Stream.concat(shared, unshared.asMap().values().stream())
+        return Stream.concat(sharedSessions().stream(), unshared.asMap().values().stream())
             .sorted(Comparator.comparing(McpSession::lastUsed).reversed())
             .toList();
     }
@@ -216,7 +249,11 @@ public class CasMcpSessionRegistry implements DisposableBean {
             }
         }
         val found = find(ticketIdOf(reference));
-        found.ifPresent(ticket -> delete(ticket.getId()));
+        found.ifPresent(ticket -> {
+            markEnded(reference);
+            delete(ticket.getId());
+        });
+        listingGeneration.incrementAndGet();
         return found.map(this::toSession);
     }
 
@@ -229,7 +266,10 @@ public class CasMcpSessionRegistry implements DisposableBean {
         started.remove(sessionId);
         ended.remove(sessionId);
         unshared.invalidate(sessionId);
-        delete(ticketIdOf(referenceOf(sessionId)));
+        val reference = referenceOf(sessionId);
+        markEnded(reference);
+        delete(ticketIdOf(reference));
+        listingGeneration.incrementAndGet();
     }
 
     /**
@@ -250,7 +290,7 @@ public class CasMcpSessionRegistry implements DisposableBean {
                 unbound.add(sessionId);
             }
         }
-        val now = Instant.now(Clock.systemUTC()).toEpochMilli();
+        val now = Instant.now(clock).toEpochMilli();
         val due = nextSweep.get();
         if (!started.isEmpty() && now >= due && nextSweep.compareAndSet(due, now + lastUsePrecision().toMillis())) {
             for (val sessionId : List.copyOf(started.keySet())) {
@@ -325,18 +365,54 @@ public class CasMcpSessionRegistry implements DisposableBean {
             : LAST_USE_PRECISION;
     }
 
+    /**
+     * Mark a session as used, at most once per {@link #lastUsePrecision()}. Ticket registries write an updated ticket whether
+     * or not it is still there, so the ticket is read again right before it is written, and once it is written, it is
+     * removed again when the session was ended meanwhile, on any node: ending a session marks it as ended before removing
+     * its ticket, so either this write comes before that removal, or the mark is found after it.
+     *
+     * @param ticket the ticket of the session, as the request read it
+     * @param now    the time of the request
+     */
     private void markUsed(final TransientSessionTicket ticket, final Instant now) {
         val precision = lastUsePrecision();
-        val lastUsed = toSession(ticket).lastUsed();
-        if (Duration.between(lastUsed, now).compareTo(precision) >= 0) {
+        val session = toSession(ticket);
+        if (Duration.between(session.lastUsed(), now).compareTo(precision) >= 0) {
+            val digest = ticket.getPropertyAsString(SESSION);
+            val current = find(ticket.getId()).filter(found -> Objects.equals(digest, found.getPropertyAsString(SESSION)));
+            if (current.isEmpty()) {
+                LOGGER.debug("MCP session [{}] ended while it was used", session.reference());
+                return;
+            }
             try {
-                ticket.putProperty(LAST_USED, now.toEpochMilli());
-                ticket.update();
-                ticketRegistry.getObject().updateTicket(ticket);
+                val used = current.orElseThrow();
+                used.putProperty(LAST_USED, now.toEpochMilli());
+                used.update();
+                ticketRegistry.getObject().updateTicket(used);
+                if (find(endedTicketIdOf(session.reference())).isPresent()) {
+                    LOGGER.debug("MCP session [{}] was ended while it was marked as used", session.reference());
+                    delete(used.getId());
+                }
             } catch (final Throwable e) {
                 LOGGER.debug("Unable to mark MCP session [{}] as used: [{}]", ticket.getId(), e.getMessage());
             }
         }
+    }
+
+    private void markEnded(final String reference) {
+        try {
+            val properties = new HashMap<String, Serializable>();
+            properties.put(ExpirationPolicy.class.getName(), new HardTimeoutExpirationPolicy(ENDED_MARK_LIFETIME.toSeconds()));
+            val factory = (TransientSessionTicketFactory) ticketFactory.getObject().get(TransientSessionTicket.class);
+            ticketRegistry.getObject().addTicket(factory.create(endedTicketIdOf(reference), properties));
+        } catch (final Throwable e) {
+            LOGGER.warn("Unable to mark MCP session [{}] as ended in the ticket registry; a request that uses the session while "
+                + "it is removed may keep it: [{}]", reference, e.getMessage());
+        }
+    }
+
+    private static String endedTicketIdOf(final String reference) {
+        return ENDED_TICKET_ID_PREFIX + Strings.CS.removeStart(reference, REFERENCE_PREFIX);
     }
 
     private Optional<TransientSessionTicket> find(final String ticketId) {
@@ -349,16 +425,31 @@ public class CasMcpSessionRegistry implements DisposableBean {
         }
     }
 
-    private Stream<TransientSessionTicket> sharedTickets() {
+    private List<McpSession> sharedSessions() {
+        val now = Instant.now(clock);
+        val generation = listingGeneration.get();
+        val listing = sharedListing.get();
+        if (listing.generation() == generation && now.isBefore(listing.until())) {
+            return listing.sessions();
+        }
+        val sessions = readSharedSessions();
+        val lifetime = LISTING_LIFETIME.compareTo(lastUsePrecision()) < 0 ? LISTING_LIFETIME : lastUsePrecision();
+        sessions.ifPresent(found -> sharedListing.set(new SharedListing(generation, now.plus(lifetime), found)));
+        return sessions.orElseGet(List::of);
+    }
+
+    private Optional<List<McpSession>> readSharedSessions() {
         try {
             val criteria = TicketRegistryQueryCriteria.builder().type(TransientSessionTicket.PREFIX).decode(true).build();
-            return ticketRegistry.getObject().query(criteria).stream()
+            return Optional.of(ticketRegistry.getObject().query(criteria).stream()
                 .filter(TransientSessionTicket.class::isInstance)
                 .map(TransientSessionTicket.class::cast)
-                .filter(ticket -> Strings.CS.startsWith(ticket.getId(), TICKET_ID_PREFIX) && !ticket.isExpired());
+                .filter(ticket -> Strings.CS.startsWith(ticket.getId(), TICKET_ID_PREFIX) && !ticket.isExpired())
+                .map(this::toSession)
+                .toList());
         } catch (final Throwable e) {
             LOGGER.debug("Unable to list MCP sessions from the ticket registry: [{}]", e.getMessage());
-            return Stream.empty();
+            return Optional.empty();
         }
     }
 
@@ -408,5 +499,8 @@ public class CasMcpSessionRegistry implements DisposableBean {
         McpSession usedAt(final Instant now, final @Nullable Instant expires) {
             return new McpSession(reference, user, client, tenant, started, now, expires);
         }
+    }
+
+    private record SharedListing(long generation, Instant until, List<McpSession> sessions) {
     }
 }

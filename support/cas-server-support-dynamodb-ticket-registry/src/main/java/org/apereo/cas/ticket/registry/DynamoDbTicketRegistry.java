@@ -196,6 +196,15 @@ public class DynamoDbTicketRegistry extends AbstractTicketRegistry {
         return dbTableService.countTickets(ServiceTicket.class, ServiceTicket.PREFIX);
     }
 
+    /**
+     * Find the tickets of a type, decoded or as they are stored. A ticket asked for by id is read and decoded to match
+     * its principal and expiration; otherwise the indexes of the table only return items whose expiration attribute has
+     * not passed, as the database removes expired items only some time later, and decoded tickets are also checked
+     * against their own expiration policy.
+     *
+     * @param criteria the criteria
+     * @return the tickets
+     */
     @Override
     public List<? extends Serializable> query(final TicketRegistryQueryCriteria criteria) {
         if (StringUtils.isNotBlank(criteria.getId())) {
@@ -204,7 +213,8 @@ public class DynamoDbTicketRegistry extends AbstractTicketRegistry {
                 return List.of();
             }
             val decodedTicket = decodeTicket(ticket);
-            if (StringUtils.isNotBlank(criteria.getPrincipal()) && !isTicketPrincipalMatching(decodedTicket, criteria.getPrincipal())) {
+            if ((decodedTicket != null && decodedTicket.isExpired())
+                || (StringUtils.isNotBlank(criteria.getPrincipal()) && !isTicketPrincipalMatching(decodedTicket, criteria.getPrincipal()))) {
                 return List.of();
             }
             return Optional.ofNullable(criteria.isDecode() ? decodedTicket : ticket)
@@ -216,6 +226,7 @@ public class DynamoDbTicketRegistry extends AbstractTicketRegistry {
             .query(criteria.withPrincipal(digestIdentifier(criteria.getPrincipal())))
             .map(ticket -> criteria.isDecode() ? decodeTicket(ticket) : ticket)
             .filter(Objects::nonNull)
+            .filter(ticket -> !ticket.isExpired())
             .collect(Collectors.toList());
     }
 

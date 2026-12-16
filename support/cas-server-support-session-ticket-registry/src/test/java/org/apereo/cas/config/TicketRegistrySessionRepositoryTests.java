@@ -216,6 +216,38 @@ class TicketRegistrySessionRepositoryTests {
         assertEquals("dark", foundSession.getAttribute("theme"));
     }
 
+    /**
+     * A transient session ticket that the repository did not create as a session, such as one whose id another feature can
+     * compute, is neither read as a session, nor listed among the sessions of a principal, nor deleted with a session, even
+     * when the session cookie names it. A session the repository saved is found and deleted.
+     *
+     * @throws Throwable in case of failure
+     */
+    @Test
+    void verifyOnlySessionTicketsAreFoundOrDeleted() throws Throwable {
+        val principal = "casuser-" + UUID.randomUUID();
+        val factory = (TransientSessionTicketFactory) ticketFactory.get(TransientSessionTicket.class);
+        val properties = new HashMap<String, Serializable>();
+        properties.put(FindByIndexNameSessionRepository.PRINCIPAL_NAME_INDEX_NAME, principal);
+        val foreign = factory.create(TransientSessionTicketFactory.normalizeTicketId(UUID.randomUUID().toString()), properties);
+        ticketRegistry.addTicket(foreign);
+
+        assertNull(sessionRepository.findById(foreign.getId()));
+        assertTrue(sessionRepository.findByPrincipalName(principal).isEmpty());
+        sessionRepository.deleteById(foreign.getId());
+        assertNotNull(ticketRegistry.getTicket(foreign.getId()));
+
+        val session = new MapSession();
+        session.setAttribute(FindByIndexNameSessionRepository.PRINCIPAL_NAME_INDEX_NAME, principal);
+        sessionRepository.save(session);
+        assertNotNull(sessionRepository.findById(session.getId()));
+        assertEquals(1, sessionRepository.findByPrincipalName(principal).size());
+        sessionRepository.deleteById(session.getId());
+        assertNull(sessionRepository.findById(session.getId()));
+        assertNull(ticketRegistry.getTicket(TransientSessionTicketFactory.normalizeTicketId(session.getId())));
+        assertNotNull(ticketRegistry.getTicket(foreign.getId()));
+    }
+
     @TestConfiguration(proxyBeanMethods = false)
     static class TicketRegistrySessionRepositoryTestConfiguration {
         @Bean

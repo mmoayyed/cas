@@ -175,4 +175,38 @@ class DelegatedSaml2ClientLogoutActionTests {
         assertNull(DelegationWebflowUtils.getDelegatedAuthenticationLogoutRequestTicket(context));
         assertNull(ticketRegistry.getTicket(logoutRequestTicketId));
     }
+
+    /**
+     * A logout response whose {@code InResponseTo} names a transient session ticket that is not a delegated logout request,
+     * such as one whose id another feature can compute, leaves that ticket alone.
+     *
+     * @throws Exception in case of failure
+     */
+    @Test
+    void verifyLogoutResponseLeavesOtherTicketsAlone() throws Exception {
+        val context = MockRequestContext.create(applicationContext);
+        context.setMethod(HttpMethod.POST);
+        val webContext = new JEEContext(context.getHttpServletRequest(), context.getHttpServletResponse());
+        val profile = new CommonProfile();
+        profile.setId(UUID.randomUUID().toString());
+        profile.setClientName("SAML2Client");
+        new ProfileManager(webContext, delegatedClientDistributedSessionStore).save(true, profile, false);
+
+        val foreignId = UUID.randomUUID().toString();
+        val foreignTicketId = TransientSessionTicketFactory.normalizeTicketId(foreignId);
+        val transientFactory = (TransientSessionTicketFactory) ticketFactory.get(TransientSessionTicket.class);
+        ticketRegistry.addTicket(transientFactory.create(foreignTicketId, Map.of("purpose", "another feature")));
+
+        val saml2MessageContext = new SAML2MessageContext(new CallContext(webContext, delegatedClientDistributedSessionStore));
+        val messageContext = new MessageContext();
+        val logoutResponse = mock(LogoutResponse.class);
+        when(logoutResponse.getInResponseTo()).thenReturn(foreignId);
+        messageContext.setMessage(logoutResponse);
+        saml2MessageContext.setMessageContext(messageContext);
+        WebUtils.putCredential(context, new ClientCredential(new SAML2Credentials(saml2MessageContext), profile.getClientName(), false, profile));
+        delegatedSaml2ClientLogoutAction.execute(context);
+
+        assertNull(DelegationWebflowUtils.getDelegatedAuthenticationLogoutRequest(context, DelegatedAuthenticationClientLogoutRequest.class));
+        assertNotNull(ticketRegistry.getTicket(foreignTicketId));
+    }
 }

@@ -640,7 +640,7 @@ class CasMcpToolsTests extends BaseCasMcpTests {
 
         val timer = meterRegistry.find(CasMcpObservationInterceptor.OBSERVATION_NAME)
             .tags(CasMcpObservationInterceptor.KIND, "tool", CasMcpObservationInterceptor.NAME, "findTicket",
-                CasMcpObservationInterceptor.OUTCOME, "failed").timer();
+                CasMcpObservationInterceptor.OUTCOME, "failed", "error", "ObservedFailure").timer();
         assertNotNull(timer);
         assertEquals(1, timer.count());
     }

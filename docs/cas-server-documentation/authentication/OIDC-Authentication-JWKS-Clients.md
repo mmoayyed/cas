@@ -37,8 +37,10 @@ or classpath and referenced in the application registration entry as follows:
 CAS requires a direct route to a remote JWKS URL. It resolves the hostname once and connects to an address from the
 validated set. Private and loopback addresses are allowed. A key set larger than 1 MiB is not read. A key set at an `https` URL
 is requested with the TLS settings of the [HTTP client of CAS](../authentication/Configuring-Proxy-Authentication.html#handling-ssl-enabled-proxy-urls),
-such as its trust store and host name verification. The application registration entry can reference a remote
-key set as follows:
+such as its trust store and host name verification. When those settings trust every certificate, as they do when host
+name verification is turned off, keys are not requested with them: the server certificate is checked against the trust of
+the Java runtime instead, and CAS logs a warning. The application registration entry can reference a remote key set as
+follows:
 
 ```json
 {

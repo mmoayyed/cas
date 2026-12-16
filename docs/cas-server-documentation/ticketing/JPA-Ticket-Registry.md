@@ -36,7 +36,8 @@ expiration time, or the time it was saved for a ticket that was already expired,
 rewritten each time the ticket is updated, so the idle expiration follows its last use. The column is indexed, and
 the [ticket registry cleaner](Ticket-Registry-Cleaner.html) reads only the rows whose time has passed, apart from a
 full scan at startup and hourly. Rows written by earlier versions hold the maximum expiration time; they are caught
-by those full scans until their tickets are next updated. Schema updates add the index to an existing table; with
+by those full scans until their tickets are next updated. Listing tickets by type, by id or by user, such as through the
+ticket registry endpoint, leaves out rows whose time has passed, whether or not the tickets are decoded. Schema updates add the index to an existing table; with
 schema generation turned off, create it by hand:
 
 ```sql

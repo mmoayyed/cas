@@ -39,6 +39,7 @@ import org.apereo.cas.ticket.TicketFactory;
 import org.apereo.cas.ticket.TicketGrantingTicket;
 import org.apereo.cas.ticket.TicketGrantingTicketImpl;
 import org.apereo.cas.ticket.TransientSessionTicket;
+import org.apereo.cas.ticket.TransientSessionTicketFactory;
 import org.apereo.cas.ticket.accesstoken.OAuth20AccessToken;
 import org.apereo.cas.ticket.accesstoken.OAuth20DefaultAccessToken;
 import org.apereo.cas.ticket.expiration.NeverExpiresExpirationPolicy;
@@ -480,6 +481,69 @@ class CasMcpServerTests {
             } finally {
                 ClientInfoHolder.setClientInfo(previousClientInfo);
             }
+        }
+
+        /**
+         * Removing the ticket that holds the secret of shared counts changes neither the identifiers of counts nor the counts,
+         * since a node that holds a secret stores it again instead of creating another one. Two nodes that hold different
+         * secrets and each find the other's in their own copy of the ticket registry, as nodes of a registry backed by a
+         * message queue may after starting together, both keep the one created first, and the node that holds it stores it
+         * again.
+         */
+        @Test
+        void verifySecretOfSharedCountsIsKeptAndAgreedOn() throws Throwable {
+            val start = Instant.now(Clock.systemUTC());
+            val later = start.plus(Duration.ofMinutes(2));
+            val key = UUID.randomUUID().toString();
+
+            val registry = newTicketRegistry();
+            val counters = new CasMcpSharedCounters(providerOf(TicketRegistry.class, registry), providerOf(TicketFactory.class, ticketFactory));
+            counters.setClock(Clock.fixed(start, ZoneOffset.UTC));
+            val countTicketId = counters.ticketIdOf(CasMcpSharedCounters.TOOL_CALLS, key);
+            val secret = secretIn(registry);
+            counters.record(CasMcpSharedCounters.TOOL_CALLS, key, Instant.now(Clock.systemUTC()), Duration.ofMinutes(5), 10);
+            registry.deleteTicket(CasMcpSharedCounters.SECRET_TICKET_ID);
+            assertNull(registry.getTicket(CasMcpSharedCounters.SECRET_TICKET_ID));
+            counters.setClock(Clock.fixed(later, ZoneOffset.UTC));
+            assertEquals(countTicketId, counters.ticketIdOf(CasMcpSharedCounters.TOOL_CALLS, key));
+            assertEquals(secret, secretIn(registry));
+            assertEquals(1, counters.recent(CasMcpSharedCounters.TOOL_CALLS, key, Duration.ofMinutes(5)).size());
+
+            val firstRegistry = newTicketRegistry();
+            val secondRegistry = newTicketRegistry();
+            val first = new CasMcpSharedCounters(providerOf(TicketRegistry.class, firstRegistry), providerOf(TicketFactory.class, ticketFactory));
+            val second = new CasMcpSharedCounters(providerOf(TicketRegistry.class, secondRegistry), providerOf(TicketFactory.class, ticketFactory));
+            first.setClock(Clock.fixed(start, ZoneOffset.UTC));
+            second.setClock(Clock.fixed(start.plusSeconds(1), ZoneOffset.UTC));
+            val firstCountTicketId = first.ticketIdOf(CasMcpSharedCounters.TOOL_CALLS, key);
+            assertNotEquals(firstCountTicketId, second.ticketIdOf(CasMcpSharedCounters.TOOL_CALLS, key));
+            val firstSecret = secretIn(firstRegistry);
+            val firstSecretTicket = copyOf(firstRegistry.getTicket(CasMcpSharedCounters.SECRET_TICKET_ID, TransientSessionTicket.class));
+            firstRegistry.addTicket(copyOf(secondRegistry.getTicket(CasMcpSharedCounters.SECRET_TICKET_ID, TransientSessionTicket.class)));
+            secondRegistry.addTicket(firstSecretTicket);
+            assertNotEquals(firstSecret, secretIn(firstRegistry));
+
+            first.setClock(Clock.fixed(later, ZoneOffset.UTC));
+            second.setClock(Clock.fixed(later, ZoneOffset.UTC));
+            assertEquals(firstCountTicketId, second.ticketIdOf(CasMcpSharedCounters.TOOL_CALLS, key));
+            assertEquals(firstCountTicketId, first.ticketIdOf(CasMcpSharedCounters.TOOL_CALLS, key));
+            assertEquals(firstSecret, secretIn(firstRegistry));
+            assertEquals(firstSecret, secretIn(secondRegistry));
+        }
+
+        private TransientSessionTicket copyOf(final TransientSessionTicket ticket) {
+            val factory = (TransientSessionTicketFactory) ticketFactory.get(TransientSessionTicket.class);
+            return factory.create(ticket.getId(), new HashMap<>(ticket.getProperties()));
+        }
+
+        private static String secretIn(final TicketRegistry registry) {
+            return registry.getTicket(CasMcpSharedCounters.SECRET_TICKET_ID, TransientSessionTicket.class)
+                .getPropertyAsString(CasMcpSharedCounters.SECRET);
+        }
+
+        private static TicketRegistry newTicketRegistry() {
+            return new DefaultTicketRegistry(mock(TicketSerializationManager.class), new DefaultTicketCatalog(),
+                mock(ConfigurableApplicationContext.class));
         }
 
         private static MockHttpServletRequest newMcpRequest(final String username) {

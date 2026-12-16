@@ -1,6 +1,7 @@
 package org.apereo.cas.oidc.jwks;
 
 import module java.base;
+import org.apereo.cas.authentication.CasSSLContext;
 import org.apereo.cas.oidc.AbstractOidcTests;
 import org.apereo.cas.oidc.jwks.generator.OidcJsonWebKeystoreGeneratorService;
 import org.apereo.cas.util.MockWebServer;
@@ -172,6 +173,36 @@ class OidcJsonWebKeyStoreUtilsTests extends AbstractOidcTests {
             assertEquals(1, server.getRequestCount());
 
             assertTrue(OidcJsonWebKeyStoreUtils.getJsonWebKeySet(service, applicationContext, Optional.of(OidcJsonWebKeyUsage.SIGNING)).isEmpty());
+        } finally {
+            httpClientFactory.destroy();
+        }
+    }
+
+    /**
+     * A CAS HTTP client that trusts every certificate, as it does when host name verification is turned off and no trust
+     * store is defined, is not used for keys published at an {@code https} URL: the keys of a server whose self-signed
+     * certificate the JVM does not trust are not read.
+     */
+    @Test
+    void verifyKeysPublishedOverTlsIgnoreTrustAllHttpClient() throws Throwable {
+        val key = RsaJwkGenerator.generateJwk(2048);
+        key.setKeyId("published-over-untrusted-tls");
+        key.setUse(Use.SIGNATURE);
+        val service = getOidcRegisteredService(UUID.randomUUID().toString());
+
+        val casSslContext = CasSSLContext.disabled();
+        val httpClientFactory = new SimpleHttpClientFactoryBean();
+        httpClientFactory.setSslContext(casSslContext.getSslContext());
+        httpClientFactory.setTrustManagers(casSslContext.getTrustManagers());
+        httpClientFactory.setHostnameVerifier(casSslContext.getHostnameVerifier());
+
+        try (val server = new MockWebServer(true, new JsonWebKeySet(key).toJson());
+             val trustingAllContext = new StaticApplicationContext()) {
+            server.start();
+            trustingAllContext.getBeanFactory().registerSingleton(HttpClient.BEAN_NAME_HTTPCLIENT_NO_REDIRECT, httpClientFactory.getObject());
+            trustingAllContext.refresh();
+            service.setJwks("https://localhost:%s/jwks".formatted(server.getPort()));
+            assertTrue(OidcJsonWebKeyStoreUtils.getJsonWebKeySet(service, trustingAllContext, Optional.of(OidcJsonWebKeyUsage.SIGNING)).isEmpty());
         } finally {
             httpClientFactory.destroy();
         }

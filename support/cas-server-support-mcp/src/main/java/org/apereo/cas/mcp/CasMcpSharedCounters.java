@@ -13,9 +13,11 @@ import org.apereo.cas.util.DigestUtils;
 import org.apereo.cas.util.RandomUtils;
 import org.apereo.cas.util.concurrent.CasReentrantLock;
 import lombok.RequiredArgsConstructor;
+import lombok.Setter;
 import lombok.extern.slf4j.Slf4j;
 import lombok.val;
 import org.apache.commons.lang3.StringUtils;
+import org.apache.commons.lang3.math.NumberUtils;
 import org.jspecify.annotations.Nullable;
 import org.springframework.beans.factory.ObjectProvider;
 
@@ -61,6 +63,11 @@ public class CasMcpSharedCounters {
      */
     static final String SECRET = "secret";
 
+    /**
+     * The property of the secret ticket that holds when the secret was created, in milliseconds since the epoch, as text.
+     */
+    static final String CREATED = "created";
+
     private static final int DIGEST_LENGTH = 32;
 
     private static final int SECRET_LENGTH = 64;
@@ -74,6 +81,9 @@ public class CasMcpSharedCounters {
     private final ObjectProvider<TicketRegistry> ticketRegistry;
 
     private final ObjectProvider<TicketFactory> ticketFactory;
+
+    @Setter
+    private Clock clock = Clock.systemUTC();
 
     /**
      * The identifier of the ticket that holds a count: a digest of the key, keyed with the secret of the counts.
@@ -140,15 +150,13 @@ public class CasMcpSharedCounters {
     }
 
     /**
-     * The secret that keys the identifiers of counts. It is kept once in the ticket registry, created by the first node that
-     * finds none, so that every node uses the same one, and read again once a minute, so that nodes that created one at the
-     * same moment, or after the ticket was removed, come to use the same one again. When the ticket registry cannot be used,
-     * the node keeps the secret it has, or makes one of its own, and its counts are then its own as well.
+     * The secret that keys the identifiers of counts. It is kept once in the ticket registry with when it was created, so that
+     * every node uses the same one, and compared with the one there once a minute (see {@link #agreeOnSecret}).
      *
      * @return the secret
      */
     private String secret() {
-        val now = Instant.now(Clock.systemUTC());
+        val now = Instant.now(clock);
         val current = secret.get();
         if (current != null && now.isBefore(current.readAt().plus(SECRET_REFRESH))) {
             return current.value();
@@ -158,35 +166,64 @@ public class CasMcpSharedCounters {
             if (latest != null && now.isBefore(latest.readAt().plus(SECRET_REFRESH))) {
                 return latest.value();
             }
-            val value = readOrCreateSecret().orElseGet(() -> latest != null ? latest.value() : RandomUtils.randomAlphanumeric(SECRET_LENGTH));
-            secret.set(new KeyingSecret(value, now));
-            return value;
+            val agreed = agreeOnSecret(latest, now);
+            secret.set(agreed);
+            return agreed.value();
         });
     }
 
-    private Optional<String> readOrCreateSecret() {
+    /**
+     * The secret a node uses from now on. A node that holds none takes the one in the ticket registry, or creates one and
+     * stores it when there is none there. A node that holds one never replaces it with a new one: when the ticket registry
+     * holds none, as when the ticket was removed, the node stores the one it holds again, so the identifiers of counts, and
+     * the counts, stay as they were. When the ticket registry holds another one, every node keeps the earlier created of the
+     * two, ties going to the lesser secret, and the node that holds that one stores it again. Nodes therefore come to the same
+     * secret even with a ticket registry that keeps a copy of every ticket on each node and applies the tickets other nodes
+     * add as they arrive, such as one backed by a message queue, where two nodes that created a secret at the same moment
+     * may each keep the other's. When the ticket registry cannot be used, the node keeps the secret it holds, or makes one of
+     * its own, and its counts are then its own as well.
+     *
+     * @param held the secret the node holds, if any
+     * @param now  the current time
+     * @return the secret to use
+     */
+    private KeyingSecret agreeOnSecret(final @Nullable KeyingSecret held, final Instant now) {
+        val own = held != null
+            ? new KeyingSecret(held.value(), held.createdAt(), now)
+            : new KeyingSecret(RandomUtils.randomAlphanumeric(SECRET_LENGTH), now, now);
         try {
             val registry = ticketRegistry.getObject();
-            val stored = secretOf(registry.getTicket(SECRET_TICKET_ID));
-            if (stored.isPresent()) {
-                return stored;
+            val ticket = registry.getTicket(SECRET_TICKET_ID);
+            val stored = secretOf(ticket, now);
+            if (stored.isPresent() && (held == null || stored.get().precedes(own))) {
+                return stored.get();
             }
-            val created = RandomUtils.randomAlphanumeric(SECRET_LENGTH);
             val factory = (TransientSessionTicketFactory) ticketFactory.getObject().get(TransientSessionTicket.class);
             val properties = new HashMap<String, Serializable>();
-            properties.put(SECRET, created);
+            properties.put(SECRET, own.value());
+            properties.put(CREATED, String.valueOf(own.createdAt().toEpochMilli()));
             properties.put(ExpirationPolicy.class.getName(), NeverExpiresExpirationPolicy.INSTANCE);
-            registry.addTicket(factory.create(SECRET_TICKET_ID, properties));
-            return secretOf(registry.getTicket(SECRET_TICKET_ID)).or(() -> Optional.of(created));
+            val secretTicket = factory.create(SECRET_TICKET_ID, properties);
+            if (ticket != null) {
+                registry.updateTicket(secretTicket);
+            } else {
+                registry.addTicket(secretTicket);
+            }
+            return secretOf(registry.getTicket(SECRET_TICKET_ID), now).filter(found -> found.precedes(own)).orElse(own);
         } catch (final Throwable e) {
-            LOGGER.debug("Unable to read the secret of shared counts from the ticket registry: [{}]", e.getMessage());
-            return Optional.empty();
+            LOGGER.debug("Unable to read or store the secret of shared counts in the ticket registry: [{}]", e.getMessage());
+            return own;
         }
     }
 
-    private static Optional<String> secretOf(final @Nullable Ticket ticket) {
+    private static Optional<KeyingSecret> secretOf(final @Nullable Ticket ticket, final Instant readAt) {
         if (ticket instanceof final TransientSessionTicket transientTicket && !transientTicket.isExpired()) {
-            return Optional.ofNullable(transientTicket.getPropertyAsString(SECRET)).filter(StringUtils::isNotBlank);
+            val created = NumberUtils.toLong(Objects.toString(transientTicket.getProperties().get(CREATED), null), -1L);
+            return Optional.ofNullable(transientTicket.getProperties().get(SECRET))
+                .map(Object::toString)
+                .filter(StringUtils::isNotBlank)
+                .filter(_ -> created >= 0)
+                .map(value -> new KeyingSecret(value, Instant.ofEpochMilli(created), readAt));
         }
         return Optional.empty();
     }
@@ -214,6 +251,10 @@ public class CasMcpSharedCounters {
             .toList();
     }
 
-    private record KeyingSecret(String value, Instant readAt) {
+    private record KeyingSecret(String value, Instant createdAt, Instant readAt) {
+        boolean precedes(final KeyingSecret other) {
+            val order = createdAt.compareTo(other.createdAt());
+            return order < 0 || (order == 0 && value.compareTo(other.value()) <= 0);
+        }
     }
 }

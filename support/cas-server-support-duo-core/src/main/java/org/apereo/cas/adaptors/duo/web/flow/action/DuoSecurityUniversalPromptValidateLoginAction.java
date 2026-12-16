@@ -13,6 +13,7 @@ import org.apereo.cas.multitenancy.TenantDefinition;
 import org.apereo.cas.multitenancy.TenantExtractor;
 import org.apereo.cas.services.RegisteredService;
 import org.apereo.cas.ticket.TransientSessionTicket;
+import org.apereo.cas.ticket.TransientSessionTicketFactory;
 import org.apereo.cas.ticket.registry.TicketRegistry;
 import org.apereo.cas.util.LoggingUtils;
 import org.apereo.cas.web.flow.CasWebflowConstants;
@@ -23,6 +24,7 @@ import lombok.extern.slf4j.Slf4j;
 import lombok.val;
 import org.apache.commons.collections4.CollectionUtils;
 import org.apache.commons.collections4.PredicateUtils;
+import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.Strings;
 import org.jspecify.annotations.Nullable;
 import org.springframework.webflow.core.collection.LocalAttributeMap;
@@ -246,29 +248,62 @@ public class DuoSecurityUniversalPromptValidateLoginAction extends DuoSecurityAu
         WebUtils.putAuthentication(authenticationResult.getAuthentication(), requestContext);
     }
 
+    /**
+     * Restore the Duo Security session from the transient session ticket named by the state Duo Security returned.
+     * The ticket is used, and deleted, only when it is the state ticket {@link DuoSecurityUniversalPromptPrepareLoginAction}
+     * created: its id is the state it recorded under {@link DuoSecurityAuthenticationService}, and it names the Duo Security
+     * provider. Other features keep transient session tickets too; a state that names one of those, or no ticket at all,
+     * is refused with an error and the ticket is left as it is, so its properties never reach the flow.
+     *
+     * @param requestContext the request context
+     * @param duoState       the state returned by Duo Security
+     * @return the resulting event, or null when the state does not name a transient session ticket
+     * @throws Exception the exception
+     */
     protected @Nullable Event processStateFromTicketRegistry(final RequestContext requestContext, final String duoState) throws Exception {
         if (duoState.startsWith(TransientSessionTicket.PREFIX)) {
-            var ticket = (TransientSessionTicket) null;
+            val ticket = findDuoSecurityStateTicket(duoState);
+            if (ticket == null) {
+                return eventFactory.event(this, CasWebflowConstants.TRANSITION_ID_ERROR);
+            }
             try {
-                ticket = ticketRegistry.getTicket(duoState, TransientSessionTicket.class);
-                if (ticket != null) {
-                    val authentication = ticket.getProperty(Authentication.class.getSimpleName(), Authentication.class);
-                    populateContextWithCredential(requestContext, ticket, Objects.requireNonNull(authentication));
-                    populateContextWithAuthentication(requestContext, ticket);
-                    populateContextWithService(requestContext, ticket);
-                    return success(ticket);
-                }
+                val authentication = ticket.getProperty(Authentication.class.getSimpleName(), Authentication.class);
+                populateContextWithCredential(requestContext, ticket, Objects.requireNonNull(authentication));
+                populateContextWithAuthentication(requestContext, ticket);
+                populateContextWithService(requestContext, ticket);
+                return success(ticket);
             } catch (final Throwable e) {
                 LoggingUtils.warn(LOGGER, e);
                 return eventFactory.event(this, CasWebflowConstants.TRANSITION_ID_ERROR);
             } finally {
-                if (ticket != null) {
-                    val flowScope = ticket.getProperty(FlowScope.class.getSimpleName(), Map.class);
-                    requestContext.getFlowScope().putAll(new LocalAttributeMap<>(Objects.requireNonNull(flowScope)));
+                val flowScope = ticket.getProperty(FlowScope.class.getSimpleName(), Map.class);
+                if (flowScope != null) {
+                    requestContext.getFlowScope().putAll(new LocalAttributeMap<>(flowScope));
                 }
-                ticketRegistry.deleteTicket(duoState);
+                ticketRegistry.deleteTicket(ticket.getId());
             }
         }
         return null;
+    }
+
+    private @Nullable TransientSessionTicket findDuoSecurityStateTicket(final String duoState) {
+        try {
+            val ticket = ticketRegistry.getTicket(duoState, TransientSessionTicket.class);
+            if (ticket != null && isDuoSecurityStateTicket(ticket)) {
+                return ticket;
+            }
+            LOGGER.warn("Duo Security state [{}] does not name a Duo Security session", duoState);
+        } catch (final Exception e) {
+            LoggingUtils.warn(LOGGER, e);
+        }
+        return null;
+    }
+
+    private static boolean isDuoSecurityStateTicket(final TransientSessionTicket ticket) {
+        val properties = ticket.getProperties();
+        return properties.get(DuoSecurityAuthenticationService.class.getSimpleName()) instanceof final String state
+            && properties.get("duoProviderId") instanceof final String providerId
+            && StringUtils.isNotBlank(providerId)
+            && Strings.CS.equals(TransientSessionTicketFactory.normalizeTicketId(state), ticket.getId());
     }
 }

@@ -130,6 +130,10 @@ description: "Change CAS views and presentation: Thymeleaf render path, theme re
 - Themed copies of views under `cas.view.template-prefixes` live in `<prefix>/themes/<theme>/` and come from resolvers
   that are not cacheable, while the default copy is cached by template name: with `spring.thymeleaf.cache=true` (the
   default), once the default copy of a view renders, a themed application gets it too. `ThemeViewResolver` gives
-  theme-specific names only for copies under `spring.thymeleaf.prefix`. The `?theme=` parameter does nothing
-  (`ThemeChangeInterceptor` calls `setThemeName`, which the chaining resolver does not implement); the header named by
-  `cas.theme.param-name` and the theme cookie do.
+  theme-specific names only for copies under `spring.thymeleaf.prefix`. Theme selection (`ChainingThemeResolver`, chain
+  in `CasThemesAutoConfiguration`): remembered theme (cookie `org.apereo.cas.web.support.CookieThemeResolver.THEME`, then
+  the HTTP session), the request header named by `cas.theme.param-name`, the application's theme, the tenant's, then the
+  default; a name is used only when it is a plain identifier (`AbstractThemeResolver`) and defined (`<name>.properties`
+  on the classpath or a template prefix). `?theme=` (`ThemeChangeInterceptor` → `ChainingThemeResolver.setThemeName`)
+  remembers a valid, defined name in the cookie and the session, an empty value forgets it, anything else is ignored; the
+  interceptor (bean `themeChangeInterceptor`) is registered on the login, logout and account-profile flow handler mappings.

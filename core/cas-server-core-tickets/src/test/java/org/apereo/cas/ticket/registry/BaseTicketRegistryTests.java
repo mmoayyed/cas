@@ -36,6 +36,7 @@ import org.apereo.cas.ticket.TicketGrantingTicketImpl;
 import org.apereo.cas.ticket.TransientSessionTicket;
 import org.apereo.cas.ticket.TransientSessionTicketImpl;
 import org.apereo.cas.ticket.expiration.AlwaysExpiresExpirationPolicy;
+import org.apereo.cas.ticket.expiration.HardTimeoutExpirationPolicy;
 import org.apereo.cas.ticket.expiration.NeverExpiresExpirationPolicy;
 import org.apereo.cas.ticket.expiration.TicketGrantingTicketExpirationPolicy;
 import org.apereo.cas.ticket.expiration.TimeoutExpirationPolicy;
@@ -426,6 +427,51 @@ public abstract class BaseTicketRegistryTests {
             assertEquals(1, ticketRegistry.query(criteria.withPrincipal(first)).size());
             assertEquals(0, ticketRegistry.query(criteria.withPrincipal(second)).size(),
                 () -> "Query of another principal's ticket by id. decode[" + decode + "], useEncryption[" + useEncryption + ']');
+        }
+    }
+
+    /**
+     * A ticket that expires after it is stored is left out of every query, decoded or not, whether asked for by type,
+     * by id or by principal, while a store that expires entries on its own schedule may still hold it. The form each
+     * query returns for the ticket is taken while it is valid, so the query by type can be checked in that form.
+     */
+    @RepeatedTest(2)
+    void verifyQueryLeavesOutTicketsThatExpireAfterStoring() throws Throwable {
+        assumeTrue(canTicketRegistryIterate(), "Ticket registry %s does not support iteration".formatted(getClass().getName()));
+        val principal = UUID.randomUUID().toString();
+        val validTicketId = TICKET_GRANTING_TICKET_ID_GENERATOR.getNewTicketId(TicketGrantingTicket.PREFIX);
+        ticketRegistry.addTicket(new TicketGrantingTicketImpl(validTicketId,
+            CoreAuthenticationTestUtils.getAuthentication(principal), NeverExpiresExpirationPolicy.INSTANCE));
+        val expiringTicketId = TICKET_GRANTING_TICKET_ID_GENERATOR.getNewTicketId(TicketGrantingTicket.PREFIX);
+        val expirationPolicy = new HardTimeoutExpirationPolicy(5);
+        val expiringTicket = new TicketGrantingTicketImpl(expiringTicketId,
+            CoreAuthenticationTestUtils.getAuthentication(principal), expirationPolicy);
+        ticketRegistry.addTicket(expiringTicket);
+
+        val criteria = new TicketRegistryQueryCriteria().setType(TicketGrantingTicket.PREFIX);
+        val storedForms = new HashMap<Boolean, List<? extends Serializable>>();
+        for (val decode : List.of(Boolean.TRUE, Boolean.FALSE)) {
+            val found = ticketRegistry.query(criteria.withId(expiringTicketId).withDecode(decode));
+            assertEquals(1, found.size(), () -> "Query of a valid ticket by id. decode[" + decode + "], useEncryption[" + useEncryption + ']');
+            storedForms.put(decode, found);
+            assertEquals(2, ticketRegistry.query(criteria.withPrincipal(principal).withDecode(decode)).size(),
+                () -> "Query of valid tickets by principal. decode[" + decode + "], useEncryption[" + useEncryption + ']');
+        }
+
+        val expirationTime = expirationPolicy.toMaximumExpirationTime(expiringTicket);
+        await().atMost(Duration.ofSeconds(20)).until(() -> expiringTicket.isExpired()
+            && ZonedDateTime.now(Clock.systemUTC()).isAfter(expirationTime.plusSeconds(1)));
+
+        for (val decode : List.of(Boolean.TRUE, Boolean.FALSE)) {
+            val query = criteria.withDecode(decode);
+            val message = "decode[" + decode + "], useEncryption[" + useEncryption + ']';
+            assertEquals(List.of(), ticketRegistry.query(query.withId(expiringTicketId)), () -> "Query of an expired ticket by id. " + message);
+            assertEquals(List.of(), ticketRegistry.query(query.withId(expiringTicketId).withPrincipal(principal)),
+                () -> "Query of an expired ticket by id and principal. " + message);
+            assertEquals(1, ticketRegistry.query(query.withPrincipal(principal)).size(), () -> "Query of tickets by principal. " + message);
+            assertEquals(1, ticketRegistry.query(query.withId(validTicketId)).size(), () -> "Query of a valid ticket by id. " + message);
+            val ofType = ticketRegistry.query(query);
+            assertTrue(ofType.stream().noneMatch(storedForms.get(decode)::contains), () -> "Query of tickets by type. " + message);
         }
     }
 

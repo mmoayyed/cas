@@ -40,6 +40,7 @@ import org.jspecify.annotations.Nullable;
 import org.springframework.beans.factory.BeanFactory;
 import org.springframework.core.io.ResourceLoader;
 import org.springframework.http.HttpMethod;
+import java.security.cert.X509Certificate;
 
 /**
  * This is {@link OidcJsonWebKeyStoreUtils}.
@@ -59,6 +60,10 @@ public class OidcJsonWebKeyStoreUtils {
     private static final Duration REMOTE_KEYS_TIMEOUT = Duration.ofSeconds(5);
 
     private static final long MAXIMUM_REMOTE_KEYS_SIZE = 1024 * 1024;
+
+    private static final X509Certificate[] NO_CERTIFICATES = {};
+
+    private static final AtomicBoolean TRUST_ALL_WARNED = new AtomicBoolean();
 
     /**
      * Gets json web key set.
@@ -188,7 +193,8 @@ public class OidcJsonWebKeyStoreUtils {
      * redirect cannot lead there either; addresses of private and loopback networks are allowed, since applications may
      * run there. A key set larger than 1 MiB is not read, since the URL may come from open dynamic client registration.
      * Keys are requested with the TLS settings of the CAS HTTP client (trust store, host name verification) when the
-     * resource loader is the application context that defines it, and with those of the JVM otherwise.
+     * resource loader is the application context that defines it, and with those of the JVM otherwise, or when the CAS
+     * HTTP client trusts every certificate.
      *
      * @param service        the service
      * @param resourceLoader the resource loader
@@ -242,16 +248,52 @@ public class OidcJsonWebKeyStoreUtils {
     /**
      * The CAS HTTP client that follows no redirects, whose TLS settings are those of every CAS HTTP client. It is the
      * one looked up, rather than the default client, because the application context builds it once, while the default
-     * client is a factory whose every lookup builds a new client with its own connection pool.
+     * client is a factory whose every lookup builds a new client with its own connection pool. A client that trusts every
+     * certificate, as the CAS HTTP client does when host name verification is turned off, is not used, since key sets
+     * fetched that way could come from anybody on the path to the client; keys are then requested with the trust of the JVM,
+     * and a warning is logged once.
      *
      * @param resourceLoader the resource loader, usually the application context
-     * @return the HTTP client, or null when the resource loader defines none
+     * @return the HTTP client, or null when the resource loader defines none or it trusts every certificate
      */
     private static @Nullable HttpClient getHttpClient(final ResourceLoader resourceLoader) {
         if (resourceLoader instanceof final BeanFactory beanFactory && beanFactory.containsBean(HttpClient.BEAN_NAME_HTTPCLIENT_NO_REDIRECT)) {
-            return beanFactory.getBean(HttpClient.BEAN_NAME_HTTPCLIENT_NO_REDIRECT, HttpClient.class);
+            val httpClient = beanFactory.getBean(HttpClient.BEAN_NAME_HTTPCLIENT_NO_REDIRECT, HttpClient.class);
+            if (!trustsEveryCertificate(httpClient)) {
+                return httpClient;
+            }
+            if (TRUST_ALL_WARNED.compareAndSet(false, true)) {
+                LOGGER.warn("The CAS HTTP client trusts every certificate; keys of applications are requested with the trust of the JVM instead");
+            }
         }
         return null;
+    }
+
+    /**
+     * Whether the trust managers of the HTTP client trust every certificate. A trust manager that accepts an empty chain of
+     * certificates checks none, as does the one CAS uses when host name verification is turned off; any trust manager that
+     * checks certificates refuses an empty chain.
+     *
+     * @param httpClient the HTTP client
+     * @return true if one of its trust managers trusts every certificate
+     */
+    private static boolean trustsEveryCertificate(final HttpClient httpClient) {
+        val factory = httpClient.httpClientFactory();
+        val trustManagers = factory != null ? factory.getTrustManagers() : null;
+        return trustManagers != null && Arrays.stream(trustManagers)
+            .filter(X509TrustManager.class::isInstance)
+            .map(X509TrustManager.class::cast)
+            .anyMatch(OidcJsonWebKeyStoreUtils::acceptsEmptyChain);
+    }
+
+    private static boolean acceptsEmptyChain(final X509TrustManager trustManager) {
+        try {
+            trustManager.checkServerTrusted(NO_CERTIFICATES, "RSA");
+            return true;
+        } catch (final Exception e) {
+            LOGGER.trace("Trust manager [{}] refuses an empty certificate chain: [{}]", trustManager, e.getMessage());
+            return false;
+        }
     }
 
     /**

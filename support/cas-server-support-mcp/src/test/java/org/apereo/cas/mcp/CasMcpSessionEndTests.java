@@ -1,20 +1,31 @@
 package org.apereo.cas.mcp;
 
 import module java.base;
+import org.apereo.cas.mcp.audit.CasMcpAuditor;
 import org.apereo.cas.test.CasTestExtension;
 import org.apereo.cas.ticket.Ticket;
 import org.apereo.cas.ticket.TicketFactory;
+import org.apereo.cas.ticket.TransientSessionTicket;
 import org.apereo.cas.ticket.registry.TicketRegistry;
 import lombok.val;
+import org.apereo.inspektr.common.web.ClientInfoHolder;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.springframework.ai.mcp.server.webmvc.transport.WebMvcStreamableServerTransportProvider;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.beans.factory.support.StaticListableBeanFactory;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.MediaType;
+import org.springframework.mock.web.MockHttpServletRequest;
+import org.springframework.mock.web.MockHttpServletResponse;
+import org.springframework.security.authentication.TestingAuthenticationToken;
+import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.security.web.util.matcher.AnyRequestMatcher;
+import jakarta.servlet.FilterChain;
+import jakarta.servlet.http.HttpServletResponse;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
@@ -59,6 +70,46 @@ class CasMcpSessionEndTests extends BaseCasMcpTests {
 
     private static <T> ObjectProvider<T> providerOf(final Class<T> type, final T bean) {
         return new StaticListableBeanFactory(Map.<String, Object>of(type.getSimpleName(), bean)).getBeanProvider(type);
+    }
+
+    /**
+     * A ticket registry kept in a map that, like the default and Hazelcast registries, writes an updated ticket whether or
+     * not it is still there; it runs an action, once, right after the next read of a transient session ticket and right
+     * before the next update.
+     */
+    private static TicketRegistry storingRegistry(final Map<String, Ticket> stored, final AtomicReference<Runnable> afterRead,
+                                                  final AtomicReference<Runnable> beforeUpdate)
+            throws Exception {
+        val registry = mock(TicketRegistry.class);
+        when(registry.addTicket(any(Ticket.class))).thenAnswer(invocation -> {
+            val ticket = invocation.getArgument(0, Ticket.class);
+            stored.put(ticket.getId(), ticket);
+            return ticket;
+        });
+        when(registry.updateTicket(any(Ticket.class))).thenAnswer(invocation -> {
+            Optional.ofNullable(beforeUpdate.getAndSet(null)).ifPresent(Runnable::run);
+            val ticket = invocation.getArgument(0, Ticket.class);
+            stored.put(ticket.getId(), ticket);
+            return ticket;
+        });
+        when(registry.getTicket(anyString())).thenAnswer(invocation -> stored.get(invocation.getArgument(0, String.class)));
+        when(registry.getTicket(anyString(), eq(TransientSessionTicket.class))).thenAnswer(invocation -> {
+            val ticket = stored.get(invocation.getArgument(0, String.class));
+            Optional.ofNullable(afterRead.getAndSet(null)).ifPresent(Runnable::run);
+            return ticket;
+        });
+        when(registry.deleteTicket(anyString())).thenAnswer(invocation -> stored.remove(invocation.getArgument(0, String.class)) != null ? 1 : 0);
+        when(registry.query(any())).thenAnswer(_ -> List.copyOf(stored.values()));
+        return registry;
+    }
+
+    private static List<String> references(final CasMcpSessionRegistry registry) {
+        return registry.sessions().stream().map(CasMcpSessionRegistry.McpSession::reference).toList();
+    }
+
+    private static void markUsedAt(final Map<String, Ticket> stored, final String sessionId, final long millis) {
+        val ticket = (TransientSessionTicket) stored.get(CasMcpSessionRegistry.ticketIdOf(CasMcpSessionRegistry.referenceOf(sessionId)));
+        ticket.putProperty(CasMcpSessionRegistry.LAST_USED, millis);
     }
 
     /**
@@ -186,6 +237,162 @@ class CasMcpSessionEndTests extends BaseCasMcpTests {
             .toList();
         assertEquals(Set.of(CasMcpSessionRegistry.ticketIdOf(CasMcpSessionRegistry.referenceOf(kept)),
             CasMcpSessionRegistry.ticketIdOf(CasMcpSessionRegistry.referenceOf(gone))), Set.copyOf(read));
+    }
+
+    /**
+     * The sessions of all nodes are read from the registry once for a few seconds, so a page that keeps asking for them does
+     * not read every transient session ticket each time. A session this node starts, ends or forgets shows right away; one
+     * started or ended on another node once the sessions are read again.
+     */
+    @Test
+    void verifySessionsAreReadOnceForAFewSeconds() throws Throwable {
+        val stored = new ConcurrentHashMap<String, Ticket>();
+        val registry = storingRegistry(stored, new AtomicReference<>(), new AtomicReference<>());
+        val node = new CasMcpSessionRegistry(providerOf(TicketRegistry.class, registry),
+            providerOf(TicketFactory.class, ticketFactory), Duration.ZERO, 10);
+        val otherNode = new CasMcpSessionRegistry(providerOf(TicketRegistry.class, registry),
+            providerOf(TicketFactory.class, ticketFactory), Duration.ZERO, 10);
+        val start = Instant.now(Clock.systemUTC());
+        node.setClock(Clock.fixed(start, ZoneOffset.UTC));
+
+        val first = UUID.randomUUID().toString();
+        node.register(first, "casuser", null, null);
+        assertEquals(List.of(CasMcpSessionRegistry.referenceOf(first)), references(node));
+        assertEquals(List.of(CasMcpSessionRegistry.referenceOf(first)), references(node));
+        verify(registry, times(1)).query(any());
+
+        val second = UUID.randomUUID().toString();
+        otherNode.register(second, "casuser", null, null);
+        assertEquals(List.of(CasMcpSessionRegistry.referenceOf(first)), references(node));
+        node.setClock(Clock.fixed(start.plusSeconds(20), ZoneOffset.UTC));
+        assertTrue(references(node).contains(CasMcpSessionRegistry.referenceOf(second)));
+        verify(registry, times(2)).query(any());
+
+        assertTrue(otherNode.end(CasMcpSessionRegistry.referenceOf(first)).isPresent());
+        assertTrue(references(node).contains(CasMcpSessionRegistry.referenceOf(first)));
+        assertTrue(node.end(CasMcpSessionRegistry.referenceOf(second)).isPresent());
+        assertEquals(List.of(), references(node));
+        verify(registry, times(3)).query(any());
+
+        val third = UUID.randomUUID().toString();
+        node.register(third, "casuser", null, null);
+        assertEquals(List.of(CasMcpSessionRegistry.referenceOf(third)), references(node));
+        node.forget(third);
+        assertEquals(List.of(), references(node));
+        verify(registry, times(5)).query(any());
+    }
+
+    /**
+     * A new session is bound before its response is sent: the transport writes and flushes the response, and a client may
+     * name the session as soon as it reads it, as with the notification that follows initialization. The session is bound
+     * once, whether the transport adds or sets the header, whatever the case of its name.
+     */
+    @Test
+    void verifyNewSessionIsBoundBeforeItsResponseIsSent() throws Throwable {
+        val node = spy(new CasMcpSessionRegistry(providerOf(TicketRegistry.class, ticketRegistry),
+            providerOf(TicketFactory.class, ticketFactory), Duration.ofHours(1), 10));
+        val filter = new CasMcpSessionBindingFilter(AnyRequestMatcher.INSTANCE,
+            new StaticListableBeanFactory().getBeanProvider(CasMcpAuditor.class), node,
+            new StaticListableBeanFactory().getBeanProvider(WebMvcStreamableServerTransportProvider.class));
+        val sessionId = UUID.randomUUID().toString();
+        val boundWhenSent = new AtomicBoolean();
+        val chain = (FilterChain) (_, response) -> {
+            val servletResponse = (HttpServletResponse) response;
+            servletResponse.addHeader("mcp-session-id", sessionId);
+            servletResponse.setHeader(MCP_SESSION_ID, sessionId);
+            servletResponse.setContentType(MediaType.APPLICATION_JSON_VALUE);
+            servletResponse.getWriter().write("{\"jsonrpc\":\"2.0\",\"id\":1,\"result\":{}}");
+            servletResponse.flushBuffer();
+            boundWhenSent.set(node.use(sessionId, "casuser", null, null));
+        };
+        val previousClientInfo = ClientInfoHolder.getClientInfo();
+        val previousContext = SecurityContextHolder.getContext();
+        try {
+            ClientInfoHolder.clear();
+            SecurityContextHolder.setContext(SecurityContextHolder.createEmptyContext());
+            SecurityContextHolder.getContext().setAuthentication(new TestingAuthenticationToken("casuser", null, "ROLE_MCP_ADMIN"));
+            val response = new MockHttpServletResponse();
+            filter.doFilter(new MockHttpServletRequest("POST", "/cas/mcp"), response, chain);
+            assertTrue(response.isCommitted());
+            assertEquals(sessionId, response.getHeader(MCP_SESSION_ID));
+        } finally {
+            SecurityContextHolder.setContext(previousContext);
+            ClientInfoHolder.setClientInfo(previousClientInfo);
+        }
+        assertTrue(boundWhenSent.get());
+        verify(node).register(sessionId, "casuser", null, null);
+        node.forget(sessionId);
+    }
+
+    /**
+     * A session ended on another node while a request of its client marks it as used stays ended, whether it is ended right
+     * after the request read it or right before the request writes it back: the registry here, like the default and
+     * Hazelcast registries, writes an updated ticket whether or not it is still there. A session that is not ended is still
+     * marked as used.
+     */
+    @Test
+    void verifySessionEndedWhileMarkedAsUsedStaysEnded() throws Throwable {
+        val stored = new ConcurrentHashMap<String, Ticket>();
+        val afterRead = new AtomicReference<Runnable>();
+        val beforeUpdate = new AtomicReference<Runnable>();
+        val registry = storingRegistry(stored, afterRead, beforeUpdate);
+        val node = new CasMcpSessionRegistry(providerOf(TicketRegistry.class, registry),
+            providerOf(TicketFactory.class, ticketFactory), Duration.ZERO, 10);
+        val otherNode = new CasMcpSessionRegistry(providerOf(TicketRegistry.class, registry),
+            providerOf(TicketFactory.class, ticketFactory), Duration.ZERO, 10);
+        val longAgo = Instant.now(Clock.systemUTC()).minus(Duration.ofMinutes(5)).toEpochMilli();
+
+        val endedAfterRead = UUID.randomUUID().toString();
+        val endedAfterReadTicket = CasMcpSessionRegistry.ticketIdOf(CasMcpSessionRegistry.referenceOf(endedAfterRead));
+        node.register(endedAfterRead, "casuser", null, null);
+        markUsedAt(stored, endedAfterRead, longAgo);
+        afterRead.set(() -> otherNode.end(CasMcpSessionRegistry.referenceOf(endedAfterRead)));
+        node.use(endedAfterRead, "casuser", null, null);
+        assertNull(afterRead.get());
+        assertFalse(stored.containsKey(endedAfterReadTicket));
+        assertFalse(node.use(endedAfterRead, "casuser", null, null));
+
+        val endedBeforeWrite = UUID.randomUUID().toString();
+        val endedBeforeWriteTicket = CasMcpSessionRegistry.ticketIdOf(CasMcpSessionRegistry.referenceOf(endedBeforeWrite));
+        node.register(endedBeforeWrite, "casuser", null, null);
+        markUsedAt(stored, endedBeforeWrite, longAgo);
+        beforeUpdate.set(() -> otherNode.end(CasMcpSessionRegistry.referenceOf(endedBeforeWrite)));
+        node.use(endedBeforeWrite, "casuser", null, null);
+        assertNull(beforeUpdate.get());
+        assertFalse(stored.containsKey(endedBeforeWriteTicket));
+        assertFalse(node.use(endedBeforeWrite, "casuser", null, null));
+        assertTrue(otherNode.sessions().stream().map(CasMcpSessionRegistry.McpSession::reference)
+            .noneMatch(reference -> reference.equals(CasMcpSessionRegistry.referenceOf(endedAfterRead))
+                || reference.equals(CasMcpSessionRegistry.referenceOf(endedBeforeWrite))));
+
+        val kept = UUID.randomUUID().toString();
+        node.register(kept, "casuser", null, null);
+        markUsedAt(stored, kept, longAgo);
+        assertTrue(node.use(kept, "casuser", null, null));
+        val keptTicket = (TransientSessionTicket) stored.get(CasMcpSessionRegistry.ticketIdOf(CasMcpSessionRegistry.referenceOf(kept)));
+        assertNotNull(keptTicket);
+        assertTrue(((Number) keptTicket.getProperties().get(CasMcpSessionRegistry.LAST_USED)).longValue() > longAgo);
+        assertTrue(node.use(kept, "casuser", null, null));
+    }
+
+    /**
+     * A ticket registry that keeps no tickets, such as the stateless one, hands back a ticket that stands in for the one it
+     * was given and cannot read the session back by its identifier: the node that started the session keeps it instead, so
+     * its client can use it, and no one else can.
+     */
+    @Test
+    void verifySessionIsKeptByItsNodeWhenRegistryKeepsNoTickets() throws Throwable {
+        val standIn = mock(Ticket.class);
+        when(standIn.isStateless()).thenReturn(true);
+        val registry = mock(TicketRegistry.class);
+        when(registry.addTicket(any(Ticket.class))).thenReturn(standIn);
+        val node = new CasMcpSessionRegistry(providerOf(TicketRegistry.class, registry),
+            providerOf(TicketFactory.class, ticketFactory), Duration.ofHours(1), 10);
+        val sessionId = UUID.randomUUID().toString();
+        node.register(sessionId, "casuser", null, null);
+        assertTrue(node.use(sessionId, "casuser", null, null));
+        assertFalse(node.use(sessionId, "mcpoperator", null, null));
+        assertEquals(List.of(CasMcpSessionRegistry.referenceOf(sessionId)), references(node));
     }
 
     private void verifyNewSessionIsRefused() throws Exception {

@@ -5,6 +5,7 @@ import org.apereo.cas.BaseCasWebflowMultifactorAuthenticationTests;
 import org.apereo.cas.adaptors.duo.BaseDuoSecurityTests;
 import org.apereo.cas.adaptors.duo.authn.DuoSecurityAuthenticationService;
 import org.apereo.cas.adaptors.duo.authn.DuoSecurityClient;
+import org.apereo.cas.authentication.Authentication;
 import org.apereo.cas.authentication.DefaultAuthenticationResultBuilder;
 import org.apereo.cas.authentication.MultifactorAuthenticationUtils;
 import org.apereo.cas.authentication.PrincipalElectionStrategy;
@@ -13,7 +14,9 @@ import org.apereo.cas.configuration.CasConfigurationProperties;
 import org.apereo.cas.configuration.model.support.mfa.duo.DuoSecurityMultifactorAuthenticationProperties;
 import org.apereo.cas.services.RegisteredServiceTestUtils;
 import org.apereo.cas.test.CasTestExtension;
+import org.apereo.cas.ticket.TicketFactory;
 import org.apereo.cas.ticket.TransientSessionTicket;
+import org.apereo.cas.ticket.TransientSessionTicketFactory;
 import org.apereo.cas.util.MockRequestContext;
 import org.apereo.cas.util.serialization.JacksonObjectMapperFactory;
 import org.apereo.cas.web.BrowserStorage;
@@ -44,6 +47,7 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.test.context.TestPropertySource;
 import org.springframework.webflow.engine.State;
 import org.springframework.webflow.execution.Action;
+import org.springframework.webflow.scope.FlowScope;
 import tools.jackson.databind.ObjectMapper;
 import jakarta.servlet.http.Cookie;
 import static org.junit.jupiter.api.Assertions.*;
@@ -194,6 +198,36 @@ class DuoSecurityUniversalPromptValidateLoginActionTests {
     @Nested
     @TestPropertySource(properties = "cas.authn.mfa.duo[0].session-storage-type=TICKET_REGISTRY")
     class TicketRegistryStorageTests extends BaseTests {
+        @Autowired
+        @Qualifier(TicketFactory.BEAN_NAME)
+        private TicketFactory ticketFactory;
+
+        @Test
+        void verifyForeignTicketIsRefused() throws Throwable {
+            val factory = (TransientSessionTicketFactory) ticketFactory.get(TransientSessionTicket.class);
+            val foreignFlowScope = new LinkedHashMap<String, Object>();
+            foreignFlowScope.put("foreignAttribute", "foreignValue");
+            val properties = new LinkedHashMap<String, Serializable>();
+            properties.put(Authentication.class.getSimpleName(), RegisteredServiceTestUtils.getAuthentication());
+            properties.put(FlowScope.class.getSimpleName(), foreignFlowScope);
+            val foreignTicket = factory.create(properties);
+            ticketRegistry.addTicket(foreignTicket);
+            val bareTicket = factory.create(new LinkedHashMap<>());
+            ticketRegistry.addTicket(bareTicket);
+
+            for (val ticket : List.of(foreignTicket, bareTicket)) {
+                val context = MockRequestContext.create(applicationContext);
+                context.setParameter(DuoSecurityUniversalPromptValidateLoginAction.REQUEST_PARAMETER_CODE, UUID.randomUUID().toString());
+                context.setParameter(DuoSecurityUniversalPromptValidateLoginAction.REQUEST_PARAMETER_STATE, ticket.getId());
+                val result = duoUniversalPromptValidateLoginAction.execute(context);
+                assertNotNull(result);
+                assertEquals(CasWebflowConstants.TRANSITION_ID_ERROR, result.getId());
+                assertFalse(context.getFlowScope().contains("foreignAttribute"));
+                assertNull(WebUtils.getAuthentication(context));
+                assertNotNull(ticketRegistry.getTicket(ticket.getId()));
+            }
+        }
+
         @Test
         public void verifyPass() throws Throwable {
             val context = MockRequestContext.create(applicationContext);

@@ -296,12 +296,21 @@ public class MongoDbTicketRegistry extends AbstractTicketRegistry {
         return res.getDeletedCount();
     }
 
+    /**
+     * Find the tickets of a type, decoded, or else as their id and principal. Documents whose expiration date has passed
+     * are left out in both forms, since the database removes them only some time after that date; decoded tickets are
+     * also checked against their own expiration policy.
+     *
+     * @param criteria the criteria
+     * @return the tickets, or their ids and principals
+     */
     @Override
     public List<? extends Serializable> query(final TicketRegistryQueryCriteria criteria) {
         val ticketDefinitions = StringUtils.isNotBlank(criteria.getType())
             ? Stream.of(Objects.requireNonNull(ticketCatalog.find(criteria.getType())))
             : ticketCatalog.findAll().stream();
         val queryCriteria = new ArrayList<Criteria>();
+        queryCriteria.add(buildUnexpiredTicketCriteria());
         if (StringUtils.isNotBlank(criteria.getId())) {
             queryCriteria.add(Criteria.where(MongoDbTicketDocument.FIELD_NAME_ID).is(digestIdentifier(criteria.getId())));
         }

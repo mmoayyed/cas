@@ -9,9 +9,10 @@ rm -f "${TMPDIR}/keystore.jwks"
 ${PWD}/ci/tests/httpbin/run-httpbin-server.sh
 
 # The client httpsjwksclient publishes its keys at https://localhost:9859 (httpbin behind a TLS proxy whose certificate
-# is generated when its container starts). CAS fetches client keys with the trust of the JVM, not with the
-# cas.http-client settings, so the certificates presented on 9859 go into the truststore that jvmArgs (script.json), by its absolute path,
-# hands to CAS. CAS still verifies that the certificate names localhost, the host of the key set URL.
+# is generated when its container starts). CAS fetches client keys with the TLS settings of its HTTP client, so the
+# certificates presented on 9859 go into the truststore that the cas.http-client.truststore properties (script.json)
+# hand to CAS, which trusts them in addition to the JVM's own. CAS still verifies that the certificate names localhost,
+# the host of the key set URL.
 HTTPBIN_TRUST_DIR="${PWD}/ci/tests/puppeteer/overlay/oidc-login-jwt-rsa"
 HTTPBIN_TRUSTSTORE="${HTTPBIN_TRUST_DIR}/httpbin-truststore.p12"
 mkdir -p "${HTTPBIN_TRUST_DIR}"

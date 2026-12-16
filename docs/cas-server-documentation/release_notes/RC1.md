@@ -875,5 +875,10 @@ The [MCP server](../installation/Admin-MCP-Server.html) offers more tools, promp
 - {: .changed data-area="configuration"} [Spring Cloud Kubernetes](../configuration/Configuration-Server-Management-SpringCloud-Kubernetes.html)
   reads `ConfigMap`s and `Secret`s through the Kubernetes client's built-in Java HTTP client rather than Vert.x, and no
   longer carries a second Kubernetes client for service discovery, which CAS did not use.
+- {: .fixed} A service provider whose [SAML2](../authentication/Configuring-SAML2-Authentication.html) metadata lists the
+  assertion consumer service of its request only for another binding than the response's, such as HTTP-Redirect, again
+  receives the response at that address with the response's binding (HTTP-POST), and the logs carry a warning to correct
+  its metadata. An address that the metadata does not list at all is still refused unless the request's signature is
+  verified.
 
 {% include release-footer.html %}

@@ -61,6 +61,11 @@ description: "Compile and test CAS changes from a restricted sandbox or remote V
   `build/sandbox/changed.txt` before taring `changes.tgz`, rather than the device command's `git diff` list, so the
   compile and test steps cover the task and not the other work. A change to `api/cas-server-core-api-configuration-model`
   makes `select-scenarios.py` select every scenario; find the affected ones by searching for the settings instead.
+- On the 7.3.x and 8.0.x maintenance lines a category test task runs only when it is named exactly `test<Category>`:
+  `:support:<module>:testSAML2` is silently SKIPPED and the build still reports success. Run
+  `./gradlew -p support/<module> test<Category> --tests '*<Class>*'`; the trailing `*` is needed for `@Nested`
+  classes (`<Class>$DefaultTests`), and `setFailOnNoMatchingTests(false)` hides a filter that matches nothing, so
+  count the `TEST-*.xml` results before calling a run green (2026-12-16).
 - Gradle in the cloud workspace from a staged `git archive` (2026-12-11): include `docs/cas-server-documentation-processor`
   and `docs/cas-server-documentation/build.gradle` (both are projects in `settings.gradle`), replace the Google mirror
   URL with `https://repo.maven.apache.org/maven2/` in `build.gradle`, `buildSrc/build.gradle` and `settings.gradle`

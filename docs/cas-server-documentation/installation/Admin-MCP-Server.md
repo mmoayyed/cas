@@ -35,11 +35,13 @@ requests of an MCP session to the same node, for example with a load balancer th
 `Mcp-Session-Id` header on one node; a request that reaches another node is refused as one for an unknown session, so a
 load balancer must send each session back to its node. Who each session belongs to is kept in the
 [ticket registry](../ticketing/Configuring-Ticketing-Components.html), so every node can list and end the sessions of all
-nodes; with a ticket registry that is not shared between nodes, each node only knows its own.
+nodes; with a ticket registry that is not shared between nodes, or one that keeps no tickets such as the stateless
+ticket registry, each node only knows its own.
 
 A session that is not used for thirty minutes is ended, unless sessions are set to have no idle timeout and are kept until
 they are ended or their node stops (a node that stops abruptly leaves its sessions listed until an administrator ends
-them), and a CAS node keeps at most a thousand sessions at once; a client whose session has ended starts a new
+them, since CAS cannot tell a node that stopped from one that is merely idle; their clients are refused and start new
+sessions), and a CAS node keeps at most a thousand sessions at once; a client whose session has ended starts a new
 one, and a client that would start one more session than allowed is refused until others end. Both limits can be changed
 in CAS settings. Each session belongs to the user who started it, and to the OAuth
 client when the user presented an access token: a request from anyone else that names the session is answered as one for
@@ -48,9 +50,12 @@ an unknown session, and the attempt is recorded in the audit log.
 Administrators can list the sessions of all nodes, with the user and OAuth client of each and when it was started and
 last used, and end one from any node, so that its client has to start a new session; sessions are named by a reference
 derived from the session identifier, which is never shown, and when a session was last used is recorded about once a
-minute. Ending a session is recorded in the audit log. A session that was ended, by an administrator on any node or because
-it was not used for too long, stops counting against the sessions its node keeps once that node handles its next MCP
-request: right away when it was ended on that node or when its client names it, and within about a minute otherwise.
+minute. A node reuses the list it read for a few seconds, so a session started or ended on another node may take that
+long to show up or go away; a session started or ended on the node itself shows at once. Ending a session is recorded in
+the audit log, and holds even when a request of its client is under way at that moment. A session that was ended, by an
+administrator on any node or because it was not used for too long, stops counting against the sessions its node keeps
+once that node handles its next MCP request: right away when it was ended on that node or when its client names it, and
+within about a minute otherwise.
 [Palantir](Admin-Dashboard.html) shows the sessions on its *MCP Server* page.
 
 {% include_cached actuators.html endpoints="mcpSessions,mcpServer" casModule="cas-server-support-mcp" %}
@@ -122,6 +127,11 @@ each call is timed and, with [distributed tracing](../monitoring/Configuring-Tra
 span of its HTTP request, which follows the trace context headers the client sends. The tools a tool runs in turn are not
 observed separately. Trace context that a client puts in the `_meta` of a request is not read, since the MCP library CAS
 uses does not expose it. [Palantir](Admin-Dashboard.html) charts the slowest tools of a node from these measurements.
+
+The type of exception a failed call throws is not recorded in metrics: the `error` tag of the `cas.mcp.calls` timers is
+always `ObservedFailure` for a failed call (and `none` otherwise), so tell successful calls from failed ones by the `outcome`
+tag. Spans of failed calls record only the class name of the exception, never its message, which may name people, sessions
+or tickets.
 
 <div class="alert alert-warning">:warning: <strong>Usage Warning!</strong><p>
 The tools return sensitive data, such as the attributes CAS resolves and releases for a person, single sign-on

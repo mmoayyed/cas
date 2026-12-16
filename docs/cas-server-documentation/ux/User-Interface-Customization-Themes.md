@@ -34,7 +34,7 @@ hyphens and underscores, with single dots between nonempty segments):
 4. The theme of the tenant, when multitenancy is turned on.
 5. The default theme.
 
-Login pages, and account profile pages, accept the theme request parameter, named `theme` unless changed via CAS settings:
+Login, logout and account profile pages accept the theme request parameter, named `theme` unless changed via CAS settings:
 `/cas/login?theme=sample` renders that page with theme `sample` and remembers it for later requests, ahead of the
 theme of the application. A name that is not a plain identifier, or that names no defined theme, is ignored and leaves the
 remembered theme as it was. An empty value, as in `/cas/login?theme=`, forgets the remembered theme. The request header

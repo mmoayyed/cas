@@ -90,7 +90,8 @@ public class SingleSignOnSessionsEndpoint extends BaseCasRestActuatorEndpoint {
     }
 
     /**
-     * Gets sso sessions for user.
+     * Gets sso sessions for user: the sessions of that exact user id, case included, even when the registry also returns
+     * those of the user id spelled in another case.
      *
      * @param username the username
      * @return the sso sessions for user
@@ -103,6 +104,7 @@ public class SingleSignOnSessionsEndpoint extends BaseCasRestActuatorEndpoint {
         val activeSsoSessions = readInTicketTransaction(() -> {
             try (val sessions = ticketRegistryProvider.getObject().getSessionsFor(username)) {
                 return sessions
+                    .filter(ticket -> isTicketOf(username, ticket))
                     .sorted(Comparator.comparing(Ticket::getId))
                     .map(TicketGrantingTicket.class::cast)
                     .map(tgt -> buildSingleSignOnSessionFromTicketGrantingTicket(SsoSessionReportOptions.ALL, tgt))
@@ -219,7 +221,7 @@ public class SingleSignOnSessionsEndpoint extends BaseCasRestActuatorEndpoint {
             val sessionsMap = new HashMap<String, Object>();
             val ticketGrantingTickets = readInTicketTransaction(() -> {
                 try (val sessions = ticketRegistryProvider.getObject().getSessionsFor(ssoSessionsRequest.getUsername())) {
-                    var tickets = sessions;
+                    var tickets = sessions.filter(ticket -> isTicketOf(ssoSessionsRequest.getUsername(), ticket));
                     if (ssoSessionsRequest.getFrom() > 0) {
                         tickets = tickets.skip(ssoSessionsRequest.getFrom());
                     }
@@ -406,10 +408,9 @@ public class SingleSignOnSessionsEndpoint extends BaseCasRestActuatorEndpoint {
                 .setType(prefix)
                 .setPrincipal(username)
                 .setDecode(true)).stream())
-            .filter(AuthenticationAwareTicket.class::isInstance)
-            .map(AuthenticationAwareTicket.class::cast)
-            .filter(ticket -> ticket.getAuthentication() != null
-                && Strings.CS.equals(username, ticket.getAuthentication().getPrincipal().getId()))
+            .filter(Ticket.class::isInstance)
+            .map(Ticket.class::cast)
+            .filter(ticket -> isTicketOf(username, ticket))
             .map(Ticket::getId)
             .distinct()
             .toList());
@@ -417,6 +418,20 @@ public class SingleSignOnSessionsEndpoint extends BaseCasRestActuatorEndpoint {
             .stream()
             .mapToLong(ticketId -> FunctionUtils.doAndHandle(() -> (long) registry.deleteTicket(ticketId), _ -> 0L).get())
             .sum();
+    }
+
+    /**
+     * Whether a ticket belongs to the user id exactly, case included. Registries may answer a query for a user id with the
+     * tickets of the same user id spelled in another case, since they index user ids regardless of case, so every ticket
+     * they return for a user is matched again.
+     *
+     * @param username the user id
+     * @param ticket   the ticket
+     * @return true if the ticket carries an authentication of that exact user id
+     */
+    private static boolean isTicketOf(final String username, final Ticket ticket) {
+        return ticket instanceof final AuthenticationAwareTicket aware && aware.getAuthentication() != null
+            && Strings.CS.equals(username, aware.getAuthentication().getPrincipal().getId());
     }
 
     private Stream<Map<String, Object>> getActiveSsoSessions(final SsoSessionsRequest ssoSessionsRequest) {
@@ -522,7 +537,7 @@ public class SingleSignOnSessionsEndpoint extends BaseCasRestActuatorEndpoint {
                 case DIRECT -> ticket.getProxiedBy() == null;
                 default -> true;
             })
-            .filter(ticket -> StringUtils.isBlank(username) || Strings.CS.equals(username, ticket.getAuthentication().getPrincipal().getId()))
+            .filter(ticket -> StringUtils.isBlank(username) || isTicketOf(username, ticket))
             .skip(from)
             .limit(count);
     }

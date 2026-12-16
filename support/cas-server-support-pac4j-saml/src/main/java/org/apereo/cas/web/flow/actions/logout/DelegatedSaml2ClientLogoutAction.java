@@ -69,25 +69,41 @@ public class DelegatedSaml2ClientLogoutAction extends BaseCasWebflowAction {
                 removeSsoSessionsForSessionIndexes(request, response, logoutRequest);
             }
             if (message instanceof final LogoutResponse logoutResponse) {
-                val logoutRequestTicketId = TransientSessionTicketFactory.normalizeTicketId(logoutResponse.getInResponseTo());
-                try {
-                    val logoutRequestTicket = ticketRegistry.getTicket(logoutRequestTicketId, TransientSessionTicket.class);
-                    if (logoutRequestTicket != null && !logoutRequestTicket.isExpired()) {
-                        val delegatedAuthLogoutRequest = logoutRequestTicket.getProperty(DelegatedAuthenticationClientLogoutRequest.class.getName(),
-                            DelegatedAuthenticationClientLogoutRequest.class);
-                        DelegationWebflowUtils.putDelegatedAuthenticationLogoutRequest(requestContext, delegatedAuthLogoutRequest);
-                    }
-                } catch (final InvalidTicketException e) {
-                    LOGGER.info("Delegated authentication logout request ticket [{}] is not found", logoutRequestTicketId);
-                    LOGGER.debug(e.getMessage(), e);
-                } finally {
-                    ticketRegistry.deleteTicket(logoutRequestTicketId);
-                    DelegationWebflowUtils.putDelegatedAuthenticationLogoutRequestTicket(requestContext, null);
-                }
+                handleLogoutResponse(requestContext, logoutResponse);
             }
         }
         
         return success();
+    }
+
+    /**
+     * Handle the logout response of the identity provider. The ticket named by the response, which the identity provider
+     * chooses, is used and deleted only when it is the ticket CAS stored for its logout request, the one that carries that
+     * request; any other ticket is left alone.
+     *
+     * @param requestContext the request context
+     * @param logoutResponse the logout response
+     * @throws Exception when the ticket cannot be deleted
+     */
+    private void handleLogoutResponse(final RequestContext requestContext, final LogoutResponse logoutResponse) throws Exception {
+        val logoutRequestTicketId = TransientSessionTicketFactory.normalizeTicketId(logoutResponse.getInResponseTo());
+        try {
+            val logoutRequestTicket = ticketRegistry.getTicket(logoutRequestTicketId, TransientSessionTicket.class);
+            if (logoutRequestTicket != null && logoutRequestTicket.getProperties().get(DelegatedAuthenticationClientLogoutRequest.class.getName())
+                instanceof final DelegatedAuthenticationClientLogoutRequest delegatedAuthLogoutRequest) {
+                if (!logoutRequestTicket.isExpired()) {
+                    DelegationWebflowUtils.putDelegatedAuthenticationLogoutRequest(requestContext, delegatedAuthLogoutRequest);
+                }
+                ticketRegistry.deleteTicket(logoutRequestTicket);
+            } else {
+                LOGGER.warn("Ticket [{}] is not a delegated authentication logout request and is left alone", logoutRequestTicketId);
+            }
+        } catch (final InvalidTicketException e) {
+            LOGGER.info("Delegated authentication logout request ticket [{}] is not found", logoutRequestTicketId);
+            LOGGER.debug(e.getMessage(), e);
+        } finally {
+            DelegationWebflowUtils.putDelegatedAuthenticationLogoutRequestTicket(requestContext, null);
+        }
     }
 
     protected boolean isDirectLogoutRequest(final HttpServletRequest request) {

@@ -426,14 +426,16 @@ public class JpaTicketRegistry extends AbstractTicketRegistry {
      * of the registry: callers such as the ticket registry endpoint run without one, and outside a transaction the
      * connection goes back to the pool and the result set is closed before it is read. With encryption every ticket is
      * stored as an encoded ticket and the type column cannot tell types apart, so the tickets read are kept by the prefix
-     * they carry, and the number asked for is counted among those rather than among the rows.
+     * they carry, and the number asked for is counted among those rather than among the rows. Expired tickets are left
+     * out in both forms: rows by the expiration time stored with them, since an encoded ticket cannot tell, and decoded
+     * tickets by their own expiration policy as well.
      *
      * @param criteria the criteria
      * @return the tickets
      */
     @Override
     public List<? extends Serializable> query(final TicketRegistryQueryCriteria criteria) {
-        var sql = String.format("SELECT t FROM %s t WHERE t.type=:type", ticketEntityFactory.getEntityName());
+        var sql = String.format("SELECT t FROM %s t WHERE t.type=:type AND t.expirationTime > :now", ticketEntityFactory.getEntityName());
         if (StringUtils.isNotBlank(criteria.getId())) {
             sql = sql.concat(" AND t.id = :id");
         }
@@ -445,6 +447,7 @@ public class JpaTicketRegistry extends AbstractTicketRegistry {
         val tickets = transactionTemplate.execute(_ -> {
             val query = streaming(entityManager.createQuery(statement, ticketEntityFactory.getType()));
             query.setParameter("type", getTicketTypeName(definition.getApiClass()));
+            query.setParameter("now", ZonedDateTime.now(Clock.systemUTC()));
             if (StringUtils.isNotBlank(criteria.getId())) {
                 query.setParameter("id", digestIdentifier(criteria.getId()));
             }
@@ -461,6 +464,7 @@ public class JpaTicketRegistry extends AbstractTicketRegistry {
                     .map(this::toDetachedTicket)
                     .map(ticket -> criteria.isDecode() ? decodeTicket(ticket) : ticket)
                     .filter(Objects::nonNull)
+                    .filter(ticket -> !ticket.isExpired())
                     .filter(ticket -> !isCipherExecutorEnabled() || criteria.getType().equals(ticket.getPrefix()))
                     .limit(criteria.getCount() > 0 ? criteria.getCount() : Long.MAX_VALUE)
                     .collect(Collectors.toList());
