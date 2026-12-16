@@ -103,7 +103,7 @@ class ThrottledSubmissionFailureRecordingTests {
      * failure, and only once while the same failure keeps the key throttled. A receiver that fails, which runs first
      * here, neither stops the next receiver nor keeps the request from being throttled. The throttle replaces the
      * stored submission with a throttled copy, which the receivers get, and leaves the record that others may be
-     * reading unchanged.
+     * reading unchanged. The throttled attempts are audited once, not once per attempt.
      */
     @Test
     void verifyReceiversRunOnceWhenFailuresTurnIntoThrottle() {
@@ -131,6 +131,9 @@ class ThrottledSubmissionFailureRecordingTests {
                     && PrincipalResolver.UNKNOWN_USER.equals(record.getPrincipal())));
             assertFalse(throttle.preHandle(newRequest(address), new MockHttpServletResponse(), throttle));
             assertEquals(1, receiver.countFor(address));
+            assertEquals(1, auditTrailManager.getAuditRecords().stream().filter(record ->
+                AbstractThrottledSubmissionHandlerInterceptorAdapter.ACTION_THROTTLED_LOGIN_ATTEMPT.equals(record.getActionPerformed())
+                    && address.equals(record.getClientInfo().getClientIpAddress())).count());
         } finally {
             ClientInfoHolder.setClientInfo(previous);
         }

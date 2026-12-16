@@ -6,6 +6,8 @@ import org.apereo.cas.configuration.CasConfigurationProperties;
 import org.apereo.cas.configuration.support.Beans;
 import org.apereo.cas.web.support.ThrottledSubmission;
 import org.apereo.cas.web.support.ThrottledSubmissionHandlerInterceptor;
+import com.github.benmanes.caffeine.cache.Cache;
+import com.github.benmanes.caffeine.cache.Caffeine;
 import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.RequiredArgsConstructor;
@@ -18,6 +20,7 @@ import org.apereo.inspektr.common.spi.PrincipalResolver;
 import org.apereo.inspektr.common.web.ClientInfoHolder;
 import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
+import org.slf4j.event.Level;
 import org.springframework.beans.factory.InitializingBean;
 import org.springframework.http.HttpStatus;
 import jakarta.servlet.http.HttpServletRequest;
@@ -41,9 +44,17 @@ public abstract class AbstractThrottledSubmissionHandlerInterceptorAdapter
      */
     public static final String ACTION_THROTTLED_LOGIN_ATTEMPT = "THROTTLED_LOGIN_ATTEMPT";
 
+    private static final int MAX_AUDITED_THROTTLES = 10_000;
+
+    private static final Duration DEFAULT_THROTTLE_AUDIT_INTERVAL = Duration.ofMinutes(1);
+
     private final ThrottledSubmissionHandlerConfigurationContext configurationContext;
 
     private double thresholdRate = -1;
+
+    @Getter(AccessLevel.NONE)
+    @ToString.Exclude
+    private @Nullable Cache<String, Boolean> auditedThrottles;
 
     /**
      * Refuse a failure throttling configuration that defines only one of the threshold and its range: such a
@@ -68,6 +79,10 @@ public abstract class AbstractThrottledSubmissionHandlerInterceptorAdapter
         val throttle = getConfigurationContext().getCasProperties().getAuthn().getThrottle().getFailure();
         this.thresholdRate = isFailureThrottlingEnabled() ? (double) throttle.getThreshold() / throttle.getRangeSeconds() : -1;
         LOGGER.trace("Calculated threshold rate as [{}]", this.thresholdRate);
+        this.auditedThrottles = Caffeine.newBuilder()
+            .maximumSize(MAX_AUDITED_THROTTLES)
+            .expireAfterWrite(getThrottleAuditInterval())
+            .build();
     }
 
     /**
@@ -93,13 +108,18 @@ public abstract class AbstractThrottledSubmissionHandlerInterceptorAdapter
         val capacityExceeded = throttleRequest(request, response);
         val throttled = capacityExceeded || (isFailureThrottlingEnabled() && exceedsThreshold(request));
         if (throttled) {
+            val audited = shouldAuditThrottle(request, capacityExceeded);
+            val level = audited ? Level.WARN : Level.DEBUG;
             if (capacityExceeded) {
-                LOGGER.warn("Throttling submission from [{}]: the capacity for authentication requests is used up", getClientIpAddress(request));
+                LOGGER.atLevel(level).log("Throttling submission from [{}]: the capacity for authentication requests is used up",
+                    getClientIpAddress(request));
             } else {
-                LOGGER.warn("Throttling submission from [{}]: authentication failures exceed the threshold rate [{}]",
+                LOGGER.atLevel(level).log("Throttling submission from [{}]: authentication failures exceed the threshold rate [{}]",
                     getClientIpAddress(request), this.thresholdRate);
             }
-            recordThrottle(request);
+            if (audited) {
+                recordThrottle(request);
+            }
             updateThrottledSubmission(request);
             return configurationContext.getThrottledRequestResponseHandler().handle(request, response);
         }
@@ -130,6 +150,27 @@ public abstract class AbstractThrottledSubmissionHandlerInterceptorAdapter
     protected boolean shouldResponseBeRecordedAsFailure(final HttpServletRequest request, final HttpServletResponse response) {
         return response.getStatus() == HttpStatus.UNAUTHORIZED.value()
             || ThrottledSubmissionHandlerInterceptor.isAuthenticationFailure(request);
+    }
+
+    /**
+     * Whether to record this throttled attempt in the audit trail and log it as a warning: only the first time its
+     * client address and username, or its client address when it is throttled for capacity, are throttled on this node
+     * within the failure range or the lock window, whichever is longer (a minute when neither is set). Repeated
+     * attempts against a throttled key would otherwise write one audit record each. At most a bounded number of keys
+     * are remembered.
+     *
+     * @param request          the request
+     * @param capacityExceeded whether the request is throttled for capacity rather than for failures
+     * @return true if the throttled attempt should be audited
+     */
+    protected boolean shouldAuditThrottle(final HttpServletRequest request, final boolean capacityExceeded) {
+        if (auditedThrottles == null) {
+            return true;
+        }
+        val username = capacityExceeded ? null : getUsernameParameterFromRequest(request);
+        val key = (capacityExceeded ? "capacity;" : "failure;") + getClientIpAddress(request)
+            + (StringUtils.isBlank(username) ? StringUtils.EMPTY : ';' + ThrottledRequestFilter.foldUsername(username));
+        return auditedThrottles.asMap().putIfAbsent(key, Boolean.TRUE) == null;
     }
 
     /**
@@ -217,5 +258,13 @@ public abstract class AbstractThrottledSubmissionHandlerInterceptorAdapter
             request.setAttribute(ThrottledSubmission.class.getSimpleName(), locked);
         }
         return locked;
+    }
+
+    private Duration getThrottleAuditInterval() {
+        val failure = getConfigurationContext().getCasProperties().getAuthn().getThrottle().getFailure();
+        val range = Duration.ofSeconds(Math.max(0, failure.getRangeSeconds()));
+        val window = Beans.newDuration(failure.getThrottleWindowSeconds());
+        val interval = range.compareTo(window) >= 0 ? range : window;
+        return interval.isPositive() ? interval : DEFAULT_THROTTLE_AUDIT_INTERVAL;
     }
 }

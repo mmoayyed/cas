@@ -37,11 +37,17 @@ last recorded failure is more recent than that interval, wherever failed attempt
 </p></div>
 
 Once an attempt is throttled, it can be held throttled for a fixed window of time, defined through CAS properties, during
-which every attempt is refused. Throttled attempts are recorded in the [audit log](../audits/Audits.html). A scheduled
+which every attempt is refused. Throttled attempts are recorded in the [audit log](../audits/Audits.html) and logged as
+warnings once per client address and username, or per client address when they are refused for
+[capacity](Configuring-Authentication-Throttling-Capacity.html), on each CAS node within the failure range or the lock
+window, whichever is longer; further attempts in that time are only logged at debug level. The audit summary and the
+admin dashboard therefore count throttled clients in each such interval rather than individual attempts. A scheduled
 job, every 30 seconds by default, removes the failed attempts that no longer throttle anyone; records in Hazelcast,
 MongoDb and Redis also expire on their own once they can no longer throttle anyone. Unlocking a user or an address through the actuator endpoint below, the
 [admin dashboard](../installation/Admin-Dashboard.html) or the [MCP server](../installation/Admin-MCP-Server.html) removes
-its failed attempts and locks, wherever they are kept.
+its failed attempts and locks, wherever they are kept, and is recorded in the audit log with the administrator who did
+it: as a release of throttled attempts through the endpoint and the dashboard, and as a call of the release tool through
+the MCP server.
 
 Enable the following module in your configuration overlay:
 

@@ -711,6 +711,14 @@ The [MCP server](../installation/Admin-MCP-Server.html) offers more tools, promp
   throttled user locked for the whole lock window; the map used to drop a record once nobody had touched it for the
   cleanup interval, so waiting 30 seconds ended any lock. Records expire on their own, and the scheduled cleanup no
   longer copies the whole map to every node on each run or removes a record that another node has just changed.
+- {: .new} Unlocking a user, removing a throttled attempt, or releasing or clearing
+  [authentication throttling](../authentication/Configuring-Authentication-Throttling-Failure.html) through the actuator
+  endpoint or the [admin dashboard](../installation/Admin-Dashboard.html) is recorded in the audit log, with the
+  administrator who did it and what was removed.
+- {: .fixed} [Authentication throttling](../authentication/Configuring-Authentication-Throttling-Failure.html) audits
+  and warns about throttled attempts once per client address and username in each failure range or lock window, on
+  each node, instead of once per attempt; hammering a locked user used to write an audit record for every request. The
+  audit summary and the admin dashboard now count throttled clients per interval rather than individual attempts.
 - {: .fixed} [Authentication throttling](../authentication/Configuring-Authentication-Throttling-Failure.html) records a
   failed attempt and locks a user each in one step, in every store; a failed attempt that completed while another
   request was locking the same user could lift the lock at once, so parallel attempts could escape the lock window.

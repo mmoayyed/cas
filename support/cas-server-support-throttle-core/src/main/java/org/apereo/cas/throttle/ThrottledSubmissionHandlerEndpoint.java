@@ -1,6 +1,7 @@
 package org.apereo.cas.throttle;
 
 import module java.base;
+import org.apereo.cas.audit.AuditTrailExecutionPlan;
 import org.apereo.cas.configuration.CasConfigurationProperties;
 import org.apereo.cas.web.BaseCasRestActuatorEndpoint;
 import org.apereo.cas.web.support.ThrottledSubmission;
@@ -8,8 +9,13 @@ import org.apereo.cas.web.support.ThrottledSubmissionHandlerInterceptor;
 import org.apereo.cas.web.support.ThrottledSubmissionsStore;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
+import lombok.extern.slf4j.Slf4j;
 import lombok.val;
 import org.apache.commons.lang3.StringUtils;
+import org.apereo.inspektr.audit.AuditActionContext;
+import org.apereo.inspektr.common.spi.PrincipalResolver;
+import org.apereo.inspektr.common.web.ClientInfo;
+import org.apereo.inspektr.common.web.ClientInfoHolder;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.boot.actuate.endpoint.Access;
 import org.springframework.boot.actuate.endpoint.annotation.Endpoint;
@@ -19,6 +25,7 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestParam;
+import jakarta.servlet.http.HttpServletRequest;
 
 /**
  * This is {@link ThrottledSubmissionHandlerEndpoint}.
@@ -26,19 +33,29 @@ import org.springframework.web.bind.annotation.RequestParam;
  * @author Misagh Moayyed
  * @since 6.3.0
  */
+@Slf4j
 @Endpoint(id = "throttles", defaultAccess = Access.NONE)
 public class ThrottledSubmissionHandlerEndpoint extends BaseCasRestActuatorEndpoint {
+    /**
+     * Audit action of throttled records removed, released or cleared through this endpoint.
+     */
+    public static final String ACTION_THROTTLED_LOGIN_RELEASE = "THROTTLED_LOGIN_RELEASE";
+
+    private static final int MAX_AUDITED_VALUE_LENGTH = 256;
 
     private final ObjectProvider<AuthenticationThrottlingExecutionPlan> authenticationThrottlingExecutionPlan;
     private final ObjectProvider<ThrottledSubmissionsStore<ThrottledSubmission>> throttledSubmissionsStore;
+    private final ObjectProvider<AuditTrailExecutionPlan> auditTrailExecutionPlan;
 
     public ThrottledSubmissionHandlerEndpoint(final CasConfigurationProperties casProperties,
                                               final ConfigurableApplicationContext applicationContext,
                                               final ObjectProvider<AuthenticationThrottlingExecutionPlan> executionPlan,
-                                              final ObjectProvider<ThrottledSubmissionsStore<ThrottledSubmission>> throttledSubmissionsStore) {
+                                              final ObjectProvider<ThrottledSubmissionsStore<ThrottledSubmission>> throttledSubmissionsStore,
+                                              final ObjectProvider<AuditTrailExecutionPlan> auditTrailExecutionPlan) {
         super(casProperties, applicationContext);
         this.authenticationThrottlingExecutionPlan = executionPlan;
         this.throttledSubmissionsStore = throttledSubmissionsStore;
+        this.auditTrailExecutionPlan = auditTrailExecutionPlan;
     }
 
     /**
@@ -64,10 +81,13 @@ public class ThrottledSubmissionHandlerEndpoint extends BaseCasRestActuatorEndpo
      * Remove the throttled authentication records of a username or by key, or release or clear the throttled
      * interceptors as necessary. A username unlocks that user: every record submitted for it, matched the way
      * throttling matches usernames, regardless of case, accents and spacing, is removed, and how many were removed is answered.
+     * Every removal, release or clearing is recorded in the audit trail under {@value #ACTION_THROTTLED_LOGIN_RELEASE},
+     * with the user that called the endpoint and what was removed.
      *
      * @param clear    whether to clear the records rather than release them, when neither a username nor a key is given
      * @param key      the key of the record to remove
      * @param username the username whose records are removed
+     * @param request  the request
      * @return the number of records removed for the username, or nothing
      */
     @DeleteMapping(produces = MediaType.APPLICATION_JSON_VALUE)
@@ -79,7 +99,8 @@ public class ThrottledSubmissionHandlerEndpoint extends BaseCasRestActuatorEndpo
     public ResponseEntity<Map<String, Integer>> deleteByKeyOrRelease(
         @RequestParam(value = "clear", required = false) final boolean clear,
         @RequestParam(value = "key", required = false) final String key,
-        @RequestParam(value = "username", required = false) final String username) {
+        @RequestParam(value = "username", required = false) final String username,
+        final HttpServletRequest request) {
         if (StringUtils.isNotBlank(username)) {
             val store = throttledSubmissionsStore.getObject();
             val matcher = ThrottledRequestFilter.usernameMatcher(username);
@@ -88,10 +109,12 @@ public class ThrottledSubmissionHandlerEndpoint extends BaseCasRestActuatorEndpo
                 .map(ThrottledSubmission::getKey)
                 .toList();
             keys.forEach(store::remove);
+            recordRelease(request, "username=%s, removed=%s".formatted(auditedValue(username), keys.size()));
             return ResponseEntity.ok(Map.of("removed", keys.size()));
         }
         if (StringUtils.isNotBlank(key)) {
             throttledSubmissionsStore.getObject().remove(key);
+            recordRelease(request, "key=" + auditedValue(key));
         } else {
             val interceptors = authenticationThrottlingExecutionPlan.getObject().getAuthenticationThrottleInterceptors();
             interceptors
@@ -105,7 +128,26 @@ public class ThrottledSubmissionHandlerEndpoint extends BaseCasRestActuatorEndpo
                         interceptor.release();
                     }
                 });
+            recordRelease(request, clear ? "cleared all records" : "released records that no longer throttle");
         }
         return ResponseEntity.ok().build();
+    }
+
+    private void recordRelease(final HttpServletRequest request, final String resource) {
+        auditTrailExecutionPlan.ifAvailable(plan -> {
+            val administrator = Optional.ofNullable(request.getUserPrincipal())
+                .map(Principal::getName)
+                .filter(StringUtils::isNotBlank)
+                .orElse(PrincipalResolver.UNKNOWN_USER);
+            val clientInfo = Objects.requireNonNullElseGet(ClientInfoHolder.getClientInfo(), () -> ClientInfo.from(request));
+            val context = new AuditActionContext(administrator, resource, ACTION_THROTTLED_LOGIN_RELEASE,
+                casProperties.getAuthn().getThrottle().getCore().getAppCode(), LocalDateTime.now(ZoneOffset.UTC), clientInfo);
+            LOGGER.info("Throttled records released by [{}]: [{}]", administrator, resource);
+            plan.record(context);
+        });
+    }
+
+    private static String auditedValue(final String value) {
+        return StringUtils.abbreviate(StringUtils.normalizeSpace(value), MAX_AUDITED_VALUE_LENGTH);
     }
 }

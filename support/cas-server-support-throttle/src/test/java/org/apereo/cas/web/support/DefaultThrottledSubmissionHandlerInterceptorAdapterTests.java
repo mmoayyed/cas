@@ -126,6 +126,47 @@ class DefaultThrottledSubmissionHandlerInterceptorAdapterTests {
     }
 
     /**
+     * Requests turned away for capacity are audited once per client address within the audit interval, rather than
+     * once each, while another address is audited on its own.
+     */
+    @Test
+    @SuppressWarnings("unchecked")
+    void verifyCapacityThrottlesAuditedOncePerAddress() {
+        val casProperties = new CasConfigurationProperties();
+        val plan = new DefaultAuthenticationThrottlingExecutionPlan().registerAuthenticationThrottleFilter(ThrottledRequestFilter.httpPost());
+        val provider = (ObjectProvider<AuthenticationThrottlingExecutionPlan>) mock(ObjectProvider.class);
+        when(provider.getObject()).thenReturn(plan);
+        val executor = mock(ThrottledRequestExecutor.class);
+        when(executor.throttle(any(), any())).thenReturn(true);
+        val auditTrailExecutionPlan = mock(AuditTrailExecutionPlan.class);
+        val previous = ClientInfoHolder.getClientInfo();
+        try (val applicationContext = new StaticApplicationContext()) {
+            applicationContext.refresh();
+            val context = ThrottledSubmissionHandlerConfigurationContext.builder()
+                .casProperties(casProperties)
+                .applicationContext(applicationContext)
+                .throttledSubmissionStore(mock(ThrottledSubmissionsStore.class))
+                .authenticationThrottlingExecutionPlan(provider)
+                .throttledRequestExecutor(executor)
+                .auditTrailExecutionPlan(auditTrailExecutionPlan)
+                .throttledRequestResponseHandler(mock(ThrottledRequestResponseHandler.class))
+                .build();
+            val adapter = new DefaultThrottledSubmissionHandlerInterceptorAdapter(context);
+            adapter.afterPropertiesSet();
+            for (val address : List.of("10.60.0.4", "10.60.0.4", "10.60.0.4", "10.60.0.5")) {
+                val request = new MockHttpServletRequest(HttpMethod.POST.name(), "/cas/login");
+                request.setRemoteAddr(address);
+                request.addParameter("username", UUID.randomUUID().toString());
+                ClientInfoHolder.setClientInfo(ClientInfo.from(request));
+                assertFalse(adapter.preHandle(request, new MockHttpServletResponse(), new Object()));
+            }
+            verify(auditTrailExecutionPlan, times(2)).record(any());
+        } finally {
+            ClientInfoHolder.setClientInfo(previous);
+        }
+    }
+
+    /**
      * The throttle asks the plan the provider resolves for each request whether to throttle it, so that a plan rebuilt
      * by a configuration refresh takes over at once.
      */

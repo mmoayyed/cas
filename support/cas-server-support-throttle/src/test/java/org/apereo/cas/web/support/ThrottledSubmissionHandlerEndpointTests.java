@@ -1,10 +1,14 @@
 package org.apereo.cas.web.support;
 
 import module java.base;
+import org.apereo.cas.audit.AuditTrailExecutionPlan;
 import org.apereo.cas.throttle.AuthenticationThrottlingExecutionPlanConfigurer;
+import org.apereo.cas.throttle.ThrottledSubmissionHandlerEndpoint;
 import org.apereo.cas.util.serialization.JacksonObjectMapperFactory;
 import org.apereo.cas.web.report.AbstractCasEndpointTests;
 import lombok.val;
+import org.apereo.inspektr.audit.AuditActionContext;
+import org.apereo.inspektr.audit.AuditTrailManager;
 import org.apereo.inspektr.common.web.ClientInfo;
 import org.apereo.inspektr.common.web.ClientInfoHolder;
 import org.junit.jupiter.api.Nested;
@@ -23,6 +27,7 @@ import org.springframework.web.servlet.HandlerInterceptor;
 import tools.jackson.core.type.TypeReference;
 import tools.jackson.databind.ObjectMapper;
 import static org.junit.jupiter.api.Assertions.*;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.*;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
@@ -49,6 +54,10 @@ class ThrottledSubmissionHandlerEndpointTests extends AbstractCasEndpointTests {
     @Autowired
     @Qualifier(ThrottledSubmissionHandlerInterceptor.BEAN_NAME)
     private ThrottledSubmissionHandlerInterceptor throttle;
+
+    @Autowired
+    @Qualifier(AuditTrailExecutionPlan.BEAN_NAME)
+    private AuditTrailExecutionPlan auditTrailExecutionPlan;
 
     @Test
     void verifyOperation() throws Throwable {
@@ -81,6 +90,7 @@ class ThrottledSubmissionHandlerEndpointTests extends AbstractCasEndpointTests {
             .andExpect(status().isOk());
         val removedKey = own.getFirst().getKey();
         assertTrue(recordsOf(username).stream().noneMatch(submission -> removedKey.equals(submission.getKey())));
+        assertTrue(releasesAudited().anyMatch(record -> ("key=" + removedKey).equals(record.getResourceOperatedUpon())));
 
         mockMvc.perform(delete("/actuator/throttles")
                 .contentType(MediaType.APPLICATION_JSON)
@@ -88,8 +98,15 @@ class ThrottledSubmissionHandlerEndpointTests extends AbstractCasEndpointTests {
                 .queryParam("clear", "false")
             )
             .andExpect(status().isOk());
+        assertTrue(releasesAudited().anyMatch(record -> "released records that no longer throttle".equals(record.getResourceOperatedUpon())));
     }
 
+    /**
+     * Unlocking a user is recorded in the audit trail with the user that called the endpoint and how many records were
+     * removed.
+     *
+     * @throws Throwable the throwable
+     */
     @Test
     void verifyUnlockUser() throws Throwable {
         val username = "jos\u00E9-" + UUID.randomUUID();
@@ -100,6 +117,7 @@ class ThrottledSubmissionHandlerEndpointTests extends AbstractCasEndpointTests {
 
         val removed = MAPPER.readValue(mockMvc.perform(delete("/actuator/throttles")
                 .queryParam("username", ' ' + username.replace('\u00E9', 'e').toUpperCase(Locale.ENGLISH))
+                .with(user("casadmin"))
                 .accept(MediaType.APPLICATION_JSON))
             .andExpect(status().isOk())
             .andReturn()
@@ -108,6 +126,15 @@ class ThrottledSubmissionHandlerEndpointTests extends AbstractCasEndpointTests {
         });
         assertEquals(recorded, removed.get("removed"));
         assertTrue(recordsOf(username).isEmpty());
+        val resource = "username=%s, removed=%s".formatted(username.replace('\u00E9', 'e').toUpperCase(Locale.ENGLISH), recorded);
+        assertTrue(releasesAudited().anyMatch(record -> "casadmin".equals(record.getPrincipal())
+            && resource.equals(record.getResourceOperatedUpon())));
+    }
+
+    private Stream<AuditActionContext> releasesAudited() {
+        return auditTrailExecutionPlan.getAuditRecords(Map.of(AuditTrailManager.WhereClauseFields.DATE, LocalDateTime.now(ZoneOffset.UTC).minusHours(1)))
+            .stream()
+            .filter(record -> ThrottledSubmissionHandlerEndpoint.ACTION_THROTTLED_LOGIN_RELEASE.equals(record.getActionPerformed()));
     }
 
     private static MockHttpServletRequest newFailedRequest(final String username, final String remoteAddress) {

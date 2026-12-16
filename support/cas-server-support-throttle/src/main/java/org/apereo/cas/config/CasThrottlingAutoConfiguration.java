@@ -190,9 +190,11 @@ public class CasThrottlingAutoConfiguration {
             final ObjectProvider<AuthenticationThrottlingExecutionPlan> plan,
             @Qualifier(ThrottledSubmissionsStore.BEAN_NAME)
             final ObjectProvider<ThrottledSubmissionsStore<ThrottledSubmission>> throttledSubmissionStore,
+            @Qualifier(AuditTrailExecutionPlan.BEAN_NAME)
+            final ObjectProvider<AuditTrailExecutionPlan> auditTrailExecutionPlan,
             final CasConfigurationProperties casProperties) {
             return new ThrottledSubmissionHandlerEndpoint(
-                casProperties, applicationContext, plan, throttledSubmissionStore);
+                casProperties, applicationContext, plan, throttledSubmissionStore, auditTrailExecutionPlan);
         }
     }
 

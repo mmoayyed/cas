@@ -76,7 +76,7 @@ public abstract class AbstractInMemoryThrottledSubmissionHandlerInterceptorAdapt
         }
         LOGGER.trace("Found existing throttled submission [{}] for key [{}]", submission, key);
         if (!submission.hasExpiredAlready()) {
-            LOGGER.warn("Throttled submission [{}] remains throttled; submission expires at [{}]",
+            LOGGER.debug("Throttled submission [{}] remains throttled; submission expires at [{}]",
                 StringUtils.normalizeSpace(key), submission.getExpiration());
             request.setAttribute(ThrottledSubmission.class.getSimpleName(), submission);
             return true;
