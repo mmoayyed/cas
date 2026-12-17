@@ -23,6 +23,10 @@ const cas = require("../../cas.js");
 
     await cas.log("Log in attempt: #2");
     await submitLoginFailure(page);
+    await cas.assertInnerTextStartsWith(page, "#content div.banner p", "Authentication attempt has failed");
+
+    await cas.log("Log in attempt: #3 reaches the threshold of two failures");
+    await submitLoginFailure(page);
 
     await cas.assertInnerText(page, "#content h2", "Access Denied");
     await cas.assertInnerText(page, "#content p", "You've entered the wrong password for the user too many times. You've been throttled.");
@@ -32,7 +36,7 @@ const cas = require("../../cas.js");
 
     browser = await cas.newBrowser(cas.browserOptions());
     page = await cas.newPage(browser);
-    await cas.log("Log in attempt: #3");
+    await cas.log("Log in attempt: #4");
     await submitLoginFailure(page);
     await cas.assertInnerText(page, "#content p", "You've entered the wrong password for the user too many times. You've been throttled.");
     await cas.closeBrowser(browser);

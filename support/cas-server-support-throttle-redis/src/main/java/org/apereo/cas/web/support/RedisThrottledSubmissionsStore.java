@@ -73,14 +73,16 @@ public class RedisThrottledSubmissionsStore extends AbstractThrottledSubmissions
         local first = redis.call('HGET', KEYS[1], '%10$s')
         if not first or first == '' then
             first = redis.call('HGET', KEYS[1], '%2$s')
-            if not first or first == '' then
-                first = ARGV[3]
-            end
+        end
+        local failures = 1
+        if first and first ~= '' and tonumber(first) + tonumber(ARGV[12]) > tonumber(ARGV[3]) then
+            failures = (tonumber(redis.call('HGET', KEYS[1], '%9$s')) or 0) + 1
+        else
+            first = ARGV[3]
         end
         redis.call('HSET', KEYS[1], '%1$s', ARGV[2], '%2$s', ARGV[3], '%3$s', ARGV[4],
             '%4$s', ARGV[5], '%5$s', ARGV[6], '%6$s', expiration, '%7$s', ARGV[8],
-            '%8$s', ARGV[9], '%10$s', first, '%12$s', ARGV[10], '%13$s', ARGV[11])
-        redis.call('HINCRBY', KEYS[1], '%9$s', 1)
+            '%8$s', ARGV[9], '%9$s', failures, '%10$s', first, '%12$s', ARGV[10], '%13$s', ARGV[11])
         redis.call('HSETNX', KEYS[1], '%11$s', 0)
         local expireAt = ARGV[7]
         if expiration ~= '' and tonumber(expiration) > tonumber(expireAt) then
@@ -171,8 +173,9 @@ public class RedisThrottledSubmissionsStore extends AbstractThrottledSubmissions
     }
 
     /**
-     * Record the failure with one script, which keeps a lock still open for the key and extends the key's expiry to
-     * the later of the lock and the failure range.
+     * Record the failure with one script, which counts it with the failures of the record's window, or opens a new
+     * window once the record's has passed, keeps a lock still open for the key and extends the key's expiry to the
+     * later of the lock and the failure range.
      *
      * @param submission the failure, without a lock
      */
@@ -189,7 +192,8 @@ public class RedisThrottledSubmissionsStore extends AbstractThrottledSubmissions
             StringUtils.defaultString(submission.getTenant()),
             StringUtils.defaultString(ThrottledRequestFilter.usernameKey(submission.getUsername())),
             StringUtils.defaultString(submission.getEndpoint()),
-            StringUtils.defaultString(submission.getNode()));
+            StringUtils.defaultString(submission.getNode()),
+            String.valueOf(getFailureRange().toMillis()));
         index(submission);
         LOGGER.debug("Recorded throttled submission failure [{}]", submission.getKey());
     }
@@ -235,11 +239,9 @@ public class RedisThrottledSubmissionsStore extends AbstractThrottledSubmissions
     /**
      * Records expire in Redis on their own once they can no longer throttle anyone, so nothing is released here,
      * and a record another node rewrites is never removed on the strength of its old values.
-     *
-     * @param thresholdRate the threshold rate
      */
     @Override
-    public void release(final double thresholdRate) {
+    public void release() {
         LOGGER.trace("Throttled submissions in Redis expire on their own");
     }
 

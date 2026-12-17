@@ -27,6 +27,11 @@ public interface ThrottledSubmissionHandlerInterceptor extends AsyncHandlerInter
     String REQUEST_ATTRIBUTE_AUTHENTICATION_FAILURE = "casThrottledAuthenticationFailure";
 
     /**
+     * Request attribute that marks a successful authentication.
+     */
+    String REQUEST_ATTRIBUTE_AUTHENTICATION_SUCCESS = "casThrottledAuthenticationSuccess";
+
+    /**
      * Mark the request as a failed authentication attempt, for endpoints that must answer a failed
      * attempt with a status other than {@code 401}, such as a SOAP fault.
      *
@@ -47,6 +52,26 @@ public interface ThrottledSubmissionHandlerInterceptor extends AsyncHandlerInter
     }
 
     /**
+     * Mark the request as one that authenticated successfully, so that throttling clears the failures of its key once
+     * the request completes.
+     *
+     * @param request the request
+     */
+    static void markAuthenticationSuccess(final HttpServletRequest request) {
+        request.setAttribute(REQUEST_ATTRIBUTE_AUTHENTICATION_SUCCESS, Boolean.TRUE);
+    }
+
+    /**
+     * Whether the request was marked as one that authenticated successfully.
+     *
+     * @param request the request
+     * @return true if marked
+     */
+    static boolean isAuthenticationSuccess(final HttpServletRequest request) {
+        return Boolean.TRUE.equals(request.getAttribute(REQUEST_ATTRIBUTE_AUTHENTICATION_SUCCESS));
+    }
+
+    /**
      * No op throttled submission handler interceptor.
      *
      * @return the throttled submission handler interceptor
@@ -62,6 +87,14 @@ public interface ThrottledSubmissionHandlerInterceptor extends AsyncHandlerInter
      * @param request the request
      */
     default void recordSubmissionFailure(final HttpServletRequest request) {
+    }
+
+    /**
+     * Record a successful authentication, which clears the failures counted for the request.
+     *
+     * @param request the request
+     */
+    default void recordSubmissionSuccess(final HttpServletRequest request) {
     }
 
     /**

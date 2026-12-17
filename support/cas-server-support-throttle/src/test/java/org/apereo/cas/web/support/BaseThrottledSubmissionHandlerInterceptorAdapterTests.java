@@ -21,6 +21,7 @@ import org.apereo.cas.config.CasCoreWebflowAutoConfiguration;
 import org.apereo.cas.config.CasPersonDirectoryAutoConfiguration;
 import org.apereo.cas.config.CasRegisteredServicesTestConfiguration;
 import org.apereo.cas.config.CasThrottlingAutoConfiguration;
+import org.apereo.cas.configuration.CasConfigurationProperties;
 import org.apereo.cas.throttle.ThrottledRequestFilter;
 import org.apereo.cas.util.MockRequestContext;
 import org.apereo.cas.util.RandomUtils;
@@ -60,6 +61,9 @@ public abstract class BaseThrottledSubmissionHandlerInterceptorAdapterTests {
     @Qualifier(AuthenticationManager.BEAN_NAME)
     protected AuthenticationManager authenticationManager;
 
+    @Autowired
+    private CasConfigurationProperties casProperties;
+
     private static UsernamePasswordCredential credentials(final String username,
                                                           final String password) {
         val credentials = new UsernamePasswordCredential();
@@ -77,25 +81,37 @@ public abstract class BaseThrottledSubmissionHandlerInterceptorAdapterTests {
     }
 
     /**
-     * Failing slower than the configured threshold rate must be let through, failing faster than it
-     * must end in a throttled response, and slowing back down once the throttle is released must be
-     * let through again. Subclasses configure a threshold of three failures over three seconds, so a
-     * submission is turned away only when it lands less than a second after the one before it. That
-     * leaves the middle leg with a full second per attempt to spend on a round trip to a remote
-     * submission store before it stops counting as fast, while the second and a half between the
-     * attempts of the first and last legs stays comfortably the wrong side of the same line. The
-     * middle leg is polled for rather than asserted after a fixed number of attempts, because a
-     * remote store can lag the writes that feed it.
+     * Failures are counted within the failure range: as many as the threshold are answered as failures, however
+     * quickly they come, and the next attempt is throttled, also after a release, until the range since the first of
+     * them has passed; failures then count from one again. Subclasses configure a threshold of three failures over three
+     * seconds.
      *
      * @throws Throwable in case of any failure
      */
     @Test
     void verifyThrottle() throws Throwable {
-        failLoop(3, 1500, HttpStatus.SC_UNAUTHORIZED);
-        await().atMost(Duration.ofSeconds(30))
-            .until(() -> login("mog", "badpassword", IP_ADDRESS).getStatus() == HttpStatus.SC_TOO_MANY_REQUESTS);
+        val username = "mog-" + UUID.randomUUID();
+        failUpToThreshold(username, IP_ADDRESS);
+        assertEquals(HttpStatus.SC_TOO_MANY_REQUESTS, login(username, "badpassword", IP_ADDRESS).getStatus());
         assertDoesNotThrow(() -> getThrottle().release());
-        failLoop(3, 1500, HttpStatus.SC_UNAUTHORIZED);
+        assertEquals(HttpStatus.SC_TOO_MANY_REQUESTS, login(username, "badpassword", IP_ADDRESS).getStatus());
+        await().atMost(Duration.ofSeconds(30))
+            .until(() -> login(username, "badpassword", IP_ADDRESS).getStatus() == HttpStatus.SC_UNAUTHORIZED);
+    }
+
+    /**
+     * Fail to sign in as many times as the threshold allows, each attempt answered as a failure, so that the next
+     * attempt within the failure range is throttled.
+     *
+     * @param username    the username
+     * @param fromAddress the client address
+     * @throws Exception in case of any failure
+     */
+    protected void failUpToThreshold(final String username, final String fromAddress) throws Exception {
+        val threshold = casProperties.getAuthn().getThrottle().getFailure().getThreshold();
+        for (var attempt = 0; attempt < threshold; attempt++) {
+            assertEquals(HttpStatus.SC_UNAUTHORIZED, login(username, "badpassword", fromAddress).getStatus());
+        }
     }
 
     public abstract ThrottledSubmissionHandlerInterceptor getThrottle();
@@ -103,8 +119,8 @@ public abstract class BaseThrottledSubmissionHandlerInterceptorAdapterTests {
     /**
      * Spellings of a username that a directory or database matches to the same account count toward one key: case,
      * surrounding whitespace, control and format characters, Unicode compatibility forms and accents are ignored, and
-     * {@code ß} matches {@code ss}. A failure with one spelling is followed at once by another, which is throttled only
-     * if both share the key.
+     * {@code ß} matches {@code ss}. Failures up to the threshold with one spelling are followed at once by another
+     * spelling, which is throttled only if both share the key.
      *
      * @throws Exception in case of any failure
      */
@@ -120,7 +136,7 @@ public abstract class BaseThrottledSubmissionHandlerInterceptorAdapterTests {
             name -> StringUtils.removeEnd(name, "ss") + '\u00DF');
         for (val spelling : spellings) {
             val username = "spelling" + RandomUtils.randomAlphabetic(8).toLowerCase(Locale.ROOT) + "ss";
-            assertEquals(HttpStatus.SC_UNAUTHORIZED, login(username, "badpassword", IP_ADDRESS).getStatus());
+            failUpToThreshold(username, IP_ADDRESS);
             assertEquals(HttpStatus.SC_TOO_MANY_REQUESTS, login(spelling.apply(username), "badpassword", IP_ADDRESS).getStatus());
         }
     }
@@ -134,7 +150,7 @@ public abstract class BaseThrottledSubmissionHandlerInterceptorAdapterTests {
     @Test
     void verifyRequestWithoutUsernameIsThrottledByAddress() throws Exception {
         val address = "2001:db8::%x:%x".formatted(RandomUtils.nextInt(1, 0xFFFF), RandomUtils.nextInt(1, 0xFFFF));
-        assertEquals(HttpStatus.SC_UNAUTHORIZED, login(StringUtils.EMPTY, "badpassword", address).getStatus());
+        failUpToThreshold(StringUtils.EMPTY, address);
         val throttled = login(StringUtils.EMPTY, "badpassword", address);
         assertEquals(HttpStatus.SC_TOO_MANY_REQUESTS, throttled.getStatus());
         assertTrue(Long.parseLong(Objects.requireNonNull(throttled.getHeader(HttpHeaders.RETRY_AFTER))) >= 1);
@@ -143,17 +159,16 @@ public abstract class BaseThrottledSubmissionHandlerInterceptorAdapterTests {
     /**
      * A throttled user stays locked for the lock window, which the store keeps, and is let through again as soon as
      * the user's records are removed from the store, the way the actuator endpoint, Palantir and MCP unlock a user.
-     * The test configuration must allow one failure in a range long enough for two quick attempts to throttle, and a
-     * lock window that outlasts the test.
+     * The test configuration must allow few failures in a range long enough for quick attempts to throttle, and a lock
+     * window that outlasts the test.
      *
      * @param store the throttle store
      * @throws Exception in case of any failure
      */
     protected void verifyLockedUntilUnlocked(final ThrottledSubmissionsStore<ThrottledSubmission> store) throws Exception {
         val username = "locked-" + UUID.randomUUID();
-        assertEquals(HttpStatus.SC_UNAUTHORIZED, login(username, "badpassword", IP_ADDRESS).getStatus());
-        await().atMost(Duration.ofSeconds(30))
-            .until(() -> login(username, "badpassword", IP_ADDRESS).getStatus() == HttpStatus.SC_TOO_MANY_REQUESTS);
+        failUpToThreshold(username, IP_ADDRESS);
+        assertEquals(HttpStatus.SC_TOO_MANY_REQUESTS, login(username, "badpassword", IP_ADDRESS).getStatus());
         val records = store.entries().filter(record -> Strings.CI.equals(username, record.getUsername())).toList();
         assertEquals(1, records.size());
         assertTrue(records.getFirst().isStillInExpirationWindow());
@@ -169,7 +184,9 @@ public abstract class BaseThrottledSubmissionHandlerInterceptorAdapterTests {
      * only while none is open, locks the given submission when the key has no record, and reports only the lock that
      * turns failures into a throttle, not the renewal of a closed one; failures recorded from many threads while the key
      * is being locked keep the lock; records count their failures and locks and keep the time of the first failure, the
-     * endpoint and the node; and records are found and removed by username, regardless of case, and by address.
+     * endpoint and the node; a failure made once the range since a record's first failure has passed counts from one
+     * again, keeping an open lock and the count of locks; and records are found and removed by username, regardless of
+     * case, and by address.
      *
      * @param store the throttle store
      * @throws Exception in case of any failure
@@ -209,6 +226,18 @@ public abstract class BaseThrottledSubmissionHandlerInterceptorAdapterTests {
             store.recordFailure(newFailure(closedKey, address));
             assertNull(Objects.requireNonNull(store.get(closedKey)).getExpiration());
             assertNotNull(store.lock(newFailure(closedKey, address), lockUntil));
+
+            val restartedKey = newKey(keys, address);
+            val longAgo = ZonedDateTime.now(ZoneOffset.UTC).minusHours(1);
+            store.put(newFailure(restartedKey, address).withValue(longAgo).withFirstFailure(longAgo)
+                .withFailures(5).withLocks(2).withExpiration(lockUntil));
+            val restarting = newFailure(restartedKey, address);
+            store.recordFailure(restarting);
+            val restarted = Objects.requireNonNull(store.get(restartedKey));
+            assertEquals(1, restarted.getFailures());
+            assertEquals(restarting.getValue().toInstant().toEpochMilli(), restarted.getFirstFailure().toInstant().toEpochMilli());
+            assertEquals(2, restarted.getLocks());
+            assertTrue(restarted.isStillInExpirationWindow());
 
             val missingKey = newKey(keys, address);
             val missing = newFailure(missingKey, address);
@@ -273,31 +302,6 @@ public abstract class BaseThrottledSubmissionHandlerInterceptorAdapterTests {
 
     private static Set<String> keysOf(final Stream<ThrottledSubmission> submissions) {
         return submissions.map(ThrottledSubmission::getKey).collect(Collectors.toSet());
-    }
-
-    /**
-     * Submits the same failing credentials repeatedly and asserts the status of the final attempt.
-     * The pause between attempts is the subject of the test rather than a wait for something to
-     * happen: the throttle decides from the interval between consecutive submissions, so the only
-     * way to present it with a given rate is to submit at that rate. A first submission is made
-     * ahead of the loop because the throttle has nothing to measure an interval against until two
-     * submissions exist, and only the final attempt is asserted because the ones before it are
-     * there to establish the rate rather than to be judged by it.
-     *
-     * @param trials   number of attempts to make once the rate is seeded
-     * @param period   milliseconds to wait ahead of each attempt
-     * @param expected expected status of the final attempt
-     * @throws Exception in case of any failure
-     */
-    protected void failLoop(final int trials, final int period, final int expected) throws Exception {
-        login("mog", "badpassword", IP_ADDRESS);
-        for (var i = 0; i < trials; i++) {
-            Thread.sleep(period);
-            val status = login("mog", "badpassword", IP_ADDRESS).getStatus();
-            if (i == trials - 1) {
-                assertEquals(expected, status, () -> "Unexpected status for submissions made every %sms".formatted(period));
-            }
-        }
     }
 
     protected MockHttpServletResponse login(final String username, final String password,

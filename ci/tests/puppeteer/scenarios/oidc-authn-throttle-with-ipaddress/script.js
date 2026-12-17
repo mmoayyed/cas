@@ -8,9 +8,11 @@ async function throttleTokenEndpoint() {
     await cas.log(`Log in attempt: #1 ${new Date().toISOString()}`);
     await submitRequest(url, 401);
     await cas.log(`Log in attempt: #2 ${new Date().toISOString()}`);
+    await submitRequest(url, 401);
+    await cas.log(`Log in attempt: #3 ${new Date().toISOString()}`);
     await submitRequest(url, 429);
     await cas.sleep(3000);
-    await cas.log(`Log in attempt: #3 ${new Date().toISOString()}`);
+    await cas.log(`Log in attempt: #4 ${new Date().toISOString()}`);
     await submitRequest(url, 401);
 }
 
@@ -19,14 +21,17 @@ async function throttleUserInfoEndpoint() {
     await cas.log(`Log in attempt: #1 ${new Date().toISOString()}`);
     await submitRequest(url, 401);
     await cas.log(`Log in attempt: #2 ${new Date().toISOString()}`);
+    await submitRequest(url, 401);
+    await cas.log(`Log in attempt: #3 ${new Date().toISOString()}`);
     await submitRequest(url, 429);
     await cas.sleep(3000);
-    await cas.log(`Log in attempt: #3 ${new Date().toISOString()}`);
+    await cas.log(`Log in attempt: #4 ${new Date().toISOString()}`);
     await submitRequest(url, 401);
 }
 
 async function throttleTokenEndpointByGet() {
     const url = "https://localhost:8443/cas/oidc/token?grant_type=client_credentials&scope=openid";
+    await submitGetRequest(url, 401);
     await submitGetRequest(url, 401);
     await submitGetRequest(url, 429);
     await cas.sleep(3000);
@@ -37,15 +42,16 @@ async function userInfoEndpointByGetIsNotThrottled() {
     const url = "https://localhost:8443/cas/oidc/oidcProfile?access_token=1234567890";
     await submitGetRequest(url, 401);
     await submitGetRequest(url, 401);
+    await submitGetRequest(url, 401);
 }
 
 (async () => {
     await throttleTokenEndpoint();
-    await cas.sleep(2000);
+    await cas.sleep(3500);
     await throttleUserInfoEndpoint();
-    await cas.sleep(3000);
+    await cas.sleep(3500);
     await throttleTokenEndpointByGet();
-    await cas.sleep(3000);
+    await cas.sleep(3500);
     await userInfoEndpointByGetIsNotThrottled();
 })();
 

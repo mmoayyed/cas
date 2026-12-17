@@ -7,8 +7,8 @@
 
     "--cas.authn.throttle.core.username-parameter=username",
     "--cas.authn.throttle.failure.threshold=2",
-    "--cas.authn.throttle.failure.range-seconds=10",
-    "--cas.authn.throttle.failure.throttle-window-seconds=PT5S",
+    "--cas.authn.throttle.failure.range-seconds=5",
+    "--cas.authn.throttle.failure.throttle-window-seconds=PT12S",
 
     "--cas.monitor.endpoints.endpoint.defaults.access=ANONYMOUS",
     "--management.endpoints.web.exposure.include=throttles",

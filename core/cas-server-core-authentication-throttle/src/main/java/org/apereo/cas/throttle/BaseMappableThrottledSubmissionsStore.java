@@ -42,13 +42,15 @@ public abstract class BaseMappableThrottledSubmissionsStore<T extends ThrottledS
     }
 
     /**
-     * Record the failure with one atomic update of the key's entry, keeping a lock still open for it.
+     * Record the failure with one atomic update of the key's entry, counted with the failures of its window and keeping
+     * a lock still open for it.
      *
      * @param submission the failure, without a lock
      */
     @Override
     public void recordFailure(final T submission) {
-        backingMap.compute(submission.getKey(), (_, existing) -> keyed(ThrottledSubmissionsStore.mergedFailure(submission, existing)));
+        backingMap.compute(submission.getKey(),
+            (_, existing) -> keyed(ThrottledSubmissionsStore.mergedFailure(submission, existing, getFailureRange())));
     }
 
     /**

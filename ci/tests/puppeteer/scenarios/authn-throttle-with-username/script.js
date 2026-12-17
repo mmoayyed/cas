@@ -8,6 +8,8 @@ const cas = require("../../cas.js");
     await submitLoginFailure(page);
     await cas.assertInnerTextStartsWith(page, "#content div.banner p", "Authentication attempt has failed");
     await submitLoginFailure(page);
+    await cas.assertInnerTextStartsWith(page, "#content div.banner p", "Authentication attempt has failed");
+    await submitLoginFailure(page);
     await cas.assertInnerText(page, "#content h2", "Access Denied");
     await cas.assertInnerText(page, "#content p", "You've entered the wrong password for the user too many times. You've been throttled.");
 

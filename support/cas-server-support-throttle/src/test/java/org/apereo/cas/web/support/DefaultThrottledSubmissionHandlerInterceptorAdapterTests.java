@@ -96,10 +96,9 @@ class DefaultThrottledSubmissionHandlerInterceptorAdapterTests {
     @SuppressWarnings("unchecked")
     void verifyReceiversSkipFailureThrottledConcurrently() {
         val store = (ThrottledSubmissionsStore<ThrottledSubmission>) mock(ThrottledSubmissionsStore.class);
-        val failure = ThrottledSubmission.builder().id(UUID.randomUUID().toString()).key("10.60.0.3").build();
+        val failure = ThrottledSubmission.builder().id(UUID.randomUUID().toString()).key("10.60.0.3").failures(3).build();
         when(store.get(anyString())).thenReturn(failure);
         when(store.lock(any(), any())).thenReturn(null);
-        when(store.exceedsThreshold(anyString(), anyDouble())).thenReturn(true);
         val casProperties = new CasConfigurationProperties();
         casProperties.getAuthn().getThrottle().getFailure().setThreshold(3).setRangeSeconds(3).setThrottleWindowSeconds("PT60S");
         val plan = new DefaultAuthenticationThrottlingExecutionPlan().registerAuthenticationThrottleFilter(ThrottledRequestFilter.httpPost());

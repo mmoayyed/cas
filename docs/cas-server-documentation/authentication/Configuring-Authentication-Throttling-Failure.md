@@ -25,21 +25,23 @@ answer a failed authentication; endpoints that must answer with another status, 
 mark the request as a failed attempt explicitly. Other responses, such as malformed requests (`400`),
 authorization denials (`403`), missing resources (`404`) or server errors (`500`), are not counted.
 
-A failure rate of more than 1 per 3 seconds is indicative of an automated authentication attempt, which is a
-reasonable basis for throttling policy. Regardless of policy care should be 
-taken to weigh security against access;
-overly restrictive policies may prevent legitimate authentication attempts.
+Regardless of policy care should be taken to weigh security against access; overly restrictive policies may prevent
+legitimate authentication attempts.
 
-<div class="alert alert-info mt-3">:information_source: <strong>Threshold Rate</strong><p>
-The failure threshold rate is the number of failed attempts divided by the period. For instance, three failed attempts
-in ten seconds give a rate of <code>0.3</code>, which is one failure every 3.33 seconds. An attempt is throttled when the
-last recorded failure is more recent than that interval, wherever failed attempts are kept.
+<div class="alert alert-info mt-3">:information_source: <strong>Counting Failures</strong><p>
+Failed attempts are counted in a window that opens with the first failure and lasts for the period. Once the window
+counts as many failures as the threshold, every further attempt is refused until the window closes; a failure made after
+it has closed opens a new window, counted from one. For instance, with three failed attempts in ten seconds, the first
+three failures are answered as such, however quickly they come, and the attempts after them are refused until ten
+seconds have passed since the first. A successful authentication clears the failures counted for the client address and
+username, so that earlier mistakes no longer count. The same rule applies wherever failed attempts are kept.
 </p></div>
 
 Once an attempt is throttled, it can be held throttled for a fixed window of time, defined through CAS properties, during
 which every attempt is refused. A throttled attempt is answered with the status `429`, and the `Retry-After` header of the
-response tells how many seconds to wait: until the lock window has closed and the last failure is old enough for the
-next attempt to be let through. Throttled attempts are recorded in the [audit log](../audits/Audits.html) and logged as
+response tells how many seconds to wait: until the lock window has closed and, once failures have reached the threshold,
+until the window that counts them has closed. A lock window shorter than the period adds nothing, since the counted
+failures keep attempts refused until the window that counts them closes. Throttled attempts are recorded in the [audit log](../audits/Audits.html) and logged as
 warnings once per client address and username, or per client address when they are refused for
 [capacity](Configuring-Authentication-Throttling-Capacity.html), on each CAS node within the failure range or the lock
 window, whichever is longer; further attempts in that time are only logged at debug level. The audit summary and the

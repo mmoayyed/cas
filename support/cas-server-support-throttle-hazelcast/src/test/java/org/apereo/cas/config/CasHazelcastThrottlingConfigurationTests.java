@@ -97,7 +97,7 @@ class CasHazelcastThrottlingConfigurationTests {
 
     /**
      * Cleanup leaves the map alone, since every entry expires on its own once it can no longer throttle anyone: a
-     * failure that no longer reaches the threshold rate is not removed by cleanup but at the end of the failure range.
+     * failure is not removed by cleanup but at the end of the failure range.
      */
     @Test
     void verifyEntriesExpireWithoutCleanup() {
@@ -110,7 +110,7 @@ class CasHazelcastThrottlingConfigurationTests {
                 .key(key)
                 .value(ZonedDateTime.now(ZoneOffset.UTC).minusSeconds(range - 10))
                 .build());
-            store.release(1000);
+            store.release();
             assertNotNull(store.get(key));
             await().atMost(Duration.ofSeconds(30)).until(() -> store.get(key) == null);
         } finally {

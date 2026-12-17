@@ -54,13 +54,13 @@ public class ThrottledSubmission implements Serializable {
     private final String usernameKey;
 
     /**
-     * How many failures were recorded for the key since its record was created, which is when the first of them was
-     * recorded and lasts while the record can throttle anyone.
+     * How many failures were recorded for the key in its window, which opens with the first of them and lasts for the
+     * failure range; a failure made after the window has closed opens a new one.
      */
     private final int failures;
 
     /**
-     * When the first of the failures counted for the key was recorded.
+     * When the first of the failures counted for the key was recorded, which opened its window.
      */
     private final ZonedDateTime firstFailure;
 

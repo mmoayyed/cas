@@ -32,8 +32,6 @@ public class JpaThrottledSubmissionsStore extends AbstractThrottledSubmissionsSt
 
     private static final int MAX_COLUMN_LENGTH = 512;
 
-    private static final double MILLISECONDS_PER_SECOND = 1000.0;
-
     private final EntityManager entityManager;
 
     private final TransactionOperations transactionTemplate;
@@ -67,7 +65,8 @@ public class JpaThrottledSubmissionsStore extends AbstractThrottledSubmissionsSt
     }
 
     /**
-     * Record the failure while holding a row lock on the key's record, keeping a lock still open for the key.
+     * Record the failure while holding a row lock on the key's record, counted with the failures of its window and
+     * keeping a lock still open for the key.
      *
      * @param submission the failure, without a lock
      */
@@ -76,7 +75,7 @@ public class JpaThrottledSubmissionsStore extends AbstractThrottledSubmissionsSt
         inTransaction(submission.getKey(), () -> {
             val existing = findForUpdate(submission.getKey());
             val failure = ThrottledSubmissionsStore.mergedFailure(submission,
-                Optional.ofNullable(existing).map(JpaThrottledSubmissionsStore::toThrottledSubmission).orElse(null));
+                Optional.ofNullable(existing).map(JpaThrottledSubmissionsStore::toThrottledSubmission).orElse(null), getFailureRange());
             return store(existing, failure);
         });
         LOGGER.debug("Recorded throttled submission failure [{}]", submission.getKey());
@@ -106,15 +105,13 @@ public class JpaThrottledSubmissionsStore extends AbstractThrottledSubmissionsSt
     /**
      * Release the records that no longer throttle anyone with a single statement, so that a failure or a lock that
      * another node writes in the meantime is judged on its new values rather than removed on the strength of old ones.
-     * A record is released once its lock window, if any, has closed and its last failure is older than one failure per
-     * the threshold rate allows; with a threshold rate that is not positive, every record outside a lock window is.
-     *
-     * @param thresholdRate the threshold rate
+     * A record is released once its lock window, if any, has closed and its last failure is older than the failure
+     * range, so that the window of its failures has closed too.
      */
     @Override
-    public void release(final double thresholdRate) {
+    public void release() {
         val now = Instant.now(Clock.systemUTC());
-        val cutOff = thresholdRate > 0 ? now.minusMillis((long) Math.ceil(MILLISECONDS_PER_SECOND / thresholdRate)) : now;
+        val cutOff = now.minus(getFailureRange());
         val removed = transactionTemplate.execute(_ -> entityManager
             .createQuery("DELETE FROM " + ENTITY_NAME + " r WHERE (r.expirationDate IS NULL OR r.expirationDate < :now) "
                 + "AND r.submissionDate < :cutOff")

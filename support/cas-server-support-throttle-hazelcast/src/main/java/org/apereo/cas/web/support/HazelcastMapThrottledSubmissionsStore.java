@@ -55,16 +55,15 @@ public class HazelcastMapThrottledSubmissionsStore<T extends ThrottledSubmission
      * Entries expire in the map on their own once they can no longer throttle anyone, since each is stored with a
      * time to live of its own, so nothing is released here: releasing would pull every entry of the cluster to each
      * node on every cleanup run.
-     *
-     * @param thresholdRate the threshold rate
      */
     @Override
-    public void release(final double thresholdRate) {
+    public void release() {
         LOGGER.trace("Throttled submissions in Hazelcast expire on their own");
     }
 
     /**
-     * Record the failure while holding the cluster-wide lock on its key, keeping a lock still open for the key. The
+     * Record the failure while holding the cluster-wide lock on its key, counted with the failures of its window and
+     * keeping a lock still open for the key. The
      * lock is taken rather than an atomic map update, since an update sent to the members would need this code on
      * their classpath and would drop the entry's own time to live.
      *
@@ -73,7 +72,7 @@ public class HazelcastMapThrottledSubmissionsStore<T extends ThrottledSubmission
     @Override
     public void recordFailure(final T submission) {
         withKeyLocked(submission.getKey(), () -> {
-            put(ThrottledSubmissionsStore.mergedFailure(submission, get(submission.getKey())));
+            put(ThrottledSubmissionsStore.mergedFailure(submission, get(submission.getKey()), getFailureRange()));
             return null;
         });
     }

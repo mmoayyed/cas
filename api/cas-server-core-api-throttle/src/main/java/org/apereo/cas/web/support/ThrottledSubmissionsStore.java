@@ -18,24 +18,63 @@ public interface ThrottledSubmissionsStore<T extends ThrottledSubmission> {
 
     /**
      * The failure to store in place of the key's current record: the failure itself, keeping the record's lock while
-     * the lock is still open, counted with the failures of the record, which also gives the time of the first of them
-     * and how many times the key was locked.
+     * the lock is still open and how many times the key was locked, counted with the failures of the record's window.
+     * A window opens with the first failure of the key and lasts for the failure range; a failure made once the window
+     * has passed opens a new one, counted from one.
      *
      * @param <T>        the submission type
      * @param submission the failure
      * @param existing   the key's current record, if any
+     * @param range      the failure range, how long a window lasts
      * @return the record to store
      */
     @SuppressWarnings("unchecked")
-    static <T extends ThrottledSubmission> T mergedFailure(final T submission, final @Nullable T existing) {
+    static <T extends ThrottledSubmission> T mergedFailure(final T submission, final @Nullable T existing, final Duration range) {
         if (existing == null) {
             return (T) submission.withFailures(1).withFirstFailure(submission.getValue()).withLocks(0);
         }
+        val windowOpen = getWindowEnd(existing, range).isAfter(submission.getValue().toInstant());
         return (T) submission
             .withExpiration(existing.isStillInExpirationWindow() ? existing.getExpiration() : null)
-            .withFailures(existing.getFailures() + 1)
-            .withFirstFailure(Objects.requireNonNullElse(existing.getFirstFailure(), existing.getValue()))
+            .withFailures(windowOpen ? existing.getFailures() + 1 : 1)
+            .withFirstFailure(windowOpen ? getWindowStart(existing) : submission.getValue())
             .withLocks(existing.getLocks());
+    }
+
+    /**
+     * When the submission's window of failures opened: its first failure, or its last failure for records that do not
+     * carry the first.
+     *
+     * @param submission the submission
+     * @return the start of the window
+     */
+    static ZonedDateTime getWindowStart(final ThrottledSubmission submission) {
+        return Objects.requireNonNullElse(submission.getFirstFailure(), submission.getValue());
+    }
+
+    /**
+     * When the submission's window of failures closes: the failure range after the window opened.
+     *
+     * @param submission the submission
+     * @param range      the failure range
+     * @return the end of the window
+     */
+    static Instant getWindowEnd(final ThrottledSubmission submission, final Duration range) {
+        return getWindowStart(submission).toInstant().plus(range);
+    }
+
+    /**
+     * Whether the submission's failures throttle the next attempt of its key: whether its window, still open, counts at
+     * least as many failures as the threshold. A lock window is decided separately.
+     *
+     * @param submission the submission
+     * @param threshold  the most failures a window may count before attempts are throttled
+     * @param range      the failure range, how long a window lasts
+     * @return true if the next attempt is throttled
+     */
+    static boolean isThrottling(final ThrottledSubmission submission, final int threshold, final Duration range) {
+        return threshold > 0 && submission.getFailures() >= threshold
+            && getWindowEnd(submission, range).isAfter(Instant.now(Clock.systemUTC()));
     }
 
     /**
@@ -119,20 +158,19 @@ public interface ThrottledSubmissionsStore<T extends ThrottledSubmission> {
     Stream<T> entries();
 
     /**
-     * Determines whether the submission exceeds the threshold.
+     * Whether the failures recorded for the key throttle its next attempt (see
+     * {@link #isThrottling(ThrottledSubmission, int, Duration)}), under the threshold and failure range the store is
+     * configured with.
      *
-     * @param key           the key
-     * @param thresholdRate the threshold rate
+     * @param key the key
      * @return true/false
      */
-    boolean exceedsThreshold(String key, double thresholdRate);
+    boolean exceedsThreshold(String key);
 
     /**
-     * Release.
-     *
-     * @param thresholdRate the threshold rate
+     * Release the records that can no longer throttle anyone.
      */
-    void release(double thresholdRate);
+    void release();
 
     /**
      * Clear all store records.
@@ -150,16 +188,15 @@ public interface ThrottledSubmissionsStore<T extends ThrottledSubmission> {
     }
 
     /**
-     * Record a failure as the key's last failure, in one operation: the failure replaces the key's record, except that
-     * a lock still open for the key is kept, so that a request that started before the key was locked does not lift
-     * the lock when it fails. The default reads the record and then writes it; stores that other requests or nodes
-     * change at the same time do both as one, so that a lock set in between is never lost.
+     * Record a failure as the key's last failure, in one operation, counted with the failures of the key's window (see
+     * {@link #mergedFailure(ThrottledSubmission, ThrottledSubmission, Duration)}): the failure replaces the key's
+     * record, except that a lock still open for the key is kept, so that a request that started before the key was
+     * locked does not lift the lock when it fails. Stores that other requests or nodes change at the same time read and
+     * write the record as one, so that a lock set or a failure counted in between is never lost.
      *
      * @param submission the failure, without a lock
      */
-    default void recordFailure(final T submission) {
-        put(mergedFailure(submission, get(submission.getKey())));
-    }
+    void recordFailure(T submission);
 
     /**
      * Find the records of a username, of a client address, or of both, by the username as throttling compares

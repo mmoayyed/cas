@@ -88,7 +88,7 @@ class MongoDbThrottledSubmissionHandlerInterceptorAdapterTests extends
         val locked = ThrottledSubmission.builder().id(prefix).key(prefix + "-locked").value(now.minusMinutes(5))
             .expiration(now.plusMinutes(5)).build();
         List.of(stale, recent, locked).forEach(throttleSubmissionStore::put);
-        throttleSubmissionStore.release(1);
+        throttleSubmissionStore.release();
         assertFalse(throttleSubmissionStore.contains(stale.getKey()));
         assertTrue(throttleSubmissionStore.contains(recent.getKey()));
         assertTrue(throttleSubmissionStore.contains(locked.getKey()));

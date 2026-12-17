@@ -21,6 +21,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.data.mongodb.core.MongoOperations;
+import static org.awaitility.Awaitility.*;
 import static org.junit.jupiter.api.Assertions.*;
 
 /**
@@ -159,6 +160,12 @@ class MongoDbClusterTopologyManagerTests {
             }
         }
 
+        /**
+         * A closed client is left out once its cluster reports the closing, which the driver delivers on its own thread
+         * shortly after the client is closed.
+         *
+         * @throws Exception the exception
+         */
         @Test
         void verifyClosedClientIsLeftOut() throws Exception {
             val properties = new MongoDbConsentProperties();
@@ -166,7 +173,8 @@ class MongoDbClusterTopologyManagerTests {
             val client = new MongoDbConnectionFactory().buildMongoDbClient(properties);
             assertTrue(MongoDbClientRegistry.registered().stream().anyMatch(registered -> client.equals(registered.client())));
             client.close();
-            assertTrue(MongoDbClientRegistry.registered().stream().noneMatch(registered -> client.equals(registered.client())));
+            await().atMost(Duration.ofSeconds(10))
+                .until(() -> MongoDbClientRegistry.registered().stream().noneMatch(registered -> client.equals(registered.client())));
             assertTrue(membersAt(new MongoDbClusterTopologyManager(MongoDbClientRegistry::registered), "localhost:2").isEmpty());
         }
     }

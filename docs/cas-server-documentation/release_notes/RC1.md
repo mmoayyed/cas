@@ -143,6 +143,14 @@ release:
         Possible breaking change: these throttles keep their own records instead of reading the audit trail. MongoDb and
         Redis connect through throttle settings of their own, the JDBC audit query and failure code settings are gone, and
         every store follows the in-memory throttling rule.
+    - title: Counting failed attempts
+      type: action
+      area: authentication
+      section: Authentication Throttling
+      text: >-
+        Possible breaking change: the failure threshold is now a count of failed attempts within the range, and a
+        successful login clears it. A single quick mistake is no longer throttled, and slow guessing no longer escapes;
+        review the threshold and range against the new meaning.
     - title: Throttled requests
       type: action
       area: authentication
@@ -481,8 +489,9 @@ These numbers come from single runs on one machine and show orders of magnitude 
 - {: .fixed} A service provider whose [SAML2](../authentication/Configuring-SAML2-Authentication.html) metadata lists the
   assertion consumer service of its request only for another binding than the response's, such as HTTP-Redirect, again
   receives the response at that address with the response's binding (HTTP-POST), and the logs carry a warning to correct
-  its metadata. An address that the metadata does not list at all is still refused unless the request's signature is
-  verified.
+  its metadata. The same holds when the request asks for a binding, such as HTTP-POST, for which the metadata lists no
+  assertion consumer service at all; such requests used to fail with an internal error. An address that the metadata
+  does not list at all is still refused unless the request's signature is verified.
 
 ### MCP Server
 {: .new data-area="operations"}
@@ -742,9 +751,17 @@ The [MCP server](../installation/Admin-MCP-Server.html) offers more tools, promp
   MongoDb throttling creates its collection, and drops it first when configured to, once at startup rather than on
   every configuration refresh.
 - {: .action} **Possible breaking change:**
+  [Authentication throttling](../authentication/Configuring-Authentication-Throttling-Failure.html) counts failed
+  attempts: once the range since the first failure (`cas.authn.throttle.failure.range-seconds`{: .cas-setting}) counts as
+  many failures as the threshold (`cas.authn.throttle.failure.threshold`{: .cas-setting}), further attempts are refused
+  until the range has passed, and a successful login clears the count. The threshold used to act only as a rate against
+  the last failure, so a single quick mistake was throttled while one guess every few seconds was never throttled.
+  Deployments should review both settings against the new meaning; a lock window now only matters when it is longer
+  than the range.
+- {: .action} **Possible breaking change:**
   [Authentication throttling](../authentication/Configuring-Authentication-Throttling-Failure.html) answers a throttled
   request with the status `429` instead of `423`, and tells the client in the `Retry-After` header how many seconds to
-  wait: until the lock window has closed and the last failure no longer counts, or, for
+  wait: until the lock window has closed and the counted failures no longer throttle, or, for
   [capacity throttling](../authentication/Configuring-Authentication-Throttling-Capacity.html), until the bucket refills.
   Clients, monitoring and customized error pages that expect `423` must expect `429`.
 - {: .fixed} [Hazelcast throttling](../authentication/Configuring-Authentication-Throttling-Hazelcast.html) keeps a

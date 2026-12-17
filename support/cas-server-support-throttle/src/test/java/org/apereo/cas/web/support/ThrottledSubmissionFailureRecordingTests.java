@@ -3,7 +3,9 @@ package org.apereo.cas.web.support;
 import module java.base;
 import org.apereo.cas.audit.AuditTrailExecutionPlanConfigurer;
 import org.apereo.cas.audit.spi.MockAuditTrailManager;
+import org.apereo.cas.authentication.CoreAuthenticationTestUtils;
 import org.apereo.cas.configuration.CasConfigurationProperties;
+import org.apereo.cas.support.events.authentication.CasAuthenticationTransactionCompletedEvent;
 import org.apereo.cas.test.CasTestExtension;
 import org.apereo.cas.throttle.AbstractThrottledSubmissionHandlerInterceptorAdapter;
 import lombok.val;
@@ -20,12 +22,15 @@ import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.context.TestConfiguration;
+import org.springframework.context.ConfigurableApplicationContext;
 import org.springframework.context.annotation.Bean;
 import org.springframework.core.Ordered;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
+import org.springframework.web.context.request.RequestContextHolder;
+import org.springframework.web.context.request.ServletRequestAttributes;
 import static org.junit.jupiter.api.Assertions.*;
 
 /**
@@ -42,7 +47,7 @@ import static org.junit.jupiter.api.Assertions.*;
 },
     properties = {
         "cas.authn.throttle.failure.range-seconds=30",
-        "cas.authn.throttle.failure.threshold=3"
+        "cas.authn.throttle.failure.threshold=1"
     })
 @EnableConfigurationProperties(CasConfigurationProperties.class)
 class ThrottledSubmissionFailureRecordingTests {
@@ -57,6 +62,9 @@ class ThrottledSubmissionFailureRecordingTests {
     @Autowired
     @Qualifier("recordingThrottledSubmissionReceiver")
     private RecordingThrottledSubmissionReceiver receiver;
+
+    @Autowired
+    private ConfigurableApplicationContext applicationContext;
 
     @Autowired
     @Qualifier("throttleAuditTrailManager")
@@ -186,6 +194,34 @@ class ThrottledSubmissionFailureRecordingTests {
         val submission = Objects.requireNonNull(throttleSubmissionStore.get(address));
         assertEquals(expiration.toInstant(), submission.getExpiration().toInstant());
         assertTrue(throttle.exceedsThreshold(newRequest(address)));
+    }
+
+    /**
+     * A successful authentication clears the failures counted for its key: when the authentication transaction
+     * completes, the request in progress is marked, and the key's record is removed once the request completes.
+     */
+    @Test
+    void verifySuccessClearsFailures() {
+        val previous = ClientInfoHolder.getClientInfo();
+        try {
+            val address = "10.90.0.1";
+            throttle.afterCompletion(newRequest(address), newResponse(401), throttle, null);
+            assertTrue(throttle.exceedsThreshold(newRequest(address)));
+            val succeeded = newRequest(address);
+            RequestContextHolder.setRequestAttributes(new ServletRequestAttributes(succeeded));
+            try {
+                applicationContext.publishEvent(new CasAuthenticationTransactionCompletedEvent(this,
+                    CoreAuthenticationTestUtils.getAuthentication(), ClientInfo.from(succeeded)));
+            } finally {
+                RequestContextHolder.resetRequestAttributes();
+            }
+            assertTrue(ThrottledSubmissionHandlerInterceptor.isAuthenticationSuccess(succeeded));
+            throttle.afterCompletion(succeeded, newResponse(200), throttle, null);
+            assertNull(throttleSubmissionStore.get(address));
+            assertTrue(throttle.preHandle(newRequest(address), new MockHttpServletResponse(), throttle));
+        } finally {
+            ClientInfoHolder.setClientInfo(previous);
+        }
     }
 
     @Test

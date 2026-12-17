@@ -5,6 +5,7 @@ import org.apereo.cas.util.LoggingUtils;
 import org.apereo.cas.web.support.InMemoryThrottledSubmissionHandlerInterceptor;
 import org.apereo.cas.web.support.ThrottledSubmission;
 import org.apereo.cas.web.support.ThrottledSubmissionReceiver;
+import org.apereo.cas.web.support.ThrottledSubmissionsStore;
 import lombok.extern.slf4j.Slf4j;
 import lombok.val;
 import org.apache.commons.lang3.StringUtils;
@@ -63,8 +64,22 @@ public abstract class AbstractInMemoryThrottledSubmissionHandlerInterceptorAdapt
     }
 
     /**
+     * Clear the failures of the request's key after a successful authentication, so that earlier failures no longer
+     * count toward the threshold.
+     *
+     * @param request the request
+     */
+    @Override
+    public void recordSubmissionSuccess(final HttpServletRequest request) {
+        val key = constructKey(request);
+        LOGGER.debug("Removing throttled submission [{}] after a successful authentication", StringUtils.normalizeSpace(key));
+        getConfigurationContext().getThrottledSubmissionStore().remove(key);
+    }
+
+    /**
      * Determine whether the request is throttled, reading the key's submission from the store once: a submission
-     * that the cleaner removes in the meantime counts as none rather than failing the request.
+     * that the cleaner removes in the meantime counts as none rather than failing the request. The request is throttled
+     * while the key's lock window is open, or while its window of failures counts as many failures as the threshold.
      *
      * @param request the request
      * @return true if the request is throttled
@@ -72,7 +87,7 @@ public abstract class AbstractInMemoryThrottledSubmissionHandlerInterceptorAdapt
     @Override
     public boolean exceedsThreshold(final HttpServletRequest request) {
         val key = constructKey(request);
-        LOGGER.trace("Throttling threshold key is [{}] with calculated threshold [{}]", key, getThresholdRate());
+        LOGGER.trace("Throttling threshold key is [{}] with threshold [{}]", key, getFailureThreshold());
         val store = getConfigurationContext().getThrottledSubmissionStore();
         val submission = store.get(key);
         if (submission == null) {
@@ -85,7 +100,7 @@ public abstract class AbstractInMemoryThrottledSubmissionHandlerInterceptorAdapt
             request.setAttribute(ThrottledSubmission.class.getSimpleName(), submission);
             return true;
         }
-        if (store.exceedsThreshold(key, getThresholdRate())) {
+        if (ThrottledSubmissionsStore.isThrottling(submission, getFailureThreshold(), getFailureRange())) {
             request.setAttribute(ThrottledSubmission.class.getSimpleName(), submission);
             return true;
         }
@@ -122,7 +137,7 @@ public abstract class AbstractInMemoryThrottledSubmissionHandlerInterceptorAdapt
     public void release() {
         try {
             LOGGER.debug("Releasing throttled submissions...");
-            getConfigurationContext().getThrottledSubmissionStore().release(getThresholdRate());
+            getConfigurationContext().getThrottledSubmissionStore().release();
         } finally {
             LOGGER.debug("Done releasing throttled entries.");
         }

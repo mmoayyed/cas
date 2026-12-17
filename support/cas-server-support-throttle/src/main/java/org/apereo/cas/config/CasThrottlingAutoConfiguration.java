@@ -7,6 +7,7 @@ import org.apereo.cas.configuration.features.CasFeatureModule;
 import org.apereo.cas.throttle.AbstractThrottledSubmissionHandlerInterceptorAdapter;
 import org.apereo.cas.throttle.AuthenticationThrottlingExecutionPlan;
 import org.apereo.cas.throttle.AuthenticationThrottlingExecutionPlanConfigurer;
+import org.apereo.cas.throttle.AuthenticationThrottlingSuccessListener;
 import org.apereo.cas.throttle.ConcurrentThrottledSubmissionsStore;
 import org.apereo.cas.throttle.DefaultAuthenticationThrottlingExecutionPlan;
 import org.apereo.cas.throttle.DefaultThrottledRequestResponseHandler;
@@ -136,6 +137,12 @@ public class CasThrottlingAutoConfiguration {
         @ConditionalOnMissingBean(name = "httpPostMethodThrottlingRequestFilter")
         public ThrottledRequestFilter httpPostMethodThrottlingRequestFilter() {
             return ThrottledRequestFilter.httpPost();
+        }
+
+        @Bean
+        @ConditionalOnMissingBean(name = "authenticationThrottlingSuccessListener")
+        public AuthenticationThrottlingSuccessListener authenticationThrottlingSuccessListener() {
+            return new AuthenticationThrottlingSuccessListener();
         }
 
     }

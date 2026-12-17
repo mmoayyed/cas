@@ -8,7 +8,6 @@ import org.apereo.cas.web.support.ThrottledSubmissionsStore;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import lombok.val;
-import org.apache.commons.lang3.BooleanUtils;
 
 /**
  * This is {@link AbstractThrottledSubmissionsStore}, which decides whether a submission throttles and which records
@@ -21,91 +20,47 @@ import org.apache.commons.lang3.BooleanUtils;
 @Slf4j
 public abstract class AbstractThrottledSubmissionsStore<T extends ThrottledSubmission> implements ThrottledSubmissionsStore<T> {
 
-    private static final double SUBMISSION_RATE_DIVIDEND = 1000.0;
-
     /**
      * CAS configuration properties.
      */
     protected final CasConfigurationProperties casProperties;
 
-    /**
-     * Computes the instantaneous rate in between two given dates corresponding to two submissions.
-     * A submission recorded later than now, as when another node's clock runs ahead, counts as one made just now,
-     * so its rate is the highest rather than negative.
-     *
-     * @param now First date.
-     * @param entry Second date.
-     * @return Instantaneous submission rate in submissions/sec, e.g. {@code a - b}.
-     */
-    private static double submissionRate(final ZonedDateTime now, final ZonedDateTime entry) {
-        val elapsed = Math.max(0, now.toInstant().toEpochMilli() - entry.toInstant().toEpochMilli());
-        val rate = SUBMISSION_RATE_DIVIDEND / elapsed;
-        LOGGER.debug("Submission rate between [{}] and [{}] is [{}]", now, entry, rate);
-        return rate;
-    }
-
     @Override
-    public boolean exceedsThreshold(final String key, final double thresholdRate) {
-        val submissionEntry = get(key);
-        LOGGER.debug("Last throttled submission for key [{}] is [{}]", key, submissionEntry);
-        return submissionEntry != null && exceedsThresholdRate(submissionEntry, thresholdRate);
+    public boolean exceedsThreshold(final String key) {
+        val submission = get(key);
+        LOGGER.debug("Last throttled submission for key [{}] is [{}]", key, submission);
+        return submission != null && ThrottledSubmissionsStore.isThrottling(submission, getThreshold(), getFailureRange());
     }
 
     /**
-     * Whether the next attempt for the submission's key would be throttled by its last failure: whether the rate of one
-     * failure per the time since the submission's last failure exceeds the threshold rate. Callers that already hold the
-     * submission, such as listings, decide this without reading the store again.
+     * Record the failure by reading the key's record and then writing it, counted with the failures of its window.
+     * Stores that other requests or nodes change at the same time do both as one.
      *
-     * @param submission    the submission
-     * @param thresholdRate the threshold rate
-     * @return true if the rate exceeds the threshold rate
-     */
-    public static boolean exceedsThresholdRate(final ThrottledSubmission submission, final double thresholdRate) {
-        val now = ZonedDateTime.now(ZoneOffset.UTC);
-        val submissionRate = submissionRate(now, submission.getValue());
-        val result = submissionRate > thresholdRate;
-        LOGGER.debug("Current time is [{}] and submission date is [{}]. Submission rate between these dates is [{}] and your threshold rate [{}]. "
-                + "The submission rate is [{}] than the threshold rate, so the request [{}] be throttled.",
-            now, submission.getValue(), submissionRate, thresholdRate,
-            BooleanUtils.toString(result, "greater", "less"),
-            BooleanUtils.toString(result, "may", "may not"));
-        return result;
-    }
-
-    /**
-     * Release the records that no longer throttle anyone. A record whose lock window is still open is kept until
-     * the window closes. Any other record, with or without a lock window behind it, is kept while its submission rate
-     * (one failure per the time since its last failure) still reaches the threshold rate, the comparison
-     * {@link #exceedsThreshold(String, double)} makes for the next attempt, and is removed once the rate falls below
-     * it. A threshold rate that is not positive cannot be compared against, so every record outside a lock window is
-     * removed then.
-     *
-     * @param thresholdRate the threshold rate
+     * @param submission the failure, without a lock
      */
     @Override
-    public void release(final double thresholdRate) {
-        val now = ZonedDateTime.now(ZoneOffset.UTC);
+    public void recordFailure(final T submission) {
+        put(ThrottledSubmissionsStore.mergedFailure(submission, get(submission.getKey()), getFailureRange()));
+    }
+
+    /**
+     * Release the records that no longer throttle anyone: those whose lock window, if any, has closed and whose last
+     * failure is older than the failure range, so that the window of its failures has closed too.
+     */
+    @Override
+    public void release() {
+        val now = Instant.now(Clock.systemUTC());
         LOGGER.debug("Attempting to release throttled records for now [{}]", now);
-        removeIf(entry -> {
-            if (entry.isStillInExpirationWindow()) {
-                LOGGER.debug("Throttled submission [{}] has not expired and can only be released at [{}]",
-                    entry.getKey(), entry.getExpiration());
-                return false;
-            }
-            if (thresholdRate <= 0) {
-                LOGGER.debug("Throttled submission [{}] will be removed since the threshold rate [{}] is not positive",
-                    entry.getKey(), thresholdRate);
-                return true;
-            }
-            val submissionRate = submissionRate(now, entry.getValue());
-            val result = submissionRate < thresholdRate;
-            LOGGER.trace("Your threshold rate is [{}]. Submission rate between now [{}] and throttled entry [{}] @ [{}] is [{}]. "
-                    + "This is [{}] than the threshold rate so the submission [{}] be released and removed from the store.",
-                thresholdRate, now, entry.getId(), entry.getValue(), submissionRate,
-                BooleanUtils.toString(result, "less", "greater"),
-                BooleanUtils.toString(result, "may", "may not"));
-            return result;
-        });
+        removeIf(entry -> !entry.isStillInExpirationWindow() && !getExpirationInstant(entry).isAfter(now));
+    }
+
+    /**
+     * The most failures a window may count before attempts are throttled.
+     *
+     * @return the threshold
+     */
+    protected int getThreshold() {
+        return casProperties.getAuthn().getThrottle().getFailure().getThreshold();
     }
 
     /**

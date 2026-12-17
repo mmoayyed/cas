@@ -79,65 +79,51 @@ class ConcurrentThrottledSubmissionsStoreTests {
             .expiration(ZonedDateTime.now(Clock.systemUTC()).plusSeconds(2))
             .build();
         throttleSubmissionStore.put(submission);
-        throttleSubmissionStore.release(0.5);
+        throttleSubmissionStore.release();
         assertNotNull(throttleSubmissionStore.get(submission.getKey()));
-
-        val store = newStoreWithRangeOfTenMinutes();
-        val expiredSubmission = ThrottledSubmission
-            .builder()
-            .key(UUID.randomUUID().toString())
-            .value(ZonedDateTime.now(Clock.systemUTC()).minusMinutes(5))
-            .expiration(ZonedDateTime.now(Clock.systemUTC()).minusSeconds(2))
-            .build();
-        store.put(expiredSubmission);
-        assertNotNull(store.get(expiredSubmission.getKey()));
-        store.release(0.01);
-        assertNull(store.get(expiredSubmission.getKey()));
     }
 
     /**
-     * A failure recorded by a node whose clock runs ahead still throttles, instead of yielding a negative rate.
+     * A failure recorded by a node whose clock runs ahead still throttles, its window counted from its own time.
      */
     @Test
     void verifySubmissionFromClockAhead() {
+        val store = newStoreWithRangeOfTenMinutes();
         val ahead = ThrottledSubmission.builder()
             .key(UUID.randomUUID().toString())
             .value(ZonedDateTime.now(Clock.systemUTC()).plusMinutes(1))
+            .failures(1)
             .build();
-        throttleSubmissionStore.put(ahead);
-        assertTrue(throttleSubmissionStore.exceedsThreshold(ahead.getKey(), 0.5));
+        store.put(ahead);
+        assertTrue(store.exceedsThreshold(ahead.getKey()));
     }
 
     /**
-     * A failure without a lock window must outlive a release for as long as it still throttles the next attempt:
-     * one recorded a moment ago against a rate of one failure every 100 seconds is kept, one recorded ten minutes
-     * ago is removed, and nothing outside a lock window survives a threshold rate that is not positive.
+     * Failures throttle once their window counts as many as the threshold, and only while the window is open; a
+     * release keeps every record whose window or lock is still open, whether or not it throttles, since a later failure
+     * in the window counts with it.
      */
     @Test
-    void verifyReleaseKeepsFailuresThatStillThrottle() {
+    void verifyReleaseKeepsFailuresWithinTheirWindow() {
         val store = newStoreWithRangeOfTenMinutes();
-        val recent = ThrottledSubmission.builder().key(UUID.randomUUID().toString()).build();
+        val recent = ThrottledSubmission.builder().key(UUID.randomUUID().toString()).failures(1).build();
+        val belowThreshold = ThrottledSubmission.builder().key(UUID.randomUUID().toString()).build();
         val old = ThrottledSubmission.builder()
             .key(UUID.randomUUID().toString())
             .value(ZonedDateTime.now(Clock.systemUTC()).minusMinutes(5))
+            .failures(1)
             .build();
         val lockExpiredRecently = ThrottledSubmission.builder()
             .key(UUID.randomUUID().toString())
             .expiration(ZonedDateTime.now(Clock.systemUTC()).minusSeconds(1))
             .build();
-        store.put(recent);
-        store.put(old);
-        store.put(lockExpiredRecently);
-        assertNotNull(store.get(old.getKey()));
-        store.release(0.01);
-        assertNotNull(store.get(recent.getKey()));
-        assertNull(store.get(old.getKey()));
+        List.of(recent, belowThreshold, old, lockExpiredRecently).forEach(store::put);
+        store.release();
+        assertTrue(store.exceedsThreshold(recent.getKey()));
+        assertFalse(store.exceedsThreshold(belowThreshold.getKey()));
+        assertTrue(store.exceedsThreshold(old.getKey()));
         assertNotNull(store.get(lockExpiredRecently.getKey()));
-        assertTrue(store.exceedsThreshold(recent.getKey(), 0.01));
-
-        store.release(-1);
-        assertNull(store.get(recent.getKey()));
-        assertNull(store.get(lockExpiredRecently.getKey()));
+        assertFalse(store.exceedsThreshold(lockExpiredRecently.getKey()));
     }
 
     @Test
@@ -148,13 +134,13 @@ class ConcurrentThrottledSubmissionsStoreTests {
             .expiration(ZonedDateTime.now(Clock.systemUTC()).plusSeconds(25))
             .build();
         throttleSubmissionStore.put(submission);
-        throttleSubmissionStore.release(0.5);
+        throttleSubmissionStore.release();
         assertNotNull(throttleSubmissionStore.get(submission.getKey()));
     }
 
     /**
-     * A store of its own whose records stay for ten minutes after their last failure, so that release, rather than
-     * expiry, is what removes the records a test dates minutes back.
+     * A store of its own whose records stay for ten minutes after their last failure, with a threshold of one failure in
+     * that time, so that records a test dates minutes back are still kept.
      *
      * @return the store
      */

@@ -6,6 +6,7 @@ import org.apereo.cas.configuration.CasConfigurationProperties;
 import org.apereo.cas.configuration.support.Beans;
 import org.apereo.cas.web.support.ThrottledSubmission;
 import org.apereo.cas.web.support.ThrottledSubmissionHandlerInterceptor;
+import org.apereo.cas.web.support.ThrottledSubmissionsStore;
 import com.github.benmanes.caffeine.cache.Cache;
 import com.github.benmanes.caffeine.cache.Caffeine;
 import lombok.AccessLevel;
@@ -57,8 +58,6 @@ public abstract class AbstractThrottledSubmissionHandlerInterceptorAdapter
 
     private final ThrottledSubmissionHandlerConfigurationContext configurationContext;
 
-    private double thresholdRate = -1;
-
     @Getter(AccessLevel.NONE)
     @ToString.Exclude
     private @Nullable Cache<String, Boolean> auditedThrottles;
@@ -83,9 +82,6 @@ public abstract class AbstractThrottledSubmissionHandlerInterceptorAdapter
     @Override
     public void afterPropertiesSet() {
         verifyFailureThrottlingSettings(getConfigurationContext().getCasProperties());
-        val throttle = getConfigurationContext().getCasProperties().getAuthn().getThrottle().getFailure();
-        this.thresholdRate = isFailureThrottlingEnabled() ? (double) throttle.getThreshold() / throttle.getRangeSeconds() : -1;
-        LOGGER.trace("Calculated threshold rate as [{}]", this.thresholdRate);
         this.auditedThrottles = Caffeine.newBuilder()
             .maximumSize(MAX_AUDITED_THROTTLES)
             .expireAfterWrite(getThrottleAuditInterval())
@@ -164,8 +160,8 @@ public abstract class AbstractThrottledSubmissionHandlerInterceptorAdapter
                 LOGGER.atLevel(level).log("Throttling submission from [{}]: the capacity for authentication requests is used up",
                     getClientIpAddress(request));
             } else {
-                LOGGER.atLevel(level).log("Throttling submission from [{}]: authentication failures exceed the threshold rate [{}]",
-                    getClientIpAddress(request), this.thresholdRate);
+                LOGGER.atLevel(level).log("Throttling submission from [{}]: authentication failures reached the threshold [{}] "
+                    + "within [{}] seconds, or the lock window is open", getClientIpAddress(request), getFailureThreshold(), getFailureRange().toSeconds());
             }
             if (audited) {
                 recordThrottle(request);
@@ -189,6 +185,9 @@ public abstract class AbstractThrottledSubmissionHandlerInterceptorAdapter
         if (isFailureThrottlingEnabled() && shouldResponseBeRecordedAsFailure(request, response)) {
             LOGGER.debug("Recording submission failure for request URI [{}]", request.getRequestURI());
             recordSubmissionFailure(request);
+        } else if (isFailureThrottlingEnabled() && ThrottledSubmissionHandlerInterceptor.isAuthenticationSuccess(request)) {
+            LOGGER.debug("Clearing failures after a successful authentication for request URI [{}]", request.getRequestURI());
+            recordSubmissionSuccess(request);
         } else {
             LOGGER.trace("Skipping to record submission failure for [{}] with response status [{}]",
                 request.getRequestURI(), response.getStatus());
@@ -197,8 +196,9 @@ public abstract class AbstractThrottledSubmissionHandlerInterceptorAdapter
 
     /**
      * How long a client throttled for failures should wait before trying again, which the response tells in its
-     * {@code Retry-After} header: until the lock window of its key has closed and its last failure is old enough for
-     * the next attempt to stay below the threshold rate, whichever comes later, since either throttles the next attempt;
+     * {@code Retry-After} header: until the lock window of its key has closed and, when its window of failures counts as
+     * many failures as the threshold, until that window has closed, whichever comes later, since either throttles the
+     * next attempt;
      * in whole seconds, rounded up, and at least one. A client throttled for capacity is told the wait of its bucket
      * instead. It is called once the key is locked: a record outside its lock window has just been locked, by this
      * request or a concurrent one, for the lock window from now, though the store hands back only a first lock.
@@ -216,14 +216,32 @@ public abstract class AbstractThrottledSubmissionHandlerInterceptorAdapter
             ? Optional.of(submission.getExpiration().toInstant())
             : Optional.of(Beans.newDuration(getConfigurationContext().getCasProperties().getAuthn().getThrottle().getFailure()
                 .getThrottleWindowSeconds())).filter(Duration::isPositive).map(now::plus);
-        val rateEnd = Optional.of(this.thresholdRate)
-            .filter(rate -> rate > 0)
-            .map(rate -> submission.getValue().toInstant().plusNanos((long) Math.ceil(TimeUnit.SECONDS.toNanos(1) / rate)));
-        return Stream.of(lockEnd, rateEnd)
+        val windowEnd = Optional.of(submission)
+            .filter(record -> ThrottledSubmissionsStore.isThrottling(record, getFailureThreshold(), getFailureRange()))
+            .map(record -> ThrottledSubmissionsStore.getWindowEnd(record, getFailureRange()));
+        return Stream.of(lockEnd, windowEnd)
             .flatMap(Optional::stream)
             .max(Comparator.naturalOrder())
             .map(until -> Duration.between(now, until).toMillis())
             .map(millis -> Duration.ofSeconds(Math.max(1L, Math.ceilDiv(millis, TimeUnit.SECONDS.toMillis(1)))));
+    }
+
+    /**
+     * How many failures a window of the failure range may count before further attempts are throttled.
+     *
+     * @return the threshold
+     */
+    protected int getFailureThreshold() {
+        return getConfigurationContext().getCasProperties().getAuthn().getThrottle().getFailure().getThreshold();
+    }
+
+    /**
+     * How long a window of failures lasts, from its first failure: the failure range, and at least a second.
+     *
+     * @return the failure range
+     */
+    protected Duration getFailureRange() {
+        return Duration.ofSeconds(Math.max(1, getConfigurationContext().getCasProperties().getAuthn().getThrottle().getFailure().getRangeSeconds()));
     }
 
     protected boolean throttleRequest(final HttpServletRequest request, final HttpServletResponse response) {

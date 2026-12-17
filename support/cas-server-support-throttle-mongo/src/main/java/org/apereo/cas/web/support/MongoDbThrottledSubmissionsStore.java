@@ -61,8 +61,6 @@ public class MongoDbThrottledSubmissionsStore extends AbstractThrottledSubmissio
 
     private static final String FIELD_NODE = "node";
 
-    private static final double MILLISECONDS_PER_SECOND = 1000.0;
-
     private final MongoOperations mongoTemplate;
 
     private final String collectionName;
@@ -111,16 +109,21 @@ public class MongoDbThrottledSubmissionsStore extends AbstractThrottledSubmissio
     }
 
     /**
-     * Record the failure with one update of the key's record, inserting it when the key has none, which keeps a lock
-     * still open for the key and expires the record at the later of the lock and the failure range.
+     * Record the failure with one update of the key's record, inserting it when the key has none, which counts it with
+     * the failures of the record's window, or opens a new window once the record's has passed, keeps a lock still open
+     * for the key and expires the record at the later of the lock and the failure range.
      *
      * @param submission the failure, without a lock
      */
     @Override
     public void recordFailure(final ThrottledSubmission submission) {
         val now = Date.from(Instant.now(Clock.systemUTC()));
+        val failedAt = Date.from(submission.getValue().toInstant());
         val openLock = new Document("$cond", Arrays.asList(
             new Document("$gte", List.of('$' + FIELD_EXPIRATION, now)), '$' + FIELD_EXPIRATION, null));
+        val windowStart = new Document("$ifNull", Arrays.asList('$' + FIELD_FIRST_FAILURE, '$' + FIELD_VALUE));
+        val windowOpen = new Document("$gt", Arrays.asList(
+            new Document("$add", List.of(windowStart, getFailureRange().toMillis())), failedAt));
         val fields = new Document(FIELD_KEY, literal(submission.getKey()))
             .append(FIELD_SUBMISSION_ID, literal(submission.getId()))
             .append(FIELD_USERNAME, literal(submission.getUsername()))
@@ -129,11 +132,11 @@ public class MongoDbThrottledSubmissionsStore extends AbstractThrottledSubmissio
             .append(FIELD_USERNAME_KEY, literal(ThrottledRequestFilter.usernameKey(submission.getUsername())))
             .append(FIELD_ENDPOINT, literal(submission.getEndpoint()))
             .append(FIELD_NODE, literal(submission.getNode()))
-            .append(FIELD_FAILURES, new Document("$add", List.of(new Document("$ifNull", Arrays.asList('$' + FIELD_FAILURES, 0)), 1)))
-            .append(FIELD_FIRST_FAILURE, new Document("$ifNull", Arrays.asList('$' + FIELD_FIRST_FAILURE,
-                new Document("$ifNull", Arrays.asList('$' + FIELD_VALUE, Date.from(submission.getValue().toInstant()))))))
+            .append(FIELD_FAILURES, new Document("$cond", Arrays.asList(windowOpen,
+                new Document("$add", List.of(new Document("$ifNull", Arrays.asList('$' + FIELD_FAILURES, 0)), 1)), 1)))
+            .append(FIELD_FIRST_FAILURE, new Document("$cond", Arrays.asList(windowOpen, windowStart, failedAt)))
             .append(FIELD_LOCKS, new Document("$ifNull", Arrays.asList('$' + FIELD_LOCKS, 0)))
-            .append(FIELD_VALUE, Date.from(submission.getValue().toInstant()))
+            .append(FIELD_VALUE, failedAt)
             .append(FIELD_EXPIRATION, openLock)
             .append(FIELD_EXPIRE_AT, new Document("$max", Arrays.asList(Date.from(getExpirationInstant(submission)), openLock)));
         mongoTemplate.upsert(byKey(submission.getKey()), pipeline(fields), collectionName);
@@ -199,15 +202,13 @@ public class MongoDbThrottledSubmissionsStore extends AbstractThrottledSubmissio
     /**
      * Release the records that no longer throttle anyone with a single delete, so that a failure or a lock that another
      * node writes in the meantime is judged on its new values rather than removed on the strength of old ones.
-     * A record is released once its lock window, if any, has closed and its last failure is older than one failure per
-     * the threshold rate allows; with a threshold rate that is not positive, every record outside a lock window is.
-     *
-     * @param thresholdRate the threshold rate
+     * A record is released once its lock window, if any, has closed and its last failure is older than the failure
+     * range, so that the window of its failures has closed too.
      */
     @Override
-    public void release(final double thresholdRate) {
+    public void release() {
         val now = Instant.now(Clock.systemUTC());
-        val cutOff = thresholdRate > 0 ? now.minusMillis((long) Math.ceil(MILLISECONDS_PER_SECOND / thresholdRate)) : now;
+        val cutOff = now.minus(getFailureRange());
         val criteria = new Criteria().andOperator(
             new Criteria().orOperator(Criteria.where(FIELD_EXPIRATION).is(null), Criteria.where(FIELD_EXPIRATION).lt(Date.from(now))),
             Criteria.where(FIELD_VALUE).lt(Date.from(cutOff)));

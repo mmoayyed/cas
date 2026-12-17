@@ -218,7 +218,8 @@ async function verifyThrottling() {
     await assertDecision(PEP_CREDENTIALS, request, false, "Denied decision before guessing");
     await assertDecision(PEP_CREDENTIALS, request, false, "Denied decision does not count as a failure");
     await post(AUTHZEN_URL, request, {"Authorization": `Basic ${btoa("heimdall-pep:guess-1")}`}, 401);
-    await post(AUTHZEN_URL, request, {"Authorization": `Basic ${btoa("heimdall-pep:guess-2")}`}, 429);
+    await post(AUTHZEN_URL, request, {"Authorization": `Basic ${btoa("heimdall-pep:guess-2")}`}, 401);
+    await post(AUTHZEN_URL, request, {"Authorization": `Basic ${btoa("heimdall-pep:guess-3")}`}, 429);
     await cas.sleep(THROTTLE_WINDOW);
     await assertDecision(PEP_CREDENTIALS, evaluation("alice", "document", "doc-1", "can_read"), true, "Access resumes after the throttle window");
 }

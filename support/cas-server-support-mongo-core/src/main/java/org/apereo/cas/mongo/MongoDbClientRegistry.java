@@ -17,8 +17,9 @@ import org.jspecify.annotations.Nullable;
 
 /**
  * The MongoDB clients CAS creates, each with the feature it was made for, such as the ticket registry or consent.
- * Clients are held weakly, so one that is discarded, such as on a refresh, goes with it, and a client is dropped as soon
- * as it is closed: its cluster reports the closing to a listener added to the client's settings.
+ * Clients are held weakly, so one that is discarded, such as on a refresh, goes with it, and a client is dropped once it
+ * is closed: its cluster reports the closing to a listener added to the client's settings. The driver delivers that report
+ * on its own thread, so a client may still be listed for a moment after it is closed.
  *
  * @author Misagh Moayyed
  * @since 8.2.0

@@ -2,7 +2,6 @@ package org.apereo.cas.mcp.tools;
 
 import module java.base;
 import org.apereo.cas.configuration.CasConfigurationProperties;
-import org.apereo.cas.throttle.AbstractThrottledSubmissionsStore;
 import org.apereo.cas.throttle.AuthenticationThrottlingExecutionPlan;
 import org.apereo.cas.throttle.ThrottledRequestFilter;
 import org.apereo.cas.web.support.ThrottledSubmission;
@@ -71,9 +70,7 @@ public class CasThrottleTools {
             return new ThrottledLogins(settings, interceptorTypes, 0, List.of(),
                 interceptors.isEmpty() ? "Authentication throttling is not turned on" : "No throttle store is available");
         }
-        val thresholdRate = failure.getThreshold() > 0 && failure.getRangeSeconds() > 0
-            ? (double) failure.getThreshold() / failure.getRangeSeconds()
-            : -1D;
+        val range = Duration.ofSeconds(Math.max(1, failure.getRangeSeconds()));
         val usernameKey = StringUtils.isBlank(username) ? null : ThrottledRequestFilter.usernameKey(username);
         val matches = StringUtils.isNotBlank(username) && usernameKey == null
             ? Stream.empty()
@@ -92,7 +89,7 @@ public class CasThrottleTools {
                 submission.getFailures(), format(submission.getFirstFailure()), submission.getLocks(), submission.getEndpoint(),
                 format(submission.getValue()), format(submission.getExpiration()),
                 submission.isStillInExpirationWindow()
-                    || (thresholdRate > 0 && AbstractThrottledSubmissionsStore.exceedsThresholdRate(submission, thresholdRate))))
+                    || (failure.getRangeSeconds() > 0 && ThrottledSubmissionsStore.isThrottling(submission, failure.getThreshold(), range))))
             .toList();
         return new ThrottledLogins(settings, interceptorTypes, count.get(), logins, null);
     }
