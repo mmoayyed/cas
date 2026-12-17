@@ -754,7 +754,7 @@ The [MCP server](../installation/Admin-MCP-Server.html) offers more tools, promp
   [Authentication throttling](../authentication/Configuring-Authentication-Throttling-Failure.html) counts failed
   attempts: once the range since the first failure (`cas.authn.throttle.failure.range-seconds`{: .cas-setting}) counts as
   many failures as the threshold (`cas.authn.throttle.failure.threshold`{: .cas-setting}), further attempts are refused
-  until the range has passed, and a successful login clears the count. The threshold used to act only as a rate against
+  until the range has passed, and a successful login clears the count of that user. The threshold used to act only as a rate against
   the last failure, so a single quick mistake was throttled while one guess every few seconds was never throttled.
   Deployments should review both settings against the new meaning; a lock window now only matters when it is longer
   than the range.

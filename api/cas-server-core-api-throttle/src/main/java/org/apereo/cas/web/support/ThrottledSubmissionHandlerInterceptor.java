@@ -2,6 +2,7 @@ package org.apereo.cas.web.support;
 
 import module java.base;
 import org.apereo.cas.util.NamedObject;
+import lombok.val;
 import org.jspecify.annotations.NonNull;
 import org.springframework.web.servlet.AsyncHandlerInterceptor;
 import org.springframework.web.servlet.ModelAndView;
@@ -27,7 +28,7 @@ public interface ThrottledSubmissionHandlerInterceptor extends AsyncHandlerInter
     String REQUEST_ATTRIBUTE_AUTHENTICATION_FAILURE = "casThrottledAuthenticationFailure";
 
     /**
-     * Request attribute that marks a successful authentication.
+     * Request attribute that holds the usernames a successful authentication of the request established.
      */
     String REQUEST_ATTRIBUTE_AUTHENTICATION_SUCCESS = "casThrottledAuthenticationSuccess";
 
@@ -52,23 +53,30 @@ public interface ThrottledSubmissionHandlerInterceptor extends AsyncHandlerInter
     }
 
     /**
-     * Mark the request as one that authenticated successfully, so that throttling clears the failures of its key once
-     * the request completes.
+     * Mark the request as one that authenticated successfully, with the usernames the authentication established, such
+     * as the ids of its credentials and of its principal, so that throttling can clear the failures of the request's key
+     * once the request completes, if the key names one of them.
      *
-     * @param request the request
+     * @param request   the request
+     * @param usernames the usernames the authentication established
      */
-    static void markAuthenticationSuccess(final HttpServletRequest request) {
-        request.setAttribute(REQUEST_ATTRIBUTE_AUTHENTICATION_SUCCESS, Boolean.TRUE);
+    static void markAuthenticationSuccess(final HttpServletRequest request, final Collection<String> usernames) {
+        val authenticated = new HashSet<>(getAuthenticatedUsernames(request));
+        usernames.stream().filter(Objects::nonNull).forEach(authenticated::add);
+        request.setAttribute(REQUEST_ATTRIBUTE_AUTHENTICATION_SUCCESS, Set.copyOf(authenticated));
     }
 
     /**
-     * Whether the request was marked as one that authenticated successfully.
+     * The usernames that successful authentications of the request established.
      *
      * @param request the request
-     * @return true if marked
+     * @return the usernames, empty when the request did not authenticate successfully
      */
-    static boolean isAuthenticationSuccess(final HttpServletRequest request) {
-        return Boolean.TRUE.equals(request.getAttribute(REQUEST_ATTRIBUTE_AUTHENTICATION_SUCCESS));
+    @SuppressWarnings("unchecked")
+    static Set<String> getAuthenticatedUsernames(final HttpServletRequest request) {
+        return request.getAttribute(REQUEST_ATTRIBUTE_AUTHENTICATION_SUCCESS) instanceof final Set<?> usernames
+            ? (Set<String>) usernames
+            : Set.of();
     }
 
     /**

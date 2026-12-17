@@ -185,7 +185,7 @@ public abstract class AbstractThrottledSubmissionHandlerInterceptorAdapter
         if (isFailureThrottlingEnabled() && shouldResponseBeRecordedAsFailure(request, response)) {
             LOGGER.debug("Recording submission failure for request URI [{}]", request.getRequestURI());
             recordSubmissionFailure(request);
-        } else if (isFailureThrottlingEnabled() && ThrottledSubmissionHandlerInterceptor.isAuthenticationSuccess(request)) {
+        } else if (isFailureThrottlingEnabled() && !ThrottledSubmissionHandlerInterceptor.getAuthenticatedUsernames(request).isEmpty()) {
             LOGGER.debug("Clearing failures after a successful authentication for request URI [{}]", request.getRequestURI());
             recordSubmissionSuccess(request);
         } else {

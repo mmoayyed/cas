@@ -33,8 +33,10 @@ Failed attempts are counted in a window that opens with the first failure and la
 counts as many failures as the threshold, every further attempt is refused until the window closes; a failure made after
 it has closed opens a new window, counted from one. For instance, with three failed attempts in ten seconds, the first
 three failures are answered as such, however quickly they come, and the attempts after them are refused until ten
-seconds have passed since the first. A successful authentication clears the failures counted for the client address and
-username, so that earlier mistakes no longer count. The same rule applies wherever failed attempts are kept.
+seconds have passed since the first. A successful authentication of a user clears the failures counted for that user
+and client address, so that earlier mistakes no longer count, unless the user is locked; failures counted for a client
+address alone, such as multifactor token submissions, are never cleared, since everyone at that address shares them.
+The same rule applies wherever failed attempts are kept.
 </p></div>
 
 Once an attempt is throttled, it can be held throttled for a fixed window of time, defined through CAS properties, during

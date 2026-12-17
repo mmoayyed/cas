@@ -22,20 +22,22 @@ public class ThrottleFailureProperties implements Serializable {
     private static final long serialVersionUID = 7647772524660134142L;
 
     /**
-     * Number of failed login attempts for the threshold rate.
+     * Number of failed login attempts counted within the range, from the first of them, after which further attempts
+     * are throttled until the range has passed. A successful login clears the failures counted for its user.
      */
     private int threshold = -1;
 
     /**
-     * Period of time in seconds for the threshold rate.
+     * Period of time in seconds in which failed login attempts are counted toward the threshold, starting with the first
+     * of them.
      */
     private int rangeSeconds = -1;
 
     /**
      * Indicate the number of seconds the account should remain
      * in a locked/throttled state before it can be released
-     * to continue again. If no value is specified, the failure
-     * threshold and rate that is calculated would hold.
+     * to continue again. If no value is specified, the failures
+     * counted within the range alone decide.
      */
     @DurationCapable
     private String throttleWindowSeconds = "0";

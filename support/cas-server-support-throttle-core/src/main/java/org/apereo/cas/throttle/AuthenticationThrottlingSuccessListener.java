@@ -1,17 +1,19 @@
 package org.apereo.cas.throttle;
 
 import module java.base;
+import org.apereo.cas.authentication.Credential;
 import org.apereo.cas.support.events.authentication.CasAuthenticationTransactionCompletedEvent;
 import org.apereo.cas.util.http.HttpRequestUtils;
 import org.apereo.cas.util.spring.CasEventListener;
 import org.apereo.cas.web.support.ThrottledSubmissionHandlerInterceptor;
+import lombok.val;
 import org.springframework.context.event.EventListener;
 
 /**
  * This is {@link AuthenticationThrottlingSuccessListener}, which marks the request in progress as authenticated once
- * an authentication transaction completes successfully, so that throttling clears the failures counted for the request
- * when it completes. It runs as the event is published, on the request's own thread, since the request must still be
- * in progress.
+ * an authentication transaction completes successfully, with the ids of the credentials and of the principal it
+ * established, so that throttling can clear the failures counted for the request when it completes. It runs as the
+ * event is published, on the request's own thread, since the request must still be in progress.
  *
  * @author Misagh Moayyed
  * @since 8.2.0
@@ -19,13 +21,18 @@ import org.springframework.context.event.EventListener;
 public class AuthenticationThrottlingSuccessListener implements CasEventListener {
 
     /**
-     * Mark the request in progress, if any, as authenticated.
+     * Mark the request in progress, if any, as authenticated by the ids of the authentication's credentials and
+     * principal.
      *
      * @param event the event
      */
     @EventListener
     public void handleAuthenticationTransactionCompletedEvent(final CasAuthenticationTransactionCompletedEvent event) {
+        val authentication = event.getAuthentication();
+        val usernames = Stream.concat(authentication.getCredentials().stream().map(Credential::getId),
+                Stream.of(authentication.getPrincipal().getId()))
+            .toList();
         Optional.ofNullable(HttpRequestUtils.getHttpServletRequestFromRequestAttributes())
-            .ifPresent(ThrottledSubmissionHandlerInterceptor::markAuthenticationSuccess);
+            .ifPresent(request -> ThrottledSubmissionHandlerInterceptor.markAuthenticationSuccess(request, usernames));
     }
 }

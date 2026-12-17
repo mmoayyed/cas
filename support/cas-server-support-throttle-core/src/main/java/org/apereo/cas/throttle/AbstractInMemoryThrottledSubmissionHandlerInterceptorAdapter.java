@@ -4,6 +4,7 @@ import module java.base;
 import org.apereo.cas.util.LoggingUtils;
 import org.apereo.cas.web.support.InMemoryThrottledSubmissionHandlerInterceptor;
 import org.apereo.cas.web.support.ThrottledSubmission;
+import org.apereo.cas.web.support.ThrottledSubmissionHandlerInterceptor;
 import org.apereo.cas.web.support.ThrottledSubmissionReceiver;
 import org.apereo.cas.web.support.ThrottledSubmissionsStore;
 import lombok.extern.slf4j.Slf4j;
@@ -65,15 +66,32 @@ public abstract class AbstractInMemoryThrottledSubmissionHandlerInterceptorAdapt
 
     /**
      * Clear the failures of the request's key after a successful authentication, so that earlier failures no longer
-     * count toward the threshold.
+     * count toward the threshold, but only when the key names the user who authenticated: the request's username must
+     * match, as throttling compares usernames, one that the authentication established. A key of the client address
+     * alone, as for multifactor token submissions, is shared by everyone at that address and is never cleared, and
+     * neither is a key whose lock window is still open.
      *
      * @param request the request
      */
     @Override
     public void recordSubmissionSuccess(final HttpServletRequest request) {
+        val usernameKey = ThrottledRequestFilter.usernameKey(getUsernameParameterFromRequest(request));
+        val authenticated = ThrottledSubmissionHandlerInterceptor.getAuthenticatedUsernames(request)
+            .stream()
+            .map(ThrottledRequestFilter::usernameKey)
+            .anyMatch(key -> key != null && key.equals(usernameKey));
+        if (usernameKey == null || !authenticated) {
+            LOGGER.debug("Keeping failures after a successful authentication; the key does not name the authenticated user");
+            return;
+        }
         val key = constructKey(request);
-        LOGGER.debug("Removing throttled submission [{}] after a successful authentication", StringUtils.normalizeSpace(key));
-        getConfigurationContext().getThrottledSubmissionStore().remove(key);
+        val store = getConfigurationContext().getThrottledSubmissionStore();
+        Optional.ofNullable(store.get(key))
+            .filter(submission -> !submission.isStillInExpirationWindow())
+            .ifPresent(_ -> {
+                LOGGER.debug("Removing throttled submission [{}] after a successful authentication", StringUtils.normalizeSpace(key));
+                store.remove(key);
+            });
     }
 
     /**

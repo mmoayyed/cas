@@ -1,6 +1,7 @@
 package org.apereo.cas.web.support;
 
 import module java.base;
+import org.apereo.cas.CasProtocolConstants;
 import org.apereo.cas.audit.AuditTrailExecutionPlanConfigurer;
 import org.apereo.cas.audit.spi.MockAuditTrailManager;
 import org.apereo.cas.authentication.CoreAuthenticationTestUtils;
@@ -81,6 +82,12 @@ class ThrottledSubmissionFailureRecordingTests {
     private static MockHttpServletRequest newRequest(final String address, final String tenant) {
         val request = newRequest(address);
         ClientInfoHolder.getClientInfo().setTenant(tenant);
+        return request;
+    }
+
+    private static MockHttpServletRequest newUserRequest(final String address, final String username) {
+        val request = newRequest(address);
+        request.addParameter(CasProtocolConstants.PARAMETER_USERNAME, username);
         return request;
     }
 
@@ -197,31 +204,58 @@ class ThrottledSubmissionFailureRecordingTests {
     }
 
     /**
-     * A successful authentication clears the failures counted for its key: when the authentication transaction
-     * completes, the request in progress is marked, and the key's record is removed once the request completes.
+     * A successful authentication clears the failures counted for its key only when the key names the user who
+     * authenticated: when the authentication transaction completes, the request in progress is marked with the
+     * usernames it established, and the key's record is removed once the request completes. A success by another user,
+     * a success on a request keyed by its client address alone, as multifactor token submissions are, and a success
+     * while the key's lock window is open leave the record in place.
      */
     @Test
-    void verifySuccessClearsFailures() {
+    void verifySuccessClearsFailuresOfAuthenticatedUserOnly() {
         val previous = ClientInfoHolder.getClientInfo();
         try {
             val address = "10.90.0.1";
+            val key = address + ";frodo";
+            throttle.afterCompletion(newUserRequest(address, "Frodo"), newResponse(401), throttle, null);
             throttle.afterCompletion(newRequest(address), newResponse(401), throttle, null);
-            assertTrue(throttle.exceedsThreshold(newRequest(address)));
-            val succeeded = newRequest(address);
-            RequestContextHolder.setRequestAttributes(new ServletRequestAttributes(succeeded));
-            try {
-                applicationContext.publishEvent(new CasAuthenticationTransactionCompletedEvent(this,
-                    CoreAuthenticationTestUtils.getAuthentication(), ClientInfo.from(succeeded)));
-            } finally {
-                RequestContextHolder.resetRequestAttributes();
-            }
-            assertTrue(ThrottledSubmissionHandlerInterceptor.isAuthenticationSuccess(succeeded));
-            throttle.afterCompletion(succeeded, newResponse(200), throttle, null);
-            assertNull(throttleSubmissionStore.get(address));
-            assertTrue(throttle.preHandle(newRequest(address), new MockHttpServletResponse(), throttle));
+
+            completeAuthentication(newUserRequest(address, "frodo"), "samwise");
+            assertNotNull(throttleSubmissionStore.get(key));
+            completeAuthentication(newRequest(address), "frodo");
+            assertNotNull(throttleSubmissionStore.get(address));
+
+            val lock = ZonedDateTime.now(ZoneOffset.UTC).plusMinutes(5);
+            throttleSubmissionStore.put(Objects.requireNonNull(throttleSubmissionStore.get(key)).withExpiration(lock));
+            completeAuthentication(newUserRequest(address, "frodo"), "frodo");
+            assertTrue(Objects.requireNonNull(throttleSubmissionStore.get(key)).isStillInExpirationWindow());
+
+            throttleSubmissionStore.put(Objects.requireNonNull(throttleSubmissionStore.get(key)).withExpiration(null));
+            completeAuthentication(newUserRequest(address, " FRODO "), "frodo");
+            assertNull(throttleSubmissionStore.get(key));
+            assertTrue(throttle.preHandle(newUserRequest(address, "frodo"), new MockHttpServletResponse(), throttle));
+            assertNotNull(throttleSubmissionStore.get(address));
         } finally {
             ClientInfoHolder.setClientInfo(previous);
         }
+    }
+
+    /**
+     * Complete the request as one whose authentication of the given principal succeeded: the authentication event is
+     * published while the request is in progress, and the request then completes.
+     *
+     * @param request   the request
+     * @param principal the authenticated principal
+     */
+    private void completeAuthentication(final MockHttpServletRequest request, final String principal) {
+        RequestContextHolder.setRequestAttributes(new ServletRequestAttributes(request));
+        try {
+            applicationContext.publishEvent(new CasAuthenticationTransactionCompletedEvent(this,
+                CoreAuthenticationTestUtils.getAuthentication(principal), ClientInfo.from(request)));
+        } finally {
+            RequestContextHolder.resetRequestAttributes();
+        }
+        assertTrue(ThrottledSubmissionHandlerInterceptor.getAuthenticatedUsernames(request).contains(principal));
+        throttle.afterCompletion(request, newResponse(200), throttle, null);
     }
 
     @Test
