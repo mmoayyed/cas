@@ -70,11 +70,13 @@ public class ThrottledSubmissionHandlerEndpoint extends BaseCasRestActuatorEndpo
         parameters = @Parameter(name = "username", required = false,
             description = "Return only the records submitted for this username, matched the way throttling matches usernames, regardless of case, accents and spacing"))
     public List<ThrottledSubmission> getRecords(@RequestParam(value = "username", required = false) final String username) {
-        val entries = throttledSubmissionsStore.getObject().entries();
-        val matcher = ThrottledRequestFilter.usernameMatcher(username);
-        return entries
-            .filter(submission -> StringUtils.isBlank(username) || matcher.test(submission.getUsername()))
-            .toList();
+        val store = throttledSubmissionsStore.getObject();
+        if (StringUtils.isBlank(username)) {
+            return store.entries().toList();
+        }
+        return Optional.ofNullable(ThrottledRequestFilter.usernameKey(username))
+            .map(usernameKey -> store.find(usernameKey, null).toList())
+            .orElseGet(List::of);
     }
     
     /**
@@ -102,15 +104,12 @@ public class ThrottledSubmissionHandlerEndpoint extends BaseCasRestActuatorEndpo
         @RequestParam(value = "username", required = false) final String username,
         final HttpServletRequest request) {
         if (StringUtils.isNotBlank(username)) {
-            val store = throttledSubmissionsStore.getObject();
-            val matcher = ThrottledRequestFilter.usernameMatcher(username);
-            val keys = store.entries()
-                .filter(submission -> matcher.test(submission.getUsername()))
-                .map(ThrottledSubmission::getKey)
-                .toList();
-            keys.forEach(store::remove);
-            recordRelease(request, "username=%s, removed=%s".formatted(auditedValue(username), keys.size()));
-            return ResponseEntity.ok(Map.of("removed", keys.size()));
+            val removed = (int) Optional.ofNullable(ThrottledRequestFilter.usernameKey(username))
+                .map(usernameKey -> throttledSubmissionsStore.getObject().removeAll(usernameKey, null))
+                .orElse(0L)
+                .longValue();
+            recordRelease(request, "username=%s, removed=%s".formatted(auditedValue(username), removed));
+            return ResponseEntity.ok(Map.of("removed", removed));
         }
         if (StringUtils.isNotBlank(key)) {
             throttledSubmissionsStore.getObject().remove(key);

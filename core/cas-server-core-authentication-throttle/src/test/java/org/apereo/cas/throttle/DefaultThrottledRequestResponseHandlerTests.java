@@ -30,7 +30,7 @@ class DefaultThrottledRequestResponseHandlerTests {
         val handler = new DefaultThrottledRequestResponseHandler("username");
         val response = new MockHttpServletResponse();
         assertFalse(handler.handle(request, response));
-        assertEquals(HttpStatus.SC_LOCKED, response.getStatus());
+        assertEquals(HttpStatus.SC_TOO_MANY_REQUESTS, response.getStatus());
         assertTrue(Objects.requireNonNull(response.getErrorMessage()).contains("[casuser]"));
     }
 
@@ -61,7 +61,7 @@ class DefaultThrottledRequestResponseHandlerTests {
                 ClientInfoExtractionOptions.builder().alternateLocalAddrHeaderName("X-Forwarded-For").build()));
             val response = new MockHttpServletResponse();
             assertFalse(new DefaultThrottledRequestResponseHandler("username").handle(request, response));
-            assertEquals(HttpStatus.SC_LOCKED, response.getStatus());
+            assertEquals(HttpStatus.SC_TOO_MANY_REQUESTS, response.getStatus());
             val message = response.getErrorMessage();
             assertNotNull(message);
             assertTrue(message.contains("[casuser 2026-12-12 INFO forged]"));

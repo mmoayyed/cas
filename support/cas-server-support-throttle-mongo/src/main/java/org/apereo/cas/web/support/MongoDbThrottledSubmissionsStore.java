@@ -4,6 +4,7 @@ import module java.base;
 import org.apereo.cas.configuration.CasConfigurationProperties;
 import org.apereo.cas.mongo.MongoDbConnectionFactory;
 import org.apereo.cas.throttle.AbstractThrottledSubmissionsStore;
+import org.apereo.cas.throttle.ThrottledRequestFilter;
 import org.apereo.cas.util.DigestUtils;
 import lombok.extern.slf4j.Slf4j;
 import lombok.val;
@@ -48,6 +49,18 @@ public class MongoDbThrottledSubmissionsStore extends AbstractThrottledSubmissio
 
     private static final String FIELD_TENANT = "tenant";
 
+    private static final String FIELD_USERNAME_KEY = "usernameKey";
+
+    private static final String FIELD_FAILURES = "failures";
+
+    private static final String FIELD_FIRST_FAILURE = "firstFailure";
+
+    private static final String FIELD_LOCKS = "locks";
+
+    private static final String FIELD_ENDPOINT = "endpoint";
+
+    private static final String FIELD_NODE = "node";
+
     private static final double MILLISECONDS_PER_SECOND = 1000.0;
 
     private final MongoOperations mongoTemplate;
@@ -75,7 +88,10 @@ public class MongoDbThrottledSubmissionsStore extends AbstractThrottledSubmissio
                                         final boolean dropCollection) {
         MongoDbConnectionFactory.createCollection(mongoTemplate, collectionName, dropCollection);
         val expireAtIndex = new Index().on(FIELD_EXPIRE_AT, Sort.Direction.ASC).expire(0);
-        MongoDbConnectionFactory.createOrUpdateIndexes(mongoTemplate, mongoTemplate.getCollection(collectionName), List.of(expireAtIndex));
+        val usernameIndex = new Index().on(FIELD_USERNAME_KEY, Sort.Direction.ASC);
+        val addressIndex = new Index().on(FIELD_CLIENT_IP_ADDRESS, Sort.Direction.ASC);
+        MongoDbConnectionFactory.createOrUpdateIndexes(mongoTemplate, mongoTemplate.getCollection(collectionName),
+            List.of(expireAtIndex, usernameIndex, addressIndex));
     }
 
     @Override
@@ -110,6 +126,13 @@ public class MongoDbThrottledSubmissionsStore extends AbstractThrottledSubmissio
             .append(FIELD_USERNAME, literal(submission.getUsername()))
             .append(FIELD_CLIENT_IP_ADDRESS, literal(submission.getClientIpAddress()))
             .append(FIELD_TENANT, literal(submission.getTenant()))
+            .append(FIELD_USERNAME_KEY, literal(ThrottledRequestFilter.usernameKey(submission.getUsername())))
+            .append(FIELD_ENDPOINT, literal(submission.getEndpoint()))
+            .append(FIELD_NODE, literal(submission.getNode()))
+            .append(FIELD_FAILURES, new Document("$add", List.of(new Document("$ifNull", Arrays.asList('$' + FIELD_FAILURES, 0)), 1)))
+            .append(FIELD_FIRST_FAILURE, new Document("$ifNull", Arrays.asList('$' + FIELD_FIRST_FAILURE,
+                new Document("$ifNull", Arrays.asList('$' + FIELD_VALUE, Date.from(submission.getValue().toInstant()))))))
+            .append(FIELD_LOCKS, new Document("$ifNull", Arrays.asList('$' + FIELD_LOCKS, 0)))
             .append(FIELD_VALUE, Date.from(submission.getValue().toInstant()))
             .append(FIELD_EXPIRATION, openLock)
             .append(FIELD_EXPIRE_AT, new Document("$max", Arrays.asList(Date.from(getExpirationInstant(submission)), openLock)));
@@ -150,8 +173,8 @@ public class MongoDbThrottledSubmissionsStore extends AbstractThrottledSubmissio
     private static @Nullable ThrottledSubmission firstLock(final ThrottledSubmission submission,
                                                            final @Nullable ThrottledSubmission previous,
                                                            final ZonedDateTime expiration) {
-        val locked = Objects.requireNonNullElse(previous, submission).withExpiration(expiration);
-        return ThrottledSubmissionsStore.isFirstLock(submission, previous) ? locked : null;
+        val locked = ThrottledSubmissionsStore.lockedUntil(submission, previous, expiration);
+        return locked != null && ThrottledSubmissionsStore.isFirstLock(submission, previous) ? locked : null;
     }
 
     @Override
@@ -197,6 +220,50 @@ public class MongoDbThrottledSubmissionsStore extends AbstractThrottledSubmissio
         mongoTemplate.remove(new Query(), collectionName);
     }
 
+    /**
+     * Find the records of a username, of a client address, or of both with a query that the indexes on those fields
+     * answer, rather than by reading every record.
+     *
+     * @param usernameKey     the username as throttling compares usernames, or null for any
+     * @param clientIpAddress the client address, or null for any
+     * @return the matching records
+     */
+    @Override
+    public Stream<ThrottledSubmission> find(final @Nullable String usernameKey, final @Nullable String clientIpAddress) {
+        if (usernameKey == null && clientIpAddress == null) {
+            return entries();
+        }
+        return mongoTemplate.find(byCriteria(usernameKey, clientIpAddress), Document.class, collectionName)
+            .stream()
+            .map(MongoDbThrottledSubmissionsStore::toThrottledSubmission);
+    }
+
+    /**
+     * Remove the records of a username, of a client address, or of both with a single delete.
+     *
+     * @param usernameKey     the username as throttling compares usernames, or null for any
+     * @param clientIpAddress the client address, or null for any
+     * @return how many records were removed
+     */
+    @Override
+    public long removeAll(final @Nullable String usernameKey, final @Nullable String clientIpAddress) {
+        if (usernameKey == null && clientIpAddress == null) {
+            return 0;
+        }
+        return mongoTemplate.remove(byCriteria(usernameKey, clientIpAddress), collectionName).getDeletedCount();
+    }
+
+    private static Query byCriteria(final @Nullable String usernameKey, final @Nullable String clientIpAddress) {
+        val criteria = new ArrayList<Criteria>();
+        if (usernameKey != null) {
+            criteria.add(Criteria.where(FIELD_USERNAME_KEY).is(usernameKey));
+        }
+        if (clientIpAddress != null) {
+            criteria.add(Criteria.where(FIELD_CLIENT_IP_ADDRESS).is(clientIpAddress));
+        }
+        return Query.query(new Criteria().andOperator(criteria));
+    }
+
 
     /**
      * Lock the key's record unless a lock is still open for it, and return the record as it was before.
@@ -207,7 +274,10 @@ public class MongoDbThrottledSubmissionsStore extends AbstractThrottledSubmissio
             Criteria.where(FIELD_EXPIRATION).is(null),
             Criteria.where(FIELD_EXPIRATION).lt(Date.from(Instant.now(Clock.systemUTC()))));
         val query = Query.query(new Criteria().andOperator(Criteria.where(FIELD_ID).is(DigestUtils.sha256(key)), unlocked));
+        val firstLock = new Document("$cond", Arrays.asList(
+            new Document("$eq", Arrays.asList(new Document("$ifNull", Arrays.asList('$' + FIELD_EXPIRATION, null)), null)), 1, 0));
         val fields = new Document(FIELD_EXPIRATION, until)
+            .append(FIELD_LOCKS, new Document("$add", List.of(new Document("$ifNull", Arrays.asList('$' + FIELD_LOCKS, 0)), firstLock)))
             .append(FIELD_EXPIRE_AT, new Document("$max", List.of(until,
                 new Document("$add", List.of('$' + FIELD_VALUE, getFailureRange().toMillis())))));
         val previous = mongoTemplate.findAndModify(query, pipeline(fields),
@@ -222,6 +292,12 @@ public class MongoDbThrottledSubmissionsStore extends AbstractThrottledSubmissio
             .append(FIELD_USERNAME, submission.getUsername())
             .append(FIELD_CLIENT_IP_ADDRESS, submission.getClientIpAddress())
             .append(FIELD_TENANT, submission.getTenant())
+            .append(FIELD_USERNAME_KEY, ThrottledRequestFilter.usernameKey(submission.getUsername()))
+            .append(FIELD_FAILURES, submission.getFailures())
+            .append(FIELD_FIRST_FAILURE, Optional.ofNullable(submission.getFirstFailure()).map(ZonedDateTime::toInstant).map(Date::from).orElse(null))
+            .append(FIELD_LOCKS, submission.getLocks())
+            .append(FIELD_ENDPOINT, submission.getEndpoint())
+            .append(FIELD_NODE, submission.getNode())
             .append(FIELD_VALUE, Date.from(submission.getValue().toInstant()))
             .append(FIELD_EXPIRATION, Optional.ofNullable(submission.getExpiration()).map(ZonedDateTime::toInstant).map(Date::from).orElse(null))
             .append(FIELD_EXPIRE_AT, Date.from(getExpirationInstant(submission)));
@@ -246,8 +322,19 @@ public class MongoDbThrottledSubmissionsStore extends AbstractThrottledSubmissio
             .username(document.getString(FIELD_USERNAME))
             .clientIpAddress(document.getString(FIELD_CLIENT_IP_ADDRESS))
             .tenant(document.getString(FIELD_TENANT))
+            .usernameKey(document.getString(FIELD_USERNAME_KEY))
+            .failures(document.getInteger(FIELD_FAILURES, 0))
+            .firstFailure(Optional.ofNullable(document.getDate(FIELD_FIRST_FAILURE)).map(date -> date.toInstant().atZone(ZoneOffset.UTC)).orElse(null))
+            .locks(document.getInteger(FIELD_LOCKS, 0))
+            .endpoint(document.getString(FIELD_ENDPOINT))
+            .node(document.getString(FIELD_NODE))
             .value(document.getDate(FIELD_VALUE).toInstant().atZone(ZoneOffset.UTC))
             .expiration(Optional.ofNullable(document.getDate(FIELD_EXPIRATION)).map(date -> date.toInstant().atZone(ZoneOffset.UTC)).orElse(null))
             .build();
+    }
+
+    @Override
+    public boolean isExpiringOnItsOwn() {
+        return true;
     }
 }

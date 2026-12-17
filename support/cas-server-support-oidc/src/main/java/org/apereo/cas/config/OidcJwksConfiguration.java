@@ -106,8 +106,8 @@ class OidcJwksConfiguration {
 
             @Scheduled(
                 cron = "${cas.authn.oidc.jwks.rotation.schedule.cron-expression:}",
-                initialDelayString = "${cas.authn.oidc.jwks.rotation.schedule.start-delay:PT60S}",
-                fixedDelayString = "${cas.authn.oidc.jwks.rotation.schedule.repeat-interval:P90D}")
+                initialDelayString = "#{'${cas.authn.oidc.jwks.rotation.schedule.cron-expression:}'.isBlank() ? '${cas.authn.oidc.jwks.rotation.schedule.start-delay:PT60S}' : ''}",
+                fixedDelayString = "#{'${cas.authn.oidc.jwks.rotation.schedule.cron-expression:}'.isBlank() ? '${cas.authn.oidc.jwks.rotation.schedule.repeat-interval:P90D}' : ''}")
             @Override
             public void run() {
                 FunctionUtils.doUnchecked(_ -> {
@@ -125,8 +125,8 @@ class OidcJwksConfiguration {
             @Scheduled(
                 cron = "${cas.authn.oidc.jwks.revocation.schedule.cron-expression:}",
                 zone = "${cas.authn.oidc.jwks.revocation.schedule.cron-time-zone:}",
-                initialDelayString = "${cas.authn.oidc.jwks.revocation.schedule.start-delay:PT60S}",
-                fixedDelayString = "${cas.authn.oidc.jwks.revocation.schedule.repeat-interval:P14D}")
+                initialDelayString = "#{'${cas.authn.oidc.jwks.revocation.schedule.cron-expression:}'.isBlank() ? '${cas.authn.oidc.jwks.revocation.schedule.start-delay:PT60S}' : ''}",
+                fixedDelayString = "#{'${cas.authn.oidc.jwks.revocation.schedule.cron-expression:}'.isBlank() ? '${cas.authn.oidc.jwks.revocation.schedule.repeat-interval:P14D}' : ''}")
             @Override
             public void run() {
                 FunctionUtils.doUnchecked(_ -> {

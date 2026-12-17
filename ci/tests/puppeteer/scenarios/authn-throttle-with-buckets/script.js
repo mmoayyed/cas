@@ -22,8 +22,9 @@ const assert = require("assert");
 
         await cas.logg("Logging in again at once is refused for capacity, whatever the password");
         response = await cas.loginWith(second, "casuser", "Mellon", "#username", "#password", 8000);
-        assert(response.status() === 423, `Second login answered ${response.status()}`);
+        assert(response.status() === 429, `Second login answered ${response.status()}`);
         assert(response.headers()["x-rate-limit-retry-after-seconds"] !== undefined);
+        assert(Number(response.headers()["retry-after"]) >= 1, `Retry-After is ${response.headers()["retry-after"]}`);
         await cas.assertInnerText(second, "#content h2", "Access Denied");
         await cas.assertCookie(second, false);
 

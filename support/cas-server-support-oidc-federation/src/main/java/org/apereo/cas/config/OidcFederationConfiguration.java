@@ -554,8 +554,8 @@ class OidcFederationConfiguration {
         @Scheduled(
             cron = "${cas.authn.oidc.federation.rotation.schedule.cron-expression:}",
             zone = "${cas.authn.oidc.federation.rotation.schedule.cron-time-zone:}",
-            initialDelayString = "${cas.authn.oidc.federation.rotation.schedule.start-delay:PT60S}",
-            fixedDelayString = "${cas.authn.oidc.federation.rotation.schedule.repeat-interval:P90D}")
+            initialDelayString = "#{'${cas.authn.oidc.federation.rotation.schedule.cron-expression:}'.isBlank() ? '${cas.authn.oidc.federation.rotation.schedule.start-delay:PT60S}' : ''}",
+            fixedDelayString = "#{'${cas.authn.oidc.federation.rotation.schedule.cron-expression:}'.isBlank() ? '${cas.authn.oidc.federation.rotation.schedule.repeat-interval:P90D}' : ''}")
         @Override
         public void run() {
             FunctionUtils.doUnchecked(_ -> {
@@ -575,8 +575,10 @@ class OidcFederationConfiguration {
         @Scheduled(
             cron = "${cas.authn.oidc.federation.revocation.schedule.cron-expression:}",
             zone = "${cas.authn.oidc.federation.revocation.schedule.cron-time-zone:}",
-            initialDelayString = "${cas.authn.oidc.federation.revocation.schedule.start-delay:PT60S}",
-            fixedDelayString = "${cas.authn.oidc.federation.revocation.schedule.repeat-interval:P14D}")
+            initialDelayString = "#{'${cas.authn.oidc.federation.revocation.schedule.cron-expression:}'.isBlank()"
+                + " ? '${cas.authn.oidc.federation.revocation.schedule.start-delay:PT60S}' : ''}",
+            fixedDelayString = "#{'${cas.authn.oidc.federation.revocation.schedule.cron-expression:}'.isBlank()"
+                + " ? '${cas.authn.oidc.federation.revocation.schedule.repeat-interval:P14D}' : ''}")
         @Override
         public void run() {
             FunctionUtils.doUnchecked(_ -> {

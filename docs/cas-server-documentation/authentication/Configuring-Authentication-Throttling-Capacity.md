@@ -16,7 +16,8 @@ in memory on each CAS node.
 Each bandwidth refills in one of two ways, defined through CAS properties. The greedy refill, the default, returns the
 whole capacity gradually over the bandwidth's duration, so `120` per minute comes back at two per second. The interval
 refill returns a fixed number of tokens at the end of each refill period. A request that finds its bucket empty is refused
-at once by default, and the response carries the number of seconds to wait; waiting for the refill instead can be turned
+at once by default with the status `429`, and the `Retry-After` header of the response carries the number of seconds to
+wait; waiting for the refill instead can be turned
 on through CAS properties, at the cost of holding the request thread for that time.
 
 Capacity throttling applies whether or not [failure throttling](Configuring-Authentication-Throttling-Failure.html) is

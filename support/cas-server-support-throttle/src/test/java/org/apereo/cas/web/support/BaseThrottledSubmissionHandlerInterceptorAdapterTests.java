@@ -21,6 +21,7 @@ import org.apereo.cas.config.CasCoreWebflowAutoConfiguration;
 import org.apereo.cas.config.CasPersonDirectoryAutoConfiguration;
 import org.apereo.cas.config.CasRegisteredServicesTestConfiguration;
 import org.apereo.cas.config.CasThrottlingAutoConfiguration;
+import org.apereo.cas.throttle.ThrottledRequestFilter;
 import org.apereo.cas.util.MockRequestContext;
 import org.apereo.cas.util.RandomUtils;
 import org.apereo.cas.util.spring.boot.SpringBootTestAutoConfigurations;
@@ -92,7 +93,7 @@ public abstract class BaseThrottledSubmissionHandlerInterceptorAdapterTests {
     void verifyThrottle() throws Throwable {
         failLoop(3, 1500, HttpStatus.SC_UNAUTHORIZED);
         await().atMost(Duration.ofSeconds(30))
-            .until(() -> login("mog", "badpassword", IP_ADDRESS).getStatus() == HttpStatus.SC_LOCKED);
+            .until(() -> login("mog", "badpassword", IP_ADDRESS).getStatus() == HttpStatus.SC_TOO_MANY_REQUESTS);
         assertDoesNotThrow(() -> getThrottle().release());
         failLoop(3, 1500, HttpStatus.SC_UNAUTHORIZED);
     }
@@ -120,12 +121,13 @@ public abstract class BaseThrottledSubmissionHandlerInterceptorAdapterTests {
         for (val spelling : spellings) {
             val username = "spelling" + RandomUtils.randomAlphabetic(8).toLowerCase(Locale.ROOT) + "ss";
             assertEquals(HttpStatus.SC_UNAUTHORIZED, login(username, "badpassword", IP_ADDRESS).getStatus());
-            assertEquals(HttpStatus.SC_LOCKED, login(spelling.apply(username), "badpassword", IP_ADDRESS).getStatus());
+            assertEquals(HttpStatus.SC_TOO_MANY_REQUESTS, login(spelling.apply(username), "badpassword", IP_ADDRESS).getStatus());
         }
     }
 
     /**
-     * A request that carries no username is tracked by its client address alone, whatever the store.
+     * A request that carries no username is tracked by its client address alone, whatever the store. The throttled
+     * request is answered with {@code 429} and told in whole seconds how long to wait.
      *
      * @throws Exception in case of any failure
      */
@@ -133,7 +135,9 @@ public abstract class BaseThrottledSubmissionHandlerInterceptorAdapterTests {
     void verifyRequestWithoutUsernameIsThrottledByAddress() throws Exception {
         val address = "2001:db8::%x:%x".formatted(RandomUtils.nextInt(1, 0xFFFF), RandomUtils.nextInt(1, 0xFFFF));
         assertEquals(HttpStatus.SC_UNAUTHORIZED, login(StringUtils.EMPTY, "badpassword", address).getStatus());
-        assertEquals(HttpStatus.SC_LOCKED, login(StringUtils.EMPTY, "badpassword", address).getStatus());
+        val throttled = login(StringUtils.EMPTY, "badpassword", address);
+        assertEquals(HttpStatus.SC_TOO_MANY_REQUESTS, throttled.getStatus());
+        assertTrue(Long.parseLong(Objects.requireNonNull(throttled.getHeader(HttpHeaders.RETRY_AFTER))) >= 1);
     }
 
     /**
@@ -149,12 +153,12 @@ public abstract class BaseThrottledSubmissionHandlerInterceptorAdapterTests {
         val username = "locked-" + UUID.randomUUID();
         assertEquals(HttpStatus.SC_UNAUTHORIZED, login(username, "badpassword", IP_ADDRESS).getStatus());
         await().atMost(Duration.ofSeconds(30))
-            .until(() -> login(username, "badpassword", IP_ADDRESS).getStatus() == HttpStatus.SC_LOCKED);
+            .until(() -> login(username, "badpassword", IP_ADDRESS).getStatus() == HttpStatus.SC_TOO_MANY_REQUESTS);
         val records = store.entries().filter(record -> Strings.CI.equals(username, record.getUsername())).toList();
         assertEquals(1, records.size());
         assertTrue(records.getFirst().isStillInExpirationWindow());
         getThrottle().release();
-        assertEquals(HttpStatus.SC_LOCKED, login(username, "badpassword", IP_ADDRESS).getStatus());
+        assertEquals(HttpStatus.SC_TOO_MANY_REQUESTS, login(username, "badpassword", IP_ADDRESS).getStatus());
         store.removeIf(record -> Strings.CI.equals(username, record.getUsername()));
         assertEquals(HttpStatus.SC_UNAUTHORIZED, login(username, "badpassword", IP_ADDRESS).getStatus());
     }
@@ -163,8 +167,9 @@ public abstract class BaseThrottledSubmissionHandlerInterceptorAdapterTests {
      * Failures and locks of one key never undo each other, since the store applies each in one operation: a failure
      * keeps a lock still open for the key and drops a closed one; a lock lands on the key's newest failure, is set
      * only while none is open, locks the given submission when the key has no record, and reports only the lock that
-     * turns failures into a throttle, not the renewal of a closed one; and failures recorded from many threads while
-     * the key is being locked keep the lock.
+     * turns failures into a throttle, not the renewal of a closed one; failures recorded from many threads while the key
+     * is being locked keep the lock; records count their failures and locks and keep the time of the first failure, the
+     * endpoint and the node; and records are found and removed by username, regardless of case, and by address.
      *
      * @param store the throttle store
      * @throws Exception in case of any failure
@@ -188,6 +193,12 @@ public abstract class BaseThrottledSubmissionHandlerInterceptorAdapterTests {
             assertEquals(later.getId(), stored.getId());
             assertTrue(stored.isStillInExpirationWindow());
             assertTrue(Math.abs(lockUntil.toEpochSecond() - stored.getExpiration().toEpochSecond()) <= 1);
+            assertEquals(3, stored.getFailures());
+            assertEquals(checked.getValue().toInstant().toEpochMilli(), stored.getFirstFailure().toInstant().toEpochMilli());
+            assertEquals(1, stored.getLocks());
+            assertEquals("/cas/login", stored.getEndpoint());
+            assertEquals("cas-node", stored.getNode());
+            assertEquals("casuser", stored.getUsernameKey());
 
             val closedKey = newKey(keys, address);
             val closed = newFailure(closedKey, address).withExpiration(ZonedDateTime.now(ZoneOffset.UTC).minusSeconds(5));
@@ -220,6 +231,24 @@ public abstract class BaseThrottledSubmissionHandlerInterceptorAdapterTests {
                 }
                 assertTrue(Objects.requireNonNull(store.get(racedKey)).isStillInExpirationWindow());
             }
+
+            val username = "Found-" + UUID.randomUUID();
+            val otherAddress = "10.71.%s.%s".formatted(RandomUtils.nextInt(1, 255), RandomUtils.nextInt(1, 255));
+            val here = newKey(keys, address);
+            val there = newKey(keys, otherAddress);
+            val someoneElse = newKey(keys, address);
+            store.recordFailure(newFailure(here, address).withUsername(username));
+            store.recordFailure(newFailure(there, otherAddress).withUsername(username));
+            store.recordFailure(newFailure(someoneElse, address).withUsername("someone-" + username));
+            val usernameKey = ThrottledRequestFilter.usernameKey(' ' + username.toUpperCase(Locale.ROOT) + ' ');
+            assertEquals(Set.of(here, there), keysOf(store.find(usernameKey, null)));
+            assertEquals(Set.of(here), keysOf(store.find(usernameKey, address)));
+            assertEquals(Set.of(there), keysOf(store.find(null, otherAddress)));
+            assertEquals(0, store.removeAll(null, null));
+            assertEquals(2, store.removeAll(usernameKey, null));
+            assertTrue(keysOf(store.find(usernameKey, null)).isEmpty());
+            assertNull(store.get(here));
+            assertNotNull(store.get(someoneElse));
         } finally {
             keys.forEach(store::remove);
         }
@@ -237,7 +266,13 @@ public abstract class BaseThrottledSubmissionHandlerInterceptorAdapterTests {
             .key(key)
             .username("casuser")
             .clientIpAddress(address)
+            .endpoint("/cas/login")
+            .node("cas-node")
             .build();
+    }
+
+    private static Set<String> keysOf(final Stream<ThrottledSubmission> submissions) {
+        return submissions.map(ThrottledSubmission::getKey).collect(Collectors.toSet());
     }
 
     /**

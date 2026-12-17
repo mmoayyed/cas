@@ -62,7 +62,7 @@ description: "Write and review puppeteer scenarios (ci/tests/puppeteer/scenarios
   opens. A scenario that ends or creates sessions just before checking the counts polls `PalantirTicketBrowser.count()`
   until they show (`palantir-search-users`).
 - With the passwordless webflow, sign-in asks for the username first; once a user is throttled, CAS refuses that step
-  with 423 and no password field appears. A scenario that fails sign-ins to throttle a user stops once the password
+  with 429 (and a `Retry-After` header) and no password field appears. A scenario that fails sign-ins to throttle a user stops once the password
   field is not offered, rather than counting on a fixed number of attempts.
 - A token exchange for an application whose token exchange policy lists `allowedResources` must name one of them
   (`resource`), or it is refused before anything else is checked (`oidc-token-exchange`).

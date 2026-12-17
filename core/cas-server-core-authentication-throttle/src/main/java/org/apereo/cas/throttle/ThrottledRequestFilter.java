@@ -104,6 +104,17 @@ public interface ThrottledRequestFilter extends Ordered {
     }
 
     /**
+     * The username as throttling compares usernames, regardless of case, accents and spacing: normalized, then folded.
+     * Stores keep it with each record so that a username's records can be looked up by it.
+     *
+     * @param username the username
+     * @return the username key, or null when there is no username
+     */
+    static @Nullable String usernameKey(final @Nullable String username) {
+        return Optional.ofNullable(normalizeUsername(username)).map(ThrottledRequestFilter::foldUsername).orElse(null);
+    }
+
+    /**
      * A test of whether usernames count as the same user as the given one for throttling, once normalized and
      * folded. The given username is folded once, so the test is cheap to apply to every record of a store.
      *
@@ -111,9 +122,8 @@ public interface ThrottledRequestFilter extends Ordered {
      * @return the test, which matches nothing if nothing is left of the username once normalized
      */
     static Predicate<String> usernameMatcher(final @Nullable String username) {
-        val expected = Optional.ofNullable(normalizeUsername(username)).map(ThrottledRequestFilter::foldUsername);
-        return candidate -> expected.isPresent()
-            && Optional.ofNullable(normalizeUsername(candidate)).map(ThrottledRequestFilter::foldUsername).equals(expected);
+        val expected = usernameKey(username);
+        return candidate -> expected != null && expected.equals(usernameKey(candidate));
     }
 
     /**

@@ -25,5 +25,7 @@ class DefaultDelegatedClientAuthenticationFailureEvaluatorTests {
                 mock(DelegatedClientAuthenticationConfigurationContext.class));
         val optModelAndView = evaluator.evaluate(new MockHttpServletRequest(), HttpStatus.LOCKED.value());
         assertEquals("error/%s".formatted(HttpStatus.LOCKED.value()), optModelAndView.orElseThrow().getViewName());
+        val tooManyRequests = evaluator.evaluate(new MockHttpServletRequest(), HttpStatus.TOO_MANY_REQUESTS.value());
+        assertEquals("error/%s".formatted(HttpStatus.TOO_MANY_REQUESTS.value()), tooManyRequests.orElseThrow().getViewName());
     }
 }

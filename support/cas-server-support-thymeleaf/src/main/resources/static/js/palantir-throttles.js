@@ -1,11 +1,9 @@
 async function initializeThrottlesOperations() {
     const throttlesTable = palantirDataTable($("#throttlesTable"), {
         columnDefs: [
-            {width: "15%", targets: 1},
-            {width: "10%", targets: 2},
-            {width: "15%", targets: 3},
-            {width: "10%", targets: 4},
-            {width: "20%", targets: 5}
+            {width: "15%", targets: 0},
+            {width: "10%", targets: [1, 2, 8]},
+            {className: "text-end", targets: [3, 4]}
         ]
     });
 
@@ -56,6 +54,20 @@ async function initializeThrottlesOperations() {
 
     function throttledValue(value) {
         return `${palantirCode(value ?? "")}`;
+    }
+
+    /**
+     * Show the tenant column only while a listed attempt was made in a tenant, so that deployments without tenants
+     * see no empty column.
+     *
+     * @param records the listed records
+     */
+    function showThrottlesTenantColumn(records) {
+        const column = throttlesTable.column(10);
+        const visible = records.some(record => Boolean(record.tenant));
+        if (column.visible() !== visible) {
+            column.visible(visible);
+        }
     }
 
     function showThrottlesUsername(count) {
@@ -109,14 +121,20 @@ async function initializeThrottlesOperations() {
             }
             replacePalantirTableRows(throttlesTable, response.map(record => ({
                 0: throttledValue(record.key),
-                1: throttledValue(record.id),
-                2: throttledValue(record.value),
-                3: PalantirEntityLinks.user(record.username, throttledValue(record.username)),
-                4: throttledValue(record.clientIpAddress),
-                5: throttledValue(record.expiration),
+                1: PalantirEntityLinks.user(record.username, throttledValue(record.username)),
+                2: throttledValue(record.clientIpAddress),
+                3: String(record.failures ?? 0),
+                4: String(record.locks ?? 0),
+                5: throttledValue(record.firstFailure),
+                6: throttledValue(record.value),
+                7: throttledValue(record.expiration),
+                8: throttledValue(record.endpoint),
+                9: throttledValue(record.node),
+                10: throttledValue(record.tenant),
                 key: record.key,
                 username: record.username ?? ""
             })));
+            showThrottlesTenantColumn(response);
             showThrottlesUsername(response.length);
         }).fail((xhr, status, error) => {
             if (lookup !== throttlesLookup) {

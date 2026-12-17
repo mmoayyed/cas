@@ -91,6 +91,9 @@ without Gradle is in `cas-handoff`; general conventions stay in AGENTS.md.
 - No `@Component`/`@Service` in main code. Test configuration classes are `@TestConfiguration`, never `@Configuration`.
 - Request mappings use `@GetMapping`/`@PostMapping`/... rather than `@RequestMapping(method = RequestMethod.X)`.
 - Tests use inline `@TestPropertySource(properties = ...)`, not `locations`.
+- A `@Scheduled` job whose `cron` comes from a property also defines its start delay and repeat interval as SpEL that
+  resolves to empty once a cron expression is set (`"#{'${X.cron-expression:}'.isBlank() ? '${X.start-delay:PT10S}' : ''}"`);
+  Spring refuses `initialDelay`/`fixedDelay` next to `cron` and the application fails to start.
 
 ## Logging, randomness, collections, exceptions
 

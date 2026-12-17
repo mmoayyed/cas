@@ -30,7 +30,7 @@ public class DefaultDelegatedClientAuthenticationFailureEvaluator implements Del
 
     @Override
     public Optional<ModelAndView> evaluate(final HttpServletRequest request, final int status) {
-        if (status == HttpStatus.LOCKED.value()) {
+        if (status == HttpStatus.LOCKED.value() || status == HttpStatus.TOO_MANY_REQUESTS.value()) {
             return Optional.of(new ModelAndView("error/%s".formatted(status), new HashMap<>()));
         }
         val params = request.getParameterMap();

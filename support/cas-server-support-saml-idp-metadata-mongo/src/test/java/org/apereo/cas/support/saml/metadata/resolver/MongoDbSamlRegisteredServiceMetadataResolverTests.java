@@ -118,7 +118,8 @@ class MongoDbSamlRegisteredServiceMetadataResolverTests extends BaseMongoDbSamlM
 
     /**
      * Documents stored at the same moment from many threads each get an id of their own, so that none overwrites
-     * another in the collection, as the tests of this class do when they run in parallel.
+     * another in the collection, as the tests of this class do when they run in parallel. Ids are random, so that other
+     * nodes do not assign the same ones either, and stay below 2^53, so that JavaScript reads them exactly.
      *
      * @throws Throwable the throwable
      */
@@ -129,6 +130,7 @@ class MongoDbSamlRegisteredServiceMetadataResolverTests extends BaseMongoDbSamlM
             .mapToObj(_ -> new SamlMetadataDocument().assignIdIfNecessary().getId())
             .collect(Collectors.toSet());
         assertEquals(10_000, ids.size());
+        assertTrue(ids.stream().allMatch(id -> id > 0 && id < 1L << 53));
         val documents = IntStream.range(0, 32).parallel()
             .mapToObj(_ -> metadataManager.store(newDocument()))
             .toList();

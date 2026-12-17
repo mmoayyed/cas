@@ -47,6 +47,38 @@ public class ThrottledSubmission implements Serializable {
      */
     private final String tenant;
 
+    /**
+     * The username as throttling compares usernames, regardless of case, accents and spacing, which stores index so that
+     * a username's records are found without reading every record.
+     */
+    private final String usernameKey;
+
+    /**
+     * How many failures were recorded for the key since its record was created, which is when the first of them was
+     * recorded and lasts while the record can throttle anyone.
+     */
+    private final int failures;
+
+    /**
+     * When the first of the failures counted for the key was recorded.
+     */
+    private final ZonedDateTime firstFailure;
+
+    /**
+     * How many times failures of the key turned into a throttle since its record was created.
+     */
+    private final int locks;
+
+    /**
+     * The endpoint the last failure was submitted to.
+     */
+    private final String endpoint;
+
+    /**
+     * The CAS node that recorded the last failure.
+     */
+    private final String node;
+
     private ZonedDateTime expiration;
 
     /**

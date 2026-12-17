@@ -11,7 +11,6 @@ import com.fasterxml.jackson.annotation.JsonInclude;
 import lombok.RequiredArgsConstructor;
 import lombok.val;
 import org.apache.commons.lang3.StringUtils;
-import org.apache.commons.lang3.Strings;
 import org.jspecify.annotations.Nullable;
 import org.springframework.ai.mcp.annotation.McpTool;
 import org.springframework.ai.mcp.annotation.McpToolParam;
@@ -46,7 +45,8 @@ public class CasThrottleTools {
      * @return the throttle settings and the matching records
      */
     @McpTool(description = "Find failed login attempts that CAS authentication throttling is tracking, and whether each one is "
-        + "throttled (locked out) right now: username, client IP address, tenant, time of the last failure and the end of the lock. "
+        + "throttled (locked out) right now: username, client IP address, tenant, how many failures and locks, the first and "
+        + "last failure, the endpoint of the last failure and the end of the lock. "
         + "Also reports the failure threshold, range and lock window. Covers every throttle store: in memory, Hazelcast, "
         + "a database, MongoDB or Redis. At most " + MAX_RECORDS + " records are returned, most recent first."
         + CasMcpToolDescriptions.UNTRUSTED_DATA,
@@ -74,13 +74,14 @@ public class CasThrottleTools {
         val thresholdRate = failure.getThreshold() > 0 && failure.getRangeSeconds() > 0
             ? (double) failure.getThreshold() / failure.getRangeSeconds()
             : -1D;
-        val usernameMatcher = ThrottledRequestFilter.usernameMatcher(username);
+        val usernameKey = StringUtils.isBlank(username) ? null : ThrottledRequestFilter.usernameKey(username);
+        val matches = StringUtils.isNotBlank(username) && usernameKey == null
+            ? Stream.empty()
+            : (Stream<?>) store.find(usernameKey, StringUtils.trimToNull(clientIpAddress));
         val newest = new PriorityQueue<>(NEWEST_LAST);
         val count = new AtomicLong();
-        ((Stream<?>) store.entries())
+        matches
             .map(ThrottledSubmission.class::cast)
-            .filter(submission -> StringUtils.isBlank(username) || usernameMatcher.test(submission.getUsername()))
-            .filter(submission -> StringUtils.isBlank(clientIpAddress) || Strings.CS.equals(submission.getClientIpAddress(), clientIpAddress))
             .forEach(submission -> {
                 count.incrementAndGet();
                 keepNewest(newest, submission);
@@ -88,6 +89,7 @@ public class CasThrottleTools {
         val logins = newest.stream()
             .sorted(NEWEST_LAST.reversed())
             .map(submission -> new ThrottledLogin(submission.getUsername(), submission.getClientIpAddress(), submission.getTenant(),
+                submission.getFailures(), format(submission.getFirstFailure()), submission.getLocks(), submission.getEndpoint(),
                 format(submission.getValue()), format(submission.getExpiration()),
                 submission.isStillInExpirationWindow()
                     || (thresholdRate > 0 && AbstractThrottledSubmissionsStore.exceedsThresholdRate(submission, thresholdRate))))
@@ -123,6 +125,7 @@ public class CasThrottleTools {
 
     @JsonInclude(JsonInclude.Include.NON_NULL)
     public record ThrottledLogin(@Nullable String username, @Nullable String clientIpAddress, @Nullable String tenant,
+                                 int failures, @Nullable String firstFailure, int locks, @Nullable String endpoint,
                                  @Nullable String lastFailure,
                                  @Nullable String lockedUntil, boolean throttled) {
     }

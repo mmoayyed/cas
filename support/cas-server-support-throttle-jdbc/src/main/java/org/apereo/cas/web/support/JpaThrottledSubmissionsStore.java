@@ -3,6 +3,7 @@ package org.apereo.cas.web.support;
 import module java.base;
 import org.apereo.cas.configuration.CasConfigurationProperties;
 import org.apereo.cas.throttle.AbstractThrottledSubmissionsStore;
+import org.apereo.cas.throttle.ThrottledRequestFilter;
 import org.apereo.cas.util.DigestUtils;
 import lombok.extern.slf4j.Slf4j;
 import lombok.val;
@@ -15,6 +16,7 @@ import jakarta.persistence.EntityManager;
 import jakarta.persistence.LockModeType;
 import jakarta.persistence.LockTimeoutException;
 import jakarta.persistence.PessimisticLockException;
+import jakarta.persistence.Query;
 
 /**
  * This is {@link JpaThrottledSubmissionsStore}, which keeps throttled submissions in a relational database,
@@ -73,7 +75,7 @@ public class JpaThrottledSubmissionsStore extends AbstractThrottledSubmissionsSt
     public void recordFailure(final ThrottledSubmission submission) {
         inTransaction(submission.getKey(), () -> {
             val existing = findForUpdate(submission.getKey());
-            val failure = ThrottledSubmissionsStore.failureKeepingOpenLock(submission,
+            val failure = ThrottledSubmissionsStore.mergedFailure(submission,
                 Optional.ofNullable(existing).map(JpaThrottledSubmissionsStore::toThrottledSubmission).orElse(null));
             return store(existing, failure);
         });
@@ -147,6 +149,60 @@ public class JpaThrottledSubmissionsStore extends AbstractThrottledSubmissionsSt
         transactionTemplate.executeWithoutResult(_ -> entityManager.createQuery("DELETE FROM " + ENTITY_NAME + " r").executeUpdate());
     }
 
+    /**
+     * Find the records of a username, of a client address, or of both with a query that the indexes on those columns
+     * answer, rather than by reading every record.
+     *
+     * @param usernameKey     the username as throttling compares usernames, or null for any
+     * @param clientIpAddress the client address, or null for any
+     * @return the matching records
+     */
+    @Override
+    public Stream<ThrottledSubmission> find(final @Nullable String usernameKey, final @Nullable String clientIpAddress) {
+        if (usernameKey == null && clientIpAddress == null) {
+            return entries();
+        }
+        val records = transactionTemplate.execute(_ -> withCriteria(entityManager.createQuery(
+                "SELECT r FROM " + ENTITY_NAME + " r WHERE " + criteria(usernameKey, clientIpAddress), JpaThrottledSubmission.class),
+            usernameKey, clientIpAddress).getResultList());
+        return Objects.requireNonNull(records).stream().map(JpaThrottledSubmissionsStore::toThrottledSubmission);
+    }
+
+    /**
+     * Remove the records of a username, of a client address, or of both with a single statement.
+     *
+     * @param usernameKey     the username as throttling compares usernames, or null for any
+     * @param clientIpAddress the client address, or null for any
+     * @return how many records were removed
+     */
+    @Override
+    public long removeAll(final @Nullable String usernameKey, final @Nullable String clientIpAddress) {
+        if (usernameKey == null && clientIpAddress == null) {
+            return 0;
+        }
+        return Objects.requireNonNull(transactionTemplate.execute(_ -> withCriteria(entityManager.createQuery(
+                "DELETE FROM " + ENTITY_NAME + " r WHERE " + criteria(usernameKey, clientIpAddress)),
+            usernameKey, clientIpAddress).executeUpdate()));
+    }
+
+    private static String criteria(final @Nullable String usernameKey, final @Nullable String clientIpAddress) {
+        return Stream.of(usernameKey != null ? "r.usernameKey = :usernameKey" : null,
+                clientIpAddress != null ? "r.clientIpAddress = :clientIpAddress" : null)
+            .filter(Objects::nonNull)
+            .collect(Collectors.joining(" AND "));
+    }
+
+    private static <Q extends Query> Q withCriteria(final Q query, final @Nullable String usernameKey,
+                                                    final @Nullable String clientIpAddress) {
+        if (usernameKey != null) {
+            query.setParameter("usernameKey", StringUtils.left(usernameKey, MAX_COLUMN_LENGTH));
+        }
+        if (clientIpAddress != null) {
+            query.setParameter("clientIpAddress", clientIpAddress);
+        }
+        return query;
+    }
+
     private @Nullable JpaThrottledSubmission findForUpdate(final String key) {
         return entityManager.find(JpaThrottledSubmission.class, digest(key), LockModeType.PESSIMISTIC_WRITE);
     }
@@ -184,6 +240,12 @@ public class JpaThrottledSubmissionsStore extends AbstractThrottledSubmissionsSt
             .setUsername(StringUtils.abbreviate(submission.getUsername(), MAX_COLUMN_LENGTH))
             .setClientIpAddress(StringUtils.abbreviate(submission.getClientIpAddress(), MAX_COLUMN_LENGTH))
             .setTenant(StringUtils.abbreviate(submission.getTenant(), MAX_COLUMN_LENGTH))
+            .setUsernameKey(StringUtils.left(ThrottledRequestFilter.usernameKey(submission.getUsername()), MAX_COLUMN_LENGTH))
+            .setFailures(submission.getFailures())
+            .setFirstFailureDate(Optional.ofNullable(submission.getFirstFailure()).map(ZonedDateTime::toInstant).orElse(null))
+            .setLocks(submission.getLocks())
+            .setEndpoint(StringUtils.abbreviate(submission.getEndpoint(), MAX_COLUMN_LENGTH))
+            .setNode(StringUtils.abbreviate(submission.getNode(), MAX_COLUMN_LENGTH))
             .setSubmissionDate(submission.getValue().toInstant())
             .setExpirationDate(Optional.ofNullable(submission.getExpiration()).map(ZonedDateTime::toInstant).orElse(null));
     }
@@ -199,6 +261,12 @@ public class JpaThrottledSubmissionsStore extends AbstractThrottledSubmissionsSt
             .username(entity.getUsername())
             .clientIpAddress(entity.getClientIpAddress())
             .tenant(entity.getTenant())
+            .usernameKey(entity.getUsernameKey())
+            .failures(entity.getFailures())
+            .firstFailure(Optional.ofNullable(entity.getFirstFailureDate()).map(date -> date.atZone(ZoneOffset.UTC)).orElse(null))
+            .locks(entity.getLocks())
+            .endpoint(entity.getEndpoint())
+            .node(entity.getNode())
             .value(entity.getSubmissionDate().atZone(ZoneOffset.UTC))
             .expiration(Optional.ofNullable(entity.getExpirationDate()).map(date -> date.atZone(ZoneOffset.UTC)).orElse(null))
             .build();

@@ -264,6 +264,7 @@ class PalantirUserLookup {
                 render: records => PalantirUserLookup.list(records.map(record => ({
                     primary: record.clientIpAddress ?? record.username,
                     secondary: [PalantirUserLookup.when(record.value),
+                        record.failures ? `${record.failures} failed attempt${record.failures === 1 ? "" : "s"}` : null,
                         record.expiration ? `expires ${PalantirUserLookup.when(record.expiration)}` : null],
                     code: record.key,
                     action: {name: "remove-throttle", label: "Remove", data: {key: record.key}}

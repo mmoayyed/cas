@@ -40,7 +40,8 @@ public abstract class AbstractInMemoryThrottledSubmissionHandlerInterceptorAdapt
     /**
      * Record the failure as the key's last failure. A lock that is still open for the key is kept, so that a request
      * that started before the key was locked does not lift the lock when it fails; the store records the failure in
-     * one operation, so that a lock set at the same time is kept too.
+     * one operation, so that a lock set at the same time is kept too. The record also tells the endpoint the failure was
+     * submitted to and the CAS node that recorded it.
      *
      * @param request the request
      */
@@ -54,6 +55,8 @@ public abstract class AbstractInMemoryThrottledSubmissionHandlerInterceptorAdapt
             .username(getUsernameParameterFromRequest(request))
             .clientIpAddress(getClientIpAddress(request))
             .tenant(getTenant())
+            .endpoint(toKeyComponent(request.getRequestURI()))
+            .node(getConfigurationContext().getCasProperties().getHost().getName())
             .build();
         LOGGER.debug("Recording submission failure entry [{}]", submission);
         getConfigurationContext().getThrottledSubmissionStore().recordFailure(submission);

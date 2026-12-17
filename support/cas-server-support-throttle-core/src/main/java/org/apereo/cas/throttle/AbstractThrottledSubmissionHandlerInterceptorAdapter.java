@@ -14,6 +14,7 @@ import lombok.RequiredArgsConstructor;
 import lombok.ToString;
 import lombok.extern.slf4j.Slf4j;
 import lombok.val;
+import org.apache.commons.lang3.BooleanUtils;
 import org.apache.commons.lang3.StringUtils;
 import org.apereo.inspektr.audit.AuditActionContext;
 import org.apereo.inspektr.common.spi.PrincipalResolver;
@@ -22,6 +23,7 @@ import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.event.Level;
 import org.springframework.beans.factory.InitializingBean;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
@@ -88,6 +90,49 @@ public abstract class AbstractThrottledSubmissionHandlerInterceptorAdapter
             .maximumSize(MAX_AUDITED_THROTTLES)
             .expireAfterWrite(getThrottleAuditInterval())
             .build();
+        LOGGER.info("{}", getThrottlingSummary());
+        if (isCleanupRequiredButOff()) {
+            LOGGER.warn("The scheduled cleanup of authentication throttling is turned off, but [{}] removes failed attempts only "
+                + "when cleanup releases them, so they accumulate until removed by hand", describeStore());
+        }
+    }
+
+    /**
+     * A summary of what throttling does, logged when the throttle starts or is rebuilt on a configuration refresh: whether
+     * failure and capacity throttling are on, the failure threshold, range and lock window, where failed attempts are
+     * kept and whether they expire on their own, what the key is made of, and how often the scheduled cleanup runs.
+     *
+     * @return the summary
+     */
+    public String getThrottlingSummary() {
+        val throttle = getConfigurationContext().getCasProperties().getAuthn().getThrottle();
+        val failure = throttle.getFailure();
+        val capacityThrottling = throttle.getBucket4j().isEnabled() && !throttle.getBucket4j().getBandwidth().isEmpty();
+        val store = getConfigurationContext().getThrottledSubmissionStore();
+        val schedule = throttle.getSchedule();
+        val keyedOn = StringUtils.isBlank(throttle.getCore().getHeaderName())
+            ? "client address and username"
+            : "client address, username and header [%s]".formatted(throttle.getCore().getHeaderName());
+        val cleanup = schedule.isEnabled() ? "on, every " + schedule.getRepeatInterval() : "off";
+        return ("Authentication throttling: failure throttling [%s] with a threshold of [%s] failures in [%s] seconds and a lock "
+            + "window of [%s]; capacity throttling [%s]; failed attempts kept in [%s], which %s; keyed on the %s; scheduled "
+            + "cleanup [%s]")
+            .formatted(BooleanUtils.toStringOnOff(isFailureThrottlingEnabled()), failure.getThreshold(), failure.getRangeSeconds(),
+                failure.getThrottleWindowSeconds(), BooleanUtils.toStringOnOff(capacityThrottling), describeStore(),
+                store != null && store.isExpiringOnItsOwn() ? "expires them on its own" : "removes them only when cleanup runs",
+                keyedOn, cleanup);
+    }
+
+    private boolean isCleanupRequiredButOff() {
+        val store = getConfigurationContext().getThrottledSubmissionStore();
+        return isFailureThrottlingEnabled() && store != null && !store.isExpiringOnItsOwn()
+            && !getConfigurationContext().getCasProperties().getAuthn().getThrottle().getSchedule().isEnabled();
+    }
+
+    private String describeStore() {
+        return Optional.ofNullable(getConfigurationContext().getThrottledSubmissionStore())
+            .map(store -> store.getClass().getSimpleName())
+            .orElse("no store");
     }
 
     /**
@@ -126,6 +171,9 @@ public abstract class AbstractThrottledSubmissionHandlerInterceptorAdapter
                 recordThrottle(request);
             }
             updateThrottledSubmission(request);
+            if (!capacityExceeded) {
+                getRetryAfter(request).ifPresent(wait -> response.setHeader(HttpHeaders.RETRY_AFTER, String.valueOf(wait.toSeconds())));
+            }
             return configurationContext.getThrottledRequestResponseHandler().handle(request, response);
         }
         return true;
@@ -145,6 +193,37 @@ public abstract class AbstractThrottledSubmissionHandlerInterceptorAdapter
             LOGGER.trace("Skipping to record submission failure for [{}] with response status [{}]",
                 request.getRequestURI(), response.getStatus());
         }
+    }
+
+    /**
+     * How long a client throttled for failures should wait before trying again, which the response tells in its
+     * {@code Retry-After} header: until the lock window of its key has closed and its last failure is old enough for
+     * the next attempt to stay below the threshold rate, whichever comes later, since either throttles the next attempt;
+     * in whole seconds, rounded up, and at least one. A client throttled for capacity is told the wait of its bucket
+     * instead. It is called once the key is locked: a record outside its lock window has just been locked, by this
+     * request or a concurrent one, for the lock window from now, though the store hands back only a first lock.
+     *
+     * @param request the request
+     * @return the time to wait, or nothing when the request carries no throttled submission
+     */
+    protected Optional<Duration> getRetryAfter(final HttpServletRequest request) {
+        val submission = (ThrottledSubmission) request.getAttribute(ThrottledSubmission.class.getSimpleName());
+        if (submission == null) {
+            return Optional.empty();
+        }
+        val now = Instant.now(Clock.systemUTC());
+        val lockEnd = submission.isStillInExpirationWindow()
+            ? Optional.of(submission.getExpiration().toInstant())
+            : Optional.of(Beans.newDuration(getConfigurationContext().getCasProperties().getAuthn().getThrottle().getFailure()
+                .getThrottleWindowSeconds())).filter(Duration::isPositive).map(now::plus);
+        val rateEnd = Optional.of(this.thresholdRate)
+            .filter(rate -> rate > 0)
+            .map(rate -> submission.getValue().toInstant().plusNanos((long) Math.ceil(TimeUnit.SECONDS.toNanos(1) / rate)));
+        return Stream.of(lockEnd, rateEnd)
+            .flatMap(Optional::stream)
+            .max(Comparator.naturalOrder())
+            .map(until -> Duration.between(now, until).toMillis())
+            .map(millis -> Duration.ofSeconds(Math.max(1L, Math.ceilDiv(millis, TimeUnit.SECONDS.toMillis(1)))));
     }
 
     protected boolean throttleRequest(final HttpServletRequest request, final HttpServletResponse response) {

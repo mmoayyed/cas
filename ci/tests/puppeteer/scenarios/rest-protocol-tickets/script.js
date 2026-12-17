@@ -128,7 +128,7 @@ async function verifyTicketGrantingTicketDeletion() {
  * Bad credentials are answered by RestResourceUtils.createResponseEntityForAuthnFailure: 401 with the
  * handler errors under authentication_exceptions, each as "message:translated message". Throttling covers
  * /v1/** (CasRestThrottleConfiguration); a 401 is recorded as a failure for the address and username, and
- * with a threshold of 2 per 10 seconds the next attempt within 5 seconds is refused with 423, even with
+ * with a threshold of 2 per 10 seconds the next attempt within 5 seconds is refused with 429, even with
  * the right password.
  */
 async function verifyBadCredentialsAndThrottling() {
@@ -146,8 +146,8 @@ async function verifyBadCredentialsAndThrottling() {
     assert(!body.includes("TGT-"));
 
     await cas.log("The next attempt for the same user is throttled, whatever the password");
-    await createTicketGrantingTicket("casuser", "Mellon", 423);
-    await createTicketGrantingTicket("casuser", "BadPassw0rd", 423);
+    await createTicketGrantingTicket("casuser", "Mellon", 429);
+    await createTicketGrantingTicket("casuser", "BadPassw0rd", 429);
 
     await cas.log("Waiting for the failure rate to drop under the threshold");
     await cas.sleep(7000);

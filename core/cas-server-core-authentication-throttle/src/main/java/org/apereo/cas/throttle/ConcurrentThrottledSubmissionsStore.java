@@ -32,4 +32,9 @@ public class ConcurrentThrottledSubmissionsStore extends BaseMappableThrottledSu
             .<String, ThrottledSubmission>build()
             .asMap();
     }
+
+    @Override
+    public boolean isExpiringOnItsOwn() {
+        return true;
+    }
 }

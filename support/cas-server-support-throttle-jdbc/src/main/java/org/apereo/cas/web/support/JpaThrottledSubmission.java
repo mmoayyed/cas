@@ -9,6 +9,7 @@ import lombok.experimental.Accessors;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
+import jakarta.persistence.Index;
 import jakarta.persistence.Table;
 
 /**
@@ -20,7 +21,10 @@ import jakarta.persistence.Table;
  * @since 8.2.0
  */
 @Entity
-@Table(name = "CasThrottledSubmission")
+@Table(name = "CasThrottledSubmission", indexes = {
+    @Index(name = "idx_throttle_username_key", columnList = "USERNAME_KEY"),
+    @Index(name = "idx_throttle_client_ip", columnList = "CLIENT_IP_ADDRESS")
+})
 @Getter
 @Setter
 @ToString
@@ -48,6 +52,24 @@ public class JpaThrottledSubmission implements Serializable {
 
     @Column(name = "TENANT", length = 512)
     private String tenant;
+
+    @Column(name = "USERNAME_KEY", length = 512)
+    private String usernameKey;
+
+    @Column(name = "FAILURES")
+    private int failures;
+
+    @Column(name = "FIRST_FAILURE_DATE")
+    private Instant firstFailureDate;
+
+    @Column(name = "LOCKS")
+    private int locks;
+
+    @Column(name = "ENDPOINT", length = 512)
+    private String endpoint;
+
+    @Column(name = "NODE", length = 512)
+    private String node;
 
     @Column(name = "SUBMISSION_DATE", nullable = false)
     private Instant submissionDate;

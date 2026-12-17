@@ -4,6 +4,7 @@ import module java.base;
 import org.apereo.cas.configuration.CasConfigurationProperties;
 import org.apereo.cas.throttle.BaseMappableThrottledSubmissionsStore;
 import com.hazelcast.map.IMap;
+import com.hazelcast.query.Predicates;
 import lombok.extern.slf4j.Slf4j;
 import lombok.val;
 import org.jspecify.annotations.Nullable;
@@ -16,6 +17,16 @@ import org.jspecify.annotations.Nullable;
  */
 @Slf4j
 public class HazelcastMapThrottledSubmissionsStore<T extends ThrottledSubmission> extends BaseMappableThrottledSubmissionsStore<T> {
+    /**
+     * The field of a record that holds the username as throttling compares usernames, which the map indexes.
+     */
+    public static final String FIELD_USERNAME_KEY = "usernameKey";
+
+    /**
+     * The field of a record that holds the client address, which the map indexes.
+     */
+    public static final String FIELD_CLIENT_IP_ADDRESS = "clientIpAddress";
+
     private static final long KEY_LOCK_LEASE_SECONDS = 10;
 
     public HazelcastMapThrottledSubmissionsStore(final Map<String, T> backingMap,
@@ -62,7 +73,7 @@ public class HazelcastMapThrottledSubmissionsStore<T extends ThrottledSubmission
     @Override
     public void recordFailure(final T submission) {
         withKeyLocked(submission.getKey(), () -> {
-            put(ThrottledSubmissionsStore.failureKeepingOpenLock(submission, get(submission.getKey())));
+            put(ThrottledSubmissionsStore.mergedFailure(submission, get(submission.getKey())));
             return null;
         });
     }
@@ -78,13 +89,35 @@ public class HazelcastMapThrottledSubmissionsStore<T extends ThrottledSubmission
     public @Nullable T lock(final T submission, final ZonedDateTime expiration) {
         return withKeyLocked(submission.getKey(), () -> {
             val existing = get(submission.getKey());
-            val locked = ThrottledSubmissionsStore.lockedUntil(submission, existing, expiration);
+            val locked = Optional.ofNullable(ThrottledSubmissionsStore.lockedUntil(submission, existing, expiration))
+                .map(this::keyed)
+                .orElse(null);
             if (locked == null) {
                 return null;
             }
             put(locked);
             return ThrottledSubmissionsStore.isFirstLock(submission, existing) ? locked : null;
         });
+    }
+
+    /**
+     * Find the records of a username, of a client address, or of both with a query the members of the cluster answer
+     * from the map's indexes on those fields, rather than by pulling every entry to this node.
+     *
+     * @param usernameKey     the username as throttling compares usernames, or null for any
+     * @param clientIpAddress the client address, or null for any
+     * @return the matching records
+     */
+    @Override
+    public Stream<T> find(final @Nullable String usernameKey, final @Nullable String clientIpAddress) {
+        if (usernameKey == null && clientIpAddress == null) {
+            return entries();
+        }
+        val byUsername = usernameKey != null ? Predicates.<String, T>equal(FIELD_USERNAME_KEY, usernameKey) : Predicates.<String, T>alwaysTrue();
+        val byAddress = clientIpAddress != null
+            ? Predicates.<String, T>equal(FIELD_CLIENT_IP_ADDRESS, clientIpAddress)
+            : Predicates.<String, T>alwaysTrue();
+        return ((IMap<String, T>) backingMap).values(Predicates.and(byUsername, byAddress)).stream();
     }
 
     /**
@@ -96,7 +129,7 @@ public class HazelcastMapThrottledSubmissionsStore<T extends ThrottledSubmission
     @Override
     public void put(final T submission) {
         val ttl = Math.max(1, Duration.between(Instant.now(Clock.systemUTC()), getExpirationInstant(submission)).toMillis());
-        ((IMap<String, T>) backingMap).set(submission.getKey(), submission, ttl, TimeUnit.MILLISECONDS, 0, TimeUnit.MILLISECONDS);
+        ((IMap<String, T>) backingMap).set(submission.getKey(), keyed(submission), ttl, TimeUnit.MILLISECONDS, 0, TimeUnit.MILLISECONDS);
     }
 
     private <R> @Nullable R withKeyLocked(final String key, final Supplier<@Nullable R> action) {
@@ -111,5 +144,10 @@ public class HazelcastMapThrottledSubmissionsStore<T extends ThrottledSubmission
                 LOGGER.debug("Lock on throttled submission [{}] expired before it was released", key, e);
             }
         }
+    }
+
+    @Override
+    public boolean isExpiringOnItsOwn() {
+        return true;
     }
 }

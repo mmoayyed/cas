@@ -178,6 +178,7 @@ class MongoDbThrottledSubmissionHandlerInterceptorAdapterTests extends
         @Test
         void verifyThrottle() throws Throwable {
             verifyLockedUntilUnlocked(throttleSubmissionStore);
+            assertTrue(throttleSubmissionStore.isExpiringOnItsOwn());
         }
 
         @Test

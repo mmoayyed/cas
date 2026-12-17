@@ -37,18 +37,28 @@ last recorded failure is more recent than that interval, wherever failed attempt
 </p></div>
 
 Once an attempt is throttled, it can be held throttled for a fixed window of time, defined through CAS properties, during
-which every attempt is refused. Throttled attempts are recorded in the [audit log](../audits/Audits.html) and logged as
+which every attempt is refused. A throttled attempt is answered with the status `429`, and the `Retry-After` header of the
+response tells how many seconds to wait: until the lock window has closed and the last failure is old enough for the
+next attempt to be let through. Throttled attempts are recorded in the [audit log](../audits/Audits.html) and logged as
 warnings once per client address and username, or per client address when they are refused for
 [capacity](Configuring-Authentication-Throttling-Capacity.html), on each CAS node within the failure range or the lock
 window, whichever is longer; further attempts in that time are only logged at debug level. The audit summary and the
 admin dashboard therefore count throttled clients in each such interval rather than individual attempts. A scheduled
 job, every 30 seconds by default, removes the failed attempts that no longer throttle anyone; records kept in memory,
 in Hazelcast, MongoDb and Redis also expire on their own once they can no longer throttle anyone, while records kept in
-a database are only removed by that job, which must therefore stay on. Unlocking a user or an address through the actuator endpoint below, the
+a database are only removed by that job, which must therefore stay on. When throttling starts, CAS logs what it does:
+whether failure and capacity throttling are on, their settings, where failed attempts are kept, what they are keyed on and
+how often the cleanup runs, and warns when failed attempts would only be removed by a cleanup that is turned off. Unlocking a user or an address through the actuator endpoint below, the
 [admin dashboard](../installation/Admin-Dashboard.html) or the [MCP server](../installation/Admin-MCP-Server.html) removes
 its failed attempts and locks, wherever they are kept, and is recorded in the audit log with the administrator who did
 it: as a release of throttled attempts through the endpoint and the dashboard, and as a call of the release tool through
 the MCP server.
+
+Each record tells how many failed attempts were made for its client address and username, and when the first and the last
+of them were made, how many times they were throttled, the endpoint and the CAS node of the last attempt, and when the
+current lock ends. Records kept in a database, MongoDb, Redis or Hazelcast are indexed by username and by client
+address, so that a user or an address is found and unlocked without reading every record; in Hazelcast, the indexes
+apply to a map that CAS defines, not to one already defined in the cluster.
 
 Records carry the [tenant](../multitenancy/Multitenancy-Overview.html) a failed attempt was made in, but failed attempts
 count toward the same throttle whatever the tenant: a tenant authenticates against the accounts of CAS unless configured

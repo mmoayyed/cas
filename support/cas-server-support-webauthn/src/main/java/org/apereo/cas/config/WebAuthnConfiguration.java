@@ -268,8 +268,8 @@ class WebAuthnConfiguration {
         @Scheduled(
             cron = "${cas.authn.mfa.web-authn.cleaner.schedule.cron-expression:}",
             zone = "${cas.authn.mfa.web-authn.cleaner.schedule.cron-time-zone:}",
-            initialDelayString = "${cas.authn.mfa.web-authn.cleaner.schedule.start-delay:PT20S}",
-            fixedDelayString = "${cas.authn.mfa.web-authn.cleaner.schedule.repeat-interval:PT5M}")
+            initialDelayString = "#{'${cas.authn.mfa.web-authn.cleaner.schedule.cron-expression:}'.isBlank() ? '${cas.authn.mfa.web-authn.cleaner.schedule.start-delay:PT20S}' : ''}",
+            fixedDelayString = "#{'${cas.authn.mfa.web-authn.cleaner.schedule.cron-expression:}'.isBlank() ? '${cas.authn.mfa.web-authn.cleaner.schedule.repeat-interval:PT5M}' : ''}")
         @Override
         public void clean() {
             LOGGER.debug("Starting to clean expired devices from repository");

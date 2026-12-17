@@ -126,6 +126,7 @@ class CasHazelcastThrottlingConfigurationTests {
     @Test
     void verifyOperation() {
         assertNotNull(throttleSubmissionStore);
+        assertTrue(throttleSubmissionStore.isExpiringOnItsOwn());
         val submission = ThrottledSubmission.builder().key(UUID.randomUUID().toString()).build();
         throttleSubmissionStore.put(submission);
         assertNotNull(throttleSubmissionStore.get(submission.getKey()));

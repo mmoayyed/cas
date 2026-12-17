@@ -286,8 +286,8 @@ public class CasJdbcAuditAutoConfiguration {
         @Scheduled(
             cron = "${cas.audit.jdbc.schedule.cron-expression:}",
             zone = "${cas.audit.jdbc.schedule.cron-time-zone:}",
-            initialDelayString = "${cas.audit.jdbc.schedule.start-delay:10000}",
-            fixedDelayString = "${cas.audit.jdbc.schedule.repeat-interval:30000}")
+            initialDelayString = "#{'${cas.audit.jdbc.schedule.cron-expression:}'.isBlank() ? '${cas.audit.jdbc.schedule.start-delay:10000}' : ''}",
+            fixedDelayString = "#{'${cas.audit.jdbc.schedule.cron-expression:}'.isBlank() ? '${cas.audit.jdbc.schedule.repeat-interval:30000}' : ''}")
         @Override
         public void clean() {
             jdbcAuditTrailManager.clean();

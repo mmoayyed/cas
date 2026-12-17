@@ -781,9 +781,10 @@ async function verifyThrottlesUsername(page) {
 }
 
 /**
- * Fail to sign in as a user several times from another browser, then unlock that user from the Throttles page: the
- * page asks first, naming the user, removes every throttled attempt of the user in one request, and shows none left.
- * Sign-in asks for the username first; once the user is throttled, CAS refuses that step (423) and no password is
+ * Fail to sign in as a user several times from another browser, then unlock that user from the Throttles page, which
+ * lists how many times the user failed and where the last failure was made: the page asks first, naming the user,
+ * removes every throttled attempt of the user in one request, and shows none left.
+ * Sign-in asks for the username first; once the user is throttled, CAS refuses that step (429) and no password is
  * asked for, which ends the attempts.
  *
  * @param browser the puppeteer browser
@@ -822,6 +823,15 @@ async function verifyUnlockUser(browser, page) {
     await page.evaluate((user) => $("#throttlesUsername").val(user), username);
     await page.click("#filterThrottlesButton");
     await page.waitForSelector("#unlockThrottledUserButton:not([hidden])", {timeout: 10000});
+    const listed = await page.evaluate(() => {
+        const headers = $("#throttlesTable thead th").toArray().map((cell) => cell.textContent.trim());
+        const cells = $("#throttlesTable tbody tr").first().find("td").toArray().map((cell) => cell.textContent.trim());
+        return Object.fromEntries(headers.map((header, index) => [header, cells[index]]));
+    });
+    await cas.log(`Throttled attempt of ${username}: ${JSON.stringify(listed)}`);
+    assert(Number(listed.Failures) >= 1, "The table counts the failed attempts");
+    assert(listed.Endpoint.endsWith("/login") && listed.Node !== "", "The table names the endpoint and node of the last failure");
+    assert(!("Tenant" in listed), "The tenant column is hidden without tenants");
     await page.click("#unlockThrottledUserButton");
     await page.waitForFunction((user) => Swal.isVisible() && Swal.getTitle()?.textContent === `Unlock ${user}?`, {timeout: 10000}, username);
     const [response] = await Promise.all([

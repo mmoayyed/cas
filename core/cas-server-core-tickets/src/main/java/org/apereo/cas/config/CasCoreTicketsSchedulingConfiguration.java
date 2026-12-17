@@ -92,8 +92,8 @@ class CasCoreTicketsSchedulingConfiguration {
         @Scheduled(
             cron = "${cas.ticket.registry.cleaner.schedule.cron-expression:}",
             zone = "${cas.ticket.registry.cleaner.schedule.cron-time-zone:}",
-            initialDelayString = "${cas.ticket.registry.cleaner.schedule.start-delay:PT30S}",
-            fixedDelayString = "${cas.ticket.registry.cleaner.schedule.repeat-interval:PT120S}")
+            initialDelayString = "#{'${cas.ticket.registry.cleaner.schedule.cron-expression:}'.isBlank() ? '${cas.ticket.registry.cleaner.schedule.start-delay:PT30S}' : ''}",
+            fixedDelayString = "#{'${cas.ticket.registry.cleaner.schedule.cron-expression:}'.isBlank() ? '${cas.ticket.registry.cleaner.schedule.repeat-interval:PT120S}' : ''}")
         @Override
         public void run() {
             FunctionUtils.doAndHandle(_ -> ticketRegistryCleaner.clean());

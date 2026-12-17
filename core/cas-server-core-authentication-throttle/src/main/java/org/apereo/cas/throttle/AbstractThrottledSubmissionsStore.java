@@ -2,6 +2,7 @@ package org.apereo.cas.throttle;
 
 import module java.base;
 import org.apereo.cas.configuration.CasConfigurationProperties;
+import org.apereo.cas.configuration.support.Beans;
 import org.apereo.cas.web.support.ThrottledSubmission;
 import org.apereo.cas.web.support.ThrottledSubmissionsStore;
 import lombok.RequiredArgsConstructor;
@@ -105,6 +106,29 @@ public abstract class AbstractThrottledSubmissionsStore<T extends ThrottledSubmi
                 BooleanUtils.toString(result, "may", "may not"));
             return result;
         });
+    }
+
+    /**
+     * The submission with its username key, the username as throttling compares usernames, which stores keep with the
+     * record so that a username's records can be looked up by it.
+     *
+     * @param submission the submission
+     * @return the submission with its username key
+     */
+    @SuppressWarnings("unchecked")
+    protected T keyed(final T submission) {
+        return (T) submission.withUsernameKey(ThrottledRequestFilter.usernameKey(submission.getUsername()));
+    }
+
+    /**
+     * How long a record written now can live at most: the longer of the failure range and the lock window.
+     *
+     * @return the longest lifetime of a record
+     */
+    protected Duration getRecordLifetime() {
+        val window = Beans.newDuration(casProperties.getAuthn().getThrottle().getFailure().getThrottleWindowSeconds());
+        val range = getFailureRange();
+        return window.compareTo(range) > 0 ? window : range;
     }
 
     /**

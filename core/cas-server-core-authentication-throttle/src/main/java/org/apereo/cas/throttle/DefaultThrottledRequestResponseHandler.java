@@ -24,7 +24,8 @@ public class DefaultThrottledRequestResponseHandler implements ThrottledRequestR
     private final String usernameParameter;
 
     /**
-     * Answer the throttled request. The message names the client address the throttle keys on, as resolved for
+     * Answer the throttled request with the status {@code 429}, keeping the {@code Retry-After} header the throttle
+     * set to tell the client how long to wait. The message names the client address the throttle keys on, as resolved for
      * the request, and the username it keys on (the HTTP Basic username of a request starting the login flow, or the
      * submitted username), normalized as the throttle normalizes it, so that a username cannot forge log lines.
      *
@@ -47,7 +48,7 @@ public class DefaultThrottledRequestResponseHandler implements ThrottledRequestR
             val msg = "Access Denied for user ["
                       + StringEscapeUtils.escapeHtml4(username) + "] from IP Address ["
                       + StringEscapeUtils.escapeHtml4(StringUtils.normalizeSpace(clientAddress)) + ']';
-            response.sendError(HttpStatus.SC_LOCKED, msg);
+            response.sendError(HttpStatus.SC_TOO_MANY_REQUESTS, msg);
             LOGGER.warn(msg);
 
             return false;

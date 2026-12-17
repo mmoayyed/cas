@@ -20,8 +20,8 @@ public class InMemoryThrottledSubmissionCleaner implements Runnable {
     @Scheduled(
         cron = "${cas.authn.throttle.schedule.cron-expression:}",
         zone = "${cas.authn.throttle.schedule.cron-time-zone:}",
-        initialDelayString = "${cas.authn.throttle.schedule.start-delay:PT10S}",
-        fixedDelayString = "${cas.authn.throttle.schedule.repeat-interval:PT30S}")
+        initialDelayString = "#{'${cas.authn.throttle.schedule.cron-expression:}'.isBlank() ? '${cas.authn.throttle.schedule.start-delay:PT10S}' : ''}",
+        fixedDelayString = "#{'${cas.authn.throttle.schedule.cron-expression:}'.isBlank() ? '${cas.authn.throttle.schedule.repeat-interval:PT30S}' : ''}")
     public void run() {
         val handlers = authenticationThrottlingExecutionPlan.getAuthenticationThrottleInterceptors();
         handlers

@@ -22,6 +22,7 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.context.annotation.Bean;
 import org.springframework.core.Ordered;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
@@ -90,7 +91,10 @@ class ThrottledSubmissionFailureRecordingTests {
         throttle.postHandle(request, response, throttle, null);
         assertFalse(throttleSubmissionStore.contains(address));
         throttle.afterCompletion(request, response, throttle, null);
-        assertTrue(throttleSubmissionStore.contains(address));
+        val record = Objects.requireNonNull(throttleSubmissionStore.get(address));
+        assertEquals("/cas/v1/tickets", record.getEndpoint());
+        assertEquals(1, record.getFailures());
+        assertNotNull(record.getFirstFailure());
     }
 
     @ParameterizedTest
@@ -125,7 +129,8 @@ class ThrottledSubmissionFailureRecordingTests {
 
             val throttled = new MockHttpServletResponse();
             assertFalse(throttle.preHandle(newRequest(address), throttled, throttle));
-            assertEquals(423, throttled.getStatus());
+            assertEquals(429, throttled.getStatus());
+            assertNotNull(throttled.getHeader(HttpHeaders.RETRY_AFTER));
             assertEquals(1, receiver.countFor(address));
             assertNull(failure.getExpiration());
             val lock = Objects.requireNonNull(throttleSubmissionStore.get(address));

@@ -25,7 +25,6 @@ import org.apereo.cas.web.support.ThrottledSubmissionHandlerInterceptor;
 import org.apereo.cas.web.support.ThrottledSubmissionsStore;
 import lombok.extern.slf4j.Slf4j;
 import lombok.val;
-import org.apache.commons.lang3.BooleanUtils;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.actuate.autoconfigure.endpoint.condition.ConditionalOnAvailableEndpoint;
@@ -70,8 +69,6 @@ public class CasThrottlingAutoConfiguration {
                 LOGGER.trace("Authentication throttling is disabled since neither failure nor capacity throttling is defined");
                 return ThrottledSubmissionHandlerInterceptor.noOp();
             }
-            LOGGER.info("Activating authentication throttling with failure throttling [{}] and capacity throttling [{}]",
-                BooleanUtils.toStringOnOff(failureThrottling), BooleanUtils.toStringOnOff(capacityThrottling));
             return new DefaultThrottledSubmissionHandlerInterceptorAdapter(authenticationThrottlingConfigurationContext);
         }
     }

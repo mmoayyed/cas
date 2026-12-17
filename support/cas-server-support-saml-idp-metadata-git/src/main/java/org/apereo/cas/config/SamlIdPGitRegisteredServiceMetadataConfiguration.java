@@ -115,8 +115,8 @@ class SamlIdPGitRegisteredServiceMetadataConfiguration {
         @Scheduled(
             cron = "${cas.authn.saml-idp.metadata.git.schedule.cron-expression:}",
             zone = "${cas.authn.saml-idp.metadata.git.schedule.cron-time-zone:}",
-            initialDelayString = "${cas.authn.saml-idp.metadata.git.schedule.start-delay:PT60S}",
-            fixedDelayString = "${cas.authn.saml-idp.metadata.git.schedule.repeat-interval:PT2H}")
+            initialDelayString = "#{'${cas.authn.saml-idp.metadata.git.schedule.cron-expression:}'.isBlank() ? '${cas.authn.saml-idp.metadata.git.schedule.start-delay:PT60S}' : ''}",
+            fixedDelayString = "#{'${cas.authn.saml-idp.metadata.git.schedule.cron-expression:}'.isBlank() ? '${cas.authn.saml-idp.metadata.git.schedule.repeat-interval:PT2H}' : ''}")
         @Override
         public void run() {
             FunctionUtils.doUnchecked(_ -> {

@@ -23,11 +23,16 @@
             <thead>
             <tr class="mdc-data-table__header-row">
                 <th class="mdc-data-table__header-cell" role="columnheader" scope="col">Key</th>
-                <th class="mdc-data-table__header-cell" role="columnheader" scope="col">ID</th>
-                <th class="mdc-data-table__header-cell" role="columnheader" scope="col">Date</th>
                 <th class="mdc-data-table__header-cell" role="columnheader" scope="col">Username</th>
                 <th class="mdc-data-table__header-cell" role="columnheader" scope="col">IP Address</th>
-                <th class="mdc-data-table__header-cell" role="columnheader" scope="col">Expiration</th>
+                <th class="mdc-data-table__header-cell" role="columnheader" scope="col" title="Failed attempts counted since the first failure">Failures</th>
+                <th class="mdc-data-table__header-cell" role="columnheader" scope="col" title="Times the failures turned into a throttle">Locks</th>
+                <th class="mdc-data-table__header-cell" role="columnheader" scope="col">First Failure</th>
+                <th class="mdc-data-table__header-cell" role="columnheader" scope="col">Last Failure</th>
+                <th class="mdc-data-table__header-cell" role="columnheader" scope="col">Locked Until</th>
+                <th class="mdc-data-table__header-cell" role="columnheader" scope="col" title="The endpoint the last failure was submitted to">Endpoint</th>
+                <th class="mdc-data-table__header-cell" role="columnheader" scope="col" title="The CAS node that recorded the last failure">Node</th>
+                <th class="mdc-data-table__header-cell" role="columnheader" scope="col">Tenant</th>
             </tr>
             </thead>
             <tbody class="mdc-data-table__content">

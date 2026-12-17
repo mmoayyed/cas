@@ -17,7 +17,6 @@ import org.apereo.cas.services.ServicesManager;
 import org.apereo.cas.throttle.ThrottledRequestFilter;
 import org.apereo.cas.ticket.Ticket;
 import org.apereo.cas.ticket.registry.TicketRegistry;
-import org.apereo.cas.web.support.ThrottledSubmission;
 import org.apereo.cas.web.support.ThrottledSubmissionsStore;
 import com.fasterxml.jackson.annotation.JsonInclude;
 import io.modelcontextprotocol.server.McpSyncServerExchange;
@@ -25,7 +24,6 @@ import io.modelcontextprotocol.spec.McpSchema;
 import lombok.RequiredArgsConstructor;
 import lombok.val;
 import org.apache.commons.lang3.StringUtils;
-import org.apache.commons.lang3.Strings;
 import org.jspecify.annotations.Nullable;
 import org.springframework.ai.mcp.annotation.McpTool;
 import org.springframework.ai.mcp.annotation.McpToolParam;
@@ -148,12 +146,10 @@ public class CasAdministrationTools {
         if (store == null) {
             return new ReleasedThrottledLogins(username, clientIpAddress, 0, "No throttle store is available");
         }
-        val usernameMatcher = ThrottledRequestFilter.usernameMatcher(username);
-        val matches = (Predicate<ThrottledSubmission>) submission ->
-            (StringUtils.isBlank(username) || usernameMatcher.test(submission.getUsername()))
-                && (StringUtils.isBlank(clientIpAddress) || Strings.CS.equals(submission.getClientIpAddress(), clientIpAddress));
-        val released = ((Stream<?>) store.entries()).map(ThrottledSubmission.class::cast).filter(matches).count();
-        store.removeIf(matches);
+        val usernameKey = StringUtils.isBlank(username) ? null : ThrottledRequestFilter.usernameKey(username);
+        val released = StringUtils.isNotBlank(username) && usernameKey == null
+            ? 0
+            : store.removeAll(usernameKey, StringUtils.trimToNull(clientIpAddress));
         return new ReleasedThrottledLogins(username, clientIpAddress, released, null);
     }
 

@@ -332,7 +332,7 @@ async function failLogin(username, expectedStatus) {
 
     await cas.log("Failed logins are throttled and visible through MCP");
     await failLogin("throttled-user", 401);
-    await failLogin("throttled-user", 423);
+    await failLogin("throttled-user", 429);
     const throttled = JSON.parse((await callTool(MCP_ADMIN, sessionId, "findThrottledLogins", {username: "throttled-user"})).text);
     assert(throttled.settings.failureThreshold === 2);
     assert(throttled.count === 1 && throttled.logins[0].username === "throttled-user");

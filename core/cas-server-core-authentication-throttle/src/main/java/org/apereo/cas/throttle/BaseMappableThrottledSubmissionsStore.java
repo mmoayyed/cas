@@ -38,7 +38,7 @@ public abstract class BaseMappableThrottledSubmissionsStore<T extends ThrottledS
 
     @Override
     public void put(final T submission) {
-        backingMap.put(submission.getKey(), submission);
+        backingMap.put(submission.getKey(), keyed(submission));
     }
 
     /**
@@ -48,7 +48,7 @@ public abstract class BaseMappableThrottledSubmissionsStore<T extends ThrottledS
      */
     @Override
     public void recordFailure(final T submission) {
-        backingMap.compute(submission.getKey(), (_, existing) -> ThrottledSubmissionsStore.failureKeepingOpenLock(submission, existing));
+        backingMap.compute(submission.getKey(), (_, existing) -> keyed(ThrottledSubmissionsStore.mergedFailure(submission, existing)));
     }
 
     /**
@@ -62,7 +62,9 @@ public abstract class BaseMappableThrottledSubmissionsStore<T extends ThrottledS
     public @Nullable T lock(final T submission, final ZonedDateTime expiration) {
         val locked = new AtomicReference<@Nullable T>();
         backingMap.compute(submission.getKey(), (_, existing) -> {
-            val result = ThrottledSubmissionsStore.lockedUntil(submission, existing, expiration);
+            val result = Optional.ofNullable(ThrottledSubmissionsStore.lockedUntil(submission, existing, expiration))
+                .map(this::keyed)
+                .orElse(null);
             locked.set(result != null && ThrottledSubmissionsStore.isFirstLock(submission, existing) ? result : null);
             return result != null ? result : existing;
         });

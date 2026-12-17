@@ -143,6 +143,13 @@ release:
         Possible breaking change: these throttles keep their own records instead of reading the audit trail. MongoDb and
         Redis connect through throttle settings of their own, the JDBC audit query and failure code settings are gone, and
         every store follows the in-memory throttling rule.
+    - title: Throttled requests
+      type: action
+      area: authentication
+      section: Authentication Throttling
+      text: >-
+        Possible breaking change: throttled requests are answered with `429` and a `Retry-After` header instead of `423`.
+        Clients, monitoring and customized error pages that expect `423` must expect `429`.
   highlights:
     - section: Redis Ticket Registry
       type: changed
@@ -248,6 +255,18 @@ CAS codebase is now annotated with [JSpecify](https://jspecify.dev/) annotations
 return types and fields. We will gradually extend the coverage of such annotations across the entire codebase in future releases
 and will integrate the Gradle build tool with tools such as [NullAway](https://github.com/uber/NullAway) to prevent nullness contract violations
 during compile time.
+
+### AI Coding Assistants
+{: .new data-area="project"}
+
+- {: .new data-area="project"} Each page of the documentation has a Markdown copy next to it, listed with a short
+  description in an `llms.txt` file for its version, so AI assistants can read the documentation without parsing HTML. An
+  `llms.txt` at the root of the documentation site points to the one of every published version.
+- {: .new data-area="project"} The [CAS Initializr](../installation/WAR-Overlay-Initializr.html) adds guidance for
+  AI coding agents to the overlays it generates, unless the option is turned off: an `AGENTS.md` and skills for
+  settings, service definitions, the user interface and upgrades, plus one for connecting to the
+  [MCP server](../installation/Admin-MCP-Server.html) when the overlay includes it. The guidance points agents to the
+  documentation and configuration catalog of the overlay's CAS version.
 
 ### Redis Ticket Registry
 {: data-area="tickets"}
@@ -453,6 +472,18 @@ These numbers come from single runs on one machine and show orders of magnitude 
   with a form post, rather than always in the query, and only to a redirect URI registered by the application the request
   names; it could be sent to the redirect URI of another application.
 
+### SAML2 Service Provider Metadata
+{: .fixed data-area="saml"}
+
+- {: .fixed data-area="protocols"} [SAML2 service provider metadata](../installation/Configuring-SAML2-DynamicMetadata-MongoDb.html)
+  kept in a database, MongoDb or another store gets ids that CAS nodes do not share by chance; documents stored by
+  different nodes, or at the same moment, could take the same id and replace or remove each other.
+- {: .fixed} A service provider whose [SAML2](../authentication/Configuring-SAML2-Authentication.html) metadata lists the
+  assertion consumer service of its request only for another binding than the response's, such as HTTP-Redirect, again
+  receives the response at that address with the response's binding (HTTP-POST), and the logs carry a warning to correct
+  its metadata. An address that the metadata does not list at all is still refused unless the request's signature is
+  verified.
+
 ### MCP Server
 {: .new data-area="operations"}
 
@@ -651,6 +682,9 @@ The [MCP server](../installation/Admin-MCP-Server.html) offers more tools, promp
 - {: .new data-area="authentication"} The [throttling](../authentication/Configuring-Authentication-Throttling-Failure.html)
   endpoint removes every throttled attempt of a username, and [Palantir](../installation/Admin-Dashboard.html) unlocks a
   user from the Throttles page, which now refreshes on its own.
+- {: .new data-area="authentication"} The Throttles page of [Palantir](../installation/Admin-Dashboard.html) shows how
+  many failed attempts and locks each throttled attempt had, when the first failure was made, and the endpoint, CAS node
+  and tenant of the last one; the tenant only when attempts were made in a tenant.
 - {: .fixed data-area="ui"} [Palantir](../installation/Admin-Dashboard.html) sends OpenID Connect client credentials
   in the encoding the token endpoint expects, filters audit records by their action before counting them, refreshes
   Heimdall only while it is shown, and escapes values from CAS in more of its messages.
@@ -707,6 +741,12 @@ The [MCP server](../installation/Admin-MCP-Server.html) offers more tools, promp
   the JDBC audit query and failure code settings are removed, and throttled attempts are audited for every store.
   MongoDb throttling creates its collection, and drops it first when configured to, once at startup rather than on
   every configuration refresh.
+- {: .action} **Possible breaking change:**
+  [Authentication throttling](../authentication/Configuring-Authentication-Throttling-Failure.html) answers a throttled
+  request with the status `429` instead of `423`, and tells the client in the `Retry-After` header how many seconds to
+  wait: until the lock window has closed and the last failure no longer counts, or, for
+  [capacity throttling](../authentication/Configuring-Authentication-Throttling-Capacity.html), until the bucket refills.
+  Clients, monitoring and customized error pages that expect `423` must expect `429`.
 - {: .fixed} [Hazelcast throttling](../authentication/Configuring-Authentication-Throttling-Hazelcast.html) keeps a
   throttled user locked for the whole lock window; the map used to drop a record once nobody had touched it for the
   cleanup interval, so waiting 30 seconds ended any lock. Records expire on their own, and the scheduled cleanup no
@@ -715,6 +755,14 @@ The [MCP server](../installation/Admin-MCP-Server.html) offers more tools, promp
   failed attempts in memory only until they can no longer throttle anyone, even with the scheduled cleanup turned off,
   and caps the client address and throttle header value it keys on; a flood of attempts with new usernames or long header
   values used to grow memory until the next cleanup, or without limit when cleanup was off.
+- {: .new} Records of [authentication throttling](../authentication/Configuring-Authentication-Throttling-Failure.html)
+  tell how many failed attempts and throttles a client address and username had, when the first attempt was made, and
+  the endpoint and CAS node of the last one, in the actuator endpoint and the MCP server. Records kept in a database,
+  MongoDb, Redis or Hazelcast are looked up by username and by client address through indexes, so unlocking a user or an
+  address no longer reads every record.
+- {: .new} [Authentication throttling](../authentication/Configuring-Authentication-Throttling-Failure.html) logs at
+  startup what it does, where failed attempts are kept and what they are keyed on, and warns when they would only be removed
+  by a scheduled cleanup that is turned off.
 - {: .fixed} Finding throttled logins through the [MCP server](../installation/Admin-MCP-Server.html) no longer sorts
   every record of the [throttle](../authentication/Configuring-Authentication-Throttling-Failure.html) store or reads the
   store again for each record it returns, and [Redis throttling](../authentication/Configuring-Authentication-Throttling-Redis.html)
@@ -832,6 +880,10 @@ The [MCP server](../installation/Admin-MCP-Server.html) offers more tools, promp
 
 ## Other Stuff
 
+- {: .fixed data-area="operations"} Scheduled jobs, such as the ticket registry cleaner, the reload of the service
+  registry, the cleanup of throttled attempts, multifactor authentication devices and tokens, the rotation and revocation
+  of OpenID Connect keys, and the SAML2 metadata refresh, can run on a cron expression; defining one used to fail startup,
+  since the start delay and repeat interval always applied as well. A cron expression now replaces both.
 - {: .fixed data-area="operations"} Several features that keep their data in MongoDb, DynamoDB or Cassandra create their
   collections and tables, and drop them first when configured to, once at startup; they used to do so again on every
   configuration refresh, which could remove every ticket, audit record, registered service, multifactor device or
@@ -845,9 +897,6 @@ The [MCP server](../installation/Admin-MCP-Server.html) offers more tools, promp
   request to the interrupts endpoint that runs while another one is asking the same interrupt sources.
 - {: .fixed data-area="operations"} A failed outgoing HTTP request is logged with its actual error, such as a timeout or a refused
   connection, instead of only a message that the retry attempts were used up.
-- {: .new data-area="project"} Each page of the documentation has a Markdown copy next to it, listed with a short
-  description in an `llms.txt` file for its version, so AI assistants can read the documentation without parsing HTML. An
-  `llms.txt` at the root of the documentation site points to the one of every published version.
 - {: .fixed} [Themed protocol views](../ux/User-Interface-Customization-ThemedViews.html) keep each request’s theme isolated. CAS ignores malformed theme names in request headers and cookies.
 - {: .changed data-area="project"} Pull requests to CAS carry an *AI Disclosure* block and ask the contributor to confirm,
   as a person, that they built, tested and read the change. Pull requests that look like unverified agent output are
@@ -875,10 +924,5 @@ The [MCP server](../installation/Admin-MCP-Server.html) offers more tools, promp
 - {: .changed data-area="configuration"} [Spring Cloud Kubernetes](../configuration/Configuration-Server-Management-SpringCloud-Kubernetes.html)
   reads `ConfigMap`s and `Secret`s through the Kubernetes client's built-in Java HTTP client rather than Vert.x, and no
   longer carries a second Kubernetes client for service discovery, which CAS did not use.
-- {: .fixed} A service provider whose [SAML2](../authentication/Configuring-SAML2-Authentication.html) metadata lists the
-  assertion consumer service of its request only for another binding than the response's, such as HTTP-Redirect, again
-  receives the response at that address with the response's binding (HTTP-POST), and the logs carry a warning to correct
-  its metadata. An address that the metadata does not list at all is still refused unless the request's signature is
-  verified.
 
 {% include release-footer.html %}

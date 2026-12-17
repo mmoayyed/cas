@@ -9,7 +9,7 @@ async function throttleTokenEndpoint() {
     await cas.log(`Log in attempt: #1 ${new Date().toISOString()}`);
     await submitRequest(url, 401);
     await cas.log(`Log in attempt: #2 ${new Date().toISOString()}`);
-    await submitRequest(url, 423);
+    await submitRequest(url, 429);
     await cas.sleep(3000);
     await cas.log(`Log in attempt: #3 ${new Date().toISOString()}`);
     await submitRequest(url, 401);
@@ -20,7 +20,7 @@ async function throttleUserInfoEndpoint() {
     await cas.log(`Log in attempt: #1 ${new Date().toISOString()}`);
     await submitRequest(url, 401);
     await cas.log(`Log in attempt: #2 ${new Date().toISOString()}`);
-    await submitRequest(url, 423);
+    await submitRequest(url, 429);
     await cas.sleep(3000);
     await cas.log(`Log in attempt: #3 ${new Date().toISOString()}`);
     await submitRequest(url, 401);
@@ -29,7 +29,7 @@ async function throttleUserInfoEndpoint() {
 async function throttleTokenEndpointByGet() {
     const url = "https://localhost:8443/cas/oauth2.0/token?grant_type=client_credentials&scope=openid";
     await submitGetRequest(url, 401);
-    await submitGetRequest(url, 423);
+    await submitGetRequest(url, 429);
     await cas.sleep(3000);
     await submitGetRequest(url, 401);
 }

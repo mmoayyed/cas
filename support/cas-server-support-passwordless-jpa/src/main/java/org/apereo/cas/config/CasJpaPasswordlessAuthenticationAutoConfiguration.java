@@ -147,8 +147,10 @@ public class CasJpaPasswordlessAuthenticationAutoConfiguration {
         @Scheduled(
             zone = "${cas.authn.passwordless.tokens.jpa.cleaner.schedule.cron-time-zone:}",
             cron = "${cas.authn.passwordless.tokens.jpa.cleaner.schedule.cron-expression:}",
-            initialDelayString = "${cas.authn.passwordless.tokens.jpa.cleaner.schedule.start-delay:PT30S}",
-            fixedDelayString = "${cas.authn.passwordless.tokens.jpa.cleaner.schedule.repeat-interval:PT35S}")
+            initialDelayString = "#{'${cas.authn.passwordless.tokens.jpa.cleaner.schedule.cron-expression:}'.isBlank()"
+                + " ? '${cas.authn.passwordless.tokens.jpa.cleaner.schedule.start-delay:PT30S}' : ''}",
+            fixedDelayString = "#{'${cas.authn.passwordless.tokens.jpa.cleaner.schedule.cron-expression:}'.isBlank()"
+                + " ? '${cas.authn.passwordless.tokens.jpa.cleaner.schedule.repeat-interval:PT35S}' : ''}")
         public void clean() {
             lock.tryLock(_ -> repository.clean());
         }

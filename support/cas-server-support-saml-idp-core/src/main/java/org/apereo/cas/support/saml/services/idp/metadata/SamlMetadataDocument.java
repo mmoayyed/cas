@@ -2,6 +2,7 @@ package org.apereo.cas.support.saml.services.idp.metadata;
 
 import module java.base;
 import org.apereo.cas.util.EncodingUtils;
+import org.apereo.cas.util.RandomUtils;
 import org.apereo.cas.util.serialization.JacksonObjectMapperFactory;
 import com.fasterxml.jackson.annotation.JsonIgnore;
 import com.fasterxml.jackson.annotation.JsonInclude;
@@ -42,7 +43,7 @@ public class SamlMetadataDocument implements Serializable {
     @Serial
     private static final long serialVersionUID = -721955605616455236L;
 
-    private static final AtomicLong LAST_ASSIGNED_ID = new AtomicLong();
+    private static final long MAX_ASSIGNED_ID = 1L << 53;
     
     @JsonProperty("id")
     @jakarta.persistence.Id
@@ -83,16 +84,17 @@ public class SamlMetadataDocument implements Serializable {
     }
 
     /**
-     * Assign an id if the document has none: the current value of the monotonic clock, or one more than the last id
-     * assigned when the clock has not moved on since, so that documents stored at the same moment from different
-     * threads never share an id and overwrite or remove each other.
+     * Assign an id if the document has none: a random number, so that documents that different CAS nodes store, or that
+     * one node stores at the same moment from different threads or after a restart, do not share an id and overwrite or
+     * remove each other. Ids stay below {@value #MAX_ASSIGNED_ID}, so that JSON clients written in JavaScript read them
+     * exactly.
      *
      * @return the saml metadata document
      */
     @CanIgnoreReturnValue
     public SamlMetadataDocument assignIdIfNecessary() {
         if (id <= 0) {
-            id = LAST_ASSIGNED_ID.updateAndGet(last -> Math.max(last + 1, System.nanoTime()));
+            id = RandomUtils.nextLong(1, MAX_ASSIGNED_ID);
         }
         return this;
     }

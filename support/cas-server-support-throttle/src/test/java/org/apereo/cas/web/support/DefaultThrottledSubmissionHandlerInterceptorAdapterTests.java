@@ -36,6 +36,10 @@ import org.springframework.http.HttpMethod;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.scheduling.annotation.EnableScheduling;
+import org.springframework.scheduling.config.CronTask;
+import org.springframework.scheduling.config.ScheduledTask;
+import org.springframework.scheduling.config.ScheduledTaskHolder;
+import org.springframework.scheduling.config.TaskManagementConfigUtils;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import static org.junit.jupiter.api.Assertions.*;
@@ -85,7 +89,8 @@ class DefaultThrottledSubmissionHandlerInterceptorAdapterTests {
 
     /**
      * A request that read a failure before a concurrent request throttled it does not hand the submission to the
-     * receivers again: the store finds the key already locked when this request tries to lock it.
+     * receivers again: the store finds the key already locked when this request tries to lock it. The client is still
+     * told to wait for the lock window, which outlasts the wait the failure rate asks for.
      */
     @Test
     @SuppressWarnings("unchecked")
@@ -96,7 +101,7 @@ class DefaultThrottledSubmissionHandlerInterceptorAdapterTests {
         when(store.lock(any(), any())).thenReturn(null);
         when(store.exceedsThreshold(anyString(), anyDouble())).thenReturn(true);
         val casProperties = new CasConfigurationProperties();
-        casProperties.getAuthn().getThrottle().getFailure().setThreshold(3).setRangeSeconds(3);
+        casProperties.getAuthn().getThrottle().getFailure().setThreshold(3).setRangeSeconds(3).setThrottleWindowSeconds("PT60S");
         val plan = new DefaultAuthenticationThrottlingExecutionPlan().registerAuthenticationThrottleFilter(ThrottledRequestFilter.httpPost());
         val provider = (ObjectProvider<AuthenticationThrottlingExecutionPlan>) mock(ObjectProvider.class);
         when(provider.getObject()).thenReturn(plan);
@@ -118,11 +123,49 @@ class DefaultThrottledSubmissionHandlerInterceptorAdapterTests {
             val request = new MockHttpServletRequest(HttpMethod.POST.name(), "/cas/login");
             request.setRemoteAddr("10.60.0.3");
             ClientInfoHolder.setClientInfo(ClientInfo.from(request));
-            assertFalse(adapter.preHandle(request, new MockHttpServletResponse(), new Object()));
+            val response = new MockHttpServletResponse();
+            assertFalse(adapter.preHandle(request, response, new Object()));
             verify(store).lock(eq(failure), any(ZonedDateTime.class));
             verifyNoInteractions(receiver);
+            val retryAfter = Long.parseLong(Objects.requireNonNull(response.getHeader(HttpHeaders.RETRY_AFTER)));
+            assertTrue(retryAfter >= 59 && retryAfter <= 60, () -> "Retry-After is " + retryAfter);
         } finally {
             ClientInfoHolder.setClientInfo(previous);
+        }
+    }
+
+    /**
+     * The summary logged when the throttle starts says what throttling does: the failure settings, where failed attempts
+     * are kept and whether they expire on their own, what the key is made of and how often cleanup runs; a store that
+     * relies on a cleanup that is turned off is called out.
+     */
+    @Test
+    @SuppressWarnings("unchecked")
+    void verifyThrottlingSummary() {
+        val casProperties = new CasConfigurationProperties();
+        casProperties.getAuthn().getThrottle().getFailure().setThreshold(3).setRangeSeconds(10).setThrottleWindowSeconds("PT5M");
+        casProperties.getAuthn().getThrottle().getCore().setHeaderName("X-Throttle");
+        casProperties.getAuthn().getThrottle().getSchedule().setEnabled(false);
+        try (val applicationContext = new StaticApplicationContext()) {
+            applicationContext.refresh();
+            val contextBuilder = ThrottledSubmissionHandlerConfigurationContext.builder()
+                .casProperties(casProperties)
+                .applicationContext(applicationContext);
+            val database = new DefaultThrottledSubmissionHandlerInterceptorAdapter(contextBuilder
+                .throttledSubmissionStore(mock(ThrottledSubmissionsStore.class)).build());
+            val summary = database.getThrottlingSummary();
+            assertTrue(summary.contains("failure throttling [on] with a threshold of [3] failures in [10] seconds"), summary);
+            assertTrue(summary.contains("lock window of [PT5M]"), summary);
+            assertTrue(summary.contains("capacity throttling [off]"), summary);
+            assertTrue(summary.contains("which removes them only when cleanup runs"), summary);
+            assertTrue(summary.contains("keyed on the client address, username and header [X-Throttle]"), summary);
+            assertTrue(summary.endsWith("scheduled cleanup [off]"), summary);
+            assertDoesNotThrow(database::afterPropertiesSet);
+
+            val memory = new DefaultThrottledSubmissionHandlerInterceptorAdapter(contextBuilder
+                .throttledSubmissionStore(new ConcurrentThrottledSubmissionsStore(casProperties)).build());
+            assertTrue(memory.getThrottlingSummary().contains("kept in [ConcurrentThrottledSubmissionsStore], which expires them on its own"),
+                memory::getThrottlingSummary);
         }
     }
 
@@ -224,6 +267,7 @@ class DefaultThrottledSubmissionHandlerInterceptorAdapterTests {
                 .build();
             val adapter = new DefaultThrottledSubmissionHandlerInterceptorAdapter(context);
             adapter.afterPropertiesSet();
+            clearInvocations(store);
             val request = new MockHttpServletRequest(HttpMethod.POST.name(), "/cas/login");
             request.setRemoteAddr("10.60.0.2");
             ClientInfoHolder.setClientInfo(ClientInfo.from(request));
@@ -276,7 +320,33 @@ class DefaultThrottledSubmissionHandlerInterceptorAdapterTests {
     }
 
     /**
-     * Capacity throttling applies without failure throttling, and failures are then not tracked.
+     * A cron expression schedules the cleanup by itself, in place of the start delay and repeat interval, which a
+     * scheduled task cannot have together with a cron expression.
+     */
+    @Nested
+    @EnableScheduling
+    @SpringBootTest(classes = BaseThrottledSubmissionHandlerInterceptorAdapterTests.SharedTestConfiguration.class,
+        properties = {
+            "cas.authn.throttle.failure.range-seconds=3",
+            "cas.authn.throttle.failure.threshold=3",
+            "cas.authn.throttle.schedule.cron-expression=0 0 * * * *"
+        })
+    class WithCronSchedule {
+        @Autowired
+        @Qualifier(TaskManagementConfigUtils.SCHEDULED_ANNOTATION_PROCESSOR_BEAN_NAME)
+        private ScheduledTaskHolder scheduledTaskHolder;
+
+        @Test
+        void verifyCleanupScheduledByCron() {
+            assertTrue(scheduledTaskHolder.getScheduledTasks().stream()
+                .map(ScheduledTask::getTask)
+                .anyMatch(task -> task instanceof final CronTask cronTask && "0 0 * * * *".equals(cronTask.getExpression())));
+        }
+    }
+
+    /**
+     * Capacity throttling applies without failure throttling, and failures are then not tracked. The wait a
+     * throttled request is told comes from its bucket, not from failures.
      */
     @Nested
     @SpringBootTest(classes = {
@@ -303,7 +373,8 @@ class DefaultThrottledSubmissionHandlerInterceptorAdapterTests {
                 ClientInfoHolder.setClientInfo(ClientInfo.from(request));
                 val response = new MockHttpServletResponse();
                 assertFalse(throttle.preHandle(request, response, throttle));
-                assertEquals(HttpStatus.SC_LOCKED, response.getStatus());
+                assertEquals(HttpStatus.SC_TOO_MANY_REQUESTS, response.getStatus());
+                assertNull(response.getHeader(HttpHeaders.RETRY_AFTER));
 
                 val failed = new MockHttpServletResponse();
                 failed.setStatus(HttpStatus.SC_UNAUTHORIZED);
@@ -317,7 +388,8 @@ class DefaultThrottledSubmissionHandlerInterceptorAdapterTests {
 
     /**
      * Basic authentication checks the credentials of a {@code GET} to the login endpoint, so such a request is
-     * throttled when Basic credentials come with it, keyed by their username.
+     * throttled when Basic credentials come with it, keyed by their username, and told to wait until its last failure
+     * falls out of the failure range.
      */
     @Nested
     @SpringBootTest(classes = {
@@ -361,12 +433,14 @@ class DefaultThrottledSubmissionHandlerInterceptorAdapterTests {
 
                 val response = new MockHttpServletResponse();
                 assertFalse(throttle.preHandle(request, response, throttle));
-                assertEquals(HttpStatus.SC_LOCKED, response.getStatus());
+                assertEquals(HttpStatus.SC_TOO_MANY_REQUESTS, response.getStatus());
+                val retryAfter = Long.parseLong(Objects.requireNonNull(response.getHeader(HttpHeaders.RETRY_AFTER)));
+                assertTrue(retryAfter >= 1 && retryAfter <= 60);
 
                 request.setParameter(CasProtocolConstants.PARAMETER_USERNAME, "someone-else");
                 val renamed = new MockHttpServletResponse();
                 assertFalse(throttle.preHandle(request, renamed, throttle));
-                assertEquals(HttpStatus.SC_LOCKED, renamed.getStatus());
+                assertEquals(HttpStatus.SC_TOO_MANY_REQUESTS, renamed.getStatus());
             } finally {
                 ClientInfoHolder.setClientInfo(previous);
             }

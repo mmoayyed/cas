@@ -4,7 +4,7 @@ const querystring = require("querystring");
 (async () => {
     await loginWith("BadPassw0rd", 401);
     for (let i = 0; i < 3; i++) {
-        await loginWith("BadPassw0rd", 423);
+        await loginWith("BadPassw0rd", 429);
     }
     await cas.sleep(3000);
     await cas.log("Fetching throttled submissions");

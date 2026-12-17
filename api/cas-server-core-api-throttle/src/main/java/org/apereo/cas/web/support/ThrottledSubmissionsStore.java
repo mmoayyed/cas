@@ -18,7 +18,8 @@ public interface ThrottledSubmissionsStore<T extends ThrottledSubmission> {
 
     /**
      * The failure to store in place of the key's current record: the failure itself, keeping the record's lock while
-     * the lock is still open.
+     * the lock is still open, counted with the failures of the record, which also gives the time of the first of them
+     * and how many times the key was locked.
      *
      * @param <T>        the submission type
      * @param submission the failure
@@ -26,15 +27,21 @@ public interface ThrottledSubmissionsStore<T extends ThrottledSubmission> {
      * @return the record to store
      */
     @SuppressWarnings("unchecked")
-    static <T extends ThrottledSubmission> T failureKeepingOpenLock(final T submission, final @Nullable T existing) {
-        return existing != null && existing.isStillInExpirationWindow()
-            ? (T) submission.withExpiration(existing.getExpiration())
-            : submission;
+    static <T extends ThrottledSubmission> T mergedFailure(final T submission, final @Nullable T existing) {
+        if (existing == null) {
+            return (T) submission.withFailures(1).withFirstFailure(submission.getValue()).withLocks(0);
+        }
+        return (T) submission
+            .withExpiration(existing.isStillInExpirationWindow() ? existing.getExpiration() : null)
+            .withFailures(existing.getFailures() + 1)
+            .withFirstFailure(Objects.requireNonNullElse(existing.getFirstFailure(), existing.getValue()))
+            .withLocks(existing.getLocks());
     }
 
     /**
      * The record to store to lock a key until the given time: the key's current record, or the given submission when
-     * the key has none, locked until then; nothing when the record's lock is still open.
+     * the key has none, locked until then, counting the lock when it turns failures into a throttle; nothing when the
+     * record's lock is still open.
      *
      * @param <T>        the submission type
      * @param submission the submission to lock when the key has no record
@@ -46,7 +53,11 @@ public interface ThrottledSubmissionsStore<T extends ThrottledSubmission> {
     static <T extends ThrottledSubmission> @Nullable T lockedUntil(final T submission, final @Nullable T existing,
                                                                   final ZonedDateTime expiration) {
         val current = existing != null ? existing : submission;
-        return current.isStillInExpirationWindow() ? null : (T) current.withExpiration(expiration);
+        if (current.isStillInExpirationWindow()) {
+            return null;
+        }
+        val locks = isFirstLock(submission, existing) ? current.getLocks() + 1 : current.getLocks();
+        return (T) current.withExpiration(expiration).withLocks(locks);
     }
 
     /**
@@ -129,6 +140,16 @@ public interface ThrottledSubmissionsStore<T extends ThrottledSubmission> {
     void clear();
 
     /**
+     * Whether the store removes a record on its own once it can no longer throttle anyone, rather than only when the
+     * scheduled cleanup releases it.
+     *
+     * @return true if records expire on their own
+     */
+    default boolean isExpiringOnItsOwn() {
+        return false;
+    }
+
+    /**
      * Record a failure as the key's last failure, in one operation: the failure replaces the key's record, except that
      * a lock still open for the key is kept, so that a request that started before the key was locked does not lift
      * the lock when it fails. The default reads the record and then writes it; stores that other requests or nodes
@@ -137,7 +158,38 @@ public interface ThrottledSubmissionsStore<T extends ThrottledSubmission> {
      * @param submission the failure, without a lock
      */
     default void recordFailure(final T submission) {
-        put(failureKeepingOpenLock(submission, get(submission.getKey())));
+        put(mergedFailure(submission, get(submission.getKey())));
+    }
+
+    /**
+     * Find the records of a username, of a client address, or of both, by the username as throttling compares
+     * usernames, regardless of case, accents and spacing, and the address as recorded. A criterion that is not given
+     * matches every record. Stores that index either look the records up rather than reading every record.
+     *
+     * @param usernameKey     the username as throttling compares usernames, or null for any
+     * @param clientIpAddress the client address, or null for any
+     * @return the matching records
+     */
+    default Stream<T> find(final @Nullable String usernameKey, final @Nullable String clientIpAddress) {
+        return entries().filter(submission -> (usernameKey == null || usernameKey.equals(submission.getUsernameKey()))
+            && (clientIpAddress == null || clientIpAddress.equals(submission.getClientIpAddress())));
+    }
+
+    /**
+     * Remove the records of a username, of a client address, or of both, matched the way {@link #find(String, String)}
+     * matches them. Nothing is removed unless at least one criterion is given.
+     *
+     * @param usernameKey     the username as throttling compares usernames, or null for any
+     * @param clientIpAddress the client address, or null for any
+     * @return how many records were removed
+     */
+    default long removeAll(final @Nullable String usernameKey, final @Nullable String clientIpAddress) {
+        if (usernameKey == null && clientIpAddress == null) {
+            return 0;
+        }
+        val keys = find(usernameKey, clientIpAddress).map(ThrottledSubmission::getKey).toList();
+        keys.forEach(this::remove);
+        return keys.size();
     }
 
     /**
