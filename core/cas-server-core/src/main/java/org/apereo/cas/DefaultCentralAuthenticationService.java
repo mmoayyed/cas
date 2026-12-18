@@ -283,6 +283,9 @@ public class DefaultCentralAuthenticationService extends AbstractCentralAuthenti
         val assertionContext = serviceTicket.isStateless()
             ? CollectionUtils.<String, Serializable>wrap(Principal.class.getName(), authentication.getPrincipal().getId())
             : CollectionUtils.<String, Serializable>wrap(TicketGrantingTicket.class.getName(), Objects.requireNonNull(ticketGrantingTicket).getRoot().getId());
+        if (serviceTicket instanceof ProxyTicket) {
+            assertionContext.put(ProxyTicket.class.getName(), Boolean.TRUE);
+        }
 
         val assertion = DefaultAssertionBuilder.builder()
             .primaryAuthentication(finalAuthentication)

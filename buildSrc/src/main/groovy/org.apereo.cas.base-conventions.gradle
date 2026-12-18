@@ -65,6 +65,10 @@ java {
     }
 }
 
+tasks.named('clean') {
+    delete layout.projectDirectory.dir('out')
+}
+
 idea {
     module {
         downloadSources = true

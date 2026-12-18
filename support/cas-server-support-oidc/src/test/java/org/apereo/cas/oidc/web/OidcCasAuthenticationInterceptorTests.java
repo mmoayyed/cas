@@ -71,7 +71,7 @@ class OidcCasAuthenticationInterceptorTests extends AbstractOidcTests {
     @Test
     void verifyOperation() throws Throwable {
         when(cookieBuilder.retrieveCookieValue(request)).thenReturn(ticketGrantingTicket.getId());
-        storeProfileIntoSession(request, new DefaultOAuth20UserProfile("casuser"));
+        storeProfileIntoSession(request, profileForTicket());
         val interceptor = newInterceptor();
         assertTrue(interceptor.preHandle(request, response, new Object()));
 
@@ -84,7 +84,7 @@ class OidcCasAuthenticationInterceptorTests extends AbstractOidcTests {
     @Test
     void verifyPromptLoginInPostBody() throws Throwable {
         when(cookieBuilder.retrieveCookieValue(request)).thenReturn(ticketGrantingTicket.getId());
-        storeProfileIntoSession(request, new DefaultOAuth20UserProfile("casuser"));
+        storeProfileIntoSession(request, profileForTicket());
         request.setMethod(HttpMethod.POST.name());
         request.addParameter(OAuth20Constants.PROMPT, OidcConstants.PROMPT_LOGIN);
         assertRedirectsToLogin(newInterceptor());
@@ -95,7 +95,7 @@ class OidcCasAuthenticationInterceptorTests extends AbstractOidcTests {
     void verifyMaxAgeOperation() throws Throwable {
         request.addParameter(OidcConstants.MAX_AGE, "5");
         when(cookieBuilder.retrieveCookieValue(request)).thenReturn(ticketGrantingTicket.getId());
-        val profile = new DefaultOAuth20UserProfile("casuser");
+        val profile = profileForTicket();
         profile.addAuthenticationAttribute(CasProtocolConstants.VALIDATION_CAS_MODEL_ATTRIBUTE_NAME_AUTHENTICATION_DATE,
             ZonedDateTime.now(Clock.systemUTC()).minusSeconds(30));
         storeProfileIntoSession(request, profile);
@@ -170,7 +170,7 @@ class OidcCasAuthenticationInterceptorTests extends AbstractOidcTests {
 
     @Test
     void verifyLoadNoProfileWhenNoTgtAvailable() throws Throwable {
-        storeProfileIntoSession(request, new DefaultOAuth20UserProfile("casuser"));
+        storeProfileIntoSession(request, profileForTicket());
         assertRedirectsToLogin(newInterceptor());
     }
 
@@ -193,10 +193,16 @@ class OidcCasAuthenticationInterceptorTests extends AbstractOidcTests {
         return service.getClientId();
     }
 
-    private static OAuth20UserProfile profileAuthenticatedAt(final String clientId, final ZonedDateTime authenticationDate) {
-        val profile = new DefaultOAuth20UserProfile("casuser");
+    private OAuth20UserProfile profileAuthenticatedAt(final String clientId, final ZonedDateTime authenticationDate) {
+        val profile = profileForTicket();
         profile.addAttribute(OAuth20Constants.PROFILE_ATTRIBUTE_CLIENT_ID, clientId);
         profile.addAuthenticationAttribute(CasProtocolConstants.VALIDATION_CAS_MODEL_ATTRIBUTE_NAME_AUTHENTICATION_DATE, authenticationDate);
+        return profile;
+    }
+
+    private DefaultOAuth20UserProfile profileForTicket() {
+        val profile = new DefaultOAuth20UserProfile("casuser");
+        profile.addAttribute(TicketGrantingTicket.class.getName(), ticketGrantingTicket.getId());
         return profile;
     }
 

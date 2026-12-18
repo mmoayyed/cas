@@ -272,6 +272,7 @@ class OAuth20AuthorizeEndpointControllerTests extends AbstractOAuth20Tests {
         mockRequest.setSession(session);
         val ticket = new MockTicketGrantingTicket("casuser");
         configurationContext.getTicketRegistry().addTicket(ticket);
+        profile.addAttribute(TicketGrantingTicket.class.getName(), ticket.getId());
         seedAuthorizeRequest(mockRequest, mockResponse, profile, ticket.getId());
 
         val result = performAuthorizeRequest(mockRequest);
@@ -299,6 +300,8 @@ class OAuth20AuthorizeEndpointControllerTests extends AbstractOAuth20Tests {
         ticketRegistry.addTicket(otherTicket);
         val profile = new DefaultOAuth20UserProfile(ID, OAuth20UserProfile.BASIC_PROFILE_HANDLER_NAME);
         profile.addAttribute(FIRST_NAME_ATTRIBUTE, FIRST_NAME);
+        profile.addAttribute(Principal.class.getName(), profile.getId());
+        profile.addAttribute(OAuth20Constants.CAS_OAUTH_STATELESS_PROPERTY, Boolean.TRUE);
         profile.addAuthenticationAttribute(ClientInfoAuthenticationMetaDataPopulator.ATTRIBUTE_CLIENT_IP_ADDRESS, clientIpAddress);
         assertCodeIssuedForProfile(performAuthorizeRequest(newAuthorizeRequest(service, profile, otherTicket.getId())), null);
     }
@@ -698,6 +701,7 @@ class OAuth20AuthorizeEndpointControllerTests extends AbstractOAuth20Tests {
         mockRequest.setSession(session);
         val ticket = new MockTicketGrantingTicket("casuser");
         configurationContext.getTicketRegistry().addTicket(ticket);
+        profile.addAttribute(TicketGrantingTicket.class.getName(), ticket.getId());
         seedAuthorizeRequest(mockRequest, mockResponse, profile, ticket.getId());
         configurationContext.getSessionStore().set(mockRequest, mockResponse, OAuth20Constants.BYPASS_APPROVAL_PROMPT, "true");
         mockRequest.setCookies(mockResponse.getCookies());

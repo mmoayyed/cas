@@ -911,6 +911,9 @@ The [MCP server](../installation/Admin-MCP-Server.html) offers more tools, promp
 
 ## Other Stuff
 
+- {: .fixed data-area="protocols"} OAuth, SAML2 and WS-Federation login callbacks reject
+  [proxy tickets](../authentication/Configuring-Proxy-Authentication.html). OAuth also checks that a saved
+  profile belongs to the current sign-on session.
 - {: .fixed data-area="operations"} Scheduled jobs, such as the ticket registry cleaner, the reload of the service
   registry, the cleanup of throttled attempts, multifactor authentication devices and tokens, the rotation and revocation
   of OpenID Connect keys, and the SAML2 metadata refresh, can run on a cron expression; defining one used to fail startup,

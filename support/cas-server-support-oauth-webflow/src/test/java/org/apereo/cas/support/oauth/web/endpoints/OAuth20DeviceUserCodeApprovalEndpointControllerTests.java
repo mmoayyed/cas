@@ -86,7 +86,7 @@ class OAuth20DeviceUserCodeApprovalEndpointControllerTests extends AbstractOAuth
         configurationContext.getTicketGrantingTicketCookieGenerator().addCookie(
             request, result.getResponse(), ticketGrantingTicket.getId());
         val profile = new DefaultOAuth20UserProfile(UUID.randomUUID().toString());
-        profile.addAttribute(TicketGrantingTicket.class.getName(), ticketGrantingTicket);
+        profile.addAttribute(TicketGrantingTicket.class.getName(), ticketGrantingTicket.getId());
         storeProfileIntoSession(request, profile);
 
         request.setCookies(result.getResponse().getCookies());
@@ -137,10 +137,11 @@ class OAuth20DeviceUserCodeApprovalEndpointControllerTests extends AbstractOAuth
         }
 
         val commonProfile = new DefaultOAuth20UserProfile("testuser");
+        val tgt = new MockTicketGrantingTicket("testuser");
+        commonProfile.addAttribute(TicketGrantingTicket.class.getName(), tgt.getId());
         val response = new MockHttpServletResponse();
         oauthDistributedSessionStore.set(request, response, OAuth20Constants.SESSION_ATTRIBUTE_AUTHENTICATED_PROFILE, commonProfile);
 
-        val tgt = new MockTicketGrantingTicket(UUID.randomUUID().toString());
         ticketRegistry.addTicket(tgt);
         val cookie = ticketGrantingTicketCookieGenerator.addCookie(request, response, tgt.getId());
         assertNotNull(cookie);

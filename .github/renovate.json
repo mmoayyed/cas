@@ -139,7 +139,7 @@
       "allowedVersions": "!/^[0-9a-f]{7,40}$/"
     },
     {
-      "description": "One pull request for the minor and patch updates of Gradle dependencies, so CI runs once for them",
+      "description": "One pull request for the minor and patch updates of Gradle dependencies, so CI runs once for them; the slug keeps its branch",
       "matchManagers": [
         "gradle"
       ],
@@ -147,7 +147,7 @@
         "minor",
         "patch"
       ],
-      "groupName": "Gradle minor and patch updates",
+      "groupName": "Java libraries and Gradle plugins (minor and patch)",
       "groupSlug": "gradle-non-major"
     },
     {

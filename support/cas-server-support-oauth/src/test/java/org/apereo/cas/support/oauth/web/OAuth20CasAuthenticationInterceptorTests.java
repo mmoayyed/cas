@@ -9,6 +9,7 @@ import org.apereo.cas.services.RegisteredServiceTestUtils;
 import org.apereo.cas.support.oauth.OAuth20Constants;
 import org.apereo.cas.support.oauth.profile.DefaultOAuth20UserProfile;
 import org.apereo.cas.support.oauth.profile.OAuth20UserProfile;
+import org.apereo.cas.ticket.TicketGrantingTicket;
 import org.apereo.cas.util.EncodingUtils;
 import org.apereo.cas.web.cookie.CasCookieBuilder;
 import lombok.val;
@@ -74,18 +75,34 @@ class OAuth20CasAuthenticationInterceptorTests extends AbstractOAuth20Tests {
 
     @Test
     void verifyLoadWithValidTicket() throws Throwable {
-        storeProfileIntoSession(request, new DefaultOAuth20UserProfile("casuser"));
-        addTicketGrantingCookie(new MockTicketGrantingTicket(UUID.randomUUID().toString()));
+        storeProfileWithTicket(new DefaultOAuth20UserProfile("casuser"));
         assertTrue(interceptor.preHandle(request, response, new Object()));
         assertEquals("casuser", getAuthenticatedProfile().getId());
         assertEquals("nosniff", response.getHeader("X-Content-Type-Options"));
     }
 
     @Test
+    void verifyDifferentSessionRedirectsToLogin() throws Throwable {
+        val profile = new DefaultOAuth20UserProfile("casuser");
+        profile.addAttribute(TicketGrantingTicket.class.getName(), "TGT-other");
+        storeProfileIntoSession(request, profile);
+        addTicketGrantingCookie(new MockTicketGrantingTicket("casuser"));
+        assertRedirectsToLogin();
+    }
+
+    @Test
+    void verifyStatelessProfileWithDifferentPrincipalRedirectsToLogin() throws Throwable {
+        val profile = new DefaultOAuth20UserProfile("casuser");
+        profile.addAttribute(Principal.class.getName(), profile.getId());
+        profile.addAttribute(OAuth20Constants.CAS_OAUTH_STATELESS_PROPERTY, Boolean.TRUE);
+        storeProfileIntoSession(request, profile);
+        addTicketGrantingCookie(new MockTicketGrantingTicket("other"));
+        assertRedirectsToLogin();
+    }
+
+    @Test
     void verifyExpiredTicketRedirectsToLogin() throws Throwable {
-        storeProfileIntoSession(request, new DefaultOAuth20UserProfile("casuser"));
-        val ticketGrantingTicket = new MockTicketGrantingTicket(UUID.randomUUID().toString());
-        addTicketGrantingCookie(ticketGrantingTicket);
+        val ticketGrantingTicket = storeProfileWithTicket(new DefaultOAuth20UserProfile("casuser"));
         ticketGrantingTicket.markTicketExpired();
         ticketRegistry.updateTicket(ticketGrantingTicket);
         assertRedirectsToLogin();
@@ -107,8 +124,7 @@ class OAuth20CasAuthenticationInterceptorTests extends AbstractOAuth20Tests {
     void verifyProfileForAnotherClientIsNotUsed() throws Throwable {
         val profile = new DefaultOAuth20UserProfile("casuser");
         profile.addAttribute(OAuth20Constants.PROFILE_ATTRIBUTE_CLIENT_ID, "client1");
-        storeProfileIntoSession(request, profile);
-        addTicketGrantingCookie(new MockTicketGrantingTicket(UUID.randomUUID().toString()));
+        storeProfileWithTicket(profile);
         request.addParameter(OAuth20Constants.CLIENT_ID, "client2");
         assertRedirectsToLogin();
 
@@ -123,8 +139,7 @@ class OAuth20CasAuthenticationInterceptorTests extends AbstractOAuth20Tests {
 
     @Test
     void verifyProfileWithoutClientIsNotUsedForClient() throws Throwable {
-        storeProfileIntoSession(request, new DefaultOAuth20UserProfile("casuser"));
-        addTicketGrantingCookie(new MockTicketGrantingTicket(UUID.randomUUID().toString()));
+        storeProfileWithTicket(new DefaultOAuth20UserProfile("casuser"));
         request.addParameter(OAuth20Constants.CLIENT_ID, "client");
         assertRedirectsToLogin();
     }
@@ -168,6 +183,14 @@ class OAuth20CasAuthenticationInterceptorTests extends AbstractOAuth20Tests {
 
     private OAuth20UserProfile getAuthenticatedProfile() {
         return (OAuth20UserProfile) Objects.requireNonNull(request.getAttribute(OAuth20Constants.REQUEST_ATTRIBUTE_AUTHENTICATED_PROFILE));
+    }
+
+    private MockTicketGrantingTicket storeProfileWithTicket(final OAuth20UserProfile profile) throws Throwable {
+        val ticket = new MockTicketGrantingTicket(profile.getId());
+        profile.addAttribute(TicketGrantingTicket.class.getName(), ticket.getId());
+        storeProfileIntoSession(request, profile);
+        addTicketGrantingCookie(ticket);
+        return ticket;
     }
 
     private void addTicketGrantingCookie(final MockTicketGrantingTicket ticketGrantingTicket) throws Throwable {

@@ -27,6 +27,8 @@ import org.apereo.cas.ticket.TicketGrantingTicket;
 import org.apereo.cas.ticket.UnrecognizableServiceForServiceTicketValidationException;
 import org.apereo.cas.ticket.expiration.MultiTimeUseOrTimeoutExpirationPolicy;
 import org.apereo.cas.ticket.proxy.ProxyTicket;
+import org.apereo.cas.util.InternalTicketValidator;
+import org.apereo.cas.validation.AuthenticationAttributeReleasePolicy;
 import org.apereo.cas.validation.DefaultCasProtocolValidationSpecification;
 import lombok.val;
 import org.junit.jupiter.api.Nested;
@@ -227,6 +229,10 @@ class DefaultCentralAuthenticationServiceTests {
             val pt = (ProxyTicket) getCentralAuthenticationService().grantProxyTicket(pgt.getId(), getService());
             assertNotNull(pt);
             assertNotNull(pt.getAuthentication());
+
+            val validator = new InternalTicketValidator(getCentralAuthenticationService(), getWebApplicationServiceFactory(),
+                mock(AuthenticationAttributeReleasePolicy.class), getServicesManager());
+            assertThrows(InvalidTicketException.class, () -> validator.validate(pt.getId(), pt.getService().getId()));
         }
 
         @Test
