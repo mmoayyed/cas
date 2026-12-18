@@ -151,11 +151,15 @@ class OidcConsentApprovalViewResolverTests extends AbstractOidcTests {
         val response = new MockHttpServletResponse();
         storeProfileIntoSession(request, profile);
 
-        val service = getOidcRegisteredService(UUID.randomUUID().toString(), randomServiceUrl());
-        servicesManager.save(service);
-        val mv = consentApprovalViewResolver.resolve(request, response, service);
+        val mv = consentApprovalViewResolver.resolve(request, response, registeredService);
         assertTrue(mv.hasView());
         assertEquals(3, ((Collection) mv.getModel().get("scopes")).size());
+
+        val otherService = getOidcRegisteredService(UUID.randomUUID().toString(), randomServiceUrl());
+        servicesManager.save(otherService);
+        request.setParameter(OAuth20Constants.CLIENT_ID, otherService.getClientId());
+        val otherView = consentApprovalViewResolver.resolve(request, response, otherService);
+        assertEquals(Set.of(OidcConstants.StandardScopes.OPENID.getScope()), otherView.getModel().get("scopes"));
     }
 
     @Test

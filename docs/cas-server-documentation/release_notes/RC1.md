@@ -933,6 +933,9 @@ The [MCP server](../installation/Admin-MCP-Server.html) offers more tools, promp
 - {: .fixed data-area="protocols"} OAuth, SAML2 and WS-Federation login callbacks reject
   [proxy tickets](../authentication/Configuring-Proxy-Authentication.html). OAuth also checks that a saved
   profile belongs to the current sign-on session.
+- {: .fixed data-area="oidc"} The token revocation endpoint and [SPNEGO](../authentication/SPNEGO-Authentication.html)
+  no longer write token values or authorization headers to the logs, and authorization codes issued for pushed
+  authorization requests keep the redirect URI that the token request must use.
 - {: .fixed data-area="operations"} Scheduled jobs, such as the ticket registry cleaner, the reload of the service
   registry, the cleanup of throttled attempts, multifactor authentication devices and tokens, the rotation and revocation
   of OpenID Connect keys, and the SAML2 metadata refresh, can run on a cron expression; defining one used to fail startup,

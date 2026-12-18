@@ -4,6 +4,7 @@ import module java.base;
 import org.apereo.cas.audit.AuditActionResolvers;
 import org.apereo.cas.audit.AuditResourceResolvers;
 import org.apereo.cas.audit.AuditableActions;
+import org.apereo.cas.authentication.DefaultAuthenticationBuilder;
 import org.apereo.cas.support.oauth.OAuth20Constants;
 import org.apereo.cas.support.oauth.OAuth20ResponseTypes;
 import org.apereo.cas.support.oauth.util.OAuth20Utils;
@@ -16,6 +17,7 @@ import org.apereo.cas.ticket.code.OAuth20CodeFactory;
 import org.apereo.cas.util.CollectionUtils;
 import lombok.extern.slf4j.Slf4j;
 import lombok.val;
+import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.Strings;
 import org.apereo.inspektr.audit.annotation.Audit;
 import org.springframework.web.servlet.ModelAndView;
@@ -50,8 +52,21 @@ public class OAuth20AuthorizationCodeAuthorizationResponseBuilder extends BaseOA
         return buildCallbackViewViaRedirectUri(tokenRequestContext, addedCode);
     }
 
+    /**
+     * Create the OAuth code. The code records the redirect URI of the authorization request it is issued for, which the
+     * token request that redeems it must name (RFC 6749, section 4.1.3); a request without one keeps the authentication
+     * as it is, so a redirect URI bound earlier is never dropped.
+     *
+     * @param tokenRequestContext the token request context
+     * @return the OAuth code
+     * @throws Throwable the throwable
+     */
     protected OAuth20Code createOAuthCode(final AccessTokenRequestContext tokenRequestContext) throws Throwable {
-        val authentication = tokenRequestContext.getAuthentication();
+        val authentication = StringUtils.isNotBlank(tokenRequestContext.getRedirectUri())
+            ? DefaultAuthenticationBuilder.newInstance(tokenRequestContext.getAuthentication())
+                .addAttribute(OAuth20Constants.REDIRECT_URI, tokenRequestContext.getRedirectUri())
+                .build()
+            : tokenRequestContext.getAuthentication();
         val factory = (OAuth20CodeFactory) configurationContext.getTicketFactory().get(OAuth20Code.class);
         val code = factory.create(tokenRequestContext.getService(), authentication,
             tokenRequestContext.getTicketGrantingTicket(), tokenRequestContext.getScopes(), tokenRequestContext.getResources(),

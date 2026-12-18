@@ -57,7 +57,6 @@ public class SpnegoCredentialsAction extends AbstractNonInteractiveCredentialsAc
         val authorizationHeader = StringUtils.defaultIfBlank(
             request.getHeader(HttpHeaders.AUTHORIZATION),
             request.getHeader(HttpHeaders.AUTHORIZATION.toLowerCase(Locale.ENGLISH)));
-        LOGGER.debug("SPNEGO Authorization header located as [{}]", authorizationHeader);
         if (StringUtils.isBlank(authorizationHeader)) {
             LOGGER.warn("SPNEGO Authorization header is not found under [{}]", HttpHeaders.AUTHORIZATION);
             return null;
@@ -69,8 +68,6 @@ public class SpnegoCredentialsAction extends AbstractNonInteractiveCredentialsAc
             LOGGER.debug("SPNEGO Authorization header found with [{}] bytes", authzHeaderLength - prefixLength);
             val base64 = authorizationHeader.substring(prefixLength);
             val token = EncodingUtils.decodeBase64(base64);
-            val tokenString = new String(token, Charset.defaultCharset());
-            LOGGER.debug("Obtained token: [{}]. Creating credential...", tokenString);
             return new SpnegoCredential(token);
         }
         LOGGER.warn("SPNEGO Authorization header with the scheme [{}] does not begin with the prefix [{}]",

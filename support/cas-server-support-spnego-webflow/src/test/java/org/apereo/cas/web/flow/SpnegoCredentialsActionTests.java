@@ -81,8 +81,8 @@ class SpnegoCredentialsActionTests extends AbstractSpnegoTests {
         val configuration = loggerContext.getConfiguration();
         val appender = new InMemoryLogAppender("SpnegoCredentialsActionTestsAppender");
         appender.start();
-        val loggerConfig = new LoggerConfig(SpnegoCredentialsAction.class.getName(), Level.WARN, false);
-        loggerConfig.addAppender(appender, Level.WARN, null);
+        val loggerConfig = new LoggerConfig(SpnegoCredentialsAction.class.getName(), Level.DEBUG, false);
+        loggerConfig.addAppender(appender, Level.DEBUG, null);
         configuration.addLogger(loggerConfig.getName(), loggerConfig);
         loggerContext.updateLoggers();
         try {

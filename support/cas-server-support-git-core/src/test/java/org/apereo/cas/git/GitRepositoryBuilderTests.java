@@ -184,4 +184,42 @@ class GitRepositoryBuilderTests {
         val cloneBuilder = GitRepositoryBuilder.newInstance(props);
         assertThrows(IllegalArgumentException.class, cloneBuilder::build);
     }
+
+    @Test
+    void verifyActiveBranchIsNotResolvedToTag(@TempDir final Path directory) throws Throwable {
+        val source = directory.resolve("source");
+        val clone = directory.resolve("clone");
+        try (val git = Git.init().setInitialBranch("main").setDirectory(source.toFile()).call()) {
+            git.commit().setSign(false).setMessage("Initial commit").call();
+            git.checkout().setCreateBranch(true).setName("staging").call();
+            Files.writeString(source.resolve("tagged.json"), "{}");
+            git.add().addFilepattern("tagged.json").call();
+            git.commit().setSign(false).setMessage("Tagged commit").call();
+            git.tag().setName("main").setAnnotated(false).call();
+            git.checkout().setName(Constants.R_HEADS + "main").call();
+        }
+        val props = new GitServiceRegistryProperties();
+        props.setRepositoryUrl(source.toUri().toString());
+        props.setActiveBranch("main");
+        props.getCloneDirectory().setLocation(new FileSystemResource(clone));
+
+        assertActiveBranchCheckedOut(props, clone);
+        assertActiveBranchCheckedOut(props, clone);
+        try (val git = Git.open(clone.toFile())) {
+            assertNotNull(git.getRepository().exactRef(Constants.R_TAGS + "main"));
+            git.checkout().setName(Constants.R_TAGS + "main").call();
+        }
+        assertActiveBranchCheckedOut(props, clone);
+    }
+
+    private static void assertActiveBranchCheckedOut(final BaseGitProperties props, final Path clone) throws Exception {
+        val repository = GitRepositoryBuilder.newInstance(props).build();
+        try (val git = Git.open(clone.toFile())) {
+            assertEquals(Constants.R_HEADS + "main", git.getRepository().getFullBranch());
+            assertTrue(repository.getObjectsInRepository().stream().noneMatch(object -> "tagged.json".equals(object.getPath())));
+            assertFalse(Files.exists(clone.resolve("tagged.json")));
+        } finally {
+            repository.destroy();
+        }
+    }
 }

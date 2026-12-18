@@ -96,7 +96,8 @@ public class OidcPushedAuthorizationRequestUriResponseBuilder extends BaseOAuth2
             .map(Unchecked.function(uri -> {
                 val factory = (OidcPushedAuthorizationRequestFactory) configurationContext.getTicketFactory().get(OidcPushedAuthorizationRequest.class);
                 val pushAuthzTicket = configurationContext.getTicketRegistry().getTicket(uri, OidcPushedAuthorizationRequest.class);
-                if (!StringUtils.equals(factory.toAccessTokenRequest(pushAuthzTicket).getClientId(), registeredService.getClientId())) {
+                val pushedRequest = factory.toAccessTokenRequest(pushAuthzTicket);
+                if (!StringUtils.equals(pushedRequest.getClientId(), registeredService.getClientId())) {
                     throw new IllegalArgumentException("Pushed authorization request was not issued to client " + registeredService.getClientId());
                 }
                 FunctionUtils.doIf(pushAuthzTicket.isExpired(), Unchecked.consumer(r -> configurationContext.getTicketRegistry().deleteTicket(pushAuthzTicket)),
@@ -106,7 +107,7 @@ public class OidcPushedAuthorizationRequestUriResponseBuilder extends BaseOAuth2
                 val pushAuthzAuthentication = DefaultAuthenticationBuilder.newInstance(tgt.getAuthentication())
                     .mergeAttributes(pushAuthzTicket.getAuthentication().getAttributes())
                     .build();
-                val tokenRequest = factory.toAccessTokenRequest(pushAuthzTicket)
+                val tokenRequest = pushedRequest
                     .withTicketGrantingTicket(tgt)
                     .withAuthentication(pushAuthzAuthentication);
                 pushAuthzTicket.update();

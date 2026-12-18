@@ -165,7 +165,9 @@ public class OidcConsentApprovalViewResolver extends OAuth20ConsentApprovalViewR
 
     /**
      * The pushed authorization request the request refers to with {@code request_uri}, when it was issued to the client
-     * of the request: the pushed request of another client is never part of this client's consent.
+     * of the request: the pushed request of another client is never part of this client's consent. The request the
+     * pushed authorization request validator already read for this request is used when present; the ticket registry
+     * is consulted otherwise.
      *
      * @param request the request
      * @return the pushed authorization request
@@ -175,6 +177,9 @@ public class OidcConsentApprovalViewResolver extends OAuth20ConsentApprovalViewR
         return Optional.ofNullable(request.getParameter(OidcConstants.REQUEST_URI))
             .filter(StringUtils::isNotBlank)
             .map(uri -> FunctionUtils.doAndHandle(() -> {
+                if (request.getAttribute(OidcPushedAuthorizationRequest.class.getName()) instanceof final AccessTokenRequestContext validated) {
+                    return validated;
+                }
                 val authzRequest = ticketRegistry.getTicket(uri, OidcPushedAuthorizationRequest.class);
                 val uriFactory = (OidcPushedAuthorizationRequestFactory) ticketFactory.get(OidcPushedAuthorizationRequest.class);
                 return uriFactory.toAccessTokenRequest(authzRequest);
