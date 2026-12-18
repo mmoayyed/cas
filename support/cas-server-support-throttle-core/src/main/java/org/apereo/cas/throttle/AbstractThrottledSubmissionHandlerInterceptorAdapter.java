@@ -52,8 +52,6 @@ public abstract class AbstractThrottledSubmissionHandlerInterceptorAdapter
      */
     protected static final int MAX_KEY_COMPONENT_LENGTH = 256;
 
-    private static final int MAX_AUDITED_THROTTLES = 10_000;
-
     /**
      * Request attribute that holds the record counting the failures of the request's username from every client address,
      * when it throttles the request.
@@ -70,6 +68,8 @@ public abstract class AbstractThrottledSubmissionHandlerInterceptorAdapter
      * Request attribute that holds the attempts the request reserved, to be settled when it completes.
      */
     protected static final String REQUEST_ATTRIBUTE_RESERVED_SUBMISSIONS = ThrottledSubmission.class.getName() + ".reserved";
+
+    private static final int MAX_AUDITED_THROTTLES = 10_000;
 
     private static final Duration DEFAULT_THROTTLE_AUDIT_INTERVAL = Duration.ofMinutes(1);
 
@@ -253,8 +253,8 @@ public abstract class AbstractThrottledSubmissionHandlerInterceptorAdapter
      * in whole seconds, rounded up, and at least one. A client throttled for capacity is told the wait of its bucket
      * instead. It is called once the key is locked: a record outside its lock window has just been locked, by this
      * request or a concurrent one, for the lock window from now, though the store hands back only a first lock. The
-     * window of the username's failures from every client address, and a window that counts as many attempts in
-     * progress as the threshold, keep the client waiting until they close too.
+     * window of the username's failures from every client address keeps the client waiting until it closes too, and
+     * a key whose attempts in progress hold the attempt back asks for a second's wait.
      *
      * @param request the request
      * @return the time to wait, or nothing when the request carries no throttled submission
@@ -266,13 +266,15 @@ public abstract class AbstractThrottledSubmissionHandlerInterceptorAdapter
             ? Optional.of(record.getExpiration().toInstant())
             : Optional.of(AbstractThrottledSubmissionsStore.getLockWindow(getConfigurationContext().getCasProperties(), record.getLocks()))
                 .filter(Duration::isPositive).map(now::plus));
-        val windowEnds = Stream.of(submission,
-                Optional.ofNullable((ThrottledSubmission) request.getAttribute(REQUEST_ATTRIBUTE_ACCOUNT_SUBMISSION)),
-                Optional.ofNullable((ThrottledSubmission) request.getAttribute(REQUEST_ATTRIBUTE_FULL_SUBMISSION)))
+        val windowEnds = Stream.of(submission, Optional.ofNullable((ThrottledSubmission) request.getAttribute(REQUEST_ATTRIBUTE_ACCOUNT_SUBMISSION)))
             .flatMap(Optional::stream)
             .filter(record -> ThrottledSubmissionsStore.isThrottling(record, getFailureThreshold(record), getFailureRange(record)))
             .map(record -> Optional.of(ThrottledSubmissionsStore.getWindowEnd(record, getFailureRange(record))));
-        return Stream.concat(Stream.of(lockEnd), windowEnds)
+        val pendingEnd = Optional.ofNullable((ThrottledSubmission) request.getAttribute(REQUEST_ATTRIBUTE_FULL_SUBMISSION))
+            .map(record -> ThrottledSubmissionsStore.isThrottling(record, getFailureThreshold(record), getFailureRange(record))
+                ? ThrottledSubmissionsStore.getWindowEnd(record, getFailureRange(record))
+                : now.plusSeconds(1));
+        return Stream.concat(Stream.of(lockEnd, pendingEnd), windowEnds)
             .flatMap(Optional::stream)
             .max(Comparator.naturalOrder())
             .map(until -> Duration.between(now, until).toMillis())

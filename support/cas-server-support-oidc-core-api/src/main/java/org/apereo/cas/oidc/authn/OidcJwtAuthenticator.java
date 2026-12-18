@@ -6,7 +6,6 @@ import org.apereo.cas.audit.AuditableExecution;
 import org.apereo.cas.authentication.principal.ServiceFactory;
 import org.apereo.cas.authentication.principal.WebApplicationService;
 import org.apereo.cas.configuration.CasConfigurationProperties;
-import org.apereo.cas.oidc.OidcConstants;
 import org.apereo.cas.oidc.discovery.OidcServerDiscoverySettings;
 import org.apereo.cas.oidc.issuer.OidcIssuerService;
 import org.apereo.cas.oidc.jwks.OidcJsonWebKeyStoreUtils;
@@ -66,7 +65,7 @@ import jakarta.servlet.http.HttpServletRequest;
  * {@code rfc7523bis}, which closes the audience injection attack on {@code private_key_jwt}; OpenID Federation 1.0,
  * section 12.1.1.2): the token endpoint URLs that RFC 7523 and OpenID Connect Core once allowed are refused. An assertion
  * that is explicitly typed must be typed {@code client-authentication+jwt}, so that a JWT made for another purpose, such
- * as a DPoP proof or a request object, is never taken for one. 
+ * as a DPoP proof or a request object, is never taken for one.
  *
  * @author Misagh Moayyed
  * @since 6.1.0
@@ -187,8 +186,7 @@ public class OidcJwtAuthenticator implements OAuth20ClientCredentialsAuthenticat
                 .ifPresent(set -> set.getJsonWebKeys().forEach(keys::addJsonWebKey));
 
             val issuer = issuerService.determineIssuer(Optional.of(registeredService));
-            val audiences = getAcceptedAudiences(issuer);
-            if (!isClientAuthenticationJwt(jwt, audiences)) {
+            if (!isClientAuthenticationJwt(jwt, issuer)) {
                 LOGGER.warn("Client assertion of [{}] must be addressed to the issuer [{}] alone, and typed [{}] if typed at all",
                     registeredService.getClientId(), issuer, CLIENT_AUTHENTICATION_JWT_TYPE);
                 return Optional.<OAuth20UserProfile>empty();
@@ -207,7 +205,7 @@ public class OidcJwtAuthenticator implements OAuth20ClientCredentialsAuthenticat
                     .setRequireSubject()
                     .setExpectedIssuer(true, registeredService.getClientId())
                     .setExpectedSubject(registeredService.getClientId())
-                    .setExpectedAudience(true, audiences.toArray(String[]::new))
+                    .setExpectedAudience(true, issuer)
                     .build())
                 .map(consumer -> determineUserProfile(assertion, consumer))
                 .filter(Objects::nonNull)
@@ -225,33 +223,19 @@ public class OidcJwtAuthenticator implements OAuth20ClientCredentialsAuthenticat
     }
 
     /**
-     * Whether the JWT is a client assertion for this issuer: its only audience is one of the accepted audiences, and it
-     * is either not explicitly typed, typed {@code JWT}, or typed {@code client-authentication+jwt}.
+     * Whether the JWT is a client assertion for this issuer: its only audience is the issuer, and it is either not
+     * explicitly typed, typed {@code JWT}, or typed {@code client-authentication+jwt}.
      *
-     * @param jwt               the JWT
-     * @param acceptedAudiences the audiences the assertion may name, one of them alone
+     * @param jwt    the JWT
+     * @param issuer the issuer
      * @return true or false
      * @throws Exception the exception
      */
-    protected boolean isClientAuthenticationJwt(final JWT jwt, final List<String> acceptedAudiences) throws Exception {
+    protected boolean isClientAuthenticationJwt(final JWT jwt, final String issuer) throws Exception {
         val type = Optional.ofNullable(jwt.getHeader().getType()).map(JOSEObjectType::getType).orElse(JOSEObjectType.JWT.getType());
         val audience = jwt.getJWTClaimsSet().getAudience();
         return Strings.CI.equalsAny(type, JOSEObjectType.JWT.getType(), CLIENT_AUTHENTICATION_JWT_TYPE, "application/" + CLIENT_AUTHENTICATION_JWT_TYPE)
-            && audience.size() == 1 && acceptedAudiences.contains(audience.getFirst());
-    }
-
-    /**
-     * The audiences a client assertion may name, one of them alone: the issuer, and its token endpoint while CAS is told
-     * to accept it.
-     *
-     * @param issuer the issuer of the client
-     * @return the accepted audiences
-     */
-    protected List<String> getAcceptedAudiences(final String issuer) {
-        if (casProperties.getAuthn().getOidc().getCore().isAcceptTokenEndpointClientAssertionAudience()) {
-            return List.of(issuer, Strings.CI.appendIfMissing(issuer, "/").concat(OidcConstants.ACCESS_TOKEN_URL));
-        }
-        return List.of(issuer);
+            && audience.size() == 1 && Strings.CS.equals(audience.getFirst(), issuer);
     }
 
     protected @Nullable OidcRegisteredService getOidcRegisteredService(final HttpServletRequest request) throws Throwable {

@@ -306,8 +306,16 @@ function buildStubAttributeRepositoryPayload(attributes, propertySource) {
     }));
 }
 
+/**
+ * The CAS properties of a new LDAP attribute repository. The configuration endpoint replaces [] with one shared next
+ * index for the whole LDAP property group.
+ *
+ * @param configuration the connection settings
+ * @param attributes the mapped attributes
+ * @param propertySource the property source that receives the properties
+ * @returns {{name: string, value: string, propertySource: string}[]} the properties
+ */
 function buildLdapAttributeRepositoryPayload(configuration, attributes, propertySource) {
-    // The casConfig endpoint replaces [] with one shared next index for this entire LDAP property group.
     const prefix = "cas.authn.attribute-repository.ldap[]";
     const properties = {
         "ldap-url": configuration.ldapUrl,
@@ -329,8 +337,17 @@ function buildLdapAttributeRepositoryPayload(configuration, attributes, property
     return payload;
 }
 
+/**
+ * The CAS properties of a new JDBC attribute repository. The configuration endpoint replaces [] with one shared next
+ * index for the whole JDBC property group; column mappings are saved only when the query returns more than one row.
+ *
+ * @param configuration the connection and query settings
+ * @param attributes the mapped attributes
+ * @param columnMappings the column mappings
+ * @param propertySource the property source that receives the properties
+ * @returns {{name: string, value: string, propertySource: string}[]} the properties
+ */
 function buildJdbcAttributeRepositoryPayload(configuration, attributes, columnMappings, propertySource) {
-    // The casConfig endpoint replaces [] with one shared next index for this entire JDBC property group.
     const prefix = "cas.authn.attribute-repository.jdbc[]";
     const properties = {
         "single-row": `${configuration.singleRow}`,
@@ -421,224 +438,220 @@ function renderNewAttributeRepositoryDialog() {
     if (!attributeRepositoryPropertiesMutable() || $("#newAttributeRepositoryDialog").length > 0) {
         return;
     }
+    PalantirNewAttributeRepository.open();
+}
 
-    const dialogContainer = $("<div>", {
-        id: "newAttributeRepositoryDialog"
-    });
-    const form = $("<form>", {
-        id: "newAttributeRepositoryForm"
-    });
-    const controlsPanel = $("<div>", {
-        id: "attributeRepositoryControlsPanel",
-        css: {"min-width": "520px"}
-    });
-    form.append(controlsPanel);
-    dialogContainer.append(form).appendTo("body");
+/**
+ * The New Attribute Repository dialog: pick a STUB, LDAP or JDBC repository, fill in its settings and mapped
+ * attributes, and save them as CAS properties in a property source through the configuration endpoint.
+ */
+class PalantirNewAttributeRepository {
+    static DIALOG = "#newAttributeRepositoryDialog";
 
-    createSelectField({
-        containerId: controlsPanel,
-        labelTitle: "Type:",
-        id: "attributeRepositoryType",
-        options: [
-            {value: "STUB", text: "STUB"},
-            {value: "LDAP", text: "LDAP"},
-            {value: "JDBC", text: "JDBC"}
-        ],
-        cssClasses: "always-show"
-    });
+    static TYPES = Object.freeze(["STUB", "LDAP", "JDBC"]);
 
-    createInputField({
-        labelTitle: "LDAP URL",
-        name: "attributeRepositoryLdapUrl",
-        required: true,
-        containerId: controlsPanel,
-        title: "Define the LDAP URL to connect to.",
-        cssClasses: "LDAP attribute-repository-type hide",
-        paramName: "ldap-url"
-    });
-    createInputField({
-        labelTitle: "Base DN",
-        name: "attributeRepositoryLdapBaseDn",
-        required: true,
-        containerId: controlsPanel,
-        title: "Define the base DN to use for LDAP searches.",
-        cssClasses: "LDAP attribute-repository-type hide",
-        paramName: "base-dn"
-    });
-    createInputField({
-        labelTitle: "Search Filter",
-        name: "attributeRepositoryLdapSearchFilter",
-        required: true,
-        containerId: controlsPanel,
-        title: "Define the LDAP search filter, such as uid={user}.",
-        cssClasses: "LDAP attribute-repository-type hide",
-        paramName: "search-filter"
-    });
-    createInputField({
-        labelTitle: "Bind DN",
-        name: "attributeRepositoryLdapBindDn",
-        required: true,
-        containerId: controlsPanel,
-        title: "Define the bind DN used to connect to LDAP.",
-        cssClasses: "LDAP attribute-repository-type hide",
-        paramName: "bind-dn"
-    });
-    createInputField({
-        labelTitle: "Bind Credential",
-        name: "attributeRepositoryLdapBindCredential",
-        required: true,
-        dataType: "password",
-        containerId: controlsPanel,
-        title: "Define the bind credential/password used to connect to LDAP.",
-        cssClasses: "LDAP attribute-repository-type hide",
-        paramName: "bind-credential"
-    });
-    createMappedInputField({
-        header: "Mapped Attributes",
-        containerId: "attributeRepositoryControlsPanel",
-        keyField: "attributeRepositoryLdapAttributeKey",
-        keyLabel: "LDAP Attribute",
-        valueField: "attributeRepositoryLdapAttributeValue",
-        valueLabel: "CAS Attribute",
-        required: true,
-        cssClasses: "LDAP attribute-repository-type hide",
-        onChangeCallback: () => undefined
-    });
+    /**
+     * Build the dialog and its fields, and open it.
+     */
+    static open() {
+        const dialogContainer = $("<div>", {
+            id: "newAttributeRepositoryDialog"
+        });
+        const form = $("<form>", {
+            id: "newAttributeRepositoryForm"
+        });
+        const controlsPanel = $("<div>", {
+            id: "attributeRepositoryControlsPanel",
+            css: {"min-width": "520px"}
+        });
+        form.append(controlsPanel);
+        dialogContainer.append(form).appendTo("body");
+        PalantirNewAttributeRepository.fields(controlsPanel);
+        $("#attributeRepositoryJdbcSingleRow").on("change", () => PalantirNewAttributeRepository.updateColumnMappings());
 
-    createMappedInputField({
-        header: "Mapped Attributes",
-        containerId: "attributeRepositoryControlsPanel",
-        keyField: "attributeRepositoryStubAttributeKey",
-        keyLabel: "Attribute",
-        valueField: "attributeRepositoryStubAttributeValue",
-        valueLabel: "Value",
-        required: true,
-        cssClasses: "STUB attribute-repository-type",
-        onChangeCallback: () => undefined
-    });
+        dialogContainer.dialog({
+            title: "New Attribute Repository",
+            modal: true,
+            width: Math.min(700, $(window).width() - 32),
+            autoOpen: true,
+            height: "auto",
+            position: {
+                my: "center",
+                at: "center",
+                of: window,
+                collision: "fit"
+            },
+            buttons: [
+                {
+                    id: "addAttributeRepositoryButton",
+                    text: "Add Attribute Repository",
+                    click: () => PalantirNewAttributeRepository.add(form)
+                },
+                {
+                    text: "Cancel",
+                    click: function () {
+                        $(this).dialog("close");
+                    }
+                }
+            ],
+            open: function () {
+                fitPalantirDialogToWindow(this);
+                PalantirNewAttributeRepository.opened();
+            },
+            close: function () {
+                $(this).dialog("destroy").remove();
+            }
+        });
+    }
 
-    createInputField({
-        labelTitle: "User",
-        name: "attributeRepositoryJdbcUser",
-        required: true,
-        containerId: controlsPanel,
-        title: "Define the database user used to establish the JDBC connection.",
-        cssClasses: "JDBC attribute-repository-type hide",
-        paramName: "user"
-    });
-    createInputField({
-        labelTitle: "Password",
-        name: "attributeRepositoryJdbcPassword",
-        required: true,
-        dataType: "password",
-        containerId: controlsPanel,
-        title: "Define the password used to establish the JDBC connection.",
-        cssClasses: "JDBC attribute-repository-type hide",
-        paramName: "password"
-    });
-    createInputField({
-        labelTitle: "SQL",
-        name: "attributeRepositoryJdbcSql",
-        required: true,
-        containerId: controlsPanel,
-        title: "Define the SQL query used to locate attributes for the principal.",
-        cssClasses: "JDBC attribute-repository-type hide",
-        paramName: "sql"
-    });
-    createInputField({
-        labelTitle: "Username",
-        name: "attributeRepositoryJdbcUsername",
-        required: true,
-        containerId: controlsPanel,
-        title: "Define the SQL column that identifies the principal, such as uid.",
-        cssClasses: "JDBC attribute-repository-type hide",
-        paramName: "username"
-    });
-    createInputField({
-        labelTitle: "JDBC URL",
-        name: "attributeRepositoryJdbcUrl",
-        required: true,
-        containerId: controlsPanel,
-        title: "Define the JDBC connection URL.",
-        cssClasses: "JDBC attribute-repository-type hide",
-        paramName: "url"
-    });
+    /**
+     * Add the type select and the settings and mapped attributes of each repository type.
+     *
+     * @param controlsPanel the panel the fields go in
+     */
+    static fields(controlsPanel) {
+        const panelId = "attributeRepositoryControlsPanel";
+        const ldap = "LDAP attribute-repository-type hide";
+        const jdbc = "JDBC attribute-repository-type hide";
+        const input = (labelTitle, name, title, cssClasses, paramName, extra = {}) => ({
+            labelTitle,
+            name: `attributeRepository${name}`,
+            required: true,
+            ...extra,
+            title,
+            cssClasses,
+            paramName
+        });
+        const mapped = (header, key, keyLabel, value, valueLabel, cssClasses, extra = {}) => ({
+            type: "mapped",
+            header,
+            containerId: panelId,
+            keyField: `attributeRepository${key}`,
+            keyLabel,
+            valueField: `attributeRepository${value}`,
+            valueLabel,
+            ...extra,
+            cssClasses,
+            onChangeCallback: () => undefined
+        });
+        const choice = (id, labelTitle, paramName, options) => ({
+            type: "multi",
+            id,
+            containerId: panelId,
+            labelTitle,
+            paramName,
+            options: options.map(value => ({value, text: value})),
+            allowCreateOption: true,
+            singleSelect: true,
+            cssClasses: jdbc
+        });
+        const required = {required: true};
 
-    const driverOptions = CasDiscoveryProfile.jdbcDrivers().map(driver => ({value: driver, text: driver}));
-    createMultiSelectField({
-        id: "attributeRepositoryJdbcDriverClass",
-        containerId: "attributeRepositoryControlsPanel",
-        labelTitle: "Driver Class:",
-        paramName: "driver-class",
-        options: driverOptions,
-        allowCreateOption: true,
-        singleSelect: true,
-        cssClasses: "JDBC attribute-repository-type hide"
-    });
-    const dialectOptions = CasDiscoveryProfile.jdbcDialects().map(dialect => ({value: dialect, text: dialect}));
-    createMultiSelectField({
-        id: "attributeRepositoryJdbcDialect",
-        containerId: "attributeRepositoryControlsPanel",
-        labelTitle: "Dialect:",
-        paramName: "dialect",
-        options: dialectOptions,
-        allowCreateOption: true,
-        singleSelect: true,
-        cssClasses: "JDBC attribute-repository-type hide"
-    });
-    createSelectField({
-        containerId: controlsPanel,
-        labelTitle: "Case Canonicalization:",
-        id: "attributeRepositoryJdbcCaseCanonicalization",
-        options: [
-            {value: "NONE", text: "NONE"},
-            {value: "LOWER", text: "LOWER"},
-            {value: "UPPER", text: "UPPER"}
-        ],
-        cssClasses: "JDBC attribute-repository-type hide"
-    });
-    $("#attributeRepositoryJdbcCaseCanonicalization").val("LOWER");
-    createAttributeRepositorySwitch({
-        containerId: "attributeRepositoryControlsPanel",
-        id: "attributeRepositoryJdbcRequireAllAttributes",
-        label: "Require All Attributes",
-        title: "Require every requested attribute to be present in the query result.",
-        selected: true,
-        cssClasses: "JDBC attribute-repository-type hide"
-    });
-    const singleRowInput = createAttributeRepositorySwitch({
-        containerId: "attributeRepositoryControlsPanel",
-        id: "attributeRepositoryJdbcSingleRow",
-        label: "Single Row",
-        title: "Enable when the SQL query returns all attributes in a single row.",
-        selected: false,
-        cssClasses: "JDBC attribute-repository-type hide"
-    });
-    createMappedInputField({
-        header: "Mapped Attributes",
-        containerId: "attributeRepositoryControlsPanel",
-        keyField: "attributeRepositoryJdbcAttributeKey",
-        keyLabel: "JDBC Column",
-        valueField: "attributeRepositoryJdbcAttributeValue",
-        valueLabel: "CAS Attribute",
-        required: true,
-        cssClasses: "JDBC attribute-repository-type hide",
-        onChangeCallback: () => undefined
-    });
-    createMappedInputField({
-        header: "Column Mappings",
-        containerId: "attributeRepositoryControlsPanel",
-        keyField: "attributeRepositoryJdbcColumnMappingKey",
-        keyLabel: "Attribute Name",
-        valueField: "attributeRepositoryJdbcColumnMappingValue",
-        valueLabel: "Attribute Value",
-        cssClasses: "JDBC attribute-repository-type hide",
-        onChangeCallback: () => undefined
-    });
+        createWizardFields(controlsPanel, [
+            {
+                type: "select",
+                labelTitle: "Type:",
+                id: "attributeRepositoryType",
+                options: PalantirNewAttributeRepository.TYPES.map(type => ({value: type, text: type})),
+                cssClasses: "always-show"
+            },
+            input("LDAP URL", "LdapUrl", "Define the LDAP URL to connect to.", ldap, "ldap-url"),
+            input("Base DN", "LdapBaseDn", "Define the base DN to use for LDAP searches.", ldap, "base-dn"),
+            input("Search Filter", "LdapSearchFilter", "Define the LDAP search filter, such as uid={user}.", ldap,
+                "search-filter"),
+            input("Bind DN", "LdapBindDn", "Define the bind DN used to connect to LDAP.", ldap, "bind-dn"),
+            input("Bind Credential", "LdapBindCredential", "Define the bind credential/password used to connect to LDAP.",
+                ldap, "bind-credential", {dataType: "password"}),
+            mapped("Mapped Attributes", "LdapAttributeKey", "LDAP Attribute", "LdapAttributeValue", "CAS Attribute",
+                ldap, required),
+            mapped("Mapped Attributes", "StubAttributeKey", "Attribute", "StubAttributeValue", "Value",
+                "STUB attribute-repository-type", required),
+            input("User", "JdbcUser", "Define the database user used to establish the JDBC connection.", jdbc, "user"),
+            input("Password", "JdbcPassword", "Define the password used to establish the JDBC connection.", jdbc,
+                "password", {dataType: "password"}),
+            input("SQL", "JdbcSql", "Define the SQL query used to locate attributes for the principal.", jdbc, "sql"),
+            input("Username", "JdbcUsername", "Define the SQL column that identifies the principal, such as uid.", jdbc,
+                "username"),
+            input("JDBC URL", "JdbcUrl", "Define the JDBC connection URL.", jdbc, "url"),
+            choice("attributeRepositoryJdbcDriverClass", "Driver Class:", "driver-class", CasDiscoveryProfile.jdbcDrivers()),
+            choice("attributeRepositoryJdbcDialect", "Dialect:", "dialect", CasDiscoveryProfile.jdbcDialects()),
+            {
+                type: "select",
+                labelTitle: "Case Canonicalization:",
+                id: "attributeRepositoryJdbcCaseCanonicalization",
+                options: ["NONE", "LOWER", "UPPER"].map(value => ({value, text: value})),
+                cssClasses: jdbc,
+                then: () => $("#attributeRepositoryJdbcCaseCanonicalization").val("LOWER")
+            }
+        ]);
+        createAttributeRepositorySwitch({
+            containerId: panelId,
+            id: "attributeRepositoryJdbcRequireAllAttributes",
+            label: "Require All Attributes",
+            title: "Require every requested attribute to be present in the query result.",
+            selected: true,
+            cssClasses: jdbc
+        });
+        createAttributeRepositorySwitch({
+            containerId: panelId,
+            id: "attributeRepositoryJdbcSingleRow",
+            label: "Single Row",
+            title: "Enable when the SQL query returns all attributes in a single row.",
+            selected: false,
+            cssClasses: jdbc
+        });
+        createWizardFields(controlsPanel, [
+            mapped("Mapped Attributes", "JdbcAttributeKey", "JDBC Column", "JdbcAttributeValue", "CAS Attribute", jdbc,
+                required),
+            mapped("Column Mappings", "JdbcColumnMappingKey", "Attribute Name", "JdbcColumnMappingValue",
+                "Attribute Value", jdbc)
+        ]);
+    }
 
-    function updateJdbcColumnMappingControls() {
+    /**
+     * Once the dialog is open, build its widgets, switch fields when the type changes, and show the first type.
+     */
+    static opened() {
+        cas.init(PalantirNewAttributeRepository.DIALOG);
+        $("#attributeRepositoryType").selectmenu({
+            width: "330px",
+            change: (...args) => PalantirNewAttributeRepository.selectType(args[1].item.value)
+        });
+        $("#attributeRepositoryJdbcCaseCanonicalization").selectmenu({width: "330px"});
+        PalantirNewAttributeRepository.selectType($("#attributeRepositoryType").val());
+        $("#attributeRepositoryTypeSelectContainer").css({
+            "display": "flex",
+            "align-items": "center",
+            "white-space": "nowrap",
+            "gap": "8px"
+        });
+    }
+
+    /**
+     * Show and enable the controls of a repository type, and hide and disable those of the others, so that only the
+     * shown fields are validated and saved.
+     *
+     * @param type the repository type
+     */
+    static selectType(type) {
+        const dialog = $(PalantirNewAttributeRepository.DIALOG);
+        hideElements(dialog.find(".attribute-repository-type"));
+        showElements(dialog.find(`.${type}`));
+        const typeControls = dialog.find(`.${type}`);
+        dialog.find(".attribute-repository-type").filter(":input")
+            .add(dialog.find(".attribute-repository-type :input"))
+            .prop("disabled", true);
+        typeControls.filter(":input").add(typeControls.find(":input")).prop("disabled", false);
+        PalantirNewAttributeRepository.updateColumnMappings();
+        $("#addAttributeRepositoryButton").prop("disabled", false).button("refresh");
+    }
+
+    /**
+     * Show and enable the JDBC column mappings only for a JDBC repository whose query returns more than one row.
+     */
+    static updateColumnMappings() {
         const panel = $("#registeredServiceAttributeRepositoryJdbcColumnMappingKeyMapContainer");
-        const enabled = $("#attributeRepositoryType").val() === "JDBC" && singleRowInput.val() === "false";
+        const enabled = $("#attributeRepositoryType").val() === "JDBC" && $("#attributeRepositoryJdbcSingleRow").val() === "false";
         if (enabled) {
             showElements(panel);
         } else {
@@ -646,34 +659,89 @@ function renderNewAttributeRepositoryDialog() {
         }
         panel.find(":input").prop("disabled", !enabled);
     }
-    singleRowInput.on("change", updateJdbcColumnMappingControls);
 
-    function selectAttributeRepositoryType(type) {
-        hideElements(dialogContainer.find(".attribute-repository-type"));
-        showElements(dialogContainer.find(`.${type}`));
-        const typeControls = dialogContainer.find(`.${type}`);
-        dialogContainer.find(".attribute-repository-type").filter(":input")
-            .add(dialogContainer.find(".attribute-repository-type :input"))
-            .prop("disabled", true);
-        typeControls.filter(":input").add(typeControls.find(":input")).prop("disabled", false);
-        updateJdbcColumnMappingControls();
-        $("#addAttributeRepositoryButton").prop("disabled", false).button("refresh");
+    /**
+     * The mapped attributes of a repository type.
+     *
+     * @param type the repository type
+     * @returns {Object<string, string>} the attributes by name
+     */
+    static attributes(type) {
+        return type === "LDAP"
+            ? collectLdapAttributeRepositoryAttributes()
+            : type === "JDBC"
+                ? collectJdbcAttributeRepositoryAttributes()
+                : collectStubAttributeRepositoryAttributes();
     }
 
-    function submitAttributeRepository(type, propertySource) {
-        let payload;
+    /**
+     * Check the form, the JDBC driver and dialect, and the mapped attributes, then save the repository in the only
+     * mutable property source or in the one chosen.
+     *
+     * @param form the dialog's form
+     */
+    static add(form) {
+        const repositoryType = $("#attributeRepositoryType").val();
+        if (!PalantirNewAttributeRepository.TYPES.includes(repositoryType)) {
+            return;
+        }
+        if (!form[0].reportValidity()) {
+            return;
+        }
+        if (repositoryType === "JDBC"
+            && (!$("#attributeRepositoryJdbcDriverClass").val() || !$("#attributeRepositoryJdbcDialect").val())) {
+            PalantirDialogs.warning(
+                "JDBC Configuration Required",
+                "Select or enter both a JDBC driver class and dialect."
+            );
+            return;
+        }
+        if (Object.keys(PalantirNewAttributeRepository.attributes(repositoryType)).length === 0) {
+            PalantirDialogs.warning(
+                "Mapped Attributes Required",
+                `Add at least one attribute and value for the ${repositoryType} repository.`
+            );
+            return;
+        }
+
+        const propertySources = PalantirDashboardConfiguration.mutablePropertySources();
+        if (propertySources.length === 1) {
+            PalantirNewAttributeRepository.submit(repositoryType, propertySources[0]);
+        } else {
+            PalantirDialogs.confirm({
+                title: "Which Property Source Should Receive the Configuration?",
+                input: "select",
+                icon: "question",
+                inputOptions: propertySources,
+                inputPlaceholder: "Choose a property source...",
+                showCancelButton: true
+            }).then(result => {
+                if (result.isConfirmed) {
+                    PalantirNewAttributeRepository.submit(repositoryType, propertySources[Number(result.value)]);
+                }
+            });
+        }
+    }
+
+    /**
+     * The CAS properties of a repository of the given type, read from the dialog.
+     *
+     * @param type the repository type
+     * @param propertySource the property source that receives them
+     * @returns {{name: string, value: string, propertySource: string}[]} the properties
+     */
+    static payload(type, propertySource) {
         if (type === "LDAP") {
-            const configuration = {
+            return buildLdapAttributeRepositoryPayload({
                 ldapUrl: $("#attributeRepositoryLdapUrl").val().trim(),
                 baseDn: $("#attributeRepositoryLdapBaseDn").val().trim(),
                 searchFilter: $("#attributeRepositoryLdapSearchFilter").val().trim(),
                 bindDn: $("#attributeRepositoryLdapBindDn").val().trim(),
                 bindCredential: $("#attributeRepositoryLdapBindCredential").val()
-            };
-            payload = buildLdapAttributeRepositoryPayload(
-                configuration, collectLdapAttributeRepositoryAttributes(), propertySource);
-        } else if (type === "JDBC") {
-            const configuration = {
+            }, collectLdapAttributeRepositoryAttributes(), propertySource);
+        }
+        if (type === "JDBC") {
+            return buildJdbcAttributeRepositoryPayload({
                 singleRow: $("#attributeRepositoryJdbcSingleRow").val() === "true",
                 user: $("#attributeRepositoryJdbcUser").val().trim(),
                 password: $("#attributeRepositoryJdbcPassword").val(),
@@ -684,23 +752,25 @@ function renderNewAttributeRepositoryDialog() {
                 driverClass: $("#attributeRepositoryJdbcDriverClass").val(),
                 caseCanonicalization: $("#attributeRepositoryJdbcCaseCanonicalization").val(),
                 requireAllAttributes: $("#attributeRepositoryJdbcRequireAllAttributes").val() === "true"
-            };
-            payload = buildJdbcAttributeRepositoryPayload(
-                configuration,
-                collectJdbcAttributeRepositoryAttributes(),
-                collectJdbcAttributeRepositoryColumnMappings(),
-                propertySource);
-        } else {
-            payload = buildStubAttributeRepositoryPayload(collectStubAttributeRepositoryAttributes(), propertySource);
+            }, collectJdbcAttributeRepositoryAttributes(), collectJdbcAttributeRepositoryColumnMappings(), propertySource);
         }
+        return buildStubAttributeRepositoryPayload(collectStubAttributeRepositoryAttributes(), propertySource);
+    }
 
+    /**
+     * Save the repository's properties, then close the dialog and reload the configuration.
+     *
+     * @param type the repository type
+     * @param propertySource the property source that receives the properties
+     */
+    static submit(type, propertySource) {
         $.ajax({
             url: `${CasActuatorEndpoints.casConfig()}/update`,
             method: "POST",
             contentType: "application/json",
-            data: JSON.stringify(payload),
+            data: JSON.stringify(PalantirNewAttributeRepository.payload(type, propertySource)),
             success: () => {
-                dialogContainer.dialog("close");
+                $(PalantirNewAttributeRepository.DIALOG).dialog("close");
                 $.get(CasActuatorEndpoints.env(), response => {
                     reloadPalantirConfigurationTable(response);
                     refreshCasServerConfiguration(`New ${type} Attribute Repository Created`);
@@ -712,98 +782,6 @@ function renderNewAttributeRepositoryDialog() {
             }
         });
     }
-
-    dialogContainer.dialog({
-        title: "New Attribute Repository",
-        modal: true,
-        width: Math.min(700, $(window).width() - 32),
-        autoOpen: true,
-        height: "auto",
-        position: {
-            my: "center",
-            at: "center",
-            of: window,
-            collision: "fit"
-        },
-        buttons: [
-            {
-                id: "addAttributeRepositoryButton",
-                text: "Add Attribute Repository",
-                click: function () {
-                    const repositoryType = $("#attributeRepositoryType").val();
-                    if (!["STUB", "LDAP", "JDBC"].includes(repositoryType)) {
-                        return;
-                    }
-                    if (!form[0].reportValidity()) {
-                        return;
-                    }
-                    if (repositoryType === "JDBC"
-                        && (!$("#attributeRepositoryJdbcDriverClass").val() || !$("#attributeRepositoryJdbcDialect").val())) {
-                        PalantirDialogs.warning(
-                            "JDBC Configuration Required",
-                            "Select or enter both a JDBC driver class and dialect."
-                        );
-                        return;
-                    }
-                    const attributes = repositoryType === "LDAP"
-                        ? collectLdapAttributeRepositoryAttributes()
-                        : repositoryType === "JDBC"
-                            ? collectJdbcAttributeRepositoryAttributes()
-                            : collectStubAttributeRepositoryAttributes();
-                    if (Object.keys(attributes).length === 0) {
-                        PalantirDialogs.warning(
-                            "Mapped Attributes Required",
-                            `Add at least one attribute and value for the ${repositoryType} repository.`
-                        );
-                        return;
-                    }
-
-                    const propertySources = PalantirDashboardConfiguration.mutablePropertySources();
-                    if (propertySources.length === 1) {
-                        submitAttributeRepository(repositoryType, propertySources[0]);
-                    } else {
-                        PalantirDialogs.confirm({
-                            title: "Which Property Source Should Receive the Configuration?",
-                            input: "select",
-                            icon: "question",
-                            inputOptions: propertySources,
-                            inputPlaceholder: "Choose a property source...",
-                            showCancelButton: true
-                        }).then(result => {
-                            if (result.isConfirmed) {
-                                submitAttributeRepository(repositoryType, propertySources[Number(result.value)]);
-                            }
-                        });
-                    }
-                }
-            },
-            {
-                text: "Cancel",
-                click: function () {
-                    $(this).dialog("close");
-                }
-            }
-        ],
-        open: function () {
-            fitPalantirDialogToWindow(this);
-            cas.init("#newAttributeRepositoryDialog");
-            $("#attributeRepositoryType").selectmenu({
-                width: "330px",
-                change: (...args) => selectAttributeRepositoryType(args[1].item.value)
-            });
-            $("#attributeRepositoryJdbcCaseCanonicalization").selectmenu({width: "330px"});
-            selectAttributeRepositoryType($("#attributeRepositoryType").val());
-            $("#attributeRepositoryTypeSelectContainer").css({
-                "display": "flex",
-                "align-items": "center",
-                "white-space": "nowrap",
-                "gap": "8px"
-            });
-        },
-        close: function () {
-            $(this).dialog("destroy").remove();
-        }
-    });
 }
 
 /**

@@ -4,6 +4,7 @@ import module java.base;
 import org.apereo.cas.config.CasRedisThrottlingAutoConfiguration;
 import org.apereo.cas.redis.core.CasRedisTemplate;
 import org.apereo.cas.test.CasTestExtension;
+import org.apereo.cas.throttle.AbstractThrottledSubmissionsStore;
 import org.apereo.cas.throttle.ConcurrentThrottledSubmissionsStore;
 import org.apereo.cas.throttle.DefaultThrottledSubmissionHandlerInterceptorAdapter;
 import org.apereo.cas.util.RandomUtils;
@@ -65,6 +66,7 @@ class RedisThrottledSubmissionHandlerInterceptorAdapterTests extends BaseThrottl
         login(username, "badpassword", IP_ADDRESS);
         val record = throttleSubmissionStore.entries()
             .filter(entry -> Strings.CI.equals(entry.getUsername(), username))
+            .filter(entry -> !AbstractThrottledSubmissionsStore.isAccountKey(entry))
             .findFirst()
             .orElseThrow();
         val ttl = throttleRedisTemplate.getExpire(RedisThrottledSubmissionsStore.KEY_PREFIX + record.getKey(), TimeUnit.MILLISECONDS);
@@ -76,7 +78,8 @@ class RedisThrottledSubmissionHandlerInterceptorAdapterTests extends BaseThrottl
         val username = RandomUtils.randomAlphabetic(12);
         login(username.toUpperCase(Locale.ROOT), "badpassword", IP_ADDRESS);
         login(username.toLowerCase(Locale.ROOT), "badpassword", IP_ADDRESS);
-        assertEquals(1, throttleSubmissionStore.entries().filter(entry -> Strings.CI.equals(entry.getUsername(), username)).count());
+        assertEquals(1, throttleSubmissionStore.entries().filter(entry -> Strings.CI.equals(entry.getUsername(), username))
+            .filter(entry -> !AbstractThrottledSubmissionsStore.isAccountKey(entry)).count());
         throttleSubmissionStore.removeIf(entry -> Strings.CI.equals(entry.getUsername(), username));
         assertEquals(0, throttleSubmissionStore.entries().filter(entry -> Strings.CI.equals(entry.getUsername(), username)).count());
     }

@@ -277,8 +277,10 @@ description: "Review and extend the CAS MCP server (support/cas-server-support-m
   limited calls are not confirmed) limits open-world read tools and operator tools to `cas.mcp.tool-calls-per-minute` per
   caller (name + client id) and tool, over a sliding minute, per node and through `CasMcpSharedCounters`; it binds a `ScopedValue` for the outermost tool call
   (carried to deadline threads with `carryToolCall`), so nested tool calls are not counted. The refusal,
-  `CasMcpToolRateLimitExceededException`, is audited `THROTTLED`. The access filter counts failed authentications the
-  same way (local and shared, longest wait wins).
+  `CasMcpToolRateLimitExceededException`, is audited `THROTTLED`. The access filter does not use these counters: it keeps
+  failed authentications as `mcp;<address>` records in the authentication `ThrottledSubmissionsStore` (a lazy local
+  in-memory store when none is defined), with the same window, progressive locks and `Retry-After` as login throttling,
+  and does not reserve attempts up front, since every client behind an address shares the key.
 - `CasMcpObservationInterceptor` (advisor on every `@McpTool`/`@McpResource`/`@McpPrompt` at `HIGHEST_PRECEDENCE + 1`, inside
   the audit advisor) observes the outermost call as `cas.mcp.calls` with low-cardinality `kind`, `name` and `outcome`
   (`CasMcpOperation.Outcome.of(Throwable)`, lowercased); nested calls are skipped through a `ScopedValue` carried to

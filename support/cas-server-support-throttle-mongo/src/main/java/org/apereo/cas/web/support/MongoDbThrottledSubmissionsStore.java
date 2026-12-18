@@ -17,7 +17,6 @@ import org.springframework.data.mongodb.core.MongoOperations;
 import org.springframework.data.mongodb.core.aggregation.AggregationOperation;
 import org.springframework.data.mongodb.core.aggregation.AggregationUpdate;
 import org.springframework.data.mongodb.core.index.Index;
-import org.springframework.data.mongodb.core.query.BasicQuery;
 import org.springframework.data.mongodb.core.query.Criteria;
 import org.springframework.data.mongodb.core.query.Query;
 import org.springframework.data.mongodb.core.query.Update;
@@ -62,6 +61,8 @@ public class MongoDbThrottledSubmissionsStore extends AbstractThrottledSubmissio
     private static final String FIELD_ENDPOINT = "endpoint";
 
     private static final String FIELD_NODE = "node";
+
+    private static final String FIELD_PENDING = "pending";
 
     private final MongoOperations mongoTemplate;
 
@@ -114,10 +115,10 @@ public class MongoDbThrottledSubmissionsStore extends AbstractThrottledSubmissio
      * Record the failure with one update of the key's record, inserting it when the key has none, which counts it with
      * the failures of the record's window, or opens a new window once the record's has passed, keeps a lock still open
      * for the key and expires the record at the later of the lock and the failure range, or, for a key that was locked,
-     * once its locks are no longer remembered. A reserved attempt that the window already counts is not counted again.
+     * once its locks are no longer remembered. The failure of a reserved attempt counts one pending attempt fewer.
      *
      * @param submission the failure, without a lock
-     * @param reserved   whether the attempt was counted when it was reserved
+     * @param reserved   whether the attempt was reserved before it was made
      */
     @Override
     public void recordFailure(final ThrottledSubmission submission, final boolean reserved) {
@@ -127,10 +128,7 @@ public class MongoDbThrottledSubmissionsStore extends AbstractThrottledSubmissio
             new Document("$gte", List.of('$' + FIELD_EXPIRATION, now)), '$' + FIELD_EXPIRATION, null));
         val windowStart = windowStart();
         val windowOpen = windowOpen(submission, failedAt);
-        val current = new Document("$ifNull", Arrays.asList('$' + FIELD_FAILURES, 0));
-        val counted = reserved
-            ? new Document("$cond", Arrays.asList(new Document("$gt", List.of(current, 0)), current, new Document("$add", List.of(current, 1))))
-            : new Document("$add", List.of(current, 1));
+        val pending = new Document("$ifNull", Arrays.asList('$' + FIELD_PENDING, 0));
         val fields = new Document(FIELD_KEY, literal(submission.getKey()))
             .append(FIELD_SUBMISSION_ID, literal(submission.getId()))
             .append(FIELD_USERNAME, literal(submission.getUsername()))
@@ -139,7 +137,9 @@ public class MongoDbThrottledSubmissionsStore extends AbstractThrottledSubmissio
             .append(FIELD_USERNAME_KEY, literal(ThrottledRequestFilter.usernameKey(submission.getUsername())))
             .append(FIELD_ENDPOINT, literal(submission.getEndpoint()))
             .append(FIELD_NODE, literal(submission.getNode()))
-            .append(FIELD_FAILURES, new Document("$cond", Arrays.asList(windowOpen, counted, 1)))
+            .append(FIELD_FAILURES, new Document("$cond", Arrays.asList(windowOpen,
+                new Document("$add", List.of(new Document("$ifNull", Arrays.asList('$' + FIELD_FAILURES, 0)), 1)), 1)))
+            .append(FIELD_PENDING, reserved ? new Document("$max", List.of(0, new Document("$subtract", List.of(pending, 1)))) : pending)
             .append(FIELD_FIRST_FAILURE, new Document("$cond", Arrays.asList(windowOpen, windowStart, failedAt)))
             .append(FIELD_LOCKS, new Document("$ifNull", Arrays.asList('$' + FIELD_LOCKS, 0)))
             .append(FIELD_VALUE, failedAt)
@@ -150,11 +150,12 @@ public class MongoDbThrottledSubmissionsStore extends AbstractThrottledSubmissio
     }
 
     /**
-     * Reserve the attempt with one update of the key's record that matches only while its window does not already count
-     * as many as the threshold: the record counts one more attempt in its open window, or opens a new window counting the
-     * attempt; a key without a record gets one. When the window is full, the update matches nothing and inserting the
-     * record fails on its existing id, so the attempt is not counted. A record inserted by another node at the same time
-     * makes the insert fail too, so the update is tried once more.
+     * Reserve the attempt with one update of the key's record, which counts one more pending attempt, starting afresh when
+     * its window of failures has closed, only while the failures of its open window and its pending attempts together do
+     * not already reach the threshold, and otherwise leaves the record as it was; a key without a record gets one. Since
+     * an upsert cannot be conditioned on the record's own fields, the condition is part of the update, and the record as
+     * it was before the update tells whether the attempt was counted. A record inserted by another node at the same time
+     * makes the insert fail, so the update is tried once more.
      *
      * @param submission the attempt
      * @param threshold  the most attempts a window may count
@@ -163,15 +164,16 @@ public class MongoDbThrottledSubmissionsStore extends AbstractThrottledSubmissio
     @Override
     public boolean reserve(final ThrottledSubmission submission, final int threshold) {
         val reservedAt = Date.from(submission.getValue().toInstant());
-        val full = new Document("$and", List.of(
-            new Document("$gte", List.of(new Document("$ifNull", Arrays.asList('$' + FIELD_FAILURES, 0)), threshold)),
-            windowOpen(submission, reservedAt)));
-        val query = new BasicQuery(new Document(FIELD_ID, DigestUtils.sha256(submission.getKey()))
-            .append("$expr", new Document("$not", List.of(full))));
         val windowOpen = windowOpen(submission, reservedAt);
+        val counted = new Document("$add", List.of(
+            new Document("$cond", Arrays.asList(windowOpen, new Document("$ifNull", Arrays.asList('$' + FIELD_FAILURES, 0)), 0)),
+            new Document("$ifNull", Arrays.asList('$' + FIELD_PENDING, 0))));
+        val full = new Document("$and", List.of(
+            new Document("$gt", Arrays.asList('$' + FIELD_KEY, null)),
+            new Document("$gte", List.of(counted, threshold))));
         val openLock = new Document("$cond", Arrays.asList(
             new Document("$gte", List.of('$' + FIELD_EXPIRATION, Date.from(Instant.now(Clock.systemUTC())))), '$' + FIELD_EXPIRATION, null));
-        val fields = new Document(FIELD_KEY, kept(FIELD_KEY, submission.getKey()))
+        val reserved = new Document(FIELD_KEY, kept(FIELD_KEY, submission.getKey()))
             .append(FIELD_SUBMISSION_ID, kept(FIELD_SUBMISSION_ID, submission.getId()))
             .append(FIELD_USERNAME, kept(FIELD_USERNAME, submission.getUsername()))
             .append(FIELD_CLIENT_IP_ADDRESS, kept(FIELD_CLIENT_IP_ADDRESS, submission.getClientIpAddress()))
@@ -179,37 +181,59 @@ public class MongoDbThrottledSubmissionsStore extends AbstractThrottledSubmissio
             .append(FIELD_USERNAME_KEY, kept(FIELD_USERNAME_KEY, ThrottledRequestFilter.usernameKey(submission.getUsername())))
             .append(FIELD_ENDPOINT, kept(FIELD_ENDPOINT, submission.getEndpoint()))
             .append(FIELD_NODE, kept(FIELD_NODE, submission.getNode()))
-            .append(FIELD_FAILURES, new Document("$cond", Arrays.asList(windowOpen,
-                new Document("$add", List.of(new Document("$ifNull", Arrays.asList('$' + FIELD_FAILURES, 0)), 1)), 1)))
-            .append(FIELD_FIRST_FAILURE, new Document("$cond", Arrays.asList(windowOpen, windowStart(), reservedAt)))
+            .append(FIELD_FAILURES, new Document("$cond", Arrays.asList(windowOpen, new Document("$ifNull", Arrays.asList('$' + FIELD_FAILURES, 0)), 0)))
+            .append(FIELD_FIRST_FAILURE, new Document("$cond", Arrays.asList(windowOpen, '$' + FIELD_FIRST_FAILURE, null)))
+            .append(FIELD_PENDING, new Document("$add", List.of(new Document("$ifNull", Arrays.asList('$' + FIELD_PENDING, 0)), 1)))
             .append(FIELD_LOCKS, new Document("$ifNull", Arrays.asList('$' + FIELD_LOCKS, 0)))
             .append(FIELD_VALUE, new Document("$cond", Arrays.asList(windowOpen, '$' + FIELD_VALUE, reservedAt)))
             .append(FIELD_EXPIRE_AT, new Document("$cond", Arrays.asList(windowOpen, '$' + FIELD_EXPIRE_AT, expireAt(submission, openLock))));
+        val fields = new Document();
+        reserved.forEach((field, value) -> fields.append(field, new Document("$cond", Arrays.asList(full, '$' + field, value))));
         for (var attempt = 0; attempt < 2; attempt++) {
             try {
-                mongoTemplate.upsert(query, pipeline(fields), collectionName);
-                return true;
+                val previous = mongoTemplate.findAndModify(byKey(submission.getKey()), pipeline(fields),
+                    FindAndModifyOptions.options().upsert(true).returnNew(false), Document.class, collectionName);
+                return previous == null || !isFull(previous, submission, reservedAt, threshold);
             } catch (final DuplicateKeyException e) {
-                LOGGER.debug("Throttled submission [{}] counts as many attempts as the threshold, or was stored concurrently",
-                    submission.getKey(), e);
+                LOGGER.debug("Throttled submission [{}] was stored concurrently", submission.getKey(), e);
             }
         }
         return false;
     }
 
     /**
-     * Give the attempt's count back with one update, and remove the record with a delete that matches only while it
-     * counts nothing, was never locked and is not locked now.
+     * Whether the record, as it was before a reservation, already counted as many attempts as the threshold, as the
+     * update of the reservation decided it: the failures of its window, if that window was still open when the attempt
+     * was made, and its pending attempts.
+     *
+     * @param record     the record before the reservation
+     * @param submission the attempt
+     * @param at         when the attempt was made
+     * @param threshold  the most attempts a window may count
+     * @return true if the attempt was not counted
+     */
+    private boolean isFull(final Document record, final ThrottledSubmission submission, final Date at, final int threshold) {
+        val windowStart = Optional.ofNullable(record.getDate(FIELD_FIRST_FAILURE)).orElseGet(() -> record.getDate(FIELD_VALUE));
+        val windowOpen = windowStart != null && windowStart.getTime() + getFailureRange(submission).toMillis() > at.getTime();
+        val failures = windowOpen ? Optional.ofNullable(record.get(FIELD_FAILURES, Number.class)).map(Number::longValue).orElse(0L) : 0L;
+        val pending = Optional.ofNullable(record.get(FIELD_PENDING, Number.class)).map(Number::longValue).orElse(0L);
+        return record.containsKey(FIELD_KEY) && failures + pending >= threshold;
+    }
+
+    /**
+     * Give the attempt's count back with one update, and remove the record with a delete that matches only while it has
+     * no failures and no pending attempts, was never locked and is not locked now.
      *
      * @param submission the attempt
      */
     @Override
     public void giveBack(final ThrottledSubmission submission) {
         val id = DigestUtils.sha256(submission.getKey());
-        mongoTemplate.updateFirst(Query.query(new Criteria().andOperator(Criteria.where(FIELD_ID).is(id), Criteria.where(FIELD_FAILURES).gt(0))),
-            new Update().inc(FIELD_FAILURES, -1), collectionName);
+        mongoTemplate.updateFirst(Query.query(new Criteria().andOperator(Criteria.where(FIELD_ID).is(id), Criteria.where(FIELD_PENDING).gt(0))),
+            new Update().inc(FIELD_PENDING, -1), collectionName);
         mongoTemplate.remove(Query.query(new Criteria().andOperator(
             Criteria.where(FIELD_ID).is(id),
+            new Criteria().orOperator(Criteria.where(FIELD_PENDING).lte(0), Criteria.where(FIELD_PENDING).is(null)),
             new Criteria().orOperator(Criteria.where(FIELD_FAILURES).lte(0), Criteria.where(FIELD_FAILURES).is(null)),
             Criteria.where(FIELD_LOCKS).in(0, null),
             new Criteria().orOperator(Criteria.where(FIELD_EXPIRATION).is(null),
@@ -298,20 +322,25 @@ public class MongoDbThrottledSubmissionsStore extends AbstractThrottledSubmissio
      * node writes in the meantime is judged on its new values rather than removed on the strength of old ones.
      * A record is released once its lock window, if any, has closed and its last failure is older than the failure
      * range, so that the window of its failures has closed too, and, for a key that was locked, once its lock and its
-     * last failure are older than the time its locks are remembered.
+     * last failure are older than the time its locks are remembered. Records that count a username from every client
+     * address, whose keys start with the account prefix, are told apart by comparing keys rather than by a pattern: their
+     * keys sort from the prefix up to, but not including, the prefix with its last character raised by one.
      */
     @Override
     public void release() {
         val now = Instant.now(Clock.systemUTC());
         val cutOff = now.minus(getFailureRange());
         val accountCutOff = now.minus(getFailureRange(ThrottledSubmission.builder().key(ThrottledSubmission.ACCOUNT_KEY_PREFIX).build()));
-        val accounts = Pattern.compile('^' + Pattern.quote(ThrottledSubmission.ACCOUNT_KEY_PREFIX));
+        val prefix = ThrottledSubmission.ACCOUNT_KEY_PREFIX;
+        val pastPrefix = prefix.substring(0, prefix.length() - 1) + (char) (prefix.charAt(prefix.length() - 1) + 1);
         val forgotten = Date.from(now.minus(getLockHistoryRetention()));
         val criteria = new Criteria().andOperator(
             new Criteria().orOperator(Criteria.where(FIELD_EXPIRATION).is(null), Criteria.where(FIELD_EXPIRATION).lt(Date.from(now))),
             new Criteria().orOperator(
-                new Criteria().andOperator(Criteria.where(FIELD_KEY).not().regex(accounts), Criteria.where(FIELD_VALUE).lt(Date.from(cutOff))),
-                new Criteria().andOperator(Criteria.where(FIELD_KEY).regex(accounts), Criteria.where(FIELD_VALUE).lt(Date.from(accountCutOff)))),
+                new Criteria().andOperator(
+                    new Criteria().orOperator(Criteria.where(FIELD_KEY).lt(prefix), Criteria.where(FIELD_KEY).gte(pastPrefix)),
+                    Criteria.where(FIELD_VALUE).lt(Date.from(cutOff))),
+                new Criteria().andOperator(Criteria.where(FIELD_KEY).gte(prefix).lt(pastPrefix), Criteria.where(FIELD_VALUE).lt(Date.from(accountCutOff)))),
             new Criteria().orOperator(
                 Criteria.where(FIELD_LOCKS).in(0, null),
                 new Criteria().andOperator(Criteria.where(FIELD_VALUE).lt(forgotten),
@@ -401,6 +430,7 @@ public class MongoDbThrottledSubmissionsStore extends AbstractThrottledSubmissio
             .append(FIELD_FAILURES, submission.getFailures())
             .append(FIELD_FIRST_FAILURE, Optional.ofNullable(submission.getFirstFailure()).map(ZonedDateTime::toInstant).map(Date::from).orElse(null))
             .append(FIELD_LOCKS, submission.getLocks())
+            .append(FIELD_PENDING, submission.getPending())
             .append(FIELD_ENDPOINT, submission.getEndpoint())
             .append(FIELD_NODE, submission.getNode())
             .append(FIELD_VALUE, Date.from(submission.getValue().toInstant()))
@@ -431,6 +461,7 @@ public class MongoDbThrottledSubmissionsStore extends AbstractThrottledSubmissio
             .failures(document.getInteger(FIELD_FAILURES, 0))
             .firstFailure(Optional.ofNullable(document.getDate(FIELD_FIRST_FAILURE)).map(date -> date.toInstant().atZone(ZoneOffset.UTC)).orElse(null))
             .locks(document.getInteger(FIELD_LOCKS, 0))
+            .pending(document.getInteger(FIELD_PENDING, 0))
             .endpoint(document.getString(FIELD_ENDPOINT))
             .node(document.getString(FIELD_NODE))
             .value(document.getDate(FIELD_VALUE).toInstant().atZone(ZoneOffset.UTC))

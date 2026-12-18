@@ -403,10 +403,9 @@ registration step:
   is only the issuer of CAS, with `jti` and `exp` and without `sub`, valid for 10 minutes at most, or it refers with
   `request_uri` to a
   [pushed authorization request](OIDC-Authentication-PAR.html) for which the relying party authenticated itself.
-  Client assertions may be addressed to the issuer of CAS as well as to its token endpoint, except at the pushed
-  authorization endpoint, where the client assertion of an automatically registered relying party must be addressed to
-  the issuer of CAS only, as [OpenID Federation](https://openid.net/specs/openid-federation-1_0.html#section-12.1.1.2)
-  requires; otherwise the request is refused with `401` and `invalid_client`.
+  Client assertions, at the pushed authorization endpoint as at the token endpoint, must be addressed to the issuer of
+  CAS only, as [OpenID Federation](https://openid.net/specs/openid-federation-1_0.html#section-12.1.1.2) requires;
+  otherwise the request is refused with `401` and `invalid_client`.
 - A request object is used once: CAS remembers its `jti` for as long as the request object could be accepted, and at
   least for the lifetime of transient session tickets, during which only the very same request object is accepted again,
   as happens when the browser returns from the login.

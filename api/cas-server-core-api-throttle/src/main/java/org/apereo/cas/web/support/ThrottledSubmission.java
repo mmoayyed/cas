@@ -75,6 +75,12 @@ public class ThrottledSubmission implements Serializable {
     private final int locks;
 
     /**
+     * How many attempts of the key are in progress: counted when they started, before they could fail, and not yet
+     * settled as a failure or given back. They hold back further attempts, but never throttle or lock the key.
+     */
+    private final int pending;
+
+    /**
      * The endpoint the last failure was submitted to.
      */
     private final String endpoint;

@@ -14,7 +14,7 @@ env:
   JDK_DISTRIBUTION: "corretto"
   DOCS_BRANCH: master
   RUBY_VERSION: '4.0.10'
-  NODE_CURRENT: '26.15.0'
+  NODE_CURRENT: '26.15.1'
 
 ##########################################################################
 

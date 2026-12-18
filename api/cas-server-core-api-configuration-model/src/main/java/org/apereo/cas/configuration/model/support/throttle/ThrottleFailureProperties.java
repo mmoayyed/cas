@@ -71,4 +71,13 @@ public class ThrottleFailureProperties implements Serializable {
      * per username off.
      */
     private int accountRangeSeconds = 3600;
+
+    /**
+     * Factor of the failure threshold that caps the attempts of a client address alone, such as multifactor token
+     * submissions that name no username, that may be in progress at once, failed ones in the window included. Since
+     * everyone behind the address shares its attempts, they are not held back at the threshold itself, but a burst of
+     * attempts sent together cannot exceed this many times the threshold before the first of them fails. A factor below
+     * one counts as one.
+     */
+    private int addressConcurrencyFactor = 5;
 }

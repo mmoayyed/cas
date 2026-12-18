@@ -19,6 +19,9 @@ public class MyEncoder extends AbstractPasswordEncoder {
 }
 ```
 
+The class must be available to CAS and have a public constructor without arguments. CAS refuses to start
+if it cannot create the password encoder, rather than falling back to comparing passwords as plain text.
+
 If you need to design your own password encoding scheme where the type is 
 specified as a path to a Groovy script, the structure of the script would be similar to the following:
 

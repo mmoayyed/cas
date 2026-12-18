@@ -65,6 +65,9 @@ public class JpaThrottledSubmission implements Serializable {
     @Column(name = "LOCKS")
     private int locks;
 
+    @Column(name = "PENDING")
+    private int pending;
+
     @Column(name = "ENDPOINT", length = 512)
     private String endpoint;
 

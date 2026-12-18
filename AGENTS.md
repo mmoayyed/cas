@@ -68,6 +68,7 @@ limited as described above. Hooks run with `python3`.
 | [`cas-release-notes`](.claude/skills/cas-release-notes/SKILL.md) | Run by the maintainer as `/cas-release-notes`: tidy the active RC page, screenshots, start a new line |
 | [`cas-saml`](.claude/skills/cas-saml/SKILL.md) | `support/cas-server-support-saml*` metadata, SAML2 IdP session store |
 | [`cas-sandbox-verification`](.claude/skills/cas-sandbox-verification/SKILL.md) | Gradle, JDK 25 or Maven Central unavailable; the device VM test runner |
+| [`cas-security-advisory`](.claude/skills/cas-security-advisory/SKILL.md) | Run by the maintainer as `/cas-security-advisory`: the initial vulnerability post in apereo.github.io, then its public details |
 | [`cas-service-registries`](.claude/skills/cas-service-registries/SKILL.md) | `ServicesManager`, service loading at startup and refresh, `support/cas-server-support-*-service-registry*` |
 | [`cas-session-stores`](.claude/skills/cas-session-stores/SKILL.md) | `CasSessionStore`, browser storage, the `BROWSER_STORAGE` cookie fallback |
 | [`cas-startup-performance`](.claude/skills/cas-startup-performance/SKILL.md) | Startup time, eager beans, classpath scanning |
@@ -163,6 +164,10 @@ limited as described above. Hooks run with `python3`.
   (`RemoteCookieAuthenticationHandler`) authenticated any cookie. `JwtBuilder.unpack` likewise returns null for a JWT
   whose signature cannot be verified. Refuse the null explicitly with the exception the caller already uses for a bad
   input (`Optional.ofNullable(...).orElseThrow(...)`) instead of letting it fail later through a dereference.
+- A security component that cannot be built from its configuration (a custom password encoder class, a script that
+  cannot run in a native image) must fail rather than fall back to a weaker default. `PasswordEncoderUtils` used to
+  return a no-op encoder, so stored hashes matched as literal passwords and JDBC password management stored new
+  passwords in plain text; a blank type or `NONE` is the only way to turn password encoding off.
 
 ## Test, concurrency, and hand-off expectations
 

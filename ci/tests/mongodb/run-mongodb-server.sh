@@ -29,7 +29,7 @@ docker run --quiet --rm -d \
   --name="mongodb-server" \
   -v "$PWD"/ci/tests/mongodb/mongo-init.sh:/docker-entrypoint-initdb.d/mongo-init.sh:ro \
   ${DOCKER_IMAGE}
-docker logs mongodb-server &
+# docker logs mongodb-server &
 sleep 5
 docker ps | grep "mongodb-server"
 retVal=$?

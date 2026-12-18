@@ -51,8 +51,8 @@ import jakarta.servlet.http.HttpServletResponse;
  * Failures are counted only while throttling is on, as throttle records of their own, keyed by the client address, in the
  * store of authentication throttling, so that they are listed and unlocked with other throttled attempts and shared by the
  * nodes of a cluster that keeps throttle records in a shared store; without a throttle store, each node counts its own.
- * Attempts are not counted before they are made, unlike other throttled attempts, since an event stream holds its request
- * open for as long as it lasts.
+ * Requests are not counted before they are made, as attempts of other keys that name no user are not, since every client
+ * behind an address shares its key and its requests, a client's many at once included, would hold one another back.
  *
  * @author Misagh Moayyed
  * @since 8.2.0
@@ -70,16 +70,16 @@ public class CasMcpAccessFilter extends OncePerRequestFilter {
      */
     public static final String REQUEST_ATTRIBUTE_CLIENT = CasMcpAccessFilter.class.getName() + ".client";
 
+    /**
+     * Prefix of the keys of the throttle records that count failed MCP authentications by client address.
+     */
+    public static final String THROTTLE_KEY_PREFIX = "mcp;";
+
     private static final String BASIC_PREFIX = "Basic ";
 
     private static final String INSUFFICIENT_SCOPE = "insufficient_scope";
 
     private static final String SCOPE = "scope";
-
-    /**
-     * Prefix of the keys of the throttle records that count failed MCP authentications by client address.
-     */
-    public static final String THROTTLE_KEY_PREFIX = "mcp;";
 
     private static final int HTTPS_PORT = 443;
 
@@ -125,7 +125,7 @@ public class CasMcpAccessFilter extends OncePerRequestFilter {
             return;
         }
         chain.doFilter(request, response);
-        recordRefusal(request, response, address);
+        recordRefusal(request, response, newAttempt(request, address));
     }
 
     /**
@@ -151,12 +151,21 @@ public class CasMcpAccessFilter extends OncePerRequestFilter {
         return configuration.checkOrigin(origin) != null;
     }
 
-    private void recordRefusal(final HttpServletRequest request, final HttpServletResponse response, final String address) {
-        if (response.getStatus() == HttpStatus.UNAUTHORIZED.value()) {
-            if (StringUtils.isBlank(request.getHeader(HttpHeaders.AUTHORIZATION))) {
-                return;
-            }
-            recordFailure(request, address);
+    /**
+     * Record the outcome of the request once the security chain decided it: a failed authentication with credentials is
+     * counted as a failure of the client address, when failed authentications are throttled at all, and audited; refused
+     * authorizations are audited.
+     *
+     * @param request  the request
+     * @param response the response
+     * @param attempt  the attempt of the client address
+     */
+    private void recordRefusal(final HttpServletRequest request, final HttpServletResponse response, final ThrottledSubmission attempt) {
+        val failed = response.getStatus() == HttpStatus.UNAUTHORIZED.value() && StringUtils.isNotBlank(request.getHeader(HttpHeaders.AUTHORIZATION));
+        if (failed && isThrottlingEnabled(casProperties.getAuthn().getThrottle().getFailure())) {
+            getThrottledSubmissionsStore().recordFailure(attempt.withUsername(attemptedUser(request)));
+        }
+        if (failed) {
             audit(request, "authentication", Map.of(), CasMcpOperation.Outcome.UNAUTHENTICATED);
         } else if (response.getStatus() == HttpStatus.FORBIDDEN.value()) {
             val challenge = StringUtils.defaultString(response.getHeader(HttpHeaders.WWW_AUTHENTICATE));
@@ -166,19 +175,6 @@ public class CasMcpAccessFilter extends OncePerRequestFilter {
             } else {
                 audit(request, "role", Map.of(), CasMcpOperation.Outcome.DENIED);
             }
-        }
-    }
-
-    /**
-     * Count a failed authentication of a client address, when failed authentications are throttled at all, as a failure
-     * of the address's throttle record, under the same window and lock rules as other throttled attempts.
-     *
-     * @param request the request
-     * @param address the client address
-     */
-    private void recordFailure(final HttpServletRequest request, final String address) {
-        if (isThrottlingEnabled(casProperties.getAuthn().getThrottle().getFailure())) {
-            getThrottledSubmissionsStore().recordFailure(newAttempt(request, address).withUsername(attemptedUser(request)));
         }
     }
 

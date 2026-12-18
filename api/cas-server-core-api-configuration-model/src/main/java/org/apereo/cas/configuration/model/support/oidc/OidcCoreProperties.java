@@ -107,13 +107,4 @@ public class OidcCoreProperties implements Serializable {
      */
     @ExpressionLanguageCapable
     private String pairwiseSubjectSalt;
-
-    /**
-     * Whether a client assertion, as in {@code private_key_jwt} or {@code client_secret_jwt}, may name the token endpoint
-     * of CAS as its audience instead of the issuer. RFC 7523 and OpenID Connect Core once allowed the token endpoint;
-     * their update requires the issuer as the sole audience, which closes the audience injection attack on client
-     * assertions, and CAS accepts only the issuer unless this is turned on. Turn it on only for clients that cannot yet
-     * address the issuer, and only for as long as they need it. The issuer is always accepted.
-     */
-    private boolean acceptTokenEndpointClientAssertionAudience;
 }

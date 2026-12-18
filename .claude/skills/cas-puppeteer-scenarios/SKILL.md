@@ -344,8 +344,8 @@ description: "Write and review puppeteer scenarios (ci/tests/puppeteer/scenarios
   anchor's `/list` without parameters and fetching each subordinate's entity configuration (go-oidfed
   `SimpleEntityCollector`), every `op_discovery.local.entity_collection_interval` (10 s here); its first run happens
   before the trust anchor starts, so the script reloads `/login` until the OP's `data-value="<entity id>"` shows. The
-  Node RP covers what OFFA does not send (trust chain header, PAR, client assertions addressed to the issuer) and the
-  refused requests; the script also checks the trust anchor's `/list` filters directly. The OP also runs `oidc-vc` and
+  Node RP covers what OFFA does not send (trust chain header, PAR) and the refused requests; OFFA 0.7.1 and later address
+  their token-endpoint client assertion to the issuer; the script also checks the trust anchor's `/list` filters directly. The OP also runs `oidc-vc` and
   publishes `metadata/op-trust-mark.jwt` (signed RS256 with the trust anchor's federation key, no `exp`; re-sign it with
   that key if the trust anchor's keys or the OP's entity id change), so the script checks `openid_credential_issuer`,
   `oauth_authorization_server` and a trust mark that verifies with the trust anchor's key in the OP entity configuration.

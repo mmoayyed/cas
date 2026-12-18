@@ -297,6 +297,7 @@ class DefaultThrottledSubmissionHandlerInterceptorAdapterTests {
     @SuppressWarnings("unchecked")
     void verifyRequestFilterFollowsCurrentPlan() {
         val store = (ThrottledSubmissionsStore<ThrottledSubmission>) mock(ThrottledSubmissionsStore.class);
+        when(store.reserve(any(), anyInt())).thenReturn(true);
         val casProperties = new CasConfigurationProperties();
         casProperties.getAuthn().getThrottle().getFailure().setThreshold(3).setRangeSeconds(3);
         val plans = new ArrayDeque<AuthenticationThrottlingExecutionPlan>(List.of(

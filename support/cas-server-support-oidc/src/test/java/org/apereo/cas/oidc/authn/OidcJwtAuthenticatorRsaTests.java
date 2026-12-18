@@ -1,7 +1,6 @@
 package org.apereo.cas.oidc.authn;
 
 import module java.base;
-import org.apereo.cas.configuration.CasConfigurationProperties;
 import org.apereo.cas.mock.MockTicketGrantingTicket;
 import org.apereo.cas.oidc.AbstractOidcTests;
 import org.apereo.cas.oidc.OidcConstants;
@@ -51,8 +50,8 @@ class OidcJwtAuthenticatorRsaTests extends AbstractOidcTests {
     @Test
     void verifyAction() throws Throwable {
         val issuer = casProperties.getAuthn().getOidc().getCore().getIssuer();
-        assertTrue(authenticateWithAudience(getAuthenticator(), Map.of(), issuer).isPresent());
-        assertTrue(authenticateWithAudience(getAuthenticator(), Map.of("typ", OidcJwtAuthenticator.CLIENT_AUTHENTICATION_JWT_TYPE), issuer).isPresent());
+        assertTrue(authenticateWithAudience(Map.of(), issuer).isPresent());
+        assertTrue(authenticateWithAudience(Map.of("typ", OidcJwtAuthenticator.CLIENT_AUTHENTICATION_JWT_TYPE), issuer).isPresent());
     }
 
     /**
@@ -64,37 +63,15 @@ class OidcJwtAuthenticatorRsaTests extends AbstractOidcTests {
         val issuer = casProperties.getAuthn().getOidc().getCore().getIssuer();
         val tokenEndpoint = casProperties.getServer().getPrefix().concat('/'
             + OidcConstants.BASE_OIDC_URL + '/' + OidcConstants.ACCESS_TOKEN_URL);
-        assertTrue(authenticateWithAudience(getAuthenticator(), Map.of(), tokenEndpoint).isEmpty());
-        assertTrue(authenticateWithAudience(getAuthenticator(), Map.of(), issuer, tokenEndpoint).isEmpty());
-        assertTrue(authenticateWithAudience(getAuthenticator(), Map.of(), "https://unknown.example.org").isEmpty());
-        assertTrue(authenticateWithAudience(getAuthenticator(), Map.of("typ", "dpop+jwt"), issuer).isEmpty());
+        assertTrue(authenticateWithAudience(Map.of(), tokenEndpoint).isEmpty());
+        assertTrue(authenticateWithAudience(Map.of(), issuer, tokenEndpoint).isEmpty());
+        assertTrue(authenticateWithAudience(Map.of(), "https://unknown.example.org").isEmpty());
+        assertTrue(authenticateWithAudience(Map.of("typ", "dpop+jwt"), issuer).isEmpty());
     }
 
-    /**
-     * While CAS is told to accept the token endpoint as the audience of client assertions, an assertion addressed to it
-     * alone is accepted, as clients built on RFC 7523 send it; the issuer still is, and several audiences or another one
-     * still are not.
-     */
-    @Test
-    void verifyTokenEndpointAudienceWhenAccepted() throws Throwable {
-        val bean = getAuthenticator();
-        val properties = new CasConfigurationProperties();
-        properties.getAuthn().getOidc().getCore().setAcceptTokenEndpointClientAssertionAudience(true);
-        val auth = new OidcJwtAuthenticator(bean.issuerService, bean.servicesManager, bean.registeredServiceAccessStrategyEnforcer,
-            bean.ticketRegistry, bean.ticketFactory, bean.webApplicationServiceServiceFactory, properties, bean.applicationContext,
-            bean.oidcServerDiscoverySettings, bean.clientJwksRegistrationStore, bean.registeredServiceCipherExecutor);
-        val issuer = casProperties.getAuthn().getOidc().getCore().getIssuer();
-        val tokenEndpoint = casProperties.getServer().getPrefix().concat('/'
-            + OidcConstants.BASE_OIDC_URL + '/' + OidcConstants.ACCESS_TOKEN_URL);
-        assertTrue(authenticateWithAudience(auth, Map.of(), tokenEndpoint).isPresent());
-        assertTrue(authenticateWithAudience(auth, Map.of(), issuer).isPresent());
-        assertTrue(authenticateWithAudience(auth, Map.of(), issuer, tokenEndpoint).isEmpty());
-        assertTrue(authenticateWithAudience(auth, Map.of(), "https://unknown.example.org").isEmpty());
-    }
+    private Optional<OAuth20UserProfile> authenticateWithAudience(final Map<String, Object> headers, final String... audience) throws Throwable {
+        val auth = getAuthenticator();
 
-    private Optional<OAuth20UserProfile> authenticateWithAudience(final OidcJwtAuthenticator auth, final Map<String, Object> headers,
-                                                                  final String... audience)
-            throws Throwable {
         val request = new MockHttpServletRequest();
         val registeredService = getOidcRegisteredService();
         registeredService.setClientId(UUID.randomUUID().toString());

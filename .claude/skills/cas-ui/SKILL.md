@@ -27,6 +27,9 @@ description: "Change CAS views and presentation: Thymeleaf render path, theme re
 - Protocol response views: CAS 2.0/3.0 XML escape through `escapeXml10`; mustache `{{ }}` escapes
   and `{{{ }}}` does not. CAS 1.0 and per-line attribute renderers are plain text with no
   structural escaping — validate values rather than relying on the template.
+- Keep request values out of Thymeleaf expression preprocessing. For consent labels, use a fixed expression
+  with `#messages.msgOrNull` and render the result with `th:text`. CAS can return the message key itself for
+  an unknown claim or scope, so the result can still contain request data.
 - Templates: use `th:text` for model data and reserve `th:utext` for `#{...}` message codes.
   Thymeleaf JS inlining (`th:inline="javascript"`, `[[${...}]]`) is safe; string-concatenating a
   model value into a `<script>` body or into `innerHTML` is not.

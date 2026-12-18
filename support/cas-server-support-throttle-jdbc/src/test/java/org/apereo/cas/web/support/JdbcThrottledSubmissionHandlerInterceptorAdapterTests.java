@@ -4,6 +4,7 @@ import module java.base;
 import org.apereo.cas.config.CasHibernateJpaAutoConfiguration;
 import org.apereo.cas.config.CasJdbcThrottlingAutoConfiguration;
 import org.apereo.cas.test.CasTestExtension;
+import org.apereo.cas.throttle.AbstractThrottledSubmissionsStore;
 import org.apereo.cas.throttle.ConcurrentThrottledSubmissionsStore;
 import org.apereo.cas.throttle.DefaultThrottledSubmissionHandlerInterceptorAdapter;
 import lombok.Getter;
@@ -60,6 +61,7 @@ class JdbcThrottledSubmissionHandlerInterceptorAdapterTests extends BaseThrottle
         assertEquals(HttpStatus.SC_UNAUTHORIZED, login(username, "badpassword", IP_ADDRESS).getStatus());
         val record = throttleSubmissionStore.entries()
             .filter(entry -> Strings.CI.contains(entry.getKey(), StringUtils.left(username, 512)))
+            .filter(entry -> !AbstractThrottledSubmissionsStore.isAccountKey(entry))
             .findFirst()
             .orElseThrow();
         assertEquals(IP_ADDRESS, record.getClientIpAddress());

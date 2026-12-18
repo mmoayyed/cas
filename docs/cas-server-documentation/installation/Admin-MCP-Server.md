@@ -107,9 +107,9 @@ opens with the first failure of a client address counts as many failures as the 
 `429 Too Many Requests` and a `Retry-After` header until the window closes, and is locked for the lock window, which grows
 with repeated locks. Failures are kept with other throttled attempts, by client address, in the store of authentication
 throttling, where they are listed and unlocked like any other; a cluster that keeps throttled attempts in a shared store
-throttles a client that spreads its attempts over its nodes as well. Unlike other throttled attempts, MCP requests are not
-counted before they are made, since an event stream holds its request open for as long as it lasts. Nothing is throttled
-while the threshold and range are not set.
+throttles a client that spreads its attempts over its nodes as well. As with other attempts tracked by client address
+alone, failures are counted when they happen rather than when requests start, since every client behind an address shares
+the count. Nothing is throttled while the threshold and range are not set.
 
 Tools that call systems outside of CAS, those advertised with the `openWorldHint` annotation, and the
 [tools that change CAS](#tools-that-change-cas) may each be called at most thirty times a minute by one caller, a user

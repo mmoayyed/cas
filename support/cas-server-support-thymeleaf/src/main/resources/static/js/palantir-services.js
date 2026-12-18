@@ -475,25 +475,145 @@ async function initializeServiceButtons() {
     PalantirServiceEditGuard.initialize();
     getEditServiceDialogInstance();
     serviceEditorInstance = PalantirServiceEditor.editor();
+    PalantirApplicationActions.historyMenu();
+    $("button[name=saveService],button[name=saveServiceWizard]").off().on("click", async function () {
+        await PalantirApplicationActions.save($(this));
+    });
+    PalantirApplicationActions.applicationsMenu();
+    applicationActionHandler = (key, context) => PalantirApplicationActions.handle(key, context);
+}
 
-    function viewEntityHistory(serviceId) {
-        PalantirServiceHistory.open(serviceId);
+/**
+ * What can be done with an application from the applications table and its details: open, edit in the editor or the
+ * wizard, save, duplicate, enable or disable, delete, and read its history; and restoring a version from the history.
+ */
+class PalantirApplicationActions {
+    /**
+     * The row menu of the service history table: restore the version.
+     */
+    static historyMenu() {
+        initializeDataTableContextMenu({
+            table: $("#entityHistoryTable").DataTable(),
+            selector: "#entityHistoryTable tbody tr",
+            items: {
+                restore: {name: "Restore Version", write: "entityHistory", icon: contextMenuIcon("mdi-history")}
+            },
+            callback: (key, context) => {
+                if (key === "restore") {
+                    PalantirServiceHistory.restore(context.rowData.serviceId, context.rowData.revisionId);
+                }
+            }
+        });
     }
 
-    initializeDataTableContextMenu({
-        table: $("#entityHistoryTable").DataTable(),
-        selector: "#entityHistoryTable tbody tr",
-        items: {
-            restore: {name: "Restore Version", write: "entityHistory", icon: contextMenuIcon("mdi-history")}
-        },
-        callback: (key, context) => {
-            if (key === "restore") {
-                PalantirServiceHistory.restore(context.rowData.serviceId, context.rowData.revisionId);
-            }
-        }
-    });
+    /**
+     * The row menu of the applications table.
+     */
+    static applicationsMenu() {
+        initializeDataTableContextMenu({
+            table: $("#applicationsTable").DataTable(),
+            selector: "#applicationsTable tbody tr",
+            items: {
+                details: {name: "Open Details", icon: contextMenuIcon("mdi-card-text-outline")},
+                editPlain: {name: "Edit in Editor", icon: contextMenuIcon("mdi-pencil")},
+                editWizard: {name: "Edit in Wizard", icon: contextMenuIcon("mdi-wizard-hat")},
+                duplicate: {name: "Duplicate Application", write: "registeredServices", icon: contextMenuIcon("mdi-content-duplicate")},
+                disable: {
+                    name: "Disable Application",
+                    write: "registeredServices",
+                    icon: contextMenuIcon("mdi-cancel"),
+                    visible: context => !PalantirApplicationAccess.isServiceDisabled(context.rowData.serviceId)
+                },
+                enable: {
+                    name: "Enable Application",
+                    write: "registeredServices",
+                    icon: contextMenuIcon("mdi-check-circle-outline"),
+                    visible: context => PalantirApplicationAccess.isServiceDisabled(context.rowData.serviceId)
+                },
+                delete: {name: "Delete Service Definition", write: "registeredServices", icon: contextMenuIcon("mdi-delete")},
+                sep1: "---------",
+                samlMetadataHealth: {
+                    name: "Check Metadata Health",
+                    icon: contextMenuIcon("mdi-heart-pulse"),
+                    visible: context => PalantirSamlMetadataHealth.applies(registeredServicesById.get(String(context.rowData.serviceId)))
+                },
+                rotateClientSecrets: {
+                    name: "Rotate Client Secrets",
+                    write: "oauthClientSecrets",
+                    icon: contextMenuIcon("mdi-key-change"),
+                    visible: context => PalantirClientSecretRotation.applies(registeredServicesById.get(String(context.rowData.serviceId)))
+                },
+                accessCheck: {
+                    name: "Check Access",
+                    icon: contextMenuIcon("mdi-shield-account-outline"),
+                    write: "serviceAccess",
+                    visible: () => Boolean(CasActuatorEndpoints.serviceAccess())
+                },
+                releasePreview: {
+                    name: "Preview Released Attributes",
+                    icon: contextMenuIcon("mdi-account-eye"),
+                    visible: () => PalantirAvailability.attributeRelease()
+                },
+                history: {
+                    name: "View Change History",
+                    icon: contextMenuIcon("mdi-history"),
+                    visible: () => CasActuatorEndpoints.entityHistory()
+                },
+                changelog: {
+                    name: "View Change Log",
+                    icon: contextMenuIcon("mdi-delta"),
+                    visible: () => CasActuatorEndpoints.entityHistory()
+                },
+                sep2: "---------",
+                copyLink: {name: "Copy Link", icon: contextMenuIcon("mdi-link-variant")}
+            },
+            callback: (key, context) => applicationActionHandler(key, context)
+        });
+    }
 
-    function viewEntityChangelog(serviceId) {
+    /**
+     * Run an application action chosen from a row menu or the application details.
+     *
+     * @param key the action
+     * @param context the row the action is for
+     */
+    static handle(key, context) {
+        const serviceId = context.rowData.serviceId;
+        if (key === "details") {
+            navigateToApplication(serviceId);
+        } else if (key === "editPlain") {
+            PalantirApplicationActions.edit(serviceId, false);
+        } else if (key === "editWizard") {
+            PalantirApplicationActions.edit(serviceId, true);
+        } else if (key === "duplicate") {
+            PalantirApplicationActions.duplicate(serviceId);
+        } else if (key === "disable" || key === "enable") {
+            PalantirApplicationAccess.change(serviceId, key === "disable");
+        } else if (key === "delete") {
+            PalantirApplicationActions.remove(context);
+        } else if (key === "history") {
+            PalantirServiceHistory.open(serviceId);
+        } else if (key === "changelog") {
+            PalantirApplicationActions.changelog(serviceId);
+        } else if (key === "samlMetadataHealth") {
+            PalantirSamlMetadataHealth.open(serviceId);
+        } else if (key === "releasePreview") {
+            PalantirScripts.ready("users").then(ready => ready && PalantirAttributeRelease.openForApplication(serviceId));
+        } else if (key === "rotateClientSecrets") {
+            PalantirClientSecretRotation.open(serviceId);
+        } else if (key === "accessCheck") {
+            PalantirScripts.ready("access").then(ready => ready && PalantirAccessCheck.openFor(serviceId));
+        } else if (key === "copyLink") {
+            PalantirLinks.copy(Tabs.APPLICATIONS, serviceId);
+        }
+    }
+
+    /**
+     * Show the change log of an application, read-only.
+     *
+     * @param serviceId the numeric id of the application
+     */
+    static changelog(serviceId) {
         $.get(`${CasActuatorEndpoints.entityHistory()}/registeredServices/${encodeURIComponent(serviceId)}/changelog`, response => {
             const editor = initializeAceEditor("entityChangelogEditor", "text");
             editor.setValue(response);
@@ -507,156 +627,70 @@ async function initializeServiceButtons() {
         });
     }
 
-    function deleteService(context) {
+    /**
+     * Delete an application once confirmed, remove its row, read the applications again and offer to restore it.
+     *
+     * @param context the row of the application
+     */
+    static remove(context) {
         const serviceId = context.rowData.serviceId;
         const name = registeredServicesById.get(String(serviceId))?.name ?? String(serviceId);
-        if (CasActuatorEndpoints.registeredServices()) {
-            PalantirDialogs.confirm({
-                title: `Delete ${name}?`,
-                text: PalantirApplicationRestore.available()
-                    ? "It is removed from the service registry, and can be restored from the service history afterwards."
-                    : "It is removed from the service registry. Once deleted, you may not be able to recover it."
-            })
-                .then((result) => {
-                    if (result.isConfirmed) {
-                        $.ajax({
-                            url: `${CasActuatorEndpoints.registeredServices()}/${encodeURIComponent(serviceId)}`,
-                            type: "DELETE",
-                            headers: {"Content-Type": "application/json"},
-                            success: async () => {
-                                removePalantirRows($("#applicationsTable").DataTable().row(context.$row));
-                                await fetchServices(() => updateNavigationSidebar());
-                                await PalantirApplicationRestore.deleted({ids: [String(serviceId)], names: [name], title: `${name} Deleted`});
-                            },
-                            error: (xhr, status, error) => {
-                                console.error("Error deleting resource:", error);
-                                displayBanner(xhr);
-                            }
-                        });
-                    }
-                });
+        if (!CasActuatorEndpoints.registeredServices()) {
+            return;
         }
-    }
-
-    function editService(serviceId, wizard) {
-        if (CasActuatorEndpoints.registeredServices()) {
-            $.get(`${CasActuatorEndpoints.registeredServices()}/${encodeURIComponent(serviceId)}`, response => {
-                if (wizard) {
-                    PalantirServiceEditor.openApplicationInWizard(response);
+        PalantirDialogs.confirm({
+            title: `Delete ${name}?`,
+            text: PalantirApplicationRestore.available()
+                ? "It is removed from the service registry, and can be restored from the service history afterwards."
+                : "It is removed from the service registry. Once deleted, you may not be able to recover it."
+        })
+            .then(result => {
+                if (!result.isConfirmed) {
                     return;
                 }
-                const value = palantirStringifyJson(response, 4);
-                PalantirServiceEditGuard.remember(PalantirServiceEditGuard.key("editor", response.id), response);
-                serviceEditorInstance.setValue(value, -1);
-                serviceEditorInstance.gotoLine(1);
-                const editServiceDialogElement = document.getElementById("editServiceDialog");
-                $(editServiceDialogElement).attr("newService", false);
-                getEditServiceDialogInstance()["open"]();
-            }).fail((xhr, status, error) => {
-                console.error("Error fetching data:", error);
-                displayBanner(xhr);
+                $.ajax({
+                    url: `${CasActuatorEndpoints.registeredServices()}/${encodeURIComponent(serviceId)}`,
+                    type: "DELETE",
+                    headers: {"Content-Type": "application/json"},
+                    success: async () => {
+                        removePalantirRows($("#applicationsTable").DataTable().row(context.$row));
+                        await fetchServices(() => updateNavigationSidebar());
+                        await PalantirApplicationRestore.deleted({ids: [String(serviceId)], names: [name], title: `${name} Deleted`});
+                    },
+                    error: (xhr, status, error) => {
+                        console.error("Error deleting resource:", error);
+                        displayBanner(xhr);
+                    }
+                });
             });
-        }
     }
 
-    $("button[name=saveService],button[name=saveServiceWizard]").off().on("click", async function () {
-        if (CasActuatorEndpoints.registeredServices()) {
-            let isNewService = false;
-            let value = "";
-            let dialogInstance = null;
-
-            const saveButton = $(this);
-            switch (saveButton.attr("name")) {
-            case "saveServiceWizard":
-                flushServiceDefinition();
-                if (!PalantirWizardValidity.report()) {
-                    return;
-                }
-                const editServiceWizardDialogElement = document.getElementById("editServiceWizardDialog");
-                isNewService = $(editServiceWizardDialogElement).attr("newService") === "true";
-                const wizardEditor = initializeAceEditor("wizardServiceEditor");
-                value = wizardEditor.getValue();
-                dialogInstance = editServiceWizardDialog;
-                break;
-            case "saveService":
-                const editServiceDialogElement = document.getElementById("editServiceDialog");
-                isNewService = $(editServiceDialogElement).attr("newService") === "true";
-                value = serviceEditorInstance.getValue();
-                dialogInstance = getEditServiceDialogInstance();
-                break;
-            }
-
-            const mode = saveButton.attr("name") === "saveServiceWizard" ? "wizard" : "editor";
-            if (!PalantirServiceEditGuard.refuseLeftOutSecrets(value)) {
-                return;
-            }
-            const release = PalantirServiceEditGuard.holdWhileSaving(mode);
-            let conflict;
-            try {
-                conflict = isNewService ? "save" : await PalantirServiceEditGuard.checkConflict(mode, value);
-            } catch (error) {
-                release();
-                throw error;
-            }
-            if (conflict === "cancel") {
-                release();
-                return;
-            }
-            const confirmation = conflict === "overwrite"
-                ? Promise.resolve({isConfirmed: true})
-                : PalantirDialogs.confirm({
-                    title: `Are You Sure You Want to ${isNewService ? "Create" : "Update"} This Entry?`,
-                    text: "Once updated, you may not be able to revert this entry."
-                });
-            confirmation
-                .then((result) => {
-                    if (!result.isConfirmed) {
-                        release();
-                    } else {
-                        $.ajax({
-                            url: `${CasActuatorEndpoints.registeredServices()}`,
-                            type: isNewService ? "POST" : "PUT",
-                            contentType: "application/json",
-                            dataType: "json",
-                            headers: {"Accept": "application/json"},
-                            data: value,
-                            success: async response => {
-                                release();
-                                if (!palantirSavedApplication(response)) {
-                                    showUnconfirmedSave();
-                                    return;
-                                }
-                                PalantirServiceEditGuard.saved(mode);
-                                dialogInstance["close"]();
-                                await fetchServices(() => {
-                                    let newServiceId = response.id;
-                                    $("#applicationsTable tr").removeClass("selected");
-
-                                    $(`#applicationsTable tr td span[serviceId=${newServiceId}]`).each(function () {
-                                        $(this).closest("tr").addClass("selected");
-                                    });
-                                    updateNavigationSidebar();
-                                });
-                            },
-                            error: (xhr, status, error) => {
-                                release();
-                                console.error("Update failed:", error);
-                                if (status === "parsererror" || palantirImportOutcome(xhr) === "stopped") {
-                                    showUnconfirmedSave();
-                                    return;
-                                }
-                                const reason = xhr?.status === 400 ? xhr.responseJSON?.error : null;
-                                if (mode === "editor" && reason) {
-                                    PalantirServiceEditor.showProblem("Not saved", `CAS cannot read this definition: ${reason}`, PalantirServiceEditor.rowOf(reason));
-                                } else {
-                                    showUnreadableDefinition(xhr, "The application was not saved");
-                                }
-                            }
-                        });
-                    }
-                });
+    /**
+     * Open an application in the wizard, or in the editor with its definition remembered for the edit guard.
+     *
+     * @param serviceId the numeric id of the application
+     * @param wizard whether to open it in the wizard
+     */
+    static edit(serviceId, wizard) {
+        if (!CasActuatorEndpoints.registeredServices()) {
+            return;
         }
-    });
+        $.get(`${CasActuatorEndpoints.registeredServices()}/${encodeURIComponent(serviceId)}`, response => {
+            if (wizard) {
+                PalantirServiceEditor.openApplicationInWizard(response);
+                return;
+            }
+            const value = palantirStringifyJson(response, 4);
+            PalantirServiceEditGuard.remember(PalantirServiceEditGuard.key("editor", response.id), response);
+            serviceEditorInstance.setValue(value, -1);
+            serviceEditorInstance.gotoLine(1);
+            $(document.getElementById("editServiceDialog")).attr("newService", false);
+            getEditServiceDialogInstance()["open"]();
+        }).fail((xhr, status, error) => {
+            console.error("Error fetching data:", error);
+            displayBanner(xhr);
+        });
+    }
 
     /**
      * Open a copy of an application in the wizard as a new application: named "Copy of" the original, without its
@@ -664,120 +698,139 @@ async function initializeServiceButtons() {
      *
      * @param serviceId the numeric id of the application to duplicate
      */
-    function duplicateService(serviceId) {
-        if (CasActuatorEndpoints.registeredServices()) {
-            $.get(`${CasActuatorEndpoints.registeredServices()}/${encodeURIComponent(serviceId)}`, response => {
-                const clone = structuredClone(response);
-                delete clone.id;
-                clone.name = `Copy of ${response.name ?? serviceId}`;
-                clone.serviceId = "";
-                if (Object.hasOwn(clone, "clientId")) {
-                    clone.clientId = generateRandom(24);
-                }
-                if (Object.hasOwn(clone, "clientSecret") || Object.hasOwn(clone, "clientSecrets")) {
-                    delete clone.clientSecrets;
-                    delete clone.clientSecretExpiration;
-                    clone.clientSecret = generateRandom(48);
-                }
-                PalantirServiceEditor.openApplicationInWizard(clone, {duplicate: true, original: response.name ?? String(serviceId)});
-            }).fail((xhr, status, error) => {
-                console.error("Error fetching data:", error);
-                displayBanner(xhr);
-            });
+    static duplicate(serviceId) {
+        if (!CasActuatorEndpoints.registeredServices()) {
+            return;
         }
+        $.get(`${CasActuatorEndpoints.registeredServices()}/${encodeURIComponent(serviceId)}`, response => {
+            const clone = structuredClone(response);
+            delete clone.id;
+            clone.name = `Copy of ${response.name ?? serviceId}`;
+            clone.serviceId = "";
+            if (Object.hasOwn(clone, "clientId")) {
+                clone.clientId = generateRandom(24);
+            }
+            if (Object.hasOwn(clone, "clientSecret") || Object.hasOwn(clone, "clientSecrets")) {
+                delete clone.clientSecrets;
+                delete clone.clientSecretExpiration;
+                clone.clientSecret = generateRandom(48);
+            }
+            PalantirServiceEditor.openApplicationInWizard(clone, {duplicate: true, original: response.name ?? String(serviceId)});
+        }).fail((xhr, status, error) => {
+            console.error("Error fetching data:", error);
+            displayBanner(xhr);
+        });
     }
 
-    const applicationsTable = $("#applicationsTable").DataTable();
-    initializeDataTableContextMenu({
-        table: applicationsTable,
-        selector: "#applicationsTable tbody tr",
-        items: {
-            details: {name: "Open Details", icon: contextMenuIcon("mdi-card-text-outline")},
-            editPlain: {name: "Edit in Editor", icon: contextMenuIcon("mdi-pencil")},
-            editWizard: {name: "Edit in Wizard", icon: contextMenuIcon("mdi-wizard-hat")},
-            duplicate: {name: "Duplicate Application", write: "registeredServices", icon: contextMenuIcon("mdi-content-duplicate")},
-            disable: {
-                name: "Disable Application",
-                write: "registeredServices",
-                icon: contextMenuIcon("mdi-cancel"),
-                visible: context => !PalantirApplicationAccess.isServiceDisabled(context.rowData.serviceId)
-            },
-            enable: {
-                name: "Enable Application",
-                write: "registeredServices",
-                icon: contextMenuIcon("mdi-check-circle-outline"),
-                visible: context => PalantirApplicationAccess.isServiceDisabled(context.rowData.serviceId)
-            },
-            delete: {name: "Delete Service Definition", write: "registeredServices", icon: contextMenuIcon("mdi-delete")},
-            sep1: "---------",
-            samlMetadataHealth: {
-                name: "Check Metadata Health",
-                icon: contextMenuIcon("mdi-heart-pulse"),
-                visible: context => PalantirSamlMetadataHealth.applies(registeredServicesById.get(String(context.rowData.serviceId)))
-            },
-            rotateClientSecrets: {
-                name: "Rotate Client Secrets",
-                write: "oauthClientSecrets",
-                icon: contextMenuIcon("mdi-key-change"),
-                visible: context => PalantirClientSecretRotation.applies(registeredServicesById.get(String(context.rowData.serviceId)))
-            },
-            accessCheck: {
-                name: "Check Access",
-                icon: contextMenuIcon("mdi-shield-account-outline"),
-                write: "serviceAccess",
-                visible: () => Boolean(CasActuatorEndpoints.serviceAccess())
-            },
-            releasePreview: {
-                name: "Preview Released Attributes",
-                icon: contextMenuIcon("mdi-account-eye"),
-                visible: () => PalantirAvailability.attributeRelease()
-            },
-            history: {
-                name: "View Change History",
-                icon: contextMenuIcon("mdi-history"),
-                visible: () => CasActuatorEndpoints.entityHistory()
-            },
-            changelog: {
-                name: "View Change Log",
-                icon: contextMenuIcon("mdi-delta"),
-                visible: () => CasActuatorEndpoints.entityHistory()
-            },
-            sep2: "---------",
-            copyLink: {name: "Copy Link", icon: contextMenuIcon("mdi-link-variant")}
-        },
-        callback: (key, context) => applicationActionHandler(key, context)
-    });
-
-    applicationActionHandler = (key, context) => {
-        const serviceId = context.rowData.serviceId;
-        if (key === "details") {
-            navigateToApplication(serviceId);
-        } else if (key === "editPlain") {
-            editService(serviceId, false);
-        } else if (key === "editWizard") {
-            editService(serviceId, true);
-        } else if (key === "duplicate") {
-            duplicateService(serviceId);
-        } else if (key === "disable" || key === "enable") {
-            PalantirApplicationAccess.change(serviceId, key === "disable");
-        } else if (key === "delete") {
-            deleteService(context);
-        } else if (key === "history") {
-            viewEntityHistory(serviceId);
-        } else if (key === "changelog") {
-            viewEntityChangelog(serviceId);
-        } else if (key === "samlMetadataHealth") {
-            PalantirSamlMetadataHealth.open(serviceId);
-        } else if (key === "releasePreview") {
-            PalantirScripts.ready("users").then(ready => ready && PalantirAttributeRelease.openForApplication(serviceId));
-        } else if (key === "rotateClientSecrets") {
-            PalantirClientSecretRotation.open(serviceId);
-        } else if (key === "accessCheck") {
-            PalantirScripts.ready("access").then(ready => ready && PalantirAccessCheck.openFor(serviceId));
-        } else if (key === "copyLink") {
-            PalantirLinks.copy(Tabs.APPLICATIONS, serviceId);
+    /**
+     * What a save button saves: the wizard's definition, once the wizard's fields are valid, or the editor's.
+     *
+     * @param saveButton the save button pressed
+     * @returns {{isNewService: boolean, value: string, dialogInstance: object, mode: string}|null} the definition and
+     *     the dialog it came from, or null when the wizard's fields are not valid
+     */
+    static editing(saveButton) {
+        if (saveButton.attr("name") === "saveServiceWizard") {
+            flushServiceDefinition();
+            if (!PalantirWizardValidity.report()) {
+                return null;
+            }
+            return {
+                isNewService: $(document.getElementById("editServiceWizardDialog")).attr("newService") === "true",
+                value: initializeAceEditor("wizardServiceEditor").getValue(),
+                dialogInstance: editServiceWizardDialog,
+                mode: "wizard"
+            };
         }
-    };
+        return {
+            isNewService: $(document.getElementById("editServiceDialog")).attr("newService") === "true",
+            value: serviceEditorInstance.getValue(),
+            dialogInstance: getEditServiceDialogInstance(),
+            mode: "editor"
+        };
+    }
+
+    /**
+     * Save the definition in the wizard or the editor: refuse left-out secrets, check for a newer saved version,
+     * confirm, then create or update the application, close the dialog and select its row.
+     *
+     * @param saveButton the save button pressed
+     */
+    static async save(saveButton) {
+        if (!CasActuatorEndpoints.registeredServices()) {
+            return;
+        }
+        const editing = PalantirApplicationActions.editing(saveButton);
+        if (!editing) {
+            return;
+        }
+        const {isNewService, value, dialogInstance, mode} = editing;
+        if (!PalantirServiceEditGuard.refuseLeftOutSecrets(value)) {
+            return;
+        }
+        const release = PalantirServiceEditGuard.holdWhileSaving(mode);
+        let conflict;
+        try {
+            conflict = isNewService ? "save" : await PalantirServiceEditGuard.checkConflict(mode, value);
+        } catch (error) {
+            release();
+            throw error;
+        }
+        if (conflict === "cancel") {
+            release();
+            return;
+        }
+        const confirmation = conflict === "overwrite"
+            ? Promise.resolve({isConfirmed: true})
+            : PalantirDialogs.confirm({
+                title: `Are You Sure You Want to ${isNewService ? "Create" : "Update"} This Entry?`,
+                text: "Once updated, you may not be able to revert this entry."
+            });
+        confirmation.then(result => {
+            if (!result.isConfirmed) {
+                release();
+                return;
+            }
+            $.ajax({
+                url: `${CasActuatorEndpoints.registeredServices()}`,
+                type: isNewService ? "POST" : "PUT",
+                contentType: "application/json",
+                dataType: "json",
+                headers: {"Accept": "application/json"},
+                data: value,
+                success: async response => {
+                    release();
+                    if (!palantirSavedApplication(response)) {
+                        showUnconfirmedSave();
+                        return;
+                    }
+                    PalantirServiceEditGuard.saved(mode);
+                    dialogInstance["close"]();
+                    await fetchServices(() => {
+                        $("#applicationsTable tr").removeClass("selected");
+                        $(`#applicationsTable tr td span[serviceId=${response.id}]`).each(function () {
+                            $(this).closest("tr").addClass("selected");
+                        });
+                        updateNavigationSidebar();
+                    });
+                },
+                error: (xhr, status, error) => {
+                    release();
+                    console.error("Update failed:", error);
+                    if (status === "parsererror" || palantirImportOutcome(xhr) === "stopped") {
+                        showUnconfirmedSave();
+                        return;
+                    }
+                    const reason = xhr?.status === 400 ? xhr.responseJSON?.error : null;
+                    if (mode === "editor" && reason) {
+                        PalantirServiceEditor.showProblem("Not saved", `CAS cannot read this definition: ${reason}`, PalantirServiceEditor.rowOf(reason));
+                    } else {
+                        showUnreadableDefinition(xhr, "The application was not saved");
+                    }
+                }
+            });
+        });
+    }
 }
 
 /**

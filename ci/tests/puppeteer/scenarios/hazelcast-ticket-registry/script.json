@@ -1,5 +1,5 @@
 {
-  "dependencies": "reports,hazelcast-ticket-registry,hazelcast-monitor,hazelcast-discovery-zookeeper,rest,mcp",
+  "dependencies": "reports,hazelcast-ticket-registry,hazelcast-monitor,hazelcast-discovery-zookeeper,rest,mcp,throttle,throttle-hazelcast",
   "conditions": {
     "docker": "true"
   },

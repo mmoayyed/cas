@@ -39,8 +39,7 @@ release:
       area: oidc
       section: OAuth & OpenID Connect
       text: >-
-        Client assertions must name the issuer as their only audience; assertions addressed to the token endpoint are refused
-        unless CAS is told to accept them for clients that need time.
+        Client assertions must name the issuer as their only audience; assertions addressed to the token endpoint are refused.
         An explicit JWT type must be `client-authentication+jwt`. Every confidential client must authenticate to revoke tokens.
     - title: Authorization requests and responses
       type: action
@@ -151,6 +150,14 @@ release:
         Possible breaking change: the failure threshold is now a count of failed attempts within the range, and a
         successful login clears it. A single quick mistake is no longer throttled, and slow guessing no longer escapes;
         review the threshold and range against the new meaning.
+    - title: Failures per username
+      type: action
+      area: authentication
+      section: Authentication Throttling
+      text: >-
+        Possible breaking change: failed attempts are also counted per username from every client address, a hundred in
+        an hour by default, after which the username is refused from every address for the rest of the hour. Tune or turn
+        it off through the account threshold and range.
     - title: Growing locks
       type: action
       area: authentication
@@ -376,6 +383,8 @@ These numbers come from single runs on one machine and show orders of magnitude 
 - {: .fixed data-area="oidc"} Token revocation requires client authentication from every confidential client, including
   clients without a secret that authenticate with `private_key_jwt` or `tls_client_auth`; only public clients may revoke
   without authenticating.
+- {: .fixed data-area="oidc"} The [consent screen](../authentication/OIDC-Authentication-Clients-ScopeApproval.html)
+  displays unrecognized claim and scope names as plain text, including when a translation is missing.
 - {: .fixed data-area="oidc"} The remembered OAuth/OpenID Connect consent covers the scopes and resources of a pushed
   authorization request, so a later pushed request for more scopes asks for consent again, and the consent page no longer
   approves the request on its own in browsers where IndexedDB is unavailable.
@@ -453,8 +462,7 @@ These numbers come from single runs on one machine and show orders of magnitude 
 - {: .changed data-area="oidc"} A [client assertion](../authentication/OIDC-Authentication-AccessToken-AuthMethods.html#client-assertions)
   must name the issuer as its only audience, as the update of RFC 7523 requires against audience injection: assertions
   addressed to the token endpoint, which older clients send, are refused, and so are assertions explicitly typed for
-  another purpose than `client-authentication+jwt`. Until such clients address the issuer, the token endpoint can be
-  accepted as well with `cas.authn.oidc.core.accept-token-endpoint-client-assertion-audience`{: .cas-setting}.
+  another purpose than `client-authentication+jwt`.
 - {: .changed data-area="oidc"} A rotated refresh token never outlives the refresh token it replaces, so a grant ends when
   its first refresh token would have expired, and token responses carry `refresh_token_expires_in`.
 - {: .changed data-area="oidc"} The [discovery document](../authentication/OIDC-Authentication-Discovery.html) no longer
@@ -766,6 +774,17 @@ The [MCP server](../installation/Admin-MCP-Server.html) offers more tools, promp
   Deployments should review both settings against the new meaning; a lock window now only matters when it is longer
   than the range.
 - {: .action} **Possible breaking change:**
+  [Authentication throttling](../authentication/Configuring-Authentication-Throttling-Failure.html) also counts the failed
+  attempts of a username from every client address together, a hundred in an hour by default
+  (`cas.authn.throttle.failure.account-threshold`{: .cas-setting},
+  `cas.authn.throttle.failure.account-range-seconds`{: .cas-setting}), and refuses the username from every address once
+  they are reached. Attempts are counted when they start rather than when they fail, so that attempts sent together
+  cannot all get through before the first fails; attempts of a client address alone, such as multifactor tokens, are held
+  back only at a multiple of the threshold (`cas.authn.throttle.failure.address-concurrency-factor`{: .cas-setting}),
+  since everyone behind the address shares them. Failed authentications at the [MCP server](../installation/Admin-MCP-Server.html)
+  are kept as throttled attempts of their own, by the same rules, listed and unlocked with the others; a cluster shares them
+  through a shared throttle store rather than the ticket registry.
+- {: .action} **Possible breaking change:**
   [Authentication throttling](../authentication/Configuring-Authentication-Throttling-Failure.html) locks a client
   address and username for longer each time they are locked again: the lock window
   (`cas.authn.throttle.failure.throttle-window-seconds`{: .cas-setting}) is multiplied by a factor
@@ -938,6 +957,11 @@ The [MCP server](../installation/Admin-MCP-Server.html) offers more tools, promp
   [Can I use AI tools?](../../developer/Contributor-Guidelines.html#can-i-use-ai-tools).
 - {: .fixed data-area="ui"} The menu, language and notification controls of the CAS header no longer show a white border
   when they are hovered, clicked or selected; keyboard focus highlights them instead.
+- {: .fixed data-area="authentication"} CAS refuses to start when a custom password encoder class configured for
+  authentication, such as [database authentication](../authentication/Database-Authentication.html), or for
+  [password management](../password_management/Password-Management-JDBC.html) cannot be created; it used to fall back to
+  no encoding, which compared submitted passwords with stored hashes as plain text and stored changed passwords
+  unencoded. Groovy password encoders are refused the same way in native images, where they cannot run.
 - {: .fixed data-area="authentication"} [X.509 authentication](../authentication/X509-Authentication.html) checks that a
   certificate comes from a trusted issuer before checking its revocation, so certificates of other issuers no longer make
   CAS fetch revocation lists.

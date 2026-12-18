@@ -308,278 +308,33 @@ async function loadExternalIdentityProvidersTable() {
 
 function newExternalIdentityProvider() {
     if (PalantirDashboardConfiguration.mutablePropertySourcesAvailable() && CasActuatorEndpoints.casConfig()) {
+        PalantirNewExternalIdentityProvider.open();
+    }
+}
+
+/**
+ * The New External Identity Provider dialog: pick a provider type, fill in its settings and save them as CAS
+ * properties through the configuration endpoint, then reload the configuration.
+ */
+class PalantirNewExternalIdentityProvider {
+    static DIALOG = "#newExternalIdentityProviderDialog";
+
+    static PROPERTY_GROUPS = Object.freeze({
+        CAS: "cas.authn.pac4j.cas[]",
+        KEYCLOAK: "cas.authn.pac4j.oidc[].keycloak",
+        OIDC: "cas.authn.pac4j.oidc[].generic",
+        OAUTH2: "cas.authn.pac4j.oauth2[]",
+        SAML2: "cas.authn.pac4j.saml[]"
+    });
+
+    /**
+     * Build the dialog, add its fields and open it.
+     */
+    static open() {
         const dialogContainer = $("<div>", {
             id: "newExternalIdentityProviderDialog"
         });
-
-        const availableProviders = [];
-        if (CAS_FEATURES.includes("DelegatedAuthentication.cas")) {
-            availableProviders.push({
-                value: "CAS",
-                text: "CAS Server"
-            });
-        }
-        if (CAS_FEATURES.includes("DelegatedAuthentication.oidc")) {
-            availableProviders.push({
-                value: "OIDC",
-                text: "OpenID Connect Provider"
-            });
-            availableProviders.push({
-                value: "OAUTH2",
-                text: "OAuth2 Identity Provider"
-            });
-            availableProviders.push({
-                value: "KEYCLOAK",
-                text: "Keycloak"
-            });
-        }
-        if (CAS_FEATURES.includes("DelegatedAuthentication.saml")) {
-            availableProviders.push({
-                value: "SAML2",
-                text: "SAML2 Identity Provider"
-            });
-        }
-
-        createSelectField({
-            containerId: dialogContainer,
-            labelTitle: "Identity Provider Type:",
-            id: "externalIdPTypeSelect",
-            options: availableProviders,
-            cssClasses: "always-show"
-        });
-
-
-        createInputField({
-            labelTitle: "Login URL",
-            name: "externalIdentityProviderCasLoginUrl",
-            required: true,
-            containerId: dialogContainer,
-            title: "Define the CAS server's login URL for redirecting authentication requests.",
-            cssClasses: "CAS hide",
-            paramName: "login-url"
-        });
-        createSelectField({
-            containerId: dialogContainer,
-            labelTitle: "Protocol:",
-            id: "externalIdentityProviderCasProtocol",
-            options: [
-                {value: "", text: "CAS 3.0", selected: true},
-                {value: "CAS20", text: "CAS 2.0"},
-                {value: "CAS10", text: "CAS 1.0"},
-                {value: "SAML", text: "SAML"}
-            ],
-            cssClasses: "CAS hide",
-            paramName: "protocol"
-        });
-
-        createInputField({
-            labelTitle: "Client ID",
-            name: "externalIdentityProviderOAuthOidcClientId",
-            required: true,
-            containerId: dialogContainer,
-            title: "Define the Client ID provided by the OAuth2/OIDC identity provider.",
-            cssClasses: "OAUTH2 OIDC KEYCLOAK hide",
-            paramName: "id"
-        });
-        createInputField({
-            labelTitle: "Client Secret",
-            name: "externalIdentityProviderOAuthOidcClientSecret",
-            required: true,
-            containerId: dialogContainer,
-            title: "Define the Client secret provided by the OAuth2/OIDC identity provider.",
-            cssClasses: "OAUTH2 OIDC KEYCLOAK hide",
-            paramName: "secret"
-        });
-        createInputField({
-            labelTitle: "Authorize URL",
-            name: "externalIdentityProviderOAuthAuthorizeUrl",
-            required: true,
-            containerId: dialogContainer,
-            title: "Define the authorization URL of the OAuth2 identity provider.",
-            cssClasses: "OAUTH2 hide",
-            paramName: "auth-url"
-        });
-        createInputField({
-            labelTitle: "Token URL",
-            name: "externalIdentityProviderOAuthTokenUrl",
-            required: true,
-            containerId: dialogContainer,
-            title: "Define the token URL of the OAuth2 identity provider.",
-            cssClasses: "OAUTH2 hide",
-            paramName: "token-url"
-        });
-        createInputField({
-            labelTitle: "Profile URL",
-            name: "externalIdentityProviderOAuthProfileUrl",
-            required: true,
-            containerId: dialogContainer,
-            title: "Define the profile URL of the OAuth2 identity provider.",
-            cssClasses: "OAUTH2 hide",
-            paramName: "profile-url"
-        });
-        createInputField({
-            labelTitle: "Discovery URL",
-            name: "externalIdentityProviderOidcDiscoveryUrl",
-            required: true,
-            containerId: dialogContainer,
-            title: "Define the discovery URL of the OIDC identity provider.",
-            cssClasses: "OIDC KEYCLOAK hide",
-            paramName: "discovery-uri"
-        });
-
-        createInputField({
-            labelTitle: "Realm",
-            name: "externalIdentityProviderKeycloakRealm",
-            required: true,
-            containerId: dialogContainer,
-            title: "Keycloak realm used to construct metadata discovery URI.",
-            cssClasses: "KEYCLOAK hide",
-            paramName: "realm"
-        });
-        createInputField({
-            labelTitle: "Base URI",
-            name: "externalIdentityProviderKeycloakBaseUri",
-            required: true,
-            containerId: dialogContainer,
-            title: "Keycloak base URL used to construct metadata discovery URI.",
-            cssClasses: "KEYCLOAK hide",
-            paramName: "base-uri"
-        });
-
-        createInputField({
-            labelTitle: "Scope",
-            name: "externalIdentityProviderOAuthScope",
-            required: true,
-            containerId: dialogContainer,
-            title: "Define the scope of the OAuth2 identity provider.",
-            cssClasses: "OAUTH2 OIDC KEYCLOAK hide",
-            paramName: "scope"
-        });
-
-        createInputField({
-            labelTitle: "Keystore Password",
-            name: "externalIdentityProviderSaml2KeystorePassword",
-            required: true,
-            containerId: dialogContainer,
-            title: "Define the keystore password for the SAML2 identity provider.",
-            cssClasses: "SAML2 hide",
-            paramName: "keystore-password"
-        });
-        createInputField({
-            labelTitle: "Private Key Password",
-            name: "externalIdentityProviderSaml2PrivateKeyPassword",
-            required: true,
-            containerId: dialogContainer,
-            title: "Define the private key password for the SAML2 identity provider.",
-            cssClasses: "SAML2 hide",
-            paramName: "private-key-password"
-        });
-        createInputField({
-            labelTitle: "Keystore Path",
-            name: "externalIdentityProviderSaml2KeystorePath",
-            required: true,
-            containerId: dialogContainer,
-            title: "Define the keystore path for the SAML2 identity provider.",
-            cssClasses: "SAML2 hide",
-            paramName: "keystore-path"
-        });
-        createInputField({
-            labelTitle: "Service Provider Entity ID",
-            name: "externalIdentityProviderSaml2SpEntityId",
-            required: true,
-            containerId: dialogContainer,
-            title: "Define the service provider entity ID for the SAML2 identity provider.",
-            cssClasses: "SAML2 hide",
-            paramName: "service-provider-entity-id"
-        });
-        createInputField({
-            labelTitle: "Service Provider Metadata Location",
-            name: "externalIdentityProviderSaml2SpMetadataLocation",
-            required: true,
-            containerId: dialogContainer,
-            title: "Define the service provider metadata location for the SAML2 identity provider.",
-            cssClasses: "SAML2 hide",
-            paramName: "metadata.service-provider.file-system.location"
-        });
-        createInputField({
-            labelTitle: "Identity Provider Metadata Location",
-            name: "externalIdentityProviderSaml2IdpMetadataLocation",
-            required: true,
-            containerId: dialogContainer,
-            title: "Define the identity provider metadata location for the SAML2 identity provider.",
-            cssClasses: "SAML2 hide",
-            paramName: "metadata.identity-provider-metadata-path"
-        });
-        createInputField({
-            labelTitle: "Destination Binding",
-            name: "externalIdentityProviderSaml2DestinationBinding",
-            required: true,
-            containerId: dialogContainer,
-            title: "Define the destination binding for the SAML2 identity provider.",
-            cssClasses: "SAML2 hide",
-            paramName: "destination-binding"
-        });
-
-        createInputField({
-            labelTitle: "Client Name",
-            name: "externalIdentityProviderClientName",
-            required: false,
-            containerId: dialogContainer,
-            title: "Define a unique name for the external identity provider client.",
-            cssClasses: "always-show",
-            paramName: "client-name"
-        });
-        createInputField({
-            labelTitle: "Display Name",
-            name: "externalIdentityProviderDisplayName",
-            required: false,
-            containerId: dialogContainer,
-            title: "Define the display name for the external identity provider.",
-            cssClasses: "always-show",
-            paramName: "display-name"
-        });
-        createInputField({
-            labelTitle: "Principal ID Attribute",
-            name: "externalIdentityProviderPrincipalIdAttribute",
-            required: false,
-            containerId: dialogContainer,
-            title: "Define the attribute that contains the principal ID from the identity provider.",
-            cssClasses: "always-show",
-            paramName: "principal-id-attribute"
-        });
-        createSelectField({
-            containerId: dialogContainer,
-            labelTitle: "Auto Redirect:",
-            id: "externalIdentityProviderAutoRedirectType",
-            options: [
-                {value: "", text: "NONE", selected: true},
-                {value: "CLIENT", text: "CLIENT"},
-                {value: "SERVER", text: "SERVER"}
-            ],
-            cssClasses: "always-show",
-            paramName: "auto-redirect-type"
-        });
-
-        function handleExternalIdentityProviderTypeChange(type) {
-            $(`#newExternalIdentityProviderDialog .${type}`).show();
-            $("#newExternalIdentityProviderDialog [id$='SelectContainer']")
-                .not(`.${type}`)
-                .not(".always-show")
-                .hide();
-            $("#newExternalIdentityProviderDialog [id$='FieldContainer']")
-                .not(`.${type}`)
-                .not(".always-show")
-                .hide();
-            $("#newExternalIdentityProviderDialog [id$='ButtonPanel']")
-                .not(`.${type}`)
-                .not(".always-show")
-                .hide();
-            $("#newExternalIdentityProviderDialog [id$='FieldContainer'] input")
-                .val("");
-            $("#newExternalIdentityProviderDialog input:visible").first().focus();
-        }
-
-
+        PalantirNewExternalIdentityProvider.fields(dialogContainer);
         dialogContainer.dialog({
             position: {
                 my: "center top",
@@ -593,104 +348,224 @@ function newExternalIdentityProvider() {
             title: "New External Identity Provider",
             buttons: {
                 OK: async function () {
-                    let proceed = true;
-                    const inputs = $("#newExternalIdentityProviderDialog input:visible").toArray();
-                    for (const input of inputs) {
-                        if (!input.checkValidity()) {
-                            input.reportValidity?.();
-                            input.focus();
-                            proceed = false;
-                            break;
-                        }
-                    }
-
-                    if (proceed) {
-                        const currentType = $("#externalIdPTypeSelect").val();
-                        let group = "";
-                        switch (currentType) {
-                        case "CAS":
-                            group = "cas.authn.pac4j.cas[]";
-                            break;
-                        case "KEYCLOAK":
-                            group = "cas.authn.pac4j.oidc[].keycloak";
-                            break;
-                        case "OIDC":
-                            group = "cas.authn.pac4j.oidc[].generic";
-                            break;
-                        case "OAUTH2":
-                            group = "cas.authn.pac4j.oauth2[]";
-                            break;
-                        case "SAML2":
-                            group = "cas.authn.pac4j.saml[]";
-                            break;
-                        }
-
-                        const formFields = $(
-                            `
-                            #newExternalIdentityProviderDialog input:visible,
-                            #newExternalIdentityProviderDialog label.${currentType} > select[data-param-name],
-                            #newExternalIdentityProviderDialog label.always-show > select[data-param-name]
-                            `
-                        ).toArray();
-
-                        const payload = formFields
-                            .filter(input => {
-                                const v = $(input).val();
-                                return v !== null && v !== "";
-                            })
-                            .map((input, index) => (
-                                {
-                                    name: `${group}.${$(input).data("param-name")}`,
-                                    value: $(input).val()
-                                }
-                            ));
-
-                        $.ajax({
-                            url: `${CasActuatorEndpoints.casConfig()}/update`,
-                            method: "POST",
-                            contentType: "application/json",
-                            data: JSON.stringify(payload),
-                            success: response => {
-                                $(this).dialog("close");
-                                $.get(CasActuatorEndpoints.env(), async res => {
-                                    reloadPalantirConfigurationTable(res);
-                                    refreshCasServerConfiguration("New External Identity Provider Created");
-                                })
-                                    .fail((xhr) => {
-                                        displayBanner(xhr);
-                                    });
-                            },
-                            error: (xhr, status, error) => {
-                                console.error(`Error: ${status} / ${error} / ${xhr.responseText}`);
-                                displayBanner(xhr);
-                            }
-                        });
-
-
-                    }
+                    PalantirNewExternalIdentityProvider.save($(this));
                 },
                 Cancel: function () {
                     $(this).dialog("close");
                 }
             },
-            open: function () {
-                cas.init("#newExternalIdentityProviderDialog");
-                $("#newExternalIdentityProviderDialog .jqueryui-selectmenu").selectmenu({
-                    width: "330px",
-                    change: function (event, ui) {
-                        if (this.id === "externalIdPTypeSelect") {
-                            handleExternalIdentityProviderTypeChange(ui.item.value);
-                        }
-                    }
-                });
-                const currentType = $("#externalIdPTypeSelect").val();
-                handleExternalIdentityProviderTypeChange(currentType);
-
-            },
+            open: () => PalantirNewExternalIdentityProvider.opened(),
             close: function () {
                 $(this).dialog("destroy");
             }
         });
         dialogContainer.dialog("open");
+    }
+
+    /**
+     * The provider types this server can delegate to, from the delegated authentication features it includes.
+     *
+     * @returns {{value: string, text: string}[]} the type choices
+     */
+    static providers() {
+        return [
+            ["DelegatedAuthentication.cas", [["CAS", "CAS Server"]]],
+            ["DelegatedAuthentication.oidc", [["OIDC", "OpenID Connect Provider"], ["OAUTH2", "OAuth2 Identity Provider"],
+                ["KEYCLOAK", "Keycloak"]]],
+            ["DelegatedAuthentication.saml", [["SAML2", "SAML2 Identity Provider"]]]
+        ]
+            .filter(([feature]) => CAS_FEATURES.includes(feature))
+            .flatMap(([, providers]) => providers.map(([value, text]) => ({value, text})));
+    }
+
+    /**
+     * Add the type select, the settings of each type, and the settings every type shares.
+     *
+     * @param dialogContainer the dialog element
+     */
+    static fields(dialogContainer) {
+        const input = (labelTitle, name, title, cssClasses, paramName, required = true) => ({
+            labelTitle,
+            name: `externalIdentityProvider${name}`,
+            required,
+            title,
+            cssClasses,
+            paramName
+        });
+        const select = (labelTitle, id, options, cssClasses, paramName) => ({
+            type: "select",
+            labelTitle,
+            id,
+            options,
+            cssClasses,
+            paramName
+        });
+        const oauth = "OAUTH2 OIDC KEYCLOAK hide";
+        createWizardFields(dialogContainer, [
+            select("Identity Provider Type:", "externalIdPTypeSelect", PalantirNewExternalIdentityProvider.providers(),
+                "always-show"),
+            input("Login URL", "CasLoginUrl",
+                "Define the CAS server's login URL for redirecting authentication requests.", "CAS hide", "login-url"),
+            select("Protocol:", "externalIdentityProviderCasProtocol", [
+                {value: "", text: "CAS 3.0", selected: true},
+                {value: "CAS20", text: "CAS 2.0"},
+                {value: "CAS10", text: "CAS 1.0"},
+                {value: "SAML", text: "SAML"}
+            ], "CAS hide", "protocol"),
+            input("Client ID", "OAuthOidcClientId",
+                "Define the Client ID provided by the OAuth2/OIDC identity provider.", oauth, "id"),
+            input("Client Secret", "OAuthOidcClientSecret",
+                "Define the Client secret provided by the OAuth2/OIDC identity provider.", oauth, "secret"),
+            input("Authorize URL", "OAuthAuthorizeUrl",
+                "Define the authorization URL of the OAuth2 identity provider.", "OAUTH2 hide", "auth-url"),
+            input("Token URL", "OAuthTokenUrl",
+                "Define the token URL of the OAuth2 identity provider.", "OAUTH2 hide", "token-url"),
+            input("Profile URL", "OAuthProfileUrl",
+                "Define the profile URL of the OAuth2 identity provider.", "OAUTH2 hide", "profile-url"),
+            input("Discovery URL", "OidcDiscoveryUrl",
+                "Define the discovery URL of the OIDC identity provider.", "OIDC KEYCLOAK hide", "discovery-uri"),
+            input("Realm", "KeycloakRealm",
+                "Keycloak realm used to construct metadata discovery URI.", "KEYCLOAK hide", "realm"),
+            input("Base URI", "KeycloakBaseUri",
+                "Keycloak base URL used to construct metadata discovery URI.", "KEYCLOAK hide", "base-uri"),
+            input("Scope", "OAuthScope",
+                "Define the scope of the OAuth2 identity provider.", oauth, "scope"),
+            input("Keystore Password", "Saml2KeystorePassword",
+                "Define the keystore password for the SAML2 identity provider.", "SAML2 hide", "keystore-password"),
+            input("Private Key Password", "Saml2PrivateKeyPassword",
+                "Define the private key password for the SAML2 identity provider.", "SAML2 hide", "private-key-password"),
+            input("Keystore Path", "Saml2KeystorePath",
+                "Define the keystore path for the SAML2 identity provider.", "SAML2 hide", "keystore-path"),
+            input("Service Provider Entity ID", "Saml2SpEntityId",
+                "Define the service provider entity ID for the SAML2 identity provider.", "SAML2 hide",
+                "service-provider-entity-id"),
+            input("Service Provider Metadata Location", "Saml2SpMetadataLocation",
+                "Define the service provider metadata location for the SAML2 identity provider.", "SAML2 hide",
+                "metadata.service-provider.file-system.location"),
+            input("Identity Provider Metadata Location", "Saml2IdpMetadataLocation",
+                "Define the identity provider metadata location for the SAML2 identity provider.", "SAML2 hide",
+                "metadata.identity-provider-metadata-path"),
+            input("Destination Binding", "Saml2DestinationBinding",
+                "Define the destination binding for the SAML2 identity provider.", "SAML2 hide", "destination-binding"),
+            input("Client Name", "ClientName",
+                "Define a unique name for the external identity provider client.", "always-show", "client-name", false),
+            input("Display Name", "DisplayName",
+                "Define the display name for the external identity provider.", "always-show", "display-name", false),
+            input("Principal ID Attribute", "PrincipalIdAttribute",
+                "Define the attribute that contains the principal ID from the identity provider.", "always-show",
+                "principal-id-attribute", false),
+            select("Auto Redirect:", "externalIdentityProviderAutoRedirectType", [
+                {value: "", text: "NONE", selected: true},
+                {value: "CLIENT", text: "CLIENT"},
+                {value: "SERVER", text: "SERVER"}
+            ], "always-show", "auto-redirect-type")
+        ]);
+    }
+
+    /**
+     * Once the dialog is open, build its widgets, switch fields when the type changes, and show the first type.
+     */
+    static opened() {
+        const dialog = PalantirNewExternalIdentityProvider.DIALOG;
+        cas.init(dialog);
+        $(`${dialog} .jqueryui-selectmenu`).selectmenu({
+            width: "330px",
+            change: function (event, ui) {
+                if (this.id === "externalIdPTypeSelect") {
+                    PalantirNewExternalIdentityProvider.showType(ui.item.value);
+                }
+            }
+        });
+        PalantirNewExternalIdentityProvider.showType($("#externalIdPTypeSelect").val());
+    }
+
+    /**
+     * Show the fields of a provider type and the shared ones, hide the rest, clear every field and focus the first.
+     *
+     * @param type the provider type
+     */
+    static showType(type) {
+        const dialog = PalantirNewExternalIdentityProvider.DIALOG;
+        $(`${dialog} .${type}`).show();
+        for (const suffix of ["SelectContainer", "FieldContainer", "ButtonPanel"]) {
+            $(`${dialog} [id$='${suffix}']`)
+                .not(`.${type}`)
+                .not(".always-show")
+                .hide();
+        }
+        $(`${dialog} [id$='FieldContainer'] input`).val("");
+        $(`${dialog} input:visible`).first().focus();
+    }
+
+    /**
+     * Report the first visible field that is not valid.
+     *
+     * @returns {boolean} true when every visible field is valid
+     */
+    static valid() {
+        const invalid = $(`${PalantirNewExternalIdentityProvider.DIALOG} input:visible`).toArray()
+            .find(input => !input.checkValidity());
+        if (invalid) {
+            invalid.reportValidity?.();
+            invalid.focus();
+        }
+        return !invalid;
+    }
+
+    /**
+     * The CAS properties of the chosen type: each filled visible field and each select of the type or shared by
+     * every type, named after the type's property group.
+     *
+     * @param type the provider type
+     * @returns {{name: string, value: string}[]} the properties
+     */
+    static payload(type) {
+        const dialog = PalantirNewExternalIdentityProvider.DIALOG;
+        const group = PalantirNewExternalIdentityProvider.PROPERTY_GROUPS[type] ?? "";
+        return $(
+            `
+            ${dialog} input:visible,
+            ${dialog} label.${type} > select[data-param-name],
+            ${dialog} label.always-show > select[data-param-name]
+            `
+        ).toArray()
+            .filter(input => {
+                const value = $(input).val();
+                return value !== null && value !== "";
+            })
+            .map(input => ({
+                name: `${group}.${$(input).data("param-name")}`,
+                value: $(input).val()
+            }));
+    }
+
+    /**
+     * Save the provider's properties when every visible field is valid, then close the dialog and reload the
+     * configuration.
+     *
+     * @param dialog the dialog element
+     */
+    static save(dialog) {
+        if (!PalantirNewExternalIdentityProvider.valid()) {
+            return;
+        }
+        $.ajax({
+            url: `${CasActuatorEndpoints.casConfig()}/update`,
+            method: "POST",
+            contentType: "application/json",
+            data: JSON.stringify(PalantirNewExternalIdentityProvider.payload($("#externalIdPTypeSelect").val())),
+            success: () => {
+                dialog.dialog("close");
+                $.get(CasActuatorEndpoints.env(), async res => {
+                    reloadPalantirConfigurationTable(res);
+                    refreshCasServerConfiguration("New External Identity Provider Created");
+                })
+                    .fail(xhr => displayBanner(xhr));
+            },
+            error: (xhr, status, error) => {
+                console.error(`Error: ${status} / ${error} / ${xhr.responseText}`);
+                displayBanner(xhr);
+            }
+        });
     }
 }

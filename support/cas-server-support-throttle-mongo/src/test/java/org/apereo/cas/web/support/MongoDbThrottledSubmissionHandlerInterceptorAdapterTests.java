@@ -3,6 +3,7 @@ package org.apereo.cas.web.support;
 import module java.base;
 import org.apereo.cas.config.CasMongoDbThrottlingAutoConfiguration;
 import org.apereo.cas.test.CasTestExtension;
+import org.apereo.cas.throttle.AbstractThrottledSubmissionsStore;
 import org.apereo.cas.throttle.DefaultThrottledSubmissionHandlerInterceptorAdapter;
 import org.apereo.cas.util.junit.EnabledIfListeningOnPort;
 import lombok.Getter;
@@ -68,6 +69,7 @@ class MongoDbThrottledSubmissionHandlerInterceptorAdapterTests extends
         assertEquals(HttpStatus.SC_UNAUTHORIZED, login(username, "badpassword", IP_ADDRESS).getStatus());
         val record = throttleSubmissionStore.entries()
             .filter(entry -> Strings.CI.equals(entry.getUsername(), username))
+            .filter(entry -> !AbstractThrottledSubmissionsStore.isAccountKey(entry))
             .findFirst()
             .orElseThrow();
         assertEquals(IP_ADDRESS, record.getClientIpAddress());

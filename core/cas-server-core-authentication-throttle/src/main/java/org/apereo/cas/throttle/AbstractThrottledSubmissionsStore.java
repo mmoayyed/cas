@@ -100,31 +100,6 @@ public abstract class AbstractThrottledSubmissionsStore<T extends ThrottledSubmi
     }
 
     /**
-     * How long the submission's window of failures lasts: the account range for a key that counts a username from every
-     * client address, the failure range otherwise.
-     *
-     * @param submission the submission
-     * @return the range
-     */
-    protected Duration getFailureRange(final ThrottledSubmission submission) {
-        return getFailureRange(casProperties, submission);
-    }
-
-    /**
-     * How long the submission's window of failures lasts under the given properties: the account range for a key that
-     * counts a username from every client address, the failure range otherwise, and at least a second.
-     *
-     * @param casProperties the CAS properties
-     * @param submission    the submission
-     * @return the range
-     */
-    public static Duration getFailureRange(final CasConfigurationProperties casProperties, final ThrottledSubmission submission) {
-        return isAccountKey(submission)
-            ? Duration.ofSeconds(Math.max(1, casProperties.getAuthn().getThrottle().getFailure().getAccountRangeSeconds()))
-            : getFailureRange(casProperties);
-    }
-
-    /**
      * Whether the submission's key counts a username from every client address.
      *
      * @param submission the submission
@@ -214,6 +189,31 @@ public abstract class AbstractThrottledSubmissionsStore<T extends ThrottledSubmi
         val window = Beans.newDuration(failure.getThrottleWindowSeconds());
         return window.isPositive() && failure.getThrottleWindowMultiplier() > 1
             && Beans.newDuration(failure.getMaxThrottleWindowSeconds()).compareTo(window) > 0;
+    }
+
+    /**
+     * How long the submission's window of failures lasts: the account range for a key that counts a username from every
+     * client address, the failure range otherwise.
+     *
+     * @param submission the submission
+     * @return the range
+     */
+    protected Duration getFailureRange(final ThrottledSubmission submission) {
+        return getFailureRange(casProperties, submission);
+    }
+
+    /**
+     * How long the submission's window of failures lasts under the given properties: the account range for a key that
+     * counts a username from every client address, the failure range otherwise, and at least a second.
+     *
+     * @param casProperties the CAS properties
+     * @param submission    the submission
+     * @return the range
+     */
+    public static Duration getFailureRange(final CasConfigurationProperties casProperties, final ThrottledSubmission submission) {
+        return isAccountKey(submission)
+            ? Duration.ofSeconds(Math.max(1, casProperties.getAuthn().getThrottle().getFailure().getAccountRangeSeconds()))
+            : getFailureRange(casProperties);
     }
 
     /**

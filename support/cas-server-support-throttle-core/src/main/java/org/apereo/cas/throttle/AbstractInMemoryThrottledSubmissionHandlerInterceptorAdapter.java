@@ -60,9 +60,12 @@ public abstract class AbstractInMemoryThrottledSubmissionHandlerInterceptorAdapt
     }
 
     /**
-     * Count the request's attempt in the window of its key, and of its username from every client address when that is
-     * turned on, before it is made. When a window already counts as many attempts as its threshold, the counts taken so
-     * far are given back and the request is throttled.
+     * Count the request's attempt as pending for its key, and for its username from every client address when that is
+     * turned on, before it is made. When the failures and pending attempts of a key already reach its threshold, the
+     * counts taken so far are given back and the request is throttled, without locking the key. A key of the client
+     * address alone, as for multifactor token submissions, is shared by everyone behind that address, so its attempts in
+     * progress are held back only at a multiple of its threshold, the address concurrency factor, rather than at the
+     * threshold itself.
      *
      * @param request the request
      * @return true if the attempt may go ahead
@@ -71,8 +74,10 @@ public abstract class AbstractInMemoryThrottledSubmissionHandlerInterceptorAdapt
     protected boolean reserveSubmission(final HttpServletRequest request) {
         val store = getConfigurationContext().getThrottledSubmissionStore();
         val reserved = new ArrayList<ThrottledSubmission>();
+        val factor = getConfigurationContext().getCasProperties().getAuthn().getThrottle().getFailure().getAddressConcurrencyFactor();
         for (val submission : getSubmissions(request)) {
-            if (!store.reserve(submission, getFailureThreshold(submission))) {
+            val threshold = getFailureThreshold(submission);
+            if (!store.reserve(submission, StringUtils.isBlank(submission.getUsername()) ? getConcurrencyCap(threshold, factor) : threshold)) {
                 reserved.forEach(store::giveBack);
                 Optional.ofNullable(store.get(submission.getKey()))
                     .ifPresent(full -> request.setAttribute(REQUEST_ATTRIBUTE_FULL_SUBMISSION, full));
@@ -84,6 +89,18 @@ public abstract class AbstractInMemoryThrottledSubmissionHandlerInterceptorAdapt
         }
         request.setAttribute(REQUEST_ATTRIBUTE_RESERVED_SUBMISSIONS, List.copyOf(reserved));
         return true;
+    }
+
+    /**
+     * How many attempts of a client address alone may be in progress at once, failed ones in the window included: the
+     * threshold times the address concurrency factor, a factor below one counting as one, and at most the largest integer.
+     *
+     * @param threshold the failure threshold
+     * @param factor    the address concurrency factor
+     * @return the cap
+     */
+    public static int getConcurrencyCap(final int threshold, final int factor) {
+        return (int) Math.min(Integer.MAX_VALUE, (long) threshold * Math.max(1, factor));
     }
 
     /**

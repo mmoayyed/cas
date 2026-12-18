@@ -22,6 +22,7 @@ import org.apereo.cas.config.CasPersonDirectoryAutoConfiguration;
 import org.apereo.cas.config.CasRegisteredServicesTestConfiguration;
 import org.apereo.cas.config.CasThrottlingAutoConfiguration;
 import org.apereo.cas.configuration.CasConfigurationProperties;
+import org.apereo.cas.throttle.AbstractThrottledSubmissionsStore;
 import org.apereo.cas.throttle.ThrottledRequestFilter;
 import org.apereo.cas.util.MockRequestContext;
 import org.apereo.cas.util.RandomUtils;
@@ -100,6 +101,30 @@ public abstract class BaseThrottledSubmissionHandlerInterceptorAdapterTests {
     }
 
     /**
+     * Attempts made at the same time are counted before they are made, so that no more of them reach authentication
+     * than the threshold allows, however many arrive together; the others are throttled.
+     *
+     * @throws Exception in case of any failure
+     */
+    @Test
+    void verifyParallelAttemptsAreCountedUpFront() throws Exception {
+        val username = "burst-" + UUID.randomUUID();
+        val threshold = casProperties.getAuthn().getThrottle().getFailure().getThreshold();
+        val tasks = IntStream.range(0, threshold * 4)
+            .mapToObj(_ -> (Callable<Integer>) () -> login(username, "badpassword", IP_ADDRESS).getStatus())
+            .toList();
+        try (val executor = Executors.newFixedThreadPool(8)) {
+            val statuses = new ArrayList<Integer>();
+            for (val result : executor.invokeAll(tasks)) {
+                statuses.add(result.get());
+            }
+            val failed = statuses.stream().filter(status -> status == HttpStatus.SC_UNAUTHORIZED).count();
+            assertTrue(failed >= 1 && failed <= threshold, () -> "Attempts that reached authentication: " + statuses);
+            assertTrue(statuses.stream().allMatch(status -> status == HttpStatus.SC_UNAUTHORIZED || status == HttpStatus.SC_TOO_MANY_REQUESTS));
+        }
+    }
+
+    /**
      * Fail to sign in as many times as the threshold allows, each attempt answered as a failure, so that the next
      * attempt within the failure range is throttled.
      *
@@ -169,7 +194,8 @@ public abstract class BaseThrottledSubmissionHandlerInterceptorAdapterTests {
         val username = "locked-" + UUID.randomUUID();
         failUpToThreshold(username, IP_ADDRESS);
         assertEquals(HttpStatus.SC_TOO_MANY_REQUESTS, login(username, "badpassword", IP_ADDRESS).getStatus());
-        val records = store.entries().filter(record -> Strings.CI.equals(username, record.getUsername())).toList();
+        val records = store.entries().filter(record -> Strings.CI.equals(username, record.getUsername()))
+            .filter(record -> !AbstractThrottledSubmissionsStore.isAccountKey(record)).toList();
         assertEquals(1, records.size());
         assertTrue(records.getFirst().isStillInExpirationWindow());
         getThrottle().release();
@@ -185,8 +211,10 @@ public abstract class BaseThrottledSubmissionHandlerInterceptorAdapterTests {
      * turns failures into a throttle, not the renewal of a closed one; failures recorded from many threads while the key
      * is being locked keep the lock; records count their failures and locks and keep the time of the first failure, the
      * endpoint and the node; a failure made once the range since a record's first failure has passed counts from one
-     * again, keeping an open lock and the count of locks; and records are found and removed by username, regardless of
-     * case, and by address.
+     * again, keeping an open lock and the count of locks; attempts reserved before they are made are pending, and with
+     * the failures hold back attempts beyond the threshold, a reserved attempt that fails turns from pending into a
+     * failure, and one given back is no longer pending, its record removed once it has neither; and records are found and
+     * removed by username, regardless of case, and by address.
      *
      * @param store the throttle store
      * @throws Exception in case of any failure
@@ -238,6 +266,28 @@ public abstract class BaseThrottledSubmissionHandlerInterceptorAdapterTests {
             assertEquals(restarting.getValue().toInstant().toEpochMilli(), restarted.getFirstFailure().toInstant().toEpochMilli());
             assertEquals(2, restarted.getLocks());
             assertTrue(restarted.isStillInExpirationWindow());
+
+            val reservedKey = newKey(keys, address);
+            val reservedAttempt = newFailure(reservedKey, address);
+            assertTrue(store.reserve(reservedAttempt, 2));
+            assertTrue(store.reserve(newFailure(reservedKey, address), 2));
+            assertFalse(store.reserve(newFailure(reservedKey, address), 2));
+            val pending = Objects.requireNonNull(store.get(reservedKey));
+            assertEquals(2, pending.getPending());
+            assertEquals(0, pending.getFailures());
+            store.recordFailure(newFailure(reservedKey, address), true);
+            val settled = Objects.requireNonNull(store.get(reservedKey));
+            assertEquals(1, settled.getPending());
+            assertEquals(1, settled.getFailures());
+            assertFalse(store.reserve(newFailure(reservedKey, address), 2));
+            store.giveBack(reservedAttempt);
+            assertEquals(0, Objects.requireNonNull(store.get(reservedKey)).getPending());
+            assertTrue(store.reserve(newFailure(reservedKey, address), 2));
+            store.giveBack(reservedAttempt);
+            val removable = newKey(keys, address);
+            assertTrue(store.reserve(newFailure(removable, address), 1));
+            store.giveBack(newFailure(removable, address));
+            assertNull(store.get(removable));
 
             val missingKey = newKey(keys, address);
             val missing = newFailure(missingKey, address);

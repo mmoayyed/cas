@@ -36,8 +36,19 @@ three failures are answered as such, however quickly they come, and the attempts
 seconds have passed since the first. A successful authentication of a user clears the failures counted for that user
 and client address, so that earlier mistakes no longer count, unless the user is locked; failures counted for a client
 address alone, such as multifactor token submissions, are never cleared, since everyone at that address shares them.
-The same rule applies wherever failed attempts are kept.
+The same rule applies wherever failed attempts are kept. Attempts for a username are counted when they start, before
+they can fail, and give their count back when they do not fail, so that attempts sent at the same time cannot all get
+through before the first of them fails; such attempts in progress hold back further attempts, but never lock anyone.
+Attempts tracked by client address alone, which everyone behind that address shares, are counted the same way but held
+back only at a multiple of the threshold, which still caps a burst of guesses, such as multifactor tokens, sent together.
 </p></div>
+
+Failed attempts for a username are also counted from every client address together, with a threshold and a period of
+their own, defined through CAS properties, which by default allow a hundred failures in an hour. Once a username reaches
+that threshold, its attempts are refused from every address until the period has passed, which stops guessing spread
+over many addresses at the cost of letting anyone who knows a username lock it out for that time; a successful
+authentication of the user clears this count too. Turning the threshold or the period off counts failures by client
+address and username alone.
 
 Once an attempt is throttled, it can be held throttled for a fixed window of time, defined through CAS properties, during
 which every attempt is refused. A throttled attempt is answered with the status `429`, and the `Retry-After` header of the

@@ -217,10 +217,11 @@ async function waitUntilMcpIsNotThrottled(port) {
 }
 
 /**
- * MCP state shared by both nodes through the encrypted Hazelcast registry: session bindings (transient session tickets
- * TST-mcpsession-*), the failed authentications of a client address and the calls of a caller to a tool (TST-mcpfailures-*,
- * TST-mcpcalls-*). Transport sessions stay in the memory of the node that started them, so a cluster still needs sticky
- * routing; what is shared is who a session belongs to, whether it was ended, and the counts.
+ * MCP state shared by both nodes through Hazelcast: session bindings (transient session tickets TST-mcpsession-*) and
+ * the calls of a caller to a tool (TST-mcpcalls-*) in the encrypted ticket registry, and the failed authentications of a
+ * client address as throttle records in the Hazelcast throttle store. Transport sessions stay in the memory of the node
+ * that started them, so a cluster still needs sticky routing; what is shared is who a session belongs to, whether it was
+ * ended, and the counts.
  */
 async function verifyMcpAcrossNodes() {
     await cas.separator();

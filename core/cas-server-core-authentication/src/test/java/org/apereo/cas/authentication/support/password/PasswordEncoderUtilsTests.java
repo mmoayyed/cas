@@ -7,7 +7,10 @@ import org.apache.commons.lang3.StringUtils;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.context.support.StaticApplicationContext;
+import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -85,9 +88,22 @@ class PasswordEncoderUtilsTests {
     @Test
     void verifyClassType() {
         val properties = new PasswordEncoderProperties();
-        properties.setType("org.example.cas.SamplePasswordEncoder");
+        properties.setType(BCryptPasswordEncoder.class.getName());
         val encoder = PasswordEncoderUtils.newPasswordEncoder(properties, applicationContext);
+        assertInstanceOf(BCryptPasswordEncoder.class, encoder);
         verifyEncodeAndMatch(encoder);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+        "org.example.cas.MissingPasswordEncoder",
+        "java.lang.StringBuilder",
+        "org.apereo.cas.authentication.support.password.GroovyPasswordEncoder"
+    })
+    void verifyClassTypeCannotBeCreated(final String type) {
+        val properties = new PasswordEncoderProperties();
+        properties.setType(type);
+        assertThrows(IllegalArgumentException.class, () -> PasswordEncoderUtils.newPasswordEncoder(properties, applicationContext));
     }
 
     @Test

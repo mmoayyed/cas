@@ -57,6 +57,8 @@ public class RedisThrottledSubmissionsStore extends AbstractThrottledSubmissions
 
     private static final String FIELD_NODE = "node";
 
+    private static final String FIELD_PENDING = "pending";
+
     /**
      * Redis key prefix of the sets that index throttled submissions by username and by client address.
      */
@@ -77,16 +79,17 @@ public class RedisThrottledSubmissionsStore extends AbstractThrottledSubmissions
         end
         local failures = 1
         if first and first ~= '' and tonumber(first) + tonumber(ARGV[12]) > tonumber(ARGV[3]) then
-            failures = tonumber(redis.call('HGET', KEYS[1], '%9$s')) or 0
-            if ARGV[14] ~= '1' or failures == 0 then
-                failures = failures + 1
-            end
+            failures = (tonumber(redis.call('HGET', KEYS[1], '%9$s')) or 0) + 1
         else
             first = ARGV[3]
         end
+        local pending = tonumber(redis.call('HGET', KEYS[1], '%14$s')) or 0
+        if ARGV[14] == '1' and pending > 0 then
+            pending = pending - 1
+        end
         redis.call('HSET', KEYS[1], '%1$s', ARGV[2], '%2$s', ARGV[3], '%3$s', ARGV[4],
             '%4$s', ARGV[5], '%5$s', ARGV[6], '%6$s', expiration, '%7$s', ARGV[8],
-            '%8$s', ARGV[9], '%9$s', failures, '%10$s', first, '%12$s', ARGV[10], '%13$s', ARGV[11])
+            '%8$s', ARGV[9], '%9$s', failures, '%10$s', first, '%12$s', ARGV[10], '%13$s', ARGV[11], '%14$s', pending)
         redis.call('HSETNX', KEYS[1], '%11$s', 0)
         local expireAt = tonumber(ARGV[7])
         if expiration ~= '' and tonumber(expiration) > expireAt then
@@ -102,7 +105,7 @@ public class RedisThrottledSubmissionsStore extends AbstractThrottledSubmissions
         redis.call('PEXPIREAT', KEYS[1], string.format('%%.0f', expireAt))
         return 1
         """.formatted(FIELD_KEY, FIELD_VALUE, FIELD_SUBMISSION_ID, FIELD_USERNAME, FIELD_CLIENT_IP_ADDRESS, FIELD_EXPIRATION, FIELD_TENANT,
-            FIELD_USERNAME_KEY, FIELD_FAILURES, FIELD_FIRST_FAILURE, FIELD_LOCKS, FIELD_ENDPOINT, FIELD_NODE), Long.class);
+            FIELD_USERNAME_KEY, FIELD_FAILURES, FIELD_FIRST_FAILURE, FIELD_LOCKS, FIELD_ENDPOINT, FIELD_NODE, FIELD_PENDING), Long.class);
 
     private static final RedisScript<Long> RESERVE_SCRIPT = RedisScript.of("""
         local value = redis.call('HGET', KEYS[1], '%2$s')
@@ -110,54 +113,61 @@ public class RedisThrottledSubmissionsStore extends AbstractThrottledSubmissions
         if not first or first == '' then
             first = value
         end
-        if value and value ~= '' and first and first ~= '' and tonumber(first) + tonumber(ARGV[12]) > tonumber(ARGV[3]) then
-            if (tonumber(redis.call('HGET', KEYS[1], '%9$s')) or 0) >= tonumber(ARGV[14]) then
-                return 0
-            end
-            redis.call('HINCRBY', KEYS[1], '%9$s', 1)
-            return 1
+        local failures = tonumber(redis.call('HGET', KEYS[1], '%9$s')) or 0
+        local pending = tonumber(redis.call('HGET', KEYS[1], '%14$s')) or 0
+        local open = value and value ~= '' and first and first ~= '' and tonumber(first) + tonumber(ARGV[12]) > tonumber(ARGV[3])
+        if not open then
+            failures = 0
         end
-        if not value or value == '' then
-            redis.call('HSET', KEYS[1], '%1$s', ARGV[2], '%3$s', ARGV[4], '%4$s', ARGV[5], '%5$s', ARGV[6], '%6$s', '',
-                '%7$s', ARGV[8], '%8$s', ARGV[9], '%11$s', 0, '%12$s', ARGV[10], '%13$s', ARGV[11])
-        end
-        redis.call('HSET', KEYS[1], '%2$s', ARGV[3], '%9$s', 1, '%10$s', ARGV[3])
-        local expireAt = tonumber(ARGV[7])
-        local expiration = redis.call('HGET', KEYS[1], '%6$s')
-        if expiration and expiration ~= '' and tonumber(expiration) > expireAt then
-            expireAt = tonumber(expiration)
-        end
-        if (tonumber(redis.call('HGET', KEYS[1], '%11$s')) or 0) > 0 then
-            local remembered = tonumber(ARGV[3]) + tonumber(ARGV[13])
-            if expiration and expiration ~= '' and tonumber(expiration) + tonumber(ARGV[13]) > remembered then
-                remembered = tonumber(expiration) + tonumber(ARGV[13])
-            end
-            if remembered > expireAt then
-                expireAt = remembered
-            end
-        end
-        redis.call('PEXPIREAT', KEYS[1], string.format('%%.0f', expireAt))
-        return 1
-        """.formatted(FIELD_KEY, FIELD_VALUE, FIELD_SUBMISSION_ID, FIELD_USERNAME, FIELD_CLIENT_IP_ADDRESS, FIELD_EXPIRATION, FIELD_TENANT,
-            FIELD_USERNAME_KEY, FIELD_FAILURES, FIELD_FIRST_FAILURE, FIELD_LOCKS, FIELD_ENDPOINT, FIELD_NODE), Long.class);
-
-    private static final RedisScript<Long> GIVE_BACK_SCRIPT = RedisScript.of("""
-        local failures = tonumber(redis.call('HGET', KEYS[1], '%1$s'))
-        if not failures then
+        if failures + pending >= tonumber(ARGV[14]) then
             return 0
         end
-        if failures > 0 then
-            failures = failures - 1
+        if not value or value == '' then
+            redis.call('HSET', KEYS[1], '%1$s', ARGV[2], '%2$s', ARGV[3], '%3$s', ARGV[4], '%4$s', ARGV[5], '%5$s', ARGV[6],
+                '%6$s', '', '%7$s', ARGV[8], '%8$s', ARGV[9], '%9$s', 0, '%10$s', '', '%11$s', 0, '%12$s', ARGV[10], '%13$s', ARGV[11])
+        elseif not open then
+            redis.call('HSET', KEYS[1], '%2$s', ARGV[3], '%9$s', 0, '%10$s', '')
+        end
+        redis.call('HSET', KEYS[1], '%14$s', pending + 1)
+        if not open then
+            local expireAt = tonumber(ARGV[7])
+            local expiration = redis.call('HGET', KEYS[1], '%6$s')
+            if expiration and expiration ~= '' and tonumber(expiration) > expireAt then
+                expireAt = tonumber(expiration)
+            end
+            if (tonumber(redis.call('HGET', KEYS[1], '%11$s')) or 0) > 0 then
+                local remembered = tonumber(ARGV[3]) + tonumber(ARGV[13])
+                if expiration and expiration ~= '' and tonumber(expiration) + tonumber(ARGV[13]) > remembered then
+                    remembered = tonumber(expiration) + tonumber(ARGV[13])
+                end
+                if remembered > expireAt then
+                    expireAt = remembered
+                end
+            end
+            redis.call('PEXPIREAT', KEYS[1], string.format('%%.0f', expireAt))
+        end
+        return 1
+        """.formatted(FIELD_KEY, FIELD_VALUE, FIELD_SUBMISSION_ID, FIELD_USERNAME, FIELD_CLIENT_IP_ADDRESS, FIELD_EXPIRATION, FIELD_TENANT,
+            FIELD_USERNAME_KEY, FIELD_FAILURES, FIELD_FIRST_FAILURE, FIELD_LOCKS, FIELD_ENDPOINT, FIELD_NODE, FIELD_PENDING), Long.class);
+
+    private static final RedisScript<Long> GIVE_BACK_SCRIPT = RedisScript.of("""
+        local pending = tonumber(redis.call('HGET', KEYS[1], '%4$s'))
+        if not pending then
+            return 0
+        end
+        if pending > 0 then
+            pending = pending - 1
         end
         local expiration = redis.call('HGET', KEYS[1], '%2$s')
         local locked = expiration and expiration ~= '' and tonumber(expiration) >= tonumber(ARGV[1])
-        if failures == 0 and (tonumber(redis.call('HGET', KEYS[1], '%3$s')) or 0) == 0 and not locked then
+        if pending == 0 and (tonumber(redis.call('HGET', KEYS[1], '%1$s')) or 0) == 0
+            and (tonumber(redis.call('HGET', KEYS[1], '%3$s')) or 0) == 0 and not locked then
             redis.call('DEL', KEYS[1])
             return 2
         end
-        redis.call('HSET', KEYS[1], '%1$s', failures)
+        redis.call('HSET', KEYS[1], '%4$s', pending)
         return 1
-        """.formatted(FIELD_FAILURES, FIELD_EXPIRATION, FIELD_LOCKS), Long.class);
+        """.formatted(FIELD_FAILURES, FIELD_EXPIRATION, FIELD_LOCKS, FIELD_PENDING), Long.class);
 
     private static final long LOCK_FIRST = 2;
 
@@ -226,6 +236,7 @@ public class RedisThrottledSubmissionsStore extends AbstractThrottledSubmissions
             .map(RedisThrottledSubmissionsStore::toEpochMillis)
             .orElse(StringUtils.EMPTY));
         fields.put(FIELD_LOCKS, String.valueOf(submission.getLocks()));
+        fields.put(FIELD_PENDING, String.valueOf(submission.getPending()));
         fields.put(FIELD_ENDPOINT, StringUtils.defaultString(submission.getEndpoint()));
         fields.put(FIELD_NODE, StringUtils.defaultString(submission.getNode()));
         fields.put(FIELD_EXPIRATION, Optional.ofNullable(submission.getExpiration())
@@ -286,8 +297,8 @@ public class RedisThrottledSubmissionsStore extends AbstractThrottledSubmissions
             String.valueOf(Instant.now(Clock.systemUTC()).toEpochMilli()));
     }
 
-    private String[] scriptArguments(final ThrottledSubmission submission, final String last) {
-        return new String[]{
+    private Object[] scriptArguments(final ThrottledSubmission submission, final String last) {
+        return new Object[]{
             String.valueOf(Instant.now(Clock.systemUTC()).toEpochMilli()),
             submission.getKey(),
             toEpochMillis(submission.getValue()),
@@ -489,6 +500,7 @@ public class RedisThrottledSubmissionsStore extends AbstractThrottledSubmissions
             .failures(NumberUtils.toInt(fields.get(FIELD_FAILURES)))
             .firstFailure(StringUtils.isNotBlank(fields.get(FIELD_FIRST_FAILURE)) ? toDateTime(fields.get(FIELD_FIRST_FAILURE)) : null)
             .locks(NumberUtils.toInt(fields.get(FIELD_LOCKS)))
+            .pending(NumberUtils.toInt(fields.get(FIELD_PENDING)))
             .endpoint(StringUtils.defaultIfEmpty(fields.get(FIELD_ENDPOINT), null))
             .node(StringUtils.defaultIfEmpty(fields.get(FIELD_NODE), null))
             .value(toDateTime(fields.get(FIELD_VALUE)))

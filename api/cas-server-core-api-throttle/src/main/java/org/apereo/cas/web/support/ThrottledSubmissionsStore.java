@@ -35,8 +35,8 @@ public interface ThrottledSubmissionsStore<T extends ThrottledSubmission> {
 
     /**
      * The failure to store in place of the key's current record, as {@link #mergedFailure(ThrottledSubmission,
-     * ThrottledSubmission, Duration)} has it, for an attempt that may already have been counted when it was reserved:
-     * a reserved attempt that fails is not counted again in the window that counted it.
+     * ThrottledSubmission, Duration)} has it, for an attempt that may have been reserved before it was made: the failure
+     * of a reserved attempt is no longer in progress, so it counts as a failure instead of a pending attempt.
      *
      * @param <T>        the submission type
      * @param submission the failure
@@ -49,13 +49,13 @@ public interface ThrottledSubmissionsStore<T extends ThrottledSubmission> {
     static <T extends ThrottledSubmission> T mergedFailure(final T submission, final @Nullable T existing,
                                                            final Duration range, final boolean reserved) {
         if (existing == null) {
-            return (T) submission.withFailures(1).withFirstFailure(submission.getValue()).withLocks(0);
+            return (T) submission.withFailures(1).withFirstFailure(submission.getValue()).withLocks(0).withPending(0);
         }
         val windowOpen = getWindowEnd(existing, range).isAfter(submission.getValue().toInstant());
-        val counted = reserved && existing.getFailures() > 0 ? existing.getFailures() : existing.getFailures() + 1;
         return (T) submission
             .withExpiration(existing.isStillInExpirationWindow() ? existing.getExpiration() : null)
-            .withFailures(windowOpen ? counted : 1)
+            .withPending(reserved ? Math.max(0, existing.getPending() - 1) : existing.getPending())
+            .withFailures(windowOpen ? existing.getFailures() + 1 : 1)
             .withFirstFailure(windowOpen ? getWindowStart(existing) : submission.getValue())
             .withLocks(existing.getLocks());
     }
@@ -220,19 +220,20 @@ public interface ThrottledSubmissionsStore<T extends ThrottledSubmission> {
     }
 
     /**
-     * Record a failure as {@link #recordFailure(ThrottledSubmission)} does, for an attempt that may already have been
-     * counted when it was reserved (see {@link #reserve(ThrottledSubmission, int)}), so that it is not counted twice.
+     * Record a failure as {@link #recordFailure(ThrottledSubmission)} does, for an attempt that may have been reserved
+     * before it was made (see {@link #reserve(ThrottledSubmission, int)}), which then counts one pending attempt fewer.
      *
      * @param submission the failure, without a lock
-     * @param reserved   whether the attempt was counted when it was reserved
+     * @param reserved   whether the attempt was reserved before it was made
      */
     void recordFailure(T submission, boolean reserved);
 
     /**
-     * Count an attempt in the key's window before it is made, in one operation, unless the window already counts as
-     * many failed or pending attempts as the threshold: attempts made at the same time then cannot all pass before the
-     * first of them fails. A window that has closed, or a key without a record, opens a new window counting this attempt.
-     * An attempt that does not fail gives its count back (see {@link #giveBack(ThrottledSubmission)}).
+     * Count an attempt as pending before it is made, in one operation, unless the key's failures in its open window and
+     * its pending attempts together already reach the threshold: attempts made at the same time then cannot all pass
+     * before the first of them fails. Pending attempts never throttle or lock the key by themselves. An attempt that
+     * fails is settled as a failure (see {@link #recordFailure(ThrottledSubmission, boolean)}), and one that does not
+     * gives its count back (see {@link #giveBack(ThrottledSubmission)}).
      *
      * @param submission the attempt
      * @param threshold  the most attempts a window may count
@@ -241,17 +242,17 @@ public interface ThrottledSubmissionsStore<T extends ThrottledSubmission> {
     boolean reserve(T submission, int threshold);
 
     /**
-     * Give back the count of a reserved attempt that did not fail, in one operation: the key's window counts one attempt
-     * fewer, and a record left counting nothing, never locked and not locked now is removed.
+     * Give back the count of a reserved attempt that did not fail, in one operation: the key counts one pending attempt
+     * fewer, and a record left with no failures and no pending attempts, never locked and not locked now is removed.
      *
      * @param submission the attempt
      */
     void giveBack(T submission);
 
     /**
-     * The record to store when an attempt is reserved: the key's record counting one more attempt, or the attempt itself
-     * opening a new window when the key has no record or its window has closed; nothing when the window already counts as
-     * many as the threshold.
+     * The record to store when an attempt is reserved: the key's record counting one more pending attempt, starting afresh
+     * when its window of failures has closed, or the attempt itself as the only pending one when the key has no record;
+     * nothing when the failures of the open window and the pending attempts already reach the threshold.
      *
      * @param <T>        the submission type
      * @param submission the attempt
@@ -264,17 +265,20 @@ public interface ThrottledSubmissionsStore<T extends ThrottledSubmission> {
     static <T extends ThrottledSubmission> @Nullable T reserved(final T submission, final @Nullable T existing,
                                                                final int threshold, final Duration range) {
         if (existing == null) {
-            return (T) submission.withFailures(1).withFirstFailure(submission.getValue()).withLocks(0);
+            return (T) submission.withFailures(0).withFirstFailure(null).withLocks(0).withPending(1);
         }
-        if (!getWindowEnd(existing, range).isAfter(submission.getValue().toInstant())) {
-            return (T) existing.withFailures(1).withFirstFailure(submission.getValue()).withValue(submission.getValue());
+        val windowOpen = getWindowEnd(existing, range).isAfter(submission.getValue().toInstant());
+        if ((windowOpen ? existing.getFailures() : 0) + existing.getPending() >= threshold) {
+            return null;
         }
-        return existing.getFailures() < threshold ? (T) existing.withFailures(existing.getFailures() + 1) : null;
+        val counted = (T) existing.withPending(existing.getPending() + 1);
+        return windowOpen ? counted : (T) counted.withFailures(0).withFirstFailure(null).withValue(submission.getValue());
     }
 
     /**
-     * The record to store when a reserved attempt gives its count back: the key's record counting one attempt fewer, or
-     * nothing when the record is left counting nothing, was never locked and is not locked now, so that it is removed.
+     * The record to store when a reserved attempt gives its count back: the key's record counting one pending attempt
+     * fewer, or nothing when the record is left with no failures and no pending attempts, was never locked and is not
+     * locked now, so that it is removed.
      *
      * @param <T>      the submission type
      * @param existing the key's current record
@@ -282,11 +286,11 @@ public interface ThrottledSubmissionsStore<T extends ThrottledSubmission> {
      */
     @SuppressWarnings("unchecked")
     static <T extends ThrottledSubmission> @Nullable T givenBack(final T existing) {
-        val failures = Math.max(0, existing.getFailures() - 1);
-        if (failures == 0 && existing.getLocks() == 0 && !existing.isStillInExpirationWindow()) {
+        val pending = Math.max(0, existing.getPending() - 1);
+        if (pending == 0 && existing.getFailures() == 0 && existing.getLocks() == 0 && !existing.isStillInExpirationWindow()) {
             return null;
         }
-        return (T) existing.withFailures(failures);
+        return (T) existing.withPending(pending);
     }
 
     /**

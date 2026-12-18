@@ -2,7 +2,6 @@ package org.apereo.cas.authentication.support.password;
 
 import module java.base;
 import org.apereo.cas.configuration.model.core.authentication.PasswordEncoderProperties;
-import org.apereo.cas.util.LoggingUtils;
 import org.apereo.cas.util.RandomUtils;
 import org.apereo.cas.util.crypto.DefaultPasswordEncoder;
 import org.apereo.cas.util.crypto.GlibcCryptPasswordEncoder;
@@ -46,9 +45,16 @@ public class PasswordEncoderUtils {
     /**
      * New password encoder password encoder.
      *
+     * A blank type or {@code NONE} disables password encoding. A custom encoder, given as a fully qualified class
+     * name or as a Groovy script, must be usable or no encoder is created at all: falling back to a no-op encoder
+     * would compare submitted passwords with stored hashes as plain text and store new passwords unencoded.
+     *
      * @param properties         the properties
      * @param applicationContext the application context
      * @return the password encoder
+     * @throws IllegalArgumentException if the custom encoder class cannot be loaded, is not a {@link PasswordEncoder}
+     *                                  or has no public no-argument constructor, or if a Groovy encoder is used in a
+     *                                  native image
      */
     public static PasswordEncoder newPasswordEncoder(final PasswordEncoderProperties properties,
                                                      final ApplicationContext applicationContext) {
@@ -58,22 +64,23 @@ public class PasswordEncoderUtils {
             return NoOpPasswordEncoder.getInstance();
         }
 
-        if (type.endsWith(".groovy") && CasRuntimeHintsRegistrar.notInNativeImage()) {
-            LOGGER.trace("Creating Groovy-based password encoder at [{}]", type);
-            val resource = applicationContext.getResource(type);
-            return new GroovyPasswordEncoder(resource, applicationContext);
+        if (type.endsWith(".groovy")) {
+            if (CasRuntimeHintsRegistrar.notInNativeImage()) {
+                LOGGER.trace("Creating Groovy-based password encoder at [{}]", type);
+                val resource = applicationContext.getResource(type);
+                return new GroovyPasswordEncoder(resource, applicationContext);
+            }
+            throw new IllegalArgumentException("Groovy password encoder " + type + " cannot be used in a native image");
         }
 
         if (type.contains(".")) {
             try {
                 LOGGER.debug("Configuration indicates use of a custom password encoder [{}]", type);
-                val clazz = (Class<PasswordEncoder>) Class.forName(type);
+                val clazz = Class.forName(type).asSubclass(PasswordEncoder.class);
                 return clazz.getDeclaredConstructor().newInstance();
             } catch (final Exception e) {
-                val msg = "Falling back to a no-op password encoder as CAS has failed to create "
-                          + "an instance of the custom password encoder class " + type;
-                LoggingUtils.error(LOGGER, msg, e);
-                return NoOpPasswordEncoder.getInstance();
+                throw new IllegalArgumentException("Unable to create the custom password encoder " + type
+                    + "; it must be a password encoder on the classpath with a public no-argument constructor", e);
             }
         }
 

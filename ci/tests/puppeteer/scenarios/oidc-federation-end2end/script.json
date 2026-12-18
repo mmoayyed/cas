@@ -40,7 +40,6 @@
       "--cas.server.prefix=https://localhost:8444/cas",
       "--server.tomcat.basedir=${TMPDIR}/cas-${SCENARIO}-op",
       "--cas.authn.oidc.core.issuer=https://localhost:8444/cas/oidc",
-      "--cas.authn.oidc.core.accept-token-endpoint-client-assertion-audience=true",
       "--cas.authn.oidc.federation.role=OPENID_PROVIDER",
       "--cas.authn.oidc.federation.organization=ApereoOP",
       "--cas.authn.oidc.jwks.file-system.jwks-file=file:${PWD}/ci/tests/puppeteer/scenarios/${SCENARIO}/metadata/op-oidc.jwks",
