@@ -1,11 +1,13 @@
 package org.apereo.cas.support.oauth.web;
 
 import module java.base;
+import org.apereo.cas.authentication.principal.Principal;
 import org.apereo.cas.services.ServicesManager;
 import org.apereo.cas.support.oauth.OAuth20Constants;
 import org.apereo.cas.support.oauth.profile.OAuth20UserProfile;
 import org.apereo.cas.support.oauth.util.OAuth20Utils;
 import org.apereo.cas.support.oauth.web.response.OAuth20CasClientRedirectActionBuilder;
+import org.apereo.cas.ticket.TicketGrantingTicket;
 import org.apereo.cas.ticket.registry.TicketRegistry;
 import org.apereo.cas.util.function.FunctionUtils;
 import org.apereo.cas.util.http.HttpRequestUtils;
@@ -125,8 +127,8 @@ public class OAuth20CasAuthenticationInterceptor implements HandlerInterceptor {
     }
 
     /**
-     * Whether the authentication behind the profile may still be used: the request carries the cookie of a single sign-on
-     * session that is still alive, or the authentication was stateless.
+     * A stateful profile requires its original single sign-on session. A stateless profile can be used without
+     * a session cookie, but any live session must belong to the same principal.
      *
      * @param request the request
      * @param profile the profile
@@ -134,11 +136,15 @@ public class OAuth20CasAuthenticationInterceptor implements HandlerInterceptor {
      */
     protected boolean isAuthenticationUsable(final HttpServletRequest request, final OAuth20UserProfile profile) {
         val ticketGrantingTicket = CookieUtils.getTicketGrantingTicketFromRequest(ticketGrantingTicketCookieGenerator, ticketRegistry, request);
-        if (ticketGrantingTicket == null && !OAuth20Utils.isStatelessAuthentication(profile)) {
-            LOGGER.debug("No ticket-granting ticket is found for the request; the profile in the session is not used");
-            return false;
+        if (OAuth20Utils.isStatelessAuthentication(profile)) {
+            if (ticketGrantingTicket == null) {
+                return true;
+            }
+            val authentication = ticketGrantingTicket.getAuthentication();
+            return authentication != null && Objects.equals(authentication.getPrincipal().getId(), profile.getAttribute(Principal.class.getName()));
         }
-        return true;
+        return ticketGrantingTicket != null
+            && Objects.equals(ticketGrantingTicket.getId(), profile.getAttribute(TicketGrantingTicket.class.getName()));
     }
 
     /**

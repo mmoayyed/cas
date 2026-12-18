@@ -5,6 +5,8 @@ import org.apereo.cas.CentralAuthenticationService;
 import org.apereo.cas.authentication.principal.ServiceFactory;
 import org.apereo.cas.authentication.principal.WebApplicationService;
 import org.apereo.cas.services.ServicesManager;
+import org.apereo.cas.ticket.InvalidTicketException;
+import org.apereo.cas.ticket.proxy.ProxyTicket;
 import org.apereo.cas.validation.AuthenticationAttributeReleasePolicy;
 import org.apereo.cas.validation.TicketValidationResult;
 import org.apereo.cas.validation.TicketValidator;
@@ -31,6 +33,9 @@ public class InternalTicketValidator implements TicketValidator {
     public TicketValidationResult validate(final String ticketId, final String serviceId) throws Throwable {
         val service = webApplicationServiceFactory.createService(serviceId);
         val assertion = centralAuthenticationService.validateServiceTicket(ticketId, service);
+        if (assertion.getContext().containsKey(ProxyTicket.class.getName()) || assertion.getChainedAuthentications().size() > 1) {
+            throw new InvalidTicketException(ticketId);
+        }
         val authentication = assertion.getPrimaryAuthentication();
         val principal = authentication.getPrincipal();
         val registeredService = servicesManager.findServiceBy(service);

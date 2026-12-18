@@ -74,12 +74,13 @@ async function verifyAccessTokenIsNeverReceived(context) {
 
 async function verifyAccessTokenAndProfile(context) {
     const page = await cas.newPage(context);
+    const customClaim = "custom} <span data-claim-marker>literal</span>";
+    const claims = {userinfo: {name: {essential: true}, phone_number: {essential: true}, [customClaim]: {essential: false}}};
     const redirectUri = "http://localhost:9889/anything/app1";
     const url = "https://localhost:8443/cas/oidc/oidcAuthorize?response_type=code"
         + `&client_id=client&scope=${encodeURIComponent("openid profile MyCustomScope")}`
         + `&redirect_uri=${redirectUri}&nonce=3d3a7457f9ad3&custom_param=custom_value`
-        + "&state=1735fd6c43c14&claims=%7B%22userinfo%22%3A%20%7B%20%22name%22%3A%20%7B%22essential"
-        + "%22%3A%20true%7D%2C%22phone_number%22%3A%20%7B%22essential%22%3A%20true%7D%7D%7D";
+        + `&state=1735fd6c43c14&claims=${encodeURIComponent(JSON.stringify(claims))}`;
 
     await cas.goto(page, url);
     await cas.sleep(1000);
@@ -93,6 +94,11 @@ async function verifyAccessTokenAndProfile(context) {
     await cas.assertVisibility(page, "#privacyUrl");
     await cas.assertVisibility(page, "#name");
     await cas.assertVisibility(page, "#phone_number");
+    const claimNames = await page.$$eval("#userInfoClaims code", nodes => nodes.map(node => node.textContent));
+    assert(claimNames.includes(customClaim));
+    assert.strictEqual(await page.$("#userInfoClaims [data-claim-marker]"), null);
+    const phoneDescription = await page.$eval("#phone_number", element => element.textContent);
+    assert(!phoneDescription.includes("<code>"));
 
     if (await cas.isVisible(page, "#allow")) {
         await cas.click(page, "#allow");

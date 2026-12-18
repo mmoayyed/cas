@@ -20,6 +20,7 @@ import org.apereo.cas.support.oauth.services.DefaultRegisteredServiceOAuthTokenE
 import org.apereo.cas.support.oauth.services.OAuthRegisteredService;
 import org.apereo.cas.support.oauth.util.OAuth20Utils;
 import org.apereo.cas.support.oauth.web.response.accesstoken.response.OAuth20JwtAccessTokenEncoder;
+import org.apereo.cas.ticket.TicketGrantingTicket;
 import org.apereo.cas.ticket.accesstoken.OAuth20AccessToken;
 import org.apereo.cas.ticket.accesstoken.OAuth20AccessTokenExpirationPolicy;
 import org.apereo.cas.ticket.code.OAuth20DefaultOAuthCodeFactory;
@@ -1353,9 +1354,10 @@ class OAuth20AccessTokenEndpointControllerTests {
             mockRequest.setParameter(OAuth20Constants.CLIENT_ID, service.getClientId());
             mockRequest.setParameter(OAuth20Constants.RESPONSE_TYPE, OAuth20ResponseTypes.DEVICE_CODE.getType());
             val commonProfile = new DefaultOAuth20UserProfile("testuser");
+            val tgt = new MockTicketGrantingTicket("testuser");
+            commonProfile.addAttribute(TicketGrantingTicket.class.getName(), tgt.getId());
             val mockResponse = new MockHttpServletResponse();
             oauthDistributedSessionStore.set(mockRequest, mockResponse, OAuth20Constants.SESSION_ATTRIBUTE_AUTHENTICATED_PROFILE, commonProfile);
-            val tgt = new MockTicketGrantingTicket(UUID.randomUUID().toString());
             ticketRegistry.addTicket(tgt);
             val cookie = ticketGrantingTicketCookieGenerator.addCookie(mockRequest, mockResponse, tgt.getId());
             assertNotNull(cookie);
