@@ -112,6 +112,21 @@ class HttpRequestRegisteredServiceAccessStrategyTests {
     }
 
     @Test
+    void verifyAccessByIpRangeAndAddressList() {
+        val request = new MockHttpServletRequest();
+        request.setRemoteAddr("10.1.2.3");
+        ClientInfoHolder.setClientInfo(ClientInfo.from(request));
+        val policy = new HttpRequestRegisteredServiceAccessStrategy();
+        policy.setIpAddress("10.0.0.0/8");
+        assertTrue(policy.isServiceAccessAllowed(RegisteredServiceTestUtils.getRegisteredService(), CoreAuthenticationTestUtils.getService()));
+        request.addHeader("X-Forwarded-For", "10.1.2.3, 203.0.113.9");
+        ClientInfoHolder.setClientInfo(ClientInfo.from(request,
+            ClientInfoExtractionOptions.builder().alternateLocalAddrHeaderName("X-Forwarded-For").build()));
+        policy.setIpAddress("10\\..+");
+        assertFalse(policy.isServiceAccessAllowed(RegisteredServiceTestUtils.getRegisteredService(), CoreAuthenticationTestUtils.getService()));
+    }
+
+    @Test
     void verifyPartialMatchesDenyAccess() {
         val policy = new HttpRequestRegisteredServiceAccessStrategy();
         policy.setIpAddress("92.861.151.16");

@@ -26,19 +26,12 @@ public class HttpRequestMultifactorAuthenticationProviderBypassEvaluator extends
 
     private final MultifactorAuthenticationProviderBypassProperties bypassProperties;
 
-    private final Pattern httpRequestRemoteAddressPattern;
-
     private final Set<Pattern> httpRequestHeaderPatterns;
 
     public HttpRequestMultifactorAuthenticationProviderBypassEvaluator(final MultifactorAuthenticationProviderBypassProperties bypassProperties,
                                                                        final String providerId, final ApplicationContext applicationContext) {
         super(providerId, applicationContext);
         this.bypassProperties = bypassProperties;
-        if (StringUtils.isNotBlank(bypassProperties.getHttpRequestRemoteAddress())) {
-            this.httpRequestRemoteAddressPattern = RegexUtils.createPattern(bypassProperties.getHttpRequestRemoteAddress());
-        } else {
-            this.httpRequestRemoteAddressPattern = RegexUtils.MATCH_NOTHING_PATTERN;
-        }
 
         val values = org.springframework.util.StringUtils.commaDelimitedListToSet(bypassProperties.getHttpRequestHeaders());
         this.httpRequestHeaderPatterns = values.stream().map(RegexUtils::createPattern).collect(Collectors.toSet());
@@ -68,11 +61,11 @@ public class HttpRequestMultifactorAuthenticationProviderBypassEvaluator extends
      */
     protected boolean locateMatchingHttpRequest(final Authentication authentication, @Nullable final HttpServletRequest request) {
         if (StringUtils.isNotBlank(bypassProperties.getHttpRequestRemoteAddress()) && request != null) {
-            if (httpRequestRemoteAddressPattern.matcher(request.getRemoteAddr()).find()) {
+            if (RegexUtils.matchesIpAddress(bypassProperties.getHttpRequestRemoteAddress(), request.getRemoteAddr())) {
                 LOGGER.debug("Http request remote address [{}] matches [{}]", bypassProperties.getHttpRequestRemoteAddress(), request.getRemoteAddr());
                 return true;
             }
-            if (httpRequestRemoteAddressPattern.matcher(request.getRemoteHost()).find()) {
+            if (RegexUtils.matchesIpAddress(bypassProperties.getHttpRequestRemoteAddress(), request.getRemoteHost())) {
                 LOGGER.debug("Http request remote host [{}] matches [{}]", bypassProperties.getHttpRequestRemoteAddress(), request.getRemoteHost());
                 return true;
             }

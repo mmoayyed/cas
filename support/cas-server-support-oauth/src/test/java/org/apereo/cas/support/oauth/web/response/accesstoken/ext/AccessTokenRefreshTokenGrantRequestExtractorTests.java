@@ -67,6 +67,44 @@ class AccessTokenRefreshTokenGrantRequestExtractorTests extends AbstractOAuth20T
         assertEquals("device-secret", extractor.extract(request, response).getDeviceSecret());
     }
 
+    /**
+     * Refresh tokens of a public client rotate even when the client is not set to renew them (OAuth 2.1, section 4.3.1);
+     * a confidential client keeps its setting.
+     */
+    @Test
+    void verifyPublicClientRefreshTokensRotate() throws Throwable {
+        val publicClient = getRegisteredService(UUID.randomUUID().toString(), UUID.randomUUID().toString(), CLIENT_SECRET);
+        publicClient.setClientSecrets(new ArrayList<>());
+        publicClient.setGenerateRefreshToken(true);
+        publicClient.setRenewRefreshToken(false);
+        servicesManager.save(publicClient);
+        val publicRequest = newRefreshTokenRequest(publicClient.getServiceId(), publicClient.getClientId());
+        val rotated = extractor.extract(publicRequest, new MockHttpServletResponse());
+        assertTrue(rotated.isGenerateRefreshToken());
+        assertTrue(rotated.isExpireOldRefreshToken());
+
+        val confidentialClient = getRegisteredService(UUID.randomUUID().toString(), UUID.randomUUID().toString(), CLIENT_SECRET);
+        confidentialClient.setGenerateRefreshToken(true);
+        confidentialClient.setRenewRefreshToken(false);
+        servicesManager.save(confidentialClient);
+        val confidentialRequest = newRefreshTokenRequest(confidentialClient.getServiceId(), confidentialClient.getClientId());
+        confidentialRequest.addParameter(OAuth20Constants.CLIENT_SECRET, CLIENT_SECRET);
+        val kept = extractor.extract(confidentialRequest, new MockHttpServletResponse());
+        assertFalse(kept.isGenerateRefreshToken());
+        assertFalse(kept.isExpireOldRefreshToken());
+    }
+
+    private MockHttpServletRequest newRefreshTokenRequest(final String serviceId, final String clientId) throws Throwable {
+        val refreshToken = OAuth20TestUtils.getRefreshToken(serviceId, clientId);
+        when(refreshToken.getScopes()).thenReturn(Set.of("openid"));
+        ticketRegistry.addTicket(refreshToken);
+        val request = new MockHttpServletRequest();
+        request.addParameter(OAuth20Constants.GRANT_TYPE, OAuth20GrantTypes.REFRESH_TOKEN.getType());
+        request.addParameter(OAuth20Constants.CLIENT_ID, clientId);
+        request.addParameter(OAuth20Constants.REFRESH_TOKEN, refreshToken.getId());
+        return request;
+    }
+
     @Test
     void verifyScopeExtraction() throws Throwable {
         val service = getRegisteredService(UUID.randomUUID().toString(), UUID.randomUUID().toString(), CLIENT_SECRET);

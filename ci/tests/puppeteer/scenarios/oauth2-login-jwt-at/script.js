@@ -1,10 +1,31 @@
 const assert = require("assert");
 const cas = require("../../cas.js");
 
-async function executeFlow(browser, redirectUri, clientId, accessTokenSecret) {
+/*
+    Claim values sent with the claims parameter of the authorization request are chosen by whoever builds the
+    request, the user included. They must never reach the JWT access token or the user profile as attribute values.
+ */
+const FORGED_CLAIMS = {
+    userinfo: {
+        email: "forged@example.org",
+        memberOf: "admins"
+    }
+};
+
+function assertNoForgedClaims(payload, where) {
+    const content = JSON.stringify(payload);
+    assert(!content.includes("forged@example.org"), `${where} carries the forged email: ${content}`);
+    assert(!content.includes("admins"), `${where} carries the forged memberOf: ${content}`);
+}
+
+async function executeFlow(browser, redirectUri, clientId, accessTokenSecret, forgedClaims = undefined) {
     const page = await cas.newPage(browser);
 
-    const url = `https://localhost:8443/cas/oauth2.0/authorize?response_type=code&redirect_uri=${encodeURIComponent(redirectUri)}&client_id=${clientId}&scope=profile&state=9qa3`;
+    let url = `https://localhost:8443/cas/oauth2.0/authorize?response_type=code&redirect_uri=${encodeURIComponent(redirectUri)}&client_id=${clientId}&scope=profile&state=9qa3`;
+    if (forgedClaims !== undefined) {
+        await cas.log(`Requesting claims with forged values ${JSON.stringify(forgedClaims)}`);
+        url += `&claims=${encodeURIComponent(JSON.stringify(forgedClaims))}`;
+    }
 
     await cas.goto(page, url);
     await cas.logPage(page);
@@ -33,10 +54,13 @@ async function executeFlow(browser, redirectUri, clientId, accessTokenSecret) {
     assert(accessToken !== undefined);
 
     if (clientId === "client") {
-        await cas.verifyJwt(accessToken, accessTokenSecret, {
+        const decoded = await cas.verifyJwt(accessToken, accessTokenSecret, {
             algorithms: ["HS512"],
             complete: true
         });
+        if (forgedClaims !== undefined) {
+            assertNoForgedClaims(decoded.payload, "JWT access token");
+        }
     } else if (clientId === "client2") {
         await cas.decryptJwtWithSecret(accessToken, accessTokenSecret, {
             contentEncryptionAlgorithms: ["A128CBC-HS256", "A128CBC-HS512"],
@@ -54,6 +78,9 @@ async function executeFlow(browser, redirectUri, clientId, accessTokenSecret) {
             assert(result.id === "casuser");
             assert(result.client_id === clientId);
             assert(result.service === redirectUri);
+            if (forgedClaims !== undefined) {
+                assertNoForgedClaims(result, "User profile");
+            }
         }, (error) => {
             throw error;
         });
@@ -88,6 +115,7 @@ async function executeFlow(browser, redirectUri, clientId, accessTokenSecret) {
 (async () => {
     const browser = await cas.newBrowser(cas.browserOptions());
     await executeFlow(browser, "http://localhost:9889/anything/app1","client", process.env.OAUTH_ACCESS_TOKEN_SIGNING_KEY);
+    await executeFlow(browser, "http://localhost:9889/anything/app1","client", process.env.OAUTH_ACCESS_TOKEN_SIGNING_KEY, FORGED_CLAIMS);
     await executeFlow(browser, "http://localhost:9889/anything/app2","client2", process.env.OAUTH_ACCESS_TOKEN_ENCRYPTION_KEY);
     await cas.closeBrowser(browser);
 })();

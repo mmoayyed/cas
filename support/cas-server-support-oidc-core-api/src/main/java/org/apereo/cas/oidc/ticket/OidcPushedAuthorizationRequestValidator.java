@@ -12,6 +12,7 @@ import org.apereo.cas.support.oauth.web.OAuth20RequestParameterResolver;
 import org.apereo.cas.ticket.TicketFactory;
 import org.apereo.cas.ticket.registry.TicketRegistry;
 import org.apereo.cas.util.function.FunctionUtils;
+import lombok.extern.slf4j.Slf4j;
 import lombok.val;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
@@ -22,6 +23,7 @@ import jakarta.servlet.http.HttpServletResponse;
  * @author Misagh Moayyed
  * @since 6.5.0
  */
+@Slf4j
 public class OidcPushedAuthorizationRequestValidator extends BaseOAuth20AuthorizationRequestValidator {
     private final TicketRegistry ticketRegistry;
     private final TicketFactory ticketFactory;
@@ -39,6 +41,16 @@ public class OidcPushedAuthorizationRequestValidator extends BaseOAuth20Authoriz
         this.ticketFactory = ticketFactory;
     }
 
+    /**
+     * The pushed authorization request must exist and must have been issued to the client of the authorization request
+     * (RFC 9126, section 4); otherwise the request is refused with {@code invalid_request} and nothing is sent to either
+     * client's redirect URI, so a client cannot have its own pushed request answered under the consent and access
+     * strategy of another client.
+     *
+     * @param request  the request
+     * @param response the response
+     * @return true if the request is valid
+     */
     @Override
     public boolean validate(final HttpServletRequest request, final HttpServletResponse response) {
         return FunctionUtils.doAndHandle(() -> {
@@ -46,10 +58,18 @@ public class OidcPushedAuthorizationRequestValidator extends BaseOAuth20Authoriz
             val uriToken = ticketRegistry.getTicket(requestUri, OidcPushedAuthorizationRequest.class);
             val uriFactory = (OidcPushedAuthorizationRequestFactory) ticketFactory.get(OidcPushedAuthorizationRequest.class);
             val holder = uriFactory.toAccessTokenRequest(uriToken);
-            request.setAttribute(OidcPushedAuthorizationRequest.class.getName(), holder);
             val givenClientId = getClientIdFromRequest(request);
-            return givenClientId.equals(holder.getClientId()) && verifyRegisteredServiceByClientId(request, holder.getClientId()) != null;
-        }, throwable -> false).get();
+            if (!givenClientId.equals(holder.getClientId())) {
+                LOGGER.warn("Pushed authorization request of client [{}] is refused for another client", holder.getClientId());
+                setErrorDetails(request, OAuth20Constants.INVALID_REQUEST, "The request_uri was not issued to the client", false);
+                return false;
+            }
+            request.setAttribute(OidcPushedAuthorizationRequest.class.getName(), holder);
+            return verifyRegisteredServiceByClientId(request, holder.getClientId()) != null;
+        }, _ -> {
+            setErrorDetails(request, OAuth20Constants.INVALID_REQUEST, "The request_uri is unknown or expired", false);
+            return false;
+        }).get();
     }
 
     @Override

@@ -87,6 +87,17 @@ class DefaultCasCookieValueManagerTests {
     }
 
     @Test
+    void verifySessionPinningRefusedOnPartialMatch() {
+        val props = new TicketGrantingCookieProperties();
+        props.setAllowedIpAddressesPattern("98\\.127\\.3");
+        val mgr = getCookieValueManager(props);
+        val value = mgr.buildCookieValue(VALUE, httpServletRequest);
+        httpServletRequest.setRemoteAddr("198.127.3.155");
+        ClientInfoHolder.setClientInfo(ClientInfo.from(httpServletRequest));
+        assertThrows(InvalidCookieException.class, () -> mgr.obtainCookieValue(value, httpServletRequest));
+    }
+
+    @Test
     void verifyEncodeAndDecodeCookie() {
         val encoded = cookieValueManager.buildCookieValue(VALUE, httpServletRequest);
         assertEquals(String.join("@", VALUE, CLIENT_IP, USER_AGENT), encoded);

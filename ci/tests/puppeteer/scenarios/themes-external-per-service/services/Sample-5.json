@@ -1,0 +1,8 @@
+{
+  "@class": "org.apereo.cas.services.CasRegisteredService",
+  "serviceId": "^https://localhost:9859/anything/postplain.*",
+  "id": 5,
+  "name": "Sample",
+  "evaluationOrder": 1,
+  "responseType": "POST"
+}

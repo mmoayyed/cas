@@ -103,6 +103,12 @@ class JsonResourceAuthenticationHandlerTests {
 
         acct = new CasUserAccount();
         acct.setPassword("Mellon");
+        acct.setLocation("86\\.151");
+        acct.setStatus(CasUserAccount.AccountStatus.OK);
+        accounts.put("partiallocation", acct);
+
+        acct = new CasUserAccount();
+        acct.setPassword("Mellon");
         acct.setAvailability("2020-10-20~2020-11-20");
         acct.setStatus(CasUserAccount.AccountStatus.OK);
         acct.setAttributes(CollectionUtils.wrap("firstName",
@@ -212,6 +218,8 @@ class JsonResourceAuthenticationHandlerTests {
     void verifyInvalidLocation() {
         assertThrows(InvalidLoginLocationException.class,
             () -> handler.authenticate(CoreAuthenticationTestUtils.getCredentialsWithDifferentUsernameAndPassword("badlocation", "Mellon"), mock(Service.class)));
+        assertThrows(InvalidLoginLocationException.class,
+            () -> handler.authenticate(CoreAuthenticationTestUtils.getCredentialsWithDifferentUsernameAndPassword("partiallocation", "Mellon"), mock(Service.class)));
     }
 
     @Test

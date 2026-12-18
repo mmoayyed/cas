@@ -141,7 +141,7 @@ public class DefaultCasCookieValueManager extends EncryptedCookieValueManager {
             val clientIpAddress = clientInfo.getClientIpAddress();
             if (!cookieClientLocationOrIp.equals(clientIpAddress)) {
                 if (StringUtils.isBlank(cookieProperties.getAllowedIpAddressesPattern())
-                    || !RegexUtils.find(cookieProperties.getAllowedIpAddressesPattern(), clientIpAddress)) {
+                    || !RegexUtils.matchesIpAddress(cookieProperties.getAllowedIpAddressesPattern(), clientIpAddress)) {
                     val message = "Invalid cookie %s. Required remote address %s does not match %s"
                         .formatted(cookieProperties.getName(), cookieClientLocationOrIp, clientIpAddress);
                     LOGGER.warn(message);

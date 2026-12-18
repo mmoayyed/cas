@@ -1,9 +1,42 @@
 
+const assert = require("assert");
 const cas = require("../../cas.js");
+
+const THEME_COOKIE = "org.apereo.cas.web.support.CookieThemeResolver.THEME";
+
+async function assertLoginPageTheme(page, fancy) {
+    const stylesheets = await page.$$eval("link[rel=stylesheet]", (links) => links.map((link) => link.getAttribute("href") ?? ""));
+    const themed = stylesheets.some((href) => href.includes("/themes/fancy/"));
+    await cas.log(`Login page uses the fancy theme stylesheet: ${themed}`);
+    assert.equal(themed, fancy);
+    if (fancy) {
+        await cas.assertInvisibility(page, "#username");
+    } else {
+        await cas.assertVisibility(page, "#username");
+    }
+}
+
+async function postedToApplication(page, application) {
+    for (let attempt = 0; attempt < 30; attempt++) {
+        if (page.url().startsWith(`https://localhost:9859/anything/${application}`)) {
+            try {
+                const payload = JSON.parse(await cas.textContent(page, "body"));
+                await cas.log(`Application received: ${JSON.stringify(payload.form)}`);
+                return payload;
+            } catch (e) {
+                await cas.log(`Response from the application is not ready yet: ${e.message}`);
+            }
+        }
+        await cas.sleep(500);
+    }
+    throw new Error(`The POST response never reached ${application}; the page is at ${page.url()}`);
+}
 
 (async () => {
     const browser = await cas.newBrowser(cas.browserOptions());
     const page = await cas.newPage(browser);
+    await cas.gotoLogout(page);
+    await page.deleteCookie({name: THEME_COOKIE, url: "https://localhost:8443/cas/"});
 
     await cas.log("Trying first app with a fancy theme");
     await cas.gotoLogin(page, "https://localhost:9859/anything/cas");
@@ -43,6 +76,52 @@ const cas = require("../../cas.js");
     });
     await cas.assertVisibility(page, "#username");
     await cas.assertVisibility(page, "#password");
+
+    await cas.log("A theme named in the request header applies when it is a defined theme");
+    await page.setExtraHTTPHeaders({"theme": "fancy"});
+    await cas.gotoLogin(page);
+    await assertLoginPageTheme(page, true);
+
+    await cas.log("A theme name with path segments in the request header is ignored");
+    await page.setExtraHTTPHeaders({"theme": "themes/../fancy"});
+    await cas.gotoLogin(page);
+    await assertLoginPageTheme(page, false);
+    await page.setExtraHTTPHeaders({});
+
+    await cas.log("A theme named in the theme cookie applies when it is a defined theme");
+    await page.setCookie({name: THEME_COOKIE, value: "fancy", url: "https://localhost:8443/cas/"});
+    await cas.gotoLogin(page);
+    await assertLoginPageTheme(page, true);
+
+    await cas.log("A theme name with path segments in the theme cookie is ignored");
+    await page.setCookie({name: THEME_COOKIE, value: "themes/../fancy", url: "https://localhost:8443/cas/"});
+    await cas.gotoLogin(page);
+    await assertLoginPageTheme(page, false);
+    await page.deleteCookie({name: THEME_COOKIE, url: "https://localhost:8443/cas/"});
+
+    await cas.log("Signing in for the default application to start a single sign-on session");
+    await cas.gotoLogin(page, "https://localhost:9859/anything/default");
+    await cas.loginWith(page);
+
+    /*
+     * The themed application goes first on purpose. Thymeleaf caches templates by name only, and the themed copies under
+     * the template prefixes are resolved without caching, so once the default POST response view is cached a themed
+     * application gets the default copy too. The steps below cover the theme-specific copy and that it never leaks
+     * into the default one; the reverse order fails until the theme is part of the template cache key.
+     */
+    await cas.log("The themed application gets the fancy theme's copy of the POST response view");
+    await cas.gotoLogin(page, "https://localhost:9859/anything/postthemed");
+    let payload = await postedToApplication(page, "postthemed");
+    assert.equal(payload.method, "POST");
+    assert(payload.form.ticket.startsWith("ST-"));
+    assert.equal(payload.form.casThemeMarker, "fancy");
+
+    await cas.log("The application without a theme then gets the default POST response view, with no trace of the fancy theme");
+    await cas.gotoLogin(page, "https://localhost:9859/anything/postplain");
+    payload = await postedToApplication(page, "postplain");
+    assert.equal(payload.method, "POST");
+    assert(payload.form.ticket.startsWith("ST-"));
+    assert.equal(payload.form.casThemeMarker, undefined);
 
     await cas.closeBrowser(browser);
 })();

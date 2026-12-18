@@ -51,7 +51,8 @@ public class PinnableCookieProperties extends CookieProperties {
      * when {@link #isPinToSession()} is configured. In the event that there is a mismatch
      * between the cookie IP address and the current request-provided IP address (i.e. network switches, VPN, etc),
      * the cookie can still be considered valid if the new IP address matches the pattern
-     * specified here.
+     * specified here. The pattern is an IP address, a CIDR range, or a regular expression
+     * that must match the entire address.
      */
     @RegularExpressionCapable
     private String allowedIpAddressesPattern;

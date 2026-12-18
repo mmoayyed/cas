@@ -61,11 +61,14 @@ class RegisteredServiceMultifactorAuthenticationProviderBypassEvaluatorTests {
         val registeredService = CoreAuthenticationTestUtils.getRegisteredService();
         val policy = new DefaultRegisteredServiceMultifactorPolicy();
         policy.setBypassEnabled(false);
-        policy.setBypassForRequestIpAddress("^172.+");
+        policy.setBypassForRequestIpAddress("172.+");
         when(registeredService.getMultifactorAuthenticationPolicy()).thenReturn(policy);
         val request = new MockHttpServletRequest();
         request.setRemoteAddr("172.4.5.6");
         assertFalse(eval.shouldMultifactorAuthenticationProviderExecute(authentication, registeredService,
+            provider, request, CoreAuthenticationTestUtils.getService()));
+        request.setRemoteAddr("10.172.4.5");
+        assertTrue(eval.shouldMultifactorAuthenticationProviderExecute(authentication, registeredService,
             provider, request, CoreAuthenticationTestUtils.getService()));
     }
 }

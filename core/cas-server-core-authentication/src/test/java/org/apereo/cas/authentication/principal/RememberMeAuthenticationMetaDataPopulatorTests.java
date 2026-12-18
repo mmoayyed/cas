@@ -96,6 +96,10 @@ class RememberMeAuthenticationMetaDataPopulatorTests {
             .setSupportedIpAddresses("192.+"));
         val auth = builder.build();
         assertFalse(auth.containsAttribute(RememberMeCredential.AUTHENTICATION_ATTRIBUTE_REMEMBER_ME));
+        assertFalse(newBuilder(c, new RememberMeAuthenticationProperties().setSupportedIpAddresses("86.151"))
+            .build().containsAttribute(RememberMeCredential.AUTHENTICATION_ATTRIBUTE_REMEMBER_ME));
+        assertTrue(newBuilder(c, new RememberMeAuthenticationProperties().setSupportedIpAddresses("185.86.0.0/16"))
+            .build().containsAttribute(RememberMeCredential.AUTHENTICATION_ATTRIBUTE_REMEMBER_ME));
     }
 
     @Test

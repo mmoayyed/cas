@@ -234,7 +234,10 @@ public class AccessTokenTokenExchangeGrantRequestExtractor<T extends OAuth20Conf
     /**
      * Build the actor authentication. An access token, as its identifier or as the JWT CAS issued for it, acts with the
      * authentication it was issued for, along with the client it was issued to, which the actor claim names; see
-     * {@link OAuth20Utils#resolveAccessToken}.
+     * {@link OAuth20Utils#resolveAccessToken}. The attributes named by the user info claims the actor token was requested
+     * with are left out: the token's authentication carries them as the client sent them in the {@code claims} request
+     * parameter, so the client could otherwise give its actor the attributes the token exchange policy requires
+     * (see {@link org.apereo.cas.support.oauth.services.RegisteredServiceOAuthTokenExchangePolicy#canSubjectTokenActAs}).
      *
      * @param request        the request
      * @param response       the response
@@ -252,7 +255,11 @@ public class AccessTokenTokenExchangeGrantRequestExtractor<T extends OAuth20Conf
             case ACCESS_TOKEN, JWT -> {
                 val accessToken = OAuth20TokenExchangeResolution.of(request)
                     .accessToken(configurationContext.getTicketRegistry(), configurationContext.getAccessTokenJwtBuilder(), actorToken);
-                yield DefaultAuthenticationBuilder.newInstance(Objects.requireNonNull(accessToken.getAuthentication()))
+                val authentication = Objects.requireNonNull(accessToken.getAuthentication());
+                val attributes = new LinkedHashMap<>(authentication.getAttributes());
+                attributes.keySet().removeAll(OAuth20Utils.parseUserInfoRequestClaims(accessToken));
+                yield DefaultAuthenticationBuilder.newInstance(authentication)
+                    .setAttributes(attributes)
                     .addAttribute(OAuth20Constants.CLIENT_ID, accessToken.getClientId())
                     .build();
             }

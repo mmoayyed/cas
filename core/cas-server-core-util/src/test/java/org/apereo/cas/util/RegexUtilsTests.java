@@ -39,6 +39,25 @@ class RegexUtilsTests {
     }
 
     @Test
+    void verifyIpAddressPatternMatchesEntireAddress() {
+        assertTrue(RegexUtils.matchesIpAddress("127.+", "127.0.0.1"));
+        assertTrue(RegexUtils.matchesIpAddress("10\\.0\\.0\\..+", "10.0.0.9"));
+        assertTrue(RegexUtils.matchesIpAddress("10.0.0.0/24", "10.0.0.9"));
+        assertTrue(RegexUtils.matchesIpAddress("FE80:.+", "fe80:0:0:0:0:0:0:1"));
+        assertFalse(RegexUtils.matchesIpAddress("127.+", "10.127.0.1"));
+        assertFalse(RegexUtils.matchesIpAddress("127.+", "203.0.127.5"));
+        assertFalse(RegexUtils.matchesIpAddress("10\\.0\\.0", "10.0.0.9"));
+        assertFalse(RegexUtils.matchesIpAddress("127.+", "127.0.0.1, 203.0.113.9"));
+        assertFalse(RegexUtils.matchesIpAddress("127.0.0.1", "203.0.113.9, 127.0.0.1"));
+        assertFalse(RegexUtils.matchesIpAddress(".+", StringUtils.EMPTY));
+        assertFalse(RegexUtils.matchesIpAddress("10.1", "10.0.0.1"));
+        assertFalse(RegexUtils.matchesIpAddress("86.151", "86.0.0.151"));
+        assertTrue(RegexUtils.matchesIpAddress("0:0:0:0:0:0:0:1", "::1"));
+        assertTrue(RegexUtils.matchesIpAddress("fe80::/10", "fe80:0:0:0:0:0:0:1"));
+        assertTrue(RegexUtils.matchesIpAddress("[::1]", "0:0:0:0:0:0:0:1"));
+    }
+
+    @Test
     void verifyPatternCollection() {
         val patterns = List.of("^abc", "^\\d{3}\\w+");
         val result = RegexUtils.findFirst(patterns, List.of("hello", "world", "911/", "911Z")).orElseThrow();

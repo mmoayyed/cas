@@ -57,6 +57,8 @@ class OAuth20AuthorizationCodeAuthorizationResponseBuilderTests extends Abstract
         val code = mv.getModel().get(OAuth20Constants.CODE).toString();
         val issuedCode = ticketRegistry.getTicket(code, OAuth20Code.class);
         assertNotNull(issuedCode);
+        assertEquals(List.of(holder.getRedirectUri()), issuedCode.getAuthentication().getAttributes().get(OAuth20Constants.REDIRECT_URI));
+        assertFalse(authentication.getAttributes().containsKey(OAuth20Constants.REDIRECT_URI));
         assertEquals(Set.of("https://api.example.org/"), issuedCode.getResources());
 
         val authzRequest = OAuth20AuthorizationRequest.builder()

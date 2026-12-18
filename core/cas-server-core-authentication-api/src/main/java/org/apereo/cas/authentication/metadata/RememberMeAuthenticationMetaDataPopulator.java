@@ -38,11 +38,11 @@ public class RememberMeAuthenticationMetaDataPopulator extends BaseAuthenticatio
                 if (clientInfo != null) {
                     if (StringUtils.isNotBlank(properties.getSupportedUserAgents()) && StringUtils.isNotBlank(properties.getSupportedIpAddresses())) {
                         rememberMe = RegexUtils.find(properties.getSupportedUserAgents(), clientInfo.getUserAgent())
-                                     && RegexUtils.find(properties.getSupportedIpAddresses(), clientInfo.getClientIpAddress());
+                                     && RegexUtils.matchesIpAddress(properties.getSupportedIpAddresses(), clientInfo.getClientIpAddress());
                     } else if (StringUtils.isNotBlank(properties.getSupportedUserAgents())) {
                         rememberMe = RegexUtils.find(properties.getSupportedUserAgents(), clientInfo.getUserAgent());
                     } else if (StringUtils.isNotBlank(properties.getSupportedIpAddresses())) {
-                        rememberMe = RegexUtils.find(properties.getSupportedIpAddresses(), clientInfo.getClientIpAddress());
+                        rememberMe = RegexUtils.matchesIpAddress(properties.getSupportedIpAddresses(), clientInfo.getClientIpAddress());
                     }
                 }
 

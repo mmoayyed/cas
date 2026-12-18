@@ -57,7 +57,7 @@ public class HttpRequestRegisteredServiceAccessStrategy extends BaseRegisteredSe
                 if (StringUtils.isNoneBlank(this.ipAddress)) {
                     LOGGER.debug("Evaluating IP address [{}] against pattern [{}]",
                         info.getClientIpAddress(), this.ipAddress);
-                    match = matchesCompletely(this.ipAddress, info.getClientIpAddress());
+                    match = RegexUtils.matchesIpAddress(this.ipAddress, info.getClientIpAddress());
                 }
                 if (match && StringUtils.isNoneBlank(this.userAgent)) {
                     LOGGER.debug("Evaluating user agent [{}] against pattern [{}]",

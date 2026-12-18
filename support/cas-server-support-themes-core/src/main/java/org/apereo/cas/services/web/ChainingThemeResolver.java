@@ -51,10 +51,9 @@ public class ChainingThemeResolver extends AbstractThemeResolver {
         for (val themeResolver : chain) {
             LOGGER.trace("Attempting to resolve theme via [{}]", themeResolver.getClass().getSimpleName());
             val resolverTheme = themeResolver.resolveThemeName(httpServletRequest);
-            if (StringUtils.isNotBlank(resolverTheme) && !resolverTheme.equalsIgnoreCase(getDefaultThemeName())) {
-                if (!isThemeDefined(resolverTheme)) {
-                    LOGGER.debug("Theme [{}] resolved via [{}] does not match a theme definition and is ignored",
-                        resolverTheme, themeResolver.getClass().getSimpleName());
+            if (StringUtils.isNotBlank(resolverTheme) && !Strings.CI.equals(resolverTheme, getDefaultThemeName())) {
+                if (!isValidThemeName(resolverTheme) || !isThemeDefined(resolverTheme)) {
+                    LOGGER.debug("Ignoring invalid or undefined theme from [{}]", themeResolver.getClass().getSimpleName());
                     continue;
                 }
                 LOGGER.trace("Resolved theme [{}]", resolverTheme);

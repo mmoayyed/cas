@@ -2,6 +2,7 @@ package org.apereo.cas.ticket.registry;
 
 import module java.base;
 import org.apereo.cas.authentication.CoreAuthenticationTestUtils;
+import org.apereo.cas.mock.MockServiceTicket;
 import org.apereo.cas.mock.MockTicketGrantingTicket;
 import org.apereo.cas.test.CasTestExtension;
 import org.apereo.cas.ticket.DefaultTicketCatalog;
@@ -43,5 +44,22 @@ class DefaultTicketRegistrySupportTests {
         assertTrue(registry.getTicket(tgt.getId(), TicketGrantingTicket.class)
             .getAuthentication().getAttributes().containsKey("newAuthN"));
 
+    }
+
+    @Test
+    void verifyServiceTicketIsNotTicketGrantingTicket() throws Throwable {
+        val registry = new DefaultTicketRegistry(mock(TicketSerializationManager.class), new DefaultTicketCatalog(),
+                mock(ConfigurableApplicationContext.class));
+        val tgt = new MockTicketGrantingTicket("casuser");
+        registry.addTicket(tgt);
+        val st = new MockServiceTicket("ST-" + UUID.randomUUID(), CoreAuthenticationTestUtils.getWebApplicationService(), tgt);
+        registry.addTicket(st);
+        val support = new DefaultTicketRegistrySupport(registry);
+        assertNotNull(support.getTicket(st.getId()));
+        assertNull(support.getTicketGrantingTicket(st.getId()));
+        assertNull(support.getAuthenticationFrom(st.getId()));
+        assertNull(support.getAuthenticatedPrincipalFrom(st.getId()));
+        assertDoesNotThrow(() -> support.updateAuthentication(st.getId(), CoreAuthenticationTestUtils.getAuthentication()));
+        assertNotNull(support.getAuthenticationFrom(tgt.getId()));
     }
 }

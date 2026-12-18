@@ -128,8 +128,8 @@ public interface TicketCompactor<T extends Ticket> {
      */
     default Ticket validate(final EncodedTicket finalTicket) {
         if (getMaximumTicketLength() > 0 && finalTicket.getId().length() >= getMaximumTicketLength()) {
-            LOGGER.warn("Final ticket id [{}] length [{}] exceeds [{}] characters",
-                finalTicket.getId(), finalTicket.getId().length(), getMaximumTicketLength());
+            LOGGER.warn("Final [{}] ticket length [{}] reached the limit of [{}] characters",
+                finalTicket.getPrefix(), finalTicket.getId().length(), getMaximumTicketLength());
         }
         return finalTicket;
     }
