@@ -110,11 +110,14 @@ public abstract class AbstractThrottledSubmissionHandlerInterceptorAdapter
             ? "client address and username"
             : "client address, username and header [%s]".formatted(throttle.getCore().getHeaderName());
         val cleanup = schedule.isEnabled() ? "on, every " + schedule.getRepeatInterval() : "off";
+        val growing = AbstractThrottledSubmissionsStore.isLockGrowing(getConfigurationContext().getCasProperties())
+            ? ", growing by [%s] with every repeated lock up to [%s]".formatted(failure.getThrottleWindowMultiplier(), failure.getMaxThrottleWindowSeconds())
+            : StringUtils.EMPTY;
         return ("Authentication throttling: failure throttling [%s] with a threshold of [%s] failures in [%s] seconds and a lock "
-            + "window of [%s]; capacity throttling [%s]; failed attempts kept in [%s], which %s; keyed on the %s; scheduled "
+            + "window of [%s]%s; capacity throttling [%s]; failed attempts kept in [%s], which %s; keyed on the %s; scheduled "
             + "cleanup [%s]")
             .formatted(BooleanUtils.toStringOnOff(isFailureThrottlingEnabled()), failure.getThreshold(), failure.getRangeSeconds(),
-                failure.getThrottleWindowSeconds(), BooleanUtils.toStringOnOff(capacityThrottling), describeStore(),
+                failure.getThrottleWindowSeconds(), growing, BooleanUtils.toStringOnOff(capacityThrottling), describeStore(),
                 store != null && store.isExpiringOnItsOwn() ? "expires them on its own" : "removes them only when cleanup runs",
                 keyedOn, cleanup);
     }
@@ -214,8 +217,8 @@ public abstract class AbstractThrottledSubmissionHandlerInterceptorAdapter
         val now = Instant.now(Clock.systemUTC());
         val lockEnd = submission.isStillInExpirationWindow()
             ? Optional.of(submission.getExpiration().toInstant())
-            : Optional.of(Beans.newDuration(getConfigurationContext().getCasProperties().getAuthn().getThrottle().getFailure()
-                .getThrottleWindowSeconds())).filter(Duration::isPositive).map(now::plus);
+            : Optional.of(AbstractThrottledSubmissionsStore.getLockWindow(getConfigurationContext().getCasProperties(), submission.getLocks()))
+                .filter(Duration::isPositive).map(now::plus);
         val windowEnd = Optional.of(submission)
             .filter(record -> ThrottledSubmissionsStore.isThrottling(record, getFailureThreshold(), getFailureRange()))
             .map(record -> ThrottledSubmissionsStore.getWindowEnd(record, getFailureRange()));
@@ -364,7 +367,8 @@ public abstract class AbstractThrottledSubmissionHandlerInterceptorAdapter
     }
 
     /**
-     * Lock the key of the request's submission for the throttle window, unless a lock is still open for it. The store
+     * Lock the key of the request's submission for the throttle window, which grows with every earlier lock of the key
+     * that is still remembered, unless a lock is still open for it. The store
      * locks the key's current record in one operation, so that a failure another request records at the same time is
      * neither lost nor able to lift the lock, and replaces the record rather than changing the object it may have
      * handed out to other requests and listings. The locked record replaces the submission on the request.
@@ -373,13 +377,12 @@ public abstract class AbstractThrottledSubmissionHandlerInterceptorAdapter
      * @return the locked record when this request locked the key, or null when it did not
      */
     protected @Nullable ThrottledSubmission updateThrottledSubmission(final HttpServletRequest request) {
-        val duration = Beans.newDuration(getConfigurationContext().getCasProperties()
-            .getAuthn().getThrottle().getFailure().getThrottleWindowSeconds());
-        val expiration = ZonedDateTime.now(Clock.systemUTC()).plusSeconds(duration.toSeconds());
         val submission = (ThrottledSubmission) request.getAttribute(ThrottledSubmission.class.getSimpleName());
         if (submission == null || submission.isStillInExpirationWindow()) {
             return null;
         }
+        val duration = AbstractThrottledSubmissionsStore.getLockWindow(getConfigurationContext().getCasProperties(), submission.getLocks());
+        val expiration = ZonedDateTime.now(Clock.systemUTC()).plusSeconds(duration.toSeconds());
         val locked = getConfigurationContext().getThrottledSubmissionStore().lock(submission, expiration);
         if (locked != null) {
             LOGGER.debug("Updated throttled submission's expiration date: [{}]", locked);

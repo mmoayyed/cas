@@ -41,4 +41,19 @@ public class ThrottleFailureProperties implements Serializable {
      */
     @DurationCapable
     private String throttleWindowSeconds = "0";
+
+    /**
+     * Factor by which the lock window grows each time the same client address and username are locked again while
+     * their earlier locks are remembered: the lock window is multiplied by this factor once for every earlier lock, up to
+     * the maximum lock window. A factor of one or less keeps every lock at the lock window.
+     */
+    private double throttleWindowMultiplier = 2;
+
+    /**
+     * The longest a lock may last as it grows with repeated locks, which is also how long the locks of a client address
+     * and username are remembered after the last of them, or after the last failure, so that a lock soon after them
+     * grows further. A maximum no longer than the lock window keeps every lock at the lock window and remembers nothing.
+     */
+    @DurationCapable
+    private String maxThrottleWindowSeconds = "PT1H";
 }

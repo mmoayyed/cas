@@ -111,7 +111,8 @@ public class MongoDbThrottledSubmissionsStore extends AbstractThrottledSubmissio
     /**
      * Record the failure with one update of the key's record, inserting it when the key has none, which counts it with
      * the failures of the record's window, or opens a new window once the record's has passed, keeps a lock still open
-     * for the key and expires the record at the later of the lock and the failure range.
+     * for the key and expires the record at the later of the lock and the failure range, or, for a key that was locked,
+     * once its locks are no longer remembered.
      *
      * @param submission the failure, without a lock
      */
@@ -138,14 +139,17 @@ public class MongoDbThrottledSubmissionsStore extends AbstractThrottledSubmissio
             .append(FIELD_LOCKS, new Document("$ifNull", Arrays.asList('$' + FIELD_LOCKS, 0)))
             .append(FIELD_VALUE, failedAt)
             .append(FIELD_EXPIRATION, openLock)
-            .append(FIELD_EXPIRE_AT, new Document("$max", Arrays.asList(Date.from(getExpirationInstant(submission)), openLock)));
+            .append(FIELD_EXPIRE_AT, new Document("$max", Arrays.asList(Date.from(getExpirationInstant(submission)), openLock,
+                new Document("$cond", Arrays.asList(new Document("$gt", List.of(new Document("$ifNull", Arrays.asList('$' + FIELD_LOCKS, 0)), 0)),
+                    Date.from(submission.getValue().toInstant().plus(getLockHistoryRetention())), null)))));
         mongoTemplate.upsert(byKey(submission.getKey()), pipeline(fields), collectionName);
         LOGGER.debug("Recorded throttled submission failure [{}]", submission.getKey());
     }
 
     /**
      * Lock the key with one conditional update of its record, unless a lock is still open for it, and expire the record
-     * at the later of the lock and the failure range after its last failure. A key with no record gets the given
+     * at the later of the end of the time its locks are remembered after the lock and the failure range after its last
+     * failure. A key with no record gets the given
      * submission, locked.
      *
      * @param submission the submission whose key to lock
@@ -203,15 +207,21 @@ public class MongoDbThrottledSubmissionsStore extends AbstractThrottledSubmissio
      * Release the records that no longer throttle anyone with a single delete, so that a failure or a lock that another
      * node writes in the meantime is judged on its new values rather than removed on the strength of old ones.
      * A record is released once its lock window, if any, has closed and its last failure is older than the failure
-     * range, so that the window of its failures has closed too.
+     * range, so that the window of its failures has closed too, and, for a key that was locked, once its lock and its
+     * last failure are older than the time its locks are remembered.
      */
     @Override
     public void release() {
         val now = Instant.now(Clock.systemUTC());
         val cutOff = now.minus(getFailureRange());
+        val forgotten = Date.from(now.minus(getLockHistoryRetention()));
         val criteria = new Criteria().andOperator(
             new Criteria().orOperator(Criteria.where(FIELD_EXPIRATION).is(null), Criteria.where(FIELD_EXPIRATION).lt(Date.from(now))),
-            Criteria.where(FIELD_VALUE).lt(Date.from(cutOff)));
+            Criteria.where(FIELD_VALUE).lt(Date.from(cutOff)),
+            new Criteria().orOperator(
+                Criteria.where(FIELD_LOCKS).in(0, null),
+                new Criteria().andOperator(Criteria.where(FIELD_VALUE).lt(forgotten),
+                    new Criteria().orOperator(Criteria.where(FIELD_EXPIRATION).is(null), Criteria.where(FIELD_EXPIRATION).lt(forgotten)))));
         val result = mongoTemplate.remove(Query.query(criteria), collectionName);
         LOGGER.debug("Released [{}] throttled submission(s)", result.getDeletedCount());
     }
@@ -279,7 +289,7 @@ public class MongoDbThrottledSubmissionsStore extends AbstractThrottledSubmissio
             new Document("$eq", Arrays.asList(new Document("$ifNull", Arrays.asList('$' + FIELD_EXPIRATION, null)), null)), 1, 0));
         val fields = new Document(FIELD_EXPIRATION, until)
             .append(FIELD_LOCKS, new Document("$add", List.of(new Document("$ifNull", Arrays.asList('$' + FIELD_LOCKS, 0)), firstLock)))
-            .append(FIELD_EXPIRE_AT, new Document("$max", List.of(until,
+            .append(FIELD_EXPIRE_AT, new Document("$max", List.of(Date.from(expiration.toInstant().plus(getLockHistoryRetention())),
                 new Document("$add", List.of('$' + FIELD_VALUE, getFailureRange().toMillis())))));
         val previous = mongoTemplate.findAndModify(query, pipeline(fields),
             FindAndModifyOptions.options().returnNew(false), Document.class, collectionName);

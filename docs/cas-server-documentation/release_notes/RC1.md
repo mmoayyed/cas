@@ -151,6 +151,13 @@ release:
         Possible breaking change: the failure threshold is now a count of failed attempts within the range, and a
         successful login clears it. A single quick mistake is no longer throttled, and slow guessing no longer escapes;
         review the threshold and range against the new meaning.
+    - title: Growing locks
+      type: action
+      area: authentication
+      section: Authentication Throttling
+      text: >-
+        Possible breaking change: where a lock window is defined, repeated locks of the same client address and username
+        now double the window each time, up to an hour by default. Set the multiplier to one to keep every lock the same.
     - title: Throttled requests
       type: action
       area: authentication
@@ -758,6 +765,13 @@ The [MCP server](../installation/Admin-MCP-Server.html) offers more tools, promp
   the last failure, so a single quick mistake was throttled while one guess every few seconds was never throttled.
   Deployments should review both settings against the new meaning; a lock window now only matters when it is longer
   than the range.
+- {: .action} **Possible breaking change:**
+  [Authentication throttling](../authentication/Configuring-Authentication-Throttling-Failure.html) locks a client
+  address and username for longer each time they are locked again: the lock window
+  (`cas.authn.throttle.failure.throttle-window-seconds`{: .cas-setting}) is multiplied by a factor
+  (`cas.authn.throttle.failure.throttle-window-multiplier`{: .cas-setting}, `2` by default) once for every earlier lock,
+  up to a maximum (`cas.authn.throttle.failure.max-throttle-window-seconds`{: .cas-setting}, an hour by default), and
+  earlier locks are remembered for as long as that maximum. A multiplier of one keeps every lock the same.
 - {: .action} **Possible breaking change:**
   [Authentication throttling](../authentication/Configuring-Authentication-Throttling-Failure.html) answers a throttled
   request with the status `429` instead of `423`, and tells the client in the `Retry-After` header how many seconds to

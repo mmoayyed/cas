@@ -43,7 +43,11 @@ Once an attempt is throttled, it can be held throttled for a fixed window of tim
 which every attempt is refused. A throttled attempt is answered with the status `429`, and the `Retry-After` header of the
 response tells how many seconds to wait: until the lock window has closed and, once failures have reached the threshold,
 until the window that counts them has closed. A lock window shorter than the period adds nothing, since the counted
-failures keep attempts refused until the window that counts them closes. Throttled attempts are recorded in the [audit log](../audits/Audits.html) and logged as
+failures keep attempts refused until the window that counts them closes. Locks grow as they repeat: each time the same
+client address and username are locked again while their earlier locks are remembered, the lock window is multiplied
+by a factor once for every earlier lock, up to a maximum, both defined through CAS properties; by default the lock
+window doubles with every repeated lock, up to an hour. Earlier locks are remembered for as long as that maximum after
+the last lock or failure, and forgotten when the user signs in or is unlocked. Throttled attempts are recorded in the [audit log](../audits/Audits.html) and logged as
 warnings once per client address and username, or per client address when they are refused for
 [capacity](Configuring-Authentication-Throttling-Capacity.html), on each CAS node within the failure range or the lock
 window, whichever is longer; further attempts in that time are only logged at debug level. The audit summary and the

@@ -3,6 +3,7 @@ package org.apereo.cas.web.support;
 import module java.base;
 import org.apereo.cas.configuration.CasConfigurationProperties;
 import org.apereo.cas.test.CasTestExtension;
+import org.apereo.cas.throttle.AbstractThrottledSubmissionsStore;
 import org.apereo.cas.throttle.ConcurrentThrottledSubmissionsStore;
 import lombok.val;
 import org.junit.jupiter.api.Tag;
@@ -126,6 +127,34 @@ class ConcurrentThrottledSubmissionsStoreTests {
         assertFalse(store.exceedsThreshold(lockExpiredRecently.getKey()));
     }
 
+    /**
+     * A key that was locked is remembered after its lock has closed and its failures no longer throttle, for as long as
+     * the maximum lock window when locks grow, so that its next lock grows; without growing locks it is not.
+     */
+    @Test
+    void verifyLockHistoryIsRemembered() {
+        val properties = new CasConfigurationProperties();
+        properties.getAuthn().getThrottle().getFailure().setThreshold(1).setRangeSeconds(1).setThrottleWindowSeconds("PT2S");
+        val growing = new ConcurrentThrottledSubmissionsStore(properties);
+        val fixed = new ConcurrentThrottledSubmissionsStore(fixedLockProperties());
+        val now = ZonedDateTime.now(ZoneOffset.UTC);
+        val locked = ThrottledSubmission.builder().key(UUID.randomUUID().toString()).value(now.minusMinutes(5))
+            .expiration(now.minusSeconds(5)).locks(2).failures(1).build();
+        growing.put(locked);
+        fixed.put(locked);
+        growing.release();
+        fixed.release();
+        assertEquals(2, Objects.requireNonNull(growing.get(locked.getKey())).getLocks());
+        assertNull(fixed.get(locked.getKey()));
+        growing.recordFailure(locked.withId(UUID.randomUUID().toString()).withValue(now).withExpiration(null).withLocks(0));
+        assertEquals(2, Objects.requireNonNull(growing.get(locked.getKey())).getLocks());
+
+        assertEquals(Duration.ofSeconds(2), AbstractThrottledSubmissionsStore.getLockWindow(properties, 0));
+        assertEquals(Duration.ofSeconds(8), AbstractThrottledSubmissionsStore.getLockWindow(properties, 2));
+        assertEquals(Duration.ofHours(1), AbstractThrottledSubmissionsStore.getLockWindow(properties, 40));
+        assertEquals(Duration.ofSeconds(2), AbstractThrottledSubmissionsStore.getLockWindow(fixedLockProperties(), 5));
+    }
+
     @Test
     void verifyExpirationWindowDuringRelease() {
         val submission = ThrottledSubmission
@@ -136,6 +165,18 @@ class ConcurrentThrottledSubmissionsStoreTests {
         throttleSubmissionStore.put(submission);
         throttleSubmissionStore.release();
         assertNotNull(throttleSubmissionStore.get(submission.getKey()));
+    }
+
+    /**
+     * Properties with a two second lock window that does not grow.
+     *
+     * @return the properties
+     */
+    private static CasConfigurationProperties fixedLockProperties() {
+        val properties = new CasConfigurationProperties();
+        properties.getAuthn().getThrottle().getFailure().setThreshold(1).setRangeSeconds(1)
+            .setThrottleWindowSeconds("PT2S").setThrottleWindowMultiplier(1);
+        return properties;
     }
 
     /**

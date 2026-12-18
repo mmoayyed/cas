@@ -84,11 +84,15 @@ public class RedisThrottledSubmissionsStore extends AbstractThrottledSubmissions
             '%4$s', ARGV[5], '%5$s', ARGV[6], '%6$s', expiration, '%7$s', ARGV[8],
             '%8$s', ARGV[9], '%9$s', failures, '%10$s', first, '%12$s', ARGV[10], '%13$s', ARGV[11])
         redis.call('HSETNX', KEYS[1], '%11$s', 0)
-        local expireAt = ARGV[7]
-        if expiration ~= '' and tonumber(expiration) > tonumber(expireAt) then
-            expireAt = expiration
+        local expireAt = tonumber(ARGV[7])
+        if expiration ~= '' and tonumber(expiration) > expireAt then
+            expireAt = tonumber(expiration)
         end
-        redis.call('PEXPIREAT', KEYS[1], expireAt)
+        local remembered = tonumber(ARGV[3]) + tonumber(ARGV[13])
+        if (tonumber(redis.call('HGET', KEYS[1], '%11$s')) or 0) > 0 and remembered > expireAt then
+            expireAt = remembered
+        end
+        redis.call('PEXPIREAT', KEYS[1], string.format('%%.0f', expireAt))
         return 1
         """.formatted(FIELD_KEY, FIELD_VALUE, FIELD_SUBMISSION_ID, FIELD_USERNAME, FIELD_CLIENT_IP_ADDRESS, FIELD_EXPIRATION, FIELD_TENANT,
             FIELD_USERNAME_KEY, FIELD_FAILURES, FIELD_FIRST_FAILURE, FIELD_LOCKS, FIELD_ENDPOINT, FIELD_NODE), Long.class);
@@ -118,11 +122,11 @@ public class RedisThrottledSubmissionsStore extends AbstractThrottledSubmissions
             redis.call('HINCRBY', KEYS[1], '%11$s', 1)
         end
         local expireAt = tonumber(value) + tonumber(ARGV[8])
-        if tonumber(ARGV[2]) > expireAt then
-            redis.call('PEXPIREAT', KEYS[1], ARGV[2])
-        else
-            redis.call('PEXPIREAT', KEYS[1], string.format('%%.0f', expireAt))
+        local remembered = tonumber(ARGV[2]) + tonumber(ARGV[15])
+        if remembered > expireAt then
+            expireAt = remembered
         end
+        redis.call('PEXPIREAT', KEYS[1], string.format('%%.0f', expireAt))
         return first
         """.formatted(FIELD_KEY, FIELD_VALUE, FIELD_SUBMISSION_ID, FIELD_USERNAME, FIELD_CLIENT_IP_ADDRESS, FIELD_EXPIRATION, FIELD_TENANT,
             FIELD_USERNAME_KEY, FIELD_FAILURES, FIELD_FIRST_FAILURE, FIELD_LOCKS, FIELD_ENDPOINT, FIELD_NODE), Long.class);
@@ -175,7 +179,8 @@ public class RedisThrottledSubmissionsStore extends AbstractThrottledSubmissions
     /**
      * Record the failure with one script, which counts it with the failures of the record's window, or opens a new
      * window once the record's has passed, keeps a lock still open for the key and extends the key's expiry to the
-     * later of the lock and the failure range.
+     * later of the lock and the failure range, or, for a key that was locked, to the end of the time its locks are
+     * remembered.
      *
      * @param submission the failure, without a lock
      */
@@ -193,15 +198,16 @@ public class RedisThrottledSubmissionsStore extends AbstractThrottledSubmissions
             StringUtils.defaultString(ThrottledRequestFilter.usernameKey(submission.getUsername())),
             StringUtils.defaultString(submission.getEndpoint()),
             StringUtils.defaultString(submission.getNode()),
-            String.valueOf(getFailureRange().toMillis()));
+            String.valueOf(getFailureRange().toMillis()),
+            String.valueOf(getLockHistoryRetention().toMillis()));
         index(submission);
         LOGGER.debug("Recorded throttled submission failure [{}]", submission.getKey());
     }
 
     /**
      * Lock the key with one script, unless a lock is still open for it. The lock is set on the key's current record,
-     * or on the given submission when the key has none, and the key's expiry is extended to the later of the lock
-     * and the failure range after the record's last failure. The script answers 0 when a lock is
+     * or on the given submission when the key has none, and the key's expiry is extended to the later of the end of the
+     * time its locks are remembered after the lock and the failure range after the record's last failure. The script answers 0 when a lock is
      * still open, {@value #LOCK_FIRST} when the record carried no lock before, and 1 when a closed lock is renewed.
      *
      * @param submission the submission whose key to lock
@@ -224,7 +230,8 @@ public class RedisThrottledSubmissionsStore extends AbstractThrottledSubmissions
             String.valueOf(submission.getFailures()),
             Optional.ofNullable(submission.getFirstFailure()).map(RedisThrottledSubmissionsStore::toEpochMillis).orElse(StringUtils.EMPTY),
             StringUtils.defaultString(submission.getEndpoint()),
-            StringUtils.defaultString(submission.getNode()));
+            StringUtils.defaultString(submission.getNode()),
+            String.valueOf(getLockHistoryRetention().toMillis()));
         if (!Objects.equals(result, 0L)) {
             index(submission);
         }

@@ -248,7 +248,7 @@ description: "CAS OAuth2/OIDC protocol behavior: token endpoint errors, RFC 8707
   `OidcFederationResolutionUnavailableException` for IO/5xx/budget so the RP is not negative-cached.
 - A registration request (no given service) always builds a new client: never look up an existing client by redirect URI,
   which handed that client's id, secret and a registration access token to whoever registered a matching URI
-  (fixed on next in `4c28dff2c167`, backported to 7.3.x/8.0.x in December 2026). The client configuration endpoint's
+  (fixed for 8.2 in `4c28dff2c167`, backported to 7.3.x/8.0.x in December 2026). The client configuration endpoint's
   token must be issued to the request's `client_id` (RFC 7592, section 1.2); in the pac4j-based maintenance lines a
   profile's `client_id` attribute is copied from the token and proves nothing.
 - The DCR translator validates the request before touching the given service, and the client configuration endpoint

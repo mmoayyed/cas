@@ -106,17 +106,21 @@ public class JpaThrottledSubmissionsStore extends AbstractThrottledSubmissionsSt
      * Release the records that no longer throttle anyone with a single statement, so that a failure or a lock that
      * another node writes in the meantime is judged on its new values rather than removed on the strength of old ones.
      * A record is released once its lock window, if any, has closed and its last failure is older than the failure
-     * range, so that the window of its failures has closed too.
+     * range, so that the window of its failures has closed too, and, for a key that was locked, once its lock and its
+     * last failure are older than the time its locks are remembered.
      */
     @Override
     public void release() {
         val now = Instant.now(Clock.systemUTC());
         val cutOff = now.minus(getFailureRange());
+        val forgotten = now.minus(getLockHistoryRetention());
         val removed = transactionTemplate.execute(_ -> entityManager
             .createQuery("DELETE FROM " + ENTITY_NAME + " r WHERE (r.expirationDate IS NULL OR r.expirationDate < :now) "
-                + "AND r.submissionDate < :cutOff")
+                + "AND r.submissionDate < :cutOff AND (r.locks = 0 OR (r.submissionDate < :forgotten "
+                + "AND (r.expirationDate IS NULL OR r.expirationDate < :forgotten)))")
             .setParameter("now", now)
             .setParameter("cutOff", cutOff)
+            .setParameter("forgotten", forgotten)
             .executeUpdate());
         LOGGER.debug("Released [{}] throttled submission(s)", removed);
     }

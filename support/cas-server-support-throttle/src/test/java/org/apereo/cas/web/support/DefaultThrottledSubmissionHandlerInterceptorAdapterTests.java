@@ -24,6 +24,7 @@ import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentCaptor;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
@@ -130,6 +131,54 @@ class DefaultThrottledSubmissionHandlerInterceptorAdapterTests {
             assertTrue(retryAfter >= 59 && retryAfter <= 60, () -> "Retry-After is " + retryAfter);
         } finally {
             ClientInfoHolder.setClientInfo(previous);
+        }
+    }
+
+    /**
+     * A key locked before, while its locks are remembered, is locked for longer each time: the lock window doubles with
+     * every earlier lock, up to the maximum lock window, and the client is told to wait as long.
+     */
+    @Test
+    @SuppressWarnings("unchecked")
+    void verifyLockGrowsWithEarlierLocks() {
+        val casProperties = new CasConfigurationProperties();
+        casProperties.getAuthn().getThrottle().getFailure().setThreshold(3).setRangeSeconds(3).setThrottleWindowSeconds("PT60S");
+        for (val expected : Map.of(0, 60L, 2, 240L, 10, 3600L).entrySet()) {
+            val store = (ThrottledSubmissionsStore<ThrottledSubmission>) mock(ThrottledSubmissionsStore.class);
+            val failure = ThrottledSubmission.builder().id(UUID.randomUUID().toString()).key("10.60.0.4")
+                .failures(3).locks(expected.getKey()).build();
+            when(store.get(anyString())).thenReturn(failure);
+            when(store.lock(any(), any())).thenAnswer(invocation -> failure.withExpiration(invocation.getArgument(1)));
+            val plan = new DefaultAuthenticationThrottlingExecutionPlan().registerAuthenticationThrottleFilter(ThrottledRequestFilter.httpPost());
+            val provider = (ObjectProvider<AuthenticationThrottlingExecutionPlan>) mock(ObjectProvider.class);
+            when(provider.getObject()).thenReturn(plan);
+            val previous = ClientInfoHolder.getClientInfo();
+            try (val applicationContext = new StaticApplicationContext()) {
+                applicationContext.refresh();
+                val context = ThrottledSubmissionHandlerConfigurationContext.builder()
+                    .casProperties(casProperties)
+                    .applicationContext(applicationContext)
+                    .throttledSubmissionStore(store)
+                    .authenticationThrottlingExecutionPlan(provider)
+                    .auditTrailExecutionPlan(mock(AuditTrailExecutionPlan.class))
+                    .throttledRequestResponseHandler(mock(ThrottledRequestResponseHandler.class))
+                    .build();
+                val adapter = new DefaultThrottledSubmissionHandlerInterceptorAdapter(context);
+                adapter.afterPropertiesSet();
+                val request = new MockHttpServletRequest(HttpMethod.POST.name(), "/cas/login");
+                request.setRemoteAddr("10.60.0.4");
+                ClientInfoHolder.setClientInfo(ClientInfo.from(request));
+                val response = new MockHttpServletResponse();
+                assertFalse(adapter.preHandle(request, response, new Object()));
+                val lockedUntil = ArgumentCaptor.forClass(ZonedDateTime.class);
+                verify(store).lock(eq(failure), lockedUntil.capture());
+                val window = Duration.between(ZonedDateTime.now(ZoneOffset.UTC), lockedUntil.getValue()).toSeconds();
+                assertTrue(Math.abs(expected.getValue() - window) <= 1, () -> "Lock window is " + window + " seconds");
+                val retryAfter = Long.parseLong(Objects.requireNonNull(response.getHeader(HttpHeaders.RETRY_AFTER)));
+                assertTrue(Math.abs(expected.getValue() - retryAfter) <= 1, () -> "Retry-After is " + retryAfter);
+            } finally {
+                ClientInfoHolder.setClientInfo(previous);
+            }
         }
     }
 
