@@ -22,8 +22,8 @@ import org.jspecify.annotations.Nullable;
 import org.springframework.beans.factory.ObjectProvider;
 
 /**
- * This is {@link CasMcpSharedCounters}, counts that every CAS node sees, kept in the ticket registry: the recent failed
- * authentications of a client address at the MCP endpoint, and the recent calls of a caller to a tool. Each count is a
+ * This is {@link CasMcpSharedCounters}, counts that every CAS node sees, kept in the ticket registry: the recent calls of a
+ * caller to a tool. Each count is a
  * transient session ticket that holds the times of the recent events, no more of them than can matter, and that expires once
  * none of them can matter anymore. Its identifier is a digest of what is counted keyed with a secret that every node reads
  * from the ticket registry, so that nobody can tell the identifier of a count from what is counted, such as a client address,
@@ -38,11 +38,6 @@ import org.springframework.beans.factory.ObjectProvider;
 @Slf4j
 @RequiredArgsConstructor
 public class CasMcpSharedCounters {
-    /**
-     * The kind of count of failed authentications, by client address.
-     */
-    public static final String FAILED_AUTHENTICATIONS = "mcpfailures";
-
     /**
      * The kind of count of tool calls, by caller and tool.
      */

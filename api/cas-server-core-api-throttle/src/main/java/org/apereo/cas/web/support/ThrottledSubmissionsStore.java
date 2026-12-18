@@ -30,13 +30,32 @@ public interface ThrottledSubmissionsStore<T extends ThrottledSubmission> {
      */
     @SuppressWarnings("unchecked")
     static <T extends ThrottledSubmission> T mergedFailure(final T submission, final @Nullable T existing, final Duration range) {
+        return mergedFailure(submission, existing, range, false);
+    }
+
+    /**
+     * The failure to store in place of the key's current record, as {@link #mergedFailure(ThrottledSubmission,
+     * ThrottledSubmission, Duration)} has it, for an attempt that may already have been counted when it was reserved:
+     * a reserved attempt that fails is not counted again in the window that counted it.
+     *
+     * @param <T>        the submission type
+     * @param submission the failure
+     * @param existing   the key's current record, if any
+     * @param range      the failure range, how long a window lasts
+     * @param reserved   whether the attempt was counted when it was reserved
+     * @return the record to store
+     */
+    @SuppressWarnings("unchecked")
+    static <T extends ThrottledSubmission> T mergedFailure(final T submission, final @Nullable T existing,
+                                                           final Duration range, final boolean reserved) {
         if (existing == null) {
             return (T) submission.withFailures(1).withFirstFailure(submission.getValue()).withLocks(0);
         }
         val windowOpen = getWindowEnd(existing, range).isAfter(submission.getValue().toInstant());
+        val counted = reserved && existing.getFailures() > 0 ? existing.getFailures() : existing.getFailures() + 1;
         return (T) submission
             .withExpiration(existing.isStillInExpirationWindow() ? existing.getExpiration() : null)
-            .withFailures(windowOpen ? existing.getFailures() + 1 : 1)
+            .withFailures(windowOpen ? counted : 1)
             .withFirstFailure(windowOpen ? getWindowStart(existing) : submission.getValue())
             .withLocks(existing.getLocks());
     }
@@ -196,7 +215,79 @@ public interface ThrottledSubmissionsStore<T extends ThrottledSubmission> {
      *
      * @param submission the failure, without a lock
      */
-    void recordFailure(T submission);
+    default void recordFailure(final T submission) {
+        recordFailure(submission, false);
+    }
+
+    /**
+     * Record a failure as {@link #recordFailure(ThrottledSubmission)} does, for an attempt that may already have been
+     * counted when it was reserved (see {@link #reserve(ThrottledSubmission, int)}), so that it is not counted twice.
+     *
+     * @param submission the failure, without a lock
+     * @param reserved   whether the attempt was counted when it was reserved
+     */
+    void recordFailure(T submission, boolean reserved);
+
+    /**
+     * Count an attempt in the key's window before it is made, in one operation, unless the window already counts as
+     * many failed or pending attempts as the threshold: attempts made at the same time then cannot all pass before the
+     * first of them fails. A window that has closed, or a key without a record, opens a new window counting this attempt.
+     * An attempt that does not fail gives its count back (see {@link #giveBack(ThrottledSubmission)}).
+     *
+     * @param submission the attempt
+     * @param threshold  the most attempts a window may count
+     * @return true if the attempt was counted, false if the window counts as many as the threshold
+     */
+    boolean reserve(T submission, int threshold);
+
+    /**
+     * Give back the count of a reserved attempt that did not fail, in one operation: the key's window counts one attempt
+     * fewer, and a record left counting nothing, never locked and not locked now is removed.
+     *
+     * @param submission the attempt
+     */
+    void giveBack(T submission);
+
+    /**
+     * The record to store when an attempt is reserved: the key's record counting one more attempt, or the attempt itself
+     * opening a new window when the key has no record or its window has closed; nothing when the window already counts as
+     * many as the threshold.
+     *
+     * @param <T>        the submission type
+     * @param submission the attempt
+     * @param existing   the key's current record, if any
+     * @param threshold  the most attempts a window may count
+     * @param range      the failure range, how long a window lasts
+     * @return the record to store, or null when the attempt cannot be counted
+     */
+    @SuppressWarnings("unchecked")
+    static <T extends ThrottledSubmission> @Nullable T reserved(final T submission, final @Nullable T existing,
+                                                               final int threshold, final Duration range) {
+        if (existing == null) {
+            return (T) submission.withFailures(1).withFirstFailure(submission.getValue()).withLocks(0);
+        }
+        if (!getWindowEnd(existing, range).isAfter(submission.getValue().toInstant())) {
+            return (T) existing.withFailures(1).withFirstFailure(submission.getValue()).withValue(submission.getValue());
+        }
+        return existing.getFailures() < threshold ? (T) existing.withFailures(existing.getFailures() + 1) : null;
+    }
+
+    /**
+     * The record to store when a reserved attempt gives its count back: the key's record counting one attempt fewer, or
+     * nothing when the record is left counting nothing, was never locked and is not locked now, so that it is removed.
+     *
+     * @param <T>      the submission type
+     * @param existing the key's current record
+     * @return the record to store, or null to remove it
+     */
+    @SuppressWarnings("unchecked")
+    static <T extends ThrottledSubmission> @Nullable T givenBack(final T existing) {
+        val failures = Math.max(0, existing.getFailures() - 1);
+        if (failures == 0 && existing.getLocks() == 0 && !existing.isStillInExpirationWindow()) {
+            return null;
+        }
+        return (T) existing.withFailures(failures);
+    }
 
     /**
      * Find the records of a username, of a client address, or of both, by the username as throttling compares

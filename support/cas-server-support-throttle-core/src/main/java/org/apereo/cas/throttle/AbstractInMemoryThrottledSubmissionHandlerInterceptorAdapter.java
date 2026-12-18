@@ -43,25 +43,95 @@ public abstract class AbstractInMemoryThrottledSubmissionHandlerInterceptorAdapt
      * Record the failure as the key's last failure. A lock that is still open for the key is kept, so that a request
      * that started before the key was locked does not lift the lock when it fails; the store records the failure in
      * one operation, so that a lock set at the same time is kept too. The record also tells the endpoint the failure was
-     * submitted to and the CAS node that recorded it.
+     * submitted to and the CAS node that recorded it. A request that names a username also counts the failure for the
+     * username from every client address, when that is turned on. An attempt that was counted when it was reserved is
+     * not counted again.
      *
      * @param request the request
      */
     @Override
     public void recordSubmissionFailure(final HttpServletRequest request) {
-        val key = constructKey(request);
+        val reserved = getReservedSubmissions(request).stream().map(ThrottledSubmission::getKey).collect(Collectors.toSet());
+        request.removeAttribute(REQUEST_ATTRIBUTE_RESERVED_SUBMISSIONS);
+        getSubmissions(request).forEach(submission -> {
+            LOGGER.debug("Recording submission failure entry [{}]", submission);
+            getConfigurationContext().getThrottledSubmissionStore().recordFailure(submission, reserved.contains(submission.getKey()));
+        });
+    }
+
+    /**
+     * Count the request's attempt in the window of its key, and of its username from every client address when that is
+     * turned on, before it is made. When a window already counts as many attempts as its threshold, the counts taken so
+     * far are given back and the request is throttled.
+     *
+     * @param request the request
+     * @return true if the attempt may go ahead
+     */
+    @Override
+    protected boolean reserveSubmission(final HttpServletRequest request) {
+        val store = getConfigurationContext().getThrottledSubmissionStore();
+        val reserved = new ArrayList<ThrottledSubmission>();
+        for (val submission : getSubmissions(request)) {
+            if (!store.reserve(submission, getFailureThreshold(submission))) {
+                reserved.forEach(store::giveBack);
+                Optional.ofNullable(store.get(submission.getKey()))
+                    .ifPresent(full -> request.setAttribute(REQUEST_ATTRIBUTE_FULL_SUBMISSION, full));
+                LOGGER.debug("Throttled submission [{}] counts as many attempts as its threshold",
+                    StringUtils.normalizeSpace(submission.getKey()));
+                return false;
+            }
+            reserved.add(submission);
+        }
+        request.setAttribute(REQUEST_ATTRIBUTE_RESERVED_SUBMISSIONS, List.copyOf(reserved));
+        return true;
+    }
+
+    /**
+     * Give back the counts of the attempts the request reserved, since it did not fail.
+     *
+     * @param request the request
+     */
+    @Override
+    protected void giveBackSubmission(final HttpServletRequest request) {
+        val store = getConfigurationContext().getThrottledSubmissionStore();
+        getReservedSubmissions(request).forEach(store::giveBack);
+        request.removeAttribute(REQUEST_ATTRIBUTE_RESERVED_SUBMISSIONS);
+    }
+
+    /**
+     * The attempts of the request to count: the attempt of its key, and, when the request names a username and counting
+     * per username is turned on, the attempt of the username from every client address. Each tells the endpoint it was
+     * submitted to and the CAS node that recorded it.
+     *
+     * @param request the request
+     * @return the attempts
+     */
+    protected List<ThrottledSubmission> getSubmissions(final HttpServletRequest request) {
+        val username = getUsernameParameterFromRequest(request);
         val submission = ThrottledSubmission
             .builder()
             .id(UUID.randomUUID().toString())
-            .key(key)
-            .username(getUsernameParameterFromRequest(request))
+            .key(constructKey(request))
+            .username(username)
             .clientIpAddress(getClientIpAddress(request))
             .tenant(getTenant())
             .endpoint(toKeyComponent(request.getRequestURI()))
             .node(getConfigurationContext().getCasProperties().getHost().getName())
             .build();
-        LOGGER.debug("Recording submission failure entry [{}]", submission);
-        getConfigurationContext().getThrottledSubmissionStore().recordFailure(submission);
+        if (StringUtils.isBlank(username) || !isAccountThrottlingEnabled()) {
+            return List.of(submission);
+        }
+        return List.of(submission, submission
+            .withId(UUID.randomUUID().toString())
+            .withKey(ThrottledSubmission.ACCOUNT_KEY_PREFIX + ThrottledRequestFilter.foldUsername(username))
+            .withClientIpAddress(null));
+    }
+
+    @SuppressWarnings("unchecked")
+    private static List<ThrottledSubmission> getReservedSubmissions(final HttpServletRequest request) {
+        return request.getAttribute(REQUEST_ATTRIBUTE_RESERVED_SUBMISSIONS) instanceof final List<?> reserved
+            ? (List<ThrottledSubmission>) reserved
+            : List.of();
     }
 
     /**
@@ -69,7 +139,8 @@ public abstract class AbstractInMemoryThrottledSubmissionHandlerInterceptorAdapt
      * count toward the threshold, but only when the key names the user who authenticated: the request's username must
      * match, as throttling compares usernames, one that the authentication established. A key of the client address
      * alone, as for multifactor token submissions, is shared by everyone at that address and is never cleared, and
-     * neither is a key whose lock window is still open.
+     * neither is a key whose lock window is still open; the attempts the request reserved for those are given back. The
+     * failures of the username from every client address are cleared the same way.
      *
      * @param request the request
      */
@@ -82,16 +153,22 @@ public abstract class AbstractInMemoryThrottledSubmissionHandlerInterceptorAdapt
             .anyMatch(key -> key != null && key.equals(usernameKey));
         if (usernameKey == null || !authenticated) {
             LOGGER.debug("Keeping failures after a successful authentication; the key does not name the authenticated user");
+            giveBackSubmission(request);
             return;
         }
-        val key = constructKey(request);
         val store = getConfigurationContext().getThrottledSubmissionStore();
-        Optional.ofNullable(store.get(key))
-            .filter(submission -> !submission.isStillInExpirationWindow())
-            .ifPresent(_ -> {
+        val reserved = getReservedSubmissions(request).stream().map(ThrottledSubmission::getKey).collect(Collectors.toSet());
+        request.removeAttribute(REQUEST_ATTRIBUTE_RESERVED_SUBMISSIONS);
+        getSubmissions(request).forEach(submission -> {
+            val key = submission.getKey();
+            val record = store.get(key);
+            if (record != null && !record.isStillInExpirationWindow()) {
                 LOGGER.debug("Removing throttled submission [{}] after a successful authentication", StringUtils.normalizeSpace(key));
                 store.remove(key);
-            });
+            } else if (reserved.contains(key)) {
+                store.giveBack(submission);
+            }
+        });
     }
 
     /**
@@ -109,7 +186,7 @@ public abstract class AbstractInMemoryThrottledSubmissionHandlerInterceptorAdapt
         val store = getConfigurationContext().getThrottledSubmissionStore();
         val submission = store.get(key);
         if (submission == null) {
-            return false;
+            return exceedsAccountThreshold(request);
         }
         LOGGER.trace("Found existing throttled submission [{}] for key [{}]", submission, key);
         if (!submission.hasExpiredAlready()) {
@@ -122,7 +199,30 @@ public abstract class AbstractInMemoryThrottledSubmissionHandlerInterceptorAdapt
             request.setAttribute(ThrottledSubmission.class.getSimpleName(), submission);
             return true;
         }
-        return false;
+        return exceedsAccountThreshold(request);
+    }
+
+    /**
+     * Whether the failures of the request's username from every client address throttle it: when counting per username
+     * is turned on and the username's window counts as many failures as the account threshold.
+     *
+     * @param request the request
+     * @return true if the request is throttled
+     */
+    protected boolean exceedsAccountThreshold(final HttpServletRequest request) {
+        val store = getConfigurationContext().getThrottledSubmissionStore();
+        return getSubmissions(request).stream()
+            .filter(AbstractThrottledSubmissionsStore::isAccountKey)
+            .map(account -> store.get(account.getKey()))
+            .filter(Objects::nonNull)
+            .filter(account -> ThrottledSubmissionsStore.isThrottling(account, getFailureThreshold(account), getFailureRange(account)))
+            .findFirst()
+            .map(account -> {
+                LOGGER.debug("Failures of [{}] from every client address reached the account threshold", account.getUsername());
+                request.setAttribute(REQUEST_ATTRIBUTE_ACCOUNT_SUBMISSION, account);
+                return true;
+            })
+            .orElse(false);
     }
 
     /**

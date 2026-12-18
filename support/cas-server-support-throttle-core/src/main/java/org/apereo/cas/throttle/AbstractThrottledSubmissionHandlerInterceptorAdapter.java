@@ -54,6 +54,23 @@ public abstract class AbstractThrottledSubmissionHandlerInterceptorAdapter
 
     private static final int MAX_AUDITED_THROTTLES = 10_000;
 
+    /**
+     * Request attribute that holds the record counting the failures of the request's username from every client address,
+     * when it throttles the request.
+     */
+    protected static final String REQUEST_ATTRIBUTE_ACCOUNT_SUBMISSION = ThrottledSubmission.class.getName() + ".account";
+
+    /**
+     * Request attribute that holds the record whose window already counted as many attempts as the threshold when the
+     * request tried to reserve its attempt.
+     */
+    protected static final String REQUEST_ATTRIBUTE_FULL_SUBMISSION = ThrottledSubmission.class.getName() + ".full";
+
+    /**
+     * Request attribute that holds the attempts the request reserved, to be settled when it completes.
+     */
+    protected static final String REQUEST_ATTRIBUTE_RESERVED_SUBMISSIONS = ThrottledSubmission.class.getName() + ".reserved";
+
     private static final Duration DEFAULT_THROTTLE_AUDIT_INTERVAL = Duration.ofMinutes(1);
 
     private final ThrottledSubmissionHandlerConfigurationContext configurationContext;
@@ -145,6 +162,36 @@ public abstract class AbstractThrottledSubmissionHandlerInterceptorAdapter
         return throttle.getThreshold() > 0 && throttle.getRangeSeconds() > 0;
     }
 
+    /**
+     * Whether the failures of a username are also counted from every client address together: while failed attempts
+     * are throttled at all, and the account threshold and range are both positive.
+     *
+     * @return true if failures are counted per username
+     */
+    protected boolean isAccountThrottlingEnabled() {
+        val throttle = getConfigurationContext().getCasProperties().getAuthn().getThrottle().getFailure();
+        return isFailureThrottlingEnabled() && throttle.getAccountThreshold() > 0 && throttle.getAccountRangeSeconds() > 0;
+    }
+
+    /**
+     * Count the request's attempt before it is made, so that attempts made at the same time cannot all pass before the
+     * first of them fails. The default counts nothing.
+     *
+     * @param request the request
+     * @return true if the attempt may go ahead, false if its window already counts as many attempts as the threshold
+     */
+    protected boolean reserveSubmission(final HttpServletRequest request) {
+        return true;
+    }
+
+    /**
+     * Give back the count of the request's attempt, which did not fail. The default does nothing.
+     *
+     * @param request the request
+     */
+    protected void giveBackSubmission(final HttpServletRequest request) {
+    }
+
     @Override
     public final boolean preHandle(final @NonNull HttpServletRequest request,
                                    final @NonNull HttpServletResponse response,
@@ -155,7 +202,7 @@ public abstract class AbstractThrottledSubmissionHandlerInterceptorAdapter
         }
 
         val capacityExceeded = throttleRequest(request, response);
-        val throttled = capacityExceeded || (isFailureThrottlingEnabled() && exceedsThreshold(request));
+        val throttled = capacityExceeded || (isFailureThrottlingEnabled() && (exceedsThreshold(request) || !reserveSubmission(request)));
         if (throttled) {
             val audited = shouldAuditThrottle(request, capacityExceeded);
             val level = audited ? Level.WARN : Level.DEBUG;
@@ -194,6 +241,7 @@ public abstract class AbstractThrottledSubmissionHandlerInterceptorAdapter
         } else {
             LOGGER.trace("Skipping to record submission failure for [{}] with response status [{}]",
                 request.getRequestURI(), response.getStatus());
+            giveBackSubmission(request);
         }
     }
 
@@ -204,25 +252,27 @@ public abstract class AbstractThrottledSubmissionHandlerInterceptorAdapter
      * next attempt;
      * in whole seconds, rounded up, and at least one. A client throttled for capacity is told the wait of its bucket
      * instead. It is called once the key is locked: a record outside its lock window has just been locked, by this
-     * request or a concurrent one, for the lock window from now, though the store hands back only a first lock.
+     * request or a concurrent one, for the lock window from now, though the store hands back only a first lock. The
+     * window of the username's failures from every client address, and a window that counts as many attempts in
+     * progress as the threshold, keep the client waiting until they close too.
      *
      * @param request the request
      * @return the time to wait, or nothing when the request carries no throttled submission
      */
     protected Optional<Duration> getRetryAfter(final HttpServletRequest request) {
-        val submission = (ThrottledSubmission) request.getAttribute(ThrottledSubmission.class.getSimpleName());
-        if (submission == null) {
-            return Optional.empty();
-        }
         val now = Instant.now(Clock.systemUTC());
-        val lockEnd = submission.isStillInExpirationWindow()
-            ? Optional.of(submission.getExpiration().toInstant())
-            : Optional.of(AbstractThrottledSubmissionsStore.getLockWindow(getConfigurationContext().getCasProperties(), submission.getLocks()))
-                .filter(Duration::isPositive).map(now::plus);
-        val windowEnd = Optional.of(submission)
-            .filter(record -> ThrottledSubmissionsStore.isThrottling(record, getFailureThreshold(), getFailureRange()))
-            .map(record -> ThrottledSubmissionsStore.getWindowEnd(record, getFailureRange()));
-        return Stream.of(lockEnd, windowEnd)
+        val submission = Optional.ofNullable((ThrottledSubmission) request.getAttribute(ThrottledSubmission.class.getSimpleName()));
+        val lockEnd = submission.flatMap(record -> record.isStillInExpirationWindow()
+            ? Optional.of(record.getExpiration().toInstant())
+            : Optional.of(AbstractThrottledSubmissionsStore.getLockWindow(getConfigurationContext().getCasProperties(), record.getLocks()))
+                .filter(Duration::isPositive).map(now::plus));
+        val windowEnds = Stream.of(submission,
+                Optional.ofNullable((ThrottledSubmission) request.getAttribute(REQUEST_ATTRIBUTE_ACCOUNT_SUBMISSION)),
+                Optional.ofNullable((ThrottledSubmission) request.getAttribute(REQUEST_ATTRIBUTE_FULL_SUBMISSION)))
+            .flatMap(Optional::stream)
+            .filter(record -> ThrottledSubmissionsStore.isThrottling(record, getFailureThreshold(record), getFailureRange(record)))
+            .map(record -> Optional.of(ThrottledSubmissionsStore.getWindowEnd(record, getFailureRange(record))));
+        return Stream.concat(Stream.of(lockEnd), windowEnds)
             .flatMap(Optional::stream)
             .max(Comparator.naturalOrder())
             .map(until -> Duration.between(now, until).toMillis())
@@ -236,6 +286,30 @@ public abstract class AbstractThrottledSubmissionHandlerInterceptorAdapter
      */
     protected int getFailureThreshold() {
         return getConfigurationContext().getCasProperties().getAuthn().getThrottle().getFailure().getThreshold();
+    }
+
+    /**
+     * How many failures the record's window may count before further attempts are throttled: the account threshold for
+     * a record that counts a username from every client address, the failure threshold otherwise.
+     *
+     * @param submission the record
+     * @return the threshold
+     */
+    protected int getFailureThreshold(final ThrottledSubmission submission) {
+        return AbstractThrottledSubmissionsStore.isAccountKey(submission)
+            ? getConfigurationContext().getCasProperties().getAuthn().getThrottle().getFailure().getAccountThreshold()
+            : getFailureThreshold();
+    }
+
+    /**
+     * How long the record's window of failures lasts: the account range for a record that counts a username from every
+     * client address, the failure range otherwise.
+     *
+     * @param submission the record
+     * @return the range
+     */
+    protected Duration getFailureRange(final ThrottledSubmission submission) {
+        return AbstractThrottledSubmissionsStore.getFailureRange(getConfigurationContext().getCasProperties(), submission);
     }
 
     /**

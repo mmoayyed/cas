@@ -56,4 +56,19 @@ public class ThrottleFailureProperties implements Serializable {
      */
     @DurationCapable
     private String maxThrottleWindowSeconds = "PT1H";
+
+    /**
+     * Number of failed login attempts for a username, from every client address together, counted within the account
+     * range from the first of them, after which further attempts for the username are throttled from every address until
+     * the account range has passed. This applies while failed attempts are throttled at all, and only to requests that
+     * name a username. A value that is not positive turns it off.
+     */
+    private int accountThreshold = 100;
+
+    /**
+     * Period of time in seconds in which failed login attempts for a username, from every client address together, are
+     * counted toward the account threshold, starting with the first of them. A value that is not positive turns counting
+     * per username off.
+     */
+    private int accountRangeSeconds = 3600;
 }

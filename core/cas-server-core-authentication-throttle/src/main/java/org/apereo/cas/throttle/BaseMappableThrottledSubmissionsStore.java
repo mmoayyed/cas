@@ -46,11 +46,40 @@ public abstract class BaseMappableThrottledSubmissionsStore<T extends ThrottledS
      * a lock still open for it.
      *
      * @param submission the failure, without a lock
+     * @param reserved   whether the attempt was counted when it was reserved
      */
     @Override
-    public void recordFailure(final T submission) {
+    public void recordFailure(final T submission, final boolean reserved) {
         backingMap.compute(submission.getKey(),
-            (_, existing) -> keyed(ThrottledSubmissionsStore.mergedFailure(submission, existing, getFailureRange())));
+            (_, existing) -> keyed(ThrottledSubmissionsStore.mergedFailure(submission, existing, getFailureRange(submission), reserved)));
+    }
+
+    /**
+     * Reserve the attempt with one atomic update of the key's entry.
+     *
+     * @param submission the attempt
+     * @param threshold  the most attempts a window may count
+     * @return true if the attempt was counted
+     */
+    @Override
+    public boolean reserve(final T submission, final int threshold) {
+        val counted = new AtomicBoolean();
+        backingMap.compute(submission.getKey(), (_, existing) -> {
+            val reserved = ThrottledSubmissionsStore.reserved(submission, existing, threshold, getFailureRange(submission));
+            counted.set(reserved != null);
+            return reserved != null ? keyed(reserved) : existing;
+        });
+        return counted.get();
+    }
+
+    /**
+     * Give the attempt's count back with one atomic update of the key's entry, removing an entry left counting nothing.
+     *
+     * @param submission the attempt
+     */
+    @Override
+    public void giveBack(final T submission) {
+        backingMap.computeIfPresent(submission.getKey(), (_, existing) -> ThrottledSubmissionsStore.givenBack(existing));
     }
 
     /**

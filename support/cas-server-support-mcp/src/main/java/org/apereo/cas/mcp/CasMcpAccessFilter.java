@@ -3,12 +3,15 @@ package org.apereo.cas.mcp;
 import module java.base;
 import org.apereo.cas.configuration.CasConfigurationProperties;
 import org.apereo.cas.configuration.model.support.throttle.ThrottleFailureProperties;
-import org.apereo.cas.configuration.support.Beans;
 import org.apereo.cas.mcp.audit.CasMcpAuditor;
 import org.apereo.cas.mcp.audit.CasMcpOperation;
+import org.apereo.cas.throttle.AbstractThrottledSubmissionsStore;
+import org.apereo.cas.throttle.ConcurrentThrottledSubmissionsStore;
 import org.apereo.cas.util.EncodingUtils;
-import com.github.benmanes.caffeine.cache.Cache;
-import com.github.benmanes.caffeine.cache.Caffeine;
+import org.apereo.cas.web.support.ThrottledSubmission;
+import org.apereo.cas.web.support.ThrottledSubmissionsStore;
+import lombok.AccessLevel;
+import lombok.Getter;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import lombok.val;
@@ -37,17 +40,19 @@ import jakarta.servlet.http.HttpServletResponse;
  *     that the CORS settings of CAS allow, as the Streamable HTTP transport requires against DNS rebinding. Clients that do
  *     not run in a browser send no {@code Origin} and are not affected.</li>
  *     <li>A client address that failed to authenticate too often is answered with {@code 429} and a {@code Retry-After}
- *     header, by the failure threshold and range of the authentication throttling of CAS: when as many failures as the
- *     threshold fell within the range, the address waits until the oldest of them leaves it, or for the throttle window
- *     after the last one, whichever is later. Nothing is throttled while the threshold or range is not set.</li>
+ *     header, by the rules of the authentication throttling of CAS: once the window that opened with its first failure
+ *     counts as many failures as the threshold, the address is refused until the window closes, and locked for the lock
+ *     window, which grows with repeated locks. Nothing is throttled while the threshold or range is not set.</li>
  *     <li>Requests refused by authentication or authorization are recorded in the audit trail: a failed authentication
  *     with the user name it was attempted for (a request without credentials, which MCP clients send to discover how to
  *     authenticate, is neither recorded nor counted), an access token that lacks the scope a request needs, which asks the client
  *     to step up, and a caller without an MCP role.</li>
  * </ul>
- * Failures are counted only while throttling is on, and no more of them are kept for an address than the threshold: exactly
- * in the memory of each CAS node, and through {@link CasMcpSharedCounters} in the ticket registry for all nodes, so a client
- * that spreads its attempts over the nodes of a cluster is throttled too.
+ * Failures are counted only while throttling is on, as throttle records of their own, keyed by the client address, in the
+ * store of authentication throttling, so that they are listed and unlocked with other throttled attempts and shared by the
+ * nodes of a cluster that keeps throttle records in a shared store; without a throttle store, each node counts its own.
+ * Attempts are not counted before they are made, unlike other throttled attempts, since an event stream holds its request
+ * open for as long as it lasts.
  *
  * @author Misagh Moayyed
  * @since 8.2.0
@@ -71,16 +76,16 @@ public class CasMcpAccessFilter extends OncePerRequestFilter {
 
     private static final String SCOPE = "scope";
 
-    private static final int MAX_TRACKED_ADDRESSES = 100_000;
+    /**
+     * Prefix of the keys of the throttle records that count failed MCP authentications by client address.
+     */
+    public static final String THROTTLE_KEY_PREFIX = "mcp;";
 
     private static final int HTTPS_PORT = 443;
 
-    private static final int HTTP_PORT = 80;
+    private static final int MAX_ADDRESS_LENGTH = 256;
 
-    private final Cache<String, Deque<Instant>> failures = Caffeine.newBuilder()
-        .expireAfterAccess(Duration.ofDays(1))
-        .maximumSize(MAX_TRACKED_ADDRESSES)
-        .build();
+    private static final int HTTP_PORT = 80;
 
     private final RequestMatcher endpoint;
 
@@ -88,7 +93,11 @@ public class CasMcpAccessFilter extends OncePerRequestFilter {
 
     private final ObjectProvider<CasMcpAuditor> auditor;
 
-    private final ObjectProvider<CasMcpSharedCounters> sharedCounters;
+    private final ObjectProvider<ThrottledSubmissionsStore> throttledSubmissionsStore;
+
+    @Getter(value = AccessLevel.PRIVATE, lazy = true)
+    private final ThrottledSubmissionsStore<ThrottledSubmission> localThrottledSubmissionsStore =
+        new ConcurrentThrottledSubmissionsStore(casProperties);
 
     @Override
     protected boolean shouldNotFilter(final HttpServletRequest request) {
@@ -107,7 +116,7 @@ public class CasMcpAccessFilter extends OncePerRequestFilter {
             return;
         }
         val address = clientAddress(request);
-        val retryAfter = throttledFor(address);
+        val retryAfter = throttledFor(request, address);
         if (retryAfter.isPresent()) {
             LOGGER.warn("Throttling MCP request from [{}] after repeated authentication failures", address);
             audit(request, "authentication", Map.of(), CasMcpOperation.Outcome.THROTTLED);
@@ -147,7 +156,7 @@ public class CasMcpAccessFilter extends OncePerRequestFilter {
             if (StringUtils.isBlank(request.getHeader(HttpHeaders.AUTHORIZATION))) {
                 return;
             }
-            recordFailure(address);
+            recordFailure(request, address);
             audit(request, "authentication", Map.of(), CasMcpOperation.Outcome.UNAUTHENTICATED);
         } else if (response.getStatus() == HttpStatus.FORBIDDEN.value()) {
             val challenge = StringUtils.defaultString(response.getHeader(HttpHeaders.WWW_AUTHENTICATE));
@@ -161,35 +170,16 @@ public class CasMcpAccessFilter extends OncePerRequestFilter {
     }
 
     /**
-     * Count a failed authentication of a client address, when failed authentications are throttled at all, on this node
-     * and in the count all nodes share. Only the most recent failures, as many as the threshold, are kept, since no older
-     * one can decide whether the address is throttled; an address that fails without end, from a client that is never
-     * authenticated, therefore takes a bounded amount of memory, and none while throttling is off.
+     * Count a failed authentication of a client address, when failed authentications are throttled at all, as a failure
+     * of the address's throttle record, under the same window and lock rules as other throttled attempts.
      *
+     * @param request the request
      * @param address the client address
      */
-    private void recordFailure(final String address) {
-        val failure = casProperties.getAuthn().getThrottle().getFailure();
-        if (!isThrottlingEnabled(failure)) {
-            return;
+    private void recordFailure(final HttpServletRequest request, final String address) {
+        if (isThrottlingEnabled(casProperties.getAuthn().getThrottle().getFailure())) {
+            getThrottledSubmissionsStore().recordFailure(newAttempt(request, address).withUsername(attemptedUser(request)));
         }
-        val now = Instant.now(Clock.systemUTC());
-        failures.asMap().compute(address, (_, previous) -> {
-            val attempts = Objects.requireNonNullElseGet(previous, ConcurrentLinkedDeque<Instant>::new);
-            attempts.add(now);
-            while (attempts.size() > failure.getThreshold()) {
-                attempts.pollFirst();
-            }
-            return attempts;
-        });
-        sharedCounters.ifAvailable(counters -> counters.record(CasMcpSharedCounters.FAILED_AUTHENTICATIONS, address,
-            now, keptFor(failure), failure.getThreshold()));
-    }
-
-    private static Duration keptFor(final ThrottleFailureProperties failure) {
-        val range = Duration.ofSeconds(failure.getRangeSeconds());
-        val window = Beans.newDuration(failure.getThrottleWindowSeconds());
-        return range.compareTo(window) >= 0 ? range : window;
     }
 
     private static boolean isThrottlingEnabled(final ThrottleFailureProperties failure) {
@@ -197,53 +187,65 @@ public class CasMcpAccessFilter extends OncePerRequestFilter {
     }
 
     /**
-     * How long a client address must wait, by the failures this node counted and by those all nodes counted, whichever
-     * makes it wait longer.
+     * How long a client address must wait, by its throttle record: while its lock is open, or while the window of its
+     * failures counts as many as the threshold, in which case the address is locked for the lock window, which grows
+     * with every earlier lock. The wait lasts until the lock and the window have closed.
      *
+     * @param request the request
      * @param address the client address
      * @return how long to wait, if the address is throttled
      */
-    private Optional<Duration> throttledFor(final String address) {
+    private Optional<Duration> throttledFor(final HttpServletRequest request, final String address) {
         val failure = casProperties.getAuthn().getThrottle().getFailure();
         if (!isThrottlingEnabled(failure)) {
             return Optional.empty();
         }
+        val store = getThrottledSubmissionsStore();
+        val range = AbstractThrottledSubmissionsStore.getFailureRange(casProperties);
+        val record = store.get(newAttempt(request, address).getKey());
+        if (record == null) {
+            return Optional.empty();
+        }
+        val counted = ThrottledSubmissionsStore.isThrottling(record, failure.getThreshold(), range);
+        if (!record.isStillInExpirationWindow() && !counted) {
+            return Optional.empty();
+        }
         val now = Instant.now(Clock.systemUTC());
-        val kept = keptFor(failure);
-        val local = Optional.ofNullable(failures.getIfPresent(address))
-            .map(attempts -> {
-                attempts.removeIf(attempt -> attempt.isBefore(now.minus(kept)));
-                return List.copyOf(attempts);
-            })
-            .orElseGet(List::of);
-        val counters = sharedCounters.getIfAvailable();
-        val shared = counters != null ? counters.recent(CasMcpSharedCounters.FAILED_AUTHENTICATIONS, address, kept) : List.<Instant>of();
-        return Stream.of(local, shared)
-            .map(attempts -> waitAfter(attempts, failure, now))
+        val window = AbstractThrottledSubmissionsStore.getLockWindow(casProperties, record.getLocks());
+        val locked = record.isStillInExpirationWindow() || !window.isPositive()
+            ? record
+            : Objects.requireNonNullElse(store.lock(record, ZonedDateTime.now(Clock.systemUTC()).plus(window)), record);
+        val lockEnd = locked.isStillInExpirationWindow()
+            ? Optional.of(locked.getExpiration().toInstant())
+            : Optional.of(window).filter(Duration::isPositive).map(now::plus);
+        val windowEnd = Optional.of(record).filter(_ -> counted).map(throttled -> ThrottledSubmissionsStore.getWindowEnd(throttled, range));
+        return Stream.of(lockEnd, windowEnd)
             .flatMap(Optional::stream)
-            .max(Comparator.naturalOrder());
+            .max(Comparator.naturalOrder())
+            .map(until -> Duration.ofSeconds(Math.max(1L, Math.ceilDiv(Duration.between(now, until).toMillis(), TimeUnit.SECONDS.toMillis(1)))));
     }
 
     /**
-     * How long to wait after failures: when as many as the threshold fell within the range, until the oldest of them
-     * leaves it, or for the throttle window after the last one, whichever is later.
+     * The attempt of a client address, keyed for MCP by the address, for its throttle record.
      *
-     * @param attempts the failures
-     * @param failure  the throttling settings
-     * @param now      the current time
-     * @return how long to wait, if at all
+     * @param request the request
+     * @param address the client address
+     * @return the attempt
      */
-    private static Optional<Duration> waitAfter(final List<Instant> attempts, final ThrottleFailureProperties failure,
-                                                final Instant now) {
-        val range = Duration.ofSeconds(failure.getRangeSeconds());
-        val window = Beans.newDuration(failure.getThrottleWindowSeconds());
-        val recent = attempts.stream().filter(attempt -> !attempt.isBefore(now.minus(range))).sorted().toList();
-        if (recent.size() < failure.getThreshold()) {
-            return Optional.empty();
-        }
-        val untilRange = Duration.between(now, recent.get(recent.size() - failure.getThreshold()).plus(range));
-        val untilWindow = Duration.between(now, recent.getLast().plus(window));
-        return Optional.of(untilRange.compareTo(untilWindow) >= 0 ? untilRange : untilWindow);
+    private ThrottledSubmission newAttempt(final HttpServletRequest request, final String address) {
+        return ThrottledSubmission.builder()
+            .id(UUID.randomUUID().toString())
+            .key(THROTTLE_KEY_PREFIX + StringUtils.left(StringUtils.normalizeSpace(address), MAX_ADDRESS_LENGTH))
+            .clientIpAddress(StringUtils.left(StringUtils.normalizeSpace(address), MAX_ADDRESS_LENGTH))
+            .endpoint(request.getRequestURI())
+            .node(casProperties.getHost().getName())
+            .build();
+    }
+
+    @SuppressWarnings("unchecked")
+    private ThrottledSubmissionsStore<ThrottledSubmission> getThrottledSubmissionsStore() {
+        return Optional.ofNullable((ThrottledSubmissionsStore<ThrottledSubmission>) throttledSubmissionsStore.getIfAvailable())
+            .orElseGet(this::getLocalThrottledSubmissionsStore);
     }
 
     private void audit(final HttpServletRequest request, final String operation, final Map<String, String> arguments,

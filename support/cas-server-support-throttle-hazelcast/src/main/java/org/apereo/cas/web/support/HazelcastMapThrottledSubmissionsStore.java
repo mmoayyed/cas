@@ -68,11 +68,44 @@ public class HazelcastMapThrottledSubmissionsStore<T extends ThrottledSubmission
      * their classpath and would drop the entry's own time to live.
      *
      * @param submission the failure, without a lock
+     * @param reserved   whether the attempt was counted when it was reserved
      */
     @Override
-    public void recordFailure(final T submission) {
+    public void recordFailure(final T submission, final boolean reserved) {
         withKeyLocked(submission.getKey(), () -> {
-            put(ThrottledSubmissionsStore.mergedFailure(submission, get(submission.getKey()), getFailureRange()));
+            put(ThrottledSubmissionsStore.mergedFailure(submission, get(submission.getKey()), getFailureRange(submission), reserved));
+            return null;
+        });
+    }
+
+    /**
+     * Reserve the attempt while holding the cluster-wide lock on its key.
+     *
+     * @param submission the attempt
+     * @param threshold  the most attempts a window may count
+     * @return true if the attempt was counted
+     */
+    @Override
+    public boolean reserve(final T submission, final int threshold) {
+        return Boolean.TRUE.equals(withKeyLocked(submission.getKey(), () -> {
+            val reserved = ThrottledSubmissionsStore.reserved(submission, get(submission.getKey()), threshold, getFailureRange(submission));
+            if (reserved != null) {
+                put(reserved);
+            }
+            return reserved != null;
+        }));
+    }
+
+    /**
+     * Give the attempt's count back while holding the cluster-wide lock on its key.
+     *
+     * @param submission the attempt
+     */
+    @Override
+    public void giveBack(final T submission) {
+        withKeyLocked(submission.getKey(), () -> {
+            Optional.ofNullable(get(submission.getKey())).ifPresent(existing -> Optional.ofNullable(ThrottledSubmissionsStore.givenBack(existing))
+                .ifPresentOrElse(this::put, () -> remove(submission.getKey())));
             return null;
         });
     }

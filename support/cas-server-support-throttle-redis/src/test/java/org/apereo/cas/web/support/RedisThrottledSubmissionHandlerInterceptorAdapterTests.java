@@ -107,6 +107,31 @@ class RedisThrottledSubmissionHandlerInterceptorAdapterTests extends BaseThrottl
         @Qualifier(ThrottledSubmissionsStore.BEAN_NAME)
         private ThrottledSubmissionsStore<ThrottledSubmission> throttleSubmissionStore;
 
+        @Autowired
+        @Qualifier("throttleRedisTemplate")
+        private CasRedisTemplate<String, String> throttleRedisTemplate;
+
+        /**
+         * A key that was locked is kept for as long as its locks are remembered after its lock, an hour by default once
+         * locks grow, both when it is locked and when a failure lands while the lock is open, so that its next lock grows.
+         */
+        @Test
+        void verifyLockHistoryOutlivesLock() {
+            val key = "remembered-" + UUID.randomUUID();
+            val lockUntil = ZonedDateTime.now(ZoneOffset.UTC).plusMinutes(5);
+            val remembered = Duration.ofMinutes(5).plusHours(1).minusMinutes(1).toMillis();
+            try {
+                throttleSubmissionStore.recordFailure(ThrottledSubmission.builder().id(UUID.randomUUID().toString()).key(key).build());
+                assertNotNull(throttleSubmissionStore.lock(ThrottledSubmission.builder().id(UUID.randomUUID().toString()).key(key).build(), lockUntil));
+                assertTrue(throttleRedisTemplate.getExpire(RedisThrottledSubmissionsStore.KEY_PREFIX + key, TimeUnit.MILLISECONDS) > remembered);
+                throttleSubmissionStore.recordFailure(ThrottledSubmission.builder().id(UUID.randomUUID().toString()).key(key).build());
+                assertEquals(1, Objects.requireNonNull(throttleSubmissionStore.get(key)).getLocks());
+                assertTrue(throttleRedisTemplate.getExpire(RedisThrottledSubmissionsStore.KEY_PREFIX + key, TimeUnit.MILLISECONDS) > remembered);
+            } finally {
+                throttleSubmissionStore.remove(key);
+            }
+        }
+
         @Override
         @Test
         void verifyThrottle() throws Throwable {

@@ -8,6 +8,7 @@ import org.apereo.cas.web.support.ThrottledSubmissionsStore;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import lombok.val;
+import org.apache.commons.lang3.Strings;
 
 /**
  * This is {@link AbstractThrottledSubmissionsStore}, which decides whether a submission throttles and which records
@@ -29,7 +30,8 @@ public abstract class AbstractThrottledSubmissionsStore<T extends ThrottledSubmi
     public boolean exceedsThreshold(final String key) {
         val submission = get(key);
         LOGGER.debug("Last throttled submission for key [{}] is [{}]", key, submission);
-        return submission != null && ThrottledSubmissionsStore.isThrottling(submission, getThreshold(), getFailureRange());
+        return submission != null
+            && ThrottledSubmissionsStore.isThrottling(submission, getThreshold(submission), getFailureRange(submission));
     }
 
     /**
@@ -37,10 +39,41 @@ public abstract class AbstractThrottledSubmissionsStore<T extends ThrottledSubmi
      * Stores that other requests or nodes change at the same time do both as one.
      *
      * @param submission the failure, without a lock
+     * @param reserved   whether the attempt was counted when it was reserved
      */
     @Override
-    public void recordFailure(final T submission) {
-        put(ThrottledSubmissionsStore.mergedFailure(submission, get(submission.getKey()), getFailureRange()));
+    public void recordFailure(final T submission, final boolean reserved) {
+        put(ThrottledSubmissionsStore.mergedFailure(submission, get(submission.getKey()), getFailureRange(submission), reserved));
+    }
+
+    /**
+     * Reserve the attempt by reading the key's record and then writing it. Stores that other requests or nodes change at
+     * the same time do both as one.
+     *
+     * @param submission the attempt
+     * @param threshold  the most attempts a window may count
+     * @return true if the attempt was counted
+     */
+    @Override
+    public boolean reserve(final T submission, final int threshold) {
+        val reserved = ThrottledSubmissionsStore.reserved(submission, get(submission.getKey()), threshold, getFailureRange(submission));
+        if (reserved == null) {
+            return false;
+        }
+        put(reserved);
+        return true;
+    }
+
+    /**
+     * Give the attempt's count back by reading the key's record and then writing or removing it. Stores that other
+     * requests or nodes change at the same time do both as one.
+     *
+     * @param submission the attempt
+     */
+    @Override
+    public void giveBack(final T submission) {
+        Optional.ofNullable(get(submission.getKey())).ifPresent(existing -> Optional.ofNullable(ThrottledSubmissionsStore.givenBack(existing))
+            .ifPresentOrElse(this::put, () -> remove(submission.getKey())));
     }
 
     /**
@@ -55,12 +88,50 @@ public abstract class AbstractThrottledSubmissionsStore<T extends ThrottledSubmi
     }
 
     /**
-     * The most failures a window may count before attempts are throttled.
+     * The most failures the submission's window may count before attempts are throttled: the account threshold for
+     * a key that counts a username from every client address, the failure threshold otherwise.
      *
+     * @param submission the submission
      * @return the threshold
      */
-    protected int getThreshold() {
-        return casProperties.getAuthn().getThrottle().getFailure().getThreshold();
+    protected int getThreshold(final ThrottledSubmission submission) {
+        val failure = casProperties.getAuthn().getThrottle().getFailure();
+        return isAccountKey(submission) ? failure.getAccountThreshold() : failure.getThreshold();
+    }
+
+    /**
+     * How long the submission's window of failures lasts: the account range for a key that counts a username from every
+     * client address, the failure range otherwise.
+     *
+     * @param submission the submission
+     * @return the range
+     */
+    protected Duration getFailureRange(final ThrottledSubmission submission) {
+        return getFailureRange(casProperties, submission);
+    }
+
+    /**
+     * How long the submission's window of failures lasts under the given properties: the account range for a key that
+     * counts a username from every client address, the failure range otherwise, and at least a second.
+     *
+     * @param casProperties the CAS properties
+     * @param submission    the submission
+     * @return the range
+     */
+    public static Duration getFailureRange(final CasConfigurationProperties casProperties, final ThrottledSubmission submission) {
+        return isAccountKey(submission)
+            ? Duration.ofSeconds(Math.max(1, casProperties.getAuthn().getThrottle().getFailure().getAccountRangeSeconds()))
+            : getFailureRange(casProperties);
+    }
+
+    /**
+     * Whether the submission's key counts a username from every client address.
+     *
+     * @param submission the submission
+     * @return true if it does
+     */
+    public static boolean isAccountKey(final ThrottledSubmission submission) {
+        return Strings.CS.startsWith(submission.getKey(), ThrottledSubmission.ACCOUNT_KEY_PREFIX);
     }
 
     /**
@@ -82,9 +153,11 @@ public abstract class AbstractThrottledSubmissionsStore<T extends ThrottledSubmi
      * @return the longest lifetime of a record
      */
     protected Duration getRecordLifetime() {
-        val window = getLockWindow(casProperties, Integer.MAX_VALUE);
-        val range = getFailureRange();
-        return (window.compareTo(range) > 0 ? window : range).plus(getLockHistoryRetention());
+        val account = Duration.ofSeconds(Math.max(1, casProperties.getAuthn().getThrottle().getFailure().getAccountRangeSeconds()));
+        return Stream.of(getLockWindow(casProperties, Integer.MAX_VALUE), getFailureRange(), account)
+            .max(Comparator.naturalOrder())
+            .orElseThrow()
+            .plus(getLockHistoryRetention());
     }
 
     /**
@@ -159,7 +232,7 @@ public abstract class AbstractThrottledSubmissionsStore<T extends ThrottledSubmi
      * @param casProperties the CAS properties
      * @return the failure range
      */
-    protected static Duration getFailureRange(final CasConfigurationProperties casProperties) {
+    public static Duration getFailureRange(final CasConfigurationProperties casProperties) {
         return Duration.ofSeconds(Math.max(1, casProperties.getAuthn().getThrottle().getFailure().getRangeSeconds()));
     }
 
@@ -172,7 +245,7 @@ public abstract class AbstractThrottledSubmissionsStore<T extends ThrottledSubmi
      * @return the time the submission can be dropped
      */
     protected Instant getExpirationInstant(final T submission) {
-        return getExpirationInstant(submission, getFailureRange(), getLockHistoryRetention());
+        return getExpirationInstant(submission, getFailureRange(submission), getLockHistoryRetention());
     }
 
     /**

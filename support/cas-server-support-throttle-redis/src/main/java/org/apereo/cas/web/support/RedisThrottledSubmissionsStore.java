@@ -7,6 +7,7 @@ import org.apereo.cas.throttle.AbstractThrottledSubmissionsStore;
 import org.apereo.cas.throttle.ThrottledRequestFilter;
 import lombok.extern.slf4j.Slf4j;
 import lombok.val;
+import org.apache.commons.lang3.BooleanUtils;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.math.NumberUtils;
 import org.jspecify.annotations.Nullable;
@@ -76,7 +77,10 @@ public class RedisThrottledSubmissionsStore extends AbstractThrottledSubmissions
         end
         local failures = 1
         if first and first ~= '' and tonumber(first) + tonumber(ARGV[12]) > tonumber(ARGV[3]) then
-            failures = (tonumber(redis.call('HGET', KEYS[1], '%9$s')) or 0) + 1
+            failures = tonumber(redis.call('HGET', KEYS[1], '%9$s')) or 0
+            if ARGV[14] ~= '1' or failures == 0 then
+                failures = failures + 1
+            end
         else
             first = ARGV[3]
         end
@@ -89,6 +93,9 @@ public class RedisThrottledSubmissionsStore extends AbstractThrottledSubmissions
             expireAt = tonumber(expiration)
         end
         local remembered = tonumber(ARGV[3]) + tonumber(ARGV[13])
+        if expiration ~= '' and tonumber(expiration) + tonumber(ARGV[13]) > remembered then
+            remembered = tonumber(expiration) + tonumber(ARGV[13])
+        end
         if (tonumber(redis.call('HGET', KEYS[1], '%11$s')) or 0) > 0 and remembered > expireAt then
             expireAt = remembered
         end
@@ -96,6 +103,61 @@ public class RedisThrottledSubmissionsStore extends AbstractThrottledSubmissions
         return 1
         """.formatted(FIELD_KEY, FIELD_VALUE, FIELD_SUBMISSION_ID, FIELD_USERNAME, FIELD_CLIENT_IP_ADDRESS, FIELD_EXPIRATION, FIELD_TENANT,
             FIELD_USERNAME_KEY, FIELD_FAILURES, FIELD_FIRST_FAILURE, FIELD_LOCKS, FIELD_ENDPOINT, FIELD_NODE), Long.class);
+
+    private static final RedisScript<Long> RESERVE_SCRIPT = RedisScript.of("""
+        local value = redis.call('HGET', KEYS[1], '%2$s')
+        local first = redis.call('HGET', KEYS[1], '%10$s')
+        if not first or first == '' then
+            first = value
+        end
+        if value and value ~= '' and first and first ~= '' and tonumber(first) + tonumber(ARGV[12]) > tonumber(ARGV[3]) then
+            if (tonumber(redis.call('HGET', KEYS[1], '%9$s')) or 0) >= tonumber(ARGV[14]) then
+                return 0
+            end
+            redis.call('HINCRBY', KEYS[1], '%9$s', 1)
+            return 1
+        end
+        if not value or value == '' then
+            redis.call('HSET', KEYS[1], '%1$s', ARGV[2], '%3$s', ARGV[4], '%4$s', ARGV[5], '%5$s', ARGV[6], '%6$s', '',
+                '%7$s', ARGV[8], '%8$s', ARGV[9], '%11$s', 0, '%12$s', ARGV[10], '%13$s', ARGV[11])
+        end
+        redis.call('HSET', KEYS[1], '%2$s', ARGV[3], '%9$s', 1, '%10$s', ARGV[3])
+        local expireAt = tonumber(ARGV[7])
+        local expiration = redis.call('HGET', KEYS[1], '%6$s')
+        if expiration and expiration ~= '' and tonumber(expiration) > expireAt then
+            expireAt = tonumber(expiration)
+        end
+        if (tonumber(redis.call('HGET', KEYS[1], '%11$s')) or 0) > 0 then
+            local remembered = tonumber(ARGV[3]) + tonumber(ARGV[13])
+            if expiration and expiration ~= '' and tonumber(expiration) + tonumber(ARGV[13]) > remembered then
+                remembered = tonumber(expiration) + tonumber(ARGV[13])
+            end
+            if remembered > expireAt then
+                expireAt = remembered
+            end
+        end
+        redis.call('PEXPIREAT', KEYS[1], string.format('%%.0f', expireAt))
+        return 1
+        """.formatted(FIELD_KEY, FIELD_VALUE, FIELD_SUBMISSION_ID, FIELD_USERNAME, FIELD_CLIENT_IP_ADDRESS, FIELD_EXPIRATION, FIELD_TENANT,
+            FIELD_USERNAME_KEY, FIELD_FAILURES, FIELD_FIRST_FAILURE, FIELD_LOCKS, FIELD_ENDPOINT, FIELD_NODE), Long.class);
+
+    private static final RedisScript<Long> GIVE_BACK_SCRIPT = RedisScript.of("""
+        local failures = tonumber(redis.call('HGET', KEYS[1], '%1$s'))
+        if not failures then
+            return 0
+        end
+        if failures > 0 then
+            failures = failures - 1
+        end
+        local expiration = redis.call('HGET', KEYS[1], '%2$s')
+        local locked = expiration and expiration ~= '' and tonumber(expiration) >= tonumber(ARGV[1])
+        if failures == 0 and (tonumber(redis.call('HGET', KEYS[1], '%3$s')) or 0) == 0 and not locked then
+            redis.call('DEL', KEYS[1])
+            return 2
+        end
+        redis.call('HSET', KEYS[1], '%1$s', failures)
+        return 1
+        """.formatted(FIELD_FAILURES, FIELD_EXPIRATION, FIELD_LOCKS), Long.class);
 
     private static final long LOCK_FIRST = 2;
 
@@ -180,13 +242,52 @@ public class RedisThrottledSubmissionsStore extends AbstractThrottledSubmissions
      * Record the failure with one script, which counts it with the failures of the record's window, or opens a new
      * window once the record's has passed, keeps a lock still open for the key and extends the key's expiry to the
      * later of the lock and the failure range, or, for a key that was locked, to the end of the time its locks are
-     * remembered.
+     * remembered. A reserved attempt that the window already counts is not counted again.
      *
      * @param submission the failure, without a lock
+     * @param reserved   whether the attempt was counted when it was reserved
      */
     @Override
-    public void recordFailure(final ThrottledSubmission submission) {
+    public void recordFailure(final ThrottledSubmission submission, final boolean reserved) {
         redisTemplate.execute(RECORD_FAILURE_SCRIPT, List.of(KEY_PREFIX + submission.getKey()),
+            scriptArguments(submission, BooleanUtils.toString(reserved, "1", "0")));
+        index(submission);
+        LOGGER.debug("Recorded throttled submission failure [{}]", submission.getKey());
+    }
+
+    /**
+     * Reserve the attempt with one script, which counts it in the record's window unless the window already counts as
+     * many as the threshold, or opens a new window counting it, keeping the key's expiry as recording a failure does.
+     *
+     * @param submission the attempt
+     * @param threshold  the most attempts a window may count
+     * @return true if the attempt was counted
+     */
+    @Override
+    public boolean reserve(final ThrottledSubmission submission, final int threshold) {
+        val result = redisTemplate.execute(RESERVE_SCRIPT, List.of(KEY_PREFIX + submission.getKey()),
+            scriptArguments(submission, String.valueOf(threshold)));
+        if (Objects.equals(result, 1L)) {
+            index(submission);
+            return true;
+        }
+        return false;
+    }
+
+    /**
+     * Give the attempt's count back with one script, which removes a record left counting nothing, never locked and not
+     * locked now.
+     *
+     * @param submission the attempt
+     */
+    @Override
+    public void giveBack(final ThrottledSubmission submission) {
+        redisTemplate.execute(GIVE_BACK_SCRIPT, List.of(KEY_PREFIX + submission.getKey()),
+            String.valueOf(Instant.now(Clock.systemUTC()).toEpochMilli()));
+    }
+
+    private String[] scriptArguments(final ThrottledSubmission submission, final String last) {
+        return new String[]{
             String.valueOf(Instant.now(Clock.systemUTC()).toEpochMilli()),
             submission.getKey(),
             toEpochMillis(submission.getValue()),
@@ -198,10 +299,10 @@ public class RedisThrottledSubmissionsStore extends AbstractThrottledSubmissions
             StringUtils.defaultString(ThrottledRequestFilter.usernameKey(submission.getUsername())),
             StringUtils.defaultString(submission.getEndpoint()),
             StringUtils.defaultString(submission.getNode()),
-            String.valueOf(getFailureRange().toMillis()),
-            String.valueOf(getLockHistoryRetention().toMillis()));
-        index(submission);
-        LOGGER.debug("Recorded throttled submission failure [{}]", submission.getKey());
+            String.valueOf(getFailureRange(submission).toMillis()),
+            String.valueOf(getLockHistoryRetention().toMillis()),
+            last
+        };
     }
 
     /**
@@ -224,7 +325,7 @@ public class RedisThrottledSubmissionsStore extends AbstractThrottledSubmissions
             StringUtils.defaultString(submission.getId()),
             StringUtils.defaultString(submission.getUsername()),
             StringUtils.defaultString(submission.getClientIpAddress()),
-            String.valueOf(getFailureRange().toMillis()),
+            String.valueOf(getFailureRange(submission).toMillis()),
             StringUtils.defaultString(submission.getTenant()),
             StringUtils.defaultString(ThrottledRequestFilter.usernameKey(submission.getUsername())),
             String.valueOf(submission.getFailures()),

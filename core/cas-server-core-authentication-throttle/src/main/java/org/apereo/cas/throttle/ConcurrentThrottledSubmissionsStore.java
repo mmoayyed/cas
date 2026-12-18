@@ -19,12 +19,14 @@ import lombok.val;
  */
 public class ConcurrentThrottledSubmissionsStore extends BaseMappableThrottledSubmissionsStore<ThrottledSubmission> {
     public ConcurrentThrottledSubmissionsStore(final CasConfigurationProperties casProperties) {
-        super(newBackingMap(getFailureRange(casProperties), getLockHistoryRetention(casProperties)), casProperties);
+        super(newBackingMap(casProperties), casProperties);
     }
 
-    private static Map<String, ThrottledSubmission> newBackingMap(final Duration range, final Duration history) {
+    private static Map<String, ThrottledSubmission> newBackingMap(final CasConfigurationProperties casProperties) {
+        val history = getLockHistoryRetention(casProperties);
         val expiry = Expiry.<String, ThrottledSubmission>writing((_, submission) -> {
-            val remaining = Duration.between(Instant.now(Clock.systemUTC()), getExpirationInstant(submission, range, history));
+            val remaining = Duration.between(Instant.now(Clock.systemUTC()),
+                getExpirationInstant(submission, getFailureRange(casProperties, submission), history));
             return remaining.isNegative() ? Duration.ZERO : remaining;
         });
         return Caffeine.newBuilder()

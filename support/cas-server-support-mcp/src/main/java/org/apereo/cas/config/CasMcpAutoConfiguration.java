@@ -523,7 +523,7 @@ public class CasMcpAutoConfiguration {
      * @param mcpServerStreamableHttpProperties the MCP transport properties
      * @param casMcpAuditor                     the auditor of MCP requests
      * @param casMcpSessionRegistry             the sessions, each bound to the user who started it
-     * @param casMcpSharedCounters              the counts all nodes share
+     * @param throttledSubmissionsStore         the store of authentication throttling, which counts failed authentications
      * @param mcpTransportProvider              the Streamable HTTP transport, which closes the sessions that are no longer kept
      * @return the configurer
      */
@@ -536,8 +536,8 @@ public class CasMcpAutoConfiguration {
         final ObjectProvider<CasMcpAuditor> casMcpAuditor,
         @Qualifier("casMcpSessionRegistry")
         final CasMcpSessionRegistry casMcpSessionRegistry,
-        @Qualifier("casMcpSharedCounters")
-        final ObjectProvider<CasMcpSharedCounters> casMcpSharedCounters,
+        @Qualifier(ThrottledSubmissionsStore.BEAN_NAME)
+        final ObjectProvider<ThrottledSubmissionsStore> throttledSubmissionsStore,
         final ObjectProvider<WebMvcStreamableServerTransportProvider> mcpTransportProvider,
         @Qualifier(TenantsManager.BEAN_NAME)
         final ObjectProvider<TenantsManager> tenantsManager) {
@@ -551,7 +551,7 @@ public class CasMcpAutoConfiguration {
                         .requestMatchers(matcher).hasAnyAuthority(CasMcpBearerTokenAuthenticationFilter.ROLE_MCP_ADMIN,
                             CasMcpBearerTokenAuthenticationFilter.ROLE_MCP_OPERATOR, CasMcpBearerTokenAuthenticationFilter.MCP_OPERATOR_STEP_UP))
                     .httpBasic(customizer -> customizer.addObjectPostProcessor(new CasMcpBasicAuthenticationPostProcessor(matcher)))
-                    .addFilterAfter(new CasMcpAccessFilter(matcher, casProperties, casMcpAuditor, casMcpSharedCounters), SecurityContextHolderFilter.class)
+                    .addFilterAfter(new CasMcpAccessFilter(matcher, casProperties, casMcpAuditor, throttledSubmissionsStore), SecurityContextHolderFilter.class)
                     .addFilterAfter(new CasMcpEventStreamFilter(PathPatternRequestMatcher.withDefaults().matcher(HttpMethod.GET, endpoint)),
                         AuthorizationFilter.class)
                     .addFilterAfter(new CasMcpTenantFilter(matcher, tenantsManager, casMcpAuditor), CasMcpEventStreamFilter.class)

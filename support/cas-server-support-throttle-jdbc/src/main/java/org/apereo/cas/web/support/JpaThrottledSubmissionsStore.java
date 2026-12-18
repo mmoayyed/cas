@@ -69,16 +69,57 @@ public class JpaThrottledSubmissionsStore extends AbstractThrottledSubmissionsSt
      * keeping a lock still open for the key.
      *
      * @param submission the failure, without a lock
+     * @param reserved   whether the attempt was counted when it was reserved
      */
     @Override
-    public void recordFailure(final ThrottledSubmission submission) {
+    public void recordFailure(final ThrottledSubmission submission, final boolean reserved) {
         inTransaction(submission.getKey(), () -> {
             val existing = findForUpdate(submission.getKey());
             val failure = ThrottledSubmissionsStore.mergedFailure(submission,
-                Optional.ofNullable(existing).map(JpaThrottledSubmissionsStore::toThrottledSubmission).orElse(null), getFailureRange());
+                Optional.ofNullable(existing).map(JpaThrottledSubmissionsStore::toThrottledSubmission).orElse(null),
+                getFailureRange(submission), reserved);
             return store(existing, failure);
         });
         LOGGER.debug("Recorded throttled submission failure [{}]", submission.getKey());
+    }
+
+    /**
+     * Reserve the attempt while holding a row lock on the key's record.
+     *
+     * @param submission the attempt
+     * @param threshold  the most attempts a window may count
+     * @return true if the attempt was counted
+     */
+    @Override
+    public boolean reserve(final ThrottledSubmission submission, final int threshold) {
+        return Boolean.TRUE.equals(inTransaction(submission.getKey(), () -> {
+            val entity = findForUpdate(submission.getKey());
+            val reserved = ThrottledSubmissionsStore.reserved(submission,
+                Optional.ofNullable(entity).map(JpaThrottledSubmissionsStore::toThrottledSubmission).orElse(null),
+                threshold, getFailureRange(submission));
+            if (reserved != null) {
+                store(entity, reserved);
+            }
+            return reserved != null;
+        }));
+    }
+
+    /**
+     * Give the attempt's count back while holding a row lock on the key's record, removing a record left counting
+     * nothing.
+     *
+     * @param submission the attempt
+     */
+    @Override
+    public void giveBack(final ThrottledSubmission submission) {
+        inTransaction(submission.getKey(), () -> {
+            val entity = findForUpdate(submission.getKey());
+            if (entity != null) {
+                Optional.ofNullable(ThrottledSubmissionsStore.givenBack(toThrottledSubmission(entity)))
+                    .ifPresentOrElse(remaining -> write(entity, remaining), () -> entityManager.remove(entity));
+            }
+            return null;
+        });
     }
 
     /**
@@ -113,13 +154,18 @@ public class JpaThrottledSubmissionsStore extends AbstractThrottledSubmissionsSt
     public void release() {
         val now = Instant.now(Clock.systemUTC());
         val cutOff = now.minus(getFailureRange());
+        val accountCutOff = now.minus(getFailureRange(ThrottledSubmission.builder().key(ThrottledSubmission.ACCOUNT_KEY_PREFIX).build()));
         val forgotten = now.minus(getLockHistoryRetention());
         val removed = transactionTemplate.execute(_ -> entityManager
             .createQuery("DELETE FROM " + ENTITY_NAME + " r WHERE (r.expirationDate IS NULL OR r.expirationDate < :now) "
-                + "AND r.submissionDate < :cutOff AND (r.locks = 0 OR (r.submissionDate < :forgotten "
+                + "AND ((r.submissionKey NOT LIKE :accounts AND r.submissionDate < :cutOff) "
+                + "OR (r.submissionKey LIKE :accounts AND r.submissionDate < :accountCutOff)) "
+                + "AND (r.locks = 0 OR (r.submissionDate < :forgotten "
                 + "AND (r.expirationDate IS NULL OR r.expirationDate < :forgotten)))")
             .setParameter("now", now)
             .setParameter("cutOff", cutOff)
+            .setParameter("accountCutOff", accountCutOff)
+            .setParameter("accounts", ThrottledSubmission.ACCOUNT_KEY_PREFIX + '%')
             .setParameter("forgotten", forgotten)
             .executeUpdate());
         LOGGER.debug("Released [{}] throttled submission(s)", removed);
