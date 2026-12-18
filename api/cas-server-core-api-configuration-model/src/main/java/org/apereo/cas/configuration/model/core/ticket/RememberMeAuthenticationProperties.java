@@ -48,6 +48,7 @@ public class RememberMeAuthenticationProperties implements Serializable {
      * Regular expression that, when defined,
      * forces CAS to create a remember-me authentication
      * session if the current client ip (remote) address matches this pattern.
+     * The pattern is an IP address, a CIDR range, or a regular expression that must match the entire address.
      * If a match is not found, remember-me is ignored.
      * If left undefined, remember-me authentication
      * will proceed with the default CAS behavior.

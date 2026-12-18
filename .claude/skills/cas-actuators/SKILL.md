@@ -34,12 +34,10 @@ description: "Review and change CAS actuator endpoints: the security filter chai
   a raw `Environment.getProperty` call and maps `UNRESTRICTED`/`READ_ONLY` to `permitAll`.
   Relaxed spellings of that key are not seen (fail-closed), but the canonical spelling turns a
   Boot-level exposure decision into anonymous Spring Security access.
-- `IP_ADDRESS` access is evaluated by `IpAddressAuthorizationManager`, which reads
-  `cas.audit.engine.alternate-client-addr-header-name` (default `X-Forwarded-For`) straight off the
-  request. This is intentional and is NOT a CAS defect: the fronting proxy, load balancer and
-  external boot configuration are expected to set that header as a trusted header, or to blank it
-  out and let Tomcat's own valves resolve the client address. Configuring that correctly is left to
-  the deployer, so do not report header spoofing here as a finding.
+- For `IP_ADDRESS` access, `IpAddressAuthorizationManager` uses the servlet remote address by default.
+  Configure trusted proxies in the container. Only set `cas.audit.engine.alternate-client-addr-header-name`
+  when a trusted proxy overwrites that header on every request. `RegexUtils.matchesIpAddress` matches an
+  address, a CIDR range or a regular expression covering the entire address.
 - `BaseCasRestActuatorEndpoint` endpoints are NOT Spring Boot operations. They are discovered by
   CAS's own `RestActuatorEndpointDiscoverer`, mapped by `RestActuatorEndpointHandlerMapping`, and
   their handlers are Spring MVC mappings rather than `@ReadOperation`/`@WriteOperation` methods.

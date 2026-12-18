@@ -3,6 +3,7 @@ package org.apereo.cas.support.oauth.web.response.accesstoken;
 import module java.base;
 import org.apereo.cas.AbstractOAuth20Tests;
 import org.apereo.cas.services.DefaultRegisteredServiceProperty;
+import org.apereo.cas.services.DenyAllAttributeReleasePolicy;
 import org.apereo.cas.services.RegisteredServiceProperty;
 import org.apereo.cas.services.RegisteredServiceTestUtils;
 import org.apereo.cas.support.oauth.OAuth20Constants;
@@ -217,6 +218,22 @@ class OAuth20JwtAccessTokenEncoderTests {
                 .encode(accessToken.getId());
             val claims = JwtClaims.parse(JwtBuilder.parse(encodedAccessToken).toString());
             assertEquals(thumbprint, ((Map<?, ?>) claims.getClaimValue("cnf")).get("x5t#S256"));
+        }
+
+        @Test
+        void verifyActorIsKeptWhenNoAttributesAreReleased() throws Throwable {
+            val actor = Map.<String, Object>of(OAuth20Constants.CLAIM_SUB, "actor", OAuth20Constants.CLIENT_ID, "actor-client");
+            val authentication = RegisteredServiceTestUtils.getAuthentication(RegisteredServiceTestUtils.getPrincipal("casuser"),
+                Map.of(OAuth20Constants.CLAIM_ACT, List.of(actor)));
+            val accessToken = getAccessToken(authentication, RegisteredServiceTestUtils.CONST_TEST_URL, UUID.randomUUID().toString());
+            when(accessToken.getAuthentication()).thenReturn(authentication);
+            val registeredService = getRegisteredServiceForJwtAccessTokenWithoutKeys(accessToken);
+            registeredService.setAttributeReleasePolicy(new DenyAllAttributeReleasePolicy());
+            servicesManager.save(registeredService);
+            val encodedAccessToken = OAuth20JwtAccessTokenEncoder.toEncodableCipher(configurationContext, registeredService, accessToken)
+                .encode(accessToken.getId());
+            val claims = JwtClaims.parse(JwtBuilder.parse(encodedAccessToken).toString());
+            assertEquals(actor, claims.getClaimValue(OAuth20Constants.CLAIM_ACT));
         }
     }
 

@@ -5,6 +5,7 @@ import org.apereo.cas.configuration.model.support.themes.ThemeProperties;
 import org.apereo.cas.util.http.HttpRequestUtils;
 import org.apereo.cas.web.flow.CasWebflowExecutionPlan;
 import org.apereo.cas.web.support.WebUtils;
+import org.apereo.cas.web.theme.AbstractThemeResolver;
 import org.apereo.cas.web.theme.ThemeResolver;
 import org.apereo.cas.web.theme.ThemeSource;
 import com.google.common.primitives.Ints;
@@ -38,8 +39,6 @@ public class CasThymeleafTemplatesDirector {
      * Theme property that turns the theme builder on or off.
      */
     public static final String THEME_PROPERTY_THEME_BUILDER_ENABLED = "cas.theme-builder.enabled";
-
-    private static final Pattern THEME_NAME_PATTERN = Pattern.compile("[\\w.\\-]+");
 
     private static final Pattern THEME_PROPERTY_PATTERN = Pattern.compile("^(#\\s*)?(cas\\.[\\w.\\-]+)\\s*=(.*)$");
 
@@ -223,7 +222,7 @@ public class CasThymeleafTemplatesDirector {
             .toList();
         val themeName = StringUtils.defaultString(themeResolver.getObject().resolveThemeName(request));
         return Map.of(
-            "theme", THEME_NAME_PATTERN.matcher(themeName).matches() ? themeName : ThemeProperties.DEFAULT_THEME_NAME,
+            "theme", AbstractThemeResolver.isValidThemeName(themeName) ? themeName : ThemeProperties.DEFAULT_THEME_NAME,
             "properties", properties);
     }
 

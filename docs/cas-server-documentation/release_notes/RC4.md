@@ -685,6 +685,9 @@ one-time codes can be added when `cas.authn.mfa.simple.mail.accepted-email-patte
 ### OAuth & OpenID Connect
 {: .changed data-area="oidc"}
 
+- {: .fixed data-area="oidc"} OAuth validates error redirects against the registered client and binds authorization
+  codes to their original redirect URI. Public clients must save the replacement refresh token after each refresh.
+  Rotating a token no longer extends the grant's maximum lifetime.
 - {: .fixed data-area="oidc"} Clients registered [dynamically](../authentication/OIDC-Authentication-Dynamic-Registration.html),
   from [client ID metadata documents](../authentication/OIDC-Authentication-Client-ID-Metadata-Documents.html) or
   automatically through [OpenID Federation](../authentication/OIDC-Authentication-Federation.html) are no
@@ -1216,6 +1219,9 @@ one-time codes can be added when `cas.authn.mfa.simple.mail.accepted-email-patte
 ### Authentication and Session Security
 {: .changed data-area="authentication"}
 
+- {: .action data-area="authentication"} CAS and [SPNEGO](../authentication/SPNEGO-Authentication.html) now use the
+  servlet container's client address by default. Review trusted proxies and make sure IP patterns match the entire
+  address. SPNEGO keeps the realm or domain on names from outside the configured realms and domains.
 - {: .fixed data-area="authentication"} `ALLOW` and `DENY` work as the expired CRL policy of
   [X.509 authentication](../authentication/X509-Authentication-CRL.html) (`cas.authn.x509.crl-expired-policy`{: .cas-setting},
   `cas.authn.x509.crl-resource-expired-policy`{: .cas-setting}); `ALLOW` used to refuse the login.

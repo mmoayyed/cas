@@ -8,6 +8,7 @@ import org.apereo.cas.authentication.handler.support.AbstractPreAndPostProcessin
 import org.apereo.cas.authentication.principal.Principal;
 import org.apereo.cas.authentication.principal.PrincipalFactory;
 import org.apereo.cas.authentication.principal.Service;
+import org.apereo.cas.configuration.model.support.spnego.SpnegoAuthenticationProperties;
 import org.apereo.cas.configuration.model.support.spnego.SpnegoProperties;
 import org.apereo.cas.configuration.support.Beans;
 import org.apereo.cas.support.spnego.authentication.principal.SpnegoCredential;
@@ -17,7 +18,10 @@ import jcifs.spnego.Authentication;
 import jcifs.spnego.AuthenticationException;
 import lombok.extern.slf4j.Slf4j;
 import lombok.val;
+import org.apache.commons.lang3.StringUtils;
+import org.apache.commons.lang3.Strings;
 import org.jspecify.annotations.Nullable;
+import javax.security.auth.kerberos.KerberosPrincipal;
 
 /**
  * Implementation of an AuthenticationHandler for SPNEGO supports. This Handler
@@ -125,6 +129,18 @@ public class JcifsSpnegoAuthenticationHandler extends AbstractPreAndPostProcessi
         return SpnegoCredential.class.isAssignableFrom(clazz);
     }
 
+    /**
+     * Create the principal from the authenticated name.
+     * Unless the domain name is to be kept, the realm or domain is removed only when it is
+     * one that CAS is configured for: the Kerberos realm, the default realm of the Kerberos
+     * configuration, the realm of a service principal or a JCIFS domain. A name from any other realm or domain keeps it, so that it cannot
+     * be mistaken for a local account with the same name.
+     *
+     * @param name   the authenticated name
+     * @param isNtlm whether the name comes from NTLM
+     * @return the principal
+     * @throws Throwable the throwable
+     */
     protected @Nullable Principal getPrincipal(final String name, final boolean isNtlm) throws Throwable {
         if (spnegoProperties.isPrincipalWithDomainName()) {
             return this.principalFactory.createPrincipal(name);
@@ -132,13 +148,48 @@ public class JcifsSpnegoAuthenticationHandler extends AbstractPreAndPostProcessi
         if (isNtlm) {
             if (RegexUtils.createPattern("\\S+\\\\\\S+").matcher(name).matches()) {
                 val splitList = Splitter.on(RegexUtils.createPattern("\\\\")).splitToList(name);
-                if (splitList.size() == 2) {
+                if (splitList.size() == 2 && isLocalDomain(splitList.getFirst())) {
                     return this.principalFactory.createPrincipal(splitList.get(1));
                 }
             }
             return this.principalFactory.createPrincipal(name);
         }
-        val splitList = Splitter.on("@").splitToList(name);
-        return this.principalFactory.createPrincipal(splitList.getFirst());
+        val realmIndex = name.lastIndexOf('@');
+        if (realmIndex > 0 && isLocalRealm(name.substring(realmIndex + 1))) {
+            return this.principalFactory.createPrincipal(name.substring(0, realmIndex));
+        }
+        return this.principalFactory.createPrincipal(name);
+    }
+
+    private boolean isLocalRealm(final String realm) {
+        return Stream.concat(Stream.of(spnegoProperties.getSystem().getKerberosRealm(), getDefaultKerberosRealm()),
+                spnegoProperties.getProperties()
+                    .stream()
+                    .map(SpnegoAuthenticationProperties::getJcifsServicePrincipal)
+                    .map(servicePrincipal -> StringUtils.substringAfterLast(servicePrincipal, "@")))
+            .filter(StringUtils::isNotBlank)
+            .anyMatch(localRealm -> Strings.CI.equals(localRealm, realm));
+    }
+
+    /**
+     * The default realm of the Kerberos configuration, such as the default realm of the Kerberos configuration file.
+     *
+     * @return the default realm, or blank when there is none
+     */
+    private static String getDefaultKerberosRealm() {
+        try {
+            return new KerberosPrincipal("cas").getRealm();
+        } catch (final Exception e) {
+            LOGGER.trace("No default Kerberos realm is available: [{}]", e.getMessage());
+            return StringUtils.EMPTY;
+        }
+    }
+
+    private boolean isLocalDomain(final String domain) {
+        return spnegoProperties.getProperties()
+            .stream()
+            .map(SpnegoAuthenticationProperties::getJcifsDomain)
+            .filter(StringUtils::isNotBlank)
+            .anyMatch(localDomain -> Strings.CI.equals(localDomain, domain));
     }
 }

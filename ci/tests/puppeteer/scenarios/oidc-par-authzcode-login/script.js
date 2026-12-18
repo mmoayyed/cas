@@ -431,6 +431,69 @@ async function verifyClientAttestationWithPushedAuthorization(attester) {
     await cas.closeBrowser(browser);
 }
 
+/**
+ * A request_uri is bound to the client that pushed it (RFC 9126, section 4): presented with the client_id of another
+ * client, even one with a redirect URI of its own, CAS answers with its 401 error page before any login, and nothing is
+ * sent to the redirect URI of either client. Looking the pushed request up does not use it, so its own client can still
+ * use it once, after which it is gone.
+ */
+async function verifyPushedRequestOfAnotherClientIsRefused() {
+    const browser = await cas.newBrowser(cas.browserOptions());
+    try {
+        const page = await cas.newPage(browser);
+        await cas.gotoLogout(page);
+
+        const redirectUrl = "https://localhost:9859/anything/cas";
+        const requestUri = await sendPushAuthorizationRequest(redirectUrl);
+        assert(requestUri !== undefined && requestUri !== null && requestUri.length > 0, "Request URI is missing");
+
+        const callbacks = [];
+        const recordCallback = (request) => {
+            if (request.url().startsWith("https://localhost:9859/")) {
+                callbacks.push(request.url());
+            }
+        };
+        page.on("request", recordCallback);
+        await cas.log(`Client attested presents ${requestUri}, which client pushed`);
+        const otherRedirectUrl = "https://localhost:9859/anything/attested";
+        const response = await cas.goto(page, `${ISSUER}/oidcAuthorize?response_type=code&client_id=attested&scope=openid`
+            + `&redirect_uri=${encodeURIComponent(otherRedirectUrl)}&state=${await cas.randomWord(12, false)}`
+            + `&request_uri=${encodeURIComponent(requestUri)}`);
+        await cas.sleep(2000);
+        page.off("request", recordCallback);
+        assert(response !== null, "The authorization request was not answered");
+        assert.equal(response.status(), 401);
+        await cas.assertPageUrlStartsWith(page, `${ISSUER}/oidcAuthorize`);
+        await cas.assertMissingParameter(page, "code");
+        await cas.assertInnerTextContains(page, "body", "Application Not Authorized to Use CAS");
+        assert(!await cas.isVisible(page, "#username"), "The request must be refused before any login");
+        assert.deepStrictEqual(callbacks, [], `Nothing may be sent to a redirect URI: ${callbacks}`);
+
+        await cas.log("The client that pushed the request can still use it");
+        const code = await authorizeWithRequestUri(page, "client", requestUri);
+        await cas.assertPageUrlStartsWith(page, redirectUrl);
+        const tokenResponse = await post(TOKEN_ENDPOINT, new URLSearchParams({
+            grant_type: "authorization_code",
+            client_id: "client",
+            client_secret: "secret",
+            redirect_uri: redirectUrl,
+            code
+        }));
+        assert.equal(tokenResponse.status, 200);
+        assert(tokenResponse.data.access_token !== undefined);
+        const idToken = await cas.decodeJwt(tokenResponse.data.id_token);
+        assert.equal(idToken.aud, "client");
+
+        await cas.log("The pushed request was used once and is gone");
+        const reused = await cas.goto(page, `${ISSUER}/oidcAuthorize?response_type=code&client_id=client&request_uri=${encodeURIComponent(requestUri)}`);
+        await cas.sleep(1000);
+        assert.equal(reused.status(), 401);
+        await cas.assertMissingParameter(page, "code");
+    } finally {
+        await cas.closeBrowser(browser);
+    }
+}
+
 async function verifyClientAttestation() {
     const attester = await loadAttester("attester");
     await verifyClientAttestationDiscovery();
@@ -442,5 +505,6 @@ async function verifyClientAttestation() {
 (async () => {
     await verifyPushAuthorizationRequestSuccess();
     await verifyPushAuthorizationFailure();
+    await verifyPushedRequestOfAnotherClientIsRefused();
     await verifyClientAttestation();
 })();

@@ -12,6 +12,7 @@ import org.apereo.cas.services.RegisteredServiceProperty.RegisteredServiceProper
 import org.apereo.cas.support.oauth.OAuth20Constants;
 import org.apereo.cas.support.oauth.services.OAuthRegisteredService;
 import org.apereo.cas.support.oauth.web.OAuth20RequestParameterResolver;
+import org.apereo.cas.support.oauth.web.response.accesstoken.ext.AccessTokenRequestContext;
 import org.apereo.cas.support.oauth.web.views.OAuth20ConsentApprovalViewResolver;
 import org.apereo.cas.ticket.TicketFactory;
 import org.apereo.cas.ticket.registry.TicketRegistry;
@@ -19,7 +20,7 @@ import org.apereo.cas.util.function.FunctionUtils;
 import org.apereo.cas.web.CasSessionStore;
 import lombok.extern.slf4j.Slf4j;
 import lombok.val;
-import org.jooq.lambda.Unchecked;
+import org.apache.commons.lang3.StringUtils;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
@@ -93,6 +94,58 @@ public class OidcConsentApprovalViewResolver extends OAuth20ConsentApprovalViewR
             });
     }
 
+    /**
+     * The scopes of an authorization request that refers to a pushed request with {@code request_uri} are the pushed
+     * ones (RFC 9126, section 4), so they are part of the approval with the scopes of the authorize URL: otherwise a
+     * decision remembered for some scopes would approve a later pushed request for more.
+     *
+     * @param request the request
+     * @param service the service
+     * @return the scopes
+     */
+    @Override
+    protected Set<String> resolveSupportedScopes(final HttpServletRequest request, final OAuthRegisteredService service) {
+        val supportedScopes = super.resolveSupportedScopes(request, service);
+        resolvePushedAuthorizationRequest(request).ifPresent(holder -> holder.getScopes()
+            .stream()
+            .filter(service.getScopes()::contains)
+            .forEach(supportedScopes::add));
+        return supportedScopes;
+    }
+
+    /**
+     * The resources of a pushed authorization request are part of the approval, as are its scopes.
+     *
+     * @param request the request
+     * @return the requested resources
+     */
+    @Override
+    protected Set<String> resolveRequestedResources(final HttpServletRequest request) {
+        val resources = super.resolveRequestedResources(request);
+        resolvePushedAuthorizationRequest(request).ifPresent(holder -> resources.addAll(holder.getResources()));
+        return resources;
+    }
+
+    private Optional<AccessTokenRequestContext> resolvePushedAuthorizationRequest(final HttpServletRequest request) {
+        val uri = request.getParameter(OidcConstants.REQUEST_URI);
+        if (StringUtils.isBlank(uri)) {
+            return Optional.empty();
+        }
+        val clientId = oauthRequestParameterResolver.resolveRequestParameter(request, OAuth20Constants.CLIENT_ID).orElse(StringUtils.EMPTY);
+        return Optional.ofNullable(FunctionUtils.doAndHandle(() -> {
+            if (request.getAttribute(OidcPushedAuthorizationRequest.class.getName()) instanceof final AccessTokenRequestContext validated) {
+                return validated;
+            }
+            val authzRequest = ticketRegistry.getTicket(uri, OidcPushedAuthorizationRequest.class);
+            val uriFactory = (OidcPushedAuthorizationRequestFactory) ticketFactory.get(OidcPushedAuthorizationRequest.class);
+            return uriFactory.toAccessTokenRequest(authzRequest);
+        }, _ -> {
+            LOGGER.debug("Unable to read pushed authorization request for client [{}]", clientId);
+            return null;
+        }).get())
+            .filter(holder -> clientId.equals(holder.getClientId()));
+    }
+
     @Override
     protected String getApprovalViewName() {
         return OidcConstants.CONFIRM_VIEW;
@@ -122,16 +175,10 @@ public class OidcConsentApprovalViewResolver extends OAuth20ConsentApprovalViewR
 
             val requestedScopes = oauthRequestParameterResolver.resolveRequestedScopes(request);
             val userInfoClaims = oauthRequestParameterResolver.resolveUserInfoRequestClaims(request);
-            Optional.ofNullable(request.getParameter(OidcConstants.REQUEST_URI)).ifPresent(Unchecked.consumer(uri -> {
-                val authzRequest = ticketRegistry.getTicket(uri, OidcPushedAuthorizationRequest.class);
-                val uriFactory = (OidcPushedAuthorizationRequestFactory) ticketFactory.get(OidcPushedAuthorizationRequest.class);
-                val holder = uriFactory.toAccessTokenRequest(authzRequest);
+            resolvePushedAuthorizationRequest(request).ifPresent(holder -> {
                 userInfoClaims.addAll(holder.getClaims().keySet());
                 requestedScopes.addAll(holder.getScopes());
-                val resources = new TreeSet<>(holder.getResources());
-                resources.addAll(resolveRequestedResources(request));
-                model.put("resources", resources);
-            }));
+            });
             supportedScopes.retainAll(requestedScopes);
             supportedScopes.add(OidcConstants.StandardScopes.OPENID.getScope());
             model.put("scopes", supportedScopes);

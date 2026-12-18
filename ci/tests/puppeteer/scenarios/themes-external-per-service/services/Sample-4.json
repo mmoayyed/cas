@@ -1,0 +1,9 @@
+{
+  "@class": "org.apereo.cas.services.CasRegisteredService",
+  "serviceId": "^https://localhost:9859/anything/postthemed.*",
+  "id": 4,
+  "name": "Sample",
+  "evaluationOrder": 1,
+  "theme": "fancy",
+  "responseType": "POST"
+}

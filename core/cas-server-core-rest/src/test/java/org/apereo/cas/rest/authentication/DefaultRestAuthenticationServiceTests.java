@@ -3,6 +3,7 @@ package org.apereo.cas.rest.authentication;
 import module java.base;
 import org.apereo.cas.authentication.AcceptUsersAuthenticationHandler;
 import org.apereo.cas.authentication.AuthenticationEventExecutionPlanConfigurer;
+import org.apereo.cas.authentication.AuthenticationException;
 import org.apereo.cas.authentication.AuthenticationPolicy;
 import org.apereo.cas.authentication.AuthenticationPolicyExecutionResult;
 import org.apereo.cas.authentication.AuthenticationResult;
@@ -167,6 +168,43 @@ class DefaultRestAuthenticationServiceTests {
             same(authenticationResultBuilder), any(Credential[].class));
         verify(authenticationSystemSupport).finalizeAllAuthenticationTransactions(authenticationResultBuilder, service);
         verify(authenticationSystemSupport, never()).finalizeAuthenticationTransaction(any(), anyCollection());
+    }
+
+    @Test
+    void verifyAuthenticationRefusedByRestPolicy() throws Throwable {
+        val authenticationSystemSupport = mock(AuthenticationSystemSupport.class);
+        val credentialFactory = mock(RestHttpRequestCredentialFactory.class);
+        val serviceFactory = mock(ServiceFactory.class);
+        val triggerSelectionStrategy = mock(MultifactorAuthenticationTriggerSelectionStrategy.class);
+        val servicesManager = mock(ServicesManager.class);
+        val requestedContextValidator = mock(RequestedAuthenticationContextValidator.class);
+        val applicationContext = mock(ConfigurableApplicationContext.class);
+        val service = CoreAuthenticationTestUtils.getWebApplicationService();
+        val request = new MockHttpServletRequest();
+        val response = new MockHttpServletResponse();
+        val body = new LinkedMultiValueMap<String, String>();
+        val primaryCredential = new UsernamePasswordCredential("casuser", "Mellon");
+
+        when(credentialFactory.fromRequest(request, body)).thenReturn(List.of(primaryCredential));
+        when(serviceFactory.createService(request)).thenReturn(service);
+
+        val authentication = CoreAuthenticationTestUtils.getAuthentication("casuser");
+        val authenticationResultBuilder = mock(AuthenticationResultBuilder.class);
+        when(authenticationSystemSupport.handleInitialAuthenticationTransaction(eq(service), any(Credential[].class)))
+            .thenReturn(authenticationResultBuilder);
+        when(authenticationResultBuilder.getInitialAuthentication()).thenReturn(Optional.of(authentication));
+        val authenticationResult = mock(AuthenticationResult.class);
+        when(authenticationSystemSupport.finalizeAllAuthenticationTransactions(authenticationResultBuilder, service))
+            .thenReturn(authenticationResult);
+        when(requestedContextValidator.validateAuthenticationContext(request, response, null, authentication, service))
+            .thenReturn(AuthenticationContextValidationResult.builder().success(true).build());
+
+        val authenticationService = new DefaultRestAuthenticationService(authenticationSystemSupport, credentialFactory,
+            serviceFactory, triggerSelectionStrategy, servicesManager, requestedContextValidator,
+            AuthenticationPolicy.neverSatisfied(), applicationContext);
+        assertThrows(AuthenticationException.class, () -> authenticationService.authenticate(body, request, response));
+        verify(authenticationSystemSupport, never()).finalizeAllAuthenticationTransactions(any(), any());
+        verifyNoInteractions(triggerSelectionStrategy);
     }
 
     private static final class TestMultifactorCredential extends BasicIdentifiableCredential

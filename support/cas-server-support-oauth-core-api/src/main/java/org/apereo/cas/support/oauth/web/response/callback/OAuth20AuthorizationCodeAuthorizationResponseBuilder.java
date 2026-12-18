@@ -4,6 +4,7 @@ import module java.base;
 import org.apereo.cas.audit.AuditActionResolvers;
 import org.apereo.cas.audit.AuditResourceResolvers;
 import org.apereo.cas.audit.AuditableActions;
+import org.apereo.cas.authentication.DefaultAuthenticationBuilder;
 import org.apereo.cas.support.oauth.OAuth20Constants;
 import org.apereo.cas.support.oauth.OAuth20ResponseTypes;
 import org.apereo.cas.support.oauth.util.OAuth20Utils;
@@ -51,7 +52,9 @@ public class OAuth20AuthorizationCodeAuthorizationResponseBuilder extends BaseOA
     }
 
     protected OAuth20Code createOAuthCode(final AccessTokenRequestContext tokenRequestContext) throws Throwable {
-        val authentication = tokenRequestContext.getAuthentication();
+        val authentication = DefaultAuthenticationBuilder.newInstance(tokenRequestContext.getAuthentication())
+            .addAttribute(OAuth20Constants.REDIRECT_URI, tokenRequestContext.getRedirectUri())
+            .build();
         val factory = (OAuth20CodeFactory) configurationContext.getTicketFactory().get(OAuth20Code.class);
         val code = factory.create(tokenRequestContext.getService(), authentication,
             tokenRequestContext.getTicketGrantingTicket(), tokenRequestContext.getScopes(), tokenRequestContext.getResources(),

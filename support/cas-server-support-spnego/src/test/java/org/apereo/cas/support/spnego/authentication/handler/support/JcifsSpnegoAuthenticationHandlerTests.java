@@ -5,6 +5,7 @@ import org.apereo.cas.authentication.Credential;
 import org.apereo.cas.authentication.credential.UsernamePasswordCredential;
 import org.apereo.cas.authentication.principal.PrincipalFactoryUtils;
 import org.apereo.cas.authentication.principal.Service;
+import org.apereo.cas.configuration.model.support.spnego.SpnegoAuthenticationProperties;
 import org.apereo.cas.configuration.model.support.spnego.SpnegoProperties;
 import org.apereo.cas.support.spnego.MockJcifsAuthentication;
 import org.apereo.cas.support.spnego.MockUnsuccessfulJcifsAuthentication;
@@ -118,12 +119,36 @@ class JcifsSpnegoAuthenticationHandlerTests {
         assertEquals(factory.createPrincipal(USERNAME), handlerNoDomain.getPrincipal(myKerberosUser, false));
     }
 
+    @Test
+    void verifyForeignRealmsAndDomainsKeepFullName() throws Throwable {
+        val queue = new ArrayBlockingQueue<List<Authentication>>(POOL_SIZE);
+        val factory = PrincipalFactoryUtils.newPrincipalFactory();
+        val handler = new JcifsSpnegoAuthenticationHandler(getProperties(false, true), factory, queue);
+        assertEquals(factory.createPrincipal(USERNAME), handler.getPrincipal("Username@domain.com", false));
+        assertEquals(factory.createPrincipal(USERNAME), handler.getPrincipal("Username@EXAMPLE.ORG", false));
+        assertEquals(factory.createPrincipal(USERNAME), handler.getPrincipal("domain\\Username", true));
+        assertEquals(factory.createPrincipal("Username@FOREIGN.REALM"), handler.getPrincipal("Username@FOREIGN.REALM", false));
+        assertEquals(factory.createPrincipal("FOREIGN\\Username"), handler.getPrincipal("FOREIGN\\Username", true));
+        assertEquals(factory.createPrincipal("Username@example.net"), handler.getPrincipal("Username@example.net@DOMAIN.COM", false));
+
+        val properties = getProperties(false, true);
+        properties.getSystem().setKerberosRealm(StringUtils.EMPTY);
+        properties.getProperties().add(new SpnegoAuthenticationProperties().setJcifsServicePrincipal("HTTP/cas.example.org"));
+        val handlerWithoutSystemRealm = new JcifsSpnegoAuthenticationHandler(properties, factory, queue);
+        assertEquals(factory.createPrincipal(USERNAME), handlerWithoutSystemRealm.getPrincipal("Username@EXAMPLE.ORG", false));
+        assertEquals(factory.createPrincipal("Username@DOMAIN.COM"), handlerWithoutSystemRealm.getPrincipal("Username@DOMAIN.COM", false));
+    }
+
     private static SpnegoProperties getProperties(final boolean principalWithDomainName, final boolean ntlmAllowed) {
         val prop = new SpnegoProperties();
         prop.setName(StringUtils.EMPTY);
         prop.setOrder(0);
         prop.setPrincipalWithDomainName(principalWithDomainName);
         prop.setNtlmAllowed(ntlmAllowed);
+        prop.getSystem().setKerberosRealm("DOMAIN.COM");
+        prop.getProperties().add(new SpnegoAuthenticationProperties()
+            .setJcifsDomain("DOMAIN")
+            .setJcifsServicePrincipal("HTTP/cas.example.org@EXAMPLE.ORG"));
         return prop;
     }
 }

@@ -72,7 +72,8 @@ public class MultifactorAuthenticationProviderBypassProperties implements Serial
 
     /**
      * Skip multifactor authentication if the http request's remote address or host
-     * matches the value defined here. The value may be specified as a regular expression.
+     * matches the value defined here. The value may be an IP address, a CIDR range,
+     * or a regular expression that must match the entire address or host.
      */
     @RegularExpressionCapable
     private String httpRequestRemoteAddress;

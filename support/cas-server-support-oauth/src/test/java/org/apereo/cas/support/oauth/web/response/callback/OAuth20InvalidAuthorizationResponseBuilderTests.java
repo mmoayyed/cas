@@ -43,11 +43,40 @@ class OAuth20InvalidAuthorizationResponseBuilderTests extends AbstractOAuth20Tes
     }
 
     @Test
+    void verifyUnregisteredCallbackIsRefused() throws Throwable {
+        val service = addRegisteredService();
+        val request = new MockHttpServletRequest();
+        request.addParameter(OAuth20Constants.CLIENT_ID, service.getClientId());
+        request.addParameter(OAuth20Constants.REDIRECT_URI, OTHER_REDIRECT_URI);
+        request.setAttribute(OAuth20Constants.ERROR, OAuth20Constants.UNSUPPORTED_RESPONSE_TYPE);
+        request.setAttribute(OAuth20Constants.ERROR_WITH_CALLBACK, true);
+
+        assertEquals(CasWebflowConstants.VIEW_ID_SERVICE_ERROR,
+            oauthInvalidAuthorizationBuilder.build(request).getViewName());
+    }
+
+    @Test
+    void verifyCallbackFromRequestObject() throws Throwable {
+        val service = addRegisteredService();
+        val request = new MockHttpServletRequest();
+        val claims = """
+            {"client_id":"%s","redirect_uri":"%s"}""".formatted(service.getClientId(), REDIRECT_URI);
+        request.addParameter(OAuth20Constants.REQUEST, accessTokenJwtBuilder.getDefaultTokenCipherExecutor().encode(claims));
+        request.addParameter(OAuth20Constants.CLIENT_ID, service.getClientId());
+        request.addParameter(OAuth20Constants.REDIRECT_URI, OTHER_REDIRECT_URI);
+        request.setAttribute(OAuth20Constants.ERROR, OAuth20Constants.UNSUPPORTED_RESPONSE_TYPE);
+        request.setAttribute(OAuth20Constants.ERROR_WITH_CALLBACK, true);
+
+        val mv = oauthInvalidAuthorizationBuilder.build(request);
+        assertEquals(REDIRECT_URI, assertInstanceOf(RedirectView.class, mv.getView()).getUrl());
+    }
+
+    @Test
     void verifyRequestWithCallbackAndDescription() throws Throwable {
         val service = addRegisteredService();
         val request = new MockHttpServletRequest();
         request.addParameter(OAuth20Constants.CLIENT_ID, service.getClientId());
-        request.addParameter(OAuth20Constants.REDIRECT_URI, "https://github.com/apereo/cas");
+        request.addParameter(OAuth20Constants.REDIRECT_URI, REDIRECT_URI);
 
         assertFalse(oauthInvalidAuthorizationBuilder.supports(request));
 
@@ -59,7 +88,7 @@ class OAuth20InvalidAuthorizationResponseBuilderTests extends AbstractOAuth20Tes
         val mv = oauthInvalidAuthorizationBuilder.build(request);
         assertInstanceOf(RedirectView.class, mv.getView());
         val mvView = (RedirectView) mv.getView();
-        assertEquals("https://github.com/apereo/cas", mvView.getUrl());
+        assertEquals(REDIRECT_URI, mvView.getUrl());
         assertTrue(mv.getModel().containsKey(OAuth20Constants.ERROR));
         assertTrue(mv.getModel().containsKey(OAuth20Constants.ERROR_DESCRIPTION));
         assertFalse(mv.getModel().containsKey(OAuth20Constants.STATE));
@@ -75,7 +104,7 @@ class OAuth20InvalidAuthorizationResponseBuilderTests extends AbstractOAuth20Tes
         val service = addRegisteredService();
         val request = new MockHttpServletRequest();
         request.addParameter(OAuth20Constants.CLIENT_ID, service.getClientId());
-        request.addParameter(OAuth20Constants.REDIRECT_URI, "https://github.com/apereo/cas");
+        request.addParameter(OAuth20Constants.REDIRECT_URI, REDIRECT_URI);
         request.addParameter(OAuth20Constants.STATE, "abcdefgh");
         request.addParameter(OAuth20Constants.RESPONSE_MODE, OAuth20ResponseModeTypes.FORM_POST.getType());
         request.addParameter("ParameterWhichShouldNotComingBack", "notAtAll");
@@ -92,7 +121,7 @@ class OAuth20InvalidAuthorizationResponseBuilderTests extends AbstractOAuth20Tes
         assertTrue(mv.getModel().containsKey("parameters"));
 
         val originalUrl = mv.getModel().get("originalUrl");
-        assertEquals("https://github.com/apereo/cas", originalUrl);
+        assertEquals(REDIRECT_URI, originalUrl);
         val parameters = (Map) mv.getModel().get("parameters");
 
         assertTrue(parameters.containsKey(OAuth20Constants.ERROR));

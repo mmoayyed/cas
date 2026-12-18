@@ -81,7 +81,7 @@ public class JsonResourceAuthenticationHandler extends AbstractUsernamePasswordA
 
         val clientInfo = ClientInfoHolder.getClientInfo();
         if (clientInfo != null && StringUtils.isNotBlank(account.getLocation())
-            && !RegexUtils.find(account.getLocation(), clientInfo.getClientIpAddress())) {
+            && !RegexUtils.matchesIpAddress(account.getLocation(), clientInfo.getClientIpAddress())) {
             throw new InvalidLoginLocationException("Unable to login from this location");
         }
 

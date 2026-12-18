@@ -69,7 +69,7 @@ public class DefaultRegisteredServiceTicketGrantingTicketExpirationPolicy implem
             val timeToLive = ipAddresses
                 .keySet()
                 .stream()
-                .filter(u -> RegexUtils.find(u, clientInfo.getClientIpAddress()))
+                .filter(u -> RegexUtils.matchesIpAddress(u, clientInfo.getClientIpAddress()))
                 .findFirst()
                 .map(u -> ipAddresses.get(u))
                 .orElse(-1L);

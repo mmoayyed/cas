@@ -62,7 +62,7 @@ public class OAuth20RevocationEndpointController<T extends OAuth20ConfigurationC
         val registeredService = getRegisteredServiceByClientId(clientId);
         RegisteredServiceAccessStrategyUtils.ensureServiceAccessIsAllowed(registeredService);
         
-        if (OAuth20Utils.doesServiceNeedAuthentication(Objects.requireNonNull(registeredService))) {
+        if (!OAuth20Utils.isPublicClient(Objects.requireNonNull(registeredService))) {
             if (OAuth20Utils.findAuthenticatedUserProfile(request, response, getConfigurationContext().getSessionStore()).isEmpty()) {
                 LOGGER.warn("Service [{}] requests authentication", clientId);
                 return OAuth20Utils.writeError(response, OAuth20Constants.ACCESS_DENIED);
@@ -94,13 +94,13 @@ public class OAuth20RevocationEndpointController<T extends OAuth20ConfigurationC
             return state == null || state.isExpired() ? null : state;
         });
         if (registryToken == null) {
-            LOGGER.debug("Provided token [{}] has not been found in the ticket registry", token);
+            LOGGER.debug("Provided token has not been found in the ticket registry for the service [{}]", clientId);
             return buildSuccessfulRevocationResponse();
         }
         
         if (isRefreshToken(registryToken) || isAccessToken(registryToken)) {
             if (!Objects.equals(clientId, registryToken.getClientId())) {
-                LOGGER.warn("Provided token [{}] has not been issued for the service [{}]", token, clientId);
+                LOGGER.warn("Provided token has not been issued for the service [{}]", clientId);
                 return buildSuccessfulRevocationResponse();
             }
             if (isRefreshToken(registryToken)) {
@@ -110,7 +110,7 @@ public class OAuth20RevocationEndpointController<T extends OAuth20ConfigurationC
             }
             return buildSuccessfulRevocationResponse();
         }
-        LOGGER.error("Provided token [{}] is either not a refresh token or an access token", token);
+        LOGGER.error("Provided token is neither a refresh token nor an access token");
         return buildSuccessfulRevocationResponse();
     }
 

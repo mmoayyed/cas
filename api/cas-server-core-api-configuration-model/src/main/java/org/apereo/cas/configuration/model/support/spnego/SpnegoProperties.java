@@ -41,6 +41,10 @@ public class SpnegoProperties implements Serializable {
 
     /**
      * If specified, will create the principal by this name on successful authentication.
+     * Otherwise, the realm or domain is removed from the name only when it is the Kerberos realm
+     * or the default realm of the Kerberos configuration file, the realm of a service principal
+     * or a JCIFS domain defined here; names from other realms
+     * or domains keep it, so they cannot be taken for local accounts with the same name.
      */
     private boolean principalWithDomainName;
 
@@ -92,8 +96,14 @@ public class SpnegoProperties implements Serializable {
 
     /**
      * Alternative header name to use in order to find the host address.
+     * Not defined by default, in which case the remote address of the request is used,
+     * which already reflects the proxies that the servlet container trusts.
+     * Any client can send this header, so only define it when the servlet container cannot resolve
+     * the client address and the proxy in front of CAS always overwrites the header; otherwise,
+     * a client can choose the address that decides whether SPNEGO is attempted and that is
+     * looked up in DNS or LDAP.
      */
-    private String alternativeRemoteHostAttribute = "alternateRemoteHeader";
+    private String alternativeRemoteHostAttribute;
 
     /**
      * In case LDAP is used to validate clients, this is the attribute that indicates the host.

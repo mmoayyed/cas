@@ -172,6 +172,15 @@ public class OAuth20DefaultTokenGenerator implements OAuth20TokenGenerator {
             .build();
     }
 
+    /**
+     * Prepare the authentication of a token. The user info claims requested with the {@code claims} parameter are kept on
+     * the token itself ({@link org.apereo.cas.ticket.OAuth20Token#getClaims()}) and never become authentication attributes:
+     * their values are whatever the request sent, and authentication attributes are released with, and override, the
+     * attributes of the principal in the user profile, the ID token and JWT access tokens.
+     *
+     * @param tokenRequestContext the token request context
+     * @return the authentication builder
+     */
     protected AuthenticationBuilder prepareAuthentication(final AccessTokenRequestContext tokenRequestContext) {
         val ticketGrantingTicket = tokenRequestContext.getTicketGrantingTicket();
         var existingAuthn = tokenRequestContext.getAuthentication();
@@ -183,9 +192,6 @@ public class OAuth20DefaultTokenGenerator implements OAuth20TokenGenerator {
             .setAuthenticationDate(ZonedDateTime.now(ZoneOffset.UTC))
             .addAttribute(OAuth20Constants.GRANT_TYPE, tokenRequestContext.getGrantType().getType())
             .addAttribute(OAuth20Constants.SCOPE, tokenRequestContext.getScopes());
-
-        val requestedClaims = tokenRequestContext.getClaims().getOrDefault(OAuth20Constants.CLAIMS_USERINFO, new HashMap<>());
-        requestedClaims.forEach(authnBuilder::addAttribute);
         return bindProofOfPossession(authnBuilder, tokenRequestContext);
     }
 
@@ -410,6 +416,18 @@ public class OAuth20DefaultTokenGenerator implements OAuth20TokenGenerator {
             }
             FunctionUtils.doIfNotNull(refreshToken.getExpirationPolicy().toMaximumExpirationTime(refreshToken),
                 expiration -> limitExpiration(token, expiration));
+        }
+    }
+
+    /*
+     * A refresh token issued by the refresh token grant, which replaces the refresh token presented when refresh tokens
+     * rotate, never outlives it: the grant ends when its first refresh token would have expired, however often it is
+     * rotated, rather than getting a new lifetime with every refresh (RFC 9700, section 4.14.2).
+     */
+    private static void keepRefreshTokenGrantLimit(final AccessTokenRequestContext tokenRequestContext, final OAuth20Token refreshToken) {
+        if (tokenRequestContext.isRefreshToken() && tokenRequestContext.getToken() instanceof final OAuth20RefreshToken presented) {
+            FunctionUtils.doIfNotNull(presented.getExpirationPolicy().toMaximumExpirationTime(presented),
+                expiration -> limitExpiration(refreshToken, expiration));
         }
     }
 
@@ -875,6 +893,7 @@ public class OAuth20DefaultTokenGenerator implements OAuth20TokenGenerator {
             limitExpirationToTokenExchangePolicy(refreshToken, tokenRequestContext);
         }
         keepExchangedRefreshTokenLimits(tokenRequestContext, refreshToken);
+        keepRefreshTokenGrantLimit(tokenRequestContext, refreshToken);
 
         if (refreshToken.getExpirationPolicy().getTimeToLive() > 0) {
             LOGGER.debug("Adding refresh token [{}] to the registry", refreshToken);

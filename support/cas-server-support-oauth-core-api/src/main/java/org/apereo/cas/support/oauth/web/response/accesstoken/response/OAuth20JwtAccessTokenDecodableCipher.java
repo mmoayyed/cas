@@ -60,7 +60,7 @@ class OAuth20JwtAccessTokenDecodableCipher implements DecodableCipher<String, St
             val claims = accessTokenJwtBuilder.unpack(Optional.ofNullable(resolveRegisteredService(header)), tokenId);
             return claims == null ? null : claims.getJWTID();
         } catch (final ParseException e) {
-            LOGGER.trace("Token is not valid JWT, returning it as-is: [{}]", tokenId);
+            LOGGER.trace("Treating the token as opaque after JWT parsing failed at offset [{}]", e.getErrorOffset());
             return tokenId;
         }
     }

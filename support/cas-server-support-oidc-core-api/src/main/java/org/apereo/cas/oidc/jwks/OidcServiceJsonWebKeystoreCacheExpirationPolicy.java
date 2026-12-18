@@ -42,7 +42,7 @@ public class OidcServiceJsonWebKeystoreCacheExpirationPolicy
                                 final Optional<JsonWebKeySet> jsonWebKey,
                                 final long currentTime,
                                 final long currentDuration) {
-        return getExpiration(service);
+        return currentDuration;
     }
 
     private long getExpiration(final OidcJsonWebKeyCacheKey givenService) {

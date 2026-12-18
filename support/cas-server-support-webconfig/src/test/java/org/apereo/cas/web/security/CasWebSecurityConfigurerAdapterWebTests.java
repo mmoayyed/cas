@@ -63,6 +63,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
         "cas.monitor.endpoints.endpoint.env.access=AUTHENTICATED",
         "cas.monitor.endpoints.endpoint.conditions.access=PERMIT",
 
+        "cas.audit.engine.alternate-client-addr-header-name=X-Forwarded-For",
         "cas.monitor.endpoints.endpoint.health.access=IP_ADDRESS",
         "cas.monitor.endpoints.endpoint.health.required-ip-addresses[0]=196.+",
         "cas.monitor.endpoints.endpoint.health.required-ip-addresses[1]=10.0.0.0/24",

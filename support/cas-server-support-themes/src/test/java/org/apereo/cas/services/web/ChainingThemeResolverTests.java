@@ -6,13 +6,17 @@ import org.apereo.cas.services.RegisteredServiceTestUtils;
 import org.apereo.cas.test.CasTestExtension;
 import org.apereo.cas.util.MockRequestContext;
 import org.apereo.cas.util.MockWebServer;
+import org.apereo.cas.web.support.CookieThemeResolver;
 import org.apereo.cas.web.support.WebUtils;
 import lombok.val;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.boot.test.context.SpringBootTest;
+import jakarta.servlet.http.Cookie;
 import static org.junit.jupiter.api.Assertions.*;
 
 /**
@@ -46,6 +50,22 @@ class ChainingThemeResolverTests {
         void verifyTraversingThemeFromRequestHeaderIsIgnored() throws Throwable {
             val context = registerServiceWithTheme(null).addHeader("theme", "../../../../etc/cas/config");
             assertEquals("example", themeResolver.resolveThemeName(context.getHttpServletRequest()));
+        }
+
+        @ParameterizedTest
+        @ValueSource(strings = {"ext-templates/my-theme", "./custom-theme", "${invalid}"})
+        void verifyInvalidHeaderYieldsToRegisteredService(final String name) throws Throwable {
+            val context = registerServiceWithTheme("custom-theme").addHeader("theme", name);
+            assertEquals("custom-theme", themeResolver.resolveThemeName(context.getHttpServletRequest()));
+        }
+
+        @ParameterizedTest
+        @ValueSource(strings = {"ext-templates/my-theme", "./custom-theme", "${invalid}"})
+        void verifyInvalidCookieYieldsToHeader(final String name) throws Throwable {
+            val context = registerServiceWithTheme(null)
+                .setHttpRequestCookies(new Cookie(CookieThemeResolver.DEFAULT_COOKIE_NAME, name))
+                .addHeader("theme", "custom-theme");
+            assertEquals("custom-theme", themeResolver.resolveThemeName(context.getHttpServletRequest()));
         }
 
         @Test

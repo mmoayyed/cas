@@ -48,14 +48,19 @@ public class AuditEngineProperties implements Serializable {
     /**
      * Request header to use to identify the client address.
      * <p>
+     * Not defined by default, in which case the client address is the remote address of the request.
      * If the application is sitting behind a load balancer,
      * the client address typically ends up being the load balancer
-     * address itself. A common example for a header here would be
-     * {@code X-Forwarded-For} to glean the client address
-     * from the request, assuming the load balancer is configured correctly
-     * to pass that header along.
+     * address itself. An example for a header here would be
+     * {@code X-Real-IP}, set by the load balancer to the address of its client.
+     * Any client can send such a header, so only define it when the proxy in front of CAS
+     * always sets or overwrites it; otherwise, a client can choose its own address to
+     * get around authentication throttling and IP address restrictions.
+     * Do not name {@code X-Forwarded-For} with the embedded Apache Tomcat, whose remote IP valve
+     * already resolves the remote address from that header and leaves behind only the entries
+     * it does not trust. Narrowing the proxies that the valve trusts is the preferred option.
      */
-    private String alternateClientAddrHeaderName = "X-Forwarded-For";
+    private String alternateClientAddrHeaderName;
 
     /**
      * Determines whether a local DNS lookup should be made to query for the CAS server address.
