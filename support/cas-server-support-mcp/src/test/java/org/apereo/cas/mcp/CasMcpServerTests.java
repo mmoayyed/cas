@@ -54,6 +54,7 @@ import org.apereo.cas.util.DigestUtils;
 import org.apereo.cas.util.EncodingUtils;
 import org.apereo.cas.util.RandomUtils;
 import org.apereo.cas.util.function.FunctionUtils;
+import org.apereo.cas.web.CasWebSecurityConfigurer;
 import org.apereo.cas.web.support.ThrottledSubmissionsStore;
 import com.jayway.jsonpath.JsonPath;
 import com.nimbusds.jose.JWSAlgorithm;
@@ -90,6 +91,7 @@ import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.security.authentication.InsufficientAuthenticationException;
 import org.springframework.security.authentication.TestingAuthenticationToken;
+import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.core.context.SecurityContextHolder;
@@ -187,6 +189,10 @@ class CasMcpServerTests {
         @Autowired
         @Qualifier(CasEventRepository.BEAN_NAME)
         private CasEventRepository casEventRepository;
+
+        @Autowired
+        @Qualifier("casMcpEndpointConfigurer")
+        private CasWebSecurityConfigurer<HttpSecurity> casMcpEndpointConfigurer;
 
         @Test
         void verifyServerVersionIsCasVersion() {
@@ -404,10 +410,12 @@ class CasMcpServerTests {
          * store, and in a store of the filter's own when there is none; none are kept while throttling is off. Another node
          * that shares the throttle store throttles the address as well. A count of the ticket registry is named by a digest
          * keyed with a secret that both nodes read from the registry, never by the bare digest of what it counts, which
-         * anybody could compute.
+         * anybody could compute. The endpoint throttles its failed logins on its own, so the throttle of administrative
+         * logins leaves it alone.
          */
         @Test
         void verifyFailedAuthenticationIsThrottled() throws Throwable {
+            assertEquals(List.of("/mcp"), casMcpEndpointConfigurer.getSelfThrottledEndpoints());
             val properties = new CasConfigurationProperties();
             properties.getServer().setName("https://cas.example.org:8443");
             properties.getAuthn().getThrottle().getFailure().setThreshold(2);

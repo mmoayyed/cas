@@ -7,6 +7,8 @@ import org.apereo.cas.web.CasWebSecurityConfigurer;
 import lombok.extern.slf4j.Slf4j;
 import lombok.val;
 import org.apache.commons.io.FileUtils;
+import org.apereo.inspektr.common.web.ClientInfo;
+import org.apereo.inspektr.common.web.ClientInfoHolder;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
@@ -18,6 +20,7 @@ import org.springframework.boot.context.properties.EnableConfigurationProperties
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.context.annotation.Bean;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.mock.web.MockHttpServletRequest;
@@ -69,7 +72,9 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
         "cas.monitor.endpoints.endpoint.health.required-ip-addresses[1]=10.0.0.0/24",
         "cas.monitor.endpoints.endpoint.health.required-ip-addresses[2]=172.16.0.0/16",
         "cas.monitor.endpoints.endpoint.health.required-ip-addresses[3]=200\\\\.0\\\\.0\\\\....",
-        "cas.monitor.endpoints.form-login-enabled=true"
+        "cas.monitor.endpoints.form-login-enabled=true",
+        "cas.authn.throttle.failure.threshold=2",
+        "cas.authn.throttle.failure.range-seconds=60"
     }, webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 @EnableConfigurationProperties(CasConfigurationProperties.class)
 @Tag("ApacheTomcat")
@@ -142,6 +147,37 @@ class CasWebSecurityConfigurerAdapterWebTests {
 
         mvc.perform(get("/cas/actuator/health")).andExpect(status().isUnauthorized());
         mvc.perform(get("/cas/custom")).andExpect(status().isUnauthorized());
+    }
+
+    /**
+     * Failed logins to the administrative endpoints, by HTTP Basic or by the administrative login form, are throttled per
+     * client address by the rules of failure throttling: once the threshold is reached, even the right credentials are
+     * answered with {@code 429} and a {@code Retry-After} header, while other addresses are not affected. Requests
+     * without credentials, and failed logins to endpoints that throttle them on their own, are not counted.
+     */
+    @Test
+    void verifyFailedAdministrativeLoginsAreThrottled() throws Throwable {
+        val previous = ClientInfoHolder.getClientInfo();
+        try {
+            ClientInfoHolder.setClientInfo(new ClientInfo("10.77.0.1", "10.77.0.1", "Firefox", "London"));
+            mvc.perform(get("/cas/actuator/env")).andExpect(status().isUnauthorized());
+            mvc.perform(get("/cas/actuator/env")).andExpect(status().isUnauthorized());
+            mvc.perform(get("/cas/actuator/env").with(httpBasic("casuser", "Mellon"))).andExpect(status().isOk());
+            mvc.perform(get("/cas/actuator/env").with(httpBasic("casuser", "BadPassword"))).andExpect(status().isUnauthorized());
+            mvc.perform(post("/cas/adminlogin").param("username", "casuser").param("password", "BadPassword"))
+                .andExpect(status().is3xxRedirection());
+            mvc.perform(get("/cas/actuator/env").with(httpBasic("casuser", "Mellon")))
+                .andExpect(status().isTooManyRequests())
+                .andExpect(header().exists(HttpHeaders.RETRY_AFTER));
+
+            ClientInfoHolder.setClientInfo(new ClientInfo("10.77.0.2", "10.77.0.2", "Firefox", "London"));
+            for (var attempt = 0; attempt < 3; attempt++) {
+                mvc.perform(get("/cas/custom").with(httpBasic("casuser", "BadPassword"))).andExpect(status().isUnauthorized());
+            }
+            mvc.perform(get("/cas/actuator/env").with(httpBasic("casuser", "Mellon"))).andExpect(status().isOk());
+        } finally {
+            ClientInfoHolder.setClientInfo(previous);
+        }
     }
 
     @Test
@@ -301,6 +337,16 @@ class CasWebSecurityConfigurerAdapterWebTests {
                 @Override
                 public List<String> getCsrfProtectedSessionEndpoints() {
                     return List.of("/session-only/**");
+                }
+            };
+        }
+
+        @Bean
+        public CasWebSecurityConfigurer<HttpSecurity> selfThrottledConfigurer() {
+            return new CasWebSecurityConfigurer<>() {
+                @Override
+                public List<String> getSelfThrottledEndpoints() {
+                    return List.of("/custom/**");
                 }
             };
         }

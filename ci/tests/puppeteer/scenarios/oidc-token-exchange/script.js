@@ -505,6 +505,7 @@ async function verifyTrustedOutsideIssuer() {
         iss: "https://idp.example.org",
         sub: "casuser",
         aud: "https://localhost:8443/cas/oidc",
+        client_id: "client",
         iat: now,
         exp: now + 120,
         jti: crypto.randomUUID()
@@ -533,7 +534,11 @@ async function verifyTrustedOutsideIssuer() {
     });
     assert(forClient.access_token !== undefined);
 
-    await cas.log("Tokens of a trusted outside issuer are refused for other token types, other audiences, or applications that do not list the issuer...");
+    await cas.log("Tokens of a trusted outside issuer are refused for other token types, other audiences, other clients, or applications that do not list the issuer...");
+    const unboundClaims = {...claims};
+    delete unboundClaims.client_id;
+    await verifyRefusedExchange(exchangeParams(await signOutsideToken("JWT", unboundClaims)), "client:secret", "invalid_request");
+    await verifyRefusedExchange(exchangeParams(await signOutsideToken("JWT", {...claims, client_id: "client2"})), "client:secret", "invalid_request");
     await verifyRefusedExchange(`${exchangeParams(subjectToken)}&requested_token_type=${encodeURIComponent("urn:ietf:params:oauth:token-type:refresh_token")}`,
         "client:secret", "invalid_request");
     await verifyRefusedExchange(exchangeParams(await signOutsideToken("JWT", {...claims, aud: "https://other.example.org"})),

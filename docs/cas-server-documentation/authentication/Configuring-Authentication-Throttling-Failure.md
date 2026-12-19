@@ -76,7 +76,10 @@ how often the cleanup runs, and warns when failed attempts would only be removed
 [admin dashboard](../installation/Admin-Dashboard.html) or the [MCP server](../installation/Admin-MCP-Server.html) removes
 its failed attempts and locks, wherever they are kept, and is recorded in the audit log with the administrator who did
 it: as a release of throttled attempts through the endpoint and the dashboard, and as a call of the release tool through
-the MCP server.
+the MCP server. Failed logins to the [actuator endpoints](../monitoring/Monitoring-Statistics.html) and the
+[admin dashboard](../installation/Admin-Dashboard.html), by basic authentication or the administrative login form, are
+counted per client address by the same rules, kept and unlocked with the other failed attempts, and answered with
+`429` once too many fail.
 
 Each record tells how many failed attempts were made for its client address and username, and when the first and the last
 of them were made, how many times they were throttled, the endpoint and the CAS node of the last attempt, and when the

@@ -8,6 +8,7 @@ import org.apereo.cas.support.oauth.OAuth20TokenExchangeTypes;
 import org.apereo.cas.support.oauth.profile.OAuth20UserProfile;
 import org.apereo.cas.support.oauth.services.OAuthRegisteredService;
 import org.apereo.cas.support.oauth.services.RegisteredServiceOAuthResourceMatcher;
+import org.apereo.cas.support.oauth.services.RegisteredServiceOAuthTokenExchangePolicy;
 import org.apereo.cas.support.oauth.trust.OAuth20TrustedIssuers;
 import org.apereo.cas.support.oauth.util.OAuth20Utils;
 import org.apereo.cas.support.oauth.validator.CertificateBoundAccessTokenRequiredException;
@@ -15,9 +16,12 @@ import org.apereo.cas.support.oauth.web.endpoints.OAuth20ConfigurationContext;
 import org.apereo.cas.ticket.OAuth20Token;
 import org.apereo.cas.util.function.FunctionUtils;
 import com.nimbusds.jose.JOSEObjectType;
+import com.nimbusds.jwt.JWTClaimsSet;
 import com.nimbusds.oauth2.sdk.dpop.verifiers.InvalidDPoPProofException;
 import lombok.extern.slf4j.Slf4j;
 import lombok.val;
+import org.apache.commons.lang3.StringUtils;
+import org.apache.commons.lang3.Strings;
 import org.jspecify.annotations.Nullable;
 import org.springframework.beans.factory.ObjectProvider;
 import jakarta.servlet.http.HttpServletRequest;
@@ -168,7 +172,10 @@ public class OAuth20TokenExchangeGrantTypeTokenRequestValidator<T extends OAuth2
      * algorithm accepted for it, unexpired, name a subject, and name this server, or an audience the token exchange
      * policy of the requesting client lists (so never a token the issuer issued to another client), as its audience, as
      * the receiving server of identity chaining checks (OAuth Identity and Authorization Chaining Across Domains, section
-     * 2.4.2). A token that names an actor ({@code act}) is refused: what
+     * 2.4.2). A token accepted only because it names this server must also name the client it was issued for, with
+     * {@code client_id} or else {@code azp}: the requesting client, or a client whose tokens its token exchange policy
+     * lets it exchange (see {@link #verifyOutsideSubjectClient}), so that a client trusting the same issuer cannot
+     * exchange a token meant for another client of this server. A token that names an actor ({@code act}) is refused: what
      * the issuer delegated is not carried over. A token bound to a DPoP key or a client certificate ({@code cnf}) needs
      * the request to prove possession of it, as a bound token of CAS does (see
      * {@link #verifyTokenBinding(OAuth20Token, OAuth20UserProfile)}), and a public client, which proves nothing about
@@ -200,11 +207,14 @@ public class OAuth20TokenExchangeGrantTypeTokenRequestValidator<T extends OAuth2
             types.add(new JOSEObjectType("at+jwt"));
         }
         val claims = trustedIssuers.verify(subjectToken, types);
-        val ownAudiences = getOwnAudiences();
-        if (claims.getAudience() == null || claims.getAudience().stream()
-            .noneMatch(audience -> ownAudiences.contains(audience) || tokenExchangePolicy.isSubjectAudienceAllowed(audience))) {
-            throw new IllegalArgumentException("Subject token of issuer %s is not issued for this server or client %s"
-                .formatted(issuer, registeredService.getClientId()));
+        val audiences = Optional.ofNullable(claims.getAudience()).orElseGet(List::of);
+        if (audiences.stream().noneMatch(tokenExchangePolicy::isSubjectAudienceAllowed)) {
+            val ownAudiences = getOwnAudiences();
+            if (audiences.stream().noneMatch(ownAudiences::contains)) {
+                throw new IllegalArgumentException("Subject token of issuer %s is not issued for this server or client %s"
+                    .formatted(issuer, registeredService.getClientId()));
+            }
+            verifyOutsideSubjectClient(registeredService, tokenExchangePolicy, issuer, claims);
         }
         if (claims.getClaim(OAuth20Constants.CLAIM_ACT) != null) {
             throw new IllegalArgumentException("Subject token of issuer %s names an actor".formatted(issuer));
@@ -227,6 +237,34 @@ public class OAuth20TokenExchangeGrantTypeTokenRequestValidator<T extends OAuth2
                 .formatted(registeredService.getClientId(), issuer));
         }
         OAuth20TokenExchangeResolution.of(request).resolve(OAuth20TokenExchangeResolution.OUTSIDE_SUBJECT_CLAIMS, subjectToken, () -> claims);
+    }
+
+    /**
+     * Verify a subject token of a trusted issuer outside CAS that names this server as its audience was issued for the
+     * requesting client: its {@code client_id} claim, or else its {@code azp} claim, must name the requesting client or
+     * a client the token exchange policy of the requesting client lists
+     * (see {@link org.apereo.cas.support.oauth.services.RegisteredServiceOAuthTokenExchangePolicy#isSubjectClientAllowed(String)}).
+     * A token that names no client is refused, as nothing ties it to the requesting client.
+     *
+     * @param registeredService   the requesting registered service
+     * @param tokenExchangePolicy the token exchange policy of the requesting registered service
+     * @param issuer              the issuer of the subject token
+     * @param claims              the verified claims of the subject token
+     * @throws Exception the exception
+     */
+    protected void verifyOutsideSubjectClient(final OAuthRegisteredService registeredService,
+                                              final RegisteredServiceOAuthTokenExchangePolicy tokenExchangePolicy,
+                                              final String issuer, final JWTClaimsSet claims)
+            throws Exception {
+        val clientId = StringUtils.defaultIfBlank(claims.getStringClaim(OAuth20Constants.CLIENT_ID),
+            claims.getStringClaim(OAuth20Constants.CLAIM_AZP));
+        if (StringUtils.isBlank(clientId)) {
+            throw new IllegalArgumentException("Subject token of issuer %s for this server names no client".formatted(issuer));
+        }
+        if (!Strings.CS.equals(clientId, registeredService.getClientId()) && !tokenExchangePolicy.isSubjectClientAllowed(clientId)) {
+            throw new IllegalArgumentException("Client %s may not exchange tokens of issuer %s issued for client %s"
+                .formatted(registeredService.getClientId(), issuer, clientId));
+        }
     }
 
     /**

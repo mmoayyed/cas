@@ -18,6 +18,7 @@ import org.springframework.http.HttpMethod;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.webflow.engine.Flow;
+import org.springframework.webflow.engine.TransitionableState;
 import static org.junit.jupiter.api.Assertions.*;
 
 /**
@@ -43,6 +44,9 @@ class BasicAuthenticationWebflowConfigurerTests extends BaseWebflowConfigurerTes
         val flow = (Flow) this.flowDefinitionRegistry.getFlowDefinition(CasWebflowConfigurer.FLOW_ID_LOGIN);
         assertNotNull(flow);
         assertTrue(flow.containsState(BasicAuthenticationWebflowConfigurer.STATE_ID_BASIC_AUTHENTICATION_CHECK));
+        val state = (TransitionableState) flow.getState(BasicAuthenticationWebflowConfigurer.STATE_ID_BASIC_AUTHENTICATION_CHECK);
+        assertEquals(CasWebflowConstants.STATE_ID_HANDLE_AUTHN_FAILURE,
+            state.getTransition(CasWebflowConstants.TRANSITION_ID_AUTHENTICATION_FAILURE).getTargetStateId());
     }
 
     @Test

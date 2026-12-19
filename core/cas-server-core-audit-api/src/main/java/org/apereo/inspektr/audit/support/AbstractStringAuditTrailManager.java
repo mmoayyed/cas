@@ -56,18 +56,53 @@ public abstract class AbstractStringAuditTrailManager implements AuditTrailManag
         return getAuditLineString(auditActionContext);
     }
 
+    /**
+     * Write the field's value into the audit entry, with its control characters escaped by
+     * {@link #escapeLineValue(Object)}.
+     *
+     * @param field   the field
+     * @param value   the value, written only when present and the field is audited
+     * @param builder the audit entry
+     */
     protected void buildSingleAuditLineForField(final AuditableFields field,
                                                 @Nullable final Object value, final StringBuilder builder) {
         if (isFieldAuditable(field) && value != null) {
             if (useSingleLine) {
-                builder.append(value);
+                builder.append(escapeLineValue(value));
                 builder.append(getEntrySeparator());
             } else {
                 builder.append("%s: ".formatted(field.name()));
-                builder.append(value);
+                builder.append(escapeLineValue(value));
                 builder.append('\n');
             }
         }
+    }
+
+    /**
+     * The value as written into a line of the audit log: carriage returns and line feeds are written as a backslash
+     * followed by {@code r} or {@code n}, and other control characters and Unicode line and paragraph separators as a
+     * backslash, {@code u} and their four hexadecimal digits, so that a value a client supplies, such as a username,
+     * cannot end its line and forge entries of its own.
+     *
+     * @param value the value
+     * @return the escaped value
+     */
+    protected static String escapeLineValue(final Object value) {
+        val text = value.toString();
+        val escaped = new StringBuilder(text.length());
+        text.codePoints().forEach(character -> {
+            val type = Character.getType(character);
+            if (character == '\r') {
+                escaped.append("\\r");
+            } else if (character == '\n') {
+                escaped.append("\\n");
+            } else if (Character.isISOControl(character) || type == Character.LINE_SEPARATOR || type == Character.PARAGRAPH_SEPARATOR) {
+                escaped.append("\\u%04X".formatted(character));
+            } else {
+                escaped.appendCodePoint(character);
+            }
+        });
+        return escaped.toString();
     }
     
     protected String getAuditLineString(final AuditActionContext auditActionContext) {

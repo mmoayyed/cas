@@ -220,6 +220,9 @@ management.endpoints.web.path-mapping.health=healthcheck
     <div class="cas-actuator-panel" role="tabpanel" id="{{ actuatorBlockId }}-security" data-tab="security" hidden>
         <p>Once exposed, every call goes through <a href="https://spring.io/projects/spring-security">Spring Security</a>,
             and CAS decides access per endpoint. Without a rule, the special <code>defaults</code> endpoint applies, which denies access.</p>
+        <p>When <a href="/cas/{{ version }}/authentication/Configuring-Authentication-Throttling-Failure.html">failed authentication attempts are throttled</a>,
+            failed logins, by basic authentication or the administrative login form, are counted per client address by the same rules:
+            once too many fail, the address is answered with <code>429</code> and told when to try again, even with the right credentials.</p>
         <div class="cas-actuator-label">Who may call {% if actuatorIds.size == 1 %}it{% else %}them{% endif %}</div>
         <div class="cas-actuator-choice" role="group" aria-label="Access rule" data-group="rule">
             <button type="button" data-choice="authenticated" aria-pressed="true">Authenticated</button>
@@ -277,6 +280,7 @@ management.endpoints.web.path-mapping.health=healthcheck
         <ul class="cas-actuator-checks">
             <li><code>404</code>: the endpoint is not enabled or not exposed; check the <em>Enable &amp; expose</em> tab.</li>
             <li><code>401</code> or <code>403</code>: the access rule or the credentials rejected the call; check the <em>Security</em> tab.</li>
+            <li><code>429</code>: too many logins failed from the client address; wait as long as the <code>Retry-After</code> header says.</li>
         </ul>
         <p>For more detail, raise these log levels in the log4j configuration:</p>
         {{ actuatorLogging | markdownify }}

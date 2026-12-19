@@ -482,7 +482,7 @@ These numbers come from single runs on one machine and show orders of magnitude 
   (`cas.authn.oauth.trusted-issuers`{: .cas-setting}), with their keys named in settings or fetched from their published
   metadata. Applications whose token exchange policy lists such an issuer can
   [exchange its tokens](../authentication/OAuth-ProtocolFlow-TokenExchange.html#trusted-issuers), JWTs or the ID tokens of
-  another OpenID provider, issued for CAS or for an audience the policy lists, for an access token of CAS, and OpenID Connect applications can
+  another OpenID provider, issued for CAS and the application or for an audience the policy lists, for an access token of CAS, and OpenID Connect applications can
   [redeem the identity assertion grants](../authentication/OIDC-Authentication-JWT-Bearer.html#identity-assertion-grants)
   (ID-JAG) it issues for CAS with the JWT bearer grant, which the discovery document advertises. The subject of such a
   token names the user, resolved as CAS resolves any user, to whom the application's access strategy applies, and none of
@@ -786,7 +786,10 @@ The [MCP server](../installation/Admin-MCP-Server.html) offers more tools, promp
   counts on a record of such failures kept for the client address, which every attempt from that address is checked
   against, so that rotating usernames no longer escapes throttling. Failed authentications at the [MCP server](../installation/Admin-MCP-Server.html)
   are kept as throttled attempts of their own, by the same rules, listed and unlocked with the others; a cluster shares them
-  through a shared throttle store rather than the ticket registry.
+  through a shared throttle store rather than the ticket registry. Failed logins to the
+  [actuator endpoints](../monitoring/Monitoring-Statistics.html) and the
+  [admin dashboard](../installation/Admin-Dashboard.html), by basic authentication or the administrative login form,
+  which were never throttled, are counted the same way per client address.
 - {: .action} **Possible breaking change:**
   [Authentication throttling](../authentication/Configuring-Authentication-Throttling-Failure.html) locks a client
   address and username for longer each time they are locked again: the lock window
@@ -933,6 +936,10 @@ The [MCP server](../installation/Admin-MCP-Server.html) offers more tools, promp
 
 ## Other Stuff
 
+- {: .fixed data-area="operations"} The [audit log](../audits/Audits.html) escapes line breaks and other control
+  characters in the values it writes as lines of text, so that a value a client supplies, such as a username, can no
+  longer forge audit entries of its own. A failed [basic authentication](../authentication/Basic-Authentication.html)
+  at the login endpoint shows the login page with its error, rather than the error page of a broken configuration.
 - {: .fixed data-area="protocols"} OAuth, SAML2 and WS-Federation login callbacks reject
   [proxy tickets](../authentication/Configuring-Proxy-Authentication.html). OAuth also checks that a saved
   profile belongs to the current sign-on session.

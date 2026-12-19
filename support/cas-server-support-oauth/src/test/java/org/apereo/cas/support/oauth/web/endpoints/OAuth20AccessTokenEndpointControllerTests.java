@@ -37,11 +37,16 @@ import org.apereo.cas.util.crypto.CipherExecutor;
 import org.apereo.cas.util.http.HttpUtils;
 import org.apereo.cas.web.cookie.CasCookieBuilder;
 import com.jayway.jsonpath.JsonPath;
+import com.nimbusds.jose.JOSEObjectType;
 import com.nimbusds.jose.JWSAlgorithm;
+import com.nimbusds.jose.JWSHeader;
+import com.nimbusds.jose.crypto.RSASSASigner;
 import com.nimbusds.jose.jwk.Curve;
+import com.nimbusds.jose.jwk.JWKSet;
 import com.nimbusds.jose.jwk.gen.ECKeyGenerator;
 import com.nimbusds.jose.util.X509CertUtils;
 import com.nimbusds.jwt.JWTClaimsSet;
+import com.nimbusds.jwt.SignedJWT;
 import com.nimbusds.oauth2.sdk.dpop.DefaultDPoPProofFactory;
 import lombok.val;
 import org.apache.commons.lang3.StringUtils;
@@ -84,8 +89,14 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 class OAuth20AccessTokenEndpointControllerTests {
 
     @Nested
-    @TestPropertySource(properties = "cas.authn.oidc.discovery.scopes=openid,profile,create,email,read,update")
+    @TestPropertySource(properties = {
+        "cas.authn.oidc.discovery.scopes=openid,profile,create,email,read,update",
+        "cas.authn.oauth.trusted-issuers[0].issuer=" + MvcTests.TRUSTED_ISSUER,
+        "cas.authn.oauth.trusted-issuers[0].jwks=classpath:trusted-issuer-jwks.json"
+    })
     class MvcTests extends AbstractOAuth20Tests {
+        private static final String TRUSTED_ISSUER = "https://idp.example.org";
+
         private MockMvc mvc;
 
         @BeforeEach
@@ -368,6 +379,69 @@ class OAuth20AccessTokenEndpointControllerTests {
                     .queryParam(OAuth20Constants.GRANT_TYPE, OAuth20GrantTypes.CLIENT_CREDENTIALS.getType()))
                 .andExpect(status().is4xxClientError())
                 .andExpect(jsonPath("$.access_token").doesNotExist());
+        }
+
+        @Test
+        void verifyOutsideSubjectTokenExchange() throws Throwable {
+            val service = getRegisteredService(UUID.randomUUID().toString(), OAuth20GrantTypes.TOKEN_EXCHANGE);
+            service.setGenerateRefreshToken(true);
+            servicesManager.save(service);
+            val prefix = casProperties.getServer().getPrefix();
+            val subjectToken = signOutsideToken(outsideClaims(prefix).claim(OAuth20Constants.CLIENT_ID, service.getClientId()).build());
+            mvc.perform(outsideSubjectRequest(service, subjectToken))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error").value(OAuth20Constants.INVALID_REQUEST));
+
+            val tokenExchangePolicy = new DefaultRegisteredServiceOAuthTokenExchangePolicy().setAllowedSubjectIssuers(Set.of(TRUSTED_ISSUER));
+            service.setTokenExchangePolicy(tokenExchangePolicy);
+            servicesManager.save(service);
+            val result = mvc.perform(outsideSubjectRequest(service, subjectToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.access_token").exists())
+                .andExpect(jsonPath("$.refresh_token").doesNotExist())
+                .andReturn();
+            val accessToken = ticketRegistry.getTicket(JsonPath.read(result.getResponse().getContentAsString(), "$.access_token").toString(),
+                OAuth20AccessToken.class);
+            assertEquals("casuser", accessToken.getAuthentication().getPrincipal().getId());
+            assertEquals(service.getClientId(), accessToken.getClientId());
+            assertNull(accessToken.getTicketGrantingTicket());
+
+            mvc.perform(outsideSubjectRequest(service, signOutsideToken(outsideClaims(prefix + CONTEXT + OAuth20Constants.ACCESS_TOKEN_URL)
+                    .claim(OAuth20Constants.CLAIM_AZP, service.getClientId()).build())))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.access_token").exists());
+
+            val refused = List.of(
+                signOutsideToken(outsideClaims(prefix).build()),
+                signOutsideToken(outsideClaims(prefix).claim(OAuth20Constants.CLIENT_ID, "other-client").build()),
+                signOutsideToken(outsideClaims("outside-client").build()),
+                signOutsideToken(outsideClaims(prefix).claim(OAuth20Constants.CLIENT_ID, service.getClientId())
+                    .claim(OAuth20Constants.CLAIM_ACT, Map.of(OAuth20Constants.CLAIM_SUB, "actor")).build()));
+            for (val token : refused) {
+                mvc.perform(outsideSubjectRequest(service, token))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.error").value(OAuth20Constants.INVALID_REQUEST))
+                    .andExpect(jsonPath("$.access_token").doesNotExist());
+            }
+
+            tokenExchangePolicy.setAllowedSubjectAudiences(Set.of("outside-client"));
+            servicesManager.save(service);
+            mvc.perform(outsideSubjectRequest(service, signOutsideToken(outsideClaims("outside-client").build())))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.access_token").exists());
+
+            val otherService = getRegisteredService(UUID.randomUUID().toString(), OAuth20GrantTypes.TOKEN_EXCHANGE);
+            val otherPolicy = new DefaultRegisteredServiceOAuthTokenExchangePolicy().setAllowedSubjectIssuers(Set.of(TRUSTED_ISSUER));
+            otherService.setTokenExchangePolicy(otherPolicy);
+            servicesManager.save(otherService);
+            mvc.perform(outsideSubjectRequest(otherService, subjectToken))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error").value(OAuth20Constants.INVALID_REQUEST));
+            otherPolicy.setAllowedSubjectClientIds(Set.of(service.getClientId()));
+            servicesManager.save(otherService);
+            mvc.perform(outsideSubjectRequest(otherService, subjectToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.access_token").exists());
         }
 
         @Test
@@ -682,6 +756,34 @@ class OAuth20AccessTokenEndpointControllerTests {
             attributes.put(name, new ArrayList<>(List.of(value)));
             return CoreAuthenticationTestUtils.getAuthentication(CoreAuthenticationTestUtils.getPrincipal("casuser"),
                 attributes, ZonedDateTime.now(ZoneOffset.UTC));
+        }
+
+        private static JWTClaimsSet.Builder outsideClaims(final String audience) {
+            return new JWTClaimsSet.Builder()
+                .issuer(TRUSTED_ISSUER)
+                .subject("casuser")
+                .audience(audience)
+                .issueTime(new Date())
+                .expirationTime(Date.from(Instant.now().plusSeconds(120)))
+                .jwtID(UUID.randomUUID().toString());
+        }
+
+        private static String signOutsideToken(final JWTClaimsSet claims) throws Exception {
+            try (val input = new ClassPathResource("trusted-issuer-jwks.json").getInputStream()) {
+                val key = JWKSet.load(input).getKeyByKeyId("trusted-issuer").toRSAKey();
+                val jwt = new SignedJWT(new JWSHeader.Builder(JWSAlgorithm.RS256).type(JOSEObjectType.JWT).keyID(key.getKeyID()).build(), claims);
+                jwt.sign(new RSASSASigner(key));
+                return jwt.serialize();
+            }
+        }
+
+        private static MockHttpServletRequestBuilder outsideSubjectRequest(final OAuthRegisteredService service, final String subjectToken) {
+            return post("/cas" + CONTEXT + OAuth20Constants.ACCESS_TOKEN_URL)
+                .param(OAuth20Constants.CLIENT_ID, service.getClientId())
+                .param(OAuth20Constants.CLIENT_SECRET, service.getClientSecrets().getFirst().getValue())
+                .queryParam(OAuth20Constants.SUBJECT_TOKEN, subjectToken)
+                .queryParam(OAuth20Constants.SUBJECT_TOKEN_TYPE, OAuth20TokenExchangeTypes.JWT.getType())
+                .queryParam(OAuth20Constants.GRANT_TYPE, OAuth20GrantTypes.TOKEN_EXCHANGE.getType());
         }
 
         private static MockHttpServletRequestBuilder exchangeWithProof(final OAuthRegisteredService service, final String subjectToken,

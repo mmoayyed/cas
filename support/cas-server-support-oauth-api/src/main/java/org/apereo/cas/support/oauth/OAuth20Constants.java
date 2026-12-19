@@ -622,6 +622,11 @@ public interface OAuth20Constants {
      * The sub claim.
      */
     String CLAIM_SUB = "sub";
+
+    /**
+     * The azp (authorized party) claim.
+     */
+    String CLAIM_AZP = "azp";
     /**
      * The exp claim.
      */

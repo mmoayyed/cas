@@ -667,7 +667,7 @@ class OidcAccessTokenEndpointControllerTests {
             registeredService.setTokenExchangePolicy(tokenExchangePolicy);
             servicesManager.save(registeredService);
             val issuer = oidcIssuerService.determineIssuer(Optional.empty());
-            val subjectToken = signOutsideToken(JOSEObjectType.JWT, outsideClaims(issuer).build());
+            val subjectToken = signOutsideToken(JOSEObjectType.JWT, outsideClaims(issuer).claim(OAuth20Constants.CLIENT_ID, registeredService.getClientId()).build());
 
             mvc.perform(outsideSubjectRequest(registeredService, subjectToken, OAuth20TokenExchangeTypes.JWT))
                 .andExpect(status().isBadRequest())
@@ -714,17 +714,36 @@ class OidcAccessTokenEndpointControllerTests {
                 .andExpect(jsonPath("$.error").value(OAuth20Constants.INVALID_REQUEST))
                 .andExpect(jsonPath("$.access_token").doesNotExist());
 
+            mvc.perform(outsideSubjectRequest(registeredService, signOutsideToken(JOSEObjectType.JWT, outsideClaims(issuer)
+                    .claim(OAuth20Constants.CLAIM_AZP, registeredService.getClientId()).build()), OAuth20TokenExchangeTypes.JWT))
+                .andExpect(status().isOk());
+            mvc.perform(outsideSubjectRequest(otherService, subjectToken, OAuth20TokenExchangeTypes.JWT))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error").value(OAuth20Constants.INVALID_REQUEST))
+                .andExpect(jsonPath("$.access_token").doesNotExist());
+            otherService.setTokenExchangePolicy(new DefaultRegisteredServiceOAuthTokenExchangePolicy()
+                .setAllowedSubjectIssuers(Set.of(TRUSTED_ISSUER)).setAllowedSubjectClientIds(Set.of(registeredService.getClientId())));
+            servicesManager.save(otherService);
+            mvc.perform(outsideSubjectRequest(otherService, subjectToken, OAuth20TokenExchangeTypes.JWT))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.access_token").exists());
+
             val refused = List.of(
-                outsideSubjectRequest(registeredService, signOutsideToken(JOSEObjectType.JWT, outsideClaims("https://other.example.org").build()),
+                outsideSubjectRequest(registeredService, signOutsideToken(JOSEObjectType.JWT, outsideClaims(issuer).build()),
                     OAuth20TokenExchangeTypes.JWT),
                 outsideSubjectRequest(registeredService, signOutsideToken(JOSEObjectType.JWT, outsideClaims(issuer)
+                    .claim(OAuth20Constants.CLIENT_ID, "other-client").claim(OAuth20Constants.CLAIM_AZP, registeredService.getClientId()).build()),
+                    OAuth20TokenExchangeTypes.JWT),
+                outsideSubjectRequest(registeredService, signOutsideToken(JOSEObjectType.JWT, outsideClaims("https://other.example.org").build()),
+                    OAuth20TokenExchangeTypes.JWT),
+                outsideSubjectRequest(registeredService, signOutsideToken(JOSEObjectType.JWT, outsideClaims(issuer).claim(OAuth20Constants.CLIENT_ID, registeredService.getClientId())
                     .claim(OAuth20Constants.CLAIM_ACT, Map.of(OAuth20Constants.CLAIM_SUB, "actor")).build()), OAuth20TokenExchangeTypes.JWT),
-                outsideSubjectRequest(registeredService, signOutsideToken(JOSEObjectType.JWT, outsideClaims(issuer)
+                outsideSubjectRequest(registeredService, signOutsideToken(JOSEObjectType.JWT, outsideClaims(issuer).claim(OAuth20Constants.CLIENT_ID, registeredService.getClientId())
                     .expirationTime(Date.from(Instant.now().minusSeconds(300))).build()), OAuth20TokenExchangeTypes.JWT),
                 outsideSubjectRequest(registeredService, signOutsideToken(new JOSEObjectType(OidcAccessTokenResponseGenerator.ID_JAG_MEDIA_TYPE),
-                    outsideClaims(issuer).build()), OAuth20TokenExchangeTypes.JWT),
+                    outsideClaims(issuer).claim(OAuth20Constants.CLIENT_ID, registeredService.getClientId()).build()), OAuth20TokenExchangeTypes.JWT),
                 outsideSubjectRequest(registeredService, signWithKey(new RSAKeyGenerator(2048).keyID(TRUSTED_ISSUER_KEY_ID).generate(),
-                    JOSEObjectType.JWT, outsideClaims(issuer).build()), OAuth20TokenExchangeTypes.JWT),
+                    JOSEObjectType.JWT, outsideClaims(issuer).claim(OAuth20Constants.CLIENT_ID, registeredService.getClientId()).build()), OAuth20TokenExchangeTypes.JWT),
                 outsideSubjectRequest(registeredService, subjectToken, OAuth20TokenExchangeTypes.JWT)
                     .queryParam(OAuth20Constants.ACTOR_TOKEN, accessToken.getId())
                     .queryParam(OAuth20Constants.ACTOR_TOKEN_TYPE, OAuth20TokenExchangeTypes.ACCESS_TOKEN.getType()),
@@ -745,7 +764,7 @@ class OidcAccessTokenEndpointControllerTests {
                 .andExpect(jsonPath("$.error").value(OAuth20Constants.INVALID_SCOPE));
 
             val ecJwk = new ECKeyGenerator(Curve.P_256).keyID(UUID.randomUUID().toString()).generate();
-            val boundSubjectToken = signOutsideToken(JOSEObjectType.JWT, outsideClaims(issuer)
+            val boundSubjectToken = signOutsideToken(JOSEObjectType.JWT, outsideClaims(issuer).claim(OAuth20Constants.CLIENT_ID, registeredService.getClientId())
                 .claim(OAuth20Constants.CLAIM_CONFIRMATION, Map.of(OAuth20Constants.CONFIRMATION_JWK_THUMBPRINT, ecJwk.computeThumbprint().toString())).build());
             mvc.perform(outsideSubjectRequest(registeredService, boundSubjectToken, OAuth20TokenExchangeTypes.JWT))
                 .andExpect(status().isBadRequest())
@@ -755,7 +774,7 @@ class OidcAccessTokenEndpointControllerTests {
                     .header(OAuth20Constants.DPOP, dpopProof(ecJwk)))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.token_type").value(OAuth20Constants.TOKEN_TYPE_DPOP));
-            mvc.perform(outsideSubjectRequest(registeredService, signOutsideToken(JOSEObjectType.JWT, outsideClaims(issuer)
+            mvc.perform(outsideSubjectRequest(registeredService, signOutsideToken(JOSEObjectType.JWT, outsideClaims(issuer).claim(OAuth20Constants.CLIENT_ID, registeredService.getClientId())
                     .claim(OAuth20Constants.CLAIM_CONFIRMATION, Map.of(OAuth20Constants.CONFIRMATION_CERTIFICATE_THUMBPRINT, "thumbprint")).build()),
                     OAuth20TokenExchangeTypes.JWT))
                 .andExpect(status().isBadRequest())
@@ -766,7 +785,9 @@ class OidcAccessTokenEndpointControllerTests {
             publicService.setSupportedGrantTypes(Set.of(OAuth20GrantTypes.TOKEN_EXCHANGE.getType()));
             publicService.setTokenExchangePolicy(new DefaultRegisteredServiceOAuthTokenExchangePolicy().setAllowedSubjectIssuers(Set.of(TRUSTED_ISSUER)));
             servicesManager.save(publicService);
-            mvc.perform(outsideSubjectRequest(publicService, subjectToken, OAuth20TokenExchangeTypes.JWT))
+            val publicSubjectToken = signOutsideToken(JOSEObjectType.JWT, outsideClaims(issuer)
+                .claim(OAuth20Constants.CLIENT_ID, publicService.getClientId()).build());
+            mvc.perform(outsideSubjectRequest(publicService, publicSubjectToken, OAuth20TokenExchangeTypes.JWT))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.error").value(OAuth20Constants.INVALID_REQUEST))
                 .andExpect(jsonPath("$.access_token").doesNotExist());

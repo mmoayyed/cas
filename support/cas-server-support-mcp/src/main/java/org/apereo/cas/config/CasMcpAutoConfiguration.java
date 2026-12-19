@@ -544,6 +544,11 @@ public class CasMcpAutoConfiguration {
         val endpoint = mcpServerStreamableHttpProperties.getMcpEndpoint();
         return new CasWebSecurityConfigurer<>() {
             @Override
+            public List<String> getSelfThrottledEndpoints() {
+                return List.of(endpoint);
+            }
+
+            @Override
             @CanIgnoreReturnValue
             public CasWebSecurityConfigurer<HttpSecurity> configure(final HttpSecurity http) throws Exception {
                 val matcher = PathPatternRequestMatcher.withDefaults().matcher(endpoint);

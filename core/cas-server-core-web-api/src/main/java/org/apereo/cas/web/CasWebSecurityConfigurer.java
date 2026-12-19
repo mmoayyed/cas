@@ -37,6 +37,17 @@ public interface CasWebSecurityConfigurer<T> extends Ordered, DisposableBean {
     }
 
     /**
+     * The endpoints that throttle failed logins on their own, as path patterns, such as an endpoint that counts the
+     * failed basic authentications of its clients itself. The throttle of failed administrative logins leaves their
+     * requests alone, so that a failure there is not counted twice and does not hold back the administrative endpoints.
+     *
+     * @return the path patterns
+     */
+    default List<String> getSelfThrottledEndpoints() {
+        return List.of();
+    }
+
+    /**
      * The endpoints whose state-changing requests must carry a CSRF token, as path patterns. CSRF protection is configured
      * once for all configurers: a request that is not a {@code GET}, {@code HEAD}, {@code TRACE} or {@code OPTIONS} request
      * and whose path matches one of these patterns must carry the token. Configurers declare their endpoints here rather than

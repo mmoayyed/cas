@@ -2,13 +2,10 @@ package org.apereo.cas.mcp;
 
 import module java.base;
 import org.apereo.cas.configuration.CasConfigurationProperties;
-import org.apereo.cas.configuration.model.support.throttle.ThrottleFailureProperties;
 import org.apereo.cas.mcp.audit.CasMcpAuditor;
 import org.apereo.cas.mcp.audit.CasMcpOperation;
-import org.apereo.cas.throttle.AbstractThrottledSubmissionsStore;
-import org.apereo.cas.throttle.ConcurrentThrottledSubmissionsStore;
+import org.apereo.cas.throttle.ClientAddressThrottle;
 import org.apereo.cas.util.EncodingUtils;
-import org.apereo.cas.web.support.ThrottledSubmission;
 import org.apereo.cas.web.support.ThrottledSubmissionsStore;
 import lombok.AccessLevel;
 import lombok.Getter;
@@ -18,8 +15,6 @@ import lombok.val;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.Strings;
 import org.apereo.inspektr.common.spi.PrincipalResolver;
-import org.apereo.inspektr.common.web.ClientInfo;
-import org.apereo.inspektr.common.web.ClientInfoHolder;
 import org.jspecify.annotations.Nullable;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.http.HttpHeaders;
@@ -83,8 +78,6 @@ public class CasMcpAccessFilter extends OncePerRequestFilter {
 
     private static final int HTTPS_PORT = 443;
 
-    private static final int MAX_ADDRESS_LENGTH = 256;
-
     private static final int HTTP_PORT = 80;
 
     private final RequestMatcher endpoint;
@@ -96,8 +89,8 @@ public class CasMcpAccessFilter extends OncePerRequestFilter {
     private final ObjectProvider<ThrottledSubmissionsStore> throttledSubmissionsStore;
 
     @Getter(value = AccessLevel.PRIVATE, lazy = true)
-    private final ThrottledSubmissionsStore<ThrottledSubmission> localThrottledSubmissionsStore =
-        new ConcurrentThrottledSubmissionsStore(casProperties);
+    private final ClientAddressThrottle clientAddressThrottle =
+        new ClientAddressThrottle(casProperties, throttledSubmissionsStore, THROTTLE_KEY_PREFIX);
 
     @Override
     protected boolean shouldNotFilter(final HttpServletRequest request) {
@@ -115,17 +108,16 @@ public class CasMcpAccessFilter extends OncePerRequestFilter {
             refuse(response, HttpStatus.FORBIDDEN, "The origin of the request is not allowed");
             return;
         }
-        val address = clientAddress(request);
-        val retryAfter = throttledFor(request, address);
+        val retryAfter = getClientAddressThrottle().throttledFor(request);
         if (retryAfter.isPresent()) {
-            LOGGER.warn("Throttling MCP request from [{}] after repeated authentication failures", address);
+            LOGGER.warn("Throttling MCP request from [{}] after repeated authentication failures", ClientAddressThrottle.getClientAddress(request));
             audit(request, "authentication", Map.of(), CasMcpOperation.Outcome.THROTTLED);
             response.setHeader(HttpHeaders.RETRY_AFTER, String.valueOf(Math.max(1L, retryAfter.get().toSeconds())));
             refuse(response, HttpStatus.TOO_MANY_REQUESTS, "Too many failed authentication attempts; try again later");
             return;
         }
         chain.doFilter(request, response);
-        recordRefusal(request, response, newAttempt(request, address));
+        recordRefusal(request, response);
     }
 
     /**
@@ -158,14 +150,11 @@ public class CasMcpAccessFilter extends OncePerRequestFilter {
      *
      * @param request  the request
      * @param response the response
-     * @param attempt  the attempt of the client address
      */
-    private void recordRefusal(final HttpServletRequest request, final HttpServletResponse response, final ThrottledSubmission attempt) {
+    private void recordRefusal(final HttpServletRequest request, final HttpServletResponse response) {
         val failed = response.getStatus() == HttpStatus.UNAUTHORIZED.value() && StringUtils.isNotBlank(request.getHeader(HttpHeaders.AUTHORIZATION));
-        if (failed && isThrottlingEnabled(casProperties.getAuthn().getThrottle().getFailure())) {
-            getThrottledSubmissionsStore().recordFailure(attempt.withUsername(attemptedUser(request)));
-        }
         if (failed) {
+            getClientAddressThrottle().recordFailure(request, attemptedUser(request));
             audit(request, "authentication", Map.of(), CasMcpOperation.Outcome.UNAUTHENTICATED);
         } else if (response.getStatus() == HttpStatus.FORBIDDEN.value()) {
             val challenge = StringUtils.defaultString(response.getHeader(HttpHeaders.WWW_AUTHENTICATE));
@@ -176,72 +165,6 @@ public class CasMcpAccessFilter extends OncePerRequestFilter {
                 audit(request, "role", Map.of(), CasMcpOperation.Outcome.DENIED);
             }
         }
-    }
-
-    private static boolean isThrottlingEnabled(final ThrottleFailureProperties failure) {
-        return failure.getThreshold() > 0 && failure.getRangeSeconds() > 0;
-    }
-
-    /**
-     * How long a client address must wait, by its throttle record: while its lock is open, or while the window of its
-     * failures counts as many as the threshold, in which case the address is locked for the lock window, which grows
-     * with every earlier lock. The wait lasts until the lock and the window have closed.
-     *
-     * @param request the request
-     * @param address the client address
-     * @return how long to wait, if the address is throttled
-     */
-    private Optional<Duration> throttledFor(final HttpServletRequest request, final String address) {
-        val failure = casProperties.getAuthn().getThrottle().getFailure();
-        if (!isThrottlingEnabled(failure)) {
-            return Optional.empty();
-        }
-        val store = getThrottledSubmissionsStore();
-        val range = AbstractThrottledSubmissionsStore.getFailureRange(casProperties);
-        val record = store.get(newAttempt(request, address).getKey());
-        if (record == null) {
-            return Optional.empty();
-        }
-        val counted = ThrottledSubmissionsStore.isThrottling(record, failure.getThreshold(), range);
-        if (!record.isStillInExpirationWindow() && !counted) {
-            return Optional.empty();
-        }
-        val now = Instant.now(Clock.systemUTC());
-        val window = AbstractThrottledSubmissionsStore.getLockWindow(casProperties, record.getLocks());
-        val locked = record.isStillInExpirationWindow() || !window.isPositive()
-            ? record
-            : Objects.requireNonNullElse(store.lock(record, ZonedDateTime.now(Clock.systemUTC()).plus(window)), record);
-        val lockEnd = locked.isStillInExpirationWindow()
-            ? Optional.of(locked.getExpiration().toInstant())
-            : Optional.of(window).filter(Duration::isPositive).map(now::plus);
-        val windowEnd = Optional.of(record).filter(_ -> counted).map(throttled -> ThrottledSubmissionsStore.getWindowEnd(throttled, range));
-        return Stream.of(lockEnd, windowEnd)
-            .flatMap(Optional::stream)
-            .max(Comparator.naturalOrder())
-            .map(until -> Duration.ofSeconds(Math.max(1L, Math.ceilDiv(Duration.between(now, until).toMillis(), TimeUnit.SECONDS.toMillis(1)))));
-    }
-
-    /**
-     * The attempt of a client address, keyed for MCP by the address, for its throttle record.
-     *
-     * @param request the request
-     * @param address the client address
-     * @return the attempt
-     */
-    private ThrottledSubmission newAttempt(final HttpServletRequest request, final String address) {
-        return ThrottledSubmission.builder()
-            .id(UUID.randomUUID().toString())
-            .key(THROTTLE_KEY_PREFIX + StringUtils.left(StringUtils.normalizeSpace(address), MAX_ADDRESS_LENGTH))
-            .clientIpAddress(StringUtils.left(StringUtils.normalizeSpace(address), MAX_ADDRESS_LENGTH))
-            .endpoint(request.getRequestURI())
-            .node(casProperties.getHost().getName())
-            .build();
-    }
-
-    @SuppressWarnings("unchecked")
-    private ThrottledSubmissionsStore<ThrottledSubmission> getThrottledSubmissionsStore() {
-        return Optional.ofNullable((ThrottledSubmissionsStore<ThrottledSubmission>) throttledSubmissionsStore.getIfAvailable())
-            .orElseGet(this::getLocalThrottledSubmissionsStore);
     }
 
     private void audit(final HttpServletRequest request, final String operation, final Map<String, String> arguments,
@@ -270,13 +193,6 @@ public class CasMcpAccessFilter extends OncePerRequestFilter {
             }
         }
         return PrincipalResolver.UNKNOWN_USER;
-    }
-
-    private static String clientAddress(final HttpServletRequest request) {
-        return Optional.ofNullable(ClientInfoHolder.getClientInfo())
-            .map(ClientInfo::getClientIpAddress)
-            .filter(StringUtils::isNotBlank)
-            .orElseGet(request::getRemoteAddr);
     }
 
     /**

@@ -4,11 +4,13 @@ import module java.base;
 import org.apereo.cas.configuration.CasConfigurationProperties;
 import org.apereo.cas.configuration.model.core.monitor.ActuatorEndpointProperties;
 import org.apereo.cas.configuration.model.core.monitor.JaasSecurityActuatorEndpointsMonitorProperties;
+import org.apereo.cas.throttle.ClientAddressThrottle;
 import org.apereo.cas.util.function.FunctionUtils;
 import org.apereo.cas.util.spring.beans.BeanSupplier;
 import org.apereo.cas.web.CasWebSecurityConfigurer;
 import org.apereo.cas.web.CasWebSecurityConstants;
 import org.apereo.cas.web.security.authentication.IpAddressAuthorizationManager;
+import org.apereo.cas.web.support.ThrottledSubmissionsStore;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import lombok.val;
@@ -27,6 +29,7 @@ import org.springframework.boot.security.autoconfigure.web.servlet.PathRequest;
 import org.springframework.context.ApplicationContext;
 import org.springframework.core.annotation.Order;
 import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpMethod;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.authentication.jaas.JaasAuthenticationProvider;
 import org.springframework.security.config.Customizer;
@@ -34,6 +37,8 @@ import org.springframework.security.config.ObjectPostProcessor;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.builders.WebSecurity;
 import org.springframework.security.config.annotation.web.configurers.AbstractHttpConfigurer;
+import org.springframework.security.web.authentication.SimpleUrlAuthenticationFailureHandler;
+import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter;
 import org.springframework.security.web.authentication.www.BasicAuthenticationConverter;
 import org.springframework.security.web.authentication.www.BasicAuthenticationFilter;
 import org.springframework.security.web.context.SecurityContextRepository;
@@ -91,6 +96,8 @@ public class CasWebSecurityConfigurerAdapter {
     private final WebProperties webProperties;
 
     private final ObjectProvider<CsrfTokenRepository> csrfTokenRepository;
+
+    private final ObjectProvider<ThrottledSubmissionsStore> throttledSubmissionsStore;
 
     private static List<String> prepareProtocolEndpoint(final String endpoint) {
         val baseEndpoint = Strings.CI.prependIfMissing(endpoint, "/");
@@ -156,6 +163,7 @@ public class CasWebSecurityConfigurerAdapter {
         configureEndpointAccessToDenyUndefined(requests, applicationContext);
         configureEndpointAccessForStaticResources(requests);
         configureEndpointAccessByFormLogin(requests);
+        configureAdministrativeLoginThrottling(http, patterns);
 
         val jaas = casProperties.getMonitor().getEndpoints().getJaas();
         FunctionUtils.doIfNotNull(jaas.getLoginConfig(), _ -> configureJaasAuthenticationProvider(http, jaas));
@@ -316,9 +324,48 @@ public class CasWebSecurityConfigurerAdapter {
         });
     }
 
+    /**
+     * Throttle failed logins to the administrative endpoints, by HTTP Basic or by the administrative login form, per
+     * client address and by the rules of failure throttling, before Spring Security checks their credentials. HTTP Basic
+     * credentials sent to the protocol endpoints, which check them on their own, and to endpoints whose configurers
+     * throttle their failed logins on their own, are left alone.
+     *
+     * @param http     the http security
+     * @param patterns the patterns of the protocol endpoints
+     */
+    protected void configureAdministrativeLoginThrottling(final HttpSecurity http, final List<String> patterns) {
+        val configurers = webSecurityConfigurers
+            .getObject()
+            .stream()
+            .filter(BeanSupplier::isNotProxy)
+            .<CasWebSecurityConfigurer<?>>map(configurer -> configurer)
+            .toList();
+        val protocolEndpoints = Stream.concat(
+                patterns.stream().map(url -> (RequestMatcher) PathPatternRequestMatcher.withDefaults().matcher(url)),
+                toPathMatchers(configurers, CasWebSecurityConfigurer::getSelfThrottledEndpoints).stream())
+            .toList();
+        val throttle = new ClientAddressThrottle(casProperties, throttledSubmissionsStore,
+            CasAdministrativeLoginThrottleFilter.THROTTLE_KEY_PREFIX);
+        val formLogins = PathPatternRequestMatcher.withDefaults().matcher(HttpMethod.POST, CasWebSecurityConfigurer.ENDPOINT_URL_ADMIN_FORM_LOGIN);
+        http.addFilterBefore(new CasAdministrativeLoginThrottleFilter(throttle,
+            request -> protocolEndpoints.stream().anyMatch(matcher -> matcher.matches(request)), formLogins),
+            UsernamePasswordAuthenticationFilter.class);
+    }
+
+    /**
+     * Turn the administrative login form on or off. A login that the form refuses is marked for the throttle of
+     * administrative logins before the form is shown again with an error.
+     *
+     * @param http the http security
+     */
     protected void configureEndpointAccessByFormLogin(final HttpSecurity http) {
         if (casProperties.getMonitor().getEndpoints().isFormLoginEnabled()) {
-            http.formLogin(customize -> customize.loginPage(CasWebSecurityConfigurer.ENDPOINT_URL_ADMIN_FORM_LOGIN));
+            val failureHandler = new SimpleUrlAuthenticationFailureHandler(CasWebSecurityConfigurer.ENDPOINT_URL_ADMIN_FORM_LOGIN + "?error");
+            http.formLogin(customize -> customize.loginPage(CasWebSecurityConfigurer.ENDPOINT_URL_ADMIN_FORM_LOGIN)
+                .failureHandler((request, response, exception) -> {
+                    CasAdministrativeLoginThrottleFilter.markFailedLogin(request);
+                    failureHandler.onAuthenticationFailure(request, response, exception);
+                }));
         } else {
             http.formLogin(AbstractHttpConfigurer::disable);
         }

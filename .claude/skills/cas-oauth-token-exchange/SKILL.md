@@ -95,7 +95,7 @@ General OAuth/OIDC protocol rules (resource indicators, DPoP, request objects) a
   match) lists the issuers an application accepts, for token exchange subjects and ID-JAG redemption alike. Token
   exchange: `findOutsideIssuer` (base validator; `jwt`, OIDC also `id_token`; never CAS's own issuers) routes the
   subject to `verifyOutsideSubjectToken` (policy listing the issuer checked before any fetch; `aud` =
-  `getOwnAudiences()` or an audience the client's policy lists (`allowedSubjectAudiences`, exact; never issuer-wide settings, which let client B exchange client A's tokens), no `act`, `cnf` proven through `OAuth20Utils.isConfirmationProven`
+  `getOwnAudiences()` or an audience the client's policy lists (`allowedSubjectAudiences`, exact; never issuer-wide settings, which let client B exchange client A's tokens); a token accepted only through `getOwnAudiences()` must name its client (`verifyOutsideSubjectClient`: `client_id`, else `azp`, equal to the requester or `isSubjectClientAllowed`, none refused), no `act`, `cnf` proven through `OAuth20Utils.isConfirmationProven`
   (`invalid_dpop_proof` / certificate `invalid_request`), a public client only with a bound token; claims kept as
   `OUTSIDE_SUBJECT_CLAIMS`) and `verifyOutsideSubject` (no actor token, access token or JWT only); the subject belongs to the requester. The extractor treats the subject as outside only when the validator kept
   those claims, builds the user with `buildOutsideSubjectProfile` (principal resolution of `sub`; a `NullPrincipal`
