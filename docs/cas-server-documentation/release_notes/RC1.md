@@ -494,6 +494,14 @@ These numbers come from single runs on one machine and show orders of magnitude 
   error is sent the way the request asked for its answer, in the fragment for implicit and hybrid clients by default or
   with a form post, rather than always in the query, and only to a redirect URI registered by the application the request
   names; it could be sent to the redirect URI of another application.
+- {: .fixed data-area="protocols"} OAuth, SAML2 and WS-Federation login callbacks reject
+  [proxy tickets](../authentication/Configuring-Proxy-Authentication.html). OAuth also checks that a saved
+  profile belongs to the current sign-on session.
+- {: .fixed data-area="oidc"} The token revocation endpoint and [SPNEGO](../authentication/SPNEGO-Authentication.html)
+  no longer write token values or authorization headers to the logs, and authorization codes issued for pushed
+  authorization requests keep the redirect URI that the token request must use.
+- {: .fixed data-area="oidc"} OAuth sends an authorization error back only to a redirect URI registered for the client,
+  and refuses the request otherwise. The consent screen shows scope and claim names and descriptions as plain text.
 
 ### SAML2 Service Provider Metadata
 {: .fixed data-area="saml"}
@@ -940,14 +948,6 @@ The [MCP server](../installation/Admin-MCP-Server.html) offers more tools, promp
   characters in the values it writes as lines of text, so that a value a client supplies, such as a username, can no
   longer forge audit entries of its own. A failed [basic authentication](../authentication/Basic-Authentication.html)
   at the login endpoint shows the login page with its error, rather than the error page of a broken configuration.
-- {: .fixed data-area="protocols"} OAuth, SAML2 and WS-Federation login callbacks reject
-  [proxy tickets](../authentication/Configuring-Proxy-Authentication.html). OAuth also checks that a saved
-  profile belongs to the current sign-on session.
-- {: .fixed data-area="oidc"} The token revocation endpoint and [SPNEGO](../authentication/SPNEGO-Authentication.html)
-  no longer write token values or authorization headers to the logs, and authorization codes issued for pushed
-  authorization requests keep the redirect URI that the token request must use.
-- {: .fixed data-area="oidc"} OAuth sends an authorization error back only to a redirect URI registered for the client,
-  and refuses the request otherwise. The consent screen shows scope and claim names and descriptions as plain text.
 - {: .fixed data-area="operations"} Scheduled jobs, such as the ticket registry cleaner, the reload of the service
   registry, the cleanup of throttled attempts, multifactor authentication devices and tokens, the rotation and revocation
   of OpenID Connect keys, and the SAML2 metadata refresh, can run on a cron expression; defining one used to fail startup,
