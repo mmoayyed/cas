@@ -44,6 +44,8 @@ import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
+import org.springframework.web.context.request.RequestContextHolder;
+import org.springframework.web.context.request.ServletRequestAttributes;
 import org.springframework.webflow.execution.Event;
 import jakarta.servlet.http.HttpServletResponse;
 import static org.awaitility.Awaitility.*;
@@ -372,6 +374,7 @@ public abstract class BaseThrottledSubmissionHandlerInterceptorAdapterTests {
         ClientInfoHolder.setClientInfo(ClientInfo.from(request));
         getThrottle().preHandle(request, response, getThrottle());
 
+        RequestContextHolder.setRequestAttributes(new ServletRequestAttributes(request, response));
         try {
             val transaction = CoreAuthenticationTestUtils.getAuthenticationTransactionFactory()
                 .newTransaction(CoreAuthenticationTestUtils.getService(), credentials(username, password));
@@ -381,6 +384,7 @@ public abstract class BaseThrottledSubmissionHandlerInterceptorAdapterTests {
             response.setStatus(HttpServletResponse.SC_UNAUTHORIZED);
             getThrottle().postHandle(request, response, getThrottle(), null);
         } finally {
+            RequestContextHolder.resetRequestAttributes();
             getThrottle().afterCompletion(request, response, getThrottle(), null);
         }
         return response;

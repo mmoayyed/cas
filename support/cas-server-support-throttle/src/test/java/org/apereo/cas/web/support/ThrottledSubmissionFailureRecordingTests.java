@@ -5,8 +5,11 @@ import org.apereo.cas.CasProtocolConstants;
 import org.apereo.cas.audit.AuditTrailExecutionPlanConfigurer;
 import org.apereo.cas.audit.spi.MockAuditTrailManager;
 import org.apereo.cas.authentication.CoreAuthenticationTestUtils;
+import org.apereo.cas.authentication.credential.OneTimeTokenCredential;
+import org.apereo.cas.authentication.credential.UsernamePasswordCredential;
 import org.apereo.cas.configuration.CasConfigurationProperties;
 import org.apereo.cas.support.events.authentication.CasAuthenticationTransactionCompletedEvent;
+import org.apereo.cas.support.events.authentication.CasAuthenticationTransactionFailureEvent;
 import org.apereo.cas.test.CasTestExtension;
 import org.apereo.cas.throttle.AbstractInMemoryThrottledSubmissionHandlerInterceptorAdapter;
 import org.apereo.cas.throttle.AbstractThrottledSubmissionHandlerInterceptorAdapter;
@@ -92,6 +95,7 @@ class ThrottledSubmissionFailureRecordingTests {
     private static MockHttpServletRequest newUserRequest(final String address, final String username) {
         val request = newRequest(address);
         request.addParameter(CasProtocolConstants.PARAMETER_USERNAME, username);
+        ThrottledSubmissionHandlerInterceptor.markFailedUsernames(request, List.of(username));
         return request;
     }
 
@@ -219,7 +223,8 @@ class ThrottledSubmissionFailureRecordingTests {
      * authenticated: when the authentication transaction completes, the request in progress is marked with the
      * usernames it established, and the key's record is removed once the request completes. A success by another user,
      * a success on a request keyed by its client address alone, as multifactor token submissions are, and a success
-     * while the key's lock window is open leave the record in place.
+     * while the key's lock window is open leave the record in place. The failures of the client address alone are never
+     * cleared, and do not hold back requests that name a username.
      */
     @Test
     void verifySuccessClearsFailuresOfAuthenticatedUserOnly() {
@@ -243,8 +248,8 @@ class ThrottledSubmissionFailureRecordingTests {
             throttleSubmissionStore.put(Objects.requireNonNull(throttleSubmissionStore.get(key)).withExpiration(null));
             completeAuthentication(newUserRequest(address, " FRODO "), "frodo");
             assertNull(throttleSubmissionStore.get(key));
-            assertTrue(throttle.preHandle(newUserRequest(address, "frodo"), new MockHttpServletResponse(), throttle));
             assertNotNull(throttleSubmissionStore.get(address));
+            assertTrue(throttle.preHandle(newUserRequest(address, "frodo"), new MockHttpServletResponse(), throttle));
         } finally {
             ClientInfoHolder.setClientInfo(previous);
         }
@@ -273,6 +278,50 @@ class ThrottledSubmissionFailureRecordingTests {
             throttle.afterCompletion(first, newResponse(200), throttle, null);
             assertNull(throttleSubmissionStore.get(key));
             assertTrue(throttle.preHandle(newUserRequest(address, "bilbo"), new MockHttpServletResponse(), throttle));
+        } finally {
+            ClientInfoHolder.setClientInfo(previous);
+        }
+    }
+
+    /**
+     * A failed username and password marks the request with its username, and any other failed credential, such as a
+     * multifactor token, marks nothing. A failure of a request that names a username that never failed to authenticate,
+     * such as a multifactor token submission with a username sent along, counts neither under that username nor against
+     * the username from every address, but on the client address's own record of such failures: once that reaches the
+     * threshold, every request from the address is throttled, whatever username it names, or none.
+     */
+    @Test
+    void verifyFailureOfUnconfirmedUsernameCountsForAddress() {
+        val previous = ClientInfoHolder.getClientInfo();
+        try {
+            val address = "10.94.0.1";
+            val request = newRequest(address);
+            request.addParameter(CasProtocolConstants.PARAMETER_USERNAME, "pippin");
+            RequestContextHolder.setRequestAttributes(new ServletRequestAttributes(request));
+            try {
+                applicationContext.publishEvent(new CasAuthenticationTransactionFailureEvent(this, Map.of(),
+                    List.of(new OneTimeTokenCredential("123456")), ClientInfo.from(request)));
+                assertTrue(ThrottledSubmissionHandlerInterceptor.getFailedUsernames(request).isEmpty());
+                applicationContext.publishEvent(new CasAuthenticationTransactionFailureEvent(this, Map.of(),
+                    List.of(new UsernamePasswordCredential("sam", "badpassword")), ClientInfo.from(request)));
+                assertEquals(Set.of("sam"), ThrottledSubmissionHandlerInterceptor.getFailedUsernames(request));
+            } finally {
+                RequestContextHolder.resetRequestAttributes();
+            }
+            assertTrue(throttle.preHandle(request, new MockHttpServletResponse(), throttle));
+            throttle.afterCompletion(request, newResponse(401), throttle, null);
+            assertFalse(throttleSubmissionStore.contains(address + ";pippin"));
+            assertFalse(throttleSubmissionStore.contains(ThrottledSubmission.ACCOUNT_KEY_PREFIX + "pippin"));
+            assertFalse(throttleSubmissionStore.contains(address));
+            val record = Objects.requireNonNull(throttleSubmissionStore.get(ThrottledSubmission.UNCONFIRMED_KEY_PREFIX + address));
+            assertEquals(1, record.getFailures());
+            assertEquals(0, record.getPending());
+            assertNull(record.getUsername());
+            val throttled = new MockHttpServletResponse();
+            assertFalse(throttle.preHandle(newUserRequest(address, "merry"), throttled, throttle));
+            assertEquals(429, throttled.getStatus());
+            assertNotNull(throttled.getHeader(HttpHeaders.RETRY_AFTER));
+            assertFalse(throttle.preHandle(newRequest(address), new MockHttpServletResponse(), throttle));
         } finally {
             ClientInfoHolder.setClientInfo(previous);
         }

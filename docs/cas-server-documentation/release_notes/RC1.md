@@ -781,7 +781,10 @@ The [MCP server](../installation/Admin-MCP-Server.html) offers more tools, promp
   they are reached. Attempts are counted when they start rather than when they fail, so that attempts sent together
   cannot all get through before the first fails; attempts of a client address alone, such as multifactor tokens, are held
   back only at a multiple of the threshold (`cas.authn.throttle.failure.address-concurrency-factor`{: .cas-setting}),
-  since everyone behind the address shares them. Failed authentications at the [MCP server](../installation/Admin-MCP-Server.html)
+  since everyone behind the address shares them. A failure counts under the submitted username only when the username
+  and password of that username failed; any other failure, such as a multifactor token submitted with a made-up username,
+  counts on a record of such failures kept for the client address, which every attempt from that address is checked
+  against, so that rotating usernames no longer escapes throttling. Failed authentications at the [MCP server](../installation/Admin-MCP-Server.html)
   are kept as throttled attempts of their own, by the same rules, listed and unlocked with the others; a cluster shares them
   through a shared throttle store rather than the ticket registry.
 - {: .action} **Possible breaking change:**
@@ -936,6 +939,8 @@ The [MCP server](../installation/Admin-MCP-Server.html) offers more tools, promp
 - {: .fixed data-area="oidc"} The token revocation endpoint and [SPNEGO](../authentication/SPNEGO-Authentication.html)
   no longer write token values or authorization headers to the logs, and authorization codes issued for pushed
   authorization requests keep the redirect URI that the token request must use.
+- {: .fixed data-area="oidc"} OAuth sends an authorization error back only to a redirect URI registered for the client,
+  and refuses the request otherwise. The consent screen shows scope and claim names and descriptions as plain text.
 - {: .fixed data-area="operations"} Scheduled jobs, such as the ticket registry cleaner, the reload of the service
   registry, the cleanup of throttled attempts, multifactor authentication devices and tokens, the rotation and revocation
   of OpenID Connect keys, and the SAML2 metadata refresh, can run on a cron expression; defining one used to fail startup,

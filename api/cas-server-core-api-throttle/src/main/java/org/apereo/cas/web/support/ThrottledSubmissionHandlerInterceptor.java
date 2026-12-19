@@ -33,6 +33,11 @@ public interface ThrottledSubmissionHandlerInterceptor extends AsyncHandlerInter
     String REQUEST_ATTRIBUTE_AUTHENTICATION_SUCCESS = "casThrottledAuthenticationSuccess";
 
     /**
+     * Request attribute that holds the usernames of the username and password credentials that failed to authenticate.
+     */
+    String REQUEST_ATTRIBUTE_FAILED_USERNAMES = "casThrottledFailedUsernames";
+
+    /**
      * Mark the request as a failed authentication attempt, for endpoints that must answer a failed
      * attempt with a status other than {@code 401}, such as a SOAP fault.
      *
@@ -75,6 +80,34 @@ public interface ThrottledSubmissionHandlerInterceptor extends AsyncHandlerInter
     @SuppressWarnings("unchecked")
     static Set<String> getAuthenticatedUsernames(final HttpServletRequest request) {
         return request.getAttribute(REQUEST_ATTRIBUTE_AUTHENTICATION_SUCCESS) instanceof final Set<?> usernames
+            ? (Set<String>) usernames
+            : Set.of();
+    }
+
+    /**
+     * Mark the request with the usernames of the username and password credentials that failed to authenticate in it,
+     * so that throttling counts a failure of the request under the username the request names only when that username
+     * is one of them, and under the client address alone otherwise, such as for a multifactor token submission that
+     * names a username the token form never checks.
+     *
+     * @param request   the request
+     * @param usernames the usernames whose username and password failed to authenticate
+     */
+    static void markFailedUsernames(final HttpServletRequest request, final Collection<String> usernames) {
+        val failed = new HashSet<>(getFailedUsernames(request));
+        usernames.stream().filter(Objects::nonNull).forEach(failed::add);
+        request.setAttribute(REQUEST_ATTRIBUTE_FAILED_USERNAMES, Set.copyOf(failed));
+    }
+
+    /**
+     * The usernames of the username and password credentials that failed to authenticate in the request.
+     *
+     * @param request the request
+     * @return the usernames, empty when no username and password failed to authenticate
+     */
+    @SuppressWarnings("unchecked")
+    static Set<String> getFailedUsernames(final HttpServletRequest request) {
+        return request.getAttribute(REQUEST_ATTRIBUTE_FAILED_USERNAMES) instanceof final Set<?> usernames
             ? (Set<String>) usernames
             : Set.of();
     }

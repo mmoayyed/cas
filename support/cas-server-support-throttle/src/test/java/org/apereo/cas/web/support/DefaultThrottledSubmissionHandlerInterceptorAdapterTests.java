@@ -324,7 +324,7 @@ class DefaultThrottledSubmissionHandlerInterceptorAdapterTests {
             assertTrue(adapter.preHandle(request, response, new Object()));
             verifyNoInteractions(store);
             assertTrue(adapter.preHandle(request, response, new Object()));
-            verify(store).get(anyString());
+            verify(store, times(2)).get(anyString());
             verify(provider, times(2)).getObject();
         } finally {
             ClientInfoHolder.setClientInfo(previous);
@@ -475,6 +475,7 @@ class DefaultThrottledSubmissionHandlerInterceptorAdapterTests {
                 request.addHeader(HttpHeaders.AUTHORIZATION, "Basic "
                     + Base64.getEncoder().encodeToString("CasUser:badpassword".getBytes(StandardCharsets.UTF_8)));
                 assertTrue(throttle.preHandle(request, new MockHttpServletResponse(), throttle));
+                ThrottledSubmissionHandlerInterceptor.markFailedUsernames(request, List.of("CasUser"));
                 val failed = new MockHttpServletResponse();
                 failed.setStatus(HttpStatus.SC_UNAUTHORIZED);
                 throttle.afterCompletion(request, failed, throttle, null);

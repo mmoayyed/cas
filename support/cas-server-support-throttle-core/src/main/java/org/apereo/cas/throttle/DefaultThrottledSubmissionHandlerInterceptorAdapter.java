@@ -3,6 +3,7 @@ package org.apereo.cas.throttle;
 import module java.base;
 import lombok.val;
 import org.apache.commons.lang3.StringUtils;
+import org.jspecify.annotations.Nullable;
 import jakarta.servlet.http.HttpServletRequest;
 
 /**
@@ -21,9 +22,20 @@ public class DefaultThrottledSubmissionHandlerInterceptorAdapter extends Abstrac
 
     @Override
     public String constructKey(final HttpServletRequest request) {
+        return constructKey(request, getUsernameParameterFromRequest(request));
+    }
+
+    /**
+     * The key of the client address, the username, folded as throttling compares usernames, when there is one, and the
+     * value of the configured header, when there is one.
+     *
+     * @param request  the request
+     * @param username the username, or null for the key of the client address alone
+     * @return the key
+     */
+    private String constructKey(final HttpServletRequest request, final @Nullable String username) {
         val throttle = getConfigurationContext().getCasProperties().getAuthn().getThrottle().getCore();
         var throttledKey = getClientIpAddress(request);
-        val username = getUsernameParameterFromRequest(request);
         if (StringUtils.isNotBlank(username)) {
             throttledKey += ';' + ThrottledRequestFilter.foldUsername(username);
         }
@@ -34,6 +46,11 @@ public class DefaultThrottledSubmissionHandlerInterceptorAdapter extends Abstrac
             }
         }
         return throttledKey;
+    }
+
+    @Override
+    protected String constructAddressKey(final HttpServletRequest request) {
+        return constructKey(request, null);
     }
 
     @Override

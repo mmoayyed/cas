@@ -33,6 +33,12 @@ public class ThrottledSubmission implements Serializable {
      */
     public static final String ACCOUNT_KEY_PREFIX = "account;";
 
+    /**
+     * Prefix of the keys that count, per client address, the failures of requests that named a username whose username
+     * and password were not what failed, such as multifactor token submissions with a username sent along.
+     */
+    public static final String UNCONFIRMED_KEY_PREFIX = "unconfirmed;";
+
     @Serial
     private static final long serialVersionUID = -853401483455717926L;
 
