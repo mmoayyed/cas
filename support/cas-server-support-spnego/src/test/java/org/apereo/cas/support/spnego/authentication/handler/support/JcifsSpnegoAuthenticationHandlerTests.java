@@ -5,6 +5,7 @@ import org.apereo.cas.authentication.Credential;
 import org.apereo.cas.authentication.credential.UsernamePasswordCredential;
 import org.apereo.cas.authentication.principal.PrincipalFactoryUtils;
 import org.apereo.cas.authentication.principal.Service;
+import org.apereo.cas.configuration.model.core.authentication.PrincipalTransformationProperties;
 import org.apereo.cas.configuration.model.support.spnego.SpnegoAuthenticationProperties;
 import org.apereo.cas.configuration.model.support.spnego.SpnegoProperties;
 import org.apereo.cas.support.spnego.MockJcifsAuthentication;
@@ -137,6 +138,32 @@ class JcifsSpnegoAuthenticationHandlerTests {
         val handlerWithoutSystemRealm = new JcifsSpnegoAuthenticationHandler(properties, factory, queue);
         assertEquals(factory.createPrincipal(USERNAME), handlerWithoutSystemRealm.getPrincipal("Username@EXAMPLE.ORG", false));
         assertEquals(factory.createPrincipal("Username@DOMAIN.COM"), handlerWithoutSystemRealm.getPrincipal("Username@DOMAIN.COM", false));
+    }
+
+    /**
+     * The principal transformation of SPNEGO applies to the authenticated name once its realm or domain is handled, and
+     * a transformation that leaves no name fails the authentication. The Kerberos realm, KDC and service principal have
+     * no placeholder defaults that would count as local realms.
+     */
+    @Test
+    void verifyPrincipalTransformationApplies() throws Throwable {
+        val defaults = new SpnegoProperties();
+        assertTrue(StringUtils.isAllBlank(defaults.getSystem().getKerberosRealm(), defaults.getSystem().getKerberosKdc(),
+            new SpnegoAuthenticationProperties().getJcifsServicePrincipal()));
+
+        val queue = new ArrayBlockingQueue<List<Authentication>>(POOL_SIZE);
+        val factory = PrincipalFactoryUtils.newPrincipalFactory();
+        val properties = getProperties(false, true);
+        properties.getPrincipalTransformation().setCaseConversion(PrincipalTransformationProperties.CaseConversion.UPPERCASE);
+        val handler = new JcifsSpnegoAuthenticationHandler(properties, factory, queue);
+        assertEquals(factory.createPrincipal("USERNAME"), handler.getPrincipal("Username@DOMAIN.COM", false));
+        assertEquals(factory.createPrincipal("USERNAME@FOREIGN.REALM"), handler.getPrincipal("Username@FOREIGN.REALM", false));
+        assertEquals(factory.createPrincipal("USERNAME"), handler.getPrincipal("DOMAIN\\Username", true));
+
+        val blanking = getProperties(false, true);
+        blanking.getPrincipalTransformation().setPattern("(\\d*)Username");
+        val blankingHandler = new JcifsSpnegoAuthenticationHandler(blanking, factory, queue);
+        assertThrows(AccountNotFoundException.class, () -> blankingHandler.getPrincipal("Username@DOMAIN.COM", false));
     }
 
     private static SpnegoProperties getProperties(final boolean principalWithDomainName, final boolean ntlmAllowed) {

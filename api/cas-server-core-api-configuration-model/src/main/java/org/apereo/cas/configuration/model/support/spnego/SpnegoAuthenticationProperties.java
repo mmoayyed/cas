@@ -49,10 +49,11 @@ public class SpnegoAuthenticationProperties implements Serializable {
     private String jcifsServicePassword;
 
     /**
-     * The Jcifs service principal.
+     * The Jcifs service principal, such as {@code HTTP/cas.example.org@EXAMPLE.ORG}. Its realm counts as a local realm,
+     * which is removed from authenticated names.
      */
     @RequiredProperty
-    private String jcifsServicePrincipal = "HTTP/cas.example.com@EXAMPLE.COM";
+    private String jcifsServicePrincipal;
 
     /**
      * Spnego JCIFS timeout.

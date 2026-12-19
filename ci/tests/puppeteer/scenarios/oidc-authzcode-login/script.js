@@ -94,10 +94,10 @@ async function verifyAccessTokenAndProfile(context) {
     await cas.assertVisibility(page, "#privacyUrl");
     await cas.assertVisibility(page, "#name");
     await cas.assertVisibility(page, "#phone_number");
-    const claimNames = await page.$$eval("#userInfoClaims code", nodes => nodes.map(node => node.textContent));
+    const claimNames = await page.$$eval("#userInfoClaims code", (nodes) => nodes.map((node) => node.textContent));
     assert(claimNames.includes(customClaim));
     assert.strictEqual(await page.$("#userInfoClaims [data-claim-marker]"), null);
-    const phoneDescription = await page.$eval("#phone_number", element => element.textContent);
+    const phoneDescription = await page.$eval("#phone_number", (element) => element.textContent);
     assert(!phoneDescription.includes("<code>"));
 
     if (await cas.isVisible(page, "#allow")) {

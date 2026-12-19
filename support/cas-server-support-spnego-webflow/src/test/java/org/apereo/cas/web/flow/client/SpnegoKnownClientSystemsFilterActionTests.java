@@ -56,6 +56,26 @@ class SpnegoKnownClientSystemsFilterActionTests {
         assertEquals(new EventFactorySupport().yes(this).getId(), ev.getId());
     }
 
+    /**
+     * The pattern must match the whole address or host name: a pattern that only matches part of it, as {@code 127.+}
+     * does in {@code 10.127.0.1}, does not start SPNEGO.
+     */
+    @Test
+    void ensurePartialPatternsDoNotMatch() throws Exception {
+        val action = new BaseSpnegoKnownClientSystemsFilterAction(RegexUtils.createPattern("127.+"), StringUtils.EMPTY, 0);
+        val context = MockRequestContext.create();
+        context.setRemoteAddr("10.127.0.1");
+        assertEquals(new EventFactorySupport().no(this).getId(), action.execute(context).getId());
+        context.setRemoteAddr("127.0.0.1");
+        assertEquals(new EventFactorySupport().yes(this).getId(), action.execute(context).getId());
+
+        val hostAction = new HostNameSpnegoKnownClientSystemsFilterAction(RegexUtils.createPattern(".+"),
+            StringUtils.EMPTY, 0, "\\d+");
+        val hostContext = MockRequestContext.create();
+        hostContext.setRemoteAddr(ALTERNATE_REMOTE_IP);
+        assertEquals(new EventFactorySupport().no(this).getId(), hostAction.execute(hostContext).getId());
+    }
+
     @Test
     void ensureRemoteIpHeaderIgnoredByDefault() throws Exception {
         val properties = new SpnegoProperties();
@@ -71,7 +91,7 @@ class SpnegoKnownClientSystemsFilterActionTests {
     @Test
     void ensureHostnameShouldDoSpnego() throws Exception {
         val action = new HostNameSpnegoKnownClientSystemsFilterAction(RegexUtils.createPattern(".+"),
-            StringUtils.EMPTY, 0, "\\w+\\.\\w+\\.\\w+");
+            StringUtils.EMPTY, 0, ".+\\..+");
 
         val context = MockRequestContext.create();
         context.setRemoteAddr(ALTERNATE_REMOTE_IP);
@@ -82,7 +102,7 @@ class SpnegoKnownClientSystemsFilterActionTests {
     @Test
     void ensureHostnameAndIpShouldDoSpnego() throws Exception {
         val action = new HostNameSpnegoKnownClientSystemsFilterAction(RegexUtils.createPattern("74\\..+"),
-            StringUtils.EMPTY, 0, "\\w+\\.\\w+\\.\\w+");
+            StringUtils.EMPTY, 0, ".+\\..+");
 
         val context = MockRequestContext.create();
         context.setRemoteAddr(ALTERNATE_REMOTE_IP);
@@ -94,7 +114,7 @@ class SpnegoKnownClientSystemsFilterActionTests {
     @Test
     void verifyIpMismatchWhenCheckingHostnameForSpnego() throws Throwable {
         val action = new HostNameSpnegoKnownClientSystemsFilterAction(RegexUtils.createPattern("14\\..+"),
-            StringUtils.EMPTY, 0, "\\w+\\.\\w+\\.\\w+");
+            StringUtils.EMPTY, 0, ".+\\..+");
         val context = MockRequestContext.create();
         context.setRemoteAddr(ALTERNATE_REMOTE_IP);
         val ev = action.execute(context);

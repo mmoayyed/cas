@@ -14,7 +14,6 @@ import org.apereo.cas.util.RandomUtils;
 import org.apereo.cas.ws.idp.WSFederationConstants;
 import lombok.val;
 import org.apache.hc.core5.net.URIBuilder;
-import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -45,11 +44,6 @@ class WsFederationServicesManagerRegisteredServiceLocatorTests extends BaseCoreW
     @Autowired
     @Qualifier(ServicesManager.BEAN_NAME)
     private ServicesManager servicesManager;
-
-    @BeforeEach
-    void setup() {
-        servicesManager.deleteAll();
-    }
 
     @Test
     void verifyOperation() {

@@ -814,7 +814,9 @@ The [MCP server](../installation/Admin-MCP-Server.html) offers more tools, promp
 - {: .fixed} [Hazelcast throttling](../authentication/Configuring-Authentication-Throttling-Hazelcast.html) keeps a
   throttled user locked for the whole lock window; the map used to drop a record once nobody had touched it for the
   cleanup interval, so waiting 30 seconds ended any lock. Records expire on their own, and the scheduled cleanup no
-  longer copies the whole map to every node on each run or removes a record that another node has just changed.
+  longer copies the whole map to every node on each run or removes a record that another node has just changed. The
+  name of the map can be defined (`cas.authn.throttle.hazelcast.map-name`{: .cas-setting}), so that CAS deployments
+  sharing one cluster do not throttle one another's users.
 - {: .fixed} [Authentication throttling](../authentication/Configuring-Authentication-Throttling-Failure.html) keeps
   failed attempts in memory only until they can no longer throttle anyone, even with the scheduled cleanup turned off,
   and caps the client address and throttle header value it keys on; a flood of attempts with new usernames or long header
@@ -890,6 +892,16 @@ The [MCP server](../installation/Admin-MCP-Server.html) offers more tools, promp
   itself is removed from local names, so a name with more than one `@` keeps everything before the last one. A principal
   transformation that removes the realm from every name brings the collision back. Keeping the full name for everyone is
   unchanged (`cas.authn.spnego.principal-with-domain-name`{: .cas-setting}).
+- {: .action} **Possible breaking change:** [SPNEGO](../authentication/SPNEGO-Authentication.html) no longer ships
+  placeholder values for the Kerberos realm and KDC (`cas.authn.spnego.system.kerberos-realm`{: .cas-setting},
+  `cas.authn.spnego.system.kerberos-kdc`{: .cas-setting}) or the service principal
+  (`cas.authn.spnego.properties[0].jcifs-service-principal`{: .cas-setting}). The placeholders overrode the Kerberos
+  configuration file unless cleared, and counted as a local realm whose name was removed from authenticated names. The
+  principal transformation of SPNEGO (`cas.authn.spnego.principal-transformation`{: .cas-setting}), which was ignored,
+  now applies to authenticated names. The patterns that decide whether SPNEGO is attempted
+  (`cas.authn.spnego.ips-to-check-pattern`{: .cas-setting}, `cas.authn.spnego.host-name-pattern-string`{: .cas-setting})
+  must match the whole client address or host name, as other address patterns do; the address pattern also takes an
+  address or a CIDR range.
 - {: .fixed} [SPNEGO](../authentication/SPNEGO-Authentication.html) no longer writes the value of an `Authorization`
   header that is not a SPNEGO token to the logs as a warning, which could record Basic credentials or bearer tokens;
   only the scheme is logged.

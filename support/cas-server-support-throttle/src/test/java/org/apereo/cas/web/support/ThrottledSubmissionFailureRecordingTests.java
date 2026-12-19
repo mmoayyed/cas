@@ -13,6 +13,7 @@ import org.apereo.cas.support.events.authentication.CasAuthenticationTransaction
 import org.apereo.cas.test.CasTestExtension;
 import org.apereo.cas.throttle.AbstractInMemoryThrottledSubmissionHandlerInterceptorAdapter;
 import org.apereo.cas.throttle.AbstractThrottledSubmissionHandlerInterceptorAdapter;
+import org.apereo.cas.util.InetAddressUtils;
 import lombok.val;
 import org.apereo.inspektr.common.spi.PrincipalResolver;
 import org.apereo.inspektr.common.web.ClientInfo;
@@ -317,6 +318,7 @@ class ThrottledSubmissionFailureRecordingTests {
             assertEquals(1, record.getFailures());
             assertEquals(0, record.getPending());
             assertNull(record.getUsername());
+            assertEquals(InetAddressUtils.getCasServerHostName(), record.getNode());
             val throttled = new MockHttpServletResponse();
             assertFalse(throttle.preHandle(newUserRequest(address, "merry"), throttled, throttle));
             assertEquals(429, throttled.getStatus());

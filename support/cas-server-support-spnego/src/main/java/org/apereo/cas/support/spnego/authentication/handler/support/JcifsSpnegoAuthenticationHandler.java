@@ -7,6 +7,7 @@ import org.apereo.cas.authentication.DefaultAuthenticationHandlerExecutionResult
 import org.apereo.cas.authentication.handler.support.AbstractPreAndPostProcessingAuthenticationHandler;
 import org.apereo.cas.authentication.principal.Principal;
 import org.apereo.cas.authentication.principal.PrincipalFactory;
+import org.apereo.cas.authentication.principal.PrincipalNameTransformerUtils;
 import org.apereo.cas.authentication.principal.Service;
 import org.apereo.cas.configuration.model.support.spnego.SpnegoAuthenticationProperties;
 import org.apereo.cas.configuration.model.support.spnego.SpnegoProperties;
@@ -46,6 +47,7 @@ public class JcifsSpnegoAuthenticationHandler extends AbstractPreAndPostProcessi
         super(spnegoProperties.getName(), principalFactory, spnegoProperties.getOrder());
         this.spnegoProperties = spnegoProperties;
         this.authenticationsPool = authenticationsPool;
+        this.principalNameTransformer = PrincipalNameTransformerUtils.newPrincipalNameTransformer(spnegoProperties.getPrincipalTransformation());
     }
 
     @Override
@@ -134,7 +136,7 @@ public class JcifsSpnegoAuthenticationHandler extends AbstractPreAndPostProcessi
      * Unless the domain name is to be kept, the realm or domain is removed only when it is
      * one that CAS is configured for: the Kerberos realm, the default realm of the Kerberos
      * configuration, the realm of a service principal or a JCIFS domain. A name from any other realm or domain keeps it, so that it cannot
-     * be mistaken for a local account with the same name.
+     * be mistaken for a local account with the same name. The principal transformation of SPNEGO then applies to the name.
      *
      * @param name   the authenticated name
      * @param isNtlm whether the name comes from NTLM
@@ -143,22 +145,39 @@ public class JcifsSpnegoAuthenticationHandler extends AbstractPreAndPostProcessi
      */
     protected @Nullable Principal getPrincipal(final String name, final boolean isNtlm) throws Throwable {
         if (spnegoProperties.isPrincipalWithDomainName()) {
-            return this.principalFactory.createPrincipal(name);
+            return createPrincipal(name);
         }
         if (isNtlm) {
             if (RegexUtils.createPattern("\\S+\\\\\\S+").matcher(name).matches()) {
                 val splitList = Splitter.on(RegexUtils.createPattern("\\\\")).splitToList(name);
                 if (splitList.size() == 2 && isLocalDomain(splitList.getFirst())) {
-                    return this.principalFactory.createPrincipal(splitList.get(1));
+                    return createPrincipal(splitList.get(1));
                 }
             }
-            return this.principalFactory.createPrincipal(name);
+            return createPrincipal(name);
         }
         val realmIndex = name.lastIndexOf('@');
         if (realmIndex > 0 && isLocalRealm(name.substring(realmIndex + 1))) {
-            return this.principalFactory.createPrincipal(name.substring(0, realmIndex));
+            return createPrincipal(name.substring(0, realmIndex));
         }
-        return this.principalFactory.createPrincipal(name);
+        return createPrincipal(name);
+    }
+
+    /**
+     * Create the principal from the name, once the principal transformation of SPNEGO has applied to it. A
+     * transformation that leaves no name, such as a pattern whose group matches nothing, fails the authentication rather
+     * than produce a principal without a name.
+     *
+     * @param name the name
+     * @return the principal
+     * @throws Throwable the throwable
+     */
+    private @Nullable Principal createPrincipal(final String name) throws Throwable {
+        val transformed = principalNameTransformer.transform(name);
+        if (StringUtils.isBlank(transformed)) {
+            throw new AccountNotFoundException("Transformed principal name is blank");
+        }
+        return principalFactory.createPrincipal(transformed);
     }
 
     private boolean isLocalRealm(final String realm) {

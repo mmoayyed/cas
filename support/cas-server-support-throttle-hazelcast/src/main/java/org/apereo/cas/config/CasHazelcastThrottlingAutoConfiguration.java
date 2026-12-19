@@ -34,8 +34,6 @@ import org.springframework.context.annotation.ScopedProxyMode;
 @AutoConfiguration
 public class CasHazelcastThrottlingAutoConfiguration {
 
-    private static final String MAP_KEY = "ipMap";
-
     @Bean
     @RefreshScope(proxyMode = ScopedProxyMode.DEFAULT)
     @ConditionalOnMissingBean(name = "hazelcastThrottleSubmissionStore")
@@ -44,11 +42,12 @@ public class CasHazelcastThrottlingAutoConfiguration {
         final HazelcastInstance casTicketRegistryHazelcastInstance,
         final CasConfigurationProperties casProperties) {
         val hz = casProperties.getAuthn().getThrottle().getHazelcast();
-        LOGGER.debug("Creating [{}] to record failed logins for throttling", MAP_KEY);
-        val ipMapConfig = HazelcastConfigurationFactory.buildMapConfig(hz, MAP_KEY, 0)
+        val mapName = hz.getMapName();
+        LOGGER.debug("Creating [{}] to record failed logins for throttling", mapName);
+        val ipMapConfig = HazelcastConfigurationFactory.buildMapConfig(hz, mapName, 0)
             .addIndexConfig(new IndexConfig(IndexType.HASH, HazelcastMapThrottledSubmissionsStore.FIELD_USERNAME_KEY))
             .addIndexConfig(new IndexConfig(IndexType.HASH, HazelcastMapThrottledSubmissionsStore.FIELD_CLIENT_IP_ADDRESS));
         HazelcastConfigurationFactory.setConfigMap(ipMapConfig, casTicketRegistryHazelcastInstance.getConfig());
-        return new HazelcastMapThrottledSubmissionsStore(casTicketRegistryHazelcastInstance.getMap(MAP_KEY), casProperties);
+        return new HazelcastMapThrottledSubmissionsStore(casTicketRegistryHazelcastInstance.getMap(mapName), casProperties);
     }
 }

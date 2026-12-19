@@ -91,6 +91,17 @@ class GoogleCloudFirestoreTicketRegistryTests {
         }
 
         /**
+         * Queries that are not decoded, or not by principal, read every document of the database, which every test shares,
+         * so they take longer than the ticket's usual lifetime.
+         *
+         * @return the seconds
+         */
+        @Override
+        protected long getExpiringTicketTimeToLive() {
+            return 30;
+        }
+
+        /**
          * Adding a batch of sessions in bulk must make every one of them retrievable. The count is
          * asked for by principal rather than for the registry as a whole, which would answer for
          * every test sharing the database as well.

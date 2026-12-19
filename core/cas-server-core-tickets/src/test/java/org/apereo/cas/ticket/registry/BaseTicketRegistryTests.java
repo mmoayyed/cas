@@ -443,7 +443,7 @@ public abstract class BaseTicketRegistryTests {
         ticketRegistry.addTicket(new TicketGrantingTicketImpl(validTicketId,
             CoreAuthenticationTestUtils.getAuthentication(principal), NeverExpiresExpirationPolicy.INSTANCE));
         val expiringTicketId = TICKET_GRANTING_TICKET_ID_GENERATOR.getNewTicketId(TicketGrantingTicket.PREFIX);
-        val expirationPolicy = new HardTimeoutExpirationPolicy(5);
+        val expirationPolicy = new HardTimeoutExpirationPolicy(getExpiringTicketTimeToLive());
         val expiringTicket = new TicketGrantingTicketImpl(expiringTicketId,
             CoreAuthenticationTestUtils.getAuthentication(principal), expirationPolicy);
         ticketRegistry.addTicket(expiringTicket);
@@ -459,7 +459,7 @@ public abstract class BaseTicketRegistryTests {
         }
 
         val expirationTime = expirationPolicy.toMaximumExpirationTime(expiringTicket);
-        await().atMost(Duration.ofSeconds(20)).until(() -> expiringTicket.isExpired()
+        await().atMost(Duration.ofSeconds(getExpiringTicketTimeToLive() + 15L)).until(() -> expiringTicket.isExpired()
             && ZonedDateTime.now(Clock.systemUTC()).isAfter(expirationTime.plusSeconds(1)));
 
         for (val decode : List.of(Boolean.TRUE, Boolean.FALSE)) {
@@ -973,6 +973,16 @@ public abstract class BaseTicketRegistryTests {
     }
 
     protected abstract TicketRegistry getNewTicketRegistry();
+
+    /**
+     * How many seconds a ticket that is to expire after it is stored stays valid: long enough for the queries made while
+     * it is valid, which a registry that reads every stored ticket for them may take a while to answer.
+     *
+     * @return the seconds
+     */
+    protected long getExpiringTicketTimeToLive() {
+        return 5;
+    }
 
     /**
      * Determine whether the tested registry is able to iterate its tickets.

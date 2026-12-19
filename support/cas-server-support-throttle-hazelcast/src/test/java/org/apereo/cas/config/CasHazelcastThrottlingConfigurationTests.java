@@ -46,6 +46,7 @@ import static org.junit.jupiter.api.Assertions.*;
         "cas.authn.throttle.hazelcast.cluster.network.tcpip-enabled=false",
         "cas.ticket.registry.hazelcast.cluster.network.tcpip-enabled=false",
         "cas.authn.throttle.hazelcast.cluster.core.instance-name=throttlehzstore",
+        "cas.authn.throttle.hazelcast.map-name=casThrottledSubmissions",
         "cas.authn.throttle.failure.threshold=3",
         "cas.authn.throttle.failure.range-seconds=60"
     })
@@ -66,11 +67,17 @@ class CasHazelcastThrottlingConfigurationTests {
 
     /**
      * An entry lasts through its whole lock window rather than the time the map keeps idle entries, and an entry that
-     * changes after cleanup evaluated it is not removed on the strength of its old value.
+     * changes after cleanup evaluated it is not removed on the strength of its old value. Failed attempts are kept in
+     * the map the configuration names.
      */
     @Test
     void verifyLockOutlivesIdleTimeAndCleanup() {
-        assertEquals(0, casTicketRegistryHazelcastInstance.getConfig().getMapConfig("ipMap").getMaxIdleSeconds());
+        assertTrue(casTicketRegistryHazelcastInstance.getConfig().getMapConfigs().containsKey("casThrottledSubmissions"));
+        assertEquals(0, casTicketRegistryHazelcastInstance.getConfig().getMapConfig("casThrottledSubmissions").getMaxIdleSeconds());
+        val stored = ThrottledSubmission.builder().key(UUID.randomUUID().toString()).build();
+        throttleSubmissionStore.put(stored);
+        assertTrue(casTicketRegistryHazelcastInstance.getMap("casThrottledSubmissions").containsKey(stored.getKey()));
+        throttleSubmissionStore.remove(stored.getKey());
         val mapName = "ipMap-" + UUID.randomUUID();
         casTicketRegistryHazelcastInstance.getConfig().addMapConfig(new MapConfig(mapName).setMaxIdleSeconds(30));
         val map = casTicketRegistryHazelcastInstance.<String, ThrottledSubmission>getMap(mapName);

@@ -91,7 +91,8 @@ class DefaultThrottledSubmissionHandlerInterceptorAdapterTests {
     /**
      * A request that read a failure before a concurrent request throttled it does not hand the submission to the
      * receivers again: the store finds the key already locked when this request tries to lock it. The client is still
-     * told to wait for the lock window, which outlasts the wait the failure rate asks for.
+     * told to wait for the lock window, which outlasts the wait the failure rate asks for. The failure window is long enough
+     * that the failure still throttles however slowly the test gets to the request.
      */
     @Test
     @SuppressWarnings("unchecked")
@@ -101,7 +102,7 @@ class DefaultThrottledSubmissionHandlerInterceptorAdapterTests {
         when(store.get(anyString())).thenReturn(failure);
         when(store.lock(any(), any())).thenReturn(null);
         val casProperties = new CasConfigurationProperties();
-        casProperties.getAuthn().getThrottle().getFailure().setThreshold(3).setRangeSeconds(3).setThrottleWindowSeconds("PT60S");
+        casProperties.getAuthn().getThrottle().getFailure().setThreshold(3).setRangeSeconds(30).setThrottleWindowSeconds("PT60S");
         val plan = new DefaultAuthenticationThrottlingExecutionPlan().registerAuthenticationThrottleFilter(ThrottledRequestFilter.httpPost());
         val provider = (ObjectProvider<AuthenticationThrottlingExecutionPlan>) mock(ObjectProvider.class);
         when(provider.getObject()).thenReturn(plan);

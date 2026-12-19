@@ -32,7 +32,7 @@ public class HostNameSpnegoKnownClientSystemsFilterAction extends BaseSpnegoKnow
      * {@inheritDoc}.
      * <p>
      * Checks whether the IP should even be paid attention to,
-     * then does a reverse DNS lookup, and if it matches the supplied pattern, performs SPNEGO
+     * then does a reverse DNS lookup, and if the whole host name matches the supplied pattern, performs SPNEGO
      * else skips the process.
      *
      * @param remoteIp The remote ip address to validate
@@ -45,6 +45,6 @@ public class HostNameSpnegoKnownClientSystemsFilterAction extends BaseSpnegoKnow
         }
         val hostName = getRemoteHostName(remoteIp);
         LOGGER.debug("Retrieved host name for the remote ip is [{}]", hostName);
-        return this.hostNamePatternString.matcher(hostName).find();
+        return this.hostNamePatternString.matcher(hostName).matches();
     }
 }

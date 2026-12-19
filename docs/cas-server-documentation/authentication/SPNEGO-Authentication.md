@@ -170,7 +170,9 @@ URL, e.g. `https://cas.example.com`.
 
 ### Authentication Configuration
 
-Make sure you have at least specified the JCIFS Service Principal in the CAS configuration.
+Make sure you have at least specified the JCIFS Service Principal in the CAS configuration. The Kerberos realm and KDC
+are taken from the Kerberos configuration file unless they are defined through CAS properties, which then take precedence
+over the file.
 
 By default, CAS removes the Kerberos realm or NTLM domain from the authenticated name, so `casuser@EXAMPLE.ORG`
 becomes `casuser`. It only does so for the Kerberos realm defined in the CAS configuration or the default realm of the
@@ -178,7 +180,7 @@ Kerberos configuration file, the realms of the service principals and the JCIFS 
 domain, such as one trusted across a forest, keeps the full name, so that it is not taken for a local account with the
 same name. All of these local realms and domains share one set of short names. A principal transformation that removes
 the realm or domain from every name brings the collision back. Keeping the full name for every user can be defined
-through CAS properties.
+through CAS properties, as can a principal transformation that applies to the name once its realm or domain is handled.
 
 {% include_cached casproperties.html properties="cas.authn.spnego" %}
 
@@ -207,14 +209,16 @@ or resume normally, depending on the client action strategy chosen below.
 
 ### By Remote IP
 
-Checks to see if the request's remote ip address matches a predefine pattern. Behind a proxy, this is the client
+Checks to see if the request's remote ip address matches a predefined pattern: an IP address, an address range in CIDR
+notation, or a regular expression that must match the whole address. Behind a proxy, this is the client
 address that the [servlet container resolves](../installation/Configuring-Servlet-Container-Embedded.html#behind-a-proxy).
 When the container cannot resolve it, a request header that carries the client address can be defined through CAS
 properties. Any client can send such a header, so only name one that the proxy in front of CAS always overwrites.
 
 ### By Hostname
 
-Checks to see if the request's remote hostname matches a predefine pattern.
+Checks to see if the request's remote hostname matches a predefined pattern, a regular expression that must match the
+whole host name.
 
 ### By LDAP Attribute
 

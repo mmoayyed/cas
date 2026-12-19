@@ -2,6 +2,7 @@ package org.apereo.cas.web.flow.client;
 
 import module java.base;
 import org.apereo.cas.support.spnego.util.ReverseDNSRunnable;
+import org.apereo.cas.util.RegexUtils;
 import org.apereo.cas.web.flow.actions.BaseCasWebflowAction;
 import org.apereo.cas.web.support.WebUtils;
 import lombok.AllArgsConstructor;
@@ -91,16 +92,14 @@ public class BaseSpnegoKnownClientSystemsFilterAction extends BaseCasWebflowActi
     }
 
     /**
-     * Simple pattern match to determine whether an IP should be checked.
-     * Could stand to be extended to support "real" IP addresses and patterns, but
-     * for the local / first implementation regex made more sense.
+     * Whether the IP should be checked: the pattern is a full IP address or a netmask, or else a regular expression
+     * that must match the whole address, so that {@code 127.+} does not match {@code 10.127.0.1}.
      *
      * @param remoteIp the remote ip
      * @return whether the remote ip received should be queried
      */
     protected boolean ipPatternMatches(final String remoteIp) {
-        val matcher = this.ipsToCheckPattern.matcher(remoteIp);
-        if (matcher.find()) {
+        if (RegexUtils.matchesIpAddress(this.ipsToCheckPattern.pattern(), remoteIp)) {
             LOGGER.debug("Remote IP address [{}] should be checked based on the defined pattern [{}]", remoteIp, this.ipsToCheckPattern.pattern());
             return true;
         }

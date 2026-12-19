@@ -20,4 +20,11 @@ import lombok.experimental.Accessors;
 public class HazelcastThrottleProperties extends BaseHazelcastProperties {
     @Serial
     private static final long serialVersionUID = 5813165633105563813L;
+
+    /**
+     * The name of the Hazelcast map that keeps failed authentication attempts, in the cluster of the Hazelcast ticket
+     * registry. CAS deployments that share one cluster but must not throttle one another's users should each name a
+     * map of their own.
+     */
+    private String mapName = "ipMap";
 }

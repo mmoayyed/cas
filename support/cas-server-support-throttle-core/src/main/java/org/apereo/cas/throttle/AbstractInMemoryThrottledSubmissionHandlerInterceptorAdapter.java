@@ -1,6 +1,7 @@
 package org.apereo.cas.throttle;
 
 import module java.base;
+import org.apereo.cas.util.InetAddressUtils;
 import org.apereo.cas.util.LoggingUtils;
 import org.apereo.cas.web.support.InMemoryThrottledSubmissionHandlerInterceptor;
 import org.apereo.cas.web.support.ThrottledSubmission;
@@ -142,7 +143,8 @@ public abstract class AbstractInMemoryThrottledSubmissionHandlerInterceptorAdapt
      * The attempts of the request to count: the attempt of its key, and, when the request names a username, the attempt
      * of its client address for failures whose username was not what failed and, when counting per username is turned
      * on, the attempt of the username from every client address. Each tells the endpoint it was submitted to and the CAS
-     * node that recorded it.
+     * node that recorded it: the configured host name of CAS, or the name of the machine when none is configured, as
+     * ticket identifiers use.
      *
      * @param request the request
      * @return the attempts
@@ -157,7 +159,8 @@ public abstract class AbstractInMemoryThrottledSubmissionHandlerInterceptorAdapt
             .clientIpAddress(getClientIpAddress(request))
             .tenant(getTenant())
             .endpoint(toKeyComponent(request.getRequestURI()))
-            .node(getConfigurationContext().getCasProperties().getHost().getName())
+            .node(StringUtils.defaultIfBlank(getConfigurationContext().getCasProperties().getHost().getName(),
+                InetAddressUtils.getCasServerHostName()))
             .build();
         if (StringUtils.isBlank(username)) {
             return List.of(submission);

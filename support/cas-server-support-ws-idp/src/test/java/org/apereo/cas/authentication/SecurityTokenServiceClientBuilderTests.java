@@ -11,7 +11,6 @@ import org.apache.cxf.BusFactory;
 import org.apache.cxf.transport.http.HTTPConduit;
 import org.apache.cxf.transport.http.HTTPConduitConfigurer;
 import org.apache.cxf.ws.security.tokenstore.SecurityToken;
-import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.mockito.stubbing.Answer;
@@ -39,11 +38,6 @@ class SecurityTokenServiceClientBuilderTests extends BaseCoreWsSecurityIdentityP
     @Autowired
     @Qualifier(ServicesManager.BEAN_NAME)
     private ServicesManager servicesManager;
-
-    @BeforeEach
-    void beforeEach() {
-        servicesManager.deleteAll();
-    }
 
     @Test
     void verifyClientSecurityRequest() {

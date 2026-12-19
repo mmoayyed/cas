@@ -143,6 +143,7 @@ class ThrottledSubmissionHandlerEndpointTests extends AbstractCasEndpointTests {
         request.setLocalAddr("4.5.6.7");
         request.addParameter("username", username);
         request.addHeader(HttpHeaders.USER_AGENT, "Firefox");
+        ThrottledSubmissionHandlerInterceptor.markFailedUsernames(request, List.of(username));
         ClientInfoHolder.setClientInfo(ClientInfo.from(request));
         return request;
     }
