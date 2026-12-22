@@ -783,7 +783,8 @@ async function verifyThrottlesUsername(page) {
 /**
  * Fail to sign in as a user several times from another browser, then unlock that user from the Throttles page, which
  * lists how many times the user failed and where the last failure was made: the page asks first, naming the user,
- * removes every throttled attempt of the user in one request, and shows none left.
+ * removes every throttled attempt of the user in one request, and shows none left. Unlocking the user again, as when
+ * the attempts expired after they were shown, says that there was nothing to unlock.
  * Sign-in asks for the username first; once the user is throttled, CAS refuses that step (429) and no password is
  * asked for, which ends the attempts.
  *
@@ -844,8 +845,24 @@ async function verifyUnlockUser(browser, page) {
     assert(response.ok() && removed === before);
     await page.waitForFunction((user) => $("#throttlesUsernameHint").text().startsWith(`0 throttled attempts for ${user}`)
         && $("#unlockThrottledUserButton").prop("hidden"), {timeout: 10000}, username);
-    await page.click("#showAllThrottlesButton");
     await cas.logg(`Unlocked ${username} from the Throttles page`);
+
+    await page.evaluate(() => $("#unlockThrottledUserButton").prop("hidden", false));
+    await page.click("#unlockThrottledUserButton");
+    await page.waitForFunction((user) => Swal.isVisible() && Swal.getTitle()?.textContent === `Unlock ${user}?`, {timeout: 10000}, username);
+    const [again] = await Promise.all([
+        page.waitForResponse((answer) => answer.request().method() === "DELETE"
+            && answer.url().includes(`/throttles?username=${username}`), {timeout: 30000}),
+        page.click(".swal2-confirm")
+    ]);
+    assert(again.ok() && (await again.json()).removed === 0, "Nothing is left to remove");
+    await page.waitForFunction(() => Swal.isVisible() && Swal.getTitle()?.textContent === "Nothing to Unlock", {timeout: 10000});
+    const nothing = await page.evaluate(() => Swal.getHtmlContainer()?.textContent ?? "");
+    assert(nothing === `${username} has no throttled attempts, so nothing was removed.`, nothing);
+    await page.click(".swal2-confirm");
+    await page.waitForFunction(() => !Swal.isVisible() && $(".swal2-container").length === 0, {timeout: 10000});
+    await page.click("#showAllThrottlesButton");
+    await cas.logg(`Unlocking ${username} again says there was nothing to unlock`);
 }
 
 /**
@@ -980,8 +997,10 @@ async function verifyConsentUsername(page) {
 }
 
 /**
- * Import a file that holds no consent decision on the Consent page: the page asks first, naming the file, and says
- * that nothing was imported once CAS refuses it. The 400 CAS answers is not counted as a browser error.
+ * Import files on the Consent page. A file that holds one consent decision is stored once the operator confirms, and
+ * CAS then holds the decision for its user. A file that holds no consent decision is refused: the page asks first,
+ * naming the file, and says that nothing was imported once CAS refuses it. The 400 CAS answers is not counted as a
+ * browser error.
  *
  * @param page the puppeteer page
  * @param failures the failures recorded so far
@@ -992,6 +1011,37 @@ async function verifyConsentImport(page, failures) {
         await cas.logy("Attribute consent endpoint is not available; skipping");
         return;
     }
+    const decision = path.join(os.tmpdir(), "palantir-consent-decision.json");
+    fs.writeFileSync(decision, JSON.stringify({
+        "@class": "org.apereo.cas.consent.ConsentDecision",
+        id: Date.now(),
+        principal: "palantirimport",
+        service: "https://localhost:9859/anything/palantir-consent-import",
+        options: "ATTRIBUTE_NAME",
+        reminder: 14,
+        reminderTimeUnit: "DAYS",
+        attributes: ""
+    }, null, 2));
+    await (await page.$("#importConsentFile")).uploadFile(decision);
+    await page.waitForFunction(() => Swal.isVisible() && Swal.getTitle()?.textContent === "Import palantir-consent-decision.json?", {timeout: 10000});
+    const [stored] = await Promise.all([
+        page.waitForResponse((answer) => answer.url().toLowerCase().endsWith("/attributeconsent/import"), {timeout: 30000}),
+        page.click(".swal2-confirm")
+    ]);
+    assert(stored.status() === 201, `CAS stores the imported consent decision: ${stored.status()}`);
+    await page.waitForFunction(() => Swal.isVisible() && Swal.getTitle()?.textContent === "Imported", {timeout: 10000});
+    const done = await page.evaluate(() => Swal.getHtmlContainer()?.textContent ?? "");
+    assert(done === "1 consent decision imported.", done);
+    await page.click(".swal2-confirm");
+    await page.waitForFunction(() => !Swal.isVisible() && $(".swal2-container").length === 0, {timeout: 10000});
+    const held = await page.evaluate(async () => (await $.get(`${CasActuatorEndpoints.attributeConsent()}/palantirimport`))
+        .map((entry) => entry.decision?.service ?? entry.service));
+    await cas.log(`Consent decisions of palantirimport: ${JSON.stringify(held)}`);
+    assert(held.includes("https://localhost:9859/anything/palantir-consent-import"), "CAS holds the imported decision");
+    await page.evaluate(async () => $.ajax({url: `${CasActuatorEndpoints.attributeConsent()}/palantirimport`, type: "DELETE"}));
+    fs.rmSync(decision, {force: true});
+    await cas.logg("A file with one consent decision is imported");
+
     const before = failures.length;
     const file = path.join(os.tmpdir(), "palantir-consent.json");
     fs.writeFileSync(file, JSON.stringify({palantir: "not a consent decision"}));
