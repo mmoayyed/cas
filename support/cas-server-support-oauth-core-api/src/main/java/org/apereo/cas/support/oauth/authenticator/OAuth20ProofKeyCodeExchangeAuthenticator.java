@@ -19,6 +19,9 @@ import lombok.extern.slf4j.Slf4j;
 import lombok.val;
 import org.apache.commons.lang3.StringUtils;
 import org.springframework.context.ConfigurableApplicationContext;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
 import org.springframework.security.authentication.BadCredentialsException;
 import jakarta.servlet.http.HttpServletRequest;
 
@@ -90,8 +93,22 @@ public class OAuth20ProofKeyCodeExchangeAuthenticator extends OAuth20ClientIdCli
 
         if (!OAuth20Utils.isCodeVerifierValidFor(token, codeVerifier)) {
             LOGGER.error("Code verifier does not match the challenge of code [{}] using method [{}]", code, token.getCodeChallengeMethod());
-            throw new BadCredentialsException("Code verification does not match the challenge assigned to: " + token.getId());
+            throw invalidGrant("Code verifier does not match the code challenge");
         }
         LOGGER.debug("Validated code verifier using verification method [{}]", token.getCodeChallengeMethod());
+    }
+
+    /**
+     * The {@code invalid_grant} error (RFC 6749, section 5.2) that answers a code verifier that does not match the code
+     * challenge of the code (RFC 7636, section 4.6). The client has been authenticated by then, so the grant is refused,
+     * with {@code 400}, rather than the client with {@code 401}.
+     *
+     * @param description the error description
+     * @return the error, to be thrown
+     */
+    protected static OAuth20ClientAuthenticationResponseException invalidGrant(final String description) {
+        val headers = Map.of(HttpHeaders.CACHE_CONTROL, "no-store", HttpHeaders.CONTENT_TYPE, MediaType.APPLICATION_JSON_VALUE);
+        val body = OAuth20Utils.toJson(OAuth20Utils.getErrorResponseBody(OAuth20Constants.INVALID_GRANT, description));
+        return new OAuth20ClientAuthenticationResponseException(HttpStatus.BAD_REQUEST.value(), headers, body);
     }
 }

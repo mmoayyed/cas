@@ -22,6 +22,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpStatus;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.security.authentication.BadCredentialsException;
 import static org.junit.jupiter.api.Assertions.*;
@@ -200,8 +201,10 @@ class OAuth20ProofKeyCodeExchangeAuthenticatorTests extends BaseOAuth20Authentic
         request.addParameter(OAuth20Constants.CLIENT_ID, serviceWithoutSecret.getClientId());
         request.addParameter(OAuth20Constants.CODE_VERIFIER, "ABCD123");
         request.addParameter(OAuth20Constants.CODE, ticket.getId());
-        assertThrows(BadCredentialsException.class,
+        val error = assertThrows(OAuth20ClientAuthenticationResponseException.class,
             () -> authenticator.authenticate(OAuth20TestUtils.newClientAuthenticationToken(request, serviceWithoutSecret.getClientId(), "ABCD123")));
+        assertEquals(HttpStatus.BAD_REQUEST.value(), error.getStatus());
+        assertTrue(error.getBody().contains(OAuth20Constants.INVALID_GRANT));
     }
 
     @Test
@@ -258,7 +261,9 @@ class OAuth20ProofKeyCodeExchangeAuthenticatorTests extends BaseOAuth20Authentic
         request.addParameter(OAuth20Constants.CODE_VERIFIER, RandomUtils.randomAlphabetic(12));
         request.addParameter(OAuth20Constants.CLIENT_SECRET, "secret");
         request.addParameter(OAuth20Constants.CODE, ticket.getId());
-        assertThrows(BadCredentialsException.class,
+        val error = assertThrows(OAuth20ClientAuthenticationResponseException.class,
             () -> authenticator.authenticate(OAuth20TestUtils.newClientAuthenticationToken(request, service.getClientId(), "ABCD123")));
+        assertEquals(HttpStatus.BAD_REQUEST.value(), error.getStatus());
+        assertTrue(error.getBody().contains(OAuth20Constants.INVALID_GRANT));
     }
 }

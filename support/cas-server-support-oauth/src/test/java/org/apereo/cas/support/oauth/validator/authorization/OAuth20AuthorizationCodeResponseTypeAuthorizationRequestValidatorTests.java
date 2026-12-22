@@ -127,7 +127,9 @@ class OAuth20AuthorizationCodeResponseTypeAuthorizationRequestValidatorTests ext
         request.removeParameter(OAuth20Constants.CODE_CHALLENGE_METHOD);
         assertTrue(validator.validate(request, response));
         request.setParameter(OAuth20Constants.CODE_CHALLENGE, "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM");
-        assertTrue(validator.validate(request, response));
+        assertFalse(validator.validate(request, response));
+        assertEquals(OAuth20Constants.INVALID_REQUEST, request.getAttribute(OAuth20Constants.ERROR));
+        assertEquals("Code challenge method is not supported", request.getAttribute(OAuth20Constants.ERROR_DESCRIPTION));
         request.removeAttribute(OAuth20Constants.ERROR);
         request.removeAttribute(OAuth20Constants.ERROR_DESCRIPTION);
         request.setParameter(OAuth20Constants.CODE_CHALLENGE_METHOD, "plain");

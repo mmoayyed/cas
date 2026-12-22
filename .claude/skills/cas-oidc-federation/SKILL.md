@@ -204,7 +204,7 @@ address policy) is in the `cas-oauth-oidc` skill; unsigned JWTs are in `cas-jwt`
   current key through `EntityStatement.sign(claims, jwk, alg)`. `rotate()` without a future key only adds one;
   `revoke()` retires previous keys. Historical keys at `/oidc/federation_historical_keys` (all roles, ignored by
   security, `application/jwk-set+jwt`, `typ` `jwk-set+jwt`). Schedules `cas.authn.oidc.federation.rotation|revocation`
-  and actuator `oidcFederationJwks` (GET, POST rotate/revoke). Startup writes the keystore only when it is missing,
+  and actuator `oidcFederationJwks` (GET published, states by key id and historical; POST rotate/revoke). Startup writes the keystore only when it is missing,
   empty or holds no keys; one that exists but cannot be read or parsed fails the bean (never made-up per-node keys).
   Test existence with `resource.exists()` and the file length, never `ResourceUtils.doesResourceExist`, which answers
   false for an unreadable file or an I/O error and so would let CAS replace it. On POSIX

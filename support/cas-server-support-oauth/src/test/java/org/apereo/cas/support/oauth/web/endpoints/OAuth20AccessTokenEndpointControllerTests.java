@@ -1346,7 +1346,7 @@ class OAuth20AccessTokenEndpointControllerTests {
             val result = performOAuthRequest(mockRequest);
             val mockResponse = result.getResponse();
             val mv = getModelAndView(result);
-            assertEquals(HttpStatus.SC_UNAUTHORIZED, mockResponse.getStatus());
+            assertEquals(HttpStatus.SC_BAD_REQUEST, mockResponse.getStatus());
             assertEquals(OAuth20Constants.INVALID_GRANT, mv.getModel().get(OAuth20Constants.ERROR));
         }
 

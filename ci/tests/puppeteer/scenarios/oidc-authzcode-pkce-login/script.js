@@ -46,7 +46,8 @@ const assert = require("assert");
         throw `Operation should fail to obtain access token: ${res}`;
     }, (error) => {
         cas.log(`Expected status code: ${error.response.status}`);
-        assert(error.response.status === 401);
+        assert(error.response.status === 400);
+        assert(error.response.data.error === "invalid_grant");
     });
 
     accessTokenParams = `client_id=client&code_verifier=${codeVerifier}&grant_type=authorization_code&redirect_uri=${redirectUrl}`;

@@ -356,7 +356,11 @@ description: "CAS OAuth2/OIDC protocol behavior: token endpoint errors, RFC 8707
   scopes not among the discovery scopes, `mcp:write`) are given to self-registered clients only when they ask for them.
 - An explicit `code_challenge_method` not in `OAuth20RequestParameterResolver.resolveSupportedCodeChallengeMethods()`
   (discovery list, case-sensitive) is refused by the code validator with `invalid_request` (RFC 7636 4.4.1); a challenge
-  without a method stays `plain`. Public clients may never use a refresh token as token exchange subject. Validator
+  without a method asks for `plain` (RFC 7636 4.3) and is refused the same way when `plain` is not in that list (the
+  default). A verifier mismatch is a grant error, not a client one: `OAuth20ProofKeyCodeExchangeAuthenticator` throws an
+  `OAuth20ClientAuthenticationResponseException` with 400 `invalid_grant` (RFC 7636 4.6), which the client
+  authentication interceptor writes as is; a plain authentication failure there only yields a bare 401. Public clients
+  may never use a refresh token as token exchange subject. Validator
   error redirects go through `OAuth20AuthorizationModelAndViewBuilder` (the OIDC one adds RFC 9207 `iss`), never the
   response mode factory directly.
 - `DefaultOAuth20ClientSecretValidator` accepts any secret from a client that has none, so grants meant for confidential

@@ -33,6 +33,14 @@ public interface OidcFederationJsonWebKeystoreService {
     JWKSet toJWKSet() throws Exception;
 
     /**
+     * The lifecycle state of each key published in the entity configuration, by key identifier, in the order they are
+     * published: {@code CURRENT}, {@code FUTURE} or {@code PREVIOUS}.
+     *
+     * @return the states by key identifier
+     */
+    Map<String, String> getPublishedKeyStates();
+
+    /**
      * Sign entity statement with the current key, named by {@code kid}.
      *
      * @param claims the claims

@@ -38,17 +38,18 @@ public class OidcFederationJwksEndpoint extends BaseCasRestActuatorEndpoint {
     }
 
     /**
-     * The published and historical federation keys, public only.
+     * The published and historical federation keys, public only, with the lifecycle state of each published key.
      *
      * @return the keys
      * @throws Exception the exception
      */
     @GetMapping(produces = MediaType.APPLICATION_JSON_VALUE)
-    @Operation(summary = "Report the published and historical OpenID Federation keys")
+    @Operation(summary = "Report the published and historical OpenID Federation keys, with the state of each published key")
     public ResponseEntity<Map<String, Object>> keys() throws Exception {
         val service = keystoreService.getObject();
         return ResponseEntity.ok(Map.of(
             "published", service.toJWKSet().toJSONObject(true),
+            "states", service.getPublishedKeyStates(),
             "historical", service.getHistoricalKeys().stream().map(JWK::toJSONObject).toList()));
     }
 

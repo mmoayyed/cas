@@ -213,9 +213,9 @@ async function verifyProofKeyCodeExchange(page) {
     await cas.log("A code issued with a challenge is not redeemed without a verifier");
     await redeemPkceCode(s256Code, undefined, 401);
     await cas.log("A code issued with a challenge is not redeemed with a verifier that does not match it");
-    await redeemPkceCode(s256Code, crypto.randomBytes(32).toString("base64url"), 401);
+    await redeemPkceCode(s256Code, crypto.randomBytes(32).toString("base64url"), 400);
     await cas.log("The challenge itself is not accepted as the verifier of an S256 challenge");
-    await redeemPkceCode(s256Code, s256Challenge, 401);
+    await redeemPkceCode(s256Code, s256Challenge, 400);
     await redeemPkceCode(s256Code, s256Verifier, 200);
     await cas.log("A redeemed code is not redeemed again, even with its verifier");
     await redeemPkceCode(s256Code, s256Verifier, 401);

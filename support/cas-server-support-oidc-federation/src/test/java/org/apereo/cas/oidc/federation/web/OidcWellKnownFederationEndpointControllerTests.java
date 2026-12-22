@@ -331,6 +331,11 @@ class OidcWellKnownFederationEndpointControllerTests {
             assertTrue(rotated.verify(new DefaultJWSVerifierFactory().createJWSVerifier(rotated.getHeader(),
                 ((RSAKey) JWKSet.parse((Map<String, Object>) rotated.getJWTClaimsSet().getClaim("jwks"))
                     .getKeyByKeyId(rotated.getHeader().getKeyID())).toRSAPublicKey())));
+            val states = (Map<String, String>) oidcFederationJwksEndpoint.keys().getBody().get("states");
+            assertEquals("CURRENT", states.get(rotated.getHeader().getKeyID()));
+            assertEquals("PREVIOUS", states.get(retiringKey));
+            assertEquals(List.of("CURRENT", "FUTURE", "PREVIOUS"), List.copyOf(states.values()));
+            assertEquals(Set.copyOf(keyIds(rotated)), states.keySet());
 
             oidcFederationJwksEndpoint.revoke();
             val revoked = fetchEntityConfiguration();

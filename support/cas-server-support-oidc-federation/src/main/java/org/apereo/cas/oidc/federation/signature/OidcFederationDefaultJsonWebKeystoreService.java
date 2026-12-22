@@ -161,6 +161,14 @@ public class OidcFederationDefaultJsonWebKeystoreService implements OidcFederati
     }
 
     @Override
+    public Map<String, String> getPublishedKeyStates() {
+        return getPublishedKeys()
+            .stream()
+            .collect(Collectors.toMap(JsonWebKey::getKeyId, key -> JsonWebKeyLifecycleStates.getJsonWebKeyState(key).name(),
+                (first, _) -> first, LinkedHashMap::new));
+    }
+
+    @Override
     public EntityStatement signEntityStatement(final EntityStatementClaimsSet claims) throws Exception {
         val signingKey = toJwk(getCurrentKey());
         return EntityStatement.sign(claims, signingKey, resolveSigningAlgorithm(signingKey));
