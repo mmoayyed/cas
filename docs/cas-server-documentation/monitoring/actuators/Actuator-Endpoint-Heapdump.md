@@ -12,8 +12,11 @@ Returns a heap dump file. On a HotSpot JVM, an HPROF-format file is returned. On
 
 {% include_cached actuators.html endpoints="heapdump" %}
 
-The heap dump analysis endpoint summarizes the classes of a heap dump, by instance count and by size. It analyzes a
-heap dump file sent to it, or takes a heap dump of the server itself into a temporary file, analyzes it and deletes it,
-so the dump never leaves the server; one such analysis runs at a time.
+The heap dump analysis endpoint summarizes the classes of a heap, by instance count and by size. For the server
+itself, it reads the class histogram of the running JVM by default, without a heap dump, which takes seconds. Retained
+sizes, what each class keeps alive, are worked out only when asked for: the server then takes a heap dump into a
+temporary file, analyzes it and deletes it, so the dump never leaves the server, which can take minutes on a large
+heap. A heap dump file sent to the endpoint is analyzed the same way, with retained sizes only when asked for. One
+analysis runs at a time.
 
 {% include_cached actuators.html endpoints="heapDumpAnalysis" %}

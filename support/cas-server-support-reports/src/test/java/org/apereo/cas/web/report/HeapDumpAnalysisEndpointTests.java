@@ -48,7 +48,9 @@ class HeapDumpAnalysisEndpointTests extends AbstractCasEndpointTests {
                 .andExpect(jsonPath("$.classesByInstanceCount[0].instanceCount").value(greaterThan(0)))
                 .andExpect(jsonPath("$.classesByShallowSize.length()").value(allOf(greaterThan(0), lessThanOrEqualTo(3))))
                 .andExpect(jsonPath("$.classesByShallowSize[0].className").isString())
-                .andExpect(jsonPath("$.classesByShallowSize[0].shallowSizeBytes").value(greaterThanOrEqualTo(0)));
+                .andExpect(jsonPath("$.classesByShallowSize[0].shallowSizeBytes").value(greaterThanOrEqualTo(0)))
+                .andExpect(jsonPath("$.retainedSizes").value(false))
+                .andExpect(jsonPath("$.classesByShallowSize[0].retainedSizeBytes").value(-1));
         }
     }
 
@@ -59,7 +61,25 @@ class HeapDumpAnalysisEndpointTests extends AbstractCasEndpointTests {
                 .accept(MediaType.APPLICATION_JSON))
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.classCount").value(greaterThan(0)))
-            .andExpect(jsonPath("$.classesByInstanceCount.length()").value(allOf(greaterThan(0), lessThanOrEqualTo(3))));
+            .andExpect(jsonPath("$.instanceCount").value(greaterThan(0)))
+            .andExpect(jsonPath("$.retainedSizes").value(false))
+            .andExpect(jsonPath("$.classesByInstanceCount.length()").value(allOf(greaterThan(0), lessThanOrEqualTo(3))))
+            .andExpect(jsonPath("$.classesByShallowSize[0].className").isString())
+            .andExpect(jsonPath("$.classesByShallowSize[0].shallowSizeBytes").value(greaterThan(0)))
+            .andExpect(jsonPath("$.classesByShallowSize[0].retainedSizeBytes").value(-1))
+            .andExpect(jsonPath("$.classesByShallowSize[0].retainedToShallowRatio").value(-1.0D));
+    }
+
+    @Test
+    void verifyCurrentHeapWithRetainedSizes() throws Throwable {
+        mockMvc.perform(post("/actuator/heapDumpAnalysis/current")
+                .queryParam("top", "3")
+                .queryParam("retained", "true")
+                .accept(MediaType.APPLICATION_JSON))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.retainedSizes").value(true))
+            .andExpect(jsonPath("$.classesByShallowSize.length()").value(allOf(greaterThan(0), lessThanOrEqualTo(3))))
+            .andExpect(jsonPath("$.classesByShallowSize[0].retainedSizeBytes").value(greaterThan(0)));
     }
 
     private static Path generateHeapDump(final Path directory) throws Exception {

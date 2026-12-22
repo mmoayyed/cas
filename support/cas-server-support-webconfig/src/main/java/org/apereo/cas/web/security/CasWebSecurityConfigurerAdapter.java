@@ -11,6 +11,7 @@ import org.apereo.cas.web.CasWebSecurityConfigurer;
 import org.apereo.cas.web.CasWebSecurityConstants;
 import org.apereo.cas.web.security.authentication.IpAddressAuthorizationManager;
 import org.apereo.cas.web.support.ThrottledSubmissionsStore;
+import io.micrometer.core.instrument.MeterRegistry;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import lombok.val;
@@ -98,6 +99,8 @@ public class CasWebSecurityConfigurerAdapter {
     private final ObjectProvider<CsrfTokenRepository> csrfTokenRepository;
 
     private final ObjectProvider<ThrottledSubmissionsStore> throttledSubmissionsStore;
+
+    private final ObjectProvider<MeterRegistry> meterRegistry;
 
     private static List<String> prepareProtocolEndpoint(final String endpoint) {
         val baseEndpoint = Strings.CI.prependIfMissing(endpoint, "/");
@@ -345,7 +348,7 @@ public class CasWebSecurityConfigurerAdapter {
                 toPathMatchers(configurers, CasWebSecurityConfigurer::getSelfThrottledEndpoints).stream())
             .toList();
         val throttle = new ClientAddressThrottle(casProperties, throttledSubmissionsStore,
-            CasAdministrativeLoginThrottleFilter.THROTTLE_KEY_PREFIX);
+            CasAdministrativeLoginThrottleFilter.THROTTLE_KEY_PREFIX, meterRegistry);
         val formLogins = PathPatternRequestMatcher.withDefaults().matcher(HttpMethod.POST, CasWebSecurityConfigurer.ENDPOINT_URL_ADMIN_FORM_LOGIN);
         http.addFilterBefore(new CasAdministrativeLoginThrottleFilter(throttle,
             request -> protocolEndpoints.stream().anyMatch(matcher -> matcher.matches(request)), formLogins),

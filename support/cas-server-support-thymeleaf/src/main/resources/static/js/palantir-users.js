@@ -31,6 +31,7 @@ class PalantirUserLookup {
         "revoke-all-tokens": "oauthTokens",
         "remove-mfa-device": "mfaDevices",
         "remove-trusted-device": "multifactorTrustedDevices",
+        "remove-qr-device": "qrDevices",
         "remove-throttle": "throttles",
         "revoke-consent": "attributeConsent",
         "revoke-all-consent": "attributeConsent"
@@ -205,6 +206,35 @@ class PalantirUserLookup {
                     primary: account,
                     secondary: ["may sign in as this account"]
                 })))
+            },
+            {
+                key: "qrDevices",
+                title: "QR Code Devices",
+                icon: "mdi-qrcode-scan",
+                available: PalantirAvailability.USER_LOOKUP.qrDevices,
+                shownEmpty: true,
+                load: async username => {
+                    const devices = await PalantirUserLookup.get(`${CasActuatorEndpoints.qrDevices()}/${encodeURIComponent(username)}`);
+                    return Array.isArray(devices) ? devices : [];
+                },
+                render: devices => `
+                    ${devices.length > 0
+                        ? PalantirUserLookup.list(devices.map(device => ({
+                            primary: device,
+                            secondary: ["may sign in by scanning a QR code"],
+                            action: {name: "remove-qr-device", label: "Remove", data: {key: device}}
+                        })))
+                        : `<p class="palantir-user-card__note"><i class="mdi mdi-information-outline" aria-hidden="true"></i>No device may sign this user in by scanning a QR code yet.</p>`}
+                    <div class="palantir-user-qr__authorize">
+                        <label class="palantir-access__field">
+                            <i class="mdi mdi-cellphone-key" aria-hidden="true"></i>
+                            <span class="palantir-sr-only">Device ID</span>
+                            <input id="userQrDeviceId" type="text" autocomplete="off" spellcheck="false" placeholder="Device ID"/>
+                        </label>
+                        <button type="button" class="palantir-button" data-user-qr-authorize data-palantir-write="qrDevices">
+                            <i class="mdi mdi-cellphone-check" aria-hidden="true"></i>Authorize Device
+                        </button>
+                    </div>`
             },
             {
                 key: "passwordless",
@@ -1035,7 +1065,7 @@ class PalantirUserLookup {
         };
         try {
             const records = await source.load(username, sequence);
-            replace(records.length === 0 ? "empty" : "loaded", records);
+            replace(records.length === 0 && !source.shownEmpty ? "empty" : "loaded", records);
             counted(records.length);
             return {source, count: records.length};
         } catch (error) {
@@ -1118,6 +1148,45 @@ class PalantirUserLookup {
     }
 
     /**
+     * Authorize the device typed on the QR Code Devices card to sign the user shown in by scanning a QR code, as the
+     * QR devices endpoint registers it, then reload the card if that user is still shown. The devices are read again
+     * to tell whether CAS kept it: without a device repository CAS keeps none and lets every device in.
+     *
+     * @returns {Promise<void>} resolved once the card is reloaded, or the device could not be authorized
+     */
+    static async authorizeQrDevice() {
+        const field = $("#userQrDeviceId");
+        const device = String(field.val() ?? "").trim();
+        if (device === "") {
+            field.trigger("focus");
+            return;
+        }
+        const username = PalantirUserLookup.currentUsername;
+        const sequence = PalantirUserLookup.lookupSequence;
+        try {
+            await $.ajax({
+                url: `${CasActuatorEndpoints.qrDevices()}/${encodeURIComponent(username)}/${encodeURIComponent(device)}`,
+                type: "POST",
+                contentType: "application/x-www-form-urlencoded"
+            });
+            const devices = await PalantirUserLookup.get(`${CasActuatorEndpoints.qrDevices()}/${encodeURIComponent(username)}`);
+            if (Array.isArray(devices) && devices.includes(device)) {
+                notyf.success(`${escapePalantirMarkup(device)} may now sign ${escapePalantirMarkup(username)} in by scanning a QR code.`);
+            } else {
+                PalantirDialogs.warning("Device Not Kept",
+                    "CAS accepted the device but keeps no QR code devices: with no device repository defined, every device may sign any user in, and none is listed. Define a device repository through CAS properties to authorize devices per user.");
+            }
+        } catch (xhr) {
+            displayBanner(xhr);
+            return;
+        }
+        const source = PalantirUserLookup.sources().find(entry => entry.key === "qrDevices");
+        if (source && sequence === PalantirUserLookup.lookupSequence) {
+            await PalantirUserLookup.loadSource(source, username, sequence);
+        }
+    }
+
+    /**
      * Run a card action after the operator confirms it, then reload that card. What the action changes is settled when
      * its button is clicked, for the user then shown and named in the question, so going Back or looking up someone
      * else while the question is open never turns it on another user; the card is reloaded only if that user is still
@@ -1144,6 +1213,11 @@ class PalantirUserLookup {
             "remove-trusted-device": {
                 title: "Remove This Trusted Device?",
                 url: () => `${CasActuatorEndpoints.multifactorTrustedDevices()}/${encodeURIComponent(data.key)}`
+            },
+            "remove-qr-device": {
+                title: "Remove This QR Code Device?",
+                text: "The device can no longer sign the user in by scanning a QR code, until it is authorized again.",
+                url: () => `${CasActuatorEndpoints.qrDevices()}/${encodeURIComponent(data.key)}`
             },
             "remove-throttle": {
                 title: "Remove This Throttled Attempt?",
@@ -1242,6 +1316,13 @@ async function initializeUserLookupOperations() {
             await PalantirCredentialStatus.openFor(username);
         }
     });
+    $("#userLookupResults").on("click", "[data-user-qr-authorize]", () => PalantirUserLookup.authorizeQrDevice())
+        .on("keydown", "#userQrDeviceId", event => {
+            if (event.key === "Enter") {
+                event.preventDefault();
+                PalantirUserLookup.authorizeQrDevice();
+            }
+        });
     $("#userLookupResults").on("click", "[data-user-release]", async event => {
         const picked = PalantirAttributeRelease.picked(String($("#userReleaseApplication").val() ?? ""));
         if (picked === null) {

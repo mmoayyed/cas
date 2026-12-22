@@ -471,7 +471,7 @@
                                     <th class="mdc-data-table__header-cell" role="columnheader"
                                         scope="col">Instances</th>
                                     <th class="mdc-data-table__header-cell" role="columnheader"
-                                        scope="col">Retained</th>
+                                        scope="col" id="heapDumpSizeColumn">Retained</th>
                                     <th class="mdc-data-table__header-cell" role="columnheader"
                                         scope="col">Avg Shallow</th>
                                     <th class="mdc-data-table__header-cell" role="columnheader"
@@ -484,7 +484,7 @@
                             </div>
                             <div class="heap-dump-actions">
                                 <button id="refreshHeapDumpAnalysisButton"
-                                        type="button" title="CAS takes a heap dump and analyzes it without sending it to the browser"
+                                        type="button" title="CAS counts the instances and sizes of each class of its heap, and with retained sizes takes a heap dump and analyzes it without sending it to the browser"
                                         class="mdc-button mdc-button--raised">
                                     <span class="mdc-button__label">
                                         <i class="mdc-tab__icon mdi mdi-refresh" aria-hidden="true"></i>
@@ -500,6 +500,14 @@
                                     </span>
                                 </button>
                                 <input type="file" id="analyzeHeapDumpFileInput" accept=".hprof" hidden/>
+                                <label class="palantir-feature-switch heap-dump-retained-switch" for="heapDumpRetainedSizes">
+                                    <input type="checkbox" role="switch" id="heapDumpRetainedSizes"/>
+                                    <span class="palantir-feature-switch__track" aria-hidden="true"></span>
+                                    <span class="palantir-feature-switch__text">
+                                        <strong>Retained Sizes</strong>
+                                        <small>Takes a heap dump and works out what each class keeps alive; can take minutes on a large heap</small>
+                                    </span>
+                                </label>
                             </div>
                         </div>
                     </div>

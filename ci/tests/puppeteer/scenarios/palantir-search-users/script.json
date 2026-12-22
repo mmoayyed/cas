@@ -1,5 +1,5 @@
 {
-  "dependencies": "reports,palantir,audit-jdbc,throttle,interrupt-webflow,consent-webflow,passwordless-webflow,gauth,simple-mfa,webauthn,duo,trusted-mfa,surrogate-webflow",
+  "dependencies": "reports,palantir,audit-jdbc,throttle,interrupt-webflow,consent-webflow,passwordless-webflow,gauth,simple-mfa,qr-authentication,webauthn,duo,trusted-mfa,surrogate-webflow",
   "conditions": {
     "env": "DUO_SECURITY_ADMIN_SKEY,DUO_SECURITY_ADMIN_IKEY,DUO_SECURITY_UNIVERSAL_PROMPT_SKEY,DUO_SECURITY_UNIVERSAL_PROMPT_IKEY,DUO_SECURITY_API_HOST"
   },
@@ -16,6 +16,7 @@
 
     "--cas.authn.surrogate.simple.surrogates.casuser=banderson,jsmith",
     "--cas.authn.attribute-repository.stub.attributes.mail=casuser@example.org",
+    "--cas.authn.qr.json.location=file:${java.io.tmpdir}/${SCENARIO}-qr-devices-${random.uuid}.json",
     "--cas.authn.passwordless.accounts.json.location=file:${PWD}/ci/tests/puppeteer/scenarios/${SCENARIO}/accounts.json",
 
     "--spring.security.user.name=casadmin",

@@ -15,6 +15,24 @@ palantir_images:
   - src: img_4.png
     alt: Palantir MCP Server workbench listing the server's tools, resources and prompts, with one tool's description and parameters
     title: What the MCP server offers, its tools, resources and prompts, ready to try from the workbench
+  - src: img_5.png
+    alt: Palantir Users page for casuser with cards per source, the QR Code Devices card open with one device and the Authorize Device field
+    title: Every source CAS holds about a user on one page, including QR code devices that can be authorized and removed
+  - src: img_6.png
+    alt: Palantir OpenID Connect Federation Keys tab listing the published federation key with its state and the Reload, Rotate and Retire Previous Keys buttons
+    title: OpenID Federation keys with their state, rotated, retired or revoked from Palantir
+  - src: img_7.png
+    alt: CAS login page with the username and password form beside the QR code login panel, the code framed on a tile and the channel id with a copy button
+    title: The QR code login panel, laid out beside the login form
+  - src: img_8.png
+    alt: Palantir Authentication page, Verifiable Credentials tab with Issued Credentials and Deferred Issuance, looking up a user's credentials
+    title: Verifiable credentials issued to a user, suspended, revoked or reinstated, and deferred requests approved or denied
+  - src: img_9.png
+    alt: Palantir application page of a SAML2 service provider with its definition, access with required, rejected and released attributes, and recent activity
+    title: An application's definition, access and activity in short sections, attributes side by side with their values
+  - src: img_10.png
+    alt: Palantir Throttles page refreshing on its own, with a username filter and columns for failures, locks, first and last failure, endpoint and node
+    title: Throttled attempts with their failures, locks, endpoint and node, refreshed on their own
 release:
   line: 8.2.0 development
   summary: >-
@@ -380,6 +398,10 @@ These numbers come from single runs on one machine and show orders of magnitude 
 ### OAuth & OpenID Connect
 {: .fixed data-area="oidc"}
 
+- {: .fixed data-area="oidc"} A [PKCE](../authentication/OAuth-ProtocolFlow-AuthorizationCode.html) code challenge sent
+  without a method asks for `plain` and is refused with `invalid_request` when `plain` is not advertised, which is the
+  default, instead of binding the code to `plain`. A code verifier that does not match the challenge is refused with
+  `invalid_grant` rather than a bare `401`.
 - {: .fixed data-area="oidc"} Token revocation requires client authentication from every confidential client, including
   clients without a secret that authenticate with `private_key_jwt` or `tls_client_auth`; only public clients may revoke
   without authenticating.
@@ -632,6 +654,12 @@ The [MCP server](../installation/Admin-MCP-Server.html) offers more tools, promp
 
 {% include imagegallery.html images=page.palantir_images gallery_id="palantir" %}
 
+- {: .new data-area="ui"} [Palantir](../installation/Admin-Dashboard.html) manages the
+  [OpenID Federation](../authentication/OIDC-Authentication-Federation.html) keys of CAS (rotate, retire previous keys,
+  revoke a key with a reason), lists, authorizes and removes a user's [QR code](../authentication/QRCode-Authentication.html) devices
+  on the Users page, and issues [CAS Simple](../mfa/Simple-Multifactor-Authentication.html) tokens for a user. The
+  federation keys endpoint also reports the state of each published key, and the simple token endpoint accepts
+  passwords that contain colons.
 - {: .new data-area="ui"} [Palantir](../installation/Admin-Dashboard.html) shows the OpenID Connect discovery profile
   at a glance: the issuer, endpoints ready to copy, scopes, claims, supported flows, security algorithms and methods,
   and the optional features turned on, with the whole document still a click away.
@@ -671,7 +699,9 @@ The [MCP server](../installation/Admin-MCP-Server.html) offers more tools, promp
   tables again only when they changed, highlights only the code it shows, has CAS analyze heap dumps on the server, and
   loads fewer libraries up front. The events endpoint selects the newest events without sorting the whole event store
   and can return only those created since a given time, and events about ticket-granting tickets are dated when they
-  happen.
+  happen. The [heap dump analysis](../monitoring/actuators/Actuator-Endpoint-Heapdump.html) reads the class histogram
+  of CAS in seconds, without a heap dump, and works out retained sizes, which can take minutes, only when asked; Palantir
+  offers them as a switch and shows how long an analysis has been running.
 - {: .fixed data-area="ui"} [Palantir](../installation/Admin-Dashboard.html) says when a read fails everywhere, shows
   lookups and protocol tests in progress in their panels, says when pages that are read once were read with a way to
   read them again, uses the same pop-ups for every outcome, labels logger levels in colors that keep their contrast in
@@ -719,7 +749,8 @@ The [MCP server](../installation/Admin-MCP-Server.html) offers more tools, promp
   and tenant of the last one; the tenant only when attempts were made in a tenant.
 - {: .fixed data-area="ui"} [Palantir](../installation/Admin-Dashboard.html) sends OpenID Connect client credentials
   in the encoding the token endpoint expects, filters audit records by their action before counting them, refreshes
-  Heimdall only while it is shown, and escapes values from CAS in more of its messages.
+  Heimdall only while it is shown, escapes values from CAS in more of its messages, and shows the client IP address
+  on the System page in the same box as the other server facts.
 
 ### Service Registries
 {: .fixed data-area="services"}
@@ -741,6 +772,11 @@ The [MCP server](../installation/Admin-MCP-Server.html) offers more tools, promp
 ### Authentication Throttling
 {: data-area="authentication"}
 
+- {: .new} [Authentication throttling](../authentication/Configuring-Authentication-Throttling-Failure.html) reports
+  metrics of the failed attempts it records, the requests it refuses, the keys it locks and the records released, at the
+  login and protocol endpoints as well as the MCP and administrative endpoints, with a
+  gauge of the records it keeps, and a health indicator that tells how many records are kept and locked and is down when
+  their store cannot be read.
 - {: .fixed} [Authentication throttling](../authentication/Configuring-Authentication-Throttling-Failure.html)
   keeps a failed attempt until it can no longer throttle the next one; the scheduled cleanup used to remove every
   attempt on each run, which cut the configured failure rate down to the cleanup interval.
@@ -986,6 +1022,9 @@ The [MCP server](../installation/Admin-MCP-Server.html) offers more tools, promp
   [Can I use AI tools?](../../developer/Contributor-Guidelines.html#can-i-use-ai-tools).
 - {: .fixed data-area="ui"} The menu, language and notification controls of the CAS header no longer show a white border
   when they are hovered, clicked or selected; keyboard focus highlights them instead.
+- {: .changed data-area="ui"} The [QR code](../authentication/QRCode-Authentication.html) panel of the login page is
+  laid out on its own: the code framed on a tile, and the channel id in one field with its copy button, so the login
+  card no longer narrows when the panel is shown.
 - {: .fixed data-area="authentication"} CAS refuses to start when a custom password encoder class configured for
   authentication, such as [database authentication](../authentication/Database-Authentication.html), or for
   [password management](../password_management/Password-Management-JDBC.html) cannot be created; it used to fall back to

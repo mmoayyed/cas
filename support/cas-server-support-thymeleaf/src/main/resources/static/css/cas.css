@@ -3104,6 +3104,128 @@ pre code.hljs {
     font-weight: 600;
 }
 
+/* QR code login: the code framed on its own tile, and the channel id as one field with its copy button */
+.cas-qr-login {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 14px;
+    text-align: center;
+}
+
+.cas-qr-login__title {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    margin: 0;
+    font-size: 16px;
+    font-weight: 600;
+    color: var(--cas-ui-text, #1f2937);
+}
+
+.cas-qr-login__title .mdi {
+    color: var(--cas-ui-primary, #153e50);
+    font-size: 22px;
+}
+
+.cas-qr-login__instructions,
+.cas-qr-login__hint {
+    max-width: 34ch;
+    margin: 0;
+    color: var(--cas-ui-muted, #5b6472);
+    font-size: 14px;
+    line-height: 1.5;
+}
+
+.cas-qr-login__hint {
+    font-size: 12px;
+}
+
+.cas-qr-login__code {
+    margin: 4px 0;
+    padding: 14px;
+    border: 1px solid var(--cas-ui-divider, #e3e8ef);
+    border-radius: 18px;
+    background: #fff;
+    box-shadow: 0 1px 2px rgba(16, 40, 70, .06), 0 8px 24px rgba(16, 40, 70, .10);
+}
+
+.cas-qr-login__code img {
+    display: block;
+    width: 196px;
+    max-width: 100%;
+    height: auto;
+    image-rendering: pixelated;
+}
+
+.cas-qr-login__channel {
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 6px;
+    width: 100%;
+    max-width: 340px;
+}
+
+.cas-qr-login__label {
+    align-self: flex-start;
+    color: var(--cas-ui-muted, #5b6472);
+    font-size: 12px;
+    font-weight: 600;
+    letter-spacing: .04em;
+    text-transform: uppercase;
+}
+
+.cas-qr-login__field {
+    display: flex;
+    align-items: center;
+    border: 1px solid var(--cas-ui-border, #cfd6e0);
+    border-radius: var(--cas-ui-radius, 12px);
+    background: var(--cas-ui-subtle, #f5f7fa);
+    overflow: hidden;
+}
+
+.cas-qr-login__value {
+    flex: 1 1 auto;
+    min-width: 0;
+    padding: 10px 12px;
+    border: 0;
+    background: transparent;
+    color: var(--cas-ui-text, #1f2937);
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-size: 13px;
+    text-overflow: ellipsis;
+    outline: none;
+}
+
+.cas-qr-login__copy {
+    display: grid;
+    place-items: center;
+    width: 42px;
+    align-self: stretch;
+    border: 0;
+    border-inline-start: 1px solid var(--cas-ui-border, #cfd6e0);
+    background: transparent;
+    color: var(--cas-ui-primary, #153e50);
+    font-size: 18px;
+    cursor: pointer;
+}
+
+.cas-qr-login__copy:hover,
+.cas-qr-login__copy:focus-visible {
+    background: var(--cas-ui-tint, rgba(21, 62, 80, .08));
+}
+
+.cas-qr-login__copy.is-copied .mdi::before {
+    content: "\F012C";
+}
+
+@media (min-width: 768px) {
+    .cas-ui .cas-login-card > .login-qr {
+        flex: 0 0 360px;
+    }
+}
+
 @media (max-width: 767.98px) {
     .cas-ui .cas-login-card > .login-section {
         border-inline-start: 0;

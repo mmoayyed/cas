@@ -15,51 +15,32 @@
         <script type="text/javascript" th:src="@{#{webjars.socket.js}}"></script>
         <script type="text/javascript" th:src="@{#{webjars.stomp.js}}"></script>
 
-        <div class="card bg-light">
-            <div class="card-body pb-4">
-                <div class="card-title">
-                    <div class="text-center">
-                        <h3 class="mt-md-0 mt-4">
-                            <i class="mdi mdi-qrcode-scan fas fa-qrcode" aria-hidden="true"></i>
-                            <span th:utext="#{cas.authn.qr.title}">Login with QR Code</span>
-                        </h3>
-                        <section>
-                            <div id="qrerror" class="banner banner-danger alert alert-danger banner-dismissible" style="display:none;">
-                                <p th:utext="#{cas.authn.qr.fail}">Error</p>
-                            </div>
-                        </section>
-                        <p th:utext="#{cas.authn.qr.instructions}">Scan the QR code with your mobile device to begin the login flow. If your credentials
-                            are accepted, you will automatically proceed to the next step.</p>
-                    </div>
+        <div class="cas-qr-login">
+            <h3 class="cas-qr-login__title">
+                <i class="mdi mdi-qrcode-scan fas fa-qrcode" aria-hidden="true"></i>
+                <span th:utext="#{cas.authn.qr.title}">Login with QR Code</span>
+            </h3>
+            <div id="qrerror" class="banner banner-danger alert alert-danger banner-dismissible" style="display:none;">
+                <p th:utext="#{cas.authn.qr.fail}">Error</p>
+            </div>
+            <p class="cas-qr-login__instructions" th:utext="#{cas.authn.qr.instructions}">Scan the QR code with your mobile
+                device to begin the login flow. If your credentials are accepted, you will automatically proceed to the next step.</p>
+            <figure class="cas-qr-login__code">
+                <img id="qrcode" th:src="@{'data:image/jpeg;base64,' + ${qrCode}}" alt="QR code"/>
+            </figure>
+            <div class="cas-qr-login__channel">
+                <label for="qrchannel" class="cas-qr-login__label" th:utext="#{cas.authn.qr.channel.label}">Channel ID</label>
+                <div class="cas-qr-login__field">
+                    <input class="cas-qr-login__value" type="text" name="qrchannel" id="qrchannel"
+                           th:value="${qrChannel}" readonly autocomplete="off" spellcheck="false"/>
+                    <button id="qrchannelCopy" class="cas-qr-login__copy" type="button"
+                            th:title="#{cas.authn.qr.copy}" title="Copy">
+                        <i class="mdi mdi-content-copy fas fa-copy" aria-hidden="true"></i>
+                        <span class="visually-hidden" th:utext="#{cas.authn.qr.copy}">Copy</span>
+                    </button>
                 </div>
-                <div class="card-text">
-                    <div class="d-flex justify-content-center flex-column">
-                        <img id="qrcode" th:src="@{'data:image/jpeg;base64,' + ${qrCode}}" alt="QR code"/>
-                        <p th:utext="#{cas.authn.qr.channel}">Your mobile device must communicate with CAS using the following channel id.</p>
-
-                        <section class="cas-field form-group my-3 mdc-input-group d-flex">
-                            <div class="mdc-input-group-field mdc-input-group-field-append">
-                                <label for="qrchannel" class="mdc-text-field mdc-text-field--outlined control-label mdc-text-field--with-trailing-icon">
-                                    <span class="mdc-notched-outline">
-                                        <span class="mdc-notched-outline__leading"></span>
-                                        <span class="mdc-notched-outline__notch">
-                                            <span class="mdc-floating-label" th:utext="#{cas.authn.qr.channel.label}">ID</span>
-                                    </span>
-                                    <span class="mdc-notched-outline__trailing"></span>
-                                    </span>
-                                    <input class="mdc-text-field__input form-control pwd" type="text" name="qrchannel" id="qrchannel"
-                                        th:value="${qrChannel}" size="50" readonly autocomplete="off" required />
-                                </label>
-                            </div>
-                            <button onclick="copyClipboard(document.getElementById('qrchannel'))"
-                                    class="mdc-button mdc-button--raised btn btn-primary mdc-input-group-append mdc-icon-button align-self-end drop-button"
-                                    type="button">
-                                <i class="mdi mdi-content-copy fas fa-copy" aria-hidden="true"></i>
-                                <span class="visually-hidden" th:utext="#{cas.authn.qr.copy}">Copy</span>
-                            </button>
-                        </section>
-                    </div>
-                </div>
+                <p class="cas-qr-login__hint" th:utext="#{cas.authn.qr.channel}">Your mobile device must communicate with CAS
+                    using the following channel id.</p>
             </div>
         </div>
 
@@ -78,6 +59,20 @@
 
             let stompClient = null;
             $(() => {
+                $("#qrchannelCopy").on("click", () => {
+                    const channel = document.getElementById("qrchannel");
+                    const button = document.getElementById("qrchannelCopy");
+                    const copied = () => {
+                        button.classList.add("is-copied");
+                        setTimeout(() => button.classList.remove("is-copied"), 1500);
+                    };
+                    if (navigator.clipboard) {
+                        navigator.clipboard.writeText(channel.value).then(copied).catch(() => copyClipboard(channel));
+                    } else {
+                        copyClipboard(channel);
+                        copied();
+                    }
+                });
                 let socket = new SockJS(endpoint);
                 stompClient = Stomp.over(socket);
                 stompClient.connect({}, frame =>

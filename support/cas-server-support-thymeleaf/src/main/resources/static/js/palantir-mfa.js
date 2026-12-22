@@ -210,6 +210,7 @@ class PalantirMfaProviders {
                 "duo-edit": () => PalantirMfaProviders.editDuoAccount(true),
                 "duo-cancel": () => PalantirMfaProviders.editDuoAccount(false),
                 "duo-bypass": () => PalantirMfaProviders.createDuoBypassCodes(),
+                "simple-token": () => PalantirMfaProviders.issueSimpleToken(),
                 repository: () => PalantirMfaProviders.openTab("#mfaRepositoriesTab"),
                 devices: () => PalantirMfaProviders.openTab("#mfaDevicesTab")
             };
@@ -669,6 +670,7 @@ class PalantirMfaProviders {
                 <div class="palantir-mfa-providers__buttons">
                     ${isDuo && CasActuatorEndpoints.duoPing() ? palantirHtml`<button type="button" class="palantir-button" data-mfa-provider-action="ping"${provider.status?.state === "checking" ? " disabled" : ""}><i class="mdi mdi-access-point-network" aria-hidden="true"></i>Ping Duo</button>` : ""}
                     ${repository && CasActuatorEndpoints[repository]?.() && !$("#mfaRepositoriesTab").parent().hasClass("d-none") ? palantirHtml`<button type="button" class="palantir-button" data-mfa-provider-action="repository"><i class="mdi mdi-database-outline" aria-hidden="true"></i>Credential Repository</button>` : ""}
+                    ${provider.type === "simple" && CasActuatorEndpoints.mfaSimple() ? palantirHtml`<button type="button" class="palantir-button" data-mfa-provider-action="simple-token" data-palantir-write="mfaSimple" title="Issue a token of this provider for a user, as CAS sends one when the user signs in"><i class="mdi mdi-ticket-confirmation-outline" aria-hidden="true"></i>Issue Token</button>` : ""}
                     ${CasActuatorEndpoints.mfaDevices() && !$("#mfaDevicesTab").parent().hasClass("d-none") ? palantirHtml`<button type="button" class="palantir-button" data-mfa-provider-action="devices"><i class="mdi mdi-cellphone-link" aria-hidden="true"></i>Devices</button>` : ""}
                 </div>
             </header>
@@ -845,6 +847,89 @@ class PalantirMfaProviders {
             await PalantirMfaProviders.lookUpDuoAccount(state.username);
         } catch (xhr) {
             if (xhr?.statusText !== PALANTIR_READ_ONLY) {
+                displayBanner(xhr);
+            }
+        }
+    }
+
+    /**
+     * Issue a token of the CAS Simple provider for a user, as CAS sends one when the user signs in: the operator gives
+     * the user's username and password, which CAS checks before it issues the token, and the service the token is for.
+     * The token, its user, its service and how long it lives are shown, and can be copied. The password is sent once,
+     * in the request's Credential header, and kept nowhere.
+     *
+     * @returns {Promise<void>} resolved once the token is shown, or the operator cancelled
+     */
+    static async issueSimpleToken() {
+        const form = await Swal.fire({
+            titleText: "Issue a Simple MFA Token",
+            html: palantirHtml`
+                <p class="palantir-mfa-simple__note">CAS signs the user in with this username and password, then issues a token for the service.</p>
+                <input id="mfaSimpleUsername" class="swal2-input" placeholder="Username" autocomplete="off" spellcheck="false" aria-label="Username"/>
+                <input id="mfaSimplePassword" class="swal2-input" type="password" placeholder="Password" autocomplete="new-password" aria-label="Password"/>
+                <input id="mfaSimpleService" class="swal2-input" type="url" placeholder="https://app.example.org" spellcheck="false" aria-label="Service"/>`,
+            focusConfirm: false,
+            showCancelButton: true,
+            confirmButtonText: "Issue Token",
+            cancelButtonText: "Cancel",
+            didOpen: () => document.getElementById("mfaSimpleUsername")?.focus(),
+            preConfirm: () => {
+                const values = {
+                    username: String($("#mfaSimpleUsername").val() ?? "").trim(),
+                    password: String($("#mfaSimplePassword").val() ?? ""),
+                    service: String($("#mfaSimpleService").val() ?? "").trim()
+                };
+                if (!values.username || !values.password || !values.service) {
+                    Swal.showValidationMessage("Enter the username, the password and the service.");
+                    return false;
+                }
+                if (values.username.includes(":")) {
+                    Swal.showValidationMessage("A username with a colon cannot be sent in the Credential header.");
+                    return false;
+                }
+                return values;
+            }
+        });
+        if (!form.isConfirmed) {
+            return;
+        }
+        const {username, password, service} = form.value;
+        const bytes = new TextEncoder().encode(`${username}:${password}`);
+        const credential = btoa(Array.from(bytes, byte => String.fromCharCode(byte)).join(""));
+        try {
+            const token = await $.ajax({
+                url: `${CasActuatorEndpoints.mfaSimple()}?service=${encodeURIComponent(service)}`,
+                type: "GET",
+                dataType: "json",
+                headers: {"Accept": "application/json", "Credential": credential}
+            });
+            const ttl = Number(token?.ttl);
+            const copied = await Swal.fire({
+                titleText: "Simple MFA Token Issued",
+                icon: "success",
+                html: palantirHtml`
+                    <dl class="palantir-mfa-simple__token">
+                        <dt>Token</dt><dd><code>${token?.id}</code></dd>
+                        <dt>User</dt><dd>${token?.principal}</dd>
+                        <dt>Service</dt><dd>${token?.service}</dd>
+                        <dt>Lives</dt><dd>${Number.isFinite(ttl) ? PalantirDurations.exact(ttl * 1000) : "Unknown"}</dd>
+                    </dl>`,
+                showCancelButton: true,
+                confirmButtonText: "Copy Token",
+                cancelButtonText: "Close"
+            });
+            if (copied.isConfirmed) {
+                await navigator.clipboard.writeText(String(token?.id ?? ""))
+                    .then(() => notyf.success("The token is copied."))
+                    .catch(error => {
+                        console.debug("The token could not be copied", error);
+                        notyf.error("The token could not be copied.");
+                    });
+            }
+        } catch (xhr) {
+            if (xhr?.status === 400) {
+                PalantirDialogs.error("No Token Issued", `CAS could not sign ${username} in with that password, or could not issue a token for ${service}.`);
+            } else {
                 displayBanner(xhr);
             }
         }

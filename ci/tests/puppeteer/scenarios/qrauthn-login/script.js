@@ -28,8 +28,8 @@ async function registerDevices() {
     const page = await cas.newPage(browser);
     await cas.gotoLogin(page);
 
-    await cas.assertTextContent(page, "#qrlogin .card-title span", "Login with QR Code");
-    await cas.assertVisibility(page, "#qrlogin .card-text img");
+    await cas.assertTextContent(page, "#qrlogin .cas-qr-login__title span", "Login with QR Code");
+    await cas.assertVisibility(page, "#qrlogin .cas-qr-login__code img");
     await cas.assertVisibility(page, "#qrchannel");
     await cas.assertAccessibility(page, "QR code login");
 

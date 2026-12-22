@@ -513,7 +513,7 @@ class PalantirSystemInfo {
 
             $("#casServerPrefix").text(PalantirDashboardConfiguration.casServerPrefix());
             $("#casServerHost").text(response.server["host"]);
-            highlightElements("#casServerPrefix, #casServerHost");
+            highlightElements("#casServerPrefix, #casServerHost, #casServerClientIp");
         });
     }
 }

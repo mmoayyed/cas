@@ -90,7 +90,8 @@ public class CasQRAuthenticationAutoConfiguration {
         @Bean
         @ConditionalOnMissingBean(name = "qrAuthenticationDeviceRepository")
         @RefreshScope(proxyMode = ScopedProxyMode.DEFAULT)
-        public QRAuthenticationDeviceRepository qrAuthenticationDeviceRepository(final CasConfigurationProperties casProperties) {
+        public QRAuthenticationDeviceRepository qrAuthenticationDeviceRepository(
+            final CasConfigurationProperties casProperties) {
             val qr = casProperties.getAuthn().getQr();
             if (qr.getJson().getLocation() != null) {
                 return new JsonResourceQRAuthenticationDeviceRepository(qr.getJson().getLocation());

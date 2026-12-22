@@ -269,7 +269,7 @@ async function verifyUserLookup(page, failures) {
     await cas.log(`OAuth and OpenID Connect tokens load with the other sources: ${JSON.stringify(tokens)}`);
     assert(tokens.buttons === 0 && (!tokens.available || tokens.read));
     const empty = await page.evaluate(() => PalantirUserLookup.availableSources()
-        .filter((source) => PalantirUserLookup.counts.get(source.key) === 0)
+        .filter((source) => PalantirUserLookup.counts.get(source.key) === 0 && !source.shownEmpty)
         .map((source) => ({key: source.key, hidden: $(`#userLookupResults [data-user-source="${source.key}"]`).prop("hidden") === true})));
     await cas.log(`Sources with nothing recorded have no card: ${JSON.stringify(empty)}`);
     assert(empty.every((source) => source.hidden));
@@ -1198,6 +1198,77 @@ async function verifyAccessCheck(page, failures) {
 }
 
 /**
+ * The Users page shows the QR Code Devices card for casuser even with no device, authorizes a device typed on it
+ * through the QR devices endpoint, lists it, and removes it after asking first; the endpoint no longer lists it.
+ *
+ * @param page the puppeteer page
+ */
+async function verifyQrDevices(page) {
+    await cas.separator();
+    if (!await page.evaluate(() => Boolean(CasActuatorEndpoints.qrDevices()))) {
+        await cas.logy("The QR devices endpoint is not available; skipping");
+        return;
+    }
+    const device = "palantir-qr-device";
+    await page.evaluate(() => lookUpPalantirUser("casuser"));
+    await page.waitForSelector("#userLookupResults [data-user-source='qrDevices'] #userQrDeviceId", {timeout: 30000});
+    await page.evaluate(() => $("#userLookupResults [data-user-source='qrDevices']").prop("open", true));
+    await page.type("#userQrDeviceId", device);
+    await page.click("#userLookupResults [data-user-qr-authorize]");
+    const button = `#userLookupResults [data-user-source='qrDevices'] [data-user-action='remove-qr-device'][data-key='${device}']`;
+    await page.waitForSelector(button, {timeout: 30000});
+    const title = await page.evaluate(() => $("#userLookupResults [data-user-source='qrDevices'] summary").text().replace(/\s+/g, " ").trim());
+    await cas.logg(`QR code devices of casuser: ${title}`);
+    await page.$eval(button, (element) => element.click());
+    await page.waitForFunction(() => Swal.isVisible() && Swal.getTitle()?.textContent === "Remove This QR Code Device?", {timeout: 10000});
+    await page.click(".swal2-confirm");
+    await page.waitForFunction((selector) => $(selector).length === 0, {timeout: 30000}, button);
+    const devices = JSON.parse(await cas.doRequest("https://localhost:8443/cas/actuator/qrDevices/casuser", "GET", {}, 200));
+    assert(!devices.includes(device), `The QR code device is removed: ${devices}`);
+    await cas.logg(`Removed the QR code device ${device} of casuser from the Users page`);
+    await cas.screenshot(page);
+}
+
+/**
+ * The CAS Simple provider on the multifactor page issues a token of the provider for casuser and a registered
+ * application, and shows it once with its user, service and lifetime; a wrong password issues no token.
+ *
+ * @param page the puppeteer page
+ */
+async function verifySimpleMfaToken(page) {
+    await cas.separator();
+    if (!await page.evaluate(() => Boolean(CasActuatorEndpoints.mfaSimple()))) {
+        await cas.logy("The simple multifactor endpoint is not available; skipping");
+        return;
+    }
+    await page.evaluate(() => {
+        $(`nav.sidebar-navigation ul li[data-tab-index=${Tabs.MFA.index}]`).trigger("click");
+        $("#mfaProvidersTab").trigger("click");
+    });
+    await page.waitForSelector("[data-mfa-provider-id='mfa-simple']", {timeout: 60000});
+    await page.click("[data-mfa-provider-id='mfa-simple']");
+    const button = "#mfaProviderDetail [data-mfa-provider-action='simple-token']";
+    await page.waitForSelector(button, {timeout: 10000});
+    for (const [password, expected] of [["Mellon", "Simple MFA Token Issued"], ["wrong", "No Token Issued"]]) {
+        await page.click(button);
+        await page.waitForFunction(() => Swal.isVisible() && $("#mfaSimpleUsername").length === 1, {timeout: 10000});
+        await page.type("#mfaSimpleUsername", "casuser");
+        await page.type("#mfaSimplePassword", password);
+        await page.type("#mfaSimpleService", "https://portal.example.org/one");
+        await page.click(".swal2-confirm");
+        await page.waitForFunction((title) => Swal.isVisible() && Swal.getTitle()?.textContent === title, {timeout: 30000}, expected);
+        const shown = await page.evaluate(() => $(".palantir-mfa-simple__token dd").toArray().map((entry) => entry.textContent.trim()));
+        await cas.logg(`${expected}: ${JSON.stringify(shown)}`);
+        if (password === "Mellon") {
+            assert(/^CASMFA-/.test(shown[0]) && shown[1] === "casuser" && shown[2] === "https://portal.example.org/one", `Token shown: ${shown}`);
+        }
+        await cas.screenshot(page);
+        await page.evaluate(() => Swal.close());
+        await page.waitForFunction(() => !Swal.isVisible(), {timeout: 10000});
+    }
+}
+
+/**
  * Open the Applications page and wait until its table is built. A new visit lands on Home, and the applications
  * steps of this scenario need the table, the cards and the applications loaded.
  *
@@ -1260,6 +1331,8 @@ async function waitForApplications(page) {
     await verifyAuditEventsUsername(page);
     await verifyAuditUserLink(page);
     await verifyCredentialRepositories(page);
+    await verifyQrDevices(page);
+    await verifySimpleMfaToken(page);
     await verifyAccessCheck(page, failures);
 
     if (failures.length > 0) {

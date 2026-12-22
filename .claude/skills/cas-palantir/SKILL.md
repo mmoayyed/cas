@@ -399,6 +399,10 @@ General view, theme and template rules are in the `cas-ui` skill.
   and from an application's menu.
 
 ### Home
+- The QR Code Devices card reads `qrDevices/{username}` (an array of device ids), authorizes with
+  `POST qrDevices/{username}/{deviceId}` and removes with `DELETE qrDevices/{deviceId}`; it is `shownEmpty`, so its
+  card stays when the user has no device (a source flag `loadSource` honors). Every card action names its endpoint in
+  `ACTION_ENDPOINTS`.
 - Users page sources all load together; a source that would need a scan of every ticket gets a by-user lookup on the
   server (as `oauthTokens?username=` uses `TicketRegistry.query` by type and principal), never an on-request button.
 
@@ -496,6 +500,10 @@ General view, theme and template rules are in the `cas-ui` skill.
   shows in its ENDPOINTS, FLOWS, SECURITY and FEATURES lists; a key worth showing goes in one of them, and the rest
   stays behind View JSON. Lists are label-and-values rows across full-width cards, not label columns in narrow cards. Copy buttons write to the clipboard themselves and never log an
   error, since puppeteer counts console errors.
+- The Federation Keys inner tab (`PalantirFederationKeys`) reads `oidcFederationJwks`, whose `states` map gives each
+  published key's lifecycle state; Nimbus `toJWKSet()` drops the custom `state`, so the endpoint answers it apart.
+- Simple MFA *Issue Token* (palantir-mfa.js) sends the `Credential` header as UTF-8 base64 of `user:password`; the
+  endpoint splits on the first colon only, so the username may not hold a colon but the password may.
 
 ## CAS login
 

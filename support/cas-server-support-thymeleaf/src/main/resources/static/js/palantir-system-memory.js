@@ -136,12 +136,15 @@ function renderHeapDumpRetainedCell(entry) {
 }
 
 /**
- * Have CAS take a heap dump and analyze it on the server, so the dump never travels to the browser.
+ * Have CAS analyze its heap on the server: its class histogram, read in seconds, or with retained sizes a heap dump it
+ * takes and analyzes, so the dump never travels to the browser.
  *
+ * @param retained whether to work out retained sizes, which takes a heap dump and can take minutes
  * @returns {Promise<object>} the analysis
  */
-async function analyzeCurrentHeap() {
+async function analyzeCurrentHeap(retained) {
     const endpoint = new URL(`${CasActuatorEndpoints.heapDumpAnalysis()}/current`, window.location.href);
+    endpoint.searchParams.set("retained", String(retained));
     const response = await fetch(endpoint.toString(), {
         method: "POST",
         credentials: "include",
@@ -162,12 +165,14 @@ async function analyzeCurrentHeap() {
  * Have CAS analyze a heap dump file chosen from this computer.
  *
  * @param heapDump the file
+ * @param retained whether to work out retained sizes, which can take minutes
  * @returns {Promise<object>} the analysis
  */
-async function analyzeHeapDumpFile(heapDump) {
+async function analyzeHeapDumpFile(heapDump, retained) {
     const formData = new FormData();
     formData.append("file", heapDump, heapDump.name || "heapdump.hprof");
     const endpoint = new URL(CasActuatorEndpoints.heapDumpAnalysis(), window.location.href);
+    endpoint.searchParams.set("retained", String(retained));
     const response = await fetch(endpoint.toString(), {
         method: "POST",
         credentials: "include",
@@ -185,36 +190,39 @@ async function analyzeHeapDumpFile(heapDump) {
     return response.json();
 }
 
-function showHeapDumpAnalysisProgress(message, progress) {
+/**
+ * Show that CAS is analyzing its heap, with what it is doing and how long it has been at it, since CAS reports no
+ * progress of its own.
+ *
+ * @param message what CAS is doing
+ * @param hint what to expect, such as how long it may take
+ */
+function showHeapDumpAnalysisProgress(message, hint) {
+    const started = Date.now();
+    let timer = null;
     Swal.fire({
         title: "Heap Dump Analysis",
-        html: `
+        html: palantirHtml`
             <div class="heap-dump-swal-progress">
-                <div id="heapDumpAnalysisProgressMessage" class="heap-dump-swal-progress-message">${escapePalantirMarkup(message)}</div>
-                <div class="heap-dump-swal-progress-track">
-                    <span id="heapDumpAnalysisProgressBar" data-palantir-style="width:${progress}%"></span>
-                </div>
+                <div class="heap-dump-swal-progress-message">${message}</div>
+                <div class="heap-dump-swal-progress-elapsed">Elapsed <strong id="heapDumpAnalysisElapsed">0 s</strong></div>
+                <small class="heap-dump-swal-progress-hint">${hint}</small>
             </div>`,
         allowOutsideClick: false,
         allowEscapeKey: false,
         showConfirmButton: false,
-        didOpen: () => Swal.showLoading()
+        didOpen: () => {
+            Swal.showLoading();
+            timer = setInterval(() => {
+                const elapsed = document.getElementById("heapDumpAnalysisElapsed");
+                if (elapsed) {
+                    const seconds = Math.floor((Date.now() - started) / 1000);
+                    elapsed.textContent = seconds < 60 ? `${seconds} s` : `${Math.floor(seconds / 60)} min ${seconds % 60} s`;
+                }
+            }, 1000);
+        },
+        didDestroy: () => clearInterval(timer)
     });
-}
-
-function updateHeapDumpAnalysisProgress(message, progress) {
-    const container = Swal.getHtmlContainer();
-    if (!container) {
-        return;
-    }
-    const messageElement = container.querySelector("#heapDumpAnalysisProgressMessage");
-    const progressElement = container.querySelector("#heapDumpAnalysisProgressBar");
-    if (messageElement) {
-        messageElement.textContent = message;
-    }
-    if (progressElement) {
-        progressElement.style.width = `${progress}%`;
-    }
 }
 
 function getHeapDumpAnalysisErrorMessage(error) {
@@ -289,6 +297,8 @@ function renderLiveMemoryPoolRow(pool) {
  */
 class PalantirHeapDump {
     static heapDumpAnalysisEntries = [];
+
+    static retainedSizes = true;
 
     static heapDumpClassesTable = null;
 
@@ -376,13 +386,20 @@ class PalantirHeapDump {
         PalantirHeapDump.heapDumpClassesTable.clear();
         const refreshButton = $("#refreshHeapDumpAnalysisButton, #analyzeHeapDumpFileButton");
         refreshButton.prop("disabled", true);
-        showHeapDumpAnalysisProgress(file === null
-            ? "CAS is taking a heap dump and analyzing it..."
-            : `Uploading ${file.name} for analysis...`, 30);
+        const retained = $("#heapDumpRetainedSizes").is(":checked");
+        const hint = retained
+            ? "Working out retained sizes can take minutes on a large heap."
+            : "Without retained sizes this takes seconds.";
+        if (file === null) {
+            showHeapDumpAnalysisProgress(retained ? "CAS is taking a heap dump and analyzing it…" : "CAS is counting the instances of each class…", hint);
+        } else {
+            showHeapDumpAnalysisProgress(`CAS is analyzing ${file.name}…`, hint);
+        }
 
         try {
-            const response = file === null ? await analyzeCurrentHeap() : await analyzeHeapDumpFile(file);
-            updateHeapDumpAnalysisProgress("Rendering heap dump analysis...", 85);
+            const response = file === null ? await analyzeCurrentHeap(retained) : await analyzeHeapDumpFile(file, retained);
+            PalantirHeapDump.retainedSizes = response?.retainedSizes !== false;
+            $("#heapDumpSizeColumn").text(PalantirHeapDump.retainedSizes ? "Retained" : "Shallow");
             PalantirHeapDump.heapDumpAnalysisEntries = getHeapDumpAnalysisEntries(response)
                 .map(normalizeHeapDumpEntry)
                 .filter(entry => entry.className && entry.retained > 0)
@@ -407,7 +424,6 @@ class PalantirHeapDump {
             PalantirHeapDump.renderHeapDumpClasses(PalantirHeapDump.heapDumpAnalysisEntries);
             $("#heapDumpAnalysisStatus").text(`Updated ${new Date().toLocaleTimeString()}`);
             showElements($("#heapDumpAnalysisContainer"));
-            updateHeapDumpAnalysisProgress("Done.", 100);
             Swal.close();
         } catch (error) {
             console.debug("Unable to fetch heap dump analysis data", error);

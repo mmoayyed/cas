@@ -559,6 +559,7 @@ function hideOidcProtocolOnlyTabs() {
     [
         "oidctokenexchange",
         "oidckeyrotation",
+        "oidcfederationkeys",
         "oidcclientjwks",
         "oidcdiscovery",
         "oidcconfigprops"
@@ -786,6 +787,232 @@ class PalantirOidcDiscovery {
     }
 }
 
+/**
+ * The OpenID Federation keys of CAS: the keys published in its entity configuration, each with its state, and the
+ * historical keys, retired or revoked. Keys can be rotated, the previous keys retired, and a key revoked, such as one
+ * whose private key is believed compromised.
+ */
+class PalantirFederationKeys {
+    static published = null;
+
+    static historical = null;
+
+    static STATES = Object.freeze({
+        CURRENT: {label: "Current", style: "is-current", title: "Signs the federation statements of CAS now"},
+        FUTURE: {label: "Future", style: "", title: "Published ahead of the next rotation, when it starts signing"},
+        PREVIOUS: {label: "Previous", style: "", title: "Published until it is retired, so that what it signed can still be verified"}
+    });
+
+    static REASONS = Object.freeze({
+        compromised: "Compromised: the private key may be known to others",
+        superseded: "Superseded: the key was replaced",
+        unspecified: "Unspecified"
+    });
+
+    /**
+     * Build the tables and their toolbar and row menus once, and read the keys.
+     */
+    static initialize() {
+        if (PalantirFederationKeys.published !== null) {
+            PalantirFederationKeys.read();
+            return;
+        }
+        const toolbar = $(palantirHtml`<div class="d-flex flex-wrap gap-2">
+            <button type="button" id="reloadFederationKeysButton" class="mdc-button mdc-button--raised" title="Read the federation keys again">
+                <span class="mdc-button__label"><i class="mdc-tab__icon mdi mdi-refresh" aria-hidden="true"></i>Reload</span>
+            </button>
+            <button type="button" id="rotateFederationKeysButton" data-palantir-write="oidcFederationJwks" class="mdc-button mdc-button--raised"
+                    title="The future key starts signing, the current key becomes previous, and a new future key is published">
+                <span class="mdc-button__label"><i class="mdc-tab__icon mdi mdi-rotate-3d-variant" aria-hidden="true"></i>Rotate</span>
+            </button>
+            <button type="button" id="retireFederationKeysButton" data-palantir-write="oidcFederationJwks" class="mdc-button mdc-button--raised"
+                    title="The previous keys are no longer published and are kept as historical keys">
+                <span class="mdc-button__label"><i class="mdc-tab__icon mdi mdi-archive-arrow-down-outline" aria-hidden="true"></i>Retire Previous Keys</span>
+            </button>
+        </div>`);
+        toolbar.find("#reloadFederationKeysButton").on("click", () => PalantirFederationKeys.read());
+        toolbar.find("#rotateFederationKeysButton").on("click", () => PalantirFederationKeys.change("rotate"));
+        toolbar.find("#retireFederationKeysButton").on("click", () => PalantirFederationKeys.change("revoke"));
+        PalantirFederationKeys.published = palantirDataTable($("#oidcFederationPublishedKeysTable"), {
+            layout: {topStart: toolbar[0]},
+            ordering: false,
+            columns: [
+                {data: "kid", render: (data, type) => type === "display" ? palantirCode(data) : data},
+                {data: "state", render: (data, type) => type === "display" ? PalantirFederationKeys.state(data) : data},
+                {data: "kty", render: palantirTextColumn},
+                {data: "alg", render: palantirTextColumn},
+                {data: "use", render: palantirTextColumn}
+            ]
+        });
+        PalantirFederationKeys.historical = palantirDataTable($("#oidcFederationHistoricalKeysTable"), {
+            order: [[2, "desc"]],
+            columns: [
+                {data: "kid", render: (data, type) => type === "display" ? palantirCode(data) : data},
+                {data: "kty", render: palantirTextColumn},
+                {data: "exp", render: (data, type) => type === "display" ? palantirTimeMarkup(data) : data ?? 0},
+                {data: "revokedAt", render: (data, type) => type === "display" ? (data ? palantirTimeMarkup(data) : "") : data ?? 0},
+                {data: "reason", render: palantirTextColumn}
+            ]
+        });
+        for (const [table, selector] of [[PalantirFederationKeys.published, "#oidcFederationPublishedKeysTable tbody tr"],
+            [PalantirFederationKeys.historical, "#oidcFederationHistoricalKeysTable tbody tr"]]) {
+            initializeDataTableContextMenu({
+                table: table,
+                selector: selector,
+                items: {
+                    copy: {name: "Copy Key ID", icon: contextMenuIcon("mdi-content-copy")},
+                    revoke: {
+                        name: "Revoke Key",
+                        write: "oidcFederationJwks",
+                        icon: contextMenuIcon("mdi-key-remove"),
+                        visible: context => !context.rowData.revokedAt
+                    }
+                },
+                callback: (key, context) => {
+                    if (key === "copy") {
+                        PalantirFederationKeys.copy(context.rowData.kid);
+                    } else if (key === "revoke") {
+                        PalantirFederationKeys.revokeKey(context.rowData.kid);
+                    }
+                }
+            });
+        }
+        PalantirFederationKeys.read();
+    }
+
+    /**
+     * The state of a published key as a chip, with what it means as its tooltip.
+     *
+     * @param state the state, such as CURRENT
+     * @returns {string} the markup
+     */
+    static state(state) {
+        const entry = PalantirFederationKeys.STATES[state] ?? {label: state ?? "Unknown", style: "", title: ""};
+        return palantirHtml`<span class="palantir-tag ${entry.style}" title="${entry.title}">${entry.label}</span>`;
+    }
+
+    /**
+     * A time the keystore records in seconds since the epoch, in milliseconds, or nothing.
+     *
+     * @param seconds the seconds
+     * @returns {number|null} the milliseconds
+     */
+    static millis(seconds) {
+        return Number.isFinite(Number(seconds)) && seconds !== null && seconds !== undefined ? Number(seconds) * 1000 : null;
+    }
+
+    /**
+     * Read the keys and show them.
+     *
+     * @returns {Promise<void>} resolved once they are shown
+     */
+    static async read() {
+        try {
+            const response = await $.get(CasActuatorEndpoints.oidcFederationJwks());
+            const states = response?.states ?? {};
+            replacePalantirTableRows(PalantirFederationKeys.published, (response?.published?.keys ?? []).map(key => ({
+                kid: key.kid ?? "",
+                state: states[key.kid] ?? null,
+                kty: key.kty ?? "",
+                alg: key.alg ?? "",
+                use: key.use ?? ""
+            })));
+            replacePalantirTableRows(PalantirFederationKeys.historical, (response?.historical ?? []).map(key => ({
+                kid: key.kid ?? "",
+                kty: key.kty ?? "",
+                exp: PalantirFederationKeys.millis(key.exp),
+                revokedAt: PalantirFederationKeys.millis(key.revoked?.revoked_at),
+                reason: key.revoked ? key.revoked.reason ?? "unspecified" : ""
+            })));
+        } catch (xhr) {
+            console.error("The federation keys could not be read", xhr);
+            displayBanner(xhr);
+        }
+    }
+
+    /**
+     * Rotate the keys, or retire the previous keys, once the operator confirms it, and read the keys again.
+     *
+     * @param operation rotate or revoke
+     * @returns {Promise<void>} resolved once the keys are read again, or the operator declined
+     */
+    static async change(operation) {
+        const rotate = operation === "rotate";
+        const answer = await PalantirDialogs.confirm({
+            title: rotate ? "Rotate the Federation Keys?" : "Retire the Previous Federation Keys?",
+            text: rotate
+                ? "The future key starts signing at once, the current key stays published as the previous key, and a new future key is published."
+                : "The previous keys are no longer published in the entity configuration; they are kept as historical keys.",
+            confirmButtonText: rotate ? "Rotate" : "Retire",
+            denyButtonText: "Cancel"
+        });
+        if (!answer.isConfirmed) {
+            return;
+        }
+        try {
+            await $.ajax({url: `${CasActuatorEndpoints.oidcFederationJwks()}/${operation}`, type: "POST"});
+            notyf.success(rotate ? "The federation keys are rotated." : "The previous federation keys are retired.");
+        } catch (xhr) {
+            if (xhr?.statusText !== PALANTIR_READ_ONLY) {
+                displayBanner(xhr);
+            }
+        }
+        await PalantirFederationKeys.read();
+    }
+
+    /**
+     * Revoke a key once the operator confirms it and gives the reason, and read the keys again.
+     *
+     * @param kid the key id
+     * @returns {Promise<void>} resolved once the keys are read again, or the operator declined
+     */
+    static async revokeKey(kid) {
+        const answer = await PalantirDialogs.confirm({
+            title: `Revoke Federation Key ${kid}?`,
+            text: "The key is published as a revoked historical key. When it signs now, the future key starts signing.",
+            input: "select",
+            inputOptions: PalantirFederationKeys.REASONS,
+            inputValue: "compromised",
+            confirmButtonText: "Revoke",
+            denyButtonText: "Cancel"
+        });
+        if (!answer.isConfirmed) {
+            return;
+        }
+        const reason = Object.hasOwn(PalantirFederationKeys.REASONS, answer.value) ? answer.value : "unspecified";
+        try {
+            await $.ajax({
+                url: `${CasActuatorEndpoints.oidcFederationJwks()}/revoke/${encodeURIComponent(kid)}?reason=${encodeURIComponent(reason)}`,
+                type: "POST"
+            });
+            notyf.success(`Federation key ${kid} is revoked.`);
+        } catch (xhr) {
+            if (xhr?.status === 404) {
+                PalantirDialogs.info("Key Not Found", `CAS holds no federation key ${kid}; it may have been removed since it was shown.`);
+            } else if (xhr?.statusText !== PALANTIR_READ_ONLY) {
+                displayBanner(xhr);
+            }
+        }
+        await PalantirFederationKeys.read();
+    }
+
+    /**
+     * Copy a key id.
+     *
+     * @param kid the key id
+     * @returns {Promise<void>} resolved once it is copied
+     */
+    static async copy(kid) {
+        try {
+            await navigator.clipboard.writeText(kid);
+            notyf.success("The key id is copied.");
+        } catch (error) {
+            console.debug("The key id could not be copied", error);
+            notyf.error("The key id could not be copied.");
+        }
+    }
+}
+
 async function initializeOidcProtocolOperations() {
     initializeOidcClientSecretRotationOperations();
     if (CAS_FEATURES.includes("OpenIDConnect")) {
@@ -830,6 +1057,14 @@ async function initializeOidcProtocolOperations() {
                     }
                 });
         });
+
+        if (CasActuatorEndpoints.oidcFederationJwks()) {
+            showElements($("#oidcfederationkeys-li"));
+            PalantirFederationKeys.initialize();
+        } else {
+            hideElements($("#oidcfederationkeys-li"));
+        }
+        refreshOidcInnerTabs();
 
         $("button[name=oidcKeyRevocationButton]").off().on("click", () => {
             hideBanner();

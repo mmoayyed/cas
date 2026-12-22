@@ -204,6 +204,27 @@ class CasActuatorEndpoints {
         return this.endpoints().oidcjwks || this.endpoints().oidcJwks;
     }
 
+    static oidcFederationJwks() {
+        return this.endpoints().oidcfederationjwks || this.endpoints().oidcFederationJwks;
+    }
+
+    /**
+     * The QR code devices endpoint. Every operation of it takes a selector, the user or the device, so CAS lists it
+     * only by its templated links, such as <code>qrDevices-principal</code>; the link without its templates is returned.
+     *
+     * @returns {string|undefined} the endpoint's address
+     */
+    static qrDevices() {
+        const links = this.endpoints();
+        const key = Object.keys(links).find(name => name.toLowerCase() === "qrdevices"
+            || name.toLowerCase().startsWith("qrdevices-"));
+        return key === undefined ? undefined : String(links[key]).replace(/(\/\{[^}]+\})+$/, "");
+    }
+
+    static mfaSimple() {
+        return this.endpoints().mfasimple || this.endpoints().mfaSimple;
+    }
+
     static groovyCache() {
         return this.endpoints().groovycache || this.endpoints().groovyCache;
     }
@@ -470,6 +491,7 @@ class PalantirAvailability {
         release: () => PalantirAvailability.attributeRelease(),
         impersonation: () => Boolean(CasActuatorEndpoints.impersonation()),
         passwordless: () => Boolean(CasActuatorEndpoints.passwordless()),
+        qrDevices: () => Boolean(CasActuatorEndpoints.qrDevices()),
         passwordHistory: () => Boolean(CasActuatorEndpoints.passwordManagement()),
         interrupts: () => Boolean(CasActuatorEndpoints.interrupts()),
         credentials: () => Boolean(CasActuatorEndpoints.oidcVcStatus()),

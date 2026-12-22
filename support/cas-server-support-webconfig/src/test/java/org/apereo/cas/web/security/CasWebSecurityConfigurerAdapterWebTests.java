@@ -3,7 +3,9 @@ package org.apereo.cas.web.security;
 import module java.base;
 import org.apereo.cas.configuration.CasConfigurationProperties;
 import org.apereo.cas.test.CasTestExtension;
+import org.apereo.cas.throttle.AuthenticationThrottlingMetrics;
 import org.apereo.cas.web.CasWebSecurityConfigurer;
+import io.micrometer.core.instrument.MeterRegistry;
 import lombok.extern.slf4j.Slf4j;
 import lombok.val;
 import org.apache.commons.io.FileUtils;
@@ -153,11 +155,15 @@ class CasWebSecurityConfigurerAdapterWebTests {
      * Failed logins to the administrative endpoints, by HTTP Basic or by the administrative login form, are throttled per
      * client address by the rules of failure throttling: once the threshold is reached, even the right credentials are
      * answered with {@code 429} and a {@code Retry-After} header, while other addresses are not affected. Requests
-     * without credentials, and failed logins to endpoints that throttle them on their own, are not counted.
+     * without credentials, and failed logins to endpoints that throttle them on their own, are not counted. Failures and
+     * refused logins are counted by the metrics of authentication throttling.
      */
     @Test
     void verifyFailedAdministrativeLoginsAreThrottled() throws Throwable {
         val previous = ClientInfoHolder.getClientInfo();
+        val meterRegistry = webApplicationContext.getBean(MeterRegistry.class);
+        val failuresBefore = meterRegistry.counter(AuthenticationThrottlingMetrics.FAILURES, "kind", "admin").count();
+        val refusedBefore = meterRegistry.counter(AuthenticationThrottlingMetrics.REFUSED, "cause", "failures").count();
         try {
             ClientInfoHolder.setClientInfo(new ClientInfo("10.77.0.1", "10.77.0.1", "Firefox", "London"));
             mvc.perform(get("/cas/actuator/env")).andExpect(status().isUnauthorized());
@@ -169,6 +175,8 @@ class CasWebSecurityConfigurerAdapterWebTests {
             mvc.perform(get("/cas/actuator/env").with(httpBasic("casuser", "Mellon")))
                 .andExpect(status().isTooManyRequests())
                 .andExpect(header().exists(HttpHeaders.RETRY_AFTER));
+            assertTrue(meterRegistry.counter(AuthenticationThrottlingMetrics.FAILURES, "kind", "admin").count() - failuresBefore >= 2);
+            assertTrue(meterRegistry.counter(AuthenticationThrottlingMetrics.REFUSED, "cause", "failures").count() - refusedBefore >= 1);
 
             ClientInfoHolder.setClientInfo(new ClientInfo("10.77.0.2", "10.77.0.2", "Firefox", "London"));
             for (var attempt = 0; attempt < 3; attempt++) {

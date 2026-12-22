@@ -1245,19 +1245,16 @@ select + span[role="combobox"] {
     color: var(--palantir-text-muted, #4f5d68);
 }
 
-.heap-dump-swal-progress-track {
-    height: .65rem;
-    overflow: hidden;
-    border-radius: 999px;
-    background: var(--palantir-surface-2, #e7ebef);
+.heap-dump-swal-progress-elapsed strong {
+    font-variant-numeric: tabular-nums;
 }
 
-.heap-dump-swal-progress-track span {
-    display: block;
-    height: 100%;
-    border-radius: inherit;
-    background: #0d6efd;
-    transition: width .25s ease;
+.heap-dump-swal-progress-hint {
+    color: var(--palantir-text-muted, #4f5d68);
+}
+
+.heap-dump-actions .heap-dump-retained-switch {
+    margin-inline-start: auto;
 }
 
 .heap-dump-classes-table-wrap {
@@ -4120,6 +4117,12 @@ html.palantir-page .cluster-member-card .cluster-member-description.cluster-memb
 #dashboard pre code,
 #dashboard pre code.border-rounded {
     box-shadow: none !important;
+}
+
+#dashboard pre code.border-rounded {
+    display: block;
+    padding: 0.75rem 1rem;
+    overflow-x: auto;
 }
 
 /* ==========================================================================
@@ -12442,14 +12445,20 @@ html.palantir-page[data-theme="dark"] .palantir-record-card:hover {
     gap: 10px;
 }
 
-.palantir-user-release__row {
+.palantir-user-release__row,
+.palantir-user-qr__authorize {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
     gap: 8px;
 }
 
-.palantir-user-release__row .palantir-access__field {
+.palantir-user-qr__authorize {
+    margin-top: 8px;
+}
+
+.palantir-user-release__row .palantir-access__field,
+.palantir-user-qr__authorize .palantir-access__field {
     flex: 1 1 320px;
     min-width: 0;
 }
@@ -13367,6 +13376,23 @@ html.palantir-page .ui-autocomplete .palantir-suggestion .ui-menu-item-wrapper:h
 .palantir-mfa-duo__edit .palantir-mfa-duo__actions {
     grid-column: 1 / -1;
     margin-top: 0;
+}
+
+.palantir-mfa-simple__note {
+    margin: 0 0 8px;
+}
+
+.palantir-mfa-simple__token {
+    display: grid;
+    grid-template-columns: max-content minmax(0, 1fr);
+    gap: 6px 12px;
+    margin: 12px 0 0;
+    text-align: left;
+}
+
+.palantir-mfa-simple__token dd {
+    margin: 0;
+    overflow-wrap: anywhere;
 }
 
 .palantir-mfa-duo__codes {

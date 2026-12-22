@@ -16,6 +16,7 @@ import org.apereo.cas.web.flow.CasWebflowConstants;
 import org.apereo.cas.web.security.CasWebSecurityConfigurerAdapter;
 import org.apereo.cas.web.security.CasWebflowSecurityContextRepository;
 import org.apereo.cas.web.support.ThrottledSubmissionsStore;
+import io.micrometer.core.instrument.MeterRegistry;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
@@ -199,11 +200,12 @@ class CasWebSecurityConfiguration {
             @Qualifier("casCsrfTokenRepository")
             final ObjectProvider<CsrfTokenRepository> casCsrfTokenRepository,
             @Qualifier(ThrottledSubmissionsStore.BEAN_NAME)
-            final ObjectProvider<ThrottledSubmissionsStore> throttledSubmissionsStore) {
+            final ObjectProvider<ThrottledSubmissionsStore> throttledSubmissionsStore,
+            final ObjectProvider<MeterRegistry> meterRegistry) {
             val adapter = new CasWebSecurityConfigurerAdapter(casProperties,
                 webEndpointProperties, managementServerProperties,
                 pathMappedEndpoints, configurersList,
-                securityContextRepository, webProperties, casCsrfTokenRepository, throttledSubmissionsStore);
+                securityContextRepository, webProperties, casCsrfTokenRepository, throttledSubmissionsStore, meterRegistry);
             return adapter::configureWebSecurity;
         }
 
@@ -224,12 +226,13 @@ class CasWebSecurityConfiguration {
             @Qualifier("casCsrfTokenRepository")
             final ObjectProvider<CsrfTokenRepository> casCsrfTokenRepository,
             @Qualifier(ThrottledSubmissionsStore.BEAN_NAME)
-            final ObjectProvider<ThrottledSubmissionsStore> throttledSubmissionsStore)
+            final ObjectProvider<ThrottledSubmissionsStore> throttledSubmissionsStore,
+            final ObjectProvider<MeterRegistry> meterRegistry)
                 throws Exception {
             val adapter = new CasWebSecurityConfigurerAdapter(casProperties,
                 webEndpointProperties, managementServerProperties,
                 pathMappedEndpoints, configurersList, securityContextRepository, webProperties,
-                casCsrfTokenRepository, throttledSubmissionsStore);
+                casCsrfTokenRepository, throttledSubmissionsStore, meterRegistry);
             return adapter.configureHttpSecurity(http, applicationContext).build();
         }
     }

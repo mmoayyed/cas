@@ -65,9 +65,11 @@ only while they are shown and the browser tab is in view, one request at a time,
 changing how often applies at once, without reloading. A table that refreshes is drawn again only when what it shows
 changed, the log file is read from where the last read stopped, and events are read from the newest one shown.
 Pages with charts load the charting library the first time one of them is opened. Pages that are read once, such as consent decisions, loggers, scheduled tasks and the ticket catalog, say when they were read
-and offer *Refresh*; throttled attempts refresh on their own. A table wider than the page scrolls sideways on its own. The heap dump analysis on the *System* page has CAS take a heap dump and
-analyze it on the server, so the dump never travels to the browser, or analyzes a heap dump file chosen from the
-computer.
+and offer *Refresh*; throttled attempts refresh on their own. A table wider than the page scrolls sideways on its own. The heap dump analysis on the *System* page has CAS count the instances
+and shallow size of each class of its heap, which takes seconds, or analyzes a heap dump file chosen from the computer.
+With *Retained Sizes* turned on, CAS takes a heap dump and works out what each class keeps alive, on the server so the
+dump never travels to the browser; that can take minutes on a large heap, and the dialog shows how long it has been
+at it.
 
 Palantir opens on *Home* (<kbd>g</kbd>), a page of widgets: the server and its health, the health checks charted as on
 the system page, heap and processor use, HTTP requests (a minute, average and slowest time, errors), the URLs that
@@ -134,7 +136,8 @@ the last search, selected so typing replaces it, and with the match chosen last 
 is remembered in the browser, except for a ticket id, which is never kept.
 
 The *Users* page gathers what CAS holds about one user: single sign-on sessions, registered multifactor devices,
-trusted devices, attribute consent decisions, resolved attributes, accounts the user may impersonate, the passwordless
+trusted devices, devices authorized to sign the user in with a [QR code](../authentication/QRCode-Authentication.html),
+attribute consent decisions, resolved attributes, accounts the user may impersonate, the passwordless
 account, password history, throttled login attempts, the interrupt the user would see at login, the verifiable
 credentials issued to the user and recent audit events, over the last day, week or month. Each source that has something
 recorded for the user gets a card, which expands to show its records and its usual actions, such as ending a session,
@@ -174,6 +177,9 @@ can be changed at runtime, and settings left at their default can be shown as we
 and their settings. A Duo Security provider also looks a user up in Duo: how Duo treats their next sign-in, and, with the Duo
 Admin API, their name, email address, account status, enrollment, last login, devices, groups and bypass codes.
 From there, new bypass codes can be created and shown once, and the account's status, name and email address changed.
+The [CAS Simple](../mfa/Simple-Multifactor-Authentication.html) provider offers *Issue Token*, which signs a user in with
+the username and password given and issues a token of the provider for a service, as CAS sends one to the user, so a
+token can be issued for testing or support; the token, its user and service, and how long it lives are shown once.
 
 Under *Multifactor Credential Repositories*, the multifactor section has a card for each repository of registered
 [Google Authenticator](../mfa/GoogleAuthenticator-Authentication.html) accounts,
@@ -182,6 +188,11 @@ Under *Multifactor Credential Repositories*, the multifactor section has a card 
 holds and for how many users. *Export* downloads every record as a zip, *Import* takes such a zip or a single JSON
 record, so records can move from one server or repository to another, and *Delete All* removes every record after a
 confirmation. Removing one user's devices is done from the *Users* page or the devices section.
+
+When [QR code authentication](../authentication/QRCode-Authentication.html) is included, the *Users* page always
+offers its card, even before the user has a device, and *Authorize Device* authorizes the device identifier typed on
+the card for that user. Devices are kept only when a device repository is defined through CAS properties; without one,
+every device may sign any user in, none is listed, and Palantir says so when a device is authorized.
 
 Restarting CAS from the *System* page shows CAS stopping and starting again, with the time it takes, while Palantir's
 own panels wait; once CAS answers again, Palantir offers to reload. A restart that finishes between two looks is
@@ -359,6 +370,12 @@ often need from it without opening the whole document: the issuer, every endpoin
 it, the scopes and claims it offers, the response types, grant types and other flows it supports, the client
 authentication methods and signing and encryption algorithms it accepts, and which optional features are turned on.
 *View JSON* shows the whole document.
+
+When [OpenID Federation](../authentication/OIDC-Authentication-Federation.html) is included, *Federation Keys* lists
+the keys CAS publishes in its entity configuration, each marked current, future or previous, and the historical keys
+with when they were retired or revoked and why. *Rotate* lets the future key start signing, *Retire Previous Keys* stops
+publishing the previous keys, and *Revoke Key*, in a key's menu, revokes it with a reason, such as a private key
+believed compromised.
 
 *Rotate Client Secrets*, in the menu of an OAuth or OpenID Connect application, replaces every client secret, or only
 the expired ones, with new random secrets that expire after the chosen duration, and shows the new secrets once so they

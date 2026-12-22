@@ -367,9 +367,9 @@ async function verifyTenantImport(page) {
 }
 
 /**
- * Analyze a heap dump CAS takes now, from the HTTP Requests panel of the System page: CAS takes and analyzes the dump
- * itself, so nothing but the analysis reaches the browser, and the panel lists at most 50 classes, largest retained
- * size first, with the totals and when it was updated.
+ * Analyze the heap of CAS now, from the HTTP Requests panel of the System page. Without retained sizes, CAS reads its
+ * class histogram without a heap dump, so the panel lists at most 50 classes by shallow size, largest first, with the
+ * totals and when it was updated.
  *
  * @param page the puppeteer page
  */
@@ -386,7 +386,7 @@ async function verifyHeapDumpAnalysis(page) {
         && !$("#refreshHeapDumpAnalysisButton").prop("disabled"), {timeout: 30000});
     const [response] = await Promise.all([
         page.waitForResponse((answer) => answer.request().method() === "POST"
-            && /\/heapDumpAnalysis\/current$/i.test(answer.url()), {timeout: 180000}),
+            && /\/heapDumpAnalysis\/current\?retained=false$/i.test(answer.url()), {timeout: 60000}),
         page.click("#refreshHeapDumpAnalysisButton")
     ]);
     await cas.log(`Analyzing a heap dump CAS takes now: ${response.status()}`);
@@ -396,14 +396,16 @@ async function verifyHeapDumpAnalysis(page) {
         && !Swal.isVisible() && !$("#refreshHeapDumpAnalysisButton").prop("disabled"), {timeout: 60000});
     const shown = await page.evaluate(() => ({
         rows: $("#heapDumpClassesTable").DataTable().rows().data().toArray().map((row) => ({className: row.className, retained: row.retained})),
-        summary: $("#heapDumpClassesSummary").text()
+        summary: $("#heapDumpClassesSummary").text(),
+        column: $("#heapDumpSizeColumn").text().trim()
     }));
     await cas.log(`Heap dump analysis: ${shown.rows.length} classes, ${shown.summary}, largest ${shown.rows[0]?.className}`);
     assert(shown.rows.length > 0 && shown.rows.length <= 50, `At most 50 classes are listed: ${shown.rows.length}`);
     assert(shown.rows.every((row, index) => row.className && (index === 0 || shown.rows[index - 1].retained >= row.retained)),
         "Classes are listed by retained size, largest first");
     assert(/objects · /.test(shown.summary), `The totals are shown: ${shown.summary}`);
-    await cas.logg("A heap dump CAS takes now is analyzed on the server and listed");
+    assert(shown.column === "Shallow", `Without retained sizes the size column is the shallow size: ${shown.column}`);
+    await cas.logg("The class histogram of CAS is read on the server and listed");
 }
 
 /**
@@ -1449,6 +1451,56 @@ async function verifyOidcDiscovery(page) {
 }
 
 /**
+ * The Federation Keys tab of OpenID Connect lists the keys CAS publishes for OpenID Federation with their state, and
+ * rotating them, after confirming, lets the future key start signing while the current key stays published as the
+ * previous key; retiring the previous keys moves them to the historical keys.
+ *
+ * @param page the puppeteer page
+ */
+async function verifyFederationKeys(page) {
+    await cas.separator();
+    if (!await page.evaluate(() => Boolean(CasActuatorEndpoints.oidcFederationJwks()))) {
+        await cas.logy("The OpenID Federation keys endpoint is not available; skipping");
+        return;
+    }
+    const keys = () => page.evaluate(() => $("#oidcFederationPublishedKeysTable").DataTable().rows().data().toArray()
+        .map((row) => ({kid: row.kid, state: row.state})));
+    await page.evaluate(async () => {
+        PalantirPages.open(Tabs.PROTOCOLS);
+        await initializeDashboardTab(Tabs.PROTOCOLS);
+        $("#protocols-tabs").tabs("option", "active", $("#protocols-tabs > ul > li").index($("#oidcprotocol").parent()));
+        $("#oidc-inner-tabs").tabs("option", "active", $("#oidc-inner-tabs > ul > li").index($("#oidcfederationkeys").parent()));
+    });
+    await page.waitForFunction(() => $("#oidcfederationkeys-tab").is(":visible")
+        && $("#oidcFederationPublishedKeysTable").DataTable().rows().count() > 0, {timeout: 30000});
+    const before = await keys();
+    await cas.log(`Published federation keys: ${JSON.stringify(before)}`);
+    const future = before.find((key) => key.state === "FUTURE");
+    const current = before.find((key) => key.state === "CURRENT");
+    assert(current && future, `A current and a future federation key are published: ${JSON.stringify(before)}`);
+    await cas.screenshot(page);
+
+    await page.click("#rotateFederationKeysButton");
+    await page.waitForFunction(() => Swal.isVisible() && Swal.getTitle()?.textContent === "Rotate the Federation Keys?", {timeout: 10000});
+    await page.click(".swal2-confirm");
+    await page.waitForFunction((kid) => $("#oidcFederationPublishedKeysTable").DataTable().rows().data().toArray()
+        .some((row) => row.kid === kid && row.state === "CURRENT"), {timeout: 30000}, future.kid);
+    const rotated = await keys();
+    await cas.logg(`Rotated federation keys: ${JSON.stringify(rotated)}`);
+    assert(rotated.some((key) => key.kid === current.kid && key.state === "PREVIOUS"));
+
+    await page.click("#retireFederationKeysButton");
+    await page.waitForFunction(() => Swal.isVisible() && Swal.getTitle()?.textContent === "Retire the Previous Federation Keys?", {timeout: 10000});
+    await page.click(".swal2-confirm");
+    await page.waitForFunction((kid) => $("#oidcFederationHistoricalKeysTable").DataTable().rows().data().toArray()
+        .some((row) => row.kid === kid), {timeout: 30000}, current.kid);
+    const published = await keys();
+    assert(published.every((key) => key.state !== "PREVIOUS"), `No previous key is published: ${JSON.stringify(published)}`);
+    await cas.logg(`Retired the previous federation key ${current.kid}, now a historical key`);
+    await cas.screenshot(page);
+}
+
+/**
  * Restarting CAS shows it going down and coming back, with Palantir's own polls waiting meanwhile, and then offers to
  * reload. The restart itself and the looks at CAS are stood in for, so CAS keeps running.
  *
@@ -1735,6 +1787,7 @@ async function verifyShortcutsOverlay(page) {
     await verifyReadStatusAndAccessibility(page);
     await verifyLoggerReset(page);
     await verifyOidcDiscovery(page);
+    await verifyFederationKeys(page);
     await verifyRestartProgress(page);
     await verifyFeatureCatalog(page);
     await verifyAuthenticationHandlerCards(page);

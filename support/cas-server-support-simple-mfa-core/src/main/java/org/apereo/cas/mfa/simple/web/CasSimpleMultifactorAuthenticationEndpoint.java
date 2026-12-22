@@ -84,8 +84,15 @@ public class CasSimpleMultifactorAuthenticationEndpoint extends BaseCasRestActua
             .orElseThrow(() -> new AuthenticationException("Unable to successfully authenticate the user and/or generate token"));
     }
 
+    /**
+     * The username and password of the Credential header: the base64 encoding of the username and the password,
+     * separated by the first colon, so that a password may hold colons as in HTTP Basic authentication.
+     *
+     * @param base64Credentials the header value
+     * @return the credential
+     */
     protected Credential extractCredential(final String base64Credentials) {
-        val basicAuthCredentials = Splitter.on(':').splitToList(EncodingUtils.decodeBase64ToString(base64Credentials));
+        val basicAuthCredentials = Splitter.on(':').limit(2).splitToList(EncodingUtils.decodeBase64ToString(base64Credentials));
         return new UsernamePasswordCredential(basicAuthCredentials.getFirst(), basicAuthCredentials.get(1));
     }
 

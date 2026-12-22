@@ -1,5 +1,5 @@
 {
-  "dependencies": "reports,palantir,audit-jdbc,multitenancy,oidc",
+  "dependencies": "reports,palantir,audit-jdbc,multitenancy,oidc,oidc-federation",
   "healthcheck": {
     "urls": ["https://localhost:8443/cas/actuator/health"]
   },
@@ -17,6 +17,9 @@
 
     "--cas.authn.oidc.core.issuer=https://localhost:8443/cas/oidc",
     "--cas.authn.oidc.jwks.file-system.jwks-file=file:${#systemProperties['java.io.tmpdir']}/keystore.jwks",
+    "--cas.authn.oidc.federation.role=OPENID_PROVIDER",
+    "--cas.authn.oidc.federation.jwks-file=file:${#systemProperties['java.io.tmpdir']}/palantir-federation.jwks",
+    "--cas.authn.oidc.federation.authority-hints[0]=https://trustanchor",
 
     "--cas.monitor.endpoints.endpoint.defaults.access=ANONYMOUS",
     "--management.endpoints.web.exposure.include=*",

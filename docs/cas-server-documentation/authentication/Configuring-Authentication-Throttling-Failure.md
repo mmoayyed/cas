@@ -95,6 +95,22 @@ count toward the same throttle whatever the tenant: a tenant authenticates again
 otherwise, and a client can name the tenant of its request, so counting each tenant on its own would allow more guesses
 against the same accounts.
 
+With [metrics](../monitoring/Configuring-Metrics.html), each CAS node counts what throttling does:
+`cas.authn.throttle.failures`, the failed attempts it records, by `kind` (`user` for a client address and username,
+`account` for a username from every address, `address` for an address alone, `unconfirmed` for an address whose
+requests named a username that did not fail, `mcp` and `admin` for an address that failed to authenticate at the MCP
+endpoint or the administrative endpoints); `cas.authn.throttle.refused`, the requests it refuses, by `cause`
+(`failures`, `locked`, `in_progress` or `capacity`); `cas.authn.throttle.locks`, the keys it locks; and
+`cas.authn.throttle.released`, the records released, by `source` (`cleanup` or `admin`); the cleanup counts the
+records it removes, so records that a store expires on its own, as the default in-memory store, Hazelcast, Redis and
+the expiry of MongoDB records do, are not counted. The gauge
+`cas.authn.throttle.records` tells how many records are kept, by `state` (`all` or `locked`). Usernames and client
+addresses are never part of a metric. The `authenticationThrottling` [health indicator](../monitoring/actuators/Actuator-Endpoint-Health.html)
+reports the kind of store, how many records it keeps and how many are locked, and whether failure and capacity
+throttling are on; it is down when the store cannot be read, since every throttled login then fails. Records are counted
+at most every 15 seconds, and a store that cannot be read is not read again for as long; counting locked records reads
+every record of a store kept in memory or in Redis, while the other stores count them with a query.
+
 Enable the following module in your configuration overlay:
 
 {% include_cached casmodule.html group="org.apereo.cas" module="cas-server-support-throttle" %}

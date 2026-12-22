@@ -1,7 +1,9 @@
 package org.apereo.cas.mfa.simple.web;
 
 import module java.base;
+import org.apereo.cas.authentication.credential.UsernamePasswordCredential;
 import org.apereo.cas.config.CasAuthenticationEventExecutionPlanTestConfiguration;
+import org.apereo.cas.configuration.CasConfigurationProperties;
 import org.apereo.cas.mfa.simple.BaseCasSimpleMultifactorAuthenticationTests;
 import org.apereo.cas.services.RegisteredServiceTestUtils;
 import org.apereo.cas.util.EncodingUtils;
@@ -12,6 +14,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.context.annotation.Import;
 import org.springframework.http.MediaType;
 import org.springframework.test.context.TestPropertySource;
+import static org.junit.jupiter.api.Assertions.*;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
@@ -37,6 +40,14 @@ class CasSimpleMultifactorAuthenticationEndpointTests extends AbstractCasEndpoin
                 .accept(MediaType.APPLICATION_JSON))
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.id").exists());
+    }
+
+    @Test
+    void verifyPasswordWithColons() {
+        val endpoint = new CasSimpleMultifactorAuthenticationEndpoint(new CasConfigurationProperties(), applicationContext);
+        val credential = (UsernamePasswordCredential) endpoint.extractCredential(EncodingUtils.encodeBase64("casuser:pass:word:"));
+        assertEquals("casuser", credential.getUsername());
+        assertEquals("pass:word:", credential.toPassword());
     }
 
     @Test

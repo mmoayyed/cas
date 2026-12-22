@@ -21,6 +21,7 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RequestPart;
 import org.springframework.web.multipart.MultipartFile;
+import javax.management.ObjectName;
 import java.lang.management.ManagementFactory;
 
 /**
@@ -31,6 +32,8 @@ import java.lang.management.ManagementFactory;
  */
 @Endpoint(id = "heapDumpAnalysis", defaultAccess = Access.NONE)
 public class HeapDumpAnalysisEndpoint extends BaseCasRestActuatorEndpoint {
+    private static final Pattern HISTOGRAM_ROW = Pattern.compile("^\\s*\\d+:\\s+(\\d+)\\s+(\\d+)\\s+(\\S+)");
+
     private final Lock analysisLock = new ReentrantLock();
 
     public HeapDumpAnalysisEndpoint(final CasConfigurationProperties casProperties,
@@ -41,10 +44,12 @@ public class HeapDumpAnalysisEndpoint extends BaseCasRestActuatorEndpoint {
     /**
      * Analyze an uploaded heap dump. The dump is copied into a temporary directory, which also holds what the analysis
      * writes next to it, and the directory is deleted afterwards. One heap dump is analyzed at a time; another request
-     * meanwhile is refused as a conflict.
+     * meanwhile is refused as a conflict. Retained sizes need the dominators of the whole heap, which takes minutes on a
+     * large heap, so they are worked out only when asked for.
      *
-     * @param top  how many classes to list
-     * @param file the heap dump
+     * @param top      how many classes to list
+     * @param retained whether to work out the retained size of each class
+     * @param file     the heap dump
      * @return the analysis, or a conflict while another heap dump is analyzed
      * @throws Exception the exception
      */
@@ -62,6 +67,7 @@ public class HeapDumpAnalysisEndpoint extends BaseCasRestActuatorEndpoint {
     @Operation(summary = "Analyze the provided file")
     public ResponseEntity<HeapDumpAnalysis> analyze(
         @RequestParam(defaultValue = "100") final int top,
+        @RequestParam(defaultValue = "false") final boolean retained,
         @RequestPart("file") final MultipartFile file)
             throws Exception {
         if (!analysisLock.tryLock()) {
@@ -74,7 +80,7 @@ public class HeapDumpAnalysisEndpoint extends BaseCasRestActuatorEndpoint {
             try (val inputStream = file.getInputStream()) {
                 Files.copy(inputStream, hprof, StandardCopyOption.REPLACE_EXISTING);
             }
-            return ResponseEntity.ok(analyzeHeapDump(hprof, top));
+            return ResponseEntity.ok(analyzeHeapDump(hprof, top, retained));
         } finally {
             if (directory != null) {
                 FileUtils.deleteQuietly(directory.toFile());
@@ -84,11 +90,15 @@ public class HeapDumpAnalysisEndpoint extends BaseCasRestActuatorEndpoint {
     }
 
     /**
-     * Take a heap dump of this server into a temporary file, analyze it and delete it, so the dump never leaves the
-     * server. One heap dump is taken and analyzed at a time; another request meanwhile is refused as a conflict.
+     * Analyze the heap of this server. Without retained sizes, the class histogram of the running JVM is read, as
+     * {@code jcmd GC.class_histogram} prints it, which takes no heap dump and answers in seconds. With retained sizes, a
+     * heap dump is taken into a temporary file, analyzed and deleted, so the dump never leaves the server; working out
+     * the dominators of the whole heap can take minutes. One analysis runs at a time; another request meanwhile is
+     * refused as a conflict.
      *
-     * @param top  how many classes to list
-     * @param live whether to dump only the objects still reachable
+     * @param top      how many classes to list
+     * @param live     whether to count only the objects still reachable
+     * @param retained whether to take a heap dump and work out the retained size of each class
      * @return the analysis, or a conflict while another heap dump is analyzed
      * @throws Exception the exception
      */
@@ -103,17 +113,21 @@ public class HeapDumpAnalysisEndpoint extends BaseCasRestActuatorEndpoint {
     @Operation(summary = "Take a heap dump of this server and analyze it")
     public ResponseEntity<HeapDumpAnalysis> analyzeCurrent(
         @RequestParam(defaultValue = "100") final int top,
-        @RequestParam(defaultValue = "true") final boolean live)
+        @RequestParam(defaultValue = "true") final boolean live,
+        @RequestParam(defaultValue = "false") final boolean retained)
             throws Exception {
         if (!analysisLock.tryLock()) {
             return ResponseEntity.status(HttpStatus.CONFLICT).build();
         }
         Path directory = null;
         try {
+            if (!retained) {
+                return ResponseEntity.ok(analyzeClassHistogram(top, live));
+            }
             directory = Files.createTempDirectory("cas-heapdump");
             val hprof = directory.resolve("heapdump.hprof");
             ManagementFactory.getPlatformMXBean(HotSpotDiagnosticMXBean.class).dumpHeap(hprof.toString(), live);
-            return ResponseEntity.ok(analyzeHeapDump(hprof, top));
+            return ResponseEntity.ok(analyzeHeapDump(hprof, top, true));
         } finally {
             if (directory != null) {
                 FileUtils.deleteQuietly(directory.toFile());
@@ -122,40 +136,78 @@ public class HeapDumpAnalysisEndpoint extends BaseCasRestActuatorEndpoint {
         }
     }
 
-    private static HeapDumpAnalysis analyzeHeapDump(final Path hprof, final int top) throws Exception {
+    /**
+     * The class histogram of the running JVM, read through the diagnostic command MBean without a heap dump. It knows
+     * instances and shallow sizes only, so retained sizes are reported as unknown.
+     *
+     * @param top  how many classes to list
+     * @param live whether to count only the objects still reachable, which runs a full garbage collection first
+     * @return the analysis
+     * @throws Exception the exception
+     */
+    private static HeapDumpAnalysis analyzeClassHistogram(final int top, final boolean live) throws Exception {
+        val arguments = live ? new String[0] : new String[]{"-all"};
+        val histogram = (String) ManagementFactory.getPlatformMBeanServer().invoke(
+            new ObjectName("com.sun.management:type=DiagnosticCommand"), "gcClassHistogram",
+            new Object[]{arguments}, new String[]{String[].class.getName()});
+        val entries = histogram
+            .lines()
+            .map(HISTOGRAM_ROW::matcher)
+            .filter(Matcher::find)
+            .map(row -> toEntry(row.group(3), Long.parseLong(row.group(1)), Long.parseLong(row.group(2)), -1L))
+            .toList();
+        val instanceCount = entries.stream().mapToLong(ClassHistogramEntry::instanceCount).sum();
+        return new HeapDumpAnalysis(entries.size(), instanceCount,
+            entries.stream().sorted(Comparator.comparingLong(ClassHistogramEntry::instanceCount).reversed()).limit(top).toList(),
+            entries.stream().sorted(Comparator.comparingLong(ClassHistogramEntry::shallowSizeBytes).reversed()).limit(top).toList(),
+            false);
+    }
+
+    private static HeapDumpAnalysis analyzeHeapDump(final Path hprof, final int top, final boolean retained) throws Exception {
         val heap = HeapFactory.createHeap(hprof.toFile());
         val allClasses = (List<JavaClass>) heap.getAllClasses();
-        val topByInstanceCount = topClasses(allClasses, top, Comparator.comparingLong(JavaClass::getInstancesCount).reversed());
-        val topByShallowSize = topClasses(allClasses, top, Comparator.comparingLong(JavaClass::getAllInstancesSize).reversed());
+        val topByInstanceCount = topClasses(allClasses, top, Comparator.comparingLong(JavaClass::getInstancesCount).reversed(), retained);
+        val topByShallowSize = topClasses(allClasses, top, Comparator.comparingLong(JavaClass::getAllInstancesSize).reversed(), retained);
         val instanceCount = allClasses
             .stream()
             .mapToLong(JavaClass::getInstancesCount)
             .sum();
-        return new HeapDumpAnalysis(allClasses.size(), instanceCount, topByInstanceCount, topByShallowSize);
+        return new HeapDumpAnalysis(allClasses.size(), instanceCount, topByInstanceCount, topByShallowSize, retained);
     }
 
     private static List<ClassHistogramEntry> topClasses(
-        final List<JavaClass> classes, final int topN, final Comparator<JavaClass> comparator) {
+        final List<JavaClass> classes, final int topN, final Comparator<JavaClass> comparator, final boolean retained) {
         return classes
             .stream()
             .filter(clazz -> clazz.getInstancesCount() > 0)
             .sorted(comparator)
             .limit(topN)
-            .map(HeapDumpAnalysisEndpoint::toEntry)
+            .map(clazz -> toEntry(clazz.getName(), clazz.getInstancesCount(), clazz.getAllInstancesSize(),
+                retained ? getRetainedSizeByClass(clazz) : -1L))
             .toList();
     }
 
-    private static ClassHistogramEntry toEntry(final JavaClass clazz) {
-        val instanceCount = clazz.getInstancesCount();
-        val shallowSizeBytes = clazz.getAllInstancesSize();
-        val retainedSizeBytes = getRetainedSizeByClass(clazz);
+    /**
+     * One row of the class histogram. A retained size below zero is unknown, and so are the figures made from it.
+     *
+     * @param className         the class name
+     * @param instanceCount     the instances of the class
+     * @param shallowSizeBytes  the shallow size of all instances
+     * @param retainedSizeBytes the retained size of all instances, or below zero when unknown
+     * @return the entry
+     */
+    private static ClassHistogramEntry toEntry(final String className, final long instanceCount,
+                                               final long shallowSizeBytes, final long retainedSizeBytes) {
         val averageShallow = instanceCount == 0 ? 0 : shallowSizeBytes / instanceCount;
+        if (retainedSizeBytes < 0) {
+            return new ClassHistogramEntry(className, instanceCount, shallowSizeBytes, -1L, averageShallow, -1L, -1.0D);
+        }
         val averageRetained = instanceCount == 0 ? 0 : retainedSizeBytes / instanceCount;
         val ratio = shallowSizeBytes == 0 ? 0.0D : (double) retainedSizeBytes / shallowSizeBytes;
         return new ClassHistogramEntry(
-            clazz.getName(),
+            className,
             instanceCount,
-            clazz.getAllInstancesSize(),
+            shallowSizeBytes,
             retainedSizeBytes,
             averageShallow,
             averageRetained,
@@ -181,6 +233,7 @@ public class HeapDumpAnalysisEndpoint extends BaseCasRestActuatorEndpoint {
         long classCount,
         long instanceCount,
         List<ClassHistogramEntry> classesByInstanceCount,
-        List<ClassHistogramEntry> classesByShallowSize) {
+        List<ClassHistogramEntry> classesByShallowSize,
+        boolean retainedSizes) {
     }
 }
