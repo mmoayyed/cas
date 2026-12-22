@@ -2,6 +2,7 @@ package org.apereo.cas.throttle;
 
 import module java.base;
 import lombok.val;
+import org.apache.commons.lang3.StringUtils;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.ObjectProvider;
@@ -32,6 +33,21 @@ class DefaultAuthenticationThrottlingExecutionPlanTests {
 
         request.setMethod(HttpMethod.POST.name());
         assertTrue(plan.getAuthenticationThrottleFilter().supports(request, response));
+    }
+
+    /**
+     * Registered username resolvers apply in the order they were registered, each to the result of the one before it,
+     * and a resolver that leaves no username keeps the one it was given.
+     */
+    @Test
+    void verifyUsernameResolversApplyInOrder() {
+        val plan = new DefaultAuthenticationThrottlingExecutionPlan();
+        val request = new MockHttpServletRequest();
+        assertEquals("jsmith+casuser", plan.resolveUsername(request, "jsmith+casuser"));
+        plan.registerUsernameResolver((_, username) -> StringUtils.substringAfter(username, "+"))
+            .registerUsernameResolver((_, username) -> username.toUpperCase(Locale.ROOT));
+        assertEquals("CASUSER", plan.resolveUsername(request, "jsmith+casuser"));
+        assertEquals("CASUSER", plan.resolveUsername(request, "casuser"));
     }
 
     /**

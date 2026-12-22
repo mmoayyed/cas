@@ -13,8 +13,11 @@ import org.apereo.cas.support.events.authentication.CasAuthenticationTransaction
 import org.apereo.cas.test.CasTestExtension;
 import org.apereo.cas.throttle.AbstractInMemoryThrottledSubmissionHandlerInterceptorAdapter;
 import org.apereo.cas.throttle.AbstractThrottledSubmissionHandlerInterceptorAdapter;
+import org.apereo.cas.throttle.AuthenticationThrottlingExecutionPlanConfigurer;
 import org.apereo.cas.util.InetAddressUtils;
 import lombok.val;
+import org.apache.commons.lang3.StringUtils;
+import org.apache.commons.lang3.Strings;
 import org.apereo.inspektr.common.spi.PrincipalResolver;
 import org.apereo.inspektr.common.web.ClientInfo;
 import org.apereo.inspektr.common.web.ClientInfoHolder;
@@ -330,6 +333,35 @@ class ThrottledSubmissionFailureRecordingTests {
     }
 
     /**
+     * A username that carries more than the account whose password the login checks, such as a surrogate login, counts
+     * against that account, as the resolvers of the throttling plan tell: changing the rest of the username starts no
+     * fresh count, and the failure is confirmed by the account that failed.
+     */
+    @Test
+    void verifyResolvedUsernameCountsAgainstAccount() {
+        val previous = ClientInfoHolder.getClientInfo();
+        try {
+            val address = "10.95.0.1";
+            val request = newRequest(address);
+            request.addParameter(CasProtocolConstants.PARAMETER_USERNAME, "anyone+gimli");
+            ThrottledSubmissionHandlerInterceptor.markFailedUsernames(request, List.of("gimli"));
+            assertTrue(throttle.preHandle(request, new MockHttpServletResponse(), throttle));
+            throttle.afterCompletion(request, newResponse(401), throttle, null);
+            assertEquals(1, Objects.requireNonNull(throttleSubmissionStore.get(address + ";gimli")).getFailures());
+            assertEquals(1, Objects.requireNonNull(throttleSubmissionStore.get(ThrottledSubmission.ACCOUNT_KEY_PREFIX + "gimli")).getFailures());
+            assertFalse(throttleSubmissionStore.contains(ThrottledSubmission.UNCONFIRMED_KEY_PREFIX + address));
+
+            val throttled = new MockHttpServletResponse();
+            val rotated = newRequest(address);
+            rotated.addParameter(CasProtocolConstants.PARAMETER_USERNAME, "someone-else+gimli");
+            assertFalse(throttle.preHandle(rotated, throttled, throttle));
+            assertEquals(429, throttled.getStatus());
+        } finally {
+            ClientInfoHolder.setClientInfo(previous);
+        }
+    }
+
+    /**
      * Attempts of a client address alone, such as multifactor token submissions, are shared by everyone behind the
      * address, so they are held back only once the attempts in progress reach the address concurrency factor times the
      * threshold, which still caps a burst of attempts sent together before the first of them fails.
@@ -419,6 +451,13 @@ class ThrottledSubmissionFailureRecordingTests {
         @Bean
         public ThrottledSubmissionReceiver<ThrottledSubmission> failingThrottledSubmissionReceiver() {
             return new FailingThrottledSubmissionReceiver();
+        }
+
+        @Bean
+        public AuthenticationThrottlingExecutionPlanConfigurer usernameResolvingThrottlingExecutionPlanConfigurer() {
+            return plan -> plan.registerUsernameResolver((_, username) -> Strings.CS.contains(username, "+")
+                ? StringUtils.substringAfter(username, "+")
+                : username);
         }
 
         @Bean

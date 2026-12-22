@@ -152,7 +152,8 @@ choice, and a small button at the top right leaves zen mode.
 
 The *Throttles* page lists every throttled login attempt, or only those of one username, matched regardless of case,
 accents and spacing, with how many failed attempts and locks each had, when the first and last failures were made, and
-the endpoint, CAS node and tenant of the last one; *Unlock User* removes every throttled attempt of that username so the user can sign in again at once. The
+the endpoint, CAS node and tenant of the last one; *Unlock User* removes every throttled attempt of that username so the user can sign in again at once, and says
+when there was nothing to remove. The
 *Consent* page and the audit events likewise show the consent decisions or the audit records of one username. The
 *Consent* page imports one consent decision, or an archive of them as its *Export* writes it, and the *Multitenancy*
 page imports tenants as its *Export* writes them; an imported decision or tenant replaces one with the same id. *Export*

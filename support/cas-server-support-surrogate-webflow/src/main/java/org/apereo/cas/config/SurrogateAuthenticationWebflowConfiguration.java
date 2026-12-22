@@ -4,11 +4,15 @@ import module java.base;
 import org.apereo.cas.audit.AuditableExecution;
 import org.apereo.cas.authentication.SurrogateAuthenticationException;
 import org.apereo.cas.authentication.SurrogateAuthenticationPrincipalBuilder;
+import org.apereo.cas.authentication.credential.BasicIdentifiableCredential;
 import org.apereo.cas.authentication.surrogate.DefaultSurrogateCredentialParser;
+import org.apereo.cas.authentication.surrogate.SurrogateAuthenticationRequest;
 import org.apereo.cas.authentication.surrogate.SurrogateAuthenticationService;
 import org.apereo.cas.authentication.surrogate.SurrogateCredentialParser;
 import org.apereo.cas.configuration.CasConfigurationProperties;
 import org.apereo.cas.configuration.features.CasFeatureModule;
+import org.apereo.cas.throttle.AuthenticationThrottlingExecutionPlanConfigurer;
+import org.apereo.cas.throttle.ThrottledRequestFilter;
 import org.apereo.cas.util.spring.boot.ConditionalOnFeatureEnabled;
 import org.apereo.cas.web.flow.CasWebflowConfigurer;
 import org.apereo.cas.web.flow.CasWebflowConstants;
@@ -22,6 +26,9 @@ import org.apereo.cas.web.flow.action.SurrogateSelectionAction;
 import org.apereo.cas.web.flow.actions.WebflowActionBeanSupplier;
 import org.apereo.cas.web.flow.authentication.CasWebflowExceptionCatalog;
 import org.apereo.cas.web.flow.configurer.acct.AccountProfileContributionWebflowConfigurer;
+import lombok.val;
+import org.apache.commons.lang3.StringUtils;
+import org.apache.commons.lang3.Strings;
 import org.springframework.beans.factory.InitializingBean;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
@@ -48,6 +55,8 @@ import org.springframework.webflow.execution.Action;
 @ConditionalOnFeatureEnabled(feature = CasFeatureModule.FeatureCatalog.SurrogateAuthentication)
 @Configuration(value = "SurrogateAuthenticationWebflowConfiguration", proxyBeanMethods = false)
 class SurrogateAuthenticationWebflowConfiguration {
+
+    private static final String REST_ENDPOINT_PREFIX = "/v1/";
 
     @Configuration(value = "SurrogateAuthenticationWebflowBaseConfiguration", proxyBeanMethods = false)
     @EnableConfigurationProperties(CasConfigurationProperties.class)
@@ -93,6 +102,32 @@ class SurrogateAuthenticationWebflowConfiguration {
         @ConditionalOnMissingBean(name = SurrogateCredentialParser.BEAN_NAME)
         public SurrogateCredentialParser surrogateCredentialParser(final CasConfigurationProperties casProperties) {
             return new DefaultSurrogateCredentialParser(casProperties.getAuthn().getSurrogate());
+        }
+
+        /**
+         * Let authentication throttling count a surrogate login, {@code surrogate+primary}, against the primary account,
+         * whose password the login checks, so that changing the surrogate part cannot start a fresh count. Only the login
+         * flow and the REST endpoints read surrogate usernames; elsewhere, such as at the OAuth token endpoint, a username
+         * that contains the separator names an account of its own and is counted as it is.
+         *
+         * @param surrogateCredentialParser the parser of surrogate usernames
+         * @return the configurer
+         */
+        @Bean
+        @RefreshScope(proxyMode = ScopedProxyMode.DEFAULT)
+        @ConditionalOnMissingBean(name = "surrogateAuthenticationThrottlingExecutionPlanConfigurer")
+        public AuthenticationThrottlingExecutionPlanConfigurer surrogateAuthenticationThrottlingExecutionPlanConfigurer(
+            @Qualifier(SurrogateCredentialParser.BEAN_NAME)
+            final SurrogateCredentialParser surrogateCredentialParser) {
+            return plan -> plan.registerUsernameResolver((request, username) -> {
+                val path = StringUtils.removeStart(request.getRequestURI(), request.getContextPath());
+                if (!ThrottledRequestFilter.isLoginFlowRequest(request) && !Strings.CS.startsWith(path, REST_ENDPOINT_PREFIX)) {
+                    return username;
+                }
+                return surrogateCredentialParser.parse(new BasicIdentifiableCredential(username))
+                    .map(SurrogateAuthenticationRequest::getUsername)
+                    .orElse(username);
+            });
         }
 
         @Bean

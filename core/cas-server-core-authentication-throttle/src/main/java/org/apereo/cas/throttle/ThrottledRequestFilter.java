@@ -127,21 +127,30 @@ public interface ThrottledRequestFilter extends Ordered {
     }
 
     /**
-     * Whether the request starts the login flow: it resumes no flow execution, and the flow id it resolves to,
-     * the way the login flow URL handler resolves it (without any extension or fragment, after any tenant prefix,
-     * trimmed), is the login flow.
+     * Whether the request starts the login flow: it resumes no flow execution, and it is made to the login flow.
      *
      * @param request the request
      * @return true/false
      */
     private static boolean isLoginFlowStart(final HttpServletRequest request) {
+        return isLoginFlowRequest(request) && StringUtils.isBlank(request.getParameter(CasWebflowConstants.PARAMETER_FLOW_EXECUTION_KEY));
+    }
+
+    /**
+     * Whether the request is made to the login flow, starting or resuming it: the flow id it resolves to, the way the
+     * login flow URL handler resolves it (without any extension or fragment, after any tenant prefix, trimmed), is the
+     * login flow.
+     *
+     * @param request the request
+     * @return true/false
+     */
+    static boolean isLoginFlowRequest(final HttpServletRequest request) {
         val flowPath = Objects.requireNonNullElseGet(request.getPathInfo(), () -> {
             val servletPath = StringUtils.defaultString(request.getServletPath());
             return servletPath.contains(".") ? StringUtils.substringBeforeLast(servletPath, ".") : servletPath;
         });
         val flowId = StringUtils.substringAfterLast('/' + RegExUtils.removePattern((CharSequence) flowPath, "#.*"), "/").trim();
-        return StringUtils.removeStart(CasProtocolConstants.ENDPOINT_LOGIN, "/").equals(flowId)
-            && StringUtils.isBlank(request.getParameter(CasWebflowConstants.PARAMETER_FLOW_EXECUTION_KEY));
+        return StringUtils.removeStart(CasProtocolConstants.ENDPOINT_LOGIN, "/").equals(flowId);
     }
 
     /**

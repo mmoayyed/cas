@@ -713,7 +713,7 @@ The [MCP server](../installation/Admin-MCP-Server.html) offers more tools, promp
   the pages that use them, rather than with every page.
 - {: .new data-area="authentication"} The [throttling](../authentication/Configuring-Authentication-Throttling-Failure.html)
   endpoint removes every throttled attempt of a username, and [Palantir](../installation/Admin-Dashboard.html) unlocks a
-  user from the Throttles page, which now refreshes on its own.
+  user from the Throttles page, which now refreshes on its own, and says when there was nothing to unlock.
 - {: .new data-area="authentication"} The Throttles page of [Palantir](../installation/Admin-Dashboard.html) shows how
   many failed attempts and locks each throttled attempt had, when the first failure was made, and the endpoint, CAS node
   and tenant of the last one; the tenant only when attempts were made in a tenant.
@@ -792,7 +792,9 @@ The [MCP server](../installation/Admin-MCP-Server.html) offers more tools, promp
   since everyone behind the address shares them. A failure counts under the submitted username only when the username
   and password of that username failed; any other failure, such as a multifactor token submitted with a made-up username,
   counts on a record of such failures kept for the client address, which every attempt from that address is checked
-  against, so that rotating usernames no longer escapes throttling. Failed authentications at the [MCP server](../installation/Admin-MCP-Server.html)
+  against, so that rotating usernames no longer escapes throttling. A [surrogate](../authentication/Surrogate-Authentication.html)
+  login, at the login page or the REST endpoints, counts against the primary account whose password it checks,
+  whatever surrogate it names. Failed authentications at the [MCP server](../installation/Admin-MCP-Server.html)
   are kept as throttled attempts of their own, by the same rules, listed and unlocked with the others; a cluster shares them
   through a shared throttle store rather than the ticket registry. Failed logins to the
   [actuator endpoints](../monitoring/Monitoring-Statistics.html) and the

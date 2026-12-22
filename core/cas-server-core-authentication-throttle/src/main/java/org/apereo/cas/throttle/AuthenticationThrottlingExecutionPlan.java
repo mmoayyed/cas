@@ -4,6 +4,7 @@ import module java.base;
 import org.apereo.cas.util.spring.RefreshableHandlerInterceptor;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.web.servlet.HandlerInterceptor;
+import jakarta.servlet.http.HttpServletRequest;
 
 /**
  * This is {@link AuthenticationThrottlingExecutionPlan}.
@@ -47,6 +48,24 @@ public interface AuthenticationThrottlingExecutionPlan {
      * @return the authentication throttling execution plan
      */
     AuthenticationThrottlingExecutionPlan registerAuthenticationThrottleFilter(ThrottledRequestFilter filter);
+
+    /**
+     * Register a resolver of the username a request submits into the username of the account it checks.
+     *
+     * @param resolver the resolver
+     * @return the authentication throttling execution plan
+     */
+    AuthenticationThrottlingExecutionPlan registerUsernameResolver(ThrottledUsernameResolver resolver);
+
+    /**
+     * The username of the account whose credentials a request checks, by the registered resolvers, each applied to the
+     * result of the one before it in the order they were registered.
+     *
+     * @param request  the request
+     * @param username the submitted username, never blank
+     * @return the username of the account
+     */
+    String resolveUsername(HttpServletRequest request, String username);
 
     /**
      * Gets authentication throttle interceptor.

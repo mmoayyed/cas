@@ -24,6 +24,7 @@ import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.event.Level;
 import org.springframework.beans.factory.InitializingBean;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import jakarta.servlet.http.HttpServletRequest;
@@ -408,7 +409,9 @@ public abstract class AbstractThrottledSubmissionHandlerInterceptorAdapter
      * The username the throttle keys on: for a request starting the login flow with HTTP Basic credentials,
      * which Basic authentication checks there, the username of those credentials; otherwise the configured
      * username parameter. The username is normalized as LDAP string preparation does (RFC 4518), keeping its case;
-     * the key folds it further, see {@link ThrottledRequestFilter#foldUsername(String)}.
+     * the key folds it further, see {@link ThrottledRequestFilter#foldUsername(String)}. A username that carries more
+     * than the account whose credentials the request checks, such as the {@code surrogate+primary} syntax of surrogate
+     * authentication, is resolved to that account by the resolvers of the throttling plan.
      *
      * @param request the request
      * @return the username, or null if there is none
@@ -416,9 +419,15 @@ public abstract class AbstractThrottledSubmissionHandlerInterceptorAdapter
     protected @Nullable String getUsernameParameterFromRequest(final HttpServletRequest request) {
         val throttle = getConfigurationContext().getCasProperties().getAuthn().getThrottle().getCore();
         val basicUsername = ThrottledRequestFilter.getBasicLoginUsername(request);
-        return ThrottledRequestFilter.normalizeUsername(basicUsername != null
+        val username = ThrottledRequestFilter.normalizeUsername(basicUsername != null
             ? basicUsername
             : request.getParameter(StringUtils.defaultIfBlank(throttle.getUsernameParameter(), "username")));
+        val plan = Optional.ofNullable(getConfigurationContext().getAuthenticationThrottlingExecutionPlan())
+            .map(ObjectProvider::getIfAvailable)
+            .orElse(null);
+        return StringUtils.isBlank(username) || plan == null
+            ? username
+            : ThrottledRequestFilter.normalizeUsername(plan.resolveUsername(request, username));
     }
 
     protected void recordAuditAction(final HttpServletRequest request, final String actionName) {

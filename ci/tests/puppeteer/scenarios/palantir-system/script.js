@@ -10,7 +10,7 @@
    showSamlMetadataManager, PalantirMetrics, PalantirApplicationAccess, PalantirApplicationDetail, openTopApplication,
    PalantirCommandPalette, PalantirServiceEditGuard, initializeCasFeatureCatalog, PalantirRestart,
    palantirBasicCredentials, initializeSystemCharts, initializePrometheusCharts, createPalantirChart, notyf,
-   signInsChart */
+   signInsChart, PalantirHeapDump */
 const assert = require("assert");
 const fs = require("fs");
 const os = require("os");
@@ -364,6 +364,46 @@ async function verifyTenantImport(page) {
     page.off("request", onRequest);
     assert(registrations.length === 1, `A file without a tenant definition sends nothing to CAS: ${registrations.length}`);
     fs.rmSync(directory, {recursive: true, force: true});
+}
+
+/**
+ * Analyze a heap dump CAS takes now, from the HTTP Requests panel of the System page: CAS takes and analyzes the dump
+ * itself, so nothing but the analysis reaches the browser, and the panel lists at most 50 classes, largest retained
+ * size first, with the totals and when it was updated.
+ *
+ * @param page the puppeteer page
+ */
+async function verifyHeapDumpAnalysis(page) {
+    await cas.separator();
+    await page.evaluate(() => PalantirPages.open(Tabs.SYSTEM));
+    await page.waitForFunction(() => typeof PalantirHeapDump !== "undefined" && $("#httprequeststab").is(":visible"), {timeout: 30000});
+    if (!await page.evaluate(() => Boolean(CasActuatorEndpoints.heapDumpAnalysis()))) {
+        await cas.logy("The heap dump analysis endpoint is not available; skipping");
+        return;
+    }
+    await page.evaluate(() => $("#httprequeststab").trigger("click"));
+    await page.waitForFunction(() => $("#refreshHeapDumpAnalysisButton").is(":visible")
+        && !$("#refreshHeapDumpAnalysisButton").prop("disabled"), {timeout: 30000});
+    const [response] = await Promise.all([
+        page.waitForResponse((answer) => answer.request().method() === "POST"
+            && /\/heapDumpAnalysis\/current$/i.test(answer.url()), {timeout: 180000}),
+        page.click("#refreshHeapDumpAnalysisButton")
+    ]);
+    await cas.log(`Analyzing a heap dump CAS takes now: ${response.status()}`);
+    assert(response.ok(), `CAS takes and analyzes a heap dump: ${response.status()}`);
+    await page.waitForFunction(() => $("#heapDumpClassesTable").DataTable().rows().count() > 0
+        && $("#heapDumpAnalysisStatus").text().startsWith("Updated")
+        && !Swal.isVisible() && !$("#refreshHeapDumpAnalysisButton").prop("disabled"), {timeout: 60000});
+    const shown = await page.evaluate(() => ({
+        rows: $("#heapDumpClassesTable").DataTable().rows().data().toArray().map((row) => ({className: row.className, retained: row.retained})),
+        summary: $("#heapDumpClassesSummary").text()
+    }));
+    await cas.log(`Heap dump analysis: ${shown.rows.length} classes, ${shown.summary}, largest ${shown.rows[0]?.className}`);
+    assert(shown.rows.length > 0 && shown.rows.length <= 50, `At most 50 classes are listed: ${shown.rows.length}`);
+    assert(shown.rows.every((row, index) => row.className && (index === 0 || shown.rows[index - 1].retained >= row.retained)),
+        "Classes are listed by retained size, largest first");
+    assert(/objects · /.test(shown.summary), `The totals are shown: ${shown.summary}`);
+    await cas.logg("A heap dump CAS takes now is analyzed on the server and listed");
 }
 
 /**
@@ -1670,6 +1710,7 @@ async function verifyShortcutsOverlay(page) {
     await verifyStartupTimeline(page);
     await verifyAuthenticationFlowDiagram(page);
     await verifyTenantImport(page);
+    await verifyHeapDumpAnalysis(page);
 
     await cas.separator();
     await cas.log("Opening the dashboard again as on a first visit, for the steps shared with palantir-login");

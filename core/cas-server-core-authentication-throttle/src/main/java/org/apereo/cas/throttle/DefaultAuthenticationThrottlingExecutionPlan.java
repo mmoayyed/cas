@@ -3,7 +3,10 @@ package org.apereo.cas.throttle;
 import module java.base;
 import com.google.errorprone.annotations.CanIgnoreReturnValue;
 import lombok.Getter;
+import lombok.val;
+import org.apache.commons.lang3.StringUtils;
 import org.springframework.web.servlet.HandlerInterceptor;
+import jakarta.servlet.http.HttpServletRequest;
 
 /**
  * This is {@link DefaultAuthenticationThrottlingExecutionPlan}.
@@ -17,6 +20,8 @@ public class DefaultAuthenticationThrottlingExecutionPlan implements Authenticat
 
     private final List<ThrottledRequestFilter> authenticationThrottleFilters = new ArrayList<>();
 
+    private final List<ThrottledUsernameResolver> usernameResolvers = new ArrayList<>();
+
     @Override
     @CanIgnoreReturnValue
     public AuthenticationThrottlingExecutionPlan registerAuthenticationThrottleInterceptor(final HandlerInterceptor handler) {
@@ -29,6 +34,22 @@ public class DefaultAuthenticationThrottlingExecutionPlan implements Authenticat
     public AuthenticationThrottlingExecutionPlan registerAuthenticationThrottleFilter(final ThrottledRequestFilter filter) {
         this.authenticationThrottleFilters.add(filter);
         return this;
+    }
+
+    @Override
+    @CanIgnoreReturnValue
+    public AuthenticationThrottlingExecutionPlan registerUsernameResolver(final ThrottledUsernameResolver resolver) {
+        this.usernameResolvers.add(resolver);
+        return this;
+    }
+
+    @Override
+    public String resolveUsername(final HttpServletRequest request, final String username) {
+        var resolved = username;
+        for (val resolver : usernameResolvers) {
+            resolved = StringUtils.defaultIfBlank(resolver.resolve(request, resolved), resolved);
+        }
+        return resolved;
     }
 
     @Override

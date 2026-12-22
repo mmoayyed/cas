@@ -84,7 +84,8 @@ async function initializeThrottlesOperations() {
 
     /**
      * Unlock a user after the operator confirms it: every throttled attempt of the username is removed, so the user can
-     * sign in again at once, and the attempts are read again.
+     * sign in again at once, and the attempts are read again. When CAS removed nothing, such as when the attempts expired
+     * after they were shown, the operator is told that there was nothing to unlock.
      *
      * @param username the username to unlock
      */
@@ -104,7 +105,11 @@ async function initializeThrottlesOperations() {
                 type: "DELETE"
             }).done(response => {
                 const removed = Number(response?.removed ?? 0);
-                notyf.success(`Unlocked ${username}: ${removed} throttled attempt${removed === 1 ? "" : "s"} removed.`);
+                if (removed === 0) {
+                    PalantirDialogs.info("Nothing to Unlock", `${username} has no throttled attempts, so nothing was removed.`);
+                } else {
+                    notyf.success(`Unlocked ${username}: ${removed} throttled attempt${removed === 1 ? "" : "s"} removed.`);
+                }
                 readThrottledAttempts();
             }).fail(xhr => displayBanner(xhr));
         });

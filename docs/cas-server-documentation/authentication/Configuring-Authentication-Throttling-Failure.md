@@ -18,7 +18,10 @@ that username nor against anyone's account, but on a record of such failures kep
 attempt from that address is checked against, so that sending a made-up username along gains at most one more
 threshold's worth of attempts in a period, rather than a fresh count with every attempt. Usernames that
 differ only in case, accents, surrounding or repeated whitespace, invisible characters or Unicode compatibility forms,
-which directories and databases often match to the same account, are tracked as one.
+which directories and databases often match to the same account, are tracked as one. A username that names more than
+the account whose password is checked, such as the syntax of [surrogate authentication](../authentication/Surrogate-Authentication.html)
+that names a surrogate along with the primary account, is tracked as that account, whatever else it names, wherever CAS
+reads that syntax: at the login page and the REST endpoints.
 
 Failure throttling is defined by a number of failed attempts and a period of time in seconds, both defined through CAS
 properties. Define both to throttle failed attempts, or neither to turn this off, in which case

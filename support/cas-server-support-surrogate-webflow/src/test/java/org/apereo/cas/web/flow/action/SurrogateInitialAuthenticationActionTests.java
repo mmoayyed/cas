@@ -1,9 +1,12 @@
 package org.apereo.cas.web.flow.action;
 
 import module java.base;
+import org.apereo.cas.CasProtocolConstants;
 import org.apereo.cas.authentication.credential.UsernamePasswordCredential;
 import org.apereo.cas.authentication.surrogate.SurrogateCredentialTrait;
 import org.apereo.cas.test.CasTestExtension;
+import org.apereo.cas.throttle.AuthenticationThrottlingExecutionPlanConfigurer;
+import org.apereo.cas.throttle.DefaultAuthenticationThrottlingExecutionPlan;
 import org.apereo.cas.util.MockRequestContext;
 import org.apereo.cas.web.flow.CasWebflowConstants;
 import org.apereo.cas.web.support.WebUtils;
@@ -15,6 +18,8 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.ConfigurableApplicationContext;
+import org.springframework.http.HttpMethod;
+import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.webflow.execution.Action;
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -35,6 +40,37 @@ class SurrogateInitialAuthenticationActionTests {
 
     @Autowired
     private ConfigurableApplicationContext applicationContext;
+
+    @Autowired
+    @Qualifier("surrogateAuthenticationThrottlingExecutionPlanConfigurer")
+    private AuthenticationThrottlingExecutionPlanConfigurer surrogateAuthenticationThrottlingExecutionPlanConfigurer;
+
+    /**
+     * Authentication throttling counts a surrogate login to the login flow or the REST endpoints against the primary
+     * account, whose password the login checks, whatever the surrogate part, and a plain username as it is. Elsewhere,
+     * where surrogate usernames are not read, a username with the separator is counted as it is.
+     */
+    @Test
+    void verifyThrottlingCountsPrimaryAccount() {
+        val plan = new DefaultAuthenticationThrottlingExecutionPlan();
+        surrogateAuthenticationThrottlingExecutionPlanConfigurer.configureAuthenticationThrottlingExecutionPlan(plan);
+        val login = new MockHttpServletRequest(HttpMethod.POST.name(), "/cas/login");
+        login.setContextPath("/cas");
+        login.setServletPath(CasProtocolConstants.ENDPOINT_LOGIN);
+        assertEquals("casuser", plan.resolveUsername(login, "cassurrogate+casuser"));
+        assertEquals("casuser", plan.resolveUsername(login, "anyone+casuser"));
+        assertEquals("casuser", plan.resolveUsername(login, "+casuser"));
+        assertEquals("casuser", plan.resolveUsername(login, "casuser"));
+
+        val rest = new MockHttpServletRequest(HttpMethod.POST.name(), "/cas/v1/tickets");
+        rest.setContextPath("/cas");
+        assertEquals("casuser", plan.resolveUsername(rest, "anyone+casuser"));
+
+        val token = new MockHttpServletRequest(HttpMethod.POST.name(), "/cas/oauth2.0/accessToken");
+        token.setContextPath("/cas");
+        token.setServletPath("/oauth2.0/accessToken");
+        assertEquals("jane+news@example.org", plan.resolveUsername(token, "jane+news@example.org"));
+    }
 
     @Test
     void verifyNoCredentialsFound() throws Throwable {
