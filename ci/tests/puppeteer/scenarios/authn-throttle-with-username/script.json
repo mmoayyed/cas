@@ -1,5 +1,5 @@
 {
-  "dependencies": "throttle",
+  "dependencies": "throttle,metrics",
 
   "properties": [
     "--cas.server.name=https://localhost:8443",
@@ -10,7 +10,7 @@
     "--cas.authn.throttle.failure.range-seconds=10",
 
     "--cas.monitor.endpoints.endpoint.defaults.access=ANONYMOUS",
-    "--management.endpoints.web.exposure.include=throttles",
+    "--management.endpoints.web.exposure.include=throttles,health,metrics",
     "--management.endpoint.health.show-details=always",
     "--management.endpoints.access.default=UNRESTRICTED"
   ]

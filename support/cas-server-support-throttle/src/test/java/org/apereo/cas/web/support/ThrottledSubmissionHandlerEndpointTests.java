@@ -3,9 +3,11 @@ package org.apereo.cas.web.support;
 import module java.base;
 import org.apereo.cas.audit.AuditTrailExecutionPlan;
 import org.apereo.cas.throttle.AuthenticationThrottlingExecutionPlanConfigurer;
+import org.apereo.cas.throttle.AuthenticationThrottlingMetrics;
 import org.apereo.cas.throttle.ThrottledSubmissionHandlerEndpoint;
 import org.apereo.cas.util.serialization.JacksonObjectMapperFactory;
 import org.apereo.cas.web.report.AbstractCasEndpointTests;
+import io.micrometer.core.instrument.MeterRegistry;
 import lombok.val;
 import org.apereo.inspektr.audit.AuditActionContext;
 import org.apereo.inspektr.audit.AuditTrailManager;
@@ -59,6 +61,10 @@ class ThrottledSubmissionHandlerEndpointTests extends AbstractCasEndpointTests {
     @Qualifier(AuditTrailExecutionPlan.BEAN_NAME)
     private AuditTrailExecutionPlan auditTrailExecutionPlan;
 
+    @Autowired
+    @Qualifier("simpleMeterRegistry")
+    private MeterRegistry meterRegistry;
+
     @Test
     void verifyOperation() throws Throwable {
         val username = UUID.randomUUID().toString();
@@ -103,7 +109,7 @@ class ThrottledSubmissionHandlerEndpointTests extends AbstractCasEndpointTests {
 
     /**
      * Unlocking a user is recorded in the audit trail with the user that called the endpoint and how many records were
-     * removed.
+     * removed, and the removed records are counted as released by an administrator.
      *
      * @throws Throwable the throwable
      */
@@ -114,6 +120,7 @@ class ThrottledSubmissionHandlerEndpointTests extends AbstractCasEndpointTests {
         val recorded = recordsOf(username).size();
         assertTrue(recorded > 0);
         assertEquals(recorded, recordsOf(' ' + username.replace('\u00E9', 'e').toUpperCase(Locale.ENGLISH)).size());
+        val releasedBefore = meterRegistry.counter(AuthenticationThrottlingMetrics.RELEASED, "source", "admin").count();
 
         val removed = MAPPER.readValue(mockMvc.perform(delete("/actuator/throttles")
                 .queryParam("username", ' ' + username.replace('\u00E9', 'e').toUpperCase(Locale.ENGLISH))
@@ -126,6 +133,7 @@ class ThrottledSubmissionHandlerEndpointTests extends AbstractCasEndpointTests {
         });
         assertEquals(recorded, removed.get("removed"));
         assertTrue(recordsOf(username).isEmpty());
+        assertTrue(meterRegistry.counter(AuthenticationThrottlingMetrics.RELEASED, "source", "admin").count() - releasedBefore >= recorded);
         val resource = "username=%s, removed=%s".formatted(username.replace('\u00E9', 'e').toUpperCase(Locale.ENGLISH), recorded);
         assertTrue(releasesAudited().anyMatch(record -> "casadmin".equals(record.getPrincipal())
             && resource.equals(record.getResourceOperatedUpon())));

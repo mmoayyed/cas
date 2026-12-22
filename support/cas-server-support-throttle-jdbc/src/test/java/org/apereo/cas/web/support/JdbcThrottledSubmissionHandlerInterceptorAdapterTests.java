@@ -5,8 +5,10 @@ import org.apereo.cas.config.CasHibernateJpaAutoConfiguration;
 import org.apereo.cas.config.CasJdbcThrottlingAutoConfiguration;
 import org.apereo.cas.test.CasTestExtension;
 import org.apereo.cas.throttle.AbstractThrottledSubmissionsStore;
+import org.apereo.cas.throttle.AuthenticationThrottlingMetrics;
 import org.apereo.cas.throttle.ConcurrentThrottledSubmissionsStore;
 import org.apereo.cas.throttle.DefaultThrottledSubmissionHandlerInterceptorAdapter;
+import io.micrometer.core.instrument.MeterRegistry;
 import lombok.Getter;
 import lombok.val;
 import org.apache.commons.lang3.StringUtils;
@@ -53,6 +55,10 @@ class JdbcThrottledSubmissionHandlerInterceptorAdapterTests extends BaseThrottle
     @Qualifier(ThrottledSubmissionsStore.BEAN_NAME)
     private ThrottledSubmissionsStore<ThrottledSubmission> throttleSubmissionStore;
 
+    @Autowired
+    @Qualifier("simpleMeterRegistry")
+    private MeterRegistry meterRegistry;
+
     @Test
     void verifyRecords() throws Throwable {
         assertInstanceOf(DefaultThrottledSubmissionHandlerInterceptorAdapter.class, throttle);
@@ -71,7 +77,8 @@ class JdbcThrottledSubmissionHandlerInterceptorAdapterTests extends BaseThrottle
     }
 
     /**
-     * Releasing removes the records that no longer throttle anyone and keeps recent failures and open locks.
+     * Releasing removes the records that no longer throttle anyone and keeps recent failures and open locks; the records
+     * the scheduled cleanup removes are counted as released by the cleanup.
      */
     @Test
     void verifyReleaseKeepsLocksAndRecentFailures() {
@@ -82,10 +89,17 @@ class JdbcThrottledSubmissionHandlerInterceptorAdapterTests extends BaseThrottle
         val locked = ThrottledSubmission.builder().id(prefix).key(prefix + "-locked").value(now.minusMinutes(5))
             .expiration(now.plusMinutes(5)).build();
         List.of(stale, recent, locked).forEach(throttleSubmissionStore::put);
-        throttleSubmissionStore.release();
+        assertTrue(throttleSubmissionStore.release() >= 1);
         assertFalse(throttleSubmissionStore.contains(stale.getKey()));
         assertTrue(throttleSubmissionStore.contains(recent.getKey()));
         assertTrue(throttleSubmissionStore.contains(locked.getKey()));
+
+        val released = ThrottledSubmission.builder().id(prefix).key(prefix + "-released").value(now.minusMinutes(5)).build();
+        throttleSubmissionStore.put(released);
+        val releasedBefore = meterRegistry.counter(AuthenticationThrottlingMetrics.RELEASED, "source", "cleanup").count();
+        throttle.release();
+        assertFalse(throttleSubmissionStore.contains(released.getKey()));
+        assertTrue(meterRegistry.counter(AuthenticationThrottlingMetrics.RELEASED, "source", "cleanup").count() - releasedBefore >= 1);
     }
 
     /**

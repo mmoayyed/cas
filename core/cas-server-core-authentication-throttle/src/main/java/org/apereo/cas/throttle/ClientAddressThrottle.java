@@ -4,6 +4,7 @@ import module java.base;
 import org.apereo.cas.configuration.CasConfigurationProperties;
 import org.apereo.cas.web.support.ThrottledSubmission;
 import org.apereo.cas.web.support.ThrottledSubmissionsStore;
+import io.micrometer.core.instrument.MeterRegistry;
 import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.RequiredArgsConstructor;
@@ -24,6 +25,8 @@ import jakarta.servlet.http.HttpServletRequest;
  * own, keyed by a prefix and the client address, in the store of authentication throttling, so that they are listed and
  * unlocked with other throttled attempts and shared by the nodes of a cluster that keeps throttle records in a shared
  * store; without a throttle store, each node counts its own. Nothing is throttled while the threshold or range is not set.
+ * Failures, locks and refused requests are counted by the metrics of authentication throttling, the failures by the
+ * prefix of their keys.
  *
  * @author Misagh Moayyed
  * @since 8.2.0
@@ -37,6 +40,8 @@ public class ClientAddressThrottle {
     private final ObjectProvider<ThrottledSubmissionsStore> throttledSubmissionsStore;
 
     private final String keyPrefix;
+
+    private final ObjectProvider<MeterRegistry> meterRegistry;
 
     @Getter(value = AccessLevel.PRIVATE, lazy = true)
     private final ThrottledSubmissionsStore<ThrottledSubmission> localThrottledSubmissionsStore =
@@ -69,7 +74,7 @@ public class ClientAddressThrottle {
      * How long the client address of the request must wait, by its throttle record: while its lock is open, or while the
      * window of its failures counts as many as the threshold, in which case the address is locked for the lock window,
      * which grows with every earlier lock. The wait lasts until the lock and the window have closed, in whole seconds,
-     * rounded up, and at least one.
+     * rounded up, and at least one. A wait is counted as a refused request, which the caller is to refuse.
      *
      * @param request the request
      * @return how long to wait, if the address is throttled
@@ -90,22 +95,27 @@ public class ClientAddressThrottle {
         }
         val now = Instant.now(Clock.systemUTC());
         val window = AbstractThrottledSubmissionsStore.getLockWindow(casProperties, record.getLocks());
-        val locked = record.isStillInExpirationWindow() || !window.isPositive()
-            ? record
-            : Objects.requireNonNullElse(store.lock(record, ZonedDateTime.now(Clock.systemUTC()).plus(window)), record);
+        val newlyLocked = Optional.of(record)
+            .filter(_ -> !record.isStillInExpirationWindow() && window.isPositive())
+            .map(_ -> store.lock(record, ZonedDateTime.now(Clock.systemUTC()).plus(window)));
+        newlyLocked.ifPresent(_ -> AuthenticationThrottlingMetrics.increment(meterRegistry, AuthenticationThrottlingMetrics.LOCKS, 1));
+        val locked = newlyLocked.orElse(record);
         val lockEnd = locked.isStillInExpirationWindow()
             ? Optional.of(locked.getExpiration().toInstant())
             : Optional.of(window).filter(Duration::isPositive).map(now::plus);
         val windowEnd = Optional.of(record).filter(_ -> counted).map(throttled -> ThrottledSubmissionsStore.getWindowEnd(throttled, range));
-        return Stream.of(lockEnd, windowEnd)
+        val wait = Stream.of(lockEnd, windowEnd)
             .flatMap(Optional::stream)
             .max(Comparator.naturalOrder())
             .map(until -> Duration.ofSeconds(Math.max(1L, Math.ceilDiv(Duration.between(now, until).toMillis(), TimeUnit.SECONDS.toMillis(1)))));
+        wait.ifPresent(_ -> AuthenticationThrottlingMetrics.increment(meterRegistry, AuthenticationThrottlingMetrics.REFUSED, 1,
+            "cause", record.isStillInExpirationWindow() ? "locked" : "failures"));
+        return wait;
     }
 
     /**
      * Count a failed authentication of the client address of the request, when failed authentications are throttled at
-     * all.
+     * all, under the prefix of its key in the metrics of authentication throttling.
      *
      * @param request  the request
      * @param username the username the authentication was attempted for, if any, which the record shows
@@ -113,6 +123,8 @@ public class ClientAddressThrottle {
     public void recordFailure(final HttpServletRequest request, final @Nullable String username) {
         if (isEnabled()) {
             getThrottledSubmissionsStore().recordFailure(newAttempt(request).withUsername(username));
+            AuthenticationThrottlingMetrics.increment(meterRegistry, AuthenticationThrottlingMetrics.FAILURES, 1,
+                "kind", StringUtils.removeEnd(keyPrefix, ";"));
         }
     }
 

@@ -327,7 +327,7 @@ public class MongoDbThrottledSubmissionsStore extends AbstractThrottledSubmissio
      * keys sort from the prefix up to, but not including, the prefix with its last character raised by one.
      */
     @Override
-    public void release() {
+    public long release() {
         val now = Instant.now(Clock.systemUTC());
         val cutOff = now.minus(getFailureRange());
         val accountCutOff = now.minus(getFailureRange(ThrottledSubmission.builder().key(ThrottledSubmission.ACCOUNT_KEY_PREFIX).build()));
@@ -347,6 +347,17 @@ public class MongoDbThrottledSubmissionsStore extends AbstractThrottledSubmissio
                     new Criteria().orOperator(Criteria.where(FIELD_EXPIRATION).is(null), Criteria.where(FIELD_EXPIRATION).lt(forgotten)))));
         val result = mongoTemplate.remove(Query.query(criteria), collectionName);
         LOGGER.debug("Released [{}] throttled submission(s)", result.getDeletedCount());
+        return result.getDeletedCount();
+    }
+
+    @Override
+    public long count() {
+        return mongoTemplate.count(new Query(), collectionName);
+    }
+
+    @Override
+    public long countLocked() {
+        return mongoTemplate.count(Query.query(Criteria.where(FIELD_EXPIRATION).gt(Date.from(Instant.now(Clock.systemUTC())))), collectionName);
     }
 
     @Override

@@ -151,7 +151,7 @@ public class JpaThrottledSubmissionsStore extends AbstractThrottledSubmissionsSt
      * last failure are older than the time its locks are remembered.
      */
     @Override
-    public void release() {
+    public long release() {
         val now = Instant.now(Clock.systemUTC());
         val cutOff = now.minus(getFailureRange());
         val accountCutOff = now.minus(getFailureRange(ThrottledSubmission.builder().key(ThrottledSubmission.ACCOUNT_KEY_PREFIX).build()));
@@ -169,6 +169,22 @@ public class JpaThrottledSubmissionsStore extends AbstractThrottledSubmissionsSt
             .setParameter("forgotten", forgotten)
             .executeUpdate());
         LOGGER.debug("Released [{}] throttled submission(s)", removed);
+        return Objects.requireNonNullElse(removed, 0);
+    }
+
+    @Override
+    public long count() {
+        return Objects.requireNonNullElse(transactionTemplate.execute(_ -> entityManager
+            .createQuery("SELECT COUNT(r) FROM " + ENTITY_NAME + " r", Long.class)
+            .getSingleResult()), 0L);
+    }
+
+    @Override
+    public long countLocked() {
+        return Objects.requireNonNullElse(transactionTemplate.execute(_ -> entityManager
+            .createQuery("SELECT COUNT(r) FROM " + ENTITY_NAME + " r WHERE r.expirationDate > :now", Long.class)
+            .setParameter("now", Instant.now(Clock.systemUTC()))
+            .getSingleResult()), 0L);
     }
 
     @Override

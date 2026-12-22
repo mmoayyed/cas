@@ -23,6 +23,19 @@ const cas = require("../../cas.js");
         && records.every((record) => record.username === "casuser"));
     await verifyThrottledRecords(`${url}?username=unknown`, (records) => records.length === 0);
 
+    await verifyThrottledRecords("https://localhost:8443/cas/actuator/health", (health) => {
+        const throttling = health.components.authenticationThrottling;
+        return throttling.status === "UP"
+            && throttling.details.records > 0
+            && throttling.details.locked > 0
+            && throttling.details.failureThrottling === true;
+    });
+    await verifyThrottledRecords("https://localhost:8443/cas/actuator/metrics/cas.authn.throttle.failures",
+        (metric) => metric.measurements.some((measurement) => measurement.statistic === "COUNT" && measurement.value >= 2)
+            && metric.availableTags.some((tag) => tag.tag === "kind"));
+    await verifyThrottledRecords("https://localhost:8443/cas/actuator/metrics/cas.authn.throttle.locks",
+        (metric) => metric.measurements.some((measurement) => measurement.statistic === "COUNT" && measurement.value >= 1));
+
     await cas.closeBrowser(browser);
 })();
 

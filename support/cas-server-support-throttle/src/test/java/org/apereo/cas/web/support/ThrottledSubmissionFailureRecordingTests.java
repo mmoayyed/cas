@@ -14,7 +14,12 @@ import org.apereo.cas.test.CasTestExtension;
 import org.apereo.cas.throttle.AbstractInMemoryThrottledSubmissionHandlerInterceptorAdapter;
 import org.apereo.cas.throttle.AbstractThrottledSubmissionHandlerInterceptorAdapter;
 import org.apereo.cas.throttle.AuthenticationThrottlingExecutionPlanConfigurer;
+import org.apereo.cas.throttle.AuthenticationThrottlingHealthIndicator;
+import org.apereo.cas.throttle.AuthenticationThrottlingMetrics;
+import org.apereo.cas.throttle.ConcurrentThrottledSubmissionsStore;
+import org.apereo.cas.throttle.ThrottledSubmissionsStatistics;
 import org.apereo.cas.util.InetAddressUtils;
+import io.micrometer.core.instrument.MeterRegistry;
 import lombok.val;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.Strings;
@@ -28,12 +33,16 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
+import org.springframework.beans.factory.support.StaticListableBeanFactory;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
+import org.springframework.boot.health.contributor.HealthIndicator;
+import org.springframework.boot.health.contributor.Status;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.context.ConfigurableApplicationContext;
 import org.springframework.context.annotation.Bean;
 import org.springframework.core.Ordered;
+import org.springframework.core.ResolvableType;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
 import org.springframework.mock.web.MockHttpServletRequest;
@@ -42,6 +51,7 @@ import org.springframework.web.context.request.RequestContextHolder;
 import org.springframework.web.context.request.ServletRequestAttributes;
 import java.util.stream.IntStream;
 import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.Mockito.*;
 
 /**
  * This is {@link ThrottledSubmissionFailureRecordingTests}.
@@ -82,6 +92,14 @@ class ThrottledSubmissionFailureRecordingTests {
     @Qualifier("throttleAuditTrailManager")
     private MockAuditTrailManager auditTrailManager;
 
+    @Autowired
+    @Qualifier("simpleMeterRegistry")
+    private MeterRegistry meterRegistry;
+
+    @Autowired
+    @Qualifier("authenticationThrottlingHealthIndicator")
+    private HealthIndicator authenticationThrottlingHealthIndicator;
+
     private static MockHttpServletRequest newRequest(final String address) {
         val request = new MockHttpServletRequest(HttpMethod.POST.name(), "/cas/v1/tickets");
         request.setRemoteAddr(address);
@@ -101,6 +119,10 @@ class ThrottledSubmissionFailureRecordingTests {
         request.addParameter(CasProtocolConstants.PARAMETER_USERNAME, username);
         ThrottledSubmissionHandlerInterceptor.markFailedUsernames(request, List.of(username));
         return request;
+    }
+
+    private double counted(final String name, final String... tags) {
+        return meterRegistry.counter(name, tags).count();
     }
 
     private static MockHttpServletResponse newResponse(final int status) {
@@ -154,6 +176,9 @@ class ThrottledSubmissionFailureRecordingTests {
         val previous = ClientInfoHolder.getClientInfo();
         try {
             val address = "10.40.0.1";
+            val failuresBefore = counted(AuthenticationThrottlingMetrics.FAILURES, "kind", "address");
+            val refusedBefore = counted(AuthenticationThrottlingMetrics.REFUSED, "cause", "failures");
+            val locksBefore = counted(AuthenticationThrottlingMetrics.LOCKS);
             val failed = newRequest(address);
             assertTrue(throttle.preHandle(failed, newResponse(200), throttle));
             throttle.afterCompletion(failed, newResponse(401), throttle, null);
@@ -176,6 +201,9 @@ class ThrottledSubmissionFailureRecordingTests {
                     && PrincipalResolver.UNKNOWN_USER.equals(record.getPrincipal())));
             assertFalse(throttle.preHandle(newRequest(address), new MockHttpServletResponse(), throttle));
             assertEquals(1, receiver.countFor(address));
+            assertTrue(counted(AuthenticationThrottlingMetrics.FAILURES, "kind", "address") - failuresBefore >= 1);
+            assertTrue(counted(AuthenticationThrottlingMetrics.REFUSED, "cause", "failures") - refusedBefore >= 2);
+            assertTrue(counted(AuthenticationThrottlingMetrics.LOCKS) - locksBefore >= 1);
             assertEquals(1, auditTrailManager.getAuditRecords().stream().filter(record ->
                 AbstractThrottledSubmissionHandlerInterceptorAdapter.ACTION_THROTTLED_LOGIN_ATTEMPT.equals(record.getActionPerformed())
                     && address.equals(record.getClientInfo().getClientIpAddress())).count());
@@ -273,11 +301,13 @@ class ThrottledSubmissionFailureRecordingTests {
             val first = newUserRequest(address, "bilbo");
             assertTrue(throttle.preHandle(first, new MockHttpServletResponse(), throttle));
             assertEquals(1, Objects.requireNonNull(throttleSubmissionStore.get(key)).getPending());
+            val refusedBefore = counted(AuthenticationThrottlingMetrics.REFUSED, "cause", "in_progress");
             val second = new MockHttpServletResponse();
             assertFalse(throttle.preHandle(newUserRequest(address, "bilbo"), second, throttle));
             assertEquals(429, second.getStatus());
             assertNotNull(second.getHeader(HttpHeaders.RETRY_AFTER));
             assertNull(Objects.requireNonNull(throttleSubmissionStore.get(key)).getExpiration());
+            assertTrue(counted(AuthenticationThrottlingMetrics.REFUSED, "cause", "in_progress") - refusedBefore >= 1);
             assertEquals(0, receiver.countFor(key));
             throttle.afterCompletion(first, newResponse(200), throttle, null);
             assertNull(throttleSubmissionStore.get(key));
@@ -312,8 +342,10 @@ class ThrottledSubmissionFailureRecordingTests {
             } finally {
                 RequestContextHolder.resetRequestAttributes();
             }
+            val unconfirmedBefore = counted(AuthenticationThrottlingMetrics.FAILURES, "kind", "unconfirmed");
             assertTrue(throttle.preHandle(request, new MockHttpServletResponse(), throttle));
             throttle.afterCompletion(request, newResponse(401), throttle, null);
+            assertTrue(counted(AuthenticationThrottlingMetrics.FAILURES, "kind", "unconfirmed") - unconfirmedBefore >= 1);
             assertFalse(throttleSubmissionStore.contains(address + ";pippin"));
             assertFalse(throttleSubmissionStore.contains(ThrottledSubmission.ACCOUNT_KEY_PREFIX + "pippin"));
             assertFalse(throttleSubmissionStore.contains(address));
@@ -330,6 +362,34 @@ class ThrottledSubmissionFailureRecordingTests {
         } finally {
             ClientInfoHolder.setClientInfo(previous);
         }
+    }
+
+    /**
+     * The health of authentication throttling tells the kind of store, how many records it keeps and how many are
+     * locked, and whether failure and capacity throttling are on, and is down when the store cannot be read, which is
+     * remembered for a while rather than read again by every check. The records are gauged.
+     */
+    @Test
+    void verifyHealthAndMetrics() {
+        val health = Objects.requireNonNull(authenticationThrottlingHealthIndicator.health());
+        assertEquals(Status.UP, health.getStatus());
+        assertEquals(ConcurrentThrottledSubmissionsStore.class.getSimpleName(), health.getDetails().get("store"));
+        assertTrue((Long) health.getDetails().get("records") >= 0);
+        assertTrue((Long) health.getDetails().get("locked") >= 0);
+        assertEquals(Boolean.TRUE, health.getDetails().get("failureThrottling"));
+        assertEquals(Boolean.FALSE, health.getDetails().get("capacityThrottling"));
+        assertTrue(meterRegistry.get(AuthenticationThrottlingMetrics.RECORDS).tag("state", "all").gauge().value() >= 0);
+        assertTrue(meterRegistry.get(AuthenticationThrottlingMetrics.RECORDS).tag("state", "locked").gauge().value() >= 0);
+
+        val failing = mock(ThrottledSubmissionsStore.class);
+        when(failing.count()).thenThrow(new IllegalStateException("unreachable"));
+        val statistics = new ThrottledSubmissionsStatistics(new StaticListableBeanFactory(Map.of("store", failing))
+            .getBeanProvider(ResolvableType.forClassWithGenerics(ThrottledSubmissionsStore.class, ThrottledSubmission.class)));
+        val down = new AuthenticationThrottlingHealthIndicator(statistics, applicationContext.getBean(CasConfigurationProperties.class)).health();
+        assertEquals(Status.DOWN, Objects.requireNonNull(down).getStatus());
+        assertTrue(Double.isNaN(statistics.getRecords()));
+        assertTrue(Double.isNaN(statistics.getLockedRecords()));
+        verify(failing).count();
     }
 
     /**

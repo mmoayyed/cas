@@ -37,6 +37,11 @@ public abstract class BaseMappableThrottledSubmissionsStore<T extends ThrottledS
     }
 
     @Override
+    public long count() {
+        return backingMap.size();
+    }
+
+    @Override
     public void put(final T submission) {
         backingMap.put(submission.getKey(), keyed(submission));
     }

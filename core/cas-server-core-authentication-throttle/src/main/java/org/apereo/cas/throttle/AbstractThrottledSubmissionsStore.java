@@ -79,12 +79,22 @@ public abstract class AbstractThrottledSubmissionsStore<T extends ThrottledSubmi
     /**
      * Release the records that no longer throttle anyone: those whose lock window, if any, has closed and whose last
      * failure is older than the failure range, so that the window of its failures has closed too.
+     *
+     * @return how many records were released
      */
     @Override
-    public void release() {
+    public long release() {
         val now = Instant.now(Clock.systemUTC());
         LOGGER.debug("Attempting to release throttled records for now [{}]", now);
-        removeIf(entry -> !entry.isStillInExpirationWindow() && !getExpirationInstant(entry).isAfter(now));
+        val released = new AtomicLong();
+        removeIf(entry -> {
+            val expired = !entry.isStillInExpirationWindow() && !getExpirationInstant(entry).isAfter(now);
+            if (expired) {
+                released.incrementAndGet();
+            }
+            return expired;
+        });
+        return released.get();
     }
 
     /**

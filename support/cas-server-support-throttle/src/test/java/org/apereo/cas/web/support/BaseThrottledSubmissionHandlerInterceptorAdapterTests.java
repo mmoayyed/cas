@@ -246,6 +246,8 @@ public abstract class BaseThrottledSubmissionHandlerInterceptorAdapterTests {
             assertEquals("/cas/login", stored.getEndpoint());
             assertEquals("cas-node", stored.getNode());
             assertEquals("casuser", stored.getUsernameKey());
+            assertTrue(store.countLocked() >= 1);
+            assertTrue(store.count() >= store.countLocked());
 
             val closedKey = newKey(keys, address);
             val closed = newFailure(closedKey, address).withExpiration(ZonedDateTime.now(ZoneOffset.UTC).minusSeconds(5));

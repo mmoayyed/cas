@@ -7,6 +7,8 @@ import org.apereo.cas.configuration.features.CasFeatureModule;
 import org.apereo.cas.throttle.AbstractThrottledSubmissionHandlerInterceptorAdapter;
 import org.apereo.cas.throttle.AuthenticationThrottlingExecutionPlan;
 import org.apereo.cas.throttle.AuthenticationThrottlingExecutionPlanConfigurer;
+import org.apereo.cas.throttle.AuthenticationThrottlingHealthIndicator;
+import org.apereo.cas.throttle.AuthenticationThrottlingMetrics;
 import org.apereo.cas.throttle.AuthenticationThrottlingSuccessListener;
 import org.apereo.cas.throttle.ConcurrentThrottledSubmissionsStore;
 import org.apereo.cas.throttle.DefaultAuthenticationThrottlingExecutionPlan;
@@ -18,12 +20,16 @@ import org.apereo.cas.throttle.ThrottledRequestFilter;
 import org.apereo.cas.throttle.ThrottledRequestResponseHandler;
 import org.apereo.cas.throttle.ThrottledSubmissionHandlerConfigurationContext;
 import org.apereo.cas.throttle.ThrottledSubmissionHandlerEndpoint;
+import org.apereo.cas.throttle.ThrottledSubmissionsStatistics;
 import org.apereo.cas.util.spring.beans.BeanCondition;
 import org.apereo.cas.util.spring.beans.BeanSupplier;
 import org.apereo.cas.util.spring.boot.ConditionalOnFeatureEnabled;
 import org.apereo.cas.web.support.ThrottledSubmission;
 import org.apereo.cas.web.support.ThrottledSubmissionHandlerInterceptor;
 import org.apereo.cas.web.support.ThrottledSubmissionsStore;
+import io.micrometer.core.instrument.Gauge;
+import io.micrometer.core.instrument.MeterRegistry;
+import io.micrometer.core.instrument.binder.MeterBinder;
 import lombok.extern.slf4j.Slf4j;
 import lombok.val;
 import org.springframework.beans.factory.ObjectProvider;
@@ -32,6 +38,8 @@ import org.springframework.boot.actuate.autoconfigure.endpoint.condition.Conditi
 import org.springframework.boot.autoconfigure.AutoConfiguration;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
+import org.springframework.boot.health.autoconfigure.contributor.ConditionalOnEnabledHealthIndicator;
+import org.springframework.boot.health.contributor.HealthIndicator;
 import org.springframework.cloud.context.config.annotation.RefreshScope;
 import org.springframework.context.ConfigurableApplicationContext;
 import org.springframework.context.annotation.Bean;
@@ -93,7 +101,8 @@ public class CasThrottlingAutoConfiguration {
             @Qualifier(ThrottledSubmissionsStore.BEAN_NAME)
             final ThrottledSubmissionsStore throttledSubmissionStore,
             @Qualifier(AuthenticationThrottlingExecutionPlan.BEAN_NAME)
-            final ObjectProvider<AuthenticationThrottlingExecutionPlan> authenticationThrottlingExecutionPlan) {
+            final ObjectProvider<AuthenticationThrottlingExecutionPlan> authenticationThrottlingExecutionPlan,
+            final ObjectProvider<MeterRegistry> meterRegistry) {
             return ThrottledSubmissionHandlerConfigurationContext.builder()
                 .casProperties(casProperties)
                 .throttledSubmissionStore(throttledSubmissionStore)
@@ -102,6 +111,7 @@ public class CasThrottlingAutoConfiguration {
                 .throttledRequestExecutor(throttledRequestExecutor)
                 .applicationContext(applicationContext)
                 .authenticationThrottlingExecutionPlan(authenticationThrottlingExecutionPlan)
+                .meterRegistry(meterRegistry)
                 .build();
         }
     }
@@ -196,9 +206,49 @@ public class CasThrottlingAutoConfiguration {
             final ObjectProvider<ThrottledSubmissionsStore<ThrottledSubmission>> throttledSubmissionStore,
             @Qualifier(AuditTrailExecutionPlan.BEAN_NAME)
             final ObjectProvider<AuditTrailExecutionPlan> auditTrailExecutionPlan,
+            final ObjectProvider<MeterRegistry> meterRegistry,
             final CasConfigurationProperties casProperties) {
             return new ThrottledSubmissionHandlerEndpoint(
-                casProperties, applicationContext, plan, throttledSubmissionStore, auditTrailExecutionPlan);
+                casProperties, applicationContext, plan, throttledSubmissionStore, auditTrailExecutionPlan, meterRegistry);
+        }
+    }
+
+    @Configuration(value = "CasThrottlingMonitorConfiguration", proxyBeanMethods = false)
+    @EnableConfigurationProperties(CasConfigurationProperties.class)
+    static class CasThrottlingMonitorConfiguration {
+        @Bean
+        @ConditionalOnMissingBean(name = "throttledSubmissionsStatistics")
+        public ThrottledSubmissionsStatistics throttledSubmissionsStatistics(
+            @Qualifier(ThrottledSubmissionsStore.BEAN_NAME)
+            final ObjectProvider<ThrottledSubmissionsStore<ThrottledSubmission>> throttledSubmissionStore) {
+            return new ThrottledSubmissionsStatistics(throttledSubmissionStore);
+        }
+
+        @Bean
+        @ConditionalOnEnabledHealthIndicator("authenticationThrottling")
+        @ConditionalOnMissingBean(name = "authenticationThrottlingHealthIndicator")
+        public HealthIndicator authenticationThrottlingHealthIndicator(
+            @Qualifier("throttledSubmissionsStatistics")
+            final ThrottledSubmissionsStatistics throttledSubmissionsStatistics,
+            final CasConfigurationProperties casProperties) {
+            return new AuthenticationThrottlingHealthIndicator(throttledSubmissionsStatistics, casProperties);
+        }
+
+        @Bean
+        @ConditionalOnMissingBean(name = "authenticationThrottlingMeterBinder")
+        public MeterBinder authenticationThrottlingMeterBinder(
+            @Qualifier("throttledSubmissionsStatistics")
+            final ThrottledSubmissionsStatistics throttledSubmissionsStatistics) {
+            return registry -> {
+                Gauge.builder(AuthenticationThrottlingMetrics.RECORDS, throttledSubmissionsStatistics, ThrottledSubmissionsStatistics::getRecords)
+                    .description("Records of authentication throttling")
+                    .tag("state", "all")
+                    .register(registry);
+                Gauge.builder(AuthenticationThrottlingMetrics.RECORDS, throttledSubmissionsStatistics, ThrottledSubmissionsStatistics::getLockedRecords)
+                    .description("Records of authentication throttling")
+                    .tag("state", "locked")
+                    .register(registry);
+            };
         }
     }
 

@@ -186,6 +186,41 @@ public abstract class AbstractThrottledSubmissionHandlerInterceptorAdapter
     }
 
     /**
+     * Why the request is refused, for the metrics of authentication throttling: {@code capacity} when the capacity for
+     * authentication requests is used up, {@code locked} while the lock of the record that throttles it is open,
+     * {@code in_progress} when only attempts in progress hold it back, and {@code failures} otherwise.
+     *
+     * @param request          the request
+     * @param capacityExceeded whether the request is throttled for capacity
+     * @return the cause
+     */
+    protected String getRefusalCause(final HttpServletRequest request, final boolean capacityExceeded) {
+        if (capacityExceeded) {
+            return "capacity";
+        }
+        val submission = (ThrottledSubmission) request.getAttribute(ThrottledSubmission.class.getSimpleName());
+        if (submission != null && submission.isStillInExpirationWindow()) {
+            return "locked";
+        }
+        if (submission == null && request.getAttribute(REQUEST_ATTRIBUTE_ACCOUNT_SUBMISSION) == null
+            && request.getAttribute(REQUEST_ATTRIBUTE_FULL_SUBMISSION) != null) {
+            return "in_progress";
+        }
+        return "failures";
+    }
+
+    /**
+     * Add to a counter of authentication throttling, when there is a meter registry.
+     *
+     * @param name   the name of the counter
+     * @param amount how much to add
+     * @param tags   the tags of the counter, as names and values
+     */
+    protected void recordMetric(final String name, final long amount, final String... tags) {
+        AuthenticationThrottlingMetrics.increment(configurationContext.getMeterRegistry(), name, amount, tags);
+    }
+
+    /**
      * Give back the count of the request's attempt, which did not fail. The default does nothing.
      *
      * @param request the request
@@ -217,6 +252,7 @@ public abstract class AbstractThrottledSubmissionHandlerInterceptorAdapter
             if (audited) {
                 recordThrottle(request);
             }
+            recordMetric(AuthenticationThrottlingMetrics.REFUSED, 1, "cause", getRefusalCause(request, capacityExceeded));
             updateThrottledSubmission(request);
             if (!capacityExceeded) {
                 getRetryAfter(request).ifPresent(wait -> response.setHeader(HttpHeaders.RETRY_AFTER, String.valueOf(wait.toSeconds())));

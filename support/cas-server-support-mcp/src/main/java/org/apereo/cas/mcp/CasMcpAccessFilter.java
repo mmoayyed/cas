@@ -7,6 +7,7 @@ import org.apereo.cas.mcp.audit.CasMcpOperation;
 import org.apereo.cas.throttle.ClientAddressThrottle;
 import org.apereo.cas.util.EncodingUtils;
 import org.apereo.cas.web.support.ThrottledSubmissionsStore;
+import io.micrometer.core.instrument.MeterRegistry;
 import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.RequiredArgsConstructor;
@@ -88,9 +89,11 @@ public class CasMcpAccessFilter extends OncePerRequestFilter {
 
     private final ObjectProvider<ThrottledSubmissionsStore> throttledSubmissionsStore;
 
+    private final ObjectProvider<MeterRegistry> meterRegistry;
+
     @Getter(value = AccessLevel.PRIVATE, lazy = true)
     private final ClientAddressThrottle clientAddressThrottle =
-        new ClientAddressThrottle(casProperties, throttledSubmissionsStore, THROTTLE_KEY_PREFIX);
+        new ClientAddressThrottle(casProperties, throttledSubmissionsStore, THROTTLE_KEY_PREFIX, meterRegistry);
 
     @Override
     protected boolean shouldNotFilter(final HttpServletRequest request) {

@@ -3,6 +3,7 @@ package org.apereo.cas.web.support;
 import module java.base;
 import org.apereo.cas.configuration.CasConfigurationProperties;
 import org.apereo.cas.throttle.BaseMappableThrottledSubmissionsStore;
+import com.hazelcast.aggregation.Aggregators;
 import com.hazelcast.map.IMap;
 import com.hazelcast.query.Predicates;
 import lombok.extern.slf4j.Slf4j;
@@ -26,6 +27,11 @@ public class HazelcastMapThrottledSubmissionsStore<T extends ThrottledSubmission
      * The field of a record that holds the client address, which the map indexes.
      */
     public static final String FIELD_CLIENT_IP_ADDRESS = "clientIpAddress";
+
+    /**
+     * The field of a record that holds the end of its lock, which locked records are counted by.
+     */
+    public static final String FIELD_EXPIRATION = "expiration";
 
     private static final long KEY_LOCK_LEASE_SECONDS = 10;
 
@@ -57,8 +63,20 @@ public class HazelcastMapThrottledSubmissionsStore<T extends ThrottledSubmission
      * node on every cleanup run.
      */
     @Override
-    public void release() {
+    public long release() {
         LOGGER.trace("Throttled submissions in Hazelcast expire on their own");
+        return 0;
+    }
+
+    /**
+     * Count the locked entries in the cluster with a query, rather than by pulling every entry to this node.
+     *
+     * @return the number of locked entries
+     */
+    @Override
+    public long countLocked() {
+        return ((IMap<String, T>) backingMap).aggregate(Aggregators.count(),
+            Predicates.greaterThan(FIELD_EXPIRATION, ZonedDateTime.now(Clock.systemUTC())));
     }
 
     /**

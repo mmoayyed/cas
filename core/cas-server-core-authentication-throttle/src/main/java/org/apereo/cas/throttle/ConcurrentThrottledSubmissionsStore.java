@@ -39,4 +39,15 @@ public class ConcurrentThrottledSubmissionsStore extends BaseMappableThrottledSu
     public boolean isExpiringOnItsOwn() {
         return true;
     }
+
+    /**
+     * How many records the store keeps, leaving out those that expired but were not yet evicted, which the size of
+     * the backing map still counts.
+     *
+     * @return the number of records
+     */
+    @Override
+    public long count() {
+        return entries().count();
+    }
 }

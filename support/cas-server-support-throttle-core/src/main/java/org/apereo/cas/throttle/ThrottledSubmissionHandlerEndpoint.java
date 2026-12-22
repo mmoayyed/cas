@@ -7,6 +7,7 @@ import org.apereo.cas.web.BaseCasRestActuatorEndpoint;
 import org.apereo.cas.web.support.ThrottledSubmission;
 import org.apereo.cas.web.support.ThrottledSubmissionHandlerInterceptor;
 import org.apereo.cas.web.support.ThrottledSubmissionsStore;
+import io.micrometer.core.instrument.MeterRegistry;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import lombok.extern.slf4j.Slf4j;
@@ -46,16 +47,19 @@ public class ThrottledSubmissionHandlerEndpoint extends BaseCasRestActuatorEndpo
     private final ObjectProvider<AuthenticationThrottlingExecutionPlan> authenticationThrottlingExecutionPlan;
     private final ObjectProvider<ThrottledSubmissionsStore<ThrottledSubmission>> throttledSubmissionsStore;
     private final ObjectProvider<AuditTrailExecutionPlan> auditTrailExecutionPlan;
+    private final ObjectProvider<MeterRegistry> meterRegistry;
 
     public ThrottledSubmissionHandlerEndpoint(final CasConfigurationProperties casProperties,
                                               final ConfigurableApplicationContext applicationContext,
                                               final ObjectProvider<AuthenticationThrottlingExecutionPlan> executionPlan,
                                               final ObjectProvider<ThrottledSubmissionsStore<ThrottledSubmission>> throttledSubmissionsStore,
-                                              final ObjectProvider<AuditTrailExecutionPlan> auditTrailExecutionPlan) {
+                                              final ObjectProvider<AuditTrailExecutionPlan> auditTrailExecutionPlan,
+                                              final ObjectProvider<MeterRegistry> meterRegistry) {
         super(casProperties, applicationContext);
         this.authenticationThrottlingExecutionPlan = executionPlan;
         this.throttledSubmissionsStore = throttledSubmissionsStore;
         this.auditTrailExecutionPlan = auditTrailExecutionPlan;
+        this.meterRegistry = meterRegistry;
     }
 
     /**
@@ -84,7 +88,8 @@ public class ThrottledSubmissionHandlerEndpoint extends BaseCasRestActuatorEndpo
      * interceptors as necessary. A username unlocks that user: every record submitted for it, matched the way
      * throttling matches usernames, regardless of case, accents and spacing, is removed, and how many were removed is answered.
      * Every removal, release or clearing is recorded in the audit trail under {@value #ACTION_THROTTLED_LOGIN_RELEASE},
-     * with the user that called the endpoint and what was removed.
+     * with the user that called the endpoint and what was removed, and the records an administrator removed are counted
+     * in the metrics of authentication throttling; records a release removes are counted as the cleanup's.
      *
      * @param clear    whether to clear the records rather than release them, when neither a username nor a key is given
      * @param key      the key of the record to remove
@@ -109,12 +114,17 @@ public class ThrottledSubmissionHandlerEndpoint extends BaseCasRestActuatorEndpo
                 .orElse(0L)
                 .longValue();
             recordRelease(request, "username=%s, removed=%s".formatted(auditedValue(username), removed));
+            countAdministrativeRelease(removed);
             return ResponseEntity.ok(Map.of("removed", removed));
         }
         if (StringUtils.isNotBlank(key)) {
-            throttledSubmissionsStore.getObject().remove(key);
+            val store = throttledSubmissionsStore.getObject();
+            val existed = store.contains(key);
+            store.remove(key);
             recordRelease(request, "key=" + auditedValue(key));
+            countAdministrativeRelease(existed ? 1 : 0);
         } else {
+            val cleared = clear ? throttledSubmissionsStore.getObject().count() : 0;
             val interceptors = authenticationThrottlingExecutionPlan.getObject().getAuthenticationThrottleInterceptors();
             interceptors
                 .stream()
@@ -128,8 +138,13 @@ public class ThrottledSubmissionHandlerEndpoint extends BaseCasRestActuatorEndpo
                     }
                 });
             recordRelease(request, clear ? "cleared all records" : "released records that no longer throttle");
+            countAdministrativeRelease(cleared);
         }
         return ResponseEntity.ok().build();
+    }
+
+    private void countAdministrativeRelease(final long removed) {
+        AuthenticationThrottlingMetrics.increment(meterRegistry, AuthenticationThrottlingMetrics.RELEASED, removed, "source", "admin");
     }
 
     private void recordRelease(final HttpServletRequest request, final String resource) {

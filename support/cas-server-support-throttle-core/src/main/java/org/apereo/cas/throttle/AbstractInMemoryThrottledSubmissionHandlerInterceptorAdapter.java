@@ -11,6 +11,7 @@ import org.apereo.cas.web.support.ThrottledSubmissionsStore;
 import lombok.extern.slf4j.Slf4j;
 import lombok.val;
 import org.apache.commons.lang3.StringUtils;
+import org.apache.commons.lang3.Strings;
 import org.jspecify.annotations.Nullable;
 import org.springframework.core.annotation.AnnotationAwareOrderComparator;
 import jakarta.servlet.http.HttpServletRequest;
@@ -69,10 +70,29 @@ public abstract class AbstractInMemoryThrottledSubmissionHandlerInterceptorAdapt
             if (usernameKey == null || confirmed == StringUtils.isNotBlank(submission.getUsername())) {
                 LOGGER.debug("Recording submission failure entry [{}]", submission);
                 store.recordFailure(submission, reserved.contains(submission.getKey()));
+                recordMetric(AuthenticationThrottlingMetrics.FAILURES, 1, "kind", getFailureKind(submission));
             } else if (reserved.contains(submission.getKey())) {
                 store.giveBack(submission);
             }
         });
+    }
+
+    /**
+     * The kind of a failed attempt, for the metrics of authentication throttling: {@code account} for a username from
+     * every client address, {@code unconfirmed} for a client address whose requests named a username that did not fail,
+     * {@code address} for a client address alone and {@code user} for a client address and username.
+     *
+     * @param submission the failed attempt
+     * @return the kind
+     */
+    protected static String getFailureKind(final ThrottledSubmission submission) {
+        if (AbstractThrottledSubmissionsStore.isAccountKey(submission)) {
+            return "account";
+        }
+        if (Strings.CS.startsWith(submission.getKey(), ThrottledSubmission.UNCONFIRMED_KEY_PREFIX)) {
+            return "unconfirmed";
+        }
+        return StringUtils.isBlank(submission.getUsername()) ? "address" : "user";
     }
 
     /**
@@ -292,6 +312,7 @@ public abstract class AbstractInMemoryThrottledSubmissionHandlerInterceptorAdapt
     protected @Nullable ThrottledSubmission updateThrottledSubmission(final HttpServletRequest request) {
         val locked = super.updateThrottledSubmission(request);
         if (locked != null) {
+            recordMetric(AuthenticationThrottlingMetrics.LOCKS, 1);
             throttledSubmissionReceivers.forEach(receiver -> {
                 try {
                     receiver.receive(locked);
@@ -307,7 +328,8 @@ public abstract class AbstractInMemoryThrottledSubmissionHandlerInterceptorAdapt
     public void release() {
         try {
             LOGGER.debug("Releasing throttled submissions...");
-            getConfigurationContext().getThrottledSubmissionStore().release();
+            val released = getConfigurationContext().getThrottledSubmissionStore().release();
+            recordMetric(AuthenticationThrottlingMetrics.RELEASED, released, "source", "cleanup");
         } finally {
             LOGGER.debug("Done releasing throttled entries.");
         }

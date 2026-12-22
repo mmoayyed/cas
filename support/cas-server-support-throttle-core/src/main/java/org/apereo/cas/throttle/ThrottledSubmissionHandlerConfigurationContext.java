@@ -5,6 +5,7 @@ import org.apereo.cas.audit.AuditTrailExecutionPlan;
 import org.apereo.cas.configuration.CasConfigurationProperties;
 import org.apereo.cas.web.support.ThrottledSubmission;
 import org.apereo.cas.web.support.ThrottledSubmissionsStore;
+import io.micrometer.core.instrument.MeterRegistry;
 import lombok.Getter;
 import lombok.Setter;
 import lombok.SuperBuilder;
@@ -40,4 +41,9 @@ public class ThrottledSubmissionHandlerConfigurationContext {
      * configuration refresh.
      */
     private final ObjectProvider<AuthenticationThrottlingExecutionPlan> authenticationThrottlingExecutionPlan;
+
+    /**
+     * The meter registry that the metrics of authentication throttling are counted in, if any.
+     */
+    private final ObjectProvider<MeterRegistry> meterRegistry;
 }

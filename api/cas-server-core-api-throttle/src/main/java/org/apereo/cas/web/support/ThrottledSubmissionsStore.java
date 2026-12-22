@@ -188,8 +188,30 @@ public interface ThrottledSubmissionsStore<T extends ThrottledSubmission> {
 
     /**
      * Release the records that can no longer throttle anyone.
+     *
+     * @return how many records were released; none for a store whose records expire on their own
      */
-    void release();
+    long release();
+
+    /**
+     * How many records the store keeps. The default reads every record; a store that can count its records without
+     * reading them counts them itself.
+     *
+     * @return the number of records
+     */
+    default long count() {
+        return entries().count();
+    }
+
+    /**
+     * How many records are locked now, their lock window still open. The default reads every record; a store that can
+     * count them without reading every record counts them itself.
+     *
+     * @return the number of locked records
+     */
+    default long countLocked() {
+        return entries().filter(ThrottledSubmission::isStillInExpirationWindow).count();
+    }
 
     /**
      * Clear all store records.

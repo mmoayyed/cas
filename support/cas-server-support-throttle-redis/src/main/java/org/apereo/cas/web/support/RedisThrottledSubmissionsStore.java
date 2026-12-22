@@ -360,8 +360,9 @@ public class RedisThrottledSubmissionsStore extends AbstractThrottledSubmissions
      * and a record another node rewrites is never removed on the strength of its old values.
      */
     @Override
-    public void release() {
+    public long release() {
         LOGGER.trace("Throttled submissions in Redis expire on their own");
+        return 0;
     }
 
     @Override
@@ -372,6 +373,16 @@ public class RedisThrottledSubmissionsStore extends AbstractThrottledSubmissions
     @Override
     public @Nullable ThrottledSubmission get(final String key) {
         return toThrottledSubmission(redisTemplate.<String, String>opsForHash().entries(KEY_PREFIX + key));
+    }
+
+    /**
+     * How many records the store keeps, by listing their keys without reading the records.
+     *
+     * @return the number of records
+     */
+    @Override
+    public long count() {
+        return redisTemplate.count(KEY_PREFIX + '*');
     }
 
     @Override
