@@ -285,14 +285,13 @@ class PalantirMcp {
 
     static drawConnection() {
         $("#mcpDetail .palantir-mcp__actions").prop("hidden", !PalantirMcp.connection);
-        const escape = escapePalantirMarkup;
         const catalog = PalantirMcp.catalog;
-        const meta = `<span class="palantir-mcp__meta"><i class="mdi mdi-server-network" aria-hidden="true"></i>${escape(catalog.name)} ${escape(catalog.version)} · Streamable HTTP</span>`;
+        const meta = palantirHtml`<span class="palantir-mcp__meta"><i class="mdi mdi-server-network" aria-hidden="true"></i>${catalog.name} ${catalog.version} · Streamable HTTP</span>`;
         if (!PalantirMcp.connection) {
             $("#mcpConnection").html(palantirHtml`
                 <span class="palantir-mcp__dot" aria-hidden="true"></span>
                 <span class="palantir-mcp__who">Not connected. Browse freely; connect to run anything.</span>
-                ${palantirHtml.raw(meta)}
+                ${meta}
                 <button type="button" class="palantir-button is-primary" data-mcp-action="connect"><i class="mdi mdi-connection" aria-hidden="true"></i>Connect</button>`);
             return;
         }
@@ -302,10 +301,10 @@ class PalantirMcp {
         $("#mcpConnection").html(palantirHtml`
             <span class="palantir-mcp__dot is-on" aria-hidden="true"></span>
             <span class="palantir-mcp__who">Connected as <strong>${PalantirMcp.connection.user}</strong>
-                ${admin ? palantirHtml.raw("<span class=\"palantir-mcp__chip is-read\"><i class=\"mdi mdi-shield-check-outline\" aria-hidden=\"true\"></i>MCP Admin</span>") : ""}
-                ${operator ? palantirHtml.raw("<span class=\"palantir-mcp__chip is-write\"><i class=\"mdi mdi-pencil-lock-outline\" aria-hidden=\"true\"></i>MCP Operator</span>") : ""}
+                ${admin ? palantirHtml`<span class="palantir-mcp__chip is-read"><i class="mdi mdi-shield-check-outline" aria-hidden="true"></i>MCP Admin</span>` : ""}
+                ${operator ? palantirHtml`<span class="palantir-mcp__chip is-write"><i class="mdi mdi-pencil-lock-outline" aria-hidden="true"></i>MCP Operator</span>` : ""}
             </span>
-            ${palantirHtml.raw(meta)}
+            ${meta}
             <button type="button" class="palantir-button" data-mcp-action="disconnect"><i class="mdi mdi-link-off" aria-hidden="true"></i>Disconnect</button>`);
     }
 
@@ -332,40 +331,39 @@ class PalantirMcp {
             element.setAttribute("aria-selected", String(on));
             element.setAttribute("tabindex", on ? "0" : "-1");
         });
-        const escape = escapePalantirMarkup;
         const item = entry.item;
         const chips = [];
         if (entry.type === "tool") {
             chips.push(entry.kind === "write"
-                ? "<span class=\"palantir-mcp__chip is-write\"><i class=\"mdi mdi-pencil-lock-outline\" aria-hidden=\"true\"></i>Changes CAS · asks to confirm</span>"
-                : "<span class=\"palantir-mcp__chip is-read\"><i class=\"mdi mdi-eye-outline\" aria-hidden=\"true\"></i>Reads only</span>");
-            chips.push(`<span class="palantir-mcp__chip"><i class="mdi mdi-account-key-outline" aria-hidden="true"></i>${escape(PalantirMcp.roleName(item.role))}</span>`);
+                ? palantirHtml`<span class="palantir-mcp__chip is-write"><i class="mdi mdi-pencil-lock-outline" aria-hidden="true"></i>Changes CAS · asks to confirm</span>`
+                : palantirHtml`<span class="palantir-mcp__chip is-read"><i class="mdi mdi-eye-outline" aria-hidden="true"></i>Reads only</span>`);
+            chips.push(palantirHtml`<span class="palantir-mcp__chip"><i class="mdi mdi-account-key-outline" aria-hidden="true"></i>${PalantirMcp.roleName(item.role)}</span>`);
             if (item.timeLimit) {
-                chips.push(`<span class="palantir-mcp__chip"><i class="mdi mdi-timer-outline" aria-hidden="true"></i>Time limit ${escape(item.timeLimit)} s</span>`);
+                chips.push(palantirHtml`<span class="palantir-mcp__chip"><i class="mdi mdi-timer-outline" aria-hidden="true"></i>Time limit ${item.timeLimit} s</span>`);
             }
             if (item.annotations?.openWorldHint) {
-                chips.push("<span class=\"palantir-mcp__chip\"><i class=\"mdi mdi-earth\" aria-hidden=\"true\"></i>Calls outside systems</span>");
+                chips.push(palantirHtml`<span class="palantir-mcp__chip"><i class="mdi mdi-earth" aria-hidden="true"></i>Calls outside systems</span>`);
             }
         } else if (item.mimeType) {
-            chips.push(`<span class="palantir-mcp__chip"><i class="mdi mdi-file-outline" aria-hidden="true"></i>${escape(item.mimeType)}</span>`);
+            chips.push(palantirHtml`<span class="palantir-mcp__chip"><i class="mdi mdi-file-outline" aria-hidden="true"></i>${item.mimeType}</span>`);
         }
         $("#mcpDetail").html(palantirHtml`
             <header class="palantir-mcp__head">
                 <h3><span class="palantir-mcp__icon is-${entry.kind}"><i class="mdi ${PalantirMcp.KINDS[entry.kind].icon}" aria-hidden="true"></i></span>${entry.name}</h3>
                 ${entry.title && entry.title !== entry.name ? palantirHtml`<p class="palantir-mcp__title">${entry.title}</p>` : ""}
                 <p class="palantir-mcp__description">${entry.description}</p>
-                ${chips.length > 0 ? palantirHtml`<div class="palantir-mcp__chips">${palantirHtml.raw(chips.join(""))}</div>` : ""}
+                ${chips.length > 0 ? palantirHtml`<div class="palantir-mcp__chips">${chips}</div>` : ""}
             </header>
             <div class="palantir-mcp__body">
                 <form class="palantir-mcp__form" novalidate>
                     <p class="palantir-mcp__label">${entry.type === "tool" ? "Parameters" : entry.type === "prompt" ? "Arguments" : entry.type === "template" ? "Address" : "Resource"}</p>
-                    <div class="palantir-mcp__fields">${palantirHtml.raw(PalantirMcp.fields(entry))}</div>
+                    <div class="palantir-mcp__fields">${PalantirMcp.fields(entry)}</div>
                     <pre class="ace-editor ace-relative palantir-mcp__json" id="mcpArgumentsJson" aria-label="Arguments as JSON" hidden></pre>
                     <div class="palantir-mcp__actions"${PalantirMcp.connection ? "" : " hidden"}>
                         <button type="submit" class="palantir-button is-primary"${PalantirMcp.connection && !PalantirMcp.isLocked(entry) ? "" : " disabled"}>
                             <i class="mdi mdi-play" aria-hidden="true"></i>${entry.type === "tool" ? "Run Tool" : entry.type === "prompt" ? "Get Prompt" : "Read Resource"}
                         </button>
-                        ${entry.type === "resource" ? "" : palantirHtml.raw("<button type=\"button\" class=\"palantir-button\" data-mcp-action=\"json\"><i class=\"mdi mdi-code-json\" aria-hidden=\"true\"></i>Edit as JSON</button>")}
+                        ${entry.type === "resource" ? "" : palantirHtml`<button type="button" class="palantir-button" data-mcp-action="json"><i class="mdi mdi-code-json" aria-hidden="true"></i>Edit as JSON</button>`}
                         <span class="palantir-mcp__note">${PalantirMcp.isLocked(entry) ? "Your MCP roles do not allow this tool." : "Ctrl+Enter runs"}</span>
                     </div>
                 </form>
@@ -400,38 +398,40 @@ class PalantirMcp {
      * @returns {string} the markup
      */
     static fields(entry) {
-        const escape = escapePalantirMarkup;
         if (entry.type === "resource") {
-            return `<p class="palantir-mcp__hint">Reads ${palantirCode(entry.name)}; it takes no arguments.</p>`;
+            return palantirHtml`<p class="palantir-mcp__hint">Reads ${palantirCode(entry.name)}; it takes no arguments.</p>`;
         }
         const parameters = PalantirMcp.parametersOf(entry);
         if (parameters.length === 0) {
-            return "<p class=\"palantir-mcp__hint\">It takes no arguments.</p>";
+            return palantirHtml`<p class="palantir-mcp__hint">It takes no arguments.</p>`;
         }
-        return parameters.map(parameter => {
+        return palantirHtml`${parameters.map(parameter => {
             const id = `mcpField-${parameter.name.replace(/[^A-Za-z0-9_-]/g, "_")}`;
             const label = camelcaseToTitleCase(parameter.name).replace(/\bId\b/g, "ID");
             const type = [].concat(parameter.schema.type ?? "string").find(value => value !== "null") ?? "string";
-            const common = `id="${id}" name="${escape(parameter.name)}" data-mcp-type="${escape(type)}"${parameter.required ? " required" : ""}`;
+            const required = parameter.required ? " required" : "";
             let control;
             if (Array.isArray(parameter.schema.enum)) {
-                control = `<select ${common}>${parameter.required ? "" : "<option value=\"\">Not set</option>"}${parameter.schema.enum
-                    .map(value => `<option value="${escape(value)}">${escape(value)}</option>`).join("")}</select>`;
+                control = palantirHtml`<select id="${id}" name="${parameter.name}" data-mcp-type="${type}"${required}>${parameter.required ? "" : palantirHtml`<option value="">Not set</option>`}${parameter.schema.enum
+                    .map(value => palantirHtml`<option value="${value}">${String(value)}</option>`)}</select>`;
             } else if (type === "boolean") {
-                control = `<select ${common}><option value="">Not set</option><option value="true">true</option><option value="false">false</option></select>`;
+                control = palantirHtml`<select id="${id}" name="${parameter.name}" data-mcp-type="${type}"${required}><option value="">Not set</option><option value="true">true</option><option value="false">false</option></select>`;
             } else if (type === "array" || type === "object") {
-                control = `<textarea ${common} rows="3" spellcheck="false" placeholder="${type === "array" ? "One value per line, or a JSON array" : "A JSON object"}"></textarea>`;
+                control = palantirHtml`<textarea id="${id}" name="${parameter.name}" data-mcp-type="${type}"${required} rows="3" spellcheck="false" placeholder="${type === "array" ? "One value per line, or a JSON array" : "A JSON object"}"></textarea>`;
+            } else if (parameter.schema.default === undefined) {
+                control = palantirHtml`<input id="${id}" name="${parameter.name}" data-mcp-type="${type}"${required} type="${type === "integer" || type === "number" ? "number" : "text"}" autocomplete="off"
+                    >`;
             } else {
-                control = `<input ${common} type="${type === "integer" || type === "number" ? "number" : "text"}" autocomplete="off"
-                    ${parameter.schema.default === undefined ? "" : `value="${escape(parameter.schema.default)}"`}>`;
+                control = palantirHtml`<input id="${id}" name="${parameter.name}" data-mcp-type="${type}"${required} type="${type === "integer" || type === "number" ? "number" : "text"}" autocomplete="off"
+                    value="${parameter.schema.default}">`;
             }
-            return `
+            return palantirHtml`
                 <div class="palantir-mcp__field">
-                    <label for="${id}">${escape(label)} <em>${parameter.required ? "required" : "optional"} · ${escape(type)}</em></label>
+                    <label for="${id}">${label} <em>${parameter.required ? "required" : "optional"} · ${type}</em></label>
                     ${control}
-                    ${parameter.schema.description ? `<p class="palantir-mcp__hint">${escape(parameter.schema.description)}</p>` : ""}
+                    ${parameter.schema.description ? palantirHtml`<p class="palantir-mcp__hint">${parameter.schema.description}</p>` : ""}
                 </div>`;
-        }).join("");
+        })}`;
     }
 
     /**

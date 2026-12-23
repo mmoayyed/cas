@@ -264,8 +264,8 @@ class PalantirSsoSessions {
         const method = [].concat(authentication.authenticationMethod ?? authentication.successfulAuthenticationHandlers ?? [])[0];
         const clientIp = authentication.clientIpAddress?.[0];
         const principal = session.authenticated_principal;
-        const details = [["User", principal, "", palantirHtml.raw(PalantirEntityLinks.user(principal))], ["Signed In", palantirRecordWhen(date), "is-text"],
-            ["Method", method, ""], ["Ticket", ticket, "is-wrap", palantirHtml.raw(PalantirEntityLinks.ticket(ticket))]]
+        const details = [["User", principal, "", PalantirEntityLinks.user(principal)], ["Signed In", palantirRecordWhen(date), "is-text"],
+            ["Method", method, ""], ["Ticket", ticket, "is-wrap", PalantirEntityLinks.ticket(ticket)]]
             .filter(([, value]) => value !== undefined && value !== null && String(value).trim() !== "");
         const shown = applications.slice(0, 3);
         return palantirHtml`
@@ -287,7 +287,7 @@ class PalantirSsoSessions {
             ${shown.length > 0 && palantirHtml`
                 <p class="palantir-record-card__label">Applications</p>
                 <ul class="palantir-record-card__apps">
-                    ${shown.map(url => palantirHtml`<li title="${url}"><i class="mdi mdi-web" aria-hidden="true"></i>${palantirHtml.raw(PalantirEntityLinks.service(url, palantirHtml`<span>${url}</span>`))}</li>`)}
+                    ${shown.map(url => palantirHtml`<li title="${url}"><i class="mdi mdi-web" aria-hidden="true"></i>${PalantirEntityLinks.service(url, palantirHtml`<span>${url}</span>`)}</li>`)}
                     ${applications.length > shown.length && palantirHtml`<li class="is-more">and ${applications.length - shown.length} more</li>`}
                 </ul>`}
             ${details.length > 0 && palantirHtml`<dl class="palantir-record-card__details">${details.map(([label, value, style, markup]) => palantirHtml`

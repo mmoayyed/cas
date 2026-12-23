@@ -505,7 +505,7 @@ class PalantirTicketBrowser {
 
     static badge(prefix) {
         const kind = String(prefix ?? "").toLowerCase();
-        return `<span class="palantir-tickets__badge is-${escapePalantirMarkup(kind)}">${escapePalantirMarkup(prefix ?? "")}</span>`;
+        return palantirHtml`<span class="palantir-tickets__badge is-${kind}">${prefix ?? ""}</span>`;
     }
 
     static time(value, type) {
@@ -644,7 +644,6 @@ class PalantirTicketBrowser {
         PalantirTicketBrowser.selected = ticket;
         $("#ticketsTable tbody tr").removeClass("is-selected");
         $(`#ticketsTable tbody tr[data-ticket-key="${CSS.escape(key)}"]`).addClass("is-selected");
-        const escape = escapePalantirMarkup;
         const now = Date.now();
         const status = PalantirTicketBrowser.status(ticket);
         const total = ticket.expiresAt !== null && ticket.created !== null ? ticket.expiresAt - ticket.created : null;
@@ -654,25 +653,24 @@ class PalantirTicketBrowser {
             ticket.idle && ticket.idle !== ticket.live ? `Idle limit ${PalantirDurations.exact(ticket.idle * 1000)}` : null,
             ticket.rememberMe ? "Remember Me" : null
         ].filter(Boolean);
-        const stat = (label, time) => `<div class="palantir-ticket-panel__stat"><span>${escape(label)}</span>
-            <strong title="${time === null ? "" : escape(palantirRecordWhen(new Date(time)))}">${time === null ? "-" : escape(palantirRecordAgo(new Date(time)))}</strong></div>`;
+        const stat = (label, time) => palantirHtml`<div class="palantir-ticket-panel__stat"><span>${label}</span>
+            <strong title="${time === null ? "" : palantirRecordWhen(new Date(time))}">${time === null ? "-" : palantirRecordAgo(new Date(time))}</strong></div>`;
         const initials = String(ticket.user ?? "?").replace(/[^A-Za-z0-9]/g, "").slice(0, 2).toUpperCase() || "?";
         const signedIn = [
             ticket.signedIn ? palantirRecordWhen(new Date(ticket.signedIn)) : null,
             ticket.ipAddress ? ticket.ipAddress : null
-        ].filter(Boolean).map(escape).join(" · ");
+        ].filter(Boolean).join(" · ");
         const issued = [
-            ticket.service ? `<li><i class="mdi mdi-application-outline" aria-hidden="true"></i>${PalantirEntityLinks.service(ticket.service, escape(ticket.service))}</li>` : "",
-            ticket.client && ticket.client !== ticket.service ? `<li><i class="mdi mdi-key-outline" aria-hidden="true"></i>Client ${palantirCode(ticket.client)}</li>` : ""
-        ].join("");
+            ticket.service ? palantirHtml`<li><i class="mdi mdi-application-outline" aria-hidden="true"></i>${PalantirEntityLinks.service(ticket.service, escapePalantirMarkup(ticket.service))}</li>` : "",
+            ticket.client && ticket.client !== ticket.service ? palantirHtml`<li><i class="mdi mdi-key-outline" aria-hidden="true"></i>Client ${palantirCode(ticket.client)}</li>` : ""
+        ].filter(Boolean);
         const granted = [...ticket.services.map(entry => ({...entry, kind: "ST"})), ...ticket.proxies.map(entry => ({...entry, kind: "PGT"}))];
-        const chips = (values, icon) => values.length === 0 ? "" : `<div class="palantir-ticket-panel__chips">${values
-            .map(value => `<span class="palantir-ticket-panel__chip">${icon ? `<i class="mdi ${icon}" aria-hidden="true"></i>` : ""}${escape(value)}</span>`)
-            .join("")}</div>`;
+        const chips = (values, icon) => values.length === 0 ? "" : palantirHtml`<div class="palantir-ticket-panel__chips">${values
+            .map(value => palantirHtml`<span class="palantir-ticket-panel__chip">${icon ? palantirHtml`<i class="mdi ${icon}" aria-hidden="true"></i>` : ""}${value}</span>`)}</div>`;
         const tgt = ticket.prefix === "TGT";
         $("#ticketDetailBody").html(palantirHtml`
             <header class="palantir-ticket-panel__head">
-                <div class="palantir-ticket-panel__kind">${palantirHtml.raw(PalantirTicketBrowser.badge(ticket.prefix))}
+                <div class="palantir-ticket-panel__kind">${PalantirTicketBrowser.badge(ticket.prefix)}
                     <span>${PalantirTicketBrowser.kindName(ticket.prefix)}</span></div>
                 <button type="button" class="palantir-icon-button" data-ticket-action="close" title="Close" aria-label="Close the Ticket">
                     <i class="mdi mdi-close" aria-hidden="true"></i></button>
@@ -690,8 +688,8 @@ class PalantirTicketBrowser {
                 ${limits.length === 0 ? "" : palantirHtml`<div class="palantir-ticket-panel__limits">${limits.map(limit => palantirHtml`<span>${limit}</span>`)}</div>`}
             </section>
             <div class="palantir-ticket-panel__stats">
-                ${palantirHtml.raw(stat("Created", ticket.created))}
-                ${palantirHtml.raw(stat("Last Used", ticket.lastUsed))}
+                ${stat("Created", ticket.created)}
+                ${stat("Last Used", ticket.lastUsed)}
                 <div class="palantir-ticket-panel__stat"><span>Uses</span><strong>${ticket.uses}</strong></div>
             </div>
             ${ticket.user ? palantirHtml`
@@ -699,22 +697,22 @@ class PalantirTicketBrowser {
                 <h5>Signed In As</h5>
                 <div class="palantir-ticket-panel__user">
                     <span class="palantir-ticket-panel__avatar" aria-hidden="true">${initials}</span>
-                    <div>${palantirHtml.raw(PalantirEntityLinks.user(ticket.user, escape(ticket.user)))}${signedIn ? palantirHtml`<small>${palantirHtml.raw(signedIn)}</small>` : ""}</div>
+                    <div>${PalantirEntityLinks.user(ticket.user, escapePalantirMarkup(ticket.user))}${signedIn ? palantirHtml`<small>${signedIn}</small>` : ""}</div>
                 </div>
-                ${palantirHtml.raw(chips(ticket.methods, "mdi-shield-key-outline"))}
+                ${chips(ticket.methods, "mdi-shield-key-outline")}
             </section>` : ""}
-            ${issued || ticket.scopes.length > 0 ? palantirHtml`
+            ${issued.length > 0 || ticket.scopes.length > 0 ? palantirHtml`
             <section class="palantir-ticket-panel__section">
                 <h5>Issued For</h5>
-                <ul class="palantir-ticket-panel__list">${palantirHtml.raw(issued)}</ul>
-                ${palantirHtml.raw(chips(ticket.scopes))}
+                <ul class="palantir-ticket-panel__list">${issued}</ul>
+                ${chips(ticket.scopes)}
             </section>` : ""}
             ${granted.length === 0 ? "" : palantirHtml`
             <section class="palantir-ticket-panel__section">
                 <h5>Tickets It Granted <span class="palantir-ticket-panel__count">${granted.length}</span></h5>
-                <ul class="palantir-ticket-panel__list">${granted.map(entry => palantirHtml`<li>${palantirHtml.raw(PalantirTicketBrowser.badge(entry.kind))}
+                <ul class="palantir-ticket-panel__list">${granted.map(entry => palantirHtml`<li>${PalantirTicketBrowser.badge(entry.kind)}
                     <code>${PalantirTicketBrowser.mask(entry.id)}</code>
-                    ${entry.url ? palantirHtml.raw(PalantirEntityLinks.service(entry.url, escape(entry.url))) : ""}</li>`)}</ul>
+                    ${entry.url ? PalantirEntityLinks.service(entry.url, escapePalantirMarkup(entry.url)) : ""}</li>`)}</ul>
             </section>`}
             <footer class="palantir-ticket-panel__actions">
                 <button type="button" class="palantir-button" data-ticket-action="json"><i class="mdi mdi-code-json" aria-hidden="true"></i>Show JSON</button>

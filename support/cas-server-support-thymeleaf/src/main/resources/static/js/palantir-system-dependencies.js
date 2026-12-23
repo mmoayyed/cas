@@ -203,7 +203,7 @@ function renderVulnerabilitySeverityBreakdown(vulnerabilities) {
     const rows = levels.map(level => {
         const count = counts[level];
         const width = count > 0 ? Math.max(2, (count / maxCount) * 100) : 0;
-        return `
+        return palantirHtml`
             <div class="cas-vulnerability-breakdown-row">
                 <span class="cas-vulnerability-breakdown-label severity-${level}">${labels[level]}</span>
                 <span class="cas-vulnerability-breakdown-track">
@@ -211,10 +211,10 @@ function renderVulnerabilitySeverityBreakdown(vulnerabilities) {
                 </span>
                 <span class="cas-vulnerability-breakdown-count">${count}</span>
             </div>`;
-    }).join("");
+    });
     $("#casVulnerabilitiesSeverityBreakdown").html(palantirHtml`
         <div class="cas-vulnerability-breakdown-title">Severity breakdown</div>
-        <div class="cas-vulnerability-breakdown-body">${palantirHtml.raw(rows)}</div>`);
+        <div class="cas-vulnerability-breakdown-body">${rows}</div>`);
     showElements($("#casVulnerabilitiesSeverityBreakdown"));
 }
 

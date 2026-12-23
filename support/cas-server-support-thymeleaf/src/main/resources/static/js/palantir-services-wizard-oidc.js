@@ -217,11 +217,11 @@ function createRegisteredServiceClientSecretsField(containerId) {
 /**
  * A text field of a client secret row, with its button, if any, next to the field and lined up with its input.
  *
- * @param options the field's id, label, input type, classes and title, and the markup of its button
+ * @param options the field's id, label, input type, classes and title, and the markup of its button, made with palantirHtml
  * @returns {string} the markup
  */
 function createClientSecretTextField({id, label, type = "text", cssClasses = "", title = "", action = ""}) {
-    return `
+    return palantirHtml`
         <div class="registered-service-client-secret-field">
             <label for="${id}"
                    class="mdc-text-field mdc-text-field--outlined mdc-text-field--with-trailing-icon control-label ${cssClasses}">
@@ -267,33 +267,33 @@ function addRegisteredServiceClientSecretRow(secret = {}) {
 
     const row = $(palantirHtml`
         <div class="registered-service-client-secret-row" id="${rowId}">
-            ${palantirHtml.raw(createClientSecretTextField({
+            ${createClientSecretTextField({
                 id: secretId,
                 label: "Client Secret",
                 type: "password",
                 cssClasses: "registered-service-client-secret-value",
                 title: "Define a client secret for this OAuth/OpenID Connect relying party.",
-                action: `<button class="mdc-button mdc-input-group-append mdc-icon-button registered-service-client-secret-action"
+                action: palantirHtml`<button class="mdc-button mdc-input-group-append mdc-icon-button registered-service-client-secret-action"
                                  id="${generateButtonId}"
                                  type="button"
                                  title="Generate a client secret">
                              <i class="mdi mdi-refresh" aria-hidden="true"></i>
                              <span class="sr-only">Generate Client Secret</span>
                          </button>`
-            }))}
-            ${palantirHtml.raw(createClientSecretTextField({
+            })}
+            ${createClientSecretTextField({
                 id: expirationDateId,
                 label: "Expiration Date",
                 cssClasses: "jquery-datepicker registered-service-client-secret-expiration-date",
                 title: "Select the client secret expiration date. Leave empty for no expiration.",
-                action: `<button class="mdc-button mdc-input-group-append mdc-icon-button registered-service-client-secret-action is-remove"
+                action: palantirHtml`<button class="mdc-button mdc-input-group-append mdc-icon-button registered-service-client-secret-action is-remove"
                                  id="${removeButtonId}"
                                  type="button"
                                  title="Remove this client secret">
                              <i class="mdi mdi-minus" aria-hidden="true"></i>
                              <span class="sr-only">Remove Client Secret</span>
                          </button>`
-            }))}
+            })}
         </div>`);
 
     decoratePalantirInputIcons(row[0]);

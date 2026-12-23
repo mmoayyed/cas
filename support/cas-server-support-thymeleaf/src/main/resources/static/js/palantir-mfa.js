@@ -504,7 +504,7 @@ class PalantirMfaProviders {
     }
 
     static fact(label, value, title = "") {
-        return `<div class="palantir-mfa-providers__fact" title="${escapePalantirMarkup(title)}"><small>${escapePalantirMarkup(label)}</small><strong>${escapePalantirMarkup(value)}</strong></div>`;
+        return palantirHtml`<div class="palantir-mfa-providers__fact" title="${title}"><small>${label}</small><strong>${value}</strong></div>`;
     }
 
     /**
@@ -596,7 +596,6 @@ class PalantirMfaProviders {
     }
 
     static renderDetail() {
-        const escape = escapePalantirMarkup;
         const provider = PalantirMfaProviders.current();
         const detail = $("#mfaProviderDetail");
         let tableState = null;
@@ -638,12 +637,12 @@ class PalantirMfaProviders {
             provider.metadata.size > 0
                 ? PalantirMfaProviders.fact("Changed Settings", `${changedCount} of ${total}`, "Settings whose value differs from their default")
                 : PalantirMfaProviders.fact("Settings Set", String(provider.settings.length), "Without the configuration metadata, defaults are not known")
-        ].join("");
+        ];
         const entries = [
             ...settings.map(setting => PalantirMfaProviders.settingEntry(provider, setting, false)),
             ...unset.map(entry => PalantirMfaProviders.settingEntry(provider, entry, true))
         ];
-        const table = entries.length === 0 ? "" : `
+        const table = entries.length === 0 ? "" : palantirHtml`
             <table id="mfaProviderSettingsTable" class="mdc-data-table__table table table-striped noborder">
                 <thead>
                 <tr class="mdc-data-table__header-row">
@@ -657,8 +656,8 @@ class PalantirMfaProviders {
                 <tbody class="mdc-data-table__content"></tbody>
             </table>`;
         const empty = provider.settingsError
-            ? `<p class="palantir-empty-state">${escape(provider.settingsError)}</p>`
-            : `<p class="palantir-empty-state">${PalantirMfaProviders.term() === "" ? "Every setting of this provider has its default value." : "No setting matches that filter."}</p>`;
+            ? palantirHtml`<p class="palantir-empty-state">${provider.settingsError}</p>`
+            : palantirHtml`<p class="palantir-empty-state">${PalantirMfaProviders.term() === "" ? "Every setting of this provider has its default value." : "No setting matches that filter."}</p>`;
         detail.html(palantirHtml`
             <header class="palantir-mfa-providers__head">
                 <span class="palantir-mfa-providers__badge is-large" aria-hidden="true">${PalantirMfaProviders.initials(provider.name)}</span>
@@ -674,9 +673,9 @@ class PalantirMfaProviders {
                     ${CasActuatorEndpoints.mfaDevices() && !$("#mfaDevicesTab").parent().hasClass("d-none") ? palantirHtml`<button type="button" class="palantir-button" data-mfa-provider-action="devices"><i class="mdi mdi-cellphone-link" aria-hidden="true"></i>Devices</button>` : ""}
                 </div>
             </header>
-            <div class="palantir-mfa-providers__facts">${palantirHtml.raw(facts)}</div>
-            ${isDuo ? palantirHtml.raw(PalantirMfaProviders.duoAccountSection(provider)) : ""}
-            ${palantirHtml.raw(table || empty)}
+            <div class="palantir-mfa-providers__facts">${facts}</div>
+            ${isDuo ? PalantirMfaProviders.duoAccountSection(provider) : ""}
+            ${table || empty}
             ${PalantirMfaProviders.unsetCount(provider) > 0 || PalantirMfaProviders.showUnset ? palantirHtml`<footer class="palantir-mfa-providers__footer">
                 <button type="button" class="palantir-mfa-providers__link" data-mfa-provider-action="unset">${PalantirMfaProviders.showUnset
             ? "Show only the settings that are set" : `Also show the ${PalantirMfaProviders.unsetCount(provider)} settings left at their default`}</button>
@@ -963,17 +962,16 @@ class PalantirMfaProviders {
         if (!CasActuatorEndpoints.duoAccountStatus() && !CasActuatorEndpoints.duoAdmin()) {
             return "";
         }
-        const escape = escapePalantirMarkup;
         const state = PalantirMfaProviders.duoAccountOf(provider);
         let result = "";
         if (state.loading) {
-            result = `<p class="palantir-mfa-duo__note">Asking Duo about ${escape(state.username)}…</p>`;
+            result = palantirHtml`<p class="palantir-mfa-duo__note">Asking Duo about ${state.username}…</p>`;
         } else if (state.error) {
-            result = `<p class="palantir-mfa-duo__note is-alert">${escape(state.error)}</p>`;
+            result = palantirHtml`<p class="palantir-mfa-duo__note is-alert">${state.error}</p>`;
         } else if (state.username !== "") {
             result = PalantirMfaProviders.duoAccountResult(provider, state);
         }
-        return `
+        return palantirHtml`
             <section class="palantir-mfa-providers__group palantir-mfa-duo" aria-label="Duo account">
                 <h4>Duo Account</h4>
                 <form class="palantir-mfa-duo__lookup" data-mfa-duo-form="lookup">
@@ -981,7 +979,7 @@ class PalantirMfaProviders {
                         <span class="palantir-sr-only">Username to look up in Duo Security</span>
                         <i class="mdi mdi-account-search-outline" aria-hidden="true"></i>
                         <input type="search" id="mfaDuoUsername" placeholder="Username" autocomplete="off" spellcheck="false"
-                               value="${escape(state.typed)}"/>
+                               value="${state.typed}"/>
                     </label>
                     <button type="submit" class="palantir-button"${state.loading ? " disabled" : ""}>
                         <i class="mdi mdi-magnify" aria-hidden="true"></i>Look Up</button>
@@ -991,20 +989,19 @@ class PalantirMfaProviders {
     }
 
     static duoAccountResult(provider, state) {
-        const escape = escapePalantirMarkup;
         const account = state.account;
         const signIn = state.status ? PalantirMfaProviders.DUO_STATUSES[state.status.status] ?? PalantirMfaProviders.DUO_STATUSES.AUTH : null;
-        const signInMarkup = signIn ? `
+        const signInMarkup = signIn ? palantirHtml`
             <div class="palantir-mfa-duo__status">
-                <span class="palantir-mfa-providers__chip ${signIn.style}" title="${escape(signIn.title)}">${escape(signIn.text)}</span>
-                <span>${escape(state.status.message || signIn.title)}</span>
-                ${/^https:\/\//i.test(String(state.status.enrollPortalUrl ?? "")) ? `<a href="${escape(state.status.enrollPortalUrl)}" target="_blank" rel="noopener noreferrer">Enrollment Page</a>` : ""}
+                <span class="palantir-mfa-providers__chip ${signIn.style}" title="${signIn.title}">${signIn.text}</span>
+                <span>${state.status.message || signIn.title}</span>
+                ${/^https:\/\//i.test(String(state.status.enrollPortalUrl ?? "")) ? palantirHtml`<a href="${state.status.enrollPortalUrl}" target="_blank" rel="noopener noreferrer">Enrollment Page</a>` : ""}
             </div>` : "";
         if (!account) {
             const missing = state.adminError || (state.adminAnswered
                 ? `Duo's Admin API has no account named ${state.username}, or the Admin API is not set up for this provider.`
                 : "");
-            return `${signInMarkup}${missing ? `<p class="palantir-mfa-duo__note">${escape(missing)}</p>` : ""}`;
+            return palantirHtml`${signInMarkup}${missing ? palantirHtml`<p class="palantir-mfa-duo__note">${missing}</p>` : ""}`;
         }
         const name = account.realName || [account.firstName, account.lastName].filter(Boolean).join(" ") || "—";
         const lastLogin = PalantirMfaProviders.duoDate(account.lastLogin);
@@ -1018,35 +1015,35 @@ class PalantirMfaProviders {
             PalantirMfaProviders.fact("Last Login", lastLogin.day, lastLogin.full),
             PalantirMfaProviders.fact("Created", created.day, created.full),
             PalantirMfaProviders.fact("Bypass Codes", String((account.bypassCodes ?? []).length), "Bypass codes the user has not used up")
-        ].join("");
-        const devices = (account.devices ?? []).map(device => `
+        ];
+        const devices = (account.devices ?? []).map(device => palantirHtml`
             <li><i class="mdi ${String(device.type ?? "").toLowerCase() === "mobile" ? "mdi-cellphone" : "mdi-phone"}" aria-hidden="true"></i>
-                <span>${escape(device.name || device.model || device.type || "Device")}</span>
-                <small>${escape([device.number, device.platform, device.activated ? "activated" : "not activated"].filter(Boolean).join(" · "))}</small></li>`).join("");
-        const groups = (account.groups ?? []).map(group => `<span class="palantir-tag">${escape(group.name)}</span>`).join("");
+                <span>${device.name || device.model || device.type || "Device"}</span>
+                <small>${[device.number, device.platform, device.activated ? "activated" : "not activated"].filter(Boolean).join(" · ")}</small></li>`);
+        const groups = (account.groups ?? []).map(group => palantirHtml`<span class="palantir-tag">${group.name}</span>`);
         const editable = Boolean(CasActuatorEndpoints.duoAdmin());
         const statusChoice = ["AUTH", "ALLOW", "DENY"].includes(account.status) ? account.status : "AUTH";
-        const edit = state.editing ? `
+        const edit = state.editing ? palantirHtml`
             <form class="palantir-mfa-duo__edit" data-mfa-duo-form="edit">
                 <label><span>Status</span>
                     <select name="status">
-                        ${["AUTH", "ALLOW", "DENY"].map(value => `<option value="${value}"${value === statusChoice ? " selected" : ""}>${escape(PalantirMfaProviders.DUO_STATUSES[value].text)}</option>`).join("")}
+                        ${["AUTH", "ALLOW", "DENY"].map(value => palantirHtml`<option value="${value}"${value === statusChoice ? " selected" : ""}>${PalantirMfaProviders.DUO_STATUSES[value].text}</option>`)}
                     </select></label>
-                <label><span>First Name</span><input name="firstName" type="text" autocomplete="off" value="${escape(account.firstName ?? "")}"/></label>
-                <label><span>Last Name</span><input name="lastName" type="text" autocomplete="off" value="${escape(account.lastName ?? "")}"/></label>
-                <label><span>Email</span><input name="email" type="email" autocomplete="off" value="${escape(account.email ?? "")}"/></label>
+                <label><span>First Name</span><input name="firstName" type="text" autocomplete="off" value="${account.firstName ?? ""}"/></label>
+                <label><span>Last Name</span><input name="lastName" type="text" autocomplete="off" value="${account.lastName ?? ""}"/></label>
+                <label><span>Email</span><input name="email" type="email" autocomplete="off" value="${account.email ?? ""}"/></label>
                 <p class="palantir-mfa-duo__note">A field left empty keeps what Duo has.</p>
                 <div class="palantir-mfa-duo__actions">
                     <button type="button" class="palantir-button" data-mfa-provider-action="duo-cancel">Cancel</button>
                     <button type="submit" class="palantir-button" data-palantir-write="duoAdmin"><i class="mdi mdi-content-save-outline" aria-hidden="true"></i>Save</button>
                 </div>
             </form>` : "";
-        return `
+        return palantirHtml`
             ${signInMarkup}
             <div class="palantir-mfa-providers__facts">${facts}</div>
-            ${devices ? `<ul class="palantir-mfa-duo__devices" aria-label="Devices">${devices}</ul>` : ""}
-            ${groups ? `<div class="palantir-mfa-duo__groups" aria-label="Groups">${groups}</div>` : ""}
-            ${editable && !state.editing ? `<div class="palantir-mfa-duo__actions">
+            ${devices.length > 0 ? palantirHtml`<ul class="palantir-mfa-duo__devices" aria-label="Devices">${devices}</ul>` : ""}
+            ${groups.length > 0 ? palantirHtml`<div class="palantir-mfa-duo__groups" aria-label="Groups">${groups}</div>` : ""}
+            ${editable && !state.editing ? palantirHtml`<div class="palantir-mfa-duo__actions">
                 <button type="button" class="palantir-button" data-palantir-write="duoAdmin" data-mfa-provider-action="duo-bypass">
                     <i class="mdi mdi-ticket-confirmation-outline" aria-hidden="true"></i>Create Bypass Codes</button>
                 <button type="button" class="palantir-button" data-palantir-write="duoAdmin" data-mfa-provider-action="duo-edit">

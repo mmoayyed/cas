@@ -1160,18 +1160,18 @@ class PalantirEntityLinks {
      * @returns {string} the markup
      */
     static link(kind, value, content = null, style = "") {
-        const shown = content ?? escapePalantirMarkup(value);
+        const shown = palantirHtml.raw(content ?? escapePalantirMarkup(value));
         if (!PalantirEntityLinks.linkable(kind, value)) {
-            return shown;
+            return palantirHtml`${shown}`;
         }
         const entry = PalantirEntityLinks.KINDS[kind];
         const text = String(value).trim();
         if (entry.href === null) {
-            return `<button type="button" class="palantir-entity-link ${style}" data-palantir-open="${kind}"
-                   data-palantir-target="${escapePalantirMarkup(text)}" title="${escapePalantirMarkup(entry.title(text))}">${shown}</button>`;
+            return palantirHtml`<button type="button" class="palantir-entity-link ${style}" data-palantir-open="${kind}"
+                   data-palantir-target="${text}" title="${entry.title(text)}">${shown}</button>`;
         }
-        return `<a class="palantir-entity-link ${style}" href="${escapePalantirMarkup(entry.href(text))}" data-palantir-open="${kind}"
-                   data-palantir-target="${escapePalantirMarkup(text)}" title="${escapePalantirMarkup(entry.title(text))}">${shown}</a>`;
+        return palantirHtml`<a class="palantir-entity-link ${style}" href="${entry.href(text)}" data-palantir-open="${kind}"
+                   data-palantir-target="${text}" title="${entry.title(text)}">${shown}</a>`;
     }
 
     static user(username, content = null) {

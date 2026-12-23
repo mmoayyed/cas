@@ -755,8 +755,9 @@ The [MCP server](../installation/Admin-MCP-Server.html) offers more tools, promp
   and tenant of the last one; the tenant only when attempts were made in a tenant.
 - {: .fixed data-area="ui"} [Palantir](../installation/Admin-Dashboard.html) sends OpenID Connect client credentials
   in the encoding the token endpoint expects, filters audit records by their action before counting them, refreshes
-  Heimdall only while it is shown, escapes values from CAS in more of its messages, and shows the client IP address
-  on the System page in the same box as the other server facts.
+  Heimdall only while it is shown, escapes values from CAS in more of its messages and builds all of its pages with
+  values escaped by default, and shows the client IP address on the System page in the same box as the other server
+  facts.
 
 ### Service Registries
 {: .fixed data-area="services"}

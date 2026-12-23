@@ -309,8 +309,11 @@ General view, theme and template rules are in the `cas-ui` skill.
   attributes, so write `${value}`, not `${escapePalantirMarkup(value)}`. Nested `palantirHtml` templates and arrays of
   them (`${items.map(item => palantirHtml`<li>${item}</li>`)}`, no `.join("")`) go in as markup when built in the same
   step (no `await` between); between tags `null`, `undefined` and `false` write nothing. Inside a tag (attribute
-  values) every value is escaped text, made markup included, and booleans print, so `aria-checked="${checked}"` works. Markup from a helper not yet built with
-  `palantirHtml` goes in through `palantirHtml.raw(…)`; convert the helper when its page is touched and drop the `raw`.
+  values) every value is escaped text, made markup included, and booleans print, so `aria-checked="${checked}"` works. Every
+  markup helper returns `palantirHtml` output (a helper whose result is also used outside templates, such as a table cell,
+  returns ``palantirHtml`${parts}` `` over an array rather than a joined string); `palantirHtml.raw` is left only for markup
+  given as a parameter (`PalantirEntityLinks.link` content) and for an already escaped lone value.
+  Attribute fragments such as ` disabled title="…"` cannot be a value inside a tag: write the tag once per variant.
   A lone value as text is `escapePalantirMarkup(value)`, never ``palantirHtml`${value}` ``, which would let text equal
   to markup made in the same step through unescaped.
 - A page's `initialize*Operations` function stays a short entry point; the work lives in static classes per panel

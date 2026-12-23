@@ -2057,7 +2057,7 @@ function palantirTextColumn(data, type) {
  */
 function palantirCode(value) {
     const text = value === null || value === undefined ? "" : typeof value === "object" ? JSON.stringify(value) : String(value);
-    return `<code>${escapePalantirMarkup(text)}</code>`;
+    return palantirHtml`<code>${text}</code>`;
 }
 
 /**

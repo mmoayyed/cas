@@ -694,7 +694,6 @@ class PalantirWizardChains {
      * @param force whether to draw even when nothing it shows has changed
      */
     static render(force = false) {
-        const escape = escapePalantirMarkup;
         PalantirWizardChains.KINDS.forEach(kind => {
             const select = PalantirWizardChains.select(kind);
             const anchor = select.closest("[id$='SelectContainer']");
@@ -718,15 +717,17 @@ class PalantirWizardChains {
                     .insertBefore(anchor);
             }
             const id = `chain${kind.path.replace(/\W+(\w)/g, (match, letter) => letter.toUpperCase()).replace(/^\w/, letter => letter.toUpperCase())}`;
-            const switchMarkup = `
+            const toggle = chain && chain.active < 0
+                ? palantirHtml`<input type="checkbox" role="switch" id="${id}Switch" data-chain-action="toggle"${chain ? " checked" : ""} disabled title="${`Edit the ${kind.many} as JSON, or remove all but one, to make this a single ${kind.one} again`}"/>`
+                : palantirHtml`<input type="checkbox" role="switch" id="${id}Switch" data-chain-action="toggle"${chain ? " checked" : ""}/>`;
+            const switchMarkup = palantirHtml`
                 <label class="palantir-feature-switch palantir-chain__switch" for="${id}Switch">
-                    <input type="checkbox" role="switch" id="${id}Switch" data-chain-action="toggle"${chain ? " checked" : ""}${chain && chain.active < 0
-                        ? ` disabled title="${escape(`Edit the ${kind.many} as JSON, or remove all but one, to make this a single ${kind.one} again`)}"` : ""}/>
+                    ${toggle}
                     <span class="palantir-feature-switch__track" aria-hidden="true"></span>
                     <span class="palantir-feature-switch__text">
-                        <strong>Chain Several ${escape(PalantirWizardChains.capitalize(kind.many))}</strong>
-                        <small>${chain ? escape(kind.hint ?? "Pick how the chain decides, then edit each one in its tab.")
-                            : escape(`Combine ${kind.many} that each check something different.`)}</small>
+                        <strong>Chain Several ${PalantirWizardChains.capitalize(kind.many)}</strong>
+                        <small>${chain ? kind.hint ?? "Pick how the chain decides, then edit each one in its tab."
+                            : `Combine ${kind.many} that each check something different.`}</small>
                     </span>
                 </label>`;
             if (!chain) {
@@ -734,53 +735,53 @@ class PalantirWizardChains {
                 return;
             }
             const combine = kind.combine
-                ? `<div class="palantir-chain__combine" role="radiogroup" aria-label="How the chain decides">
-                    ${PalantirWizardChains.choices(kind, chain).map(choice => `
+                ? palantirHtml`<div class="palantir-chain__combine" role="radiogroup" aria-label="How the chain decides">
+                    ${PalantirWizardChains.choices(kind, chain).map(choice => palantirHtml`
                         <button type="button" role="radio" class="palantir-chain__choice${chain.extras[kind.combine.key] === choice.value ? " is-active" : ""}"
                                 aria-checked="${chain.extras[kind.combine.key] === choice.value}" data-chain-action="combine"
-                                data-chain-value="${escape(choice.value)}">${escape(choice.text)}</button>`).join("")}
+                                data-chain-value="${choice.value}">${choice.text}</button>`)}
                    </div>`
                 : "";
             const tabs = chain.members.map((member, index) => {
                 const editable = PalantirWizardChains.editable(kind, member, options);
                 const active = index === chain.active;
-                return `
+                return palantirHtml`
                     <button type="button" role="tab" class="palantir-chain__tab${active ? " is-active" : ""}${editable ? "" : " is-json"}"
                             aria-selected="${active}" tabindex="${active || (chain.active < 0 && index === 0) ? 0 : -1}"
                             data-chain-action="choose" data-chain-index="${index}"
-                            title="${escape(editable ? `Edit ${kind.one} ${index + 1}` : `Edit ${kind.one} ${index + 1} as JSON`)}">
+                            title="${editable ? `Edit ${kind.one} ${index + 1}` : `Edit ${kind.one} ${index + 1} as JSON`}">
                         <span class="palantir-chain__number">${index + 1}</span>
-                        <span class="palantir-chain__name">${escape(PalantirWizardChains.label(kind, member, options))}</span>
-                        ${editable ? "" : `<i class="mdi mdi-code-json" aria-hidden="true"></i>`}
+                        <span class="palantir-chain__name">${PalantirWizardChains.label(kind, member, options)}</span>
+                        ${editable ? "" : palantirHtml`<i class="mdi mdi-code-json" aria-hidden="true"></i>`}
                     </button>`;
-            }).join("");
+            });
             const current = chain.active >= 0 ? chain.members[chain.active] : null;
             const header = current
-                ? `<div class="palantir-chain__member">
-                    <span><strong>${escape(PalantirWizardChains.capitalize(kind.one))} ${chain.active + 1} of ${chain.members.length}</strong>
-                        · ${escape(PalantirWizardChains.label(kind, current, options))}</span>
+                ? palantirHtml`<div class="palantir-chain__member">
+                    <span><strong>${PalantirWizardChains.capitalize(kind.one)} ${chain.active + 1} of ${chain.members.length}</strong>
+                        · ${PalantirWizardChains.label(kind, current, options)}</span>
                     <span class="palantir-chain__member-actions">
                         <button type="button" class="palantir-icon-button" data-chain-action="move" data-chain-step="-1"
-                                title="Move earlier" aria-label="Move ${escape(kind.one)} ${chain.active + 1} earlier"${chain.active === 0 ? " disabled" : ""}>
+                                title="Move earlier" aria-label="Move ${kind.one} ${chain.active + 1} earlier"${chain.active === 0 ? " disabled" : ""}>
                             <i class="mdi mdi-arrow-left" aria-hidden="true"></i></button>
                         <button type="button" class="palantir-icon-button" data-chain-action="move" data-chain-step="1"
-                                title="Move later" aria-label="Move ${escape(kind.one)} ${chain.active + 1} later"${chain.active === chain.members.length - 1 ? " disabled" : ""}>
+                                title="Move later" aria-label="Move ${kind.one} ${chain.active + 1} later"${chain.active === chain.members.length - 1 ? " disabled" : ""}>
                             <i class="mdi mdi-arrow-right" aria-hidden="true"></i></button>
                         <button type="button" class="palantir-icon-button" data-chain-action="remove"
-                                title="Remove from the chain" aria-label="Remove ${escape(kind.one)} ${chain.active + 1}"${chain.members.length < 2 ? " disabled" : ""}>
+                                title="Remove from the chain" aria-label="Remove ${kind.one} ${chain.active + 1}"${chain.members.length < 2 ? " disabled" : ""}>
                             <i class="mdi mdi-delete-outline" aria-hidden="true"></i></button>
                     </span>
                    </div>`
-                : `<p class="palantir-chain__member is-json">Every ${escape(kind.one)} of this chain is edited as JSON: choose one above.</p>`;
+                : palantirHtml`<p class="palantir-chain__member is-json">Every ${kind.one} of this chain is edited as JSON: choose one above.</p>`;
             bar.addClass("is-on").html(palantirHtml`
-                ${palantirHtml.raw(switchMarkup)}
-                ${palantirHtml.raw(combine)}
+                ${switchMarkup}
+                ${combine}
                 <div class="palantir-chain__tabs" role="tablist" aria-label="${kind.many} of the chain">
-                    ${palantirHtml.raw(tabs)}
+                    ${tabs}
                     <button type="button" class="palantir-chain__add" data-chain-action="add" title="Add a ${kind.one}"
                             aria-label="Add a ${kind.one} to the chain"><i class="mdi mdi-plus" aria-hidden="true"></i></button>
                 </div>
-                ${palantirHtml.raw(header)}`);
+                ${header}`);
         });
     }
 

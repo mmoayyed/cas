@@ -1171,7 +1171,7 @@ class PalantirUserLookup {
             });
             const devices = await PalantirUserLookup.get(`${CasActuatorEndpoints.qrDevices()}/${encodeURIComponent(username)}`);
             if (Array.isArray(devices) && devices.includes(device)) {
-                notyf.success(`${escapePalantirMarkup(device)} may now sign ${escapePalantirMarkup(username)} in by scanning a QR code.`);
+                notyf.success(`${device} may now sign ${username} in by scanning a QR code.`);
             } else {
                 PalantirDialogs.warning("Device Not Kept",
                     "CAS accepted the device but keeps no QR code devices: with no device repository defined, every device may sign any user in, and none is listed. Define a device repository through CAS properties to authorize devices per user.");

@@ -1459,7 +1459,7 @@ class PalantirSaml2MetadataCache {
         editor.setReadOnly(true);
         for (const entry of Object.values(response ?? {})) {
             editor.setValue(entry.metadata);
-            $("#saml2MetadataCacheDetails").html(palantirHtml`<i class="mdc-tab__icon mdi mdi-clock" aria-hidden="true"></i> Cache Instant: ${palantirHtml.raw(palantirCode(entry.cachedInstant))}`);
+            $("#saml2MetadataCacheDetails").html(palantirHtml`<i class="mdc-tab__icon mdi mdi-clock" aria-hidden="true"></i> Cache Instant: ${palantirCode(entry.cachedInstant)}`);
         }
         editor.gotoLine(1);
         showElements("#saml2MetadataCacheEditorContainer");

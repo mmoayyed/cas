@@ -1731,13 +1731,12 @@ class PalantirAccessCheck {
     }
 
     static gate(step) {
-        const escape = escapePalantirMarkup;
         const outcome = PalantirAccessCheck.OUTCOMES[step.outcome] ?? PalantirAccessCheck.OUTCOMES.INFO;
-        return `
-            <li class="palantir-access__gate ${outcome.style}" title="${escape(`${step.title}: ${step.detail ?? ""}`)}">
+        return palantirHtml`
+            <li class="palantir-access__gate ${outcome.style}" title="${`${step.title}: ${step.detail ?? ""}`}">
                 <i class="mdi ${outcome.icon}" aria-hidden="true"></i>
-                <span class="palantir-access__gate-title">${escape(step.title)}</span>
-                <span class="palantir-access__gate-outcome">${escape(outcome.label)}</span>
+                <span class="palantir-access__gate-title">${step.title}</span>
+                <span class="palantir-access__gate-outcome">${outcome.label}</span>
                 ${PalantirAccessCheck.members(step)}
             </li>`;
     }
@@ -1754,28 +1753,26 @@ class PalantirAccessCheck {
         if (inner.length === 0) {
             return "";
         }
-        const escape = escapePalantirMarkup;
-        return `<span class="palantir-access__gate-members" aria-label="${escape(`${inner.length} members`)}">${inner.map((member, index) => {
+        return palantirHtml`<span class="palantir-access__gate-members" aria-label="${`${inner.length} members`}">${inner.map((member, index) => {
             const outcome = PalantirAccessCheck.OUTCOMES[member.outcome] ?? PalantirAccessCheck.OUTCOMES.INFO;
-            return `<span class="palantir-access__gate-member ${outcome.style}" title="${escape(`${index + 1}. ${member.title}: ${outcome.label}`)}"></span>`;
-        }).join("")}</span>`;
+            return palantirHtml`<span class="palantir-access__gate-member ${outcome.style}" title="${`${index + 1}. ${member.title}: ${outcome.label}`}"></span>`;
+        })}</span>`;
     }
 
     static values(values, style) {
         const list = (Array.isArray(values) ? values : [values]).filter(value => value !== null && value !== undefined && value !== "");
         return list.length === 0
-            ? `<span class="palantir-access__none">nothing</span>`
-            : list.map(value => `<span class="palantir-access__value ${style}">${escapePalantirMarkup(String(value))}</span>`).join("");
+            ? palantirHtml`<span class="palantir-access__none">nothing</span>`
+            : palantirHtml`${list.map(value => palantirHtml`<span class="palantir-access__value ${style}">${String(value)}</span>`)}`;
     }
 
     static rule(step, rule) {
-        const escape = escapePalantirMarkup;
         const rejected = step.id === "rejected";
         const good = rejected ? !rule.matched : rule.matched;
-        return `
+        return palantirHtml`
             <li class="palantir-access__rule ${good ? "is-passed" : "is-failed"}">
                 <i class="mdi ${good ? "mdi-check" : "mdi-close"}" aria-hidden="true"></i>
-                <code>${escape(rule.attribute)}</code>
+                <code>${rule.attribute}</code>
                 <span>${rejected ? "is refused when it has" : "needs"}</span>
                 ${PalantirAccessCheck.values(rule.values, good ? (rejected ? "" : "is-hit") : "is-miss")}
                 <span>· has</span>
@@ -1784,20 +1781,19 @@ class PalantirAccessCheck {
     }
 
     static reason(step) {
-        const escape = escapePalantirMarkup;
         const outcome = PalantirAccessCheck.OUTCOMES[step.outcome] ?? PalantirAccessCheck.OUTCOMES.INFO;
-        const rules = (step.rules ?? []).map(rule => PalantirAccessCheck.rule(step, rule)).join("");
-        const inner = (step.steps ?? []).map(PalantirAccessCheck.reason).join("");
-        return `
+        const rules = (step.rules ?? []).map(rule => PalantirAccessCheck.rule(step, rule));
+        const inner = (step.steps ?? []).map(PalantirAccessCheck.reason);
+        return palantirHtml`
             <li class="palantir-access__reason ${outcome.style}">
                 <i class="mdi ${outcome.icon}" aria-hidden="true"></i>
                 <div>
-                    <strong>${escape(step.title)}</strong>
-                    <span>${escape(step.detail ?? "")}</span>
-                    ${rules ? `<ul class="palantir-access__rules">${rules}</ul>` : ""}
-                    ${inner ? `<ul class="palantir-access__reasons is-inner">${inner}</ul>` : ""}
+                    <strong>${step.title}</strong>
+                    <span>${step.detail ?? ""}</span>
+                    ${rules.length > 0 ? palantirHtml`<ul class="palantir-access__rules">${rules}</ul>` : ""}
+                    ${inner.length > 0 ? palantirHtml`<ul class="palantir-access__reasons is-inner">${inner}</ul>` : ""}
                 </div>
-                <span class="palantir-access__chip ${outcome.style}">${escape(outcome.label)}</span>
+                <span class="palantir-access__chip ${outcome.style}">${outcome.label}</span>
             </li>`;
     }
 
@@ -1834,11 +1830,11 @@ class PalantirAccessCheck {
             ${steps.length > 0 ? palantirHtml`
             <section class="palantir-access__card" aria-label="Steps">
                 <p class="palantir-access__label">How CAS Decided</p>
-                <ol class="palantir-access__flow">${palantirHtml.raw(steps.map(PalantirAccessCheck.gate).join(""))}</ol>
+                <ol class="palantir-access__flow">${steps.map(PalantirAccessCheck.gate)}</ol>
             </section>
             <section class="palantir-access__card" aria-label="Why">
                 <p class="palantir-access__label">Why</p>
-                <ul class="palantir-access__reasons">${palantirHtml.raw(steps.map(PalantirAccessCheck.reason).join(""))}</ul>
+                <ul class="palantir-access__reasons">${steps.map(PalantirAccessCheck.reason)}</ul>
             </section>` : ""}`);
         applyPalantirEndpointAccess(document.getElementById("accessResult"));
         PalantirAccessCheck.showAttributes(answer, steps);
@@ -2036,12 +2032,11 @@ class PalantirAccessCheck {
     }
 
     static highlight(text, term) {
-        const escape = escapePalantirMarkup;
         const value = String(text ?? "");
         const index = term ? value.toLowerCase().indexOf(term.toLowerCase()) : -1;
         return index < 0
-            ? escape(value)
-            : `${escape(value.slice(0, index))}<mark>${escape(value.slice(index, index + term.length))}</mark>${escape(value.slice(index + term.length))}`;
+            ? palantirHtml`${palantirHtml.raw(escapePalantirMarkup(value))}`
+            : palantirHtml`${value.slice(0, index)}<mark>${value.slice(index, index + term.length)}</mark>${value.slice(index + term.length)}`;
     }
 
     static bind() {
@@ -2181,8 +2176,8 @@ class PalantirApplicationSuggestions {
                 <div class="palantir-access__suggestion">
                     <span class="palantir-protocol-badge is-${protocol.key}" aria-hidden="true">${PalantirAccessCheck.initials(item.service.name)}</span>
                     <span class="palantir-access__suggestion-text">
-                        <strong>${palantirHtml.raw(PalantirAccessCheck.highlight(item.label, state.term))}</strong>
-                        <code>${palantirHtml.raw(PalantirAccessCheck.highlight(PalantirAccessCheck.identifierOf(item.service), state.term))}</code>
+                        <strong>${PalantirAccessCheck.highlight(item.label, state.term)}</strong>
+                        <code>${PalantirAccessCheck.highlight(PalantirAccessCheck.identifierOf(item.service), state.term)}</code>
                     </span>
                     <span class="palantir-access__suggestion-meta">${protocol.short}<small>#${item.service.id}</small></span>
                 </div>`).appendTo(list);
