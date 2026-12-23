@@ -9,6 +9,7 @@ import org.apereo.cas.util.serialization.JacksonObjectMapperFactory;
 import org.apereo.cas.web.report.AbstractCasEndpointTests;
 import io.micrometer.core.instrument.MeterRegistry;
 import lombok.val;
+import org.apache.commons.lang3.RandomUtils;
 import org.apereo.inspektr.audit.AuditActionContext;
 import org.apereo.inspektr.audit.AuditTrailManager;
 import org.apereo.inspektr.common.web.ClientInfo;
@@ -139,6 +140,53 @@ class ThrottledSubmissionHandlerEndpointTests extends AbstractCasEndpointTests {
             && resource.equals(record.getResourceOperatedUpon())));
     }
 
+    /**
+     * Records are listed and removed by client address, alone or with a username; unlocking an address removes every
+     * record submitted from it, keeps those of other addresses and the count of each username from every address, and
+     * is audited and counted like unlocking a user.
+     *
+     * @throws Throwable the throwable
+     */
+    @Test
+    void verifyUnlockAddress() throws Throwable {
+        val address = "10.%s.%s.8".formatted(RandomUtils.nextInt(1, 250), RandomUtils.nextInt(1, 250));
+        val first = UUID.randomUUID().toString();
+        val second = UUID.randomUUID().toString();
+        throttle.recordSubmissionFailure(newFailedRequest(first, address));
+        throttle.recordSubmissionFailure(newFailedRequest(second, address));
+        throttle.recordSubmissionFailure(newFailedRequest(first, "1.2.3.9"));
+
+        val fromAddress = recordsOf(Map.of("address", ' ' + address + ' '));
+        assertFalse(fromAddress.isEmpty());
+        assertTrue(fromAddress.stream().allMatch(submission -> address.equals(submission.getClientIpAddress())));
+        assertTrue(fromAddress.stream().anyMatch(submission -> second.equals(submission.getUsername())));
+        val ofFirst = recordsOf(Map.of("address", address, "username", first));
+        assertFalse(ofFirst.isEmpty());
+        assertTrue(ofFirst.stream().allMatch(submission -> first.equals(submission.getUsername())
+            && address.equals(submission.getClientIpAddress())));
+        val firstEverywhere = recordsOf(Map.of("username", first)).size();
+        val releasedBefore = meterRegistry.counter(AuthenticationThrottlingMetrics.RELEASED, "source", "admin").count();
+
+        val removed = MAPPER.readValue(mockMvc.perform(delete("/actuator/throttles")
+                .queryParam("address", address)
+                .with(user("casadmin"))
+                .accept(MediaType.APPLICATION_JSON))
+            .andExpect(status().isOk())
+            .andReturn()
+            .getResponse()
+            .getContentAsString(), new TypeReference<Map<String, Integer>>() {
+        });
+        assertEquals(fromAddress.size(), removed.get("removed"));
+        assertTrue(recordsOf(Map.of("address", address)).isEmpty());
+        assertEquals(firstEverywhere - ofFirst.size(), recordsOf(Map.of("username", first)).size());
+        assertTrue(recordsOf(Map.of("address", "1.2.3.9", "username", first)).stream().findAny().isPresent());
+        assertTrue(recordsOf(Map.of("address", "1.2.3.9", "username", "\u200B")).isEmpty());
+        assertTrue(meterRegistry.counter(AuthenticationThrottlingMetrics.RELEASED, "source", "admin").count() - releasedBefore >= fromAddress.size());
+        val resource = "address=%s, removed=%s".formatted(address, fromAddress.size());
+        assertTrue(releasesAudited().anyMatch(record -> "casadmin".equals(record.getPrincipal())
+            && resource.equals(record.getResourceOperatedUpon())));
+    }
+
     private Stream<AuditActionContext> releasesAudited() {
         return auditTrailExecutionPlan.getAuditRecords(Map.of(AuditTrailManager.WhereClauseFields.DATE, LocalDateTime.now(ZoneOffset.UTC).minusHours(1)))
             .stream()
@@ -157,8 +205,13 @@ class ThrottledSubmissionHandlerEndpointTests extends AbstractCasEndpointTests {
     }
 
     private List<ThrottledSubmission> recordsOf(final String username) throws Exception {
-        return MAPPER.readValue(mockMvc.perform(get("/actuator/throttles")
-                .queryParam("username", username)
+        return recordsOf(Map.of("username", username));
+    }
+
+    private List<ThrottledSubmission> recordsOf(final Map<String, String> criteria) throws Exception {
+        val request = get("/actuator/throttles");
+        criteria.forEach(request::queryParam);
+        return MAPPER.readValue(mockMvc.perform(request
                 .contentType(MediaType.APPLICATION_JSON)
                 .accept(MediaType.APPLICATION_JSON)
             )

@@ -17,6 +17,7 @@ import org.apereo.inspektr.audit.AuditActionContext;
 import org.apereo.inspektr.common.spi.PrincipalResolver;
 import org.apereo.inspektr.common.web.ClientInfo;
 import org.apereo.inspektr.common.web.ClientInfoHolder;
+import org.jspecify.annotations.Nullable;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.boot.actuate.endpoint.Access;
 import org.springframework.boot.actuate.endpoint.annotation.Endpoint;
@@ -63,30 +64,36 @@ public class ThrottledSubmissionHandlerEndpoint extends BaseCasRestActuatorEndpo
     }
 
     /**
-     * Get throttled authentication records, all of them or only those submitted for one username.
-     * The username is matched the way throttling matches usernames, regardless of case, accents and spacing.
+     * Get throttled authentication records, all of them or only those submitted for one username, from one client
+     * address, or both. The username is matched the way throttling matches usernames, regardless of case, accents and
+     * spacing, and the client address as recorded.
      *
-     * @param username the username whose records are returned; blank returns every record
+     * @param username the username whose records are returned; blank matches any
+     * @param address  the client address whose records are returned; blank matches any
      * @return the records
      */
     @GetMapping(produces = MediaType.APPLICATION_JSON_VALUE)
-    @Operation(summary = "Get throttled authentication records, optionally only those of a username",
-        parameters = @Parameter(name = "username", required = false,
-            description = "Return only the records submitted for this username, matched the way throttling matches usernames, regardless of case, accents and spacing"))
-    public List<ThrottledSubmission> getRecords(@RequestParam(value = "username", required = false) final String username) {
+    @Operation(summary = "Get throttled authentication records, optionally only those of a username or a client address",
+        parameters = {@Parameter(name = "username", required = false,
+            description = "Return only the records submitted for this username, matched the way throttling matches usernames, regardless of case, accents and spacing"),
+                      @Parameter(name = "address", required = false, description = "Return only the records submitted from this client IP address")})
+    public List<ThrottledSubmission> getRecords(@RequestParam(value = "username", required = false) final String username,
+                                                @RequestParam(value = "address", required = false) final String address) {
         val store = throttledSubmissionsStore.getObject();
-        if (StringUtils.isBlank(username)) {
+        val clientIpAddress = toClientIpAddress(address);
+        if (StringUtils.isBlank(username) && clientIpAddress == null) {
             return store.entries().toList();
         }
-        return Optional.ofNullable(ThrottledRequestFilter.usernameKey(username))
-            .map(usernameKey -> store.find(usernameKey, null).toList())
-            .orElseGet(List::of);
+        return isUnmatchableUsername(username) ? List.of() : store.find(toUsernameKey(username), clientIpAddress).toList();
     }
     
     /**
-     * Remove the throttled authentication records of a username or by key, or release or clear the throttled
-     * interceptors as necessary. A username unlocks that user: every record submitted for it, matched the way
-     * throttling matches usernames, regardless of case, accents and spacing, is removed, and how many were removed is answered.
+     * Remove the throttled authentication records of a username, of a client address or by key, or release or clear the
+     * throttled interceptors as necessary. A username unlocks that user: every record submitted for it, matched the way
+     * throttling matches usernames, regardless of case, accents and spacing, is removed, and how many were removed is
+     * answered. A client address unlocks that address the same way, every record submitted from it, as recorded, and
+     * both together remove only the records of the username from that address. The count of a username from every
+     * client address is kept by itself, and is removed by the username only.
      * Every removal, release or clearing is recorded in the audit trail under {@value #ACTION_THROTTLED_LOGIN_RELEASE},
      * with the user that called the endpoint and what was removed, and the records an administrator removed are counted
      * in the metrics of authentication throttling; records a release removes are counted as the cleanup's.
@@ -94,26 +101,34 @@ public class ThrottledSubmissionHandlerEndpoint extends BaseCasRestActuatorEndpo
      * @param clear    whether to clear the records rather than release them, when neither a username nor a key is given
      * @param key      the key of the record to remove
      * @param username the username whose records are removed
+     * @param address  the client address whose records are removed
      * @param request  the request
-     * @return the number of records removed for the username, or nothing
+     * @return the number of records removed for the username or the client address, or nothing
      */
     @DeleteMapping(produces = MediaType.APPLICATION_JSON_VALUE)
-    @Operation(summary = "Clean or release all throttled interceptors, remove a throttled authentication record by key, or remove the records of a username",
+    @Operation(summary = "Clean or release all throttled interceptors, remove a throttled authentication record by key, or remove the records of a username or a client address",
             parameters = { @Parameter(name = "clear", required = false, description = "Whether to clear/remove the records or simply release them"),
                            @Parameter(name = "key", required = false, description = "Selected key for removal"),
                            @Parameter(name = "username", required = false,
-                               description = "Remove every record submitted for this username, matched the way throttling matches usernames, regardless of case, accents and spacing")})
+                               description = "Remove every record submitted for this username, matched the way throttling matches usernames, regardless of case, accents and spacing"),
+                           @Parameter(name = "address", required = false, description = "Remove every record submitted from this client IP address")})
     public ResponseEntity<Map<String, Integer>> deleteByKeyOrRelease(
         @RequestParam(value = "clear", required = false) final boolean clear,
         @RequestParam(value = "key", required = false) final String key,
         @RequestParam(value = "username", required = false) final String username,
+        @RequestParam(value = "address", required = false) final String address,
         final HttpServletRequest request) {
-        if (StringUtils.isNotBlank(username)) {
-            val removed = (int) Optional.ofNullable(ThrottledRequestFilter.usernameKey(username))
-                .map(usernameKey -> throttledSubmissionsStore.getObject().removeAll(usernameKey, null))
-                .orElse(0L)
-                .longValue();
-            recordRelease(request, "username=%s, removed=%s".formatted(auditedValue(username), removed));
+        val clientIpAddress = toClientIpAddress(address);
+        if (StringUtils.isNotBlank(username) || clientIpAddress != null) {
+            val removed = isUnmatchableUsername(username)
+                ? 0
+                : (int) throttledSubmissionsStore.getObject().removeAll(toUsernameKey(username), clientIpAddress);
+            val criteria = Stream.of(
+                    Optional.ofNullable(username).filter(StringUtils::isNotBlank).map(value -> "username=" + auditedValue(value)),
+                    Optional.ofNullable(clientIpAddress).map(value -> "address=" + auditedValue(value)))
+                .flatMap(Optional::stream)
+                .collect(Collectors.joining(", "));
+            recordRelease(request, "%s, removed=%s".formatted(criteria, removed));
             countAdministrativeRelease(removed);
             return ResponseEntity.ok(Map.of("removed", removed));
         }
@@ -159,6 +174,37 @@ public class ThrottledSubmissionHandlerEndpoint extends BaseCasRestActuatorEndpo
             LOGGER.info("Throttled records released by [{}]: [{}]", administrator, resource);
             plan.record(context);
         });
+    }
+
+    /**
+     * The username as throttling compares usernames, or nothing to match any username when none is given.
+     *
+     * @param username the username, if any
+     * @return the username key, if any
+     */
+    private static @Nullable String toUsernameKey(final @Nullable String username) {
+        return StringUtils.isBlank(username) ? null : ThrottledRequestFilter.usernameKey(username);
+    }
+
+    /**
+     * Whether a username is given that throttling reduces to nothing, such as one of spaces and control characters
+     * only, which then matches no record rather than every record.
+     *
+     * @param username the username, if any
+     * @return true or false
+     */
+    private static boolean isUnmatchableUsername(final @Nullable String username) {
+        return StringUtils.isNotBlank(username) && toUsernameKey(username) == null;
+    }
+
+    /**
+     * The client address to match records by, with its whitespace collapsed, or nothing to match any address.
+     *
+     * @param address the client address, if any
+     * @return the client address, if any
+     */
+    private static @Nullable String toClientIpAddress(final @Nullable String address) {
+        return StringUtils.trimToNull(StringUtils.normalizeSpace(address));
     }
 
     private static String auditedValue(final String value) {
