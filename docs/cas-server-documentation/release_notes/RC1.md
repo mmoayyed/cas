@@ -659,6 +659,25 @@ The [MCP server](../installation/Admin-MCP-Server.html) offers more tools, promp
   when they are set and when they are removed, so browsers no longer drop them when the cookie is configured with
   `secure=false`.
 
+### Themed Views
+{: .fixed data-area="ui"}
+
+- {: .fixed data-area="ui"} [Themed views](../ux/User-Interface-Customization-ThemedViews.html) are cached only for the
+  default theme. Thymeleaf's template cache does not tell themes apart, so a single request for a theme without its own
+  copy of a page could have the stock page cached and served in place of the default theme's customized views to
+  everyone, and the reverse. Contrary to what the RC2 notes said, templates that a theme overrides could still be cached
+  in their stock form; pages for other themes are now parsed on every request.
+- {: .fixed} [Themed protocol views](../ux/User-Interface-Customization-ThemedViews.html) keep each request’s theme isolated. CAS ignores malformed theme names in request headers and cookies.
+
+### Login Screen
+{: data-area="ui"}
+
+- {: .fixed data-area="ui"} The menu, language and notification controls of the CAS header no longer show a white border
+  when they are hovered, clicked or selected; keyboard focus highlights them instead.
+- {: .changed data-area="ui"} The [QR code](../authentication/QRCode-Authentication.html) panel of the login page is
+  laid out on its own: the code framed on a tile, and the channel id in one field with its copy button, so the login
+  card no longer narrows when the panel is shown.
+
 ### Palantir
 {: .new data-area="ui"}
 
@@ -683,7 +702,9 @@ The [MCP server](../installation/Admin-MCP-Server.html) offers more tools, promp
   as `#protocols/oidc/discovery`, and the address follows the panel shown. An application's page lays out its
   definition and access in short sections, with required, rejected and released attributes side by side with their
   values, also for each strategy of a chained access strategy, reads only the latest versions of its change history,
-  and leaving it puts the focus back on the application it came from. The
+  and leaving it puts the focus back on the application it came from. For an application that receives
+  [JWT service tickets](../installation/Configure-ServiceTicket-JWT.html), the page shows the public key that verifies
+  them, to copy or download, and the endpoint that gives that key also finds the application by its id. The
   [service change history](../services/Configuring-Service-Version-History.html) endpoint can return only the latest
   versions of a service.
 - {: .new data-area="ui"} [Palantir](../installation/Admin-Dashboard.html) lists the
@@ -1032,21 +1053,10 @@ The [MCP server](../installation/Admin-MCP-Server.html) offers more tools, promp
   request to the interrupts endpoint that runs while another one is asking the same interrupt sources.
 - {: .fixed data-area="operations"} A failed outgoing HTTP request is logged with its actual error, such as a timeout or a refused
   connection, instead of only a message that the retry attempts were used up.
-- {: .fixed data-area="ui"} [Themed views](../ux/User-Interface-Customization-ThemedViews.html) are cached only for the
-  default theme. Thymeleaf's template cache does not tell themes apart, so a single request for a theme without its own
-  copy of a page could have the stock page cached and served in place of the default theme's customized views to
-  everyone, and the reverse. Contrary to what the RC2 notes said, templates that a theme overrides could still be cached
-  in their stock form; pages for other themes are now parsed on every request.
-- {: .fixed} [Themed protocol views](../ux/User-Interface-Customization-ThemedViews.html) keep each request’s theme isolated. CAS ignores malformed theme names in request headers and cookies.
 - {: .changed data-area="project"} Pull requests to CAS carry an *AI Disclosure* block and ask the contributor to confirm,
   as a person, that they built, tested and read the change. Pull requests that look like unverified agent output are
   labeled for human verification with one explanatory comment. See
   [Can I use AI tools?](../../developer/Contributor-Guidelines.html#can-i-use-ai-tools).
-- {: .fixed data-area="ui"} The menu, language and notification controls of the CAS header no longer show a white border
-  when they are hovered, clicked or selected; keyboard focus highlights them instead.
-- {: .changed data-area="ui"} The [QR code](../authentication/QRCode-Authentication.html) panel of the login page is
-  laid out on its own: the code framed on a tile, and the channel id in one field with its copy button, so the login
-  card no longer narrows when the panel is shown.
 - {: .fixed data-area="authentication"} CAS refuses to start when a custom password encoder class configured for
   authentication, such as [database authentication](../authentication/Database-Authentication.html), or for
   [password management](../password_management/Password-Management-JDBC.html) cannot be created; it used to fall back to

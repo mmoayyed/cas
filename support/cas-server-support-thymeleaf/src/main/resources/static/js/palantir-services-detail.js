@@ -15,6 +15,10 @@ class PalantirApplicationDetail {
 
     static CHANGES = 3;
 
+    static jwtPublicKey = null;
+
+    static jwtRead = 0;
+
     static ACTIONS = [
         {key: "accessCheck", label: "Check Access", icon: "mdi-shield-account-outline", write: "serviceAccess",
             applies: () => Boolean(CasActuatorEndpoints.serviceAccess())},
@@ -55,6 +59,7 @@ class PalantirApplicationDetail {
         $("#applicationDetailAccessCheck").prop("hidden", !CasActuatorEndpoints.serviceAccess());
         PalantirApplicationDetail.countSignIns(id, sequence);
         PalantirApplicationDetail.readChanges(id, sequence);
+        PalantirApplicationDetail.readJwtSigningKey(service, sequence);
     }
 
     /**
@@ -119,6 +124,7 @@ class PalantirApplicationDetail {
         PalantirApplicationDetail.listed = service;
         if (service) {
             PalantirApplicationDetail.render(service);
+            PalantirApplicationDetail.readJwtSigningKey(service, PalantirApplicationDetail.sequence);
         } else {
             PalantirApplicationDetail.close();
             PalantirLinks.shown(Tabs.APPLICATIONS);
@@ -163,7 +169,7 @@ class PalantirApplicationDetail {
      * What the definition says about the application, as label and value pairs, leaving out what it does not set.
      *
      * @param service the application
-     * @returns {Array<{label: string, value: string, code: boolean, long: boolean, contacts: Array}>} the facts
+     * @returns {Array<{label: string, value: string, code: boolean, multiline: boolean, long: boolean, contacts: Array}>} the facts
      */
     static definition(service) {
         const contacts = (PalantirApplicationDetail.entries(service.contacts) ?? [])
@@ -184,7 +190,8 @@ class PalantirApplicationDetail {
 
     /**
      * Draw facts as a label above each value: a value to copy, such as a pattern or a URL, in a box with a copy button,
-     * a long text clamped to a few lines, and contacts one to a line with their email address as a link.
+     * keeping its line breaks when it is multiline, a long text clamped to a few lines, and contacts one to a line with
+     * their email address as a link.
      *
      * @param selector the list of facts
      * @param facts the facts, as {@link PalantirApplicationDetail.definition} gives them
@@ -193,7 +200,7 @@ class PalantirApplicationDetail {
         $(selector).empty().append(facts.map(fact => {
             const value = $("<dd>");
             if (fact.code) {
-                value.addClass("is-code").append(
+                value.addClass("is-code").toggleClass("is-multiline", Boolean(fact.multiline)).append(
                     $("<code>", {text: String(fact.value)}),
                     $("<button>", {
                         type: "button", class: "palantir-application-detail__copy",
@@ -444,6 +451,145 @@ class PalantirApplicationDetail {
     }
 
     /**
+     * The values of a property of the application, as text, whether the definition lists them alone or with the name of
+     * their collection before them.
+     *
+     * @param service the application
+     * @param name the name of the property
+     * @returns {Array<string>} its values, or none when the application does not set it
+     */
+    static propertyValues(service, name) {
+        const values = service.properties?.[name]?.values;
+        if (!Array.isArray(values)) {
+            return [];
+        }
+        const listed = values.length === 2 && typeof values[0] === "string" && values[0].startsWith("java.util.")
+            && Array.isArray(values[1]) ? values[1] : values;
+        return listed.map(String).map(value => value.trim()).filter(value => value !== "");
+    }
+
+    /**
+     * How the application's service tickets are made when they are JWTs. An application with a signing or encryption
+     * key of its own makes them with its own keys alone: signed only when it has a signing key and encrypted only when
+     * it has an encryption key, each as its properties say or as they are by default, so an application with only an
+     * encryption key of its own gets unsigned tickets. Any other application makes them with the keys of CAS, as the
+     * token settings of CAS decide.
+     *
+     * @param service the application
+     * @returns {{ownKeys: boolean, signed: boolean, ownKey: boolean, encrypted: boolean, algorithm: string|null}|null}
+     *     how its tickets are made, or null when its service tickets are not JWTs
+     */
+    static jwtTickets(service) {
+        const flag = (name, fallback) => {
+            const [value] = PalantirApplicationDetail.propertyValues(service, name);
+            return value === undefined ? fallback : value.toLowerCase() === "true";
+        };
+        if (!flag("jwtAsServiceTicket", false)) {
+            return null;
+        }
+        const ownSigningKey = PalantirApplicationDetail.propertyValues(service, "jwtAsServiceTicketSigningKey").length > 0;
+        const ownEncryptionKey = PalantirApplicationDetail.propertyValues(service, "jwtAsServiceTicketEncryptionKey").length > 0;
+        const [algorithm] = PalantirApplicationDetail.propertyValues(service, "jwtAsServiceTicketEncryptionAlg");
+        const ownKeys = ownSigningKey || ownEncryptionKey;
+        return {
+            ownKeys,
+            signed: ownKeys ? ownSigningKey && flag("jwtAsServiceTicketSigningEnabled", true) : true,
+            ownKey: ownSigningKey,
+            encrypted: ownEncryptionKey && flag("jwtAsServiceTicketEncryptionEnabled", true),
+            algorithm: algorithm ?? null
+        };
+    }
+
+    /**
+     * Show how the application's JWT service tickets are made, with the public key that verifies their signature, read
+     * from CAS by the application's id, to copy or download. The card stays hidden for an application whose service
+     * tickets are not JWTs; a disabled application is given no tickets, so its key is not read, and when CAS publishes
+     * no public key, as for a signing key that is not an RSA key, the card says so. Only the latest read is shown.
+     *
+     * @param service the application
+     * @param sequence the page shown, so an answer for another one is dropped
+     */
+    static async readJwtSigningKey(service, sequence) {
+        const card = $("#applicationDetailJwt");
+        const note = $("#applicationDetailJwtNote");
+        const actions = $("#applicationDetailJwtActions");
+        const tickets = PalantirApplicationDetail.jwtTickets(service);
+        const read = ++PalantirApplicationDetail.jwtRead;
+        PalantirApplicationDetail.jwtPublicKey = null;
+        actions.prop("hidden", true);
+        card.prop("hidden", tickets === null);
+        if (tickets === null) {
+            return;
+        }
+        const facts = [
+            {label: "Signed With", value: tickets.signed
+                ? (tickets.ownKey ? "This application's own key" : "The signing key of CAS")
+                : "Not signed"},
+            {label: "Encryption", value: tickets.ownKeys
+                ? (tickets.encrypted ? ["This application's own key", tickets.algorithm].filter(Boolean).join(" · ") : "Off")
+                : "As the token settings of CAS decide"}
+        ];
+        const render = (key, message) => {
+            PalantirApplicationDetail.renderFacts("#applicationDetailJwtFacts", key
+                ? [...facts, {label: "Public Key", value: key, code: true, multiline: true}]
+                : facts);
+            note.text(message ?? "").prop("hidden", !message);
+            actions.prop("hidden", !key);
+        };
+        if (!tickets.signed) {
+            render(null, "The tickets are not signed, so there is no key to verify them with.");
+            return;
+        }
+        if (PalantirApplicationAccess.isDisabled(service.accessStrategy)) {
+            render(null, "The application is disabled, so CAS gives it no tickets.");
+            return;
+        }
+        if (!CasActuatorEndpoints.jwtTicketSigningPublicKey()) {
+            render(null, "CAS does not offer the public key that verifies these tickets here.");
+            return;
+        }
+        render(null, "Reading the public key…");
+        try {
+            const key = await $.ajax({
+                url: CasActuatorEndpoints.jwtTicketSigningPublicKey(),
+                data: {id: String(service.id)},
+                dataType: "text",
+                headers: {"Accept": "text/plain"}
+            });
+            if (sequence !== PalantirApplicationDetail.sequence || read !== PalantirApplicationDetail.jwtRead) {
+                return;
+            }
+            const pem = String(key ?? "").trim();
+            PalantirApplicationDetail.jwtPublicKey = pem === "" ? null : pem;
+            render(PalantirApplicationDetail.jwtPublicKey, pem === ""
+                ? "CAS publishes no public key for these tickets; their signing key is not an RSA key, or CAS does not sign them."
+                : null);
+        } catch (error) {
+            if (sequence === PalantirApplicationDetail.sequence && read === PalantirApplicationDetail.jwtRead) {
+                console.debug("The JWT signing key could not be read", error);
+                render(null, "The public key could not be read just now.");
+            }
+        }
+    }
+
+    /**
+     * Save the public key that verifies the application's JWT service tickets as a PEM file.
+     */
+    static downloadJwtPublicKey() {
+        const key = PalantirApplicationDetail.jwtPublicKey;
+        if (!key || PalantirApplicationDetail.serviceId === null) {
+            return;
+        }
+        const link = document.createElement("a");
+        link.href = window.URL.createObjectURL(new Blob([`${key}\n`], {type: "application/x-pem-file"}));
+        link.download = `application-${PalantirApplicationDetail.serviceId}-jwt-public-key.pem`;
+        document.body.appendChild(link);
+        link.click();
+        link.remove();
+        setTimeout(() => window.URL.revokeObjectURL(link.href), 1000);
+    }
+
+    /**
      * List the application's latest versions from the service history: when, by whom, and which parts of the
      * definition each one changed.
      *
@@ -532,7 +678,8 @@ class PalantirApplicationDetail {
             }
             PalantirScripts.ready("access").then(ready => ready && PalantirAccessCheck.openFor(id, username));
         });
-        $("#applicationDetailDefinition").off("click").on("click", "[data-application-detail-copy]", async event => {
+        $("#applicationDetailJwtDownload").off("click").on("click", () => PalantirApplicationDetail.downloadJwtPublicKey());
+        $("#applicationDetailDefinition, #applicationDetailJwtFacts").off("click").on("click", "[data-application-detail-copy]", async event => {
             try {
                 await navigator.clipboard.writeText(event.currentTarget.dataset.applicationDetailCopy);
                 notyf.success("Copied.");

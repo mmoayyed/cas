@@ -55,6 +55,10 @@ The following endpoints are provided by CAS:
 
 {% include_cached actuators.html endpoints="jwtTicketSigningPublicKey" %}
 
+The endpoint finds the application either by a service URL it matches or by its id, and answers with the public key
+of the application's own signing key when it has one, or of the signing key of CAS when the application has no keys of
+its own. An application with only an encryption key of its own receives unsigned tickets, and no key is returned.
+
 ## Configuration
 
 JWT support is enabled by including the following dependency in the WAR overlay:

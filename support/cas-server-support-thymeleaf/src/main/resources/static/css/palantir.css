@@ -15059,7 +15059,7 @@ html.palantir-page .palantir-access__suggestions .palantir-access__suggestions-h
         grid-template-columns: minmax(0, 1.3fr) minmax(0, 1.2fr) minmax(0, 0.8fr);
     }
 
-    .palantir-application-detail__cards:has(> .palantir-application-detail__card[hidden]) {
+    .palantir-application-detail__cards:has(> #applicationDetailActivity[hidden]) {
         grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr);
     }
 }
@@ -15147,6 +15147,27 @@ html.palantir-page .palantir-access__suggestions .palantir-access__suggestions-h
     font-family: var(--palantir-mono, ui-monospace, SFMono-Regular, Menlo, Consolas, monospace);
     font-size: 12px;
     word-break: break-all;
+}
+
+.palantir-application-detail__facts dd.is-code.is-multiline code {
+    white-space: pre-wrap;
+}
+
+.palantir-application-detail__note {
+    margin: 0;
+    color: var(--palantir-text-muted);
+    font-size: 13px;
+    line-height: 1.5;
+}
+
+.palantir-application-detail__card-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+}
+
+.palantir-application-detail__card-actions[hidden] {
+    display: none;
 }
 
 .palantir-application-detail__copy {

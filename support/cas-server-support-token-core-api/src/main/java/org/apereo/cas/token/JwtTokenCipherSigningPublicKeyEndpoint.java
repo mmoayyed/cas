@@ -4,9 +4,9 @@ import module java.base;
 import org.apereo.cas.authentication.principal.ServiceFactory;
 import org.apereo.cas.authentication.principal.WebApplicationService;
 import org.apereo.cas.configuration.CasConfigurationProperties;
+import org.apereo.cas.services.RegisteredService;
 import org.apereo.cas.services.RegisteredServiceAccessStrategyUtils;
 import org.apereo.cas.services.ServicesManager;
-import org.apereo.cas.token.cipher.JwtTicketCipherExecutor;
 import org.apereo.cas.token.cipher.RegisteredServiceJwtTicketCipherExecutor;
 import org.apereo.cas.util.crypto.CipherExecutor;
 import org.apereo.cas.web.BaseCasActuatorEndpoint;
@@ -46,27 +46,29 @@ public class JwtTokenCipherSigningPublicKeyEndpoint extends BaseCasActuatorEndpo
     }
 
     /**
-     * Fetch public key.
+     * Fetch the public key that verifies signed JWT service tickets: the key of the application named by a service URL
+     * it matches or by its id, when the application signs with a key of its own, otherwise the key of CAS.
      *
-     * @param service the service
-     * @return the string
+     * @param service the service URL that names the application, if any
+     * @param id      the id of the application, if any; it is used when no service URL is given
+     * @return the public key as PEM, empty when the signing key is not an RSA key
      * @throws Exception the exception
      */
     @ReadOperation(produces = MediaType.TEXT_PLAIN_VALUE)
-    @Operation(summary = "Get public key for signing operations", parameters = @Parameter(name = "service", required = false, description = "The service to look up"))
+    @Operation(summary = "Get public key for signing operations", parameters = {
+        @Parameter(name = "service", required = false, description = "The service to look up"),
+        @Parameter(name = "id", required = false, description = "The id of the registered service to look up")
+    })
     public String fetchPublicKey(
         @Nullable
-        final String service)
+        final String service,
+        @Nullable
+        final Long id)
             throws Exception {
         var signingKey = tokenCipherExecutor.getSigningKey();
-
-        if (StringUtils.isNotBlank(service)) {
-            val webApplicationService = webApplicationServiceFactory.createService(service);
-            val registeredService = servicesManager.findServiceBy(webApplicationService);
-            RegisteredServiceAccessStrategyUtils.ensureServiceAccessIsAllowed(webApplicationService, registeredService);
-            val serviceCipher = new RegisteredServiceJwtTicketCipherExecutor();
-            final Optional<JwtTicketCipherExecutor> cipher =
-                serviceCipher.findTokenTicketCipherExecutorForService(Objects.requireNonNull(registeredService));
+        val registeredService = findRegisteredService(service, id);
+        if (registeredService != null) {
+            val cipher = new RegisteredServiceJwtTicketCipherExecutor().findTokenTicketCipherExecutorForService(registeredService);
             if (cipher.isPresent() && cipher.get().isEnabled()) {
                 signingKey = cipher.get().getSigningKey();
             }
@@ -83,5 +85,28 @@ public class JwtTokenCipherSigningPublicKeyEndpoint extends BaseCasActuatorEndpo
             return writer.toString();
         }
         return StringUtils.EMPTY;
+    }
+
+    /**
+     * The application whose key is asked for: the one a service URL matches, whose access must be allowed, or the one
+     * with the given id, or none when neither is given.
+     *
+     * @param service the service URL, if any
+     * @param id      the id of the application, if any
+     * @return the application, or null when none is asked for
+     */
+    private @Nullable RegisteredService findRegisteredService(final @Nullable String service, final @Nullable Long id) {
+        if (StringUtils.isNotBlank(service)) {
+            val webApplicationService = webApplicationServiceFactory.createService(service);
+            val registeredService = servicesManager.findServiceBy(webApplicationService);
+            RegisteredServiceAccessStrategyUtils.ensureServiceAccessIsAllowed(webApplicationService, registeredService);
+            return Objects.requireNonNull(registeredService);
+        }
+        if (id != null) {
+            val registeredService = servicesManager.findServiceBy(id);
+            RegisteredServiceAccessStrategyUtils.ensureServiceAccessIsAllowed(registeredService);
+            return Objects.requireNonNull(registeredService);
+        }
+        return null;
     }
 }

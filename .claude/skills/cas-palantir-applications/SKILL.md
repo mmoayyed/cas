@@ -16,7 +16,13 @@ Palantir's shell, helpers, widgets and escaping rules are in the `cas-palantir` 
   Single sign-on on the page comes from `PalantirApplicationDetail.singleSignOn(service)`, which combines the access
   strategy (`PalantirApplicationAccess.singleSignOn`) with the participation policy
   (`PalantirApplicationAccess.participation`: always, never, conditional with its condition, or script; a chain counts
-  its strictest policy). *Check Access for a User* calls `PalantirAccessCheck.openFor(id, username)`. While the page
+  its strictest policy). *Check Access for a User* calls `PalantirAccessCheck.openFor(id, username)`. The *JWT Service
+  Tickets* card (`readJwtSigningKey`) shows only when `jwtAsServiceTicket` is true, reads the key from
+  `jwtTicketSigningPublicKey` by `id` (not by a service URL, which a pattern cannot give), and is read again by
+  `refresh()`; an empty answer means CAS publishes no public key (the signing key is not RSA, or CAS does not sign).
+  Tickets the application does not sign and disabled applications are not read; `jwtRead` drops a superseded read.
+  Only `#applicationDetailActivity[hidden]` narrows the page's grid to two columns, so other cards may hide freely.
+  While the page
   shows, the Applications page's own content is hidden by `.is-showing-detail`, which the command palette's `isHidden`
   does not count as hidden. Going back to the list closes it with `close(true)`, which focuses the application's card or
   row (`focusListed`); leaving for another page uses `close()`. Code that changes the row selection by hand keeps

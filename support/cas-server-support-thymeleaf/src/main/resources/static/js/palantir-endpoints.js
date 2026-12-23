@@ -204,6 +204,10 @@ class CasActuatorEndpoints {
         return this.endpoints().oidcjwks || this.endpoints().oidcJwks;
     }
 
+    static jwtTicketSigningPublicKey() {
+        return this.endpoints().jwtticketsigningpublickey || this.endpoints().jwtTicketSigningPublicKey;
+    }
+
     static oidcFederationJwks() {
         return this.endpoints().oidcfederationjwks || this.endpoints().oidcFederationJwks;
     }

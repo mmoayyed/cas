@@ -118,7 +118,10 @@ each strategy of a chain, its multifactor providers, and the attributes it relea
 as), its sign-ins over the last two hours when the audit storage can count them, and its latest changes with who made
 them when the history of application definitions is recorded, with buttons to edit it, check access to it, view its
 history or copy its link. A username typed under *Check Access for a User* is checked against the application right
-away. The breadcrumb, the navigation bar or the browser's *Back* return to the list.
+away. For an application that receives [service tickets as JWTs](Configure-ServiceTicket-JWT.html), the page shows
+whose keys sign and encrypt them and the public key that verifies their signature, ready to copy or download as a PEM
+file.
+The breadcrumb, the navigation bar or the browser's *Back* return to the list.
 
 The application list and pages also point out definitions worth a second look: a pattern that matches every address,
 one that allows plain HTTP to a host other than the server itself, a CAS application with the same pattern as one CAS

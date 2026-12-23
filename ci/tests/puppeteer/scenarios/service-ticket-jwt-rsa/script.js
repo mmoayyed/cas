@@ -11,9 +11,11 @@ const assert = require("assert");
     await cas.sleep(2000);
     const ticket = await cas.assertTicketParameter(page);
 
+    let publicKeyByService = null;
     await cas.doGet(`https://localhost:8443/cas/actuator/jwtTicketSigningPublicKey?service=${service}`,
         (res) => {
             const publickey = res.data;
+            publicKeyByService = publickey;
 
             // const keyPath = path.join(__dirname, 'public.key');
             // let publickey = fs.readFileSync(keyPath);
@@ -40,6 +42,12 @@ const assert = require("assert");
         }, {
             "Content-Type": "application/json"
         });
-    
+
+    await cas.doGet("https://localhost:8443/cas/actuator/jwtTicketSigningPublicKey?id=1",
+        (res) => assert(res.data === publicKeyByService && res.data.includes("BEGIN PUBLIC KEY")),
+        (error) => {
+            throw `Public key by application id failed: ${error}`;
+        });
+
     await cas.closeBrowser(browser);
 })();

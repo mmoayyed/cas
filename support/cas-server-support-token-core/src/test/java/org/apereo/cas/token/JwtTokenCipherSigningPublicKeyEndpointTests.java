@@ -67,4 +67,31 @@ class JwtTokenCipherSigningPublicKeyEndpointTests extends AbstractCasEndpointTes
             assertNotNull(r.readPemObject());
         }
     }
+
+    @Test
+    void verifyOperationById() throws Throwable {
+        val service = RegisteredServiceTestUtils.getService("https://publickey-by-id.service");
+        val registeredService = RegisteredServiceTestUtils.getRegisteredService(service.getId());
+        val signingKey = new DefaultRegisteredServiceProperty();
+        signingKey.addValue("classpath:/jwtRS256.key");
+        registeredService.getProperties().put(
+            RegisteredServiceProperty.RegisteredServiceProperties.TOKEN_AS_SERVICE_TICKET_SIGNING_KEY.getPropertyName(), signingKey);
+        val saved = servicesManager.save(registeredService);
+        val byId = mockMvc.perform(get("/actuator/jwtTicketSigningPublicKey")
+                .param("id", String.valueOf(saved.getId()))
+                .accept(MediaType.TEXT_PLAIN))
+            .andExpect(status().isOk())
+            .andReturn()
+            .getResponse()
+            .getContentAsString();
+        val byService = mockMvc.perform(get("/actuator/jwtTicketSigningPublicKey")
+                .param("service", service.getId())
+                .accept(MediaType.TEXT_PLAIN))
+            .andExpect(status().isOk())
+            .andReturn()
+            .getResponse()
+            .getContentAsString();
+        assertTrue(byId.contains("BEGIN PUBLIC KEY"));
+        assertEquals(byService, byId);
+    }
 }
