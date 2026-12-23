@@ -8,6 +8,7 @@ import org.apereo.cas.support.oauth.OAuth20GrantTypes;
 import org.apereo.cas.support.oauth.validator.CertificateBoundAccessTokenRequiredException;
 import org.apereo.cas.support.oauth.validator.token.OAuth20InvalidTargetException;
 import org.apereo.cas.support.oauth.validator.token.OAuth20TokenRequestValidator;
+import org.apereo.cas.support.oauth.validator.token.OAuth20UnauthorizedClientException;
 import com.nimbusds.jose.JWSAlgorithm;
 import com.nimbusds.jose.jwk.Curve;
 import com.nimbusds.jose.jwk.gen.ECKeyGenerator;
@@ -44,6 +45,33 @@ class OidcAccessTokenJwtBearerGrantRequestValidatorTests extends AbstractOidcTes
         request.addParameter(OAuth20Constants.ASSERTION, UUID.randomUUID().toString());
         request.addParameter(OAuth20Constants.GRANT_TYPE, OAuth20GrantTypes.JWT_BEARER.getType());
         assertTrue(validator.supports(request, response));
+        assertTrue(validator.validate(request, response));
+    }
+
+    /**
+     * A client whose grant types leave out the JWT bearer grant, such as one registered from a client ID metadata
+     * document, is refused; a client that lists the grant, or lists no grant types, may use it.
+     */
+    @Test
+    void verifyClientMustBeAllowedJwtBearerGrant() throws Throwable {
+        val registeredService = getOidcRegisteredService(UUID.randomUUID().toString());
+        registeredService.setSupportedGrantTypes(new HashSet<>(Set.of(OAuth20GrantTypes.AUTHORIZATION_CODE.getType(),
+            OAuth20GrantTypes.REFRESH_TOKEN.getType())));
+        servicesManager.save(registeredService);
+        val request = new MockHttpServletRequest();
+        val response = new MockHttpServletResponse();
+        val claims = JWTClaimsSet.parse(Map.of(OAuth20Constants.CLIENT_ID, registeredService.getClientId()));
+        request.addParameter(OAuth20Constants.ASSERTION, new PlainJWT(claims).serialize());
+        request.addParameter(OAuth20Constants.GRANT_TYPE, OAuth20GrantTypes.JWT_BEARER.getType());
+        assertTrue(validator.supports(request, response));
+        assertThrows(OAuth20UnauthorizedClientException.class, () -> validator.validate(request, response));
+
+        registeredService.getSupportedGrantTypes().add(OAuth20GrantTypes.JWT_BEARER.getType());
+        servicesManager.save(registeredService);
+        assertTrue(validator.validate(request, response));
+
+        registeredService.setSupportedGrantTypes(new HashSet<>());
+        servicesManager.save(registeredService);
         assertTrue(validator.validate(request, response));
     }
 

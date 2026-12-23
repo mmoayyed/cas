@@ -7,6 +7,8 @@ import org.apereo.cas.support.oauth.OAuth20Constants;
 import org.apereo.cas.support.oauth.OAuth20GrantTypes;
 import org.apereo.cas.support.oauth.util.OAuth20Utils;
 import org.apereo.cas.support.oauth.validator.token.OAuth20TokenRequestValidator;
+import org.apereo.cas.support.oauth.validator.token.OAuth20UnauthorizedClientException;
+import org.apereo.cas.support.oauth.web.OAuth20RequestParameterResolver;
 import lombok.Getter;
 import lombok.RequiredArgsConstructor;
 import lombok.Setter;
@@ -32,12 +34,28 @@ public class OidcAccessTokenJwtBearerGrantRequestValidator implements OAuth20Tok
     private int order = Ordered.LOWEST_PRECEDENCE;
     private final ObjectProvider<OidcConfigurationContext> configurationContext;
 
+    /**
+     * The client that the assertion names must be allowed the JWT bearer grant. A client that defines grant types
+     * without it is refused with {@code unauthorized_client} (RFC 6749, section 5.2): the assertion is signed with the
+     * client's own keys and names any user as its subject, so a client registered from a client ID metadata document,
+     * limited to the authorization code and refresh token grants, must not obtain tokens for users this way. A client
+     * that defines no grant types may use it.
+     *
+     * @param request  the request
+     * @param response the response
+     * @return true if the request may proceed
+     * @throws Throwable the throwable
+     */
     @Override
     public boolean validate(final HttpServletRequest request, final HttpServletResponse response) throws Throwable {
         val assertion = getConfigurationContext().getObject().getRequestParameterResolver()
             .resolveRequestParameter(request, OAuth20Constants.ASSERTION).orElse(StringUtils.EMPTY);
         val registeredService = resolveRegisteredService(assertion);
         if (registeredService.isPresent()) {
+            if (!OAuth20RequestParameterResolver.isAuthorizedGrantTypeForService(OAuth20GrantTypes.JWT_BEARER.getType(), registeredService.get())) {
+                throw new OAuth20UnauthorizedClientException("Client %s is not allowed the JWT bearer grant"
+                    .formatted(registeredService.get().getClientId()));
+            }
             getConfigurationContext().getObject().getProofOfPossessionValidator().validateTokenRequest(request, response, registeredService.get());
             OAuth20Utils.verifyRequestedResources(getConfigurationContext().getObject().getRequestParameterResolver(),
                 request, registeredService.get());

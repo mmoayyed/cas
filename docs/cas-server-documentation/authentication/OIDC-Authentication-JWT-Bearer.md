@@ -42,6 +42,11 @@ Applications that wish to take advantage of this capability can be registered wi
   "supportedGrantTypes": [ "java.util.HashSet", [ "urn:ietf:params:oauth:grant-type:jwt-bearer" ] ]
 }
 ```
+
+An application that lists its supported grant types must include this grant to use it; otherwise its requests are refused
+with `unauthorized_client`. The assertion names any user as its subject and is trusted on the strength of the application's
+own keys, so applications registered from a client ID metadata document, which may only use the authorization code and
+refresh token grants, can never obtain tokens this way.
   
 Note that JWT validation operations may also be performed via public keys that are 
 [dynamically registered](OIDC-Authentication-JWKS-Clients.html) with CAS.

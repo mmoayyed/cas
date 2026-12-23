@@ -14,6 +14,7 @@ import org.apereo.cas.support.oauth.validator.token.OAuth20InteractionRequiredEx
 import org.apereo.cas.support.oauth.validator.token.OAuth20InvalidClientException;
 import org.apereo.cas.support.oauth.validator.token.OAuth20InvalidRequestException;
 import org.apereo.cas.support.oauth.validator.token.OAuth20InvalidTargetException;
+import org.apereo.cas.support.oauth.validator.token.OAuth20UnauthorizedClientException;
 import org.apereo.cas.support.oauth.validator.token.device.InvalidOAuth20DeviceTokenException;
 import org.apereo.cas.support.oauth.validator.token.device.ThrottledOAuth20DeviceUserCodeApprovalException;
 import org.apereo.cas.support.oauth.validator.token.device.UnapprovedOAuth20DeviceUserCodeException;
@@ -133,6 +134,9 @@ public class OAuth20AccessTokenEndpointController<T extends OAuth20Configuration
         } catch (final OAuth20InvalidTargetException e) {
             LOGGER.warn(e.getMessage());
             return OAuth20Utils.writeError(response, OAuth20Constants.INVALID_TARGET, e.getMessage());
+        } catch (final OAuth20UnauthorizedClientException e) {
+            LOGGER.warn(e.getMessage());
+            return OAuth20Utils.writeError(response, OAuth20Constants.UNAUTHORIZED_CLIENT, e.getMessage());
         } catch (final OAuth20InteractionRequiredException e) {
             LOGGER.info(e.getMessage());
             return OAuth20Utils.writeError(response, OAuth20Constants.INTERACTION_REQUIRED, e.getMessage());

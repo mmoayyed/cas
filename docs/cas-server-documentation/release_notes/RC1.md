@@ -398,6 +398,10 @@ These numbers come from single runs on one machine and show orders of magnitude 
 ### OAuth & OpenID Connect
 {: .fixed data-area="oidc"}
 
+- {: .fixed data-area="oidc"} The [JWT bearer grant](../authentication/OIDC-Authentication-JWT-Bearer.html) is refused with
+  `unauthorized_client` for an application whose supported grant types leave it out. An application registered from a
+  client ID metadata document could otherwise sign an assertion with its own keys and obtain tokens for any user.
+  Applications that list no grant types are not affected.
 - {: .fixed data-area="oidc"} A [PKCE](../authentication/OAuth-ProtocolFlow-AuthorizationCode.html) code challenge sent
   without a method asks for `plain` and is refused with `invalid_request` when `plain` is not advertised, which is the
   default, instead of binding the code to `plain`. A code verifier that does not match the challenge is refused with

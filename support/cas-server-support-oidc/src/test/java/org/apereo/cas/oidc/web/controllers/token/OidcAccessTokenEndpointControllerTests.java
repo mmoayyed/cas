@@ -41,6 +41,7 @@ import com.nimbusds.jose.jwk.gen.ECKeyGenerator;
 import com.nimbusds.jose.jwk.gen.RSAKeyGenerator;
 import com.nimbusds.jwt.JWTClaimsSet;
 import com.nimbusds.jwt.JWTParser;
+import com.nimbusds.jwt.PlainJWT;
 import com.nimbusds.jwt.SignedJWT;
 import com.nimbusds.oauth2.sdk.dpop.DefaultDPoPProofFactory;
 import com.nimbusds.oauth2.sdk.token.DPoPAccessToken;
@@ -130,6 +131,27 @@ class OidcAccessTokenEndpointControllerTests {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.access_token").exists())
                 .andReturn();
+        }
+
+        /**
+         * A client whose grant types leave out the JWT bearer grant, as for a client registered from a client ID metadata
+         * document, cannot exchange an assertion for tokens of the user it names.
+         */
+        @Test
+        void verifyJwtBearerGrantRefusedForClientWithoutIt() throws Throwable {
+            val registeredService = getOidcRegisteredService(UUID.randomUUID().toString());
+            registeredService.setSupportedGrantTypes(new HashSet<>(Set.of(OAuth20GrantTypes.AUTHORIZATION_CODE.getType(),
+                OAuth20GrantTypes.REFRESH_TOKEN.getType())));
+            servicesManager.save(registeredService);
+            val claims = JWTClaimsSet.parse(Map.of(OAuth20Constants.CLIENT_ID, registeredService.getClientId(),
+                OAuth20Constants.CLAIM_SUB, "casuser"));
+            mvc.perform(post("/cas/" + OidcConstants.BASE_OIDC_URL + '/' + OidcConstants.TOKEN_URL)
+                    .secure(true)
+                    .queryParam(OAuth20Constants.GRANT_TYPE, OAuth20GrantTypes.JWT_BEARER.getType())
+                    .queryParam(OAuth20Constants.ASSERTION, new PlainJWT(claims).serialize()))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error").value(OAuth20Constants.UNAUTHORIZED_CLIENT))
+                .andExpect(jsonPath("$.access_token").doesNotExist());
         }
 
         @Test
