@@ -158,8 +158,53 @@ final class CasBuildSettings {
         isFlagEnabled(project, 'remoteDebuggingSuspend') ? 'y' : 'n'
     }
 
+    /**
+     * The JVM arguments that let a debugger attach on the first free port between 5000 and 5010, or none when all are
+     * taken. Call this only when the JVM is about to start: a port chosen while the build is configured is stored in
+     * the configuration cache, and the JVM exits later when another process holds that port.
+     *
+     * @param suspend {@code y} to have the JVM wait for the debugger, {@code n} otherwise
+     * @return the JVM arguments
+     */
+    static List<String> remoteDebuggingArguments(final String suspend) {
+        def port = (5000..5010).find { candidate -> isTcpPortAvailable(candidate) }
+        if (port == null) {
+            return []
+        }
+        new Ansi().green("Port ${port} will be available for remote debugging requests with suspend=${suspend}")
+        ["-Xrunjdwp:transport=dt_socket,address=${port},server=y,suspend=${suspend}".toString()]
+    }
+
+    private static boolean isTcpPortAvailable(final int port) {
+        try {
+            new ServerSocket(port).close()
+            true
+        } catch (final IOException ignored) {
+            false
+        }
+    }
+
     static boolean isGenerateGitProperties(final Project project) {
         isPublishFlag(project) || isFlagEnabled(project, 'generateGitProperties')
+    }
+
+    /**
+     * The commit id that {@code git.properties} of the project records, or {@code N/A} when there is none.
+     * The build writes that file itself, so query the provider only while a task runs, for example by handing it over
+     * as a manifest attribute. Reading the file while the build is configured makes it an input of the configuration
+     * cache, which is then discarded whenever the file is written, and returns the commit id of the previous build.
+     *
+     * @param project the project whose commit id is needed
+     * @return the provider of the commit id
+     */
+    static Provider<String> gitCommitId(final Project project) {
+        project.providers.fileContents(project.layout.buildDirectory.file('resources/main/git.properties')).asText
+            .map { text ->
+                def properties = new Properties()
+                properties.load(new StringReader(text))
+                properties.getProperty('git.commit.id', 'N/A')
+            }
+            .orElse('N/A')
     }
 
     static boolean isGenerateTimestamps(final Project project) {

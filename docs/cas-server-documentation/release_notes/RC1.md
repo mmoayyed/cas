@@ -1032,6 +1032,8 @@ The [MCP server](../installation/Admin-MCP-Server.html) offers more tools, promp
 
 ## Other Stuff
 
+- {: .changed data-area="project"} SNAPSHOT builds published to Maven Central no longer include the javadoc and tests
+  jars of each module, which makes publishing them much faster. Releases still include both.
 - {: .fixed data-area="operations"} The [audit log](../audits/Audits.html) escapes line breaks and other control
   characters in the values it writes as lines of text, so that a value a client supplies, such as a username, can no
   longer forge audit entries of its own. A failed [basic authentication](../authentication/Basic-Authentication.html)
@@ -1082,5 +1084,10 @@ The [MCP server](../installation/Admin-MCP-Server.html) offers more tools, promp
 - {: .changed data-area="configuration"} [Spring Cloud Kubernetes](../configuration/Configuration-Server-Management-SpringCloud-Kubernetes.html)
   reads `ConfigMap`s and `Secret`s through the Kubernetes client's built-in Java HTTP client rather than Vert.x, and no
   longer carries a second Kubernetes client for service discovery, which CAS did not use.
+- {: .fixed data-area="project"} The manifests of CAS libraries and web applications name the commit they were built from; a
+  clean build used to record no commit and later builds the previous one. [Builds](../../developer/Build-Process.html)
+  that include Git information no longer make Gradle discard its configuration cache, and running CAS from the build picks
+  its [debugger port](../../developer/Build-Process.html#remote-debugging) at every start, so a port that was taken in the
+  meantime no longer stops it.
 
 {% include release-footer.html %}

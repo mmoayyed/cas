@@ -65,7 +65,7 @@ An environment variable with an empty value counts as not defined, and a flag th
 
 | Flag                          | Description                                                                                          |
 |-------------------------------|------------------------------------------------------------------------------------------------------|
-| `enableRemoteDebugging`       | Allows for remote debugging via a pre-defined port (i.e. `5000`).                                    |
+| `enableRemoteDebugging`       | Allows for remote debugging on the first free port between `5000` and `5010`.                        |
 | `remoteDebuggingSuspend`      | Set to `true` to suspend JVM remote debugging until the debugger attaches to the running session.    |
 | `verbose`                     | Control the logging level for tests and output additional data about passing/failing/skipped tests.  |
 | `skipCheckstyle`              | Skip running Checkstyle checks.                                                                      |
@@ -277,8 +277,8 @@ By default CAS will be available at `https://mymachine.domain.edu:8443/cas`
 
 ### Remote Debugging
 
-The embedded container instance is pre-configured to listen to debugger requests on port `5000` provided you 
-specify the `enableRemoteDebugging` parameter. For external container 
+The embedded container instance listens to debugger requests on the first free port between `5000` and `5010`, provided you
+specify the `enableRemoteDebugging` parameter; the build prints the port when it starts CAS. For external container
 deployments, [such as Apache Tomcat](https://wiki.apache.org/tomcat/FAQ), the following example 
 shows what needs configuring in the `bin/startup.sh|bat` file:
 

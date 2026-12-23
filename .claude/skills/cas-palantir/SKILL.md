@@ -332,6 +332,9 @@ General view, theme and template rules are in the `cas-ui` skill.
   markup (a progress width) goes in `data-palantir-style="width: 40%"`, which palantir-utils.js applies through the
   style object. The dashboard's server-side settings are the JSON block `#palantirDashboardConfiguration`, read through
   `PalantirDashboardConfiguration`; add a setting there as a JSON member, not as a script.
+- palantir-access, palantir-system and palantir-services-editor run under CAS's default content security policy (no
+  empty `content-security-policy` override); palantir-access also fails on any policy violation. Keep Palantir free of
+  scripts from other hosts and of workers not served by CAS or made from a blob.
 - There is one escaper, `escapePalantirMarkup` in palantir-utils.js; do not add file-local `escapeHtml` helpers.
   DataTables renders every column as HTML, hidden ones included: a column of plain text declares
   `render: palantirTextColumn` and its rows hold the raw value (so sorting, searching and group rows see the real

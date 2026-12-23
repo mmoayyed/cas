@@ -43,6 +43,13 @@ description: "Gradle build logic and CI: configuration and build cache, Isolated
   `org.gradle.internal.http.connectionTimeout`, `...socketTimeout`); plain or misspelled keys are ignored. Gradle retries
   429 and 5xx. CI lowers the attempts to 2 in the user-home `gradle.properties` (`ci/init-build.sh` and the puppeteer
   `configure-ci.sh`), since more retries prolong a rate-limit block.
+- Never read a file the build writes (`git.properties`, anything under `build/`) in a convention plugin or a
+  `configureEach`/`named` block: it becomes a configuration cache input, so the next build is configured again, and the
+  value is the previous build's (jar manifests named the previous commit, or `N/A` on a clean build). Hand the task a
+  provider over `providers.fileContents(...)`, as `CasBuildSettings.gitCommitId` does; `providers.provider { }` does not
+  help, since its closure runs when the cache entry is stored. `build/reports/configuration-cache/` names the input that
+  discarded an entry. The reverse also bites: a value probed while configuring, such as a free port, is stored and reused
+  untracked. Probe it in `doFirst`, as `bootRun` does with `CasBuildSettings.remoteDebuggingArguments`.
 - Dependency bundles and web application packaging: see the `cas-dependencies` skill.
 
 ## GitHub Actions workflows
@@ -83,6 +90,10 @@ description: "Gradle build logic and CI: configuration and build cache, Isolated
 - The CodeQL job (`analysis.yml`) applies `--no-build-cache --rerun-tasks` after its shared build options so traced
   compilation actually runs. The current `settings.gradle` has no CodeQL-specific `JavaCompile` cache guard. Preserve
   these workflow flags: CodeQL only extracts compilations it observes, so restored or up-to-date outputs empty the scan.
+- Snapshot publications carry the jar, sources and resources jars only (`project-conventions`, `publishSnapshots`):
+  the javadoc and tests jars, with their signatures and checksums, made the snapshot upload of about 430 modules take
+  well over an hour at four parallel uploads. Releases still publish all of them; the Central Portal requires javadoc
+  and sources for releases, not for snapshots.
 - `ci/release.sh --split` uploads the release to the Central Publisher API as size-capped bundles (`uploadSplitRelease`,
   same code on master and 8.0.x). Bundles must be zipped from inside the bundle root so entries start with `org/…`
   (zipping `build/nmcp/zip/org` from the repo root bakes the path in and Central rejects it); the function verifies the

@@ -50,8 +50,10 @@ if (CasProjectConventions.shouldBePublished(project)) {
                 } else {
                     artifact tasks.named('sourcesJar')
                     artifact tasks.named('resourcesJar')
-                    artifact tasks.named('javadocJar')
-                    artifact tasks.named('testJar')
+                    if (!publishSnapshots) {
+                        artifact tasks.named('javadocJar')
+                        artifact tasks.named('testJar')
+                    }
                 }
 
                 pom {
@@ -91,7 +93,10 @@ if (CasProjectConventions.shouldBePublished(project)) {
 
 tasks.named('assemble') {
     if (publishFlag && !publishMinimalArtifacts) {
-        dependsOn('sourcesJar', 'javadocJar', 'resourcesJar', 'testJar')
+        dependsOn('sourcesJar', 'resourcesJar')
+        if (!publishSnapshots) {
+            dependsOn('javadocJar', 'testJar')
+        }
     }
 }
 
@@ -187,15 +192,7 @@ tasks.named('jar') {
     def projectName = project.name
     def projectGroup = CasBuildSettings.projectGroup(project)
     def projectVersion = CasBuildSettings.projectVersion(project)
-
-    def propertiesFile = project.layout.buildDirectory.file('resources/main/git.properties').get().asFile
-    def properties = new Properties()
-    if (propertiesFile.exists()) {
-        propertiesFile.withInputStream { stream ->
-            properties.load(stream)
-        }
-    }
-    def projectSpecVersion = properties.getProperty('git.commit.id', 'N/A')
+    def projectSpecVersion = CasBuildSettings.gitCommitId(project)
 
     manifest {
         attributes(
