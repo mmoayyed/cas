@@ -130,9 +130,11 @@ description: "Change CAS views and presentation: Thymeleaf render path, theme re
   install `normalize.css`, `bootstrap` (grid), `material-components-web`, `@mdi/font` from npm at the versions in
   `libs.versions.toml`, rebuild the layout shell (header, `.bgimage` main, footer) and capture with Playwright.
   The layout's `div#content` carries a shadow, so narrow cards use another fragment id.
-- Themed copies of views under `cas.view.template-prefixes` live in `<prefix>/themes/<theme>/` and come from resolvers
-  that are not cacheable, while the default copy is cached by template name: with `spring.thymeleaf.cache=true` (the
-  default), once the default copy of a view renders, a themed application gets it too. `ThemeViewResolver` gives
+- Themed copies of views under `cas.view.template-prefixes` live in `<prefix>/themes/<theme>/`. Thymeleaf reads its
+  template cache before any resolver runs, and the cache key has no theme, so whatever copy of a template is cached first
+  reaches every theme. The engine's `DefaultThemeTemplateCacheManager` therefore lets only requests of the default theme
+  read and fill the template cache; other themes, and rendering outside a request, bypass it. Do not make a
+  theme-dependent resolution cacheable any other way. `ThemeViewResolver` gives
   theme-specific names only for copies under `spring.thymeleaf.prefix`. Theme selection (`ChainingThemeResolver`, chain
   in `CasThemesAutoConfiguration`): remembered theme (cookie `org.apereo.cas.web.support.CookieThemeResolver.THEME`, then
   the HTTP session), the request header named by `cas.theme.param-name`, the application's theme, the tenant's, then the

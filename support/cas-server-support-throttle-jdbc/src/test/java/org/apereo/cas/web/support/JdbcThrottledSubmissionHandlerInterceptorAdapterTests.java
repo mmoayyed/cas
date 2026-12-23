@@ -78,7 +78,8 @@ class JdbcThrottledSubmissionHandlerInterceptorAdapterTests extends BaseThrottle
 
     /**
      * Releasing removes the records that no longer throttle anyone and keeps recent failures and open locks; the records
-     * the scheduled cleanup removes are counted as released by the cleanup.
+     * the scheduled cleanup removes are counted as released by the cleanup. Other tests of this context release too, so a
+     * stale record may already be gone when this test releases, and the count is read before the record is stored.
      */
     @Test
     void verifyReleaseKeepsLocksAndRecentFailures() {
@@ -89,14 +90,14 @@ class JdbcThrottledSubmissionHandlerInterceptorAdapterTests extends BaseThrottle
         val locked = ThrottledSubmission.builder().id(prefix).key(prefix + "-locked").value(now.minusMinutes(5))
             .expiration(now.plusMinutes(5)).build();
         List.of(stale, recent, locked).forEach(throttleSubmissionStore::put);
-        assertTrue(throttleSubmissionStore.release() >= 1);
+        throttleSubmissionStore.release();
         assertFalse(throttleSubmissionStore.contains(stale.getKey()));
         assertTrue(throttleSubmissionStore.contains(recent.getKey()));
         assertTrue(throttleSubmissionStore.contains(locked.getKey()));
 
+        val releasedBefore = meterRegistry.counter(AuthenticationThrottlingMetrics.RELEASED, "source", "cleanup").count();
         val released = ThrottledSubmission.builder().id(prefix).key(prefix + "-released").value(now.minusMinutes(5)).build();
         throttleSubmissionStore.put(released);
-        val releasedBefore = meterRegistry.counter(AuthenticationThrottlingMetrics.RELEASED, "source", "cleanup").count();
         throttle.release();
         assertFalse(throttleSubmissionStore.contains(released.getKey()));
         assertTrue(meterRegistry.counter(AuthenticationThrottlingMetrics.RELEASED, "source", "cleanup").count() - releasedBefore >= 1);

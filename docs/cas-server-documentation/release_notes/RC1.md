@@ -1015,6 +1015,11 @@ The [MCP server](../installation/Admin-MCP-Server.html) offers more tools, promp
   request to the interrupts endpoint that runs while another one is asking the same interrupt sources.
 - {: .fixed data-area="operations"} A failed outgoing HTTP request is logged with its actual error, such as a timeout or a refused
   connection, instead of only a message that the retry attempts were used up.
+- {: .fixed data-area="ui"} [Themed views](../ux/User-Interface-Customization-ThemedViews.html) are cached only for the
+  default theme. Thymeleaf's template cache does not tell themes apart, so a single request for a theme without its own
+  copy of a page could have the stock page cached and served in place of the default theme's customized views to
+  everyone, and the reverse. Contrary to what the RC2 notes said, templates that a theme overrides could still be cached
+  in their stock form; pages for other themes are now parsed on every request.
 - {: .fixed} [Themed protocol views](../ux/User-Interface-Customization-ThemedViews.html) keep each request’s theme isolated. CAS ignores malformed theme names in request headers and cookies.
 - {: .changed data-area="project"} Pull requests to CAS carry an *AI Disclosure* block and ask the contributor to confirm,
   as a person, that they built, tested and read the change. Pull requests that look like unverified agent output are

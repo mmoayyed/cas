@@ -86,8 +86,8 @@ public abstract class BaseThrottledSubmissionHandlerInterceptorAdapterTests {
     /**
      * Failures are counted within the failure range: as many as the threshold are answered as failures, however
      * quickly they come, and the next attempt is throttled, also after a release, until the range since the first of
-     * them has passed; failures then count from one again. Subclasses configure a threshold of three failures over three
-     * seconds.
+     * them has passed; failures then count from one again. Subclasses configure a threshold of three failures over a few
+     * seconds, long enough for the attempts and the release to happen within it on a slow database.
      *
      * @throws Throwable in case of any failure
      */

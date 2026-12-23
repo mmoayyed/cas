@@ -149,10 +149,9 @@ async function postedToApplication(page, application) {
     await cas.loginWith(page);
 
     /*
-     * The themed application goes first on purpose. Thymeleaf caches templates by name only, and the themed copies under
-     * the template prefixes are resolved without caching, so once the default POST response view is cached a themed
-     * application gets the default copy too. The steps below cover the theme-specific copy and that it never leaks
-     * into the default one; the reverse order fails until the theme is part of the template cache key.
+     * Thymeleaf caches templates by name only, so CAS lets only requests of the default theme read and fill the template
+     * cache. The steps below cover the theme-specific copy, that it never leaks into the default one, and that a cached
+     * default copy never reaches the themed application either.
      */
     await cas.log("The themed application gets the fancy theme's copy of the POST response view");
     await cas.gotoLogin(page, "https://localhost:9859/anything/postthemed");
@@ -167,6 +166,13 @@ async function postedToApplication(page, application) {
     assert.equal(payload.method, "POST");
     assert(payload.form.ticket.startsWith("ST-"));
     assert.equal(payload.form.casThemeMarker, undefined);
+
+    await cas.log("The themed application still gets the fancy theme's copy once the default copy has been cached");
+    await cas.gotoLogin(page, "https://localhost:9859/anything/postthemed");
+    payload = await postedToApplication(page, "postthemed");
+    assert.equal(payload.method, "POST");
+    assert(payload.form.ticket.startsWith("ST-"));
+    assert.equal(payload.form.casThemeMarker, "fancy");
 
     await cas.closeBrowser(browser);
 })();

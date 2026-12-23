@@ -12,6 +12,7 @@
     "--cas.monitor.endpoints.endpoint.defaults.access=ANONYMOUS",
     "--management.endpoints.web.exposure.include=throttles,health,metrics",
     "--management.endpoint.health.show-details=always",
+    "--management.health.authenticationThrottling.enabled=true",
     "--management.endpoints.access.default=UNRESTRICTED"
   ]
 }

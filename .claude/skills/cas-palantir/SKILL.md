@@ -290,7 +290,8 @@ General view, theme and template rules are in the `cas-ui` skill.
   back to the element that had it after it closes, undoing the move.
 - After a scenario answers a SweetAlert2 question, it waits for `.swal2-container` to leave the page before clicking
   anything else: the backdrop fades out (`swal2-backdrop-hide`) and takes clicks until it is removed, which drops the
-  next click on a slower CI runner.
+  next click on a slower CI runner. Asking the same question again is the worst case: a check on the dialog's title then
+  passes against the closing dialog, whose buttons no longer answer (`palantir-search-users`, unlocking twice).
 
 ## Escaping server values and session security
 

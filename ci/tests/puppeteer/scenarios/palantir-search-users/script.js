@@ -847,6 +847,7 @@ async function verifyUnlockUser(browser, page) {
         && $("#unlockThrottledUserButton").prop("hidden"), {timeout: 10000}, username);
     await cas.logg(`Unlocked ${username} from the Throttles page`);
 
+    await page.waitForFunction(() => !Swal.isVisible() && $(".swal2-container").length === 0, {timeout: 10000});
     await page.evaluate(() => $("#unlockThrottledUserButton").prop("hidden", false));
     await page.click("#unlockThrottledUserButton");
     await page.waitForFunction((user) => Swal.isVisible() && Swal.getTitle()?.textContent === `Unlock ${user}?`, {timeout: 10000}, username);

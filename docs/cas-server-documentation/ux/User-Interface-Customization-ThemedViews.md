@@ -30,6 +30,11 @@ If your overlay declares a named Thymeleaf protocol view as a Spring bean and CA
 declare the bean with `@Scope(ConfigurableBeanFactory.SCOPE_PROTOTYPE)` and have its factory return a fresh view on each call.
 This gives each theme its own configured view. Shared named views keep the template name chosen by their factory.
 
+Parsed templates are cached only for requests of the default theme. Pages rendered for any other theme are resolved
+and parsed on every request, so that a template one theme overrides never reaches the requests of another theme from
+the cache, and a request for a theme without its own copy of a view cannot replace the views of the default theme for
+everyone.
+
 {% include_cached casproperties.html properties="cas.view.template-" %}
 
 ## Configuration

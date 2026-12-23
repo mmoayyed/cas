@@ -40,6 +40,11 @@ description: "Run and write tests: testcas.sh categories, JUnit tags and module 
 - The symptom to recognize: a test asserting on a service it saved itself gets the value that belongs to the "service was missing" code path. `OpenIdFederationAuthorizationCodeResponseTypeAuthorizationRequestValidatorTests` failed exactly that way, reporting `expected: <old-service> but was: <new-service>`, because another method's clear removed the saved service and the validator then resolved a fresh one.
 - Never add `@Execution(ExecutionMode.SAME_THREAD)` to a test class; rework the test to isolate its own state instead.
 - A `@Nested` class given a context of its own (a different `@TestPropertySource`) inherits the enclosing class's test annotations but not its `@Import`: repeat the `@Import` on the nested class, or its context lacks those beans. Spring also injects the enclosing instance with the nested context, so the failure names the outer class's field (`ThrottledSubmissionHandlerEndpointTests$ClearTests`).
+- A cleanup or release that removes expired records is shared work: sibling tests of the same context run it too (the
+  throttle tests' `verifyThrottle` releases), so a test must not assert how many records its own call removed. Assert
+  that its records are gone or kept, and read a counter before storing the record it expects to be counted
+  (`JdbcThrottledSubmissionHandlerInterceptorAdapterTests`). Tests against a database container give time windows room
+  for a slow database: the throttle tests use a 10-second range on Postgres and MySQL.
 - The Log4j logger context is shared by every test class of a JVM, and another class may be starting it: until then it
   runs on its default configuration, without the appenders of `log4j2-test.xml` (and their files). Tests that read an
   appender or its file wait for `LoggerContext.getContext(false).isStarted()` first (`CasAppenderTests`,

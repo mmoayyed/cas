@@ -21,6 +21,7 @@ import org.apereo.cas.web.view.CasProtocolMustacheViewFactory;
 import org.apereo.cas.web.view.CasProtocolThymeleafViewFactory;
 import org.apereo.cas.web.view.CasThymeleafExpressionDialect;
 import org.apereo.cas.web.view.ChainingTemplateViewResolver;
+import org.apereo.cas.web.view.DefaultThemeTemplateCacheManager;
 import org.apereo.cas.web.view.RestfulUrlTemplateResolver;
 import org.apereo.cas.web.view.ThemeClassLoaderTemplateResolver;
 import org.apereo.cas.web.view.ThemeFileTemplateResolver;
@@ -52,6 +53,7 @@ import org.springframework.core.Ordered;
 import org.springframework.util.MimeType;
 import org.springframework.util.ResourceUtils;
 import org.springframework.web.servlet.ViewResolver;
+import org.thymeleaf.cache.StandardCacheManager;
 import org.thymeleaf.dialect.IDialect;
 import org.thymeleaf.spring6.SpringTemplateEngine;
 import org.thymeleaf.spring6.view.AbstractThymeleafView;
@@ -248,8 +250,11 @@ public class CasThymeleafAutoConfiguration {
         @RefreshScope(proxyMode = ScopedProxyMode.DEFAULT)
         public SpringTemplateEngine templateEngine(final ThymeleafProperties thymeleafProperties,
                                                    final ObjectProvider<ITemplateResolver> templateResolvers,
-                                                   final ObjectProvider<IDialect> dialects) {
+                                                   final ObjectProvider<IDialect> dialects,
+                                                   @Qualifier("themeResolver") final ThemeResolver themeResolver,
+                                                   final CasConfigurationProperties casProperties) {
             val engine = new SpringTemplateEngine();
+            engine.setCacheManager(new DefaultThemeTemplateCacheManager(new StandardCacheManager(), themeResolver, casProperties));
             engine.setEnableSpringELCompiler(thymeleafProperties.isEnableSpringElCompiler());
             engine.setRenderHiddenMarkersBeforeCheckboxes(thymeleafProperties.isRenderHiddenMarkersBeforeCheckboxes());
             templateResolvers.orderedStream().forEach(engine::addTemplateResolver);

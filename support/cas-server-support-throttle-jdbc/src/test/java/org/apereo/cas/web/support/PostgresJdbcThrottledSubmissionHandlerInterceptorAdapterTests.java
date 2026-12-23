@@ -26,7 +26,7 @@ import org.springframework.boot.test.context.SpringBootTest;
     "cas.jdbc.show-sql=false",
 
     "cas.authn.throttle.core.username-parameter=username",
-    "cas.authn.throttle.failure.range-seconds=3",
+    "cas.authn.throttle.failure.range-seconds=10",
     "cas.authn.throttle.failure.threshold=3",
 
     "cas.authn.throttle.jdbc.user=postgres",

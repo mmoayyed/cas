@@ -310,6 +310,10 @@ description: "Write and review puppeteer scenarios (ci/tests/puppeteer/scenarios
 
 ## Actuator endpoint coverage in scenarios
 
+- CAS turns every health indicator off (`management.health.defaults.enabled=false`) and switches a few back on by name,
+  so a scenario that asserts a health component enables it itself: `management.health.<name>.enabled=true`, the name
+  given to `@ConditionalOnEnabledHealthIndicator` (`authenticationThrottling` in `authn-throttle-with-username`).
+
 - `samlIdPRegisteredServiceMetadata`: every operation in `saml2-idp-login-metadata-redis` (and `-git`); `oidcVcStatus`:
   `oidc-verifiable-credentials`, reading the published status list back (2 bits per entry, LSB first, zlib, base64url);
   `redisTicketsCache`: `redis-ticket-registry-loadbalanced` (the cache is per node; another node's delete evicts it);
