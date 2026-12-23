@@ -8,16 +8,27 @@
 <body>
 <span th:fragment="main">
     <div class="attribute-tab w-100 d-none" id="attribute-tab-12">
+        <section id="throttlesSummary" class="palantir-throttles-summary" aria-labelledby="throttlesSummaryTitle" hidden>
+            <div class="palantir-throttles-summary__head">
+                <h3 id="throttlesSummaryTitle">Authentication Throttling</h3>
+                <span id="throttlesHealth" class="palantir-throttles-summary__health" role="status" hidden></span>
+                <span id="throttlesModes" class="palantir-throttles-summary__modes"></span>
+            </div>
+            <div id="throttlesSummaryTiles" class="palantir-throttles-summary__tiles" aria-live="polite"></div>
+            <small class="palantir-throttles-summary__note">Failures, refused requests, locks and released records are counted on this node since it started.</small>
+        </section>
         <h3>Throttled Authentications</h3>
         <form id="fmThrottlesUsername" class="passwordless-account-search throttles-username-search mt-3 mb-3"
-              aria-label="Show the throttled attempts of a username">
+              aria-label="Show the throttled attempts of a username or a client address">
             <th:block th:replace="~{fragments/palantir/lookup :: field(id='throttlesUsername', label='Username', describedBy='throttlesUsernameHint')}"/>
+            <th:block th:replace="~{fragments/palantir/lookup :: field(id='throttlesAddress', label='IP Address', icon='mdi-ip-network', describedBy='throttlesUsernameHint')}"/>
             <th:block th:replace="~{fragments/palantir/lookup :: button(id='filterThrottlesButton', label='Show Attempts', icon='mdi-filter-variant')}"/>
             <th:block th:replace="~{fragments/palantir/lookup :: button(id='showAllThrottlesButton', label='Show All', icon='mdi-close', type='button', outlined=true, hidden=true)}"/>
             <th:block th:replace="~{fragments/palantir/lookup :: button(id='unlockThrottledUserButton', label='Unlock User', icon='mdi-lock-open-variant', type='button', hidden=true, write='throttles', title='Remove every throttled attempt of this username, so the user can sign in again at once')}"/>
+            <th:block th:replace="~{fragments/palantir/lookup :: button(id='unlockThrottledAddressButton', label='Unlock Address', icon='mdi-lan-disconnect', type='button', hidden=true, write='throttles', title='Remove every throttled attempt from this IP address, so sign-ins from it are no longer held back')}"/>
         </form>
         <p id="throttlesUsernameHint" class="throttles-username-hint" aria-live="polite">
-            Every throttled attempt is shown; enter a username to see only that username's attempts, matched regardless of case, accents and spacing.
+            Every throttled attempt is shown; enter a username, an IP address or both to see only their attempts, the username matched regardless of case, accents and spacing.
         </p>
         <table id="throttlesTable" class="mdc-data-table__table table table-striped noborder">
             <thead>

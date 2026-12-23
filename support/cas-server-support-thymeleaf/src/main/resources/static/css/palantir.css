@@ -9777,15 +9777,114 @@ html.palantir-page[data-theme="dark"] .palantir-magnifier__stage.is-diagram {
 }
 
 /* ==========================================================================
-   Throttles: show the attempts of one username
+   Throttles: show the attempts of one username, one IP address or both
    ========================================================================== */
 .passwordless-account-search.throttles-username-search {
-    grid-template-columns: minmax(0, 28rem) auto auto;
+    grid-template-columns: minmax(0, 24rem) minmax(0, 16rem);
+    grid-auto-columns: auto;
+    grid-auto-flow: column;
     justify-content: start;
 }
 
 .throttles-username-search .mdc-button[hidden] {
     display: none;
+}
+
+.palantir-throttles-summary {
+    display: grid;
+    gap: 10px;
+    margin-bottom: 20px;
+}
+
+.palantir-throttles-summary__head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 10px;
+}
+
+.palantir-throttles-summary__head h3 {
+    margin: 0;
+}
+
+.palantir-throttles-summary__health {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 4px 12px;
+    border: 1px solid var(--palantir-border);
+    border-radius: 999px;
+    font-size: 13px;
+    font-weight: 600;
+}
+
+.palantir-throttles-summary__health.is-up {
+    border-color: var(--palantir-success-line);
+    background: var(--palantir-success-bg);
+    color: var(--palantir-success-text);
+}
+
+.palantir-throttles-summary__health.is-down {
+    border-color: var(--palantir-danger-line);
+    background: var(--palantir-danger-bg);
+    color: var(--palantir-danger);
+}
+
+.palantir-throttles-summary__modes,
+.palantir-throttles-summary__note {
+    color: var(--palantir-text-muted);
+    font-size: 13px;
+}
+
+.palantir-throttles-summary__tiles {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+    gap: 12px;
+}
+
+.palantir-throttles-summary__tile {
+    display: grid;
+    gap: 6px;
+    align-content: start;
+    min-width: 0;
+    padding: 14px 16px;
+    border: 1px solid var(--palantir-border);
+    border-radius: 12px;
+    background: var(--palantir-surface);
+    color: var(--palantir-text);
+}
+
+.palantir-throttles-summary__title {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    color: var(--palantir-text-muted);
+    font-size: 13px;
+    font-weight: 600;
+}
+
+.palantir-throttles-summary__title .mdi {
+    color: var(--palantir-accent);
+    font-size: 18px;
+}
+
+.palantir-throttles-summary__number {
+    font-size: 28px;
+    font-weight: 700;
+    line-height: 1.1;
+    font-variant-numeric: tabular-nums;
+}
+
+.palantir-throttles-summary__parts {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px 12px;
+    color: var(--palantir-text-2);
+    font-size: 13px;
+}
+
+.palantir-throttles-summary__tile .palantir-throttles-summary__note {
+    font-size: 12px;
 }
 
 .throttles-username-hint {
@@ -9797,6 +9896,7 @@ html.palantir-page[data-theme="dark"] .palantir-magnifier__stage.is-diagram {
 @media (max-width: 767px) {
     .passwordless-account-search.throttles-username-search {
         grid-template-columns: minmax(0, 1fr);
+        grid-auto-flow: row;
     }
 }
 

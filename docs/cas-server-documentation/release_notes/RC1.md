@@ -748,7 +748,9 @@ The [MCP server](../installation/Admin-MCP-Server.html) offers more tools, promp
 - {: .new data-area="authentication"} The [throttling](../authentication/Configuring-Authentication-Throttling-Failure.html)
   endpoint removes every throttled attempt of a username, and [Palantir](../installation/Admin-Dashboard.html) unlocks a
   user from the Throttles page, which now refreshes on its own, and says when there was nothing to unlock.
-- {: .new data-area="authentication"} The Throttles page of [Palantir](../installation/Admin-Dashboard.html) shows how
+- {: .new data-area="authentication"} The Throttles page of [Palantir](../installation/Admin-Dashboard.html) sums up
+  authentication throttling from its health indicator and metrics (store health, records and locked records, and the
+  failures, refused requests, locks and released records of the node with their breakdowns), and shows how
   many failed attempts and locks each throttled attempt had, when the first failure was made, and the endpoint, CAS node
   and tenant of the last one; the tenant only when attempts were made in a tenant.
 - {: .fixed data-area="ui"} [Palantir](../installation/Admin-Dashboard.html) sends OpenID Connect client credentials
@@ -781,6 +783,8 @@ The [MCP server](../installation/Admin-MCP-Server.html) offers more tools, promp
   login and protocol endpoints as well as the MCP and administrative endpoints, with a
   gauge of the records it keeps, and a health indicator that tells how many records are kept and locked and is down when
   their store cannot be read.
+- {: .new} The throttles actuator endpoint and the [admin dashboard](../installation/Admin-Dashboard.html) list and
+  unlock the throttled attempts of a client IP address, alone or with a username, as the MCP server already did.
 - {: .fixed} [Authentication throttling](../authentication/Configuring-Authentication-Throttling-Failure.html)
   keeps a failed attempt until it can no longer throttle the next one; the scheduled cleanup used to remove every
   attempt on each run, which cut the configured failure rate down to the cleanup interval.

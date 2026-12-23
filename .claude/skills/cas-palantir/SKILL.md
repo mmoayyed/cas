@@ -404,6 +404,10 @@ General view, theme and template rules are in the `cas-ui` skill.
   `POST qrDevices/{username}/{deviceId}` and removes with `DELETE qrDevices/{deviceId}`; it is `shownEmpty`, so its
   card stays when the user has no device (a source flag `loadSource` honors). Every card action names its endpoint in
   `ACTION_ENDPOINTS`.
+- The Throttles page summary (`PalantirThrottlingSummary`, palantir-throttles.js) reads `health/authenticationThrottling`
+  (503 with the same body while down; details only when the health endpoint shows them) and the `cas.authn.throttle.*`
+  meters with one request per tag value; a meter never recorded answers 404 and counts as zero. Records come from the
+  health details, else from the `records` gauge by `state`.
 - Users page sources all load together; a source that would need a scan of every ticket gets a by-user lookup on the
   server (as `oauthTokens?username=` uses `TicketRegistry.query` by type and principal), never an on-request button.
 

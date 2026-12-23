@@ -751,8 +751,9 @@ async function verifyImpersonationAccounts(page) {
 }
 
 /**
- * Look up the throttled attempts of one username on the Throttles page, check the hint and the button that shows all
- * attempts again, then show them all. The page needs the throttles endpoint, which the throttle module provides.
+ * Look up the throttled attempts of one username, and then of one IP address, on the Throttles page, check the hint and
+ * the button that shows all attempts again, then show them all. The page needs the throttles endpoint, which the
+ * throttle module provides.
  *
  * @param page the puppeteer page
  */
@@ -773,11 +774,33 @@ async function verifyThrottlesUsername(page) {
         && $("#showAllThrottlesButton").is(":visible"), {timeout: 10000});
     await cas.logg(`Throttled attempts of one username: ${response.status()}, ${await page.evaluate(() => $("#throttlesUsernameHint").text())}`);
     assert(response.status() === 200);
+    await page.evaluate(() => $("#throttlesUsername").val(""));
+    await page.evaluate(() => $("#throttlesAddress").val("203.0.113.250"));
+    const [byAddress] = await Promise.all([
+        page.waitForResponse((answer) => answer.url().includes("/throttles?address=203.0.113.250"), {timeout: 30000}),
+        page.click("#filterThrottlesButton")
+    ]);
+    await page.waitForFunction(() => $("#throttlesUsernameHint").text().startsWith("0 throttled attempts from 203.0.113.250")
+        && !$("#unlockThrottledAddressButton").is(":visible"), {timeout: 10000});
+    await cas.logg(`Throttled attempts of one IP address: ${byAddress.status()}, ${await page.evaluate(() => $("#throttlesUsernameHint").text())}`);
+    assert(byAddress.status() === 200);
     await page.click("#showAllThrottlesButton");
-    await page.waitForFunction(() => $("#throttlesUsername").val() === "" && !$("#showAllThrottlesButton").is(":visible"), {timeout: 10000});
+    await page.waitForFunction(() => $("#throttlesUsername").val() === "" && $("#throttlesAddress").val() === ""
+        && !$("#showAllThrottlesButton").is(":visible"), {timeout: 10000});
     await page.waitForFunction(() => $(`#attribute-tab-${Tabs.THROTTLES.index} .palantir-poll-status[data-poll] .palantir-poll-status__text`).text()
         .startsWith("Updated "), {timeout: 10000});
     await cas.logg("The throttled attempts are read again on their own, and say when they were read");
+    await page.waitForFunction(() => !$("#throttlesSummary").prop("hidden")
+        && $("#throttlesSummaryTiles [data-throttles-summary=failures]").length === 1
+        && $("#throttlesHealth").is(":visible"), {timeout: 30000});
+    const summary = await page.evaluate(() => ({
+        health: $("#throttlesHealth").text().trim(),
+        tiles: $("#throttlesSummaryTiles [data-throttles-summary]").toArray().map((tile) => tile.dataset.throttlesSummary)
+    }));
+    await cas.logg(`Authentication throttling summary: ${JSON.stringify(summary)}`);
+    assert(summary.health.startsWith("Store OK"), `The throttle store can be read: ${summary.health}`);
+    assert(["failures", "refused", "locks"].every((tile) => summary.tiles.includes(tile)), `Summary tiles: ${summary.tiles}`);
+    await cas.screenshot(page);
 }
 
 /**

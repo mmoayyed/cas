@@ -1,3 +1,215 @@
+/**
+ * The summary of authentication throttling above the throttled attempts: the health of the throttle store, with
+ * whether failure and capacity throttling are on, and tiles for the records the store keeps and for the failures,
+ * refused requests, locks and released records this node counted since it started, each with its breakdown.
+ */
+class PalantirThrottlingSummary {
+    static METERS = Object.freeze({
+        failures: {name: "cas.authn.throttle.failures", tag: "kind"},
+        refused: {name: "cas.authn.throttle.refused", tag: "cause"},
+        locks: {name: "cas.authn.throttle.locks", tag: null},
+        released: {name: "cas.authn.throttle.released", tag: "source"},
+        records: {name: "cas.authn.throttle.records", tag: "state", gauge: true}
+    });
+
+    static LABELS = Object.freeze({
+        user: "User",
+        account: "Account",
+        address: "Address",
+        unconfirmed: "Unconfirmed",
+        mcp: "MCP",
+        admin: "Admin",
+        failures: "Failures",
+        locked: "Locked",
+        in_progress: "In Progress",
+        capacity: "Capacity",
+        cleanup: "Cleanup",
+        all: "All"
+    });
+
+    static reading = false;
+
+    static breakdowns = new Map();
+
+    /**
+     * Read a meter, and its value for each value of its tag that it was recorded with. A meter nothing was recorded on
+     * yet does not exist, and counts as zero. The breakdown is read again only when the total or the tag values changed
+     * since the last read, so an idle node costs one request per counter; a gauge is always read in full, since its
+     * parts can change while their sum stays the same.
+     *
+     * @param meter the meter, with its name and the tag it is broken down by
+     * @returns {Promise<{total: number, parts: Array<{value: string, count: number}>}>} the meter
+     */
+    static async meter(meter) {
+        const read = async tag => {
+            try {
+                const response = await $.ajax({
+                    url: `${CasActuatorEndpoints.metrics()}/${meter.name}${tag ? `?tag=${encodeURIComponent(tag)}` : ""}`,
+                    type: "GET",
+                    dataType: "json",
+                    global: false
+                });
+                return response;
+            } catch (xhr) {
+                if (xhr?.status === 404) {
+                    return null;
+                }
+                throw xhr;
+            }
+        };
+        const value = response => (response?.measurements ?? [])
+            .filter(measurement => ["COUNT", "VALUE"].includes(measurement.statistic))
+            .reduce((sum, measurement) => sum + Number(measurement.value ?? 0), 0);
+        const response = await read(null);
+        if (response === null) {
+            PalantirThrottlingSummary.breakdowns.delete(meter.name);
+            return {total: 0, parts: []};
+        }
+        const values = meter.tag === null ? [] : response.availableTags?.find(entry => entry.tag === meter.tag)?.values ?? [];
+        const total = value(response);
+        const signature = `${total}|${[...values].sort().join(",")}`;
+        const known = PalantirThrottlingSummary.breakdowns.get(meter.name);
+        if (!meter.gauge && known?.signature === signature) {
+            return {total, parts: known.parts};
+        }
+        const parts = (await Promise.all(values.map(async tagValue => ({
+            value: tagValue,
+            count: value(await read(`${meter.tag}:${tagValue}`))
+        })))).sort((first, second) => second.count - first.count);
+        PalantirThrottlingSummary.breakdowns.set(meter.name, {signature, parts});
+        return {total, parts};
+    }
+
+    /**
+     * Read the health of authentication throttling. The health endpoint answers 503 while it is down, with the same body.
+     *
+     * @returns {Promise<object|null>} the health, or nothing when it cannot be read
+     */
+    static async health() {
+        try {
+            return await $.ajax({url: `${CasActuatorEndpoints.health()}/authenticationThrottling`, type: "GET", dataType: "json", global: false});
+        } catch (xhr) {
+            return xhr?.status === 503 && xhr.responseJSON ? xhr.responseJSON : null;
+        }
+    }
+
+    /**
+     * Read the health and the meters and show them, once at a time; the section stays hidden when neither can be read.
+     *
+     * @returns {Promise<void>} resolved once the summary is shown
+     */
+    static async read() {
+        if (PalantirThrottlingSummary.reading || (!CasActuatorEndpoints.metrics() && !CasActuatorEndpoints.health())) {
+            return;
+        }
+        PalantirThrottlingSummary.reading = true;
+        try {
+            const meters = PalantirThrottlingSummary.METERS;
+            const [health, failures, refused, locks, released, records] = await Promise.all([
+                CasActuatorEndpoints.health() ? PalantirThrottlingSummary.health() : null,
+                ...[meters.failures, meters.refused, meters.locks, meters.released, meters.records]
+                    .map(meter => CasActuatorEndpoints.metrics() ? PalantirThrottlingSummary.meter(meter).catch(() => null) : null)
+            ]);
+            PalantirThrottlingSummary.render(health, {failures, refused, locks, released, records});
+        } finally {
+            PalantirThrottlingSummary.reading = false;
+        }
+    }
+
+    /**
+     * The breakdown of a meter, as a line of labelled counts.
+     *
+     * @param meter the meter as read
+     * @returns {string[]} the markup of each count
+     */
+    static parts(meter) {
+        return (meter?.parts ?? []).filter(part => part.count > 0)
+            .map(part => palantirHtml`<span>${PalantirThrottlingSummary.LABELS[part.value] ?? part.value} <strong>${formatThrottlingCount(part.count)}</strong></span>`);
+    }
+
+    /**
+     * Show the health and the tiles.
+     *
+     * @param health the health of authentication throttling, if read
+     * @param meters the meters as read, each null when it could not be read
+     */
+    static render(health, meters) {
+        const details = health?.details ?? health?.components?.authenticationThrottling?.details ?? {};
+        const pill = $("#throttlesHealth");
+        if (health?.status) {
+            const up = health.status === "UP";
+            pill.prop("hidden", false)
+                .toggleClass("is-up", up)
+                .toggleClass("is-down", !up)
+                .attr("title", details.error ? `The throttle store cannot be read: ${details.error}` : "")
+                .html(palantirHtml`<i class="mdi ${up ? "mdi-check-circle-outline" : "mdi-alert-circle-outline"}" aria-hidden="true"></i>${
+                    up ? "Store OK" : "Store Unreadable"}${details.store ? ` · ${details.store}` : ""}`);
+        } else {
+            pill.prop("hidden", true);
+        }
+        const modes = [["failureThrottling", "Failure Throttling"], ["capacityThrottling", "Capacity Throttling"]]
+            .filter(([key]) => typeof details[key] === "boolean")
+            .map(([key, label]) => `${label} ${details[key] ? "On" : "Off"}`);
+        $("#throttlesModes").text(modes.join(" · "));
+
+        const recordsByState = Object.fromEntries((meters.records?.parts ?? []).map(part => [part.value, part.count]));
+        const records = Number.isFinite(details.records) ? details.records : recordsByState.all;
+        const locked = Number.isFinite(details.locked) ? details.locked : recordsByState.locked;
+        const tiles = [];
+        if (Number.isFinite(records)) {
+            tiles.push(PalantirThrottlingSummary.tile("records", "mdi-database-lock-outline", "Records", records,
+                Number.isFinite(locked) ? palantirHtml`<span>Locked <strong>${formatThrottlingCount(locked)}</strong></span>` : "", "In the throttle store"));
+        }
+        if (meters.failures) {
+            tiles.push(PalantirThrottlingSummary.tile("failures", "mdi-account-alert-outline", "Failures", meters.failures.total,
+                PalantirThrottlingSummary.parts(meters.failures), "Failed attempts counted"));
+        }
+        if (meters.refused) {
+            tiles.push(PalantirThrottlingSummary.tile("refused", "mdi-hand-back-left-outline", "Refused", meters.refused.total,
+                PalantirThrottlingSummary.parts(meters.refused), "Requests turned away"));
+        }
+        if (meters.locks || meters.released) {
+            const released = meters.released?.total ?? 0;
+            tiles.push(PalantirThrottlingSummary.tile("locks", "mdi-lock-outline", "Locks & Released", meters.locks?.total ?? 0,
+                palantirHtml`<span>Released <strong>${formatThrottlingCount(released)}</strong></span>${PalantirThrottlingSummary.parts(meters.released)}`,
+                "Keys locked, and records released"));
+        }
+        $("#throttlesSummaryTiles").html(tiles.join(""));
+        $("#throttlesSummary").prop("hidden", tiles.length === 0 && !health?.status);
+    }
+
+    /**
+     * One tile of the summary.
+     *
+     * @param key the tile's key
+     * @param icon its icon
+     * @param title its title
+     * @param number its number
+     * @param parts the markup of its breakdown, made with palantirHtml
+     * @param note what the number counts
+     * @returns {string} the markup
+     */
+    static tile(key, icon, title, number, parts, note) {
+        return palantirHtml`
+            <div class="palantir-throttles-summary__tile" data-throttles-summary="${key}">
+                <span class="palantir-throttles-summary__title"><i class="mdi ${icon}" aria-hidden="true"></i>${title}</span>
+                <strong class="palantir-throttles-summary__number">${formatThrottlingCount(number)}</strong>
+                <span class="palantir-throttles-summary__parts">${parts}</span>
+                <small class="palantir-throttles-summary__note">${note}</small>
+            </div>`;
+    }
+}
+
+/**
+ * A count as the summary shows it, grouped by thousands.
+ *
+ * @param value the count
+ * @returns {string} the count
+ */
+function formatThrottlingCount(value) {
+    return Math.round(Number(value ?? 0)).toLocaleString();
+}
+
 async function initializeThrottlesOperations() {
     const throttlesTable = palantirDataTable($("#throttlesTable"), {
         columnDefs: [
@@ -39,18 +251,28 @@ async function initializeThrottlesOperations() {
                 write: "throttles",
                 icon: contextMenuIcon("mdi-lock-open-variant"),
                 visible: context => Boolean(context.rowData?.username)
+            },
+            unlockAddress: {
+                name: "Unlock This Address",
+                write: "throttles",
+                icon: contextMenuIcon("mdi-lan-disconnect"),
+                visible: context => Boolean(context.rowData?.clientIpAddress)
             }
         },
         callback: (key, context) => {
             if (key === "remove") {
                 removeThrottledAttempt(context);
             } else if (key === "unlock") {
-                unlockThrottledUser(context.rowData.username);
+                unlockThrottled("username", context.rowData.username);
+            } else if (key === "unlockAddress") {
+                unlockThrottled("address", context.rowData.clientIpAddress);
             }
         }
     });
 
     let throttlesUsername = "";
+
+    let throttlesAddress = "";
 
     function throttledValue(value) {
         return `${palantirCode(value ?? "")}`;
@@ -70,12 +292,23 @@ async function initializeThrottlesOperations() {
         }
     }
 
+    /**
+     * Show what the listed attempts are filtered by, and offer to unlock the username or the address they are filtered by.
+     *
+     * @param count how many attempts are listed
+     */
     function showThrottlesUsername(count) {
-        $("#showAllThrottlesButton").prop("hidden", throttlesUsername === "");
+        const filtered = throttlesUsername !== "" || throttlesAddress !== "";
+        const criteria = [
+            throttlesUsername === "" ? "" : `for ${throttlesUsername}`,
+            throttlesAddress === "" ? "" : `from ${throttlesAddress}`
+        ].filter(Boolean).join(" ");
+        $("#showAllThrottlesButton").prop("hidden", !filtered);
         $("#unlockThrottledUserButton").prop("hidden", throttlesUsername === "" || count === 0);
-        $("#throttlesUsernameHint").text(throttlesUsername === ""
-            ? "Every throttled attempt is shown; enter a username to see only that username's attempts, matched regardless of case, accents and spacing."
-            : `${count} throttled attempt${count === 1 ? "" : "s"} for ${throttlesUsername}. Clear and Release still apply to every attempt.`);
+        $("#unlockThrottledAddressButton").prop("hidden", throttlesAddress === "" || count === 0);
+        $("#throttlesUsernameHint").text(filtered
+            ? `${count} throttled attempt${count === 1 ? "" : "s"} ${criteria}. Clear and Release still apply to every attempt.`
+            : "Every throttled attempt is shown; enter a username, an IP address or both to see only their attempts, the username matched regardless of case, accents and spacing.");
     }
 
     let throttlesLookup = 0;
@@ -83,32 +316,40 @@ async function initializeThrottlesOperations() {
     let readThrottledAttempts = () => null;
 
     /**
-     * Unlock a user after the operator confirms it: every throttled attempt of the username is removed, so the user can
-     * sign in again at once, and the attempts are read again. When CAS removed nothing, such as when the attempts expired
-     * after they were shown, the operator is told that there was nothing to unlock.
+     * Unlock a user or a client address after the operator confirms it: every throttled attempt of the username, or
+     * from the address, is removed, so the user, or whoever signs in from the address, can sign in again at once, and the
+     * attempts are read again. The count of a username from every address is removed with the username only. When CAS
+     * removed nothing, such as when the attempts expired after they were shown, the operator is told that there was
+     * nothing to unlock.
      *
-     * @param username the username to unlock
+     * @param parameter what to unlock: {@code username} or {@code address}
+     * @param value     the username or the address to unlock
      */
-    function unlockThrottledUser(username) {
-        if (!username) {
+    function unlockThrottled(parameter, value) {
+        if (!value) {
             return;
         }
+        const address = parameter === "address";
         PalantirDialogs.confirm({
-            title: `Unlock ${username}?`,
-            text: `Every throttled attempt of ${username} is removed, so ${username} can sign in again at once.`
+            title: `Unlock ${value}?`,
+            text: address
+                ? `Every throttled attempt from ${value} is removed, so sign-ins from ${value} are no longer held back.`
+                : `Every throttled attempt of ${value} is removed, so ${value} can sign in again at once.`
         }).then(result => {
             if (!result.isConfirmed) {
                 return;
             }
             $.ajax({
-                url: `${CasActuatorEndpoints.throttles()}?username=${encodeURIComponent(username)}`,
+                url: `${CasActuatorEndpoints.throttles()}?${parameter}=${encodeURIComponent(value)}`,
                 type: "DELETE"
             }).done(response => {
                 const removed = Number(response?.removed ?? 0);
                 if (removed === 0) {
-                    PalantirDialogs.info("Nothing to Unlock", `${username} has no throttled attempts, so nothing was removed.`);
+                    PalantirDialogs.info("Nothing to Unlock", address
+                        ? `There are no throttled attempts from ${value}, so nothing was removed.`
+                        : `${value} has no throttled attempts, so nothing was removed.`);
                 } else {
-                    notyf.success(`Unlocked ${username}: ${removed} throttled attempt${removed === 1 ? "" : "s"} removed.`);
+                    notyf.success(`Unlocked ${value}: ${removed} throttled attempt${removed === 1 ? "" : "s"} removed.`);
                 }
                 readThrottledAttempts();
             }).fail(xhr => displayBanner(xhr));
@@ -116,10 +357,16 @@ async function initializeThrottlesOperations() {
     }
 
     function fetchThrottledAttempts() {
+        PalantirThrottlingSummary.read();
         const lookup = ++throttlesLookup;
-        const url = throttlesUsername === ""
-            ? CasActuatorEndpoints.throttles()
-            : `${CasActuatorEndpoints.throttles()}?username=${encodeURIComponent(throttlesUsername)}`;
+        const query = new URLSearchParams();
+        if (throttlesUsername !== "") {
+            query.set("username", throttlesUsername);
+        }
+        if (throttlesAddress !== "") {
+            query.set("address", throttlesAddress);
+        }
+        const url = query.toString() === "" ? CasActuatorEndpoints.throttles() : `${CasActuatorEndpoints.throttles()}?${query}`;
         return $.get(url, response => {
             if (lookup !== throttlesLookup) {
                 return;
@@ -137,7 +384,8 @@ async function initializeThrottlesOperations() {
                 9: throttledValue(record.node),
                 10: throttledValue(record.tenant),
                 key: record.key,
-                username: record.username ?? ""
+                username: record.username ?? "",
+                clientIpAddress: record.clientIpAddress ?? ""
             })));
             showThrottlesTenantColumn(response);
             showThrottlesUsername(response.length);
@@ -154,16 +402,20 @@ async function initializeThrottlesOperations() {
         readThrottledAttempts = PalantirPolling.every("throttled attempts", fetchThrottledAttempts,
             {tab: Tabs.THROTTLES, status: `#attribute-tab-${Tabs.THROTTLES.index}`});
         readThrottledAttempts();
-        $("#unlockThrottledUserButton").off("click").on("click", () => unlockThrottledUser(throttlesUsername));
+        $("#unlockThrottledUserButton").off("click").on("click", () => unlockThrottled("username", throttlesUsername));
+        $("#unlockThrottledAddressButton").off("click").on("click", () => unlockThrottled("address", throttlesAddress));
 
         $("#fmThrottlesUsername").off("submit").on("submit", event => {
             event.preventDefault();
             throttlesUsername = String($("#throttlesUsername").val() ?? "").trim();
+            throttlesAddress = String($("#throttlesAddress").val() ?? "").trim();
             readThrottledAttempts();
         });
         $("#showAllThrottlesButton").off("click").on("click", () => {
             $("#throttlesUsername").val("").trigger("input");
+            $("#throttlesAddress").val("").trigger("input");
             throttlesUsername = "";
+            throttlesAddress = "";
             readThrottledAttempts();
             $("#throttlesUsername").trigger("focus");
         });
