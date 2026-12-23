@@ -1,4 +1,9 @@
-let reloadTenantsTable = null;
+/**
+ * The reload of the tenants table of the Multitenancy page.
+ */
+class PalantirTenants {
+    static reloadTable = null;
+}
 
 async function initializeMultitenancyOperations() {
     const tenantsToolbar = document.createElement("div");
@@ -70,7 +75,7 @@ async function initializeMultitenancyOperations() {
     const fetchTenants = PalantirPolling.every("tenants", loadTenants, {tab: Tabs.MULTITENANCY, status: "#tenants-tab"});
 
     fetchTenants();
-    reloadTenantsTable = loadTenants;
+    PalantirTenants.reloadTable = loadTenants;
 
     $("#importTenantsButton").off("click").on("click", () => $("#importTenantsFile").val("").trigger("click"));
     $("#importTenantsFile").off("change").on("change", async event => {
@@ -582,8 +587,8 @@ function newTenant(prefillData = null, options = {}) {
                     data: JSON.stringify(payload),
                     success: () => {
                         $dlg.dialog("close");
-                        if (reloadTenantsTable) {
-                            reloadTenantsTable();
+                        if (PalantirTenants.reloadTable) {
+                            PalantirTenants.reloadTable();
                         }
                     },
                     error: (xhr, status, error) => {

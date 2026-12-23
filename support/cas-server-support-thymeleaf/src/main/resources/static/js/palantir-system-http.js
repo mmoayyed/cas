@@ -261,20 +261,20 @@ function updateHttpExchangeCharts(entries) {
     const urls = [...perUrl.entries()].sort(([, first], [, second]) => second.success + second.failure - first.success - first.failure);
     const httpSuccessesPerUrl = urls.map(([url, counts]) => ({x: url, y: counts.success}));
     const httpFailuresPerUrl = urls.map(([url, counts]) => ({x: url, y: counts.failure}));
-    if (!httpRequestResponsesChart || !httpRequestsByUrlChart) {
+    if (!PalantirStatusCharts.httpRequestResponsesChart || !PalantirStatusCharts.httpRequestsByUrlChart) {
         return;
     }
-    httpRequestResponsesChart.data.datasets[0].data = httpSuccesses;
-    httpRequestResponsesChart.data.datasets[0].label = "Success";
-    httpRequestResponsesChart.data.datasets[1].data = httpFailures;
-    httpRequestResponsesChart.data.datasets[1].label = "Failure";
-    httpRequestResponsesChart.update();
+    PalantirStatusCharts.httpRequestResponsesChart.data.datasets[0].data = httpSuccesses;
+    PalantirStatusCharts.httpRequestResponsesChart.data.datasets[0].label = "Success";
+    PalantirStatusCharts.httpRequestResponsesChart.data.datasets[1].data = httpFailures;
+    PalantirStatusCharts.httpRequestResponsesChart.data.datasets[1].label = "Failure";
+    PalantirStatusCharts.httpRequestResponsesChart.update();
 
-    httpRequestsByUrlChart.data.datasets[0].data = httpSuccessesPerUrl;
-    httpRequestsByUrlChart.data.datasets[0].label = "Success";
-    httpRequestsByUrlChart.data.datasets[1].data = httpFailuresPerUrl;
-    httpRequestsByUrlChart.data.datasets[1].label = "Failure";
-    httpRequestsByUrlChart.update();
+    PalantirStatusCharts.httpRequestsByUrlChart.data.datasets[0].data = httpSuccessesPerUrl;
+    PalantirStatusCharts.httpRequestsByUrlChart.data.datasets[0].label = "Success";
+    PalantirStatusCharts.httpRequestsByUrlChart.data.datasets[1].data = httpFailuresPerUrl;
+    PalantirStatusCharts.httpRequestsByUrlChart.data.datasets[1].label = "Failure";
+    PalantirStatusCharts.httpRequestsByUrlChart.update();
 }
 
 function hideHttpExchangesTab() {

@@ -66,6 +66,12 @@ class Tabs {
  * Showing pages by what they are rather than by their place.
  */
 class PalantirPages {
+    static active = Tabs.APPLICATIONS.index;
+
+    static tabBar = null;
+
+    static applicationNavigation = 0;
+
     static item(tab) {
         return $(`nav.sidebar-navigation ul li[data-page="${Tabs.of(tab)?.key}"]`);
     }
@@ -109,7 +115,7 @@ class PalantirLinks {
 
     static CLEARED = {
         applications: () => {
-            palantirApplicationNavigation++;
+            PalantirPages.applicationNavigation++;
             if (typeof PalantirApplicationDetail !== "undefined") {
                 PalantirApplicationDetail.close(true);
             }
@@ -139,7 +145,7 @@ class PalantirLinks {
 
     static CANCELLED = {
         applications: () => {
-            palantirApplicationNavigation++;
+            PalantirPages.applicationNavigation++;
             if (typeof clearApplicationRowSelection === "function") {
                 clearApplicationRowSelection();
             }
@@ -324,7 +330,7 @@ class PalantirLinks {
      * @param event the activation of a row of tabs
      */
     static panelChanged(event) {
-        const tab = Tabs.byIndex(currentActiveTab);
+        const tab = Tabs.byIndex(PalantirPages.active);
         if (event.target !== event.currentTarget || !tab || tab.index >= Tabs.SETTINGS.index
             || $(event.target).closest(`#attribute-tab-${tab.index}`).length === 0) {
             return;
@@ -415,7 +421,7 @@ class PalantirLinks {
             PalantirLinks.CANCELLED[tab.key]();
         }
         try {
-            if (currentActiveTab !== tab.index || !isDashboardTabInitialized(tab)) {
+            if (PalantirPages.active !== tab.index || !isDashboardTabInitialized(tab)) {
                 PalantirPages.open(tab);
             }
             await initializeDashboardTab(tab);
@@ -468,7 +474,7 @@ class PalantirLinks {
      * under it stays, and so does its link.
      */
     static onPopState() {
-        const shown = Tabs.byIndex(currentActiveTab);
+        const shown = Tabs.byIndex(PalantirPages.active);
         if ($(".ui-dialog:visible").length > 0 && shown) {
             history.pushState(null, "", PalantirLinks.fragment(shown, null, PalantirLinks.panelsShown(shown)));
             return;
@@ -476,9 +482,6 @@ class PalantirLinks {
         PalantirLinks.follow(location.hash);
     }
 }
-
-let currentActiveTab = Tabs.APPLICATIONS.index;
-let dashboardTabBarInstance = null;
 
 /**
  * The dashboard's MDC tab bar.
@@ -489,10 +492,10 @@ let dashboardTabBarInstance = null;
  * @returns {MDCTabBar} the dashboard tab bar
  */
 function dashboardTabBar() {
-    if (!dashboardTabBarInstance) {
-        dashboardTabBarInstance = new mdc.tabBar.MDCTabBar(document.querySelector("#dashboardTabBar"));
+    if (!PalantirPages.tabBar) {
+        PalantirPages.tabBar = new mdc.tabBar.MDCTabBar(document.querySelector("#dashboardTabBar"));
     }
-    return dashboardTabBarInstance;
+    return PalantirPages.tabBar;
 }
 
 /**
@@ -668,19 +671,19 @@ function activateDashboardTab(idx) {
                 break;
             default:
                 dashboardTabBar().activateTab(tabIndex);
-                currentActiveTab = tabIndex;
+                PalantirPages.active = tabIndex;
                 updateNavigationSidebar();
                 notifyPalantirPollingContextChanged();
                 initializeDashboardTab(tabIndex).then(() => {
                     notifyPalantirPollingContextChanged();
-                    if (currentActiveTab === Tabs.CLUSTER.index && typeof refreshActiveClusterTab === "function") {
+                    if (PalantirPages.active === Tabs.CLUSTER.index && typeof refreshActiveClusterTab === "function") {
                         refreshActiveClusterTab();
                     }
-                    if (currentActiveTab === tabIndex) {
+                    if (PalantirPages.active === tabIndex) {
                         PalantirLinks.track(Tabs.byIndex(tabIndex));
                         PalantirPanelFocus.into(`#attribute-tab-${tabIndex}`);
                     }
-                    if (currentActiveTab === Tabs.HOME.index && typeof PalantirHome !== "undefined") {
+                    if (PalantirPages.active === Tabs.HOME.index && typeof PalantirHome !== "undefined") {
                         PalantirHome.activated();
                     }
                 });
@@ -731,7 +734,7 @@ function selectSidebarMenuButton(selectedItem) {
         if (PalantirLinks.following === null && page && current.tab === page && current.detail !== null) {
             PalantirLinks.CLEARED[page.key]?.();
         }
-        const left = Tabs.byIndex(currentActiveTab);
+        const left = Tabs.byIndex(PalantirPages.active);
         if (left && left !== page) {
             PalantirLinks.LEFT[left.key]?.();
         }
@@ -1009,8 +1012,6 @@ async function updateNavigationSidebar() {
     updatePalantirNavigationGroups();
 }
 
-let palantirApplicationNavigation = 0;
-
 /**
  * Bring deleted applications back from the service history, as they were just before they were deleted, under their
  * own ids. Deletions are recorded one application at a time, so applications removed with Delete All cannot come back
@@ -1250,11 +1251,11 @@ class PalantirEntityLinks {
      * @returns {Promise<void>} resolved once it is looked up
      */
     static async openTicket(id) {
-        if (currentActiveTab !== Tabs.TICKETS.index || !isDashboardTabInitialized(Tabs.TICKETS)) {
+        if (PalantirPages.active !== Tabs.TICKETS.index || !isDashboardTabInitialized(Tabs.TICKETS)) {
             PalantirPages.open(Tabs.TICKETS);
         }
         await initializeDashboardTab(Tabs.TICKETS);
-        if (currentActiveTab === Tabs.TICKETS.index && typeof lookUpPalantirTicket === "function") {
+        if (PalantirPages.active === Tabs.TICKETS.index && typeof lookUpPalantirTicket === "function") {
             await lookUpPalantirTicket(id);
         }
     }
@@ -1287,11 +1288,11 @@ class PalantirEntityLinks {
  * @param definition its definition as just read from the server, if it was, which the page shows instead of the list's
  */
 async function navigateToApplication(serviceIdToFind, definition = null) {
-    const navigation = ++palantirApplicationNavigation;
-    if (currentActiveTab !== Tabs.APPLICATIONS.index) {
+    const navigation = ++PalantirPages.applicationNavigation;
+    if (PalantirPages.active !== Tabs.APPLICATIONS.index) {
         PalantirPages.open(Tabs.APPLICATIONS);
     }
-    const stillShown = () => currentActiveTab === Tabs.APPLICATIONS.index && navigation === palantirApplicationNavigation;
+    const stillShown = () => PalantirPages.active === Tabs.APPLICATIONS.index && navigation === PalantirPages.applicationNavigation;
     await initializeDashboardTab(Tabs.APPLICATIONS);
     if (!stillShown() || typeof fetchServices !== "function") {
         return;
@@ -1471,7 +1472,7 @@ async function initializePalantirSession() {
  * @returns {Promise<void>} resolved once the lookup has finished
  */
 async function lookUpPalantirUser(username) {
-    if (currentActiveTab !== Tabs.USERS.index || !isDashboardTabInitialized(Tabs.USERS)) {
+    if (PalantirPages.active !== Tabs.USERS.index || !isDashboardTabInitialized(Tabs.USERS)) {
         PalantirPages.open(Tabs.USERS);
     }
     await initializeDashboardTab(Tabs.USERS);
@@ -1486,9 +1487,14 @@ const palantirApplicationNames = new Map();
 
 const palantirApplicationSightings = new Map();
 
-let palantirApplicationsListedAt = 0;
+/**
+ * When the applications were last listed, and the clock that orders what reading one application found.
+ */
+class PalantirApplicationSightings {
+    static listedAt = 0;
 
-let palantirApplicationSightingClock = 0;
+    static clock = 0;
+}
 
 /**
  * Note what reading one application on its own found: whether it exists, and when, so the newest observation decides.
@@ -1497,14 +1503,14 @@ let palantirApplicationSightingClock = 0;
  * @param {boolean} exists whether the server had it
  */
 function palantirSawApplication(id, exists) {
-    palantirApplicationSightings.set(String(id), {exists, at: ++palantirApplicationSightingClock});
+    palantirApplicationSightings.set(String(id), {exists, at: ++PalantirApplicationSightings.clock});
 }
 
 /**
  * Note that the applications were listed just now; what an earlier reading on its own found counts for less.
  */
 function palantirListedApplications() {
-    palantirApplicationsListedAt = ++palantirApplicationSightingClock;
+    PalantirApplicationSightings.listedAt = ++PalantirApplicationSightings.clock;
 }
 
 /**
@@ -1552,7 +1558,7 @@ async function palantirApplicationName(id) {
 function palantirApplicationIsGone(id) {
     const sighting = palantirApplicationSightings.get(String(id));
     const listed = typeof registeredServicesById !== "undefined" && registeredServicesById.has(String(id));
-    if (listed && (!sighting || palantirApplicationsListedAt > sighting.at)) {
+    if (listed && (!sighting || PalantirApplicationSightings.listedAt > sighting.at)) {
         return false;
     }
     return sighting !== undefined && !sighting.exists;
@@ -1571,12 +1577,12 @@ async function openTopApplication(id) {
         return;
     }
     $(".palantir-magnifier.ui-dialog-content").dialog("close");
-    const navigation = ++palantirApplicationNavigation;
-    const tab = currentActiveTab;
+    const navigation = ++PalantirPages.applicationNavigation;
+    const tab = PalantirPages.active;
     const hash = location.hash;
     const {response, xhr} = await Promise.resolve($.get(`${CasActuatorEndpoints.registeredServices()}/${encodeURIComponent(id)}`))
         .then(answer => ({response: answer}), failed => ({xhr: failed}));
-    if (navigation !== palantirApplicationNavigation || tab !== currentActiveTab || hash !== location.hash) {
+    if (navigation !== PalantirPages.applicationNavigation || tab !== PalantirPages.active || hash !== location.hash) {
         return;
     }
     if (response !== null && typeof response === "object") {

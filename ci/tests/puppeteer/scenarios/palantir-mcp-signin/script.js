@@ -1,4 +1,4 @@
-/* global $, CAS_FEATURES, PalantirMcp, PalantirScripts, Tabs, currentActiveTab */
+/* global $, CAS_FEATURES, PalantirMcp, PalantirScripts, Tabs, PalantirPages */
 const assert = require("assert");
 const cas = require("../../cas.js");
 
@@ -12,7 +12,7 @@ const DASHBOARD_URL = "https://localhost:8443/cas/palantir/dashboard";
 async function openMcpServer(page) {
     await page.waitForFunction(() => typeof CAS_FEATURES !== "undefined" && typeof PalantirScripts === "function", {timeout: 60000});
     await page.evaluate(() => $("#mcpServerTabButton").trigger("click"));
-    await page.waitForFunction(() => currentActiveTab === Tabs.MCP_SERVER.index, {timeout: 30000});
+    await page.waitForFunction(() => PalantirPages.active === Tabs.MCP_SERVER.index, {timeout: 30000});
     await page.waitForSelector("#mcpCatalogList [data-mcp-entry]", {visible: true, timeout: 60000});
     const signIn = await page.evaluate(() => PalantirMcp.catalog.signIn);
     await cas.log(`Sign in with CAS: ${JSON.stringify(signIn)}`);

@@ -1,4 +1,8 @@
 class PalantirSettings {
+    static stored = null;
+
+    static actuatorsTableBuilt = false;
+
     constructor(data = {}) {
         const parsedInterval = Number(data.refreshInterval);
         this.refreshInterval = Number.isFinite(parsedInterval)
@@ -9,29 +13,27 @@ class PalantirSettings {
 
 const PALANTIR_SETTINGS_KEY = "PalantirSettings";
 
-let palantirSettingsRead = null;
-
 /**
  * The settings, read from the browser once and kept until they change.
  *
  * @returns {PalantirSettings} the settings
  */
 function palantirSettings() {
-    if (palantirSettingsRead === null) {
+    if (PalantirSettings.stored === null) {
         try {
-            palantirSettingsRead = new PalantirSettings(JSON.parse(localStorage.getItem(PALANTIR_SETTINGS_KEY)) ?? {});
+            PalantirSettings.stored = new PalantirSettings(JSON.parse(localStorage.getItem(PALANTIR_SETTINGS_KEY)) ?? {});
         } catch {
-            palantirSettingsRead = new PalantirSettings();
+            PalantirSettings.stored = new PalantirSettings();
         }
     }
-    return palantirSettingsRead;
+    return PalantirSettings.stored;
 }
 
 /**
  * Read the settings again next time, after they were changed here or in another tab.
  */
 function forgetPalantirSettings() {
-    palantirSettingsRead = null;
+    PalantirSettings.stored = null;
 }
 
 /**
@@ -78,8 +80,6 @@ document.addEventListener("click", event => {
     }
 });
 
-let palantirActuatorsTableBuilt = false;
-
 /**
  * Build the table of resolved actuator endpoints shown in the settings dialog.
  *
@@ -90,10 +90,10 @@ let palantirActuatorsTableBuilt = false;
  * @returns {Promise<void>} resolved once the table exists
  */
 async function initializePalantirActuatorsTable() {
-    if (palantirActuatorsTableBuilt || $("#palantirActuatorsTable").length === 0) {
+    if (PalantirSettings.actuatorsTableBuilt || $("#palantirActuatorsTable").length === 0) {
         return;
     }
-    palantirActuatorsTableBuilt = true;
+    PalantirSettings.actuatorsTableBuilt = true;
     const palantirActuatorsTable = palantirDataTable($("#palantirActuatorsTable"), {
         autoWidth: true,
         pageLength: 5,
@@ -104,7 +104,6 @@ async function initializePalantirActuatorsTable() {
         order: [[1, "asc"]],
         lengthChange: false
     });
-
 
     CasActuatorEndpoints.all().forEach(endpoint => {
         const endpointAvailable = endpoint.value !== undefined && endpoint.value !== null;

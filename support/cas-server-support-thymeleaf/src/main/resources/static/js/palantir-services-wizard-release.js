@@ -18,7 +18,7 @@ function handleAttributeReleasePolicyChange(select) {
     hideElements(own("[id$='MapContainer']").not(`.${type}`));
     hideElements(own("[id$='ButtonPanel']").not(`.${type}`).not(".always-show"));
 
-    if (!isPopulatingWizard) {
+    if (!PalantirWizard.populating) {
         own("[id$='FieldContainer']").find("input").val("");
         own("[id$='MapContainer']").find("input").val("");
         resetWizardSwitches(own("input[type='hidden'][data-switch-btn]").parent());
@@ -440,7 +440,7 @@ function handleAttributeReleaseConsentPolicyChange(select) {
         .not(`.${type}`)
         .not(".always-show")
         .hide();
-    if (!isPopulatingWizard) {
+    if (!PalantirWizard.populating) {
         $("#editServiceWizardMenuItemAttributeReleaseValueConsentPolicy [id$='FieldContainer'] input")
             .val("");
         $("#editServiceWizardMenuItemAttributeReleaseValueConsentPolicy [id$='SelectContainer'] input")
@@ -467,7 +467,7 @@ function handleAttributeReleasePolicyActivationCriteriaChange(select) {
         .hide();
 
     // Only clear values when not populating from an existing service
-    if (!isPopulatingWizard) {
+    if (!PalantirWizard.populating) {
         $("#editServiceWizardMenuItemAttributeReleasePolicyActivationCriteria [id$='FieldContainer'] input")
             .val("");
         $("#editServiceWizardMenuItemAttributeReleasePolicyActivationCriteria [id$='MapContainer'] input")
@@ -567,7 +567,7 @@ function handleAttributeReleasePolicyPrincipalAttributeRepositoryChange(select) 
         .hide();
 
     // Only clear values when not populating from an existing service
-    if (!isPopulatingWizard) {
+    if (!PalantirWizard.populating) {
         $("#editServiceWizardMenuItemAttributeReleasePrincipalAttributesRepository [id$='FieldContainer'] input")
             .val("");
         $("#editServiceWizardMenuItemAttributeReleasePrincipalAttributesRepository [id$='MapContainer'] input")
@@ -690,7 +690,7 @@ function handleAttributeReleasePolicyValueFilterChange(select) {
         .hide();
 
     // Only clear values when not populating from an existing service
-    if (!isPopulatingWizard) {
+    if (!PalantirWizard.populating) {
         $("#editServiceWizardMenuItemAttributeReleaseValueFilters [id$='FieldContainer'] input")
             .val("");
         $("#editServiceWizardMenuItemAttributeReleaseValueFilters [id$='MapContainer'] input")

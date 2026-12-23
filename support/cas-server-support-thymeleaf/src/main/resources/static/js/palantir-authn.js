@@ -713,7 +713,6 @@ function handleAuthenticationHandlerTypeChange(type) {
     generateAuthnHandlerConfiguration();
 }
 
-
 function reloadAuthenticationHandlersTable() {
     const authenticationHandlersTable = $("#authenticationHandlersTable").DataTable();
     authenticationHandlersTable.clear();
@@ -819,8 +818,6 @@ function renderAuthenticationHandlerCards(table) {
             : "No authentication handler matches that search."}</p>`);
     }
 }
-
-let passwordlessAccountAttributesTable = null;
 
 function passwordlessAccountDisplayValue(value, fallback = "Not provided") {
     if (value === null || value === undefined) {
@@ -978,17 +975,17 @@ function renderPasswordlessAccount(account) {
     const attributeEntries = account.attributes && typeof account.attributes === "object" && !Array.isArray(account.attributes)
         ? Object.entries(account.attributes)
         : [];
-    passwordlessAccountAttributesTable.clear();
+    PalantirPasswordlessLookup.attributesTable.clear();
     for (const [attributeName, values] of attributeEntries) {
-        passwordlessAccountAttributesTable.row.add([
+        PalantirPasswordlessLookup.attributesTable.row.add([
             attributeName,
             passwordlessAccountDisplayValue(values)
         ]);
     }
-    passwordlessAccountAttributesTable.draw();
+    PalantirPasswordlessLookup.attributesTable.draw();
 
     showElements($("#passwordlessAccountResult"));
-    passwordlessAccountAttributesTable.columns.adjust();
+    PalantirPasswordlessLookup.attributesTable.columns.adjust();
 }
 
 /**
@@ -1380,13 +1377,15 @@ class PalantirSurrogateLookup {
  * Passwordless accounts: look an account up by username and show it with its resolved attributes.
  */
 class PalantirPasswordlessLookup {
+    static attributesTable = null;
+
     static LOOKING = palantirHtml`<i class="mdc-tab__icon mdi mdi-loading mdi-spin" aria-hidden="true"></i>Looking Up...`;
 
     static LOOK_UP = palantirHtml`<i class="mdc-tab__icon mdi mdi-magnify" aria-hidden="true"></i>Look Up Account`;
 
     static initialize() {
         showElements($("#passwordless").parent());
-        passwordlessAccountAttributesTable = palantirDataTable($("#passwordlessAccountAttributesTable"), {
+        PalantirPasswordlessLookup.attributesTable = palantirDataTable($("#passwordlessAccountAttributesTable"), {
             pageLength: 5,
             lengthMenu: [5, 10, 25, 50],
             order: [[0, "asc"]],

@@ -213,7 +213,8 @@ html.palantir-page[data-theme="dark"] .ui-dialog.palantir-dialog {
 
 .table th {
     resize: horizontal;
-    overflow: auto;
+    overflow: hidden;
+    text-overflow: ellipsis;
 }
 
 .ts-dropdown, .jqueryui-multiselectmenu {
@@ -15619,6 +15620,37 @@ html.palantir-page #compareApplicationsTable > tbody > tr.is-changed > td {
 .palantir-discovery__feature.is-off {
     background: var(--palantir-surface-2);
     color: var(--palantir-text-muted);
+}
+
+.palantir-federation-entity__actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+}
+
+.palantir-federation-entity__muted {
+    color: var(--palantir-text-muted);
+    font-size: 12px;
+}
+
+.palantir-federation-entity__expiry {
+    flex-wrap: wrap;
+}
+
+.palantir-federation-entity__meter {
+    display: inline-block;
+    width: 140px;
+    height: 6px;
+    overflow: hidden;
+    border-radius: 999px;
+    background: var(--palantir-surface-2);
+}
+
+.palantir-federation-entity__meter > span {
+    display: block;
+    height: 100%;
+    border-radius: inherit;
+    background: var(--palantir-success);
 }
 
 @media (max-width: 900px) {

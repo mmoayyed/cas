@@ -15,6 +15,8 @@ async function initializeLoggingOperations() {
  * new logger. Levels last until CAS restarts.
  */
 class PalantirLoggers {
+    static known = null;
+
     static LEVELS = Object.freeze(["TRACE", "DEBUG", "INFO", "WARN", "ERROR", "OFF"]);
 
     static table = null;
@@ -412,16 +414,14 @@ class PalantirLogStreams {
     }
 }
 
-let palantirKnownLoggers = null;
-
 /**
  * The loggers CAS knows, with their levels, as the loggers endpoint lists them, read once.
  *
  * @returns {Promise<Array<{value: string, description: string}>>} the loggers, sorted by name; none when they cannot be read
  */
 function palantirLoggerNames() {
-    if (palantirKnownLoggers === null) {
-        palantirKnownLoggers = CasActuatorEndpoints.loggers()
+    if (PalantirLoggers.known === null) {
+        PalantirLoggers.known = CasActuatorEndpoints.loggers()
             ? Promise.resolve($.get(CasActuatorEndpoints.loggers()))
                 .then(response => Object.entries(response?.loggers ?? {})
                     .filter(([name]) => name !== "ROOT")
@@ -432,12 +432,12 @@ function palantirLoggerNames() {
                     .sort((first, second) => first.value.localeCompare(second.value)))
                 .catch(error => {
                     console.debug("The loggers CAS knows could not be read", error);
-                    palantirKnownLoggers = null;
+                    PalantirLoggers.known = null;
                     return [];
                 })
             : Promise.resolve([]);
     }
-    return palantirKnownLoggers;
+    return PalantirLoggers.known;
 }
 
 /**

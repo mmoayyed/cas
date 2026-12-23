@@ -801,7 +801,7 @@ class PalantirWizardChains {
         $(document)
             .off(".palantirChain")
             .on("change.palantirChain", "#editServiceWizardForm .palantir-chain [data-chain-action='toggle']", event => {
-                if (isPopulatingWizard) {
+                if (PalantirWizard.populating) {
                     event.currentTarget.checked = !event.currentTarget.checked;
                     return;
                 }
@@ -810,7 +810,7 @@ class PalantirWizardChains {
             })
             .on("click.palantirChain", "#editServiceWizardForm .palantir-chain button[data-chain-action]", event => {
                 event.preventDefault();
-                if (isPopulatingWizard) {
+                if (PalantirWizard.populating) {
                     return;
                 }
                 const button = event.currentTarget;

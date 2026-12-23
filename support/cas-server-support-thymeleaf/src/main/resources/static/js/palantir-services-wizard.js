@@ -1,21 +1,3 @@
-let editServiceWizardDialog = undefined;
-
-/**
- * Deferred construction of the service wizard's fields.
- *
- * The wizard is a large form -- a couple of hundred fields across every protocol -- inside a dialog
- * that starts hidden and that most visits never open. Building it while the page parsed cost every
- * load that DOM, the MDC components attached to it, a dozen select widgets, and the discovery
- * profile request its attribute pickers make.
- *
- * The markup therefore names each section's builder in a <code>&lt;template data-palantir-wizard-field&gt;</code>
- * (with <code>data-palantir-wizard-arg</code> for one that takes an argument) instead of calling it, and the builders
- * run the first time the dialog is opened, through {@link PalantirWizardFields}. Document order is what decides where
- * each field lands, so they run in that order and are awaited: one builder fetches the OpenID Connect discovery
- * document before it can fill its dropdowns.
- */
-let palantirWizardFieldsBuilt = null;
-
 /**
  * Build the wizard in the background once the browser is idle, so that opening the first application does not
  * wait for it. Startup does not: this is asked for after the Applications page is set up.
@@ -41,8 +23,8 @@ function prepareRegisteredServiceWizardWhenIdle() {
  * @returns {Promise<void>} resolved when every registered builder has run
  */
 function buildRegisteredServiceWizardFields() {
-    if (!palantirWizardFieldsBuilt) {
-        palantirWizardFieldsBuilt = (async () => {
+    if (!PalantirWizard.fieldsBuilt) {
+        PalantirWizard.fieldsBuilt = (async () => {
             await new Promise(resolve => CasDiscoveryProfile.fetchIfNeeded().always(resolve));
             for (const builder of PalantirWizardFields.builders()) {
                 try {
@@ -59,7 +41,7 @@ function buildRegisteredServiceWizardFields() {
             performance.mark("palantir-wizard-built");
         })();
     }
-    return palantirWizardFieldsBuilt;
+    return PalantirWizard.fieldsBuilt;
 }
 
 /**
@@ -412,18 +394,53 @@ function isWizardTextSetting($input, paramName) {
     return setting !== "id" && /(id|ids|name|secret|key|url|uri|location|realm|issuer|audience|pattern)$/i.test(setting);
 }
 
-let generateServiceDefinitionTimer = null;
+/**
+ * The state of the application wizard: its dialog, whether its fields are built, the timer of the definition it
+ * generates, whether it is being filled from a definition, and the contacts it keeps beyond its own fields.
+ */
+class PalantirWizard {
+    /**
+     * Whether the wizard is being filled from a definition, so that the definition is not generated while it is.
+     */
+    static populating = false;
+
+    /**
+     * The contacts after the third of the definition the wizard was filled from. The wizard has fields for three
+     * contacts; the others are kept as they are and added after the wizard's when it generates the definition.
+     */
+    static extraContacts = [];
+
+    static dialog = undefined;
+
+    /**
+     * Deferred construction of the service wizard's fields.
+     *
+     * The wizard is a large form -- a couple of hundred fields across every protocol -- inside a dialog
+     * that starts hidden and that most visits never open. Building it while the page parsed cost every
+     * load that DOM, the MDC components attached to it, a dozen select widgets, and the discovery
+     * profile request its attribute pickers make.
+     *
+     * The markup therefore names each section's builder in a <code>&lt;template data-palantir-wizard-field&gt;</code>
+     * (with <code>data-palantir-wizard-arg</code> for one that takes an argument) instead of calling it, and the
+     * builders run the first time the dialog is opened, through {@link PalantirWizardFields}. Document order is what
+     * decides where each field lands, so they run in that order and are awaited: one builder fetches the OpenID Connect
+     * discovery document before it can fill its dropdowns.
+     */
+    static fieldsBuilt = null;
+
+    static definitionTimer = null;
+}
 
 /**
  * Generate the definition from the wizard's fields, shortly after the fields change. Calls made before it runs are
  * served by that one run, which reads the fields as they are then.
  */
 function generateServiceDefinition() {
-    if (isPopulatingWizard || generateServiceDefinitionTimer !== null) {
+    if (PalantirWizard.populating || PalantirWizard.definitionTimer !== null) {
         return;
     }
 
-    generateServiceDefinitionTimer = setTimeout(runServiceDefinitionGeneration, 10);
+    PalantirWizard.definitionTimer = setTimeout(runServiceDefinitionGeneration, 10);
 }
 
 /**
@@ -431,14 +448,14 @@ function generateServiceDefinition() {
  * the definition about to be saved, holds the latest edit of every field.
  */
 function flushServiceDefinition() {
-    if (generateServiceDefinitionTimer !== null) {
+    if (PalantirWizard.definitionTimer !== null) {
         runServiceDefinitionGeneration();
     }
 }
 
 function runServiceDefinitionGeneration() {
-    clearTimeout(generateServiceDefinitionTimer);
-    generateServiceDefinitionTimer = null;
+    clearTimeout(PalantirWizard.definitionTimer);
+    PalantirWizard.definitionTimer = null;
     if (!document.getElementById("wizardServiceEditor")) {
         return;
     }
@@ -616,7 +633,7 @@ function buildWizardServiceDefinition() {
         const contacts = [...(wizardContactSlots.get(serviceDefinition) ?? new Map()).entries()]
             .sort(([left], [right]) => left - right)
             .map(([, contact]) => contact)
-            .concat(wizardExtraContacts.map(contact => structuredClone(contact)));
+            .concat(PalantirWizard.extraContacts.map(contact => structuredClone(contact)));
         if (contacts.length > 0) {
             serviceDefinition.contacts = ["java.util.ArrayList", contacts];
         }
@@ -792,7 +809,7 @@ async function openRegisteredServiceWizardDialog(existingService = null, options
     await buildRegisteredServiceWizardFields();
 
     async function openWizardDialog(serviceClass, serviceData = null) {
-        wizardExtraContacts = [];
+        PalantirWizard.extraContacts = [];
         const isNewService = serviceData === null || options.duplicate === true || options.asNew === true;
         const draftKey = PalantirServiceEditGuard.key("wizard", isNewService ? null : serviceData.id, serviceClass);
         if (!isNewService) {
@@ -809,7 +826,7 @@ async function openRegisteredServiceWizardDialog(existingService = null, options
             }
         }
 
-        editServiceWizardDialog = createRegisteredServiceWizardDialog();
+        PalantirWizard.dialog = createRegisteredServiceWizardDialog();
         PalantirWizardChains.reset();
         if (typeof PalantirSamlMetadataSources !== "undefined") {
             PalantirSamlMetadataSources.asked = "";
@@ -889,7 +906,7 @@ async function openRegisteredServiceWizardDialog(existingService = null, options
 
         const definition = draftDefinition ?? serviceData;
         if (definition !== null) {
-            isPopulatingWizard = true;
+            PalantirWizard.populating = true;
             setTimeout(() => {
                 populateWizardFromServiceDefinition(definition);
             }, 0);
@@ -897,7 +914,7 @@ async function openRegisteredServiceWizardDialog(existingService = null, options
             generateServiceDefinition();
         }
 
-        editServiceWizardDialog["open"]();
+        PalantirWizard.dialog["open"]();
         PalantirServiceEditGuard.watch("wizard", draftKey, draftDefinition !== null || options.unsaved === true);
         PalantirServiceEditGuard.state.wizard.fromDraft = draftDefinition !== null;
 

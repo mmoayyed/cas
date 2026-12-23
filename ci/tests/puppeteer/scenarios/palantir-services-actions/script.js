@@ -1,7 +1,7 @@
-/* global $, CAS_FEATURES, CasActuatorEndpoints, isPopulatingWizard,
-   currentActiveTab, registeredServicesById, PalantirServiceHistory, Swal, applicationActionHandler,
+/* global $, CAS_FEATURES, CasActuatorEndpoints, registeredServicesById, PalantirServiceHistory, Swal,
    applicationRowContext, fetchServices, notyf, PalantirApplicationAccess, Tabs, PalantirApplicationSelection,
-   importServiceFiles, importServiceFile, palantirParseJson, PalantirScripts, PalantirLinks, PalantirApplicationChecks */
+   importServiceFiles, importServiceFile, palantirParseJson, PalantirScripts, PalantirLinks,
+   PalantirApplicationChecks, PalantirApplications, PalantirWizard, PalantirPages */
 const assert = require("assert");
 const fs = require("fs");
 const os = require("os");
@@ -145,9 +145,9 @@ async function verifyServiceHistory(page) {
     assert(description === "First description");
 
     await page.waitForFunction((id) => $(`#applicationsTable span[serviceId=${id}]`).length > 0, {timeout: 30000}, serviceId);
-    await page.evaluate((id) => applicationActionHandler("duplicate", applicationRowContext(String(id))), serviceId);
+    await page.evaluate((id) => PalantirApplications.actionHandler("duplicate", applicationRowContext(String(id))), serviceId);
     await page.waitForFunction(() => $("#editServiceWizardDialog").dialog("instance") !== undefined
-        && $("#editServiceWizardDialog").dialog("isOpen") && !isPopulatingWizard
+        && $("#editServiceWizardDialog").dialog("isOpen") && !PalantirWizard.populating
         && $("#registeredServiceName").val() === "Copy of HistoryExample", {timeout: 30000});
     const duplicate = await page.evaluate(() => ({
         title: $("#editServiceWizardDialog").dialog("option", "title"),
@@ -468,7 +468,7 @@ async function verifyApplicationBulkActions(page) {
         return created;
     });
     await page.evaluate(() => $(`nav.sidebar-navigation ul li[data-tab-index=${Tabs.APPLICATIONS.index}]`).trigger("click"));
-    await page.waitForFunction(() => currentActiveTab === Tabs.APPLICATIONS.index, {timeout: 30000});
+    await page.waitForFunction(() => PalantirPages.active === Tabs.APPLICATIONS.index, {timeout: 30000});
     await page.evaluate(() => fetchServices());
     await page.waitForFunction((created) => created.every((id) => registeredServicesById.has(String(id))), {timeout: 30000}, ids);
     await page.evaluate(() => {
@@ -482,7 +482,7 @@ async function verifyApplicationBulkActions(page) {
     }, id);
 
     for (const disable of [true, false]) {
-        await page.evaluate(([id, key]) => applicationActionHandler(key, applicationRowContext(String(id))), [ids[0], disable ? "disable" : "enable"]);
+        await page.evaluate(([id, key]) => PalantirApplications.actionHandler(key, applicationRowContext(String(id))), [ids[0], disable ? "disable" : "enable"]);
         await page.waitForSelector(".swal2-confirm", {visible: true});
         await page.click(".swal2-confirm");
         await page.waitForFunction(([id, expected]) => PalantirApplicationAccess.isServiceDisabled(id) === expected
@@ -799,7 +799,7 @@ async function verifyMatchingChecksAndCompare(page) {
  */
 async function openApplications(page) {
     await page.evaluate(() => $(`nav.sidebar-navigation ul li[data-tab-index=${Tabs.APPLICATIONS.index}]`).trigger("click"));
-    await page.waitForFunction(() => currentActiveTab === Tabs.APPLICATIONS.index
+    await page.waitForFunction(() => PalantirPages.active === Tabs.APPLICATIONS.index
         && $.fn.dataTable.isDataTable("#applicationsTable"), {timeout: 30000});
 }
 

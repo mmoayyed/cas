@@ -62,8 +62,14 @@ function showElements(elements) {
         .removeClass("d-none");
 }
 
-let palantirCodeEditorSequence = 0;
-let palantirGroovyCompleterRegistered = false;
+/**
+ * The code editors of Palantir: the sequence that names them, and whether the Groovy completer is registered.
+ */
+class PalantirCodeEditors {
+    static sequence = 0;
+
+    static groovyCompleterRegistered = false;
+}
 
 function unwrapPalantirGroovyScript(value) {
     const script = String(value ?? "").trim();
@@ -112,7 +118,7 @@ function validatePalantirGroovyScript(value) {
 }
 
 function registerPalantirGroovyCompleter() {
-    if (palantirGroovyCompleterRegistered) {
+    if (PalantirCodeEditors.groovyCompleterRegistered) {
         return;
     }
     const languageTools = ace.require("ace/ext/language_tools");
@@ -145,7 +151,7 @@ function registerPalantirGroovyCompleter() {
             callback(null, modeId === "ace/mode/groovy" ? completions : []);
         }
     });
-    palantirGroovyCompleterRegistered = true;
+    PalantirCodeEditors.groovyCompleterRegistered = true;
 }
 
 /**
@@ -156,7 +162,7 @@ function registerPalantirGroovyCompleter() {
 function openPalantirCodeEditorDialog(options = {}) {
     const target = $(options.target);
     const mode = options.mode ?? "text";
-    const dialogId = `palantirCodeEditorDialog${++palantirCodeEditorSequence}`;
+    const dialogId = `palantirCodeEditorDialog${++PalantirCodeEditors.sequence}`;
     const editorId = `${dialogId}Editor`;
     const statusId = `${dialogId}Status`;
     const initialValue = options.initialValue !== undefined
@@ -909,7 +915,7 @@ class PalantirPolling {
         poll.applies = () => {
             if (tab !== null) {
                 const index = typeof tab === "number" ? tab : tab.index;
-                const shown = panel === null ? currentActiveTab === index : isPalantirPollingContextActive(tab, panel);
+                const shown = panel === null ? PalantirPages.active === index : isPalantirPollingContextActive(tab, panel);
                 if (!shown) {
                     return false;
                 }
@@ -2464,12 +2470,18 @@ function initializePalantirInputIcons() {
 }
 
 const palantirPollingContextEvent = "palantir:polling-context-changed";
-let palantirPollingContextInitialized = false;
-let palantirPollingContextNotificationScheduled = false;
+/**
+ * Whether the polling context is watched, and whether a change of it is about to be announced.
+ */
+class PalantirPollingContext {
+    static initialized = false;
+
+    static notificationScheduled = false;
+}
 
 function isPalantirPollingContextActive(dashboardTab, panelSelector) {
     const tabIndex = typeof dashboardTab === "number" ? dashboardTab : dashboardTab.index;
-    if (currentActiveTab !== tabIndex || document.visibilityState !== "visible"
+    if (PalantirPages.active !== tabIndex || document.visibilityState !== "visible"
         || (typeof document.hasFocus === "function" && !document.hasFocus())) {
         return false;
     }
@@ -2495,26 +2507,25 @@ function isPalantirPollingContextActive(dashboardTab, panelSelector) {
 }
 
 function notifyPalantirPollingContextChanged() {
-    if (palantirPollingContextNotificationScheduled) {
+    if (PalantirPollingContext.notificationScheduled) {
         return;
     }
-    palantirPollingContextNotificationScheduled = true;
+    PalantirPollingContext.notificationScheduled = true;
     queueMicrotask(() => {
-        palantirPollingContextNotificationScheduled = false;
+        PalantirPollingContext.notificationScheduled = false;
         window.dispatchEvent(new CustomEvent(palantirPollingContextEvent));
     });
 }
 
 function initializePalantirPollingContext() {
-    if (palantirPollingContextInitialized) {
+    if (PalantirPollingContext.initialized) {
         return;
     }
-    palantirPollingContextInitialized = true;
+    PalantirPollingContext.initialized = true;
     window.addEventListener("focus", notifyPalantirPollingContextChanged);
     window.addEventListener("blur", notifyPalantirPollingContextChanged);
     document.addEventListener("visibilitychange", notifyPalantirPollingContextChanged);
 }
-
 
 /**
  * Collect the elements matching a selector within a root.
@@ -3717,20 +3728,32 @@ class PalantirPanelFocus {
 }
 
 /**
- * The registered applications Palantir has read, by id, shared by every page that names or opens one, with the
- * sequence of the latest read of them, so a late answer to an earlier read never replaces a newer one.
+ * The registered applications Palantir has read, by id, shared by every page that names or opens one.
  */
-let palantirServicesRequest = 0;
-
-let palantirServicesLatest = Promise.resolve(true);
-
 const registeredServicesById = new Map();
 
 /**
- * Bumped whenever the registered applications are read again, so views that derive from them, such as the access
- * check's sorted list, know to derive it again.
+ * The reads of the registered applications: the sequence of the latest read, its answer, and the version bumped
+ * whenever they are read again.
  */
-let registeredServicesVersion = 0;
+class PalantirRegisteredServices {
+    /**
+     * The sequence of the latest read of the registered applications, so a late answer to an earlier read never
+     * replaces a newer one.
+     */
+    static request = 0;
+
+    /**
+     * The answer to the latest read of the registered applications.
+     */
+    static latest = Promise.resolve(true);
+
+    /**
+     * Bumped whenever the registered applications are read again, so views that derive from them, such as the access
+     * check's sorted list, know to derive it again.
+     */
+    static version = 0;
+}
 
 /**
  * The text of a registered service description, without its markup, for search and tooltips.

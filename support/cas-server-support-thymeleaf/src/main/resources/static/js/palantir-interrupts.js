@@ -1,6 +1,11 @@
-let interruptInquiryDataTable = null;
+/**
+ * The tables of the interrupt inquiry: the interrupt a user would see, and the inquirers CAS asks.
+ */
+class PalantirInterrupts {
+    static inquiryTable = null;
 
-let interruptInquirersTable = null;
+    static inquirersTable = null;
+}
 
 /**
  * Escape a table cell for display while keeping its raw value for sorting and searching.
@@ -109,26 +114,26 @@ function renderInterruptInquiry(report) {
             $links.append($("<span>", {class: "passwordless-account-empty-value"}).text("The interrupt offers no links."));
         }
 
-        interruptInquiryDataTable.clear();
+        PalantirInterrupts.inquiryTable.clear();
         for (const [name, values] of Object.entries(interrupt.data ?? {})) {
-            interruptInquiryDataTable.row.add([name, passwordlessAccountDisplayValue(values, "")]);
+            PalantirInterrupts.inquiryTable.row.add([name, passwordlessAccountDisplayValue(values, "")]);
         }
-        interruptInquiryDataTable.draw();
+        PalantirInterrupts.inquiryTable.draw();
         showElements($("#interruptInquiryInterrupt"));
     } else {
         hideElements($("#interruptInquiryInterrupt"));
     }
 
-    interruptInquirersTable.clear();
+    PalantirInterrupts.inquirersTable.clear();
     for (const inquirer of report.inquirers ?? []) {
         const {outcome, details} = describeInterruptInquirer(inquirer);
-        interruptInquirersTable.row.add([inquirer.name, outcome, details]);
+        PalantirInterrupts.inquirersTable.row.add([inquirer.name, outcome, details]);
     }
-    interruptInquirersTable.draw();
+    PalantirInterrupts.inquirersTable.draw();
 
     showElements($("#interruptInquiryResult"));
-    interruptInquiryDataTable.columns.adjust();
-    interruptInquirersTable.columns.adjust();
+    PalantirInterrupts.inquiryTable.columns.adjust();
+    PalantirInterrupts.inquirersTable.columns.adjust();
 }
 
 /**
@@ -190,9 +195,9 @@ function initializeInterruptInquiry() {
             ...widths.map((width, target) => ({targets: target, width: width}))
         ]
     });
-    interruptInquiryDataTable = palantirDataTable($("#interruptInquiryDataTable"),
+    PalantirInterrupts.inquiryTable = palantirDataTable($("#interruptInquiryDataTable"),
         tableOptions("The interrupt carries no data.", [0, 1]));
-    interruptInquirersTable = palantirDataTable($("#interruptInquirersTable"),
+    PalantirInterrupts.inquirersTable = palantirDataTable($("#interruptInquirersTable"),
         tableOptions("No interrupt sources are configured.", [0, 1, 2], ["25%", "18%"]));
 
     $("#inquireInterruptButton").off("click.interrupts").on("click.interrupts", () => {

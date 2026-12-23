@@ -1,5 +1,3 @@
-let oidcDiscoveryDocument = null;
-
 /**
  * Read the OpenID Connect discovery document, once.
  *
@@ -9,15 +7,15 @@ let oidcDiscoveryDocument = null;
  * @returns {Promise<object>} the discovery document
  */
 function fetchOidcDiscoveryDocument() {
-    if (!oidcDiscoveryDocument) {
-        oidcDiscoveryDocument = Promise.resolve(
+    if (!PalantirOidcDiscovery.document) {
+        PalantirOidcDiscovery.document = Promise.resolve(
             $.get(`${PalantirDashboardConfiguration.casServerPrefix()}/oidc/.well-known/openid-configuration`))
             .catch(error => {
-                oidcDiscoveryDocument = null;
+                PalantirOidcDiscovery.document = null;
                 throw error;
             });
     }
-    return oidcDiscoveryDocument;
+    return PalantirOidcDiscovery.document;
 }
 
 async function initializeCasProtocolOperations() {
@@ -84,7 +82,12 @@ async function switchToConfigurationDynamicSourcesTabFromProtocol() {
     await initializeDashboardTab(Tabs.CONFIGURATION);
 }
 
-let pendingSamlMetadataManager = null;
+/**
+ * The SAML2 metadata manager to select once the managers are known.
+ */
+class PalantirSamlMetadataManagers {
+    static pending = null;
+}
 
 /**
  * Open the SAML2 service provider metadata management section under Protocols, with the metadata manager whose
@@ -93,7 +96,7 @@ let pendingSamlMetadataManager = null;
  * @param sourceId the source of the metadata manager
  */
 async function showSamlMetadataManager(sourceId) {
-    pendingSamlMetadataManager = sourceId;
+    PalantirSamlMetadataManagers.pending = sourceId;
     PalantirPages.open(Tabs.PROTOCOLS);
     await initializeDashboardTab(Tabs.PROTOCOLS);
     const outer = $("#protocols-tabs");
@@ -415,12 +418,12 @@ class PalantirSamlMetadataUpload {
  * @returns {boolean} whether a manager was selected
  */
 function selectPendingSamlMetadataManager() {
-    const sourceId = pendingSamlMetadataManager;
+    const sourceId = PalantirSamlMetadataManagers.pending;
     const select = $("#saml2MetadataManagersSelect");
     if (sourceId === null || select.find("option").length === 0) {
         return false;
     }
-    pendingSamlMetadataManager = null;
+    PalantirSamlMetadataManagers.pending = null;
     const option = select.find("option").filter((index, element) => String(element.value).toLowerCase() === String(sourceId).toLowerCase());
     if (option.length === 0) {
         notyf.error(`No SAML2 metadata manager handles ${sourceId} locations.`);
@@ -560,6 +563,7 @@ function hideOidcProtocolOnlyTabs() {
         "oidctokenexchange",
         "oidckeyrotation",
         "oidcfederationkeys",
+        "oidcfederationentity",
         "oidcclientjwks",
         "oidcdiscovery",
         "oidcconfigprops"
@@ -623,6 +627,8 @@ function initializeOidcClientSecretRotationOperations() {
  * it, with the issuer and the endpoints ready to copy. View JSON shows the whole document.
  */
 class PalantirOidcDiscovery {
+    static document = null;
+
     static ENDPOINTS = [
         ["issuer", "Issuer"],
         ["authorization_endpoint", "Authorization"],
@@ -784,6 +790,289 @@ class PalantirOidcDiscovery {
                 console.debug("The endpoint could not be copied", error);
             }
         });
+    }
+}
+
+/**
+ * The entity configuration CAS publishes for OpenID Federation at its well-known address, decoded in the browser: who
+ * it is and in which role, when it was issued and when it expires, the key that signed it, the authorities above it,
+ * its trust marks, its federation endpoints and its metadata for each entity type it plays. The signed statement and
+ * its decoded form stay a click away.
+ */
+class PalantirFederationEntity {
+    static token = null;
+
+    static ENTITY_TYPES = Object.freeze({
+        federation_entity: "Federation Entity",
+        openid_provider: "OpenID Provider",
+        openid_credential_issuer: "Credential Issuer",
+        oauth_authorization_server: "OAuth Authorization Server",
+        openid_relying_party: "OpenID Relying Party",
+        oauth_resource: "OAuth Resource"
+    });
+
+    /**
+     * Wire the panel once and read the entity configuration.
+     */
+    static initialize() {
+        $("#oidcFederationEntitySummary").off("click.federationEntity")
+            .on("click.federationEntity", "[data-federation-entity-copy]", event => PalantirFederationEntity.copy(event.currentTarget.dataset.federationEntityCopy))
+            .on("click.federationEntity", "[data-federation-entity-action]", event => {
+                const action = event.currentTarget.dataset.federationEntityAction;
+                if (action === "reload") {
+                    PalantirFederationEntity.read();
+                } else if (action === "json") {
+                    PalantirFederationEntity.show(true);
+                } else if (action === "token") {
+                    PalantirFederationEntity.show(false);
+                }
+            });
+        PalantirFederationEntity.read();
+    }
+
+    /**
+     * The address of the entity configuration of CAS.
+     *
+     * @returns {string} the address
+     */
+    static address() {
+        return `${String(PalantirDashboardConfiguration.casServerPrefix()).replace(/\/$/, "")}/oidc/.well-known/openid-federation`;
+    }
+
+    /**
+     * The header and claims of a signed JWT, or nothing when it is not one.
+     *
+     * @param token the compact JWT
+     * @returns {{header: object, payload: object}|null} the decoded parts
+     */
+    static decode(token) {
+        const parts = String(token ?? "").trim().split(".");
+        if (parts.length !== 3) {
+            return null;
+        }
+        const part = value => {
+            const base64 = value.replace(/-/g, "+").replace(/_/g, "/").padEnd(Math.ceil(value.length / 4) * 4, "=");
+            return JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(base64), character => character.charCodeAt(0))));
+        };
+        try {
+            return {header: part(parts[0]), payload: part(parts[1])};
+        } catch (error) {
+            console.debug("The statement could not be decoded", error);
+            return null;
+        }
+    }
+
+    /**
+     * Read the entity configuration, and the state of the federation keys to tell which one signed it, and show them.
+     *
+     * @returns {Promise<void>} resolved once the panel is drawn
+     */
+    static async read() {
+        $("#oidcFederationEntityStatus").prop("hidden", false).text("Reading the entity configuration…");
+        try {
+            const [token, keys] = await Promise.all([
+                $.ajax({url: PalantirFederationEntity.address(), dataType: "text", global: false}),
+                CasActuatorEndpoints.oidcFederationJwks()
+                    ? $.ajax({url: CasActuatorEndpoints.oidcFederationJwks(), dataType: "json", global: false}).catch(() => null)
+                    : null
+            ]);
+            const statement = PalantirFederationEntity.decode(token);
+            if (statement === null) {
+                throw new Error("The answer is not a signed statement.");
+            }
+            PalantirFederationEntity.token = String(token).trim();
+            PalantirFederationEntity.render(statement, keys?.states ?? {});
+        } catch (error) {
+            console.debug("The entity configuration could not be read", error);
+            PalantirFederationEntity.token = null;
+            $("#oidcFederationEntityCards").prop("hidden", true);
+            $("#oidcFederationEntityStatus").prop("hidden", false).text(error?.status >= 500
+                ? "CAS could not build its entity configuration; the CAS log says why, such as an OpenID provider that names no authority above it."
+                : "The entity configuration could not be read just now.");
+        }
+    }
+
+    /**
+     * The role an entity configuration speaks for: an OpenID provider by its metadata, otherwise a trust anchor when it
+     * names no authority above it, or an intermediate when it does.
+     *
+     * @param payload the claims of the statement
+     * @returns {string} the role
+     */
+    static role(payload) {
+        if (payload.metadata?.openid_provider) {
+            return "OpenID Provider";
+        }
+        return (payload.authority_hints ?? []).length === 0 ? "Trust Anchor" : "Intermediate";
+    }
+
+    /**
+     * A time in seconds since the epoch, as a date.
+     *
+     * @param seconds the seconds
+     * @returns {Date|null} the date
+     */
+    static date(seconds) {
+        return Number.isFinite(Number(seconds)) && seconds !== null && seconds !== undefined ? new Date(Number(seconds) * 1000) : null;
+    }
+
+    /**
+     * How long is left until a time, in words.
+     *
+     * @param date the time
+     * @returns {string} the time left, or that it passed
+     */
+    static left(date) {
+        const seconds = Math.round((date.getTime() - Date.now()) / 1000);
+        if (seconds <= 0) {
+            return "expired";
+        }
+        const [unit, size] = [["d", 86400], ["h", 3600], ["min", 60], ["s", 1]].find(([, length]) => seconds >= length);
+        return `in ${Math.floor(seconds / size)} ${unit}`;
+    }
+
+    /**
+     * One row of a card: a label and its value, with a copy button for an address.
+     *
+     * @param label the label
+     * @param value the value
+     * @param title the claim name shown as the label's tooltip
+     * @returns {string} the markup
+     */
+    static row(label, value, title = "") {
+        let shown;
+        if (Array.isArray(value)) {
+            shown = palantirHtml`<ul class="palantir-discovery__chips">${value.map(entry => palantirHtml`<li class="palantir-tag">${typeof entry === "object" ? JSON.stringify(entry) : String(entry)}</li>`)}</ul>`;
+        } else if (typeof value === "string" && /^https?:\/\//i.test(value)) {
+            shown = palantirHtml`<code>${value}</code><button type="button" class="palantir-icon-button" data-federation-entity-copy="${value}"
+                aria-label="${`Copy ${label}`}" title="Copy"><i class="mdi mdi-content-copy" aria-hidden="true"></i></button>`;
+        } else {
+            shown = palantirHtml`<span>${typeof value === "object" && value !== null ? JSON.stringify(value) : String(value)}</span>`;
+        }
+        return palantirHtml`<dt title="${title || label}">${label}</dt><dd>${shown}</dd>`;
+    }
+
+    /**
+     * One card of the panel.
+     *
+     * @param title its heading
+     * @param rows its rows, made with palantirHtml
+     * @param wide whether it spans the panel
+     * @param header more markup beside the heading, made with palantirHtml
+     * @returns {string} the markup
+     */
+    static card(title, rows, wide = true, header = "") {
+        return palantirHtml`<section class="palantir-discovery__card${wide ? " is-wide" : ""}">
+            <header class="palantir-discovery__card-header"><h4>${title}</h4>${header}</header>
+            <dl class="palantir-discovery__rows">${rows}</dl>
+        </section>`;
+    }
+
+    /**
+     * Draw the statement: its facts, authority hints, trust marks, federation endpoints and the metadata of each
+     * entity type.
+     *
+     * @param statement the decoded header and claims
+     * @param states the state of each published federation key, by key id
+     */
+    static render(statement, states) {
+        const {header, payload} = statement;
+        const issued = PalantirFederationEntity.date(payload.iat);
+        const expires = PalantirFederationEntity.date(payload.exp);
+        const share = issued && expires && expires > issued
+            ? Math.max(0, Math.min(100, Math.round((expires.getTime() - Date.now()) / (expires.getTime() - issued.getTime()) * 100)))
+            : null;
+        const state = PalantirFederationKeys.STATES[states[header.kid]];
+        const kids = (payload.jwks?.keys ?? []).map(key => key.kid).filter(Boolean);
+        const buttons = palantirHtml`<div class="palantir-federation-entity__actions">
+            <button type="button" class="palantir-button" data-federation-entity-action="reload"><i class="mdi mdi-refresh" aria-hidden="true"></i>Reload</button>
+            <button type="button" class="palantir-button" data-federation-entity-action="json"><i class="mdi mdi-code-json" aria-hidden="true"></i>View JSON</button>
+            <button type="button" class="palantir-button" data-federation-entity-action="token"><i class="mdi mdi-key-chain-variant" aria-hidden="true"></i>View Token</button>
+        </div>`;
+        const facts = [
+            PalantirFederationEntity.row("Entity ID", payload.iss ?? "", "iss"),
+            payload.sub && payload.sub !== payload.iss ? PalantirFederationEntity.row("Subject", payload.sub, "sub") : "",
+            palantirHtml`<dt>Role</dt><dd><span>${PalantirFederationEntity.role(payload)}</span></dd>`,
+            issued ? palantirHtml`<dt title="iat">Issued</dt><dd><span title="${palantirRecordWhen(issued)}">${palantirRecordAgo(issued)}</span></dd>` : "",
+            expires ? palantirHtml`<dt title="exp">Expires</dt><dd class="palantir-federation-entity__expiry">
+                <span title="${palantirRecordWhen(expires)}">${PalantirFederationEntity.left(expires)}</span>
+                ${share === null ? "" : palantirHtml`<span class="palantir-federation-entity__meter" role="progressbar" aria-label="Time left" aria-valuemin="0"
+                    aria-valuemax="100" aria-valuenow="${share}"><span data-palantir-style="width: ${share}%"></span></span>`}</dd>` : "",
+            palantirHtml`<dt title="kid">Signed With</dt><dd><code>${header.kid ?? "No key id"}</code>${state
+                ? palantirHtml`<span class="palantir-tag ${state.style}" title="${state.title}">${state.label}</span>` : ""}<span class="palantir-federation-entity__muted">${header.alg ?? ""}</span></dd>`,
+            kids.length > 0 ? PalantirFederationEntity.row("Published Keys", kids, "jwks") : ""
+        ].filter(Boolean);
+        const cards = [PalantirFederationEntity.card("Statement", facts, true, buttons)];
+        const hints = payload.authority_hints ?? [];
+        if (hints.length > 0) {
+            cards.push(PalantirFederationEntity.card("Authority Hints", hints.map((hint, index) => PalantirFederationEntity.row(`Authority ${index + 1}`, hint, "authority_hints")),
+                (payload.trust_marks ?? []).length === 0));
+        }
+        const marks = (payload.trust_marks ?? []).map(mark => {
+            const decoded = PalantirFederationEntity.decode(mark.trust_mark)?.payload ?? {};
+            const type = mark.trust_mark_type ?? mark.id ?? decoded.trust_mark_type ?? decoded.id ?? "Trust Mark";
+            const until = PalantirFederationEntity.date(decoded.exp);
+            const detail = [decoded.iss ? `by ${decoded.iss}` : null, until ? `expires ${palantirRecordWhen(until)}` : "does not expire"].filter(Boolean).join(" · ");
+            return palantirHtml`<dt title="trust_mark_type">${type}</dt><dd><span>${detail}</span></dd>`;
+        });
+        if (marks.length > 0) {
+            cards.push(PalantirFederationEntity.card("Trust Marks", marks, hints.length === 0));
+        }
+        for (const [type, metadata] of Object.entries(payload.metadata ?? {})) {
+            const entries = Object.entries(metadata ?? {});
+            const addresses = entries.filter(([, value]) => typeof value === "string" && /^https?:\/\//i.test(value));
+            const shown = type === "federation_entity" ? entries : addresses;
+            const rows = shown.map(([key, value]) => PalantirFederationEntity.row(PalantirFederationEntity.label(key), value, key));
+            const rest = entries.length - shown.length;
+            if (rest > 0) {
+                rows.push(palantirHtml`<dt>More</dt><dd><span class="palantir-federation-entity__muted">${rest} more ${rest === 1 ? "value" : "values"}; see View JSON</span></dd>`);
+            }
+            cards.push(PalantirFederationEntity.card(PalantirFederationEntity.ENTITY_TYPES[type] ?? type, rows));
+        }
+        $("#oidcFederationEntityCards").html(palantirHtml`${cards}`).prop("hidden", false);
+        $("#oidcFederationEntityStatus").prop("hidden", true);
+    }
+
+    /**
+     * A metadata name as a label: <code>federation_fetch_endpoint</code> reads Federation Fetch Endpoint.
+     *
+     * @param key the metadata name
+     * @returns {string} the label
+     */
+    static label(key) {
+        return String(key).split("_").map(word => ["uri", "url", "id", "jwks"].includes(word) ? word.toUpperCase() : word.charAt(0).toUpperCase() + word.slice(1)).join(" ");
+    }
+
+    /**
+     * Show the statement in a code dialog, decoded or as it is signed.
+     *
+     * @param decoded whether to show the decoded header and claims rather than the signed token
+     */
+    static show(decoded) {
+        const token = PalantirFederationEntity.token;
+        if (token === null) {
+            return;
+        }
+        if (decoded) {
+            showPalantirCodeDialog("oidcFederationEntityDialog", "Entity Configuration", JSON.stringify(PalantirFederationEntity.decode(token), null, 2), "json");
+        } else {
+            showPalantirCodeDialog("oidcFederationEntityDialog", "Signed Entity Configuration", token, "text");
+        }
+    }
+
+    /**
+     * Copy an address of the statement.
+     *
+     * @param value the address
+     * @returns {Promise<void>} resolved once it is copied, or could not be
+     */
+    static async copy(value) {
+        try {
+            await navigator.clipboard.writeText(value);
+            notyf.success("Copied.");
+        } catch (error) {
+            console.debug("The address could not be copied", error);
+        }
     }
 }
 
@@ -958,6 +1247,7 @@ class PalantirFederationKeys {
             }
         }
         await PalantirFederationKeys.read();
+        PalantirFederationEntity.read();
     }
 
     /**
@@ -1059,10 +1349,11 @@ async function initializeOidcProtocolOperations() {
         });
 
         if (CasActuatorEndpoints.oidcFederationJwks()) {
-            showElements($("#oidcfederationkeys-li"));
+            showElements($("#oidcfederationkeys-li, #oidcfederationentity-li"));
             PalantirFederationKeys.initialize();
+            PalantirFederationEntity.initialize();
         } else {
-            hideElements($("#oidcfederationkeys-li"));
+            hideElements($("#oidcfederationkeys-li, #oidcfederationentity-li"));
         }
         refreshOidcInnerTabs();
 

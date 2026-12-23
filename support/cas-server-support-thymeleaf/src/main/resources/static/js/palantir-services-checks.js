@@ -86,7 +86,7 @@ class PalantirApplicationChecks {
         if (!strategy.includes("Regex") || !service.serviceId) {
             return null;
         }
-        const version = `${registeredServicesVersion}:${registeredServicesById.size}`;
+        const version = `${PalantirRegisteredServices.version}:${registeredServicesById.size}`;
         if (PalantirApplicationChecks.expressions.key !== version) {
             PalantirApplicationChecks.expressions = {key: version, compiled: new Map()};
         }
@@ -172,7 +172,7 @@ class PalantirApplicationChecks {
      * @returns {object|null} the application evaluated first, or null
      */
     static shadowedBy(service) {
-        const key = `${registeredServicesVersion}:${registeredServicesById.size}`;
+        const key = `${PalantirRegisteredServices.version}:${registeredServicesById.size}`;
         if (PalantirApplicationChecks.earlier.key !== key) {
             const winners = new Map();
             const folded = value => String(value ?? "").toUpperCase().toLowerCase();

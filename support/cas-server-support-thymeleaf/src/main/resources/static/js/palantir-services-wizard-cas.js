@@ -10,7 +10,7 @@ function handleRegisteredServiceProxyPolicyChange(select) {
     $("#editServiceWizardMenuItemProxyAuthenticationPolicy [id$='ButtonPanel']")
         .not(`.${type}`)
         .hide();
-    if (!isPopulatingWizard) {
+    if (!PalantirWizard.populating) {
         $("#editServiceWizardMenuItemProxyAuthenticationPolicy [id$='FieldContainer'] input")
             .val("");
         $("#editServiceWizardMenuItemProxyAuthenticationPolicy [id$='MapContainer'] input")

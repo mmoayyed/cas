@@ -1,4 +1,5 @@
-/* global $, CasActuatorEndpoints, CAS_FEATURES, PalantirMcp, PalantirMcpAccess, PalantirScripts, Swal, Tabs, currentActiveTab */
+/* global $, CasActuatorEndpoints, CAS_FEATURES, PalantirMcp, PalantirMcpAccess, PalantirScripts, Swal, Tabs,
+   PalantirPages */
 const assert = require("assert");
 const cas = require("../../cas.js");
 
@@ -15,7 +16,7 @@ async function openMcpServer(page) {
     assert(await page.evaluate(() => $("#mcpServerTabButton").length === 1 && !$("#mcpServerTabButton").hasClass("d-none")),
         "MCP Server is offered under Platform");
     await page.evaluate(() => $("#mcpServerTabButton").trigger("click"));
-    await page.waitForFunction(() => currentActiveTab === Tabs.MCP_SERVER.index, {timeout: 30000});
+    await page.waitForFunction(() => PalantirPages.active === Tabs.MCP_SERVER.index, {timeout: 30000});
     await page.waitForSelector("#mcpCatalogList [data-mcp-entry]", {visible: true, timeout: 60000});
     const catalog = await page.evaluate(() => ({
         tools: PalantirMcp.catalog.tools.length,

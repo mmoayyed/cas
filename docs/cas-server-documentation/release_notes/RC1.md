@@ -33,6 +33,12 @@ palantir_images:
   - src: img_10.png
     alt: Palantir Throttles page refreshing on its own, with a username filter and columns for failures, locks, first and last failure, endpoint and node
     title: Throttled attempts with their failures, locks, endpoint and node, refreshed on their own
+  - src: img_11.png
+    alt: Palantir Compare Applications dialog listing the fields that differ between two SAML2 service providers, side by side
+    title: Two applications compared field by field, changed fields first, with a JSON diff a click away
+  - src: img_12.png
+    alt: Palantir OpenID Connect Entity Configuration tab showing the decoded federation statement of CAS, its signing key and its authority hints
+    title: The OpenID Federation entity configuration of CAS, decoded, with the key that signed it and the authorities above it
 release:
   line: 8.2.0 development
   summary: >-
@@ -660,7 +666,8 @@ The [MCP server](../installation/Admin-MCP-Server.html) offers more tools, promp
 
 - {: .new data-area="ui"} [Palantir](../installation/Admin-Dashboard.html) manages the
   [OpenID Federation](../authentication/OIDC-Authentication-Federation.html) keys of CAS (rotate, retire previous keys,
-  revoke a key with a reason), lists, authorizes and removes a user's [QR code](../authentication/QRCode-Authentication.html) devices
+  revoke a key with a reason) and decodes the entity configuration CAS publishes, lists, authorizes and removes a
+  user's [QR code](../authentication/QRCode-Authentication.html) devices
   on the Users page, and issues [CAS Simple](../mfa/Simple-Multifactor-Authentication.html) tokens for a user. The
   federation keys endpoint also reports the state of each published key, and the simple token endpoint accepts
   passwords that contain colons.
@@ -756,8 +763,9 @@ The [MCP server](../installation/Admin-MCP-Server.html) offers more tools, promp
 - {: .fixed data-area="ui"} [Palantir](../installation/Admin-Dashboard.html) sends OpenID Connect client credentials
   in the encoding the token endpoint expects, filters audit records by their action before counting them, refreshes
   Heimdall only while it is shown, escapes values from CAS in more of its messages and builds all of its pages with
-  values escaped by default, and shows the client IP address on the System page in the same box as the other server
-  facts.
+  values escaped by default, keeps the state of each page in the page's own scripts rather than in shared globals, no
+  longer shows a scrollbar inside a table header, and shows the client IP address on the System page in the same box as
+  the other server facts.
 
 ### Service Registries
 {: .fixed data-area="services"}

@@ -1,9 +1,9 @@
 /* global $, CAS_FEATURES, CasActuatorEndpoints, PalantirDashboardConfiguration, RegisteredServiceSections,
-   openRegisteredServiceWizardDialog, isPopulatingWizard, ace, currentActiveTab, Swal, applicationActionHandler,
-   applicationRowContext, fetchServices, Tabs, PalantirServiceEditor, PalantirServiceTemplates,
-   PalantirClientSecretRotation, registeredServicesById, initializeDashboardTab,
-   PalantirServiceEditGuard, mappedFieldValue, palantirSavedApplication, palantirArchiveCounts, palantirParseJson,
-   palantirStringifyJson, flushServiceDefinition, PalantirScripts */
+   openRegisteredServiceWizardDialog, ace, Swal, applicationRowContext, fetchServices, Tabs,
+   PalantirServiceEditor, PalantirServiceTemplates, PalantirClientSecretRotation, registeredServicesById,
+   initializeDashboardTab, PalantirServiceEditGuard, mappedFieldValue, palantirSavedApplication,
+   palantirArchiveCounts, palantirParseJson, palantirStringifyJson, flushServiceDefinition, PalantirScripts,
+   PalantirWizard, PalantirPages, PalantirApplications */
 const assert = require("assert");
 const path = require("path");
 const cas = require("../../cas.js");
@@ -456,7 +456,7 @@ async function verifyLargeIdsSurviveEditing(page) {
     if (await page.evaluate(() => $(".swal2-popup:visible").length > 0)) {
         await page.click(".swal2-deny");
     }
-    await page.waitForFunction(() => $("#editServiceWizardDialog").dialog("isOpen") && !isPopulatingWizard, {timeout: 30000});
+    await page.waitForFunction(() => $("#editServiceWizardDialog").dialog("isOpen") && !PalantirWizard.populating, {timeout: 30000});
     const generated = await page.evaluate(() => {
         flushServiceDefinition();
         return ace.edit("wizardServiceEditor").getValue();
@@ -494,7 +494,7 @@ async function verifyTypePicker(page) {
     if (await page.evaluate(() => $(".swal2-popup:visible").length > 0 && $(".swal2-title").text() === "Resume Your Draft?")) {
         await page.click(".swal2-deny");
     }
-    await page.waitForFunction((serviceClass) => $("#editServiceWizardDialog").dialog("isOpen") && !isPopulatingWizard
+    await page.waitForFunction((serviceClass) => $("#editServiceWizardDialog").dialog("isOpen") && !PalantirWizard.populating
         && $("#editServiceWizardForm").data("service-class") === serviceClass, {timeout: 30000}, chosen);
     await cas.logg(`One click on a card opens the wizard for ${chosen}`);
     await page.evaluate(() => $("#cancelServiceWizard").trigger("click"));
@@ -506,7 +506,7 @@ async function verifyTypePicker(page) {
     const keyed = await page.evaluate(() => ({
         keys: $(".palantir-type-card .palantir-type-card-key").map((index, key) => key.textContent).get(),
         second: $(".palantir-type-card").eq(1).data("service-class"),
-        tab: currentActiveTab
+        tab: PalantirPages.active
     }));
     assert(keyed.keys[0] === "1" && keyed.keys[1] === "2");
     await page.keyboard.press("2");
@@ -514,9 +514,9 @@ async function verifyTypePicker(page) {
     if (await page.evaluate(() => $(".swal2-popup:visible").length > 0 && $(".swal2-title").text() === "Resume Your Draft?")) {
         await page.click(".swal2-deny");
     }
-    await page.waitForFunction((serviceClass) => $("#editServiceWizardDialog").dialog("isOpen") && !isPopulatingWizard
+    await page.waitForFunction((serviceClass) => $("#editServiceWizardDialog").dialog("isOpen") && !PalantirWizard.populating
         && $("#editServiceWizardForm").data("service-class") === serviceClass, {timeout: 30000}, keyed.second);
-    assert(await page.evaluate((tab) => currentActiveTab === tab, keyed.tab));
+    assert(await page.evaluate((tab) => PalantirPages.active === tab, keyed.tab));
     await cas.logg(`Pressing 2 on the type picker opens the wizard for ${keyed.second}`);
     await page.evaluate(() => $("#cancelServiceWizard").trigger("click"));
     await discardUnsavedChanges(page, "Type picker shortcut");
@@ -527,14 +527,14 @@ async function verifyTypePicker(page) {
     });
     if (systemShown) {
         await page.keyboard.press("s");
-        await page.waitForFunction(() => currentActiveTab === Tabs.SYSTEM.index, {timeout: 10000});
+        await page.waitForFunction(() => PalantirPages.active === Tabs.SYSTEM.index, {timeout: 10000});
         await page.evaluate(async () => {
             await initializeDashboardTab(Tabs.SYSTEM);
             await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
         });
         await page.keyboard.press("Escape");
         await page.keyboard.press("a");
-        await page.waitForFunction(() => currentActiveTab === Tabs.APPLICATIONS.index, {timeout: 10000});
+        await page.waitForFunction(() => PalantirPages.active === Tabs.APPLICATIONS.index, {timeout: 10000});
         await cas.logg("The page shortcuts still work once the type picker is gone");
     }
 }
@@ -581,7 +581,7 @@ async function verifyServiceWizard(page) {
             }
         }), {serviceClass, name});
 
-        await page.waitForFunction((expected) => !isPopulatingWizard
+        await page.waitForFunction((expected) => !PalantirWizard.populating
             && $("#registeredServiceName").val() === expected, {timeout: 30000}, name);
         const idLabel = await page.evaluate(() => $("#registeredServiceIdLabel span.mdc-floating-label").text().trim());
         const expectedLabel = {SamlRegisteredService: "Entity ID", OAuthRegisteredService: "Redirect URI",
@@ -697,7 +697,7 @@ async function verifyEditConflict(page) {
         return created.id;
     });
     await page.waitForFunction((id) => $(`#applicationsTable span[serviceId=${id}]`).length > 0, {timeout: 30000}, serviceId);
-    await page.evaluate((id) => applicationActionHandler("editPlain", applicationRowContext(String(id))), serviceId);
+    await page.evaluate((id) => PalantirApplications.actionHandler("editPlain", applicationRowContext(String(id))), serviceId);
     await page.waitForFunction(() => $("#editServiceDialog").dialog("instance") !== undefined
         && $("#editServiceDialog").dialog("isOpen"), {timeout: 30000});
     await cas.sleep(1000);
@@ -789,7 +789,7 @@ async function verifyPolicyRoundTrip(page) {
             attributeValue: "admins"
         }
     }));
-    await page.waitForFunction(() => $("#editServiceWizardDialog").dialog("isOpen") && !isPopulatingWizard
+    await page.waitForFunction(() => $("#editServiceWizardDialog").dialog("isOpen") && !PalantirWizard.populating
         && $("#registeredServiceName").val() === "PolicyRoundTrip", {timeout: 30000});
     await cas.sleep(2000);
     const outcome = await page.evaluate(async () => {
@@ -839,7 +839,7 @@ async function verifyPolicyRoundTrip(page) {
  */
 async function generateWizardDefinition(page, service) {
     await page.evaluate((definition) => openRegisteredServiceWizardDialog(definition), service);
-    await page.waitForFunction((name) => $("#editServiceWizardDialog").dialog("isOpen") && !isPopulatingWizard
+    await page.waitForFunction((name) => $("#editServiceWizardDialog").dialog("isOpen") && !PalantirWizard.populating
         && $("#registeredServiceName").val() === name, {timeout: 30000}, service.name);
     await cas.sleep(2000);
     const outcome = await page.evaluate(async () => {
@@ -1112,7 +1112,7 @@ async function verifyMultifactorPolicyRoundTrip(page) {
             bypassPrincipalAttributeName: "gender"
         }
     }));
-    await page.waitForFunction(() => $("#editServiceWizardDialog").dialog("isOpen") && !isPopulatingWizard
+    await page.waitForFunction(() => $("#editServiceWizardDialog").dialog("isOpen") && !PalantirWizard.populating
         && $("#registeredServiceName").val() === "MultifactorPolicyRoundTrip", {timeout: 30000});
     await cas.sleep(2000);
     const outcome = await page.evaluate(async () => {
@@ -1219,7 +1219,7 @@ async function verifyWizardContacts(page, id) {
     await page.evaluate((service) => {
         openRegisteredServiceWizardDialog(service);
     }, definition);
-    await page.waitForFunction(() => $("#editServiceWizardDialog").dialog("isOpen") && !isPopulatingWizard
+    await page.waitForFunction(() => $("#editServiceWizardDialog").dialog("isOpen") && !PalantirWizard.populating
         && $("#registeredServiceName").val() === "HandoffExample", {timeout: 30000});
     await page.evaluate(() => $("#registeredServiceName").val("HandoffRenamed").trigger("input"));
     const renamed = await wizardContacts(page);
@@ -1246,7 +1246,7 @@ async function verifyWizardContacts(page, id) {
  */
 async function verifyJsonEditorToWizard(page, id) {
     await cas.separator();
-    await page.evaluate((serviceId) => applicationActionHandler("editPlain", applicationRowContext(serviceId)), id);
+    await page.evaluate((serviceId) => PalantirApplications.actionHandler("editPlain", applicationRowContext(serviceId)), id);
     await page.waitForFunction(() => $("#editServiceDialog").dialog("instance") !== undefined
         && $("#editServiceDialog").dialog("isOpen"), {timeout: 30000});
     await cas.sleep(1000);
@@ -1262,7 +1262,7 @@ async function verifyJsonEditorToWizard(page, id) {
     });
     await waitForAlert(page, "The Wizard Does Not Cover Every Setting");
     await page.click(".swal2-deny");
-    await page.waitForFunction(() => $("#editServiceWizardDialog").dialog("isOpen") && !isPopulatingWizard
+    await page.waitForFunction(() => $("#editServiceWizardDialog").dialog("isOpen") && !PalantirWizard.populating
         && $("#registeredServiceName").val() === "HandoffEdited", {timeout: 30000});
     await cas.sleep(1500);
     await page.evaluate(() => $("#cancelServiceWizard").trigger("click"));
@@ -1288,7 +1288,7 @@ async function verifyWizardDraftToJsonEditor(page, id) {
     }, first);
     await waitForAlert(page, "The Wizard Does Not Cover Every Setting");
     await page.click(".swal2-deny");
-    await page.waitForFunction(() => $("#editServiceWizardDialog").dialog("isOpen") && !isPopulatingWizard, {timeout: 30000});
+    await page.waitForFunction(() => $("#editServiceWizardDialog").dialog("isOpen") && !PalantirWizard.populating, {timeout: 30000});
     await cas.sleep(1500);
     const guarded = await page.evaluate(() => {
         const clean = PalantirServiceEditGuard.state.wizard?.baseline !== null && !PalantirServiceEditGuard.isDirty("wizard");
@@ -1660,7 +1660,7 @@ async function verifyClientSecretRotation(page) {
     await cas.log(`Rotate Client Secrets is offered for an OpenID Connect application: ${offered}`);
     assert(offered);
 
-    await page.evaluate((id) => applicationActionHandler("rotateClientSecrets", applicationRowContext(String(id))), ids.confidential);
+    await page.evaluate((id) => PalantirApplications.actionHandler("rotateClientSecrets", applicationRowContext(String(id))), ids.confidential);
     await waitForAlert(page, "Rotate Client Secrets of RotationExample?");
     await page.evaluate(() => $("#clientSecretRotationExpireIn").val("soon"));
     await page.click(".swal2-confirm");
@@ -1682,7 +1682,7 @@ async function verifyClientSecretRotation(page) {
     await cas.logg("Rotating replaces the client secret and shows the new one");
     await page.click(".swal2-confirm");
 
-    await page.evaluate((id) => applicationActionHandler("rotateClientSecrets", applicationRowContext(String(id))), ids.confidential);
+    await page.evaluate((id) => PalantirApplications.actionHandler("rotateClientSecrets", applicationRowContext(String(id))), ids.confidential);
     await waitForAlert(page, "Rotate Client Secrets of RotationExample?");
     await page.evaluate(() => $("#clientSecretRotationExpiredOnly").prop("checked", true));
     await page.click(".swal2-confirm");
@@ -1690,7 +1690,7 @@ async function verifyClientSecretRotation(page) {
     await cas.logg("Rotating only expired secrets keeps a secret that is still valid");
     await page.click(".swal2-confirm");
 
-    await page.evaluate((id) => applicationActionHandler("rotateClientSecrets", applicationRowContext(String(id))), ids.publicClient);
+    await page.evaluate((id) => PalantirApplications.actionHandler("rotateClientSecrets", applicationRowContext(String(id))), ids.publicClient);
     await waitForAlert(page, "This Application Has No Client Secrets");
     await cas.logg("A public client has no secrets to rotate");
     await page.click(".swal2-confirm");
@@ -1761,7 +1761,7 @@ async function verifyOidcKeyOperations(page) {
  */
 async function openApplications(page) {
     await page.evaluate(() => $(`nav.sidebar-navigation ul li[data-tab-index=${Tabs.APPLICATIONS.index}]`).trigger("click"));
-    await page.waitForFunction(() => currentActiveTab === Tabs.APPLICATIONS.index
+    await page.waitForFunction(() => PalantirPages.active === Tabs.APPLICATIONS.index
         && $.fn.dataTable.isDataTable("#applicationsTable"), {timeout: 30000});
 }
 
@@ -1827,12 +1827,12 @@ async function verifyChainedPolicies(page) {
         };
     });
     const settled = async () => {
-        await page.waitForFunction(() => $("#editServiceWizardDialog").dialog("isOpen") && !isPopulatingWizard, {timeout: 30000});
+        await page.waitForFunction(() => $("#editServiceWizardDialog").dialog("isOpen") && !PalantirWizard.populating, {timeout: 30000});
         await cas.sleep(500);
     };
 
     await page.evaluate((definition) => openRegisteredServiceWizardDialog(definition), service);
-    await page.waitForFunction(() => $("#editServiceWizardDialog").dialog("isOpen") && !isPopulatingWizard
+    await page.waitForFunction(() => $("#editServiceWizardDialog").dialog("isOpen") && !PalantirWizard.populating
         && $("#registeredServiceName").val() === "ChainedExample", {timeout: 30000});
     await cas.sleep(1500);
     let state = await bar();

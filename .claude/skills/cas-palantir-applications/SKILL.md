@@ -20,7 +20,7 @@ Palantir's shell, helpers, widgets and escaping rules are in the `cas-palantir` 
   shows, the Applications page's own content is hidden by `.is-showing-detail`, which the command palette's `isHidden`
   does not count as hidden. Going back to the list closes it with `close(true)`, which focuses the application's card or
   row (`focusListed`); leaving for another page uses `close()`. Code that changes the row selection by hand keeps
-  `applicationCardsSelection` in step (as `clearApplicationRowSelection` does), or the tbody observer redraws every card
+  `PalantirApplications.cardsSelection` in step (as `clearApplicationRowSelection` does), or the tbody observer redraws every card
   and drops the focus. The page's access card is built from sections (`renderAccess`), never prose lines; attribute
   pairs use the subgrid list `palantir-application-detail__pairs`. Required and rejected attributes come from
   `attributeRules(strategy)`, which walks chained strategies (nested ones too) and labels each member; a strategy with
@@ -28,13 +28,13 @@ Palantir's shell, helpers, widgets and escaping rules are in the `cas-palantir` 
   `entityHistory/registeredServices/{id}?limit=CHANGES+1`, the extra version describing the oldest one shown.
 - Application checks (`PalantirApplicationChecks`, palantir-services-checks.js) are made in the browser from the
   definitions in `registeredServicesById`: catch-all (the pattern, as its regex matching strategy applies it and
-  ignoring case as CAS does, matches `PROBE`; compiled once per `registeredServicesVersion`), plain HTTP (the scheme before the
+  ignoring case as CAS does, matches `PROBE`; compiled once per `PalantirRegisteredServices.version`), plain HTTP (the scheme before the
   pattern's first `://`, compiled alone, accepts `http`, and the host after it is not only localhost, 127.0.0.1 or
   [::1], alone or as a group, whatever port follows), same matching strategy and pattern as a CAS application evaluated first (order, name, id; CAS
   applications only: other protocols' locators pick by client id, SAML2 metadata or WS-Federation realm), expired (zone-less date-times read as UTC, as CAS does; a date alone, `yyyy-MM-dd` or `MM/dd/yyyy`, only after its whole UTC day and shown as that date; CAS still
   matches it and refuses sign-ins) and undocumented. SAML2 entity ids are not checked as
   addresses, and a pattern the browser cannot compile is skipped. Cards show `tag(service)`, *Needs a Look*
-  (`applicationChecksOnly`, not remembered) joins the type filter's search, and the page lists them in
+  (`PalantirApplications.checksOnly`, not remembered) joins the type filter's search, and the page lists them in
   `#applicationDetailChecks`. There is no per-application PKCE setting, so no PKCE check.
 - *Compare* (`PalantirApplicationCompare`, palantir-services-compare.js) shows in the selection bar only with exactly
   two applications selected, reads both definitions again, and draws Changed Only and All Fields in a DataTable
@@ -44,7 +44,7 @@ Palantir's shell, helpers, widgets and escaping rules are in the `cas-palantir` 
   inside it (a button inside a label joins the input's accessible name), in a two-column grid with `align-items: end`
   so it lines up with the input rather than its label (`.registered-service-client-secret-field`).
 - Per-application menu actions go in the `applicationsTable` context menu items (palantir-services.js) with `write` naming
-  the endpoint they change and `visible` deciding which applications get them, dispatched in `applicationActionHandler`;
+  the endpoint they change and `visible` deciding which applications get them, dispatched in `PalantirApplications.actionHandler`;
   e.g. Rotate Client Secrets (`PalantirClientSecretRotation`, palantir-services-actions.js) for OAuth and OIDC apps.
   Actuator `@PostMapping` operations (such as oidcJwks rotate/revoke) must be called with POST, and a SweetAlert answer
   is read from `result.isConfirmed`, never from the result being truthy.
@@ -57,7 +57,7 @@ Palantir's shell, helpers, widgets and escaping rules are in the `cas-palantir` 
   services chart, SAML2 metadata sources and the search's application index. Removing a table row alone leaves them stale.
 - Palantir applications: the card view (`#applicationsCards`) is drawn from the DataTable's filtered current page on every
   draw and when a row's class changes, so search, paging and the selected row apply to both views; card buttons call
-  `applicationActionHandler(key, context)`, the same handler as the row context menu, with `applicationRowContext(id)`.
+  `PalantirApplications.actionHandler(key, context)`, the same handler as the row context menu, with `applicationRowContext(id)`.
 - The applications selection bar is `position: fixed` at the bottom of the window (it must not push content). It is
   moved to `<body>` on initialization, since an ancestor would otherwise turn fixed into scrolling with the page, so
   style it outside `#dashboard` (its own selectors), hide it when the Applications page is not shown, and lift it
@@ -138,7 +138,7 @@ Palantir's shell, helpers, widgets and escaping rules are in the `cas-palantir` 
   type and the renderer reuses it, forgotten on a type change, so saving never swaps the type.
   Map fields sharing a path across types (`accessStrategy.context`) are filled
   into the container carrying the policy's short class name.
-  A type handler empties fields and calls `resetWizardSwitches(section)` only when `!isPopulatingWizard`: populate
+  A type handler empties fields and calls `resetWizardSwitches(section)` only when `!PalantirWizard.populating`: populate
   fills inputs before it sets selects, and each select's handler runs then, so an unguarded handler wipes what was
   just filled in. Never reset switches by clicking those whose `param-selected` is true; that turns default-on
   switches off. Two options must never share a value: populate picks the first.

@@ -11,7 +11,7 @@ async function initializeHotKeyOperations() {
         case "esc":
             event.preventDefault();
             if ($(".ui-dialog-content:visible").length === 0 && !(typeof Swal !== "undefined" && Swal.isVisible())
-                && currentActiveTab === Tabs.HOME.index && typeof PalantirHome !== "undefined" && PalantirHome.spotlight !== null) {
+                && PalantirPages.active === Tabs.HOME.index && typeof PalantirHome !== "undefined" && PalantirHome.spotlight !== null) {
                 PalantirHome.setSpotlight(null);
                 break;
             }
@@ -25,39 +25,39 @@ async function initializeHotKeyOperations() {
             openPalantirWizard();
             break;
         case "n":
-            if (currentActiveTab === Tabs.CONFIGURATION.index && PalantirDashboardConfiguration.mutablePropertySourcesAvailable()) {
+            if (PalantirPages.active === Tabs.CONFIGURATION.index && PalantirDashboardConfiguration.mutablePropertySourcesAvailable()) {
                 event.preventDefault();
                 $("#newConfigPropertyButton:visible").click();
             }
-            if (currentActiveTab === Tabs.LOGGING.index) {
+            if (PalantirPages.active === Tabs.LOGGING.index) {
                 event.preventDefault();
                 $("#newLoggerButton:visible").click();
             }
-            if (currentActiveTab === Tabs.AUTHENTICATION.index && $("#delegatedclients").is(":visible")) {
+            if (PalantirPages.active === Tabs.AUTHENTICATION.index && $("#delegatedclients").is(":visible")) {
                 event.preventDefault();
                 $("#newExternalIdentityProvider:visible").click();
             }
 
-            if (currentActiveTab === Tabs.AUTHENTICATION.index && $("#authenticationhandlers").is(":visible")) {
+            if (PalantirPages.active === Tabs.AUTHENTICATION.index && $("#authenticationhandlers").is(":visible")) {
                 event.preventDefault();
                 $("#newAuthenticationHandlerButton:visible").click();
             }
-            if (currentActiveTab === Tabs.PERSON_DIRECTORY.index && $("#attributedefinitions-tab").is(":visible")) {
+            if (PalantirPages.active === Tabs.PERSON_DIRECTORY.index && $("#attributedefinitions-tab").is(":visible")) {
                 event.preventDefault();
                 $("#newAttributeDefinitionButton:visible").click();
             }
-            if (currentActiveTab === Tabs.PERSON_DIRECTORY.index && $("#attributerepositories-tab").is(":visible")) {
+            if (PalantirPages.active === Tabs.PERSON_DIRECTORY.index && $("#attributerepositories-tab").is(":visible")) {
                 const newAttributeRepositoryButton = $("#newAttributeRepositoryButton:visible");
                 if (newAttributeRepositoryButton.length > 0) {
                     event.preventDefault();
                     newAttributeRepositoryButton.click();
                 }
             }
-            if (currentActiveTab === Tabs.MULTITENANCY.index && $("#registeredTenantsTab").is(":visible")) {
+            if (PalantirPages.active === Tabs.MULTITENANCY.index && $("#registeredTenantsTab").is(":visible")) {
                 event.preventDefault();
                 $("#newTenantButton:visible").click();
             }
-            if (currentActiveTab === Tabs.ACCESS_STRATEGY.index
+            if (PalantirPages.active === Tabs.ACCESS_STRATEGY.index
                 && $("#heimdall-tab").is(":visible")
                 && $("#newHeimdallResourceDialog").length === 0) {
                 const newResourceButton = $("#newHeimdallResourceButton:visible");
@@ -66,7 +66,7 @@ async function initializeHotKeyOperations() {
                     newResourceButton.click();
                 }
             }
-            if (currentActiveTab === Tabs.APPLICATIONS.index) {
+            if (PalantirPages.active === Tabs.APPLICATIONS.index) {
                 event.preventDefault();
                 openPalantirWizard();
             }

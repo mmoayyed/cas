@@ -322,7 +322,10 @@ General view, theme and template rules are in the `cas-ui` skill.
   convert its markup helpers to `palantirHtml`, and compare old and new rendering in a browser harness.
   Every Palantir script is a classic script sharing one global scope: a new top-level class, `let`, `const` or
   `function` name must not exist in any other script (a clash stops a whole file with a SyntaxError, and a second
-  function of the same name silently replaces the first), so check before naming one.
+  function of the same name silently replaces the first), so check before naming one. Mutable state is never a
+  top-level `let`: it is a static field of the class that owns it (`PalantirPages.active`, `PalantirWizard.populating`,
+  `PalantirStatusCharts.signInsChart`), and code in another bundle that may run before that bundle loads tests
+  `typeof PalantirWizard !== "undefined"`. `notyf` is the one shared global instance.
 - No inline event handlers (`onclick=`, `oninput=`, `onsubmit=`…) in Palantir templates or in markup built in scripts,
   and no `style` attributes in templates: bind handlers with jQuery after the markup is inserted, put layout in
   palantir.css, and mark a form that must never submit with `data-palantir-no-submit`. A computed style in built
@@ -380,7 +383,7 @@ General view, theme and template rules are in the `cas-ui` skill.
   scripts are never invoked again to explain. Every check returns only a summary of the application (no definition; the UI reads the definition from
   `registeredServices`), a failure to check answers 500 and is not a decision;
   `client_id` or `entityId` alone is enough to name an application. The sorted application list is cached per
-  `registeredServicesVersion`; bump it after changing `registeredServicesById`. Recent checks live in
+  `PalantirRegisteredServices.version`; bump it after changing `registeredServicesById`. Recent checks live in
   `localStorage["PalantirAccessChecks"]`, never with passwords.
 - Application Matching (`PalantirApplicationMatcher`, palantir-access-matching.js; access bundle, tab
   `#applicationmatching-tab`, link `#access/matching`, needs `registeredServices`) asks
@@ -508,6 +511,10 @@ General view, theme and template rules are in the `cas-ui` skill.
   shows in its ENDPOINTS, FLOWS, SECURITY and FEATURES lists; a key worth showing goes in one of them, and the rest
   stays behind View JSON. Lists are label-and-values rows across full-width cards, not label columns in narrow cards. Copy buttons write to the clipboard themselves and never log an
   error, since puppeteer counts console errors.
+- The Entity Configuration inner tab (`PalantirFederationEntity`) reads `${prefix}/oidc/.well-known/openid-federation`
+  as text and decodes the JWT in the browser (no signature check: CAS signed it); the signing `kid` is matched to the
+  `states` of `oidcFederationJwks`, and rotating or retiring keys reads it again. Entity types other than
+  `federation_entity` show their addresses only; the rest is behind View JSON.
 - The Federation Keys inner tab (`PalantirFederationKeys`) reads `oidcFederationJwks`, whose `states` map gives each
   published key's lifecycle state; Nimbus `toJWKSet()` drops the custom `state`, so the endpoint answers it apart.
 - Simple MFA *Issue Token* (palantir-mfa.js) sends the `Credential` header as UTF-8 base64 of `user:password`; the

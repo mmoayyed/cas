@@ -254,11 +254,16 @@ function initializeRegisteredServiceClientSecretDatePicker($input) {
     });
 }
 
-let registeredServiceClientSecretRowCounter = 0;
+/**
+ * The client secret rows of the wizard, counted so that each row's fields get their own ids.
+ */
+class PalantirClientSecretRows {
+    static counter = 0;
+}
 
 function addRegisteredServiceClientSecretRow(secret = {}) {
-    const rowIndex = registeredServiceClientSecretRowCounter;
-    registeredServiceClientSecretRowCounter++;
+    const rowIndex = PalantirClientSecretRows.counter;
+    PalantirClientSecretRows.counter++;
     const rowId = `registeredServiceClientSecretRow${rowIndex}`;
     const secretId = `registeredServiceClientSecretValue${rowIndex}`;
     const expirationDateId = `registeredServiceClientSecretExpirationDate${rowIndex}`;
@@ -373,7 +378,7 @@ function getRegisteredServiceClientSecretRows() {
 }
 
 function resetRegisteredServiceClientSecrets() {
-    registeredServiceClientSecretRowCounter = 0;
+    PalantirClientSecretRows.counter = 0;
     $("#registeredServiceClientSecretsRows").empty();
     $("#registeredServiceClientSecrets").val("clientSecrets");
     addRegisteredServiceClientSecretRow();

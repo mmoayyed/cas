@@ -469,6 +469,7 @@
                             <li><a id="oidctokenexchange" href="#oidctokenexchange-tab">Token Exchange</a></li>
                             <li><a id="oidckeyrotation" href="#oidckeyrotation-tab">Key Rotation</a></li>
                             <li class="d-none" id="oidcfederationkeys-li" data-palantir-requires="oidcFederationJwks"><a id="oidcfederationkeys" href="#oidcfederationkeys-tab">Federation Keys</a></li>
+                            <li class="d-none" id="oidcfederationentity-li" data-palantir-requires="oidcFederationJwks"><a id="oidcfederationentity" href="#oidcfederationentity-tab">Entity Configuration</a></li>
                             <li class="d-none" id="oidcclientsecretrotation-li" data-palantir-requires="oauthClientSecrets"><a id="oidcclientsecretrotation" href="#oidcclientsecretrotation-tab">Client Secret Rotation</a></li>
                             <li class="d-none" id="oidcclientjwks-li" data-palantir-requires="oidcJwks feature:OpenIDConnect.client-jwks-registration"><a id="oidcclientjwks" href="#oidcclientjwks-tab">Relying Party JWKS Management</a></li>
                             <li data-palantir-link="discovery"><a id="oidcdiscovery" href="#oidcdiscovery-tab">Discovery Profile</a></li>
@@ -636,6 +637,19 @@
                                     <span class="mdc-button__label"><i class="mdc-tab__icon mdi mdi-trash-can"
                                                                        aria-hidden="true"></i>Revoke</span>
                                 </button>
+                            </div>
+                        </div>
+
+                        <div id="oidcfederationentity-tab">
+                            <p>The entity configuration is the statement CAS publishes about itself for OpenID Federation, signed with its
+                                current federation key: who it is, the authorities above it, its trust marks and its metadata for each role it plays.</p>
+                            <!--/* Drawn by PalantirFederationEntity in palantir-protocols.js from the signed statement. */-->
+                            <section class="palantir-discovery" id="oidcFederationEntitySummary" aria-label="Entity configuration at a glance">
+                                <p class="palantir-discovery__status" id="oidcFederationEntityStatus" role="status" aria-live="polite">Reading the entity configuration…</p>
+                                <div class="palantir-discovery__cards" id="oidcFederationEntityCards" hidden></div>
+                            </section>
+                            <div id="oidcFederationEntityDialog" class="palantir-code-dialog__body palantir-hidden" title="Entity Configuration">
+                                <div class="ace-editor palantir-code-dialog__editor" id="oidcFederationEntityDialogEditor"></div>
                             </div>
                         </div>
 

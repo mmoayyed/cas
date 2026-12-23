@@ -383,6 +383,10 @@ the keys CAS publishes in its entity configuration, each marked current, future 
 with when they were retired or revoked and why. *Rotate* lets the future key start signing, *Retire Previous Keys* stops
 publishing the previous keys, and *Revoke Key*, in a key's menu, revokes it with a reason, such as a private key
 believed compromised.
+*Entity Configuration*, beside it, decodes the statement CAS publishes about itself: its entity id and role, when it was
+issued and when it expires, the federation key that signed it and that key's state, the authorities above it, its trust
+marks, its federation endpoints and its metadata for each role it plays, with the decoded statement and the signed one
+a click away.
 
 *Rotate Client Secrets*, in the menu of an OAuth or OpenID Connect application, replaces every client secret, or only
 the expired ones, with new random secrets that expire after the chosen duration, and shows the new secrets once so they

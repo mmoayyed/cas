@@ -203,16 +203,16 @@ class PalantirSystemCharts {
                 .filter(type => type !== "timestamp" && type !== "AUTHORIZATION_FAILURE")
                 .sort();
 
-            if (!auditEventsChart) {
+            if (!PalantirStatusCharts.auditEventsChart) {
                 return;
             }
-            auditEventsChart.data.labels = auditData.map(d => d.timestamp);
-            auditEventsChart.data.datasets = eventTypes.map(type => ({
+            PalantirStatusCharts.auditEventsChart.data.labels = auditData.map(d => d.timestamp);
+            PalantirStatusCharts.auditEventsChart.data.datasets = eventTypes.map(type => ({
                 borderWidth: 2,
                 data: auditData.map(entry => entry[type] ?? 0),
                 label: type
             }));
-            auditEventsChart.update();
+            PalantirStatusCharts.auditEventsChart.update();
         }).fail(xhr => {
             PalantirSystemCharts.auditEventsCounted = Date.now();
             console.error("The audit events could not be read for their chart", xhr);
@@ -251,7 +251,7 @@ class PalantirSystemCharts {
 
     static async configureHealthChart() {
         function updateHealthChart(response) {
-            if (response.components !== undefined && systemHealthChart) {
+            if (response.components !== undefined && PalantirStatusCharts.systemHealthChart) {
                 const payload = {
                     labels: [],
                     data: [],
@@ -266,13 +266,13 @@ class PalantirSystemCharts {
                     payload.colors.push(palantirHealthColor(component.status));
                     payload.descriptions.push(palantirHealthDescription(component.status, component.millis));
                 });
-                systemHealthChart.options.scales = palantirHealthScales(timed);
-                systemHealthChart.options.plugins.title.text = timed ? "System Health · time each check took" : "System Health";
-                systemHealthChart.data.labels = payload.labels;
-                systemHealthChart.data.datasets[0].data = payload.data;
-                systemHealthChart.data.datasets[0].backgroundColor = [...payload.colors];
-                systemHealthChart.data.datasets[0].borderColor = [...payload.colors];
-                systemHealthChart.options.plugins.legend.labels.generateLabels = (chart => {
+                PalantirStatusCharts.systemHealthChart.options.scales = palantirHealthScales(timed);
+                PalantirStatusCharts.systemHealthChart.options.plugins.title.text = timed ? "System Health · time each check took" : "System Health";
+                PalantirStatusCharts.systemHealthChart.data.labels = payload.labels;
+                PalantirStatusCharts.systemHealthChart.data.datasets[0].data = payload.data;
+                PalantirStatusCharts.systemHealthChart.data.datasets[0].backgroundColor = [...payload.colors];
+                PalantirStatusCharts.systemHealthChart.data.datasets[0].borderColor = [...payload.colors];
+                PalantirStatusCharts.systemHealthChart.options.plugins.legend.labels.generateLabels = (chart => {
                     const originalLabels = Chart.defaults.plugins.legend.labels.generateLabels(chart);
                     originalLabels.forEach(label => {
                         label.fillStyle = palantirHealthColor(response.status);
@@ -280,11 +280,11 @@ class PalantirSystemCharts {
                     });
                     return originalLabels;
                 });
-                systemHealthChart.options.plugins.tooltip = {
-                    ...systemHealthChart.options.plugins.tooltip,
+                PalantirStatusCharts.systemHealthChart.options.plugins.tooltip = {
+                    ...PalantirStatusCharts.systemHealthChart.options.plugins.tooltip,
                     callbacks: {label: context => payload.descriptions[context.dataIndex]}
                 };
-                systemHealthChart.update();
+                PalantirStatusCharts.systemHealthChart.update();
             }
         }
 
@@ -351,11 +351,11 @@ class PalantirSystemCharts {
             $("#statisticsChartStatus").text(unknown
                 ? "This ticket registry could not count its tickets just now."
                 : `Counted at ${new Date(response.counted ?? Date.now()).toLocaleTimeString()} · every minute`);
-            if (statisticsChart) {
-                statisticsChart.data.labels = ["All Tickets", ...types.map(type => type.name)];
-                statisticsChart.data.ticketTypes = ["All Tickets", ...types.map(type => `${type.name} (${type.prefix})`)];
-                statisticsChart.data.datasets[0].data = [unknown ? 0 : total, ...types.map(type => Number(type.count))];
-                statisticsChart.update();
+            if (PalantirStatusCharts.statisticsChart) {
+                PalantirStatusCharts.statisticsChart.data.labels = ["All Tickets", ...types.map(type => type.name)];
+                PalantirStatusCharts.statisticsChart.data.ticketTypes = ["All Tickets", ...types.map(type => `${type.name} (${type.prefix})`)];
+                PalantirStatusCharts.statisticsChart.data.datasets[0].data = [unknown ? 0 : total, ...types.map(type => Number(type.count))];
+                PalantirStatusCharts.statisticsChart.update();
             }
         }).fail((xhr, status, error) => {
             console.error("Error fetching data:", error);
@@ -369,7 +369,7 @@ class PalantirSystemCharts {
      * hidden on servers whose summary has no such section.
      */
     static async configureSlowestEndpoints() {
-        if (!slowestEndpointsChart || PalantirSystemCharts.slowestRequestPending) {
+        if (!PalantirStatusCharts.slowestEndpointsChart || PalantirSystemCharts.slowestRequestPending) {
             return null;
         }
         PalantirSystemCharts.slowestRequestPending = true;
@@ -389,11 +389,11 @@ class PalantirSystemCharts {
             $("#slowestEndpointsChartStatus").text(slowest.length === 0
                 ? "No requests to measure yet, apart from Palantir's own, actuator endpoints and static files."
                 : `Slowest ${slowest.length} of ${endpoints.measured} URLs by average, since CAS started · every minute`);
-            slowestEndpointsChart.data.labels = slowest.map(endpoint => endpoint.uri);
-            slowestEndpointsChart.data.endpoints = slowest;
-            slowestEndpointsChart.data.datasets[0].data = slowest.map(endpoint => endpoint.meanSeconds * 1000);
-            slowestEndpointsChart.data.datasets[1].data = slowest.map(endpoint => endpoint.maxSeconds * 1000);
-            slowestEndpointsChart.update();
+            PalantirStatusCharts.slowestEndpointsChart.data.labels = slowest.map(endpoint => endpoint.uri);
+            PalantirStatusCharts.slowestEndpointsChart.data.endpoints = slowest;
+            PalantirStatusCharts.slowestEndpointsChart.data.datasets[0].data = slowest.map(endpoint => endpoint.meanSeconds * 1000);
+            PalantirStatusCharts.slowestEndpointsChart.data.datasets[1].data = slowest.map(endpoint => endpoint.maxSeconds * 1000);
+            PalantirStatusCharts.slowestEndpointsChart.update();
         }).fail(() => {
             PalantirSystemCharts.slowestMeasured = Date.now();
             $("#slowestEndpointsChartStatus").text("The slowest endpoints could not be read just now; trying again in a minute.");
@@ -406,7 +406,7 @@ class PalantirSystemCharts {
      * the sign-ins chart says why.
      */
     static async configureMultifactorProviders() {
-        if (!CasActuatorEndpoints.auditLog() || !multifactorProvidersChart) {
+        if (!CasActuatorEndpoints.auditLog() || !PalantirStatusCharts.multifactorProvidersChart) {
             $("#multifactorProvidersChartCell").addClass("hide");
             return;
         }
@@ -426,7 +426,7 @@ class PalantirSystemCharts {
             }
             $("#multifactorProvidersChartCell").removeClass("hide");
             const counts = (response.counts ?? []).filter(count => count.target && count.action === "AUTHENTICATION_EVENT_TRIGGERED");
-            const top = drawPalantirCountsByTarget(multifactorProvidersChart, counts);
+            const top = drawPalantirCountsByTarget(PalantirStatusCharts.multifactorProvidersChart, counts);
             $("#multifactorProvidersChartStatus").text(top.length === 0
                 ? "No multifactor authentication in the last 2 hours."
                 : `Top ${top.length} of ${top.measured} · every minute`);
@@ -443,7 +443,7 @@ class PalantirSystemCharts {
      * records says so in place of the chart.
      */
     static async configureSignIns() {
-        if (!CasActuatorEndpoints.auditLog() || !signInsChart) {
+        if (!CasActuatorEndpoints.auditLog() || !PalantirStatusCharts.signInsChart) {
             $("#signInsChartCell").addClass("hide");
             return;
         }
@@ -475,10 +475,10 @@ class PalantirSystemCharts {
             const signIns = series.slice(0, 3).flat().reduce((total, value) => total + value, 0);
             $("#signInsChartStatus").text(`${signIns.toLocaleString()} sign-ins · counted at `
                 + `${new Date(palantirGeneratedTime(response.generated)).toLocaleTimeString()} · every minute`);
-            signInsChart.data.labels = hours.map(palantirClockTime);
-            signInsChart.data.hours = hours.map(palantirHourLabel);
-            series.forEach((values, position) => signInsChart.data.datasets[position].data = values);
-            signInsChart.update();
+            PalantirStatusCharts.signInsChart.data.labels = hours.map(palantirClockTime);
+            PalantirStatusCharts.signInsChart.data.hours = hours.map(palantirHourLabel);
+            series.forEach((values, position) => PalantirStatusCharts.signInsChart.data.datasets[position].data = values);
+            PalantirStatusCharts.signInsChart.update();
         }).fail(() => {
             $("#signInsChartStatus").text("Sign-ins could not be counted just now; trying again in a minute.");
         }).always(() => PalantirSystemCharts.signInsRequestPending = false);
@@ -521,11 +521,11 @@ class PalantirSystemCharts {
             $("#memoryChartStatus").text(Number.isFinite(maximum) && maximum > 0
                 ? `${used.toFixed(1)} GB in use of ${maximum.toFixed(1)} GB · ${Math.round(used / maximum * 100)}%`
                 : `${used.toFixed(1)} GB in use`);
-            if (!memoryChart) {
+            if (!PalantirStatusCharts.memoryChart) {
                 return;
             }
-            memoryChart.data.datasets[0].data = [used, total, maximum];
-            memoryChart.update();
+            PalantirStatusCharts.memoryChart.data.datasets[0].data = [used, total, maximum];
+            PalantirStatusCharts.memoryChart.update();
         });
 
         const availableMetrics = await PalantirSystemCharts.fetchAvailableMetricNames();

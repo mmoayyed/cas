@@ -1,6 +1,11 @@
 const CAS_FEATURES = [];
 
-let casFeaturesRequest = null;
+/**
+ * The pending read of the features CAS offers, shared so that the features are read once.
+ */
+class PalantirCasFeatures {
+    static request = null;
+}
 
 /**
  * Read the feature catalog, once.
@@ -15,8 +20,8 @@ async function fetchCasFeatures() {
     if (!CasActuatorEndpoints.casFeatures() || CAS_FEATURES.length > 0) {
         return CAS_FEATURES;
     }
-    if (!casFeaturesRequest) {
-        casFeaturesRequest = new Promise(resolve => {
+    if (!PalantirCasFeatures.request) {
+        PalantirCasFeatures.request = new Promise(resolve => {
             $.get(CasActuatorEndpoints.casFeatures(), response => {
                 for (const element of response) {
                     CAS_FEATURES.push(element.trim().replace("CasFeatureModule.", ""));
@@ -28,5 +33,5 @@ async function fetchCasFeatures() {
             });
         });
     }
-    return casFeaturesRequest;
+    return PalantirCasFeatures.request;
 }

@@ -19,11 +19,21 @@ const HEIMDALL_POLICY_TYPES = [
     ["JdbcAuthorizationPolicy", "JDBC"]
 ];
 
-let heimdallResourcesByNamespace = {};
-let reloadHeimdallResourcesTable = null;
-let heimdallPolicySequence = 0;
-let heimdallAuthorizationResponseEditor = null;
-let heimdallAuthorizationSimulationMode = "heimdall";
+/**
+ * The state of the Heimdall panels: the resources by namespace, the reload of the resources table, the sequence of
+ * policy reads, the editor of the authorization response and the simulation mode.
+ */
+class PalantirHeimdall {
+    static resourcesByNamespace = {};
+
+    static reloadResourcesTable = null;
+
+    static policySequence = 0;
+
+    static responseEditor = null;
+
+    static simulationMode = "heimdall";
+}
 
 function renderHeimdallHttpMethod(method) {
     const value = String(method ?? "N/A");
@@ -47,7 +57,7 @@ function heimdallDeepClone(value) {
 }
 
 function isHeimdallAuthZenSimulation() {
-    return heimdallAuthorizationSimulationMode === "authzen";
+    return PalantirHeimdall.simulationMode === "authzen";
 }
 
 function getHeimdallAuthorizationSimulationMap(containerId) {
@@ -122,11 +132,11 @@ function initializeHeimdallAuthorizationSimulationMaps() {
 }
 
 function clearHeimdallAuthorizationSimulationResponse() {
-    heimdallAuthorizationResponseEditor?.setValue("", -1);
+    PalantirHeimdall.responseEditor?.setValue("", -1);
 }
 
 function selectHeimdallAuthorizationSimulationMode(mode) {
-    heimdallAuthorizationSimulationMode = mode;
+    PalantirHeimdall.simulationMode = mode;
     const authZen = mode === "authzen";
     const standardFields = $("#heimdallAuthorizationStandardFields");
     const authZenFields = $("#heimdallAuthorizationAuthZenFields");
@@ -152,7 +162,7 @@ function renderHeimdallAuthorizationResponse(response) {
     const responseContent = typeof responseBody === "string"
         ? responseBody
         : JSON.stringify(responseBody, null, 2);
-    heimdallAuthorizationResponseEditor.setValue(responseContent, -1);
+    PalantirHeimdall.responseEditor.setValue(responseContent, -1);
 }
 
 function extractHeimdallAuthorizationErrorResponse(xhr, error) {
@@ -182,7 +192,7 @@ function submitHeimdallAuthorizationSimulation() {
         + `/heimdall/${authZen ? "authzen" : "authorize"}`;
     const submitButton = $("#heimdallAuthorizationSubmitButton");
     submitButton.prop("disabled", true).attr("aria-busy", "true");
-    heimdallAuthorizationResponseEditor.setValue("", -1);
+    PalantirHeimdall.responseEditor.setValue("", -1);
 
     $.ajax({
         url: endpoint,
@@ -404,7 +414,7 @@ function showHeimdallPolicyFields(card) {
 }
 
 function addHeimdallPolicy(policy = null) {
-    const policyIndex = ++heimdallPolicySequence;
+    const policyIndex = ++PalantirHeimdall.policySequence;
     const policyType = policy?.["@class"]?.split(".").pop();
     if (policy && !HEIMDALL_POLICY_TYPES.some(([type]) => type === policyType)) {
         return null;
@@ -932,7 +942,7 @@ function newHeimdallResource(prefillData = null, options = {}) {
     const dialog = $("<div>", {id: "newHeimdallResourceDialog"});
     dialog.data("edit-mode", editMode);
     dialog.data("original-id", prefillData?.id);
-    dialog.data("resource-catalog", heimdallDeepClone(heimdallResourcesByNamespace));
+    dialog.data("resource-catalog", heimdallDeepClone(PalantirHeimdall.resourcesByNamespace));
 
     const layout = $("<div>", {class: "heimdall-resource-dialog-layout"});
     const controls = $("<form>", {id: "heimdallResourceControls", class: "heimdall-resource-controls"})
@@ -1018,7 +1028,7 @@ function newHeimdallResource(prefillData = null, options = {}) {
                     storeHeimdallResources(payload)
                         .done(() => {
                             dialog.dialog("close");
-                            reloadHeimdallResourcesTable?.();
+                            PalantirHeimdall.reloadResourcesTable?.();
                         })
                         .fail((xhr, status, error) => {
                             console.error("Error storing Heimdall resource:", status, error);
@@ -1091,7 +1101,7 @@ function newHeimdallResource(prefillData = null, options = {}) {
 
 function editHeimdallResource(namespace, resourceId) {
     $.get(`${CasActuatorEndpoints.heimdall()}/resources/${encodeURIComponent(namespace)}`, resources => {
-        heimdallResourcesByNamespace[namespace] = resources;
+        PalantirHeimdall.resourcesByNamespace[namespace] = resources;
         const resource = resources.find(entry => Number(entry.id) === Number(resourceId));
         if (!resource) {
             displayBanner(`Unable to locate resource ${resourceId} in namespace ${namespace}.`);
@@ -1124,7 +1134,7 @@ function deleteHeimdallResource(namespace, resourceId) {
                 namespace: namespace
             };
             storeHeimdallResources(payload)
-                .done(() => reloadHeimdallResourcesTable?.())
+                .done(() => PalantirHeimdall.reloadResourcesTable?.())
                 .fail((xhr, status, error) => {
                     console.error("Error deleting Heimdall resource:", status, error);
                     displayBanner(xhr);
@@ -1143,8 +1153,8 @@ async function initializeHeimdallOperations() {
         return;
     }
 
-    heimdallAuthorizationResponseEditor = initializeAceEditor("heimdallAuthorizationResponseEditor", "json");
-    heimdallAuthorizationResponseEditor.setReadOnly(true);
+    PalantirHeimdall.responseEditor = initializeAceEditor("heimdallAuthorizationResponseEditor", "json");
+    PalantirHeimdall.responseEditor.setReadOnly(true);
     initializeHeimdallAuthorizationSimulationMaps();
     selectHeimdallAuthorizationSimulationMode("heimdall");
 
@@ -1162,7 +1172,7 @@ async function initializeHeimdallOperations() {
     $("#accessstrategy-tabs").on("tabsactivate.heimdallAuthorization", (_event, ui) => {
         if (ui.newPanel.attr("id") === "heimdall-tab") {
             setTimeout(() => {
-                heimdallAuthorizationResponseEditor.resize(true);
+                PalantirHeimdall.responseEditor.resize(true);
             }, 50);
         }
     });
@@ -1226,7 +1236,7 @@ async function initializeHeimdallOperations() {
         });
 
         const loadHeimdallResources = () => $.get(`${CasActuatorEndpoints.heimdall()}/resources`, response => {
-            heimdallResourcesByNamespace = response;
+            PalantirHeimdall.resourcesByNamespace = response;
             const rows = [];
             for (const [key, value] of Object.entries(response)) {
                 for (const resource of Object.values(value)) {
@@ -1251,7 +1261,7 @@ async function initializeHeimdallOperations() {
             {tab: Tabs.ACCESS_STRATEGY, panel: "#heimdall-tab", status: "#heimdall-tab"});
 
         fetchHeimdallResources();
-        reloadHeimdallResourcesTable = loadHeimdallResources;
+        PalantirHeimdall.reloadResourcesTable = loadHeimdallResources;
     }
 
 }
@@ -1297,7 +1307,7 @@ class PalantirAccessCheck {
      * @returns {object[]} the applications
      */
     static applications() {
-        const key = `${registeredServicesVersion}:${registeredServicesById.size}`;
+        const key = `${PalantirRegisteredServices.version}:${registeredServicesById.size}`;
         if (PalantirAccessCheck.sorted?.key === key) {
             return PalantirAccessCheck.sorted.list;
         }
@@ -1978,7 +1988,7 @@ class PalantirAccessCheck {
         try {
             const definition = await $.get(`${CasActuatorEndpoints.registeredServices()}/${encodeURIComponent(serviceId)}`);
             const opening = PalantirServiceEditor.openApplicationInWizard(definition);
-            for (let attempt = 0; attempt < 50 && (typeof isPopulatingWizard === "undefined" || isPopulatingWizard
+            for (let attempt = 0; attempt < 50 && (typeof PalantirWizard === "undefined" || PalantirWizard.populating
                 || !$("#editServiceWizardDialog").dialog("isOpen")); attempt++) {
                 await new Promise(resolve => setTimeout(resolve, 100));
             }
@@ -2000,7 +2010,7 @@ class PalantirAccessCheck {
         if (registeredServicesById.size > 0 || !CasActuatorEndpoints.registeredServices()) {
             return;
         }
-        const latest = () => typeof palantirServicesRequest === "undefined" ? 0 : palantirServicesRequest;
+        const latest = () => typeof PalantirRegisteredServices === "undefined" ? 0 : PalantirRegisteredServices.request;
         const sequence = latest();
         try {
             const response = await $.ajax({url: CasActuatorEndpoints.registeredServices(), dataType: "json", headers: {"Accept": "application/json"}});
@@ -2008,7 +2018,7 @@ class PalantirAccessCheck {
                 return;
             }
             response[1].forEach(service => registeredServicesById.set(String(service.id), service));
-            registeredServicesVersion++;
+            PalantirRegisteredServices.version++;
             if (typeof palantirListedApplications === "function") {
                 palantirListedApplications();
             }

@@ -1,10 +1,3 @@
-/**
- * Charts objects.
- */
-let servicesChart = null;
-
-let topApplicationsChart = null;
-
 function cloneChartValue(value, seen = new WeakSet()) {
     if (typeof value === "function" || value === null || typeof value !== "object") {
         return value;
@@ -310,7 +303,7 @@ function drawPalantirCountsByTarget(chart, counts, names = []) {
  * @param {string[]} names their names, in the same order; empty while they are being read
  */
 function showTopApplications(top, names) {
-    topApplicationsChart.data.hints = top.map(([target]) => palantirApplicationIsGone(target)
+    PalantirApplicationCharts.topApplicationsChart.data.hints = top.map(([target]) => palantirApplicationIsGone(target)
         ? "This application no longer exists"
         : "Click to open the application");
     const list = $("#topApplicationsList").empty();
@@ -327,8 +320,19 @@ function showTopApplications(top, names) {
     });
 }
 
-let topApplicationsRequestPending = false;
-let topApplicationsCounted = 0;
+/**
+ * The charts of the applications: applications by type and the top applications, with the state of the read of
+ * the top applications.
+ */
+class PalantirApplicationCharts {
+    static servicesChart = null;
+
+    static topApplicationsChart = null;
+
+    static topApplicationsPending = false;
+
+    static topApplicationsCounted = 0;
+}
 
 /**
  * Read sign-ins per application over the last two hours for the Top Applications chart on the applications page,
@@ -337,39 +341,39 @@ let topApplicationsCounted = 0;
  */
 function refreshTopApplications() {
     const card = $("#topApplicationsChartTitle").closest(".palantir-chart-card");
-    if (!CasActuatorEndpoints.auditLog() || !topApplicationsChart) {
+    if (!CasActuatorEndpoints.auditLog() || !PalantirApplicationCharts.topApplicationsChart) {
         card.prop("hidden", true);
         return;
     }
-    if (topApplicationsRequestPending) {
+    if (PalantirApplicationCharts.topApplicationsPending) {
         return;
     }
-    topApplicationsRequestPending = true;
+    PalantirApplicationCharts.topApplicationsPending = true;
     $.get(`${CasActuatorEndpoints.auditLog()}/summary`, {interval: "PT2H", actions: "AUTHENTICATION_SUCCESS", groupBy: "target"}, response => {
-        topApplicationsCounted = Date.now();
+        PalantirApplicationCharts.topApplicationsCounted = Date.now();
         if (!response?.supported) {
             card.prop("hidden", true);
             return;
         }
         card.prop("hidden", false);
         const counts = (response.counts ?? []).filter(count => count.target && count.action === "AUTHENTICATION_SUCCESS");
-        const top = drawPalantirCountsByTarget(topApplicationsChart, counts);
+        const top = drawPalantirCountsByTarget(PalantirApplicationCharts.topApplicationsChart, counts);
         $("#topApplicationsChartStatus").text(top.length === 0
             ? "No sign-ins to a known application in the last 2 hours."
             : `Sign-ins over the last 2 hours, top ${top.length} of ${top.measured} applications · every minute`);
         showTopApplications(top, []);
         Promise.all(top.map(([target]) => palantirApplicationName(target))).then(names => {
-            drawPalantirCountsByTarget(topApplicationsChart, counts, names);
+            drawPalantirCountsByTarget(PalantirApplicationCharts.topApplicationsChart, counts, names);
             showTopApplications(top, names);
         });
     }).fail(() => {
-        topApplicationsCounted = Date.now();
+        PalantirApplicationCharts.topApplicationsCounted = Date.now();
         $("#topApplicationsChartStatus").text("Sign-ins could not be counted just now; trying again in a minute.");
-    }).always(() => topApplicationsRequestPending = false);
+    }).always(() => PalantirApplicationCharts.topApplicationsPending = false);
 }
 
 async function initializeApplicationsCharts() {
-    servicesChart = createPalantirChart("servicesChart", {
+    PalantirApplicationCharts.servicesChart = createPalantirChart("servicesChart", {
         type: "bar",
         data: {
             labels: [
@@ -402,12 +406,12 @@ async function initializeApplicationsCharts() {
         }
     });
 
-    topApplicationsChart = createPalantirCountsByTargetChart("topApplicationsChart", null, "Sign-ins", openTopApplication);
+    PalantirApplicationCharts.topApplicationsChart = createPalantirCountsByTargetChart("topApplicationsChart", null, "Sign-ins", openTopApplication);
     $("#topApplicationsList").off("click").on("click", "[data-top-application]", event =>
         openTopApplication(String(event.currentTarget.dataset.topApplication)));
     refreshTopApplications();
     PalantirPolling.every("top applications", refreshTopApplications,
-        {tab: Tabs.APPLICATIONS, panel: "#applications-tab", when: () => Date.now() - topApplicationsCounted >= 60000});
+        {tab: Tabs.APPLICATIONS, panel: "#applications-tab", when: () => Date.now() - PalantirApplicationCharts.topApplicationsCounted >= 60000});
 }
 
 /**

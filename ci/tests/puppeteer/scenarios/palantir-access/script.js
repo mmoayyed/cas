@@ -1,5 +1,5 @@
-/* global $, CAS_FEATURES, CasActuatorEndpoints, PalantirDashboardConfiguration, PalantirPages, PalantirScripts,
-   Swal, Tabs, currentActiveTab, initializeDashboardTab, retrieveDashboardUrl */
+/* global $, CAS_FEATURES, CasActuatorEndpoints, PalantirDashboardConfiguration, PalantirPages, PalantirScripts, Swal,
+   Tabs, initializeDashboardTab, retrieveDashboardUrl */
 const assert = require("assert");
 const cas = require("../../cas.js");
 
@@ -134,14 +134,14 @@ async function verifyNonAdministrator(page) {
             item: $(entry.button).length,
             available: PalantirPages.available(Tabs[entry.tab])
         }));
-        const before = currentActiveTab;
+        const before = PalantirPages.active;
         PalantirPages.open(Tabs.SYSTEM);
         await new Promise((resolve) => setTimeout(resolve, 500));
         return {
             opened,
-            shown: currentActiveTab,
+            shown: PalantirPages.active,
             applications: Tabs.APPLICATIONS.index,
-            unchanged: currentActiveTab === before,
+            unchanged: PalantirPages.active === before,
             applicationsShown: $("#applicationsTabButton").is(":visible"),
             systemPanel: $("#attribute-tab-1").length
         };

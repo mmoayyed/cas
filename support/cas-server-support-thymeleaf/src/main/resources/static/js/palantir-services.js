@@ -36,9 +36,6 @@ async function initializeServicesOperations() {
     await initializeFooterButtons();
 }
 
-let serviceEditorInstance = null;
-let editServiceDialogInstance = null;
-
 /**
  * Sizes the plain editor dialog to the window, leaving a small margin.
  *
@@ -57,7 +54,7 @@ function sizeServiceEditorDialog() {
         height: Math.max(320, $(window).height() - margin * 2)
     });
     element.dialog("option", "position", {my: "center", at: "center", of: window});
-    serviceEditorInstance?.resize(true);
+    PalantirApplications.editor?.resize(true);
 }
 
 /**
@@ -71,7 +68,7 @@ function sizeServiceEditorDialog() {
  * @returns {{open: function, close: function}} a handle onto the dialog
  */
 function getEditServiceDialogInstance() {
-    if (!editServiceDialogInstance) {
+    if (!PalantirApplications.editDialog) {
         const element = $("#editServiceDialog");
         if (!element.hasClass("ui-dialog-content")) {
             element.removeClass("hide").dialog({
@@ -88,14 +85,14 @@ function getEditServiceDialogInstance() {
                 }
             });
         }
-        editServiceDialogInstance = {
+        PalantirApplications.editDialog = {
             open: () => {
                 element.dialog("open");
                 sizeServiceEditorDialog();
                 $(window)
                     .off("resize.serviceEditor")
                     .on("resize.serviceEditor", sizeServiceEditorDialog);
-                const text = serviceEditorInstance.getValue();
+                const text = PalantirApplications.editor.getValue();
                 let serviceId = null;
                 if (element.attr("newService") !== "true") {
                     try {
@@ -108,7 +105,7 @@ function getEditServiceDialogInstance() {
                 const carried = PalantirServiceEditor.pendingText !== null;
                 PalantirServiceEditGuard.offerDraft(key, text).then(draft => {
                     if (draft !== null) {
-                        serviceEditorInstance.setValue(draft, -1);
+                        PalantirApplications.editor.setValue(draft, -1);
                     }
                     PalantirServiceEditGuard.watch("editor", key, draft !== null || carried);
                     PalantirServiceEditor.opened(element.attr("newService") === "true", draft !== null);
@@ -117,7 +114,7 @@ function getEditServiceDialogInstance() {
             close: () => element.dialog("close")
         };
     }
-    return editServiceDialogInstance;
+    return PalantirApplications.editDialog;
 }
 
 /**
@@ -474,13 +471,13 @@ async function importServiceFile(file) {
 async function initializeServiceButtons() {
     PalantirServiceEditGuard.initialize();
     getEditServiceDialogInstance();
-    serviceEditorInstance = PalantirServiceEditor.editor();
+    PalantirApplications.editor = PalantirServiceEditor.editor();
     PalantirApplicationActions.historyMenu();
     $("button[name=saveService],button[name=saveServiceWizard]").off().on("click", async function () {
         await PalantirApplicationActions.save($(this));
     });
     PalantirApplicationActions.applicationsMenu();
-    applicationActionHandler = (key, context) => PalantirApplicationActions.handle(key, context);
+    PalantirApplications.actionHandler = (key, context) => PalantirApplicationActions.handle(key, context);
 }
 
 /**
@@ -567,7 +564,7 @@ class PalantirApplicationActions {
                 sep2: "---------",
                 copyLink: {name: "Copy Link", icon: contextMenuIcon("mdi-link-variant")}
             },
-            callback: (key, context) => applicationActionHandler(key, context)
+            callback: (key, context) => PalantirApplications.actionHandler(key, context)
         });
     }
 
@@ -682,8 +679,8 @@ class PalantirApplicationActions {
             }
             const value = palantirStringifyJson(response, 4);
             PalantirServiceEditGuard.remember(PalantirServiceEditGuard.key("editor", response.id), response);
-            serviceEditorInstance.setValue(value, -1);
-            serviceEditorInstance.gotoLine(1);
+            PalantirApplications.editor.setValue(value, -1);
+            PalantirApplications.editor.gotoLine(1);
             $(document.getElementById("editServiceDialog")).attr("newService", false);
             getEditServiceDialogInstance()["open"]();
         }).fail((xhr, status, error) => {
@@ -738,13 +735,13 @@ class PalantirApplicationActions {
             return {
                 isNewService: $(document.getElementById("editServiceWizardDialog")).attr("newService") === "true",
                 value: initializeAceEditor("wizardServiceEditor").getValue(),
-                dialogInstance: editServiceWizardDialog,
+                dialogInstance: PalantirWizard.dialog,
                 mode: "wizard"
             };
         }
         return {
             isNewService: $(document.getElementById("editServiceDialog")).attr("newService") === "true",
-            value: serviceEditorInstance.getValue(),
+            value: PalantirApplications.editor.getValue(),
             dialogInstance: getEditServiceDialogInstance(),
             mode: "editor"
         };
@@ -843,15 +840,15 @@ class PalantirApplicationActions {
  */
 async function fetchServices(callback) {
     if (CasActuatorEndpoints.registeredServices()) {
-        const sequence = ++palantirServicesRequest;
-        const superseded = () => sequence !== palantirServicesRequest;
+        const sequence = ++PalantirRegisteredServices.request;
+        const superseded = () => sequence !== PalantirRegisteredServices.request;
         const answer = new Promise(resolve => $.ajax({
             url: CasActuatorEndpoints.registeredServices(),
             dataType: "json",
             headers: {"Accept": "application/json"}
         }).done(response => {
             if (superseded()) {
-                resolve(palantirServicesLatest);
+                resolve(PalantirRegisteredServices.latest);
                 return;
             }
             if (!Array.isArray(response) || !Array.isArray(response[1])) {
@@ -869,7 +866,7 @@ async function fetchServices(callback) {
             }
         }).fail((xhr, status, error) => {
             if (superseded()) {
-                resolve(palantirServicesLatest);
+                resolve(PalantirRegisteredServices.latest);
                 return;
             }
             console.error("Error fetching data:", error);
@@ -877,7 +874,7 @@ async function fetchServices(callback) {
             displayBanner(xhr);
             resolve(false);
         }));
-        palantirServicesLatest = answer;
+        PalantirRegisteredServices.latest = answer;
         return answer;
     } else {
         $("#servicesChartTitle").closest(".palantir-chart-card").prop("hidden", true);
@@ -895,7 +892,7 @@ function renderRegisteredServices(services, callback) {
     let applicationsTable = $("#applicationsTable").DataTable();
     applicationsTable.clear();
     registeredServicesById.clear();
-    registeredServicesVersion++;
+    PalantirRegisteredServices.version++;
     if (typeof palantirListedApplications === "function") {
         palantirListedApplications();
     }
@@ -963,9 +960,9 @@ function renderRegisteredServices(services, callback) {
     }
 
     $("#servicesChartTitle").closest(".palantir-chart-card").prop("hidden", registeredServicesById.size === 0);
-    if (servicesChart) {
-        servicesChart.data.datasets[0].data = serviceCountByType;
-        servicesChart.update();
+    if (PalantirApplicationCharts.servicesChart) {
+        PalantirApplicationCharts.servicesChart.data.datasets[0].data = serviceCountByType;
+        PalantirApplicationCharts.servicesChart.update();
     }
 
     if (callback !== undefined) {
@@ -1099,8 +1096,6 @@ async function initializeFooterButtons() {
     });
 }
 
-let applicationActionHandler = null;
-
 const APPLICATIONS_VIEW_STORAGE_KEY = "PalantirApplicationsView";
 
 const APPLICATIONS_TYPE_STORAGE_KEY = "PalantirApplicationsType";
@@ -1114,11 +1109,23 @@ const APPLICATION_TYPES = [
     {key: "other", label: "Other"}
 ];
 
-let applicationTypeFilter = storedApplicationTypeFilter();
+/**
+ * The state of the Applications page: the editors, the handler of application actions, and the type filter,
+ * checks filter and selection of the cards.
+ */
+class PalantirApplications {
+    static editor = null;
 
-let applicationChecksOnly = false;
+    static editDialog = null;
 
-let applicationCardsSelection = "";
+    static actionHandler = null;
+
+    static typeFilter = storedApplicationTypeFilter();
+
+    static checksOnly = false;
+
+    static cardsSelection = "";
+}
 
 /**
  * Mark the one row of a registered service in the applications table and open the page it is on. When the search or
@@ -1137,7 +1144,7 @@ function revealApplicationRow(serviceId) {
     if (position() < 0) {
         table.search("");
         $("#applications-tab .dt-search input").val("");
-        if (applicationTypeFilter === "all") {
+        if (PalantirApplications.typeFilter === "all") {
             table.draw();
         } else {
             setApplicationTypeFilter("all");
@@ -1160,7 +1167,7 @@ function clearApplicationRowSelection() {
         $("#applicationsTable").DataTable().rows(".selected").nodes().to$().removeClass("selected");
     }
     $("#applicationsCards .palantir-application-card.is-selected").removeClass("is-selected");
-    applicationCardsSelection = selectedApplicationRows();
+    PalantirApplications.cardsSelection = selectedApplicationRows();
 }
 
 /**
@@ -1346,7 +1353,7 @@ function storedApplicationTypeFilter() {
  * @param type a type key, or all
  */
 function setApplicationTypeFilter(type) {
-    applicationTypeFilter = type;
+    PalantirApplications.typeFilter = type;
     try {
         window.localStorage.setItem(APPLICATIONS_TYPE_STORAGE_KEY, type);
     } catch (error) {
@@ -1373,23 +1380,23 @@ function updateApplicationTypeFilter() {
         const key = applicationProtocolOf(service["@class"]).key;
         counts.set(key, (counts.get(key) ?? 0) + 1);
     }
-    if (applicationTypeFilter !== "all" && !counts.has(applicationTypeFilter)) {
-        applicationTypeFilter = "all";
+    if (PalantirApplications.typeFilter !== "all" && !counts.has(PalantirApplications.typeFilter)) {
+        PalantirApplications.typeFilter = "all";
     }
     const choices = [{key: "all", label: "All", count: registeredServicesById.size}]
         .concat(APPLICATION_TYPES.filter(type => counts.has(type.key)).map(type => ({...type, count: counts.get(type.key)})));
     const flagged = PalantirApplicationChecks.count();
     if (flagged === 0) {
-        applicationChecksOnly = false;
+        PalantirApplications.checksOnly = false;
     }
     const checks = flagged === 0 ? "" : `
-            <button type="button" class="palantir-type-filter__checks" data-application-checks aria-pressed="${applicationChecksOnly}"
+            <button type="button" class="palantir-type-filter__checks" data-application-checks aria-pressed="${PalantirApplications.checksOnly}"
                     title="Applications with a check worth a second look">
                 <i class="mdi mdi-stethoscope" aria-hidden="true"></i>Needs a Look<span class="palantir-type-filter__count">${flagged}</span>
             </button>`;
     $("#applicationsTypeFilter")
         .html(choices.map(choice => `
-            <button type="button" data-application-type="${choice.key}" aria-pressed="${choice.key === applicationTypeFilter}">
+            <button type="button" data-application-type="${choice.key}" aria-pressed="${choice.key === PalantirApplications.typeFilter}">
                 ${choice.key === "all" ? "" : `<span class="palantir-type-filter__dot is-${choice.key}" aria-hidden="true"></span>`}
                 ${escapePalantirMarkup(choice.label)}<span class="palantir-type-filter__count">${choice.count}</span>
             </button>`).join("") + checks)
@@ -1406,8 +1413,8 @@ function initializeApplicationTypeFilter() {
                 return true;
             }
             const service = registeredServicesById.get(String(rowData?.serviceId));
-            return (applicationTypeFilter === "all" || applicationProtocolOf(service?.["@class"]).key === applicationTypeFilter)
-                && (!applicationChecksOnly || PalantirApplicationChecks.of(service).length > 0);
+            return (PalantirApplications.typeFilter === "all" || applicationProtocolOf(service?.["@class"]).key === PalantirApplications.typeFilter)
+                && (!PalantirApplications.checksOnly || PalantirApplicationChecks.of(service).length > 0);
         };
         search.palantirApplicationType = true;
         $.fn.dataTable.ext.search.push(search);
@@ -1415,8 +1422,8 @@ function initializeApplicationTypeFilter() {
     $("#applicationsTypeFilter").off("click").on("click", "button[data-application-type]", event => {
         setApplicationTypeFilter(String($(event.currentTarget).data("application-type")));
     }).on("click", "button[data-application-checks]", event => {
-        applicationChecksOnly = !applicationChecksOnly;
-        $(event.currentTarget).attr("aria-pressed", String(applicationChecksOnly));
+        PalantirApplications.checksOnly = !PalantirApplications.checksOnly;
+        $(event.currentTarget).attr("aria-pressed", String(PalantirApplications.checksOnly));
         if ($.fn.dataTable.isDataTable("#applicationsTable")) {
             $("#applicationsTable").DataTable().draw();
         }
@@ -1435,7 +1442,7 @@ function renderApplicationCards() {
         return;
     }
     const table = $("#applicationsTable").DataTable();
-    applicationCardsSelection = selectedApplicationRows();
+    PalantirApplications.cardsSelection = selectedApplicationRows();
     const indexes = table.rows({search: "applied", page: "current"}).indexes().toArray();
     const cards = indexes.map(index => {
         const rowData = table.row(index).data();
@@ -1503,7 +1510,7 @@ function renderApplicationCards() {
     });
     if (cards.length === 0) {
         const searching = table.search() !== "";
-        const filtered = applicationTypeFilter !== "all" || applicationChecksOnly;
+        const filtered = PalantirApplications.typeFilter !== "all" || PalantirApplications.checksOnly;
         const message = searching || filtered
             ? `No application matches ${searching && filtered ? "that search and filter" : searching ? "that search" : "that filter"}.`
             : "No applications are registered yet.";
@@ -1561,8 +1568,8 @@ function initializeApplicationCards() {
         if (action === "menu") {
             const bounds = button.getBoundingClientRect();
             context.$row.contextMenu({x: bounds.left + window.scrollX, y: bounds.bottom + window.scrollY});
-        } else if (applicationActionHandler) {
-            applicationActionHandler(action, context);
+        } else if (PalantirApplications.actionHandler) {
+            PalantirApplications.actionHandler(action, context);
         }
         event.preventDefault();
     });
@@ -1585,7 +1592,7 @@ function initializeApplicationCards() {
                 requestAnimationFrame(() => {
                     scheduled = false;
                     if ($("#applications-tab").hasClass("is-cards-view")
-                        && selectedApplicationRows() !== applicationCardsSelection) {
+                        && selectedApplicationRows() !== PalantirApplications.cardsSelection) {
                         renderApplicationCards();
                     }
                 });

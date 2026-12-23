@@ -518,8 +518,8 @@ class PalantirApplicationDetail {
         $("#applicationDetailActions").off("click").on("click", "[data-application-detail-action]", event => {
             const id = PalantirApplicationDetail.serviceId;
             const context = id === null ? null : applicationRowContext(id);
-            if (context && applicationActionHandler) {
-                applicationActionHandler(event.currentTarget.dataset.applicationDetailAction, context);
+            if (context && PalantirApplications.actionHandler) {
+                PalantirApplications.actionHandler(event.currentTarget.dataset.applicationDetailAction, context);
             }
         });
         $("#applicationDetailAccessCheck").off("submit").on("submit", event => {

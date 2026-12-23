@@ -1,8 +1,7 @@
-/* global $, CAS_FEATURES, CasActuatorEndpoints, currentActiveTab,
-   registeredServicesById, PalantirUserLookup, Tabs, PalantirCommandPalette, PalantirAccessCheck, PalantirAvailability,
-   Swal,
-   PalantirAttributeRelease, initializeDashboardTab, PalantirScripts, lookUpPalantirUser, PalantirEntityLinks, ace, PalantirApplicationMatcher, PalantirTicketBrowser,
-   PalantirPages */
+/* global $, CAS_FEATURES, CasActuatorEndpoints, registeredServicesById, PalantirUserLookup, Tabs,
+   PalantirCommandPalette, PalantirAccessCheck, PalantirAvailability, Swal, PalantirAttributeRelease,
+   initializeDashboardTab, PalantirScripts, lookUpPalantirUser, PalantirEntityLinks, ace,
+   PalantirApplicationMatcher, PalantirTicketBrowser, PalantirPages, PalantirRegisteredServices */
 const assert = require("assert");
 const fs = require("fs");
 const os = require("os");
@@ -121,7 +120,7 @@ async function verifyCommandPalette(page) {
     await cas.logg(`Command palette offers ${first} first for "${target.label}"`);
     assert(first === target.label);
     await page.keyboard.press("Enter");
-    await page.waitForFunction((index) => currentActiveTab === index
+    await page.waitForFunction((index) => PalantirPages.active === index
         && !$("#palantirCommandPalette").dialog("isOpen"), {timeout: 10000}, target.index);
     await cas.logg(`Command palette opened ${target.label}`);
 
@@ -154,7 +153,7 @@ async function verifyCommandPalette(page) {
     await page.keyboard.press("Enter");
     await page.waitForFunction((id) => {
         const selected = $("#applicationsTable").DataTable().rows(".selected").data().toArray();
-        return currentActiveTab === 0 && selected.length === 1 && String(selected[0].serviceId) === id
+        return PalantirPages.active === 0 && selected.length === 1 && String(selected[0].serviceId) === id
             && $("#applicationDetail").is(":visible") && location.hash === `#applications/${id}`;
     }, {timeout: 10000}, chosen);
     await cas.logg(`Command palette opened the application ${application} with id ${chosen} on its page, and marked only that one`);
@@ -192,7 +191,7 @@ async function verifyPaletteActions(page) {
     const first = await searchCommandPalette(page, service);
     assert(first === `Find Application for ${service}`, `First match was ${first}`);
     await page.keyboard.press("Enter");
-    await page.waitForFunction((url) => currentActiveTab === Tabs.ACCESS_STRATEGY.index
+    await page.waitForFunction((url) => PalantirPages.active === Tabs.ACCESS_STRATEGY.index
         && typeof PalantirApplicationMatcher !== "undefined" && PalantirApplicationMatcher.shown === url
         && $("#applicationMatchingService").val() === url, {timeout: 30000}, service);
     await cas.logg(`The command palette finds the application CAS uses for ${service}`);
@@ -219,7 +218,7 @@ async function verifyPaletteActions(page) {
     await cas.log(`For a username the command palette offers: ${labels.join(", ")}`);
     assert(labels.includes("Check Access for casuser") && labels.includes("End Sessions of casuser"));
     await page.evaluate(() => PalantirCommandPalette.search("casuser").find((entry) => entry.label === "Check Access for casuser").run());
-    await page.waitForFunction(() => currentActiveTab === Tabs.ACCESS_STRATEGY.index && $("#accessUsername").val() === "casuser"
+    await page.waitForFunction(() => PalantirPages.active === Tabs.ACCESS_STRATEGY.index && $("#accessUsername").val() === "casuser"
         && document.activeElement?.id === "accessApplication", {timeout: 30000});
     await page.evaluate(() => $("#accessUsername").val("").trigger("input"));
     await cas.logg("Check Access for casuser opens the access check with casuser filled in");
@@ -246,7 +245,7 @@ async function verifyUserLookup(page, failures) {
     const first = await searchCommandPalette(page, "casuser");
     assert(first === "Look Up User casuser", `First match was ${first}`);
     await page.keyboard.press("Enter");
-    await page.waitForFunction(() => currentActiveTab === 16
+    await page.waitForFunction(() => PalantirPages.active === 16
         && $("#userLookupResults .palantir-user-card").length > 0
         && $("#userLookupResults .palantir-user-card.is-loading").length === 0, {timeout: 60000});
     await page.waitForFunction(() => document.activeElement?.id === "userLookupUsername", {timeout: 10000});
@@ -628,7 +627,7 @@ async function verifySessionLinks(page) {
     const ticket = await page.$eval(link, (element) => element.dataset.palantirTarget);
     assert(ticket.startsWith("TGT-"), `The session links its ticket: ${ticket}`);
     await page.$eval(link, (element) => element.click());
-    await page.waitForFunction((id) => currentActiveTab === Tabs.TICKETS.index && $("#ticket").val() === id
+    await page.waitForFunction((id) => PalantirPages.active === Tabs.TICKETS.index && $("#ticket").val() === id
         && PalantirTicketBrowser.selected?.id === id && $("#ticketDetail").is(":visible"), {timeout: 30000}, ticket);
     const address = await page.evaluate(() => location.hash);
     assert(address === "#tickets", `The ticket stays out of the address: ${address}`);
@@ -640,7 +639,7 @@ async function verifySessionLinks(page) {
     assert(chip.startsWith("<button") && chip.includes("data-palantir-open=\"service\""), `A service chip opens its application: ${chip}`);
     await page.evaluate((markup) => $("<div id='palantirLinkCheck'>").html(markup).appendTo("body"), chip);
     await page.$eval("#palantirLinkCheck [data-palantir-open='service']", (element) => element.click());
-    await page.waitForFunction(() => currentActiveTab === Tabs.APPLICATIONS.index && location.hash === "#applications/1", {timeout: 30000});
+    await page.waitForFunction(() => PalantirPages.active === Tabs.APPLICATIONS.index && location.hash === "#applications/1", {timeout: 30000});
     await page.evaluate(() => $("#palantirLinkCheck").remove());
     await cas.logg(`${service} opens the application CAS picks for it, Portal with id 1`);
 
@@ -668,7 +667,7 @@ async function verifyAuditUserLink(page) {
     await page.waitForSelector(link, {visible: true, timeout: 30000});
     const username = await page.$eval(link, (element) => element.dataset.palantirTarget);
     await page.click(link);
-    await page.waitForFunction((user) => currentActiveTab === Tabs.USERS.index
+    await page.waitForFunction((user) => PalantirPages.active === Tabs.USERS.index
         && location.hash === `#users/${encodeURIComponent(user)}` && $("#userLookupUsername").val() === user
         && $("#userLookupResults .palantir-user-card").length > 0, {timeout: 30000}, username);
     await cas.logg(`The audit record of ${username} opens ${username} on the Users page`);
@@ -742,7 +741,7 @@ async function verifyImpersonationAccounts(page) {
         return;
     }
     await page.click("#surrogateAccountsCards [data-surrogate-attributes='banderson']");
-    await page.waitForFunction(() => currentActiveTab === Tabs.PERSON_DIRECTORY.index
+    await page.waitForFunction(() => PalantirPages.active === Tabs.PERSON_DIRECTORY.index
         && $("#personUsername").val() === "banderson"
         && $("#personDirectoryTable").DataTable().rows().count() > 0, {timeout: 30000});
     const attributes = await page.evaluate(() => $("#personDirectoryTable").DataTable().rows().count());
@@ -1099,7 +1098,7 @@ async function verifyConsentImport(page, failures) {
 async function verifyAccessCheck(page, failures) {
     await cas.separator();
     await page.evaluate(() => $(`nav.sidebar-navigation ul li[data-tab-index=${Tabs.ACCESS_STRATEGY.index}]`).trigger("click"));
-    await page.waitForFunction(() => currentActiveTab === Tabs.ACCESS_STRATEGY.index
+    await page.waitForFunction(() => PalantirPages.active === Tabs.ACCESS_STRATEGY.index
         && typeof PalantirAccessCheck !== "undefined" && PalantirAccessCheck.editor !== null, {timeout: 30000});
     if (!await page.evaluate(() => Boolean(CasActuatorEndpoints.serviceAccess()))) {
         await cas.logy("The service access endpoint is not available; skipping the access check");
@@ -1167,7 +1166,7 @@ async function verifyAccessCheck(page, failures) {
     const protocols = await page.evaluate(() => {
         const saved = new Map(registeredServicesById);
         registeredServicesById.clear();
-        registeredServicesVersion++;
+        PalantirRegisteredServices.version++;
         [
             {"@class": "org.apereo.cas.support.saml.services.SamlRegisteredService", id: 91, name: "Every SP", serviceId: ".*", evaluationOrder: 0},
             {"@class": "org.apereo.cas.services.OidcRegisteredService", id: 92, name: "Every RP", serviceId: "^http.*", clientId: "Client-One", evaluationOrder: 1},
@@ -1185,7 +1184,7 @@ async function verifyAccessCheck(page, failures) {
         PalantirAccessCheck.choose(null);
         registeredServicesById.set("94", {"@class": "org.apereo.cas.support.saml.services.SamlRegisteredService", id: 94, name: "Named SP",
             serviceId: "https://named\\.example\\.org/sp", evaluationOrder: -1});
-        registeredServicesVersion++;
+        PalantirRegisteredServices.version++;
         const pasted = PalantirAccessCheck.resolve("https://named.example.org/sp");
         $("#accessApplication").val("https://named.example.org/sp");
         PalantirAccessCheck.update();
@@ -1196,7 +1195,7 @@ async function verifyAccessCheck(page, failures) {
         PalantirAccessCheck.choose(null);
         registeredServicesById.clear();
         saved.forEach((service, id) => registeredServicesById.set(id, service));
-        registeredServicesVersion++;
+        PalantirRegisteredServices.version++;
         return {url, client, entity, ambiguous: (pasted.choices ?? []).map((service) => service.id), offered, picked, kept};
     });
     const unavailable = await page.evaluate(() => [
@@ -1300,7 +1299,7 @@ async function verifySimpleMfaToken(page) {
  */
 async function openApplications(page) {
     await page.evaluate(() => $(`nav.sidebar-navigation ul li[data-tab-index=${Tabs.APPLICATIONS.index}]`).trigger("click"));
-    await page.waitForFunction(() => currentActiveTab === Tabs.APPLICATIONS.index
+    await page.waitForFunction(() => PalantirPages.active === Tabs.APPLICATIONS.index
         && $.fn.dataTable.isDataTable("#applicationsTable"), {timeout: 30000});
 }
 

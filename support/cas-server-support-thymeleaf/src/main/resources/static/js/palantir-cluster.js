@@ -45,7 +45,7 @@ function clusterTopologyResponseTime(value) {
 }
 
 function clusterTabIsActive(tabIndex) {
-    if (currentActiveTab !== Tabs.CLUSTER.index) {
+    if (PalantirPages.active !== Tabs.CLUSTER.index) {
         return false;
     }
     const clusterTabs = $("#cluster-tabs");

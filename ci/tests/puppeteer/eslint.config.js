@@ -11,8 +11,7 @@ module.exports = [
                 ...globals.browser,
                 ...globals.node,
                 ...globals.commonjs,
-                ...globals.es2021,
-                registeredServicesVersion: "writable"
+                ...globals.es2021
             }
         },
         rules: {

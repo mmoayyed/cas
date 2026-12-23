@@ -17,7 +17,7 @@ function palantirWizardChanged() {
  * @returns {boolean} true while the wizard is being populated
  */
 function palantirWizardPopulating() {
-    return typeof isPopulatingWizard !== "undefined" && isPopulatingWizard;
+    return typeof PalantirWizard !== "undefined" && PalantirWizard.populating;
 }
 
 /**
@@ -632,9 +632,14 @@ function unwrapDescriptionParagraph(value) {
     return String(value);
 }
 
-let descriptionEditorValue = "";
+/**
+ * The application description editor of the wizard: its last value and the timer of its pending change.
+ */
+class PalantirDescriptionEditor {
+    static value = "";
 
-let descriptionEditorTimer = null;
+    static timer = null;
+}
 
 /**
  * Put a description in the description editor. Until the editor is ready, only the latest description is kept and
@@ -643,18 +648,18 @@ let descriptionEditorTimer = null;
  * @param value the description
  */
 function setDescriptionEditorValue(value) {
-    descriptionEditorValue = value || "";
+    PalantirDescriptionEditor.value = value || "";
     const $editor = $("#registeredServiceDescriptionEditor");
     if ($editor.length > 0 && $editor.data("trumbowyg")) {
-        clearTimeout(descriptionEditorTimer);
-        descriptionEditorTimer = null;
-        $editor.trumbowyg("html", descriptionEditorValue);
+        clearTimeout(PalantirDescriptionEditor.timer);
+        PalantirDescriptionEditor.timer = null;
+        $editor.trumbowyg("html", PalantirDescriptionEditor.value);
         return;
     }
-    if (descriptionEditorTimer === null) {
-        descriptionEditorTimer = setTimeout(() => {
-            descriptionEditorTimer = null;
-            setDescriptionEditorValue(descriptionEditorValue);
+    if (PalantirDescriptionEditor.timer === null) {
+        PalantirDescriptionEditor.timer = setTimeout(() => {
+            PalantirDescriptionEditor.timer = null;
+            setDescriptionEditorValue(PalantirDescriptionEditor.value);
             if (!palantirWizardPopulating()) {
                 palantirWizardChanged();
             }

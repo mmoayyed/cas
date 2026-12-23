@@ -113,7 +113,6 @@ function createRegisteredServiceMultifactorPolicy() {
         mapType: "java.util.LinkedHashMap"
     });
 
-
     createInputField({
         paramType: "org.apereo.cas.services.DefaultRegisteredServiceMultifactorPolicy",
         cssClasses: "advanced-option",
@@ -192,7 +191,7 @@ function handleMatchingStrategyChange(select) {
     $("#editServiceWizardMenuItemMatchingStrategy [id$='FieldContainer']")
         .not(`.${type}`)
         .hide();
-    if (!isPopulatingWizard) {
+    if (!PalantirWizard.populating) {
         $("#editServiceWizardMenuItemMatchingStrategy [id$='FieldContainer'] input").val("");
         resetWizardSwitches("#editServiceWizardMenuItemMatchingStrategy");
     }
@@ -266,7 +265,7 @@ function handleAccessStrategyChange(select) {
         .hide();
 
     // Only clear values when not populating from an existing service
-    if (!isPopulatingWizard) {
+    if (!PalantirWizard.populating) {
         $("#editServiceWizardMenuItemAccessStrategy [id$='FieldContainer'] input")
             .val("");
         $("#editServiceWizardMenuItemAccessStrategy [id$='MapContainer'] input")
@@ -712,7 +711,7 @@ function handleAuthenticationPolicyChange(select) {
     $("#editServiceWizardMenuItemAuthenticationPolicy [id$='ButtonPanel']")
         .not(`.${type}`)
         .hide();
-    if (!isPopulatingWizard) {
+    if (!PalantirWizard.populating) {
         $("#editServiceWizardMenuItemAuthenticationPolicy [id$='FieldContainer'] input")
             .val("");
         resetWizardSwitches("#editServiceWizardMenuItemAuthenticationPolicy");

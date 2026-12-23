@@ -1,61 +1,49 @@
 /* The charts of the System page: status, HTTP requests and the Prometheus metrics. */
 
-let memoryChart = null;
-
-let statisticsChart = null;
-
-let systemHealthChart = null;
-
-let signInsChart = null;
-
-let slowestEndpointsChart = null;
-
-let multifactorProvidersChart = null;
-
-let httpRequestResponsesChart = null;
-
-let httpRequestsByUrlChart = null;
-
-let auditEventsChart = null;
-
 // Prometheus charts - dynamic storage
 const prometheusCharts = {};
 
-let prometheusAvailableMetrics = [];
+/**
+ * The Prometheus metrics of the System page: the metrics offered, the endpoint, the refresh timer and the state of
+ * their initialization.
+ */
+class PalantirPrometheus {
+    static availableMetrics = [];
 
-let prometheusEndpointUrl = null;
+    static endpointUrl = null;
 
-let prometheusRefreshTimer = null;
+    static refreshTimer = null;
 
-let prometheusInitializationPromise = null;
+    static initialization = null;
 
-let prometheusInitialized = false;
+    static initialized = false;
+}
 
 /**
  * Charts owned by the System tab: built empty here, filled by the System page as it reads CAS. Each status chart opens
  * larger in a dialog when clicked.
  */
 async function initializeSystemCharts() {
-    memoryChart = createPalantirChart("memoryChart", PalantirStatusCharts.memory());
-    statisticsChart = createPalantirChart("statisticsChart", PalantirStatusCharts.statistics());
-    auditEventsChart = createPalantirChart("auditEventsChart", PalantirStatusCharts.counts("Audit Events"));
-    httpRequestResponsesChart = createPalantirChart("httpRequestResponsesChart", PalantirStatusCharts.httpRequests("HTTP Requests/Responses (Date)"));
-    httpRequestsByUrlChart = createPalantirChart("httpRequestsByUrlChart", PalantirStatusCharts.httpRequests("HTTP Requests/Responses (URL)"));
-    systemHealthChart = createPalantirChart("systemHealthChart", PalantirStatusCharts.systemHealth());
-    signInsChart = createPalantirChart("signInsChart", PalantirStatusCharts.signIns());
-    multifactorProvidersChart = createPalantirCountsByTargetChart("multifactorProvidersChart", "Multifactor by Provider · last 2 hours", "Triggered");
-    slowestEndpointsChart = createPalantirChart("slowestEndpointsChart", PalantirStatusCharts.slowestEndpoints());
+    PalantirStatusCharts.memoryChart = createPalantirChart("memoryChart", PalantirStatusCharts.memory());
+    PalantirStatusCharts.statisticsChart = createPalantirChart("statisticsChart", PalantirStatusCharts.statistics());
+    PalantirStatusCharts.auditEventsChart = createPalantirChart("auditEventsChart", PalantirStatusCharts.counts("Audit Events"));
+    PalantirStatusCharts.httpRequestResponsesChart = createPalantirChart("httpRequestResponsesChart", PalantirStatusCharts.httpRequests("HTTP Requests/Responses (Date)"));
+    PalantirStatusCharts.httpRequestsByUrlChart = createPalantirChart("httpRequestsByUrlChart", PalantirStatusCharts.httpRequests("HTTP Requests/Responses (URL)"));
+    PalantirStatusCharts.systemHealthChart = createPalantirChart("systemHealthChart", PalantirStatusCharts.systemHealth());
+    PalantirStatusCharts.signInsChart = createPalantirChart("signInsChart", PalantirStatusCharts.signIns());
+    PalantirStatusCharts.multifactorProvidersChart = createPalantirCountsByTargetChart("multifactorProvidersChart", "Multifactor by Provider · last 2 hours", "Triggered");
+    PalantirStatusCharts.slowestEndpointsChart = createPalantirChart("slowestEndpointsChart", PalantirStatusCharts.slowestEndpoints());
     const shown = (id, chart) => () => $(`#${id}`).is(":visible") ? chart() : null;
     [
-        ["memoryChart", () => memoryChart, "Memory"],
-        ["statisticsChart", () => statisticsChart, "Ticket Registry"],
-        ["systemHealthChart", () => systemHealthChart, "System Health"],
-        ["multifactorProvidersChart", shown("multifactorProvidersChart", () => multifactorProvidersChart), "Multifactor by Provider"],
-        ["slowestEndpointsChart", shown("slowestEndpointsChart", () => slowestEndpointsChart), "Slowest Endpoints"],
-        ["signInsChart", shown("signInsChart", () => signInsChart), "Sign-ins"],
-        ["httpRequestResponsesChart", () => httpRequestResponsesChart, "HTTP Requests/Responses (Date)"],
-        ["httpRequestsByUrlChart", () => httpRequestsByUrlChart, "HTTP Requests/Responses (URL)"],
-        ["auditEventsChart", () => auditEventsChart, "Audit Events"]
+        ["memoryChart", () => PalantirStatusCharts.memoryChart, "Memory"],
+        ["statisticsChart", () => PalantirStatusCharts.statisticsChart, "Ticket Registry"],
+        ["systemHealthChart", () => PalantirStatusCharts.systemHealthChart, "System Health"],
+        ["multifactorProvidersChart", shown("multifactorProvidersChart", () => PalantirStatusCharts.multifactorProvidersChart), "Multifactor by Provider"],
+        ["slowestEndpointsChart", shown("slowestEndpointsChart", () => PalantirStatusCharts.slowestEndpointsChart), "Slowest Endpoints"],
+        ["signInsChart", shown("signInsChart", () => PalantirStatusCharts.signInsChart), "Sign-ins"],
+        ["httpRequestResponsesChart", () => PalantirStatusCharts.httpRequestResponsesChart, "HTTP Requests/Responses (Date)"],
+        ["httpRequestsByUrlChart", () => PalantirStatusCharts.httpRequestsByUrlChart, "HTTP Requests/Responses (URL)"],
+        ["auditEventsChart", () => PalantirStatusCharts.auditEventsChart, "Audit Events"]
     ].forEach(([canvasId, chart, title]) => PalantirStatusCharts.clickable(canvasId, chart, title));
 }
 
@@ -64,6 +52,24 @@ async function initializeSystemCharts() {
  * the object it is handed, and the dialog that shows one of them larger.
  */
 class PalantirStatusCharts {
+    static memoryChart = null;
+
+    static statisticsChart = null;
+
+    static systemHealthChart = null;
+
+    static signInsChart = null;
+
+    static slowestEndpointsChart = null;
+
+    static multifactorProvidersChart = null;
+
+    static httpRequestResponsesChart = null;
+
+    static httpRequestsByUrlChart = null;
+
+    static auditEventsChart = null;
+
     static fill(index, ...alpha) {
         return context => palantirChartColor(index(context), ...alpha);
     }
@@ -350,51 +356,51 @@ class PalantirStatusCharts {
 }
 
 async function initializePrometheusCharts() {
-    prometheusEndpointUrl = CasActuatorEndpoints.prometheus();
+    PalantirPrometheus.endpointUrl = CasActuatorEndpoints.prometheus();
 
-    if (!prometheusEndpointUrl) {
+    if (!PalantirPrometheus.endpointUrl) {
         return;
     }
     startPrometheusRefresh();
-    await prometheusRefreshTimer();
+    await PalantirPrometheus.refreshTimer();
 }
 
 async function initializePrometheusChartData() {
-    if (prometheusInitialized) {
+    if (PalantirPrometheus.initialized) {
         return;
     }
-    if (prometheusInitializationPromise) {
-        return prometheusInitializationPromise;
+    if (PalantirPrometheus.initialization) {
+        return PalantirPrometheus.initialization;
     }
 
-    prometheusInitializationPromise = (async () => {
+    PalantirPrometheus.initialization = (async () => {
         try {
-            const response = await fetch(prometheusEndpointUrl);
+            const response = await fetch(PalantirPrometheus.endpointUrl);
             if (!response.ok) {
                 displayBanner(response);
                 return;
             }
             const metricsText = await response.text();
             const parsedMetrics = parsePrometheusMetrics(metricsText);
-            prometheusAvailableMetrics = Object.keys(parsedMetrics).sort();
+            PalantirPrometheus.availableMetrics = Object.keys(parsedMetrics).sort();
 
-            for (const metricName of prometheusAvailableMetrics) {
+            for (const metricName of PalantirPrometheus.availableMetrics) {
                 createPrometheusChart(metricName, parsedMetrics[metricName]);
             }
-            prometheusInitialized = true;
+            PalantirPrometheus.initialized = true;
         } catch (error) {
             displayBanner(error);
         }
     })();
     try {
-        await prometheusInitializationPromise;
+        await PalantirPrometheus.initialization;
     } finally {
-        prometheusInitializationPromise = null;
+        PalantirPrometheus.initialization = null;
     }
 }
 
 function startPrometheusRefresh() {
-    prometheusRefreshTimer ??= PalantirPolling.every("Prometheus charts", refreshPrometheusCharts,
+    PalantirPrometheus.refreshTimer ??= PalantirPolling.every("Prometheus charts", refreshPrometheusCharts,
         {tab: Tabs.SYSTEM, panel: "#prometheusmetrics-tab", status: "#prometheusmetrics-tab"});
 }
 
@@ -402,9 +408,9 @@ async function refreshPrometheusCharts() {
     if (!isPalantirPollingContextActive(Tabs.SYSTEM, "#prometheusmetrics-tab")) {
         return null;
     }
-    if (!prometheusInitialized) {
+    if (!PalantirPrometheus.initialized) {
         await initializePrometheusChartData();
-        return prometheusInitialized;
+        return PalantirPrometheus.initialized;
     }
     return fetchAndUpdateAllCharts();
 }
@@ -416,7 +422,7 @@ async function fetchAndUpdateAllCharts() {
     }
 
     try {
-        const response = await fetch(prometheusEndpointUrl);
+        const response = await fetch(PalantirPrometheus.endpointUrl);
         if (!response.ok) {
             console.error(`Prometheus metrics could not be read: ${response.status}`);
             return false;

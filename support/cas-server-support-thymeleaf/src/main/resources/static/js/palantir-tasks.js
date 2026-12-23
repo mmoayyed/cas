@@ -42,6 +42,10 @@ class PalantirTasksPage {
  * and the chart.
  */
 class PalantirThreadDump {
+    static jvmThreadsChart = null;
+
+    static threadDumpChart = null;
+
     static stacks = new Map();
 
     static table = null;
@@ -352,17 +356,17 @@ class PalantirScheduledTasks {
  * @param threadStates counts keyed by thread state
  */
 function updateThreadDumpChart(threadStates) {
-    if (!threadDumpChart) {
+    if (!PalantirThreadDump.threadDumpChart) {
         return;
     }
-    threadDumpChart.data.labels = Object.keys(threadStates);
+    PalantirThreadDump.threadDumpChart.data.labels = Object.keys(threadStates);
     const values = Object.values(threadStates);
-    threadDumpChart.data.datasets[0] = {
+    PalantirThreadDump.threadDumpChart.data.datasets[0] = {
         label: `${values.reduce((sum, value) => sum + value, 0)} Threads`,
         data: values
     };
-    threadDumpChart.resize();
-    threadDumpChart.update();
+    PalantirThreadDump.threadDumpChart.resize();
+    PalantirThreadDump.threadDumpChart.update();
 }
 
 async function initializeJvmMetrics() {
@@ -387,13 +391,13 @@ async function initializeJvmMetrics() {
         return results.map(result => Number(result));
     }
 
-    if (!CasActuatorEndpoints.metrics() || !jvmThreadsChart) {
+    if (!CasActuatorEndpoints.metrics() || !PalantirThreadDump.jvmThreadsChart) {
         return;
     }
     const payload = await fetchJvmThreadsMetrics();
-    jvmThreadsChart.data.datasets[0].data = payload;
-    jvmThreadsChart.resize();
-    jvmThreadsChart.update();
+    PalantirThreadDump.jvmThreadsChart.data.datasets[0].data = payload;
+    PalantirThreadDump.jvmThreadsChart.resize();
+    PalantirThreadDump.jvmThreadsChart.update();
 }
 
 /**
@@ -420,10 +424,6 @@ async function downloadPalantirThreadDump() {
         await PalantirDialogs.error("The Thread Dump Could Not Be Downloaded", error);
     }
 }
-
-let jvmThreadsChart = null;
-
-let threadDumpChart = null;
 
 /**
  * The JVM threads chart configuration.
@@ -470,7 +470,7 @@ function jvmThreadsChartConfiguration() {
  * Charts owned by the Tasks tab.
  */
 async function initializeTasksCharts() {
-    threadDumpChart = createPalantirChart("threadDumpChart", {
+    PalantirThreadDump.threadDumpChart = createPalantirChart("threadDumpChart", {
         type: "bar",
         options: {
             responsive: true,
@@ -491,5 +491,5 @@ async function initializeTasksCharts() {
         }
     });
 
-    jvmThreadsChart = createPalantirChart("jvmThreadsChart", jvmThreadsChartConfiguration());
+    PalantirThreadDump.jvmThreadsChart = createPalantirChart("jvmThreadsChart", jvmThreadsChartConfiguration());
 }

@@ -1,16 +1,16 @@
-/* global $, CAS_FEATURES, CasActuatorEndpoints, openRegisteredServiceWizardDialog, activateDashboardTab,
-   currentActiveTab, Swal, Tabs, Chart, PalantirHome, topApplicationsChart, PalantirScripts, ace, Diff,
-   initializeDashboardTab, PalantirLinks, PalantirPages, PalantirPanelFocus, registeredServicesById,
-   navigateToApplication, PalantirCsrf, palantirOneAtATime, PalantirPolling, PalantirBusy, palantirSettings,
-   forgetPalantirSettings, createInputField, createRegisteredServiceAttributeReleasePolicy,
-   createRegisteredServiceAccessStrategy, createRegisteredServiceExpirationPolicy,
-   populateWizardFromServiceDefinition, PalantirWizardSuggestions, calculateCvssScore, normalizeHttpExchange,
-   formatMemoryBytes, PalantirStartupTimeline, PalantirModules, PalantirDashboardConfiguration,
-   replacePalantirTableRows, PalantirCasEvents, removePalantirRows, initializeThrottlesOperations,
-   showSamlMetadataManager, PalantirMetrics, PalantirApplicationAccess, PalantirApplicationDetail, openTopApplication,
-   PalantirCommandPalette, PalantirServiceEditGuard, initializeCasFeatureCatalog, PalantirRestart,
-   palantirBasicCredentials, initializeSystemCharts, initializePrometheusCharts, createPalantirChart, notyf,
-   signInsChart, PalantirHeapDump */
+/* global $, CAS_FEATURES, CasActuatorEndpoints, openRegisteredServiceWizardDialog, activateDashboardTab, Swal, Tabs,
+   Chart, PalantirHome, PalantirScripts, ace, Diff, initializeDashboardTab, PalantirLinks, PalantirPages,
+   PalantirPanelFocus, registeredServicesById, navigateToApplication, PalantirCsrf, palantirOneAtATime,
+   PalantirPolling, PalantirBusy, palantirSettings, forgetPalantirSettings, createInputField,
+   createRegisteredServiceAttributeReleasePolicy, createRegisteredServiceAccessStrategy,
+   createRegisteredServiceExpirationPolicy, populateWizardFromServiceDefinition, PalantirWizardSuggestions,
+   calculateCvssScore, normalizeHttpExchange, formatMemoryBytes, PalantirStartupTimeline, PalantirModules,
+   PalantirDashboardConfiguration, replacePalantirTableRows, PalantirCasEvents, removePalantirRows,
+   initializeThrottlesOperations, showSamlMetadataManager, PalantirMetrics, PalantirApplicationAccess,
+   PalantirApplicationDetail, openTopApplication, PalantirCommandPalette, PalantirServiceEditGuard,
+   initializeCasFeatureCatalog, PalantirRestart, palantirBasicCredentials, initializeSystemCharts,
+   initializePrometheusCharts, createPalantirChart, notyf, PalantirHeapDump, PalantirStatusCharts,
+   PalantirApplicationCharts, PalantirFederationEntity */
 const assert = require("assert");
 const fs = require("fs");
 const os = require("os");
@@ -166,7 +166,7 @@ async function verifySystemMetrics(page) {
         localStorage.removeItem("PalantirPinnedMetrics");
         $(`nav.sidebar-navigation ul li[data-tab-index=${Tabs.SYSTEM.index}]`).trigger("click");
     });
-    await page.waitForFunction(() => currentActiveTab === Tabs.SYSTEM.index, {timeout: 30000});
+    await page.waitForFunction(() => PalantirPages.active === Tabs.SYSTEM.index, {timeout: 30000});
     await page.evaluate(() => {
         const index = $("#system-tabs ul li a[href='#systemmetrics-tab']").parent().index();
         $("#system-tabs").tabs("option", "active", index);
@@ -204,7 +204,7 @@ async function verifySignIns(page) {
     });
     await page.waitForFunction(() => /sign-ins · counted at/.test($("#signInsChartStatus").text()), {timeout: 30000});
     const status = await page.evaluate(() => $("#signInsChartStatus").text());
-    const counted = await page.evaluate(() => signInsChart.data.datasets.map((dataset) => dataset.data.length));
+    const counted = await page.evaluate(() => PalantirStatusCharts.signInsChart.data.datasets.map((dataset) => dataset.data.length));
     await cas.logg(`Sign-ins chart: ${status}; hours per series ${counted.join(", ")}`);
     assert(counted.every((hours) => hours === 2));
 
@@ -712,7 +712,7 @@ async function verifyScriptsOnFirstUse(page) {
  */
 async function verifyHome(page) {
     await cas.separator();
-    await page.waitForFunction(() => currentActiveTab === Tabs.HOME.index
+    await page.waitForFunction(() => PalantirPages.active === Tabs.HOME.index
         && $("#homeGrid > [data-home-widget='status']").length === 1, {timeout: 30000});
     const home = await page.evaluate(() => ({
         widgets: $("#homeGrid > [data-home-widget]").map((index, element) => element.dataset.homeWidget).get(),
@@ -788,7 +788,7 @@ async function verifyHome(page) {
 
     assert(await page.$("#homeGrid .palantir-home__widget-head button:not(.palantir-home__title-link):not([data-home-action])") === null);
     await page.click("#homeGrid [data-home-widget='types'] h3 .palantir-home__title-link");
-    await page.waitForFunction(() => currentActiveTab === Tabs.APPLICATIONS.index, {timeout: 30000});
+    await page.waitForFunction(() => PalantirPages.active === Tabs.APPLICATIONS.index, {timeout: 30000});
 }
 
 /**
@@ -820,7 +820,7 @@ async function verifyRegisteredServices(page) {
     await page.waitForFunction(() => /every minute|^No /.test($("#topApplicationsChartStatus").text()), {timeout: 30000});
     const top = await page.evaluate(() => ({
         status: $("#topApplicationsChartStatus").text(),
-        names: topApplicationsChart.data.labels,
+        names: PalantirApplicationCharts.topApplicationsChart.data.labels,
         shown: $("#topApplicationsChart").is(":visible"),
         last: $("#applications-tab > *").filter(":visible").last().find("#topApplicationsChart").length === 1
     }));
@@ -991,15 +991,15 @@ async function verifyLinks(page) {
         return;
     }
     await page.evaluate(() => PalantirPages.open(Tabs.SYSTEM));
-    await page.waitForFunction(() => PalantirLinks.parse(location.hash).tab === Tabs.SYSTEM && currentActiveTab === Tabs.SYSTEM.index, {timeout: 10000});
+    await page.waitForFunction(() => PalantirLinks.parse(location.hash).tab === Tabs.SYSTEM && PalantirPages.active === Tabs.SYSTEM.index, {timeout: 10000});
     await page.evaluate(() => PalantirPages.open(Tabs.APPLICATIONS));
-    await page.waitForFunction(() => location.hash === "#applications" && currentActiveTab === Tabs.APPLICATIONS.index, {timeout: 10000});
+    await page.waitForFunction(() => location.hash === "#applications" && PalantirPages.active === Tabs.APPLICATIONS.index, {timeout: 10000});
     const remembered = await page.evaluate(() => localStorage.getItem("PalantirSelectedTab"));
     assert(remembered === "applications", `The page shown last is remembered as ${remembered}`);
     await page.goBack();
-    await page.waitForFunction(() => PalantirLinks.parse(location.hash).tab === Tabs.SYSTEM && currentActiveTab === Tabs.SYSTEM.index, {timeout: 10000});
+    await page.waitForFunction(() => PalantirLinks.parse(location.hash).tab === Tabs.SYSTEM && PalantirPages.active === Tabs.SYSTEM.index, {timeout: 10000});
     await page.goForward();
-    await page.waitForFunction(() => location.hash === "#applications" && currentActiveTab === Tabs.APPLICATIONS.index, {timeout: 10000});
+    await page.waitForFunction(() => location.hash === "#applications" && PalantirPages.active === Tabs.APPLICATIONS.index, {timeout: 10000});
     await cas.logg("Showing pages puts their links in the address, and Back and Forward move between them");
 
     const id = await page.evaluate(() => [...registeredServicesById.keys()][0] ?? null);
@@ -1009,7 +1009,7 @@ async function verifyLinks(page) {
     }
     await cas.goto(page, `${DASHBOARD_URL}#applications/${id}`);
     await waitForDashboard(page);
-    await page.waitForFunction((serviceId) => currentActiveTab === Tabs.APPLICATIONS.index
+    await page.waitForFunction((serviceId) => PalantirPages.active === Tabs.APPLICATIONS.index
         && location.hash === `#applications/${serviceId}`
         && $("#applicationsTable").DataTable().rows(".selected").data().toArray().some((row) => String(row.serviceId) === serviceId),
     {timeout: 30000}, id);
@@ -1056,9 +1056,9 @@ async function verifyLinks(page) {
     await page.waitForFunction((serviceId) => location.hash === `#applications/${serviceId}` && $("#applicationDetail").is(":visible"),
         {timeout: 10000}, id);
     await page.evaluate(() => PalantirPages.open(Tabs.SYSTEM));
-    await page.waitForFunction(() => currentActiveTab === Tabs.SYSTEM.index, {timeout: 10000});
+    await page.waitForFunction(() => PalantirPages.active === Tabs.SYSTEM.index, {timeout: 10000});
     await page.evaluate(() => PalantirPages.open(Tabs.APPLICATIONS));
-    await page.waitForFunction(() => currentActiveTab === Tabs.APPLICATIONS.index && $("#applicationDetail").is(":hidden")
+    await page.waitForFunction(() => PalantirPages.active === Tabs.APPLICATIONS.index && $("#applicationDetail").is(":hidden")
         && location.hash === "#applications", {timeout: 10000});
     await cas.logg("An application opens on its own page; the breadcrumb, Back and the rail move between it and the list");
     const facts = await page.evaluate(() => {
@@ -1107,7 +1107,7 @@ async function verifyLinks(page) {
         const opening = openTopApplication(serviceId);
         PalantirPages.open(Tabs.SYSTEM);
         await opening;
-        return {tab: currentActiveTab, hash: location.hash, page: PalantirLinks.parse(location.hash).tab?.key};
+        return {tab: PalantirPages.active, hash: location.hash, page: PalantirLinks.parse(location.hash).tab?.key};
     }, id);
     assert(raced.tab === 1 && raced.page === "system", `Moving on while an application is read keeps the newer page: ${JSON.stringify(raced)}`);
     await cas.goto(page, `${DASHBOARD_URL}#applications/${id}`);
@@ -1143,9 +1143,9 @@ async function verifyLinks(page) {
 
     await cas.goto(page, `${DASHBOARD_URL}#system`);
     await waitForDashboard(page);
-    await page.waitForFunction(() => currentActiveTab === Tabs.SYSTEM.index, {timeout: 30000});
+    await page.waitForFunction(() => PalantirPages.active === Tabs.SYSTEM.index, {timeout: 30000});
     await page.evaluate(() => PalantirPages.open(Tabs.APPLICATIONS));
-    await page.waitForFunction(() => currentActiveTab === Tabs.APPLICATIONS.index, {timeout: 10000});
+    await page.waitForFunction(() => PalantirPages.active === Tabs.APPLICATIONS.index, {timeout: 10000});
 }
 
 /**
@@ -1166,10 +1166,10 @@ async function verifyPanelLinks(page) {
     await page.evaluate(() => {
         location.hash = "#system/metrics";
     });
-    await page.waitForFunction(() => currentActiveTab === Tabs.SYSTEM.index && $("#systemmetrics-tab").is(":visible")
+    await page.waitForFunction(() => PalantirPages.active === Tabs.SYSTEM.index && $("#systemmetrics-tab").is(":visible")
         && location.hash === "#system/metrics", {timeout: 10000});
     await page.evaluate(() => PalantirPages.open(Tabs.APPLICATIONS));
-    await page.waitForFunction(() => currentActiveTab === Tabs.APPLICATIONS.index, {timeout: 10000});
+    await page.waitForFunction(() => PalantirPages.active === Tabs.APPLICATIONS.index, {timeout: 10000});
     await page.evaluate(() => PalantirPages.open(Tabs.SYSTEM));
     await page.waitForFunction(() => $("#systemmetrics-tab").is(":visible") && location.hash === "#system/metrics", {timeout: 10000});
     await page.evaluate(() => {
@@ -1194,7 +1194,7 @@ async function verifyPanelLinks(page) {
     }
     await cas.goto(page, `${DASHBOARD_URL}#protocols/oidc/discovery`);
     await waitForDashboard(page);
-    await page.waitForFunction(() => currentActiveTab === Tabs.PROTOCOLS.index, {timeout: 30000});
+    await page.waitForFunction(() => PalantirPages.active === Tabs.PROTOCOLS.index, {timeout: 30000});
     const offered = await page.evaluate(() => $("#oidcprotocol").closest("li").is(":visible"));
     if (!offered) {
         await cas.logy("OpenID Connect is not offered; skipping the link to the discovery profile");
@@ -1501,6 +1501,49 @@ async function verifyFederationKeys(page) {
 }
 
 /**
+ * The Entity Configuration tab of OpenID Connect decodes the statement CAS publishes for OpenID Federation: its entity
+ * id is the issuer, CAS speaks as an OpenID provider under the authority it names, and the key that signed it is the
+ * current federation key.
+ *
+ * @param page the puppeteer page
+ */
+async function verifyFederationEntity(page) {
+    await cas.separator();
+    if (!await page.evaluate(() => Boolean(CasActuatorEndpoints.oidcFederationJwks()))) {
+        await cas.logy("The OpenID Federation keys endpoint is not available; skipping");
+        return;
+    }
+    await page.evaluate(async () => {
+        PalantirPages.open(Tabs.PROTOCOLS);
+        await initializeDashboardTab(Tabs.PROTOCOLS);
+        $("#protocols-tabs").tabs("option", "active", $("#protocols-tabs > ul > li").index($("#oidcprotocol").parent()));
+        $("#oidc-inner-tabs").tabs("option", "active", $("#oidc-inner-tabs > ul > li").index($("#oidcfederationentity").parent()));
+        await PalantirFederationEntity.read();
+    });
+    await page.waitForFunction(() => $("#oidcfederationentity-tab").is(":visible")
+        && !$("#oidcFederationEntityCards").prop("hidden"), {timeout: 30000});
+    const shown = await page.evaluate(async () => {
+        const keys = await $.get(CasActuatorEndpoints.oidcFederationJwks());
+        const current = Object.entries(keys.states).find(([, state]) => state === "CURRENT")?.[0];
+        const facts = Object.fromEntries($("#oidcFederationEntityCards section").first().find("dt").toArray()
+            .map((term) => [term.textContent.trim(), $(term).next("dd").text().replace(/\s+/g, " ").trim()]));
+        return {facts, current, cards: $("#oidcFederationEntityCards section h4").toArray().map((heading) => heading.textContent.trim())};
+    });
+    await cas.log(`Entity configuration: ${JSON.stringify(shown)}`);
+    assert(shown.facts["Entity ID"] === "https://localhost:8443/cas/oidc", `Entity ID: ${shown.facts["Entity ID"]}`);
+    assert(shown.facts.Role === "OpenID Provider");
+    assert(shown.facts["Signed With"].startsWith(shown.current) && shown.facts["Signed With"].includes("Current"),
+        `Signed with the current key ${shown.current}: ${shown.facts["Signed With"]}`);
+    assert(["Authority Hints", "Federation Entity", "OpenID Provider"].every((card) => shown.cards.includes(card)), `Cards: ${shown.cards}`);
+    await page.click("[data-federation-entity-action=json]");
+    await page.waitForFunction(() => $("#oidcFederationEntityDialog").is(":visible")
+        && ace.edit("oidcFederationEntityDialogEditor").getValue().includes("\"authority_hints\""), {timeout: 10000});
+    await page.evaluate(() => $("#oidcFederationEntityDialog").dialog("close"));
+    await cas.logg("The entity configuration is decoded, signed with the current federation key");
+    await cas.screenshot(page);
+}
+
+/**
  * Restarting CAS shows it going down and coming back, with Palantir's own polls waiting meanwhile, and then offers to
  * reload. The restart itself and the looks at CAS are stood in for, so CAS keeps running.
  *
@@ -1684,7 +1727,7 @@ async function verifyZenMode(page) {
         document.activeElement?.blur();
         $(`nav.sidebar-navigation ul li[data-tab-index=${Tabs.APPLICATIONS.index}]`).trigger("click");
     });
-    await page.waitForFunction(() => currentActiveTab === Tabs.APPLICATIONS.index, {timeout: 10000});
+    await page.waitForFunction(() => PalantirPages.active === Tabs.APPLICATIONS.index, {timeout: 10000});
     await page.evaluate(async () => {
         await initializeDashboardTab(Tabs.APPLICATIONS);
         await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
@@ -1706,7 +1749,7 @@ async function verifyZenMode(page) {
     await page.waitForFunction(() => document.documentElement.hasAttribute("data-palantir-zen")
         && !$("#app-bar").is(":visible") && localStorage.getItem("PalantirZenMode") === "true", {timeout: 10000});
     await page.keyboard.press("s");
-    await page.waitForFunction(() => currentActiveTab === Tabs.SYSTEM.index, {timeout: 10000});
+    await page.waitForFunction(() => PalantirPages.active === Tabs.SYSTEM.index, {timeout: 10000});
     await cas.logg("Zen mode hides the header, navigation and footer, and the page shortcuts still work");
     await page.click("#palantirZenExit");
     await page.waitForFunction(() => !document.documentElement.hasAttribute("data-palantir-zen")
@@ -1788,6 +1831,7 @@ async function verifyShortcutsOverlay(page) {
     await verifyLoggerReset(page);
     await verifyOidcDiscovery(page);
     await verifyFederationKeys(page);
+    await verifyFederationEntity(page);
     await verifyRestartProgress(page);
     await verifyFeatureCatalog(page);
     await verifyAuthenticationHandlerCards(page);

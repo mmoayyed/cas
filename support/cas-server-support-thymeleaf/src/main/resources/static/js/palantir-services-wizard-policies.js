@@ -109,7 +109,7 @@ function handleSsoParticipationPolicyChange(select) {
         .hide();
 
     // Only clear values when not populating from an existing service
-    if (!isPopulatingWizard) {
+    if (!PalantirWizard.populating) {
         $("#editServiceWizardMenuItemSSOParticipationPolicy [id$='FieldContainer'] input")
             .val("");
         $("#editServiceWizardMenuItemSSOParticipationPolicy [id$='MapContainer'] input")
@@ -212,7 +212,6 @@ function createRegisteredServiceSsoParticipationPolicy() {
         helpText: "Specifies whether to create the SSO cookie on renewed authentications for non-SSO-participating applications"
     });
 
-
     createMappedInputField({
         cssClasses: "hide AttributeBasedRegisteredServiceSingleSignOnParticipationPolicy",
         header: "Attributes",
@@ -292,7 +291,7 @@ function showWizardPolicyType(containerSelector, select) {
         .not(".always-show")
         .not(`.${type}`));
     showElements(container.find(`.${type}`));
-    if (!isPopulatingWizard) {
+    if (!PalantirWizard.populating) {
         container.find("[id$='FieldContainer'] input, [id$='MapContainer'] input").val("");
         resetWizardSwitches(container);
     }
@@ -374,7 +373,7 @@ function toggleAccessStrategyActivation(type) {
         showElements(header);
     } else {
         hideElements(header);
-        if (!isPopulatingWizard) {
+        if (!PalantirWizard.populating) {
             const select = $("#editServiceWizardMenuItemAccessStrategyActivation select[data-param-name='accessStrategy.activationCriteria']");
             select.val("");
             if (select.selectmenu("instance")) {
@@ -466,10 +465,10 @@ function handleUsernameAttributeProviderChange(select) {
         .not(".always-show")
         .not(".DefaultRegisteredServiceUsernameProvider"));
 
-    if (!isPopulatingWizard) {
+    if (!PalantirWizard.populating) {
         $("#editServiceWizardMenuItemUsernameAttribute [id$='FieldContainer'] input")
             .val("");
-        wizardPersistentIdGeneratorType = null;
+        PalantirWizardPersistentId.generatorType = null;
     }
 
     const hideDefaults = $(select).find(":selected").data("hideDefaults");
@@ -481,11 +480,16 @@ function handleUsernameAttributeProviderChange(select) {
 }
 
 /**
- * The type of the persistent identifier generator of the application the wizard opened, so that saving keeps it rather
- * than replacing it with the default type of the username provider. It is forgotten when the operator chooses another
- * username provider, and when the wizard opens.
+ * The persistent identifier generator of the application the wizard opened.
  */
-let wizardPersistentIdGeneratorType = null;
+class PalantirWizardPersistentId {
+    /**
+     * The type of the persistent identifier generator of the application the wizard opened, so that saving keeps it
+     * rather than replacing it with the default type of the username provider. It is forgotten when the operator
+     * chooses another username provider, and when the wizard opens.
+     */
+    static generatorType = null;
+}
 
 /**
  * One setting of the username provider's persistent identifier generator, with the generator's type: the type of the
@@ -498,7 +502,7 @@ let wizardPersistentIdGeneratorType = null;
  */
 function renderWizardPersistentIdGenerator(property, value) {
     const provider = getLastWord($("#registeredServiceUsernameAttributeProvider").val());
-    const type = wizardPersistentIdGeneratorType ?? (provider === "PairwiseOidcRegisteredServiceUsernameAttributeProvider"
+    const type = PalantirWizardPersistentId.generatorType ?? (provider === "PairwiseOidcRegisteredServiceUsernameAttributeProvider"
         ? "org.apereo.cas.authentication.principal.OidcPairwisePersistentIdGenerator"
         : "org.apereo.cas.authentication.principal.ShibbolethCompatiblePersistentIdGenerator");
     return {"@class": type, [property]: value.trim()};
@@ -512,7 +516,7 @@ function renderWizardPersistentIdGenerator(property, value) {
  * @returns {string|undefined} the setting's value
  */
 function readWizardPersistentIdGenerator(property, generator) {
-    wizardPersistentIdGeneratorType = generator?.["@class"] ?? null;
+    PalantirWizardPersistentId.generatorType = generator?.["@class"] ?? null;
     return generator?.[property];
 }
 

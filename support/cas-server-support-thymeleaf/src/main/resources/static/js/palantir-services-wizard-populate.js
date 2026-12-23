@@ -1,8 +1,5 @@
 /* Filling the wizard from an application definition, contacts included. */
 
-// Flag to prevent generateServiceDefinition from running during population
-let isPopulatingWizard = false;
-
 /**
  * Populates wizard fields from an existing service definition.
  * Handles all field types: input fields, select fields, switch buttons,
@@ -14,7 +11,7 @@ function populateWizardFromServiceDefinition(definition, options = {}) {
     const $wizardDialog = $("#editServiceWizardDialog").closest(".ui-dialog");
     $wizardDialog.addClass("is-populating").attr("aria-busy", "true");
 
-    isPopulatingWizard = true;
+    PalantirWizard.populating = true;
 
     $("form#editServiceWizardForm input[data-param-name], form#editServiceWizardForm textarea[data-param-name]").each(function () {
         const $input = $(this);
@@ -189,7 +186,7 @@ function populateWizardFromServiceDefinition(definition, options = {}) {
     }
 
     setTimeout(() => {
-        isPopulatingWizard = false;
+        PalantirWizard.populating = false;
 
         $("form#editServiceWizardForm input[data-param-name]").each(function () {
             const $input = $(this);
@@ -493,18 +490,11 @@ class PalantirWizardFieldValues {
     }
 }
 
-
 /**
  * The contacts the wizard's three contact tabs hold while a definition is generated, by tab, so the details of one
  * tab make one contact whichever tabs before it are empty.
  */
 const wizardContactSlots = new WeakMap();
-
-/**
- * The contacts after the third of the definition the wizard was filled from. The wizard has fields for three contacts;
- * the others are kept as they are and added after the wizard's when it generates the definition.
- */
-let wizardExtraContacts = [];
 
 /**
  * Fill the contact fields of the wizard from the contacts of a definition, which are a Java list of contact objects:
@@ -520,7 +510,7 @@ function populateRegisteredServiceContacts(serviceDefinition, floatLabel) {
     if (Array.isArray(contacts)) {
         list = contacts.length === 2 && typeof contacts[0] === "string" && Array.isArray(contacts[1]) ? contacts[1] : contacts;
     }
-    wizardExtraContacts = list.slice(3).filter(contact => contact !== null && typeof contact === "object");
+    PalantirWizard.extraContacts = list.slice(3).filter(contact => contact !== null && typeof contact === "object");
     [1, 2, 3].forEach(position => ["name", "email", "phone", "department", "type"].forEach(detail => {
         const $input = $(`#registeredServiceContact${capitalize(detail)}${position}`);
         if ($input.length > 0 && $input.val() !== "") {

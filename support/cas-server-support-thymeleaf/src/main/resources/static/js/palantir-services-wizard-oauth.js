@@ -404,7 +404,7 @@ function handleRegisteredServiceTokenExchangePolicyChange(select) {
     $("#editServiceWizardMenuItemOAuthOidcTokenExchangePolicy [id$='ButtonPanel']")
         .not(`.${type}`)
         .hide();
-    if (!isPopulatingWizard) {
+    if (!PalantirWizard.populating) {
         $("#editServiceWizardMenuItemOAuthOidcTokenExchangePolicy [id$='FieldContainer'] input")
             .val("");
         $("#editServiceWizardMenuItemOAuthOidcTokenExchangePolicy [id$='MapContainer'] input")

@@ -1,4 +1,9 @@
-let CAS_CONFIG_METADATA = {}
+/**
+ * The configuration metadata of CAS, by property name, as the configuration page reads it.
+ */
+class PalantirCasConfig {
+    static metadata = {};
+}
 
 function overrideConfigPropertyValue(name, value) {
     openNewConfigurationPropertyDialog({
@@ -523,7 +528,7 @@ function reloadConfigurationTable(response) {
 }
 
 async function loadConfigurationMetadata() {
-    if (!CasActuatorEndpoints.configurationMetadata() || CAS_CONFIG_METADATA.length === 0) {
+    if (!CasActuatorEndpoints.configurationMetadata() || PalantirCasConfig.metadata.length === 0) {
         return;
     }
     const response = await fetch(CasActuatorEndpoints.configurationMetadata());
@@ -531,7 +536,7 @@ async function loadConfigurationMetadata() {
         throw new Error(`Failed to load configuration metadata: ${response.status}`);
     }
 
-    CAS_CONFIG_METADATA = Object.values(await response.json());
+    PalantirCasConfig.metadata = Object.values(await response.json());
 }
 
 async function populateConfigurationNameSelectOptions() {
@@ -539,7 +544,7 @@ async function populateConfigurationNameSelectOptions() {
     const ts = nameElem.tomselect;
     const currentValue = ts.getValue();
     const entries = [...new Map(
-        CAS_CONFIG_METADATA
+        PalantirCasConfig.metadata
             .filter(entry => entry.id)
             .map(entry => [
                 entry.id,
@@ -1108,7 +1113,6 @@ function initializeEnvironmentTables() {
             }
         }
     });
-
 
     configurationTable.clear();
     mutableConfigurationTable.clear();

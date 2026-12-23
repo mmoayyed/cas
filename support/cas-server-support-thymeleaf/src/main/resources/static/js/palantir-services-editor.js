@@ -10,7 +10,6 @@ class PalantirServiceTemplates {
         shared: "Shared"
     };
 
-
     static BASICS = new Set(["@class", "id", "name", "description", "serviceId", "evaluationOrder", "clientId", "clientSecret"]);
 
     /**
@@ -808,7 +807,7 @@ class PalantirServiceEditor {
             if (state) {
                 handed.original = PalantirServiceEditGuard.originals.get(state.key) ?? null;
             }
-            editServiceWizardDialog?.close();
+            PalantirWizard.dialog?.close();
             openJsonEditor(handed);
             if (state) {
                 PalantirServiceEditGuard.removeDraft(state.key);
@@ -962,7 +961,7 @@ class PalantirServiceEditor {
     static async droppedByWizard(definition) {
         const settle = milliseconds => new Promise(resolve => setTimeout(resolve, milliseconds));
         await settle(300);
-        for (let attempt = 0; attempt < 100 && typeof isPopulatingWizard !== "undefined" && isPopulatingWizard; attempt++) {
+        for (let attempt = 0; attempt < 100 && typeof PalantirWizard !== "undefined" && PalantirWizard.populating; attempt++) {
             await settle(100);
         }
         await settle(400);

@@ -302,8 +302,6 @@ function createSamlRegisteredServiceAttributeReleasePolicy() {
 
     $registeredServiceAttributeReleasePolicy.selectmenu("refresh");
 
-
-
 }
 
 /**
@@ -330,7 +328,7 @@ class PalantirSamlMetadataSources {
     static watch() {
         PalantirSamlMetadataSources.asked = "";
         $("#registeredServiceMetadataLocation").off("change.palantirSources").on("change.palantirSources", async function () {
-            if (typeof isPopulatingWizard !== "undefined" && isPopulatingWizard) {
+            if (typeof PalantirWizard !== "undefined" && PalantirWizard.populating) {
                 return;
             }
             await PalantirSamlMetadataSources.offer(String($(this).val() ?? "").trim());
@@ -847,7 +845,7 @@ class PalantirSamlMetadataImport {
         const merged = {...current, ...definition};
         merged["@class"] = current["@class"] ?? "org.apereo.cas.support.saml.services.SamlRegisteredService";
         populateWizardFromServiceDefinition(merged);
-        for (let waited = 0; waited < 50 && (typeof isPopulatingWizard === "undefined" || isPopulatingWizard); waited++) {
+        for (let waited = 0; waited < 50 && (typeof PalantirWizard === "undefined" || PalantirWizard.populating); waited++) {
             await new Promise(resolve => setTimeout(resolve, 100));
         }
         const location = merged.metadataLocation ? "" : " Enter where CAS should read its metadata from as the metadata location.";

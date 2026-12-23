@@ -214,8 +214,8 @@ class PalantirApplicationCompare {
             return;
         }
         const table = PalantirApplicationCompare.table;
-        $(table.column(1).header()).text(name(first));
-        $(table.column(2).header()).text(name(second));
+        $(table.column(1).header()).text(name(first)).attr("title", name(first));
+        $(table.column(2).header()).text(name(second)).attr("title", name(second));
         table.clear().rows.add(view === "changed" ? fields.filter(field => field.changed) : fields).draw();
     }
 }

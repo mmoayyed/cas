@@ -1,6 +1,6 @@
-/* global $, CAS_FEATURES, CasActuatorEndpoints, PalantirDashboardConfiguration, openRegisteredServiceWizardDialog,
-   isPopulatingWizard, ace, currentActiveTab, Swal, fetchServices, PalantirSamlMetadataImport, PalantirSamlMetadataNames, PalantirSamlMetadataUpload,
-   Tabs, PalantirScripts, RegisteredServiceSections */
+/* global $, CAS_FEATURES, CasActuatorEndpoints, PalantirDashboardConfiguration, openRegisteredServiceWizardDialog, ace,
+   Swal, fetchServices, PalantirSamlMetadataImport, PalantirSamlMetadataNames, PalantirSamlMetadataUpload, Tabs,
+   PalantirScripts, RegisteredServiceSections, PalantirWizard, PalantirPages */
 const assert = require("assert");
 const path = require("path");
 const cas = require("../../cas.js");
@@ -83,7 +83,7 @@ async function discardUnsavedChanges(page, name) {
 async function openSamlWizardSection(page) {
     const samlClass = "org.apereo.cas.support.saml.services.SamlRegisteredService";
     await page.evaluate((serviceClass) => openRegisteredServiceWizardDialog({"@class": serviceClass}, {duplicate: true}), samlClass);
-    await page.waitForFunction(() => $("#editServiceWizardDialog").dialog("isOpen") && !isPopulatingWizard, {timeout: 30000});
+    await page.waitForFunction(() => $("#editServiceWizardDialog").dialog("isOpen") && !PalantirWizard.populating, {timeout: 30000});
     await page.evaluate(() => {
         RegisteredServiceSections.activate("editServiceWizardMenuItemSaml");
         RegisteredServiceSections.render();
@@ -107,7 +107,7 @@ async function verifySamlMetadataImport(page) {
     }
     const metadataLocation = "http://localhost:9443/simplesaml/module.php/saml/sp/metadata.php/default-sp";
     await page.evaluate((serviceClass) => openRegisteredServiceWizardDialog({"@class": serviceClass}, {duplicate: true}), samlClass);
-    await page.waitForFunction(() => $("#editServiceWizardDialog").dialog("isOpen") && !isPopulatingWizard
+    await page.waitForFunction(() => $("#editServiceWizardDialog").dialog("isOpen") && !PalantirWizard.populating
         && $("#fillServiceWizardFromMetadata").is(":visible"), {timeout: 30000});
     await cas.sleep(1000);
     await page.evaluate(() => $("#fillServiceWizardFromMetadata").trigger("click"));
@@ -296,7 +296,7 @@ async function verifySamlMetadataManage(page) {
     await cas.sleep(1000);
     const kept = await page.evaluate(() => ({
         open: $("#editServiceWizardDialog").dialog("isOpen"),
-        applications: currentActiveTab === Tabs.APPLICATIONS.index
+        applications: PalantirPages.active === Tabs.APPLICATIONS.index
     }));
     await cas.log(`Keep Editing leaves the wizard open: ${JSON.stringify(kept)}`);
     assert(kept.open && kept.applications);
@@ -306,7 +306,7 @@ async function verifySamlMetadataManage(page) {
         {timeout: 10000});
     await page.click(".swal2-deny");
     await page.waitForFunction((sourceId, name) => !$("#editServiceWizardDialog").dialog("isOpen")
-        && currentActiveTab === Tabs.PROTOCOLS.index
+        && PalantirPages.active === Tabs.PROTOCOLS.index
         && $("#saml2metadatamgmt-tab").is(":visible")
         && String($("#saml2MetadataManagersSelect").val()).toLowerCase() === sourceId.toLowerCase()
         && $.fn.dataTable.isDataTable("#saml2MetadataManagerEntriesTable")
@@ -433,7 +433,7 @@ async function removeLeftoverApplications(page, names) {
  */
 async function openApplications(page) {
     await page.evaluate(() => $(`nav.sidebar-navigation ul li[data-tab-index=${Tabs.APPLICATIONS.index}]`).trigger("click"));
-    await page.waitForFunction(() => currentActiveTab === Tabs.APPLICATIONS.index
+    await page.waitForFunction(() => PalantirPages.active === Tabs.APPLICATIONS.index
         && $.fn.dataTable.isDataTable("#applicationsTable"), {timeout: 30000});
 }
 

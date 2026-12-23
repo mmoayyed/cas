@@ -743,7 +743,7 @@ class PalantirServiceEditGuard {
                 watching.abort();
                 return;
             }
-            const populating = mode === "wizard" && typeof isPopulatingWizard !== "undefined" && isPopulatingWizard;
+            const populating = mode === "wizard" && typeof PalantirWizard !== "undefined" && PalantirWizard.populating;
             const editing = event.type === "keydown"
                 ? PalantirServiceEditGuard.edits(event)
                 : event.target instanceof Element && event.target.closest(PalantirServiceEditGuard.EDITABLE) !== null;
@@ -759,7 +759,7 @@ class PalantirServiceEditGuard {
                 watching.abort();
                 return;
             }
-            if (mode === "wizard" && typeof isPopulatingWizard !== "undefined" && isPopulatingWizard && attempts < 100) {
+            if (mode === "wizard" && typeof PalantirWizard !== "undefined" && PalantirWizard.populating && attempts < 100) {
                 setTimeout(() => settle(attempts + 1), 100);
                 return;
             }

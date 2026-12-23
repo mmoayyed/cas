@@ -1,4 +1,9 @@
-let mermaidInitialization = null;
+/**
+ * The initialization of Mermaid, done once.
+ */
+class PalantirMermaid {
+    static initialization = null;
+}
 
 /**
  * Load and configure the diagram renderer on first use.
@@ -10,10 +15,10 @@ let mermaidInitialization = null;
  * @returns {Promise<void>} resolved once the renderer is ready to render
  */
 function ensureMermaidLoaded() {
-    if (mermaidInitialization) {
-        return mermaidInitialization;
+    if (PalantirMermaid.initialization) {
+        return PalantirMermaid.initialization;
     }
-    mermaidInitialization = loadPalantirScriptOnce(PalantirDashboardConfiguration.all().mermaidScriptPath)
+    PalantirMermaid.initialization = loadPalantirScriptOnce(PalantirDashboardConfiguration.all().mermaidScriptPath)
         .then(() => mermaid.initialize({
             startOnLoad: false,
             securityLevel: "loose",
@@ -26,10 +31,10 @@ function ensureMermaidLoaded() {
             }
         }))
         .catch(error => {
-            mermaidInitialization = null;
+            PalantirMermaid.initialization = null;
             throw error;
         });
-    return mermaidInitialization;
+    return PalantirMermaid.initialization;
 }
 
 async function initializeCasSpringWebflowOperations() {
@@ -186,7 +191,6 @@ async function initializeCasSpringWebflowOperations() {
                             }
                             diagramDefinition += `\t}\n`;
                         }
-
 
                         if (state.viewState) {
                             diagramDefinition += `\tnote left of ${entry}\n\t\tView: ${state.viewId}\n\tend note\n`;

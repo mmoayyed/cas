@@ -1,4 +1,4 @@
-/* global $, PalantirLinks, PalantirPages, Tabs, currentActiveTab, isDashboardTabInitialized */
+/* global $, PalantirLinks, PalantirPages, Tabs, isDashboardTabInitialized */
 const cas = require("../../cas.js");
 const assert = require("assert");
 const fs = require("fs");
@@ -281,7 +281,7 @@ async function verifyPalantirCredentials(decoded) {
         await page.waitForFunction(() => {
             const dashboard = document.querySelector("#dashboard");
             return dashboard !== null && !dashboard.classList.contains("d-none") && typeof PalantirLinks === "function"
-                && isDashboardTabInitialized(currentActiveTab) && PalantirPages.available(Tabs.AUTHENTICATION);
+                && isDashboardTabInitialized(PalantirPages.active) && PalantirPages.available(Tabs.AUTHENTICATION);
         }, {timeout: 60000});
         assert(await page.evaluate(() => PalantirLinks.follow("#authentication/credentials")), "Palantir offers the Authentication page");
         await page.waitForFunction(() => $("#credentialstatus-tab").is(":visible"), {timeout: 30000});
@@ -419,7 +419,7 @@ async function verifyPalantirDeferredIssuance(url, accessToken) {
         await page.waitForFunction(() => {
             const dashboard = document.querySelector("#dashboard");
             return dashboard !== null && !dashboard.classList.contains("d-none") && typeof PalantirLinks === "function"
-                && isDashboardTabInitialized(currentActiveTab) && PalantirPages.available(Tabs.AUTHENTICATION);
+                && isDashboardTabInitialized(PalantirPages.active) && PalantirPages.available(Tabs.AUTHENTICATION);
         }, {timeout: 60000});
         assert(await page.evaluate(() => PalantirLinks.follow("#authentication/credentials/deferred-issuance")), "Palantir offers Deferred Issuance");
         await page.waitForFunction(() => $("#credentialdeferred-tab").is(":visible"), {timeout: 30000});

@@ -1,5 +1,3 @@
-let palantirTicketCatalog = null;
-
 async function initializeTicketsOperations() {
     PalantirTicketBrowser.initialize();
 
@@ -160,7 +158,7 @@ async function initializeTicketsOperations() {
     const ticketRegistryEndpoint = CasActuatorEndpoints.ticketRegistry();
     if (ticketRegistryEndpoint) {
         PalantirReadStatus.track("#ticketCatalogOps-tab", "the ticket catalog", () => {
-            palantirTicketCatalog = $.get(`${ticketRegistryEndpoint}/ticketCatalog`, renderTicketCatalog)
+            PalantirTicketBrowser.catalog = $.get(`${ticketRegistryEndpoint}/ticketCatalog`, renderTicketCatalog)
                 .fail((xhr, status, error) => {
                     console.error("Error fetching data:", error);
                     $("#ticketCatalogCards").empty();
@@ -168,7 +166,7 @@ async function initializeTicketsOperations() {
                     setTicketCardsStatus("#ticketCatalogStatus", "mdi-alert-circle", "Unable to load the ticket catalog.");
                     displayBanner(xhr);
                 });
-            return palantirTicketCatalog;
+            return PalantirTicketBrowser.catalog;
         });
     } else {
         setTicketCardsStatus("#ticketCatalogStatus", "mdi-ticket-off-outline", "The ticket catalog endpoint is unavailable.");
@@ -226,6 +224,8 @@ async function initializeTicketsOperations() {
  * shortened, copied whole only when asked, and never put in the address.
  */
 class PalantirTicketBrowser {
+    static catalog = null;
+
     static table = null;
 
     static tickets = new Map();
@@ -783,7 +783,7 @@ class PalantirTicketBrowser {
  */
 async function lookUpPalantirTicket(id) {
     try {
-        await palantirTicketCatalog;
+        await PalantirTicketBrowser.catalog;
     } catch (error) {
         console.debug("The ticket catalog could not be read", error);
     }
