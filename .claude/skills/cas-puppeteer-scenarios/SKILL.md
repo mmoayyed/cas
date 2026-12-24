@@ -129,8 +129,9 @@ description: "Write and review puppeteer scenarios (ci/tests/puppeteer/scenarios
   records on every read, so the cleaner is only observable in the backend itself (the JSON file).
 - `palantir-login` was split by dashboard area into `palantir-login` (home, tabs, settings, shortcuts),
   `palantir-search-users` (command palette, user lookup, interrupt inquiry, throttles), `palantir-services-editor` (wizard,
-  plain editor, edit conflicts, MFA policy), `palantir-services-saml` (metadata import and health), `palantir-services-actions`
-  (history, compare, restore, duplicate, import, bulk actions) and `palantir-system` (read-only endpoints, modules, metrics,
+  plain editor, edit conflicts, MFA policy, Heimdall resources from its `heimdall/` files), `palantir-services-saml` (metadata
+  import and health), `palantir-services-actions` (history, compare, restore, duplicate, import, bulk actions, the JWT
+  Service Tickets card with `token-tickets`) and `palantir-system` (read-only endpoints, modules, metrics,
   sign-ins), and `palantir-access` signs in as users of `cas.monitor.endpoints.json.location` (an administrator and one
   without `ROLE_ADMIN`) with every endpoint `READ_ONLY`, and ends the session by deleting the cookies; the dashboard
   notices within one session check (15 seconds). Add a new Palantir check to the scenario of its area, with only the
@@ -312,7 +313,11 @@ description: "Write and review puppeteer scenarios (ci/tests/puppeteer/scenarios
 
 - CAS turns every health indicator off (`management.health.defaults.enabled=false`) and switches a few back on by name,
   so a scenario that asserts a health component enables it itself: `management.health.<name>.enabled=true`, the name
-  given to `@ConditionalOnEnabledHealthIndicator` (`authenticationThrottling` in `authn-throttle-with-username`).
+  given to `@ConditionalOnEnabledHealthIndicator` (`authenticationThrottling` in `authn-throttle-with-username`). A
+  health detail reflects the scenario's settings: the throttling check counts as `locked` only records whose lock window
+  is open, so a scenario asserting locks sets a lock window (`failure.throttle-window-seconds`).
+- Palantir's MFA providers page lists the providers of the discovery profile, so a scenario that opens it needs the
+  `discovery-profile` module; without it the page hides the providers tab and a wait for a provider never ends.
 
 - `samlIdPRegisteredServiceMetadata`: every operation in `saml2-idp-login-metadata-redis` (and `-git`); `oidcVcStatus`:
   `oidc-verifiable-credentials`, reading the published status list back (2 bits per entry, LSB first, zlib, base64url);

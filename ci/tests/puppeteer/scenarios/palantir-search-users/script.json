@@ -1,5 +1,5 @@
 {
-  "dependencies": "reports,palantir,audit-jdbc,throttle,interrupt-webflow,consent-webflow,passwordless-webflow,gauth,simple-mfa,qr-authentication,webauthn,duo,trusted-mfa,surrogate-webflow",
+  "dependencies": "reports,palantir,audit-jdbc,throttle,interrupt-webflow,consent-webflow,passwordless-webflow,gauth,simple-mfa,qr-authentication,webauthn,duo,trusted-mfa,surrogate-webflow,discovery-profile",
   "conditions": {
     "env": "DUO_SECURITY_ADMIN_SKEY,DUO_SECURITY_ADMIN_IKEY,DUO_SECURITY_UNIVERSAL_PROMPT_SKEY,DUO_SECURITY_UNIVERSAL_PROMPT_IKEY,DUO_SECURITY_API_HOST"
   },

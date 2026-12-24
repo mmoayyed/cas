@@ -165,6 +165,14 @@ function renderHeimdallAuthorizationResponse(response) {
     PalantirHeimdall.responseEditor.setValue(responseContent, -1);
 }
 
+/**
+ * What a refused authorization request answered, to show in place of a decision: its JSON or its text when it has a
+ * body, and otherwise its status, such as a 401 with no body for a token CAS does not accept.
+ *
+ * @param xhr the refused request
+ * @param error the status text jQuery gives
+ * @returns {object} the answer to show
+ */
 function extractHeimdallAuthorizationErrorResponse(xhr, error) {
     if (xhr.responseJSON) {
         return xhr.responseJSON;
@@ -176,6 +184,12 @@ function extractHeimdallAuthorizationErrorResponse(xhr, error) {
         } catch (_ignored) {
             return {message: responseText};
         }
+    }
+    if (xhr.status === 401) {
+        return {status: 401, message: "CAS did not accept the credentials in the Authorization header."};
+    }
+    if (xhr.status > 0) {
+        return {status: xhr.status, message: error || `CAS answered ${xhr.status}.`};
     }
     return {message: error || "Unable to contact the CAS server."};
 }

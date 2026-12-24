@@ -15,6 +15,7 @@ import org.apereo.cas.support.events.service.CasRegisteredServiceSavedEvent;
 import org.apereo.cas.test.CasTestExtension;
 import org.apereo.cas.ticket.registry.TicketRegistry;
 import org.apereo.cas.util.InetAddressUtils;
+import org.apereo.cas.util.function.FunctionUtils;
 import io.micrometer.core.instrument.Gauge;
 import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.core.instrument.Timer;
@@ -60,6 +61,7 @@ import org.springframework.test.web.servlet.request.RequestPostProcessor;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.Mockito.*;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.authentication;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
@@ -129,6 +131,8 @@ class DashboardControllerTests {
     
     @Test
     void verifyOperation() throws Throwable {
+        val healthCheck = "dashboardCheck" + UUID.randomUUID();
+        applicationContext.getBeanFactory().registerSingleton(healthCheck + "HealthIndicator", (HealthIndicator) () -> Health.up().build());
         val authentication = new UsernamePasswordAuthenticationToken(
             "casuser",
             "password",
@@ -155,6 +159,7 @@ class DashboardControllerTests {
                 && !String.valueOf(property.get("description")).isBlank()));
         assertTrue(serviceProperties.stream().noneMatch(property -> "TOKEN_AS_SERVICE_TICKET".equals(property.get("name"))));
         assertEquals(Boolean.FALSE, model.get("configurationEncryptionAvailable"));
+        assertTrue(((Collection<?>) model.get("healthContributors")).contains(healthCheck));
         val strategies = (Collection<?>) model.get("supportedAccessStrategies");
         assertTrue(strategies.contains(DefaultRegisteredServiceAccessStrategy.class.getName()));
         assertFalse(strategies.contains("org.apereo.cas.permit.PermitRegisteredServiceAccessStrategy"));
@@ -359,6 +364,88 @@ class DashboardControllerTests {
             assertEquals("UP", PalantirOverview.overallStatus(List.of("SLOW"), List.of("DOWN", "UP")));
             assertEquals("UP", PalantirOverview.overallStatus(List.of(), List.of("DOWN", "UP")));
         } finally {
+            overview.destroy();
+            context.close();
+        }
+    }
+
+    /**
+     * A health check that has not answered in time is shown as slow and leaves the overall status alone, and while it
+     * still hangs it is waited for again rather than started again; once it answers, the next summary shows its status.
+     */
+    @Test
+    @SuppressWarnings("unchecked")
+    void verifyOverviewSlowHealthCheck() {
+        val calls = new AtomicInteger();
+        val release = new CountDownLatch(1);
+        val context = new StaticApplicationContext();
+        context.getBeanFactory().registerSingleton("slowHealthIndicator", (HealthIndicator) () -> {
+            calls.incrementAndGet();
+            FunctionUtils.doUnchecked(() -> release.await(10, TimeUnit.SECONDS));
+            return Health.up().build();
+        });
+        context.getBeanFactory().registerSingleton("memoryHealthIndicator", (HealthIndicator) () -> Health.up().build());
+        context.refresh();
+        val overview = new PalantirOverview(context,
+            context.getBeanProvider(ServicesManager.class), context.getBeanProvider(TicketRegistry.class),
+            context.getBeanProvider(MeterRegistry.class), context.getBeanProvider(PalantirApplicationChanges.class));
+        Supplier<Map<String, Object>> health = () -> (Map<String, Object>) ((Map<String, Object>) overview
+            .summarize(Set.of("health"), true, Set.of("health"), true).get("sections")).get("health");
+        Function<Map<String, Object>, Map<String, Object>> statuses = section -> ((Collection<Map<String, Object>>) section.get("components"))
+            .stream().collect(Collectors.toMap(component -> (String) component.get("name"), component -> component.get("status")));
+        try {
+            val first = health.get();
+            assertNotNull(first.get("components"), String.valueOf(first));
+            assertEquals(Map.of("slow", "SLOW", "memory", "UP"), statuses.apply(first));
+            assertEquals("UP", first.get("status"));
+            assertEquals(Boolean.FALSE, first.get("failing"));
+
+            assertEquals("SLOW", statuses.apply(health.get()).get("slow"));
+            assertEquals(1, calls.get());
+
+            release.countDown();
+            assertEquals("UP", statuses.apply(health.get()).get("slow"));
+        } finally {
+            release.countDown();
+            overview.destroy();
+            context.close();
+        }
+    }
+
+    /**
+     * A section that takes longer than the summary waits for is marked as pending the first time and, once it has
+     * answered, as stale with what it answered last, while it is computed again in the background.
+     */
+    @Test
+    @SuppressWarnings("unchecked")
+    void verifyOverviewSlowSectionIsPendingThenStale() {
+        val gate = new AtomicReference<>(new CountDownLatch(1));
+        val registry = mock(TicketRegistry.class);
+        when(registry.sessionCount()).thenAnswer(_ -> {
+            gate.get().await(10, TimeUnit.SECONDS);
+            return 7L;
+        });
+        val context = new StaticApplicationContext();
+        context.getBeanFactory().registerSingleton("ticketRegistry", registry);
+        context.refresh();
+        val overview = new PalantirOverview(context,
+            context.getBeanProvider(ServicesManager.class), context.getBeanProvider(TicketRegistry.class),
+            context.getBeanProvider(MeterRegistry.class), context.getBeanProvider(PalantirApplicationChanges.class));
+        Function<Boolean, Map<String, Object>> tickets = fresh -> (Map<String, Object>) ((Map<String, Object>) overview
+            .summarize(Set.of("ticketRegistry"), true, Set.of("tickets"), fresh).get("sections")).get("tickets");
+        try {
+            assertEquals(Map.of("pending", true), tickets.apply(false));
+
+            gate.get().countDown();
+            assertEquals(Map.of("sessions", 7L), tickets.apply(false));
+
+            gate.set(new CountDownLatch(1));
+            val stale = tickets.apply(true);
+            assertEquals(7L, stale.get("sessions"));
+            assertEquals(Boolean.TRUE, stale.get("stale"));
+            assertNotNull(stale.get("computed"));
+        } finally {
+            gate.get().countDown();
             overview.destroy();
             context.close();
         }

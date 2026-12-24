@@ -9,6 +9,7 @@ import org.apereo.cas.configuration.api.MutablePropertySource;
 import org.apereo.cas.configuration.support.CasConfigurationJasyptCipherExecutor;
 import org.apereo.cas.palantir.PalantirAuthorities;
 import org.apereo.cas.palantir.PalantirConstants;
+import org.apereo.cas.palantir.overview.PalantirOverview;
 import org.apereo.cas.services.BaseRegisteredService;
 import org.apereo.cas.services.RegisteredService;
 import org.apereo.cas.services.RegisteredServiceAccessStrategy;
@@ -28,10 +29,13 @@ import org.apache.commons.lang3.Strings;
 import org.apache.commons.lang3.tuple.Pair;
 import org.apereo.inspektr.common.web.ClientInfoHolder;
 import org.jooq.lambda.Unchecked;
+import org.springframework.aop.scope.ScopedProxyUtils;
 import org.springframework.boot.actuate.autoconfigure.endpoint.web.WebEndpointProperties;
 import org.springframework.boot.actuate.endpoint.EndpointAccessResolver;
 import org.springframework.boot.actuate.endpoint.ExposableEndpoint;
 import org.springframework.boot.actuate.endpoint.web.EndpointLinksResolver;
+import org.springframework.boot.health.contributor.CompositeHealthContributor;
+import org.springframework.boot.health.contributor.HealthIndicator;
 import org.springframework.context.ConfigurableApplicationContext;
 import org.springframework.core.io.support.PathMatchingResourcePatternResolver;
 import org.springframework.http.HttpStatus;
@@ -168,6 +172,13 @@ public class DashboardController extends AbstractController {
         mav.addObject("configurationEncryptionAvailable", StringUtils.isNotBlank(applicationContext.getEnvironment()
             .getProperty(CasConfigurationJasyptCipherExecutor.JasyptEncryptionParameters.PASSWORD.getPropertyName())));
         mav.addObject("serviceProperties", SERVICE_PROPERTIES.get());
+        mav.addObject("healthContributors", Stream.of(HealthIndicator.class, CompositeHealthContributor.class)
+            .flatMap(type -> Arrays.stream(applicationContext.getBeanNamesForType(type, false, false)))
+            .filter(Predicate.not(ScopedProxyUtils::isScopedTarget))
+            .map(PalantirOverview::healthCheckName)
+            .distinct()
+            .sorted()
+            .toList());
         return mav;
     }
 

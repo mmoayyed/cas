@@ -580,13 +580,8 @@ class PalantirApplicationDetail {
         if (!key || PalantirApplicationDetail.serviceId === null) {
             return;
         }
-        const link = document.createElement("a");
-        link.href = window.URL.createObjectURL(new Blob([`${key}\n`], {type: "application/x-pem-file"}));
-        link.download = `application-${PalantirApplicationDetail.serviceId}-jwt-public-key.pem`;
-        document.body.appendChild(link);
-        link.click();
-        link.remove();
-        setTimeout(() => window.URL.revokeObjectURL(link.href), 1000);
+        savePalantirFile(new Blob([`${key}\n`], {type: "application/x-pem-file"}),
+            `application-${PalantirApplicationDetail.serviceId}-jwt-public-key.pem`);
     }
 
     /**

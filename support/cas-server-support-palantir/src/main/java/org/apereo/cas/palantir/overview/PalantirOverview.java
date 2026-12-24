@@ -314,7 +314,14 @@ public class PalantirOverview implements DisposableBean {
         return order.stream().filter(known::contains).findFirst().orElseGet(Status.UNKNOWN::getCode);
     }
 
-    private static String healthCheckName(final String beanName) {
+    /**
+     * The name of a health check as the health endpoint lists it: the name of its bean without the health indicator or
+     * contributor suffix.
+     *
+     * @param beanName the name of the bean
+     * @return the name of the health check
+     */
+    public static String healthCheckName(final String beanName) {
         return Strings.CI.removeEnd(Strings.CI.removeEnd(beanName, "HealthIndicator"), "HealthContributor");
     }
 

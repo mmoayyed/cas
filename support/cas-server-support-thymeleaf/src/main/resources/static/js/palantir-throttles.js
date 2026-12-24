@@ -32,15 +32,34 @@ class PalantirThrottlingSummary {
     static breakdowns = new Map();
 
     /**
+     * The names of the meters CAS has, so that meters nothing was recorded on yet are not asked for.
+     *
+     * @returns {Promise<Set<string>|null>} the names, or nothing when they cannot be read
+     */
+    static async names() {
+        try {
+            const response = await $.ajax({url: CasActuatorEndpoints.metrics(), type: "GET", dataType: "json", global: false});
+            return new Set(response?.names ?? []);
+        } catch {
+            return null;
+        }
+    }
+
+    /**
      * Read a meter, and its value for each value of its tag that it was recorded with. A meter nothing was recorded on
-     * yet does not exist, and counts as zero. The breakdown is read again only when the total or the tag values changed
-     * since the last read, so an idle node costs one request per counter; a gauge is always read in full, since its
-     * parts can change while their sum stays the same.
+     * yet does not exist, and counts as zero without being asked for when it is not among the names CAS lists. The
+     * breakdown is read again only when the total or the tag values changed since the last read, so an idle node costs
+     * one request per counter; a gauge is always read in full, since its parts can change while their sum stays the same.
      *
      * @param meter the meter, with its name and the tag it is broken down by
+     * @param names the names of the meters CAS has, or nothing when they are not known
      * @returns {Promise<{total: number, parts: Array<{value: string, count: number}>}>} the meter
      */
-    static async meter(meter) {
+    static async meter(meter, names = null) {
+        if (names && !names.has(meter.name)) {
+            PalantirThrottlingSummary.breakdowns.delete(meter.name);
+            return {total: 0, parts: []};
+        }
         const read = async tag => {
             try {
                 const response = await $.ajax({
@@ -81,11 +100,16 @@ class PalantirThrottlingSummary {
     }
 
     /**
-     * Read the health of authentication throttling. The health endpoint answers 503 while it is down, with the same body.
+     * Read the health of authentication throttling, when CAS has the health check: it is off unless turned on, and the
+     * health endpoint answers 404 for a check it does not have. The endpoint answers 503 while it is down, with the same
+     * body.
      *
      * @returns {Promise<object|null>} the health, or nothing when it cannot be read
      */
     static async health() {
+        if (!(PalantirDashboardConfiguration.all()?.healthContributors ?? []).includes("authenticationThrottling")) {
+            return null;
+        }
         try {
             return await $.ajax({url: `${CasActuatorEndpoints.health()}/authenticationThrottling`, type: "GET", dataType: "json", global: false});
         } catch (xhr) {
@@ -105,10 +129,11 @@ class PalantirThrottlingSummary {
         PalantirThrottlingSummary.reading = true;
         try {
             const meters = PalantirThrottlingSummary.METERS;
+            const names = CasActuatorEndpoints.metrics() ? await PalantirThrottlingSummary.names() : null;
             const [health, failures, refused, locks, released, records] = await Promise.all([
                 CasActuatorEndpoints.health() ? PalantirThrottlingSummary.health() : null,
                 ...[meters.failures, meters.refused, meters.locks, meters.released, meters.records]
-                    .map(meter => CasActuatorEndpoints.metrics() ? PalantirThrottlingSummary.meter(meter).catch(() => null) : null)
+                    .map(meter => CasActuatorEndpoints.metrics() ? PalantirThrottlingSummary.meter(meter, names).catch(() => null) : null)
             ]);
             PalantirThrottlingSummary.render(health, {failures, refused, locks, released, records});
         } finally {

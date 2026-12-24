@@ -1,7 +1,7 @@
 /* global $, CAS_FEATURES, CasActuatorEndpoints, registeredServicesById, PalantirServiceHistory, Swal,
    applicationRowContext, fetchServices, notyf, PalantirApplicationAccess, Tabs, PalantirApplicationSelection,
    importServiceFiles, importServiceFile, palantirParseJson, PalantirScripts, PalantirLinks,
-   PalantirApplicationChecks, PalantirApplications, PalantirWizard, PalantirPages */
+   PalantirApplicationChecks, PalantirApplications, PalantirWizard, PalantirPages, navigateToApplication */
 const assert = require("assert");
 const fs = require("fs");
 const os = require("os");
@@ -792,6 +792,81 @@ async function verifyMatchingChecksAndCompare(page) {
 }
 
 /**
+ * An application that receives JWT service tickets signed with its own RSA key shows the JWT Service Tickets card with
+ * the public key CAS gives for it by its id, ready to copy and download; an application whose service tickets are not
+ * JWTs shows no such card.
+ *
+ * @param page the puppeteer page
+ */
+async function verifyJwtServiceTickets(page) {
+    await cas.separator();
+    const names = ["JwtTicketsExample", "PlainTicketsExample"];
+    await removeLeftoverApplications(page, names);
+    const property = (value) => ({"@class": "org.apereo.cas.services.DefaultRegisteredServiceProperty", values: ["java.util.HashSet", [value]]});
+    const ids = await page.evaluate(async (definitions) => {
+        const created = [];
+        for (const definition of definitions) {
+            const response = await fetch(CasActuatorEndpoints.registeredServices(), {
+                method: "POST",
+                headers: {"Content-Type": "application/json", "Accept": "application/json"},
+                body: JSON.stringify(definition)
+            });
+            created.push((await response.json()).id);
+        }
+        return created;
+    }, [{
+        "@class": "org.apereo.cas.services.CasRegisteredService",
+        serviceId: "^https://jwt.example.org/.*",
+        name: names[0],
+        description: "Receives JWT service tickets",
+        properties: {
+            "@class": "java.util.HashMap",
+            jwtAsServiceTicket: property("true"),
+            jwtAsServiceTicketSigningKey: property("file:${#environmentVars['PWD']}/ci/tests/puppeteer/scenarios/service-ticket-jwt-rsa/private.key")
+        }
+    }, {
+        "@class": "org.apereo.cas.services.CasRegisteredService",
+        serviceId: "^https://plain-tickets.example.org/.*",
+        name: names[1],
+        description: "Receives plain service tickets"
+    }]);
+    try {
+        const expected = await page.evaluate(async (id) => {
+            const response = await fetch(`${CasActuatorEndpoints.jwtTicketSigningPublicKey()}?id=${id}`, {headers: {"Accept": "text/plain"}});
+            return (await response.text()).trim();
+        }, ids[0]);
+        assert(expected.includes("BEGIN PUBLIC KEY"), `CAS gives the public key of the application by its id: ${expected}`);
+
+        await page.evaluate(() => fetchServices());
+        await page.waitForFunction((created) => created.every((id) => registeredServicesById.has(String(id))), {timeout: 30000}, ids);
+        await page.evaluate((id) => navigateToApplication(String(id)), ids[0]);
+        await page.waitForFunction(() => $("#applicationDetail").is(":visible") && $("#applicationDetailJwt").is(":visible")
+            && !$("#applicationDetailJwtActions").prop("hidden"), {timeout: 30000});
+        const card = await page.evaluate(() => ({
+            facts: $("#applicationDetailJwtFacts .palantir-application-detail__fact").toArray()
+                .map((fact) => [$(fact).find("dt").text(), $(fact).find("dd").text().trim()]),
+            copy: $("#applicationDetailJwtFacts [data-application-detail-copy]").attr("data-application-detail-copy"),
+            note: $("#applicationDetailJwtNote").prop("hidden")
+        }));
+        await cas.log(`JWT Service Tickets card: ${JSON.stringify(card.facts.map(([label, value]) => [label, value.slice(0, 40)]))}`);
+        const facts = Object.fromEntries(card.facts);
+        assert(facts["Signed With"] === "This application's own key", `Signed with its own key: ${facts["Signed With"]}`);
+        assert(facts.Encryption === "Off", `Not encrypted without an encryption key of its own: ${facts.Encryption}`);
+        assert(card.copy === expected, "The card copies the public key CAS gives for the application");
+        assert(card.note, "No note is shown next to the key");
+        await cas.screenshot(page);
+
+        await page.evaluate((id) => navigateToApplication(String(id)), ids[1]);
+        await page.waitForFunction((name) => $("#applicationDetail").is(":visible")
+            && $("#applicationDetailName").text() === name, {timeout: 30000}, names[1]);
+        assert(await page.evaluate(() => $("#applicationDetailJwt").prop("hidden")), "No JWT card for plain service tickets");
+        await cas.logg("The application page shows the public key of JWT service tickets, and no card for plain ones");
+    } finally {
+        await removeLeftoverApplications(page, names);
+    }
+}
+
+/**
  * Open the Applications page and wait until its table is built. A new visit lands on Home, and the applications
  * steps of this scenario need the table, the cards and the applications loaded.
  *
@@ -826,13 +901,15 @@ async function openApplications(page) {
 
     await waitForDashboard(page);
     await removeLeftoverApplications(page, ["HistoryExample", "ImportExample", "BulkExampleOne", "BulkExampleTwo", "BulkExampleThree",
-        "MultiImportOne", "MultiImportTwo", "MultiImportThree", "MatchExampleFirst", "MatchExampleSecond"]);
+        "MultiImportOne", "MultiImportTwo", "MultiImportThree", "MatchExampleFirst", "MatchExampleSecond", "JwtTicketsExample",
+        "PlainTicketsExample"]);
     await openApplications(page);
     await verifyServiceHistory(page);
     await verifyServiceImport(page, failures);
     await verifyApplicationBulkActions(page);
     await verifyEnableKeepsChain(page);
     await verifyMatchingChecksAndCompare(page);
+    await verifyJwtServiceTickets(page);
 
     if (failures.length > 0) {
         await cas.logr(`Browser reported ${failures.length} error(s):`);

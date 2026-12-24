@@ -781,12 +781,13 @@ The [MCP server](../installation/Admin-MCP-Server.html) offers more tools, promp
   failures, refused requests, locks and released records of the node with their breakdowns), and shows how
   many failed attempts and locks each throttled attempt had, when the first failure was made, and the endpoint, CAS node
   and tenant of the last one; the tenant only when attempts were made in a tenant.
-- {: .fixed data-area="ui"} [Palantir](../installation/Admin-Dashboard.html) sends OpenID Connect client credentials
-  in the encoding the token endpoint expects, filters audit records by their action before counting them, refreshes
-  Heimdall only while it is shown, escapes values from CAS in more of its messages and builds all of its pages with
-  values escaped by default, keeps the state of each page in the page's own scripts rather than in shared globals, no
-  longer shows a scrollbar inside a table header, and shows the client IP address on the System page in the same box as
-  the other server facts.
+- {: .fixed data-area="ui"} [Palantir](../installation/Admin-Dashboard.html) sends OpenID Connect client credentials in
+  the encoding the token endpoint expects, filters audit records by their action before counting them, refreshes
+  Heimdall only while it is shown, says when Heimdall refuses the credentials of a simulated authorization request
+  instead of reporting that CAS cannot be reached, escapes values from CAS in more of its messages and builds all of
+  its pages with values escaped by default, keeps the state of each page in the page's own scripts rather than in
+  shared globals, no longer shows a scrollbar inside a table header, and shows the client IP address on the System page
+  in the same box as the other server facts.
 
 ### Service Registries
 {: .fixed data-area="services"}

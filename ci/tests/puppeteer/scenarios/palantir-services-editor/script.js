@@ -3,7 +3,7 @@
    PalantirServiceEditor, PalantirServiceTemplates, PalantirClientSecretRotation, registeredServicesById,
    initializeDashboardTab, PalantirServiceEditGuard, mappedFieldValue, palantirSavedApplication,
    palantirArchiveCounts, palantirParseJson, palantirStringifyJson, flushServiceDefinition, PalantirScripts,
-   PalantirWizard, PalantirPages, PalantirApplications */
+   PalantirWizard, PalantirPages, PalantirApplications, PalantirLinks, editHeimdallResource */
 const assert = require("assert");
 const path = require("path");
 const cas = require("../../cas.js");
@@ -1912,6 +1912,60 @@ async function verifyChainedPolicies(page) {
     await page.waitForFunction(() => !$("#editServiceWizardDialog").dialog("isOpen"), {timeout: 15000});
 }
 
+/**
+ * The Heimdall page lists the authorizable resources CAS reads from the scenario's resource files, opens one for
+ * editing with its fields and its policy filled in and its namespace fixed, and runs an authorization request whose
+ * answer, a 401 with no body for a token CAS did not issue, is shown as a refusal of the credentials.
+ *
+ * @param page the puppeteer page
+ * @param failures the browser failures recorded so far; the refusal of the made-up token is expected and left out
+ */
+async function verifyHeimdallResources(page, failures) {
+    await cas.separator();
+    assert(await page.evaluate(() => PalantirLinks.follow("#access/heimdall-authorization")), "Palantir offers Heimdall Authorization");
+    await page.waitForFunction(() => $("#heimdall-tab").is(":visible")
+        && $("#heimdallResourcesTable").DataTable().rows().count() > 0, {timeout: 30000});
+    const rows = await page.evaluate(() => $("#heimdallResourcesTable").DataTable().rows().data().toArray()
+        .map((row) => ({namespace: row.namespace, id: String(row.resourceId)})));
+    await cas.log(`Heimdall resources: ${JSON.stringify(rows)}`);
+    assert(rows.some((row) => row.namespace === "REPORTS" && row.id === "1"), "The resource of the REPORTS file is listed");
+    assert(await page.evaluate(() => $("#heimdallResourcesTable tbody").text().includes("^/api/reports/.*")));
+
+    await page.evaluate(() => editHeimdallResource("REPORTS", 1));
+    await page.waitForFunction(() => $("#newHeimdallResourceDialog").dialog("instance") !== undefined
+        && $("#newHeimdallResourceDialog").dialog("isOpen") && $("#heimdallPolicies .heimdall-policy-card").length > 0, {timeout: 30000});
+    const edited = await page.evaluate(() => ({
+        title: $("#newHeimdallResourceDialog").dialog("option", "title"),
+        namespace: $("#heimdallResourceNamespace").val(),
+        fixed: $("#heimdallResourceNamespace").prop("readonly"),
+        id: $("#heimdallResourceId").val(),
+        pattern: $("#heimdallResourcePattern").val(),
+        method: $("#heimdallResourceMethod").val(),
+        policies: $("#heimdallPolicies .heimdall-policy-card").length
+    }));
+    await cas.log(`Heimdall resource being edited: ${JSON.stringify(edited)}`);
+    assert(edited.title === "Edit Authorizable Resource" && edited.namespace === "REPORTS" && edited.fixed);
+    assert(edited.id === "1" && edited.pattern === "^/api/reports/.*" && edited.method === "GET" && edited.policies === 1);
+    await cas.screenshot(page);
+    await page.evaluate(() => $("#newHeimdallResourceDialog").dialog("close"));
+    await page.waitForFunction(() => $("#newHeimdallResourceDialog").length === 0, {timeout: 10000});
+
+    const recorded = failures.length;
+    await cas.type(page, "#heimdallAuthorizationHeader", "Bearer not-issued-by-cas");
+    await cas.type(page, "#heimdallAuthorizationUri", "/api/reports/2026");
+    await cas.type(page, "#heimdallAuthorizationNamespace", "REPORTS");
+    await page.evaluate(() => $("#heimdallAuthorizationSimulationForm").trigger("submit"));
+    await page.waitForFunction(() => !$("#heimdallAuthorizationSubmitButton").prop("disabled")
+        && ace.edit("heimdallAuthorizationResponseEditor").getValue().trim() !== "", {timeout: 30000});
+    const answer = await page.evaluate(() => ace.edit("heimdallAuthorizationResponseEditor").getValue());
+    await cas.log(`Heimdall answer for a token CAS did not issue: ${answer}`);
+    const refusal = JSON.parse(answer);
+    assert(refusal.status === 401 && refusal.message.includes("Authorization header"), `The refusal is shown as such: ${answer}`);
+    failures.splice(recorded, failures.length - recorded,
+        ...failures.slice(recorded).filter((failure) => !failure.includes("/heimdall/authorize")));
+    await cas.logg("Heimdall lists the resources, opens one for editing and shows the answer of an authorization request");
+}
+
 (async () => {
     const browser = await cas.newBrowser(cas.browserOptions());
     const page = await cas.newPage(browser);
@@ -1949,6 +2003,7 @@ async function verifyChainedPolicies(page) {
     await verifyEditorHandoffs(page);
     await verifyClientSecretRotation(page);
     await verifyOidcKeyOperations(page);
+    await verifyHeimdallResources(page, failures);
 
     if (failures.length > 0) {
         await cas.logr(`Browser reported ${failures.length} error(s):`);

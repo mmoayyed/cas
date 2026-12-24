@@ -101,6 +101,11 @@ General view, theme and template rules are in the `cas-ui` skill.
   Entries for the text typed itself (a username, an address, a ticket id) come from `typedEntries`; a ticket id is
   never remembered (`isSecret`: ticket ids and JWT-shaped tokens; an entry with `remembered: false`).
 - Save a file the browser built or fetched with `savePalantirFile(blob, name)` (palantir-utils.js).
+- Never ask for something CAS may not have and let it answer 404: scenarios count every failed request. A Micrometer
+  counter exists only once something was counted, so read the meter names (`GET metrics`) and skip absent meters, as
+  `PalantirMetrics` and `PalantirThrottlingSummary.names` do. Health checks are off in CAS unless turned on: the dashboard
+  configuration's `healthContributors` lists the ones CAS has (`DashboardController`, named as the health endpoint names
+  them, `PalantirOverview.healthCheckName`); read `health/<name>` only when it is listed.
 - A polled table refreshes through `replacePalantirTableRows(table, rows, draw)`: one `rows.add`, one draw, and nothing
   at all when the rows equal what it shows. `highlightElements(root)` highlights only the code blocks in `root`; log
   panes carry `hljs nohighlight` and are never highlighted. The log file is read with `Range` requests from where the
