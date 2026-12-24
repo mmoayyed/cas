@@ -259,6 +259,21 @@ class PalantirApplicationDetail {
     }
 
     /**
+     * How a member of a chained access strategy is named on the page: its kind, and for a chain within the chain,
+     * whether all of its own members must allow access or any one of them is enough.
+     *
+     * @param member the member strategy
+     * @returns {string} its name
+     */
+    static chainMemberName(member) {
+        const kind = PalantirApplicationDetail.policyName(member?.["@class"], "RegisteredServiceAccessStrategy") || "Unknown";
+        if (!PalantirApplicationAccess.isChain(member)) {
+            return kind;
+        }
+        return `${kind}: ${PalantirApplicationAccess.isAndChain(member) ? "All Must Allow" : "Any One Allows"}`;
+    }
+
+    /**
      * Who may use the application and how, as its definition says, in short sections: whether it can be used and takes
      * part in single sign-on, the attributes it requires with their values, its multifactor providers and the
      * attributes it is given, with the names they are given as.
@@ -283,7 +298,7 @@ class PalantirApplicationDetail {
         const kind = PalantirApplicationDetail.policyName(strategy["@class"], "RegisteredServiceAccessStrategy");
         if (PalantirApplicationAccess.isChain(strategy)) {
             const members = (PalantirApplicationAccess.entries(strategy.strategies) ?? [])
-                .map(member => PalantirApplicationDetail.policyName(member?.["@class"], "RegisteredServiceAccessStrategy") || "Unknown");
+                .map(member => PalantirApplicationDetail.chainMemberName(member));
             sections.push(section("Access Strategy", null, chips(members), $("<p>", {
                 class: "is-muted",
                 text: PalantirApplicationAccess.isAndChain(strategy) ? "All of these must allow access." : "Any one of these is enough to allow access."
@@ -354,8 +369,7 @@ class PalantirApplicationDetail {
     static attributeRules(strategy, label = "") {
         if (PalantirApplicationAccess.isChain(strategy)) {
             return (PalantirApplicationAccess.entries(strategy.strategies) ?? []).flatMap((member, index) => {
-                const kind = PalantirApplicationDetail.policyName(member?.["@class"], "RegisteredServiceAccessStrategy");
-                const place = `Strategy ${index + 1}${kind ? ` · ${kind}` : ""}`;
+                const place = `Strategy ${index + 1} · ${PalantirApplicationDetail.chainMemberName(member)}`;
                 return PalantirApplicationDetail.attributeRules(member, label ? `${label} › ${place}` : place);
             });
         }

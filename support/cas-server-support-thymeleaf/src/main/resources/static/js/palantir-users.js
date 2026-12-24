@@ -930,18 +930,19 @@ class PalantirUserLookup {
     }
 
     /**
-     * The verifiable credentials of a user that carry a status: each one's configuration, status, client and expiry, and,
-     * when the Authentication page is offered, a button to change their status there.
+     * The verifiable credentials of a user that carry a status: each one's configuration, status, the application that
+     * obtained it, named as on the Authentication page, and expiry, and, when the Authentication page is offered, a
+     * button to change their status there.
      *
      * @param entries the status list entries
      * @param username the user
      * @returns {string} the card's content
      */
     static credentialsCard(entries, username) {
-        const labels = {VALID: "Valid", SUSPENDED: "Suspended", INVALID: "Revoked"};
         const rows = entries.map(entry => ({
             primary: entry.credentialConfigurationId,
-            secondary: [labels[entry.status] ?? entry.status, `through ${entry.clientId}`,
+            secondary: [PalantirCredentialStatus.STATUSES[entry.status]?.label ?? entry.status,
+                `issued through ${PalantirCredentialStatus.client(entry.clientId)}`,
                 Number(entry.expiresAt) > 0 ? `expires ${PalantirUserLookup.when(new Date(Number(entry.expiresAt) * 1000).toISOString())}` : null]
         }));
         const manage = PalantirPages.available(Tabs.AUTHENTICATION) ? `

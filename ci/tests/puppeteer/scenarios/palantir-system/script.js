@@ -1101,7 +1101,7 @@ async function verifyLinks(page) {
     assert(facts.chained === "Single Sign-On Decided by Script", "A chain of participation policies counts its script");
     assert(JSON.stringify(facts.rules) === JSON.stringify([
         {label: "Strategy 1 · Default", required: ["memberOf"], rejected: 0, all: true},
-        {label: "Strategy 2 · Chaining › Strategy 1 · Default", required: ["cn", "mail"], rejected: 1, all: false}
+        {label: "Strategy 2 · Chaining: All Must Allow › Strategy 1 · Default", required: ["cn", "mail"], rejected: 1, all: false}
     ]), `Chained access strategies show each member's attribute rules: ${JSON.stringify(facts.rules)}`);
     const raced = await page.evaluate(async (serviceId) => {
         const opening = openTopApplication(serviceId);

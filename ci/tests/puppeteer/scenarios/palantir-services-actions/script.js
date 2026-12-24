@@ -1,7 +1,8 @@
 /* global $, CAS_FEATURES, CasActuatorEndpoints, registeredServicesById, PalantirServiceHistory, Swal,
    applicationRowContext, fetchServices, notyf, PalantirApplicationAccess, Tabs, PalantirApplicationSelection,
    importServiceFiles, importServiceFile, palantirParseJson, PalantirScripts, PalantirLinks,
-   PalantirApplicationChecks, PalantirApplications, PalantirWizard, PalantirPages, navigateToApplication */
+   PalantirApplicationChecks, PalantirApplications, PalantirWizard, PalantirPages, navigateToApplication,
+   PalantirApplicationDetail */
 const assert = require("assert");
 const fs = require("fs");
 const os = require("os");
@@ -626,6 +627,16 @@ async function verifyEnableKeepsChain(page) {
     await cas.log(`Disabled: ${outcome.disabled}, chain given back as it was: ${outcome.same}`);
     assert(outcome.disabled);
     assert(outcome.same);
+
+    const members = await page.evaluate(() => {
+        const chain = (operator) => ({"@class": PalantirApplicationAccess.CHAINING, operator,
+            strategies: ["java.util.ArrayList", [{"@class": PalantirApplicationAccess.DEFAULT}]]});
+        return [chain("OR"), chain("AND"), {"@class": PalantirApplicationAccess.DEFAULT}]
+            .map((member) => PalantirApplicationDetail.chainMemberName(member));
+    });
+    await cas.log(`Chain members on the application page: ${JSON.stringify(members)}`);
+    assert(members[0].endsWith(": Any One Allows") && members[1].endsWith(": All Must Allow") && !members[2].includes(":"),
+        `A chain within a chain says whether all or any of its members must allow access: ${members}`);
 }
 
 /**

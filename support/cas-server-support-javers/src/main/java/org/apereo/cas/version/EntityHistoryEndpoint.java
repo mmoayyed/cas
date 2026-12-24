@@ -12,6 +12,7 @@ import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.enums.ParameterIn;
 import lombok.extern.slf4j.Slf4j;
 import lombok.val;
+import org.jspecify.annotations.Nullable;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.boot.actuate.endpoint.Access;
 import org.springframework.boot.actuate.endpoint.annotation.Endpoint;
@@ -60,7 +61,7 @@ public class EntityHistoryEndpoint extends BaseCasRestActuatorEndpoint {
             name = "limit", in = ParameterIn.QUERY)
     })
     public ResponseEntity<List<HistoricalEntity>> historyByServiceId(@PathVariable final long id,
-                                                                     @RequestParam(required = false) final Integer limit) {
+                                                                     @RequestParam(required = false) @Nullable final Integer limit) {
         val repository = objectVersionRepository.getObject();
         return findRegisteredService(servicesManager.getObject(), id)
             .map(registeredService -> limit != null && limit > 0
