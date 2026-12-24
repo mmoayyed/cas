@@ -7,7 +7,10 @@ import org.apereo.cas.audit.spi.MockAuditTrailManager;
 import org.apereo.cas.authentication.CoreAuthenticationTestUtils;
 import org.apereo.cas.authentication.credential.OneTimeTokenCredential;
 import org.apereo.cas.authentication.credential.UsernamePasswordCredential;
+import org.apereo.cas.authentication.principal.attribute.PersonAttributeDao;
+import org.apereo.cas.authentication.principal.attribute.PersonAttributes;
 import org.apereo.cas.configuration.CasConfigurationProperties;
+import org.apereo.cas.notifications.CommunicationsManager;
 import org.apereo.cas.support.events.authentication.CasAuthenticationTransactionCompletedEvent;
 import org.apereo.cas.support.events.authentication.CasAuthenticationTransactionFailureEvent;
 import org.apereo.cas.test.CasTestExtension;
@@ -17,6 +20,7 @@ import org.apereo.cas.throttle.AuthenticationThrottlingExecutionPlanConfigurer;
 import org.apereo.cas.throttle.AuthenticationThrottlingHealthIndicator;
 import org.apereo.cas.throttle.AuthenticationThrottlingMetrics;
 import org.apereo.cas.throttle.ConcurrentThrottledSubmissionsStore;
+import org.apereo.cas.throttle.ThrottledSubmissionNotificationReceiver;
 import org.apereo.cas.throttle.ThrottledSubmissionsStatistics;
 import org.apereo.cas.util.InetAddressUtils;
 import io.micrometer.core.instrument.MeterRegistry;
@@ -390,6 +394,58 @@ class ThrottledSubmissionFailureRecordingTests {
         assertTrue(Double.isNaN(statistics.getRecords()));
         assertTrue(Double.isNaN(statistics.getLockedRecords()));
         verify(failing).count();
+    }
+
+    /**
+     * A user whose failures turn into a throttle is told by email in the background, once for as long as its locks
+     * are remembered however many of its keys lock; a record without a username, or a user without attributes, is not
+     * told, and nothing is looked up while no email or SMS settings are defined. A client address that is no IP
+     * address, as a request header may carry, is told as unknown, and the values of an HTML email are escaped.
+     *
+     * @throws Throwable the throwable
+     */
+    @Test
+    void verifyLockedUserIsNotifiedOnce() throws Throwable {
+        assertNotNull(applicationContext.getBean("throttledSubmissionNotificationReceiver", ThrottledSubmissionReceiver.class));
+        val properties = new CasConfigurationProperties();
+        properties.getAuthn().getThrottle().getMail().setFrom("cas@example.org").setSubject("Locked")
+            .setText("Locked ${username} from ${clientIpAddress} after ${failures} failures");
+        val manager = mock(CommunicationsManager.class);
+        when(manager.isMailSenderDefined()).thenReturn(true);
+        val person = mock(PersonAttributes.class);
+        when(person.getAttributes()).thenReturn(Map.of("mail", List.of("casuser@example.org")));
+        val repository = mock(PersonAttributeDao.class);
+        when(repository.getPerson("casuser")).thenReturn(person);
+        val notifier = new ThrottledSubmissionNotificationReceiver(properties,
+            new StaticListableBeanFactory(Map.of("manager", manager)).getBeanProvider(CommunicationsManager.class),
+            new StaticListableBeanFactory(Map.of("repository", repository)).getBeanProvider(PersonAttributeDao.class));
+        val locked = ThrottledSubmission.builder().key("10.50.0.1;casuser").username("casuser").clientIpAddress("10.50.0.1")
+            .failures(3).value(ZonedDateTime.now(ZoneOffset.UTC)).expiration(ZonedDateTime.now(ZoneOffset.UTC).plusMinutes(1)).build();
+        notifier.receive(locked);
+        notifier.receive(locked.withKey("10.50.0.3;casuser").withClientIpAddress("10.50.0.3"));
+        notifier.receive(locked.withKey("10.50.0.1").withUsername(null));
+        notifier.receive(locked.withKey("10.50.0.2;nobody").withUsername("nobody"));
+        verify(manager, timeout(5000)).email(argThat(request -> List.of("casuser@example.org").equals(request.getRecipients())
+            && Strings.CS.equals(request.getBody(), "Locked casuser from 10.50.0.1 after 3 failures")));
+        verify(repository, timeout(5000)).getPerson("nobody");
+        verify(manager, after(500).times(1)).email(any());
+        verify(repository, times(1)).getPerson("casuser");
+
+        val silent = mock(PersonAttributeDao.class);
+        new ThrottledSubmissionNotificationReceiver(new CasConfigurationProperties(),
+            new StaticListableBeanFactory(Map.of("manager", manager)).getBeanProvider(CommunicationsManager.class),
+            new StaticListableBeanFactory(Map.of("repository", silent)).getBeanProvider(PersonAttributeDao.class)).receive(locked);
+        verify(silent, after(500).never()).getPerson(anyString());
+
+        val html = new CasConfigurationProperties();
+        html.getAuthn().getThrottle().getMail().setFrom("cas@example.org").setSubject("Locked").setHtml(true)
+            .setText("<p>${username} from ${clientIpAddress} at ${endpoint}</p>");
+        new ThrottledSubmissionNotificationReceiver(html,
+            new StaticListableBeanFactory(Map.of("manager", manager)).getBeanProvider(CommunicationsManager.class),
+            new StaticListableBeanFactory(Map.of("repository", repository)).getBeanProvider(PersonAttributeDao.class))
+            .receive(locked.withClientIpAddress("account suspended, see https://example.net").withEndpoint("/cas/<b>login</b>"));
+        verify(manager, timeout(5000)).email(argThat(request -> Strings.CS.equals(request.getBody(),
+            "<p>casuser from unknown at /cas/&lt;b&gt;login&lt;/b&gt;</p>")));
     }
 
     /**

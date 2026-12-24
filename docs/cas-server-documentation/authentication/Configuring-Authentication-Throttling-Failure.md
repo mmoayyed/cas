@@ -111,13 +111,29 @@ throttling are on; it is down when the store cannot be read, since every throttl
 at most every 15 seconds, and a store that cannot be read is not read again for as long; counting locked records reads
 every record of a store kept in memory or in Redis, while the other stores count them with a query.
 
+CAS can tell users by [email](../notifications/Sending-Email-Configuration.html) or [SMS](../notifications/SMS-Messaging-Configuration.html)
+that failed attempts for their username from a client address turned into a throttle, so that they learn of someone
+guessing their password, or of their own mistakes, before they are surprised by it. The count of a username from every
+client address refuses attempts without such a throttle, and is not told. The email address and phone number are read
+from the user's attributes, as the attribute repository finds them for the username, and the message may refer to
+`${username}`, `${clientIpAddress}`, `${failures}`, `${endpoint}`, `${lastFailure}` and `${lockedUntil}`; a client
+address that is not an IP address, as a request header may carry, is told as `unknown`, and the values are escaped in
+an HTML email. Give the message in a file or template rather than inline in CAS properties, where these references
+would be resolved against the CAS properties and the environment, such as an environment variable named `USERNAME`,
+before the message is sent. A user is told at most once on each CAS node for as long as earlier locks are remembered,
+or for the lock window or the failure range when locks do not grow, however many of their keys lock, so that locking a
+user from many addresses does not flood them; each CAS node tells on its own, and every user whose password is guessed
+until a throttle is told, so plan for the cost of SMS accordingly. Messages are sent in the background, and a throttled
+request never waits for them. Nothing is sent until email or SMS settings for it are defined through CAS properties;
+failures of multifactor token forms and other attempts that name no confirmed username are not told.
+
 Enable the following module in your configuration overlay:
 
 {% include_cached casmodule.html group="org.apereo.cas" module="cas-server-support-throttle" %}
 
 ## Configuration
 
-{% include_cached casproperties.html properties="cas.authn.throttle" includes=".hazelcast,.core,.schedule,.failure" %}
+{% include_cached casproperties.html properties="cas.authn.throttle" includes=".hazelcast,.core,.schedule,.failure,.mail,.sms" %}
 
 ## Actuator Endpoints
 

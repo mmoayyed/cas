@@ -94,6 +94,11 @@ description: "Gradle build logic and CI: configuration and build cache, Isolated
   the javadoc and tests jars, with their signatures and checksums, made the snapshot upload of about 430 modules take
   well over an hour at four parallel uploads. Releases still publish all of them; the Central Portal requires javadoc
   and sources for releases, not for snapshots.
+- Snapshot publications are not signed either (`project-conventions` signs only when not `publishSnapshots`): the
+  Central Portal does not validate snapshots, and each signature adds an `.asc` file plus four checksum files to upload.
+  `uploadSnapshotsParallelism` (system property, default 4) sets how many files nmcp uploads at once;
+  `ci/release.sh` passes `SNAPSHOT_UPLOAD_PARALLELISM`. Raising it is the lever most likely to bring back Central 429s,
+  so change it one run at a time.
 - `ci/release.sh --split` uploads the release to the Central Publisher API as size-capped bundles (`uploadSplitRelease`,
   same code on master and 8.0.x). Bundles must be zipped from inside the bundle root so entries start with `org/…`
   (zipping `build/nmcp/zip/org` from the repo root bakes the path in and Central rejects it); the function verifies the

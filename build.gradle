@@ -51,7 +51,7 @@ if (publishFlag) {
             publishingType = centralPortalPublishingType
             validationTimeout.set(Duration.ZERO)
             publishingTimeout.set(Duration.ZERO)
-            uploadSnapshotsParallelism.set(4)
+            uploadSnapshotsParallelism.set(CasBuildSettings.uploadSnapshotsParallelism(project))
         }
     }
     CasBuildSettings.includedProjectPaths(project)

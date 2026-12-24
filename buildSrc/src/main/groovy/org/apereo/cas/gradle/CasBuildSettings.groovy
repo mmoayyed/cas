@@ -114,6 +114,16 @@ final class CasBuildSettings {
         stringProperty(project, 'publishingType', 'AUTOMATIC')
     }
 
+    /**
+     * How many files a snapshot publication uploads to Maven Central at the same time.
+     *
+     * @param project the project whose providers track the lookup as a build input
+     * @return the number of concurrent snapshot uploads, 4 unless defined otherwise
+     */
+    static int uploadSnapshotsParallelism(final Project project) {
+        Integer.parseInt(stringProperty(project, 'uploadSnapshotsParallelism', '4'))
+    }
+
     static boolean isSkipBootifulArtifact(final Project project) {
         isFlagEnabled(project, 'skipBootifulArtifact')
     }

@@ -85,8 +85,10 @@ if (CasProjectConventions.shouldBePublished(project)) {
     plugins.withId('maven-publish') {
         CasBuildSettings.configureSigning(project, signing)
 
-        publishing.publications.withType(MavenPublication).configureEach { publication ->
-            signing.sign(publication)
+        if (!publishSnapshots) {
+            publishing.publications.withType(MavenPublication).configureEach { publication ->
+                signing.sign(publication)
+            }
         }
     }
 }

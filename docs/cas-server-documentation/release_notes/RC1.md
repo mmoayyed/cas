@@ -816,6 +816,10 @@ The [MCP server](../installation/Admin-MCP-Server.html) offers more tools, promp
   login and protocol endpoints as well as the MCP and administrative endpoints, with a
   gauge of the records it keeps, and a health indicator that tells how many records are kept and locked and is down when
   their store cannot be read.
+- {: .new} [Authentication throttling](../authentication/Configuring-Authentication-Throttling-Failure.html) can tell
+  users by email or SMS that failed attempts for their username from a client address turned into a throttle, at most
+  once per user for as long as earlier locks are remembered, from the email address and phone number in their attributes
+  (`cas.authn.throttle.mail`{: .cas-setting}, `cas.authn.throttle.sms`{: .cas-setting}).
 - {: .new} The throttles actuator endpoint and the [admin dashboard](../installation/Admin-Dashboard.html) list and
   unlock the throttled attempts of a client IP address, alone or with a username, as the MCP server already did.
 - {: .fixed} [Authentication throttling](../authentication/Configuring-Authentication-Throttling-Failure.html)
@@ -1036,7 +1040,8 @@ The [MCP server](../installation/Admin-MCP-Server.html) offers more tools, promp
 ## Other Stuff
 
 - {: .changed data-area="project"} SNAPSHOT builds published to Maven Central no longer include the javadoc and tests
-  jars of each module, which makes publishing them much faster. Releases still include both.
+  jars of each module and are no longer signed, which makes publishing them much faster. Releases still include both
+  jars and remain signed.
 - {: .fixed data-area="operations"} The [audit log](../audits/Audits.html) escapes line breaks and other control
   characters in the values it writes as lines of text, so that a value a client supplies, such as a username, can no
   longer forge audit entries of its own. A failed [basic authentication](../authentication/Basic-Authentication.html)

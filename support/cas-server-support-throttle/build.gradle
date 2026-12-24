@@ -21,6 +21,7 @@ dependencies {
     implementation project(":core:cas-server-core-authentication-throttle")
 
     implementation project(":support:cas-server-support-throttle-core")
+    implementation project(":core:cas-server-core-notifications-api")
 
     testImplementation project(":core:cas-server-core")
     testImplementation project(":core:cas-server-core-notifications")

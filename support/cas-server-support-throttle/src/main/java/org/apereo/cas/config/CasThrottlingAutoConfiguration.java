@@ -2,8 +2,11 @@ package org.apereo.cas.config;
 
 import module java.base;
 import org.apereo.cas.audit.AuditTrailExecutionPlan;
+import org.apereo.cas.authentication.principal.PrincipalResolver;
+import org.apereo.cas.authentication.principal.attribute.PersonAttributeDao;
 import org.apereo.cas.configuration.CasConfigurationProperties;
 import org.apereo.cas.configuration.features.CasFeatureModule;
+import org.apereo.cas.notifications.CommunicationsManager;
 import org.apereo.cas.throttle.AbstractThrottledSubmissionHandlerInterceptorAdapter;
 import org.apereo.cas.throttle.AuthenticationThrottlingExecutionPlan;
 import org.apereo.cas.throttle.AuthenticationThrottlingExecutionPlanConfigurer;
@@ -20,12 +23,14 @@ import org.apereo.cas.throttle.ThrottledRequestFilter;
 import org.apereo.cas.throttle.ThrottledRequestResponseHandler;
 import org.apereo.cas.throttle.ThrottledSubmissionHandlerConfigurationContext;
 import org.apereo.cas.throttle.ThrottledSubmissionHandlerEndpoint;
+import org.apereo.cas.throttle.ThrottledSubmissionNotificationReceiver;
 import org.apereo.cas.throttle.ThrottledSubmissionsStatistics;
 import org.apereo.cas.util.spring.beans.BeanCondition;
 import org.apereo.cas.util.spring.beans.BeanSupplier;
 import org.apereo.cas.util.spring.boot.ConditionalOnFeatureEnabled;
 import org.apereo.cas.web.support.ThrottledSubmission;
 import org.apereo.cas.web.support.ThrottledSubmissionHandlerInterceptor;
+import org.apereo.cas.web.support.ThrottledSubmissionReceiver;
 import org.apereo.cas.web.support.ThrottledSubmissionsStore;
 import io.micrometer.core.instrument.Gauge;
 import io.micrometer.core.instrument.MeterRegistry;
@@ -153,6 +158,18 @@ public class CasThrottlingAutoConfiguration {
         @ConditionalOnMissingBean(name = "authenticationThrottlingSuccessListener")
         public AuthenticationThrottlingSuccessListener authenticationThrottlingSuccessListener() {
             return new AuthenticationThrottlingSuccessListener();
+        }
+
+        @Bean
+        @RefreshScope(proxyMode = ScopedProxyMode.DEFAULT)
+        @ConditionalOnMissingBean(name = "throttledSubmissionNotificationReceiver")
+        public ThrottledSubmissionReceiver<ThrottledSubmission> throttledSubmissionNotificationReceiver(
+            final CasConfigurationProperties casProperties,
+            @Qualifier(CommunicationsManager.BEAN_NAME)
+            final ObjectProvider<CommunicationsManager> communicationsManager,
+            @Qualifier(PrincipalResolver.BEAN_NAME_ATTRIBUTE_REPOSITORY)
+            final ObjectProvider<PersonAttributeDao> attributeRepository) {
+            return new ThrottledSubmissionNotificationReceiver(casProperties, communicationsManager, attributeRepository);
         }
 
     }

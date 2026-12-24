@@ -1,0 +1,32 @@
+{
+  "dependencies": "throttle",
+  "conditions": {
+    "docker": "true"
+  },
+  "properties": [
+    "--cas.server.name=https://localhost:8443",
+    "--cas.server.prefix=${cas.server.name}/cas",
+
+    "--cas.authn.throttle.core.username-parameter=username",
+    "--cas.authn.throttle.failure.threshold=2",
+    "--cas.authn.throttle.failure.range-seconds=10",
+
+    "--cas.authn.throttle.mail.from=cas@apereo.org",
+    "--cas.authn.throttle.mail.subject=Sign-in Locked",
+    "--cas.authn.throttle.mail.attribute-name=mail",
+    "--cas.authn.throttle.mail.text=file:${PWD}/ci/tests/puppeteer/scenarios/${SCENARIO}/mail.txt",
+
+    "--cas.authn.throttle.sms.from=3477465300",
+    "--cas.authn.throttle.sms.attribute-name=phone",
+    "--cas.authn.throttle.sms.text=file:${PWD}/ci/tests/puppeteer/scenarios/${SCENARIO}/sms.txt",
+    "--cas.sms-provider.rest.url=http://localhost:5617",
+
+    "--cas.authn.attribute-repository.stub.attributes.mail=casuser@apereo.org",
+    "--cas.authn.attribute-repository.stub.attributes.phone=13477465342",
+
+    "--spring.mail.host=localhost",
+    "--spring.mail.port=25000"
+  ],
+  "jvmArgs": "-Djava.net.preferIPv4Stack=true -Djava.net.preferIPv4Addresses=true",
+  "initScript": "${PWD}/ci/tests/mail/run-mail-server.sh"
+}

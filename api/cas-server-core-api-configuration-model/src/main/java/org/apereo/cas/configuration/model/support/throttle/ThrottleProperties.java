@@ -1,7 +1,9 @@
 package org.apereo.cas.configuration.model.support.throttle;
 
 import module java.base;
+import org.apereo.cas.configuration.model.support.email.EmailProperties;
 import org.apereo.cas.configuration.model.support.quartz.SchedulingProperties;
+import org.apereo.cas.configuration.model.support.sms.SmsProperties;
 import org.apereo.cas.configuration.support.RequiresModule;
 import lombok.Getter;
 import lombok.Setter;
@@ -76,6 +78,20 @@ public class ThrottleProperties implements Serializable {
      */
     @NestedConfigurationProperty
     private SchedulingProperties schedule = new SchedulingProperties();
+
+    /**
+     * Email settings to tell users that their failed attempts turned into a throttle, sent to the address found
+     * in the attributes of the user.
+     */
+    @NestedConfigurationProperty
+    private EmailProperties mail = new EmailProperties();
+
+    /**
+     * SMS settings to tell users that their failed attempts turned into a throttle, sent to the phone number found
+     * in the attributes of the user.
+     */
+    @NestedConfigurationProperty
+    private SmsProperties sms = new SmsProperties();
 
     public ThrottleProperties() {
         schedule.setEnabled(true);
