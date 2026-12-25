@@ -1,5 +1,5 @@
 {
-  "dependencies": "throttle,throttle-hazelcast,reports",
+  "dependencies": "throttle,throttle-hazelcast,hazelcast-monitor,reports",
   "properties": [
     "--cas.server.name=https://localhost:8443",
     "--cas.server.prefix=${cas.server.name}/cas",
@@ -7,11 +7,14 @@
     "--cas.monitor.endpoints.endpoint.defaults.access=ANONYMOUS",
     "--management.endpoints.web.exposure.include=*",
     "--management.endpoints.access.default=UNRESTRICTED",
+    "--management.endpoint.health.show-details=always",
+    "--management.health.hazelcastHealthIndicator.enabled=true",
 
     "--cas.authn.throttle.schedule.enabled=false",
-    
+
     "--cas.authn.throttle.failure.threshold=2",
     "--cas.authn.throttle.failure.range-seconds=90",
+    "--cas.authn.throttle.hazelcast.map-name=casThrottledLogins",
 
     "--logging.level.org.apereo.cas.web.support=info"
   ]

@@ -1,13 +1,9 @@
 {
-  "dependencies": "reports,palantir,audit-jdbc,throttle,interrupt-webflow,consent-webflow,passwordless-webflow,gauth,simple-mfa,qr-authentication,webauthn,duo,trusted-mfa,surrogate-webflow,discovery-profile",
+  "dependencies": "reports,palantir,audit-jdbc,interrupt-webflow,consent-webflow,passwordless-webflow,gauth,webauthn,duo,trusted-mfa,surrogate-webflow,discovery-profile",
   "conditions": {
     "env": "DUO_SECURITY_ADMIN_SKEY,DUO_SECURITY_ADMIN_IKEY,DUO_SECURITY_UNIVERSAL_PROMPT_SKEY,DUO_SECURITY_UNIVERSAL_PROMPT_IKEY,DUO_SECURITY_API_HOST"
   },
   "properties": [
-    "--cas.authn.throttle.failure.threshold=2",
-    "--cas.authn.throttle.failure.range-seconds=60",
-    "--cas.authn.throttle.schedule.enabled=false",
-
     "--cas.server.name=https://localhost:8443",
     "--cas.server.prefix=${cas.server.name}/cas",
 
@@ -16,23 +12,17 @@
 
     "--cas.authn.surrogate.simple.surrogates.casuser=banderson,jsmith",
     "--cas.authn.attribute-repository.stub.attributes.mail=casuser@example.org",
-    "--cas.authn.qr.json.location=file:${java.io.tmpdir}/${SCENARIO}-qr-devices-${random.uuid}.json",
     "--cas.authn.passwordless.accounts.json.location=file:${PWD}/ci/tests/puppeteer/scenarios/${SCENARIO}/accounts.json",
 
     "--spring.security.user.name=casadmin",
     "--spring.security.user.password=password",
     "--spring.security.user.roles=ADMIN",
 
-    "--cas.http-web-request.header.content-security-policy=",
-
     "--cas.authn.mfa.duo[0].duo-admin-secret-key=${#environmentVars['DUO_SECURITY_ADMIN_SKEY']}",
     "--cas.authn.mfa.duo[0].duo-admin-integration-key=${#environmentVars['DUO_SECURITY_ADMIN_IKEY']}",
     "--cas.authn.mfa.duo[0].duo-secret-key=${#environmentVars['DUO_SECURITY_UNIVERSAL_PROMPT_SKEY']}",
     "--cas.authn.mfa.duo[0].duo-integration-key=${#environmentVars['DUO_SECURITY_UNIVERSAL_PROMPT_IKEY']}",
     "--cas.authn.mfa.duo[0].duo-api-host=${#environmentVars['DUO_SECURITY_API_HOST']}",
-
-    "--management.health.authenticationThrottling.enabled=true",
-    "--management.endpoint.health.show-details=always",
 
     "--cas.monitor.endpoints.endpoint.defaults.access=ANONYMOUS",
     "--management.endpoints.web.exposure.include=*",

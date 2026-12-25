@@ -464,6 +464,9 @@ class OidcFederationDefaultTrustChainResolverTests {
          * A host that never answers is abandoned at the deadline and its connection closed: given the time a request
          * normally has, it is remembered as unreachable, as a trust anchor that hangs must be; given less, because the
          * resolution used up its time, it is not, since that tells nothing about the host, and the resolution cannot tell.
+         * The connection must be closed by the abandonment, not by the read timeout of the request, which would close it
+         * five seconds after it was opened; how long that takes is measured from the connection, so that a busy machine
+         * that schedules the test late does not fail it.
          */
         @Test
         void verifySilentHostIsAbandonedAtTheDeadline() throws Exception {
@@ -473,9 +476,10 @@ class OidcFederationDefaultTrustChainResolverTests {
                 val entityId = new EntityID("https://localhost:%s".formatted(silent.getLocalPort()));
                 val closedByClient = executor.submit(() -> {
                     try (val socket = silent.accept()) {
-                        socket.setSoTimeout(5_000);
+                        val accepted = System.nanoTime();
+                        socket.setSoTimeout(15_000);
                         socket.getInputStream().transferTo(OutputStream.nullOutputStream());
-                        return Boolean.TRUE;
+                        return Duration.ofNanos(System.nanoTime() - accepted);
                     }
                 });
                 val started = Instant.now(Clock.systemUTC());
@@ -487,7 +491,9 @@ class OidcFederationDefaultTrustChainResolverTests {
                     return null;
                 });
                 assertTrue(Duration.between(started, Instant.now(Clock.systemUTC())).toMillis() < 3_000);
-                assertTrue(closedByClient.get(3, TimeUnit.SECONDS), "The connection is closed once the request is abandoned");
+                val openFor = closedByClient.get(15, TimeUnit.SECONDS);
+                assertTrue(openFor.toMillis() < 4_500,
+                    () -> "The connection is closed once the request is abandoned, not by its read timeout, but was open for " + openFor);
                 new OidcFederationResolutionLimiter(new OidcFederationProperties()).execute(() -> {
                     assertThrows(ResolveException.class, () -> retriever.fetchEntityConfiguration(entityId));
                     assertTrue(OidcFederationResolutionLimiter.currentBudget().orElseThrow().getUnreachableCount(entityId.getValue()) > 0);

@@ -1251,7 +1251,8 @@ class PalantirFederationKeys {
     }
 
     /**
-     * Revoke a key once the operator confirms it and gives the reason, and read the keys again.
+     * Revoke a key once the operator confirms it and gives the reason, and read the keys and the entity configuration
+     * again: revoking the current key makes the future key sign it.
      *
      * @param kid the key id
      * @returns {Promise<void>} resolved once the keys are read again, or the operator declined
@@ -1284,6 +1285,7 @@ class PalantirFederationKeys {
             }
         }
         await PalantirFederationKeys.read();
+        PalantirFederationEntity.read();
     }
 
     /**

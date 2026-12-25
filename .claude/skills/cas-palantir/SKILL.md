@@ -300,7 +300,7 @@ General view, theme and template rules are in the `cas-ui` skill.
 - After a scenario answers a SweetAlert2 question, it waits for `.swal2-container` to leave the page before clicking
   anything else: the backdrop fades out (`swal2-backdrop-hide`) and takes clicks until it is removed, which drops the
   next click on a slower CI runner. Asking the same question again is the worst case: a check on the dialog's title then
-  passes against the closing dialog, whose buttons no longer answer (`palantir-search-users`, unlocking twice).
+  passes against the closing dialog, whose buttons no longer answer (`palantir-users`, unlocking twice).
 
 ## Escaping server values and session security
 
@@ -341,13 +341,16 @@ General view, theme and template rules are in the `cas-ui` skill.
   markup (a progress width) goes in `data-palantir-style="width: 40%"`, which palantir-utils.js applies through the
   style object. The dashboard's server-side settings are the JSON block `#palantirDashboardConfiguration`, read through
   `PalantirDashboardConfiguration`; add a setting there as a JSON member, not as a script.
-- palantir-access, palantir-system and palantir-services-editor run under CAS's default content security policy (no
-  empty `content-security-policy` override); palantir-access also fails on any policy violation. Keep Palantir free of
+- Every Palantir scenario runs under CAS's default content security policy (no empty `content-security-policy`
+  override); palantir-access, palantir-login-cas, palantir-mcp-server and palantir-mcp-signin also fail on any policy
+  violation. Keep Palantir free of
   scripts from other hosts and of workers not served by CAS or made from a blob.
 - There is one escaper, `escapePalantirMarkup` in palantir-utils.js; do not add file-local `escapeHtml` helpers.
   DataTables renders every column as HTML, hidden ones included: a column of plain text declares
   `render: palantirTextColumn` and its rows hold the raw value (so sorting, searching and group rows see the real
   text); a column that holds built markup escapes each value with `escapePalantirMarkup` or `palantirCode`.
+- To check a Palantir Copy button in a scenario, replace `navigator.clipboard.writeText` on the page for the click and
+  restore it: headless Chrome grants no clipboard access (`palantir-system`, Copy Entity ID).
 - jQuery UI dialog titles (`title`, `dialog("option", "title", …)`) are set as text: never escape what goes in them,
   or `&` shows as `&amp;`. Swal is the opposite: `title` is markup, `titleText` is text.
 - Descriptions from configuration metadata may carry markup: show them with `sanitizePalantirHtml` and search them
@@ -525,7 +528,8 @@ General view, theme and template rules are in the `cas-ui` skill.
   error, since puppeteer counts console errors.
 - The Entity Configuration inner tab (`PalantirFederationEntity`) reads `${prefix}/oidc/.well-known/openid-federation`
   as text and decodes the JWT in the browser (no signature check: CAS signed it); the signing `kid` is matched to the
-  `states` of `oidcFederationJwks`, and rotating or retiring keys reads it again. Entity types other than
+  `states` of `oidcFederationJwks`, and rotating, retiring or revoking keys reads it again (revoking the current key makes
+  the future key sign it; `palantir-system` asserts the new kid without a reload). Entity types other than
   `federation_entity` show their addresses only; the rest is behind View JSON.
 - The Federation Keys inner tab (`PalantirFederationKeys`) reads `oidcFederationJwks`, whose `states` map gives each
   published key's lifecycle state; Nimbus `toJWKSet()` drops the custom `state`, so the endpoint answers it apart.

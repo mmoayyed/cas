@@ -56,7 +56,34 @@ description: "Write and review puppeteer scenarios (ci/tests/puppeteer/scenarios
   `page.$eval(selector, (element) => element.click())`: `page.click` scrolls to the button and clicks its position, and a
   redraw in between moves the page under it (`palantir-login`, the New logger button after a reset).
 
+- A second `cas.newBrowser` while one is open fails in CI with "The browser is already running for .../user-data-dir",
+  since both share the Chromium profile; open a second session with `browser.createBrowserContext()` instead
+  (`authn-throttle-mfa-tokens`).
+- Assert a file Palantir saves through a CDP session on the browser target: `Browser.setDownloadBehavior` with
+  `behavior: "allow"`, a `fs.mkdtempSync` folder and `eventsEnabled: true`, then read the file `Browser.downloadWillBegin`
+  names once `Browser.downloadProgress` reports `completed` (`palantir-services-actions`, Download Public Key).
+
 ## Server behavior to assert
+
+- Throttling scenarios vary the client address by sending `X-Forwarded-For` from the page (`page.setExtraHTTPHeaders`,
+  or a fresh browser context per address) and from Node requests alike, with documentation addresses (203.0.113.x,
+  198.51.100.x); the embedded Tomcat's remote IP valve resolves it. Do not also set
+  `cas.audit.engine.alternate-client-addr-header-name` to it (`authn-throttle-per-account`, `actuator-form-login`,
+  `palantir-users`). The scenarios clear the throttles at their start, and `palantir-users` picks a random address per
+  step, so in-process retries never share records.
+- Multifactor token forms post no username, so failed codes are throttled under the bare client-address key (no
+  `unconfirmed;` prefix, no username): they hold back only requests that name no username, and another user's success
+  does not clear them. `unconfirmed;<address>` appears only when a request names a username that is not the one that
+  failed (`authn-throttle-mfa-tokens`).
+- Once a lock window (`throttle-window-seconds`) is set, locks grow by default (`throttle-window-multiplier=2`,
+  `max-throttle-window-seconds=PT1H`): a key locked again
+  while its earlier lock is remembered stays locked twice as long, and a successful sign-in removes the record and resets
+  growth (`authn-throttle-lock-window`). Parallel bad REST logins are counted up front: of ten at once, no more than the
+  threshold get 401 (`authn-throttle-with-rest`).
+- An unsupported `code_challenge_method` (or a challenge without a method, which asks for `plain`) is refused for any
+  client, and a public client without an S256 challenge too; both are answered with `invalid_request` at the redirect
+  URI, so assert `error_description` (`Code challenge method is not supported`) to prove which check refused it
+  (`oidc-authzcode-pkce-login`).
 
 - The `statistics` endpoint keeps its ticket counts for 15 seconds, and Palantir reads them once when the Tickets page
   opens. A scenario that ends or creates sessions just before checking the counts polls `PalantirTicketBrowser.count()`
@@ -129,7 +156,9 @@ description: "Write and review puppeteer scenarios (ci/tests/puppeteer/scenarios
   calling the verify URL, and a reCAPTCHA v3 score equal to the threshold is refused. Trusted-device storages drop expired
   records on every read, so the cleaner is only observable in the backend itself (the JSON file).
 - `palantir-login` was split by dashboard area into `palantir-login` (home, tabs, settings, shortcuts),
-  `palantir-search-users` (command palette, user lookup, interrupt inquiry, throttles), `palantir-services-editor` (wizard,
+  `palantir-search-users` (command palette, user lookup, interrupt inquiry; it needs the Duo secrets), `palantir-users`
+  (no Duo: Throttles page summary after real failures, unlock by user and by address, QR Code Devices, Simple MFA Issue
+  Token), `palantir-services-editor` (wizard,
   plain editor, edit conflicts, MFA policy, Heimdall resources from its `heimdall/` files), `palantir-services-saml` (metadata
   import and health), `palantir-services-actions` (history, compare, restore, duplicate, import, bulk actions, the JWT
   Service Tickets card with `token-tickets`) and `palantir-system` (read-only endpoints, modules, metrics,
@@ -312,6 +341,9 @@ description: "Write and review puppeteer scenarios (ci/tests/puppeteer/scenarios
 
 ## Actuator endpoint coverage in scenarios
 
+- The Hazelcast health check (`hazelcast-monitor`, `management.health.hazelcastHealthIndicator.enabled=true`) lists every
+  configured map (`getConfig().getMapConfigs()`) by name with its size, including the throttle map `cas.authn.throttle.hazelcast.map-name` names
+  (`authn-throttle-with-ipaddress-hazelcast`).
 - CAS turns every health indicator off (`management.health.defaults.enabled=false`) and switches a few back on by name,
   so a scenario that asserts a health component enables it itself: `management.health.<name>.enabled=true`, the name
   given to `@ConditionalOnEnabledHealthIndicator` (`authenticationThrottling` in `authn-throttle-with-username`). A

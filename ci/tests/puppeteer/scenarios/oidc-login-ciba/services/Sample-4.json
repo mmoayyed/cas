@@ -1,0 +1,15 @@
+{
+  "@class": "org.apereo.cas.services.OidcRegisteredService",
+  "clientId": "clientnociba",
+  "clientSecret": "secret",
+  "serviceId": "^https://localhost:9859/anything/clientnociba",
+  "name": "Sample",
+  "description": "This application is not allowed the CIBA grant",
+  "id": 4,
+  "scopes" : [ "java.util.HashSet", [ "profile", "email", "openid" ] ],
+  "supportedGrantTypes": [ "java.util.HashSet", [ "authorization_code", "refresh_token" ] ],
+  "backchannelTokenDeliveryMode": "poll",
+  "backchannelClientNotificationEndpoint": "https://localhost:9859/anything/cibanogrant",
+  "backchannelUserCodeParameterSupported": true,
+  "generateRefreshToken": true
+}

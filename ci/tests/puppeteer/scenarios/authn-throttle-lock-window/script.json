@@ -9,6 +9,8 @@
     "--cas.authn.throttle.failure.threshold=2",
     "--cas.authn.throttle.failure.range-seconds=5",
     "--cas.authn.throttle.failure.throttle-window-seconds=PT12S",
+    "--cas.authn.throttle.failure.throttle-window-multiplier=2",
+    "--cas.authn.throttle.failure.max-throttle-window-seconds=PT30S",
 
     "--cas.monitor.endpoints.endpoint.defaults.access=ANONYMOUS",
     "--management.endpoints.web.exposure.include=throttles",

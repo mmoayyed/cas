@@ -11,8 +11,6 @@
     "--spring.security.user.password=password",
     "--spring.security.user.roles=ADMIN",
 
-    "--cas.http-web-request.header.content-security-policy=",
-
     "--cas.service-registry.core.init-from-json=true",
 
     "--cas.spring.cloud.mongo.uri=mongodb://root:secret@localhost:27017/cas?authSource=admin",

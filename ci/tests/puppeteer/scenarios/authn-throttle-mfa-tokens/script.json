@@ -1,0 +1,22 @@
+{
+  "dependencies": "throttle,gauth",
+
+  "properties": [
+    "--cas.server.name=https://localhost:8443",
+    "--cas.server.prefix=${cas.server.name}/cas",
+
+    "--cas.authn.accept.users=casuser::Mellon,jdoe::Mellon",
+
+    "--cas.authn.mfa.gauth.crypto.enabled=false",
+    "--cas.authn.mfa.gauth.json.location=file:${TMPDIR}/${SCENARIO}-accounts.json",
+
+    "--cas.authn.throttle.core.username-parameter=username",
+    "--cas.authn.throttle.failure.threshold=3",
+    "--cas.authn.throttle.failure.range-seconds=60",
+
+    "--cas.monitor.endpoints.endpoint.defaults.access=ANONYMOUS",
+    "--management.endpoints.web.exposure.include=throttles",
+    "--management.endpoints.access.default=UNRESTRICTED"
+  ],
+  "initScript": "${PWD}/ci/tests/puppeteer/scenarios/${SCENARIO}/init.sh"
+}

@@ -14,8 +14,6 @@
     "--spring.security.user.password=password",
     "--spring.security.user.roles=ADMIN",
 
-    "--cas.http-web-request.header.content-security-policy=",
-
     "--cas.authn.saml-idp.core.entity-id=https://cas.apereo.org/saml/idp",
     "--cas.authn.saml-idp.metadata.file-system.location=file:${PWD}/ci/tests/puppeteer/scenarios/${SCENARIO}/saml-md",
 

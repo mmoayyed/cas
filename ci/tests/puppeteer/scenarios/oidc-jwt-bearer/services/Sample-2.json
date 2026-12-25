@@ -1,0 +1,13 @@
+{
+  "@class": "org.apereo.cas.services.OidcRegisteredService",
+  "clientId": "client2",
+  "clientSecret": "secret",
+  "serviceId": "^https://localhost:9859/anything/client2",
+  "name": "Sample",
+  "id": 2,
+  "description": "Sample Service that is not allowed the JWT bearer grant",
+  "jwks": "file:${#environmentVars['PWD']}/ci/tests/puppeteer/scenarios/${#environmentVars['SCENARIO']}/keystore.json",
+  "scopes" : [ "java.util.HashSet", [ "openid", "profile", "email" ] ],
+  "supportedGrantTypes": [ "java.util.HashSet", [ "authorization_code", "refresh_token" ] ],
+  "generateRefreshToken": true
+}

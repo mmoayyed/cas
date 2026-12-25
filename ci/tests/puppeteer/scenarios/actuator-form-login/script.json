@@ -1,5 +1,5 @@
 {
-  "dependencies": "reports",
+  "dependencies": "reports,throttle",
   "properties": [
     "--cas.server.name=https://localhost:8443",
     "--cas.server.prefix=${cas.server.name}/cas",
@@ -7,7 +7,12 @@
     "--cas.monitor.endpoints.endpoint.info.access=AUTHENTICATED",
     "--cas.monitor.endpoints.form-login-enabled=true",
     "--management.endpoint.info.access=UNRESTRICTED",
-    "--management.endpoints.web.exposure.include=info",
+    "--management.endpoints.web.exposure.include=info,throttles",
+    "--cas.monitor.endpoints.endpoint.throttles.access=ANONYMOUS",
+    "--management.endpoint.throttles.access=UNRESTRICTED",
+
+    "--cas.authn.throttle.failure.threshold=2",
+    "--cas.authn.throttle.failure.range-seconds=30",
 
     "--spring.security.user.name=casuser",
     "--spring.security.user.password=Mellon",

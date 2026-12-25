@@ -803,17 +803,34 @@ async function verifyMatchingChecksAndCompare(page) {
 }
 
 /**
- * An application that receives JWT service tickets signed with its own RSA key shows the JWT Service Tickets card with
- * the public key CAS gives for it by its id, ready to copy and download; an application whose service tickets are not
- * JWTs shows no such card.
+ * The JWT Service Tickets card of an application page, in each of its states:
+ * <ul>
+ *     <li>an application that signs with its own RSA key shows the public key CAS gives for it by its id, ready to copy,
+ *     and Download Public Key saves it as a PEM file;</li>
+ *     <li>one with only an encryption key of its own gets unsigned tickets: the card says so and asks CAS for no key;</li>
+ *     <li>a disabled application is given no tickets: the card says so and asks CAS for no key;</li>
+ *     <li>one with no keys of its own makes its tickets with the keys of CAS, as the token settings of CAS decide, and the
+ *     card shows what CAS gives for it: a public key, or a note that CAS publishes none;</li>
+ *     <li>an application whose service tickets are not JWTs shows no such card.</li>
+ * </ul>
  *
+ * @param browser the puppeteer browser
  * @param page the puppeteer page
  */
-async function verifyJwtServiceTickets(page) {
+async function verifyJwtServiceTickets(browser, page) {
     await cas.separator();
-    const names = ["JwtTicketsExample", "PlainTicketsExample"];
+    const names = ["JwtTicketsExample", "PlainTicketsExample", "JwtTicketsEncryptedOnly", "JwtTicketsDisabled", "JwtTicketsCasKeys"];
     await removeLeftoverApplications(page, names);
     const property = (value) => ({"@class": "org.apereo.cas.services.DefaultRegisteredServiceProperty", values: ["java.util.HashSet", [value]]});
+    const signingKey = "file:${#environmentVars['PWD']}/ci/tests/puppeteer/scenarios/service-ticket-jwt-rsa/private.key";
+    const application = (name, path, description, properties, extra = {}) => ({
+        "@class": "org.apereo.cas.services.CasRegisteredService",
+        serviceId: `^https://${path}.example.org/.*`,
+        name,
+        description,
+        ...(properties ? {properties: {"@class": "java.util.HashMap", ...properties}} : {}),
+        ...extra
+    });
     const ids = await page.evaluate(async (definitions) => {
         const created = [];
         for (const definition of definitions) {
@@ -825,22 +842,49 @@ async function verifyJwtServiceTickets(page) {
             created.push((await response.json()).id);
         }
         return created;
-    }, [{
-        "@class": "org.apereo.cas.services.CasRegisteredService",
-        serviceId: "^https://jwt.example.org/.*",
-        name: names[0],
-        description: "Receives JWT service tickets",
-        properties: {
-            "@class": "java.util.HashMap",
+    }, [
+        application(names[0], "jwt", "Receives JWT service tickets", {
             jwtAsServiceTicket: property("true"),
-            jwtAsServiceTicketSigningKey: property("file:${#environmentVars['PWD']}/ci/tests/puppeteer/scenarios/service-ticket-jwt-rsa/private.key")
+            jwtAsServiceTicketSigningKey: property(signingKey)
+        }),
+        application(names[1], "plain-tickets", "Receives plain service tickets"),
+        application(names[2], "jwt-encrypted-only", "Receives encrypted JWT service tickets that are not signed", {
+            jwtAsServiceTicket: property("true"),
+            jwtAsServiceTicketEncryptionKey: property("MTIzNDU2Nzg5MDEyMzQ1Njc4OTAxMjM0NTY3ODkwMTI"),
+            jwtAsServiceTicketEncryptionAlg: property("A128CBC-HS256")
+        }),
+        application(names[3], "jwt-disabled", "Receives JWT service tickets, but is disabled", {
+            jwtAsServiceTicket: property("true"),
+            jwtAsServiceTicketSigningKey: property(signingKey)
+        }, {accessStrategy: {"@class": "org.apereo.cas.services.DefaultRegisteredServiceAccessStrategy", enabled: false}}),
+        application(names[4], "jwt-cas-keys", "Receives JWT service tickets made with the keys of CAS", {
+            jwtAsServiceTicket: property("true")
+        })
+    ]);
+    const asked = [];
+    const onRequest = (request) => {
+        if (request.url().includes("/jwtTicketSigningPublicKey")) {
+            asked.push(new URL(request.url()).searchParams.get("id"));
         }
-    }, {
-        "@class": "org.apereo.cas.services.CasRegisteredService",
-        serviceId: "^https://plain-tickets.example.org/.*",
-        name: names[1],
-        description: "Receives plain service tickets"
-    }]);
+    };
+    page.on("request", onRequest);
+    const card = () => page.evaluate(() => ({
+        facts: Object.fromEntries($("#applicationDetailJwtFacts .palantir-application-detail__fact").toArray()
+            .map((fact) => [$(fact).find("dt").text(), $(fact).find("dd").text().trim()])),
+        copy: $("#applicationDetailJwtFacts [data-application-detail-copy]").attr("data-application-detail-copy") ?? null,
+        note: $("#applicationDetailJwtNote").prop("hidden") ? null : $("#applicationDetailJwtNote").text(),
+        actions: !$("#applicationDetailJwtActions").prop("hidden")
+    }));
+    const open = async (index, ready) => {
+        await page.evaluate((id) => navigateToApplication(String(id)), ids[index]);
+        await page.waitForFunction((name) => $("#applicationDetail").is(":visible") && $("#applicationDetailName").text() === name,
+            {timeout: 30000}, names[index]);
+        await page.waitForFunction(ready, {timeout: 30000});
+        const shown = await card();
+        await cas.log(`JWT Service Tickets card of ${names[index]}: ${JSON.stringify({...shown, copy: shown.copy?.slice(0, 40),
+            facts: Object.fromEntries(Object.entries(shown.facts).map(([label, value]) => [label, value.slice(0, 60)]))})}`);
+        return shown;
+    };
     try {
         const expected = await page.evaluate(async (id) => {
             const response = await fetch(`${CasActuatorEndpoints.jwtTicketSigningPublicKey()}?id=${id}`, {headers: {"Accept": "text/plain"}});
@@ -850,21 +894,12 @@ async function verifyJwtServiceTickets(page) {
 
         await page.evaluate(() => fetchServices());
         await page.waitForFunction((created) => created.every((id) => registeredServicesById.has(String(id))), {timeout: 30000}, ids);
-        await page.evaluate((id) => navigateToApplication(String(id)), ids[0]);
-        await page.waitForFunction(() => $("#applicationDetail").is(":visible") && $("#applicationDetailJwt").is(":visible")
-            && !$("#applicationDetailJwtActions").prop("hidden"), {timeout: 30000});
-        const card = await page.evaluate(() => ({
-            facts: $("#applicationDetailJwtFacts .palantir-application-detail__fact").toArray()
-                .map((fact) => [$(fact).find("dt").text(), $(fact).find("dd").text().trim()]),
-            copy: $("#applicationDetailJwtFacts [data-application-detail-copy]").attr("data-application-detail-copy"),
-            note: $("#applicationDetailJwtNote").prop("hidden")
-        }));
-        await cas.log(`JWT Service Tickets card: ${JSON.stringify(card.facts.map(([label, value]) => [label, value.slice(0, 40)]))}`);
-        const facts = Object.fromEntries(card.facts);
-        assert(facts["Signed With"] === "This application's own key", `Signed with its own key: ${facts["Signed With"]}`);
-        assert(facts.Encryption === "Off", `Not encrypted without an encryption key of its own: ${facts.Encryption}`);
-        assert(card.copy === expected, "The card copies the public key CAS gives for the application");
-        assert(card.note, "No note is shown next to the key");
+        const own = await open(0, () => $("#applicationDetailJwt").is(":visible") && !$("#applicationDetailJwtActions").prop("hidden"));
+        assert(own.facts["Signed With"] === "This application's own key", `Signed with its own key: ${own.facts["Signed With"]}`);
+        assert(own.facts.Encryption === "Off", `Not encrypted without an encryption key of its own: ${own.facts.Encryption}`);
+        assert(own.copy === expected, "The card copies the public key CAS gives for the application");
+        assert(own.note === null, "No note is shown next to the key");
+        await verifyJwtPublicKeyDownload(browser, page, ids[0], expected);
         await cas.screenshot(page);
 
         await page.evaluate((id) => navigateToApplication(String(id)), ids[1]);
@@ -872,8 +907,86 @@ async function verifyJwtServiceTickets(page) {
             && $("#applicationDetailName").text() === name, {timeout: 30000}, names[1]);
         assert(await page.evaluate(() => $("#applicationDetailJwt").prop("hidden")), "No JWT card for plain service tickets");
         await cas.logg("The application page shows the public key of JWT service tickets, and no card for plain ones");
+
+        const unsigned = await open(2, () => $("#applicationDetailJwt").is(":visible") && !$("#applicationDetailJwtNote").prop("hidden"));
+        assert(unsigned.facts["Signed With"] === "Not signed", `Tickets with only an encryption key are not signed: ${unsigned.facts["Signed With"]}`);
+        assert(unsigned.facts.Encryption === "This application's own key · A128CBC-HS256", `Encrypted with its own key: ${unsigned.facts.Encryption}`);
+        assert(unsigned.note === "The tickets are not signed, so there is no key to verify them with.", unsigned.note);
+        assert(!unsigned.actions && unsigned.copy === null && !("Public Key" in unsigned.facts), "No key is offered for unsigned tickets");
+        await cas.logg("An application with only an encryption key of its own gets unsigned tickets, and the card says so");
+
+        const disabled = await open(3, () => $("#applicationDetailJwt").is(":visible") && !$("#applicationDetailJwtNote").prop("hidden"));
+        assert(disabled.facts["Signed With"] === "This application's own key", disabled.facts["Signed With"]);
+        assert(disabled.note === "The application is disabled, so CAS gives it no tickets.", disabled.note);
+        assert(!disabled.actions && disabled.copy === null, "No key is offered for a disabled application");
+        await cas.logg("A disabled application is given no tickets, and the card says so");
+        await cas.sleep(1000);
+        assert(!asked.includes(String(ids[2])) && !asked.includes(String(ids[3])),
+            `No key is asked for unsigned tickets or a disabled application: ${JSON.stringify(asked)}`);
+
+        const [answer, casKeys] = await Promise.all([
+            page.waitForResponse((response) => response.url().includes("/jwtTicketSigningPublicKey")
+                && new URL(response.url()).searchParams.get("id") === String(ids[4]), {timeout: 30000}),
+            open(4, () => $("#applicationDetailJwt").is(":visible") && (!$("#applicationDetailJwtActions").prop("hidden")
+                || /publishes no public key|could not be read/.test($("#applicationDetailJwtNote").text())))
+        ]);
+        const published = (await answer.text()).trim();
+        await cas.log(`CAS gives for an application without keys of its own: ${published === "" ? "no public key" : published.slice(0, 40)}`);
+        assert(casKeys.facts["Signed With"] === "The signing key of CAS", `Signed with the key of CAS: ${casKeys.facts["Signed With"]}`);
+        assert(casKeys.facts.Encryption === "As the token settings of CAS decide", `Encrypted as CAS decides: ${casKeys.facts.Encryption}`);
+        if (published === "") {
+            assert(casKeys.note === "CAS publishes no public key for these tickets; their signing key is not an RSA key, or CAS does not sign them.",
+                casKeys.note);
+            assert(!casKeys.actions && casKeys.copy === null, "No key is offered when CAS publishes none");
+        } else {
+            assert(casKeys.copy === published && casKeys.actions && casKeys.note === null, "The card shows the public key of CAS");
+        }
+        await cas.logg("An application without keys of its own makes its tickets with the keys of CAS, and the card shows what CAS publishes");
     } finally {
+        page.off("request", onRequest);
         await removeLeftoverApplications(page, names);
+    }
+}
+
+/**
+ * Download Public Key on the JWT Service Tickets card saves the public key the card shows as a PEM file named after the
+ * application.
+ *
+ * @param browser the puppeteer browser
+ * @param page the puppeteer page
+ * @param id the id of the application shown
+ * @param expected the public key CAS gives for the application
+ */
+async function verifyJwtPublicKeyDownload(browser, page, id, expected) {
+    const folder = fs.mkdtempSync(path.join(os.tmpdir(), "palantir-jwt-key-"));
+    const session = await browser.target().createCDPSession();
+    try {
+        await session.send("Browser.setDownloadBehavior", {behavior: "allow", downloadPath: folder, eventsEnabled: true});
+        const names = new Map();
+        const downloaded = new Promise((resolve, reject) => {
+            const timer = setTimeout(() => reject(new Error("The public key was not downloaded")), 30000);
+            session.on("Browser.downloadWillBegin", (event) => names.set(event.guid, event.suggestedFilename));
+            session.on("Browser.downloadProgress", (event) => {
+                if (event.state === "completed") {
+                    clearTimeout(timer);
+                    resolve(names.get(event.guid));
+                } else if (event.state === "canceled") {
+                    clearTimeout(timer);
+                    reject(new Error("The download of the public key was canceled"));
+                }
+            });
+        });
+        await page.click("#applicationDetailJwtDownload");
+        const name = await downloaded;
+        const saved = fs.readFileSync(path.join(folder, name), "utf8");
+        await cas.log(`Downloaded ${name}: ${saved.length} characters`);
+        assert(name === `application-${id}-jwt-public-key.pem`, `The file is named after the application: ${name}`);
+        assert(saved.trim() === expected, "The file holds the public key CAS gives for the application");
+        await cas.logg(`Download Public Key saves ${name}`);
+    } finally {
+        await session.send("Browser.setDownloadBehavior", {behavior: "default"}).catch(() => null);
+        await session.detach().catch(() => null);
+        fs.rmSync(folder, {recursive: true, force: true});
     }
 }
 
@@ -913,14 +1026,14 @@ async function openApplications(page) {
     await waitForDashboard(page);
     await removeLeftoverApplications(page, ["HistoryExample", "ImportExample", "BulkExampleOne", "BulkExampleTwo", "BulkExampleThree",
         "MultiImportOne", "MultiImportTwo", "MultiImportThree", "MatchExampleFirst", "MatchExampleSecond", "JwtTicketsExample",
-        "PlainTicketsExample"]);
+        "PlainTicketsExample", "JwtTicketsEncryptedOnly", "JwtTicketsDisabled", "JwtTicketsCasKeys"]);
     await openApplications(page);
     await verifyServiceHistory(page);
     await verifyServiceImport(page, failures);
     await verifyApplicationBulkActions(page);
     await verifyEnableKeepsChain(page);
     await verifyMatchingChecksAndCompare(page);
-    await verifyJwtServiceTickets(page);
+    await verifyJwtServiceTickets(browser, page);
 
     if (failures.length > 0) {
         await cas.logr(`Browser reported ${failures.length} error(s):`);

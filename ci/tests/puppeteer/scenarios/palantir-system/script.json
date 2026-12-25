@@ -19,6 +19,7 @@
     "--cas.authn.oidc.federation.role=OPENID_PROVIDER",
     "--cas.authn.oidc.federation.jwks-file=file:${#systemProperties['java.io.tmpdir']}/palantir-federation.jwks",
     "--cas.authn.oidc.federation.authority-hints[0]=https://trustanchor",
+    "--cas.authn.oidc.federation.trust-marks[0]=file:${PWD}/ci/tests/puppeteer/scenarios/${SCENARIO}/trust-mark.jwt",
 
     "--cas.monitor.endpoints.endpoint.defaults.access=ANONYMOUS",
     "--management.endpoints.web.exposure.include=*",

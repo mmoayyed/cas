@@ -103,7 +103,8 @@ description: "Review and change CAS actuator endpoints: the security filter chai
   and `casConfig` `/retrieve`. Treat these as ReDoS/CPU-exhaustion boundaries. Failed administrative
   logins (actuator HTTP Basic answered with 401, the admin login form) are throttled per client address by
   `CasAdministrativeLoginThrottleFilter` (`admin;<address>` records in the throttle store, 429 with `Retry-After`); the
-  endpoints themselves are not rate limited.
+  endpoints themselves are not rate limited. A successful administrative login does not clear those failures, so a
+  scenario that fails admin logins clears the throttles at its start (`actuator-form-login`).
 - No actuator endpoint carries `@Audit`. Session destruction, service deletion, key rotation,
   configuration mutation and token minting all happen without an Inspektr record. Check for this
   before claiming an administrative action is traceable.

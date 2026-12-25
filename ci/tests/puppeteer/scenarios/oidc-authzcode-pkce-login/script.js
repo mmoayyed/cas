@@ -2,15 +2,38 @@
 const cas = require("../../cas.js");
 const assert = require("assert");
 
+async function verifyUnsupportedCodeChallengeMethodIsRefused(page, redirectUrl, codeChallenge, codeChallengeMethod) {
+    let url = "https://localhost:8443/cas/oidc/authorize?response_type=code&client_id=client&scope=openid%20email%20profile"
+        + `&redirect_uri=${redirectUrl}&code_challenge=${codeChallenge}&nonce=3d3a7457f9ad3&state=R3fu53d`;
+    if (codeChallengeMethod !== undefined) {
+        url += `&code_challenge_method=${codeChallengeMethod}`;
+    }
+    await cas.log(`Navigating to ${url}`);
+    await cas.goto(page, url);
+    await cas.sleep(1000);
+    await cas.assertPageUrlStartsWith(page, redirectUrl);
+    assert.equal(await cas.assertParameter(page, "error"), "invalid_request");
+    assert.equal(await cas.assertParameter(page, "error_description"), "Code challenge method is not supported");
+    assert.equal(await cas.assertParameter(page, "state"), "R3fu53d");
+    await cas.assertMissingParameter(page, "code");
+}
+
 (async () => {
     const browser = await cas.newBrowser(cas.browserOptions());
     const page = await cas.newPage(browser);
+    await cas.gotoLogout(page);
 
     const redirectUrl = "https://localhost:9859/anything/cas";
     const codeChallenge = "cwr1RXW4wcqyi0Eq9h1tD2tliFRYf36HMqG0lumwCtE";
     const codeVerifier = "zkuyfY0CcG1yuVojREYwtbnpjOsOleD.OWkBpNVTHKyABMJ0ly_ZKTeOi."
         + "STPvshXsHyShcyAzm6z4ThKr2Y91RKFLvmOkJEiBhaSzIp~YHH3wkrzlB6m~y8h~td_pPg";
     const clientId = "client";
+
+    await cas.log("A code challenge without a method asks for plain, which is not supported by default, and is refused");
+    await verifyUnsupportedCodeChallengeMethodIsRefused(page, redirectUrl, codeChallenge);
+    await cas.log("A code challenge with the unsupported method S512 is refused");
+    await verifyUnsupportedCodeChallengeMethodIsRefused(page, redirectUrl, codeChallenge, "S512");
+    await cas.separator();
     const url = `https://localhost:8443/cas/oidc/authorize?response_type=code&client_id=${clientId}&scope=`
         + `openid%20email%20profile%20address%20phone&redirect_uri=${redirectUrl}&code_challenge=${codeChallenge}`
         + "&code_challenge_method=S256&nonce=3d3a7457f9ad3&state=1735fd6c43c14";

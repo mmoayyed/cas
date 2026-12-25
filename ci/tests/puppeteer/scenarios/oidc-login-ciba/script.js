@@ -37,6 +37,24 @@ async function verifyUnknownResourceIsRefused(clientId = "clientpoll", clientSec
     });
 }
 
+async function verifyClientWithoutGrantIsRefused(clientId = "clientnociba", clientSecret = "secret") {
+    let url = `https://localhost:8443/cas/oidc/oidcCiba?scope=${encodeURIComponent("openid profile")}`;
+    url += `&login_hint=${encodeURIComponent("casuser@apereo.org")}`;
+    url += "&binding_message=HelloFromCAS&requested_expiry=60";
+    const authzHeader = `Basic ${Buffer.from(`${clientId}:${clientSecret}`).toString("base64")}`;
+    await cas.doPost(url, "", {
+        "Authorization": authzHeader,
+        "Content-Type": "application/x-www-form-urlencoded"
+    }, (res) => {
+        throw `A CIBA request from a client without the CIBA grant must be refused: ${JSON.stringify(res.data)}`;
+    }, (error) => {
+        assert(error.response !== undefined, `Expected an error response but got ${error}`);
+        assert.equal(error.response.status, 400);
+        assert.equal(error.response.data.error, "unauthorized_client");
+        assert(error.response.data.auth_req_id === undefined, "No CIBA request may be recorded");
+    });
+}
+
 async function verifyDeliveryMode(clientId = "client", deliveryMode = "push",
     userCode = "393515b9-4bb0-43ef-9973-91f3c3236ffe", clientSecret = "secret", resource = undefined) {
     await cas.log(`Attempting to verify CIBA delivery mode ${deliveryMode} with user code ${userCode} for client ID ${clientId}`);
@@ -251,6 +269,10 @@ async function verifyExpiredRequest(clientId = "clientpoll", clientSecret = "sec
 
         await cas.log("A CIBA request for a resource the client may not request is refused");
         await verifyUnknownResourceIsRefused();
+        await cas.separator();
+
+        await cas.log("A CIBA request from a client whose grant types leave out CIBA is refused");
+        await verifyClientWithoutGrantIsRefused();
 
         server.close(() => cas.log("Exiting server..."));
     });

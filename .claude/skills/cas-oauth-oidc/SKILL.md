@@ -147,6 +147,9 @@ description: "CAS OAuth2/OIDC protocol behavior: token endpoint errors, RFC 8707
 - The CIBA grant names any user in `login_hint`, so it is held to the same rule at both ends: `OidcCibaController` answers
   `400 unauthorized_client` before recording a request, and `OidcAccessTokenCibaGrantRequestValidator` throws
   `OAuth20UnauthorizedClientException`, for a client whose `supportedGrantTypes` leave out `urn:openid:params:grant-type:ciba`.
+  End to end only the backchannel refusal is observable (`oidc-login-ciba`, `clientnociba`): no `auth_req_id` can be
+  recorded for such a client, so its token requests get `invalid_grant`. The JWT bearer grant does not refuse a reused
+  assertion `jti` (unlike `OidcJwtAuthenticator` for client assertions); `oidc-jwt-bearer` still sends a random one.
 - Dynamic registration accepts `policy_uri` and `tos_uri` only as `http`/`https` URLs with a host (they become links on the
   consent page; the logo is only an `img` source and is not checked for its scheme), and `post_logout_redirect_uris` only
   when `OAuth20Utils.isNavigableUrl` accepts them (no `javascript`, `data` or `vbscript` scheme; fragments are fine) and

@@ -19,6 +19,8 @@ const cas = require("../../cas.js");
 
 const DASHBOARD_URL = "https://localhost:8443/cas/palantir/dashboard";
 
+const TRUST_MARK_TYPE = "https://trustanchor/trust-marks/certified-provider";
+
 const TABS = [
     {index: 0, label: "Applications", button: "#applicationsTabButton", tabs: "applications-tabs", tables: ["applicationsTable", "entityHistoryTable"]},
     {index: 1, label: "System", button: "#systemTabButton", tabs: "system-tabs", tables: ["systemTable", "httpRequestMappingsTable"]},
@@ -1534,13 +1536,163 @@ async function verifyFederationEntity(page) {
     assert(shown.facts.Role === "OpenID Provider");
     assert(shown.facts["Signed With"].startsWith(shown.current) && shown.facts["Signed With"].includes("Current"),
         `Signed with the current key ${shown.current}: ${shown.facts["Signed With"]}`);
-    assert(["Authority Hints", "Federation Entity", "OpenID Provider"].every((card) => shown.cards.includes(card)), `Cards: ${shown.cards}`);
+    assert(["Authority Hints", "Trust Marks", "Federation Entity", "OpenID Provider"].every((card) => shown.cards.includes(card)), `Cards: ${shown.cards}`);
+    const marks = await page.evaluate(() => $("#oidcFederationEntityCards section").toArray()
+        .filter((section) => $(section).find("h4").text().trim() === "Trust Marks")
+        .flatMap((section) => $(section).find("dt").toArray()
+            .map((term) => ({type: term.textContent.trim(), detail: $(term).next("dd").text().replace(/\s+/g, " ").trim()}))));
+    await cas.log(`Trust marks: ${JSON.stringify(marks)}`);
+    assert(marks.length === 1 && marks[0].type === TRUST_MARK_TYPE, `The configured trust mark is listed by its type: ${JSON.stringify(marks)}`);
+    assert(marks[0].detail === "by https://trustanchor · does not expire", `The trust mark names its issuer and has no expiry: ${marks[0].detail}`);
+    await cas.logg("The Trust Marks card lists the trust mark CAS publishes, with its issuer");
+
     await page.click("[data-federation-entity-action=json]");
     await page.waitForFunction(() => $("#oidcFederationEntityDialog").is(":visible")
         && ace.edit("oidcFederationEntityDialogEditor").getValue().includes("\"authority_hints\""), {timeout: 10000});
     await page.evaluate(() => $("#oidcFederationEntityDialog").dialog("close"));
+
+    await page.click("[data-federation-entity-action=token]");
+    await page.waitForFunction(() => $("#oidcFederationEntityDialog").is(":visible")
+        && $("#oidcFederationEntityDialog").dialog("option", "title") === "Signed Entity Configuration", {timeout: 10000});
+    const token = await page.evaluate(() => ({shown: ace.edit("oidcFederationEntityDialogEditor").getValue(), read: PalantirFederationEntity.token}));
+    const claims = JSON.parse(Buffer.from(token.shown.split(".")[1] ?? "", "base64url").toString() || "{}");
+    assert(token.shown === token.read && claims.iss === "https://localhost:8443/cas/oidc"
+        && claims.trust_marks?.[0]?.trust_mark_type === TRUST_MARK_TYPE, "View Token shows the entity configuration as CAS signed it");
+    await page.evaluate(() => $("#oidcFederationEntityDialog").dialog("close"));
+    await cas.logg("View Token shows the entity configuration as CAS signs it");
+
+    const copied = await page.evaluate(async () => {
+        const clipboard = navigator.clipboard;
+        const written = [];
+        const original = clipboard.writeText;
+        clipboard.writeText = async (value) => {
+            written.push(value);
+        };
+        try {
+            $("#oidcFederationEntityCards [data-federation-entity-copy][aria-label='Copy Entity ID']").first().trigger("click");
+            await new Promise((resolve) => setTimeout(resolve, 500));
+        } finally {
+            clipboard.writeText = original;
+        }
+        return written;
+    });
+    await cas.log(`Copy Entity ID wrote: ${JSON.stringify(copied)}`);
+    assert(copied.length === 1 && copied[0] === "https://localhost:8443/cas/oidc", `Copy Entity ID copies the entity id: ${copied}`);
     await cas.logg("The entity configuration is decoded, signed with the current federation key");
     await cas.screenshot(page);
+}
+
+/**
+ * Revoking the current federation key from the row menu of the published keys, with a reason, publishes it as a revoked
+ * historical key with the time and the reason, lets the future key sign, and publishes a new future key; a revoked key
+ * offers no revocation again. Revoking reads the entity configuration again, as rotating and retiring do, so the Entity
+ * Configuration tab names the new current key as the one that signed it without a reload; reloading confirms it.
+ *
+ * @param page the puppeteer page
+ */
+async function verifyFederationKeyRevocation(page) {
+    await cas.separator();
+    if (!await page.evaluate(() => Boolean(CasActuatorEndpoints.oidcFederationJwks()))) {
+        await cas.logy("The OpenID Federation keys endpoint is not available; skipping");
+        return;
+    }
+    const keys = () => page.evaluate(() => $("#oidcFederationPublishedKeysTable").DataTable().rows().data().toArray()
+        .map((row) => ({kid: row.kid, state: row.state})));
+    const openInnerTab = (tab) => page.evaluate(async (id) => {
+        PalantirPages.open(Tabs.PROTOCOLS);
+        await initializeDashboardTab(Tabs.PROTOCOLS);
+        $("#protocols-tabs").tabs("option", "active", $("#protocols-tabs > ul > li").index($("#oidcprotocol").parent()));
+        $("#oidc-inner-tabs").tabs("option", "active", $("#oidc-inner-tabs > ul > li").index($(`#${id}`).parent()));
+    }, tab);
+    const signedWith = () => page.evaluate(() => $("#oidcFederationEntityCards section").first().find("dt").toArray()
+        .filter((term) => term.textContent.trim() === "Signed With")
+        .map((term) => $(term).next("dd").text().replace(/\s+/g, " ").trim())[0] ?? "");
+
+    await openInnerTab("oidcfederationkeys");
+    await page.waitForFunction(() => $("#oidcfederationkeys-tab").is(":visible")
+        && $("#oidcFederationPublishedKeysTable").DataTable().rows().count() > 0, {timeout: 30000});
+    const before = await keys();
+    const current = before.find((key) => key.state === "CURRENT");
+    const future = before.find((key) => key.state === "FUTURE");
+    assert(current && future, `A current and a future federation key are published: ${JSON.stringify(before)}`);
+
+    const row = await page.evaluateHandle((kid) => $("#oidcFederationPublishedKeysTable tbody tr").toArray()
+        .find((element) => element.textContent.includes(kid)), current.kid);
+    assert(row.asElement() !== null, `The published keys show ${current.kid}`);
+    await row.asElement().click({button: "right"});
+    await page.waitForSelector(".context-menu-list .context-menu-item", {visible: true, timeout: 10000});
+    const menu = await page.evaluate(() => $(".context-menu-list:visible .context-menu-item:visible:not(.context-menu-separator)")
+        .toArray().map((item) => item.textContent.trim()));
+    assert(["Copy Key ID", "Revoke Key"].every((label) => menu.includes(label)), `Published key menu: ${menu.join(", ")}`);
+    await page.locator(".context-menu-list ::-p-text(Revoke Key)").click();
+    await page.waitForFunction(() => $(".context-menu-list:visible").length === 0, {timeout: 10000});
+    await page.waitForFunction((kid) => Swal.isVisible() && Swal.getTitle()?.textContent === `Revoke Federation Key ${kid}?`
+        && Swal.getInput() !== null, {timeout: 10000}, current.kid);
+    const reasons = await page.evaluate(() => {
+        const input = Swal.getInput();
+        const offered = $(input).find("option").toArray().map((option) => option.value);
+        input.value = "superseded";
+        return offered;
+    });
+    assert(["compromised", "superseded", "unspecified"].every((reason) => reasons.includes(reason)), `Reasons: ${reasons}`);
+    const [response] = await Promise.all([
+        page.waitForResponse((answer) => answer.request().method() === "POST"
+            && answer.url().includes(`/oidcFederationJwks/revoke/${encodeURIComponent(current.kid)}?reason=superseded`), {timeout: 30000}),
+        page.click(".swal2-confirm")
+    ]);
+    assert(response.ok(), `Revoking ${current.kid} answered ${response.status()}`);
+    await page.waitForFunction(() => !Swal.isVisible() && $(".swal2-container").length === 0, {timeout: 10000});
+
+    await page.waitForFunction((kid) => $("#oidcFederationHistoricalKeysTable").DataTable().rows().data().toArray()
+        .some((entry) => entry.kid === kid && entry.revokedAt > 0), {timeout: 30000}, current.kid);
+    const revoked = await page.evaluate((kid) => {
+        const table = $("#oidcFederationHistoricalKeysTable").DataTable();
+        const entry = table.rows().data().toArray().find((data) => data.kid === kid);
+        table.search(kid).draw();
+        const cells = $("#oidcFederationHistoricalKeysTable tbody tr").first().find("td").toArray().map((cell) => cell.textContent.trim());
+        table.search("").draw();
+        return {revokedAt: entry.revokedAt, reason: entry.reason, cells};
+    }, current.kid);
+    await cas.log(`Revoked historical key: ${JSON.stringify(revoked)}`);
+    assert(Math.abs(revoked.revokedAt - Date.now()) < 5 * 60 * 1000, `The key is revoked now: ${new Date(revoked.revokedAt).toISOString()}`);
+    assert(revoked.reason === "superseded" && revoked.cells[4] === "superseded", `The reason is shown: ${JSON.stringify(revoked.cells)}`);
+    assert(revoked.cells[3] !== "", `The revocation time is shown: ${JSON.stringify(revoked.cells)}`);
+
+    await page.waitForFunction((kid) => $("#oidcFederationPublishedKeysTable").DataTable().rows().data().toArray()
+        .some((entry) => entry.kid === kid && entry.state === "CURRENT"), {timeout: 30000}, future.kid);
+    const after = await keys();
+    await cas.log(`Published federation keys after revoking ${current.kid}: ${JSON.stringify(after)}`);
+    assert(after.every((key) => key.kid !== current.kid), "The revoked key is no longer published");
+    assert(after.some((key) => key.state === "FUTURE" && !before.some((known) => known.kid === key.kid)), "A new future key is published");
+
+    const historical = await page.evaluateHandle((kid) => $("#oidcFederationHistoricalKeysTable tbody tr").toArray()
+        .find((element) => element.textContent.includes(kid)), current.kid);
+    if (historical.asElement() !== null) {
+        await historical.asElement().click({button: "right"});
+        await page.waitForSelector(".context-menu-list .context-menu-item", {visible: true, timeout: 10000});
+        const offered = await page.evaluate(() => $(".context-menu-list:visible .context-menu-item:visible:not(.context-menu-separator)")
+            .toArray().map((item) => item.textContent.trim()));
+        assert(offered.includes("Copy Key ID") && !offered.includes("Revoke Key"), `Revoked key menu: ${offered.join(", ")}`);
+        await page.keyboard.press("Escape");
+        await page.waitForFunction(() => $(".context-menu-list:visible").length === 0, {timeout: 10000});
+    }
+    await cas.logg(`Revoked the federation key ${current.kid} as superseded; ${future.kid} signs now and a new future key is published`);
+    await cas.screenshot(page);
+
+    await openInnerTab("oidcfederationentity");
+    await page.waitForFunction(() => $("#oidcfederationentity-tab").is(":visible")
+        && !$("#oidcFederationEntityCards").prop("hidden"), {timeout: 30000});
+    const updated = await page.waitForFunction((kid) => $("#oidcFederationEntityCards section").first().find("dt").toArray()
+        .some((term) => term.textContent.trim() === "Signed With" && $(term).next("dd").text().trim().startsWith(kid)),
+    {timeout: 30000}, future.kid).then(() => true, () => false);
+    assert(updated, `After revoking ${current.kid}, the Entity Configuration tab shows it signed with: ${await signedWith()}`);
+    await page.click("[data-federation-entity-action=reload]");
+    await page.waitForFunction((kid) => $("#oidcFederationEntityCards section").first().find("dt").toArray()
+        .some((term) => term.textContent.trim() === "Signed With" && $(term).next("dd").text().trim().startsWith(kid)),
+    {timeout: 30000}, future.kid);
+    const shown = await signedWith();
+    assert(shown.startsWith(future.kid) && shown.includes("Current"), `Signed with the new current key ${future.kid}: ${shown}`);
+    await cas.logg(`The entity configuration is signed with the new current key ${future.kid}`);
 }
 
 /**
@@ -1832,6 +1984,7 @@ async function verifyShortcutsOverlay(page) {
     await verifyOidcDiscovery(page);
     await verifyFederationKeys(page);
     await verifyFederationEntity(page);
+    await verifyFederationKeyRevocation(page);
     await verifyRestartProgress(page);
     await verifyFeatureCatalog(page);
     await verifyAuthenticationHandlerCards(page);

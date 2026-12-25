@@ -750,145 +750,6 @@ async function verifyImpersonationAccounts(page) {
 }
 
 /**
- * Look up the throttled attempts of one username, and then of one IP address, on the Throttles page, check the hint and
- * the button that shows all attempts again, then show them all. The page needs the throttles endpoint, which the
- * throttle module provides.
- *
- * @param page the puppeteer page
- */
-async function verifyThrottlesUsername(page) {
-    await cas.separator();
-    if (!await page.evaluate(() => Boolean(CasActuatorEndpoints.throttles()))) {
-        await cas.logy("Throttles endpoint is not available; skipping");
-        return;
-    }
-    await page.evaluate(() => $(`nav.sidebar-navigation ul li[data-tab-index=${Tabs.THROTTLES.index}]`).trigger("click"));
-    await page.waitForFunction(() => $("#throttlesUsername").is(":visible"), {timeout: 30000});
-    await page.evaluate(() => $("#throttlesUsername").val("PalantirNobody"));
-    const [response] = await Promise.all([
-        page.waitForResponse((answer) => answer.url().includes("/throttles?username=PalantirNobody"), {timeout: 30000}),
-        page.click("#filterThrottlesButton")
-    ]);
-    await page.waitForFunction(() => $("#throttlesUsernameHint").text().startsWith("0 throttled attempts for PalantirNobody")
-        && $("#showAllThrottlesButton").is(":visible"), {timeout: 10000});
-    await cas.logg(`Throttled attempts of one username: ${response.status()}, ${await page.evaluate(() => $("#throttlesUsernameHint").text())}`);
-    assert(response.status() === 200);
-    await page.evaluate(() => $("#throttlesUsername").val(""));
-    await page.evaluate(() => $("#throttlesAddress").val("203.0.113.250"));
-    const [byAddress] = await Promise.all([
-        page.waitForResponse((answer) => answer.url().includes("/throttles?address=203.0.113.250"), {timeout: 30000}),
-        page.click("#filterThrottlesButton")
-    ]);
-    await page.waitForFunction(() => $("#throttlesUsernameHint").text().startsWith("0 throttled attempts from 203.0.113.250")
-        && !$("#unlockThrottledAddressButton").is(":visible"), {timeout: 10000});
-    await cas.logg(`Throttled attempts of one IP address: ${byAddress.status()}, ${await page.evaluate(() => $("#throttlesUsernameHint").text())}`);
-    assert(byAddress.status() === 200);
-    await page.click("#showAllThrottlesButton");
-    await page.waitForFunction(() => $("#throttlesUsername").val() === "" && $("#throttlesAddress").val() === ""
-        && !$("#showAllThrottlesButton").is(":visible"), {timeout: 10000});
-    await page.waitForFunction(() => $(`#attribute-tab-${Tabs.THROTTLES.index} .palantir-poll-status[data-poll] .palantir-poll-status__text`).text()
-        .startsWith("Updated "), {timeout: 10000});
-    await cas.logg("The throttled attempts are read again on their own, and say when they were read");
-    await page.waitForFunction(() => !$("#throttlesSummary").prop("hidden")
-        && $("#throttlesSummaryTiles [data-throttles-summary=failures]").length === 1
-        && $("#throttlesHealth").is(":visible"), {timeout: 30000});
-    const summary = await page.evaluate(() => ({
-        health: $("#throttlesHealth").text().trim(),
-        tiles: $("#throttlesSummaryTiles [data-throttles-summary]").toArray().map((tile) => tile.dataset.throttlesSummary)
-    }));
-    await cas.logg(`Authentication throttling summary: ${JSON.stringify(summary)}`);
-    assert(summary.health.startsWith("Store OK"), `The throttle store can be read: ${summary.health}`);
-    assert(["failures", "refused", "locks"].every((tile) => summary.tiles.includes(tile)), `Summary tiles: ${summary.tiles}`);
-    await cas.screenshot(page);
-}
-
-/**
- * Fail to sign in as a user several times from another browser, then unlock that user from the Throttles page, which
- * lists how many times the user failed and where the last failure was made: the page asks first, naming the user,
- * removes every throttled attempt of the user in one request, and shows none left. Unlocking the user again, as when
- * the attempts expired after they were shown, says that there was nothing to unlock.
- * Sign-in asks for the username first; once the user is throttled, CAS refuses that step (429) and no password is
- * asked for, which ends the attempts.
- *
- * @param browser the puppeteer browser
- * @param page the puppeteer page
- */
-async function verifyUnlockUser(browser, page) {
-    await cas.separator();
-    if (!await page.evaluate(() => Boolean(CasActuatorEndpoints.throttles()))) {
-        await cas.logy("Throttles endpoint is not available; skipping");
-        return;
-    }
-    const username = "palantirlocked";
-    const context = await browser.createBrowserContext();
-    const other = await cas.newPage(context);
-    for (let attempt = 0; attempt < 3; attempt++) {
-        await cas.gotoLogin(other);
-        await cas.type(other, "#username", username);
-        await cas.pressEnter(other);
-        await cas.waitForNavigation(other);
-        const asked = await other.waitForSelector("#password", {visible: true, timeout: 5000}).then(() => true, () => false);
-        if (!asked) {
-            await cas.log(`${username} is throttled after ${attempt} failed attempt(s)`);
-            break;
-        }
-        await cas.type(other, "#password", "WrongPassword", true);
-        await cas.pressEnter(other);
-        await cas.waitForNavigation(other);
-    }
-    await context.close();
-    const before = await page.evaluate(async (user) => (await $.get(`${CasActuatorEndpoints.throttles()}?username=${user}`)).length, username);
-    await cas.log(`Throttled attempts of ${username}: ${before}`);
-    assert(before > 0, `${username} has throttled attempts to remove`);
-
-    await page.evaluate(() => $(`nav.sidebar-navigation ul li[data-tab-index=${Tabs.THROTTLES.index}]`).trigger("click"));
-    await page.waitForFunction(() => $("#throttlesUsername").is(":visible"), {timeout: 30000});
-    await page.evaluate((user) => $("#throttlesUsername").val(user), username);
-    await page.click("#filterThrottlesButton");
-    await page.waitForSelector("#unlockThrottledUserButton:not([hidden])", {timeout: 10000});
-    const listed = await page.evaluate(() => {
-        const headers = $("#throttlesTable thead th").toArray().map((cell) => cell.textContent.trim());
-        const cells = $("#throttlesTable tbody tr").first().find("td").toArray().map((cell) => cell.textContent.trim());
-        return Object.fromEntries(headers.map((header, index) => [header, cells[index]]));
-    });
-    await cas.log(`Throttled attempt of ${username}: ${JSON.stringify(listed)}`);
-    assert(Number(listed.Failures) >= 1, "The table counts the failed attempts");
-    assert(listed.Endpoint.endsWith("/login") && listed.Node !== "", "The table names the endpoint and node of the last failure");
-    assert(!("Tenant" in listed), "The tenant column is hidden without tenants");
-    await page.click("#unlockThrottledUserButton");
-    await page.waitForFunction((user) => Swal.isVisible() && Swal.getTitle()?.textContent === `Unlock ${user}?`, {timeout: 10000}, username);
-    const [response] = await Promise.all([
-        page.waitForResponse((answer) => answer.request().method() === "DELETE"
-            && answer.url().includes(`/throttles?username=${username}`), {timeout: 30000}),
-        page.click(".swal2-confirm")
-    ]);
-    const removed = (await response.json()).removed;
-    await cas.log(`Unlocked ${username}: ${response.status()}, ${removed} removed`);
-    assert(response.ok() && removed === before);
-    await page.waitForFunction((user) => $("#throttlesUsernameHint").text().startsWith(`0 throttled attempts for ${user}`)
-        && $("#unlockThrottledUserButton").prop("hidden"), {timeout: 10000}, username);
-    await cas.logg(`Unlocked ${username} from the Throttles page`);
-
-    await page.waitForFunction(() => !Swal.isVisible() && $(".swal2-container").length === 0, {timeout: 10000});
-    await page.evaluate(() => $("#unlockThrottledUserButton").prop("hidden", false));
-    await page.click("#unlockThrottledUserButton");
-    await page.waitForFunction((user) => Swal.isVisible() && Swal.getTitle()?.textContent === `Unlock ${user}?`, {timeout: 10000}, username);
-    const [again] = await Promise.all([
-        page.waitForResponse((answer) => answer.request().method() === "DELETE"
-            && answer.url().includes(`/throttles?username=${username}`), {timeout: 30000}),
-        page.click(".swal2-confirm")
-    ]);
-    assert(again.ok() && (await again.json()).removed === 0, "Nothing is left to remove");
-    await page.waitForFunction(() => Swal.isVisible() && Swal.getTitle()?.textContent === "Nothing to Unlock", {timeout: 10000});
-    const nothing = await page.evaluate(() => Swal.getHtmlContainer()?.textContent ?? "");
-    assert(nothing === `${username} has no throttled attempts, so nothing was removed.`, nothing);
-    await page.click(".swal2-confirm");
-    await page.waitForFunction(() => !Swal.isVisible() && $(".swal2-container").length === 0, {timeout: 10000});
-    await page.click("#showAllThrottlesButton");
-    await cas.logg(`Unlocking ${username} again says there was nothing to unlock`);
-}
-
-/**
  * The multifactor credential repositories each get a card with their counts; an export of Google Authenticator
  * accounts imports back as an archive, and deleting every record asks for the repository's name first.
  *
@@ -1221,81 +1082,6 @@ async function verifyAccessCheck(page, failures) {
 }
 
 /**
- * The Users page shows the QR Code Devices card for casuser even with no device, authorizes a device typed on it
- * through the QR devices endpoint, lists it, and removes it after asking first; the endpoint no longer lists it.
- *
- * @param page the puppeteer page
- */
-async function verifyQrDevices(page) {
-    await cas.separator();
-    if (!await page.evaluate(() => Boolean(CasActuatorEndpoints.qrDevices()))) {
-        await cas.logy("The QR devices endpoint is not available; skipping");
-        return;
-    }
-    const device = "palantir-qr-device";
-    await page.evaluate(() => lookUpPalantirUser("casuser"));
-    await page.waitForSelector("#userLookupResults [data-user-source='qrDevices'] #userQrDeviceId", {timeout: 30000});
-    await page.evaluate(() => $("#userLookupResults [data-user-source='qrDevices']").prop("open", true));
-    await page.type("#userQrDeviceId", device);
-    await page.click("#userLookupResults [data-user-qr-authorize]");
-    const button = `#userLookupResults [data-user-source='qrDevices'] [data-user-action='remove-qr-device'][data-key='${device}']`;
-    await page.waitForSelector(button, {timeout: 30000});
-    const title = await page.evaluate(() => $("#userLookupResults [data-user-source='qrDevices'] summary").text().replace(/\s+/g, " ").trim());
-    await cas.logg(`QR code devices of casuser: ${title}`);
-    await page.$eval(button, (element) => element.click());
-    await page.waitForFunction(() => Swal.isVisible() && Swal.getTitle()?.textContent === "Remove This QR Code Device?", {timeout: 10000});
-    await page.click(".swal2-confirm");
-    await page.waitForFunction((selector) => $(selector).length === 0, {timeout: 30000}, button);
-    const devices = JSON.parse(await cas.doRequest("https://localhost:8443/cas/actuator/qrDevices/casuser", "GET", {}, 200));
-    assert(!devices.includes(device), `The QR code device is removed: ${devices}`);
-    await cas.logg(`Removed the QR code device ${device} of casuser from the Users page`);
-    await cas.screenshot(page);
-}
-
-/**
- * The CAS Simple provider on the multifactor page issues a token of the provider for casuser and a registered
- * application, and shows it once with its user, service and lifetime; a wrong password issues no token, which CAS
- * answers with 400.
- *
- * @param page the puppeteer page
- * @param failures the browser errors recorded so far
- */
-async function verifySimpleMfaToken(page, failures) {
-    await cas.separator();
-    if (!await page.evaluate(() => Boolean(CasActuatorEndpoints.mfaSimple()))) {
-        await cas.logy("The simple multifactor endpoint is not available; skipping");
-        return;
-    }
-    await page.evaluate(() => {
-        $(`nav.sidebar-navigation ul li[data-tab-index=${Tabs.MFA.index}]`).trigger("click");
-        $("#mfaProvidersTab").trigger("click");
-    });
-    await page.waitForSelector("[data-mfa-provider-id='mfa-simple']", {timeout: 60000});
-    await page.click("[data-mfa-provider-id='mfa-simple']");
-    const button = "#mfaProviderDetail [data-mfa-provider-action='simple-token']";
-    await page.waitForSelector(button, {timeout: 10000});
-    const before = failures.length;
-    for (const [password, expected] of [["Mellon", "Simple MFA Token Issued"], ["wrong", "No Token Issued"]]) {
-        await page.click(button);
-        await page.waitForFunction(() => Swal.isVisible() && $("#mfaSimpleUsername").length === 1, {timeout: 10000});
-        await page.type("#mfaSimpleUsername", "casuser");
-        await page.type("#mfaSimplePassword", password);
-        await page.type("#mfaSimpleService", "https://portal.example.org/one");
-        await page.click(".swal2-confirm");
-        await page.waitForFunction((title) => Swal.isVisible() && Swal.getTitle()?.textContent === title, {timeout: 30000}, expected);
-        const shown = await page.evaluate(() => $(".palantir-mfa-simple__token dd").toArray().map((entry) => entry.textContent.trim()));
-        await cas.logg(`${expected}: ${JSON.stringify(shown)}`);
-        if (password === "Mellon") {
-            assert(/^CASMFA-/.test(shown[0]) && shown[1] === "casuser" && shown[2] === "https://portal.example.org/one", `Token shown: ${shown}`);
-        }
-        await cas.screenshot(page);
-        await page.evaluate(() => Swal.close());
-        await page.waitForFunction(() => !Swal.isVisible(), {timeout: 10000});
-    }
-    failures.push(...failures.splice(before).filter((failure) => !/400/.test(failure) || !/actuator\/mfaSimple/.test(failure)));
-}
-
-/**
  * Open the Applications page and wait until its table is built. A new visit lands on Home, and the applications
  * steps of this scenario need the table, the cards and the applications loaded.
  *
@@ -1351,15 +1137,11 @@ async function waitForApplications(page) {
     await verifyRevokeAllConsent(page);
     await verifyInterruptInquiry(page);
     await verifyImpersonationAccounts(page);
-    await verifyThrottlesUsername(page);
-    await verifyUnlockUser(browser, page);
     await verifyConsentUsername(page);
     await verifyConsentImport(page, failures);
     await verifyAuditEventsUsername(page);
     await verifyAuditUserLink(page);
     await verifyCredentialRepositories(page);
-    await verifyQrDevices(page);
-    await verifySimpleMfaToken(page, failures);
     await verifyAccessCheck(page, failures);
 
     if (failures.length > 0) {
