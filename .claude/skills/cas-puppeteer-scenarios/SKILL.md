@@ -317,6 +317,9 @@ description: "Write and review puppeteer scenarios (ci/tests/puppeteer/scenarios
   given to `@ConditionalOnEnabledHealthIndicator` (`authenticationThrottling` in `authn-throttle-with-username`). A
   health detail reflects the scenario's settings: the throttling check counts as `locked` only records whose lock window
   is open, so a scenario asserting locks sets a lock window (`failure.throttle-window-seconds`).
+- A scenario that collects browser errors (`trackFailures`) and has a step that is meant to fail (a wrong password, a
+  refused token) lets that step's own failure through by status and path, as `verifyConsentImport` does, and nothing
+  else.
 - Palantir's MFA providers page lists the providers of the discovery profile, so a scenario that opens it needs the
   `discovery-profile` module; without it the page hides the providers tab and a wait for a provider never ends.
 

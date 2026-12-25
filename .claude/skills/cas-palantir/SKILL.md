@@ -101,6 +101,10 @@ General view, theme and template rules are in the `cas-ui` skill.
   Entries for the text typed itself (a username, an address, a ticket id) come from `typedEntries`; a ticket id is
   never remembered (`isSecret`: ticket ids and JWT-shaped tokens; an entry with `remembered: false`).
 - Save a file the browser built or fetched with `savePalantirFile(blob, name)` (palantir-utils.js).
+- A request that carries an `Authorization` header of its own (Heimdall's simulation, the MCP page) goes through
+  `fetch` with `credentials: "omit"`, never `$.ajax`: a refusal whose `WWW-Authenticate` offers Basic (Heimdall, the
+  MCP endpoint) otherwise makes the browser hold the request behind a sign-in prompt, which never ends in headless
+  scenarios. Such a request also sends nothing of the session the operator did not type.
 - Never ask for something CAS may not have and let it answer 404: scenarios count every failed request. A Micrometer
   counter exists only once something was counted, so read the meter names (`GET metrics`) and skip absent meters, as
   `PalantirMetrics` and `PalantirThrottlingSummary.names` do. Health checks are off in CAS unless turned on: the dashboard

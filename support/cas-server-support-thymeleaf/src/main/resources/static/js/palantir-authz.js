@@ -169,8 +169,8 @@ function renderHeimdallAuthorizationResponse(response) {
  * What a refused authorization request answered, to show in place of a decision: its JSON or its text when it has a
  * body, and otherwise its status, such as a 401 with no body for a token CAS does not accept.
  *
- * @param xhr the refused request
- * @param error the status text jQuery gives
+ * @param xhr the refused request: its status, and its JSON or text when it has a body
+ * @param error the status text of the answer, or why there was none
  * @returns {object} the answer to show
  */
 function extractHeimdallAuthorizationErrorResponse(xhr, error) {
@@ -194,6 +194,11 @@ function extractHeimdallAuthorizationErrorResponse(xhr, error) {
     return {message: error || "Unable to contact the CAS server."};
 }
 
+/**
+ * Send the simulated request with the authorization header given and nothing of the browser's own: no cookies and no
+ * credentials it remembers. Without them, a refusal whose challenge offers Basic authentication reaches the page as a
+ * 401 instead of the browser holding the request open behind a sign-in prompt.
+ */
 function submitHeimdallAuthorizationSimulation() {
     const form = document.getElementById("heimdallAuthorizationSimulationForm");
     if (!form.reportValidity()) {
@@ -208,20 +213,30 @@ function submitHeimdallAuthorizationSimulation() {
     submitButton.prop("disabled", true).attr("aria-busy", "true");
     PalantirHeimdall.responseEditor.setValue("", -1);
 
-    $.ajax({
-        url: endpoint,
+    fetch(endpoint, {
         method: "POST",
-        contentType: "application/json",
-        dataType: "json",
+        credentials: "omit",
         headers: {
-            Authorization: $("#heimdallAuthorizationHeader").val().trim()
+            "Content-Type": "application/json",
+            "Accept": "application/json",
+            "Authorization": $("#heimdallAuthorizationHeader").val().trim()
         },
-        data: JSON.stringify(payload)
-    }).done(response => {
-        renderHeimdallAuthorizationResponse(response);
-    }).fail((xhr, _status, error) => {
-        renderHeimdallAuthorizationResponse(extractHeimdallAuthorizationErrorResponse(xhr, error));
-    }).always(() => {
+        body: JSON.stringify(payload)
+    }).then(async response => {
+        const responseText = await response.text();
+        if (response.ok) {
+            try {
+                renderHeimdallAuthorizationResponse(responseText ? JSON.parse(responseText) : {});
+            } catch {
+                renderHeimdallAuthorizationResponse(responseText);
+            }
+        } else {
+            renderHeimdallAuthorizationResponse(extractHeimdallAuthorizationErrorResponse(
+                {status: response.status, responseText: responseText}, response.statusText));
+        }
+    }).catch(error => {
+        renderHeimdallAuthorizationResponse(extractHeimdallAuthorizationErrorResponse({status: 0}, error.message));
+    }).finally(() => {
         submitButton.prop("disabled", false).removeAttr("aria-busy");
     });
 }

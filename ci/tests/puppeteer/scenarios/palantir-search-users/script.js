@@ -1254,11 +1254,13 @@ async function verifyQrDevices(page) {
 
 /**
  * The CAS Simple provider on the multifactor page issues a token of the provider for casuser and a registered
- * application, and shows it once with its user, service and lifetime; a wrong password issues no token.
+ * application, and shows it once with its user, service and lifetime; a wrong password issues no token, which CAS
+ * answers with 400.
  *
  * @param page the puppeteer page
+ * @param failures the browser errors recorded so far
  */
-async function verifySimpleMfaToken(page) {
+async function verifySimpleMfaToken(page, failures) {
     await cas.separator();
     if (!await page.evaluate(() => Boolean(CasActuatorEndpoints.mfaSimple()))) {
         await cas.logy("The simple multifactor endpoint is not available; skipping");
@@ -1272,6 +1274,7 @@ async function verifySimpleMfaToken(page) {
     await page.click("[data-mfa-provider-id='mfa-simple']");
     const button = "#mfaProviderDetail [data-mfa-provider-action='simple-token']";
     await page.waitForSelector(button, {timeout: 10000});
+    const before = failures.length;
     for (const [password, expected] of [["Mellon", "Simple MFA Token Issued"], ["wrong", "No Token Issued"]]) {
         await page.click(button);
         await page.waitForFunction(() => Swal.isVisible() && $("#mfaSimpleUsername").length === 1, {timeout: 10000});
@@ -1289,6 +1292,7 @@ async function verifySimpleMfaToken(page) {
         await page.evaluate(() => Swal.close());
         await page.waitForFunction(() => !Swal.isVisible(), {timeout: 10000});
     }
+    failures.push(...failures.splice(before).filter((failure) => !/400/.test(failure) || !/actuator\/mfaSimple/.test(failure)));
 }
 
 /**
@@ -1355,7 +1359,7 @@ async function waitForApplications(page) {
     await verifyAuditUserLink(page);
     await verifyCredentialRepositories(page);
     await verifyQrDevices(page);
-    await verifySimpleMfaToken(page);
+    await verifySimpleMfaToken(page, failures);
     await verifyAccessCheck(page, failures);
 
     if (failures.length > 0) {
