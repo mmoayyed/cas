@@ -101,13 +101,27 @@ class SimpleHttpClientTests {
             assertFalse(getHttpClient().isValidEndPoint("https://www.whateverabc1234.org"));
         }
 
+        /**
+         * Verify the default client rejects a local server whose self-signed certificate
+         * is not trusted and does not match the requested host.
+         */
         @Test
         void verifyInvalidHttpsUrl() {
             val client = getHttpClient();
-            assertFalse(client.isValidEndPoint("https://wrong.host.badssl.com/"));
+            try (val webServer = new MockWebServer(true)) {
+                webServer.start();
+                assertFalse(client.isValidEndPoint("https://127.0.0.1:%s".formatted(webServer.getPort())));
+            }
             assertFalse(client.isValidEndPoint("xyz"));
         }
 
+        /**
+         * Verify a client that trusts all certificates and skips host name verification accepts
+         * a local server whose self-signed certificate is issued for {@code localhost} and is
+         * reached by its address, rather than a public test site whose outages fail the test.
+         *
+         * @throws Throwable the throwable
+         */
         @Test
         void verifyBypassedInvalidHttpsUrl() throws Throwable {
             val clientFactory = new SimpleHttpClientFactoryBean();
@@ -116,7 +130,10 @@ class SimpleHttpClientTests {
             clientFactory.setAcceptableCodes(CollectionUtils.wrapList(200, 403));
             val client = clientFactory.getObject();
             assertNotNull(client);
-            assertTrue(client.isValidEndPoint("https://wrong.host.badssl.com/"));
+            try (val webServer = new MockWebServer(true)) {
+                webServer.start();
+                assertTrue(client.isValidEndPoint("https://127.0.0.1:%s".formatted(webServer.getPort())));
+            }
         }
 
         @Test

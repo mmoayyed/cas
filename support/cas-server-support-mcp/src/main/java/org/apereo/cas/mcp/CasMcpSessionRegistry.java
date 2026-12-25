@@ -425,17 +425,34 @@ public class CasMcpSessionRegistry implements DisposableBean {
         }
     }
 
+    /**
+     * The sessions kept in the ticket registry, read at most once per listing lifetime. A kept session whose idle time has
+     * run out since is read again by its id, since it may have been used meanwhile, on this node or another, and is left
+     * out only when it has indeed expired.
+     *
+     * @return the sessions
+     */
     private List<McpSession> sharedSessions() {
         val now = Instant.now(clock);
         val generation = listingGeneration.get();
         val listing = sharedListing.get();
         if (listing.generation() == generation && now.isBefore(listing.until())) {
-            return listing.sessions();
+            return listing.sessions()
+                .stream()
+                .map(session -> isLive(session, now) ? Optional.of(session) : find(ticketIdOf(session.reference()))
+                    .map(this::toSession)
+                    .filter(found -> isLive(found, now)))
+                .flatMap(Optional::stream)
+                .toList();
         }
         val sessions = readSharedSessions();
         val lifetime = LISTING_LIFETIME.compareTo(lastUsePrecision()) < 0 ? LISTING_LIFETIME : lastUsePrecision();
         sessions.ifPresent(found -> sharedListing.set(new SharedListing(generation, now.plus(lifetime), found)));
         return sessions.orElseGet(List::of);
+    }
+
+    private static boolean isLive(final McpSession session, final Instant now) {
+        return session.expires() == null || now.isBefore(session.expires());
     }
 
     private Optional<List<McpSession>> readSharedSessions() {

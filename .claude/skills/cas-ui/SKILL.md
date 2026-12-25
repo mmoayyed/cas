@@ -30,7 +30,14 @@ description: "Change CAS views and presentation: Thymeleaf render path, theme re
 - Keep request values out of Thymeleaf expression preprocessing. For consent labels, use a fixed expression
   with `#messages.msgOrNull` and render the result with `th:text`. CAS can return the message key itself for
   an unknown claim or scope, so the result can still contain request data.
-- Templates: use `th:text` for model data and reserve `th:utext` for `#{...}` message codes.
+- Templates: use `th:text` for model data and reserve `th:utext` for `#{...}` message codes. `th:utext` does not
+  escape the parameters of a message expression, so every `${...}` parameter is wrapped in `#strings.escapeXml(...)`
+  (`#{screen.oidc.confirm.infourl(${#strings.escapeXml(service.name)})}`): a dynamically registered client picks its
+  own name, and principal ids, service URLs and device names reach pages too. A value rendered on its own with
+  `th:utext` must be markup the deployment wrote (a message, a policy text) or go through `#cas.sanitizeHtml`.
+  Information and privacy links of applications and SAML MDUI go through `#cas.webUrl(...)` in both `th:if` and
+  `th:href` (an `http`/`https` URL with a host, otherwise no link). `CasTemplatesEscapingTests` scans every template for
+  these three rules; extend its allowlist only for deployment-written markup.
   Thymeleaf JS inlining (`th:inline="javascript"`, `[[${...}]]`) is safe; string-concatenating a
   model value into a `<script>` body or into `innerHTML` is not.
 - Puppeteer scenarios that cover this layer: `themes-per-service`, `themes-external-per-service`,

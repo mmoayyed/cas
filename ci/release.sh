@@ -74,7 +74,7 @@ function snapshot() {
   printgreen "Publishing CAS SNAPSHOT artifacts. This might take a while..."
   ./gradlew assemble publishAggregationToCentralSnapshots \
     -x test -x javadoc -x check --parallel --quiet \
-    -DskipAot=true -DpublishSnapshots=true -DuploadSnapshotsParallelism="${SNAPSHOT_UPLOAD_PARALLELISM:-4}" --stacktrace \
+    -DskipAot=true -DpublishSnapshots=true -DuploadSnapshotsParallelism="${SNAPSHOT_UPLOAD_PARALLELISM:-8}" --stacktrace \
      --configure-on-demand -DpublishingType="${publishingType}" \
     -DrepositoryUsername="$REPOSITORY_USER" \
     -DrepositoryPassword="$REPOSITORY_PWD"

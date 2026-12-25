@@ -1450,13 +1450,8 @@ function renderApplicationCards() {
         const service = registeredServicesById.get(String(rowData.serviceId)) || {};
         const protocol = applicationProtocolOf(service["@class"]);
         const name = service.name ?? String(rowData.serviceId);
-        const links = [];
-        if (service.informationUrl) {
-            links.push(`<a href="${escapePalantirMarkup(service.informationUrl)}" target="_blank" rel="noopener">Information URL</a>`);
-        }
-        if (service.privacyUrl) {
-            links.push(`<a href="${escapePalantirMarkup(service.privacyUrl)}" target="_blank" rel="noopener">Privacy URL</a>`);
-        }
+        const links = [applicationLink(service.informationUrl, "Information URL"), applicationLink(service.privacyUrl, "Privacy URL")]
+            .filter(Boolean);
         const metadataLocation = samlMetadataLocationMarkup(service.metadataLocation);
         if (metadataLocation) {
             links.push(metadataLocation);

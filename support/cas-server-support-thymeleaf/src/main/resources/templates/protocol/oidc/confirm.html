@@ -16,7 +16,7 @@
              class="my-2 banner banner-warning alert alert-warning d-flex align-items-start">
             <i class="mdi mdi-alert fas fa-exclamation-triangle me-2" aria-hidden="true"></i>
             <div>
-                <strong th:utext="#{screen.oidc.confirm.dynamic(${dynamicTime})}"/>
+                <strong th:utext="#{screen.oidc.confirm.dynamic(${#strings.escapeXml(dynamicTime)})}"/>
                 <div id="dynamicName" th:text="#{screen.oidc.confirm.dynamic.name}"/>
                 <div th:if="${redirectHost}">
                     <span th:text="#{screen.oidc.confirm.cimd.redirect}"/>
@@ -80,14 +80,14 @@
             </a>
         </div>
 
-        <div class="cas-consent-links" th:if="${service.informationUrl != null or service.privacyUrl != null}">
-            <a th:if="${service.informationUrl}" id="informationUrl" th:href="${service.informationUrl}">
+        <div class="cas-consent-links" th:if="${#cas.webUrl(service.informationUrl) != null or #cas.webUrl(service.privacyUrl) != null}">
+            <a th:if="${#cas.webUrl(service.informationUrl)}" id="informationUrl" th:href="${#cas.webUrl(service.informationUrl)}">
                 <i class="mdi mdi-information-outline" aria-hidden="true"></i>
-                <span th:utext="#{screen.oidc.confirm.infourl(${service.name})}"/>
+                <span th:utext="#{screen.oidc.confirm.infourl(${#strings.escapeXml(service.name)})}"/>
             </a>
-            <a th:if="${service.privacyUrl}" id="privacyUrl" th:href="${service.privacyUrl}">
+            <a th:if="${#cas.webUrl(service.privacyUrl)}" id="privacyUrl" th:href="${#cas.webUrl(service.privacyUrl)}">
                 <i class="mdi mdi-shield-lock-outline" aria-hidden="true"></i>
-                <span th:utext="#{screen.oidc.confirm.privacyurl(${service.name})}"/>
+                <span th:utext="#{screen.oidc.confirm.privacyurl(${#strings.escapeXml(service.name)})}"/>
             </a>
         </div>
     </div>

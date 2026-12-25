@@ -35,7 +35,7 @@
                      th:if="${#cas.themeBuilderEnabled or #cas.isTrue(#cas.theme('cas.gauth.registration.show-secret-key'))}"
                      th:classappend="${!#cas.isTrue(#cas.theme('cas.gauth.registration.show-secret-key'))} ? 'cas-theme-builder-off'"
                      data-cas-theme-builder-toggle="cas.gauth.registration.show-secret-key">
-                    <p th:utext="#{screen.authentication.gauth.key(${key.getSecretKey()})}">Secret key to register is...</p>
+                    <p th:utext="#{screen.authentication.gauth.key(${#strings.escapeXml(key.getSecretKey())})}">Secret key to register is...</p>
                 </div>
                 <hr>
                 <p th:text="#{screen.authentication.gauth.scratchcodes}">Scratch codes:</p>

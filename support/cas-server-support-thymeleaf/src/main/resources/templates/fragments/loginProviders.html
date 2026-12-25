@@ -28,7 +28,7 @@
 
                 <div class="card-title" th:if="${delegatedAuthenticationProviderPrimary != null}">
                     <div class="alert alert-info" role="alert">
-                        <span th:utext="#{screen.welcome.label.navto(${delegatedAuthenticationProviderPrimary.name})}" />
+                        <span th:utext="#{screen.welcome.label.navto(${#strings.escapeXml(delegatedAuthenticationProviderPrimary.name)})}" />
                         <p>
                         <div role="progressbar" class="mdc-linear-progress mdc-linear-progress--indeterminate">
                             <div class="mdc-linear-progress__buffer">
@@ -163,7 +163,7 @@
                         th:if="${delegatedAuthenticationProviderPrimary == null}">Login with:</h3>
                     <div class="card-title" th:if="${delegatedAuthenticationProviderPrimary != null}">
                         <div class="alert alert-info"><span class="mdi mdi-information-outline" aria-hidden="true"></span>
-                            <span th:utext="#{screen.welcome.label.navto(${delegatedAuthenticationProviderPrimary.name})}" />
+                            <span th:utext="#{screen.welcome.label.navto(${#strings.escapeXml(delegatedAuthenticationProviderPrimary.name)})}" />
                         </div>
                     </div>
 

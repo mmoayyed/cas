@@ -21,7 +21,7 @@
 
                 <p id="logoutMessage" class="banner-message"
                    th:with="loginUrl=@{/login}"
-                   th:utext="#{screen.logout.success(${loginUrl})}">You have successfully logged out of the Central Authentication
+                   th:utext="#{screen.logout.success(${#strings.escapeXml(loginUrl)})}">You have successfully logged out of the Central Authentication
                     Service. You may <a th:href="@{/login}">log in</a> again.</p>
                 <p class="banner-message" th:utext="#{screen.logout.security}">For security reasons, exit your web browser.</p>
 

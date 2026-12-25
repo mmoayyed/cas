@@ -67,8 +67,9 @@ The following CAS releases will transition into a security-patch mode (SPM) only
 
 | Release | SPM Starting Date  |            Full EOL |
 |---------|:------------------:|--------------------:|
+| `8.1.x` | June 6th, 2027     | December 31st, 2027 |
 | `8.0.x` | January 17th, 2027 |     July 17th, 2027 |
-| `7.3.x` |  June 30th, 2026   | December 31st, 2026 |
+
 
 All releases absent in the above table are considered EOLed.
 

@@ -133,7 +133,7 @@
                                                             th:classappend="${iter.index == 0 ? 'mdc-list-item--selected' : ''}"
                                                             th:data-value="${account.id}" role="option">
                                                             <span class="mdc-list-item__ripple"></span>
-                                                            <span class="mdc-list-item__text" th:utext="${account.name}">Device</span>
+                                                            <span class="mdc-list-item__text" th:text="${account.name}">Device</span>
                                                         </li>
                                                     </ul>
                                                 </div>

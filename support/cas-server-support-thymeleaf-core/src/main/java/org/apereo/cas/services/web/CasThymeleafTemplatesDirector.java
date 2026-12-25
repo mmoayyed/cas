@@ -78,6 +78,27 @@ public class CasThymeleafTemplatesDirector {
     }
 
     /**
+     * A URL that CAS does not control, such as the information or privacy URL of a registered service or of SAML metadata,
+     * fit to be a link: an {@code http} or {@code https} URL with a host. Anything else, a {@code javascript:} URL
+     * included, gives nothing, and the page shows no link.
+     *
+     * @param url the url
+     * @return the url, or null when it is not a web url
+     */
+    public @Nullable String webUrl(@Nullable final String url) {
+        if (StringUtils.isBlank(url)) {
+            return null;
+        }
+        try {
+            val parsed = new URI(url.strip());
+            return Strings.CI.equalsAny(parsed.getScheme(), "http", "https") && StringUtils.isNotBlank(parsed.getHost()) ? url : null;
+        } catch (final URISyntaxException e) {
+            LOGGER.trace("[{}] is not a web URL: [{}]", url, e.getMessage());
+            return null;
+        }
+    }
+
+    /**
      * Gets exception class simple name.
      *
      * @param ex the ex

@@ -122,8 +122,9 @@ description: "Write and review puppeteer scenarios (ci/tests/puppeteer/scenarios
   `RegisteredServiceResponseHeadersEnforcementFilter` answers 403 for any request whose `service` is unregistered or denied,
   validation endpoints included, so mismatch against a registered service; a TGT id passed as `ticket` is `INTERNAL_ERROR`, not
   `INVALID_TICKET_SPEC`. `OidcJwtAuthenticator` refuses a reused `jti`, so client assertions need a random one or in-process
-  retries fail. PKCE failures (wrong, missing or replayed verifier) are client-authentication failures (401), not
-  `invalid_grant`. `RequestParameterPolicyEnforcementFilter` matches `pattern-to-block` against the raw (encoded) request URI and
+  retries fail. A wrong PKCE verifier is a grant error (400 `invalid_grant`,
+  `OAuth20ProofKeyCodeExchangeAuthenticator.invalidGrant`); a missing verifier, or an unknown, replayed or expired code,
+  is a client-authentication failure (401). `RequestParameterPolicyEnforcementFilter` matches `pattern-to-block` against the raw (encoded) request URI and
   takes `characters-to-forbid` as space-separated single characters. `ValidateCaptchaAction` refuses a blank token without
   calling the verify URL, and a reCAPTCHA v3 score equal to the threshold is refused. Trusted-device storages drop expired
   records on every read, so the cleaner is only observable in the backend itself (the JSON file).

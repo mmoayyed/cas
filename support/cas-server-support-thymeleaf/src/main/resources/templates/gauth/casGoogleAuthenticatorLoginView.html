@@ -14,7 +14,7 @@
     <div layout:fragment="content" id="login" class="mdc-card card mdc-card-content w-lg-50 p-4 m-auto cas-hero cas-hero-start">
         <span class="cas-hero-icon" aria-hidden="true"><i class="mdi mdi-cellphone-key"></i></span>
 
-        <p th:utext="#{screen.authentication.gauth.selecteddevice(${registeredDevice.name})}"></p>
+        <p th:utext="#{screen.authentication.gauth.selecteddevice(${#strings.escapeXml(registeredDevice.name)})}"></p>
 
         <form method="post" id="fm1" th:object="${credential}" th:action="@{/login}">
             <div id="msg" class="banner banner-danger alert alert-danger my-2" th:if="${#fields.hasErrors('*')}">
@@ -77,7 +77,7 @@
         <span th:if="${registeredDevices}">
             <p>
             <hr width="75%">
-            <p th:utext="#{screen.authentication.gauth.selanotherdevice(${registeredDevice.name})}"></p>
+            <p th:utext="#{screen.authentication.gauth.selanotherdevice(${#strings.escapeXml(registeredDevice.name)})}"></p>
             <form method="post" id="fm3">
                 <input type="hidden" name="_eventId" value="select"/>
                 <input type="hidden" name="execution" th:value="${flowExecutionKey}"/>
@@ -198,7 +198,7 @@
                                                                 th:classappend="${iter.index == 0 ? 'mdc-list-item--selected' : ''}"
                                                                 th:data-value="${account.id}" role="option">
                                                                 <span class="mdc-list-item__ripple"></span>
-                                                                <span class="mdc-list-item__text" th:utext="${account.name}">Device</span>
+                                                                <span class="mdc-list-item__text" th:text="${account.name}">Device</span>
                                                             </li>
                                                         </ul>
                                                     </div>

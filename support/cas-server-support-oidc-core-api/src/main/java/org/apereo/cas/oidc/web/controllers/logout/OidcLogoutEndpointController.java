@@ -137,7 +137,7 @@ public class OidcLogoutEndpointController extends BaseOidcController {
                     || urls.stream().anyMatch(url -> postLogoutRedirectUrlMatcher.matches(postLogoutRedirectUrl, url))
                     || getConfigurationContext().getServicesManager().findServiceBy(postLogoutService) != null;
 
-                if (matchResult) {
+                if (matchResult && OAuth20Utils.isNavigableUrl(postLogoutRedirectUrl)) {
                     LOGGER.debug("Requested logout URL [{}] is authorized for redirects", postLogoutRedirectUrl);
                     return executeLogoutRedirect(Optional.ofNullable(StringUtils.trimToNull(state)),
                         Optional.of(postLogoutRedirectUrl), Optional.of(clientIdInIdToken), request, response);

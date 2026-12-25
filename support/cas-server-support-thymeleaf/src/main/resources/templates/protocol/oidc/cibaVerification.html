@@ -114,14 +114,14 @@
                 </script>
             </form>
         </div>
-        <div class="cas-consent-links" th:if="${registeredService.informationUrl != null or registeredService.privacyUrl != null}">
-            <a th:if="${registeredService.informationUrl}" id="informationUrl" th:href="${registeredService.informationUrl}">
+        <div class="cas-consent-links" th:if="${#cas.webUrl(registeredService.informationUrl) != null or #cas.webUrl(registeredService.privacyUrl) != null}">
+            <a th:if="${#cas.webUrl(registeredService.informationUrl)}" id="informationUrl" th:href="${#cas.webUrl(registeredService.informationUrl)}">
                 <i class="mdi mdi-information-outline" aria-hidden="true"></i>
-                <span th:utext="#{screen.oidc.confirm.infourl(${registeredService.name})}"/>
+                <span th:utext="#{screen.oidc.confirm.infourl(${#strings.escapeXml(registeredService.name)})}"/>
             </a>
-            <a th:if="${registeredService.privacyUrl}" id="privacyUrl" th:href="${registeredService.privacyUrl}">
+            <a th:if="${#cas.webUrl(registeredService.privacyUrl)}" id="privacyUrl" th:href="${#cas.webUrl(registeredService.privacyUrl)}">
                 <i class="mdi mdi-shield-lock-outline" aria-hidden="true"></i>
-                <span th:utext="#{screen.oidc.confirm.privacyurl(${registeredService.name})}"/>
+                <span th:utext="#{screen.oidc.confirm.privacyurl(${#strings.escapeXml(registeredService.name)})}"/>
             </a>
         </div>
     </div>

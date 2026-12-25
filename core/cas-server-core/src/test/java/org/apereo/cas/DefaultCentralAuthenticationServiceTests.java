@@ -136,7 +136,24 @@ class DefaultCentralAuthenticationServiceTests {
     @Nested
     @TestPropertySource(properties = "cas.ticket.crypto.enabled=true")
     class DefaultTests extends AbstractCentralAuthenticationServiceTests {
-        
+
+        /**
+         * A proxy-granting ticket grants proxy tickets only, never a service ticket.
+         *
+         * @throws Throwable the throwable
+         */
+        @Test
+        void verifyServiceTicketIsNotGrantedFromProxyGrantingTicket() throws Throwable {
+            val ctx = CoreAuthenticationTestUtils.getAuthenticationResult(getAuthenticationSystemSupport());
+            val ticketGrantingTicket = getCentralAuthenticationService().createTicketGrantingTicket(ctx);
+            val serviceTicket = getCentralAuthenticationService().grantServiceTicket(ticketGrantingTicket.getId(), getService(), ctx);
+            val proxyContext = CoreAuthenticationTestUtils.getAuthenticationResult(getAuthenticationSystemSupport());
+            val proxyGrantingTicket = getCentralAuthenticationService().createProxyGrantingTicket(serviceTicket.getId(), proxyContext);
+            assertThrows(InvalidTicketException.class,
+                () -> getCentralAuthenticationService().grantServiceTicket(proxyGrantingTicket.getId(), getService(), ctx));
+            assertInstanceOf(ProxyTicket.class, getCentralAuthenticationService().grantProxyTicket(proxyGrantingTicket.getId(), getService()));
+        }
+
         @Test
         void verifyBadCredentialsOnTicketGrantingTicketCreation() {
             assertThrows(AuthenticationException.class, () -> CoreAuthenticationTestUtils.getAuthenticationResult(getAuthenticationSystemSupport(),

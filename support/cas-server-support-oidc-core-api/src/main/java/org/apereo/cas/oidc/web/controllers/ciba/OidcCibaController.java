@@ -22,7 +22,9 @@ import org.apereo.cas.services.OidcBackchannelTokenDeliveryModes;
 import org.apereo.cas.services.OidcRegisteredService;
 import org.apereo.cas.services.RegisteredServiceAccessStrategyUtils;
 import org.apereo.cas.support.oauth.OAuth20Constants;
+import org.apereo.cas.support.oauth.OAuth20GrantTypes;
 import org.apereo.cas.support.oauth.util.OAuth20Utils;
+import org.apereo.cas.support.oauth.web.OAuth20RequestParameterResolver;
 import org.apereo.cas.ticket.ExpirationPolicy;
 import org.apereo.cas.ticket.InvalidTicketException;
 import org.apereo.cas.ticket.TransientSessionTicket;
@@ -210,6 +212,11 @@ public class OidcCibaController extends BaseOidcController {
             return badCibaRequest("Scope must contain %s".formatted(OidcConstants.StandardScopes.OPENID.getScope()));
         }
         val registeredService = findRegisteredService(requestedContext);
+        if (!OAuth20RequestParameterResolver.isAuthorizedGrantTypeForService(OAuth20GrantTypes.CIBA.getType(), registeredService)) {
+            LOGGER.warn("Client [{}] is not allowed the CIBA grant", registeredService.getClientId());
+            val body = OAuth20Utils.getErrorResponseBody(OAuth20Constants.UNAUTHORIZED_CLIENT, "Client is not allowed the CIBA grant");
+            return ResponseEntity.badRequest().body(body);
+        }
         val cibaRequestContext = requestedContext.withScope(
             OAuth20Utils.withoutUnregisteredPrivilegedScopes(registeredService, requestedContext.getScope()));
         val requestObjectError = validateRequestObject(request, registeredService);

@@ -5,6 +5,7 @@ baseurl: /cas
 exclude:
   - .idea
   - .history
+  - 7.3.x
   - 7.2.x
   - 7.1.x
   - 7.0.x
@@ -26,8 +27,8 @@ exclude:
 # Keep in sync with the EOL schedule in developer/Maintenance-Policy.md.
 documentation_versions:
   - development
+  - 8.1.x
   - 8.0.x
-  - 7.3.x
 markdown: kramdown
 lsi: false
 plugins:

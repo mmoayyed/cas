@@ -52,6 +52,44 @@ class OidcClientRegistrationRequestTranslatorTests {
                 () -> oidcClientRegistrationRequestTranslator.translate(registrationRequest, Optional.empty()));
         }
 
+        /**
+         * The policy and terms of service URIs are links on the consent page, so only web URLs are accepted, whatever host
+         * they name; post logout redirect URIs may use any scheme, private-use ones included, but one that runs script.
+         *
+         * @throws Throwable the throwable
+         */
+        @Test
+        void verifyLinksMustBeWebUrls() throws Throwable {
+            for (val uri : List.of("javascript://apereo.github.io/%0Aalert(1)", "data:text/html,<p>", "apereo.github.io/tos")) {
+                val termsOfUse = new OidcClientRegistrationRequest();
+                termsOfUse.setRedirectUris(List.of("https://apereo.github.io"));
+                termsOfUse.setTermsOfUseUri(uri);
+                assertThrows(IllegalArgumentException.class,
+                    () -> oidcClientRegistrationRequestTranslator.translate(termsOfUse, Optional.empty()), uri);
+                val policy = new OidcClientRegistrationRequest();
+                policy.setRedirectUris(List.of("https://apereo.github.io"));
+                policy.setPolicyUri(uri);
+                assertThrows(IllegalArgumentException.class,
+                    () -> oidcClientRegistrationRequestTranslator.translate(policy, Optional.empty()), uri);
+            }
+            val postLogout = new OidcClientRegistrationRequest();
+            postLogout.setRedirectUris(List.of("https://apereo.github.io"));
+            for (val logoutUri : List.of("javascript:alert(1)", "https://apereo.github.io/bye,javascript:alert(1)")) {
+                postLogout.setPostLogoutRedirectUris(List.of("https://apereo.github.io/bye", logoutUri));
+                assertThrows(IllegalArgumentException.class,
+                    () -> oidcClientRegistrationRequestTranslator.translate(postLogout, Optional.empty()), logoutUri);
+            }
+
+            val registrationRequest = new OidcClientRegistrationRequest();
+            registrationRequest.setRedirectUris(List.of("https://apereo.github.io"));
+            registrationRequest.setPostLogoutRedirectUris(List.of("https://apereo.github.io/#/bye", "com.example.app:/logout"));
+            registrationRequest.setTermsOfUseUri("https://apereo.github.io/tos");
+            registrationRequest.setPolicyUri("https://apereo.github.io/policy");
+            val registeredService = oidcClientRegistrationRequestTranslator.translate(registrationRequest, Optional.empty());
+            assertEquals("https://apereo.github.io/tos", registeredService.getPrivacyUrl());
+            assertEquals("https://apereo.github.io/policy", registeredService.getInformationUrl());
+        }
+
         @Test
         void verifyUmaScopesOnlyWhenRequested() throws Throwable {
             val umaScopes = Set.of(OAuth20Constants.UMA_PROTECTION_SCOPE, OAuth20Constants.UMA_AUTHORIZATION_SCOPE);

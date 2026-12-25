@@ -29,10 +29,10 @@
                         <tbody class="mdc-data-table__content">
                             <tr th:each="principal : ${delegatedAuthenticationCredentials}" class="mdc-data-table__row">
                                 <td class="mdc-data-table__cell">
-                                    <code><kbd th:utext="${principal.id}"/></code>
+                                    <code><kbd th:text="${principal.id}"/></code>
                                 </td>
                                 <td class="mdc-data-table__cell">
-                                    <code><kbd th:utext="${principal.attributes}"/></code>
+                                    <code><kbd th:text="${principal.attributes}"/></code>
                                 </td>
                                 <td class="mdc-data-table__cell">
                                    <form method="post" th:id="${'form-' + principal.id}">

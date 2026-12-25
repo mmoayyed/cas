@@ -21,11 +21,13 @@ description: "Review and change Heimdall authorization and its AuthZEN PDP endpo
   certificate bindings are enforced. `x509_digest` is the RFC 8705 `x5t#S256` thumbprint (base64url SHA-256 of the
   DER certificate); compute it only with `OAuth20Utils.computeCertificateThumbprint` so issuer and verifiers agree. On AuthZEN, Basic means `client_id:client_secret` (reject clients without secrets:
   `DefaultOAuth20ClientSecretValidator.validate` returns true when none is defined); on `/heimdall/authorize` it
-  stays CAS user credentials, split on the first colon. Both endpoints are throttled; `HeimdallThrottledHandlerInterceptor`
-  forwards only 401s to the throttle interceptors' post-processing. A `ThrottledRequestFilter` cannot limit what
-  counts: the default `httpPost()` filter claims every POST and the plan combines filters with `anyMatch`, and the
-  interceptors record every non-2xx response (twice: `postHandle` and `afterCompletion`; harmless for decisions,
-  since stores keep the latest failure per key or read the authentication audit trail).
+  stays CAS user credentials, split on the first colon. Both endpoints are throttled through
+  `HeimdallThrottledRequestFilter` (POSTs to `/heimdall/authorize` and the AuthZEN paths). The throttle interceptors
+  record a failure in `afterCompletion` only for a `401` or a request marked as an authentication failure, so denials
+  and malformed requests do not count. HTTP Basic credentials yield a throttling username only on a request that starts
+  the login flow, so Basic failures here count per client address; a `username` request parameter that names the failed
+  user still counts against the user and account keys. A `ThrottledRequestFilter` cannot
+  narrow what counts: the default `httpPost()` filter claims every POST and the plan combines filters with `anyMatch`.
   Create registry-backed single-use markers through the `TicketFactory` (TST factory, custom `ExpirationPolicy` in
   a *mutable* properties map: `buildExpirationPolicy` removes that key, so `Map.of` throws), never by instantiating
   ticket implementations.

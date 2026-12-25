@@ -30,10 +30,10 @@
                 </div>
                 <div class="cas-account-item-actions">
                     <a class="acct-btn acct-btn-text" target="_blank" rel="noopener noreferrer"
-                       th:if="${service.informationUrl}" th:href="${service.informationUrl}"
+                       th:if="${#cas.webUrl(service.informationUrl)}" th:href="${#cas.webUrl(service.informationUrl)}"
                        th:text="#{screen.account.applications.information}">Information</a>
                     <a class="acct-btn acct-btn-text" target="_blank" rel="noopener noreferrer"
-                       th:if="${service.privacyUrl}" th:href="${service.privacyUrl}"
+                       th:if="${#cas.webUrl(service.privacyUrl)}" th:href="${#cas.webUrl(service.privacyUrl)}"
                        th:text="#{screen.account.applications.privacy}">Privacy</a>
                 </div>
             </div>

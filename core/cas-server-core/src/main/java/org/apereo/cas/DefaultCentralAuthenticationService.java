@@ -483,6 +483,12 @@ public class DefaultCentralAuthenticationService extends AbstractCentralAuthenti
         return currentAuthentication;
     }
 
+    /**
+     * Grants a service ticket from a ticket-granting ticket. A proxy-granting ticket is refused: a proxying service gets
+     * proxy tickets, which validators can tell apart. A service ticket granted from it is a plain service ticket, and once
+     * the stateless ticket registry compacts it, nothing shows that it was proxied, so validators that refuse proxy
+     * tickets, such as those of internal login callbacks, would accept it.
+     */
     @RequiredArgsConstructor
     private final class ServiceTicketGrantor implements CheckedSupplier<Ticket> {
         private final String ticketGrantingTicketId;
@@ -493,6 +499,10 @@ public class DefaultCentralAuthenticationService extends AbstractCentralAuthenti
         public Ticket get() throws Throwable {
             val credentialProvided = authenticationResult != null && authenticationResult.isCredentialProvided();
             val ticketGrantingTicket = Objects.requireNonNull(configurationContext.getTicketRegistry().getTicket(ticketGrantingTicketId, TicketGrantingTicket.class));
+            if (ticketGrantingTicket instanceof ProxyGrantingTicket) {
+                LOGGER.warn("A service ticket was requested with a proxy-granting ticket; only proxy tickets are granted from it");
+                throw new InvalidTicketException(ticketGrantingTicketId);
+            }
             val selectedService = resolveServiceFromAuthenticationRequest(service);
             ensureTicketTenantMatchesService(ticketGrantingTicket, Objects.requireNonNull(selectedService));
             val registeredService = configurationContext.getServicesManager().findServiceBy(selectedService);

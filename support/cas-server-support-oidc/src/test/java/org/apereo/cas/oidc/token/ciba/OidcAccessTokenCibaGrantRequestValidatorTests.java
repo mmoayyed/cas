@@ -9,8 +9,10 @@ import org.apereo.cas.support.oauth.OAuth20Constants;
 import org.apereo.cas.support.oauth.OAuth20GrantTypes;
 import org.apereo.cas.support.oauth.profile.DefaultOAuth20UserProfile;
 import org.apereo.cas.support.oauth.validator.token.OAuth20TokenRequestValidator;
+import org.apereo.cas.support.oauth.validator.token.OAuth20UnauthorizedClientException;
 import lombok.val;
 import org.junit.jupiter.api.Tag;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -73,5 +75,37 @@ class OidcAccessTokenCibaGrantRequestValidatorTests extends AbstractOidcTests {
         assertFalse(oidcAccessTokenCibaGrantRequestValidator.validate(request, response));
         request.setParameter(OidcConstants.AUTH_REQ_ID, "not-a-ciba-request");
         assertFalse(oidcAccessTokenCibaGrantRequestValidator.validate(request, response));
+    }
+
+    /**
+     * A client whose supported grant types leave out the CIBA grant is refused with {@code unauthorized_client}, though the
+     * request was issued to it; once it lists the grant, or lists no grant types at all, it may redeem the request.
+     */
+    @Test
+    void verifyClientMustBeAllowedCibaGrant() throws Throwable {
+        val registeredService = getOidcRegisteredService(UUID.randomUUID().toString());
+        registeredService.setBackchannelTokenDeliveryMode(OidcBackchannelTokenDeliveryModes.POLL.getMode());
+        registeredService.setSupportedGrantTypes(new HashSet<>(Set.of(OAuth20GrantTypes.AUTHORIZATION_CODE.getType())));
+        registeredService.setBackchannelClientNotificationEndpoint("https://localhost:1234");
+        servicesManager.save(registeredService);
+        val cibaRequest = newCibaRequest(registeredService, RegisteredServiceTestUtils.getPrincipal(UUID.randomUUID().toString()));
+
+        val request = new MockHttpServletRequest();
+        request.addParameter(OAuth20Constants.CLIENT_ID, registeredService.getClientId());
+        request.addParameter(OAuth20Constants.GRANT_TYPE, OAuth20GrantTypes.CIBA.getType());
+        request.addParameter(OidcConstants.AUTH_REQ_ID, cibaRequest.getEncodedId());
+        val response = new MockHttpServletResponse();
+        val profile = new DefaultOAuth20UserProfile(registeredService.getClientId());
+        profile.addAttribute(OAuth20Constants.CLIENT_ID, registeredService.getClientId());
+        storeProfileIntoSession(request, profile);
+
+        assertTrue(oidcAccessTokenCibaGrantRequestValidator.supports(request, response));
+        assertThrows(OAuth20UnauthorizedClientException.class, () -> oidcAccessTokenCibaGrantRequestValidator.validate(request, response));
+        registeredService.getSupportedGrantTypes().add(OAuth20GrantTypes.CIBA.getType());
+        servicesManager.save(registeredService);
+        assertTrue(oidcAccessTokenCibaGrantRequestValidator.validate(request, response));
+        registeredService.setSupportedGrantTypes(new HashSet<>());
+        servicesManager.save(registeredService);
+        assertTrue(oidcAccessTokenCibaGrantRequestValidator.validate(request, response));
     }
 }

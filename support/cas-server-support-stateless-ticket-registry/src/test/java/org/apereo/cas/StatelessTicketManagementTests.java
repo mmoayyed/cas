@@ -9,6 +9,7 @@ import org.apereo.cas.authentication.handler.support.SimpleTestUsernamePasswordA
 import org.apereo.cas.authentication.principal.Principal;
 import org.apereo.cas.config.CasStatelessTicketRegistryAutoConfiguration;
 import org.apereo.cas.services.RegisteredServiceTestUtils;
+import org.apereo.cas.ticket.InvalidTicketException;
 import org.apereo.cas.ticket.ProxyGrantingTicketImpl;
 import org.apereo.cas.ticket.ProxyTicketImpl;
 import org.apereo.cas.ticket.ServiceTicket;
@@ -16,6 +17,7 @@ import org.apereo.cas.ticket.Ticket;
 import org.apereo.cas.ticket.TicketGrantingTicketImpl;
 import org.apereo.cas.ticket.TransientSessionTicketImpl;
 import org.apereo.cas.ticket.expiration.NeverExpiresExpirationPolicy;
+import org.apereo.cas.ticket.proxy.ProxyTicket;
 import org.apereo.cas.ticket.registry.DefaultEncodedTicket;
 import org.apereo.cas.ticket.registry.compact.TicketCompactor;
 import org.apereo.cas.ticket.tracking.TicketTrackingPolicy;
@@ -61,6 +63,25 @@ class StatelessTicketManagementTests extends AbstractCentralAuthenticationServic
         val encoded = statelessTicketRegistryCipherExecutor.encode(value.getBytes(StandardCharsets.UTF_8));
         val decoded = (byte[]) statelessTicketRegistryCipherExecutor.decode(encoded);
         assertEquals(value, new String(decoded, StandardCharsets.UTF_8));
+    }
+
+    /**
+     * A stateless service ticket carries only the user's authentication, so one granted from a proxy-granting ticket would
+     * pass for a ticket the user obtained by logging in: only proxy tickets are granted from it.
+     *
+     * @throws Throwable the throwable
+     */
+    @Test
+    void verifyServiceTicketIsNotGrantedFromProxyGrantingTicket() throws Throwable {
+        val ctx = CoreAuthenticationTestUtils.getAuthenticationResult(getAuthenticationSystemSupport());
+        val ticketGrantingTicket = getCentralAuthenticationService().createTicketGrantingTicket(ctx);
+        val serviceTicket = getCentralAuthenticationService().grantServiceTicket(ticketGrantingTicket.getId(), getService(), ctx);
+        val proxyContext = CoreAuthenticationTestUtils.getAuthenticationResult(getAuthenticationSystemSupport());
+        val proxyGrantingTicket = getCentralAuthenticationService().createProxyGrantingTicket(serviceTicket.getId(), proxyContext);
+        assertThrows(InvalidTicketException.class,
+            () -> getCentralAuthenticationService().grantServiceTicket(proxyGrantingTicket.getId(), getService(), ctx));
+        val proxyTicket = getCentralAuthenticationService().grantProxyTicket(proxyGrantingTicket.getId(), getService());
+        assertInstanceOf(ProxyTicket.class, getTicketRegistry().getTicket(proxyTicket.getId()));
     }
 
     @Test

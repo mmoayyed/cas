@@ -175,6 +175,9 @@ Palantir's shell, helpers, widgets and escaping rules are in the `cas-palantir` 
   `describePalantirDescription` for plain text (search, tooltips); never `escapePalantirMarkup`, which shows the markup.
   The wizard's editor saves a single paragraph without its `<p>` wrapper (`unwrapDescriptionParagraph`, its `renderer`).
   Server-side views write it with `th:utext="${#cas.sanitizeHtml(...)}"` (jsoup, same allowlist); never a bare `th:utext`.
+- Links to URLs an application supplies (information, privacy, metadata location) are built only with `applicationLink`,
+  which links `http`/`https` URLs alone, in the table and the card view; `escapePalantirMarkup` inside an `href` does not
+  stop a `javascript:` URL.
 - The wizard's key/value fields (`createMappedInputField`) emit `java.util.TreeMap`, which sorts the keys; a map whose
   order matters (MFA provider selection mappings, first match wins) passes `mapType: "java.util.LinkedHashMap"`.
 - A wizard field that several policy types share lists each type's simple class name in `cssClasses`

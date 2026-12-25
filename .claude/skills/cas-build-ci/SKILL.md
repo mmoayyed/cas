@@ -96,7 +96,7 @@ description: "Gradle build logic and CI: configuration and build cache, Isolated
   and sources for releases, not for snapshots.
 - Snapshot publications are not signed either (`project-conventions` signs only when not `publishSnapshots`): the
   Central Portal does not validate snapshots, and each signature adds an `.asc` file plus four checksum files to upload.
-  `uploadSnapshotsParallelism` (system property, default 4) sets how many files nmcp uploads at once;
+  `uploadSnapshotsParallelism` (system property, default 8) sets how many files nmcp uploads at once;
   `ci/release.sh` passes `SNAPSHOT_UPLOAD_PARALLELISM`. Raising it is the lever most likely to bring back Central 429s,
   so change it one run at a time.
 - `ci/release.sh --split` uploads the release to the Central Publisher API as size-capped bundles (`uploadSplitRelease`,

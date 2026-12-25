@@ -144,6 +144,16 @@ description: "CAS OAuth2/OIDC protocol behavior: token endpoint errors, RFC 8707
   Clients registered from client ID metadata documents are limited to the code and refresh grants and must never get
   it. `supportedGrantTypes` takes grant types (`urn:ietf:params:oauth:grant-type:jwt-bearer`), never the client
   assertion type `urn:ietf:params:oauth:client-assertion-type:jwt-bearer`.
+- The CIBA grant names any user in `login_hint`, so it is held to the same rule at both ends: `OidcCibaController` answers
+  `400 unauthorized_client` before recording a request, and `OidcAccessTokenCibaGrantRequestValidator` throws
+  `OAuth20UnauthorizedClientException`, for a client whose `supportedGrantTypes` leave out `urn:openid:params:grant-type:ciba`.
+- Dynamic registration accepts `policy_uri` and `tos_uri` only as `http`/`https` URLs with a host (they become links on the
+  consent page; the logo is only an `img` source and is not checked for its scheme), and `post_logout_redirect_uris` only
+  when `OAuth20Utils.isNavigableUrl` accepts them (no `javascript`, `data` or `vbscript` scheme; fragments are fine) and
+  they hold no comma (they are stored as one comma-separated `logoutUrl` and split again); the logout endpoint follows a
+  requested `post_logout_redirect_uri` only through the same check; in open mode the logo and
+  policy hosts must also be redirect URI hosts. Templates render client and MDUI information or privacy links only through
+  `#cas.webUrl(...)`, which drops anything but `http`/`https` URLs, for clients registered before these checks too.
 - `tls_client_certificate_bound_access_tokens` (RFC 8705 section 3.4) is `tlsClientCertificateBoundAccessTokens` on the service, enforced next to `dpopBoundAccessTokens` in `DefaultOAuth20ProofOfPossessionValidator` (`validate` for profile-authenticated grants, `validateTokenRequest` for device code polling and the JWT bearer grant): the request's authenticated profile must be this client's and carry `x509_digest`, or `CertificateBoundAccessTokenRequiredException` becomes `400 invalid_request` before any grant is redeemed. A new service flag also belongs in dynamic registration (request, translator, response utils), the Palantir switch list in `servicestab.html` and the MCP `CasOidcTools.OidcClient` summary.
 - PAR runs the authorization request validators in `OidcHandlerInterceptorAdapter.preHandle`, before client
   authentication. Failures are answered `400` JSON (RFC 9126 section 2.3) by `writePushedAuthorizationRequestError`

@@ -135,6 +135,7 @@ function serviceProperty(value) {
             });
 
         await verifyPublicClient();
+        await verifyClientChosenValuesShownAsText();
         await verifyLoopbackRedirectOnAnyPort();
         await verifyGlobalApprovalPromptBypass();
     } finally {
@@ -211,6 +212,57 @@ async function verifyPublicClient() {
         const reusedStatus = await cas.doPost(`${refreshUrl}&refresh_token=${refreshToken}`, "", headers,
             (res) => res.status, (error) => error.response?.status);
         assert(reusedStatus >= 400, `A rotated refresh token must not be accepted again, but got ${reusedStatus}`);
+    } finally {
+        await cas.closeBrowser(browser);
+    }
+}
+
+/**
+ * A dynamically registered client chooses its own name and links: the consent page shows the name as text, and links
+ * that are not web URLs are refused at registration.
+ */
+async function verifyClientChosenValuesShownAsText() {
+    await cas.separator();
+    await cas.log("A client name with markup is shown as text on the consent page");
+    const redirectUrl = "https://localhost:9859/anything/markup";
+    const registration = {
+        "application_type": "web",
+        "client_name": "Markup <img id=\"injected\" src=\"x\" onerror=\"window.injected=true\">",
+        "redirect_uris": [redirectUrl],
+        "policy_uri": "https://localhost:9859/anything/policy",
+        "tos_uri": "https://localhost:9859/anything/tos",
+        "grant_types": ["authorization_code"],
+        "response_types": ["code"],
+        "scope": "openid profile"
+    };
+    for (const link of ["policy_uri", "tos_uri"]) {
+        const refused = JSON.stringify({...registration, [link]: "javascript://localhost/%0Awindow.injected=true"});
+        await cas.doRequest("https://localhost:8443/cas/oidc/register", "POST",
+            {
+                "Content-Length": refused.length,
+                "Content-Type": "application/json"
+            }, 400, refused);
+    }
+    const body = JSON.stringify(registration);
+    const result = await cas.doRequest("https://localhost:8443/cas/oidc/register", "POST",
+        {
+            "Content-Length": body.length,
+            "Content-Type": "application/json"
+        }, 201, body);
+    const client = JSON.parse(result.toString());
+    const browser = await cas.newBrowser(cas.browserOptions());
+    try {
+        const page = await cas.newPage(browser);
+        await cas.goto(page, `https://localhost:8443/cas/oidc/authorize?response_type=code&client_id=${client.client_id}`
+            + `&scope=openid%20profile&redirect_uri=${redirectUrl}&state=8a3e1b`);
+        await cas.loginWith(page);
+        await cas.sleep(1000);
+        await cas.assertVisibility(page, "#informationUrl");
+        await cas.assertVisibility(page, "#privacyUrl");
+        assert(await page.$("#injected") === null, "The client name must not be rendered as markup");
+        assert(await page.evaluate(() => window.injected) === undefined, "No script of the client may run");
+        const linkText = await page.$eval("#informationUrl", (element) => element.textContent);
+        assert(linkText.includes("<img"), `The client name must be shown as text, but was ${linkText}`);
     } finally {
         await cas.closeBrowser(browser);
     }

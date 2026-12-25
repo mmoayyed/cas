@@ -69,7 +69,7 @@
             
             <section id="consent-tab-0" class="consent-tab">
                 <div class="" id="attributesPanel" role="tabpanel" aria-labelledby="attributsButton">
-                    <p id="appTitle" th:utext="#{screen.consent.attributes.header(${service.id})}">
+                    <p id="appTitle" th:utext="#{screen.consent.attributes.header(${#strings.escapeXml(service.id)})}">
                         The following attributes will be released to application</p>
 
                     <div class="w-100 mdc-data-table table-responsive mx-auto my-4" id="divAttributes"
@@ -98,7 +98,7 @@
                                         th:if="${#cas.themeBuilderEnabled or #cas.isTrue(#cas.theme('cas.consent.show-attribute-values'))}"
                                         th:classappend="${!#cas.isTrue(#cas.theme('cas.consent.show-attribute-values'))} ? 'cas-theme-builder-off'"
                                         data-cas-theme-builder-toggle="cas.consent.show-attribute-values">
-                                        <code th:id="${attribute.name + '-value'}"><span th:utext="${attribute.values}"/></code>
+                                        <code th:id="${attribute.name + '-value'}"><span th:text="${attribute.values}"/></code>
                                     </td>
                                 </tr>
                             </tbody>
@@ -180,11 +180,11 @@
                         <div class="mdc-typography mdc-typography--body2 pl-4 ml-4 consent-option-description" aria-hidden="true"
                              th:utext="#{screen.consent.options.desc.attributevalue.intro} +
                                 '<ul><li>' +
-                                #{screen.consent.options.desc.attributevalue.first(${service.id})} +
+                                #{screen.consent.options.desc.attributevalue.first(${#strings.escapeXml(service.id)})} +
                                 '</li><li>' +
-                                #{screen.consent.options.desc.attributevalue.second(${service.id})} +
+                                #{screen.consent.options.desc.attributevalue.second(${#strings.escapeXml(service.id)})} +
                                 '</li><li>' +
-                                #{screen.consent.options.desc.attributevalue.third(${service.id})} +
+                                #{screen.consent.options.desc.attributevalue.third(${#strings.escapeXml(service.id)})} +
                                 '</li></ul>'">
                             This will be displayed on your public profile
                         </div>

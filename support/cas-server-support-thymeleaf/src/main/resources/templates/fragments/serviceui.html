@@ -34,12 +34,12 @@
                 </div>
 
                 <p id="serviceUIMetadataInformationUrl"
-                   th:if="${serviceUIMetadata.informationURL != null && showServiceUIDetails}"
-                   th:utext="#{screen.mdui.infolink.text(${serviceUIMetadata.informationURL})}">
+                   th:if="${#cas.webUrl(serviceUIMetadata.informationURL) != null && showServiceUIDetails}"
+                   th:utext="#{screen.mdui.infolink.text(${#strings.escapeXml(#cas.webUrl(serviceUIMetadata.informationURL))})}">
                     screen.mdui.infolink.text</p>
                 <p id="serviceUIMetadataPrivacyUrl"
-                   th:if="${serviceUIMetadata.privacyStatementURL != null && showServiceUIDetails}"
-                   th:utext="#{screen.mdui.privacylink.text(${serviceUIMetadata.privacyStatementURL})}">
+                   th:if="${#cas.webUrl(serviceUIMetadata.privacyStatementURL) != null && showServiceUIDetails}"
+                   th:utext="#{screen.mdui.privacylink.text(${#strings.escapeXml(#cas.webUrl(serviceUIMetadata.privacyStatementURL))})}">
                     serviceUIMetadata.privacyStatementURL</p>
             </div>
         </div>

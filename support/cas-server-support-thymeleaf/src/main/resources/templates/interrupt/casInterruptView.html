@@ -36,7 +36,7 @@
                 <i class="mdi" th:classappend="${interrupt.block} ? 'mdi-hand-back-right-outline' : 'mdi-bell-ring-outline'"></i>
             </span>
             <h1 th:text="#{screen.interrupt.title}">Authentication Interrupt</h1>
-            <p th:utext="#{screen.interrupt.message(${principal.id})}">The authentication flow has been interrupted.</p>
+            <p th:utext="#{screen.interrupt.message(${#strings.escapeXml(principal.id)})}">The authentication flow has been interrupted.</p>
         </div>
 
         <div th:if="${not #strings.isEmpty(interrupt.message) || not #strings.isEmpty(interrupt.messageCode) }">

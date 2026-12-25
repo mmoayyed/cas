@@ -50,8 +50,8 @@
 
         </script>
         <h2 th:utext="${expiredPass}
-        ? #{screen.expiredpass.heading(${username})}
-        : #{screen.mustchangepass.heading(${username})}">
+        ? #{screen.expiredpass.heading(${#strings.escapeXml(username)})}
+        : #{screen.mustchangepass.heading(${#strings.escapeXml(username)})}">
             Change Password Heading</h2>
 
         <form id="passwordManagementForm" class="cas-flow-form" th:if="${passwordManagementEnabled}" method="post"

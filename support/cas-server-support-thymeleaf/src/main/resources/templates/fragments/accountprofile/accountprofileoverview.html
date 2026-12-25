@@ -17,7 +17,7 @@
     <header>
         <div>
             <h2 id="divOverviewTitle" th:text="#{screen.account.greeting(${fullName})}">Hello, CAS User!</h2>
-            <p th:utext="#{screen.account.success(${authentication.principal.id})}">You, <strong>casuser</strong>,
+            <p th:utext="#{screen.account.success(${#strings.escapeXml(authentication.principal.id)})}">You, <strong>casuser</strong>,
                 have successfully logged into the Central Authentication Service.</p>
         </div>
     </header>

@@ -15,6 +15,7 @@ import com.nimbusds.jose.jwk.gen.RSAKeyGenerator;
 import com.nimbusds.jwt.JWTClaimsSet;
 import com.nimbusds.jwt.SignedJWT;
 import lombok.val;
+import org.apache.commons.lang3.Strings;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -257,6 +258,27 @@ class OidcLogoutEndpointControllerTests {
                 .getRequest();
             val redirectUrl = WebUtils.getLogoutRedirectUrl(request, String.class);
             assertEquals("https://logout?state=abcd1234&client_id=%s".formatted(registeredService.getClientId()), redirectUrl);
+        }
+
+        /**
+         * A logout URL that a client registered before such URLs were refused at registration, here a script, is never
+         * followed after logout, though the client lists it.
+         */
+        @Test
+        void verifyOidcLogoutRefusesScriptPostLogoutRedirectUrl() throws Throwable {
+            val registeredService = getOidcRegisteredService(UUID.randomUUID().toString(), randomServiceUrl(), false);
+            registeredService.setLogoutUrl("javascript:alert(1)");
+            servicesManager.save(registeredService);
+            val idToken = oidcTokenSigningAndEncryptionService.encode(registeredService, getClaims(registeredService.getClientId()));
+            val request = mockMvc.perform(get("/cas/oidc/logout")
+                    .with(withHttpRequestProcessor())
+                    .queryParam(OidcConstants.ID_TOKEN_HINT, idToken)
+                    .queryParam(OidcConstants.POST_LOGOUT_REDIRECT_URI, "javascript:alert(1)"))
+                .andExpect(status().isOk())
+                .andReturn()
+                .getRequest();
+            val redirectUrl = WebUtils.getLogoutRedirectUrl(request, String.class);
+            assertFalse(Strings.CI.startsWith(redirectUrl, "javascript:"), () -> "Redirect to " + redirectUrl);
         }
 
         @Test

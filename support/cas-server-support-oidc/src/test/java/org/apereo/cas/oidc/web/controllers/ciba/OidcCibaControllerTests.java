@@ -104,6 +104,29 @@ class OidcCibaControllerTests extends AbstractOidcTests {
             .andExpect(status().isBadRequest());
     }
 
+    /**
+     * A client whose supported grant types leave out the CIBA grant may not start a backchannel authentication request
+     * (CIBA Core 1.0, section 13): no request is recorded and no user is asked to approve it.
+     */
+    @Test
+    void verifyClientNotAllowedCibaGrantIsRefused() throws Throwable {
+        val registeredService = getOidcRegisteredService(UUID.randomUUID().toString());
+        registeredService.setBackchannelTokenDeliveryMode(OidcBackchannelTokenDeliveryModes.POLL.getMode());
+        registeredService.setBackchannelClientNotificationEndpoint("https://localhost:1234");
+        registeredService.setSupportedGrantTypes(Set.of(OAuth20GrantTypes.AUTHORIZATION_CODE.getType()));
+        servicesManager.save(registeredService);
+        mockMvc.perform(post("/cas/" + OidcConstants.BASE_OIDC_URL + '/' + OidcConstants.CIBA_URL)
+                .secure(true)
+                .with(withHttpRequestProcessor())
+                .header(HttpHeaders.AUTHORIZATION, "Basic " + EncodingUtils.encodeBase64("%s:%s".formatted(registeredService.getClientId(),
+                    registeredService.getClientSecrets().getFirst().getValue()).getBytes(StandardCharsets.UTF_8)))
+                .queryParam(OAuth20Constants.SCOPE, OidcConstants.StandardScopes.OPENID.getScope())
+                .queryParam(OidcConstants.LOGIN_HINT, "casuser"))
+            .andExpect(status().isBadRequest())
+            .andExpect(jsonPath("$.error").value(OAuth20Constants.UNAUTHORIZED_CLIENT))
+            .andExpect(jsonPath("$.auth_req_id").doesNotExist());
+    }
+
     @Test
     void verifyRequestWithMultipleHints() throws Throwable {
         val registeredService = getOidcRegisteredService(UUID.randomUUID().toString());

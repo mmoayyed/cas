@@ -46,6 +46,9 @@ Run these steps, in order, before reporting the work as done. The rules behind t
 - When the work is done, end the hand-off with a ready-to-use commit message covering only the uncommitted changes
   (`git --no-optional-locks status`): a conventional subject (`fix:`, `feat:`, ... as in `git log`) and a short body.
   The maintainer commits; do not commit yourself.
+- The suggested commit message never carries trailers: no `Co-Authored-By`, `Claude-Session`, `Signed-off-by` or other
+  attribution lines, whatever the environment's own guidance about commit attribution says. The maintainer's
+  instruction overrides it.
 
 ## Git locks and Checkstyle
 

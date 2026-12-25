@@ -20,6 +20,7 @@ import org.apereo.cas.support.oauth.OAuth20Constants;
 import org.apereo.cas.support.oauth.OAuth20GrantTypes;
 import org.apereo.cas.support.oauth.OAuth20ResponseTypes;
 import org.apereo.cas.support.oauth.services.OAuthRegisteredServiceClientSecret;
+import org.apereo.cas.support.oauth.util.OAuth20Utils;
 import org.apereo.cas.util.CollectionUtils;
 import org.apereo.cas.util.RandomUtils;
 import org.apereo.cas.util.function.FunctionUtils;
@@ -349,7 +350,10 @@ public class OidcDefaultClientRegistrationRequestTranslator implements OidcClien
      * must register a {@code sector_identifier_uri} (OpenID Connect Core 1.0, section 8.1), or the host it is given
      * identifiers for could be the host of another client; sectors are read as they are when identifiers are calculated:
      * a web redirect URI is in the sector of its host and any other one in the client's own, so that mixing them needs a
-     * sector identifier URI too, and a web redirect URI whose host cannot be read is refused.
+     * sector identifier URI too, and a web redirect URI whose host cannot be read is refused. The policy and terms of
+     * service URIs are links on the consent page and must be {@code http} or {@code https} URLs, so that following them
+     * cannot run a script; post logout redirect URIs may not use the {@code javascript}, {@code data} or
+     * {@code vbscript} schemes, nor contain a comma, since they are kept as one comma-separated list.
      *
      * @param registrationRequest the registration request
      * @throws Exception when the registration is not valid
@@ -364,6 +368,20 @@ public class OidcDefaultClientRegistrationRequestTranslator implements OidcClien
             throw new IllegalArgumentException("Pairwise subject identifiers for redirect uris on several hosts need a sector identifier uri");
         }
 
+        Stream.of(registrationRequest.getPolicyUri(), registrationRequest.getTermsOfUseUri())
+            .filter(StringUtils::isNotBlank)
+            .filter(Predicate.not(OidcDefaultClientRegistrationRequestTranslator::isWebUrl))
+            .findFirst()
+            .ifPresent(_ -> {
+                throw new IllegalArgumentException("Policy and terms of service uris must be http or https URLs");
+            });
+        Objects.requireNonNullElseGet(registrationRequest.getPostLogoutRedirectUris(), List::<String>of)
+            .stream()
+            .filter(uri -> StringUtils.contains(uri, ',') || !OAuth20Utils.isNavigableUrl(uri))
+            .findFirst()
+            .ifPresent(_ -> {
+                throw new IllegalArgumentException("Post logout redirect uris must be URLs a browser can be sent to, without commas");
+            });
         val oidc = context.getCasProperties().getAuthn().getOidc();
         val authenticationMethod = registrationRequest.getTokenEndpointAuthMethod();
         if (StringUtils.isNotBlank(authenticationMethod)
@@ -418,6 +436,13 @@ public class OidcDefaultClientRegistrationRequestTranslator implements OidcClien
         if (!urls.containsAll(redirectUris)) {
             throw new IllegalArgumentException("Invalid sector identifier uri");
         }
+    }
+
+    private static boolean isWebUrl(final String uri) {
+        return FunctionUtils.doAndHandle(() -> {
+            val parsed = new URI(uri);
+            return Strings.CI.equalsAny(parsed.getScheme(), "http", "https") && StringUtils.isNotBlank(parsed.getHost());
+        }, _ -> false).get();
     }
 
     private List<String> readSectorIdentifierDocument(final String sectorIdentifierUri) {

@@ -122,6 +122,24 @@ class CasThymeleafTemplatesDirectorTests {
             "<p onclick=\"steal()\">a<img src=x onerror=alert(1)><script>alert(2)</script><a href=\"javascript:alert(3)\">link</a></p>"));
     }
 
+    /**
+     * Information and privacy links that applications or SAML metadata supply become links only as web URLs.
+     */
+    @Test
+    void verifyWebUrl() {
+        assertEquals("https://app.example.org/privacy", director.webUrl("https://app.example.org/privacy"));
+        assertEquals("HTTP://app.example.org", director.webUrl("HTTP://app.example.org"));
+        assertNull(director.webUrl(null));
+        assertNull(director.webUrl(" "));
+        assertNull(director.webUrl("javascript:alert(1)"));
+        assertNull(director.webUrl("javascript://app.example.org/%0Aalert(1)"));
+        assertNull(director.webUrl(" JavaScript:alert(1)"));
+        assertNull(director.webUrl("data:text/html,hello"));
+        assertNull(director.webUrl("app.example.org/privacy"));
+        assertNull(director.webUrl("https:///privacy"));
+        assertNull(director.webUrl("https://app.example.org/<bad"));
+    }
+
     @TestConfiguration(value = "CasThymeleafTemplatesDirectorTestConfiguration", proxyBeanMethods = false)
     public static class CasThymeleafTemplatesDirectorTestConfiguration {
         @Bean

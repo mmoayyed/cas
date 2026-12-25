@@ -12,6 +12,7 @@ import org.apereo.cas.support.oauth.OAuth20GrantTypes;
 import org.apereo.cas.support.oauth.profile.OAuth20UserProfile;
 import org.apereo.cas.support.oauth.util.OAuth20Utils;
 import org.apereo.cas.support.oauth.validator.token.BaseOAuth20TokenRequestValidator;
+import org.apereo.cas.support.oauth.validator.token.OAuth20UnauthorizedClientException;
 import org.apereo.cas.util.function.FunctionUtils;
 import lombok.Getter;
 import lombok.extern.slf4j.Slf4j;
@@ -40,8 +41,10 @@ public class OidcAccessTokenCibaGrantRequestValidator extends BaseOAuth20TokenRe
     /**
      * Validate the CIBA grant request. The {@code auth_req_id} must refer to a CIBA request issued to the
      * authenticated client; a missing, undecodable or already redeemed request fails validation, which the token endpoint reports as
-     * {@code invalid_grant} (CIBA Core 1.0, section 11). Expiry and approval are not checked here: the lookup keeps expired
-     * requests so that the grant request extractor can report {@code expired_token} or {@code authorization_pending}.
+     * {@code invalid_grant} (CIBA Core 1.0, section 11). A client whose supported grant types leave out the CIBA grant is
+     * refused with {@code unauthorized_client}; a client that lists no grant types may use it. Expiry and approval are not
+     * checked here: the lookup keeps expired requests so that the grant request extractor can report {@code expired_token}
+     * or {@code authorization_pending}.
      *
      * @param request     the request
      * @param response    the response
@@ -66,6 +69,9 @@ public class OidcAccessTokenCibaGrantRequestValidator extends BaseOAuth20TokenRe
         if (result) {
             val registeredService = OAuth20Utils.getRegisteredOAuthServiceByClientId(
                 configurationContext.getServicesManager(), String.valueOf(authenticatedClientId), OidcRegisteredService.class);
+            if (!isGrantTypeSupportedBy(registeredService, getGrantType().getType())) {
+                throw new OAuth20UnauthorizedClientException("Client %s is not allowed the CIBA grant".formatted(registeredService.getClientId()));
+            }
             val deliveryMode = OidcBackchannelTokenDeliveryModes.valueOf(registeredService.getBackchannelTokenDeliveryMode().toUpperCase(Locale.ENGLISH));
             if (deliveryMode != OidcBackchannelTokenDeliveryModes.POLL && deliveryMode != OidcBackchannelTokenDeliveryModes.PING) {
                 LOGGER.warn("Backchannel token delivery mode cannot grant access tokens");

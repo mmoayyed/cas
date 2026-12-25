@@ -823,6 +823,21 @@ public class OAuth20Utils {
     }
 
     /**
+     * Whether a browser may be sent to a URL that a client registered, such as a post logout redirect URI: it parses as a
+     * URI with a scheme, and the scheme is not one that runs or embeds content in the page ({@code javascript},
+     * {@code data}, {@code vbscript}). Fragments and query parameters are left alone.
+     *
+     * @param url the url
+     * @return true if the url may be followed
+     */
+    public boolean isNavigableUrl(final String url) {
+        return StringUtils.isNotBlank(url) && FunctionUtils.doAndHandle(() -> {
+            val scheme = new URI(url.strip()).getScheme();
+            return StringUtils.isNotBlank(scheme) && !Strings.CI.equalsAny(scheme, "javascript", "data", "vbscript");
+        }, _ -> false).get();
+    }
+
+    /**
      * Validate redirect uri.
      *
      * @param redirectUri the redirect uri

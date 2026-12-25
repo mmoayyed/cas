@@ -264,7 +264,8 @@ description: "Review and extend the CAS MCP server (support/cas-server-support-m
   `cas.mcp.calls` is therefore always `ObservedFailure` on failures, and `outcome` tells success from failure.
 - `sessions()` (listing, polled by Palantir every 10 s) reuses one decoded TST query per node for `min(15 s, last-use
   precision)`; a generation counter bumped after this node's `register`, `end` and `forget` invalidates it, and failed reads
-  are not cached, so other nodes' changes show up to 15 s late. No registry-independent filter by id prefix exists before
+  are not cached, so other nodes' changes show up to 15 s late. A kept session whose known idle time has run out is read
+  again by its ticket id (`find`), not by repeating the query, and is left out only when the re-read session is idle too. No registry-independent filter by id prefix exists before
   decoding (Redis keys and encrypted ids are digests), and a separate ticket type would need tables/collections in every
   registry. A session is bound when the transport sets `Mcp-Session-Id` (`SessionBindingResponse` wraps the response),
   before the `initialize` body is flushed. `updateTicket` is an upsert in most registries, so `end` and `forget` write a

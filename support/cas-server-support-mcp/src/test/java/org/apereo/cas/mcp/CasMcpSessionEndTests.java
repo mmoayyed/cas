@@ -283,6 +283,50 @@ class CasMcpSessionEndTests extends BaseCasMcpTests {
     }
 
     /**
+     * A session whose idle time runs out while the listing is kept is no longer listed, though the listing is not read again.
+     */
+    @Test
+    void verifySessionIdleWhileListingIsKeptIsNotListed() throws Throwable {
+        val stored = new ConcurrentHashMap<String, Ticket>();
+        val registry = storingRegistry(stored, new AtomicReference<>(), new AtomicReference<>());
+        val node = new CasMcpSessionRegistry(providerOf(TicketRegistry.class, registry),
+            providerOf(TicketFactory.class, ticketFactory), Duration.ofSeconds(20), 10);
+        val start = Instant.now(Clock.systemUTC());
+        node.setClock(Clock.fixed(start, ZoneOffset.UTC));
+        val sessionId = UUID.randomUUID().toString();
+        node.register(sessionId, "casuser", null, null);
+
+        node.setClock(Clock.fixed(start.plusSeconds(15), ZoneOffset.UTC));
+        assertEquals(List.of(CasMcpSessionRegistry.referenceOf(sessionId)), references(node));
+        node.setClock(Clock.fixed(start.plusSeconds(21), ZoneOffset.UTC));
+        assertEquals(List.of(), references(node));
+        verify(registry, times(1)).query(any());
+    }
+
+    /**
+     * A session used after the listing was read, here on another node, stays listed once the idle time the listing knew of
+     * has run out: it is read again by its id rather than the whole listing.
+     */
+    @Test
+    void verifySessionUsedWhileListingIsKeptStaysListed() throws Throwable {
+        val stored = new ConcurrentHashMap<String, Ticket>();
+        val registry = storingRegistry(stored, new AtomicReference<>(), new AtomicReference<>());
+        val node = new CasMcpSessionRegistry(providerOf(TicketRegistry.class, registry),
+            providerOf(TicketFactory.class, ticketFactory), Duration.ofSeconds(20), 10);
+        val start = Instant.now(Clock.systemUTC());
+        node.setClock(Clock.fixed(start, ZoneOffset.UTC));
+        val sessionId = UUID.randomUUID().toString();
+        node.register(sessionId, "casuser", null, null);
+
+        node.setClock(Clock.fixed(start.plusSeconds(15), ZoneOffset.UTC));
+        assertEquals(List.of(CasMcpSessionRegistry.referenceOf(sessionId)), references(node));
+        markUsedAt(stored, sessionId, start.plusSeconds(18).toEpochMilli());
+        node.setClock(Clock.fixed(start.plusSeconds(21), ZoneOffset.UTC));
+        assertEquals(List.of(CasMcpSessionRegistry.referenceOf(sessionId)), references(node));
+        verify(registry, times(1)).query(any());
+    }
+
+    /**
      * A new session is bound before its response is sent: the transport writes and flushes the response, and a client may
      * name the session as soon as it reads it, as with the notification that follows initialization. The session is bound
      * once, whether the transport adds or sets the header, whatever the case of its name.

@@ -14,6 +14,9 @@ description: "Review and change CAS protocol ticket validation and responses (CA
   the ordering between these stages, not inside any one class.
 - Internal login callbacks must reject proxy tickets. Stateless proxy tickets carry only one authentication,
   so preserve the validated ticket type in the assertion context and check it alongside the authentication chain.
+  `grantServiceTicket` refuses a proxy-granting ticket (`InvalidTicketException`): a service ticket granted from one
+  (REST `POST /v1/tickets/PGT-...`) is a plain `ServiceTicket` that the stateless compactor reduces to a single
+  authentication, so it would pass both checks. Proxy tickets come only from `grantProxyTicket`.
 - Ticket-state correctness rule for this codebase: read, check and mutate a ticket inside the same
   `lockRepository.execute(...)` block. `LockRepository` defaults to a JVM-local registry, so any
   invariant that must hold across nodes needs registry-level atomicity, not a lock.

@@ -100,8 +100,10 @@ description: "Review and change CAS actuator endpoints: the security filter chai
   `palantir-pac4j.js` reads only `name` and `propertySource` from it.
 - User-supplied strings are compiled into regular expressions on the request path:
   `configurationMetadata/{term}` (then matched over every known property in a `parallelStream`)
-  and `casConfig` `/retrieve`. Treat these as ReDoS/CPU-exhaustion boundaries; actuator endpoints
-  are not covered by CAS's authentication throttling.
+  and `casConfig` `/retrieve`. Treat these as ReDoS/CPU-exhaustion boundaries. Failed administrative
+  logins (actuator HTTP Basic answered with 401, the admin login form) are throttled per client address by
+  `CasAdministrativeLoginThrottleFilter` (`admin;<address>` records in the throttle store, 429 with `Retry-After`); the
+  endpoints themselves are not rate limited.
 - No actuator endpoint carries `@Audit`. Session destruction, service deletion, key rotation,
   configuration mutation and token minting all happen without an Inspektr record. Check for this
   before claiming an administrative action is traceable.

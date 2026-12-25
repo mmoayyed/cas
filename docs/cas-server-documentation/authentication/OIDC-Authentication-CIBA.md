@@ -42,6 +42,9 @@ Applications that wish to take advantage of CIBA can be registered with CAS:
 }
 ```
 
+An application that lists its supported grant types must include the CIBA grant to use it; otherwise its authentication
+requests and token requests are refused with `unauthorized_client`.
+
 ### Signed Authentication Requests
 
 An application may send its authentication request as a signed request object, as

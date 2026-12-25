@@ -15,10 +15,10 @@
             <span class="cas-hero-icon is-success" aria-hidden="true"><i class="mdi mdi-check-decagram-outline"></i></span>
             <h2>
                 <span th:utext="#{screen.success.header}">Log In Successful</span>
-                <span id="principalId" th:utext="${authentication.principal.id}" style="display:none;"/>
+                <span id="principalId" th:text="${authentication.principal.id}" style="display:none;"/>
             </h2>
 
-            <p th:utext="#{screen.success.success(${authentication.principal.id})}">
+            <p th:utext="#{screen.success.success(${#strings.escapeXml(authentication.principal.id)})}">
                 You, <strong>username</strong>, have successfully logged into the Central Authentication Service.
                 However, you are seeing this page because CAS does not know about your target destination and how
                 to get you there. Examine the authentication request again and make sure a target service/application that is authorized and registered with CAS is specified.</p>
@@ -85,7 +85,7 @@
                                 </thead>
                                 <tbody class="mdc-data-table__content">
                                 <tr th:each="attribute : ${authentication.principal.attributes}" class="mdc-data-table__row">
-                                    <td class="mdc-data-table__cell"><code><kbd th:utext="${attribute.getKey()}"/></code></td>
+                                    <td class="mdc-data-table__cell"><code><kbd th:text="${attribute.getKey()}"/></code></td>
                                     <td class="mdc-data-table__cell">
                                         <code><kbd th:text="${#strings.toString(attribute.getValue())}"/></code>
                                     </td>
@@ -109,7 +109,7 @@
 
                                 <tr th:attr="id=${attribute.getKey()}"
                                     th:each="attribute : ${authentication.attributes}" class="mdc-data-table__row">
-                                    <td class="mdc-data-table__cell attribute-key"><code><span th:utext="${attribute.getKey()}"/></code></td>
+                                    <td class="mdc-data-table__cell attribute-key"><code><span th:text="${attribute.getKey()}"/></code></td>
                                     <td class="mdc-data-table__cell attribute-value">
                                         <code><kbd th:text="${#strings.toString(attribute.getValue())}"/></code>
                                     </td>
@@ -140,7 +140,7 @@
                                         <img th:src="${service.logo}" width="26px" height="26px" th:if="${service.logo}" th:alt="${service.name}"/>
                                     </td>
                                     <td class="mdc-data-table__cell">
-                                        <a th:id="${'service' + service.id}" th:title="${service.name}" th:utext="${service.name}"/>
+                                        <a th:id="${'service' + service.id}" th:title="${service.name}" th:text="${service.name}"/>
 
                                         <script th:inline="javascript">
                                             /*<![CDATA[*/
