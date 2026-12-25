@@ -109,7 +109,7 @@ General view, theme and template rules are in the `cas-ui` skill.
 - A polled table refreshes through `replacePalantirTableRows(table, rows, draw)`: one `rows.add`, one draw, and nothing
   at all when the rows equal what it shows. `highlightElements(root)` highlights only the code blocks in `root`; log
   panes carry `hljs nohighlight` and are never highlighted. The log file is read with `Range` requests from where the
-  last read stopped (`refreshLogFile`), CAS events with `since` from the newest one shown (`PalantirCasEvents`).
+  last read stopped (`PalantirLogStreams.readFile`), CAS events with `since` from the newest one shown (`PalantirCasEvents`).
 - A panel read once, or when asked, shows its read status with `PalantirReadStatus.track(panel, name, read)` (a pill
   like a poll's, with Refresh); call the function it returns to read again so the pill follows. Both kinds draw their
   pill with `PalantirStatusPill` (`in(panel, …)`, `show(pill, state, text)`); a new status pill uses it too. A lookup that fills a

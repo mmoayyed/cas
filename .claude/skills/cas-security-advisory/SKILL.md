@@ -82,8 +82,8 @@ provider", not "using dynamic client registration with the default scopes".
 1. Find the post: the argument, else the newest `*-vuln.md` whose Overview still says *initial* or carries the grace
    sentence. Read its affected lines, versions and release date (the Patching section; ask when it has none). When
    fewer than 14 days have passed since the release date, say so and wait for the maintainer to confirm.
-2. For each line, use its checkout next to this one (`../cas-server80` for `8.0.x`, `../cas-server73` for `7.3.x`; ask
-   for any other line). Confirm the branch with `git --no-optional-locks -C <dir> rev-parse --abbrev-ref HEAD`, and
+2. For each line, use its checkout next to this one (`../cas-server81` for `8.1.x`, `../cas-server80` for `8.0.x`,
+   `../cas-server73` for `7.3.x`; ask for any other line). Confirm the branch with `git --no-optional-locks -C <dir> rev-parse --abbrev-ref HEAD`, and
    check that the release is there: `git tag -l v<version>`. The 7.3.x line also marks releases with "next release"
    commits that bump `gradle.properties`; use them when a tag is missing, and ask when neither is there.
 3. The range is from the previous release of the line to this one: `git --no-optional-locks log --no-merges

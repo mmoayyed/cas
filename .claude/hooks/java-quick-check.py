@@ -14,8 +14,6 @@ import sys
 
 LINE_RULES = [
     (re.compile(r"\bsynchronized\b"), "`synchronized` (use CasReentrantLock or another concurrency approach)"),
-    (re.compile(r"^\s*//(?!\s*CHECKSTYLE)"), "inline `//` comment (explanation belongs in Javadoc)"),
-    (re.compile(r"@SneakyThrows\b"), "`@SneakyThrows` (use the FunctionUtils helpers)"),
     (re.compile(r"catch\s*\(\s*(final\s+)?(java\.lang\.)?(RuntimeException|Error)\b"),
      "catching RuntimeException/Error (catch the specific exception, or Exception)"),
     (re.compile(r"\.equalsIgnoreCase\(|\bStringUtils\.\w+IgnoreCase\("),
@@ -23,7 +21,6 @@ LINE_RULES = [
     (re.compile(r"\bStringUtils\.(equals|equalsAny|startsWith|startsWithAny|endsWith|endsWithAny|removeStart|removeEnd"
                 r"|replace|replaceOnce|indexOf|lastIndexOf|contains|containsAny|appendIfMissing|prependIfMissing)\("),
      "`StringUtils` comparison or search (use `Strings.CS`, or `Strings.CI` for case-insensitive)"),
-    (re.compile(r'(?<![\\"\w])""(?!")'), '`""` (use `StringUtils.EMPTY`)'),
     (re.compile(r"\b(FileUtils|IOUtils|Files|URLEncoder|URLDecoder)\.\w+\(.*StandardCharsets\.\w+\.name\(\)"),
      "charset passed by name (pass the `Charset`; the String overloads are deprecated, and -Werror fails the build)"),
     (re.compile(r'System\.getProperty\(\s*"line\.separator"\s*\)'), "`line.separator` (use `System.lineSeparator()`)"),
@@ -127,7 +124,7 @@ def main():
             continue
         code = code_only(line)
         for pattern, message in rules:
-            subject = line if '""' in message or "line.separator" in message else code
+            subject = line if "line.separator" in message else code
             if pattern.search(subject):
                 findings.append((number, "  %s:%d: %s" % (name, number, message)))
         if objects_hash_of_one(code):

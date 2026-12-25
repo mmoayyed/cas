@@ -7,7 +7,7 @@ description: "Gradle build logic and CI: configuration and build cache, Isolated
 
 ## Gradle build settings
 
-- The build (Gradle 9.9.2 at the time of writing; `gradle/wrapper/gradle-wrapper.properties` is authoritative) enables
+- The build (Gradle 9.9.4 at the time of writing; `gradle/wrapper/gradle-wrapper.properties` is authoritative) enables
   build caching, the configuration cache, parallel execution and Isolated Projects.
 - Upgrade the wrapper only with `./gradlew :wrapper --gradle-version=X.Y.Z --gradle-distribution-sha256-sum=<sum>`, run
   twice (the second run regenerates `gradlew`, `gradlew.bat` and the jar from the new version's templates); never edit

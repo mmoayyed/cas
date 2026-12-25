@@ -56,7 +56,7 @@ description: "Review and extend the CAS MCP server (support/cas-server-support-m
   silently not advertised while its capability is false. Resources (`org.apereo.cas.mcp.resources`) return JSON built
   with a plain `JsonMapper`: CAS's `JacksonObjectMapperFactory` mappers use `NON_DEFAULT` inclusion and drop `false`/`0`.
 - `DefaultAuthenticationRiskEvaluator` is `@Transactional` on `transactionManagerEvents`; test contexts that use a real
-  evaluator need that bean (`PseudoTransactionManager`, as `CasCoreEventsAutoConfiguration` registers it).
+  evaluator need that bean (`PseudoPlatformTransactionManager`, as `CasCoreEventsAutoConfiguration` registers it).
 - Tools that evaluate a person at an application build their subject with `CasMcpEvaluationContextFactory.build`
   (service, matching registered service, resolved principal, `authentication()`); request-aware components get
   `currentHttpExchange()`, the live request with parameters, headers, cookies and query string hidden. Interrupt

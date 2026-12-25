@@ -152,7 +152,7 @@ description: "Backend-specific rules for MongoDB (connection factory, client lif
   the ticket-registry cleaner, then checks that tickets are encrypted at rest (the registry cipher is
   on) and still readable — so it exercises the refresh path but asserts nothing about what survives a
   refresh. There is no TLS and no concurrency, so a change in this area needs a new scenario rather
-  than a rerun. `http-session-mongodb`, `authn-events-mongodb`,
+  than a rerun. `http-session-storage` (mongo variation), `authn-events-mongodb`,
   `configuration-properties-mongodb`, `simple-mfa-trusted-device-mongodb`,
   `saml2-idp-login-sp-metadata-mongodb` and `delegated-login-saml2-mongodb-metadata` exercise the
   shared connection factory and are the ones to re-run for any `cas-server-support-mongo-core` change.

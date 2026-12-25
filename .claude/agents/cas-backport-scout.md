@@ -1,6 +1,6 @@
 ---
 name: cas-backport-scout
-description: Decides whether a cas-server fix goes to the maintained release lines (8.0.x: bug and security fixes; 7.3.x: security fixes only) and, per line, whether the bug exists, whether the patch applies and what changes; returns JSON verdicts. Use after a fix or for /cas-backport. Read-only.
+description: Decides whether a cas-server fix goes to the maintained release lines (8.1.x and 8.0.x: bug and security fixes, 8.0.x security only from 2027-01-17; 7.3.x: security fixes until 2026-12-31) and, per line, whether the bug exists, whether the patch applies and what changes; returns JSON verdicts. Use after a fix or for /cas-backport. Read-only.
 tools: Read, Grep, Bash
 hooks:
   PreToolUse:
@@ -22,10 +22,12 @@ The caller names the fix: one or more commits, a pull request, or the uncommitte
 
 - Read the EOL table in `docs/cas-server-documentation/developer/Maintenance-Policy.md`: a line past its full EOL takes
   nothing; a line in security-patch mode takes security fixes only.
-- The maintainer's rule on top of that: 8.0.x receives non-security fixes as well as security fixes; 7.3.x receives
-  security fixes only. Features, refactorings, dependency upgrades and documentation-only changes are not backported.
-- The table lists the lines heading for or in security-patch mode. Report on `master` or any other branch only when the
-  caller names it.
+- The maintainer's rule on top of that (December 2026): 8.1.x receives bug and security fixes; 8.0.x receives bug and
+  security fixes until its security-patch mode starts (2027-01-17), then security fixes only; 7.3.x receives security
+  fixes only, until its full end of life on 2026-12-31, although the table no longer lists it. Features, refactorings,
+  dependency upgrades and documentation-only changes are not backported.
+- The table lists the lines heading for or in security-patch mode, so check today's date against it. Report on the
+  development branch or any other branch only when the caller names it.
 - Classify the fix first (security fix, bug fix, or not a fix) and give the evidence: the trust boundary or the wrong
   behavior it corrects. When the classification is a judgment call, say so; the maintainer decides.
 
@@ -34,10 +36,11 @@ The caller names the fix: one or more commits, a pull request, or the uncommitte
 - Read the line's code from its remote-tracking branch without checking it out: `git --no-optional-locks log -1
   origin/<line>` (report the date: the branch may be stale, and you do not fetch), `git show origin/<line>:<path>`,
   `git grep -n <pattern> origin/<line> -- <paths>`, `git log origin/<line> --oneline -- <path>`.
-- The maintainer keeps checkouts of the lines next to this one (`../cas-server80` for 8.0.x, `../cas-server73` for
-  7.3.x). Use them only when they are readable; confirm the branch with `git -C <dir> rev-parse --abbrev-ref HEAD`
-  first. A patch can be tried there with `git --no-optional-locks diff <range> | git -C <dir> apply --check -`, which
-  changes nothing.
+- The maintainer keeps checkouts of the lines next to this one (`../cas-server81` for 8.1.x, `../cas-server80` for
+  8.0.x, `../cas-server73` for 7.3.x). A line without a remote-tracking branch here (`origin/8.1.x`) is read from its
+  checkout instead. Use them only when they are readable; confirm the branch with `git -C <dir> rev-parse --abbrev-ref
+  HEAD` first. A patch can be tried there with `git --no-optional-locks diff <range> | git -C <dir> apply --check -`,
+  which changes nothing.
 - For every file the fix touches: does it exist on the line (or under another name or module: search by class name),
   is the defective code there, and has the line already received the fix (search for the fix's distinctive lines and
   for its subject with `git log origin/<line> --grep`)?
@@ -62,7 +65,7 @@ Shape:
   "classification_evidence": "...",
   "judgment_call": false,
   "lines": [
-    {"line": "8.0.x", "verdict": "backport|not_needed|already_fixed|not_eligible", "reason": "...",
+    {"line": "8.1.x|8.0.x|7.3.x", "verdict": "backport|not_needed|already_fixed|not_eligible", "reason": "...",
      "fixed_by": "commit, or null", "applies_cleanly": true, "conflicts": ["path"],
      "adaptations": [{"location": "path:line on that line", "change": "..."}],
      "tests": ["..."], "scenarios": ["..."], "release_notes": "file on that line"}

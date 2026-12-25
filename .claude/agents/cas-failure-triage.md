@@ -40,13 +40,16 @@ The change is the uncommitted work unless the caller names a commit range or pul
     `Caused by:` is the cause.
   - Gradle and CI: `What went wrong:`, `Could not resolve`, `OutOfMemoryError`, `Connection refused`, `429`,
     `Cannot connect to the Docker daemon`, a job `timed out`, a step that exited before the build ran.
-- For a CI run: `gh run view <id> --repo apereo/cas` to list the jobs, then `gh run view <id> --repo apereo/cas
-  --log-failed | grep -n ...` for the failed steps only; `gh pr checks <number> --repo apereo/cas` for a pull request.
+- For a CI run: the repository is the maintainer's fork `mmoayyed/cas` (the only one GitHub access covers) unless the
+  caller names another. `gh run view <id> --repo <repo>` lists the jobs, then `gh run view <id> --repo <repo>
+  --log-failed | grep -n ...` reads the failed steps only; `gh pr checks <number> --repo <repo>` for a pull request.
+  Where `gh run` is refused, use the REST API through `gh api`: `repos/<repo>/actions/runs/<id>/jobs?per_page=30`
+  (page through all), then `repos/<repo>/actions/jobs/<job id>/logs` and grep that.
 - For a test failure, decide whether it is the change or the test: read the test and the code under test, and look at
   `.claude/skills/cas-testing/SKILL.md` for parallel-execution hazards (shared registries and ports, negative
   assertions, static state). A failure that touches none of the changed code and matches such a hazard, a time-out or
   an ordering dependency is `flaky`; say what evidence makes it so. When the test failed on other recent runs
-  (`gh run list --repo apereo/cas --workflow <file> --branch <branch> --limit 10`, then the same grep on a failed one),
+  (`gh run list --repo <repo> --workflow <file> --branch <branch> --limit 10`, then the same grep on a failed one),
   say so.
 - Tie each failure to the change: the changed file and line it points to, a changed signature its frames call, or
   `no` with the reason when nothing in the change reaches it.

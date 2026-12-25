@@ -13,15 +13,16 @@ apereo/cas (list them with `gh pr view <n> --repo apereo/cas --json commits`; th
 push yourself: the maintainer runs the commands this produces.
 
 1. Name the fix: list its commits (`git --no-optional-locks log --oneline <range>`) and show their subjects.
-2. Check freshness: compare `git --no-optional-locks log -1 --format=%cd origin/8.0.x` (and `origin/7.3.x`) with the
-   fix's date. When a branch is older than a few days, offer to run `git fetch origin 8.0.x 7.3.x` and wait for the
-   answer before going on.
+2. Check freshness: compare `git --no-optional-locks log -1 --format=%cd origin/<line>` of each maintained line (the
+   lines are listed under Policy in `.claude/agents/cas-backport-scout.md`) with the fix's date. When a branch is
+   missing or older than a few days, offer to run `git fetch origin <line> ...` and wait for the answer before going on.
 3. Run the `cas-backport-scout` subagent with the commits. Where subagents are not available, follow
    `.claude/agents/cas-backport-scout.md` yourself.
 4. Double-check every verdict against the code before reporting it: open the defect site on each line the scout calls
    `backport`, and the fixing commit it names for `already fixed`. Correct what does not hold, and say so.
 5. Report, per line: the verdict and its reason in one sentence. For each `backport` line, print the commands for the
-   maintainer's checkout of that line (kept next to this one: `../cas-server80`, `../cas-server73`), for example:
+   maintainer's checkout of that line (kept next to this one: `../cas-server81`, `../cas-server80`, `../cas-server73`),
+   for example:
 
    ```bash
    cd ../cas-server80

@@ -255,8 +255,8 @@ address policy) is in the `cas-oauth-oidc` skill; unsigned JWTs are in `cas-jwt`
   public JWKS of each owner. The OP's trust mark validator then reaches the TA status endpoint in `oidc-federation-end2end`.
 - Trust marks (`cas.authn.oidc.federation.trust-marks`: JWT or resource, read on every request) go only into the entity
   configuration as `trust_marks` `{trust_mark_type, trust_mark}`, the type taken from the JWT; marks about another `sub`,
-  untyped or expired are skipped with a warning; signatures are not checked. Do not use nimbus 11.38 `TrustMarkEntry` /
-  `TrustMarkClaimsSet`: they still use the pre-Final `id` claim, not `trust_mark_type`.
+  untyped or expired are skipped with a warning; signatures are not checked. Do not use nimbus `TrustMarkEntry` /
+  `TrustMarkClaimsSet`: they still use the pre-Final `id` claim, not `trust_mark_type` (11.38, and still 11.39.1).
 - Required trust marks (`OidcFederationDefaultTrustMarkValidator`, called from
   `OidcFederationDefaultTrustChainResolver.fetchRelyingPartyMetadata`, so registration and refresh): leaf `trust_marks`
   entries of each required type; TA config from `TrustChain.getTrustAnchorConfiguration()` or the resolver's retriever,
