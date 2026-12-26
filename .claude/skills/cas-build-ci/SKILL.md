@@ -38,6 +38,10 @@ description: "Gradle build logic and CI: configuration and build cache, Isolated
   `mavenCentral()` in `settings.gradle`, the `build.gradle` buildscript and `buildSrc/build.gradle`, so hundreds of CI
   jobs do not trip Maven Central's rate limits (429). It answers 404 for what it lacks, such as Shibboleth or Spring
   milestone artifacts, so Gradle falls through to the repositories after it; keep `mavenCentral()` as the fallback.
+- The root `buildscript` resolves the plugins that only the Gradle Plugin Portal hosts (git-properties, Error Prone,
+  NullAway, SonarQube: groups `io.hndrs.*`, `net.ltgt.*`, `org.sonarsource.scanner.gradle`) through `exclusiveContent`
+  on the portal. Otherwise Gradle asks the mirror and then Maven Central first, and a 429 from Central fails the build
+  instead of falling through to the portal the way a 404 does. A new portal-only build plugin belongs in that filter.
 - Gradle's download retries and HTTP timeouts are JVM system properties: set them as `systemProp.` entries with the
   names Gradle reads (`org.gradle.internal.network.retry.max.attempts`, `...retry.initial.backOff`,
   `org.gradle.internal.http.connectionTimeout`, `...socketTimeout`); plain or misspelled keys are ignored. Gradle retries

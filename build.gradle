@@ -8,6 +8,18 @@ defaultTasks "clean", "build"
 
 buildscript {
     repositories {
+        exclusiveContent {
+            forRepository {
+                gradlePluginPortal()
+            }
+            filter {
+                includeGroup "io.hndrs.git-properties"
+                includeGroup "io.hndrs.gradle"
+                includeGroup "net.ltgt.gradle"
+                includeGroup "net.ltgt.nullaway"
+                includeGroup "org.sonarsource.scanner.gradle"
+            }
+        }
         maven {
             name = "MavenCentralMirror"
             url = "https://maven-central.storage-download.googleapis.com/maven2/"
