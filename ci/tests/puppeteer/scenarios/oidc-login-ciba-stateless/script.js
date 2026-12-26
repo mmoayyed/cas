@@ -5,6 +5,8 @@ const https = require("https");
 const fs = require("fs");
 const path = require("path");
 
+const CIBA_USER = "casuser@apereo.org";
+
 let notifications = 0;
 let notificationError = undefined;
 
@@ -14,7 +16,7 @@ async function verifyPushDelivery(userCode) {
     const bindingMessage = "HelloFromCAS";
     let url = `https://localhost:8443/cas/oidc/oidcCiba?scope=${encodeURIComponent("openid profile")}`;
     url += "&client_notification_token=8d67dc78-7faa-4d41-aabd-67707b374255";
-    url += `&login_hint=${encodeURIComponent("casuser@apereo.org")}`;
+    url += `&login_hint=${encodeURIComponent(CIBA_USER)}`;
     url += `&binding_message=${bindingMessage}`;
     if (userCode.length > 0) {
         url += `&user_code=${userCode}`;
@@ -40,6 +42,13 @@ async function verifyPushDelivery(userCode) {
         const page = await cas.newPage(browser);
         const verificationUrl = await cas.extractFromEmail(browser);
         assert(verificationUrl.endsWith(`/${clientId}/${authRequestId}`), verificationUrl);
+
+        await cas.log(`The verification link asks for a CAS login of the user the request names: casuser, whose email address is ${CIBA_USER}`);
+        await cas.goto(page, verificationUrl);
+        await cas.assertVisibility(page, "#username");
+        await cas.loginWith(page, "casuser", "Mellon");
+        await cas.sleep(2000);
+        await cas.assertPageUrlContains(page, "/cas/oidc/oidcCiba/");
 
         await cas.log("A tampered verification link is rejected");
         const index = Math.floor(authRequestId.length * 2 / 3);
@@ -82,7 +91,7 @@ async function verifyPushDelivery(userCode) {
             assert(requestBody.token_type === "Bearer");
             assert(requestBody.scope === "openid profile");
             const decoded = await cas.decodeJwt(requestBody.id_token);
-            assert(decoded.sub === "casuser@apereo.org", decoded.sub);
+            assert(decoded.sub === CIBA_USER, decoded.sub);
             assert(decoded["urn:openid:params:jwt:claim:auth_req_id"] === requestBody.auth_req_id);
             notifications += 1;
             res.status(200).send("Accepted");

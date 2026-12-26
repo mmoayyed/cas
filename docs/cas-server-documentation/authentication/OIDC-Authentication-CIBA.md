@@ -56,6 +56,24 @@ for 60 minutes at most, and is used once: its `jti` is remembered until it expir
 altogether when CAS is configured not to support the request parameter. A request object that does not meet
 these rules is refused with `invalid_request`, rather than set aside for the other parameters of the request.
 
+### User Verification
+
+CAS asks the user to approve the request by email: the message carries a verification link, built from the client
+identifier and the `auth_req_id`. The link only works for the user the request names, signed in to CAS. A browser that
+is not signed in is sent to the CAS login page and back to the link, and any other signed-in user is refused, with no
+tokens delivered. Holding the link is not enough to approve the request. The approval is submitted from the verification
+page with its CSRF token, together with the user code when the client sent one, and the tokens are delivered only to the
+client the request was issued for. An approval submitted without a CAS login is refused rather than sent to the login
+page, so the user code and the CSRF token never end up in a URL.
+
+CAS resolves the user the request names from its hint, such as the `login_hint`. The signed-in user is that user when
+their identifier is the one CAS resolved from the hint, or when one of their attributes listed in the CIBA verification
+settings, by default `email`, has a value equal to it. Both comparisons are exact, case included. So a request whose
+`login_hint` is `casuser@example.org` can be approved by the user who signs in as `casuser`, when that user's `email`
+attribute is `casuser@example.org`. A request whose `id_token_hint` names the user by a pairwise or attribute-based
+subject cannot be approved this way, since that subject is neither the user's identifier nor one of these attribute
+values: such a request is refused.
+
 ### Delivery Modes
 
 The Client will receive the ID Token, Access Token, and optionally Refresh Token through either the `poll`, `ping`, or `push` modes. This choice MUST be 

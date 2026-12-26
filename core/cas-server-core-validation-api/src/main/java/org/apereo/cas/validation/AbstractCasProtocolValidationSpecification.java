@@ -3,6 +3,7 @@ package org.apereo.cas.validation;
 import module java.base;
 import org.apereo.cas.CasProtocolConstants;
 import org.apereo.cas.services.ServicesManager;
+import org.apereo.cas.ticket.proxy.ProxyTicket;
 import lombok.AccessLevel;
 import lombok.AllArgsConstructor;
 import lombok.Getter;
@@ -39,11 +40,14 @@ public abstract class AbstractCasProtocolValidationSpecification implements CasP
     };
 
     /**
-     * Evaluator that makes sure chained authentications in the assertion is exactly of length 1.
+     * Evaluator that makes sure the assertion is not that of a proxy ticket: its chained authentications are exactly of
+     * length 1, and its context does not mark it as validated from a proxy ticket. A stateless proxy ticket carries only
+     * the authentication of the user, so the length of the chain alone does not tell it from a service ticket.
      */
     public static final Function<Assertion, Boolean> ASSERTION_SINGLE_AUTHENTICATION = assertion -> {
         LOGGER.trace("Number of chained authentications in the assertion [{}]", assertion.getChainedAuthentications().size());
-        return assertion.getChainedAuthentications().size() == 1;
+        return assertion.getChainedAuthentications().size() == 1
+            && !assertion.getContext().containsKey(ProxyTicket.class.getName());
     };
 
     private final ServicesManager servicesManager;

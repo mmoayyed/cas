@@ -6,6 +6,29 @@ const fs = require("fs");
 const path = require("path");
 
 const API_RESOURCE = "https://localhost:9859/anything/api";
+const CIBA_USER = "casuser@apereo.org";
+
+/**
+ * The verification link asks a browser that is not signed in to log in to CAS, and refuses
+ * a user other than the one the CIBA request names, whose username and email address both differ
+ * from the login hint: the request cannot be approved from it.
+ */
+async function verifyOtherUserCannotApprove(verificationUrl) {
+    const browser = await cas.newBrowser(cas.browserOptions());
+    try {
+        const page = await cas.newPage(browser);
+        await cas.goto(page, verificationUrl);
+        await cas.assertVisibility(page, "#username");
+        await cas.loginWith(page, "otheruser", "Mellon");
+        await cas.sleep(2000);
+        await cas.assertPageUrlContains(page, "/cas/oidc/oidcCiba/");
+        await cas.assertInvisibility(page, "#username");
+        await cas.assertInvisibility(page, "#cibaContainer");
+        await cas.assertInvisibility(page, "#confirmButton");
+    } finally {
+        await cas.closeBrowser(browser);
+    }
+}
 
 async function verifyAudience(accessToken, authzHeader, expectedAudience) {
     await cas.doGet(`https://localhost:8443/cas/oidc/introspect?token=${accessToken}`,
@@ -23,7 +46,7 @@ async function verifyAudience(accessToken, authzHeader, expectedAudience) {
 
 async function verifyUnknownResourceIsRefused(clientId = "clientpoll", clientSecret = "secret") {
     let url = `https://localhost:8443/cas/oidc/oidcCiba?scope=${encodeURIComponent("openid profile")}`;
-    url += `&login_hint=${encodeURIComponent("casuser@apereo.org")}`;
+    url += `&login_hint=${encodeURIComponent(CIBA_USER)}`;
     url += `&resource=${encodeURIComponent("https://unknown.example.org/")}`;
     const authzHeader = `Basic ${Buffer.from(`${clientId}:${clientSecret}`).toString("base64")}`;
     await cas.doPost(url, "", {
@@ -39,7 +62,7 @@ async function verifyUnknownResourceIsRefused(clientId = "clientpoll", clientSec
 
 async function verifyClientWithoutGrantIsRefused(clientId = "clientnociba", clientSecret = "secret") {
     let url = `https://localhost:8443/cas/oidc/oidcCiba?scope=${encodeURIComponent("openid profile")}`;
-    url += `&login_hint=${encodeURIComponent("casuser@apereo.org")}`;
+    url += `&login_hint=${encodeURIComponent(CIBA_USER)}`;
     url += "&binding_message=HelloFromCAS&requested_expiry=60";
     const authzHeader = `Basic ${Buffer.from(`${clientId}:${clientSecret}`).toString("base64")}`;
     await cas.doPost(url, "", {
@@ -56,7 +79,7 @@ async function verifyClientWithoutGrantIsRefused(clientId = "clientnociba", clie
 }
 
 async function verifyDeliveryMode(clientId = "client", deliveryMode = "push",
-    userCode = "393515b9-4bb0-43ef-9973-91f3c3236ffe", clientSecret = "secret", resource = undefined) {
+    userCode = "393515b9-4bb0-43ef-9973-91f3c3236ffe", clientSecret = "secret", resource = undefined, otherUser = false) {
     await cas.log(`Attempting to verify CIBA delivery mode ${deliveryMode} with user code ${userCode} for client ID ${clientId}`);
 
     const expiration = 60;
@@ -66,7 +89,7 @@ async function verifyDeliveryMode(clientId = "client", deliveryMode = "push",
 
     let url = `https://localhost:8443/cas/oidc/oidcCiba?scope=${scopes}`;
     url += `&client_notification_token=${clientNotificationToken}`;
-    url += `&login_hint=${encodeURIComponent("casuser@apereo.org")}`;
+    url += `&login_hint=${encodeURIComponent(CIBA_USER)}`;
     url += `&binding_message=${bindingMessage}`;
 
     if (userCode.length > 0) {
@@ -120,7 +143,15 @@ async function verifyDeliveryMode(clientId = "client", deliveryMode = "push",
     }, (res) => {
         throw `A CIBA verification without a CSRF token must be refused: ${res.status}`;
     }, (error) => assert(error.response.status === 403));
+    if (otherUser) {
+        await verifyOtherUserCannotApprove(verificationUrl);
+    }
     await cas.goto(page, verificationUrl);
+    await cas.assertVisibility(page, "#username");
+    await cas.log(`Signing in as casuser, whose email address ${CIBA_USER} is the login hint`);
+    await cas.loginWith(page, "casuser", "Mellon");
+    await cas.sleep(2000);
+    await cas.assertPageUrlContains(page, "/cas/oidc/oidcCiba/");
 
     await cas.assertVisibility(page, "#scopes");
     await cas.assertVisibility(page, "#cibaContainer");
@@ -185,7 +216,7 @@ async function verifyExpiredRequest(clientId = "clientpoll", clientSecret = "sec
     const scopes = `${encodeURIComponent("openid profile")}`;
     let url = `https://localhost:8443/cas/oidc/oidcCiba?scope=${scopes}`;
     url += "&client_notification_token=8d67dc78-7faa-4d41-aabd-67707b374255";
-    url += `&login_hint=${encodeURIComponent("casuser@apereo.org")}`;
+    url += `&login_hint=${encodeURIComponent(CIBA_USER)}`;
     url += `&binding_message=HelloFromCAS&requested_expiry=${expiration}`;
     const authzHeader = `Basic ${Buffer.from(`${clientId}:${clientSecret}`).toString("base64")}`;
     const headers = {
@@ -231,7 +262,7 @@ async function verifyExpiredRequest(clientId = "clientpoll", clientSecret = "sec
         assert(requestBody.scope === "openid profile");
         
         const decoded = await cas.decodeJwt(requestBody.id_token);
-        assert(decoded.sub === "casuser@apereo.org");
+        assert(decoded.sub === CIBA_USER);
         assert(decoded["urn:openid:params:jwt:claim:auth_req_id"] !== undefined);
         assert(decoded["urn:openid:params:jwt:claim:rt_hash"] !== undefined);
 
@@ -244,7 +275,7 @@ async function verifyExpiredRequest(clientId = "clientpoll", clientSecret = "sec
     const httpsServer = https.createServer(credentials, app);
     const server = httpsServer.listen(5544, async () => {
         await cas.log("Starting CIBA request with PUSH delivery mode...");
-        await verifyDeliveryMode("clientpush", "push");
+        await verifyDeliveryMode("clientpush", "push", "393515b9-4bb0-43ef-9973-91f3c3236ffe", "secret", undefined, true);
         await cas.sleep();
         await cas.separator();
         await verifyDeliveryMode("clientpush", "push", "");

@@ -53,6 +53,18 @@ public class OidcRequestSupport {
     }
 
     /**
+     * Whether the request is for the verification link of a backchannel authentication request,
+     * {@code oidcCiba/{clientId}/{requestId}}, judged by its path within the application as handler mappings see it.
+     *
+     * @param request the request
+     * @return true or false
+     */
+    public static boolean isCibaVerificationRequest(final HttpServletRequest request) {
+        val segments = StringUtils.split(UrlPathHelper.defaultInstance.getPathWithinApplication(request), '/');
+        return segments.length >= 3 && OidcConstants.CIBA_URL.equals(segments[segments.length - 3]);
+    }
+
+    /**
      * Gets oidc max age from authorization request.
      *
      * @param request the request

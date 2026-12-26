@@ -3,10 +3,12 @@ package org.apereo.cas.oidc.web.controllers.ciba;
 import module java.base;
 import org.apereo.cas.authentication.principal.PrincipalFactoryUtils;
 import org.apereo.cas.configuration.CasConfigurationProperties;
+import org.apereo.cas.mock.MockTicketGrantingTicket;
 import org.apereo.cas.oidc.AbstractOidcTests;
 import org.apereo.cas.oidc.OidcConstants;
 import org.apereo.cas.oidc.ticket.OidcCibaRequest;
 import org.apereo.cas.oidc.ticket.OidcCibaRequestCompactor;
+import org.apereo.cas.oidc.token.ciba.CibaTokenDeliveryHandler;
 import org.apereo.cas.services.OidcBackchannelTokenDeliveryModes;
 import org.apereo.cas.services.OidcRegisteredService;
 import org.apereo.cas.services.RegisteredServiceTestUtils;
@@ -14,8 +16,10 @@ import org.apereo.cas.support.oauth.OAuth20Constants;
 import org.apereo.cas.support.oauth.OAuth20GrantTypes;
 import org.apereo.cas.support.oauth.OAuth20ResponseTypes;
 import org.apereo.cas.support.oauth.profile.DefaultOAuth20UserProfile;
+import org.apereo.cas.support.oauth.profile.OAuth20UserProfile;
 import org.apereo.cas.ticket.Ticket;
 import org.apereo.cas.ticket.TicketCatalog;
+import org.apereo.cas.ticket.TicketGrantingTicket;
 import org.apereo.cas.ticket.idtoken.IdTokenGenerationContext;
 import org.apereo.cas.ticket.registry.StatelessTicketRegistry;
 import org.apereo.cas.ticket.serialization.TicketSerializationManager;
@@ -36,6 +40,8 @@ import com.nimbusds.jose.jwk.gen.RSAKeyGenerator;
 import com.nimbusds.jwt.JWTClaimsSet;
 import com.nimbusds.jwt.SignedJWT;
 import lombok.val;
+import org.apereo.inspektr.common.web.ClientInfo;
+import org.apereo.inspektr.common.web.ClientInfoHolder;
 import org.hamcrest.Matchers;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Tag;
@@ -43,14 +49,19 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpStatus;
 import org.springframework.mock.web.MockHttpServletRequest;
+import org.springframework.mock.web.MockHttpServletResponse;
+import org.springframework.mock.web.MockHttpSession;
 import org.springframework.security.web.csrf.CsrfToken;
 import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 import org.springframework.web.servlet.ModelAndView;
 import tools.jackson.databind.ObjectMapper;
+import jakarta.servlet.http.Cookie;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
@@ -78,6 +89,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 })
 @EnabledIfListeningOnPort(port = 25000)
 class OidcCibaControllerTests extends AbstractOidcTests {
+
+    private static final String USER_AGENT = "MSIE";
 
     private static final ObjectMapper MAPPER = JacksonObjectMapperFactory.builder()
         .defaultTypingEnabled(false).build().toObjectMapper();
@@ -424,6 +437,7 @@ class OidcCibaControllerTests extends AbstractOidcTests {
             registeredService.setGenerateRefreshToken(true);
             servicesManager.save(registeredService);
             val userCode = UUID.randomUUID().toString();
+            val loginHint = UUID.randomUUID().toString();
             var response = mockMvc.perform(post("/cas/" + OidcConstants.BASE_OIDC_URL + '/' + OidcConstants.CIBA_URL)
                     .secure(true)
                     .with(withHttpRequestProcessor())
@@ -435,7 +449,7 @@ class OidcCibaControllerTests extends AbstractOidcTests {
                     .queryParam(OidcConstants.CLIENT_NOTIFICATION_TOKEN, UUID.randomUUID().toString())
                     .queryParam(OidcConstants.BINDING_MESSAGE, UUID.randomUUID().toString())
                     .queryParam(OidcConstants.USER_CODE, userCode)
-                    .queryParam(OidcConstants.LOGIN_HINT, UUID.randomUUID().toString())
+                    .queryParam(OidcConstants.LOGIN_HINT, loginHint)
                 )
                 .andExpect(status().isOk())
                 .andReturn()
@@ -446,8 +460,41 @@ class OidcCibaControllerTests extends AbstractOidcTests {
             assertNotNull(authRequestId);
 
             val verifyUrl = "/cas/" + OidcConstants.BASE_OIDC_URL + '/' + OidcConstants.CIBA_URL + '/' + registeredService.getClientId() + '/' + authRequestId;
+            mockMvc.perform(get(verifyUrl)
+                    .secure(true)
+                    .with(withHttpRequestProcessor()))
+                .andExpect(status().isFound())
+                .andExpect(header().string(HttpHeaders.LOCATION, Matchers.containsString("/login?service=")));
+            mockMvc.perform(post(verifyUrl)
+                    .secure(true)
+                    .with(withHttpRequestProcessor())
+                    .with(csrf())
+                    .header("X-Requested-With", "XMLHttpRequest")
+                    .queryParam("userCode", userCode))
+                .andExpect(status().isUnauthorized());
+            mockMvc.perform(post(verifyUrl)
+                    .secure(true)
+                    .with(withHttpRequestProcessor())
+                    .with(csrf())
+                    .param("userCode", userCode))
+                .andExpect(status().isUnauthorized())
+                .andExpect(header().doesNotExist(HttpHeaders.LOCATION));
+
+            val otherUser = signIn(UUID.randomUUID().toString());
+            mockMvc.perform(get(verifyUrl)
+                    .secure(true)
+                    .session(otherUser.session())
+                    .cookie(otherUser.cookies().toArray(Cookie[]::new))
+                    .header(HttpHeaders.USER_AGENT, USER_AGENT)
+                    .with(withHttpRequestProcessor()))
+                .andExpect(status().isForbidden());
+
+            val requestedUser = signIn(loginHint);
             val result = mockMvc.perform(get(verifyUrl)
                     .secure(true)
+                    .session(requestedUser.session())
+                    .cookie(requestedUser.cookies().toArray(Cookie[]::new))
+                    .header(HttpHeaders.USER_AGENT, USER_AGENT)
                     .with(withHttpRequestProcessor()))
                 .andExpect(status().isOk())
                 .andReturn();
@@ -463,42 +510,141 @@ class OidcCibaControllerTests extends AbstractOidcTests {
             webServer.start();
 
             val csrfToken = (CsrfToken) result.getRequest().getAttribute("_csrf");
+            val cookies = Stream.concat(requestedUser.cookies().stream(), Arrays.stream(result.getResponse().getCookies())).toArray(Cookie[]::new);
             mockMvc.perform(post(verifyUrl)
                     .secure(true)
+                    .session(requestedUser.session())
+                    .header(HttpHeaders.USER_AGENT, USER_AGENT)
                     .with(withHttpRequestProcessor())
                     .queryParam("userCode", userCode)
-                    .cookie(result.getResponse().getCookies())
+                    .cookie(cookies)
                 )
                 .andExpect(status().isForbidden());
             mockMvc.perform(post("/cas/" + OidcConstants.BASE_OIDC_URL + "/custom/" + OidcConstants.CIBA_URL + '/'
                         + registeredService.getClientId() + '/' + authRequestId)
                     .secure(true)
+                    .session(requestedUser.session())
+                    .header(HttpHeaders.USER_AGENT, USER_AGENT)
                     .with(withHttpRequestProcessor())
                     .queryParam("userCode", userCode)
-                    .cookie(result.getResponse().getCookies())
+                    .cookie(cookies)
                 )
                 .andExpect(status().isForbidden());
 
             mockMvc.perform(post(verifyUrl)
                     .secure(true)
+                    .session(requestedUser.session())
+                    .header(HttpHeaders.USER_AGENT, USER_AGENT)
                     .with(withHttpRequestProcessor())
                     .header(csrfToken.getHeaderName(), csrfToken.getToken())
                     .queryParam(csrfToken.getParameterName(), csrfToken.getToken())
-                    .cookie(result.getResponse().getCookies())
+                    .cookie(cookies)
                 )
                 .andExpect(status().isBadRequest());
 
-
             mockMvc.perform(post(verifyUrl)
                     .secure(true)
+                    .session(requestedUser.session())
+                    .header(HttpHeaders.USER_AGENT, USER_AGENT)
                     .with(withHttpRequestProcessor())
                     .header(csrfToken.getHeaderName(), csrfToken.getToken())
                     .queryParam(csrfToken.getParameterName(), csrfToken.getToken())
                     .queryParam("userCode", userCode)
-                    .cookie(result.getResponse().getCookies())
+                    .cookie(cookies)
                 )
                 .andExpect(status().isOk());
         }
+    }
+
+    /**
+     * Only the user the request was issued for, signed in to CAS, sees and approves the verification link: no one signed
+     * in, another user, or a user whose identifier differs only in case is refused, and no token is delivered. A link
+     * that names another client than the one the request was issued for is refused too, since the tokens go to the client
+     * of the link.
+     */
+    @Test
+    void verifyOnlyRequestedUserApprovesRequest() throws Throwable {
+        val registeredService = getOidcRegisteredService(UUID.randomUUID().toString());
+        registeredService.setBackchannelTokenDeliveryMode(OidcBackchannelTokenDeliveryModes.POLL.getMode());
+        registeredService.setSupportedGrantTypes(Set.of(OAuth20GrantTypes.CIBA.getType()));
+        servicesManager.save(registeredService);
+        val otherService = getOidcRegisteredService(UUID.randomUUID().toString());
+        otherService.setBackchannelTokenDeliveryMode(OidcBackchannelTokenDeliveryModes.POLL.getMode());
+        servicesManager.save(otherService);
+
+        val handler = mock(CibaTokenDeliveryHandler.class);
+        when(handler.supports(any())).thenReturn(true);
+        val controller = new OidcCibaController(oidcConfigurationContext, List.of(handler));
+        val principalId = UUID.randomUUID().toString();
+        val cibaRequest = controller.recordCibaRequest(CibaRequestContext.builder()
+            .scope(Set.of(OidcConstants.StandardScopes.OPENID.getScope()))
+            .clientId(registeredService.getClientId())
+            .clientNotificationToken(UUID.randomUUID().toString())
+            .principal(RegisteredServiceTestUtils.getPrincipal(principalId))
+            .build());
+        val clientId = registeredService.getClientId();
+        val requestId = cibaRequest.getEncodedId();
+
+        for (val request : List.of(new MockHttpServletRequest(), requestSignedInAs(UUID.randomUUID().toString()),
+            requestSignedInAs(principalId.toUpperCase(Locale.ENGLISH)))) {
+            val view = assertInstanceOf(ModelAndView.class, controller.initializeBackchannelVerificationRequest(request, clientId, requestId));
+            assertEquals(HttpStatus.FORBIDDEN, view.getStatus());
+            assertEquals(HttpStatus.FORBIDDEN, controller.verifyBackchannelVerificationRequest(request, null, clientId, requestId).getStatusCode());
+        }
+        verify(handler, never()).deliver(any(), any());
+
+        val signedIn = requestSignedInAs(principalId);
+        assertEquals(HttpStatus.BAD_REQUEST, controller.verifyBackchannelVerificationRequest(signedIn, null, otherService.getClientId(), requestId).getStatusCode());
+        verify(handler, never()).deliver(any(), any());
+
+        val view = assertInstanceOf(ModelAndView.class, controller.initializeBackchannelVerificationRequest(signedIn, clientId, requestId));
+        assertEquals(OidcConstants.CIBA_VERIFICATION_VIEW, view.getViewName());
+        assertEquals(HttpStatus.OK, controller.verifyBackchannelVerificationRequest(signedIn, null, clientId, requestId).getStatusCode());
+        verify(handler).deliver(any(), any());
+    }
+
+    /**
+     * A request whose hint is the email address of a user is approved by that user signed in with their username: the
+     * principal of the request is matched against the identifier of the signed-in user, or against the values of the
+     * profile attributes the CIBA verification settings list, {@code email} by default, case included. The email of
+     * another user, an attribute the settings do not list, or a value in another case is refused.
+     */
+    @Test
+    void verifyRequestedUserMatchedByEmailAttribute() throws Throwable {
+        val registeredService = getOidcRegisteredService(UUID.randomUUID().toString());
+        registeredService.setBackchannelTokenDeliveryMode(OidcBackchannelTokenDeliveryModes.POLL.getMode());
+        registeredService.setSupportedGrantTypes(Set.of(OAuth20GrantTypes.CIBA.getType()));
+        servicesManager.save(registeredService);
+
+        val handler = mock(CibaTokenDeliveryHandler.class);
+        when(handler.supports(any())).thenReturn(true);
+        val controller = new OidcCibaController(oidcConfigurationContext, List.of(handler));
+        val loginHint = UUID.randomUUID() + "@example.org";
+        val cibaRequest = controller.recordCibaRequest(CibaRequestContext.builder()
+            .scope(Set.of(OidcConstants.StandardScopes.OPENID.getScope()))
+            .clientId(registeredService.getClientId())
+            .clientNotificationToken(UUID.randomUUID().toString())
+            .principal(RegisteredServiceTestUtils.getPrincipal(loginHint))
+            .build());
+        val clientId = registeredService.getClientId();
+        val requestId = cibaRequest.getEncodedId();
+
+        val refused = List.of(
+            requestSignedInAs(UUID.randomUUID().toString(), Map.of("email", List.of(UUID.randomUUID() + "@example.org"))),
+            requestSignedInAs(UUID.randomUUID().toString(), Map.of("mail", List.of(loginHint))),
+            requestSignedInAs(UUID.randomUUID().toString(), Map.of("email", List.of(loginHint.toUpperCase(Locale.ENGLISH)))));
+        for (val request : refused) {
+            val view = assertInstanceOf(ModelAndView.class, controller.initializeBackchannelVerificationRequest(request, clientId, requestId));
+            assertEquals(HttpStatus.FORBIDDEN, view.getStatus());
+            assertEquals(HttpStatus.FORBIDDEN, controller.verifyBackchannelVerificationRequest(request, null, clientId, requestId).getStatusCode());
+        }
+        verify(handler, never()).deliver(any(), any());
+
+        val signedIn = requestSignedInAs("casuser", Map.of("email", List.of("casuser@example.org", loginHint)));
+        val view = assertInstanceOf(ModelAndView.class, controller.initializeBackchannelVerificationRequest(signedIn, clientId, requestId));
+        assertEquals(OidcConstants.CIBA_VERIFICATION_VIEW, view.getViewName());
+        assertEquals(HttpStatus.OK, controller.verifyBackchannelVerificationRequest(signedIn, null, clientId, requestId).getStatusCode());
+        verify(handler).deliver(any(), any());
     }
 
     @Test
@@ -527,10 +673,55 @@ class OidcCibaControllerTests extends AbstractOidcTests {
         assertEquals(cibaRequest.getId(), cibaRequest.getEncodedId());
         assertTrue(cibaRequest.getEncodedId().startsWith(OidcCibaRequest.PREFIX));
 
-        val result = controller.initializeBackchannelVerificationRequest(registeredService.getClientId(), cibaRequest.getEncodedId());
+        val result = controller.initializeBackchannelVerificationRequest(requestSignedInAs("casuser"),
+            registeredService.getClientId(), cibaRequest.getEncodedId());
         val modelAndView = assertInstanceOf(ModelAndView.class, result);
         assertEquals(OidcConstants.CIBA_VERIFICATION_VIEW, modelAndView.getViewName());
         assertEquals(cibaRequest.getId(), ((Ticket) modelAndView.getModel().get("cibaRequest")).getId());
+    }
+
+    /**
+     * A request as the authentication interceptor of the verification link leaves it for a user signed in to CAS.
+     *
+     * @param principalId the principal id of the signed-in user
+     * @return the request
+     */
+    private static MockHttpServletRequest requestSignedInAs(final String principalId) {
+        return requestSignedInAs(principalId, Map.of());
+    }
+
+    private static MockHttpServletRequest requestSignedInAs(final String principalId, final Map<String, List<String>> attributes) {
+        val request = new MockHttpServletRequest();
+        val profile = new DefaultOAuth20UserProfile(principalId, OAuth20UserProfile.BASIC_PROFILE_HANDLER_NAME);
+        attributes.forEach(profile::addAttribute);
+        request.setAttribute(OAuth20Constants.REQUEST_ATTRIBUTE_AUTHENTICATED_PROFILE, profile);
+        return request;
+    }
+
+    /**
+     * Sign a browser in to CAS: a ticket-granting cookie, and the profile that the login handshake keeps in the session.
+     *
+     * @param principalId the principal id
+     * @return the browser session
+     * @throws Throwable the throwable
+     */
+    private BrowserSession signIn(final String principalId) throws Throwable {
+        val session = new MockHttpSession();
+        val request = getHttpRequestForEndpoint(OidcConstants.CIBA_URL);
+        request.setContextPath("/cas");
+        request.setSession(session);
+        val response = new MockHttpServletResponse();
+        val ticket = new MockTicketGrantingTicket(principalId);
+        ticketRegistry.addTicket(ticket);
+        val profile = new DefaultOAuth20UserProfile(principalId, OAuth20UserProfile.BASIC_PROFILE_HANDLER_NAME);
+        profile.addAttribute(TicketGrantingTicket.class.getName(), ticket.getId());
+        oauthDistributedSessionStore.set(request, response, OAuth20Constants.SESSION_ATTRIBUTE_AUTHENTICATED_PROFILE, profile);
+        ClientInfoHolder.setClientInfo(ClientInfo.from(request));
+        assertNotNull(ticketGrantingTicketCookieGenerator.addCookie(request, response, ticket.getId()));
+        return new BrowserSession(session, List.of(response.getCookies()));
+    }
+
+    private record BrowserSession(MockHttpSession session, List<Cookie> cookies) {
     }
 
     @Test

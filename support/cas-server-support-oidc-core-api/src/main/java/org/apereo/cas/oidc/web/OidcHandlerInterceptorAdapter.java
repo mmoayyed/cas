@@ -109,6 +109,11 @@ public class OidcHandlerInterceptorAdapter extends OAuth20HandlerInterceptorAdap
             return false;
         }
 
+        if (isCibaVerificationRequest(request.getRequestURI())) {
+            LOGGER.trace("OIDC CIBA verification request at [{}] requires a user signed in to CAS", request.getRequestURI());
+            return requiresAuthenticationAuthorizeInterceptor.getObject().preHandle(request, response, handler);
+        }
+
         if (isClientConfigurationRequest(request.getRequestURI())) {
             LOGGER.trace("OIDC client configuration is protected at [{}]", request.getRequestURI());
             return requiresAuthenticationClientConfigurationInterceptor.getObject().preHandle(request, response, handler);
@@ -126,6 +131,18 @@ public class OidcHandlerInterceptorAdapter extends OAuth20HandlerInterceptorAdap
 
     private boolean isCibaRequest(final String requestURI) {
         return doesUriMatchPattern(requestURI, CollectionUtils.wrapList(OidcConstants.CIBA_URL));
+    }
+
+    /**
+     * Is this the verification link of a backchannel authentication request, {@code oidcCiba/{clientId}/{requestId}},
+     * that the end-user opens and approves? It requires a user signed in to CAS, as the authorization endpoint does: a
+     * browser without one is sent to the CAS login and comes back to the link.
+     *
+     * @param requestPath the request path
+     * @return true/false
+     */
+    protected boolean isCibaVerificationRequest(final String requestPath) {
+        return doesUriMatchPattern(requestPath, CollectionUtils.wrapList(OidcConstants.CIBA_URL + "/[^/]+/[^/]+"));
     }
 
     /**

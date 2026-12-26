@@ -32,8 +32,9 @@ user experience by creating symmetry between login and logout.
 
 Per the [CAS Protocol](../protocol/CAS-Protocol.html), the `/logout` endpoint is responsible for destroying the current SSO session.
 Upon logout, it may also be desirable to redirect back to a service. This is controlled via specifying the redirect
-link via the `service` parameter. The specified `service` must be registered in the service registry of CAS and enabled and
-CAS must be allowed to follow service redirects.
+link via the `service` parameter. The specified `service` must be an `http` or `https` URL, registered in the service registry
+of CAS and enabled, and CAS must be allowed to follow service redirects. A `service` with any other scheme is not followed,
+even when a registered service matches it.
 
 {% include_cached casproperties.html properties="cas.logout" %}
 
@@ -93,7 +94,9 @@ curl 'https://service.url?callback=jQuery112409319555380089843_1509437967792&log
 
 The way the notification is done (_back_ or _front_ channel) is configured at a service level
 through the `logoutType` property. This value is set to `LogoutType.BACK_CHANNEL` by default. The message is
-delivered or the redirection is sent to the URL presented in the _service_ parameter of the original CAS protocol ticket request.
+delivered or the redirection is sent to the URL presented in the _service_ parameter of the original CAS protocol ticket request,
+when that URL is an `http` or `https` URL; services authenticated with any other scheme receive no logout message unless their
+registration defines a logout URL.
 
 The session identifier is the CAS service ticket ID that was provided to the service when it originally authenticated
 to CAS. The session identifier is used to correlate a CAS session with an application session; for example, the SLO

@@ -203,6 +203,43 @@ class OidcHandlerInterceptorAdapterTests {
             assertTrue(oauthInterceptor.preHandle(request, response, new Object()));
         }
 
+        /**
+         * The verification link of a backchannel authentication request, however its path is written, sends a browser
+         * that has not signed in to CAS to the CAS login. The approval, a {@code POST} carrying the user code and the CSRF
+         * token, is refused with {@code 401} instead, and never saved to be resumed as a {@code GET} URL that would carry
+         * them.
+         *
+         * @param endpoint the endpoint
+         * @throws Throwable the throwable
+         */
+        @ParameterizedTest
+        @ValueSource(strings = {
+            "oidcCiba/client/CIBA-1", "oidcCiba/client/CIBA-1/", "%6FidcCiba/client/CIBA-1",
+            "oidcCiba;x=y/client/CIBA-1", "custom/oidcCiba/client/CIBA-1"
+        })
+        void verifyCibaVerificationRequiresLogin(final String endpoint) throws Throwable {
+            val request = new MockHttpServletRequest();
+            request.setRequestURI("/cas/oidc/" + endpoint);
+            request.setMethod(HttpMethod.GET.name());
+            request.addHeader(HttpHeaders.USER_AGENT, "MSIE");
+            val response = new MockHttpServletResponse();
+            assertFalse(oauthInterceptor.preHandle(request, response, new Object()));
+            assertEquals(HttpStatus.FOUND.value(), response.getStatus());
+            assertTrue(Objects.requireNonNull(response.getHeader(HttpHeaders.LOCATION)).contains("/login?service="));
+
+            val approval = new MockHttpServletRequest();
+            approval.setRequestURI("/cas/oidc/" + endpoint);
+            approval.setMethod(HttpMethod.POST.name());
+            approval.addHeader(HttpHeaders.USER_AGENT, "MSIE");
+            approval.addParameter("userCode", "123456");
+            approval.addParameter("_csrf", "token");
+            val approvalResponse = new MockHttpServletResponse();
+            assertFalse(oauthInterceptor.preHandle(approval, approvalResponse, new Object()));
+            assertEquals(HttpStatus.UNAUTHORIZED.value(), approvalResponse.getStatus());
+            assertNull(approvalResponse.getHeader(HttpHeaders.LOCATION));
+            assertTrue(oauthDistributedSessionStore.get(approval, OAuth20Constants.SESSION_ATTRIBUTE_REQUESTED_URL).isEmpty());
+        }
+
         @Test
         void verifyNonceEndpointRemainsPubliclyAccessible() throws Throwable {
             val request = new MockHttpServletRequest();

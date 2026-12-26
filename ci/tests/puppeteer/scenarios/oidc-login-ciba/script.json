@@ -28,10 +28,9 @@
     "--cas.authn.oidc.discovery.scopes=openid,profile,email,address,phone",
     "--cas.authn.oidc.jwks.file-system.jwks-file=file:${#systemProperties['java.io.tmpdir']}/cibaoidc.jwks",
 
-    "--cas.authn.attribute-repository.stub.attributes.email=casuser@apereo.org",
-    "--cas.authn.attribute-repository.stub.attributes.name=CAS",
-    "--cas.authn.attribute-repository.stub.attributes.gender=female",
-    "--cas.authn.attribute-repository.stub.attributes.preferred_username=casuser",
+    "--cas.authn.accept.users=casuser::Mellon,otheruser::Mellon",
+
+    "--cas.authn.attribute-repository.json[0].location=file:${PWD}/ci/tests/puppeteer/scenarios/${SCENARIO}/attribute-repository.json",
 
     "--cas.service-registry.core.init-from-json=true",
     "--cas.service-registry.json.location=file:${PWD}/ci/tests/puppeteer/scenarios/${SCENARIO}/services"

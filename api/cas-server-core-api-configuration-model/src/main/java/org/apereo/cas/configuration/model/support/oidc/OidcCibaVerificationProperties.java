@@ -37,4 +37,16 @@ public class OidcCibaVerificationProperties implements Serializable {
      */
     @DurationCapable
     private String delay = "PT5S";
+
+    /**
+     * Attributes of the signed-in user that may name the user a backchannel authentication request
+     * was issued for. Only that user, signed in to CAS, may approve the request from the verification link:
+     * the identifier of the signed-in user must be the principal identifier of the request, as CAS resolved it
+     * from the hint of the request, or one of the values of the attributes listed here must be equal to it,
+     * case included. With the default, a request whose {@code login_hint} is the email address of the user
+     * is approved by that user signing in with their username. A request whose {@code id_token_hint}
+     * names the user by a pairwise or attribute-based subject cannot be approved, unless that subject is the value
+     * of one of these attributes.
+     */
+    private List<String> principalAttributes = Stream.of("email").toList();
 }

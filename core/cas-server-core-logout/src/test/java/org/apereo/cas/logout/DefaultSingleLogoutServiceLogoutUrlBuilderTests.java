@@ -73,6 +73,16 @@ class DefaultSingleLogoutServiceLogoutUrlBuilderTests {
     }
 
     @Test
+    void verifyLogoutUrlFallbackIsOnlyHttp() throws Throwable {
+        val registeredService = getRegisteredService(".+");
+        registeredService.setLogoutUrl(null);
+        val builder = createDefaultSingleLogoutServiceLogoutUrlBuilder(false);
+        assertTrue(builder.determineLogoutUrl(registeredService, RegisteredServiceTestUtils.getService("ftp://ftp.example.org/logout")).isEmpty());
+        val url = builder.determineLogoutUrl(registeredService, RegisteredServiceTestUtils.getService("http://www.example.org/logout"));
+        assertEquals(new URI("http://www.example.org/logout").toURL().toExternalForm(), url.iterator().next().getUrl());
+    }
+
+    @Test
     void verifyLocalLogoutUrlWithLocalUrlNotAllowed() {
         val svc = getRegisteredService(".+");
         svc.setLogoutUrl(null);

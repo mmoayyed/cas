@@ -1,0 +1,19 @@
+{
+  "casuser": {
+    "email": ["casuser@apereo.org"],
+    "name": ["CAS"],
+    "gender": ["female"],
+    "preferred_username": ["casuser"]
+  },
+  "casuser@apereo.org": {
+    "email": ["casuser@apereo.org"],
+    "name": ["CAS"],
+    "gender": ["female"],
+    "preferred_username": ["casuser"]
+  },
+  "otheruser": {
+    "email": ["otheruser@apereo.org"],
+    "name": ["Other"],
+    "preferred_username": ["otheruser"]
+  }
+}

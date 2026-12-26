@@ -60,7 +60,14 @@ async function getProxyTicket(service, ticket) {
     const proxyTicket = ptMatch && ptMatch[1];
     assert(proxyTicket !== undefined);
 
-    json = await cas.validateTicket(PROXIED_SERVICE, proxyTicket);
+    const refused = await cas.validateTicket(PROXIED_SERVICE, proxyTicket);
+    assert(refused.serviceResponse.authenticationSuccess === undefined);
+    assert.equal(refused.serviceResponse.authenticationFailure.code, "INVALID_TICKET_SPEC");
+    const refusedXml = await cas.validateTicket(PROXIED_SERVICE, proxyTicket, "XML");
+    assert(refusedXml.includes("<cas:authenticationFailure code=\"INVALID_TICKET_SPEC\">"));
+
+    json = JSON.parse(await cas.doRequest(`https://localhost:8443/cas/p3/proxyValidate?service=${PROXIED_SERVICE}&ticket=${proxyTicket}&format=JSON`));
+    await cas.log(json);
     authenticationSuccess = json.serviceResponse.authenticationSuccess;
     assert(authenticationSuccess.user === "casuser");
     assert(authenticationSuccess.attributes.uid[0] === "casuser");

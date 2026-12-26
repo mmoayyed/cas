@@ -181,6 +181,30 @@ class DefaultLogoutRedirectionStrategyTests {
             assertEquals(serviceId, response.getService().orElseThrow().getId());
             verify(mockServicesManager).findServiceBy(any(Service.class));
         }
+
+        @Test
+        void verifyNoRedirectToServiceThatIsNotHttp() throws Throwable {
+            val mockServicesManager = mock(ServicesManager.class);
+            when(mockServicesManager.findServiceBy(any(Service.class))).thenReturn(RegisteredServiceTestUtils.getRegisteredService(".+"));
+            val builder = new ChainingSingleLogoutServiceLogoutUrlBuilder(
+                List.of(new DefaultSingleLogoutServiceLogoutUrlBuilder(mockServicesManager, urlValidator)));
+            val strategy = new DefaultLogoutRedirectionStrategy(argumentExtractor, casProperties,
+                builder, webApplicationServiceFactory, mockServicesManager);
+            for (val serviceId : List.of("javascript:alert(document.domain)", "data:text/html,logout", "ftp://ftp.example.org/logout")) {
+                val context = getMockRequestContext();
+                context.setParameter("targetParam", serviceId);
+                val response = strategy.handle(context.getHttpServletRequest(), context.getHttpServletResponse());
+                assertTrue(response.getLogoutRedirectUrl().isEmpty(), serviceId);
+                assertTrue(response.getService().isEmpty(), serviceId);
+            }
+            verifyNoInteractions(mockServicesManager);
+
+            val serviceId = "HTTPS://%s.example.org/logout".formatted(UUID.randomUUID());
+            when(mockServicesManager.findServiceBy(any(Service.class))).thenReturn(RegisteredServiceTestUtils.getRegisteredService(".+"));
+            val context = getMockRequestContext();
+            context.setParameter("targetParam", serviceId);
+            assertEquals(serviceId, strategy.handle(context.getHttpServletRequest(), context.getHttpServletResponse()).getLogoutRedirectUrl().orElseThrow());
+        }
     }
 
     @Nested

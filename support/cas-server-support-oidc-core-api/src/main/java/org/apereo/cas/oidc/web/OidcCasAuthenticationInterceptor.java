@@ -16,6 +16,7 @@ import org.apereo.cas.web.CasSessionStore;
 import org.apereo.cas.web.cookie.CasCookieBuilder;
 import lombok.extern.slf4j.Slf4j;
 import lombok.val;
+import org.springframework.http.HttpMethod;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
@@ -59,6 +60,22 @@ public class OidcCasAuthenticationInterceptor extends OAuth20CasAuthenticationIn
                 request.setAttribute(OAuth20Constants.REQUEST_ATTRIBUTE_ANSWERED_SESSION_ATTRIBUTES, List.of(key)));
         }
         return super.preHandle(request, response, handler);
+    }
+
+    /**
+     * The approval of a backchannel authentication request, a {@code POST} to its verification link
+     * ({@code oidcCiba/{clientId}/{requestId}}), is never saved and resumed after login: it would be saved as a
+     * {@code GET} URL that carries its user code and CSRF token, and so lands in the browser history and in logs. Without a
+     * user signed in to CAS it is refused with {@code 401}; the verification view it is posted from requires the login
+     * already.
+     *
+     * @param request the request
+     * @return true or false
+     */
+    @Override
+    protected boolean isResumableAfterLogin(final HttpServletRequest request) {
+        return super.isResumableAfterLogin(request)
+            && !(HttpMethod.POST.matches(request.getMethod()) && OidcRequestSupport.isCibaVerificationRequest(request));
     }
 
     /**

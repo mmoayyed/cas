@@ -23,6 +23,7 @@ import org.apereo.cas.services.OidcRegisteredService;
 import org.apereo.cas.services.RegisteredServiceAccessStrategyUtils;
 import org.apereo.cas.support.oauth.OAuth20Constants;
 import org.apereo.cas.support.oauth.OAuth20GrantTypes;
+import org.apereo.cas.support.oauth.profile.OAuth20UserProfile;
 import org.apereo.cas.support.oauth.util.OAuth20Utils;
 import org.apereo.cas.support.oauth.web.OAuth20RequestParameterResolver;
 import org.apereo.cas.ticket.ExpirationPolicy;
@@ -96,8 +97,11 @@ public class OidcCibaController extends BaseOidcController {
     }
 
     /**
-     * Initialize backchannel verification request model and view.
+     * Initialize backchannel verification request model and view. The verification link is shown only to the user the
+     * request was issued for, signed in to CAS: the OpenID Connect interceptor sends a browser without a CAS login to
+     * the login and back, and any other signed-in user is refused with {@code 403}.
      *
+     * @param request   the request
      * @param clientId  the client id
      * @param requestId the request id
      * @return the model and view
@@ -112,11 +116,15 @@ public class OidcCibaController extends BaseOidcController {
             @Parameter(name = "requestId", in = ParameterIn.PATH, description = "Request ID")
         })
     public Object initializeBackchannelVerificationRequest(
+        final HttpServletRequest request,
         @PathVariable final String clientId,
         @PathVariable final String requestId) {
         try {
             val registeredService = findRegisteredService(clientId);
-            val cibaRequest = fetchOidcCibaRequest(requestId);
+            val cibaRequest = fetchOidcCibaRequest(clientId, requestId);
+            if (!isSignedInAsRequestedUser(request, cibaRequest)) {
+                return OAuth20Utils.produceUnauthorizedErrorView(HttpStatus.FORBIDDEN);
+            }
             val model = new LinkedHashMap<String, Object>();
             model.put("registeredService", registeredService);
             model.put("cibaRequest", cibaRequest);
@@ -134,8 +142,12 @@ public class OidcCibaController extends BaseOidcController {
     }
 
     /**
-     * Verify backchannel verification request model and view.
+     * Verify backchannel verification request model and view. Only the user the request was issued for, signed in to
+     * CAS, may approve it, with the CSRF token of the verification view and the user code when the request has one;
+     * any other user is refused with {@code 403} and no token is delivered.
      *
+     * @param request   the request
+     * @param userCode  the user code
      * @param clientId  the client id
      * @param requestId the request id
      * @return the model and view
@@ -149,9 +161,10 @@ public class OidcCibaController extends BaseOidcController {
         parameters = {
             @Parameter(name = "clientId", in = ParameterIn.PATH, description = "Client ID"),
             @Parameter(name = "requestId", in = ParameterIn.PATH, description = "Request ID"),
-            @Parameter(name = "userCode", in = ParameterIn.QUERY, required = false, description = "Request ID")
+            @Parameter(name = "userCode", in = ParameterIn.QUERY, required = false, description = "User code")
         })
     public ResponseEntity verifyBackchannelVerificationRequest(
+        final HttpServletRequest request,
         @RequestParam(value = "userCode", required = false)
         final String userCode,
         @PathVariable final String clientId,
@@ -159,7 +172,10 @@ public class OidcCibaController extends BaseOidcController {
             throws Throwable {
         try {
             val registeredService = findRegisteredService(clientId);
-            val cibaRequest = fetchOidcCibaRequest(requestId);
+            val cibaRequest = fetchOidcCibaRequest(clientId, requestId);
+            if (!isSignedInAsRequestedUser(request, cibaRequest)) {
+                return ResponseEntity.status(HttpStatus.FORBIDDEN).build();
+            }
             if (cibaRequest.getAuthentication().containsAttribute(OidcConstants.USER_CODE)) {
                 val userCodeValues = cibaRequest.getAuthentication().getAttributes().get(OidcConstants.USER_CODE)
                     .stream().map(Object::toString).filter(StringUtils::isNotBlank).toList();
@@ -182,6 +198,44 @@ public class OidcCibaController extends BaseOidcController {
             LoggingUtils.error(LOGGER, e);
             return ResponseEntity.status(HttpStatus.BAD_REQUEST).build();
         }
+    }
+
+    /**
+     * Whether the user signed in to CAS is the one the request was issued for. The profile is the one the authentication
+     * interceptor of the verification link found for the CAS login of the browser. The principal of the request is the one
+     * CAS resolved from the hint of the request, such as the email address of a {@code login_hint}; the signed-in user is
+     * that user when the identifier of the profile is the principal identifier of the request, or when a value of one of
+     * the profile attributes the CIBA verification settings list, such as {@code email}, is equal to it, case included. A
+     * request whose {@code id_token_hint} names the user by a pairwise or attribute-based subject matches neither, unless
+     * that subject is such an attribute value, and cannot be approved.
+     *
+     * @param request     the request
+     * @param cibaRequest the CIBA request
+     * @return true or false
+     */
+    protected boolean isSignedInAsRequestedUser(final HttpServletRequest request, final OidcCibaRequest cibaRequest) {
+        val requestedPrincipal = cibaRequest.getAuthentication().getPrincipal().getId();
+        if (request.getAttribute(OAuth20Constants.REQUEST_ATTRIBUTE_AUTHENTICATED_PROFILE) instanceof final OAuth20UserProfile profile) {
+            if (requestedPrincipal.equals(profile.getId()) || isNamedByProfileAttributes(profile, requestedPrincipal)) {
+                return true;
+            }
+            LOGGER.warn("CIBA request of client [{}] was issued for [{}], not for the signed-in user [{}]",
+                cibaRequest.getClientId(), requestedPrincipal, profile.getId());
+            return false;
+        }
+        LOGGER.warn("CIBA request of client [{}] cannot be verified without a signed-in user", cibaRequest.getClientId());
+        return false;
+    }
+
+    private boolean isNamedByProfileAttributes(final OAuth20UserProfile profile, final String requestedPrincipal) {
+        val attributeNames = getConfigurationContext().getCasProperties().getAuthn().getOidc().getCiba().getVerification().getPrincipalAttributes();
+        return attributeNames
+            .stream()
+            .filter(StringUtils::isNotBlank)
+            .map(profile::getAttribute)
+            .filter(Objects::nonNull)
+            .flatMap(value -> value instanceof final Collection<?> values ? values.stream() : Stream.of(value))
+            .anyMatch(value -> requestedPrincipal.equals(String.valueOf(value)));
     }
 
     /**
@@ -543,12 +597,14 @@ public class OidcCibaController extends BaseOidcController {
 
     /**
      * Fetch the request by the id given to the client. A stateless request is given its own id,
-     * which is looked up as is; other ids are decoded first, and must match the encoded id of the request.
+     * which is looked up as is; other ids are decoded first, and must match the encoded id of the request. The request
+     * must be issued for the client of the link, whose registered service receives the tokens.
      *
+     * @param clientId  the client id of the link
      * @param requestId the request id
      * @return the request
      */
-    private OidcCibaRequest fetchOidcCibaRequest(final String requestId) {
+    private OidcCibaRequest fetchOidcCibaRequest(final String clientId, final String requestId) {
         val cibaFactory = (OidcCibaRequestFactory) configurationContext.getTicketFactory().get(OidcCibaRequest.class);
         val decodedId = Strings.CS.startsWith(requestId, OidcCibaRequest.PREFIX + UniqueTicketIdGenerator.SEPARATOR)
             ? requestId
@@ -556,6 +612,7 @@ public class OidcCibaController extends BaseOidcController {
         val cibaRequest = configurationContext.getTicketRegistry().getTicket(decodedId, OidcCibaRequest.class);
         Assert.notNull(cibaRequest, "CIBA request cannot be found");
         Assert.isTrue(cibaRequest.getEncodedId().equals(requestId), "CIBA request identifier is invalid");
+        Assert.isTrue(clientId.equals(cibaRequest.getClientId()), "CIBA request is not issued for client " + clientId);
         return cibaRequest;
     }
 }

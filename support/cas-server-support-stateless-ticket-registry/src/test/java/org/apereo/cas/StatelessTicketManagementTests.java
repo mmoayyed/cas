@@ -23,6 +23,7 @@ import org.apereo.cas.ticket.registry.compact.TicketCompactor;
 import org.apereo.cas.ticket.tracking.TicketTrackingPolicy;
 import org.apereo.cas.util.RandomUtils;
 import org.apereo.cas.util.crypto.CipherExecutor;
+import org.apereo.cas.validation.CasProtocolValidationSpecification;
 import lombok.val;
 import org.apache.logging.log4j.Level;
 import org.apache.logging.log4j.core.LogEvent;
@@ -40,6 +41,7 @@ import org.junit.jupiter.params.provider.MethodSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.autoconfigure.ImportAutoConfiguration;
+import org.springframework.mock.web.MockHttpServletRequest;
 import static org.awaitility.Awaitility.*;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.junit.jupiter.params.provider.Arguments.arguments;
@@ -56,6 +58,14 @@ class StatelessTicketManagementTests extends AbstractCentralAuthenticationServic
     @Autowired
     @Qualifier("statelessTicketRegistryCipherExecutor")
     private CipherExecutor statelessTicketRegistryCipherExecutor;
+
+    @Autowired
+    @Qualifier("casSingleAuthenticationProtocolValidationSpecification")
+    private CasProtocolValidationSpecification casSingleAuthenticationProtocolValidationSpecification;
+
+    @Autowired
+    @Qualifier("casAlwaysSatisfiedProtocolValidationSpecification")
+    private CasProtocolValidationSpecification casAlwaysSatisfiedProtocolValidationSpecification;
 
     @Test
     void verifyStatelessCipher() {
@@ -82,6 +92,34 @@ class StatelessTicketManagementTests extends AbstractCentralAuthenticationServic
             () -> getCentralAuthenticationService().grantServiceTicket(proxyGrantingTicket.getId(), getService(), ctx));
         val proxyTicket = getCentralAuthenticationService().grantProxyTicket(proxyGrantingTicket.getId(), getService());
         assertInstanceOf(ProxyTicket.class, getTicketRegistry().getTicket(proxyTicket.getId()));
+    }
+
+    /**
+     * A stateless proxy ticket expands with only the authentication of the user, so the assertion of its validation has a
+     * single authentication, as that of a service ticket does; the validation specification of {@code /serviceValidate}
+     * must still refuse it, while that of {@code /proxyValidate} accepts it.
+     *
+     * @throws Throwable the throwable
+     */
+    @Test
+    void verifyStatelessProxyTicketIsRefusedByServiceValidation() throws Throwable {
+        val ctx = CoreAuthenticationTestUtils.getAuthenticationResult(getAuthenticationSystemSupport());
+        val ticketGrantingTicket = getCentralAuthenticationService().createTicketGrantingTicket(ctx);
+        val serviceTicket = getCentralAuthenticationService().grantServiceTicket(ticketGrantingTicket.getId(), getService(), ctx);
+        val proxyContext = CoreAuthenticationTestUtils.getAuthenticationResult(getAuthenticationSystemSupport());
+        val proxyGrantingTicket = getCentralAuthenticationService().createProxyGrantingTicket(serviceTicket.getId(), proxyContext);
+        val proxyTicket = getCentralAuthenticationService().grantProxyTicket(proxyGrantingTicket.getId(), getService());
+        assertTrue(proxyTicket.isStateless());
+
+        val assertion = getCentralAuthenticationService().validateServiceTicket(proxyTicket.getId(), getService());
+        assertEquals(1, assertion.getChainedAuthentications().size());
+        val request = new MockHttpServletRequest();
+        assertFalse(casSingleAuthenticationProtocolValidationSpecification.isSatisfiedBy(assertion, request));
+        assertTrue(casAlwaysSatisfiedProtocolValidationSpecification.isSatisfiedBy(assertion, request));
+
+        val serviceTicketAssertion = getCentralAuthenticationService().validateServiceTicket(
+            getCentralAuthenticationService().grantServiceTicket(ticketGrantingTicket.getId(), getService(), ctx).getId(), getService());
+        assertTrue(casSingleAuthenticationProtocolValidationSpecification.isSatisfiedBy(serviceTicketAssertion, request));
     }
 
     @Test

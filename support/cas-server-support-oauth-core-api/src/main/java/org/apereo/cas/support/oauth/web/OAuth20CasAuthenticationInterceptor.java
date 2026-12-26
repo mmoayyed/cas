@@ -32,7 +32,8 @@ import jakarta.servlet.http.HttpServletResponse;
  * keeps in the session is used when it was established for the client of the request and the single sign-on session
  * behind it is still alive (or the authentication was stateless). Otherwise the request is saved in the session and the
  * browser is sent to the CAS login, with the callback endpoint as the service; a request made with
- * {@code XMLHttpRequest} is refused with {@code 401} instead. The callback validates the ticket, keeps the profile and
+ * {@code XMLHttpRequest}, or that may not be resumed after login ({@link #isResumableAfterLogin(HttpServletRequest)}),
+ * is refused with {@code 401} instead. The callback validates the ticket, keeps the profile and
  * resumes the saved request. A {@code POST} request is saved as the {@code GET} request with the same parameters, which
  * the authorization endpoint accepts as well (OpenID Connect Core, section 3.1.2.1).
  *
@@ -71,7 +72,7 @@ public class OAuth20CasAuthenticationInterceptor implements HandlerInterceptor {
             request.setAttribute(OAuth20Constants.REQUEST_ATTRIBUTE_AUTHENTICATED_PROFILE, profile.get());
             return true;
         }
-        if (isAjaxRequest(request)) {
+        if (!isResumableAfterLogin(request)) {
             LOGGER.debug("Request to [{}] is not authenticated and cannot be redirected to log in", request.getRequestURI());
             response.setHeader(HttpHeaders.WWW_AUTHENTICATE, AJAX_AUTHENTICATION_CHALLENGE);
             response.sendError(HttpStatus.UNAUTHORIZED.value());
@@ -85,6 +86,18 @@ public class OAuth20CasAuthenticationInterceptor implements HandlerInterceptor {
         response.setStatus(HttpStatus.FOUND.value());
         response.setHeader(HttpHeaders.LOCATION, loginUrl);
         return false;
+    }
+
+    /**
+     * Whether a request that is not authenticated may be saved in the session and the browser sent to the CAS login, to
+     * resume the request afterwards; otherwise it is refused with {@code 401}. A request made with {@code XMLHttpRequest}
+     * cannot follow the redirect to the login page.
+     *
+     * @param request the request
+     * @return true or false
+     */
+    protected boolean isResumableAfterLogin(final HttpServletRequest request) {
+        return !isAjaxRequest(request);
     }
 
     /**

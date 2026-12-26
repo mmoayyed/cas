@@ -12,6 +12,7 @@ import lombok.Getter;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import lombok.val;
+import org.apache.commons.lang3.Strings;
 import org.jspecify.annotations.Nullable;
 import org.springframework.util.StringUtils;
 import jakarta.servlet.http.HttpServletRequest;
@@ -38,6 +39,16 @@ public abstract class BaseSingleLogoutServiceLogoutUrlBuilder implements SingleL
      */
     protected final UrlValidator urlValidator;
 
+    /**
+     * The logout URL of the registered service when it defines one, or else the original URL of the service, when it is
+     * a valid {@code http} or {@code https} URL: single logout messages are posted to it or the browser is sent to it,
+     * so other schemes that the URL validator accepts, such as {@code ftp}, are refused.
+     *
+     * @param registeredService   the registered service
+     * @param singleLogoutService the single logout service
+     * @param httpRequest         the http request
+     * @return the logout urls
+     */
     @Override
     public Collection<SingleLogoutUrl> determineLogoutUrl(final RegisteredService registeredService,
                                                           final WebApplicationService singleLogoutService,
@@ -49,13 +60,17 @@ public abstract class BaseSingleLogoutServiceLogoutUrlBuilder implements SingleL
                 LOGGER.debug("Logout request will be sent to [{}] for service [{}]", serviceLogoutUrl, singleLogoutService);
                 return SingleLogoutUrl.from(registeredService);
             }
-            if (urlValidator.isValid(originalUrl)) {
+            if (isHttpUrl(originalUrl) && urlValidator.isValid(originalUrl)) {
                 LOGGER.debug("Logout request will be sent to original URL [{}] for service [{}]", originalUrl, singleLogoutService);
                 return CollectionUtils.wrap(new SingleLogoutUrl(originalUrl, webRegisteredService.getLogoutType()));
             }
         }
         LOGGER.debug("Logout request will not be sent; The URL [{}] for service [{}] is not valid", originalUrl, singleLogoutService);
         return new ArrayList<>();
+    }
+
+    private static boolean isHttpUrl(final String url) {
+        return Strings.CI.startsWithAny(url, "http://", "https://");
     }
 
     @Override
