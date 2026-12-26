@@ -9,6 +9,8 @@ import lombok.experimental.Accessors;
 
 /**
  * This is {@link JdbcAcceptableUsagePolicyProperties}.
+ * Acceptable usage policy decisions are kept in a table of their own that CAS manages, created and updated
+ * according to the schema generation setting of the database.
  *
  * @author Misagh Moayyed
  * @since 6.2.0
@@ -24,37 +26,46 @@ public class JdbcAcceptableUsagePolicyProperties extends AbstractJpaProperties {
 
     /**
      * The table name in the database that holds the AUP attribute to update for the user.
+     *
+     * @deprecated Since 8.2.0; decisions are kept in a table that CAS manages, and this setting is ignored.
      */
+    @Deprecated(since = "8.2.0", forRemoval = true)
     private String tableName;
 
     /**
-     * The column to store the AUP attribute. May differ from the profile attribute defined
-     * by {@link AcceptableUsagePolicyCoreProperties#getAupAttributeName()}.
-     * SQL query can be further customized by setting {@link #sqlUpdate}.
+     * The column to store the AUP attribute.
+     *
+     * @deprecated Since 8.2.0; decisions are kept in a table that CAS manages, and this setting is ignored.
      */
+    @Deprecated(since = "8.2.0", forRemoval = true)
     private String aupColumn;
 
     /**
      * The column to identify the principal.
-     * SQL query can be further customized by setting {@link #sqlUpdate}.
+     *
+     * @deprecated Since 8.2.0; decisions are kept in a table that CAS manages, and this setting is ignored.
      */
+    @Deprecated(since = "8.2.0", forRemoval = true)
     private String principalIdColumn = "username";
 
     /**
-     * The profile attribute to extract the value for the {@link #principalIdColumn} used in the WHERE clause
-     * of {@link #sqlUpdate}. If empty, the principal ID will be used.
+     * The profile attribute whose value identifies the user whose decision is kept. If empty, the principal ID is used.
      */
     private String principalIdAttribute;
 
     /**
      * The query template to update the AUP attribute.
-     * %s placeholders represent {@link #tableName}, {@link #aupColumn}, {@link #principalIdColumn} settings.
+     *
+     * @deprecated Since 8.2.0; decisions are kept in a table that CAS manages, and this setting is ignored.
      */
+    @Deprecated(since = "8.2.0", forRemoval = true)
     private String sqlUpdate = "UPDATE %s SET %s=true WHERE %s=?";
 
     /**
      * The query template to search for the AUP attribute.
-     * %s placeholders represent {@link #aupColumn}, {@link #tableName}, {@link #principalIdColumn} settings.
+     *
+     * @deprecated Since 8.2.0; decisions are kept in a table that CAS manages, and this setting is ignored.
      */
+    @Deprecated(since = "8.2.0", forRemoval = true)
     private String sqlSelect = "SELECT %s FROM %s WHERE %s=?";
 }

@@ -27,4 +27,9 @@ public class MyUsagePolicyConfiguration {
 }
 ```
 
+The repository is asked about a user through an `AcceptableUsagePolicyRequest`, which carries the user and, during a
+sign-in, the service, its application, the locale and what the sign-in remembers. It is asked both during a sign-in and
+outside one, such as when an administrator looks a user up; a repository that can forget a user's acceptance should
+also implement the `reset` operation.
+
 [See this guide](../configuration/Configuration-Management-Extensions.html) to learn more about how to register configurations into the CAS runtime.

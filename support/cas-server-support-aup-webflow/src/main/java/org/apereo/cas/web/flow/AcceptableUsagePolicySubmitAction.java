@@ -37,7 +37,7 @@ public class AcceptableUsagePolicySubmitAction extends BaseAcceptableUsagePolicy
     @Override
     protected @Nullable Event doExecuteInternal(final RequestContext requestContext) throws Throwable {
         val repository = toAcceptableUsagePolicyRepository(requestContext);
-        if (repository.submit(requestContext)) {
+        if (repository.submit(AcceptableUsagePolicyWebflowUtils.toPolicyRequest(requestContext))) {
             return eventFactory.event(this, CasWebflowConstants.TRANSITION_ID_AUP_ACCEPTED);
         }
         return error();

@@ -22,10 +22,9 @@ import org.apereo.cas.authentication.principal.*
 import org.apereo.cas.authentication.*
 import org.apereo.cas.util.*
 import org.apereo.cas.aup.*
-import org.springframework.webflow.execution.*
 
 def verify(Object[] args) {
-    def (requestContext,applicationContext,principal,logger) = args
+    def (request,applicationContext,principal,logger) = args
     ...
     if (policyAccepted()) {
         return AcceptableUsagePolicyStatus.accepted(principal)
@@ -34,7 +33,7 @@ def verify(Object[] args) {
 }
 
 def submit(Object[] args) {
-    def (requestContext,applicationContext,principal,logger) = args
+    def (request,applicationContext,principal,logger) = args
     ...
     return true
 }
@@ -46,12 +45,23 @@ def submit(Object[] args) {
     for acceptable usage policy flows.
 */
 def fetch(Object[] args) {
-    def (requestContext,applicationContext,principal,logger) = args
+    def (request,applicationContext,principal,logger) = args
     ...
     return AcceptableUsagePolicyTerms.builder()
             .defaultText("Hello, World")
             .code(AcceptableUsagePolicyTerms.CODE)
             .build()
+}
+
+/*
+    Optional: forget that the user accepted the policy, so that
+    they are asked again at their next sign-in. Return true
+    if an acceptance was recorded and is now forgotten.
+*/
+def reset(Object[] args) {
+    def (request,applicationContext,principal,logger) = args
+    ...
+    return true
 }
 ```
 
@@ -59,7 +69,12 @@ The parameters passed are as follows:
 
 | Parameter            | Description                                                                 |
 |----------------------|-----------------------------------------------------------------------------|
-| `requestContext`     | The object representing the Spring Webflow `RequestContext`.                |
+| `request`            | The `AcceptableUsagePolicyRequest`: the user and, during a sign-in, the service, its application, the locale and what the sign-in remembers. |
 | `applicationContext` | The object representing the Spring `ApplicationContext`.                    |
 | `principal`          | The object representing the authenticated `Principal`.                      |
 | `logger`             | The object responsible for issuing log messages such as `logger.info(...)`. |
+
+<div class="alert alert-info">:information_source: <strong>Note</strong><p>Scripts are also called outside a sign-in,
+for example when an administrator looks a user up or resets their acceptance, in which case the request carries the
+user alone. Scripts written for earlier versions that expect a Spring Webflow request context must be
+adjusted.</p></div>

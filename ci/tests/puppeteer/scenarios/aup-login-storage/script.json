@@ -22,8 +22,7 @@
         "--cas.acceptable-usage-policy.jdbc.user=postgres",
         "--cas.acceptable-usage-policy.jdbc.password=password",
         "--cas.acceptable-usage-policy.jdbc.driver-class=org.postgresql.Driver",
-        "--cas.acceptable-usage-policy.jdbc.dialect=org.hibernate.dialect.PostgreSQLDialect",
-        "--cas.acceptable-usage-policy.jdbc.table-name=aup_users"
+        "--cas.acceptable-usage-policy.jdbc.dialect=org.hibernate.dialect.PostgreSQLDialect"
       ]
     },
     {

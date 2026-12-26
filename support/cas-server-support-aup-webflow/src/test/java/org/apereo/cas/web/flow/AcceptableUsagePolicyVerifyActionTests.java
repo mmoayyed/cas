@@ -87,7 +87,7 @@ class AcceptableUsagePolicyVerifyActionTests {
             WebUtils.putCredential(context, CoreAuthenticationTestUtils.getCredentialsWithSameUsernameAndPassword());
             WebUtils.putTicketGrantingTicketInScopes(context, new MockTicketGrantingTicket(user));
             WebUtils.putAuthentication(CoreAuthenticationTestUtils.getAuthentication(UUID.randomUUID().toString()), context);
-            acceptableUsagePolicyRepository.submit(context);
+            acceptableUsagePolicyRepository.submit(AcceptableUsagePolicyWebflowUtils.toPolicyRequest(context));
             assertEquals(CasWebflowConstants.TRANSITION_ID_AUP_ACCEPTED, acceptableUsagePolicyVerifyAction.execute(context).getId());
         }
 
@@ -128,9 +128,9 @@ class AcceptableUsagePolicyVerifyActionTests {
         void verifyNoOpRepository() throws Throwable {
             val context = new MockRequestContext();
             WebUtils.putAuthentication(CoreAuthenticationTestUtils.getAuthentication(UUID.randomUUID().toString()), context);
-            assertTrue(acceptableUsagePolicyRepository.fetchPolicy(context).isEmpty());
-            assertFalse(acceptableUsagePolicyRepository.submit(context));
-            assertTrue(acceptableUsagePolicyRepository.verify(context).getStatus().isUndefined());
+            assertTrue(acceptableUsagePolicyRepository.fetchPolicy(AcceptableUsagePolicyWebflowUtils.toPolicyRequest(context)).isEmpty());
+            assertFalse(acceptableUsagePolicyRepository.submit(AcceptableUsagePolicyWebflowUtils.toPolicyRequest(context)));
+            assertTrue(acceptableUsagePolicyRepository.verify(AcceptableUsagePolicyWebflowUtils.toPolicyRequest(context)).getStatus().isUndefined());
         }
     }
 }

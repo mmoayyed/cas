@@ -39,3 +39,9 @@ output body is expected to be an instance of `AcceptableUsagePolicyTerms` as suc
    
 The provided `code` may point to a language key in the CAS message bundles. The text attached to this key in the relevant bundle
 is ultimately pulled out and processed by the CAS UI.
+
+## Reset
+
+To forget that a user accepted the policy, so that they are asked again at their next sign-in, CAS contacts the API
+endpoint at `${REST_ENDPOINT}` via a `DELETE` request, passing `username` and `locale` parameters. Any successful
+response status code indicates that the acceptance is forgotten.

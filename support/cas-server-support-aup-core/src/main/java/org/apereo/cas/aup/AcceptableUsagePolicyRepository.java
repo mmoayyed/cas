@@ -6,13 +6,11 @@ import org.apereo.cas.services.WebBasedRegisteredService;
 import org.apereo.cas.util.CollectionUtils;
 import org.apereo.cas.util.spring.ApplicationContextProvider;
 import org.apereo.cas.util.spring.beans.BeanCondition;
-import org.apereo.cas.web.support.WebUtils;
 import lombok.val;
 import org.apache.commons.lang3.StringUtils;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.webflow.execution.RequestContext;
 
 /**
  * This is {@link AcceptableUsagePolicyRepository}.
@@ -47,19 +45,23 @@ public interface AcceptableUsagePolicyRepository extends Serializable {
             private static final long serialVersionUID = 8784500942988440997L;
 
             @Override
-            public AcceptableUsagePolicyStatus verify(final RequestContext requestContext) {
-                val authn = WebUtils.getAuthentication(requestContext);
-                return AcceptableUsagePolicyStatus.skipped(authn.getPrincipal());
+            public AcceptableUsagePolicyStatus verify(final AcceptableUsagePolicyRequest request) {
+                return AcceptableUsagePolicyStatus.skipped(request.getPrincipal());
             }
 
             @Override
-            public boolean submit(final RequestContext requestContext) {
+            public boolean submit(final AcceptableUsagePolicyRequest request) {
                 return false;
             }
 
             @Override
-            public Optional<AcceptableUsagePolicyTerms> fetchPolicy(final RequestContext requestContext) {
+            public Optional<AcceptableUsagePolicyTerms> fetchPolicy(final AcceptableUsagePolicyRequest request) {
                 return Optional.empty();
+            }
+
+            @Override
+            public boolean keepsAcceptancePerUser() {
+                return false;
             }
         };
     }
@@ -67,20 +69,43 @@ public interface AcceptableUsagePolicyRepository extends Serializable {
     /**
      * Verify whether the policy is accepted.
      *
-     * @param requestContext the request context
+     * @param request the user and, during a sign-in, the application and what the sign-in remembers
      * @return result /status if policy is accepted along with principal.
      * @throws Throwable the throwable
      */
-    AcceptableUsagePolicyStatus verify(RequestContext requestContext) throws Throwable;
+    AcceptableUsagePolicyStatus verify(AcceptableUsagePolicyRequest request) throws Throwable;
 
     /**
-     * Record the fact that the policy is accepted..
+     * Record the fact that the policy is accepted.
      *
-     * @param requestContext the request context
+     * @param request the user and, during a sign-in, the application and what the sign-in remembers
      * @return true if choice was saved.
      * @throws Throwable the throwable
      */
-    boolean submit(RequestContext requestContext) throws Throwable;
+    boolean submit(AcceptableUsagePolicyRequest request) throws Throwable;
+
+    /**
+     * Forget that the user accepted the policy, so that they are asked again at their next sign-in. A policy accepted
+     * through the user's own attributes, rather than recorded by this repository, is not changed.
+     *
+     * @param request the user whose acceptance is forgotten
+     * @return true if the repository changed what it recorded for the user, such as removing their acceptance or
+     *     marking it as not accepted
+     * @throws Throwable the throwable
+     */
+    default boolean reset(final AcceptableUsagePolicyRequest request) throws Throwable {
+        return false;
+    }
+
+    /**
+     * Whether this repository keeps each user's acceptance, so that it can be looked up outside a sign-in. A repository
+     * that only remembers acceptance for the length of one sign-in answers false.
+     *
+     * @return true if acceptance is kept per user
+     */
+    default boolean keepsAcceptancePerUser() {
+        return true;
+    }
 
     /**
      * The acceptable usage policy settings that apply to this repository.
@@ -99,59 +124,49 @@ public interface AcceptableUsagePolicyRepository extends Serializable {
     }
 
     /**
-     * Fetch policy as optional.
+     * Fetch the policy terms that apply to the user: those of the application, if it defines its own, or those named
+     * by the user's policy terms attribute, when a message for them exists.
      *
-     * @param requestContext the request context
-     * @return the optional
+     * @param request the user and, during a sign-in, the application
+     * @return the policy terms, if any
      */
-    default Optional<AcceptableUsagePolicyTerms> fetchPolicy(final RequestContext requestContext) {
-        val principal = WebUtils.getAuthentication(requestContext).getPrincipal();
-
-        val attributes = principal.getAttributes();
-        LOGGER.debug("Principal attributes found for [{}] are [{}]", principal.getId(), attributes);
-
-        val code = StringUtils.defaultString(getPolicyMessageBundleCode(requestContext));
-        val request = WebUtils.getHttpServletRequestFromExternalWebflowContext(requestContext);
-        val applicationContext = requestContext.getActiveFlow().getApplicationContext();
-
-        val message = applicationContext.getMessage(code, null, StringUtils.EMPTY, request.getLocale());
+    default Optional<AcceptableUsagePolicyTerms> fetchPolicy(final AcceptableUsagePolicyRequest request) {
+        val principal = request.getPrincipal();
+        LOGGER.debug("Principal attributes found for [{}] are [{}]", principal.getId(), principal.getAttributes());
+        val code = StringUtils.defaultString(getPolicyMessageBundleCode(request));
+        val messageSource = request.getMessageSource();
+        val message = messageSource == null ? code : messageSource.getMessage(code, null, StringUtils.EMPTY, request.getLocale());
         val terms = AcceptableUsagePolicyTerms.builder()
             .code(StringUtils.isNotBlank(message) ? code : null)
-            .defaultText(getPolicyText(requestContext))
+            .defaultText(getPolicyText(request))
             .build();
         return terms.isDefined() ? Optional.of(terms) : Optional.empty();
     }
 
-
-    private static @Nullable String getPolicyText(final RequestContext requestContext) {
-        val registeredService = (WebBasedRegisteredService) WebUtils.getRegisteredService(requestContext);
-        if (registeredService != null && registeredService.getAcceptableUsagePolicy() != null
+    private static @Nullable String getPolicyText(final AcceptableUsagePolicyRequest request) {
+        if (request.getRegisteredService() instanceof final WebBasedRegisteredService registeredService
+            && registeredService.getAcceptableUsagePolicy() != null
             && StringUtils.isNotBlank(registeredService.getAcceptableUsagePolicy().getText())) {
             return registeredService.getAcceptableUsagePolicy().getText();
         }
         return null;
     }
 
-    private @Nullable String getPolicyMessageBundleCode(final RequestContext requestContext) {
-        val registeredService = (WebBasedRegisteredService) WebUtils.getRegisteredService(requestContext);
-        if (registeredService != null && registeredService.getAcceptableUsagePolicy() != null
+    private @Nullable String getPolicyMessageBundleCode(final AcceptableUsagePolicyRequest request) {
+        if (request.getRegisteredService() instanceof final WebBasedRegisteredService registeredService
+            && registeredService.getAcceptableUsagePolicy() != null
             && StringUtils.isNotBlank(registeredService.getAcceptableUsagePolicy().getMessageCode())) {
             return registeredService.getAcceptableUsagePolicy().getMessageCode();
         }
-
         val aupProperties = getPolicyProperties();
         if (StringUtils.isBlank(aupProperties.getAupPolicyTermsAttributeName())) {
             return null;
         }
-
-        val principal = WebUtils.getAuthentication(requestContext).getPrincipal();
-        val attributes = principal.getAttributes();
-
+        val attributes = request.getPrincipal().getAttributes();
         if (!attributes.containsKey(aupProperties.getAupPolicyTermsAttributeName())) {
             LOGGER.trace("No attribute for policy terms is defined");
             return null;
         }
-
         val value = CollectionUtils.firstElement(attributes.get(aupProperties.getAupPolicyTermsAttributeName()));
         return value.map(v -> String.format("%s.%s", AcceptableUsagePolicyTerms.CODE, value.get())).orElse(null);
     }

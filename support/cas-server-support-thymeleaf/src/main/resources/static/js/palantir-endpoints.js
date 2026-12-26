@@ -213,16 +213,25 @@ class CasActuatorEndpoints {
     }
 
     /**
-     * The QR code devices endpoint. Every operation of it takes a selector, the user or the device, so CAS lists it
-     * only by its templated links, such as <code>qrDevices-principal</code>; the link without its templates is returned.
+     * The address of an endpoint every operation of which takes a selector, such as the user, so CAS lists it only by
+     * its templated links, such as <code>qrDevices-principal</code>; the link without its templates is returned.
      *
+     * @param id the endpoint's id
      * @returns {string|undefined} the endpoint's address
      */
-    static qrDevices() {
+    static withSelectors(id) {
         const links = this.endpoints();
-        const key = Object.keys(links).find(name => name.toLowerCase() === "qrdevices"
-            || name.toLowerCase().startsWith("qrdevices-"));
+        const name = id.toLowerCase();
+        const key = Object.keys(links).find(link => link.toLowerCase() === name || link.toLowerCase().startsWith(`${name}-`));
         return key === undefined ? undefined : String(links[key]).replace(/(\/\{[^}]+\})+$/, "");
+    }
+
+    static qrDevices() {
+        return this.withSelectors("qrDevices");
+    }
+
+    static acceptableUsagePolicy() {
+        return this.withSelectors("acceptableUsagePolicy");
     }
 
     static mfaSimple() {
@@ -472,6 +481,7 @@ class CasActuatorEndpoints {
         return Object.getOwnPropertyNames(CasActuatorEndpoints)
             .filter(name =>
                 typeof CasActuatorEndpoints[name] === "function" &&
+                CasActuatorEndpoints[name].length === 0 &&
                 !["length", "name", "prototype", "all", "endpoints", "writable", "anyReadOnly", "endpointFor", "readOperation"].includes(name)
             )
             .map(name => ({ name, value: CasActuatorEndpoints[name]() }));
@@ -496,6 +506,7 @@ class PalantirAvailability {
         impersonation: () => Boolean(CasActuatorEndpoints.impersonation()),
         passwordless: () => Boolean(CasActuatorEndpoints.passwordless()),
         qrDevices: () => Boolean(CasActuatorEndpoints.qrDevices()),
+        acceptableUsagePolicy: () => Boolean(CasActuatorEndpoints.acceptableUsagePolicy()),
         passwordHistory: () => Boolean(CasActuatorEndpoints.passwordManagement()),
         interrupts: () => Boolean(CasActuatorEndpoints.interrupts()),
         credentials: () => Boolean(CasActuatorEndpoints.oidcVcStatus()),

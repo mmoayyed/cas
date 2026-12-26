@@ -22,6 +22,7 @@ dependencies {
     
     implementation project(":support:cas-server-support-aup-core")
     implementation project(":support:cas-server-support-jpa-util")
+    implementation project(":support:cas-server-support-jpa-hibernate")
 
     testImplementation project(":core:cas-server-core")
     testImplementation project(":core:cas-server-core-audit")

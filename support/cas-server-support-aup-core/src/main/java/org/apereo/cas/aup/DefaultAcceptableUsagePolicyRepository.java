@@ -2,11 +2,10 @@ package org.apereo.cas.aup;
 
 import module java.base;
 import org.apereo.cas.configuration.model.support.aup.AcceptableUsagePolicyProperties;
+import org.apereo.cas.configuration.model.support.aup.InMemoryAcceptableUsagePolicyProperties;
 import org.apereo.cas.configuration.support.TriStateBoolean;
-import org.apereo.cas.web.support.WebUtils;
 import lombok.val;
 import org.apache.commons.lang3.tuple.Pair;
-import org.springframework.webflow.execution.RequestContext;
 
 /**
  * This is {@link DefaultAcceptableUsagePolicyRepository}.
@@ -15,7 +14,6 @@ import org.springframework.webflow.execution.RequestContext;
  * @since 4.2
  */
 public class DefaultAcceptableUsagePolicyRepository extends BaseAcceptableUsagePolicyRepository {
-
     @Serial
     private static final long serialVersionUID = -3059445754626980894L;
 
@@ -28,16 +26,15 @@ public class DefaultAcceptableUsagePolicyRepository extends BaseAcceptableUsageP
     }
 
     @Override
-    public AcceptableUsagePolicyStatus verify(final RequestContext requestContext) throws Throwable {
-        val status = super.verify(requestContext);
+    public AcceptableUsagePolicyStatus verify(final AcceptableUsagePolicyRequest request) throws Throwable {
+        val status = super.verify(request);
         if (status.isDenied()) {
-            val storageInfo = getKeyAndMap(requestContext);
+            val storageInfo = getKeyAndMap(request);
             val key = storageInfo.getLeft();
             val map = storageInfo.getRight();
-            val authentication = WebUtils.getAuthentication(requestContext);
-            val principal = authentication.getPrincipal();
+            val principal = request.getPrincipal();
             if (map.containsKey(key)) {
-                val accepted = (boolean) map.getOrDefault(key, Boolean.FALSE) || isUsagePolicyAcceptedBy(principal);
+                val accepted = Boolean.TRUE.equals(map.get(key)) || isUsagePolicyAcceptedBy(principal);
                 return new AcceptableUsagePolicyStatus(TriStateBoolean.fromBoolean(accepted), principal);
             }
             return AcceptableUsagePolicyStatus.denied(principal);
@@ -46,21 +43,40 @@ public class DefaultAcceptableUsagePolicyRepository extends BaseAcceptableUsageP
     }
 
     @Override
-    public boolean submit(final RequestContext requestContext) {
-        val storageInfo = getKeyAndMap(requestContext);
+    public boolean submit(final AcceptableUsagePolicyRequest request) {
+        if (!keepsAcceptancePerUser() && request.getLoginAttributes() == null) {
+            return false;
+        }
+        val storageInfo = getKeyAndMap(request);
         val key = storageInfo.getLeft();
         val map = storageInfo.getRight();
         map.put(key, Boolean.TRUE);
         return map.containsKey(key);
     }
 
-    private Pair<String, Map> getKeyAndMap(final RequestContext requestContext) {
-        return switch (aupProperties.getInMemory().getScope()) {
-            case GLOBAL -> {
-                val principal = WebUtils.getAuthentication(requestContext).getPrincipal();
-                yield Pair.of(principal.getId(), policyMap);
-            }
-            case AUTHENTICATION -> Pair.of(AUP_ACCEPTED, requestContext.getFlowScope().asMap());
-        };
+    @Override
+    public boolean reset(final AcceptableUsagePolicyRequest request) {
+        val storageInfo = getKeyAndMap(request);
+        return storageInfo.getRight().remove(storageInfo.getLeft()) != null;
+    }
+
+    @Override
+    public boolean keepsAcceptancePerUser() {
+        return aupProperties.getInMemory().getScope() == InMemoryAcceptableUsagePolicyProperties.Scope.GLOBAL;
+    }
+
+    /**
+     * Where an acceptance is kept: under the user's id for everyone, or, when it lasts one sign-in, in what that sign-in
+     * remembers; outside a sign-in, nothing is remembered for one.
+     *
+     * @param request the user and what the sign-in remembers
+     * @return the key and the map that keeps it
+     */
+    private Pair<String, Map> getKeyAndMap(final AcceptableUsagePolicyRequest request) {
+        if (keepsAcceptancePerUser()) {
+            return Pair.of(request.getPrincipal().getId(), policyMap);
+        }
+        val loginAttributes = request.getLoginAttributes();
+        return Pair.of(AUP_ACCEPTED, loginAttributes == null ? new HashMap<String, Object>() : loginAttributes);
     }
 }

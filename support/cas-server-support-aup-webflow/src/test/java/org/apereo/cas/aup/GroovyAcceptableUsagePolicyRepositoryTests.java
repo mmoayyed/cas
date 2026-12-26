@@ -1,10 +1,13 @@
 package org.apereo.cas.aup;
 
 import module java.base;
+import org.apereo.cas.authentication.AuthenticationException;
 import org.apereo.cas.authentication.CoreAuthenticationTestUtils;
 import org.apereo.cas.mock.MockTicketGrantingTicket;
 import org.apereo.cas.util.CollectionUtils;
 import org.apereo.cas.util.MockRequestContext;
+import org.apereo.cas.util.scripting.ExecutableCompiledScriptFactory;
+import org.apereo.cas.web.flow.AcceptableUsagePolicyWebflowUtils;
 import org.apereo.cas.web.support.WebUtils;
 import lombok.Getter;
 import lombok.val;
@@ -12,6 +15,7 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
+import org.springframework.core.io.ClassPathResource;
 import org.springframework.test.context.TestPropertySource;
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -36,6 +40,29 @@ class GroovyAcceptableUsagePolicyRepositoryTests extends BaseAcceptableUsagePoli
     }
 
     @Test
+    void verifyReset() throws Throwable {
+        val request = AcceptableUsagePolicyRequest.builder()
+            .principal(CoreAuthenticationTestUtils.getPrincipal("casuser"))
+            .build();
+        assertTrue(acceptableUsagePolicyRepository.reset(request));
+        assertTrue(acceptableUsagePolicyRepository.verify(request).isDenied());
+        assertTrue(acceptableUsagePolicyRepository.keepsAcceptancePerUser());
+    }
+
+    @Test
+    void verifyResetWithoutResetFunction() throws Throwable {
+        try (val script = ExecutableCompiledScriptFactory.getExecutableCompiledScriptFactory()
+            .fromResource(new ClassPathResource("AcceptableUsagePolicyWithoutReset.groovy"), false)) {
+            val repository = new GroovyAcceptableUsagePolicyRepository(casProperties.getAcceptableUsagePolicy(), script, applicationContext);
+            val request = AcceptableUsagePolicyRequest.builder()
+                .principal(CoreAuthenticationTestUtils.getPrincipal("casuser"))
+                .build();
+            assertFalse(repository.reset(request));
+            assertTrue(repository.verify(request).isDenied());
+        }
+    }
+
+    @Test
     void verifyPolicyTerms() throws Throwable {
         val context = MockRequestContext.create(applicationContext);
         val credential = CoreAuthenticationTestUtils.getCredentialsWithSameUsernameAndPassword("casuser");
@@ -44,7 +71,7 @@ class GroovyAcceptableUsagePolicyRepositoryTests extends BaseAcceptableUsagePoli
 
         WebUtils.putAuthentication(tgt.getAuthentication(), context);
         WebUtils.putTicketGrantingTicketInScopes(context, tgt);
-        assertTrue(acceptableUsagePolicyRepository.fetchPolicy(context).isPresent());
+        assertTrue(acceptableUsagePolicyRepository.fetchPolicy(AcceptableUsagePolicyWebflowUtils.toPolicyRequest(context)).isPresent());
     }
 
     @Test
@@ -53,6 +80,6 @@ class GroovyAcceptableUsagePolicyRepositoryTests extends BaseAcceptableUsagePoli
         val credential = CoreAuthenticationTestUtils.getCredentialsWithSameUsernameAndPassword("casuser");
         val tgt = new MockTicketGrantingTicket(credential.getId(), credential, Map.of());
         ticketRegistry.addTicket(tgt);
-        assertFalse(acceptableUsagePolicyRepository.fetchPolicy(context).isPresent());
+        assertThrows(AuthenticationException.class, () -> AcceptableUsagePolicyWebflowUtils.toPolicyRequest(context));
     }
 }

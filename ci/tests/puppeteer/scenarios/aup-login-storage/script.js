@@ -9,8 +9,8 @@ const SERVICE = "https://localhost:9859/anything/aup";
 async function acceptedInBackend() {
     switch (process.env.SCENARIO_VARIATION) {
     case "jdbc":
-        return (await cas.dockerExec("postgres-server", ["psql", "-U", "postgres", "-tA", "-c",
-            "SELECT aupAccepted FROM aup_users WHERE username='casuser'"])) === "t";
+        return Number(await cas.dockerExec("postgres-server", ["psql", "-U", "postgres", "-tA", "-c",
+            "SELECT COUNT(*) FROM acceptable_usage_policy_record WHERE username='casuser'"])) === 1;
     case "ldap": {
         const entry = await cas.dockerExec("ldap-server", ["ldapsearch", "-LLL", "-x", "-D", "cn=Directory Manager",
             "-w", "password", "-H", "ldap://", "-b", "cn=casuser,ou=aup,dc=example,dc=org", "carLicense"]);

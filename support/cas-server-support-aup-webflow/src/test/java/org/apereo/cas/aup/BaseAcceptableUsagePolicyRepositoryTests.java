@@ -31,6 +31,7 @@ import org.apereo.cas.test.CasTestExtension;
 import org.apereo.cas.ticket.registry.TicketRegistry;
 import org.apereo.cas.util.MockRequestContext;
 import org.apereo.cas.util.spring.boot.SpringBootTestAutoConfigurations;
+import org.apereo.cas.web.flow.AcceptableUsagePolicyWebflowUtils;
 import org.apereo.cas.web.support.WebUtils;
 import lombok.val;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -85,7 +86,7 @@ public abstract class BaseAcceptableUsagePolicyRepositoryTests {
 
         WebUtils.putRegisteredService(context, service);
         WebUtils.putAuthentication(authentication, context);
-        assertEquals(expectPolicyFound, getAcceptableUsagePolicyRepository().fetchPolicy(context).isPresent());
+        assertEquals(expectPolicyFound, getAcceptableUsagePolicyRepository().fetchPolicy(AcceptableUsagePolicyWebflowUtils.toPolicyRequest(context)).isPresent());
     }
 
     protected void verifyRepositoryAction(final String actualPrincipalId,
@@ -94,10 +95,14 @@ public abstract class BaseAcceptableUsagePolicyRepositoryTests {
         val credential = getCredential(actualPrincipalId);
         val context = getRequestContext(actualPrincipalId, profileAttributes, credential);
 
-        assertTrue(getAcceptableUsagePolicyRepository().verify(context).isDenied());
-        assertTrue(getAcceptableUsagePolicyRepository().submit(context));
+        val request = AcceptableUsagePolicyWebflowUtils.toPolicyRequest(context);
+        val repository = getAcceptableUsagePolicyRepository();
+        assertTrue(repository.verify(request).isDenied());
+        assertTrue(repository.submit(request));
         if (hasLiveUpdates()) {
-            assertTrue(getAcceptableUsagePolicyRepository().verify(context).isAccepted());
+            assertTrue(repository.verify(request).isAccepted());
+            assertTrue(repository.reset(request));
+            assertTrue(repository.verify(request).isDenied());
         }
     }
 

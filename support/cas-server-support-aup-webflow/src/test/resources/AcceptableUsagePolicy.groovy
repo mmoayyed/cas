@@ -5,7 +5,7 @@ import org.apereo.cas.aup.AcceptableUsagePolicyTerms
 @Field int count = 0
 
 AcceptableUsagePolicyStatus verify(Object[] args) {
-    def requestContext = args[0]
+    def request = args[0]
     def applicationContext = args[1]
     def principal = args[2]
     def logger = args[3]
@@ -17,7 +17,7 @@ AcceptableUsagePolicyStatus verify(Object[] args) {
 }
 
 def submit(Object[] args) {
-    def requestContext = args[0]
+    def request = args[0]
     def applicationContext = args[1]
     def principal = args[2]
     def logger = args[3]
@@ -27,7 +27,7 @@ def submit(Object[] args) {
 }
 
 AcceptableUsagePolicyTerms fetch(Object[] args) {
-    def requestContext = args[0]
+    def request = args[0]
     def applicationContext = args[1]
     def principal = args[2]
     def logger = args[3]
@@ -36,4 +36,14 @@ AcceptableUsagePolicyTerms fetch(Object[] args) {
             .defaultText("Hello, World")
             .code(AcceptableUsagePolicyTerms.CODE)
             .build()
+}
+
+def reset(Object[] args) {
+    def request = args[0]
+    def applicationContext = args[1]
+    def principal = args[2]
+    def logger = args[3]
+
+    count = 0
+    return true
 }

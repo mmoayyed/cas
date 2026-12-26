@@ -6,6 +6,7 @@ import org.apereo.cas.authentication.CoreAuthenticationTestUtils;
 import org.apereo.cas.configuration.model.support.aup.AcceptableUsagePolicyProperties;
 import org.apereo.cas.configuration.model.support.aup.InMemoryAcceptableUsagePolicyProperties;
 import org.apereo.cas.util.MockRequestContext;
+import org.apereo.cas.web.flow.AcceptableUsagePolicyWebflowUtils;
 import org.apereo.cas.web.support.WebUtils;
 import lombok.Getter;
 import lombok.val;
@@ -52,7 +53,7 @@ class DefaultAcceptableUsagePolicyRepositoryTests {
                 List.of("true"));
             WebUtils.putAuthentication(authentication, context);
             WebUtils.putTicketGrantingTicketInScopes(context, "TGT-12345");
-            assertTrue(repo.verify(context).isAccepted());
+            assertTrue(repo.verify(AcceptableUsagePolicyWebflowUtils.toPolicyRequest(context)).isAccepted());
         }
 
         @Test
@@ -68,7 +69,7 @@ class DefaultAcceptableUsagePolicyRepositoryTests {
             properties.getInMemory().setScope(InMemoryAcceptableUsagePolicyProperties.Scope.AUTHENTICATION);
             val context = MockRequestContext.create(applicationContext);
             val repo = getRepositoryInstance(properties);
-            assertThrows(AuthenticationException.class, () -> repo.verify(context));
+            assertThrows(AuthenticationException.class, () -> repo.verify(AcceptableUsagePolicyWebflowUtils.toPolicyRequest(context)));
         }
 
         @Test
@@ -101,9 +102,20 @@ class DefaultAcceptableUsagePolicyRepositoryTests {
             WebUtils.putAuthentication(CoreAuthenticationTestUtils.getAuthentication(), context);
             WebUtils.putTicketGrantingTicketInScopes(context, "TGT-12345");
 
-            assertTrue(repo.verify(context).isDenied());
-            assertTrue(repo.submit(context));
-            assertTrue(repo.verify(context).isAccepted());
+            val request = AcceptableUsagePolicyWebflowUtils.toPolicyRequest(context);
+            assertTrue(repo.verify(request).isDenied());
+            assertTrue(repo.submit(request));
+            assertTrue(repo.verify(request).isAccepted());
+
+            val global = properties.getInMemory().getScope() == InMemoryAcceptableUsagePolicyProperties.Scope.GLOBAL;
+            assertEquals(global, repo.keepsAcceptancePerUser());
+            val lookup = AcceptableUsagePolicyRequest.builder().principal(request.getPrincipal()).build();
+            assertEquals(global, repo.verify(lookup).isAccepted());
+            assertEquals(global, repo.submit(lookup));
+
+            assertTrue(repo.reset(request));
+            assertTrue(repo.verify(request).isDenied());
+            assertFalse(repo.reset(request));
         }
 
         private static AcceptableUsagePolicyRepository getRepositoryInstance(final AcceptableUsagePolicyProperties properties) {
@@ -125,7 +137,7 @@ class DefaultAcceptableUsagePolicyRepositoryTests {
             val actualPrincipalId = UUID.randomUUID().toString();
             val c = getCredential(actualPrincipalId);
             val context = getRequestContext(actualPrincipalId, Map.of(), c);
-            assertTrue(getAcceptableUsagePolicyRepository().verify(context).isAccepted());
+            assertTrue(getAcceptableUsagePolicyRepository().verify(AcceptableUsagePolicyWebflowUtils.toPolicyRequest(context)).isAccepted());
         }
     }
 }

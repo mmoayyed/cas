@@ -1,17 +1,14 @@
 package org.apereo.cas.aup;
 
 import module java.base;
-import org.apereo.cas.authentication.AuthenticationException;
 import org.apereo.cas.authentication.principal.Principal;
 import org.apereo.cas.configuration.model.support.aup.AcceptableUsagePolicyCoreProperties;
 import org.apereo.cas.configuration.model.support.aup.AcceptableUsagePolicyProperties;
 import org.apereo.cas.util.CollectionUtils;
-import org.apereo.cas.web.support.WebUtils;
 import lombok.AccessLevel;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import lombok.val;
-import org.springframework.webflow.execution.RequestContext;
 
 /**
  * This is {@link BaseAcceptableUsagePolicyRepository}.
@@ -36,12 +33,8 @@ public abstract class BaseAcceptableUsagePolicyRepository implements AcceptableU
     }
 
     @Override
-    public AcceptableUsagePolicyStatus verify(final RequestContext requestContext) throws Throwable {
-        val authentication = WebUtils.getAuthentication(requestContext);
-        if (authentication == null) {
-            throw new AuthenticationException("Unable to determine authentication from the request context");
-        }
-        val principal = authentication.getPrincipal();
+    public AcceptableUsagePolicyStatus verify(final AcceptableUsagePolicyRequest request) throws Throwable {
+        val principal = request.getPrincipal();
 
         if (isUsagePolicyAcceptedBy(principal)) {
             LOGGER.debug("Acceptable usage policy has been accepted by [{}]", principal.getId());

@@ -54,7 +54,8 @@ public class AcceptableUsagePolicyVerifyServiceAction extends BaseAcceptableUsag
                 && registeredService.getAcceptableUsagePolicy().isEnabled();
 
             val repository = toAcceptableUsagePolicyRepository(requestContext);
-            val res = ObjectUtils.getIfNull(aupEnabled ? repository.verify(requestContext) : null,
+            val res = ObjectUtils.getIfNull(
+                aupEnabled ? repository.verify(AcceptableUsagePolicyWebflowUtils.toPolicyRequest(requestContext)) : null,
                 AcceptableUsagePolicyStatus.skipped(authentication.getPrincipal()));
             if (res != null && res.isDenied()) {
                 return eventFactory.event(this, CasWebflowConstants.TRANSITION_ID_AUP_MUST_ACCEPT);

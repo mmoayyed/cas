@@ -11,6 +11,5 @@ for attempt in {1..30}; do
   echo "Waiting for Postgres, attempt ${attempt}"
   sleep 2
 done
-echo "Creating the AUP table in Postgres"
-docker exec postgres-server psql -U postgres -c \
-  "CREATE TABLE IF NOT EXISTS aup_users (username VARCHAR(255) PRIMARY KEY, aupAccepted BOOLEAN NOT NULL DEFAULT FALSE); INSERT INTO aup_users (username, aupAccepted) VALUES ('casuser', FALSE) ON CONFLICT (username) DO UPDATE SET aupAccepted = FALSE;" || exit 1
+echo "Removing acceptable usage policy decisions kept in Postgres by earlier runs"
+docker exec postgres-server psql -U postgres -c "DROP TABLE IF EXISTS acceptable_usage_policy_record;" || exit 1

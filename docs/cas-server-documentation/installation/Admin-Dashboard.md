@@ -141,10 +141,13 @@ is remembered in the browser, except for a ticket id, which is never kept.
 The *Users* page gathers what CAS holds about one user: single sign-on sessions, registered multifactor devices,
 trusted devices, devices authorized to sign the user in with a [QR code](../authentication/QRCode-Authentication.html),
 attribute consent decisions, resolved attributes, accounts the user may impersonate, the passwordless
-account, password history, throttled login attempts, the interrupt the user would see at login, the verifiable
-credentials issued to the user and recent audit events, over the last day, week or month. Each source that has something
+account, password history, throttled login attempts, whether the user has accepted the
+[acceptable usage policy](../webflow/Webflow-Customization-AUP.html) and the policy terms that apply, the interrupt the
+user would see at login, the verifiable credentials issued to the user and recent audit events, over the last day, week
+or month. Each source that has something
 recorded for the user gets a card, which expands to show its records and its usual actions, such as ending a session,
-removing a device or revoking a consent decision, or ending all of the user's sessions or revoking all of the
+removing a device, revoking a consent decision or resetting the user's acceptance of the policy so that they are asked
+again at their next sign-in, or ending all of the user's sessions or revoking all of the
 user's consent decisions at once; the first card starts
 expanded. A source is only consulted when the
 actuator endpoint behind it is enabled and exposed, and the page itself is hidden when none of them is. OAuth and

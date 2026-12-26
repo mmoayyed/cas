@@ -4,11 +4,9 @@ import module java.base;
 import org.apereo.cas.configuration.model.support.aup.AcceptableUsagePolicyProperties;
 import org.apereo.cas.redis.core.CasRedisTemplate;
 import org.apereo.cas.util.LoggingUtils;
-import org.apereo.cas.web.support.WebUtils;
 import lombok.extern.slf4j.Slf4j;
 import lombok.val;
 import org.apache.commons.lang3.BooleanUtils;
-import org.springframework.webflow.execution.RequestContext;
 
 /**
  * This is {@link RedisAcceptableUsagePolicyRepository}.
@@ -47,13 +45,13 @@ public class RedisAcceptableUsagePolicyRepository extends BaseAcceptableUsagePol
      * Verify the policy through the principal attributes first and, failing that, through the decision kept in
      * Redis, so an acceptance recorded at an earlier login is honored.
      *
-     * @param requestContext the request context
+     * @param request the user and, during a sign-in, the application
      * @return the policy status
      * @throws Throwable the throwable
      */
     @Override
-    public AcceptableUsagePolicyStatus verify(final RequestContext requestContext) throws Throwable {
-        val status = super.verify(requestContext);
+    public AcceptableUsagePolicyStatus verify(final AcceptableUsagePolicyRequest request) throws Throwable {
+        val status = super.verify(request);
         if (status.isDenied()) {
             val principal = status.getPrincipal();
             val decision = redisTemplate.boundValueOps(getRedisKey(principal.getId())).get();
@@ -65,9 +63,9 @@ public class RedisAcceptableUsagePolicyRepository extends BaseAcceptableUsagePol
     }
 
     @Override
-    public boolean submit(final RequestContext requestContext) {
+    public boolean submit(final AcceptableUsagePolicyRequest request) {
         try {
-            val principal = WebUtils.getAuthentication(requestContext).getPrincipal();
+            val principal = request.getPrincipal();
             val redisKey = getRedisKey(principal.getId());
             this.redisTemplate.boundValueOps(redisKey).set(Boolean.TRUE);
             return true;
@@ -75,5 +73,16 @@ public class RedisAcceptableUsagePolicyRepository extends BaseAcceptableUsagePol
             LoggingUtils.error(LOGGER, e);
         }
         return false;
+    }
+
+    /**
+     * Forget the user's acceptance by deleting its key.
+     *
+     * @param request the user whose acceptance is forgotten
+     * @return true if a key was deleted
+     */
+    @Override
+    public boolean reset(final AcceptableUsagePolicyRequest request) {
+        return Boolean.TRUE.equals(redisTemplate.delete(getRedisKey(request.getPrincipal().getId())));
     }
 }

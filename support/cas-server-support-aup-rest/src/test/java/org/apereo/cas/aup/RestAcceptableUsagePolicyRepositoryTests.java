@@ -9,6 +9,7 @@ import org.apereo.cas.util.MockRequestContext;
 import org.apereo.cas.util.MockWebServer;
 import org.apereo.cas.util.http.HttpClient;
 import org.apereo.cas.util.serialization.JacksonObjectMapperFactory;
+import org.apereo.cas.web.flow.AcceptableUsagePolicyWebflowUtils;
 import org.apereo.cas.web.support.WebUtils;
 import lombok.val;
 import org.apache.commons.lang3.StringUtils;
@@ -67,11 +68,11 @@ class RestAcceptableUsagePolicyRepositoryTests {
         WebUtils.putAuthentication(RegisteredServiceTestUtils.getAuthentication("casuser"), context);
         try (val webServer = new MockWebServer(StringUtils.EMPTY, HttpStatus.BAD_REQUEST)) {
             webServer.start();
-            assertFalse(repositoryFor(webServer).verify(context).isAccepted());
+            assertFalse(repositoryFor(webServer).verify(AcceptableUsagePolicyWebflowUtils.toPolicyRequest(context)).isAccepted());
         }
         try (val webServer = new MockWebServer(StringUtils.EMPTY, HttpStatus.ACCEPTED)) {
             webServer.start();
-            assertTrue(repositoryFor(webServer).submit(context));
+            assertTrue(repositoryFor(webServer).submit(AcceptableUsagePolicyWebflowUtils.toPolicyRequest(context)));
         }
     }
 
@@ -86,8 +87,8 @@ class RestAcceptableUsagePolicyRepositoryTests {
         try (val webServer = new MockWebServer(StringUtils.EMPTY, HttpStatus.BAD_REQUEST)) {
             webServer.start();
             val repository = repositoryFor(webServer);
-            assertFalse(repository.fetchPolicy(context).isPresent());
-            assertFalse(repository.submit(context));
+            assertFalse(repository.fetchPolicy(AcceptableUsagePolicyWebflowUtils.toPolicyRequest(context)).isPresent());
+            assertFalse(repository.submit(AcceptableUsagePolicyWebflowUtils.toPolicyRequest(context)));
         }
     }
 
@@ -102,9 +103,24 @@ class RestAcceptableUsagePolicyRepositoryTests {
             webServer.start();
             val context = MockRequestContext.create(applicationContext);
             WebUtils.putAuthentication(RegisteredServiceTestUtils.getAuthentication("casuser"), context);
-            val terms = repositoryFor(webServer).fetchPolicy(context);
+            val terms = repositoryFor(webServer).fetchPolicy(AcceptableUsagePolicyWebflowUtils.toPolicyRequest(context));
             assertTrue(terms.isPresent());
             assertEquals(terms.get(), input);
+        }
+    }
+
+    @Test
+    void verifyReset() throws Throwable {
+        val request = AcceptableUsagePolicyRequest.builder()
+            .principal(RegisteredServiceTestUtils.getPrincipal("casuser"))
+            .build();
+        try (val webServer = new MockWebServer(StringUtils.EMPTY, HttpStatus.OK)) {
+            webServer.start();
+            assertTrue(repositoryFor(webServer).reset(request));
+        }
+        try (val webServer = new MockWebServer(StringUtils.EMPTY, HttpStatus.NOT_FOUND)) {
+            webServer.start();
+            assertFalse(repositoryFor(webServer).reset(request));
         }
     }
 

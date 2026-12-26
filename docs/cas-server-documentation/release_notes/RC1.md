@@ -710,6 +710,27 @@ The [MCP server](../installation/Admin-MCP-Server.html) offers more tools, promp
   laid out on its own: the code framed on a tile, and the channel id in one field with its copy button, so the login
   card no longer narrows when the panel is shown.
 
+### Acceptable Usage Policy
+{: data-area="authentication"}
+
+- {: .action} **Possible breaking change:** [acceptable usage policy](../webflow/Webflow-Customization-AUP.html)
+  storages are asked about a user through a request that carries the user and, during a sign-in, the service, its
+  application, the locale and what the sign-in remembers, rather than through the Spring Webflow request context, so
+  that they can be asked outside a sign-in too. [Groovy scripts](../webflow/Webflow-Customization-AUP-Groovy.html)
+  receive this request in place of the request context and must be adjusted, as must custom storages.
+- {: .action} **Possible breaking change:** the [JDBC](../webflow/Webflow-Customization-AUP-JDBC.html) acceptable
+  usage policy storage keeps decisions in a table of its own that CAS creates and manages, rather than updating a
+  column of an existing user table, so it runs against an in-memory database with no setup. The table, column and
+  query settings, such as `cas.acceptable-usage-policy.jdbc.table-name`{: .cas-setting} and
+  `cas.acceptable-usage-policy.jdbc.sql-update`{: .cas-setting}, are ignored and deprecated for removal, and
+  acceptances recorded in an existing user table must be migrated or users will be asked again.
+- {: .new} Every acceptable usage policy storage can forget that a user accepted the policy, so that they are asked
+  again at their next sign-in, among them [REST](../webflow/Webflow-Customization-AUP-REST.html#reset) with a
+  `DELETE` to the policy API and Groovy scripts through an optional `reset` function. A new
+  [actuator endpoint](../webflow/Webflow-Customization-AUP.html#actuator-endpoints) reports whether a user has accepted
+  the policy, whether the storage keeps that per user, and the policy terms that apply, and forgets the acceptance;
+  [Palantir](../installation/Admin-Dashboard.html) shows it on the Users page, with a button to reset the acceptance.
+
 ### Palantir
 {: .new data-area="ui"}
 

@@ -19,21 +19,20 @@ import org.apereo.cas.config.CasCoreTicketsAutoConfiguration;
 import org.apereo.cas.config.CasCoreUtilAutoConfiguration;
 import org.apereo.cas.config.CasCoreWebAutoConfiguration;
 import org.apereo.cas.config.CasCoreWebflowAutoConfiguration;
+import org.apereo.cas.config.CasHibernateJpaAutoConfiguration;
 import org.apereo.cas.config.CasPersonDirectoryAutoConfiguration;
 import org.apereo.cas.config.CasRegisteredServicesTestConfiguration;
 import org.apereo.cas.test.CasTestExtension;
-import org.apereo.cas.ticket.registry.TicketRegistrySupport;
-import org.apereo.cas.util.MockRequestContext;
 import org.apereo.cas.util.spring.boot.SpringBootTestAutoConfigurations;
-import org.apereo.cas.web.support.WebUtils;
 import lombok.Getter;
 import lombok.val;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.orm.jpa.SharedEntityManagerCreator;
 import org.springframework.transaction.support.TransactionOperations;
-import module java.sql;
+import jakarta.persistence.EntityManagerFactory;
 
 /**
  * This is {@link BaseJdbcAcceptableUsagePolicyRepositoryTests}.
@@ -50,6 +49,7 @@ import module java.sql;
     CasAuthenticationEventExecutionPlanTestConfiguration.class,
     CasCoreTicketsAutoConfiguration.class,
     CasCoreAuthenticationAutoConfiguration.class,
+    CasHibernateJpaAutoConfiguration.class,
     CasAcceptableUsagePolicyJdbcAutoConfiguration.class,
     CasAcceptableUsagePolicyWebflowAutoConfiguration.class,
     CasPersonDirectoryAutoConfiguration.class,
@@ -67,8 +67,8 @@ import module java.sql;
 public abstract class BaseJdbcAcceptableUsagePolicyRepositoryTests extends BaseAcceptableUsagePolicyRepositoryTests {
 
     @Autowired
-    @Qualifier("acceptableUsagePolicyDataSource")
-    protected DataSource acceptableUsagePolicyDataSource;
+    @Qualifier("acceptableUsagePolicyEntityManagerFactory")
+    protected EntityManagerFactory acceptableUsagePolicyEntityManagerFactory;
 
     @Autowired
     @Qualifier(AcceptableUsagePolicyRepository.BEAN_NAME)
@@ -76,31 +76,21 @@ public abstract class BaseJdbcAcceptableUsagePolicyRepositoryTests extends BaseA
     protected AcceptableUsagePolicyRepository acceptableUsagePolicyRepository;
 
     @Autowired
-    @Qualifier(TicketRegistrySupport.BEAN_NAME)
-    protected TicketRegistrySupport ticketRegistrySupport;
-
-    @Autowired
     @Qualifier("jdbcAcceptableUsagePolicyTransactionTemplate")
     protected TransactionOperations jdbcAcceptableUsagePolicyTransactionTemplate;
 
     protected String determinePrincipalId(final String actualPrincipalId,
-                                          final Map<String, List<Object>> profileAttributes)
-            throws Exception {
-        val aupProperties = casProperties.getAcceptableUsagePolicy();
+                                          final Map<String, List<Object>> profileAttributes) {
         val jdbcAupRepository = new JdbcAcceptableUsagePolicyRepository(
-            aupProperties, acceptableUsagePolicyDataSource,
+            casProperties.getAcceptableUsagePolicy(),
+            SharedEntityManagerCreator.createSharedEntityManager(acceptableUsagePolicyEntityManagerFactory),
             jdbcAcceptableUsagePolicyTransactionTemplate);
-
-        val context = MockRequestContext.create(applicationContext);
-        val c = CoreAuthenticationTestUtils.getCredentialsWithSameUsernameAndPassword(actualPrincipalId);
-        val principal = CoreAuthenticationTestUtils.getPrincipal(c.getId(), profileAttributes);
-        val auth = CoreAuthenticationTestUtils.getAuthentication(principal);
-        WebUtils.putAuthentication(auth, context);
+        val principal = CoreAuthenticationTestUtils.getPrincipal(actualPrincipalId, profileAttributes);
         return jdbcAupRepository.determinePrincipalId(principal);
     }
 
     @Override
     public boolean hasLiveUpdates() {
-        return false;
+        return true;
     }
 }

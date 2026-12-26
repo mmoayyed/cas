@@ -1,28 +1,20 @@
 package org.apereo.cas.aup;
 
 import module java.base;
+import org.apereo.cas.aup.jpa.JpaAcceptableUsagePolicyRecord;
 import org.apereo.cas.authentication.principal.Principal;
 import org.apereo.cas.configuration.model.support.aup.AcceptableUsagePolicyProperties;
-import org.apereo.cas.configuration.model.support.aup.JdbcAcceptableUsagePolicyProperties;
-import org.apereo.cas.configuration.support.TriStateBoolean;
 import org.apereo.cas.util.CollectionUtils;
 import org.apereo.cas.util.LoggingUtils;
-import org.apereo.cas.web.support.WebUtils;
 import lombok.extern.slf4j.Slf4j;
 import lombok.val;
-import org.apache.commons.lang3.BooleanUtils;
 import org.apache.commons.lang3.StringUtils;
-import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.support.TransactionOperations;
-import org.springframework.webflow.execution.RequestContext;
-import module java.sql;
+import jakarta.persistence.EntityManager;
 
 /**
- * This is {@link JdbcAcceptableUsagePolicyRepository}.
- * Examines the principal attribute collection to determine if
- * the policy has been accepted, and if not, allows for a configurable
- * way so that user's choice can later be remembered and saved back into
- * the jdbc instance.
+ * Keeps acceptable usage policy decisions in a relational database, through JPA, in a table of its own that CAS manages:
+ * a user who has a record has accepted the policy.
  *
  * @author Misagh Moayyed
  * @since 5.2
@@ -32,47 +24,33 @@ public class JdbcAcceptableUsagePolicyRepository extends BaseAcceptableUsagePoli
     @Serial
     private static final long serialVersionUID = 1600024683199961892L;
 
-    private final JdbcTemplate jdbcTemplate;
+    private static final String ENTITY_NAME = JpaAcceptableUsagePolicyRecord.class.getSimpleName();
 
-    private final TransactionOperations transactionTemplate;
+    private final transient EntityManager entityManager;
+
+    private final transient TransactionOperations transactionTemplate;
 
     public JdbcAcceptableUsagePolicyRepository(final AcceptableUsagePolicyProperties aupProperties,
-                                               final DataSource dataSource,
+                                               final EntityManager entityManager,
                                                final TransactionOperations transactionTemplate) {
         super(aupProperties);
-        this.jdbcTemplate = new JdbcTemplate(dataSource);
+        this.entityManager = entityManager;
         this.transactionTemplate = transactionTemplate;
     }
 
     @Override
-    public AcceptableUsagePolicyStatus verify(final RequestContext requestContext) throws Throwable {
-        var status = super.verify(requestContext);
-        if (status.isDenied()) {
-            val jdbc = aupProperties.getJdbc();
-            val aupColumnName = getAcceptableUsagePolicyColumnName(jdbc);
-            val sql = String.format(jdbc.getSqlSelect(), aupColumnName, jdbc.getTableName(), jdbc.getPrincipalIdColumn());
-            val principal = WebUtils.getAuthentication(requestContext).getPrincipal();
-            val principalId = determinePrincipalId(principal);
-            LOGGER.debug("Executing search query [{}] for principal [{}]", sql, principalId);
-            return transactionTemplate.execute(action -> {
-                val acceptedFlag = jdbcTemplate.queryForObject(sql, String.class, principalId);
-                return new AcceptableUsagePolicyStatus(
-                    TriStateBoolean.fromBoolean(BooleanUtils.toBoolean(acceptedFlag)), status.getPrincipal());
-            });
+    public AcceptableUsagePolicyStatus verify(final AcceptableUsagePolicyRequest request) throws Throwable {
+        val status = super.verify(request);
+        if (status.isDenied() && findRecord(determinePrincipalId(request.getPrincipal())).isPresent()) {
+            return AcceptableUsagePolicyStatus.accepted(status.getPrincipal());
         }
         return status;
     }
 
     @Override
-    public boolean submit(final RequestContext requestContext) {
+    public boolean submit(final AcceptableUsagePolicyRequest request) {
         try {
-            val jdbc = aupProperties.getJdbc();
-            val aupColumnName = getAcceptableUsagePolicyColumnName(jdbc);
-            val sql = String.format(jdbc.getSqlUpdate(), jdbc.getTableName(), aupColumnName, jdbc.getPrincipalIdColumn());
-            val principal = WebUtils.getAuthentication(requestContext).getPrincipal();
-            val principalId = determinePrincipalId(principal);
-            LOGGER.debug("Executing update query [{}] for principal [{}]", sql, principalId);
-            return transactionTemplate.execute(action -> jdbcTemplate.update(sql, principalId) > 0);
+            return saveRecord(determinePrincipalId(request.getPrincipal()));
         } catch (final Exception e) {
             LoggingUtils.error(LOGGER, e);
         }
@@ -80,20 +58,66 @@ public class JdbcAcceptableUsagePolicyRepository extends BaseAcceptableUsagePoli
     }
 
     /**
-     * Gets acceptable usage policy column name.
+     * Forget the user's acceptance by removing their record.
      *
-     * @param jdbc the jdbc
-     * @return the acceptable usage policy column name
+     * @param request the user whose acceptance is forgotten
+     * @return true if a record was removed
      */
-    protected String getAcceptableUsagePolicyColumnName(final JdbcAcceptableUsagePolicyProperties jdbc) {
-        return StringUtils.defaultIfBlank(jdbc.getAupColumn(), aupProperties.getCore().getAupAttributeName()).trim();
+    @Override
+    public boolean reset(final AcceptableUsagePolicyRequest request) {
+        val principalId = determinePrincipalId(request.getPrincipal());
+        return Boolean.TRUE.equals(transactionTemplate.execute(_ -> entityManager
+            .createQuery("DELETE FROM " + ENTITY_NAME + " r WHERE r.username = :username")
+            .setParameter("username", principalId)
+            .executeUpdate() > 0));
     }
 
     /**
-     * Extracts principal ID from a principal attribute or the provided credentials.
+     * Record that the user accepted the policy now, creating their record or refreshing its date. When saving fails,
+     * such as when another sign-in of the same user created the record at the same moment and the unique user name
+     * refused the second one, the acceptance still counts if a record is there.
      *
-     * @param principal the principal
-     * @return the principal ID to update the AUP setting in the database for
+     * @param principalId the id under which the user's decision is kept
+     * @return true if the user's acceptance is recorded
+     */
+    private boolean saveRecord(final String principalId) {
+        try {
+            transactionTemplate.executeWithoutResult(_ -> {
+                val record = findRecord(principalId).orElseGet(() -> {
+                    val created = new JpaAcceptableUsagePolicyRecord();
+                    created.setUsername(principalId);
+                    return created;
+                });
+                record.setAcceptedDate(Instant.now());
+                entityManager.merge(record);
+            });
+            return true;
+        } catch (final Exception e) {
+            LoggingUtils.warn(LOGGER, e);
+            return findRecord(principalId).isPresent();
+        }
+    }
+
+    /**
+     * The record of the user's acceptance, if they accepted the policy.
+     *
+     * @param principalId the id under which the user's decision is kept
+     * @return the record, if any
+     */
+    private Optional<JpaAcceptableUsagePolicyRecord> findRecord(final String principalId) {
+        return Objects.requireNonNull(transactionTemplate.execute(_ -> entityManager
+            .createQuery("SELECT r FROM " + ENTITY_NAME + " r WHERE r.username = :username", JpaAcceptableUsagePolicyRecord.class)
+            .setParameter("username", principalId)
+            .getResultStream()
+            .findFirst()));
+    }
+
+    /**
+     * The id under which the user's decision is kept: the value of the principal id attribute, when one is defined,
+     * or the principal id.
+     *
+     * @param principal the user
+     * @return the id
      */
     protected String determinePrincipalId(final Principal principal) {
         if (StringUtils.isBlank(aupProperties.getJdbc().getPrincipalIdAttribute())) {

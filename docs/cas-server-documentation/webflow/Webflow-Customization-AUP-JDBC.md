@@ -8,10 +8,12 @@ category: Acceptable Usage Policy
 
 # JDBC Acceptable Usage Policy
 
-CAS can be configured to use a database as the storage mechanism. Upon accepting the
-policy, the adopter is expected to provide a table name where the decision
-is kept and the table is assumed to contain a `username` column as well as
-one that matches the AUP attribute name defined.
+CAS can be configured to use a relational database as the storage mechanism. Acceptance decisions are kept
+in a table of their own that CAS manages: each record notes the user and when the policy was accepted, and
+forgetting a decision removes its record. The table is created and updated according to the schema generation
+behavior of the database connection, so an in-memory database works without any setup. The user is identified
+by the principal id by default, or optionally by the value of a principal attribute, as can be defined through
+CAS properties.
 
 Support is enabled by including the following dependency in the WAR overlay:
 

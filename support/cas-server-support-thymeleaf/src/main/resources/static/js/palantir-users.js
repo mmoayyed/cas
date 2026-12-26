@@ -32,6 +32,7 @@ class PalantirUserLookup {
         "remove-mfa-device": "mfaDevices",
         "remove-trusted-device": "multifactorTrustedDevices",
         "remove-qr-device": "qrDevices",
+        "reset-aup": "acceptableUsagePolicy",
         "remove-throttle": "throttles",
         "revoke-consent": "attributeConsent",
         "revoke-all-consent": "attributeConsent"
@@ -258,6 +259,17 @@ class PalantirUserLookup {
                     primary: PalantirUserLookup.when(record.recordDate),
                     secondary: ["password changed"]
                 })))
+            },
+            {
+                key: "acceptableUsagePolicy",
+                title: "Acceptable Usage Policy",
+                icon: "mdi-file-document-check-outline",
+                available: PalantirAvailability.USER_LOOKUP.acceptableUsagePolicy,
+                load: async username => {
+                    const report = await PalantirUserLookup.get(`${CasActuatorEndpoints.acceptableUsagePolicy()}/${encodeURIComponent(username)}`);
+                    return report && typeof report === "object" ? [report] : [];
+                },
+                render: reports => PalantirUserLookup.acceptableUsagePolicyCard(reports[0])
             },
             {
                 key: "interrupts",
@@ -930,6 +942,44 @@ class PalantirUserLookup {
     }
 
     /**
+     * Whether the user has accepted the acceptable usage policy, with a button to reset it once they have, unless their
+     * own policy attribute decides it, which a reset cannot change, and the policy terms that apply to them. A policy
+     * that is turned off, or a policy storage that remembers acceptance only for one sign-in, has nothing to show for a
+     * user, and the card says so. The terms are shown as plain text, without their markup.
+     *
+     * @param report what the acceptable usage policy endpoint answered for the user
+     * @returns {string} the card's content
+     */
+    static acceptableUsagePolicyCard(report) {
+        if (report.enabled === false || !report.kept) {
+            const reason = report.enabled === false
+                ? "The acceptable usage policy is turned off."
+                : "The policy storage remembers acceptance only for each sign-in, so it cannot be looked up for a user.";
+            return `<p class="palantir-user-card__note"><i class="mdi mdi-information-outline" aria-hidden="true"></i>${escapePalantirMarkup(reason)}</p>`;
+        }
+        const states = {
+            accepted: {label: "Accepted", line: "will not be asked again"},
+            denied: {label: "Not Accepted", line: "is asked to accept the policy at sign-in"},
+            skipped: {label: "Not Decided", line: "the policy storage does not decide for this user"}
+        };
+        const state = states[report.status] ?? states.skipped;
+        const byAttribute = report.status === "accepted" && report.byAttribute === true;
+        const terms = report.terms ? describePalantirDescription(report.terms.message || report.terms.defaultText) : "";
+        return PalantirUserLookup.list([
+            {
+                primary: state.label,
+                secondary: [byAttribute ? "accepted through the user's attributes, which a reset cannot change" : state.line],
+                action: report.status === "accepted" && !byAttribute ? {name: "reset-aup", label: "Reset", data: {}} : null
+            },
+            report.terms ? {
+                primary: "Policy Terms",
+                secondary: [report.terms.code],
+                code: terms
+            } : null
+        ].filter(Boolean));
+    }
+
+    /**
      * The verifiable credentials of a user that carry a status: each one's configuration, status, the application that
      * obtained it, named as on the Authentication page, and expiry, and, when the Authentication page is offered, a
      * button to change their status there.
@@ -1219,6 +1269,11 @@ class PalantirUserLookup {
                 title: "Remove This QR Code Device?",
                 text: "The device can no longer sign the user in by scanning a QR code, until it is authorized again.",
                 url: () => `${CasActuatorEndpoints.qrDevices()}/${encodeURIComponent(data.key)}`
+            },
+            "reset-aup": {
+                title: `Reset the Acceptable Usage Policy for ${PalantirUserLookup.currentUsername}?`,
+                text: "The user is asked to accept the policy again at their next sign-in.",
+                url: () => `${CasActuatorEndpoints.acceptableUsagePolicy()}/${encodeURIComponent(PalantirUserLookup.currentUsername)}`
             },
             "remove-throttle": {
                 title: "Remove This Throttled Attempt?",

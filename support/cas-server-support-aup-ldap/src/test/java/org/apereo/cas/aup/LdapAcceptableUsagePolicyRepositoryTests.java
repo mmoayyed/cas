@@ -6,6 +6,7 @@ import org.apereo.cas.config.CasAcceptableUsagePolicyLdapAutoConfiguration;
 import org.apereo.cas.util.CollectionUtils;
 import org.apereo.cas.util.RandomUtils;
 import org.apereo.cas.util.junit.EnabledIfListeningOnPort;
+import org.apereo.cas.web.flow.AcceptableUsagePolicyWebflowUtils;
 import com.unboundid.ldap.sdk.LDAPConnection;
 import lombok.Cleanup;
 import lombok.Getter;
@@ -79,7 +80,7 @@ class LdapAcceptableUsagePolicyRepositoryTests extends BaseAcceptableUsagePolicy
         val actualPrincipalId = UUID.randomUUID().toString();
         val credential = getCredential(actualPrincipalId);
         val context = getRequestContext(actualPrincipalId, Map.of(), credential);
-        assertFalse(getAcceptableUsagePolicyRepository().verify(context).isAccepted());
+        assertFalse(getAcceptableUsagePolicyRepository().verify(AcceptableUsagePolicyWebflowUtils.toPolicyRequest(context)).isAccepted());
     }
 
     @Test

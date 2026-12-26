@@ -4,12 +4,12 @@ import module java.base;
 import org.apereo.cas.configuration.model.support.aup.AcceptableUsagePolicyProperties;
 import org.apereo.cas.util.LoggingUtils;
 import org.apereo.cas.util.scripting.ExecutableCompiledScript;
-import org.apereo.cas.web.support.WebUtils;
 import lombok.extern.slf4j.Slf4j;
 import lombok.val;
+import org.apache.commons.lang3.Strings;
+import org.apache.commons.lang3.exception.ExceptionUtils;
 import org.jspecify.annotations.Nullable;
 import org.springframework.context.ApplicationContext;
-import org.springframework.webflow.execution.RequestContext;
 
 /**
  * This is {@link GroovyAcceptableUsagePolicyRepository}.
@@ -35,18 +35,16 @@ public class GroovyAcceptableUsagePolicyRepository extends BaseAcceptableUsagePo
     }
 
     @Override
-    public @Nullable AcceptableUsagePolicyStatus verify(final RequestContext requestContext) throws Throwable {
-        val principal = WebUtils.getAuthentication(requestContext).getPrincipal();
+    public @Nullable AcceptableUsagePolicyStatus verify(final AcceptableUsagePolicyRequest request) throws Throwable {
         return watchableScript.execute("verify", AcceptableUsagePolicyStatus.class,
-            requestContext, applicationContext, principal, LOGGER);
+            request, applicationContext, request.getPrincipal(), LOGGER);
     }
 
     @Override
-    public Optional<AcceptableUsagePolicyTerms> fetchPolicy(final RequestContext requestContext) {
+    public Optional<AcceptableUsagePolicyTerms> fetchPolicy(final AcceptableUsagePolicyRequest request) {
         try {
-            val principal = WebUtils.getAuthentication(requestContext).getPrincipal();
             val result = watchableScript.execute("fetch", AcceptableUsagePolicyTerms.class,
-                requestContext, applicationContext, principal, LOGGER);
+                request, applicationContext, request.getPrincipal(), LOGGER);
             return Optional.ofNullable(result);
         } catch (final Throwable e) {
             LoggingUtils.error(LOGGER, e);
@@ -55,9 +53,43 @@ public class GroovyAcceptableUsagePolicyRepository extends BaseAcceptableUsagePo
     }
 
     @Override
-    public boolean submit(final RequestContext requestContext) throws Throwable {
-        val principal = WebUtils.getAuthentication(requestContext).getPrincipal();
-        return Boolean.TRUE.equals(watchableScript.execute("submit", Boolean.class, requestContext,
-            applicationContext, principal, LOGGER));
+    public boolean submit(final AcceptableUsagePolicyRequest request) throws Throwable {
+        return Boolean.TRUE.equals(watchableScript.execute("submit", Boolean.class, request,
+            applicationContext, request.getPrincipal(), LOGGER));
+    }
+
+    /**
+     * Forget the user's acceptance through the script's {@code reset} method; a script without one forgets nothing.
+     *
+     * @param request the user whose acceptance is forgotten
+     * @return true if the script answers that it forgot the acceptance
+     * @throws Throwable the throwable
+     */
+    @Override
+    public boolean reset(final AcceptableUsagePolicyRequest request) throws Throwable {
+        try {
+            return Boolean.TRUE.equals(watchableScript.execute("reset", Boolean.class, request,
+                applicationContext, request.getPrincipal(), LOGGER));
+        } catch (final Throwable e) {
+            if (isMissingResetFunction(e)) {
+                LOGGER.debug("The acceptable usage policy script defines no reset function; nothing is reset");
+                return false;
+            }
+            throw e;
+        }
+    }
+
+    /**
+     * Whether a failure of the script is only that it defines no {@code reset} function, which scripts written before
+     * resetting existed do not.
+     *
+     * @param error the failure, which may wrap the cause
+     * @return true if the script has no reset function
+     */
+    private static boolean isMissingResetFunction(final Throwable error) {
+        return ExceptionUtils.getThrowableList(error)
+            .stream()
+            .anyMatch(cause -> "groovy.lang.MissingMethodException".equals(cause.getClass().getName())
+                && Strings.CS.contains(cause.getMessage(), "reset"));
     }
 }

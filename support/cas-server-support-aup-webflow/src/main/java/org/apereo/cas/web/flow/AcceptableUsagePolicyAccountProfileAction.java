@@ -37,10 +37,11 @@ public class AcceptableUsagePolicyAccountProfileAction extends BaseCasWebflowAct
     @Override
     protected @Nullable Event doExecuteInternal(final RequestContext requestContext) {
         try {
-            val status = repository.verify(requestContext).getStatus();
+            val policyRequest = AcceptableUsagePolicyWebflowUtils.toPolicyRequest(requestContext);
+            val status = repository.verify(policyRequest).getStatus();
             val outcome = status.isTrue() ? "accepted" : status.isFalse() ? "denied" : "skipped";
             requestContext.getFlowScope().put(FLOW_SCOPE_ATTR_STATUS, outcome);
-            repository.fetchPolicy(requestContext)
+            repository.fetchPolicy(policyRequest)
                 .ifPresent(terms -> requestContext.getFlowScope().put(FLOW_SCOPE_ATTR_TERMS, terms));
         } catch (final Throwable e) {
             LoggingUtils.warn(LOGGER, e);

@@ -7,6 +7,7 @@ import org.apereo.cas.services.RegisteredServiceTestUtils;
 import org.apereo.cas.test.CasTestExtension;
 import org.apereo.cas.util.MockRequestContext;
 import org.apereo.cas.util.junit.EnabledIfListeningOnPort;
+import org.apereo.cas.web.flow.AcceptableUsagePolicyWebflowUtils;
 import org.apereo.cas.web.support.WebUtils;
 import lombok.Getter;
 import lombok.val;
@@ -59,12 +60,12 @@ public class TenantMongoDbAcceptableUsagePolicyRepositoryBuilderTests {
         val tenantDefinition = tenantExtractor.extract(requestContext).orElseThrow();
         val repository = repositoryBuilder.build(tenantDefinition);
         assertNotNull(repository);
-        val verification = repository.verify(requestContext);
+        val verification = repository.verify(AcceptableUsagePolicyWebflowUtils.toPolicyRequest(requestContext));
         assertTrue(verification.getStatus().isFalse());
-        assertTrue(repository.submit(requestContext));
+        assertTrue(repository.submit(AcceptableUsagePolicyWebflowUtils.toPolicyRequest(requestContext)));
         val rebuilt = repositoryBuilder.build(tenantDefinition);
         assertNotNull(rebuilt);
-        assertTrue(rebuilt.verify(requestContext).getStatus().isTrue());
+        assertTrue(rebuilt.verify(AcceptableUsagePolicyWebflowUtils.toPolicyRequest(requestContext)).getStatus().isTrue());
     }
 
     @Test

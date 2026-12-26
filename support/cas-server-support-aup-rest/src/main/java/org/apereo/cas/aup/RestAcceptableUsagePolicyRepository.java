@@ -9,7 +9,6 @@ import org.apereo.cas.util.http.HttpClient;
 import org.apereo.cas.util.http.HttpExecutionRequest;
 import org.apereo.cas.util.http.HttpUtils;
 import org.apereo.cas.util.serialization.JacksonObjectMapperFactory;
-import org.apereo.cas.web.support.WebUtils;
 import lombok.extern.slf4j.Slf4j;
 import lombok.val;
 import org.apache.commons.io.IOUtils;
@@ -19,7 +18,6 @@ import org.apache.hc.core5.http.HttpResponse;
 import org.hjson.JsonValue;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
-import org.springframework.webflow.execution.RequestContext;
 import tools.jackson.databind.ObjectMapper;
 
 /**
@@ -48,17 +46,11 @@ public class RestAcceptableUsagePolicyRepository extends BaseAcceptableUsagePoli
     }
 
     @Override
-    public boolean submit(final RequestContext requestContext) {
+    public boolean submit(final AcceptableUsagePolicyRequest request) {
         HttpResponse response = null;
         try {
             val rest = aupProperties.getRest();
-            val request = WebUtils.getHttpServletRequestFromExternalWebflowContext(requestContext);
-            val principal = WebUtils.getAuthentication(requestContext).getPrincipal();
-            val parameters = CollectionUtils.<String, String>wrap(
-                "username", principal.getId(),
-                "locale", request.getLocale().toString());
-            val service = WebUtils.getService(requestContext);
-            FunctionUtils.doIfNotNull(service, _ -> parameters.put("service", service.getId()));
+            val parameters = parametersFor(request);
             LOGGER.debug("Sending AUP acceptance payload [{}] to [{}]", rest.getUrl(), parameters);
             val exec = HttpExecutionRequest.builder()
                 .basicAuthPassword(rest.getBasicAuthPassword())
@@ -80,13 +72,11 @@ public class RestAcceptableUsagePolicyRepository extends BaseAcceptableUsagePoli
     }
 
     @Override
-    public Optional<AcceptableUsagePolicyTerms> fetchPolicy(final RequestContext requestContext) {
+    public Optional<AcceptableUsagePolicyTerms> fetchPolicy(final AcceptableUsagePolicyRequest request) {
         HttpResponse response = null;
         try {
             val rest = aupProperties.getRest();
             val url = Strings.CI.appendIfMissing(rest.getUrl(), "/").concat("policy");
-            val principal = WebUtils.getAuthentication(requestContext).getPrincipal();
-            val request = WebUtils.getHttpServletRequestFromExternalWebflowContext(requestContext);
 
             val exec = HttpExecutionRequest.builder()
                 .basicAuthPassword(rest.getBasicAuthPassword())
@@ -96,7 +86,7 @@ public class RestAcceptableUsagePolicyRepository extends BaseAcceptableUsagePoli
                 .url(url)
                 .headers(rest.getHeaders())
                 .httpClient(this.httpClient)
-                .parameters(CollectionUtils.wrap("username", principal.getId(),
+                .parameters(CollectionUtils.wrap("username", request.getPrincipal().getId(),
                     "locale", request.getLocale().toString()))
                 .build();
             response = HttpUtils.execute(exec);
@@ -118,21 +108,15 @@ public class RestAcceptableUsagePolicyRepository extends BaseAcceptableUsagePoli
     }
 
     @Override
-    public AcceptableUsagePolicyStatus verify(final RequestContext requestContext) throws Throwable {
-        var status = super.verify(requestContext);
+    public AcceptableUsagePolicyStatus verify(final AcceptableUsagePolicyRequest request) throws Throwable {
+        var status = super.verify(request);
         if (status.isDenied()) {
-            val principal = WebUtils.getAuthentication(requestContext).getPrincipal();
+            val principal = request.getPrincipal();
             HttpResponse response = null;
             try {
                 val rest = aupProperties.getRest();
                 val url = Strings.CI.appendIfMissing(rest.getUrl(), "/").concat("status");
-                val request = WebUtils.getHttpServletRequestFromExternalWebflowContext(requestContext);
-
-                val parameters = CollectionUtils.<String, String>wrap(
-                    "username", principal.getId(),
-                    "locale", request.getLocale().toString());
-                val service = WebUtils.getService(requestContext);
-                FunctionUtils.doIfNotNull(service, _ -> parameters.put("service", service.getId()));
+                val parameters = parametersFor(request);
 
                 val exec = HttpExecutionRequest.builder()
                     .basicAuthPassword(rest.getBasicAuthPassword())
@@ -158,5 +142,53 @@ public class RestAcceptableUsagePolicyRepository extends BaseAcceptableUsagePoli
             return AcceptableUsagePolicyStatus.denied(principal);
         }
         return status;
+    }
+
+    /**
+     * Forget the user's acceptance with a {@code DELETE} to the policy URL, carrying the username and locale; any
+     * successful answer counts as forgotten.
+     *
+     * @param request the user whose acceptance is forgotten
+     * @return true if the REST API answered with success
+     */
+    @Override
+    public boolean reset(final AcceptableUsagePolicyRequest request) {
+        HttpResponse response = null;
+        try {
+            val rest = aupProperties.getRest();
+            val exec = HttpExecutionRequest.builder()
+                .basicAuthPassword(rest.getBasicAuthPassword())
+                .basicAuthUsername(rest.getBasicAuthUsername())
+                .maximumRetryAttempts(rest.getMaximumRetryAttempts())
+                .method(HttpMethod.DELETE)
+                .url(rest.getUrl())
+                .httpClient(this.httpClient)
+                .parameters(CollectionUtils.wrap("username", request.getPrincipal().getId(),
+                    "locale", request.getLocale().toString()))
+                .headers(rest.getHeaders())
+                .build();
+            response = HttpUtils.execute(exec);
+            val statusCode = Optional.ofNullable(response).map(HttpResponse::getCode).orElseGet(HttpStatus.SERVICE_UNAVAILABLE::value);
+            LOGGER.debug("AUP reset request returned with response code [{}]", statusCode);
+            return HttpStatus.valueOf(statusCode).is2xxSuccessful();
+        } finally {
+            HttpUtils.close(response);
+        }
+    }
+
+    /**
+     * The parameters sent to the REST API about the user: their username and locale, and the service being signed in
+     * to, if any.
+     *
+     * @param request the user and, during a sign-in, the service
+     * @return the parameters
+     */
+    private static Map<String, String> parametersFor(final AcceptableUsagePolicyRequest request) {
+        val parameters = CollectionUtils.<String, String>wrap(
+            "username", request.getPrincipal().getId(),
+            "locale", request.getLocale().toString());
+        val service = request.getService();
+        FunctionUtils.doIfNotNull(service, _ -> parameters.put("service", service.getId()));
+        return parameters;
     }
 }

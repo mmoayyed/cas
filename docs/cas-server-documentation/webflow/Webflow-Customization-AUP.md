@@ -80,6 +80,20 @@ ask for policy acceptance. Upon accepting the policy, the result will be stored 
 | REST          | [See this guide](Webflow-Customization-AUP-REST.html).      |
 | Custom        | [See this guide](Webflow-Customization-AUP-Custom.html).    |
 
+Every storage option listed above, apart from a custom storage that does not implement it, can also forget that a user
+accepted the policy so that they are asked again at their next sign-in. The default storage remembers acceptance per
+user only when its scope is global.
+
+### Actuator Endpoints
+
+The following endpoints are provided by CAS to look up whether a user has accepted the policy, outside a sign-in,
+and to forget that they did:
+
+{% include_cached actuators.html endpoints="acceptableUsagePolicy" %}
+
+The user is resolved with their attributes as a sign-in would resolve them, since the policy may be accepted through an
+attribute; attributes that only an authentication handler adds during a sign-in are not available to the endpoint.
+
 ### Multitenancy
 
 Configuration settings for a number of storage mechanisms can be specified in a multitenant environment.

@@ -7,7 +7,6 @@ import org.apereo.cas.configuration.support.TriStateBoolean;
 import org.apereo.cas.util.CollectionUtils;
 import org.apereo.cas.util.LdapConnectionFactory;
 import org.apereo.cas.util.LdapUtils;
-import org.apereo.cas.web.support.WebUtils;
 import lombok.extern.slf4j.Slf4j;
 import lombok.val;
 import org.apache.commons.lang3.tuple.Triple;
@@ -15,7 +14,6 @@ import org.jooq.lambda.Unchecked;
 import org.ldaptive.ConnectionFactory;
 import org.ldaptive.SearchResponse;
 import org.springframework.beans.factory.DisposableBean;
-import org.springframework.webflow.execution.RequestContext;
 
 /**
  * This is {@link LdapAcceptableUsagePolicyRepository}.
@@ -41,18 +39,11 @@ public class LdapAcceptableUsagePolicyRepository extends BaseAcceptableUsagePoli
     }
 
     @Override
-    public AcceptableUsagePolicyStatus verify(final RequestContext requestContext) throws Throwable {
-        var status = super.verify(requestContext);
+    public AcceptableUsagePolicyStatus verify(final AcceptableUsagePolicyRequest request) throws Throwable {
+        var status = super.verify(request);
         if (status.isDenied()) {
-            val principal = WebUtils.getAuthentication(requestContext).getPrincipal();
-            return aupProperties.getLdap()
-                .stream()
-                .sorted(Comparator.comparing(LdapAcceptableUsagePolicyProperties::getName))
-                .map(Unchecked.function(ldap -> searchLdapForId(ldap, principal.getId())))
-                .filter(Optional::isPresent)
-                .findFirst()
-                .filter(Optional::isPresent)
-                .map(result -> result.get().getMiddle().getEntry())
+            return findEntryFor(request)
+                .map(result -> result.getMiddle().getEntry())
                 .map(entry -> {
                     val attribute = entry.getAttribute(aupProperties.getCore().getAupAttributeName());
                     return attribute != null && attribute.getStringValues()
@@ -92,17 +83,10 @@ public class LdapAcceptableUsagePolicyRepository extends BaseAcceptableUsagePoli
     }
 
     @Override
-    public boolean submit(final RequestContext requestContext) {
-        val principal = WebUtils.getAuthentication(requestContext).getPrincipal();
-        val response = aupProperties.getLdap()
-            .stream()
-            .sorted(Comparator.comparing(LdapAcceptableUsagePolicyProperties::getName))
-            .map(Unchecked.function(ldap -> searchLdapForId(ldap, principal.getId())))
-            .filter(Optional::isPresent)
-            .findFirst();
-
+    public boolean submit(final AcceptableUsagePolicyRequest request) {
+        val response = findEntryFor(request);
         if (response.isPresent()) {
-            val result = response.get().orElseThrow();
+            val result = response.get();
             val currentDn = result.getMiddle().getEntry().getDn();
             LOGGER.debug("Updating [{}]", currentDn);
             val attributes = CollectionUtils.<String, Set<String>>wrap(aupProperties.getCore().getAupAttributeName(),
@@ -111,6 +95,38 @@ public class LdapAcceptableUsagePolicyRepository extends BaseAcceptableUsagePoli
             return factory.executeModifyOperation(currentDn, attributes);
         }
         return false;
+    }
+
+    /**
+     * Forget the user's acceptance by removing the policy attribute from their entry.
+     *
+     * @param request the user whose acceptance is forgotten
+     * @return true if the entry had the attribute and it is now removed
+     */
+    @Override
+    public boolean reset(final AcceptableUsagePolicyRequest request) {
+        val attributeName = aupProperties.getCore().getAupAttributeName();
+        return findEntryFor(request)
+            .filter(result -> result.getMiddle().getEntry().getAttribute(attributeName) != null)
+            .map(result -> new LdapConnectionFactory(result.getLeft())
+                .executeModifyOperation(result.getMiddle().getEntry().getDn(), Map.of(attributeName, Set.<String>of())))
+            .orElse(Boolean.FALSE);
+    }
+
+    /**
+     * The user's entry, from the first LDAP server, in the order of their names, that has one.
+     *
+     * @param request the user
+     * @return the connection, the search response with the entry and the settings of the server that has it
+     */
+    private Optional<Triple<ConnectionFactory, SearchResponse, LdapAcceptableUsagePolicyProperties>> findEntryFor(
+        final AcceptableUsagePolicyRequest request) {
+        return aupProperties.getLdap()
+            .stream()
+            .sorted(Comparator.comparing(LdapAcceptableUsagePolicyProperties::getName))
+            .map(Unchecked.function(ldap -> searchLdapForId(ldap, request.getPrincipal().getId())))
+            .flatMap(Optional::stream)
+            .findFirst();
     }
 
     @Override

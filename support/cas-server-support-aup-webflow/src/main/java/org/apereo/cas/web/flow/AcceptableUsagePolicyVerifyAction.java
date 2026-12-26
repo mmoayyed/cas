@@ -39,7 +39,7 @@ public class AcceptableUsagePolicyVerifyAction extends BaseAcceptableUsagePolicy
     protected @Nullable Event doExecuteInternal(final RequestContext requestContext) throws Throwable {
         val repository = toAcceptableUsagePolicyRepository(requestContext);
         val authentication = WebUtils.getAuthentication(requestContext);
-        val res = ObjectUtils.getIfNull(repository.verify(requestContext),
+        val res = ObjectUtils.getIfNull(repository.verify(AcceptableUsagePolicyWebflowUtils.toPolicyRequest(requestContext)),
             AcceptableUsagePolicyStatus.skipped(authentication.getPrincipal()));
 
         WebUtils.putPrincipal(requestContext, res.getPrincipal());
