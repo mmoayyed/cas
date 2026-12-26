@@ -55,8 +55,6 @@ class CasSimpleMultifactorAuthenticationEventExecutionPlanConfiguration {
     @Bean
     @RefreshScope(proxyMode = ScopedProxyMode.DEFAULT)
     public CasSimpleMultifactorAuthenticationService casSimpleMultifactorAuthenticationService(
-        @Qualifier("mfaSimpleMultifactorBucketConsumer")
-        final BucketConsumer mfaSimpleMultifactorBucketConsumer,
         final ConfigurableApplicationContext applicationContext,
         final CasConfigurationProperties casProperties,
         @Qualifier(TicketFactory.BEAN_NAME)
@@ -70,7 +68,7 @@ class CasSimpleMultifactorAuthenticationEventExecutionPlanConfiguration {
             .when(BeanCondition.on("cas.authn.mfa.simple.token.rest.url").isUrl().given(applicationContext.getEnvironment()))
             .supply(() -> new RestfulCasSimpleMultifactorAuthenticationService(ticketRegistry, simple.getToken().getRest(), ticketFactory))
             .otherwise(() -> new DefaultCasSimpleMultifactorAuthenticationService(ticketRegistry,
-                ticketFactory, accountService, mfaSimpleMultifactorBucketConsumer))
+                ticketFactory, accountService))
             .get();
     }
 
@@ -78,6 +76,8 @@ class CasSimpleMultifactorAuthenticationEventExecutionPlanConfiguration {
     @Bean
     @RefreshScope(proxyMode = ScopedProxyMode.DEFAULT)
     public AuthenticationHandler casSimpleMultifactorAuthenticationHandler(
+        @Qualifier("mfaSimpleMultifactorBucketConsumer")
+        final BucketConsumer mfaSimpleMultifactorBucketConsumer,
         final ConfigurableApplicationContext applicationContext,
         @Qualifier("casSimpleMultifactorAuthenticationProvider")
         final ObjectProvider<MultifactorAuthenticationProvider> multifactorAuthenticationProvider,
@@ -91,7 +91,8 @@ class CasSimpleMultifactorAuthenticationEventExecutionPlanConfiguration {
         val props = casProperties.getAuthn().getMfa().getSimple();
         return new CasSimpleMultifactorAuthenticationHandler(props,
             applicationContext, casSimpleMultifactorPrincipalFactory,
-            casSimpleMultifactorAuthenticationService, multifactorAuthenticationProvider);
+            casSimpleMultifactorAuthenticationService, multifactorAuthenticationProvider,
+            mfaSimpleMultifactorBucketConsumer);
     }
 
     @Bean

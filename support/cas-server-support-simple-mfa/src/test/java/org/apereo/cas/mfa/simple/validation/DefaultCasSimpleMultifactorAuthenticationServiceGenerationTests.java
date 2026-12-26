@@ -3,7 +3,6 @@ package org.apereo.cas.mfa.simple.validation;
 import module java.base;
 import org.apereo.cas.authentication.CoreAuthenticationTestUtils;
 import org.apereo.cas.authentication.principal.Service;
-import org.apereo.cas.bucket4j.consumer.BucketConsumer;
 import org.apereo.cas.configuration.CasConfigurationProperties;
 import org.apereo.cas.mfa.simple.BaseCasSimpleMultifactorAuthenticationTests;
 import org.apereo.cas.mfa.simple.ticket.CasSimpleMultifactorAuthenticationTicket;
@@ -66,7 +65,7 @@ class DefaultCasSimpleMultifactorAuthenticationServiceGenerationTests {
         ticketRegistry = new DefaultTicketRegistry(ticketSerializationManager, ticketCatalog, applicationContext);
         val ticketFactory = new MockCasSimpleMultifactorAuthenticationTicketFactory(1);
         customService = new DefaultCasSimpleMultifactorAuthenticationService(ticketRegistry,
-            ticketFactory, DirectObjectProvider.empty(), BucketConsumer.permitAll());
+            ticketFactory, DirectObjectProvider.empty());
     }
 
     @Test

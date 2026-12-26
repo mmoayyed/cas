@@ -10,6 +10,7 @@ import org.apereo.cas.authentication.handler.support.AbstractPreAndPostProcessin
 import org.apereo.cas.authentication.principal.Principal;
 import org.apereo.cas.authentication.principal.PrincipalFactory;
 import org.apereo.cas.authentication.principal.Service;
+import org.apereo.cas.bucket4j.consumer.BucketConsumer;
 import org.apereo.cas.configuration.model.support.mfa.simple.CasSimpleMultifactorAuthenticationProperties;
 import org.apereo.cas.mfa.simple.validation.CasSimpleMultifactorAuthenticationService;
 import org.apereo.cas.util.function.FunctionUtils;
@@ -19,6 +20,7 @@ import lombok.extern.slf4j.Slf4j;
 import lombok.val;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.context.ConfigurableApplicationContext;
+import javax.security.auth.login.FailedLoginException;
 
 /**
  * This is {@link CasSimpleMultifactorAuthenticationHandler}.
@@ -36,17 +38,21 @@ public class CasSimpleMultifactorAuthenticationHandler extends AbstractPreAndPos
 
     private final ConfigurableApplicationContext applicationContext;
 
+    private final BucketConsumer bucketConsumer;
+
     public CasSimpleMultifactorAuthenticationHandler(
         final CasSimpleMultifactorAuthenticationProperties properties,
         final ConfigurableApplicationContext applicationContext,
 
         final PrincipalFactory principalFactory,
         final CasSimpleMultifactorAuthenticationService mfaService,
-        final ObjectProvider<MultifactorAuthenticationProvider> multifactorAuthenticationProvider) {
+        final ObjectProvider<MultifactorAuthenticationProvider> multifactorAuthenticationProvider,
+        final BucketConsumer bucketConsumer) {
         super(properties.getName(), principalFactory, properties.getOrder());
         this.multifactorAuthenticationService = mfaService;
         this.multifactorAuthenticationProvider = multifactorAuthenticationProvider;
         this.applicationContext = applicationContext;
+        this.bucketConsumer = bucketConsumer;
     }
 
     @Override
@@ -65,11 +71,11 @@ public class CasSimpleMultifactorAuthenticationHandler extends AbstractPreAndPos
             throws Exception {
         return FunctionUtils.doAndThrow(() -> {
             val tokenCredential = (CasSimpleMultifactorTokenCredential) credential;
+            val activePrincipal = findActivePrincipal();
+            ensureAttemptIsAllowed(activePrincipal);
             val credentialPrincipal = multifactorAuthenticationService.fetch(tokenCredential);
             val resolvedPrincipal = resolvePrincipal(applicationContext, credentialPrincipal);
             val principal = multifactorAuthenticationService.validate(resolvedPrincipal, tokenCredential);
-
-            val activePrincipal = findActivePrincipal();
             if (!principal.equals(activePrincipal)) {
                 LOGGER.warn("Credential principal [{}] does not match authentication principal [{}]",
                     principal.getId(), activePrincipal.getId());
@@ -77,6 +83,19 @@ public class CasSimpleMultifactorAuthenticationHandler extends AbstractPreAndPos
             }
             return createHandlerResult(tokenCredential, principal);
         }, MultifactorAuthenticationFailedException::new);
+    }
+
+    /**
+     * Count the attempt towards the rate limit of the user who is signing in, before the code is looked up, so that wrong
+     * codes count as well as right ones, and codes of other users never count towards the limit of those users.
+     *
+     * @param principal the user who is signing in
+     * @throws FailedLoginException when the user has no attempts left for now
+     */
+    private void ensureAttemptIsAllowed(final Principal principal) throws FailedLoginException {
+        if (!bucketConsumer.consume(principal.getId()).isConsumed()) {
+            throw new FailedLoginException("Validation attempt for principal " + principal.getId() + " is throttled");
+        }
     }
 
     protected Principal findActivePrincipal() {

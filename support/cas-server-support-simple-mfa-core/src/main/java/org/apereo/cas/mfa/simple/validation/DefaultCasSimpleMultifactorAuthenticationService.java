@@ -3,7 +3,6 @@ package org.apereo.cas.mfa.simple.validation;
 import module java.base;
 import org.apereo.cas.authentication.principal.Principal;
 import org.apereo.cas.authentication.principal.Service;
-import org.apereo.cas.bucket4j.consumer.BucketConsumer;
 import org.apereo.cas.mfa.simple.CasSimpleMultifactorAuthenticationConstants;
 import org.apereo.cas.mfa.simple.CasSimpleMultifactorTokenCredential;
 import org.apereo.cas.mfa.simple.ticket.CasSimpleMultifactorAuthenticationTicket;
@@ -30,7 +29,6 @@ public class DefaultCasSimpleMultifactorAuthenticationService extends BaseCasSim
     private static final int MAX_ATTEMPTS = 5;
 
     protected final TicketFactory ticketFactory;
-    protected final BucketConsumer bucketConsumer;
     protected final ObjectProvider<CasSimpleMultifactorAuthenticationAccountService> accountServiceProvider;
 
     public DefaultCasSimpleMultifactorAuthenticationService(
@@ -39,13 +37,10 @@ public class DefaultCasSimpleMultifactorAuthenticationService extends BaseCasSim
         @NonNull
         final TicketFactory ticketFactory,
         @NonNull
-        final ObjectProvider<CasSimpleMultifactorAuthenticationAccountService> accountServiceProvider,
-        @NonNull
-        final BucketConsumer bucketConsumer) {
+        final ObjectProvider<CasSimpleMultifactorAuthenticationAccountService> accountServiceProvider) {
         super(ticketRegistry);
         this.ticketFactory = ticketFactory;
         this.accountServiceProvider = accountServiceProvider;
-        this.bucketConsumer = bucketConsumer;
     }
 
     @Override
@@ -91,10 +86,6 @@ public class DefaultCasSimpleMultifactorAuthenticationService extends BaseCasSim
     public Principal validate(final Principal resolvedPrincipal,
                               final CasSimpleMultifactorTokenCredential credential)
             throws Exception {
-        val result = bucketConsumer.consume(resolvedPrincipal.getId());
-        if (!result.isConsumed()) {
-            throw new FailedLoginException("Validation attempt for principal " + resolvedPrincipal.getId() + " is throttled");
-        }
         val acct = getMultifactorAuthenticationTicket(credential);
         LOGGER.debug("Received token [{}] and principal id [{}]", acct, resolvedPrincipal.getId());
         val principal = validateTokenForPrincipal(resolvedPrincipal, acct);

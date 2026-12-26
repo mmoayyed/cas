@@ -2,13 +2,16 @@ package org.apereo.cas.mfa.simple;
 
 import module java.base;
 import org.apereo.cas.authentication.AuthenticationHandler;
+import org.apereo.cas.authentication.AuthenticationHandlerExecutionResult;
 import org.apereo.cas.authentication.AuthenticationHolder;
 import org.apereo.cas.authentication.MultifactorAuthenticationFailedException;
 import org.apereo.cas.authentication.MultifactorAuthenticationProvider;
 import org.apereo.cas.authentication.SurrogatePrincipal;
 import org.apereo.cas.authentication.credential.UsernamePasswordCredential;
+import org.apereo.cas.authentication.principal.Principal;
 import org.apereo.cas.authentication.principal.PrincipalFactoryUtils;
 import org.apereo.cas.authentication.principal.Service;
+import org.apereo.cas.bucket4j.consumer.BucketConsumer;
 import org.apereo.cas.configuration.CasConfigurationProperties;
 import org.apereo.cas.mfa.simple.ticket.CasSimpleMultifactorAuthenticationTicket;
 import org.apereo.cas.mfa.simple.ticket.CasSimpleMultifactorAuthenticationTicketFactory;
@@ -19,6 +22,9 @@ import org.apereo.cas.ticket.TicketFactory;
 import org.apereo.cas.ticket.registry.TicketRegistry;
 import org.apereo.cas.util.spring.DirectObjectProvider;
 import lombok.val;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -27,6 +33,7 @@ import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.ConfigurableApplicationContext;
+import org.springframework.test.context.TestPropertySource;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
@@ -62,6 +69,16 @@ class CasSimpleMultifactorAuthenticationHandlerTests {
     @Autowired
     @Qualifier(CasSimpleMultifactorAuthenticationService.BEAN_NAME)
     private CasSimpleMultifactorAuthenticationService casSimpleMultifactorAuthenticationService;
+
+    @BeforeEach
+    void setup() {
+        AuthenticationHolder.setCurrentAuthentication(RegisteredServiceTestUtils.getAuthentication());
+    }
+
+    @AfterEach
+    void tearDown() {
+        AuthenticationHolder.clear();
+    }
 
     @Test
     void verifyFailsToFindToken() {
@@ -108,7 +125,7 @@ class CasSimpleMultifactorAuthenticationHandlerTests {
 
         val handler = new CasSimpleMultifactorAuthenticationHandler(casProperties.getAuthn().getMfa().getSimple(),
             applicationContext, PrincipalFactoryUtils.newPrincipalFactory(), casSimpleMultifactorAuthenticationService,
-            new DirectObjectProvider<>(mock(MultifactorAuthenticationProvider.class)));
+            new DirectObjectProvider<>(mock(MultifactorAuthenticationProvider.class)), BucketConsumer.permitAll());
         assertThrows(MultifactorAuthenticationFailedException.class, () -> handler.authenticate(credential, mock(Service.class)));
     }
 
@@ -140,5 +157,44 @@ class CasSimpleMultifactorAuthenticationHandlerTests {
         AuthenticationHolder.setCurrentAuthentication(RegisteredServiceTestUtils.getAuthentication(surrogatePrincipal));
         assertNotNull(casSimpleMultifactorAuthenticationHandler.authenticate(credential, mock(Service.class)).getPrincipal());
         AuthenticationHolder.clear();
+    }
+
+    @Nested
+    @TestPropertySource(properties = {
+        "cas.authn.mfa.simple.bucket4j.enabled=true",
+        "cas.authn.mfa.simple.bucket4j.blocking=false",
+        "cas.authn.mfa.simple.bucket4j.bandwidth[0].capacity=2",
+        "cas.authn.mfa.simple.bucket4j.bandwidth[0].duration=PT1H"
+    })
+    class RateLimitTests {
+        @Test
+        void verifyWrongCodesCountTowardsRateLimit() throws Throwable {
+            val throttledPrincipal = RegisteredServiceTestUtils.getPrincipal(UUID.randomUUID().toString());
+            assertRefused(throttledPrincipal, UUID.randomUUID().toString());
+            assertRefused(throttledPrincipal, UUID.randomUUID().toString());
+            assertRefused(throttledPrincipal, createCode(throttledPrincipal));
+
+            val principal = RegisteredServiceTestUtils.getPrincipal(UUID.randomUUID().toString());
+            val code = createCode(principal);
+            assertRefused(principal, UUID.randomUUID().toString());
+            assertNotNull(authenticate(principal, code).getPrincipal());
+        }
+
+        private void assertRefused(final Principal principal, final String code) {
+            assertThrows(MultifactorAuthenticationFailedException.class, () -> authenticate(principal, code));
+        }
+
+        private AuthenticationHandlerExecutionResult authenticate(final Principal principal, final String code) throws Throwable {
+            AuthenticationHolder.setCurrentAuthentication(RegisteredServiceTestUtils.getAuthentication(principal));
+            return casSimpleMultifactorAuthenticationHandler.authenticate(new CasSimpleMultifactorTokenCredential(code), mock(Service.class));
+        }
+
+        private String createCode(final Principal principal) throws Throwable {
+            val factory = (CasSimpleMultifactorAuthenticationTicketFactory) defaultTicketFactory.get(CasSimpleMultifactorAuthenticationTicket.class);
+            val ticket = factory.create(RegisteredServiceTestUtils.getService(),
+                Map.of(CasSimpleMultifactorAuthenticationConstants.PROPERTY_PRINCIPAL, principal));
+            ticketRegistry.addTicket(ticket);
+            return ticket.getId();
+        }
     }
 }

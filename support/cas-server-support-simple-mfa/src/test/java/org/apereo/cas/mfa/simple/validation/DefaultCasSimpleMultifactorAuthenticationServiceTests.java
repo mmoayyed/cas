@@ -1,7 +1,6 @@
 package org.apereo.cas.mfa.simple.validation;
 
 import module java.base;
-import org.apereo.cas.bucket4j.consumer.BucketConsumer;
 import org.apereo.cas.configuration.CasConfigurationProperties;
 import org.apereo.cas.mfa.simple.BaseCasSimpleMultifactorAuthenticationTests;
 import org.apereo.cas.mfa.simple.CasSimpleMultifactorTokenCredential;
@@ -56,27 +55,6 @@ class DefaultCasSimpleMultifactorAuthenticationServiceTests {
     }
 
     @Nested
-    @TestPropertySource(properties = {
-        "cas.authn.mfa.simple.bucket4j.enabled=true",
-        "cas.authn.mfa.simple.bucket4j.blocking=false",
-        "cas.authn.mfa.simple.bucket4j.bandwidth[0].capacity=1",
-        "cas.authn.mfa.simple.bucket4j.bandwidth[0].refill-count=1",
-        "cas.authn.mfa.simple.bucket4j.bandwidth[0].duration=PT5S"
-    })
-    class ThrottleTests extends BaseTests {
-        @Test
-        void verifyOperation() {
-            val credential = new CasSimpleMultifactorTokenCredential();
-            credential.setToken(UUID.randomUUID().toString());
-            val principal = RegisteredServiceTestUtils.getPrincipal();
-            assertThrows(InvalidTicketException.class,
-                () -> multifactorAuthenticationService.validate(principal, credential));
-            assertThrows(FailedLoginException.class,
-                () -> multifactorAuthenticationService.validate(principal, credential));
-        }
-    }
-
-    @Nested
     @TestPropertySource(properties = "cas.authn.mfa.simple.bucket4j.enabled=false")
     class DefaultTests extends BaseTests {
         @Test
@@ -98,8 +76,7 @@ class DefaultCasSimpleMultifactorAuthenticationServiceTests {
 
             val service = new DefaultCasSimpleMultifactorAuthenticationService(ticketRegistry,
                 mock(TicketFactory.class),
-                new DirectObjectProvider<>(mock(CasSimpleMultifactorAuthenticationAccountService.class)),
-                BucketConsumer.permitAll());
+                new DirectObjectProvider<>(mock(CasSimpleMultifactorAuthenticationAccountService.class)));
             assertSame(storedToken, service.store(token));
 
             verify(token).update();
@@ -119,8 +96,7 @@ class DefaultCasSimpleMultifactorAuthenticationServiceTests {
 
             val service = new DefaultCasSimpleMultifactorAuthenticationService(ticketRegistry,
                 mock(TicketFactory.class),
-                new DirectObjectProvider<>(mock(CasSimpleMultifactorAuthenticationAccountService.class)),
-                BucketConsumer.permitAll());
+                new DirectObjectProvider<>(mock(CasSimpleMultifactorAuthenticationAccountService.class)));
             assertSame(storedToken, service.store(token));
 
             verify(ticketRegistry).addTicket(token);
@@ -138,8 +114,7 @@ class DefaultCasSimpleMultifactorAuthenticationServiceTests {
 
             val service = new DefaultCasSimpleMultifactorAuthenticationService(ticketRegistry,
                 mock(TicketFactory.class),
-                new DirectObjectProvider<>(mock(CasSimpleMultifactorAuthenticationAccountService.class)),
-                BucketConsumer.permitAll());
+                new DirectObjectProvider<>(mock(CasSimpleMultifactorAuthenticationAccountService.class)));
             val credential = new CasSimpleMultifactorTokenCredential("1234");
             credential.setTicketId("CASMFA-stored");
             assertSame(storedToken, service.getMultifactorAuthenticationTicket(credential));
