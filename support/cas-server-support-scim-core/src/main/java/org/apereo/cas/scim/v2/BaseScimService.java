@@ -74,7 +74,6 @@ public abstract class BaseScimService<T extends ScimProperties> implements ScimS
             .connectTimeout(5)
             .requestTimeout(5)
             .socketTimeout(5)
-            .hostnameVerifier((s, sslSession) -> true)
             .httpHeaders(headersMap)
             .build();
         return new ScimRequestBuilder(target, scimClientConfig);

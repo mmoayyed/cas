@@ -1156,6 +1156,9 @@ The [MCP server](../installation/Admin-MCP-Server.html) offers more tools, promp
 - {: .fixed data-area="authentication"} [X.509 authentication](../authentication/X509-Authentication.html) checks that a
   certificate comes from a trusted issuer before checking its revocation, so certificates of other issuers no longer make
   CAS fetch revocation lists.
+- {: .fixed data-area="operations"} Requests to [SCIM](../integration/SCIM-Provisioning.html) servers verify that the
+  server's certificate matches its host name; they used to accept any host name. A SCIM server reached over `https`
+  whose certificate does not match its address now fails.
 - {: .changed} The [cluster topology](../high_availability/Cluster-Topology.html) lists the
   MongoDb servers of the features that store their data in MongoDb, not only the ticket registry, and of every kind of
   deployment: replica set members, standalone servers and the routers of sharded deployments. Each server is listed once

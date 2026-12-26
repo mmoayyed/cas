@@ -30,6 +30,13 @@ class ScimServiceGroupMembersTests {
     private static final String OTHER_USER_ID = "scim_user_02";
 
     @Test
+    void verifyHostnameVerificationIsNotDisabled() {
+        val scimService = new DefaultScimService(new ScimProperties().setTarget("https://scim.example.org/scim/v2"));
+        val requestBuilder = scimService.getScimRequestBuilder(Optional.empty());
+        assertNull(requestBuilder.getScimClientConfig().getHostnameVerifier());
+    }
+
+    @Test
     void verifyGroupUpdatePreservesExistingMembersAndAddsMissingMembers() throws Exception {
         val existingGroup = Group.builder()
             .id("scim_group_01")
