@@ -99,8 +99,13 @@ description: "Gradle build logic and CI: configuration and build cache, Isolated
   `uploadSnapshotsParallelism` (system property, default 8) sets how many files nmcp uploads at once;
   `ci/release.sh` passes `SNAPSHOT_UPLOAD_PARALLELISM`. Raising it is the lever most likely to bring back Central 429s,
   so change it one run at a time.
-- `ci/snapshot-progress.sh` shows a running snapshot publish on one line (modules uploaded, rate, ETA) by polling each
-  module's `maven-metadata.xml` on the Central snapshot repository; run it from the checkout being published.
+- In a terminal, `ci/release.sh` runs the publishing Gradle build in the background, saves its output to a temporary log
+  (its last 60 lines are shown on failure) and draws one progress line instead. For snapshots it counts modules
+  whose `maven-metadata.xml` on the Central snapshot repository carries this build's timestamp; for releases the
+  bundle only appears on Central after validation, so it shows a spinner until Gradle ends. `ci/release.sh --watch`
+  (with `--release-version` for a release) follows a publish from another terminal; releases count module POMs on
+  `repo.maven.apache.org`. `PROGRESS_INTERVAL` (default 15 seconds) sets how often Central is checked. Without a
+  terminal (CI), Gradle runs in the foreground as before.
 - `ci/release.sh --split` uploads the release to the Central Publisher API as size-capped bundles (`uploadSplitRelease`,
   same code on master and 8.0.x). Bundles must be zipped from inside the bundle root so entries start with `org/…`
   (zipping `build/nmcp/zip/org` from the repo root bakes the path in and Central rejects it); the function verifies the

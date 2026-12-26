@@ -9,6 +9,7 @@ casVersion=(`cat ./gradle.properties | grep "version" | cut -d= -f2`)
 nextVersion="${casVersion}"
 privateRelease="false"
 splitRelease="false"
+watchOnly="false"
 publishingType="AUTOMATIC"
 
 while (("$#")); do
@@ -27,6 +28,10 @@ while (("$#")); do
     ;;
   --private)
     privateRelease="true"
+    shift 1
+    ;;
+  --watch)
+    watchOnly="true"
     shift 1
     ;;
   --split)
@@ -60,6 +65,188 @@ function printred() {
   printf "🚨  ${RED}$1${ENDCOLOR}\n"
 }
 
+PROGRESS_INTERVAL="${PROGRESS_INTERVAL:-15}"
+PROGRESS_SPINNER=(⠋ ⠙ ⠹ ⠸ ⠼ ⠴ ⠦ ⠧ ⠇ ⠏)
+PROGRESS_CACHE=""
+
+function publishedModules {
+  grep -E '^include "(api|core|support|webapp):' settings.gradle \
+    | sed -E 's/.*:([^"]+)".*/\1/' | grep -v '^cas-server-support-shell$'
+}
+
+function countSnapshotModules {
+  local version="$1" cache="$2" skip="$3"
+  local base="https://central.sonatype.com/repository/maven-snapshots/org/apereo/cas"
+  local found count latest
+  publishedModules | xargs -P 16 -I{} sh -c '
+    file="$2/$1"
+    if [ -n "$3" ] && [ -f "${file}" ] && [ "$(cat "${file}")" = "$3" ]; then exit 0; fi
+    stamp=$(curl -s --max-time 15 "$4/$1/$5/maven-metadata.xml" | grep -o "<timestamp>[^<]*" | cut -d">" -f2)
+    [ -n "${stamp}" ] && { echo "${stamp}" > "${file}"; } 2>/dev/null
+    exit 0' _ {} "${cache}" "${skip}" "${base}" "${version}"
+  found=$(ls "${cache}" | wc -l | tr -d ' ')
+  latest=$(cat "${cache}"/* 2>/dev/null | sort | tail -1)
+  count=0
+  [ "${found}" -gt 0 ] && count=$(cat "${cache}"/* | grep -c "^${latest}$")
+  echo "${found} ${count} ${latest:-none}"
+}
+
+function countReleaseModules {
+  local version="$1" cache="$2"
+  local base="https://repo.maven.apache.org/maven2/org/apereo/cas"
+  local now
+  now=$(date +%s)
+  publishedModules | xargs -P 16 -I{} sh -c '
+    file="$2/$1"
+    [ -f "${file}" ] && exit 0
+    code=$(curl -s -o /dev/null -I --max-time 15 -w "%{http_code}" "$3/$1/$4/$1-$4.pom?t=$5")
+    [ "${code}" = "200" ] && touch "${file}" 2>/dev/null
+    exit 0' _ {} "${cache}" "${base}" "${version}" "${now}"
+  ls "${cache}" | wc -l | tr -d ' '
+}
+
+function formatDuration {
+  local seconds=$1
+  if [ "${seconds}" -ge 3600 ]; then
+    printf "%d:%02d:%02d" $(( seconds / 3600 )) $(( seconds % 3600 / 60 )) $(( seconds % 60 ))
+  else
+    printf "%02d:%02d" $(( seconds / 60 )) $(( seconds % 60 ))
+  fi
+}
+
+function progressBar {
+  local count=$1 total=$2 width=${3:-32}
+  local partials=("" "▏" "▎" "▍" "▌" "▋" "▊" "▉")
+  local steps=0 full part filled="" empty="" i
+  [ "${total}" -gt 0 ] && steps=$(( count * width * 8 / total ))
+  [ "${steps}" -gt $(( width * 8 )) ] && steps=$(( width * 8 ))
+  full=$(( steps / 8 ))
+  part=$(( steps % 8 ))
+  for (( i = 0; i < full; i++ )); do filled+="█"; done
+  [ "${part}" -gt 0 ] && filled+="${partials[$part]}"
+  for (( i = full + (part > 0 ? 1 : 0); i < width; i++ )); do empty+="█"; done
+  printf "\e[32m%s\e[0m\e[38;5;238m%s\e[0m" "${filled}" "${empty}"
+}
+
+function followPublish {
+  local mode="$1" version="$2" pid="$3"
+  local total started now tick=0 frame poller="" pollFile pollTime=0 cache skip
+  local found=0 count=0 latest="" baseline="" first="" firstTime=0 rate eta percent polled=""
+  total=$(publishedModules | wc -l | tr -d ' ')
+  cache=$(mktemp -d "${TMPDIR:-/tmp}/cas-progress.XXXXXX")
+  PROGRESS_CACHE="${cache}"
+  pollFile="${cache}/.poll"
+  started=$(date +%s)
+  printf "\e[?25l"
+  while true; do
+    now=$(date +%s)
+    if [ -n "${pid}" ] && ! kill -0 "${pid}" 2>/dev/null; then
+      break
+    fi
+    if [ "${mode}" = "snapshot" ] || [ -z "${pid}" ]; then
+      if [ -z "${poller}" ] || ! kill -0 "${poller}" 2>/dev/null; then
+        if [ -s "${pollFile}" ]; then
+          if [ "${mode}" = "snapshot" ]; then
+            read -r found count latest < "${pollFile}"
+            if [ -z "${polled}" ] && [ "${found}" -gt 0 ] && [ "${count}" -ge "${found}" ]; then
+              baseline="${latest}"
+            fi
+          else
+            read -r count < "${pollFile}"
+          fi
+          polled="yes"
+          rm -f "${pollFile}"
+          if [ -z "${first}" ] && [ "${latest}" != "${baseline}" -o "${mode}" = "release" ]; then
+            first="${count}"
+            firstTime="${now}"
+          fi
+        fi
+        if [ $(( now - pollTime )) -ge "${PROGRESS_INTERVAL}" ]; then
+          if [ "${mode}" = "snapshot" ]; then
+            skip=""
+            [ -n "${latest}" ] && [ "${latest}" != "none" ] && [ "${latest}" != "${baseline}" ] && skip="${latest}"
+            ( countSnapshotModules "${version}" "${cache}" "${skip}" > "${pollFile}.tmp" && mv "${pollFile}.tmp" "${pollFile}" ) 2>/dev/null &
+          else
+            ( countReleaseModules "${version}" "${cache}" > "${pollFile}.tmp" && mv "${pollFile}.tmp" "${pollFile}" ) 2>/dev/null &
+          fi
+          poller=$!
+          pollTime="${now}"
+        fi
+      fi
+    fi
+
+    frame="${PROGRESS_SPINNER[$(( tick % ${#PROGRESS_SPINNER[@]} ))]}"
+    tick=$(( tick + 1 ))
+    printf "\r\e[2K \e[36m%s\e[0m \e[1m%s\e[0m  " "${frame}" "${version}"
+    if [ -z "${polled}" ] && { [ "${mode}" = "snapshot" ] || [ -z "${pid}" ]; }; then
+      printf "\e[90mchecking Maven Central...\e[0m"
+    elif [ "${mode}" = "release" ] && [ -n "${pid}" ]; then
+      printf "building and uploading the release bundle"
+    elif [ "${mode}" = "snapshot" ] && [ "${found}" -eq 0 ] && [ -z "${pid}" ]; then
+      printf "no module of this version is on Maven Central yet"
+    elif [ "${mode}" = "snapshot" ] && [ "${latest}" = "${baseline}" ] && [ -n "${pid}" ]; then
+      printf "building; no module uploaded yet"
+    elif [ "${mode}" = "snapshot" ] && [ "${latest}" = "${baseline}" ]; then
+      printf "waiting for a new publish to upload its first module"
+    else
+      rate=0
+      [ $(( now - firstTime )) -gt 0 ] && rate=$(( (count - first) * 60 / (now - firstTime) ))
+      eta="--"
+      [ "${rate}" -gt 0 ] && eta="$(( (total - count + rate - 1) / rate ))m"
+      percent=$(( count * 100 / total ))
+      progressBar "${count}" "${total}"
+      printf "  %3d%%  %d/%d  \e[90m%d/min  ETA %s\e[0m" "${percent}" "${count}" "${total}" "${rate}" "${eta}"
+      if [ -z "${pid}" ] && { [ "${count}" -ge "${total}" ] || { [ -n "${baseline}" ] && [ "${count}" -ge "${found}" ]; }; }; then
+        break
+      fi
+    fi
+    printf "  \e[90m%s\e[0m" "$(formatDuration $(( now - started )))"
+    sleep 0.25
+  done
+  if [ -n "${poller}" ]; then
+    pkill -P "${poller}" 2>/dev/null
+    kill "${poller}" 2>/dev/null
+  fi
+  rm -rf "${cache}"
+  printf "\r\e[2K\e[?25h"
+  if [ -z "${pid}" ]; then
+    printgreen "All ${count} modules of ${version} are on Maven Central ($(formatDuration $(( $(date +%s) - started ))))"
+  fi
+}
+
+function runWithProgress {
+  local mode="$1"
+  shift
+  if [ ! -t 1 ]; then
+    "$@"
+    return $?
+  fi
+  local log pid status started
+  log=$(mktemp "${TMPDIR:-/tmp}/cas-${mode}.XXXXXX")
+  started=$(date +%s)
+  "$@" < /dev/null > "${log}" 2>&1 &
+  pid=$!
+  trap "kill ${pid} 2>/dev/null; rm -rf \"\${PROGRESS_CACHE}\"; printf '\r\e[2K\e[?25h'; printred 'Interrupted; Gradle output is in ${log}'; exit 130" INT TERM HUP
+  followPublish "${mode}" "${casVersion}" "${pid}"
+  wait "${pid}"
+  status=$?
+  trap - INT TERM HUP
+  if [ "${status}" -eq 0 ]; then
+    printgreen "Gradle finished in $(formatDuration $(( $(date +%s) - started ))). Its output is in ${log}"
+  else
+    printred "Gradle failed after $(formatDuration $(( $(date +%s) - started ))). The last lines of its output follow; all of it is in ${log}"
+    tail -n 60 "${log}"
+  fi
+  return "${status}"
+}
+
+function watchPublish {
+  local mode="release"
+  [[ "${casVersion}" == *-SNAPSHOT ]] && mode="snapshot"
+  trap "rm -rf \"\${PROGRESS_CACHE}\"; printf '\r\e[2K\e[?25h\n'; exit 130" INT TERM HUP
+  followPublish "${mode}" "${casVersion}" ""
+}
+
 function clean {
   ./gradlew clean --parallel -quiet
   [ $? -ne 0 ] && { printred "Gradle clean task failed"; exit 1; }
@@ -72,7 +259,7 @@ function snapshot() {
       exit 1
   fi
   printgreen "Publishing CAS SNAPSHOT artifacts. This might take a while..."
-  ./gradlew assemble publishAggregationToCentralSnapshots \
+  runWithProgress snapshot ./gradlew assemble publishAggregationToCentralSnapshots \
     -x test -x javadoc -x check --parallel --quiet \
     -DskipAot=true -DpublishSnapshots=true -DuploadSnapshotsParallelism="${SNAPSHOT_UPLOAD_PARALLELISM:-8}" --stacktrace \
      --configure-on-demand -DpublishingType="${publishingType}" \
@@ -175,7 +362,7 @@ function publish {
     else
       task="publishAggregationToCentralPortal"
     fi
-    ./gradlew assemble $task \
+    runWithProgress release ./gradlew assemble $task \
       -Pversion="${casVersion}" -PnextVersion="${nextVersion}" \
       --parallel -x test -x check -DprivateRelease=${privateRelease} \
       -DpublishingType="${publishingType}" -DskipAot=true -DpublishReleases=true --stacktrace --quiet \
@@ -189,6 +376,7 @@ function publish {
       uploadSplitRelease
     fi
     printgreen "Uploaded CAS release ${casVersion} successfully."
+    printgreen "Follow it until it is on Maven Central with: ci/release.sh --watch --release-version ${casVersion}"
 
     if [[ "${privateRelease}" == "true" ]]; then
         printgreen "This is a private release. Skipping Git tagging and GitHub Release creation."
@@ -365,6 +553,11 @@ function init {
   esac
 }
 
+
+if [[ "${watchOnly}" == "true" ]]; then
+  watchPublish
+  exit $?
+fi
 
 if [[ "${casVersion}" == v* ]]; then
     printred "CAS version ${casVersion} is incorrect and likely a tag."
