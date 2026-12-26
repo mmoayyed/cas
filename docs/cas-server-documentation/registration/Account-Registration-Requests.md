@@ -49,6 +49,10 @@ In general, you should be able to use JSON metadata to describe additional field
 type is simple enough and supported. If you have a type that isn't supported by the existing 
 metadata, you will need to build the input field and workflows and rules linked to it yourself as custom code.</p></div>
 
+These fields are collected and checked at the start of the registration. The last step, after the user follows the activation
+link, only accepts the password and the security questions, so additional fields must be described here rather than added
+to the page of the last step.
+
 The loading and processing of the user registration metadata and fields can be customized using the following component:
 
 ```java

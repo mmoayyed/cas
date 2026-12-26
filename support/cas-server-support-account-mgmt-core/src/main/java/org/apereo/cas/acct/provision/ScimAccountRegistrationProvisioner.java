@@ -33,7 +33,7 @@ public class ScimAccountRegistrationProvisioner implements AccountRegistrationPr
         val username = Objects.requireNonNull(request.getUsername());
         val principal = Objects.requireNonNull(principalFactory.createPrincipal(username, attributes));
         val credential = new UsernamePasswordCredential(username, request.getPassword());
-        val result = principalProvisioner.provision(principal, credential);
+        val result = principalProvisioner.create(principal, credential);
         LOGGER.debug("Provisioned account registration request for [{}]: [{}]", username,
             BooleanUtils.toString(result, "success", "failure"));
         return result ? AccountRegistrationResponse.success() : new AccountRegistrationResponse();

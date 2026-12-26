@@ -284,7 +284,7 @@ public class CasAccountManagementWebflowAutoConfiguration {
             return WebflowActionBeanSupplier.builder()
                 .withApplicationContext(applicationContext)
                 .withProperties(casProperties)
-                .withAction(() -> new FinalizeAccountRegistrationAction(accountMgmtRegistrationService, authenticationSystemSupport))
+                .withAction(() -> new FinalizeAccountRegistrationAction(accountMgmtRegistrationService, casProperties, authenticationSystemSupport))
                 .withId(CasWebflowConstants.ACTION_ID_FINALIZE_ACCOUNT_REGISTRATION_REQUEST)
                 .build()
                 .get();

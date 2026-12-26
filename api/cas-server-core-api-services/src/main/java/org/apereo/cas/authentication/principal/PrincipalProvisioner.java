@@ -39,4 +39,17 @@ public interface PrincipalProvisioner {
      * @return true/false
      */
     boolean provision(Principal principal, Credential credential);
+
+    /**
+     * Create the principal as a new account, and never touch an account that exists already. This is for requests of
+     * people who have not proven that an existing account is theirs, such as self-service account registration, while
+     * the other operations also update the account of the principal.
+     *
+     * @param principal  the principal
+     * @param credential the credential
+     * @return true if the account was created, false if it exists already or could not be created
+     */
+    default boolean create(final Principal principal, final Credential credential) {
+        throw new UnsupportedOperationException("Provisioner cannot create accounts without updating existing ones");
+    }
 }

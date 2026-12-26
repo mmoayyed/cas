@@ -11,7 +11,8 @@ category: Registration
 {% include_cached casproperties.html properties="cas.account-registration.provisioning.scim" %}
 
 Provisioning tasks can be carried out using the CAS [SCIM Provisioning](../integration/SCIM-Provisioning.html).
-Once enabled and configured, account registration requests may be provisioned via SCIM to other systems.
+Once enabled and configured, account registration requests may be provisioned via SCIM to other systems. Registration only
+creates accounts: when the chosen username already belongs to an account, the request fails and that account is left as it is.
 
 <div class="alert alert-info">:information_source: <strong>Usage</strong><p>SCIM integration support for 
 delegated authentication is only handled via SCIM <code>v2</code>.</p></div>

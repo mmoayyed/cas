@@ -20,7 +20,6 @@ import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Import;
 import org.springframework.webflow.execution.Action;
-import org.springframework.webflow.execution.RequestContext;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
@@ -38,7 +37,7 @@ class FinalizeAccountRegistrationActionTests extends BaseWebflowConfigurerTests 
     @Qualifier(CasWebflowConstants.ACTION_ID_FINALIZE_ACCOUNT_REGISTRATION_REQUEST)
     private Action finalizeAccountRegistrationAction;
 
-    private RequestContext context;
+    private MockRequestContext context;
 
     @BeforeEach
     void setup() throws Exception {
@@ -57,6 +56,24 @@ class FinalizeAccountRegistrationActionTests extends BaseWebflowConfigurerTests 
         AccountRegistrationUtils.putAccountRegistrationRequest(context, registrationRequest);
         val results = finalizeAccountRegistrationAction.execute(context);
         assertEquals(CasWebflowConstants.TRANSITION_ID_SUCCESS, results.getId());
+    }
+
+    @Test
+    void verifyOnlyValuesOfLastStepAreAccepted() throws Throwable {
+        val registrationRequest = new AccountRegistrationRequest(Map.of("username", "casuser", "email", "cas@example.org"));
+        AccountRegistrationUtils.putAccountRegistrationRequest(context, registrationRequest);
+        val submitted = Map.of("password", "P@ssw0rd", "confirmedPassword", "P@ssw0rd",
+            "securityquestion1", "Question", "securityanswer1", "Answer");
+        submitted.forEach(context::setParameter);
+        Map.of("username", "admin", "email", "admin@example.org", "realm", "/", "memberships", "admins", "securityanswer99", "Answer")
+            .forEach(context::setParameter);
+
+        val results = finalizeAccountRegistrationAction.execute(context);
+        assertEquals(CasWebflowConstants.TRANSITION_ID_SUCCESS, results.getId());
+        val expected = new HashMap<String, Object>(submitted);
+        expected.put("username", "casuser");
+        expected.put("email", "cas@example.org");
+        assertEquals(expected, registrationRequest.getProperties());
     }
 
     @TestConfiguration(value = "FinalizeAccountRegistrationActionTestConfiguration", proxyBeanMethods = false)

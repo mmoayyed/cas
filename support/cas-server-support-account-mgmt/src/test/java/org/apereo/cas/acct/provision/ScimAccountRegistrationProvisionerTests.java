@@ -46,4 +46,13 @@ class ScimAccountRegistrationProvisionerTests {
         val results = accountMgmtRegistrationProvisioner.provision(registrationRequest);
         assertTrue(results.isSuccess());
     }
+
+    @Test
+    void verifyExistingAccountIsNotUpdated() throws Throwable {
+        val username = UUID.randomUUID().toString();
+        assertTrue(accountMgmtRegistrationProvisioner.provision(
+            new AccountRegistrationRequest(Map.of("username", username, "password", "original"))).isSuccess());
+        assertFalse(accountMgmtRegistrationProvisioner.provision(
+            new AccountRegistrationRequest(Map.of("username", username, "password", "replaced"))).isSuccess());
+    }
 }

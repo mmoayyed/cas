@@ -58,6 +58,20 @@ public class ScimPrincipalProvisioner extends BaseScimService<ScimProvisioningPr
         return false;
     }
 
+    @Override
+    public boolean create(final Principal principal, final Credential credential) {
+        try {
+            val response = findUser(getScimRequestBuilder(Optional.empty()), principal.getId());
+            if (response.isSuccess() && response.getResource().getTotalResults() == 0) {
+                return createUserResource(principal, credential, Optional.empty());
+            }
+            LOGGER.warn("Unable to create [{}] as a new account; the account may exist already", principal.getId());
+        } catch (final Exception e) {
+            LoggingUtils.error(LOGGER, e);
+        }
+        return false;
+    }
+
     private boolean createOrUpdate(final Credential credential,
                                    final Optional<RegisteredService> registeredService,
                                    final Principal principal,
