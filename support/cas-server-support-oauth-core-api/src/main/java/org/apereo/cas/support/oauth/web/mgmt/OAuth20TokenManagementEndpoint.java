@@ -58,8 +58,8 @@ public class OAuth20TokenManagementEndpoint extends BaseCasActuatorEndpoint {
      * Gets access and refresh tokens, all of them or only those issued to a user. The tokens of a user are asked of the
      * ticket registry by type and user, so registries that look tickets up by user, such as those backed by a database,
      * read only that user's tokens; a registry that keeps both kinds of token together may answer both queries with
-     * the same token, which is listed once. How the user is matched, such as whether case matters, is up to the registry. All
-     * tokens are found by scanning every ticket. Both run inside a ticket transaction, so that a registry backed by a
+     * the same token, which is listed once. The user is matched exactly, case included, so that the tokens of another
+     * user whose id differs only in case are never listed. All tokens are found by scanning every ticket. Both run inside a ticket transaction, so that a registry backed by a
      * database reads the rows a batch at a time instead of collecting every ticket in memory first.
      *
      * @param username the user whose tokens to get; all tokens when blank
@@ -119,7 +119,7 @@ public class OAuth20TokenManagementEndpoint extends BaseCasActuatorEndpoint {
     private Collection<Ticket> getTokensIssuedTo(final String username) {
         val registry = ticketRegistry.getObject();
         val tokens = ticketTransactionOperations.<Collection<Ticket>>execute(_ -> Stream.of(OAuth20AccessToken.PREFIX, OAuth20RefreshToken.PREFIX)
-            .map(prefix -> new TicketRegistryQueryCriteria().setType(prefix).setPrincipal(username).setDecode(true))
+            .map(prefix -> new TicketRegistryQueryCriteria().setType(prefix).setPrincipal(username).setDecode(true).setExactPrincipal(true))
             .flatMap(criteria -> registry.query(criteria).stream())
             .filter(Ticket.class::isInstance)
             .map(Ticket.class::cast)
@@ -135,7 +135,7 @@ public class OAuth20TokenManagementEndpoint extends BaseCasActuatorEndpoint {
 
     private static boolean issuedTo(final Ticket ticket, final String username) {
         return ticket instanceof final OAuth20Token token && Optional.ofNullable(token.getAuthentication())
-            .filter(authentication -> Strings.CI.equals(authentication.getPrincipal().getId(), username))
+            .filter(authentication -> Strings.CS.equals(authentication.getPrincipal().getId(), username))
             .isPresent();
     }
 

@@ -32,6 +32,8 @@ public class OidcResponseModeQueryJwtBuilder extends BaseOAuth20JwtResponseModeB
             .map(ctx -> {
                 val token = buildJwtResponse(registeredService, parameters);
                 val mv = new RedirectView(redirectUrl);
+                mv.setExpandUriTemplateVariables(false);
+                mv.setEncodingScheme(StandardCharsets.UTF_8.name());
                 return new ModelAndView(mv, Map.of("response", token));
             })
             .findFirst()

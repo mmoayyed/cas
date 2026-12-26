@@ -380,6 +380,27 @@ public class DefaultOAuth20RequestParameterResolver implements OAuth20RequestPar
         return results;
     }
 
+    /**
+     * A parameter of the request object of the request (RFC 9101), which wins over the same parameter of its URL or form,
+     * as {@link #resolveRequestParameter(HttpServletRequest, String)} reads it. A request object that cannot be verified
+     * for the client of the request, or that lacks the parameter, gives nothing.
+     *
+     * @param request the request
+     * @param name    the parameter name
+     * @return the parameter value
+     */
+    @Override
+    public Optional<String> resolveEmbeddedRequestParameter(final HttpServletRequest request, final String name) {
+        return Optional.ofNullable(request.getParameter(OAuth20Constants.REQUEST))
+            .filter(StringUtils::isNotBlank)
+            .filter(_ -> isRequestParameterSupported(request))
+            .map(requestObject -> FunctionUtils.doAndHandle(
+                () -> resolveJwtRequestParameter(request, requestObject, name, Object.class),
+                _ -> null).get())
+            .map(Object::toString)
+            .filter(StringUtils::isNotBlank);
+    }
+
     @Override
     public Map<String, Map<String, Object>> resolveRequestClaims(final HttpServletRequest request) {
         val supported = isClaimsParameterSupported(request);

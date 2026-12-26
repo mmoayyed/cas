@@ -41,6 +41,8 @@ public class OAuth20RefreshTokenCompactor implements TicketCompactor<OAuth20Refr
 
     private static final int AUTHENTICATION_INDEX = 9;
 
+    private static final int CLAIMS_INDEX = AUTHENTICATION_INDEX + CompactTicketAuthentication.FIELD_COUNT;
+
     private final ObjectProvider<TicketFactory> ticketFactory;
 
     private final ServiceFactory serviceFactory;
@@ -63,6 +65,10 @@ public class OAuth20RefreshTokenCompactor implements TicketCompactor<OAuth20Refr
         fields.add(OAuth20Utils.toCompactAuthorizationDetails(refreshToken.getAuthorizationDetails()));
         fields.add(CompactTicketCodec.encodeValues(refreshToken.getResources()));
         CompactTicketAuthentication.compact(fields, refreshToken.getAuthentication(), retainedAuthenticationAttributes);
+        val claims = OAuth20Utils.toCompactClaims(refreshToken.getClaims());
+        if (StringUtils.isNotBlank(claims)) {
+            fields.add(claims);
+        }
     }
 
     @Override
@@ -72,16 +78,19 @@ public class OAuth20RefreshTokenCompactor implements TicketCompactor<OAuth20Refr
 
     @Override
     public Ticket expand(final String compactTicket) throws Throwable {
-        val structure = parse(compactTicket, AUTHENTICATION_INDEX + CompactTicketAuthentication.FIELD_COUNT);
+        val structure = parse(compactTicket, CLAIMS_INDEX, 1);
         val service = Objects.requireNonNull(serviceFactory.createService(structure.get(CompactTicketIndexes.SERVICE)));
         val authentication = CompactTicketAuthentication.expand(principalFactory, structure.ticketElements(), AUTHENTICATION_INDEX);
         val responseType = CompactTicketCodec.decodeEnum(structure.get(RESPONSE_TYPE_INDEX), OAuth20ResponseTypes.CODE);
         val grantType = CompactTicketCodec.decodeEnum(structure.get(GRANT_TYPE_INDEX), OAuth20GrantTypes.AUTHORIZATION_CODE);
+        val claims = structure.ticketElements().size() > CLAIMS_INDEX
+            ? OAuth20Utils.fromCompactClaims(structure.get(CLAIMS_INDEX))
+            : new HashMap<String, Map<String, Object>>();
         val factory = (OAuth20RefreshTokenFactory) ticketFactory.getObject().get(getTicketType());
-        val refreshToken = factory.create(service, authentication, null,
+        val refreshToken = factory.createUncounted(service, authentication,
             CompactTicketCodec.decodeValues(structure.get(SCOPES_INDEX)),
             CompactTicketCodec.decodeValues(structure.get(RESOURCES_INDEX)), structure.get(CLIENT_ID_INDEX),
-            null, new HashMap<>(), responseType, grantType);
+            null, claims, responseType, grantType);
         refreshToken.setAuthorizationDetails(OAuth20Utils.fromCompactAuthorizationDetails(structure.get(AUTHORIZATION_DETAILS_INDEX)));
         refreshToken.setCreationTime(DateTimeUtils.zonedDateTimeOf(structure.creationTime()));
         refreshToken.setExpirationPolicy(new FixedInstantExpirationPolicy(structure.expirationTime()));

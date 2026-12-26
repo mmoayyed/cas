@@ -45,6 +45,8 @@ public class OAuth20CodeCompactor implements TicketCompactor<OAuth20Code> {
 
     private static final int AUTHENTICATION_INDEX = 11;
 
+    private static final int CLAIMS_INDEX = AUTHENTICATION_INDEX + CompactTicketAuthentication.FIELD_COUNT;
+
     private final ObjectProvider<TicketFactory> ticketFactory;
 
     private final ServiceFactory serviceFactory;
@@ -69,6 +71,10 @@ public class OAuth20CodeCompactor implements TicketCompactor<OAuth20Code> {
         fields.add(OAuth20Utils.toCompactAuthorizationDetails(code.getAuthorizationDetails()));
         fields.add(CompactTicketCodec.encodeValues(code.getResources()));
         CompactTicketAuthentication.compact(fields, code.getAuthentication(), retainedAuthenticationAttributes);
+        val claims = OAuth20Utils.toCompactClaims(code.getClaims());
+        if (StringUtils.isNotBlank(claims)) {
+            fields.add(claims);
+        }
     }
 
     @Override
@@ -78,7 +84,7 @@ public class OAuth20CodeCompactor implements TicketCompactor<OAuth20Code> {
 
     @Override
     public Ticket expand(final String compactTicket) throws Throwable {
-        val structure = parse(compactTicket, AUTHENTICATION_INDEX + CompactTicketAuthentication.FIELD_COUNT);
+        val structure = parse(compactTicket, CLAIMS_INDEX, 1);
         val service = Objects.requireNonNull(serviceFactory.createService(structure.get(CompactTicketIndexes.SERVICE)));
         val authentication = CompactTicketAuthentication.expand(principalFactory, structure.ticketElements(), AUTHENTICATION_INDEX);
         val responseType = CompactTicketCodec.decodeEnum(structure.get(RESPONSE_TYPE_INDEX), OAuth20ResponseTypes.CODE);
@@ -89,10 +95,22 @@ public class OAuth20CodeCompactor implements TicketCompactor<OAuth20Code> {
             CompactTicketCodec.decodeValues(structure.get(RESOURCES_INDEX)),
             StringUtils.trimToNull(structure.get(CODE_CHALLENGE_INDEX)),
             StringUtils.trimToNull(structure.get(CODE_CHALLENGE_METHOD_INDEX)),
-            structure.get(CLIENT_ID_INDEX), new HashMap<>(), responseType, grantType);
+            structure.get(CLIENT_ID_INDEX), expandClaims(structure.ticketElements()), responseType, grantType);
         code.setAuthorizationDetails(OAuth20Utils.fromCompactAuthorizationDetails(structure.get(AUTHORIZATION_DETAILS_INDEX)));
         code.setCreationTime(DateTimeUtils.zonedDateTimeOf(structure.creationTime()));
         code.setExpirationPolicy(new FixedInstantExpirationPolicy(structure.expirationTime()));
         return code;
+    }
+
+    /**
+     * The claims the authorization request asked for with the {@code claims} parameter, which the compact form carries
+     * in a field of its own after the authentication, and only when there are some. The access token issued for the
+     * code takes them over, and the ID token and user info are released by them.
+     *
+     * @param ticketElements the fields of the compact ticket
+     * @return the requested claims
+     */
+    protected Map<String, Map<String, Object>> expandClaims(final List<String> ticketElements) {
+        return ticketElements.size() > CLAIMS_INDEX ? OAuth20Utils.fromCompactClaims(ticketElements.get(CLAIMS_INDEX)) : new HashMap<>();
     }
 }

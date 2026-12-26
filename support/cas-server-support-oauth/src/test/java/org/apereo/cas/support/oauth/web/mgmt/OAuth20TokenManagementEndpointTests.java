@@ -62,7 +62,7 @@ class OAuth20TokenManagementEndpointTests extends AbstractOAuth20Tests {
             .andExpect(jsonPath("$.length()", Matchers.greaterThan(0)));
 
         mockMvc.perform(get("/actuator/oauthTokens")
-                .queryParam("username", "CASUSER")
+                .queryParam("username", "casuser")
                 .accept(MediaType.APPLICATION_JSON))
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.length()", Matchers.greaterThan(0)));
@@ -165,6 +165,25 @@ class OAuth20TokenManagementEndpointTests extends AbstractOAuth20Tests {
             criteria.stream().map(TicketRegistryQueryCriteria::getType).collect(Collectors.toSet()));
         assertTrue(criteria.stream().allMatch(given -> "casuser".equals(given.getPrincipal()) && given.isDecode()));
         verify(registry, never()).getTickets(ArgumentMatchers.<Predicate<Ticket>>any());
+    }
+
+    @Test
+    void verifyTokensOfUserAreMatchedExactly() throws Throwable {
+        val registeredService = getRegisteredService("https://oauth.example.org", "secret", new LinkedHashSet<>());
+        servicesManager.save(registeredService);
+        val principalId = "Case-" + UUID.randomUUID();
+        val accessToken = addAccessToken(CoreAuthenticationTestUtils.getPrincipal(principalId), registeredService);
+        mockMvc.perform(get("/actuator/oauthTokens")
+                .queryParam("username", principalId.toLowerCase(Locale.ROOT))
+                .accept(MediaType.APPLICATION_JSON))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.length()").value(0));
+        mockMvc.perform(get("/actuator/oauthTokens")
+                .queryParam("username", principalId)
+                .accept(MediaType.APPLICATION_JSON))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.length()").value(1))
+            .andExpect(jsonPath("$[0].id").value(accessToken.getId()));
     }
 
     @Test

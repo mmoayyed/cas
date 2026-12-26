@@ -18,6 +18,7 @@ import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.autoconfigure.ImportAutoConfiguration;
 import org.springframework.test.context.TestPropertySource;
 import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.Mockito.*;
 
 /**
  * Unit test for {@link IgniteTicketRegistry}.
@@ -95,6 +96,34 @@ class IgniteTicketRegistryTests extends BaseTicketRegistryTests {
         addSessionFor(principal);
         assertEquals(1, getNewTicketRegistry().deleteTicketsFor(principal));
         assertEquals(0, getNewTicketRegistry().countSessionsFor(principal));
+    }
+
+    /**
+     * A query of one ticket type with a filter is answered from that type's own storage, read until the number asked for
+     * match: the registry is never streamed as a whole, which reads and decodes every ticket of every type.
+     *
+     * @throws Throwable in case of failure
+     */
+    @RepeatedTest(1)
+    void verifyTypedFilteredQueryReadsOnlyThatType() throws Throwable {
+        val principal = UUID.randomUUID().toString();
+        val ids = new HashSet<String>();
+        for (var i = 0; i < 3; i++) {
+            val ticketGrantingTicketId = new TicketGrantingTicketIdGenerator(10, StringUtils.EMPTY).getNewTicketId(TicketGrantingTicket.PREFIX);
+            ids.add(ticketGrantingTicketId);
+            getNewTicketRegistry().addTicket(new TicketGrantingTicketImpl(ticketGrantingTicketId,
+                CoreAuthenticationTestUtils.getAuthentication(principal), NeverExpiresExpirationPolicy.INSTANCE));
+        }
+        val registry = spy(getNewTicketRegistry());
+        val criteria = new TicketRegistryQueryCriteria()
+            .setType(TicketGrantingTicket.PREFIX)
+            .setCount(2)
+            .setFilter(ticket -> ids.contains(ticket.getId()));
+        val results = registry.query(criteria);
+        assertEquals(2, results.size());
+        assertTrue(results.stream().map(TicketGrantingTicket.class::cast).allMatch(ticket -> ids.contains(ticket.getId())));
+        verify(registry, never()).stream(any());
+        assertEquals(3, registry.query(criteria.withCount(0)).size());
     }
 
     private void addSessionFor(final String principal) throws Throwable {

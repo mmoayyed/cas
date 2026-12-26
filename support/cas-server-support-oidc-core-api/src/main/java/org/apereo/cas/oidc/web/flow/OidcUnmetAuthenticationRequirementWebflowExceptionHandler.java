@@ -8,8 +8,10 @@ import org.apereo.cas.services.RegisteredServiceAccessStrategyUtils;
 import org.apereo.cas.services.UnauthorizedServiceException;
 import org.apereo.cas.support.oauth.OAuth20Constants;
 import org.apereo.cas.support.oauth.OAuth20ResponseModeTypes;
+import org.apereo.cas.support.oauth.services.OAuthRegisteredService;
 import org.apereo.cas.support.oauth.util.OAuth20Utils;
 import org.apereo.cas.support.oauth.web.response.callback.OAuth20AuthorizationModelAndViewBuilder;
+import org.apereo.cas.support.oauth.web.response.callback.OAuth20ResponseModeFactory;
 import org.apereo.cas.util.CollectionUtils;
 import org.apereo.cas.util.function.FunctionUtils;
 import org.apereo.cas.web.flow.CasWebflowConstants;
@@ -30,8 +32,8 @@ import org.springframework.webflow.execution.RequestContext;
  * This is {@link OidcUnmetAuthenticationRequirementWebflowExceptionHandler}. It answers the client with the
  * {@code unmet_authentication_requirements} error at its redirect URI, along with the {@code state} of the request when it
  * had one (RFC 6749, section 4.1.2.1), the way a successful answer to the request would be sent: in the response mode the
- * request asked for, or in the fragment by default when the response type returns a token from the authorization endpoint
- * (OAuth 2.0 Multiple Response Type Encoding Practices, section 5), with the {@code iss} parameter of RFC 9207 when CAS sends
+ * client registers, which is required, else the one the request asked for, else in the fragment when the response type returns a token from the
+ * authorization endpoint (OAuth 2.0 Multiple Response Type Encoding Practices, section 5) and the query otherwise, with the {@code iss} parameter of RFC 9207 when CAS sends
  * it, since that applies to error responses as well. A response sent with a form goes through the view that posts it.
  * The client is the one the request names by its {@code client_id}, and the error is sent only to a redirect URI that
  * client registered, a loopback one on any port; otherwise the request is refused as unauthorized.
@@ -44,8 +46,6 @@ import org.springframework.webflow.execution.RequestContext;
 @Slf4j
 @RequiredArgsConstructor
 public class OidcUnmetAuthenticationRequirementWebflowExceptionHandler implements CasWebflowExceptionHandler<AuthenticationException> {
-    private static final Set<String> TOKEN_RESPONSE_TYPES = Set.of("token", "id_token");
-
     private final OidcConfigurationContext context;
 
     private final OAuth20AuthorizationModelAndViewBuilder authorizationModelAndViewBuilder;
@@ -69,7 +69,7 @@ public class OidcUnmetAuthenticationRequirementWebflowExceptionHandler implement
             firstAttribute(service.getAttributes(), OAuth20Constants.STATE)
                 .ifPresent(state -> parameters.put(OAuth20Constants.STATE, state));
             val answer = authorizationModelAndViewBuilder.build(Objects.requireNonNull(registeredService),
-                determineResponseMode(service.getAttributes()), redirectUri, parameters);
+                determineResponseMode(registeredService, service.getAttributes()), redirectUri, parameters);
             if (answer.getView() instanceof final RedirectView redirect) {
                 val url = answer.getModel().isEmpty() ? redirect.getUrl() : redirectUrlWith(Objects.requireNonNull(redirect.getUrl()), answer.getModel());
                 requestContext.getRequestScope().put("url", url);
@@ -89,24 +89,19 @@ public class OidcUnmetAuthenticationRequirementWebflowExceptionHandler implement
     }
 
     /**
-     * The response mode of the authorization request: the one it asked for, else the fragment when its response type
-     * returns a token or an ID token from the authorization endpoint, else none, which leaves the choice to the response
-     * mode of the client and then to the query.
+     * The response mode of the authorization request, as {@link OAuth20ResponseModeFactory#determineResponseMode} picks
+     * it: the one the client registers, which is required, else the one the request asked for, else the fragment when its
+     * response type returns a token or an ID token from the authorization endpoint and the query otherwise; a query mode
+     * becomes the fragment for such response types.
      *
-     * @param attributes the attributes of the service, the parameters of the authorization request
+     * @param registeredService the registered service of the client
+     * @param attributes        the attributes of the service, the parameters of the authorization request
      * @return the response mode
      */
-    protected OAuth20ResponseModeTypes determineResponseMode(final Map<String, ?> attributes) {
-        val requested = firstAttribute(attributes, OAuth20Constants.RESPONSE_MODE)
-            .flatMap(mode -> Arrays.stream(OAuth20ResponseModeTypes.values()).filter(type -> type.getType().equalsIgnoreCase(mode)).findFirst())
-            .orElse(OAuth20ResponseModeTypes.NONE);
-        if (requested != OAuth20ResponseModeTypes.NONE) {
-            return requested;
-        }
-        val tokens = firstAttribute(attributes, OAuth20Constants.RESPONSE_TYPE)
-            .map(type -> Arrays.stream(StringUtils.split(type, ' ')).anyMatch(TOKEN_RESPONSE_TYPES::contains))
-            .orElse(Boolean.FALSE);
-        return tokens ? OAuth20ResponseModeTypes.FRAGMENT : OAuth20ResponseModeTypes.NONE;
+    protected OAuth20ResponseModeTypes determineResponseMode(final OAuthRegisteredService registeredService, final Map<String, ?> attributes) {
+        val requested = OAuth20ResponseModeFactory.toResponseMode(firstAttribute(attributes, OAuth20Constants.RESPONSE_MODE).orElse(null));
+        val responseType = firstAttribute(attributes, OAuth20Constants.RESPONSE_TYPE).orElse(null);
+        return OAuth20ResponseModeFactory.determineResponseMode(registeredService, requested, responseType);
     }
 
     /**

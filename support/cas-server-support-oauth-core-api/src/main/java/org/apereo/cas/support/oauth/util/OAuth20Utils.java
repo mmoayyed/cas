@@ -32,6 +32,7 @@ import org.apereo.cas.ticket.accesstoken.OAuth20AccessToken;
 import org.apereo.cas.ticket.code.OAuth20Code;
 import org.apereo.cas.ticket.refreshtoken.OAuth20RefreshToken;
 import org.apereo.cas.ticket.registry.TicketRegistry;
+import org.apereo.cas.ticket.registry.TicketRegistryQueryCriteria;
 import org.apereo.cas.token.JwtBuilder;
 import org.apereo.cas.util.CollectionUtils;
 import org.apereo.cas.util.DigestUtils;
@@ -109,6 +110,8 @@ public class OAuth20Utils {
 
     private static final JsonMapper UNTYPED_MAPPER = JacksonObjectMapperFactory.builder()
         .defaultTypingEnabled(false).build().toJsonMapper();
+
+    private static final JsonMapper CLAIMS_MAPPER = JsonMapper.builder().build();
 
     private static final Pattern LOOPBACK_HOST = RegexUtils.createPattern(
         "^(localhost|127\\.\\d{1,3}\\.\\d{1,3}\\.\\d{1,3}|\\[(::1|0:0:0:0:0:0:0:1)])$", Pattern.CASE_INSENSITIVE);
@@ -489,6 +492,53 @@ public class OAuth20Utils {
      */
     public static String getRedeemedCodeTicketId(final String code) {
         return TransientSessionTicketFactory.normalizeTicketId(DigestUtils.sha256(code));
+    }
+
+    /**
+     * Whether the client already holds as many active tokens of the given kind as it may. The limit is a quota of the client
+     * as a whole, shared by all its users: the tokens of that kind issued to the client that have not expired are counted,
+     * whichever user, single sign-on session (or none, as for the client credentials grant) and redirect URI they were
+     * issued for. The registration access token that OpenID Connect dynamic client registration issues to the client it
+     * registers, the only token with the {@link OAuth20Constants#CLIENT_CONFIGURATION_SCOPE} scope, is not counted.
+     * <p>
+     * The ticket registry is asked for the unexpired tokens of that kind, with the client as the filter of the query and the
+     * limit as the number of tokens asked for: registries read the tokens of that kind as a stream, decode each to tell its
+     * client, and stop once the limit is reached. When the client holds fewer tokens than the limit, which is how a limit is
+     * mostly found, every unexpired token of that kind in the registry is read and decoded, so a limit costs a scan of the
+     * tokens of that kind for each token issued.
+     *
+     * @param ticketRegistry the ticket registry
+     * @param prefix         the prefix of the kind of token, such as {@link OAuth20AccessToken#PREFIX}
+     * @param clientId       the client id
+     * @param limit          the maximum number of active tokens; zero or less for no limit
+     * @return true if the client holds at least {@code limit} active tokens of that kind
+     */
+    public static boolean isActiveTokenLimitReached(final TicketRegistry ticketRegistry, final String prefix,
+                                                    final @Nullable String clientId, final long limit) {
+        if (limit <= 0 || StringUtils.isBlank(clientId)) {
+            return false;
+        }
+        val criteria = new TicketRegistryQueryCriteria()
+            .setType(prefix)
+            .setCount(limit)
+            .setFilter(ticket -> ticket instanceof final OAuth20Token token
+                && !token.isExpired()
+                && Strings.CS.equals(clientId, token.getClientId())
+                && !isClientRegistrationAccessToken(token));
+        return ticketRegistry.query(criteria).size() >= limit;
+    }
+
+    /**
+     * Whether the token is the registration access token that OpenID Connect dynamic client registration issues to the
+     * client it registers, which lets the client read its own registration. It carries the
+     * {@link OAuth20Constants#CLIENT_CONFIGURATION_SCOPE} scope, which other grants give only to an application that is
+     * registered with it ({@link #withoutUnregisteredPrivilegedScopes}) and which OpenID Connect applications never are.
+     *
+     * @param token the token
+     * @return true or false
+     */
+    public static boolean isClientRegistrationAccessToken(final OAuth20Token token) {
+        return token instanceof OAuth20AccessToken && token.getScopes().contains(OAuth20Constants.CLIENT_CONFIGURATION_SCOPE);
     }
 
     /**
@@ -1294,6 +1344,31 @@ public class OAuth20Utils {
             .flatMap(CollectionUtils::firstElement)
             .map(UNTYPED_MAPPER::writeValueAsString)
             .orElse(StringUtils.EMPTY);
+    }
+
+    /**
+     * The claims requested with the {@code claims} parameter (OpenID Connect Core, section 5.5) as JSON for a compact
+     * ticket, or an empty string when none were requested. Members whose value is {@code null}, which ask for a claim
+     * with no further detail, are written as they are: they are the usual way to ask for a claim.
+     *
+     * @param claims the requested claims
+     * @return the compact value
+     */
+    public static String toCompactClaims(@Nullable final Map<String, Map<String, Object>> claims) {
+        return claims == null || claims.isEmpty() ? StringUtils.EMPTY : CLAIMS_MAPPER.writeValueAsString(claims);
+    }
+
+    /**
+     * The requested claims read back from a compact ticket.
+     *
+     * @param value the compact value
+     * @return the requested claims, never null
+     */
+    public static Map<String, Map<String, Object>> fromCompactClaims(@Nullable final String value) {
+        return StringUtils.isBlank(value)
+            ? new HashMap<>()
+            : CLAIMS_MAPPER.readValue(value, new TypeReference<LinkedHashMap<String, Map<String, Object>>>() {
+            });
     }
 
     /**

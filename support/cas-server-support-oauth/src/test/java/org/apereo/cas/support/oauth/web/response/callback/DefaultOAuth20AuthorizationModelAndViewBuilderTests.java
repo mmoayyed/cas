@@ -61,4 +61,24 @@ class DefaultOAuth20AuthorizationModelAndViewBuilderTests extends AbstractOAuth2
                 pair -> UriUtils.decode(pair[1], StandardCharsets.UTF_8), (first, second) -> second, LinkedHashMap::new));
         assertEquals(parameters, fragment);
     }
+
+    /**
+     * The query mode appends each parameter, encoded, to the redirect URI, which is used as it is: were it a URI template,
+     * a {@code state} would be put into it with the encoding of a path segment, which keeps {@code &} and {@code =}.
+     *
+     * @throws Throwable the throwable
+     */
+    @Test
+    void verifyQueryEncodesParametersAndKeepsRedirectUri() throws Throwable {
+        val registeredService = getRegisteredService("example", CLIENT_SECRET, new LinkedHashSet<>());
+        val parameters = new LinkedHashMap<String, String>();
+        parameters.put("error", "access_denied");
+        parameters.put("state", "a&code=forged#x é");
+        val mv = oauthAuthorizationModelAndViewBuilder.build(registeredService, OAuth20ResponseModeTypes.QUERY,
+            "https://app.example.org/cb/{state}?one=1", parameters);
+        val response = new MockHttpServletResponse();
+        Objects.requireNonNull(mv.getView()).render(mv.getModel(), new MockHttpServletRequest(), response);
+        assertEquals("https://app.example.org/cb/{state}?one=1&error=access_denied&state=a%26code%3Dforged%23x+%C3%A9",
+            response.getRedirectedUrl());
+    }
 }

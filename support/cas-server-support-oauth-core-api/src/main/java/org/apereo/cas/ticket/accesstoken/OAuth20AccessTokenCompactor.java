@@ -50,6 +50,8 @@ public class OAuth20AccessTokenCompactor implements TicketCompactor<OAuth20Acces
 
     private static final int ACTOR_INDEX = AUTHENTICATION_INDEX + CompactTicketAuthentication.FIELD_COUNT;
 
+    private static final int CLAIMS_INDEX = ACTOR_INDEX + 1;
+
     private final ObjectProvider<TicketFactory> ticketFactory;
 
     private final ServiceFactory serviceFactory;
@@ -75,8 +77,12 @@ public class OAuth20AccessTokenCompactor implements TicketCompactor<OAuth20Acces
         fields.add(CompactTicketCodec.encodeValues(accessToken.getAudience()));
         CompactTicketAuthentication.compact(fields, accessToken.getAuthentication(), retainedAuthenticationAttributes);
         val actor = OAuth20Utils.toCompactActor(accessToken.getAuthentication());
-        if (StringUtils.isNotBlank(actor)) {
+        val claims = OAuth20Utils.toCompactClaims(accessToken.getClaims());
+        if (StringUtils.isNotBlank(actor) || StringUtils.isNotBlank(claims)) {
             fields.add(actor);
+        }
+        if (StringUtils.isNotBlank(claims)) {
+            fields.add(claims);
         }
     }
 
@@ -87,16 +93,19 @@ public class OAuth20AccessTokenCompactor implements TicketCompactor<OAuth20Acces
 
     @Override
     public Ticket expand(final String compactTicket) throws Throwable {
-        val structure = parse(compactTicket, ACTOR_INDEX, 1);
+        val structure = parse(compactTicket, ACTOR_INDEX, 2);
         val service = Objects.requireNonNull(serviceFactory.createService(structure.get(CompactTicketIndexes.SERVICE)));
         val authentication = expandAuthentication(structure.ticketElements());
         val responseType = CompactTicketCodec.decodeEnum(structure.get(RESPONSE_TYPE_INDEX), OAuth20ResponseTypes.CODE);
         val grantType = CompactTicketCodec.decodeEnum(structure.get(GRANT_TYPE_INDEX), OAuth20GrantTypes.AUTHORIZATION_CODE);
+        val claims = structure.ticketElements().size() > CLAIMS_INDEX
+            ? OAuth20Utils.fromCompactClaims(structure.get(CLAIMS_INDEX))
+            : new HashMap<String, Map<String, Object>>();
         val factory = (OAuth20AccessTokenFactory) ticketFactory.getObject().get(getTicketType());
-        val accessToken = factory.create(service, authentication, null,
+        val accessToken = factory.createUncounted(service, authentication,
             CompactTicketCodec.decodeValues(structure.get(SCOPES_INDEX)),
-            CompactTicketCodec.decodeValues(structure.get(RESOURCES_INDEX)), null, structure.get(CLIENT_ID_INDEX),
-            new HashMap<>(), responseType, grantType);
+            CompactTicketCodec.decodeValues(structure.get(RESOURCES_INDEX)), structure.get(CLIENT_ID_INDEX),
+            claims, responseType, grantType);
         val credentialConfigurationIds = CompactTicketCodec.decodeValues(structure.get(CREDENTIAL_CONFIGURATION_IDS_INDEX));
         if (!credentialConfigurationIds.isEmpty()) {
             accessToken.setCredentialConfigurationIds(credentialConfigurationIds);
@@ -110,7 +119,8 @@ public class OAuth20AccessTokenCompactor implements TicketCompactor<OAuth20Acces
 
     /**
      * Expand the authentication of the access token, with the actor a token exchange issued it for (RFC 8693, section
-     * 4.1), which the compact form carries in a field of its own after the authentication, and only when there is one.
+     * 4.1), which the compact form carries in a field of its own after the authentication, and only when there is one,
+     * or when the claims requested with the {@code claims} parameter follow it (it is then empty without an actor).
      * Without it, a delegated token would expand as a plain token for its subject.
      *
      * @param ticketElements the fields of the compact ticket

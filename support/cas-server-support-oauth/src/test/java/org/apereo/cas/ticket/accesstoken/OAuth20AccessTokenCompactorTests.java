@@ -9,6 +9,7 @@ import org.apereo.cas.services.RegisteredServiceTestUtils;
 import org.apereo.cas.support.oauth.OAuth20Constants;
 import org.apereo.cas.support.oauth.OAuth20GrantTypes;
 import org.apereo.cas.support.oauth.OAuth20ResponseTypes;
+import org.apereo.cas.support.oauth.services.DefaultRegisteredServiceOAuthAccessTokenExpirationPolicy;
 import org.apereo.cas.ticket.registry.compact.CompactTicketAuthentication;
 import org.apereo.cas.ticket.registry.compact.CompactTicketCodec;
 import org.apereo.cas.ticket.registry.compact.TicketCompactor;
@@ -103,7 +104,62 @@ class OAuth20AccessTokenCompactorTests extends AbstractOAuth20Tests {
         val plainResult = (OAuth20AccessToken) oauth20AccessTokenTicketCompactor.expand(plainCompacted);
         assertFalse(plainResult.getAuthentication().containsAttribute(OAuth20Constants.CLAIM_ACT));
 
-        assertThrows(IllegalArgumentException.class, () -> oauth20AccessTokenTicketCompactor.expand(compacted + "1:x"));
+        assertThrows(IllegalArgumentException.class, () -> oauth20AccessTokenTicketCompactor.expand(compacted + "2:{}1:x"));
+    }
+
+    /**
+     * The claims requested with the {@code claims} parameter survive the compact form, with or without the actor of a
+     * token exchange before them: the ID token and user info are released by the claims of the access token read back
+     * from its compact form.
+     *
+     * @throws Throwable the throwable
+     */
+    @Test
+    void verifyRequestedClaimsAreKept() throws Throwable {
+        val clientId = UUID.randomUUID().toString();
+        servicesManager.save(getRegisteredService("https://code.oauth.org", clientId, "secret-at"));
+        val service = RegisteredServiceTestUtils.getService("https://code.oauth.org");
+        val claims = requestedClaims();
+        val token = defaultAccessTokenFactory.create(service, RegisteredServiceTestUtils.getAuthentication("casuser"), null,
+            Set.of("openid"), Set.of(), null, clientId, claims, OAuth20ResponseTypes.CODE, OAuth20GrantTypes.AUTHORIZATION_CODE);
+        val result = (OAuth20AccessToken) oauth20AccessTokenTicketCompactor.expand(oauth20AccessTokenTicketCompactor.compact(token));
+        assertEquals(claims, result.getClaims());
+        assertFalse(result.getAuthentication().containsAttribute(OAuth20Constants.CLAIM_ACT));
+
+        val actor = new LinkedHashMap<String, Object>(Map.of(OAuth20Constants.CLAIM_SUB, "app02"));
+        val delegated = DefaultAuthenticationBuilder.newInstance(RegisteredServiceTestUtils.getAuthentication("casuser"))
+            .addAttribute(OAuth20Constants.CLAIM_ACT, actor)
+            .build();
+        val delegatedToken = defaultAccessTokenFactory.create(service, delegated, null, Set.of("openid"), Set.of(), null, clientId,
+            claims, OAuth20ResponseTypes.NONE, OAuth20GrantTypes.TOKEN_EXCHANGE);
+        val delegatedResult = (OAuth20AccessToken) oauth20AccessTokenTicketCompactor.expand(
+            oauth20AccessTokenTicketCompactor.compact(delegatedToken));
+        assertEquals(claims, delegatedResult.getClaims());
+        assertEquals(List.of(actor), delegatedResult.getAuthentication().getAttributes().get(OAuth20Constants.CLAIM_ACT));
+    }
+
+    /**
+     * Expanding a stateless access token rebuilds a token that was counted when it was issued: the maximum number of
+     * active access tokens of its client is not checked again, even when the client holds as many as it may.
+     *
+     * @throws Throwable the throwable
+     */
+    @Test
+    void verifyExpandIgnoresActiveTokenLimit() throws Throwable {
+        val clientId = UUID.randomUUID().toString();
+        val registeredService = getRegisteredService("https://code.oauth.org", clientId, "secret-at");
+        registeredService.setAccessTokenExpirationPolicy(new DefaultRegisteredServiceOAuthAccessTokenExpirationPolicy("PT10S", "PT10S", 1));
+        servicesManager.save(registeredService);
+        val service = RegisteredServiceTestUtils.getService("https://code.oauth.org");
+        val token = defaultAccessTokenFactory.create(service, RegisteredServiceTestUtils.getAuthentication("casuser"), null,
+            Set.of("openid"), Set.of(), null, clientId, new HashMap<>(), OAuth20ResponseTypes.CODE, OAuth20GrantTypes.AUTHORIZATION_CODE);
+        ticketRegistry.addTicket(token);
+        assertThrows(IllegalArgumentException.class, () -> defaultAccessTokenFactory.create(service,
+            RegisteredServiceTestUtils.getAuthentication("casuser"), Set.of("openid"), clientId, OAuth20ResponseTypes.CODE,
+            OAuth20GrantTypes.AUTHORIZATION_CODE));
+        val result = (OAuth20AccessToken) oauth20AccessTokenTicketCompactor.expand(oauth20AccessTokenTicketCompactor.compact(token));
+        assertEquals(clientId, result.getClientId());
+        assertEquals(Set.of("openid"), Set.copyOf(result.getScopes()));
     }
 
     static Stream<Arguments> codeProvider() {
@@ -118,5 +174,18 @@ class OAuth20AccessTokenCompactorTests extends AbstractOAuth20Tests {
                 Set.of("Scope1", "Scope2"), "clientid-code",
                 OAuth20ResponseTypes.CODE, OAuth20GrantTypes.AUTHORIZATION_CODE)
         );
+    }
+
+    private static Map<String, Map<String, Object>> requestedClaims() {
+        val userInfo = new LinkedHashMap<String, Object>();
+        userInfo.put("email", null);
+        userInfo.put("given_name", new LinkedHashMap<String, Object>(Map.of("essential", false)));
+        val idToken = new LinkedHashMap<String, Object>();
+        idToken.put("acr", new LinkedHashMap<String, Object>(Map.of("values", List.of("urn:mace:incommon:iap:silver", "mfa"))));
+        idToken.put("auth_time", new LinkedHashMap<String, Object>(Map.of("essential", true)));
+        val claims = new LinkedHashMap<String, Map<String, Object>>();
+        claims.put("userinfo", userInfo);
+        claims.put("id_token", idToken);
+        return claims;
     }
 }

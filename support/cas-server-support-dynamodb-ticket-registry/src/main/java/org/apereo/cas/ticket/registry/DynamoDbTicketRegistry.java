@@ -238,7 +238,7 @@ public class DynamoDbTicketRegistry extends AbstractTicketRegistry {
                 return List.of();
             }
             val decodedTicket = decodeTicket(ticket);
-            if ((decodedTicket != null && decodedTicket.isExpired()) || !criteria.matchesPrincipal(decodedTicket)) {
+            if ((decodedTicket != null && decodedTicket.isExpired()) || !criteria.matches(decodedTicket)) {
                 return List.of();
             }
             return Optional.ofNullable(criteria.isDecode() ? decodedTicket : ticket)
@@ -251,7 +251,7 @@ public class DynamoDbTicketRegistry extends AbstractTicketRegistry {
                 .map(ticket -> criteria.isDecode() ? decodeTicket(ticket) : ticket)
                 .filter(Objects::nonNull)
                 .filter(ticket -> !ticket.isExpired())
-                .filter(ticket -> !criteria.isDecode() || criteria.matchesPrincipal(ticket))
+                .filter(ticket -> !criteria.isDecode() || criteria.matches(ticket))
                 .limit(criteria.getCount() > 0 ? criteria.getCount() : Long.MAX_VALUE)
                 .collect(Collectors.toList());
         }

@@ -164,7 +164,7 @@ public abstract class AbstractMapBasedTicketRegistry extends AbstractTicketRegis
                 && (StringUtils.isBlank(criteria.getId()) || digestIdentifier(criteria.getId()).equals(ticket.getId())))
             .<Ticket>mapMulti((stored, results) -> {
                 val ticket = decodeTicket(stored);
-                if (ticket != null && !ticket.isExpired() && criteria.matchesPrincipal(ticket)) {
+                if (ticket != null && !ticket.isExpired() && criteria.matches(ticket)) {
                     results.accept(criteria.isDecode() ? ticket : stored);
                 }
             })

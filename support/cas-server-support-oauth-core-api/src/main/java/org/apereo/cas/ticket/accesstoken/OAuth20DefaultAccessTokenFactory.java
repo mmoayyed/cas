@@ -4,6 +4,7 @@ import module java.base;
 import org.apereo.cas.authentication.Authentication;
 import org.apereo.cas.authentication.principal.Service;
 import org.apereo.cas.services.ServicesManager;
+import org.apereo.cas.support.oauth.OAuth20Constants;
 import org.apereo.cas.support.oauth.OAuth20GrantTypes;
 import org.apereo.cas.support.oauth.OAuth20ResponseTypes;
 import org.apereo.cas.support.oauth.services.OAuthRegisteredService;
@@ -60,6 +61,11 @@ public class OAuth20DefaultAccessTokenFactory implements OAuth20AccessTokenFacto
      * An access token created for the response type {@code id_token} only carries what an ID token is built from: it is
      * never issued or stored, so it is neither tracked under the single sign-on session nor counted toward, or refused
      * by, the maximum number of active access tokens. It keeps the single sign-on session, which the ID token is tied to.
+     * The maximum number of active access tokens applies to the client: its access tokens that have not expired are
+     * counted, whether or not they were issued with a single sign-on session and whatever their redirect URI. The
+     * registration access token of OpenID Connect dynamic client registration, with the
+     * {@link OAuth20Constants#CLIENT_CONFIGURATION_SCOPE} scope, is neither refused nor counted, so a client registered
+     * with a limit of one can still be issued a token ({@link OAuth20Utils#isActiveTokenLimitReached}).
      */
     @Override
     public OAuth20AccessToken create(final Service service,
@@ -75,15 +81,43 @@ public class OAuth20DefaultAccessTokenFactory implements OAuth20AccessTokenFacto
             throws Throwable {
         val registeredService = OAuth20Utils.getRegisteredOAuthServiceByClientId(jwtBuilder.getServicesManager(), clientId);
         val issued = responseType != OAuth20ResponseTypes.ID_TOKEN;
-        var limitReached = false;
-        if (issued && ticketGrantingTicket != null) {
-            val maxNumberOfTokensAllowed = getMaxNumberOfAccessTokensAllowed(registeredService);
-            if (maxNumberOfTokensAllowed > 0) {
-                limitReached = descendantTicketsTrackingPolicy.countTicketsFor(ticketGrantingTicket, service) >= maxNumberOfTokensAllowed
-                    || ticketRegistry.countTicketsFor(service) >= maxNumberOfTokensAllowed;
-            }
-            FunctionUtils.throwIf(limitReached, () -> new IllegalArgumentException("Access token limit for %s is reached".formatted(service.getId())));
+        if (issued && !scopes.contains(OAuth20Constants.CLIENT_CONFIGURATION_SCOPE)) {
+            val limitReached = OAuth20Utils.isActiveTokenLimitReached(ticketRegistry, OAuth20AccessToken.PREFIX,
+                clientId, getMaxNumberOfAccessTokensAllowed(registeredService));
+            FunctionUtils.throwIf(limitReached, () -> new IllegalArgumentException("Access token limit for %s is reached".formatted(clientId)));
         }
+        return createAccessToken(registeredService, service, authentication, ticketGrantingTicket, scopes, resources, token,
+            clientId, requestClaims, responseType, grantType, issued);
+    }
+
+    @Override
+    public OAuth20AccessToken createUncounted(final Service service,
+                                              final Authentication authentication,
+                                              final Collection<String> scopes,
+                                              final Collection<String> resources,
+                                              final String clientId,
+                                              final Map<String, Map<String, Object>> requestClaims,
+                                              final OAuth20ResponseTypes responseType,
+                                              final OAuth20GrantTypes grantType)
+            throws Throwable {
+        val registeredService = OAuth20Utils.getRegisteredOAuthServiceByClientId(jwtBuilder.getServicesManager(), clientId);
+        return createAccessToken(registeredService, service, authentication, null, scopes, resources, null,
+            clientId, requestClaims, responseType, grantType, false);
+    }
+
+    private OAuth20AccessToken createAccessToken(final OAuthRegisteredService registeredService,
+                                                 final Service service,
+                                                 final Authentication authentication,
+                                                 final Ticket ticketGrantingTicket,
+                                                 final Collection<String> scopes,
+                                                 final Collection<String> resources,
+                                                 final Ticket token,
+                                                 final String clientId,
+                                                 final Map<String, Map<String, Object>> requestClaims,
+                                                 final OAuth20ResponseTypes responseType,
+                                                 final OAuth20GrantTypes grantType,
+                                                 final boolean tracked)
+            throws Throwable {
         val expirationPolicyToUse = determineExpirationPolicyForService(registeredService);
         val accessTokenId = generateAccessTokenId(service, authentication);
         val exchangedToken = Optional.ofNullable(token).map(Ticket::getId).orElse(null);
@@ -96,7 +130,7 @@ public class OAuth20DefaultAccessTokenFactory implements OAuth20AccessTokenFacto
         accessToken.setResources(resources);
         
         FunctionUtils.doIfNotNull(service, _ -> accessToken.setTenantId(service.getTenant()));
-        if (issued) {
+        if (tracked) {
             descendantTicketsTrackingPolicy.trackTicket(ticketGrantingTicket, accessToken);
         }
         return accessToken;

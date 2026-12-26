@@ -118,6 +118,33 @@ class OAuth20AuthorizeEndpointControllerTests extends AbstractOAuth20Tests {
         assertEquals(OAuth20Constants.UNSUPPORTED_RESPONSE_TYPE, modelAndView.getModel().get(OAuth20Constants.ERROR).toString());
     }
 
+    /**
+     * An implicit request that asks for its answer in the query is refused, and the error goes to the fragment, where the
+     * client of a token response type reads it; the {@code state} comes back as it was sent, its {@code &}, {@code =},
+     * {@code #} and spaces encoded, and adds no parameter.
+     *
+     * @throws Throwable the throwable
+     */
+    @Test
+    void verifyTokenErrorGoesToFragmentWithState() throws Throwable {
+        val registeredService = addRegisteredService();
+        val state = "a&access_token=forged#x=y z é";
+        val mockRequest = new MockHttpServletRequest(HttpMethod.GET.name(), CONTEXT + OAuth20Constants.AUTHORIZE_URL);
+        mockRequest.setParameter(OAuth20Constants.CLIENT_ID, registeredService.getClientId());
+        mockRequest.setParameter(OAuth20Constants.REDIRECT_URI, REDIRECT_URI);
+        mockRequest.setParameter(OAuth20Constants.RESPONSE_TYPE, OAuth20ResponseTypes.TOKEN.getType());
+        mockRequest.setParameter(OAuth20Constants.RESPONSE_MODE, "query");
+        mockRequest.setParameter(OAuth20Constants.STATE, state);
+        val redirectUrl = getRedirectUrl(performAuthorizeFlow(mockRequest));
+        assertNotNull(redirectUrl);
+        assertRedirectBaseUrl(redirectUrl, REDIRECT_URI);
+        val uri = URI.create(redirectUrl);
+        assertNull(uri.getRawQuery(), redirectUrl);
+        assertEquals(OAuth20Constants.INVALID_REQUEST, getParameterValue(uri.getRawFragment(), OAuth20Constants.ERROR));
+        assertEquals(state, getParameterValue(uri.getRawFragment(), OAuth20Constants.STATE));
+        assertNull(getParameterValue(uri.getRawFragment(), OAuth20Constants.ACCESS_TOKEN));
+    }
+
     @Test
     void verifyNoCasService() throws Throwable {
         val mockRequest = new MockHttpServletRequest(HttpMethod.GET.name(), CONTEXT + OAuth20Constants.AUTHORIZE_URL);

@@ -29,10 +29,13 @@ public class OAuth20InvalidAuthorizationResponseBuilder {
 
 
     /**
-     * Build string.
+     * Build the error response sent to the redirect URI of the request. Its {@code state} is the one of the request
+     * object, or of the pushed authorization request, when there is one, as the redirect URI is read from the request
+     * object first (RFC 9101, section 6.3), and otherwise the one of the URL or form, as it was sent.
      *
      * @param request the request
      * @return the view response
+     * @throws Exception the exception
      */
     public ModelAndView build(final HttpServletRequest request) throws Exception {
         val errorWithCallBack = Boolean.TRUE.equals(request.getAttribute(OAuth20Constants.ERROR_WITH_CALLBACK));
@@ -48,8 +51,8 @@ public class OAuth20InvalidAuthorizationResponseBuilder {
             .toString();
         val clientId = requestParameterResolver.resolveRequestParameter(request, OAuth20Constants.CLIENT_ID).orElse(StringUtils.EMPTY);
         val redirectUri = requestParameterResolver.resolveRequestParameter(request, OAuth20Constants.REDIRECT_URI).orElse(StringUtils.EMPTY);
-        val state = Optional.ofNullable(request.getParameter(OAuth20Constants.STATE))
-            .map(String::valueOf)
+        val state = requestParameterResolver.resolveEmbeddedRequestParameter(request, OAuth20Constants.STATE)
+            .or(() -> Optional.ofNullable(request.getParameter(OAuth20Constants.STATE)))
             .orElse(StringUtils.EMPTY);
 
         val params = new LinkedHashMap<String, String>();
@@ -67,7 +70,12 @@ public class OAuth20InvalidAuthorizationResponseBuilder {
     /**
      * Build response model and view. The error is sent the way a successful authorization response would be, through the
      * authorization model and view builder, so that it carries the same response parameters, such as the {@code iss}
-     * parameter an OpenID Connect provider adds (RFC 9207, section 2, which applies to error responses too).
+     * parameter an OpenID Connect provider adds (RFC 9207, section 2, which applies to error responses too), and in the
+     * same place: the response mode the application registers, which is required, else the one the request asks for,
+     * else the fragment for response types that return tokens from the authorization endpoint and the query otherwise,
+     * tokens never going in the query
+     * ({@link OAuth20ResponseModeFactory#determineResponseMode}). Each response mode encodes the parameters as values, so
+     * a {@code state} carrying {@code &}, {@code #} or {@code =} comes back to the client as it was sent.
      *
      * @param request         the request
      * @param servicesManager the services manager
@@ -87,9 +95,10 @@ public class OAuth20InvalidAuthorizationResponseBuilder {
             return OAuth20Utils.produceUnauthorizedErrorView();
         }
         LOGGER.debug("Redirecting to URL [{}] with params [{}] for clientId [{}]", redirectUrl, parameters.keySet(), clientId);
-        val responseType = requestParameterResolver.resolveResponseModeType(request);
-
-        return authorizationModelAndViewBuilder.build(registeredService, responseType, redirectUrl, parameters);
+        val responseType = requestParameterResolver.resolveRequestParameter(request, OAuth20Constants.RESPONSE_TYPE).orElse(StringUtils.EMPTY);
+        val responseMode = OAuth20ResponseModeFactory.determineResponseMode(registeredService,
+            requestParameterResolver.resolveResponseModeType(request), responseType);
+        return authorizationModelAndViewBuilder.build(registeredService, responseMode, redirectUrl, parameters);
     }
 
     /**

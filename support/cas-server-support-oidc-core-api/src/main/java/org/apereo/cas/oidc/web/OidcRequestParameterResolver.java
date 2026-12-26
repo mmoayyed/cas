@@ -92,19 +92,8 @@ public class OidcRequestParameterResolver extends DefaultOAuth20RequestParameter
      */
     @Override
     public Optional<String> resolveEmbeddedRequestParameter(final HttpServletRequest request, final String name) {
-        return resolveRequestObjectParameter(request, name)
+        return super.resolveEmbeddedRequestParameter(request, name)
             .or(() -> resolvePushedAuthorizationRequestParameter(request, name));
-    }
-
-    private Optional<String> resolveRequestObjectParameter(final HttpServletRequest request, final String name) {
-        return Optional.ofNullable(request.getParameter(OAuth20Constants.REQUEST))
-            .filter(StringUtils::isNotBlank)
-            .filter(_ -> isRequestParameterSupported(request))
-            .map(requestObject -> FunctionUtils.doAndHandle(
-                () -> resolveJwtRequestParameter(request, requestObject, name, Object.class),
-                _ -> null).get())
-            .map(Object::toString)
-            .filter(StringUtils::isNotBlank);
     }
 
     private Optional<String> resolvePushedAuthorizationRequestParameter(final HttpServletRequest request, final String name) {

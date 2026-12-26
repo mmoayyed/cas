@@ -69,15 +69,42 @@ public class OAuth20DefaultRefreshTokenFactory implements OAuth20RefreshTokenFac
             throws Throwable {
         val registeredService = OAuth20Utils.getRegisteredOAuthServiceByClientId(servicesManager, clientId);
 
-        var limitReached = false;
-        if (ticketGrantingTicket != null) {
-            val maxNumberOfTokensAllowed = getMaxNumberOfRefreshTokensAllowed(registeredService);
-            if (maxNumberOfTokensAllowed > 0) {
-                limitReached = descendantTicketsTrackingPolicy.countTicketsFor(ticketGrantingTicket, service) >= maxNumberOfTokensAllowed
-                    || ticketRegistry.countTicketsFor(service) >= maxNumberOfTokensAllowed;
-            }
-            FunctionUtils.throwIf(limitReached, () -> new IllegalArgumentException("Refresh token limit for %s is reached".formatted(service.getId())));
-        }
+        val limitReached = OAuth20Utils.isActiveTokenLimitReached(ticketRegistry, OAuth20RefreshToken.PREFIX,
+            clientId, getMaxNumberOfRefreshTokensAllowed(registeredService));
+        FunctionUtils.throwIf(limitReached, () -> new IllegalArgumentException("Refresh token limit for %s is reached".formatted(clientId)));
+        return createRefreshToken(registeredService, service, authentication, ticketGrantingTicket, scopes, resources,
+            clientId, accessToken, requestClaims, responseType, grantType, true);
+    }
+
+    @Override
+    public OAuth20RefreshToken createUncounted(final Service service,
+                                               final Authentication authentication,
+                                               final Collection<String> scopes,
+                                               final Collection<String> resources,
+                                               final String clientId,
+                                               final String accessToken,
+                                               final Map<String, Map<String, Object>> requestClaims,
+                                               final OAuth20ResponseTypes responseType,
+                                               final OAuth20GrantTypes grantType)
+            throws Throwable {
+        val registeredService = OAuth20Utils.getRegisteredOAuthServiceByClientId(servicesManager, clientId);
+        return createRefreshToken(registeredService, service, authentication, null, scopes, resources,
+            clientId, accessToken, requestClaims, responseType, grantType, false);
+    }
+
+    private OAuth20RefreshToken createRefreshToken(final OAuthRegisteredService registeredService,
+                                                   final Service service,
+                                                   final Authentication authentication,
+                                                   final Ticket ticketGrantingTicket,
+                                                   final Collection<String> scopes,
+                                                   final Collection<String> resources,
+                                                   final String clientId,
+                                                   final String accessToken,
+                                                   final Map<String, Map<String, Object>> requestClaims,
+                                                   final OAuth20ResponseTypes responseType,
+                                                   final OAuth20GrantTypes grantType,
+                                                   final boolean tracked)
+            throws Throwable {
         val codeId = ticketIdGenerator.getNewTicketId(OAuth20RefreshToken.PREFIX);
         val expirationPolicyToUse = determineExpirationPolicyForService(registeredService);
         val refreshToken = new OAuth20DefaultRefreshToken(codeId, service, authentication,
@@ -85,7 +112,9 @@ public class OAuth20DefaultRefreshTokenFactory implements OAuth20RefreshTokenFac
             scopes, clientId, accessToken, requestClaims, responseType, grantType);
         refreshToken.setResources(resources);
         FunctionUtils.doIfNotNull(service, _ -> refreshToken.setTenantId(service.getTenant()));
-        descendantTicketsTrackingPolicy.trackTicket(ticketGrantingTicket, refreshToken);
+        if (tracked) {
+            descendantTicketsTrackingPolicy.trackTicket(ticketGrantingTicket, refreshToken);
+        }
         return refreshToken;
     }
 

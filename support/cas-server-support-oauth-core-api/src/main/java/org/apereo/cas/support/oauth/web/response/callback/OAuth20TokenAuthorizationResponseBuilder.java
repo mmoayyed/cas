@@ -5,7 +5,6 @@ import org.apereo.cas.audit.AuditActionResolvers;
 import org.apereo.cas.audit.AuditResourceResolvers;
 import org.apereo.cas.audit.AuditableActions;
 import org.apereo.cas.support.oauth.OAuth20Constants;
-import org.apereo.cas.support.oauth.OAuth20ResponseModeTypes;
 import org.apereo.cas.support.oauth.OAuth20ResponseTypes;
 import org.apereo.cas.support.oauth.util.OAuth20Utils;
 import org.apereo.cas.support.oauth.web.endpoints.OAuth20ConfigurationContext;
@@ -91,10 +90,11 @@ public class OAuth20TokenAuthorizationResponseBuilder<T extends OAuth20Configura
         LOGGER.debug("Redirecting to URL [{}]", tokenRequestContext.getRedirectUri());
         val registeredService = OAuth20Utils.getRegisteredOAuthServiceByClientId(
             configurationContext.getServicesManager(), accessToken.getClientId());
-        var responseMode = tokenRequestContext.getResponseMode();
-        if (responseMode == null || responseMode == OAuth20ResponseModeTypes.NONE) {
-            responseMode = OAuth20ResponseModeTypes.FRAGMENT;
-        }
+        val responseType = tokenRequestContext.getResponseType() == null || tokenRequestContext.getResponseType() == OAuth20ResponseTypes.NONE
+            ? OAuth20ResponseTypes.TOKEN
+            : tokenRequestContext.getResponseType();
+        val responseMode = OAuth20ResponseModeFactory.determineResponseMode(registeredService,
+            tokenRequestContext.getResponseMode(), responseType.getType());
         return build(registeredService, responseMode, tokenRequestContext.getRedirectUri(), paramsToBuild);
     }
 

@@ -39,7 +39,9 @@ const assert = require("assert");
         const errorUrl = await page.url();
         await cas.log(errorUrl);
         assert(errorUrl.startsWith(redirectUrl));
-        assert(errorUrl.includes("error=invalid_request"));
+        const errorResponse = new URL(errorUrl);
+        assert(errorResponse.hash.includes("error=invalid_request"), "The error of an id_token request goes to the fragment");
+        assert(!errorResponse.search.includes("error="));
         assert(!errorUrl.includes("id_token="));
     }
     await cas.closeBrowser(browser);

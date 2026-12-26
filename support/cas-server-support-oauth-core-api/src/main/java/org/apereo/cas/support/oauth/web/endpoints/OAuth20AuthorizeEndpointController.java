@@ -11,8 +11,6 @@ import org.apereo.cas.authentication.principal.Service;
 import org.apereo.cas.services.RegisteredServiceAccessStrategyUtils;
 import org.apereo.cas.support.oauth.OAuth20Constants;
 import org.apereo.cas.support.oauth.OAuth20GrantTypes;
-import org.apereo.cas.support.oauth.OAuth20ResponseModeTypes;
-import org.apereo.cas.support.oauth.OAuth20ResponseTypes;
 import org.apereo.cas.support.oauth.events.OAuth20AuthorizationRequestEvent;
 import org.apereo.cas.support.oauth.events.OAuth20AuthorizationResponseEvent;
 import org.apereo.cas.support.oauth.profile.OAuth20UserProfile;
@@ -21,6 +19,7 @@ import org.apereo.cas.support.oauth.util.OAuth20Utils;
 import org.apereo.cas.support.oauth.web.response.OAuth20AuthorizationRequest;
 import org.apereo.cas.support.oauth.web.response.accesstoken.ext.AccessTokenRequestContext;
 import org.apereo.cas.support.oauth.web.response.callback.OAuth20AuthorizationResponseBuilder;
+import org.apereo.cas.support.oauth.web.response.callback.OAuth20ResponseModeFactory;
 import org.apereo.cas.ticket.TicketGrantingTicket;
 import org.apereo.cas.util.CollectionUtils;
 import org.apereo.cas.util.JsonUtils;
@@ -54,9 +53,6 @@ import jakarta.servlet.http.HttpServletResponse;
 @Slf4j
 @Tag(name = "OAuth")
 public class OAuth20AuthorizeEndpointController<T extends OAuth20ConfigurationContext> extends BaseOAuth20Controller<T> {
-    private static final Set<OAuth20ResponseTypes> FRAGMENT_RESPONSE_TYPES = EnumSet.of(OAuth20ResponseTypes.TOKEN,
-        OAuth20ResponseTypes.ID_TOKEN, OAuth20ResponseTypes.IDTOKEN_TOKEN, OAuth20ResponseTypes.TOKEN_IDTOKEN);
-
     public OAuth20AuthorizeEndpointController(final T oAuthConfigurationContext) {
         super(oAuthConfigurationContext);
     }
@@ -280,9 +276,8 @@ public class OAuth20AuthorizeEndpointController<T extends OAuth20ConfigurationCo
             parameters.put(OAuth20Constants.ERROR_DESCRIPTION, description);
             CollectionUtils.firstElement(requested.getAuthentication().getAttributes().get(OAuth20Constants.STATE))
                 .ifPresent(state -> parameters.put(OAuth20Constants.STATE, state.toString()));
-            val fragmentByDefault = requested.getResponseMode() == OAuth20ResponseModeTypes.NONE
-                && FRAGMENT_RESPONSE_TYPES.contains(requested.getResponseType());
-            val responseMode = fragmentByDefault ? OAuth20ResponseModeTypes.FRAGMENT : requested.getResponseMode();
+            val responseMode = OAuth20ResponseModeFactory.determineResponseMode(registeredService,
+                requested.getResponseMode(), requested.getResponseType().getType());
             val builder = registeredBuilders
                 .stream()
                 .filter(responseBuilder -> responseBuilder.supports(authzRequest))

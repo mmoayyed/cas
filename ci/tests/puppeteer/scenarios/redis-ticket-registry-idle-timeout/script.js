@@ -308,9 +308,9 @@ async function accessTokensInRedisFor(service) {
 
 /**
  * An application whose access token policy allows two active tokens gets two access tokens for its code and is refused
- * the third, as OAuth20DefaultAccessTokenFactory counts the tickets issued for the service through the Redis search index.
- * The factory only applies the limit while the single sign-on session the code was issued from is alive (it lives for 15
- * seconds here), so the session is checked after the third request. Tickets of casuser left by an earlier attempt, access
+ * the third, as OAuth20DefaultAccessTokenFactory counts the unexpired access tokens of the client, which it asks the Redis
+ * registry for by type, whatever the session or redirect URI they were issued for. The single sign-on session (it lives
+ * for 15 seconds here) is checked after the third request. Tickets of casuser left by an earlier attempt, access
  * tokens included, are removed first through the user's ticket index.
  */
 async function testMaximumActiveAccessTokens() {

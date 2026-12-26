@@ -3,6 +3,7 @@ package org.apereo.cas.ticket.registry;
 import module java.base;
 import org.apereo.cas.ticket.AuthenticationAwareTicket;
 import org.apereo.cas.ticket.Ticket;
+import com.fasterxml.jackson.annotation.JsonIgnore;
 import lombok.AllArgsConstructor;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
@@ -53,13 +54,33 @@ public class TicketRegistryQueryCriteria implements Serializable {
     private boolean exactPrincipal;
 
     /**
-     * Whether tickets are returned decoded: as asked, and always when the principal must match exactly, which only a
-     * decoded ticket can tell.
+     * A condition the decoded ticket must also meet, such as the client an OAuth token was issued to. Every registry checks
+     * it with the principal, on the decoded tickets and before the number of tickets asked for is counted, so a caller that
+     * only needs to know whether some number of tickets match asks for that number and the registry stops reading once
+     * that many match. Asking for it decodes the tickets. It is never serialized.
+     */
+    @JsonIgnore
+    @ToString.Exclude
+    private transient @Nullable Predicate<? super Ticket> filter;
+
+    /**
+     * Whether tickets are returned decoded: as asked, and always when the principal must match exactly or a filter is
+     * given, which only a decoded ticket can tell.
      *
      * @return true if tickets are decoded
      */
     public boolean isDecode() {
-        return decode || exactPrincipal;
+        return decode || exactPrincipal || filter != null;
+    }
+
+    /**
+     * Whether the decoded ticket matches the principal ({@link #matchesPrincipal(Ticket)}) and the filter, when one is given.
+     *
+     * @param ticket the decoded ticket
+     * @return true if the ticket matches the principal and the filter
+     */
+    public boolean matches(final @Nullable Ticket ticket) {
+        return matchesPrincipal(ticket) && (filter == null || (ticket != null && filter.test(ticket)));
     }
 
     /**

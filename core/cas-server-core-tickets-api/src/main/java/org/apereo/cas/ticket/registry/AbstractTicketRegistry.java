@@ -374,6 +374,54 @@ public abstract class AbstractTicketRegistry implements TicketRegistry {
             .collect(Collectors.toList());
     }
 
+    /**
+     * Answer a query of one ticket type, with no id or principal, from that type's own table, region or collection: the
+     * storage of other types is never read, and tickets of other types that share the storage are read and dropped by
+     * their prefix. The decoded tickets of the asked type that have not expired and that
+     * {@link TicketRegistryQueryCriteria#matches(Ticket)} keeps are counted until the number asked for, and decoding stops
+     * there; reading stops there too when the registry hands over a lazy stream (Cassandra, Geode, Ignite), while Google
+     * Cloud Firestore reads the documents of the type with one query. When decoding is not asked and tickets
+     * are encrypted, they are returned encoded, as {@link #query(TicketRegistryQueryCriteria)} does. The stream is
+     * closed once read.
+     *
+     * @param criteria       the criteria
+     * @param decodedTickets the decoded tickets stored for the type, possibly null where one cannot be decoded
+     * @return the tickets, decoded or encoded
+     */
+    protected List<? extends Serializable> queryTicketsOfType(final TicketRegistryQueryCriteria criteria,
+                                                             final Stream<? extends Ticket> decodedTickets) {
+        try (decodedTickets) {
+            val tickets = decodedTickets
+                .filter(Objects::nonNull)
+                .map(Ticket.class::cast)
+                .filter(ticket -> Objects.equals(criteria.getType(), ticket.getPrefix()))
+                .filter(ticket -> !ticket.isExpired())
+                .filter(criteria::matches)
+                .limit(criteria.getCount() > 0 ? criteria.getCount() : Long.MAX_VALUE)
+                .collect(Collectors.toList());
+            if (criteria.isDecode() || !isCipherExecutorEnabled()) {
+                return tickets;
+            }
+            return tickets
+                .stream()
+                .map(Unchecked.function(this::encodeTicket))
+                .filter(Objects::nonNull)
+                .collect(Collectors.toList());
+        }
+    }
+
+    /**
+     * Whether a query asks for the tickets of one known type, with no id or principal, which a registry that keeps each
+     * type in storage of its own can answer from that storage alone ({@link #queryTicketsOfType}).
+     *
+     * @param criteria the criteria
+     * @return true or false
+     */
+    protected boolean isQueryForTicketsOfType(final TicketRegistryQueryCriteria criteria) {
+        return StringUtils.isNotBlank(criteria.getType()) && ticketCatalog.find(criteria.getType()) != null
+            && StringUtils.isBlank(criteria.getId()) && StringUtils.isBlank(criteria.getPrincipal());
+    }
+
     protected long deleteSingleTicket(final Ticket ticket) {
         return 0;
     }

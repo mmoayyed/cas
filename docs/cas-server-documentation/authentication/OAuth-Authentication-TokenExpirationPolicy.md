@@ -81,9 +81,18 @@ The expiration policy of access tokens can be defined on a per application basis
 }
 ```
 
-`maxActiveTokens`, when greater than zero, caps the access tokens issued to the application. An ID token issued without
+`maxActiveTokens`, when greater than zero, caps the access tokens issued to the application. It is a quota of the
+application as a whole, shared by all its users, not a limit per user: its access tokens that have
+not expired are counted, whichever user, single sign-on session and redirect URI they were issued for, including those
+issued without a single sign-on session, such as by the client credentials, refresh token or token exchange grants, and
+a request for one more is refused. An ID token issued without
 an access token, for the `id_token` response type or by a [token exchange](OAuth-ProtocolFlow-TokenExchange.html) that
 asks for an ID token, is built from an access token that is never issued or stored, which is neither counted nor refused.
+The registration access token that [dynamic client registration](OIDC-Authentication-Dynamic-Registration.html) issues
+to the application it registers is neither counted nor refused.
+The ticket registry is asked for the access tokens to count, so a stateless ticket registry, which keeps none, applies no limit.
+Counting reads and decodes the unexpired access tokens the ticket registry holds until the limit is reached, which for most
+requests means all of them, so with a limit every token issued costs a scan of the access tokens in the ticket registry.
 
 {% endtab %}
 
@@ -127,6 +136,10 @@ The expiration policy of refresh tokens can be defined on a per application basi
   }
 }
 ```
+
+`maxActiveTokens`, when greater than zero, caps the refresh tokens issued to the application in the same way: its refresh
+tokens that have not expired are counted, whichever user, single sign-on session and redirect URI they were issued for,
+and every refresh token issued costs a scan of the refresh tokens in the ticket registry.
 
 {% endtab %}
 

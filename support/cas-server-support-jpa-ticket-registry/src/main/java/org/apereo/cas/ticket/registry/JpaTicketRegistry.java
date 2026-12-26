@@ -436,7 +436,8 @@ public class JpaTicketRegistry extends AbstractTicketRegistry {
      * they carry, and the number asked for is counted among those rather than among the rows. Expired tickets are left
      * out in both forms: rows by the expiration time stored with them, since an encoded ticket cannot tell, and decoded
      * tickets by their own expiration policy as well. The principal column holds the principal in lower case, so decoded
-     * tickets are matched against the principal again, exactly when the criteria ask for it.
+     * tickets are matched against the principal again, exactly when the criteria ask for it, and against the filter of the
+     * criteria; the database then cannot limit the rows, and the rows are read as a stream until enough tickets match.
      *
      * @param criteria the criteria
      * @return the tickets
@@ -462,7 +463,7 @@ public class JpaTicketRegistry extends AbstractTicketRegistry {
             if (StringUtils.isNotBlank(criteria.getPrincipal())) {
                 query.setParameter("principalId", digestPrincipalIdentifier(criteria.getPrincipal()));
             }
-            if (criteria.getCount() > 0 && !isCipherExecutorEnabled() && !criteria.isExactPrincipal()) {
+            if (criteria.getCount() > 0 && !isCipherExecutorEnabled() && !criteria.isExactPrincipal() && criteria.getFilter() == null) {
                 query.setMaxResults((int) Math.min(criteria.getCount(), Integer.MAX_VALUE));
             }
             query.setLockMode(LockModeType.NONE);
@@ -473,7 +474,7 @@ public class JpaTicketRegistry extends AbstractTicketRegistry {
                     .map(ticket -> criteria.isDecode() ? decodeTicket(ticket) : ticket)
                     .filter(Objects::nonNull)
                     .filter(ticket -> !ticket.isExpired())
-                    .filter(ticket -> !criteria.isDecode() || criteria.matchesPrincipal(ticket))
+                    .filter(ticket -> !criteria.isDecode() || criteria.matches(ticket))
                     .filter(ticket -> !isCipherExecutorEnabled() || criteria.getType().equals(ticket.getPrefix()))
                     .limit(criteria.getCount() > 0 ? criteria.getCount() : Long.MAX_VALUE)
                     .collect(Collectors.toList());

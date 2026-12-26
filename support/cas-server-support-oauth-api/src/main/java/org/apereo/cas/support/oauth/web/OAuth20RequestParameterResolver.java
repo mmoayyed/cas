@@ -324,7 +324,8 @@ public interface OAuth20RequestParameterResolver {
 
     /**
      * A parameter that the authorization request carries in its request object, or in the pushed authorization request it
-     * refers to with {@code request_uri}, rather than in its URL or form. Plain OAuth reads none.
+     * refers to with {@code request_uri}, rather than in its URL or form; such a value wins over the one of the URL or form
+     * (RFC 9101, section 6.3). OAuth reads the request object; OpenID Connect also reads pushed authorization requests.
      *
      * @param request the request
      * @param name    the parameter name

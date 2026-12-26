@@ -19,6 +19,8 @@ import org.apereo.cas.support.oauth.web.response.accesstoken.OAuth20TokenGenerat
 import org.apereo.cas.support.oauth.web.response.callback.OAuth20ResponseModeFactory;
 import org.apereo.cas.ticket.InvalidTicketException;
 import org.apereo.cas.ticket.OAuth20Token;
+import org.apereo.cas.ticket.Ticket;
+import org.apereo.cas.ticket.accesstoken.OAuth20AccessToken;
 import org.apereo.cas.ticket.code.OAuth20Code;
 import org.apereo.cas.ticket.refreshtoken.OAuth20RefreshToken;
 import org.apereo.cas.ticket.registry.TicketRegistry;
@@ -71,6 +73,43 @@ class OAuth20UtilsTests extends AbstractOAuth20Tests {
         registeredService.getScopes().add(OAuth20Constants.UMA_PROTECTION_SCOPE);
         assertEquals(Set.of("openid", OAuth20Constants.UMA_PROTECTION_SCOPE),
             OAuth20Utils.withoutUnregisteredPrivilegedScopes(registeredService, requested));
+    }
+
+    /**
+     * The active tokens of a client are counted as the registry streams the tokens of that kind, and reading stops once the
+     * limit is reached; tokens of other clients and the registration access token of dynamic client registration are not
+     * counted.
+     *
+     * @throws Throwable the throwable
+     */
+    @Test
+    void verifyActiveTokenLimitStopsReadingAtLimit() throws Throwable {
+        val clientId = UUID.randomUUID().toString();
+        val otherClientId = UUID.randomUUID().toString();
+        val tokens = new ArrayList<Ticket>();
+        tokens.add(createActiveAccessToken(clientId, Set.of(OAuth20Constants.CLIENT_CONFIGURATION_SCOPE)));
+        tokens.add(createActiveAccessToken(clientId, Set.of("openid")));
+        tokens.add(createActiveAccessToken(clientId, Set.of("openid")));
+        for (var i = 0; i < 50; i++) {
+            tokens.add(createActiveAccessToken(otherClientId, Set.of("openid")));
+        }
+        val read = new AtomicInteger();
+        val registry = mock(TicketRegistry.class, withSettings().defaultAnswer(CALLS_REAL_METHODS));
+        doAnswer(_ -> tokens.stream().peek(_ -> read.incrementAndGet())).when(registry).stream(any());
+
+        assertTrue(OAuth20Utils.isActiveTokenLimitReached(registry, OAuth20AccessToken.PREFIX, clientId, 2));
+        assertEquals(3, read.get());
+
+        read.set(0);
+        assertFalse(OAuth20Utils.isActiveTokenLimitReached(registry, OAuth20AccessToken.PREFIX, clientId, 3));
+        assertEquals(tokens.size(), read.get());
+        assertFalse(OAuth20Utils.isActiveTokenLimitReached(registry, OAuth20RefreshToken.PREFIX, clientId, 1));
+    }
+
+    private OAuth20AccessToken createActiveAccessToken(final String clientId, final Set<String> scopes) throws Throwable {
+        return defaultAccessTokenFactory.create(RegisteredServiceTestUtils.getService("https://app.example.org/" + clientId),
+            RegisteredServiceTestUtils.getAuthentication(), null, scopes, Set.of(), null, clientId, Map.of(),
+            OAuth20ResponseTypes.NONE, OAuth20GrantTypes.CLIENT_CREDENTIALS);
     }
 
     @Test

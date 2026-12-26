@@ -30,6 +30,9 @@ public interface RegisteredServiceOAuthAccessTokenExpirationPolicy extends Seria
      * Maximum number of active access tokens that an application
      * can receive. If the application requests more that this limit,
      * the request will be denied and the access token will not be issued.
+     * The limit is shared by all users of the application: the access tokens of the application that have not expired are counted, whichever
+     * user, single sign-on session (or none) and redirect URI they were issued for.
+     * Zero or less means no limit.
      *
      * @return number of tokens
      */

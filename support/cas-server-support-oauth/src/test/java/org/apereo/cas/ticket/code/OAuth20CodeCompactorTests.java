@@ -10,9 +10,11 @@ import org.apereo.cas.support.oauth.OAuth20Constants;
 import org.apereo.cas.support.oauth.OAuth20GrantTypes;
 import org.apereo.cas.support.oauth.OAuth20ResponseTypes;
 import org.apereo.cas.ticket.Ticket;
+import org.apereo.cas.ticket.registry.compact.CompactTicketCodec;
 import org.apereo.cas.ticket.registry.compact.TicketCompactor;
 import lombok.val;
 import org.junit.jupiter.api.Tag;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
@@ -79,6 +81,34 @@ class OAuth20CodeCompactorTests extends AbstractOAuth20Tests {
             result.getAuthentication().getAttributes().get(OAuth20Constants.REDIRECT_URI));
     }
 
+    /**
+     * The claims an OpenID Connect request asks for with the {@code claims} parameter survive the compact form, members
+     * asked for with {@code null} or with {@code essential} false included, so that the access token issued for the code
+     * releases them on a stateless deployment.
+     *
+     * @throws Throwable the throwable
+     */
+    @Test
+    void verifyRequestedClaimsAreKept() throws Throwable {
+        val clientId = UUID.randomUUID().toString();
+        servicesManager.save(getRegisteredService("https://code.oauth.org", clientId, "secret-at"));
+        val claims = requestedClaims();
+        val code = defaultOAuthCodeFactory.create(RegisteredServiceTestUtils.getService("https://code.oauth.org"),
+            RegisteredServiceTestUtils.getAuthentication(), new MockTicketGrantingTicket("casuser"),
+            Set.of("openid"), null, null, clientId, claims, OAuth20ResponseTypes.CODE, OAuth20GrantTypes.AUTHORIZATION_CODE);
+        val result = (OAuth20Code) oauth20CodeTicketCompactor.expand(oauth20CodeTicketCompactor.compact(code));
+        assertEquals(claims, result.getClaims());
+        assertNull(result.getClaims().get("userinfo").get("email"));
+        assertTrue(result.getClaims().get("userinfo").containsKey("email"));
+
+        val withoutClaims = defaultOAuthCodeFactory.create(RegisteredServiceTestUtils.getService("https://code.oauth.org"),
+            RegisteredServiceTestUtils.getAuthentication(), new MockTicketGrantingTicket("casuser"),
+            Set.of("openid"), null, null, clientId, Map.of(), OAuth20ResponseTypes.CODE, OAuth20GrantTypes.AUTHORIZATION_CODE);
+        val compacted = oauth20CodeTicketCompactor.compact(withoutClaims);
+        assertEquals(CompactTicketCodec.decode(oauth20CodeTicketCompactor.compact(code)).size() - 1, CompactTicketCodec.decode(compacted).size());
+        assertTrue(((OAuth20Code) oauth20CodeTicketCompactor.expand(compacted)).getClaims().isEmpty());
+    }
+
     static Stream<Arguments> codeProvider() {
         val tgt = new MockTicketGrantingTicket("casuser");
         val service = RegisteredServiceTestUtils.getService("https://code.oauth.org");
@@ -98,5 +128,18 @@ class OAuth20CodeCompactorTests extends AbstractOAuth20Tests {
                 tgt, Set.of("openid,profile", "email|phone", "offline#access"), "challenge,1:2#3|4", "S256",
                 "client,id:1", Map.of(), OAuth20ResponseTypes.CODE, OAuth20GrantTypes.AUTHORIZATION_CODE)
         );
+    }
+
+    private static Map<String, Map<String, Object>> requestedClaims() {
+        val userInfo = new LinkedHashMap<String, Object>();
+        userInfo.put("email", null);
+        userInfo.put("given_name", new LinkedHashMap<String, Object>(Map.of("essential", false)));
+        val idToken = new LinkedHashMap<String, Object>();
+        idToken.put("acr", new LinkedHashMap<String, Object>(Map.of("values", List.of("urn:mace:incommon:iap:silver", "mfa"))));
+        idToken.put("auth_time", new LinkedHashMap<String, Object>(Map.of("essential", true)));
+        val claims = new LinkedHashMap<String, Map<String, Object>>();
+        claims.put("userinfo", userInfo);
+        claims.put("id_token", idToken);
+        return claims;
     }
 }

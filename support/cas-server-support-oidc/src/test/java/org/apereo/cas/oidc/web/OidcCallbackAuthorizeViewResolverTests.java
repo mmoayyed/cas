@@ -156,6 +156,32 @@ class OidcCallbackAuthorizeViewResolverTests extends AbstractOidcTests {
         assertEquals(OidcConstants.LOGIN_REQUIRED, refused.getModel().get(OAuth20Constants.ERROR));
     }
 
+    /**
+     * The {@code login_required} answer to an implicit {@code prompt=none} request goes to the fragment, where the client
+     * of a token response type reads its answer, unless the request asks for another response mode.
+     */
+    @Test
+    void verifyPromptNoneWithoutProfileAnswersImplicitRequestInFragment() {
+        val registeredService = getOidcRegisteredService(UUID.randomUUID().toString(), "^https://client\\.example\\.org/cb.*");
+        servicesManager.save(registeredService);
+        val request = new MockHttpServletRequest();
+        request.addParameter(OAuth20Constants.CLIENT_ID, registeredService.getClientId());
+        request.addParameter(OAuth20Constants.REDIRECT_URI, "https://client.example.org/cb");
+        request.addParameter(OAuth20Constants.RESPONSE_TYPE, "id_token token");
+        request.addParameter(OAuth20Constants.STATE, "s1");
+        request.addParameter(OAuth20Constants.PROMPT, OidcConstants.PROMPT_NONE);
+        val url = "https://cas.org/something?" + OAuth20Constants.PROMPT + "=none";
+        val mv = callbackAuthorizeViewResolver.resolve(request, new MockHttpServletResponse(), null, url);
+        val view = assertInstanceOf(RedirectView.class, mv.getView());
+        assertTrue(mv.getModel().isEmpty());
+        val fragment = URI.create(Objects.requireNonNull(view.getUrl())).getRawFragment();
+        assertTrue(fragment.startsWith("error=login_required&state=s1"), fragment);
+
+        request.addParameter(OAuth20Constants.RESPONSE_MODE, OAuth20ResponseModeTypes.FORM_POST.getType());
+        val posted = callbackAuthorizeViewResolver.resolve(request, new MockHttpServletResponse(), null, url);
+        assertEquals(CasWebflowConstants.VIEW_ID_POST_RESPONSE, posted.getViewName());
+    }
+
     @Test
     void verifyPromptNoneWithoutProfileToLoopbackRedirectUriOnAnotherPort() {
         val registeredService = getOidcRegisteredService(UUID.randomUUID().toString(), "http://127.0.0.1:8080/callback");

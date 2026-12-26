@@ -25,6 +25,13 @@ Every OAuth relying party can define its own required response mode:
 
 Response mode variations allow CAS to alter the mechanism used for returning responses back to the client. 
 
+Authorization responses, and errors sent to the redirect URI in their place, use the response mode the relying party
+defines, which is required: the `response_mode` of the authorization request applies only when the relying party defines
+none. Without either, they use the `fragment` for response types that return tokens from the authorization endpoint, such
+as `token` or `id_token token`, and the `query` for the `code` response type. Responses that carry tokens are never sent
+in the query: a `query` response mode for them becomes the `fragment`, and `query.jwt` becomes `fragment.jwt`. A relying
+party that defines a [JWT response mode](OIDC-Authentication-JARM.html) therefore always gets JWT-secured responses.
+
 {% tabs oauthresponsemodes %}
 
 {% tab oauthresponsemodes Query %}

@@ -119,4 +119,45 @@ class OidcUnmetAuthenticationRequirementWebflowExceptionHandlerTests extends Abs
             new AuthenticationException(new MultifactorAuthenticationProviderAbsentException()), otherContext));
         assertNull(otherContext.getRequestScope().get("url"));
     }
+
+    /**
+     * The response mode the client registers is required and wins over the one the request asks for, which only applies
+     * when the client registers none; a token response type is never answered in the query, even when the client
+     * registers it.
+     *
+     * @throws Throwable the throwable
+     */
+    @Test
+    void verifyRegisteredResponseModeIsRequired() throws Throwable {
+        val clientId = UUID.randomUUID().toString();
+        val registeredService = getOidcRegisteredService(clientId, "https://oauth.example.org");
+        registeredService.setResponseMode("fragment");
+        servicesManager.save(registeredService);
+        val service = "https://localhost:8443/cas?client_id=%s&redirect_uri=https://oauth.example.org&state=af0".formatted(clientId);
+
+        val queryContext = MockRequestContext.create(applicationContext);
+        queryContext.setParameter(CasProtocolConstants.PARAMETER_SERVICE, service + "&response_type=code&response_mode=query");
+        oidcUnmetAuthenticationRequirementWebflowExceptionHandler.handle(
+            new AuthenticationException(new MultifactorAuthenticationProviderAbsentException()), queryContext);
+        val queryUrl = queryContext.getRequestScope().get("url").toString();
+        assertTrue(queryUrl.startsWith("https://oauth.example.org#error=unmet_authentication_requirements&state=af0"), queryUrl);
+
+        registeredService.setResponseMode(null);
+        servicesManager.save(registeredService);
+        val requestedContext = MockRequestContext.create(applicationContext);
+        requestedContext.setParameter(CasProtocolConstants.PARAMETER_SERVICE, service + "&response_type=code&response_mode=fragment");
+        oidcUnmetAuthenticationRequirementWebflowExceptionHandler.handle(
+            new AuthenticationException(new MultifactorAuthenticationProviderAbsentException()), requestedContext);
+        val requestedUrl = requestedContext.getRequestScope().get("url").toString();
+        assertTrue(requestedUrl.startsWith("https://oauth.example.org#error=unmet_authentication_requirements&state=af0"), requestedUrl);
+
+        registeredService.setResponseMode("query");
+        servicesManager.save(registeredService);
+        val tokenContext = MockRequestContext.create(applicationContext);
+        tokenContext.setParameter(CasProtocolConstants.PARAMETER_SERVICE, service + "&response_type=token");
+        oidcUnmetAuthenticationRequirementWebflowExceptionHandler.handle(
+            new AuthenticationException(new MultifactorAuthenticationProviderAbsentException()), tokenContext);
+        val tokenUrl = tokenContext.getRequestScope().get("url").toString();
+        assertTrue(tokenUrl.startsWith("https://oauth.example.org#error=unmet_authentication_requirements&state=af0"), tokenUrl);
+    }
 }

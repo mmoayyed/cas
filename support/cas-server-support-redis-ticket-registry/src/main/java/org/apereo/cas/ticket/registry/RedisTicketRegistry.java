@@ -589,7 +589,7 @@ public class RedisTicketRegistry extends AbstractTicketRegistry implements Clean
         if (queryCriteria.isDecode()) {
             try (val tickets = readTickets(keys)) {
                 return tickets
-                    .filter(queryCriteria::matchesPrincipal)
+                    .filter(queryCriteria::matches)
                     .filter(ticket -> !ticket.isExpired())
                     .limit(limit)
                     .collect(Collectors.toList());
@@ -641,7 +641,7 @@ public class RedisTicketRegistry extends AbstractTicketRegistry implements Clean
         }
         try (val tickets = readTickets(ticketKeysOfPrincipal(principal, queryCriteria.getType(), redisKeyGenerator))) {
             return tickets
-                .filter(queryCriteria::matchesPrincipal)
+                .filter(queryCriteria::matches)
                 .filter(ticket -> !ticket.isExpired())
                 .limit(queryCriteria.getCount() > 0 ? queryCriteria.getCount() : Long.MAX_VALUE)
                 .collect(Collectors.toList());

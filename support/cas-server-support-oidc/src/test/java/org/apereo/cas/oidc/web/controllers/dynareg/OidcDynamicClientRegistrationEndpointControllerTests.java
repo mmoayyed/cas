@@ -9,9 +9,13 @@ import org.apereo.cas.oidc.dynareg.OidcClientRegistrationRequest;
 import org.apereo.cas.oidc.jwks.OidcJsonWebKeyStoreUtils;
 import org.apereo.cas.oidc.jwks.OidcJsonWebKeyUsage;
 import org.apereo.cas.services.PairwiseOidcRegisteredServiceUsernameAttributeProvider;
+import org.apereo.cas.services.RegisteredServiceTestUtils;
+import org.apereo.cas.support.oauth.OAuth20GrantTypes;
+import org.apereo.cas.support.oauth.OAuth20ResponseTypes;
 import org.apereo.cas.support.oauth.util.OAuth20Utils;
 import org.apereo.cas.ticket.Ticket;
 import org.apereo.cas.ticket.accesstoken.OAuth20AccessToken;
+import org.apereo.cas.ticket.accesstoken.OAuth20AccessTokenFactory;
 import org.apereo.cas.ticket.registry.TicketRegistry;
 import org.apereo.cas.util.MockWebServer;
 import org.apereo.cas.util.spring.DirectObjectProvider;
@@ -514,6 +518,53 @@ class OidcDynamicClientRegistrationEndpointControllerTests {
                 new MockHttpServletResponse(), registeredService, new OidcClientRegistrationRequest());
             assertSame(resolvedToken, accessToken);
             verify(registry).getTicket(storedToken.getId(), OAuth20AccessToken.class);
+        }
+    }
+
+    @Nested
+    @TestPropertySource(properties = {
+        "cas.authn.oidc.registration.dynamic-client-registration-enabled=true",
+        "cas.authn.oidc.registration.dynamic-client-registration-mode=PROTECTED",
+        "cas.authn.oauth.access-token.max-active-tokens-allowed=1"
+    })
+    class MaxActiveTokensTests extends AbstractOidcTests {
+        /**
+         * The registration access token is not counted toward the limit of active access tokens of the client it registers:
+         * with a limit of one, the registered client still gets its one access token, and the limit applies after it.
+         *
+         * @throws Throwable the throwable
+         */
+        @Test
+        void verifyRegistrationAccessTokenIsNotCounted() throws Throwable {
+            val accessToken = getAccessToken(UUID.randomUUID().toString(), Set.of(OidcConstants.CLIENT_REGISTRATION_SCOPE));
+            ticketRegistry.addTicket(accessToken);
+            val registrationReq = """
+                {
+                   "redirect_uris": ["https://client.example.org/callback"]
+                }
+                """;
+            val response = mockMvc
+                .perform(post("/cas/oidc/" + OidcConstants.REGISTRATION_URL)
+                    .accept(MediaType.APPLICATION_JSON)
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .with(withHttpRequestProcessor())
+                    .header(HttpHeaders.AUTHORIZATION, "Bearer %s".formatted(accessToken.getId()))
+                    .content(registrationReq))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.registration_access_token").isNotEmpty())
+                .andReturn()
+                .getResponse()
+                .getContentAsString();
+            val clientId = JsonPath.read(response, "$.client_id").toString();
+
+            val factory = (OAuth20AccessTokenFactory) defaultTicketFactory.get(OAuth20AccessToken.class);
+            val service = RegisteredServiceTestUtils.getService("https://client.example.org/callback");
+            val authentication = RegisteredServiceTestUtils.getAuthentication(clientId);
+            val token = factory.create(service, authentication, List.of(OidcConstants.StandardScopes.OPENID.getScope()),
+                clientId, OAuth20ResponseTypes.NONE, OAuth20GrantTypes.CLIENT_CREDENTIALS);
+            ticketRegistry.addTicket(token);
+            assertThrows(IllegalArgumentException.class, () -> factory.create(service, authentication,
+                List.of(OidcConstants.StandardScopes.OPENID.getScope()), clientId, OAuth20ResponseTypes.NONE, OAuth20GrantTypes.CLIENT_CREDENTIALS));
         }
     }
 

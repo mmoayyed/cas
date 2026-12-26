@@ -94,4 +94,36 @@ public interface OAuth20RefreshTokenFactory extends TicketFactory {
             clientId, StringUtils.EMPTY, new HashMap<>(),
             OAuth20ResponseTypes.CODE, OAuth20GrantTypes.AUTHORIZATION_CODE);
     }
+
+    /**
+     * Create a refresh token that is not issued as a new token, such as a stateless token expanded from its compact form,
+     * which was counted when it was issued: it is neither counted toward, nor refused by, the maximum number of active
+     * refresh tokens of the client, nor tracked under a single sign-on session. This default delegates to
+     * {@link #create(Service, Authentication, Ticket, Collection, Collection, String, String, Map, OAuth20ResponseTypes, OAuth20GrantTypes)},
+     * so a factory that enforces the maximum number of active refresh tokens there must override it.
+     *
+     * @param service        the service
+     * @param authentication the authentication
+     * @param scopes         the scopes
+     * @param resources      the resources
+     * @param clientId       the client id
+     * @param accessToken    the access token
+     * @param requestClaims  the claims requested with the {@code claims} parameter
+     * @param responseType   the response type
+     * @param grantType      the grant type
+     * @return the refresh token
+     * @throws Throwable the throwable
+     */
+    default OAuth20RefreshToken createUncounted(final Service service,
+                                                final Authentication authentication,
+                                                final Collection<String> scopes,
+                                                final Collection<String> resources,
+                                                final String clientId,
+                                                final String accessToken,
+                                                final Map<String, Map<String, Object>> requestClaims,
+                                                final OAuth20ResponseTypes responseType,
+                                                final OAuth20GrantTypes grantType)
+            throws Throwable {
+        return create(service, authentication, null, scopes, resources, clientId, accessToken, requestClaims, responseType, grantType);
+    }
 }

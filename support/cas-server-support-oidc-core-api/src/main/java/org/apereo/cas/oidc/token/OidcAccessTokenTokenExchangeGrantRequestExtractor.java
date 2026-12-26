@@ -6,8 +6,6 @@ import org.apereo.cas.oidc.OidcConfigurationContext;
 import org.apereo.cas.oidc.OidcConstants;
 import org.apereo.cas.services.RegisteredServiceAccessStrategyUtils;
 import org.apereo.cas.support.oauth.OAuth20Constants;
-import org.apereo.cas.support.oauth.OAuth20GrantTypes;
-import org.apereo.cas.support.oauth.OAuth20ResponseTypes;
 import org.apereo.cas.support.oauth.OAuth20TokenExchangeTypes;
 import org.apereo.cas.support.oauth.profile.DefaultOAuth20UserProfile;
 import org.apereo.cas.support.oauth.profile.OAuth20UserProfile;
@@ -95,8 +93,7 @@ public class OidcAccessTokenTokenExchangeGrantRequestExtractor extends AccessTok
             val authentication = configurationContext.getAuthenticationBuilder().build(buildIdTokenUserProfile(claimSet), registeredService, request, service);
             val accessTokenFactory = (OAuth20AccessTokenFactory) configurationContext.getTicketFactory().get(OAuth20AccessToken.class);
             val scopes = configurationContext.getRequestParameterResolver().resolveRequestedScopes(request);
-            val accessToken = accessTokenFactory.create(service, authentication, scopes, requestingClientId,
-                OAuth20ResponseTypes.NONE, OAuth20GrantTypes.TOKEN_EXCHANGE);
+            val accessToken = accessTokenFactory.createSubjectTokenRepresentation(service, authentication, scopes, requestingClientId);
             if (identityAssertionGrant) {
                 accessToken.setExpirationPolicy(new FixedInstantExpirationPolicy(Instant.ofEpochSecond(claimSet.getExpirationTime().getValue())));
             }

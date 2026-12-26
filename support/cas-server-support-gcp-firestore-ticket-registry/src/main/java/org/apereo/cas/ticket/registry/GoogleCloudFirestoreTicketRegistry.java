@@ -295,8 +295,10 @@ public class GoogleCloudFirestoreTicketRegistry extends AbstractTicketRegistry {
 
     /**
      * The decoded tickets of one type that belong to a principal are read through the index on the principal of that
-     * type's collection, as {@link #getSessionsFor(String)} does for sessions; any other query is answered as every
-     * registry answers it. The index holds the principal in lower case, so the tickets are matched against the principal
+     * type's collection, as {@link #getSessionsFor(String)} does for sessions, and the tickets of one type, with no id or
+     * principal, with one query of that type's collection by its prefix rather than one read per document of every
+     * collection; that query returns every document of the type, and only decoding stops at the number asked for. Any
+     * other query is answered as every registry answers it. The index holds the principal in lower case, so the tickets are matched against the principal
      * again, exactly when the criteria ask for it.
      *
      * @param criteria the criteria
@@ -305,6 +307,18 @@ public class GoogleCloudFirestoreTicketRegistry extends AbstractTicketRegistry {
     @Override
     public List<? extends Serializable> query(final TicketRegistryQueryCriteria criteria) {
         val definition = StringUtils.isBlank(criteria.getType()) ? null : ticketCatalog.find(criteria.getType());
+        if (definition != null && isQueryForTicketsOfType(criteria)) {
+            val documents = FunctionUtils.doUnchecked(() -> firestore.collection(getTicketCollectionInstanceByMetadata(definition))
+                .whereEqualTo("prefix", digestIdentifier(definition.getPrefix()))
+                .get()
+                .get()
+                .getDocuments());
+            return queryTicketsOfType(criteria, documents
+                .stream()
+                .map(document -> document.toObject(GoogleCloudFirestoreTicketDocument.class))
+                .filter(Objects::nonNull)
+                .map(document -> decodeTicket(deserializeTicket(document.getJson(), document.getType()))));
+        }
         if (definition == null || !criteria.isDecode() || StringUtils.isBlank(criteria.getPrincipal())
             || StringUtils.isNotBlank(criteria.getId())) {
             return super.query(criteria);
@@ -323,7 +337,7 @@ public class GoogleCloudFirestoreTicketRegistry extends AbstractTicketRegistry {
                 .map(document -> decodeTicket(deserializeTicket(document.getJson(), document.getType())))
                 .filter(Objects::nonNull)
                 .filter(ticket -> !ticket.isExpired())
-                .filter(criteria::matchesPrincipal)
+                .filter(criteria::matches)
                 .limit(criteria.getCount() > 0 ? criteria.getCount() : Long.MAX_VALUE)
                 .collect(Collectors.toList());
         });

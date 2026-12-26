@@ -60,6 +60,12 @@ public class OAuthAccessTokenProperties implements Serializable {
      * Maximum number of active access tokens that an application
      * can receive. If the application requests more that this limit,
      * the request will be denied and the access token will not be issued.
+     * The limit is a quota of the application as a whole, shared by all its users: the access tokens
+     * of the application that have not expired are counted, whichever user, single sign-on session (or none)
+     * and redirect URI they were issued for. Counting reads and decodes the unexpired access tokens held by
+     * the ticket registry until the limit is reached, which for most requests is all of them, so a limit costs
+     * a scan of those tokens for each token issued.
+     * Zero or less means no limit. An application can define its own limit in its access token expiration policy.
      */
     private long maxActiveTokensAllowed;
 

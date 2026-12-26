@@ -8,9 +8,11 @@ import org.apereo.cas.services.RegisteredServiceTestUtils;
 import org.apereo.cas.support.oauth.OAuth20Constants;
 import org.apereo.cas.support.oauth.OAuth20GrantTypes;
 import org.apereo.cas.support.oauth.OAuth20ResponseTypes;
+import org.apereo.cas.support.oauth.services.DefaultRegisteredServiceOAuthRefreshTokenExpirationPolicy;
 import org.apereo.cas.ticket.registry.compact.TicketCompactor;
 import lombok.val;
 import org.junit.jupiter.api.Tag;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
@@ -63,6 +65,47 @@ class OAuth20RefreshTokenCompactorTests extends AbstractOAuth20Tests {
             result.getAuthentication().getAttributes().get(OAuth20Constants.DPOP_CONFIRMATION));
     }
 
+    /**
+     * The claims requested with the {@code claims} parameter survive the compact form, so that access tokens issued with
+     * the refresh token keep releasing them.
+     *
+     * @throws Throwable the throwable
+     */
+    @Test
+    void verifyRequestedClaimsAreKept() throws Throwable {
+        val clientId = UUID.randomUUID().toString();
+        servicesManager.save(getRegisteredService("https://code.oauth.org", clientId, "secret-at"));
+        val claims = requestedClaims();
+        val token = defaultRefreshTokenFactory.create(RegisteredServiceTestUtils.getService("https://code.oauth.org"),
+            RegisteredServiceTestUtils.getAuthentication(), null, Set.of("openid"), clientId, null, claims,
+            OAuth20ResponseTypes.CODE, OAuth20GrantTypes.AUTHORIZATION_CODE);
+        val result = (OAuth20RefreshToken) oauth20RefreshTokenTicketCompactor.expand(oauth20RefreshTokenTicketCompactor.compact(token));
+        assertEquals(claims, result.getClaims());
+    }
+
+    /**
+     * Expanding a stateless refresh token rebuilds a token that was counted when it was issued: the maximum number of
+     * active refresh tokens of its client is not checked again, even when the client holds as many as it may.
+     *
+     * @throws Throwable the throwable
+     */
+    @Test
+    void verifyExpandIgnoresActiveTokenLimit() throws Throwable {
+        val clientId = UUID.randomUUID().toString();
+        val registeredService = getRegisteredService("https://code.oauth.org", clientId, "secret-at");
+        registeredService.setRefreshTokenExpirationPolicy(new DefaultRegisteredServiceOAuthRefreshTokenExpirationPolicy("PT10S", 1));
+        servicesManager.save(registeredService);
+        val service = RegisteredServiceTestUtils.getService("https://code.oauth.org");
+        val token = defaultRefreshTokenFactory.create(service, RegisteredServiceTestUtils.getAuthentication(), null,
+            Set.of("openid"), clientId, null, new HashMap<>(), OAuth20ResponseTypes.CODE, OAuth20GrantTypes.AUTHORIZATION_CODE);
+        ticketRegistry.addTicket(token);
+        assertThrows(IllegalArgumentException.class, () -> defaultRefreshTokenFactory.create(service,
+            RegisteredServiceTestUtils.getAuthentication(), null, Set.of("openid"), clientId, null, new HashMap<>(),
+            OAuth20ResponseTypes.CODE, OAuth20GrantTypes.AUTHORIZATION_CODE));
+        val result = (OAuth20RefreshToken) oauth20RefreshTokenTicketCompactor.expand(oauth20RefreshTokenTicketCompactor.compact(token));
+        assertEquals(clientId, result.getClientId());
+    }
+
     static Stream<Arguments> codeProvider() {
         val service = RegisteredServiceTestUtils.getService("https://code.oauth.org");
         val authentication = RegisteredServiceTestUtils.getAuthentication();
@@ -87,5 +130,18 @@ class OAuth20RefreshTokenCompactorTests extends AbstractOAuth20Tests {
             Arguments.of(service, authentication, Set.of("Scope1"), "clientid-rt-ciba",
                 OAuth20ResponseTypes.ID_TOKEN, OAuth20GrantTypes.CIBA)
         );
+    }
+
+    private static Map<String, Map<String, Object>> requestedClaims() {
+        val userInfo = new LinkedHashMap<String, Object>();
+        userInfo.put("email", null);
+        userInfo.put("given_name", new LinkedHashMap<String, Object>(Map.of("essential", false)));
+        val idToken = new LinkedHashMap<String, Object>();
+        idToken.put("acr", new LinkedHashMap<String, Object>(Map.of("values", List.of("urn:mace:incommon:iap:silver", "mfa"))));
+        idToken.put("auth_time", new LinkedHashMap<String, Object>(Map.of("essential", true)));
+        val claims = new LinkedHashMap<String, Map<String, Object>>();
+        claims.put("userinfo", userInfo);
+        claims.put("id_token", idToken);
+        return claims;
     }
 }

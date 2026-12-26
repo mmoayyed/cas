@@ -111,6 +111,8 @@ public class OAuth20AuthorizationCodeAuthorizationResponseBuilder extends BaseOA
         CollectionUtils.firstElement(attributes.get(OAuth20Constants.NONCE)).ifPresent(nonce -> params.put(OAuth20Constants.NONCE, nonce.toString()));
         LOGGER.debug("Redirecting to URL [{}] with params [{}] for clientId [{}]", holder.getRedirectUri(), params.keySet(), holder.getClientId());
         val registeredService = OAuth20Utils.getRegisteredOAuthServiceByClientId(configurationContext.getServicesManager(), holder.getClientId());
-        return build(registeredService, holder.getResponseMode(), holder.getRedirectUri(), params);
+        val responseMode = OAuth20ResponseModeFactory.determineResponseMode(registeredService, holder.getResponseMode(),
+            Optional.ofNullable(holder.getResponseType()).map(OAuth20ResponseTypes::getType).orElse(null));
+        return build(registeredService, responseMode, holder.getRedirectUri(), params);
     }
 }

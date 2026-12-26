@@ -7,12 +7,14 @@ import org.apereo.cas.audit.AuditableActions;
 import org.apereo.cas.oidc.vc.services.OidcVerifiableCredentialPolicyUtils;
 import org.apereo.cas.services.RegisteredService;
 import org.apereo.cas.support.oauth.OAuth20Constants;
+import org.apereo.cas.support.oauth.OAuth20ResponseTypes;
 import org.apereo.cas.support.oauth.util.OAuth20Utils;
 import org.apereo.cas.support.oauth.web.endpoints.OAuth20ConfigurationContext;
 import org.apereo.cas.support.oauth.web.response.OAuth20AuthorizationRequest;
 import org.apereo.cas.support.oauth.web.response.accesstoken.ext.AccessTokenRequestContext;
 import org.apereo.cas.support.oauth.web.response.callback.OAuth20AuthorizationCodeAuthorizationResponseBuilder;
 import org.apereo.cas.support.oauth.web.response.callback.OAuth20AuthorizationModelAndViewBuilder;
+import org.apereo.cas.support.oauth.web.response.callback.OAuth20ResponseModeFactory;
 import org.apereo.cas.ticket.code.OAuth20Code;
 import org.apereo.cas.util.CollectionUtils;
 import lombok.Getter;
@@ -60,8 +62,9 @@ public class OidcVerifiableCredentialAuthorizationCodeAuthorizationResponseBuild
             params.put(OAuth20Constants.ERROR, OAuth20Constants.INVALID_AUTHORIZATION_DETAILS);
             CollectionUtils.firstElement(tokenRequestContext.getAuthentication().getAttributes().get(OAuth20Constants.STATE))
                 .ifPresent(state -> params.put(OAuth20Constants.STATE, state.toString()));
-            return build(tokenRequestContext.getRegisteredService(), tokenRequestContext.getResponseMode(),
-                tokenRequestContext.getRedirectUri(), params);
+            val responseMode = OAuth20ResponseModeFactory.determineResponseMode(tokenRequestContext.getRegisteredService(),
+                tokenRequestContext.getResponseMode(), OAuth20ResponseTypes.CODE.getType());
+            return build(tokenRequestContext.getRegisteredService(), responseMode, tokenRequestContext.getRedirectUri(), params);
         }
         return super.build(tokenRequestContext);
     }

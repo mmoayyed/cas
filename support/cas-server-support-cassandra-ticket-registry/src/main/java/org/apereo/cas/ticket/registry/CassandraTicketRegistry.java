@@ -249,8 +249,9 @@ public class CassandraTicketRegistry extends AbstractTicketRegistry implements D
 
     /**
      * The decoded tickets of one type that belong to a principal are read through the index on the principal of that
-     * type's table, as {@link #getSessionsFor(String)} does for sessions; any other query is answered as every
-     * registry answers it. The index holds the principal in lower case, so the tickets are matched against the principal
+     * type's table, as {@link #getSessionsFor(String)} does for sessions, and the tickets of one type, with no id or
+     * principal, from that type's table alone, read as a stream until the number asked for match; any other query is
+     * answered as every registry answers it. The index holds the principal in lower case, so the tickets are matched against the principal
      * again, exactly when the criteria ask for it.
      *
      * @param criteria the criteria
@@ -259,6 +260,10 @@ public class CassandraTicketRegistry extends AbstractTicketRegistry implements D
     @Override
     public List<? extends Serializable> query(final TicketRegistryQueryCriteria criteria) {
         val definition = StringUtils.isBlank(criteria.getType()) ? null : ticketCatalog.find(criteria.getType());
+        if (definition != null && isQueryForTicketsOfType(criteria)) {
+            return queryTicketsOfType(criteria, streamCassandraTicketBy(definition)
+                .map(holder -> decodeTicket(deserializeTicket(holder.getData(), holder.getType()))));
+        }
         if (definition == null || !criteria.isDecode() || StringUtils.isBlank(criteria.getPrincipal())
             || StringUtils.isNotBlank(criteria.getId())) {
             return super.query(criteria);
@@ -276,7 +281,7 @@ public class CassandraTicketRegistry extends AbstractTicketRegistry implements D
                 .map(holder -> decodeTicket(deserializeTicket(holder.getData(), holder.getType())))
                 .filter(Objects::nonNull)
                 .filter(ticket -> !ticket.isExpired())
-                .filter(criteria::matchesPrincipal)
+                .filter(criteria::matches)
                 .limit(criteria.getCount() > 0 ? criteria.getCount() : Long.MAX_VALUE)
                 .collect(Collectors.toList());
         }

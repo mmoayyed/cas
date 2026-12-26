@@ -36,7 +36,9 @@ public class OidcResponseModeFragmentJwtBuilder extends BaseOAuth20JwtResponseMo
                 val token = buildJwtResponse(registeredService, parameters);
                 val url = UriComponentsBuilder.fromUriString(redirectUrl).fragment("response=" + token).build().toUriString();
                 LOGGER.debug("Redirecting to [{}]", url);
-                return new ModelAndView(new RedirectView(url));
+                val view = new RedirectView(url);
+                view.setExpandUriTemplateVariables(false);
+                return new ModelAndView(view);
             }))
             .findFirst()
             .orElseThrow();

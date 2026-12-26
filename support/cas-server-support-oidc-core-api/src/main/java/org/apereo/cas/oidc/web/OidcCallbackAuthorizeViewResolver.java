@@ -7,11 +7,13 @@ import org.apereo.cas.oidc.util.OidcRequestSupport;
 import org.apereo.cas.services.ServicesManager;
 import org.apereo.cas.support.oauth.OAuth20Constants;
 import org.apereo.cas.support.oauth.OAuth20ResponseModeTypes;
+import org.apereo.cas.support.oauth.OAuth20ResponseTypes;
 import org.apereo.cas.support.oauth.profile.OAuth20UserProfile;
 import org.apereo.cas.support.oauth.util.OAuth20Utils;
 import org.apereo.cas.support.oauth.web.OAuth20RequestParameterResolver;
 import org.apereo.cas.support.oauth.web.response.accesstoken.ext.AccessTokenRequestContext;
 import org.apereo.cas.support.oauth.web.response.callback.OAuth20AuthorizationModelAndViewBuilder;
+import org.apereo.cas.support.oauth.web.response.callback.OAuth20ResponseModeFactory;
 import org.apereo.cas.support.oauth.web.views.OAuth20CallbackAuthorizeViewResolver;
 import org.apereo.cas.util.CollectionUtils;
 import org.apereo.cas.util.function.FunctionUtils;
@@ -109,13 +111,20 @@ public class OidcCallbackAuthorizeViewResolver implements OAuth20CallbackAuthori
                 model.put(OAuth20Constants.ERROR, OidcConstants.LOGIN_REQUIRED);
                 return new ModelAndView(new JacksonJsonView(), model);
             }
-            val responseType = pushedRequest
+            val requestedResponseMode = pushedRequest
                 .map(AccessTokenRequestContext::getResponseMode)
                 .filter(mode -> mode != OAuth20ResponseModeTypes.NONE)
                 .orElseGet(() -> oauthRequestParameterResolver.resolveResponseModeType(request));
+            val responseType = pushedRequest
+                .map(AccessTokenRequestContext::getResponseType)
+                .filter(type -> type != OAuth20ResponseTypes.NONE)
+                .map(OAuth20ResponseTypes::getType)
+                .or(() -> oauthRequestParameterResolver.resolveRequestParameter(request, OAuth20Constants.RESPONSE_TYPE))
+                .orElse(null);
+            val responseMode = OAuth20ResponseModeFactory.determineResponseMode(registeredService, requestedResponseMode, responseType);
             return FunctionUtils.doUnchecked(() -> {
                 LOGGER.warn("Unable to detect authenticated user profile for prompt-less login attempts. Redirecting to URL [{}]", redirect);
-                return authorizationModelAndViewBuilder.build(registeredService, responseType, redirect, parameters);
+                return authorizationModelAndViewBuilder.build(registeredService, responseMode, redirect, parameters);
             });
         }
         if (Boolean.TRUE.equals(request.getAttribute(OAuth20Constants.REQUEST_ATTRIBUTE_NEW_LOGIN))

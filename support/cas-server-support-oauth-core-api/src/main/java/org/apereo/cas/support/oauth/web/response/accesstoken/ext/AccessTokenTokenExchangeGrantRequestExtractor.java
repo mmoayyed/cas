@@ -241,8 +241,7 @@ public class AccessTokenTokenExchangeGrantRequestExtractor<T extends OAuth20Conf
         val accessTokenFactory = (OAuth20AccessTokenFactory) configurationContext.getTicketFactory().get(OAuth20AccessToken.class);
         val scopes = OAuth20Utils.withoutUnregisteredPrivilegedScopes(registeredService,
             configurationContext.getRequestParameterResolver().resolveRequestScopes(request));
-        val accessToken = accessTokenFactory.create(service, authentication, scopes, requestingClientId,
-            OAuth20ResponseTypes.NONE, OAuth20GrantTypes.TOKEN_EXCHANGE);
+        val accessToken = accessTokenFactory.createSubjectTokenRepresentation(service, authentication, scopes, requestingClientId);
         accessToken.setExpirationPolicy(new FixedInstantExpirationPolicy(claims.getExpirationTime().toInstant()));
         return new TokenExchangeRequest(accessToken, service, registeredService, authentication, null, claims.getIssuer());
     }

@@ -340,7 +340,7 @@ public class HazelcastTicketRegistry extends AbstractTicketRegistry {
         return documents
             .<Ticket>mapMulti((document, results) -> {
                 val ticket = toTicket(document);
-                if (ticket != null && !ticket.isExpired() && criteria.matchesPrincipal(ticket)) {
+                if (ticket != null && !ticket.isExpired() && criteria.matches(ticket)) {
                     results.accept(criteria.isDecode() ? ticket : SerializationUtils.deserialize(document.getTicket(), Ticket.class));
                 }
             })

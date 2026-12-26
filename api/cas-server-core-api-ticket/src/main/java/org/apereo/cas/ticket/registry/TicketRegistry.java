@@ -237,7 +237,10 @@ public interface TicketRegistry {
      * so callers such as the Spring session repository get an answer from every registry. The principal is matched
      * regardless of case, or exactly when the criteria ask for it ({@link TicketRegistryQueryCriteria#isExactPrincipal()}),
      * which every registry checks on the decoded tickets: callers that hand the tickets or their ids to a user or a
-     * client ask for it. The number of tickets asked for is counted among the tickets that are kept.
+     * client ask for it. The filter of the criteria ({@link TicketRegistryQueryCriteria#getFilter()}) is checked with the
+     * principal on the decoded tickets. The number of tickets asked for is counted among the tickets that are kept, and
+     * registries read the tickets as a stream, so reading stops once that many are kept; Google Cloud Firestore reads the
+     * documents of the asked type with one query, and only decoding stops there.
      * When decoding is not asked, a registry returns what it stores rather than decoded tickets: encoded tickets when
      * tickets are encrypted, or the keys under which tickets are kept, depending on the registry. The asked type, id
      * and principal are honoured either way. This default cannot reach the stored form and returns the decoded tickets;
@@ -250,7 +253,7 @@ public interface TicketRegistry {
         try (var tickets = getTickets(ticket -> Objects.equals(criteria.getType(), ticket.getPrefix())
             && (StringUtils.isBlank(criteria.getId()) || Objects.equals(criteria.getId(), ticket.getId()))
             && !ticket.isExpired()
-            && criteria.matchesPrincipal(ticket))) {
+            && criteria.matches(ticket))) {
             return tickets
                 .limit(criteria.getCount() > 0 ? criteria.getCount() : Long.MAX_VALUE)
                 .collect(Collectors.toList());
