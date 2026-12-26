@@ -16,6 +16,7 @@ import org.apereo.cas.services.CasRegisteredService;
 import org.apereo.cas.services.util.RegisteredServiceJsonSerializer;
 import org.apereo.cas.test.CasTestExtension;
 import org.apereo.cas.util.spring.boot.SpringBootTestAutoConfigurations;
+import lombok.val;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -77,6 +78,28 @@ class RestServicesConfigurationTests {
                 .header("Authorization", "Basic Og==")
                 .content(serializeRegisteredService()))
             .andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    void verifyDefinitionIsNotReadBeforeAuthentication() throws Exception {
+        for (val redirectUrl : List.of("https://example.org", "not a url",
+            "${#systemProperties['java.version'] != null ? 'not a url' : 'https://example.org'}")) {
+            val definition = """
+                {
+                  "@class": "org.apereo.cas.services.CasRegisteredService",
+                  "serviceId": "https://example.org/.+",
+                  "name": "TestService",
+                  "accessStrategy": {
+                    "@class": "org.apereo.cas.services.DefaultRegisteredServiceAccessStrategy",
+                    "unauthorizedRedirectUrl": "%s"
+                  }
+                }
+                """.formatted(redirectUrl);
+            mockMvc.perform(post("/v1/services")
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .content(definition))
+                .andExpect(status().isUnauthorized());
+        }
     }
 
     private static String serializeRegisteredService() {

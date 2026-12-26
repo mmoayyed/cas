@@ -5,6 +5,7 @@ import org.apereo.cas.authentication.AuthenticationException;
 import org.apereo.cas.authentication.AuthenticationManager;
 import org.apereo.cas.authentication.AuthenticationTransaction;
 import org.apereo.cas.authentication.CoreAuthenticationTestUtils;
+import org.apereo.cas.services.RegisteredService;
 import org.apereo.cas.services.RegisteredServiceTestUtils;
 import org.apereo.cas.services.ServicesManager;
 import org.apereo.cas.services.util.RegisteredServiceJsonSerializer;
@@ -20,7 +21,6 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.context.support.StaticApplicationContext;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
-import org.springframework.http.converter.json.JacksonJsonHttpMessageConverter;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultMatcher;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
@@ -72,20 +72,28 @@ class RegisteredServiceResourceTests {
         runTest(null, null, "test:test", status().isForbidden());
     }
 
+    @Test
+    void checkRegisteredServiceIsMalformed() throws Throwable {
+        configureMockMvcFor(getRegisteredServiceResource("memberOf", "admin"))
+            .perform(post("/cas/v1/services")
+                .contentType(MediaType.APPLICATION_JSON)
+                .header(HttpHeaders.AUTHORIZATION, "Basic " + EncodingUtils.encodeBase64("test:test"))
+                .content("{\"@class\": \"unknown\"}"))
+            .andExpect(status().isBadRequest());
+        verify(servicesManager, never()).save(any(RegisteredService.class));
+    }
+
     private static MockMvc configureMockMvcFor(final RegisteredServiceResource registeredServiceResource) {
-        val appCtx = new StaticApplicationContext();
-        appCtx.refresh();
-        val mapper = new RegisteredServiceJsonSerializer(appCtx).getJsonMapper();
-        val converter = new JacksonJsonHttpMessageConverter(mapper);
         return MockMvcBuilders.standaloneSetup(registeredServiceResource)
             .defaultRequest(get("/")
                 .contextPath("/cas")
                 .contentType(MediaType.APPLICATION_JSON))
-            .setMessageConverters(converter)
             .build();
     }
 
     private RegisteredServiceResource getRegisteredServiceResource(final String attrName, final String attrValue) throws Throwable {
+        val appCtx = new StaticApplicationContext();
+        appCtx.refresh();
         val mgmr = mock(AuthenticationManager.class);
         lenient().when(mgmr.authenticate(argThat(new AuthenticationCredentialMatcher("test"))))
             .thenReturn(CoreAuthenticationTestUtils.getAuthentication());
@@ -94,7 +102,7 @@ class RegisteredServiceResourceTests {
         val authSystemSupport = CoreAuthenticationTestUtils.getAuthenticationSystemSupport(mgmr, servicesManager);
         return new RegisteredServiceResource(authSystemSupport,
             RegisteredServiceTestUtils.getWebApplicationServiceFactory(),
-            servicesManager, attrName, attrValue);
+            servicesManager, attrName, attrValue, new RegisteredServiceJsonSerializer(appCtx));
     }
 
     private void runTest(final String attrName, final String attrValue, final String credentials,

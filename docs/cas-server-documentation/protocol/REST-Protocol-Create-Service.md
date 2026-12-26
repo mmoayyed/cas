@@ -39,4 +39,5 @@ POST /cas/v1/services HTTP/1.0
 }
 ```
 
-A successful response will produce a `200` status code in return.
+A successful response will produce a `200` status code in return. The definition is only read once the caller is authenticated
+and authorized; a definition that cannot be read produces a `400` status code.

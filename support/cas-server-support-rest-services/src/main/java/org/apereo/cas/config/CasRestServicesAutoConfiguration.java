@@ -20,7 +20,6 @@ import org.springframework.cloud.context.config.annotation.RefreshScope;
 import org.springframework.context.ConfigurableApplicationContext;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.ScopedProxyMode;
-import org.springframework.http.converter.json.JacksonJsonHttpMessageConverter;
 
 /**
  * This is {@link CasRestServicesAutoConfiguration}.
@@ -32,16 +31,11 @@ import org.springframework.http.converter.json.JacksonJsonHttpMessageConverter;
 @ConditionalOnFeatureEnabled(feature = CasFeatureModule.FeatureCatalog.ServiceRegistry, module = "rest")
 @AutoConfiguration
 public class CasRestServicesAutoConfiguration {
-    @Bean
-    public JacksonJsonHttpMessageConverter mappingJackson2HttpMessageConverter(
-        final ConfigurableApplicationContext applicationContext) {
-        val serializer = new RegisteredServiceJsonSerializer(applicationContext);
-        return new JacksonJsonHttpMessageConverter(serializer.getJsonMapper());
-    }
 
     @Bean
     @RefreshScope(proxyMode = ScopedProxyMode.DEFAULT)
     public RegisteredServiceResource registeredServiceResourceRestController(
+        final ConfigurableApplicationContext applicationContext,
         final CasConfigurationProperties casProperties,
         @Qualifier(WebApplicationService.BEAN_NAME_FACTORY)
         final ServiceFactory<WebApplicationService> webApplicationServiceFactory,
@@ -56,6 +50,7 @@ public class CasRestServicesAutoConfiguration {
                 + "This is likely due to misconfiguration in CAS settings where the attribute name/value definition is absent");
         }
         return new RegisteredServiceResource(authenticationSystemSupport, webApplicationServiceFactory,
-            servicesManager, rest.getAttributeName(), rest.getAttributeValue());
+            servicesManager, rest.getAttributeName(), rest.getAttributeValue(),
+            new RegisteredServiceJsonSerializer(applicationContext));
     }
 }

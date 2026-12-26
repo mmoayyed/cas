@@ -15,6 +15,7 @@ import org.apereo.cas.util.CollectionUtils;
 import org.apereo.cas.util.LoggingUtils;
 import org.apereo.cas.util.RegexUtils;
 import org.apereo.cas.util.function.FunctionUtils;
+import org.apereo.cas.util.serialization.StringSerializer;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.media.Content;
 import io.swagger.v3.oas.annotations.media.Schema;
@@ -59,12 +60,15 @@ public class RegisteredServiceResource {
 
     private final String attributeValue;
 
+    private final StringSerializer<RegisteredService> registeredServiceSerializer;
+
     /**
-     * Create new service.
+     * Create new service. The definition is only read, and the expressions in it evaluated, once the caller is
+     * authenticated and authorized to register services.
      *
-     * @param service  the service
-     * @param request  the request
-     * @param response the response
+     * @param definition the service definition
+     * @param request    the request
+     * @param response   the response
      * @return {@link ResponseEntity} representing RESTful response
      */
     @PostMapping(value = "/v1/services", consumes = MediaType.APPLICATION_JSON_VALUE)
@@ -77,15 +81,19 @@ public class RegisteredServiceResource {
                 schema = @Schema(implementation = RegisteredService.class)
             )
         ))
-    public ResponseEntity<String> createService(@RequestBody final RegisteredService service,
+    public ResponseEntity<String> createService(@RequestBody final String definition,
                                                 final HttpServletRequest request,
                                                 final HttpServletResponse response) {
         try {
             val auth = authenticateRequest(request);
             if (auth == null) {
-                throw new AuthenticationException("Unable to authenticate request to register service " + service.getName());
+                throw new AuthenticationException("Unable to authenticate request to register service");
             }
             if (isAuthenticatedPrincipalAuthorized(auth)) {
+                val service = registeredServiceSerializer.from(definition);
+                if (service == null) {
+                    return new ResponseEntity<>("Service definition is not valid", HttpStatus.BAD_REQUEST);
+                }
                 this.servicesManager.save(service);
                 return new ResponseEntity<>(HttpStatus.OK);
             }
