@@ -267,6 +267,27 @@ as a [Graal VM native image](../installation/GraalVM-NativeImage-Installation.ht
 The collection of end-to-end [browser tests based on Puppeteer](../../developer/Test-Process.html) have selectively switched
 to build and verify Graal VM native images and we plan to extend the coverage to all such scenarios in the coming releases.
 
+### Build & Publishing
+{: data-area="project"}
+
+- {: .changed data-area="project"} SNAPSHOT builds published to Maven Central no longer include the javadoc and tests
+  jars of each module and are no longer signed, which makes publishing them much faster. Releases still include both
+  jars and remain signed.
+- {: .changed data-area="project"} CAS builds and deployments carry fewer libraries. Deployments that keep data in a
+  relational database no longer ship the Hibernate Ant and reverse engineering tools, with the Eclipse compiler and
+  platform libraries they bring; only the [CAS command-line shell](../installation/Configuring-Commandline-Shell.html)
+  uses them, to generate database schemas. The [admin dashboard](../installation/Admin-Dashboard.html) ships Mermaid as
+  the single bundled script it serves instead of about a hundred WebJARs, and
+  [Hazelcast discovery with Apache jclouds](../ticketing/Hazelcast-Ticket-Registry-AutoDiscovery-Apache-JClouds.html) no
+  longer carries an outdated copy of the Google Compute Engine provider or a second Bouncy Castle provider. An unused
+  OkHttp 2 client is gone, and tests no longer put the Apache Pulsar client and other unused test libraries on the
+  class path of every module.
+- {: .fixed data-area="project"} The manifests of CAS libraries and web applications name the commit they were built from; a
+  clean build used to record no commit and later builds the previous one. [Builds](../../developer/Build-Process.html)
+  that include Git information no longer make Gradle discard its configuration cache, and running CAS from the build picks
+  its [debugger port](../../developer/Build-Process.html#remote-debugging) at every start, so a port that was taken in the
+  meantime no longer stops it.
+
 ### Testing Strategy
 {: data-area="project"}
 
@@ -410,7 +431,7 @@ only helped with encryption on, and cost more memory without it.
 These numbers come from single runs on one machine and show orders of magnitude rather than predict a deployment.
 
 ### OAuth & OpenID Connect
-{: .fixed data-area="oidc"}
+{: data-area="oidc"}
 
 - {: .fixed data-area="oidc"} The [JWT bearer grant](../authentication/OIDC-Authentication-JWT-Bearer.html) is refused with
   `unauthorized_client` for an application whose supported grant types leave it out. An application registered from a
@@ -542,6 +563,9 @@ These numbers come from single runs on one machine and show orders of magnitude 
   authorization requests keep the redirect URI that the token request must use.
 - {: .fixed data-area="oidc"} OAuth sends an authorization error back only to a redirect URI registered for the client,
   and refuses the request otherwise. The consent screen shows scope and claim names and descriptions as plain text.
+- {: .changed data-area="authentication"} [Token login](../authentication/JWT-Authentication.html) with an OpenID Connect ID
+  token checks the lifetime of the token, and refuses other tokens that CAS signs with the same keys. Access tokens
+  are accepted as long as the ticket registry has them.
 
 ### SAML2 Service Provider Metadata
 {: .fixed data-area="saml"}
@@ -800,7 +824,7 @@ The [MCP server](../installation/Admin-MCP-Server.html) offers more tools, promp
   other server facts.
 
 ### Service Registries
-{: .fixed data-area="services"}
+{: data-area="services"}
 
 - {: .fixed} The Git repositories behind the [Git service registry](../services/Git-Service-Management.html) and SAML2
   metadata always check out the configured branch, never a tag of the same name, and an existing clone switches to a newly
@@ -815,6 +839,9 @@ The [MCP server](../installation/Admin-MCP-Server.html) offers more tools, promp
 - {: .fixed} Applications looked up through the service index, such as OAuth and OpenID Connect clients by their client
   id, are no longer missed for a moment while services reload on schedule, which could fail a token or profile request
   with `401` or an error under load.
+- {: .changed data-area="services"} The [REST API](../protocol/REST-Protocol-Create-Service.html) that registers applications
+  reads the submitted definition after it has authenticated and authorized the caller, and no longer changes how the
+  other endpoints of CAS read JSON.
 
 ### Authentication Throttling
 {: data-area="authentication"}
@@ -963,6 +990,8 @@ The [MCP server](../installation/Admin-MCP-Server.html) offers more tools, promp
   initial access tokens, pushed authorization requests and verifiable credential presentation results. Other OpenID
   Connect `GET` requests, such as fetching keys or user profiles with an expired token, are no longer throttled or
   counted as failures.
+- {: .fixed data-area="authentication"} [Rate limiting](../mfa/Simple-Multifactor-Authentication-RateLimiting.html) of simple
+  multifactor authentication counts every token that a user submits, including those that do not exist.
 
 ### SPNEGO
 {: data-area="authentication"}
@@ -1064,26 +1093,15 @@ The [MCP server](../installation/Admin-MCP-Server.html) offers more tools, promp
   the JWT of the mobile device to the browser. The browser receives a short-lived reference that is only good for the
   login attempt that displayed the code, and clients can only subscribe to a channel by its exact name. Customized login pages keep
   working; the device identifier they used to submit is no longer needed.
-- {: .changed data-area="authentication"} [Token login](../authentication/JWT-Authentication.html) with an OpenID Connect ID
-  token checks the lifetime of the token, and refuses other tokens that CAS signs with the same keys. Access tokens
-  are accepted as long as the ticket registry has them.
 - {: .fixed data-area="authentication"} [WebFinger discovery](../authentication/OIDC-Authentication-WebFinger.html) for OpenID
   Connect answers quickly however long the requested resource is, and logs it as a single, shortened line. If you
   define `cas.authn.oidc.webfinger.resource-pattern`{: .cas-setting} yourself, compare it with the new default.
-- {: .fixed data-area="authentication"} [Rate limiting](../mfa/Simple-Multifactor-Authentication-RateLimiting.html) of simple
-  multifactor authentication counts every token that a user submits, including those that do not exist.
 - {: .changed data-area="operations"} The last step of [account registration](../registration/Account-Registration-Requests.html)
   only accepts the password and security questions; additional fields belong in the registration metadata. Registration
   through [SCIM](../registration/Account-Registration-Provisioning-SCIM.html) only creates accounts and fails when the
   username is taken. Custom provisioners used for it must implement creating an account without updating one.
-- {: .changed data-area="services"} The [REST API](../protocol/REST-Protocol-Create-Service.html) that registers applications
-  reads the submitted definition after it has authenticated and authorized the caller, and no longer changes how the
-  other endpoints of CAS read JSON.
 - {: .fixed data-area="operations"} Email and text messages insert the values of their placeholders as they are. A value that
   itself looks like a placeholder or an expression is no longer evaluated.
-- {: .changed data-area="project"} SNAPSHOT builds published to Maven Central no longer include the javadoc and tests
-  jars of each module and are no longer signed, which makes publishing them much faster. Releases still include both
-  jars and remain signed.
 - {: .fixed data-area="operations"} The [audit log](../audits/Audits.html) escapes line breaks and other control
   characters in the values it writes as lines of text, so that a value a client supplies, such as a username, can no
   longer forge audit entries of its own. A failed [basic authentication](../authentication/Basic-Authentication.html)
@@ -1122,22 +1140,8 @@ The [MCP server](../installation/Admin-MCP-Server.html) offers more tools, promp
   deployment: replica set members, standalone servers and the routers of sharded deployments. Each server is listed once
   with the features that use it, and a deployment that cannot be reached is shown as unavailable with the reason. Server-side HTTP sessions and the MongoDb configuration source, which keep their own connections, are not
   included.
-- {: .changed data-area="project"} CAS builds and deployments carry fewer libraries. Deployments that keep data in a
-  relational database no longer ship the Hibernate Ant and reverse engineering tools, with the Eclipse compiler and
-  platform libraries they bring; only the [CAS command-line shell](../installation/Configuring-Commandline-Shell.html)
-  uses them, to generate database schemas. The [admin dashboard](../installation/Admin-Dashboard.html) ships Mermaid as
-  the single bundled script it serves instead of about a hundred WebJARs, and
-  [Hazelcast discovery with Apache jclouds](../ticketing/Hazelcast-Ticket-Registry-AutoDiscovery-Apache-JClouds.html) no
-  longer carries an outdated copy of the Google Compute Engine provider or a second Bouncy Castle provider. An unused
-  OkHttp 2 client is gone, and tests no longer put the Apache Pulsar client and other unused test libraries on the
-  class path of every module.
 - {: .changed data-area="configuration"} [Spring Cloud Kubernetes](../configuration/Configuration-Server-Management-SpringCloud-Kubernetes.html)
   reads `ConfigMap`s and `Secret`s through the Kubernetes client's built-in Java HTTP client rather than Vert.x, and no
   longer carries a second Kubernetes client for service discovery, which CAS did not use.
-- {: .fixed data-area="project"} The manifests of CAS libraries and web applications name the commit they were built from; a
-  clean build used to record no commit and later builds the previous one. [Builds](../../developer/Build-Process.html)
-  that include Git information no longer make Gradle discard its configuration cache, and running CAS from the build picks
-  its [debugger port](../../developer/Build-Process.html#remote-debugging) at every start, so a port that was taken in the
-  meantime no longer stops it.
 
 {% include release-footer.html %}
