@@ -397,10 +397,58 @@ class ThrottledSubmissionFailureRecordingTests {
     }
 
     /**
+     * The counts of the store are kept for fifteen seconds and shared by the checks and gauges read in that time, and a
+     * store that cannot be read is remembered as such, and the health down, for as long; both are counted again once
+     * that time has passed, and a store that can be read again is up.
+     */
+    @Test
+    @SuppressWarnings("unchecked")
+    void verifyStatisticsAreKeptForAWhile() {
+        val store = (ThrottledSubmissionsStore<ThrottledSubmission>) mock(ThrottledSubmissionsStore.class);
+        when(store.count()).thenReturn(5L, 7L).thenThrow(new IllegalStateException("unreachable")).thenReturn(9L);
+        when(store.countLocked()).thenReturn(2L);
+        val statistics = new ThrottledSubmissionsStatistics(new StaticListableBeanFactory(Map.of("store", store))
+            .getBeanProvider(ResolvableType.forClassWithGenerics(ThrottledSubmissionsStore.class, ThrottledSubmission.class)));
+        val health = new AuthenticationThrottlingHealthIndicator(statistics, applicationContext.getBean(CasConfigurationProperties.class));
+        val start = Instant.now(Clock.systemUTC());
+        val at = (LongFunction<Clock>) seconds -> Clock.fixed(start.plusSeconds(seconds), ZoneOffset.UTC);
+
+        statistics.setClock(at.apply(0));
+        assertEquals(5, statistics.getRecords());
+        assertEquals(2, statistics.getLockedRecords());
+        statistics.setClock(at.apply(14));
+        assertEquals(5, statistics.getRecords());
+        assertEquals(5L, Objects.requireNonNull(health.health()).getDetails().get("records"));
+        verify(store, times(1)).count();
+
+        statistics.setClock(at.apply(16));
+        assertEquals(7, statistics.getRecords());
+        verify(store, times(2)).count();
+
+        statistics.setClock(at.apply(32));
+        val down = Objects.requireNonNull(health.health());
+        assertEquals(Status.DOWN, down.getStatus());
+        assertEquals(IllegalStateException.class.getSimpleName(), down.getDetails().get("error"));
+        statistics.setClock(at.apply(46));
+        assertTrue(Double.isNaN(statistics.getRecords()));
+        assertTrue(Double.isNaN(statistics.getLockedRecords()));
+        assertEquals(Status.DOWN, Objects.requireNonNull(health.health()).getStatus());
+        verify(store, times(3)).count();
+
+        statistics.setClock(at.apply(48));
+        val up = Objects.requireNonNull(health.health());
+        assertEquals(Status.UP, up.getStatus());
+        assertEquals(9L, up.getDetails().get("records"));
+        assertEquals(2L, up.getDetails().get("locked"));
+        verify(store, times(4)).count();
+    }
+
+    /**
      * A user whose failures turn into a throttle is told by email in the background, once for as long as its locks
      * are remembered however many of its keys lock; a record without a username, or a user without attributes, is not
      * told, and nothing is looked up while no email or SMS settings are defined. A client address that is no IP
-     * address, as a request header may carry, is told as unknown, and the values of an HTML email are escaped.
+     * address, as a request header may carry, is told as unknown, as is the lock of the count of a username from every
+     * client address, which names no address, and the values of an HTML email are escaped.
      *
      * @throws Throwable the throwable
      */
@@ -436,6 +484,17 @@ class ThrottledSubmissionFailureRecordingTests {
             new StaticListableBeanFactory(Map.of("manager", manager)).getBeanProvider(CommunicationsManager.class),
             new StaticListableBeanFactory(Map.of("repository", silent)).getBeanProvider(PersonAttributeDao.class)).receive(locked);
         verify(silent, after(500).never()).getPerson(anyString());
+
+        val accountManager = mock(CommunicationsManager.class);
+        when(accountManager.isMailSenderDefined()).thenReturn(true);
+        val accountRepository = mock(PersonAttributeDao.class);
+        when(accountRepository.getPerson("merry")).thenReturn(person);
+        new ThrottledSubmissionNotificationReceiver(properties,
+            new StaticListableBeanFactory(Map.of("manager", accountManager)).getBeanProvider(CommunicationsManager.class),
+            new StaticListableBeanFactory(Map.of("repository", accountRepository)).getBeanProvider(PersonAttributeDao.class))
+            .receive(locked.withKey(ThrottledSubmission.ACCOUNT_KEY_PREFIX + "merry").withUsername("merry").withClientIpAddress(null));
+        verify(accountManager, timeout(5000)).email(argThat(request ->
+            Strings.CS.equals(request.getBody(), "Locked merry from unknown after 3 failures")));
 
         val html = new CasConfigurationProperties();
         html.getAuthn().getThrottle().getMail().setFrom("cas@example.org").setSubject("Locked").setHtml(true)
@@ -523,6 +582,43 @@ class ThrottledSubmissionFailureRecordingTests {
             assertEquals(429, elsewhere.getStatus());
             assertTrue(Long.parseLong(Objects.requireNonNull(elsewhere.getHeader(HttpHeaders.RETRY_AFTER))) > 30);
             assertTrue(throttle.preHandle(newUserRequest("10.91.0.3", "someone-" + username), new MockHttpServletResponse(), throttle));
+        } finally {
+            ClientInfoHolder.setClientInfo(previous);
+        }
+    }
+
+    /**
+     * Failures of a username from every client address that reach the account threshold lock the count of the username
+     * once in its window, until the window closes: the receivers get the locked count, which carries the username and no
+     * client address, once however many addresses are refused, the lock is counted, and the client still waits until
+     * the window closes.
+     */
+    @Test
+    void verifyAccountThrottleLocksOncePerWindow() {
+        val previous = ClientInfoHolder.getClientInfo();
+        try {
+            val username = "smeagol-" + UUID.randomUUID();
+            val accountKey = ThrottledSubmission.ACCOUNT_KEY_PREFIX + username;
+            throttle.afterCompletion(newUserRequest("10.96.0.1", username), newResponse(401), throttle, null);
+            throttle.afterCompletion(newUserRequest("10.96.0.2", username), newResponse(401), throttle, null);
+            val counted = Objects.requireNonNull(throttleSubmissionStore.get(accountKey));
+            assertNull(counted.getExpiration());
+            val locksBefore = counted(AuthenticationThrottlingMetrics.LOCKS);
+            for (var address = 3; address < 6; address++) {
+                val refused = new MockHttpServletResponse();
+                assertFalse(throttle.preHandle(newUserRequest("10.96.0." + address, username), refused, throttle));
+                assertEquals(429, refused.getStatus());
+                assertTrue(Long.parseLong(Objects.requireNonNull(refused.getHeader(HttpHeaders.RETRY_AFTER))) > 30);
+            }
+            assertEquals(1, receiver.countFor(accountKey));
+            val locked = Objects.requireNonNull(receiver.lastFor(accountKey));
+            assertEquals(username, locked.getUsername());
+            assertNull(locked.getClientIpAddress());
+            assertEquals(1, locked.getLocks());
+            val windowEnd = ThrottledSubmissionsStore.getWindowEnd(counted, Duration.ofHours(1));
+            assertEquals(windowEnd, locked.getExpiration().toInstant());
+            assertEquals(windowEnd, Objects.requireNonNull(throttleSubmissionStore.get(accountKey)).getExpiration().toInstant());
+            assertTrue(counted(AuthenticationThrottlingMetrics.LOCKS) - locksBefore >= 1);
         } finally {
             ClientInfoHolder.setClientInfo(previous);
         }

@@ -10,7 +10,8 @@ category: Authentication
 Throttled authentication attempts may be handed down to an LDAP server that would update the user record to reflect
 the status of the locked account. Once failed attempts for a username are throttled, CAS locates the account in LDAP and
 writes the account-locked value into the attribute that represents the account-locked status. This happens once when the
-failures turn into a throttle, not on every failed attempt. By default the attribute is the one the LDAP password policy
+failures turn into a throttle, not on every failed attempt, and also when the failures of the username from every client
+address reach their own threshold. By default the attribute is the one the LDAP password policy
 uses to record when an account was locked, and CAS writes the time of the lock, so that the directory unlocks the account
 once the lockout duration of its password policy has passed. The attribute and the value can be defined through CAS
 properties, for instance a boolean attribute and `true`, or the password policy's value for a lock that stays until an

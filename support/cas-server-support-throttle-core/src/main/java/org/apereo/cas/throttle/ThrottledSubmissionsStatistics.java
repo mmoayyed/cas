@@ -4,6 +4,7 @@ import module java.base;
 import org.apereo.cas.web.support.ThrottledSubmission;
 import org.apereo.cas.web.support.ThrottledSubmissionsStore;
 import lombok.RequiredArgsConstructor;
+import lombok.Setter;
 import lombok.val;
 import org.jspecify.annotations.Nullable;
 import org.springframework.beans.factory.ObjectProvider;
@@ -26,6 +27,9 @@ public class ThrottledSubmissionsStatistics {
 
     private final AtomicReference<Counted> counted = new AtomicReference<>();
 
+    @Setter
+    private Clock clock = Clock.systemUTC();
+
     /**
      * The counts of the store, counted again once they, or the failure to count them, are older than a few seconds.
      *
@@ -33,7 +37,7 @@ public class ThrottledSubmissionsStatistics {
      * @throws RuntimeException the failure to read the store, as it was last counted
      */
     public Counts getCounts() {
-        val now = Instant.now(Clock.systemUTC());
+        val now = Instant.now(clock);
         val latest = Optional.ofNullable(counted.get())
             .filter(entry -> entry.at().plus(COUNTS_LIFETIME).isAfter(now))
             .orElseGet(() -> {
@@ -95,10 +99,10 @@ public class ThrottledSubmissionsStatistics {
             val store = throttledSubmissionsStore.getObject();
             val records = store.count();
             val locked = store.countLocked();
-            val now = Instant.now(Clock.systemUTC());
+            val now = Instant.now(clock);
             return new Counted(new Counts(store.getClass().getSimpleName(), records, locked, now), null, now);
         } catch (final Exception e) {
-            return new Counted(null, e instanceof final RuntimeException failure ? failure : new IllegalStateException(e), Instant.now(Clock.systemUTC()));
+            return new Counted(null, e instanceof final RuntimeException failure ? failure : new IllegalStateException(e), Instant.now(clock));
         }
     }
 

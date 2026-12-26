@@ -45,7 +45,9 @@ public class CasThrottleTools {
      */
     @McpTool(description = "Find failed login attempts that CAS authentication throttling is tracking, and whether each one is "
         + "throttled (locked out) right now: username, client IP address, tenant, how many failures and locks, the first and "
-        + "last failure, the endpoint of the last failure and the end of the lock. "
+        + "last failure, the endpoint of the last failure and the end of the lock. A failed administrative or MCP login is "
+        + "throttled by client address alone: its record has no username, only the attemptedUsername it named, which "
+        + "finding or releasing that username does not match. "
         + "Also reports the failure threshold, range and lock window. Covers every throttle store: in memory, Hazelcast, "
         + "a database, MongoDB or Redis. At most " + MAX_RECORDS + " records are returned, most recent first."
         + CasMcpToolDescriptions.UNTRUSTED_DATA,
@@ -85,7 +87,8 @@ public class CasThrottleTools {
             });
         val logins = newest.stream()
             .sorted(NEWEST_LAST.reversed())
-            .map(submission -> new ThrottledLogin(submission.getUsername(), submission.getClientIpAddress(), submission.getTenant(),
+            .map(submission -> new ThrottledLogin(submission.getUsername(), submission.getAttemptedUsername(),
+                submission.getClientIpAddress(), submission.getTenant(),
                 submission.getFailures(), format(submission.getFirstFailure()), submission.getLocks(), submission.getEndpoint(),
                 format(submission.getValue()), format(submission.getExpiration()),
                 submission.isStillInExpirationWindow()
@@ -121,7 +124,8 @@ public class CasThrottleTools {
     }
 
     @JsonInclude(JsonInclude.Include.NON_NULL)
-    public record ThrottledLogin(@Nullable String username, @Nullable String clientIpAddress, @Nullable String tenant,
+    public record ThrottledLogin(@Nullable String username, @Nullable String attemptedUsername,
+                                 @Nullable String clientIpAddress, @Nullable String tenant,
                                  int failures, @Nullable String firstFailure, int locks, @Nullable String endpoint,
                                  @Nullable String lastFailure,
                                  @Nullable String lockedUntil, boolean throttled) {

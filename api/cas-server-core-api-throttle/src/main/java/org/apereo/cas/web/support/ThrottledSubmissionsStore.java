@@ -177,6 +177,17 @@ public interface ThrottledSubmissionsStore<T extends ThrottledSubmission> {
     Stream<T> entries();
 
     /**
+     * Get at most the given number of entries. Stores that read from a database override it to limit the read itself,
+     * so that a listing never loads the whole store.
+     *
+     * @param limit the most entries to return
+     * @return the stream
+     */
+    default Stream<T> entries(final long limit) {
+        return limit <= 0 ? Stream.empty() : entries().limit(limit);
+    }
+
+    /**
      * Whether the failures recorded for the key throttle its next attempt (see
      * {@link #isThrottling(ThrottledSubmission, int, Duration)}), under the threshold and failure range the store is
      * configured with.
@@ -318,7 +329,9 @@ public interface ThrottledSubmissionsStore<T extends ThrottledSubmission> {
     /**
      * Find the records of a username, of a client address, or of both, by the username as throttling compares
      * usernames, regardless of case, accents and spacing, and the address as recorded. A criterion that is not given
-     * matches every record. Stores that index either look the records up rather than reading every record.
+     * matches every record. Stores that index either look the records up rather than reading every record. Records of a
+     * client address alone carry no username, only the username an attempt named for display (see
+     * {@link ThrottledSubmission#getAttemptedUsername()}), so a username never matches them.
      *
      * @param usernameKey     the username as throttling compares usernames, or null for any
      * @param clientIpAddress the client address, or null for any
@@ -356,7 +369,8 @@ public interface ThrottledSubmissionsStore<T extends ThrottledSubmission> {
      * @param expiration the end of the lock
      * @return the locked record when this call turned the key's failures into a throttle (see
      *     {@link #isFirstLock(ThrottledSubmission, ThrottledSubmission)}), or null when a lock was still open or a
-     *     closed one was only renewed
+     *     closed one was only renewed; the throttle never asks to lock a record that carries a lock, open or closed, so
+     *     that a closed lock is renewed only when a failure was recorded after it
      */
     default @Nullable T lock(final T submission, final ZonedDateTime expiration) {
         val existing = get(submission.getKey());

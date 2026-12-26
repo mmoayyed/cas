@@ -46,7 +46,8 @@ const ADDRESS = "203.0.113.41";
 /**
  * Failed administrative logins are counted per client address: after two wrong passwords in the login form, the
  * right password is refused with 429 and Retry-After, and so are HTTP Basic credentials sent to an actuator endpoint.
- * The address's record is listed and removed through the throttles endpoint, after which the right password logs in.
+ * The address's record, which shows the username the failures named without being that user's record, is listed and
+ * removed through the throttles endpoint, after which the right password logs in.
  * The client address is set with X-Forwarded-For, so that the browser and the HTTP Basic requests share it.
  */
 async function verifyFailedLoginsAreThrottled() {
@@ -77,6 +78,8 @@ async function verifyFailedLoginsAreThrottled() {
     assert(record !== undefined, `No administrative login record: ${JSON.stringify(records)}`);
     assert.equal(record.failures, 2);
     assert.equal(record.clientIpAddress, ADDRESS);
+    assert.equal(record.attemptedUsername, "casuser");
+    assert(record.username === undefined || record.username === null, `Record has a username: ${JSON.stringify(record)}`);
 
     await cas.log("Unlocking the address");
     const removed = JSON.parse(await cas.doRequest(`${THROTTLES}?address=${ADDRESS}`, "DELETE", {"Accept": "application/json"}));

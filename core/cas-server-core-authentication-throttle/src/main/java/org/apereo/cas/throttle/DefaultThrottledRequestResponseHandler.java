@@ -27,7 +27,9 @@ public class DefaultThrottledRequestResponseHandler implements ThrottledRequestR
      * Answer the throttled request with the status {@code 429}, keeping the {@code Retry-After} header the throttle
      * set to tell the client how long to wait. The message names the client address the throttle keys on, as resolved for
      * the request, and the username it keys on (the HTTP Basic username of a request starting the login flow, or the
-     * submitted username), normalized as the throttle normalizes it, so that a username cannot forge log lines.
+     * submitted username), normalized as the throttle normalizes it, so that a username cannot forge log lines. It is
+     * logged at debug level only: every refused request is answered here, and the throttle itself logs a warning once
+     * per client address and username, so that a client that keeps trying cannot flood the logs.
      *
      * @param request  the request
      * @param response the response
@@ -49,7 +51,7 @@ public class DefaultThrottledRequestResponseHandler implements ThrottledRequestR
                       + StringEscapeUtils.escapeHtml4(username) + "] from IP Address ["
                       + StringEscapeUtils.escapeHtml4(StringUtils.normalizeSpace(clientAddress)) + ']';
             response.sendError(HttpStatus.SC_TOO_MANY_REQUESTS, msg);
-            LOGGER.warn(msg);
+            LOGGER.debug(msg);
 
             return false;
         });

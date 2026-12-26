@@ -120,6 +120,19 @@ public abstract class AbstractThrottledSubmissionsStore<T extends ThrottledSubmi
     }
 
     /**
+     * How many attempts of a client address alone may be in progress at once, failed ones in the window included: the
+     * threshold times the address concurrency factor, a factor below one counting as one, and at most the largest
+     * integer. Everyone behind the address shares its attempts, so they are not held back at the threshold itself.
+     *
+     * @param threshold the failure threshold
+     * @param factor    the address concurrency factor
+     * @return the cap
+     */
+    public static int getConcurrencyCap(final int threshold, final int factor) {
+        return (int) Math.min(Integer.MAX_VALUE, (long) threshold * Math.max(1, factor));
+    }
+
+    /**
      * The submission with its username key, the username as throttling compares usernames, which stores keep with the
      * record so that a username's records can be looked up by it.
      *

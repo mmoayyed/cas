@@ -276,16 +276,29 @@ class CasMcpServerTests {
             assertEquals(basicChallenge(), response.getHeaders(HttpHeaders.WWW_AUTHENTICATE));
         }
 
+        /**
+         * Client credentials are not accepted at the MCP endpoint. The refused request comes from an address of its own:
+         * a failure counted for the address of the other tests would hold their parallel calls back at the threshold.
+         *
+         * @throws Throwable the throwable
+         */
         @Test
         void verifyProtectedResourceMetadata() throws Throwable {
             val clientCredentials = httpBasic("mcp-agent", "mcp-agent+secret%value&1");
             mockMvc.perform(get("/.well-known/oauth-protected-resource/mcp").with(clientCredentials).accept(MediaType.APPLICATION_JSON))
                 .andExpect(status().isOk());
-            mockMvc.perform(post(MCP_ENDPOINT).with(clientCredentials)
-                    .contentType(MediaType.APPLICATION_JSON)
-                    .accept(MediaType.APPLICATION_JSON, MediaType.TEXT_EVENT_STREAM)
-                    .content(jsonRpcRequest("tools/list", "{}")))
-                .andExpect(status().isUnauthorized());
+            val previousClientInfo = ClientInfoHolder.getClientInfo();
+            try {
+                val address = "192.0.2.%s".formatted(RandomUtils.nextInt(1, 250));
+                ClientInfoHolder.setClientInfo(new ClientInfo(address, "127.0.0.1", "Firefox", "London"));
+                mockMvc.perform(post(MCP_ENDPOINT).with(clientCredentials)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .accept(MediaType.APPLICATION_JSON, MediaType.TEXT_EVENT_STREAM)
+                        .content(jsonRpcRequest("tools/list", "{}")))
+                    .andExpect(status().isUnauthorized());
+            } finally {
+                ClientInfoHolder.setClientInfo(previousClientInfo);
+            }
             mockMvc.perform(get("/.well-known/oauth-protected-resource/mcp").accept(MediaType.APPLICATION_JSON))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.resource").value("https://cas.example.org:8443/cas/mcp"))
@@ -415,7 +428,9 @@ class CasMcpServerTests {
          * that shares the throttle store throttles the address as well. A count of the ticket registry is named by a digest
          * keyed with a secret that both nodes read from the registry, never by the bare digest of what it counts, which
          * anybody could compute. The endpoint throttles its failed logins on its own, so the throttle of administrative
-         * logins leaves it alone.
+         * logins leaves it alone. A request with credentials is counted while they are checked, and gives its count back
+         * when it does not fail. The username a failure named is shown with the record of the address, but is not its
+         * username.
          */
         @Test
         void verifyFailedAuthenticationIsThrottled() throws Throwable {
@@ -454,7 +469,8 @@ class CasMcpServerTests {
                 assertEquals(1, records.size());
                 assertTrue(records.getFirst().getKey().startsWith(CasMcpAccessFilter.THROTTLE_KEY_PREFIX));
                 assertEquals(2, records.getFirst().getFailures());
-                assertEquals("intruder", records.getFirst().getUsername());
+                assertEquals("intruder", records.getFirst().getAttemptedUsername());
+                assertNull(records.getFirst().getUsername());
                 assertEquals(2, meterRegistry.counter(AuthenticationThrottlingMetrics.FAILURES, "kind", "mcp").count());
                 assertEquals(1, meterRegistry.counter(AuthenticationThrottlingMetrics.REFUSED, "cause", "failures").count());
 
@@ -500,6 +516,17 @@ class CasMcpServerTests {
                     + DigestUtils.sha256(address).substring(0, 32);
                 assertNotEquals(unkeyedTicketId, countTicketId);
                 assertNull(sharedRegistry.getTicket(unkeyedTicketId));
+
+                val inFlight = "203.0.113.%s".formatted(RandomUtils.nextInt(1, 250));
+                val inFlightKey = CasMcpAccessFilter.THROTTLE_KEY_PREFIX + inFlight;
+                val pendingDuringChain = new AtomicInteger(-1);
+                val succeeding = (FilterChain) (_, response) -> {
+                    pendingDuringChain.set(Objects.requireNonNull(store.get(inFlightKey)).getPending());
+                    ((HttpServletResponse) response).setStatus(HttpStatus.OK.value());
+                };
+                filter.doFilter(newMcpRequest("casuser", inFlight), new MockHttpServletResponse(), succeeding);
+                assertEquals(1, pendingDuringChain.get());
+                assertNull(store.get(inFlightKey));
             } finally {
                 ClientInfoHolder.setClientInfo(previousClientInfo);
             }

@@ -55,14 +55,20 @@ Failed attempts for a username are also counted from every client address togeth
 their own, defined through CAS properties, which by default allow a hundred failures in an hour. Once a username reaches
 that threshold, its attempts are refused from every address until the period has passed, which stops guessing spread
 over many addresses at the cost of letting anyone who knows a username lock it out for that time; a successful
-authentication of the user clears this count too. Turning the threshold or the period off counts failures by client
+authentication of the user clears this count too. Reaching that threshold locks the username until the period has
+passed, once in each period: the lock is counted, shown with the other locks, and handed to whatever acts on locks, such
+as the [LDAP account lock](Configuring-Authentication-Throttling-LDAP.html) and the messages to users below. Turning the threshold or the period off counts failures by client
 address and username alone.
 
 Once an attempt is throttled, it can be held throttled for a fixed window of time, defined through CAS properties, during
 which every attempt is refused. A throttled attempt is answered with the status `429`, and the `Retry-After` header of the
 response tells how many seconds to wait: until the lock window has closed and, once failures have reached the threshold,
 until the window that counts them has closed. A lock window shorter than the period adds nothing, since the counted
-failures keep attempts refused until the window that counts them closes. Locks grow as they repeat: each time the same
+failures keep attempts refused until the window that counts them closes; for the same reason, a lock that closes while
+that window is still open is not renewed, and the client waits only until the window closes. A key is locked again, for
+longer when locks grow, only once a failure recorded after the lock turns into a throttle. Without a lock window, the
+key is still locked once when its failures turn into a throttle, so that the lock is counted and acted on, and the
+record is not written again by the attempts refused after it. Locks grow as they repeat: each time the same
 client address and username are locked again while their earlier locks are remembered, the lock window is multiplied
 by a factor once for every earlier lock, up to a maximum, both defined through CAS properties; by default the lock
 window doubles with every repeated lock, up to an hour. Earlier locks are remembered for as long as that maximum after
@@ -82,13 +88,21 @@ it: as a release of throttled attempts through the endpoint and the dashboard, a
 the MCP server. Failed logins to the [actuator endpoints](../monitoring/Monitoring-Statistics.html) and the
 [admin dashboard](../installation/Admin-Dashboard.html), by basic authentication or the administrative login form, are
 counted per client address by the same rules, kept and unlocked with the other failed attempts, and answered with
-`429` once too many fail.
+`429` once too many fail; like other attempts tracked by client address alone, they are counted when they start and
+held back at a multiple of the threshold, so that guesses sent together cannot all be checked before the first of them
+fails, and once one of them has failed, at the threshold itself until the window of failures closes. Their records, and
+those of the [MCP server](../installation/Admin-MCP-Server.html), belong to the client address, even when they show the
+username a failed login named: unlocking that user leaves them in place, and unlocking the address removes them.
 
 Each record tells how many failed attempts were made for its client address and username, and when the first and the last
 of them were made, how many times they were throttled, the endpoint and the CAS node of the last attempt, and when the
 current lock ends. Records kept in a database, MongoDb, Redis or Hazelcast are indexed by username and by client
 address, so that a user or an address is found and unlocked without reading every record; in Hazelcast, the indexes
-apply to a map that CAS defines, not to one already defined in the cluster.
+apply to a map that CAS defines, not to one already defined in the cluster. Listing the records through the actuator
+endpoint below returns at most a thousand of them, in no particular order, unless the request asks for another limit,
+and the `X-Total-Count` header of the response tells how many records match; the
+[admin dashboard](../installation/Admin-Dashboard.html) says how many of them it shows, and lists the records of one user
+or one address when asked for them.
 
 Records carry the [tenant](../multitenancy/Multitenancy-Overview.html) a failed attempt was made in, but failed attempts
 count toward the same throttle whatever the tenant: a tenant authenticates against the accounts of CAS unless configured
@@ -100,7 +114,7 @@ With [metrics](../monitoring/Configuring-Metrics.html), each CAS node counts wha
 `account` for a username from every address, `address` for an address alone, `unconfirmed` for an address whose
 requests named a username that did not fail, `mcp` and `admin` for an address that failed to authenticate at the MCP
 endpoint or the administrative endpoints); `cas.authn.throttle.refused`, the requests it refuses, by `cause`
-(`failures`, `locked`, `in_progress` or `capacity`); `cas.authn.throttle.locks`, the keys it locks; and
+(`failures`, `locked`, `in_progress` or `capacity`); `cas.authn.throttle.locks`, the keys it locks, the count of a username from every address included; and
 `cas.authn.throttle.released`, the records released, by `source` (`cleanup` or `admin`); the cleanup counts the
 records it removes, so records that a store expires on its own, as the default in-memory store, Hazelcast, Redis and
 the expiry of MongoDB records do, are not counted. The gauge
@@ -112,12 +126,13 @@ at most every 15 seconds, and a store that cannot be read is not read again for 
 every record of a store kept in memory or in Redis, while the other stores count them with a query.
 
 CAS can tell users by [email](../notifications/Sending-Email-Configuration.html) or [SMS](../notifications/SMS-Messaging-Configuration.html)
-that failed attempts for their username from a client address turned into a throttle, so that they learn of someone
-guessing their password, or of their own mistakes, before they are surprised by it. The count of a username from every
-client address refuses attempts without such a throttle, and is not told. The email address and phone number are read
+that failed attempts for their username turned into a throttle, from a client address or from every address together,
+so that they learn of someone guessing their password, or of their own mistakes, before they are surprised by it. The
+email address and phone number are read
 from the user's attributes, as the attribute repository finds them for the username, and the message may refer to
 `${username}`, `${clientIpAddress}`, `${failures}`, `${endpoint}`, `${lastFailure}` and `${lockedUntil}`; a client
-address that is not an IP address, as a request header may carry, is told as `unknown`, and the values are escaped in
+address that is not an IP address, as a request header may carry, is told as `unknown`, as is the client address of
+the count from every address, which names none, and the values are escaped in
 an HTML email. Give the message in a file or template rather than inline in CAS properties, where these references
 would be resolved against the CAS properties and the environment, such as an environment variable named `USERNAME`,
 before the message is sent. A user is told at most once on each CAS node for as long as earlier locks are remembered,

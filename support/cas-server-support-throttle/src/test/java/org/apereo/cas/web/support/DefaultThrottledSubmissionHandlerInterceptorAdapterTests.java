@@ -136,6 +136,56 @@ class DefaultThrottledSubmissionHandlerInterceptorAdapterTests {
     }
 
     /**
+     * Without a lock window, failures that reach the threshold still lock the key once, so that the receivers run and
+     * the lock is counted, but the store is not written again for every refused request: the closed lock is left as it
+     * is, and the client waits for the window of its failures.
+     */
+    @Test
+    @SuppressWarnings("unchecked")
+    void verifyZeroLockWindowLocksOnce() throws Exception {
+        val casProperties = new CasConfigurationProperties();
+        casProperties.getAuthn().getThrottle().getFailure().setThreshold(3).setRangeSeconds(30);
+        val store = spy(new ConcurrentThrottledSubmissionsStore(casProperties));
+        val address = "10.60.0.5";
+        store.put(ThrottledSubmission.builder().id(UUID.randomUUID().toString()).key(address).clientIpAddress(address).failures(3).build());
+        val plan = new DefaultAuthenticationThrottlingExecutionPlan().registerAuthenticationThrottleFilter(ThrottledRequestFilter.httpPost());
+        val provider = (ObjectProvider<AuthenticationThrottlingExecutionPlan>) mock(ObjectProvider.class);
+        when(provider.getObject()).thenReturn(plan);
+        val receiver = (ThrottledSubmissionReceiver<ThrottledSubmission>) mock(ThrottledSubmissionReceiver.class);
+        val previous = ClientInfoHolder.getClientInfo();
+        try (val applicationContext = new StaticApplicationContext()) {
+            applicationContext.getBeanFactory().registerSingleton("throttledSubmissionReceiver", receiver);
+            applicationContext.refresh();
+            val context = ThrottledSubmissionHandlerConfigurationContext.builder()
+                .casProperties(casProperties)
+                .applicationContext(applicationContext)
+                .throttledSubmissionStore(store)
+                .authenticationThrottlingExecutionPlan(provider)
+                .auditTrailExecutionPlan(mock(AuditTrailExecutionPlan.class))
+                .throttledRequestResponseHandler(mock(ThrottledRequestResponseHandler.class))
+                .build();
+            val adapter = new DefaultThrottledSubmissionHandlerInterceptorAdapter(context);
+            adapter.afterPropertiesSet();
+            for (var attempt = 0; attempt < 3; attempt++) {
+                val request = new MockHttpServletRequest(HttpMethod.POST.name(), "/cas/login");
+                request.setRemoteAddr(address);
+                ClientInfoHolder.setClientInfo(ClientInfo.from(request));
+                val response = new MockHttpServletResponse();
+                assertFalse(adapter.preHandle(request, response, new Object()));
+                val retryAfter = Long.parseLong(Objects.requireNonNull(response.getHeader(HttpHeaders.RETRY_AFTER)));
+                assertTrue(retryAfter >= 29 && retryAfter <= 30, () -> "Retry-After is " + retryAfter);
+            }
+            verify(store, times(1)).lock(any(), any());
+            verify(receiver, times(1)).receive(any());
+            val locked = Objects.requireNonNull(store.get(address));
+            assertEquals(1, locked.getLocks());
+            assertFalse(locked.isStillInExpirationWindow());
+        } finally {
+            ClientInfoHolder.setClientInfo(previous);
+        }
+    }
+
+    /**
      * A key locked before, while its locks are remembered, is locked for longer each time: the lock window doubles with
      * every earlier lock, up to the maximum lock window, and the client is told to wait as long.
      */

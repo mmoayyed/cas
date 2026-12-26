@@ -43,6 +43,16 @@ public class ThrottledSubmissionHandlerEndpoint extends BaseCasRestActuatorEndpo
      */
     public static final String ACTION_THROTTLED_LOGIN_RELEASE = "THROTTLED_LOGIN_RELEASE";
 
+    /**
+     * Response header that tells how many records match a listing, of which at most the limit are returned.
+     */
+    public static final String TOTAL_COUNT_HEADER = "X-Total-Count";
+
+    /**
+     * How many records a listing returns unless asked for another number.
+     */
+    public static final String DEFAULT_LIMIT = "1000";
+
     private static final int MAX_AUDITED_VALUE_LENGTH = 256;
 
     private final ObjectProvider<AuthenticationThrottlingExecutionPlan> authenticationThrottlingExecutionPlan;
@@ -66,27 +76,45 @@ public class ThrottledSubmissionHandlerEndpoint extends BaseCasRestActuatorEndpo
     /**
      * Get throttled authentication records, all of them or only those submitted for one username, from one client
      * address, or both. The username is matched the way throttling matches usernames, regardless of case, accents and
-     * spacing, and the client address as recorded.
+     * spacing, and the client address as recorded. At most the limit of records are returned, in no particular order,
+     * so that a store with many records is not sent whole to every caller that polls it; the
+     * {@value #TOTAL_COUNT_HEADER} header tells how many records match, and a limit of zero returns only that count.
      *
      * @param username the username whose records are returned; blank matches any
      * @param address  the client address whose records are returned; blank matches any
-     * @return the records
+     * @param limit    how many records to return at most
+     * @return the records, with the number of matching records as a header, or a bad request for a negative limit
      */
     @GetMapping(produces = MediaType.APPLICATION_JSON_VALUE)
     @Operation(summary = "Get throttled authentication records, optionally only those of a username or a client address",
         parameters = {@Parameter(name = "username", required = false,
             description = "Return only the records submitted for this username, matched the way throttling matches usernames, regardless of case, accents and spacing"),
-                      @Parameter(name = "address", required = false, description = "Return only the records submitted from this client IP address")})
-    public List<ThrottledSubmission> getRecords(@RequestParam(value = "username", required = false) final String username,
-                                                @RequestParam(value = "address", required = false) final String address) {
+                      @Parameter(name = "address", required = false, description = "Return only the records submitted from this client IP address"),
+                      @Parameter(name = "limit", required = false,
+                          description = "Return at most this many records, " + DEFAULT_LIMIT + " unless given; the " + TOTAL_COUNT_HEADER
+                              + " response header tells how many records match")})
+    public ResponseEntity<List<ThrottledSubmission>> getRecords(
+        @RequestParam(value = "username", required = false) final String username,
+        @RequestParam(value = "address", required = false) final String address,
+        @RequestParam(value = "limit", required = false, defaultValue = DEFAULT_LIMIT) final int limit) {
+        if (limit < 0) {
+            return ResponseEntity.badRequest().build();
+        }
         val store = throttledSubmissionsStore.getObject();
         val clientIpAddress = toClientIpAddress(address);
         if (StringUtils.isBlank(username) && clientIpAddress == null) {
-            return store.entries().toList();
+            val total = store.count();
+            val records = store.entries(limit).toList();
+            return listed(records, Math.max(total, records.size()));
         }
-        return isUnmatchableUsername(username) ? List.of() : store.find(toUsernameKey(username), clientIpAddress).toList();
+        val records = isUnmatchableUsername(username) ? List.<ThrottledSubmission>of() : store.find(toUsernameKey(username), clientIpAddress).toList();
+        return listed(records.stream().limit(limit).toList(), records.size());
     }
-    
+
+    private static ResponseEntity<List<ThrottledSubmission>> listed(final List<ThrottledSubmission> records, final long total) {
+        return ResponseEntity.ok().header(TOTAL_COUNT_HEADER, String.valueOf(total)).body(records);
+    }
+
     /**
      * Remove the throttled authentication records of a username, of a client address or by key, or release or clear the
      * throttled interceptors as necessary. A username unlocks that user: every record submitted for it, matched the way

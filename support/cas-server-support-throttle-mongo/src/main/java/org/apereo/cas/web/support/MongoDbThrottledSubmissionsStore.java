@@ -52,6 +52,8 @@ public class MongoDbThrottledSubmissionsStore extends AbstractThrottledSubmissio
 
     private static final String FIELD_USERNAME_KEY = "usernameKey";
 
+    private static final String FIELD_ATTEMPTED_USERNAME = "attemptedUsername";
+
     private static final String FIELD_FAILURES = "failures";
 
     private static final String FIELD_FIRST_FAILURE = "firstFailure";
@@ -135,6 +137,7 @@ public class MongoDbThrottledSubmissionsStore extends AbstractThrottledSubmissio
             .append(FIELD_CLIENT_IP_ADDRESS, literal(submission.getClientIpAddress()))
             .append(FIELD_TENANT, literal(submission.getTenant()))
             .append(FIELD_USERNAME_KEY, literal(ThrottledRequestFilter.usernameKey(submission.getUsername())))
+            .append(FIELD_ATTEMPTED_USERNAME, literal(submission.getAttemptedUsername()))
             .append(FIELD_ENDPOINT, literal(submission.getEndpoint()))
             .append(FIELD_NODE, literal(submission.getNode()))
             .append(FIELD_FAILURES, new Document("$cond", Arrays.asList(windowOpen,
@@ -317,6 +320,16 @@ public class MongoDbThrottledSubmissionsStore extends AbstractThrottledSubmissio
             .map(MongoDbThrottledSubmissionsStore::toThrottledSubmission);
     }
 
+    @Override
+    public Stream<ThrottledSubmission> entries(final long limit) {
+        if (limit <= 0) {
+            return Stream.empty();
+        }
+        return mongoTemplate.find(new Query().limit((int) Math.min(limit, Integer.MAX_VALUE)), Document.class, collectionName)
+            .stream()
+            .map(MongoDbThrottledSubmissionsStore::toThrottledSubmission);
+    }
+
     /**
      * Release the records that no longer throttle anyone with a single delete, so that a failure or a lock that another
      * node writes in the meantime is judged on its new values rather than removed on the strength of old ones.
@@ -438,6 +451,7 @@ public class MongoDbThrottledSubmissionsStore extends AbstractThrottledSubmissio
             .append(FIELD_CLIENT_IP_ADDRESS, submission.getClientIpAddress())
             .append(FIELD_TENANT, submission.getTenant())
             .append(FIELD_USERNAME_KEY, ThrottledRequestFilter.usernameKey(submission.getUsername()))
+            .append(FIELD_ATTEMPTED_USERNAME, submission.getAttemptedUsername())
             .append(FIELD_FAILURES, submission.getFailures())
             .append(FIELD_FIRST_FAILURE, Optional.ofNullable(submission.getFirstFailure()).map(ZonedDateTime::toInstant).map(Date::from).orElse(null))
             .append(FIELD_LOCKS, submission.getLocks())
@@ -469,6 +483,7 @@ public class MongoDbThrottledSubmissionsStore extends AbstractThrottledSubmissio
             .clientIpAddress(document.getString(FIELD_CLIENT_IP_ADDRESS))
             .tenant(document.getString(FIELD_TENANT))
             .usernameKey(document.getString(FIELD_USERNAME_KEY))
+            .attemptedUsername(document.getString(FIELD_ATTEMPTED_USERNAME))
             .failures(document.getInteger(FIELD_FAILURES, 0))
             .firstFailure(Optional.ofNullable(document.getDate(FIELD_FIRST_FAILURE)).map(date -> date.toInstant().atZone(ZoneOffset.UTC)).orElse(null))
             .locks(document.getInteger(FIELD_LOCKS, 0))

@@ -26,7 +26,8 @@ import jakarta.servlet.http.HttpServletResponse;
  * {@link ClientAddressThrottle} applies. A login fails when its HTTP Basic credentials are answered with {@code 401}, or
  * when the login form refuses its credentials; a request without credentials, and HTTP Basic credentials sent to
  * protocol endpoints or to endpoints that throttle their failed logins on their own, which check them on their own,
- * are not counted.
+ * are not counted. A login is counted before its credentials are checked and gives its count back when it does not
+ * fail, so that guesses sent at the same time cannot all be checked before the first of them fails.
  *
  * @author Misagh Moayyed
  * @since 8.2.0
@@ -69,17 +70,22 @@ public class CasAdministrativeLoginThrottleFilter extends OncePerRequestFilter {
     protected void doFilterInternal(final HttpServletRequest request, final HttpServletResponse response,
                                     final FilterChain chain)
             throws ServletException, IOException {
-        val retryAfter = throttle.throttledFor(request);
+        val retryAfter = throttle.reserve(request);
         if (retryAfter.isPresent()) {
-            LOGGER.warn("Throttling administrative login from [{}] after repeated authentication failures",
+            LOGGER.debug("Throttling administrative login from [{}] after repeated authentication failures",
                 ClientAddressThrottle.getClientAddress(request));
             response.setHeader(HttpHeaders.RETRY_AFTER, String.valueOf(retryAfter.get().toSeconds()));
             response.sendError(HttpStatus.TOO_MANY_REQUESTS.value(), "Too many failed authentication attempts; try again later");
             return;
         }
-        chain.doFilter(request, response);
-        if (response.getStatus() == HttpStatus.UNAUTHORIZED.value() || Boolean.TRUE.equals(request.getAttribute(REQUEST_ATTRIBUTE_FAILED_LOGIN))) {
-            throttle.recordFailure(request, attemptedUser(request));
+        try {
+            chain.doFilter(request, response);
+        } finally {
+            if (response.getStatus() == HttpStatus.UNAUTHORIZED.value() || Boolean.TRUE.equals(request.getAttribute(REQUEST_ATTRIBUTE_FAILED_LOGIN))) {
+                throttle.recordFailure(request, attemptedUser(request));
+            } else {
+                throttle.giveBack(request);
+            }
         }
     }
 

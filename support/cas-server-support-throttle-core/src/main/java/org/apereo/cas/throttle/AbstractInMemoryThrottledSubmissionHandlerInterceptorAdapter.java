@@ -12,7 +12,6 @@ import lombok.extern.slf4j.Slf4j;
 import lombok.val;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.Strings;
-import org.jspecify.annotations.Nullable;
 import org.springframework.core.annotation.AnnotationAwareOrderComparator;
 import jakarta.servlet.http.HttpServletRequest;
 
@@ -144,7 +143,7 @@ public abstract class AbstractInMemoryThrottledSubmissionHandlerInterceptorAdapt
      * @return the cap
      */
     public static int getConcurrencyCap(final int threshold, final int factor) {
-        return (int) Math.min(Integer.MAX_VALUE, (long) threshold * Math.max(1, factor));
+        return AbstractThrottledSubmissionsStore.getConcurrencyCap(threshold, factor);
     }
 
     /**
@@ -298,29 +297,31 @@ public abstract class AbstractInMemoryThrottledSubmissionHandlerInterceptorAdapt
     }
 
     /**
-     * Lock the key, then hand the locked record to the receivers if this request is the one that locked it, which is
-     * when failures have just turned into a throttle: a concurrent request that throttled the same failure first has
-     * already handed it over. The lock is stored before the receivers run, so that requests arriving while a receiver
-     * is slow see the throttle and do not hand the record over again. A key that stays locked, or a request throttled
-     * for capacity rather than for failures, is not handed over. A receiver that fails is logged, and the other
-     * receivers still run and the request is still throttled.
+     * Lock the records that throttle the request, then hand each record to the receivers if this request is the one
+     * that locked it, which is when failures have just turned into a throttle: a concurrent request that throttled the
+     * same failure first has already handed it over. That includes the count of the request's username from every
+     * client address, which is locked once per window of its failures and carries the username but no client address.
+     * The lock is stored before the receivers run, so that requests arriving while a receiver is slow see the throttle
+     * and do not hand the record over again. A record that stays locked, or a request throttled for capacity rather than
+     * for failures, is not handed over. A receiver that fails is logged, and the other receivers still run and the
+     * request is still throttled.
      *
      * @param request the request
-     * @return the locked record when this request locked the key, or null when it did not
+     * @return the records this request locked, if any
      */
     @Override
-    protected @Nullable ThrottledSubmission updateThrottledSubmission(final HttpServletRequest request) {
+    protected List<ThrottledSubmission> updateThrottledSubmission(final HttpServletRequest request) {
         val locked = super.updateThrottledSubmission(request);
-        if (locked != null) {
+        locked.forEach(lock -> {
             recordMetric(AuthenticationThrottlingMetrics.LOCKS, 1);
             throttledSubmissionReceivers.forEach(receiver -> {
                 try {
-                    receiver.receive(locked);
+                    receiver.receive(lock);
                 } catch (final Exception e) {
                     LoggingUtils.error(LOGGER, e);
                 }
             });
-        }
+        });
         return locked;
     }
 

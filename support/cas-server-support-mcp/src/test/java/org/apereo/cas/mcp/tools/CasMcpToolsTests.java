@@ -1322,6 +1322,38 @@ class CasMcpToolsTests extends BaseCasMcpTests {
         assertNull(byAddress.logins().getFirst().lockedUntil());
     }
 
+    /**
+     * A failed MCP login is throttled by client address alone: its record is listed with the username it named, which is
+     * not its username, so that finding that username does not list it.
+     */
+    @Test
+    @WithMockUser(roles = "MCP_ADMIN")
+    void verifyFindThrottledLoginsShowsAttemptedUsername() {
+        val address = "192.0.2." + ThreadLocalRandom.current().nextInt(200, 250);
+        val attempted = "intruder-" + UUID.randomUUID();
+        val key = "mcp;" + address;
+        throttledSubmissionsStore.put(ThrottledSubmission.builder()
+            .id(UUID.randomUUID().toString())
+            .key(key)
+            .clientIpAddress(address)
+            .attemptedUsername(attempted)
+            .failures(1)
+            .value(ZonedDateTime.now(Clock.systemUTC()).minusSeconds(5))
+            .build());
+        try {
+            val byAddress = casThrottleTools.findThrottledLogins(null, address);
+            val login = byAddress.logins().stream()
+                .filter(found -> attempted.equals(found.attemptedUsername()))
+                .findFirst()
+                .orElseThrow(() -> new AssertionError(byAddress.toString()));
+            assertNull(login.username());
+            assertEquals(address, login.clientIpAddress());
+            assertEquals(0, casThrottleTools.findThrottledLogins(attempted, null).count());
+        } finally {
+            throttledSubmissionsStore.remove(key);
+        }
+    }
+
     @Test
     @WithMockUser(roles = "MCP_ADMIN")
     void verifyFindAttributeSourcesAndDefinitions() {

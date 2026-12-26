@@ -31,12 +31,12 @@ import org.springframework.context.annotation.ScopedProxyMode;
 @EnableConfigurationProperties(CasConfigurationProperties.class)
 @Slf4j
 @ConditionalOnFeatureEnabled(feature = CasFeatureModule.FeatureCatalog.Throttling, module = "hazelcast")
-@AutoConfiguration
+@AutoConfiguration(before = CasThrottlingAutoConfiguration.class)
 public class CasHazelcastThrottlingAutoConfiguration {
 
     @Bean
     @RefreshScope(proxyMode = ScopedProxyMode.DEFAULT)
-    @ConditionalOnMissingBean(name = "hazelcastThrottleSubmissionStore")
+    @ConditionalOnMissingBean(name = ThrottledSubmissionsStore.BEAN_NAME)
     public ThrottledSubmissionsStore<ThrottledSubmission> throttleSubmissionStore(
         @Qualifier("casTicketRegistryHazelcastInstance")
         final HazelcastInstance casTicketRegistryHazelcastInstance,

@@ -3,6 +3,7 @@ package org.apereo.cas.config;
 import module java.base;
 import org.apereo.cas.configuration.CasConfigurationProperties;
 import org.apereo.cas.test.CasTestExtension;
+import org.apereo.cas.throttle.ConcurrentThrottledSubmissionsStore;
 import org.apereo.cas.util.spring.boot.SpringBootTestAutoConfigurations;
 import org.apereo.cas.web.support.BaseThrottledSubmissionHandlerInterceptorAdapterTests;
 import org.apereo.cas.web.support.HazelcastMapThrottledSubmissionsStore;
@@ -13,12 +14,18 @@ import com.hazelcast.config.MapConfig;
 import com.hazelcast.core.Hazelcast;
 import com.hazelcast.core.HazelcastInstance;
 import lombok.val;
+import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
+import org.springframework.boot.SpringBootConfiguration;
+import org.springframework.boot.autoconfigure.ImportAutoConfiguration;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.context.TestConfiguration;
+import org.springframework.context.annotation.Bean;
+import org.springframework.test.context.NestedTestConfiguration;
 import static org.awaitility.Awaitility.*;
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -163,6 +170,60 @@ class CasHazelcastThrottlingConfigurationTests {
         } finally {
             second.shutdown();
             first.shutdown();
+        }
+    }
+
+    /**
+     * A store the deployment defines under the store's bean name is kept: the Hazelcast store steps aside for it, as the
+     * other stores do, rather than replacing it.
+     */
+    @Nested
+    @NestedTestConfiguration(NestedTestConfiguration.EnclosingConfiguration.OVERRIDE)
+    @SpringBootTest(classes = {DeployerStoreConfiguration.class, DeployerStoreApplication.class}, properties = {
+        "cas.ticket.registry.hazelcast.cluster.network.tcpip-enabled=false",
+        "cas.ticket.registry.hazelcast.cluster.core.instance-name=throttle-deployer-store",
+        "cas.authn.throttle.hazelcast.cluster.network.tcpip-enabled=false",
+        "cas.authn.throttle.failure.threshold=3",
+        "cas.authn.throttle.failure.range-seconds=60"
+    })
+    @ExtendWith(CasTestExtension.class)
+    class DeployerStoreTests {
+        @Autowired
+        @Qualifier(ThrottledSubmissionsStore.BEAN_NAME)
+        private ThrottledSubmissionsStore<ThrottledSubmission> throttleSubmissionStore;
+
+        @Test
+        void verifyDeployerStoreIsKept() {
+            assertInstanceOf(ConcurrentThrottledSubmissionsStore.class, throttleSubmissionStore);
+        }
+    }
+
+    /**
+     * The application of a deployment that defines its own store, with the Hazelcast store among its
+     * auto-configurations, which are processed after the deployment's own configuration as in a running CAS.
+     */
+    @SpringBootTestAutoConfigurations
+    @ImportAutoConfiguration({
+        CasHazelcastTicketRegistryAutoConfiguration.class,
+        CasCoreWebAutoConfiguration.class,
+        CasCoreAutoConfiguration.class,
+        CasCoreLogoutAutoConfiguration.class,
+        CasCoreAuthenticationAutoConfiguration.class,
+        CasCoreServicesAutoConfiguration.class,
+        CasCoreUtilAutoConfiguration.class,
+        CasCoreNotificationsAutoConfiguration.class,
+        CasCoreTicketsAutoConfiguration.class,
+        CasHazelcastThrottlingAutoConfiguration.class
+    })
+    @SpringBootConfiguration(proxyBeanMethods = false)
+    static class DeployerStoreApplication {
+    }
+
+    @TestConfiguration(value = "DeployerStoreConfiguration", proxyBeanMethods = false)
+    static class DeployerStoreConfiguration {
+        @Bean
+        public ThrottledSubmissionsStore<ThrottledSubmission> throttleSubmissionStore(final CasConfigurationProperties casProperties) {
+            return new ConcurrentThrottledSubmissionsStore(casProperties);
         }
     }
 

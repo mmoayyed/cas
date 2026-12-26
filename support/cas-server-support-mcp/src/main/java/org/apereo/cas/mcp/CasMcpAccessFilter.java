@@ -47,8 +47,11 @@ import jakarta.servlet.http.HttpServletResponse;
  * Failures are counted only while throttling is on, as throttle records of their own, keyed by the client address, in the
  * store of authentication throttling, so that they are listed and unlocked with other throttled attempts and shared by the
  * nodes of a cluster that keeps throttle records in a shared store; without a throttle store, each node counts its own.
- * Requests are not counted before they are made, as attempts of other keys that name no user are not, since every client
- * behind an address shares its key and its requests, a client's many at once included, would hold one another back.
+ * Requests that carry credentials are counted before their credentials are checked, and give their count back when they
+ * do not fail, so that guesses sent at the same time cannot all be checked before the first of them fails; since every
+ * client behind an address shares its key, they are held back only at a multiple of the threshold, the address
+ * concurrency factor, as other attempts of a client address alone are, so that a client's many requests at once do not
+ * hold one another back.
  *
  * @author Misagh Moayyed
  * @since 8.2.0
@@ -111,16 +114,21 @@ public class CasMcpAccessFilter extends OncePerRequestFilter {
             refuse(response, HttpStatus.FORBIDDEN, "The origin of the request is not allowed");
             return;
         }
-        val retryAfter = getClientAddressThrottle().throttledFor(request);
+        val retryAfter = StringUtils.isNotBlank(request.getHeader(HttpHeaders.AUTHORIZATION))
+            ? getClientAddressThrottle().reserve(request)
+            : Optional.<Duration>empty();
         if (retryAfter.isPresent()) {
-            LOGGER.warn("Throttling MCP request from [{}] after repeated authentication failures", ClientAddressThrottle.getClientAddress(request));
+            LOGGER.debug("Throttling MCP request from [{}] after repeated authentication failures", ClientAddressThrottle.getClientAddress(request));
             audit(request, "authentication", Map.of(), CasMcpOperation.Outcome.THROTTLED);
             response.setHeader(HttpHeaders.RETRY_AFTER, String.valueOf(Math.max(1L, retryAfter.get().toSeconds())));
             refuse(response, HttpStatus.TOO_MANY_REQUESTS, "Too many failed authentication attempts; try again later");
             return;
         }
-        chain.doFilter(request, response);
-        recordRefusal(request, response);
+        try {
+            chain.doFilter(request, response);
+        } finally {
+            recordRefusal(request, response);
+        }
     }
 
     /**
@@ -149,7 +157,7 @@ public class CasMcpAccessFilter extends OncePerRequestFilter {
     /**
      * Record the outcome of the request once the security chain decided it: a failed authentication with credentials is
      * counted as a failure of the client address, when failed authentications are throttled at all, and audited; refused
-     * authorizations are audited.
+     * authorizations are audited. Any other request gives back the count it took when it started.
      *
      * @param request  the request
      * @param response the response
@@ -159,7 +167,10 @@ public class CasMcpAccessFilter extends OncePerRequestFilter {
         if (failed) {
             getClientAddressThrottle().recordFailure(request, attemptedUser(request));
             audit(request, "authentication", Map.of(), CasMcpOperation.Outcome.UNAUTHENTICATED);
-        } else if (response.getStatus() == HttpStatus.FORBIDDEN.value()) {
+            return;
+        }
+        getClientAddressThrottle().giveBack(request);
+        if (response.getStatus() == HttpStatus.FORBIDDEN.value()) {
             val challenge = StringUtils.defaultString(response.getHeader(HttpHeaders.WWW_AUTHENTICATE));
             if (Strings.CS.contains(challenge, INSUFFICIENT_SCOPE)) {
                 audit(request, SCOPE, Map.of(SCOPE, StringUtils.defaultString(

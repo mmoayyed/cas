@@ -288,10 +288,12 @@ public abstract class AbstractThrottledSubmissionHandlerInterceptorAdapter
      * many failures as the threshold, until that window has closed, whichever comes later, since either throttles the
      * next attempt;
      * in whole seconds, rounded up, and at least one. A client throttled for capacity is told the wait of its bucket
-     * instead. It is called once the key is locked: a record outside its lock window has just been locked, by this
-     * request or a concurrent one, for the lock window from now, though the store hands back only a first lock. The
-     * window of the username's failures from every client address keeps the client waiting until it closes too, and
-     * a key whose attempts in progress hold the attempt back asks for a second's wait.
+     * instead. It is called once the key is locked: a record that carried no lock has just been locked, by this request
+     * or a concurrent one, for the lock window from now, though the store hands back only the lock this request set. A
+     * record whose lock closed while its window of failures is still open, with no failure recorded after the lock, is
+     * not locked again, so only that window keeps the client waiting. The window of the username's failures from every
+     * client address keeps the client waiting until it closes too, and a key whose attempts in progress hold the attempt
+     * back asks for a second's wait.
      *
      * @param request the request
      * @return the time to wait, or nothing when the request carries no throttled submission
@@ -302,7 +304,8 @@ public abstract class AbstractThrottledSubmissionHandlerInterceptorAdapter
         val lockEnd = submission.flatMap(record -> record.isStillInExpirationWindow()
             ? Optional.of(record.getExpiration().toInstant())
             : Optional.of(AbstractThrottledSubmissionsStore.getLockWindow(getConfigurationContext().getCasProperties(), record.getLocks()))
-                .filter(Duration::isPositive).map(now::plus));
+                .filter(window -> record.getExpiration() == null && window.isPositive())
+                .map(now::plus));
         val windowEnds = Stream.of(submission, Optional.ofNullable((ThrottledSubmission) request.getAttribute(REQUEST_ATTRIBUTE_ACCOUNT_SUBMISSION)))
             .flatMap(Optional::stream)
             .filter(record -> ThrottledSubmissionsStore.isThrottling(record, getFailureThreshold(record), getFailureRange(record)))
@@ -488,27 +491,41 @@ public abstract class AbstractThrottledSubmissionHandlerInterceptorAdapter
     }
 
     /**
-     * Lock the key of the request's submission for the throttle window, which grows with every earlier lock of the key
-     * that is still remembered, unless a lock is still open for it. The store
-     * locks the key's current record in one operation, so that a failure another request records at the same time is
-     * neither lost nor able to lift the lock, and replaces the record rather than changing the object it may have
-     * handed out to other requests and listings. The locked record replaces the submission on the request.
+     * Lock the records that throttle the request, unless they carry a lock already, and hand back those this request
+     * locked. The key of the request's submission is locked for the throttle window, which grows with every earlier lock
+     * of the key that is still remembered; the count of the request's username from every client address is locked
+     * until its window of failures closes, which refuses its attempts for as long as it did before, so that the lock
+     * turns it into a throttle once per window. A record that carries a lock, still open or closed with no failure
+     * recorded after it, is left alone without asking the store: a closed lock is not renewed, since the failures it
+     * throttled keep attempts refused until their window closes, and a store is written once per window, rather than on
+     * every refused request, even without a lock window. The store locks the key's current record in one operation, so
+     * that a failure another request records at the same time is neither lost nor able to lift the lock, and replaces
+     * the record rather than changing the object it may have handed out to other requests and listings. A locked record
+     * replaces its submission on the request.
      *
      * @param request the request
-     * @return the locked record when this request locked the key, or null when it did not
+     * @return the records this request locked, if any
      */
-    protected @Nullable ThrottledSubmission updateThrottledSubmission(final HttpServletRequest request) {
-        val submission = (ThrottledSubmission) request.getAttribute(ThrottledSubmission.class.getSimpleName());
-        if (submission == null || submission.isStillInExpirationWindow()) {
-            return null;
-        }
-        val duration = AbstractThrottledSubmissionsStore.getLockWindow(getConfigurationContext().getCasProperties(), submission.getLocks());
-        val expiration = ZonedDateTime.now(Clock.systemUTC()).plusSeconds(duration.toSeconds());
-        val locked = getConfigurationContext().getThrottledSubmissionStore().lock(submission, expiration);
-        if (locked != null) {
-            LOGGER.debug("Updated throttled submission's expiration date: [{}]", locked);
-            request.setAttribute(ThrottledSubmission.class.getSimpleName(), locked);
-        }
+    protected List<ThrottledSubmission> updateThrottledSubmission(final HttpServletRequest request) {
+        val now = ZonedDateTime.now(Clock.systemUTC());
+        val submission = Optional.ofNullable((ThrottledSubmission) request.getAttribute(ThrottledSubmission.class.getSimpleName()))
+            .filter(record -> record.getExpiration() == null)
+            .flatMap(record -> lock(request, ThrottledSubmission.class.getSimpleName(), record, now.plus(
+                AbstractThrottledSubmissionsStore.getLockWindow(getConfigurationContext().getCasProperties(), record.getLocks()))));
+        val account = Optional.ofNullable((ThrottledSubmission) request.getAttribute(REQUEST_ATTRIBUTE_ACCOUNT_SUBMISSION))
+            .filter(record -> record.getExpiration() == null)
+            .flatMap(record -> lock(request, REQUEST_ATTRIBUTE_ACCOUNT_SUBMISSION, record,
+                ThrottledSubmissionsStore.getWindowEnd(record, getFailureRange(record)).atZone(ZoneOffset.UTC)));
+        return Stream.of(submission, account).flatMap(Optional::stream).toList();
+    }
+
+    private Optional<ThrottledSubmission> lock(final HttpServletRequest request, final String attribute,
+                                               final ThrottledSubmission record, final ZonedDateTime expiration) {
+        val locked = Optional.ofNullable(getConfigurationContext().getThrottledSubmissionStore().lock(record, expiration));
+        locked.ifPresent(lock -> {
+            LOGGER.debug("Updated throttled submission's expiration date: [{}]", lock);
+            request.setAttribute(attribute, lock);
+        });
         return locked;
     }
 

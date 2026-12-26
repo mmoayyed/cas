@@ -2,14 +2,17 @@ package org.apereo.cas.web.support;
 
 import module java.base;
 import org.apereo.cas.audit.AuditTrailExecutionPlan;
+import org.apereo.cas.configuration.CasConfigurationProperties;
 import org.apereo.cas.throttle.AuthenticationThrottlingExecutionPlanConfigurer;
 import org.apereo.cas.throttle.AuthenticationThrottlingMetrics;
+import org.apereo.cas.throttle.ClientAddressThrottle;
 import org.apereo.cas.throttle.ThrottledSubmissionHandlerEndpoint;
 import org.apereo.cas.util.serialization.JacksonObjectMapperFactory;
 import org.apereo.cas.web.report.AbstractCasEndpointTests;
 import io.micrometer.core.instrument.MeterRegistry;
 import lombok.val;
 import org.apache.commons.lang3.RandomUtils;
+import org.apache.commons.lang3.Strings;
 import org.apereo.inspektr.audit.AuditActionContext;
 import org.apereo.inspektr.audit.AuditTrailManager;
 import org.apereo.inspektr.common.web.ClientInfo;
@@ -66,6 +69,13 @@ class ThrottledSubmissionHandlerEndpointTests extends AbstractCasEndpointTests {
     @Qualifier("simpleMeterRegistry")
     private MeterRegistry meterRegistry;
 
+    @Autowired
+    private CasConfigurationProperties casProperties;
+
+    @Autowired
+    @Qualifier(ThrottledSubmissionsStore.BEAN_NAME)
+    private ThrottledSubmissionsStore<ThrottledSubmission> throttledSubmissionsStore;
+
     @Test
     void verifyOperation() throws Throwable {
         val username = UUID.randomUUID().toString();
@@ -106,6 +116,62 @@ class ThrottledSubmissionHandlerEndpointTests extends AbstractCasEndpointTests {
             )
             .andExpect(status().isOk());
         assertTrue(releasesAudited().anyMatch(record -> "released records that no longer throttle".equals(record.getResourceOperatedUpon())));
+    }
+
+    /**
+     * A listing returns at most the limit of records, a thousand unless asked otherwise, and tells how many records
+     * match in a header, also when the limit is zero; a negative limit is refused.
+     *
+     * @throws Throwable the throwable
+     */
+    @Test
+    void verifyListingIsLimited() throws Throwable {
+        val address = "10.%s.%s.10".formatted(RandomUtils.nextInt(1, 250), RandomUtils.nextInt(1, 250));
+        val store = throttledSubmissionsStore;
+        val keys = IntStream.range(0, 3).mapToObj(_ -> address + ';' + UUID.randomUUID()).toList();
+        try {
+            verifyListingIsLimited(store, keys, address);
+        } finally {
+            keys.forEach(store::remove);
+        }
+    }
+
+    private void verifyListingIsLimited(final ThrottledSubmissionsStore<ThrottledSubmission> store,
+                                        final List<String> keys, final String address)
+            throws Throwable {
+        keys.forEach(key -> store.put(ThrottledSubmission.builder().id(UUID.randomUUID().toString()).key(key)
+            .username(key).clientIpAddress(address).failures(1).value(ZonedDateTime.now(ZoneOffset.UTC).plusMinutes(1)).build()));
+        val ofAddress = keys.size();
+        assertEquals(ofAddress, recordsOf(Map.of("address", address)).size());
+
+        for (val limit : List.of(2, 0)) {
+            val response = mockMvc.perform(get("/actuator/throttles")
+                    .queryParam("address", address)
+                    .queryParam("limit", String.valueOf(limit))
+                    .accept(MediaType.APPLICATION_JSON))
+                .andExpect(status().isOk())
+                .andExpect(header().string(ThrottledSubmissionHandlerEndpoint.TOTAL_COUNT_HEADER, String.valueOf(ofAddress)))
+                .andReturn()
+                .getResponse();
+            assertEquals(limit, MAPPER.readValue(response.getContentAsString(), List.class).size());
+        }
+        val all = mockMvc.perform(get("/actuator/throttles")
+                .queryParam("limit", "1")
+                .accept(MediaType.APPLICATION_JSON))
+            .andExpect(status().isOk())
+            .andReturn()
+            .getResponse();
+        assertEquals(1, MAPPER.readValue(all.getContentAsString(), List.class).size());
+        assertTrue(Long.parseLong(Objects.requireNonNull(all.getHeader(ThrottledSubmissionHandlerEndpoint.TOTAL_COUNT_HEADER))) >= ofAddress);
+        val unlimited = mockMvc.perform(get("/actuator/throttles").accept(MediaType.APPLICATION_JSON))
+            .andExpect(status().isOk())
+            .andReturn()
+            .getResponse();
+        val listed = MAPPER.readValue(unlimited.getContentAsString(), List.class).size();
+        assertTrue(listed >= ofAddress && listed <= Integer.parseInt(ThrottledSubmissionHandlerEndpoint.DEFAULT_LIMIT));
+        assertNotNull(unlimited.getHeader(ThrottledSubmissionHandlerEndpoint.TOTAL_COUNT_HEADER));
+        mockMvc.perform(get("/actuator/throttles").queryParam("limit", "-1").accept(MediaType.APPLICATION_JSON))
+            .andExpect(status().isBadRequest());
     }
 
     /**
@@ -185,6 +251,68 @@ class ThrottledSubmissionHandlerEndpointTests extends AbstractCasEndpointTests {
         val resource = "address=%s, removed=%s".formatted(address, fromAddress.size());
         assertTrue(releasesAudited().anyMatch(record -> "casadmin".equals(record.getPrincipal())
             && resource.equals(record.getResourceOperatedUpon())));
+    }
+
+    /**
+     * Failed administrative and MCP logins are counted by client address alone, and show the username they named
+     * without being that user's records: listing or unlocking the user leaves them in place, while unlocking the address
+     * removes them.
+     *
+     * @throws Throwable the throwable
+     */
+    @Test
+    void verifyUnlockUserKeepsRecordsOfAddressAlone() throws Throwable {
+        val previousClientInfo = ClientInfoHolder.getClientInfo();
+        try {
+            verifyUnlockUserKeepsRecordsOfAddressAlone("admin-" + UUID.randomUUID(),
+                "10.%s.%s.9".formatted(RandomUtils.nextInt(1, 250), RandomUtils.nextInt(1, 250)));
+        } finally {
+            ClientInfoHolder.setClientInfo(previousClientInfo);
+        }
+    }
+
+    private void verifyUnlockUserKeepsRecordsOfAddressAlone(final String username, final String address) throws Throwable {
+        throttle.recordSubmissionFailure(newFailedRequest(username, address));
+        val own = recordsOf(username).size();
+        assertTrue(own > 0);
+        val store = applicationContext.getBean(ThrottledSubmissionsStore.BEAN_NAME, ThrottledSubmissionsStore.class);
+        for (val prefix : List.of("admin;", "mcp;")) {
+            val clientAddressThrottle = new ClientAddressThrottle(casProperties,
+                applicationContext.getBeanProvider(ThrottledSubmissionsStore.class), prefix, applicationContext.getBeanProvider(MeterRegistry.class));
+            val request = new MockHttpServletRequest("GET", "/cas/actuator/env");
+            request.setRemoteAddr(address);
+            ClientInfoHolder.setClientInfo(ClientInfo.from(request));
+            assertTrue(clientAddressThrottle.reserve(request).isEmpty());
+            clientAddressThrottle.recordFailure(request, username);
+            assertNotNull(store.get(prefix + address));
+        }
+        assertEquals(own, recordsOf(username).size());
+        val ofAddressAlone = recordsOf(Map.of("address", address))
+            .stream()
+            .filter(record -> Strings.CS.startsWithAny(record.getKey(), "admin;", "mcp;"))
+            .toList();
+        assertEquals(2, ofAddressAlone.size());
+        assertTrue(ofAddressAlone.stream().allMatch(record -> record.getUsername() == null && username.equals(record.getAttemptedUsername())));
+
+        val removed = MAPPER.readValue(mockMvc.perform(delete("/actuator/throttles")
+                .queryParam("username", username)
+                .with(user("casadmin"))
+                .accept(MediaType.APPLICATION_JSON))
+            .andExpect(status().isOk())
+            .andReturn()
+            .getResponse()
+            .getContentAsString(), new TypeReference<Map<String, Integer>>() {
+        });
+        assertEquals(own, removed.get("removed"));
+        assertNotNull(store.get("admin;" + address));
+        assertNotNull(store.get("mcp;" + address));
+        mockMvc.perform(delete("/actuator/throttles")
+                .queryParam("address", address)
+                .with(user("casadmin"))
+                .accept(MediaType.APPLICATION_JSON))
+            .andExpect(status().isOk());
+        assertNull(store.get("admin;" + address));
+        assertNull(store.get("mcp;" + address));
     }
 
     private Stream<AuditActionContext> releasesAudited() {

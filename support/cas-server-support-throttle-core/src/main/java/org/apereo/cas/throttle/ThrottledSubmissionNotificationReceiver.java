@@ -29,8 +29,8 @@ import org.springframework.web.util.HtmlUtils;
 
 /**
  * This is {@link ThrottledSubmissionNotificationReceiver}, which tells users by email and SMS that their failed
- * attempts turned into a throttle, when the throttle locks a key that carries their username from a client address.
- * The count of a username from every client address refuses attempts without locking a key, and is not told. A
+ * attempts turned into a throttle, when the throttle locks a key that carries their username: from a client address,
+ * or the count of the username from every client address, which names no client address and is told as unknown. A
  * username is told at most once on each CAS node for as long as its locks are remembered, or the lock window and the
  * failure range when locks do not grow, however many of its keys lock, so that locking a user from many addresses does
  * not flood the user. The email address and phone number are read from the

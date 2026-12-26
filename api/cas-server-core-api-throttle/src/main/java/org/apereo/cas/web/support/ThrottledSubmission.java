@@ -65,6 +65,13 @@ public class ThrottledSubmission implements Serializable {
     private final String usernameKey;
 
     /**
+     * The username a failed authentication of a client address alone was attempted for, such as a failed administrative
+     * or MCP login, which the record shows. It is never the record's username: stores do not index it, and finding or
+     * unlocking a user does not match it, since the record throttles the client address and not the user.
+     */
+    private final String attemptedUsername;
+
+    /**
      * How many failures were recorded for the key in its window, which opens with the first of them and lasts for the
      * failure range; a failure made after the window has closed opens a new one.
      */

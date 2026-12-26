@@ -33,6 +33,7 @@ import org.apache.commons.lang3.Strings;
 import org.apache.hc.core5.http.HttpStatus;
 import org.apereo.inspektr.common.web.ClientInfo;
 import org.apereo.inspektr.common.web.ClientInfoHolder;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -66,6 +67,10 @@ public abstract class BaseThrottledSubmissionHandlerInterceptorAdapterTests {
 
     @Autowired
     private CasConfigurationProperties casProperties;
+
+    @Autowired
+    @Qualifier(ThrottledSubmissionsStore.BEAN_NAME)
+    private ThrottledSubmissionsStore<ThrottledSubmission> throttledSubmissionsStore;
 
     private static UsernamePasswordCredential credentials(final String username,
                                                           final String password) {
@@ -124,6 +129,16 @@ public abstract class BaseThrottledSubmissionHandlerInterceptorAdapterTests {
             assertTrue(failed >= 1 && failed <= threshold, () -> "Attempts that reached authentication: " + statuses);
             assertTrue(statuses.stream().allMatch(status -> status == HttpStatus.SC_UNAUTHORIZED || status == HttpStatus.SC_TOO_MANY_REQUESTS));
         }
+    }
+
+    /**
+     * The store of the context keeps its records as every other store does (see {@link StoreContract}).
+     *
+     * @throws Exception in case of any failure
+     */
+    @Test
+    void verifyStoreContract() throws Exception {
+        new StoreContract(throttledSubmissionsStore, casProperties).verify();
     }
 
     /**
@@ -356,6 +371,164 @@ public abstract class BaseThrottledSubmissionHandlerInterceptorAdapterTests {
 
     private static Set<String> keysOf(final Stream<ThrottledSubmission> submissions) {
         return submissions.map(ThrottledSubmission::getKey).collect(Collectors.toSet());
+    }
+
+    /**
+     * What every throttle store does with one sequence of operations on a key, so that locks, unlocking and the
+     * receivers work the same whichever store keeps the records: two attempts reserved and one given back, a reserved
+     * attempt that fails, more failures until the threshold refuses a reservation, a lock that turns the failures into a
+     * throttle, a second lock refused while the first is open, a closed lock renewed without counting another lock, a
+     * failure that keeps the open lock, a failure once the window has passed that counts from one again, a reservation
+     * after that window that starts afresh and, given back, leaves the record of a key that was locked; a record left
+     * counting nothing is removed, and a release removes the records that can no longer throttle anyone and keeps the
+     * others; a record of a client address alone keeps the username its failures named, which finding or removing that
+     * username never matches. After each step the record counts the same failures, pending attempts and locks, and carries the same
+     * times. Attempts are dated a minute ahead and a tenth of the failure range apart, so that no record of the sequence
+     * expires and every step falls in the window it is meant to, however long the failure range of the context is and
+     * however slowly the store answers. Every test class of a throttle context runs it as {@code verifyStoreContract},
+     * an inherited test method rather than a {@code @Nested} class, so that it runs against the context of the class
+     * that inherits it; tests of a store outside a throttle context can run it themselves.
+     *
+     * @param store         the throttle store
+     * @param casProperties the CAS properties the store was built with
+     */
+    public record StoreContract(ThrottledSubmissionsStore<ThrottledSubmission> store, CasConfigurationProperties casProperties) {
+        private static final int THRESHOLD = 3;
+
+        /**
+         * Run the sequence against the store.
+         *
+         * @throws Exception in case of any failure
+         */
+        public void verify() throws Exception {
+            val address = "10.72.%s.%s".formatted(RandomUtils.nextInt(1, 255), RandomUtils.nextInt(1, 255));
+            val username = "contract-" + UUID.randomUUID();
+            val key = address + ';' + username;
+            val removable = key + ";removable";
+            val stale = key + ";stale";
+            val ofAddress = "admin;" + address;
+            val range = AbstractThrottledSubmissionsStore.getFailureRange(casProperties).toMillis();
+            val step = range / 10;
+            val start = ZonedDateTime.now(ZoneOffset.UTC).plusMinutes(1).truncatedTo(ChronoUnit.MILLIS);
+            val at = (LongFunction<ZonedDateTime>) offset -> start.plus(Duration.ofMillis(offset));
+            val firstLock = start.plusMinutes(5);
+            val renewedLock = start.plusMinutes(10);
+            try {
+                assertTrue(store.reserve(attempt(key, username, address, start), THRESHOLD));
+                assertRecord(key, new Expected(0, 1, 0, null, null, start));
+                assertTrue(store.reserve(attempt(key, username, address, start), THRESHOLD));
+                assertRecord(key, new Expected(0, 2, 0, null, null, start));
+                store.giveBack(attempt(key, username, address, start));
+                assertRecord(key, new Expected(0, 1, 0, null, null, start));
+
+                store.recordFailure(attempt(key, username, address, at.apply(step)), true);
+                assertRecord(key, new Expected(1, 0, 0, null, start, at.apply(step)));
+                store.recordFailure(attempt(key, username, address, at.apply(2 * step)));
+                store.recordFailure(attempt(key, username, address, at.apply(2 * step)));
+                assertRecord(key, new Expected(THRESHOLD, 0, 0, null, start, at.apply(2 * step)));
+                assertFalse(store.reserve(attempt(key, username, address, at.apply(3 * step)), THRESHOLD));
+                assertRecord(key, new Expected(THRESHOLD, 0, 0, null, start, at.apply(2 * step)));
+
+                val locked = Objects.requireNonNull(store.lock(attempt(key, username, address, at.apply(3 * step)), firstLock));
+                assertEquals(1, locked.getLocks());
+                assertEquals(firstLock.toInstant(), locked.getExpiration().toInstant());
+                assertRecord(key, new Expected(THRESHOLD, 0, 1, firstLock, start, at.apply(2 * step)));
+                assertNull(store.lock(attempt(key, username, address, at.apply(3 * step)), firstLock.plusMinutes(5)));
+                assertRecord(key, new Expected(THRESHOLD, 0, 1, firstLock, start, at.apply(2 * step)));
+
+                store.put(Objects.requireNonNull(store.get(key)).withExpiration(ZonedDateTime.now(ZoneOffset.UTC).minusSeconds(5)));
+                assertNull(store.lock(attempt(key, username, address, at.apply(3 * step)), renewedLock));
+                assertRecord(key, new Expected(THRESHOLD, 0, 1, renewedLock, start, at.apply(2 * step)));
+
+                store.recordFailure(attempt(key, username, address, at.apply(4 * step)));
+                assertRecord(key, new Expected(THRESHOLD + 1, 0, 1, renewedLock, start, at.apply(4 * step)));
+                val rollover = at.apply(range + step);
+                store.recordFailure(attempt(key, username, address, rollover));
+                assertRecord(key, new Expected(1, 0, 1, renewedLock, rollover, rollover));
+                val afresh = at.apply(2 * range + 2 * step);
+                assertTrue(store.reserve(attempt(key, username, address, afresh), THRESHOLD));
+                assertRecord(key, new Expected(0, 1, 1, renewedLock, null, afresh));
+                store.giveBack(attempt(key, username, address, afresh));
+                assertRecord(key, new Expected(0, 0, 1, renewedLock, null, afresh));
+                assertEquals(Set.of(key), keysOf(store.find(ThrottledRequestFilter.usernameKey(username), address)));
+
+                assertTrue(store.reserve(attempt(removable, username, address, start), 1));
+                store.giveBack(attempt(removable, username, address, start));
+                assertNull(store.get(removable));
+
+                val longAgo = ZonedDateTime.now(ZoneOffset.UTC).minusHours(1);
+                store.put(attempt(stale, username, address, longAgo).withFailures(1).withFirstFailure(longAgo));
+                store.release();
+                await().atMost(Duration.ofSeconds(30)).until(() -> store.get(stale) == null);
+                assertRecord(key, new Expected(0, 0, 1, renewedLock, null, afresh));
+
+                verifyAttemptedUsername(ofAddress, address, start, at.apply(step));
+                assertEquals(0, store.entries(0).count());
+                assertEquals(1, store.entries(1).count());
+                assertTrue(store.entries(Long.MAX_VALUE).map(ThrottledSubmission::getKey).toList().containsAll(List.of(key, ofAddress)));
+            } finally {
+                List.of(key, removable, stale, ofAddress).forEach(store::remove);
+            }
+        }
+
+        /**
+         * A record of a client address alone keeps the username its failure named, as it was put and as each failure
+         * recorded it, but never as its username: finding or removing that username leaves the record alone.
+         */
+        private void verifyAttemptedUsername(final String key, final String address, final ZonedDateTime start, final ZonedDateTime later) {
+            val attempted = "attempted-" + UUID.randomUUID();
+            val usernameKey = ThrottledRequestFilter.usernameKey(attempted);
+            store.put(attempt(key, null, address, start).withFailures(1).withFirstFailure(start).withAttemptedUsername(attempted));
+            assertEquals(attempted, Objects.requireNonNull(store.get(key)).getAttemptedUsername());
+            val other = attempted + "-other";
+            store.recordFailure(attempt(key, null, address, later).withAttemptedUsername(other));
+            val record = Objects.requireNonNull(store.get(key));
+            assertEquals(other, record.getAttemptedUsername(), () -> store.getClass().getSimpleName() + " keeps " + record);
+            assertNull(record.getUsername());
+            assertNull(record.getUsernameKey());
+            assertEquals(2, record.getFailures());
+            assertTrue(store.find(usernameKey, null).findAny().isEmpty());
+            assertTrue(store.find(ThrottledRequestFilter.usernameKey(other), address).findAny().isEmpty());
+            assertEquals(0, store.removeAll(ThrottledRequestFilter.usernameKey(other), null));
+            assertNotNull(store.get(key));
+            assertTrue(keysOf(store.find(null, address)).contains(key));
+        }
+
+        private void assertRecord(final String key, final Expected expected) {
+            val record = Objects.requireNonNull(store.get(key), () -> "No record for " + key);
+            val actual = new Expected(record.getFailures(), record.getPending(), record.getLocks(),
+                record.getExpiration(), record.getFirstFailure(), record.getValue());
+            assertEquals(expected.toString(), actual.toString(), () -> store.getClass().getSimpleName() + " keeps " + record);
+        }
+
+        private static ThrottledSubmission attempt(final String key, final @Nullable String username, final String address,
+                                                   final ZonedDateTime value) {
+            return ThrottledSubmission.builder()
+                .id(UUID.randomUUID().toString())
+                .key(key)
+                .username(username)
+                .clientIpAddress(address)
+                .endpoint("/cas/login")
+                .node("cas-node")
+                .value(value)
+                .build();
+        }
+
+        /**
+         * What a record is expected to count and carry, its times as instants in milliseconds so that records read
+         * back in another zone or precision compare equal.
+         */
+        private record Expected(int failures, int pending, int locks, @Nullable Instant expiration,
+                                @Nullable Instant firstFailure, Instant value) {
+            Expected(final int failures, final int pending, final int locks, final @Nullable ZonedDateTime expiration,
+                     final @Nullable ZonedDateTime firstFailure, final ZonedDateTime value) {
+                this(failures, pending, locks, millis(expiration), millis(firstFailure), Objects.requireNonNull(millis(value)));
+            }
+
+            private static @Nullable Instant millis(final @Nullable ZonedDateTime dateTime) {
+                return dateTime == null ? null : dateTime.toInstant().truncatedTo(ChronoUnit.MILLIS);
+            }
+        }
     }
 
     protected MockHttpServletResponse login(final String username, final String password,

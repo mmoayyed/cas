@@ -27,19 +27,46 @@ class PalantirThrottlingSummary {
         all: "All"
     });
 
+    static NAMES_REFRESH = 300000;
+
+    static MISSING_NAMES_REFRESH = 60000;
+
     static reading = false;
 
     static breakdowns = new Map();
 
+    static meterNames = null;
+
+    static meterNamesRead = 0;
+
+    static meterNamesRecords = null;
+
+    static records = null;
+
     /**
-     * The names of the meters CAS has, so that meters nothing was recorded on yet are not asked for.
+     * The names of the meters CAS has, so that meters nothing was recorded on yet are not asked for. CAS lists every
+     * meter it has, so the names are read again only every few minutes; while a throttling meter is missing from them,
+     * they are read again as soon as the records of the throttle store changed since, as they do when attempts fail,
+     * and at least every minute, so that a meter recorded for the first time soon shows.
      *
+     * @param records how many records the throttle store keeps, as last known, if known
      * @returns {Promise<Set<string>|null>} the names, or nothing when they cannot be read
      */
-    static async names() {
+    static async names(records = null) {
+        const known = PalantirThrottlingSummary.meterNames;
+        const age = Date.now() - PalantirThrottlingSummary.meterNamesRead;
+        const missing = known !== null && Object.values(PalantirThrottlingSummary.METERS).some(meter => !known.has(meter.name));
+        const stale = age >= PalantirThrottlingSummary.NAMES_REFRESH
+            || (missing && (age >= PalantirThrottlingSummary.MISSING_NAMES_REFRESH || records !== PalantirThrottlingSummary.meterNamesRecords));
+        if (known !== null && !stale) {
+            return known;
+        }
         try {
             const response = await $.ajax({url: CasActuatorEndpoints.metrics(), type: "GET", dataType: "json", global: false});
-            return new Set(response?.names ?? []);
+            PalantirThrottlingSummary.meterNames = new Set(response?.names ?? []);
+            PalantirThrottlingSummary.meterNamesRead = Date.now();
+            PalantirThrottlingSummary.meterNamesRecords = records;
+            return PalantirThrottlingSummary.meterNames;
         } catch {
             return null;
         }
@@ -104,7 +131,7 @@ class PalantirThrottlingSummary {
      * health endpoint answers 404 for a check it does not have. The endpoint answers 503 while it is down, with the same
      * body.
      *
-     * @returns {Promise<object|null>} the health, or nothing when it cannot be read
+     * @returns {Promise<object|null>} the health, or nothing when CAS has no such check; rejected when it cannot be read
      */
     static async health() {
         if (!(PalantirDashboardConfiguration.all()?.healthContributors ?? []).includes("authenticationThrottling")) {
@@ -113,32 +140,62 @@ class PalantirThrottlingSummary {
         try {
             return await $.ajax({url: `${CasActuatorEndpoints.health()}/authenticationThrottling`, type: "GET", dataType: "json", global: false});
         } catch (xhr) {
-            return xhr?.status === 503 && xhr.responseJSON ? xhr.responseJSON : null;
+            if (xhr?.status === 503 && xhr.responseJSON) {
+                return xhr.responseJSON;
+            }
+            throw xhr;
         }
     }
 
     /**
      * Read the health and the meters and show them, once at a time; the section stays hidden when neither can be read.
+     * The health is read first, since how many records the store keeps tells whether the meter names are worth reading
+     * again.
      *
-     * @returns {Promise<void>} resolved once the summary is shown
+     * @returns {Promise<boolean|null>} false when a meter or the health could not be read, true once the summary is
+     *     shown, and nothing when there was nothing to read or another read was under way
      */
     static async read() {
         if (PalantirThrottlingSummary.reading || (!CasActuatorEndpoints.metrics() && !CasActuatorEndpoints.health())) {
-            return;
+            return null;
         }
         PalantirThrottlingSummary.reading = true;
         try {
             const meters = PalantirThrottlingSummary.METERS;
-            const names = CasActuatorEndpoints.metrics() ? await PalantirThrottlingSummary.names() : null;
-            const [health, failures, refused, locks, released, records] = await Promise.all([
-                CasActuatorEndpoints.health() ? PalantirThrottlingSummary.health() : null,
-                ...[meters.failures, meters.refused, meters.locks, meters.released, meters.records]
-                    .map(meter => CasActuatorEndpoints.metrics() ? PalantirThrottlingSummary.meter(meter, names).catch(() => null) : null)
-            ]);
+            let failed = false;
+            const health = CasActuatorEndpoints.health()
+                ? await PalantirThrottlingSummary.health().catch(() => {
+                    failed = true;
+                    return null;
+                })
+                : null;
+            const details = PalantirThrottlingSummary.details(health);
+            const known = Number.isFinite(details.records) ? details.records : PalantirThrottlingSummary.records;
+            const names = CasActuatorEndpoints.metrics() ? await PalantirThrottlingSummary.names(known) : null;
+            const [failures, refused, locks, released, records] = await Promise.all(
+                [meters.failures, meters.refused, meters.locks, meters.released, meters.records]
+                    .map(meter => CasActuatorEndpoints.metrics()
+                        ? PalantirThrottlingSummary.meter(meter, names).catch(() => {
+                            failed = true;
+                            return null;
+                        })
+                        : null));
             PalantirThrottlingSummary.render(health, {failures, refused, locks, released, records});
+            return !failed;
         } finally {
             PalantirThrottlingSummary.reading = false;
         }
+    }
+
+    /**
+     * The details of the health of authentication throttling, as the health endpoint answers for the check itself or
+     * for every check.
+     *
+     * @param health the health, if read
+     * @returns {object} the details
+     */
+    static details(health) {
+        return health?.details ?? health?.components?.authenticationThrottling?.details ?? {};
     }
 
     /**
@@ -159,7 +216,7 @@ class PalantirThrottlingSummary {
      * @param meters the meters as read, each null when it could not be read
      */
     static render(health, meters) {
-        const details = health?.details ?? health?.components?.authenticationThrottling?.details ?? {};
+        const details = PalantirThrottlingSummary.details(health);
         const pill = $("#throttlesHealth");
         if (health?.status) {
             const up = health.status === "UP";
@@ -180,6 +237,7 @@ class PalantirThrottlingSummary {
         const recordsByState = Object.fromEntries((meters.records?.parts ?? []).map(part => [part.value, part.count]));
         const records = Number.isFinite(details.records) ? details.records : recordsByState.all;
         const locked = Number.isFinite(details.locked) ? details.locked : recordsByState.locked;
+        PalantirThrottlingSummary.records = Number.isFinite(records) ? records : null;
         const tiles = [];
         if (Number.isFinite(records)) {
             tiles.push(PalantirThrottlingSummary.tile("records", "mdi-database-lock-outline", "Records", records,
@@ -304,6 +362,22 @@ async function initializeThrottlesOperations() {
     }
 
     /**
+     * The user of a throttled record: its username, linked to the user's page, or, for a record of a client address
+     * alone such as a failed administrative or MCP login, the username the failure named, as text only, since the
+     * record throttles the address and unlocking that user leaves it in place.
+     *
+     * @param record the throttled record
+     * @returns {string} the markup
+     */
+    function throttledUser(record) {
+        if (!record.username && record.attemptedUsername) {
+            return palantirHtml`<span class="palantir-throttle-attempted-user"
+                title="The username a failed login from this address named; the record throttles the address, not this user">tried: ${palantirCode(record.attemptedUsername)}</span>`;
+        }
+        return PalantirEntityLinks.user(record.username, throttledValue(record.username));
+    }
+
+    /**
      * Show the tenant column only while a listed attempt was made in a tenant, so that deployments without tenants
      * see no empty column.
      *
@@ -319,21 +393,32 @@ async function initializeThrottlesOperations() {
 
     /**
      * Show what the listed attempts are filtered by, and offer to unlock the username or the address they are filtered by.
+     * CAS lists at most a limited number of attempts and tells how many there are, so the hint says when only some of
+     * them are shown.
      *
      * @param count how many attempts are listed
+     * @param total how many attempts there are, as CAS tells, if it does
      */
-    function showThrottlesUsername(count) {
+    function showThrottlesUsername(count, total = count) {
         const filtered = throttlesUsername !== "" || throttlesAddress !== "";
         const criteria = [
             throttlesUsername === "" ? "" : `for ${throttlesUsername}`,
             throttlesAddress === "" ? "" : `from ${throttlesAddress}`
         ].filter(Boolean).join(" ");
+        const limited = Number.isFinite(total) && total > count;
+        const all = Number.isFinite(total) ? Math.max(total, count) : count;
         $("#showAllThrottlesButton").prop("hidden", !filtered);
         $("#unlockThrottledUserButton").prop("hidden", throttlesUsername === "" || count === 0);
         $("#unlockThrottledAddressButton").prop("hidden", throttlesAddress === "" || count === 0);
-        $("#throttlesUsernameHint").text(filtered
-            ? `${count} throttled attempt${count === 1 ? "" : "s"} ${criteria}. Clear and Release still apply to every attempt.`
-            : "Every throttled attempt is shown; enter a username, an IP address or both to see only their attempts, the username matched regardless of case, accents and spacing.");
+        const hint = "enter a username, an IP address or both to see only their attempts, the username matched regardless of case, accents and spacing.";
+        if (filtered) {
+            $("#throttlesUsernameHint").text(`${limited ? `${formatThrottlingCount(count)} of ` : ""}${formatThrottlingCount(all)} throttled attempt${all === 1 ? "" : "s"} ${criteria}${
+                limited ? " are shown" : ""}. Clear and Release still apply to every attempt.`);
+        } else {
+            $("#throttlesUsernameHint").text(limited
+                ? `Showing ${formatThrottlingCount(count)} of ${formatThrottlingCount(all)} throttled attempts; ${hint}`
+                : `Every throttled attempt is shown; ${hint}`);
+        }
     }
 
     let throttlesLookup = 0;
@@ -381,8 +466,21 @@ async function initializeThrottlesOperations() {
         });
     }
 
+    /**
+     * Read the summary and the throttled attempts, filtered as asked, and show them; the read is done once both are.
+     *
+     * @returns {Promise<boolean>} whether both could be read
+     */
     function fetchThrottledAttempts() {
-        PalantirThrottlingSummary.read();
+        return palantirAllRead([PalantirThrottlingSummary.read(), readThrottledAttemptsList()]);
+    }
+
+    /**
+     * Read the throttled attempts, filtered as asked, and list them, unless another read was started since.
+     *
+     * @returns {jqXHR} the request
+     */
+    function readThrottledAttemptsList() {
         const lookup = ++throttlesLookup;
         const query = new URLSearchParams();
         if (throttlesUsername !== "") {
@@ -392,13 +490,13 @@ async function initializeThrottlesOperations() {
             query.set("address", throttlesAddress);
         }
         const url = query.toString() === "" ? CasActuatorEndpoints.throttles() : `${CasActuatorEndpoints.throttles()}?${query}`;
-        return $.get(url, response => {
+        return $.get(url, (response, status, xhr) => {
             if (lookup !== throttlesLookup) {
                 return;
             }
             replacePalantirTableRows(throttlesTable, response.map(record => ({
                 0: throttledValue(record.key),
-                1: PalantirEntityLinks.user(record.username, throttledValue(record.username)),
+                1: throttledUser(record),
                 2: throttledValue(record.clientIpAddress),
                 3: String(record.failures ?? 0),
                 4: String(record.locks ?? 0),
@@ -413,7 +511,8 @@ async function initializeThrottlesOperations() {
                 clientIpAddress: record.clientIpAddress ?? ""
             })));
             showThrottlesTenantColumn(response);
-            showThrottlesUsername(response.length);
+            const total = Number.parseInt(xhr.getResponseHeader("X-Total-Count") ?? "", 10);
+            showThrottlesUsername(response.length, Number.isFinite(total) ? total : response.length);
         }).fail((xhr, status, error) => {
             if (lookup !== throttlesLookup) {
                 return;

@@ -7,6 +7,7 @@ import org.apereo.cas.test.CasTestExtension;
 import org.apereo.cas.throttle.AbstractThrottledSubmissionsStore;
 import org.apereo.cas.throttle.ConcurrentThrottledSubmissionsStore;
 import org.apereo.cas.throttle.DefaultThrottledSubmissionHandlerInterceptorAdapter;
+import org.apereo.cas.throttle.ThrottledRequestFilter;
 import org.apereo.cas.util.RandomUtils;
 import org.apereo.cas.util.junit.EnabledIfListeningOnPort;
 import lombok.Getter;
@@ -56,7 +57,7 @@ class RedisThrottledSubmissionHandlerInterceptorAdapterTests extends BaseThrottl
 
     @Autowired
     @Qualifier("throttleRedisTemplate")
-    private CasRedisTemplate throttleRedisTemplate;
+    private CasRedisTemplate<String, String> throttleRedisTemplate;
 
     @Test
     void verifyRecordsExpire() throws Throwable {
@@ -71,6 +72,60 @@ class RedisThrottledSubmissionHandlerInterceptorAdapterTests extends BaseThrottl
             .orElseThrow();
         val ttl = throttleRedisTemplate.getExpire(RedisThrottledSubmissionsStore.KEY_PREFIX + record.getKey(), TimeUnit.MILLISECONDS);
         assertTrue(ttl > 0 && ttl <= Duration.ofSeconds(3).toMillis());
+    }
+
+    /**
+     * Only records that failed or were locked are indexed: an attempt reserved and given back, as every successful
+     * sign-in is, leaves nothing in the indexes. A record leaves the indexes when it is removed, when giving an attempt
+     * back removes it, and when it expired: looking it up drops it, and so does indexing another record once the
+     * time a record can live has passed.
+     */
+    @Test
+    void verifyIndexesHoldOnlyLiveRecordsThatFailed() {
+        val address = "2001:db8::%x:%x".formatted(RandomUtils.nextInt(1, 0xFFFF), RandomUtils.nextInt(1, 0xFFFF));
+        val username = "indexed-" + UUID.randomUUID();
+        val addressIndex = RedisThrottledSubmissionsStore.ADDRESS_INDEX_PREFIX + address;
+        val usernameIndex = RedisThrottledSubmissionsStore.USERNAME_INDEX_PREFIX + ThrottledRequestFilter.usernameKey(username);
+        val keys = IntStream.range(0, 4).mapToObj(index -> address + ';' + username + ';' + index).toList();
+        try {
+            assertTrue(throttleSubmissionStore.reserve(newAttempt(keys.getFirst(), username, address), 3));
+            throttleSubmissionStore.giveBack(newAttempt(keys.getFirst(), username, address));
+            assertNull(throttleSubmissionStore.get(keys.getFirst()));
+            assertEquals(0, indexSize(addressIndex));
+            assertEquals(0, indexSize(usernameIndex));
+
+            throttleSubmissionStore.recordFailure(newAttempt(keys.get(1), username, address));
+            assertEquals(1, indexSize(addressIndex));
+            assertEquals(1, indexSize(usernameIndex));
+            throttleSubmissionStore.remove(keys.get(1));
+            assertEquals(0, indexSize(addressIndex));
+            assertEquals(0, indexSize(usernameIndex));
+
+            throttleSubmissionStore.put(newAttempt(keys.get(2), username, address).withFailures(1).withValue(ZonedDateTime.now(ZoneOffset.UTC).minusMinutes(1)));
+            assertTrue(throttleSubmissionStore.reserve(newAttempt(keys.get(2), username, address), 3));
+            throttleSubmissionStore.giveBack(newAttempt(keys.get(2), username, address));
+            assertNull(throttleSubmissionStore.get(keys.get(2)));
+            assertEquals(0, indexSize(addressIndex));
+
+            throttleSubmissionStore.recordFailure(newAttempt(keys.get(3), username, address));
+            throttleRedisTemplate.delete(RedisThrottledSubmissionsStore.KEY_PREFIX + keys.get(3));
+            assertEquals(0, throttleSubmissionStore.find(null, address).count());
+            assertEquals(0, indexSize(addressIndex));
+
+            throttleRedisTemplate.opsForZSet().add(addressIndex, keys.get(2), (double) Instant.now(Clock.systemUTC()).minusSeconds(1).toEpochMilli());
+            throttleSubmissionStore.recordFailure(newAttempt(keys.get(3), username, address));
+            assertEquals(Set.of(keys.get(3)), throttleRedisTemplate.opsForZSet().range(addressIndex, 0, -1));
+        } finally {
+            keys.forEach(throttleSubmissionStore::remove);
+        }
+    }
+
+    private static ThrottledSubmission newAttempt(final String key, final String username, final String address) {
+        return ThrottledSubmission.builder().id(UUID.randomUUID().toString()).key(key).username(username).clientIpAddress(address).build();
+    }
+
+    private long indexSize(final String indexKey) {
+        return Objects.requireNonNullElse(throttleRedisTemplate.opsForZSet().zCard(indexKey), 0L);
     }
 
     @Test

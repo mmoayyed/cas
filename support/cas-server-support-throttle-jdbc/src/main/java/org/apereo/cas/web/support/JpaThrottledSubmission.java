@@ -56,6 +56,9 @@ public class JpaThrottledSubmission implements Serializable {
     @Column(name = "USERNAME_KEY", length = 512)
     private String usernameKey;
 
+    @Column(name = "ATTEMPTED_USERNAME", length = 512)
+    private String attemptedUsername;
+
     @Column(name = "FAILURES")
     private int failures;
 

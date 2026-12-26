@@ -208,6 +208,18 @@ public class JpaThrottledSubmissionsStore extends AbstractThrottledSubmissionsSt
     }
 
     @Override
+    public Stream<ThrottledSubmission> entries(final long limit) {
+        if (limit <= 0) {
+            return Stream.empty();
+        }
+        val records = transactionTemplate.execute(_ -> entityManager
+            .createQuery("SELECT r FROM " + ENTITY_NAME + " r", JpaThrottledSubmission.class)
+            .setMaxResults((int) Math.min(limit, Integer.MAX_VALUE))
+            .getResultList());
+        return Objects.requireNonNull(records).stream().map(JpaThrottledSubmissionsStore::toThrottledSubmission);
+    }
+
+    @Override
     public void clear() {
         transactionTemplate.executeWithoutResult(_ -> entityManager.createQuery("DELETE FROM " + ENTITY_NAME + " r").executeUpdate());
     }
@@ -304,6 +316,7 @@ public class JpaThrottledSubmissionsStore extends AbstractThrottledSubmissionsSt
             .setClientIpAddress(StringUtils.abbreviate(submission.getClientIpAddress(), MAX_COLUMN_LENGTH))
             .setTenant(StringUtils.abbreviate(submission.getTenant(), MAX_COLUMN_LENGTH))
             .setUsernameKey(StringUtils.left(ThrottledRequestFilter.usernameKey(submission.getUsername()), MAX_COLUMN_LENGTH))
+            .setAttemptedUsername(StringUtils.abbreviate(submission.getAttemptedUsername(), MAX_COLUMN_LENGTH))
             .setFailures(submission.getFailures())
             .setFirstFailureDate(Optional.ofNullable(submission.getFirstFailure()).map(ZonedDateTime::toInstant).orElse(null))
             .setLocks(submission.getLocks())
@@ -326,6 +339,7 @@ public class JpaThrottledSubmissionsStore extends AbstractThrottledSubmissionsSt
             .clientIpAddress(entity.getClientIpAddress())
             .tenant(entity.getTenant())
             .usernameKey(entity.getUsernameKey())
+            .attemptedUsername(entity.getAttemptedUsername())
             .failures(entity.getFailures())
             .firstFailure(Optional.ofNullable(entity.getFirstFailureDate()).map(date -> date.atZone(ZoneOffset.UTC)).orElse(null))
             .locks(entity.getLocks())
