@@ -29,3 +29,18 @@ for sp in signed-sp default-sp; do
   fi
   echo "Stored metadata of ${sp} without its own assertion consumer services"
 done
+
+# CAS also gets a copy of post-sp's metadata that lists its assertion consumer service, at its own location, only under
+# the HTTP-Redirect binding, which responses never use: CAS still delivers the response there over HTTP-POST.
+metadataUrl="http://localhost:9443/simplesaml/module.php/saml/sp/metadata.php/post-sp"
+xml="$(curl -fsS --retry 10 --retry-delay 3 --retry-all-errors "${metadataUrl}")" || exit 1
+echo "${xml}" | perl -0pe 's#(AssertionConsumerService\b[^>]*?\bBinding=")[^"]*"#${1}urn:oasis:names:tc:SAML:2.0:bindings:HTTP-Redirect"#gs' \
+  > "${spMetadataDirectory}/post-sp.xml"
+acs="$(perl -0ne 'print "$1\n" while /(<[^<>]*?AssertionConsumerService\b[^<>]*>)/gs' "${spMetadataDirectory}/post-sp.xml")"
+if [[ -z "${acs}" ]] || echo "${acs}" | grep -q "HTTP-POST" || ! echo "${acs}" | grep -q "HTTP-Redirect" \
+  || ! echo "${acs}" | grep -q "saml2-acs.php/post-sp"; then
+  echo "Could not list the assertion consumer service of post-sp only under the HTTP-Redirect binding"
+  cat "${spMetadataDirectory}/post-sp.xml"
+  exit 1
+fi
+echo "Stored metadata of post-sp with its assertion consumer service listed only under HTTP-Redirect: ${acs}"

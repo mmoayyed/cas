@@ -1,5 +1,5 @@
 {
-  "dependencies": "session-ticket-registry,reports,jpa-ticket-registry,webauthn",
+  "dependencies": "session-ticket-registry,reports,jpa-ticket-registry,webauthn,oauth-webflow",
   "conditions": {
     "docker": "true"
   },
@@ -34,7 +34,9 @@
     "--spring.integration.jdbc.initialize-schema=always",
     "--spring.sql.init.platform=mysql",
     
-    "--cas.webflow.session.storage=true"
+    "--cas.webflow.session.storage=true",
+
+    "--cas.authn.oauth.code.remove-related-access-tokens=true"
   ],
   "initScript": "${PWD}/ci/tests/httpbin/run-httpbin-server.sh,${PWD}/ci/tests/mysql/run-mysql-server.sh,"
 }

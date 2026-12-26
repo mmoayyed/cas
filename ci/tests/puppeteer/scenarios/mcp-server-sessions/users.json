@@ -1,0 +1,9 @@
+[
+  {
+    "username": "mcpadmin",
+    "password": "{noop}Mellon",
+    "authorities": [
+      "ROLE_MCP_ADMIN"
+    ]
+  }
+]

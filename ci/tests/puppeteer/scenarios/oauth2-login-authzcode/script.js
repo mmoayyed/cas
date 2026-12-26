@@ -221,6 +221,67 @@ async function verifyProofKeyCodeExchange(page) {
     await redeemPkceCode(s256Code, s256Verifier, 401);
 }
 
+/**
+ * Asks the confidential client for a code in the browser, giving consent when it is asked for, and redeems it: the
+ * access token is issued for the person the code was issued to, whose id the profile endpoint answers.
+ *
+ * @param page the page
+ * @param username who signs in when the login form shows
+ * @returns the id the profile endpoint answers for the access token
+ */
+async function authorizeAndRedeem(page, username = "casuser") {
+    const authorizeUrl = `https://localhost:8443/cas/oauth2.0/authorize?client_id=client&scope=read&state=b0und&response_type=code&redirect_uri=${redirectUri}`;
+    await cas.goto(page, authorizeUrl);
+    await cas.sleep(1000);
+    if (await cas.isVisible(page, "#username")) {
+        await cas.loginWith(page, username);
+        await cas.sleep(1000);
+    }
+    if (await cas.isVisible(page, "#allow")) {
+        await cas.click(page, "#allow");
+        await cas.waitForNavigation(page);
+        await cas.sleep(1000);
+    }
+    await cas.logPage(page);
+    await cas.assertPageUrlStartsWith(page, redirectUri);
+    const code = await cas.assertParameter(page, "code");
+    let accessToken = null;
+    await requestTokens(`client_id=client&client_secret=secret&grant_type=authorization_code&redirect_uri=${redirectUri}&code=${code}`, (res) => {
+        accessToken = res.data.access_token;
+    });
+    assert(accessToken !== null);
+    const profile = await requestProfile(accessToken);
+    assert.equal(profile.status, 200);
+    await cas.log(`Profile of the access token: ${JSON.stringify(profile.data)}`);
+    return profile.data.id;
+}
+
+/**
+ * The profile the login handshake keeps in the session is used only with the single sign-on session it was established
+ * with: once the ticket-granting cookie is gone and another person signs in, the same HTTP session gets a code for that
+ * person, never for the one who signed in before.
+ *
+ * @param page the page
+ */
+async function verifyProfileIsBoundToItsSession(page) {
+    await cas.gotoLogout(page);
+    assert.equal(await authorizeAndRedeem(page, "casuser"), "casuser");
+    const sessionCookie = (await page.cookies("https://localhost:8443/cas/")).find((cookie) => cookie.name === "JSESSIONID");
+    assert(sessionCookie !== undefined, "The login handshake must keep its profile in the HTTP session");
+
+    await cas.log("Removing only the ticket-granting cookie, keeping the HTTP session, and signing in as someone else");
+    await page.deleteCookie({name: "TGC", url: "https://localhost:8443/cas/"});
+    await cas.gotoLogin(page);
+    await cas.loginWith(page, "jdoe");
+    await cas.assertCookie(page);
+    const keptSession = (await page.cookies("https://localhost:8443/cas/")).find((cookie) => cookie.name === "JSESSIONID");
+    assert(keptSession !== undefined && keptSession.value === sessionCookie.value, "The HTTP session must be the same");
+
+    await cas.log("The profile kept for casuser is not used with the session of jdoe");
+    assert.equal(await authorizeAndRedeem(page, "jdoe"), "jdoe");
+    await cas.gotoLogout(page);
+}
+
 (async () => {
     const browser = await cas.newBrowser(cas.browserOptions());
     const page = await cas.newPage(browser);
@@ -348,6 +409,8 @@ async function verifyProofKeyCodeExchange(page) {
     await verifyTokenRevocation(accessToken, refreshToken);
     await cas.separator();
     await verifyProofKeyCodeExchange(page);
+    await cas.separator();
+    await verifyProfileIsBoundToItsSession(page);
 
     await cas.closeBrowser(browser);
 })();

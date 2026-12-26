@@ -1,0 +1,12 @@
+{
+  "@class" : "org.apereo.cas.support.oauth.services.OAuthRegisteredService",
+  "clientId": "client",
+  "clientSecret": "secret",
+  "serviceId" : "^https://localhost:9859/anything/oauth.*",
+  "bypassApprovalPrompt": true,
+  "name" : "OAuthClient",
+  "id" : 2,
+  "description": "Redeeming its authorization codes leaves a transient session ticket that is not an HTTP session",
+  "supportedGrantTypes": [ "java.util.HashSet", [ "authorization_code" ] ],
+  "supportedResponseTypes": [ "java.util.HashSet", [ "code" ] ]
+}

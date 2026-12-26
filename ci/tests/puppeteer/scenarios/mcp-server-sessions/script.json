@@ -1,0 +1,15 @@
+{
+  "dependencies": "mcp",
+  "properties": [
+    "--cas.server.name=https://localhost:8443",
+    "--cas.server.prefix=${cas.server.name}/cas",
+
+    "--cas.mcp.session-idle-timeout=PT10S",
+    "--cas.mcp.max-sessions=2",
+
+    "--cas.monitor.endpoints.json.location=file:${PWD}/ci/tests/puppeteer/scenarios/${SCENARIO}/users.json",
+    "--management.endpoints.web.exposure.include=mcpSessions",
+    "--management.endpoint.mcpSessions.access=UNRESTRICTED",
+    "--cas.monitor.endpoints.endpoint.mcpSessions.access=ANONYMOUS"
+  ]
+}
