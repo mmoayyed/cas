@@ -1067,6 +1067,9 @@ The [MCP server](../installation/Admin-MCP-Server.html) offers more tools, promp
 - {: .changed data-area="authentication"} [Token login](../authentication/JWT-Authentication.html) with an OpenID Connect ID
   token checks the lifetime of the token, and refuses other tokens that CAS signs with the same keys. Access tokens
   are accepted as long as the ticket registry has them.
+- {: .fixed data-area="authentication"} [WebFinger discovery](../authentication/OIDC-Authentication-WebFinger.html) for OpenID
+  Connect answers quickly however long the requested resource is, and logs it as a single, shortened line. If you
+  define `cas.authn.oidc.webfinger.resource-pattern`{: .cas-setting} yourself, compare it with the new default.
 - {: .fixed data-area="authentication"} [Rate limiting](../mfa/Simple-Multifactor-Authentication-RateLimiting.html) of simple
   multifactor authentication counts every token that a user submits, including those that do not exist.
 - {: .changed data-area="operations"} The last step of [account registration](../registration/Account-Registration-Requests.html)

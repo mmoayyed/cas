@@ -7,8 +7,13 @@ import org.apereo.cas.oidc.discovery.OidcServerDiscoverySettings;
 import lombok.val;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.hc.core5.http.HttpStatus;
+import org.apache.logging.log4j.Level;
+import org.apache.logging.log4j.core.Appender;
+import org.apache.logging.log4j.core.LogEvent;
+import org.apache.logging.log4j.core.LoggerContext;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import static org.awaitility.Awaitility.*;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
@@ -59,5 +64,43 @@ class OidcDefaultWebFingerDiscoveryServiceTests extends AbstractOidcTests {
         val entity = oidcWebFingerDiscoveryService.handleRequest(
             StringUtils.EMPTY, OidcConstants.WEBFINGER_REL);
         assertEquals(HttpStatus.SC_NOT_FOUND, entity.getStatusCode().value());
+    }
+
+    @Test
+    void verifyLongResourceIsRefusedQuickly() {
+        val resource = "acct:user@" + "a".repeat(30_000) + "#\n";
+        val entity = assertTimeoutPreemptively(Duration.ofSeconds(10),
+            () -> oidcWebFingerDiscoveryService.handleRequest(resource, OidcConstants.WEBFINGER_REL));
+        assertEquals(HttpStatus.SC_NOT_FOUND, entity.getStatusCode().value());
+    }
+
+    @Test
+    void verifyResourceIsLoggedOnOneLine() throws Throwable {
+        val messages = new CopyOnWriteArrayList<String>();
+        val appenderName = UUID.randomUUID().toString();
+        val appender = mock(Appender.class);
+        when(appender.getName()).thenReturn(appenderName);
+        when(appender.isStarted()).thenReturn(Boolean.TRUE);
+        doAnswer(invocation -> messages.add(invocation.getArgument(0, LogEvent.class).getMessage().getFormattedMessage()))
+            .when(appender).append(any());
+
+        val context = LoggerContext.getContext(false);
+        val loggerConfig = context.getConfiguration().getLoggerConfig(OidcDefaultWebFingerDiscoveryService.class.getName());
+        loggerConfig.addAppender(appender, Level.ERROR, null);
+        context.updateLoggers();
+        try {
+            val id = UUID.randomUUID().toString();
+            for (val resource : List.of(id + "#\nsecond", "https://" + id + "\r\nsecond", id + "#\u2028" + "a".repeat(5_000))) {
+                val entity = oidcWebFingerDiscoveryService.handleRequest(resource, OidcConstants.WEBFINGER_REL);
+                assertEquals(HttpStatus.SC_NOT_FOUND, entity.getStatusCode().value());
+            }
+            await().until(() -> messages.stream().filter(message -> message.contains(id)).count() == 5);
+            assertTrue(messages.stream()
+                .filter(message -> message.contains(id))
+                .allMatch(message -> message.length() < 1_000 && StringUtils.containsNone(message, "\r\n\u2028")));
+        } finally {
+            loggerConfig.removeAppender(appenderName);
+            context.updateLoggers();
+        }
     }
 }

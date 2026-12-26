@@ -43,6 +43,10 @@ public class OidcDefaultWebFingerDiscoveryService implements OidcWebFingerDiscov
 
     private static final int PATTERN_GROUP_INDEX_FRAGMENT = 15;
 
+    private static final int MAX_LOGGED_LENGTH = 256;
+
+    private static final Pattern NON_PRINTABLE = RegexUtils.createPattern("[\\p{Cc}\\p{Cf}\\p{Zl}\\p{Zp}]");
+
     private final OidcWebFingerUserInfoRepository userInfoRepository;
 
     private final OidcServerDiscoverySettings discovery;
@@ -52,19 +56,19 @@ public class OidcDefaultWebFingerDiscoveryService implements OidcWebFingerDiscov
     @Override
     public ResponseEntity<Map> handleRequest(final String resource, final String rel) throws Throwable {
         if (StringUtils.isNotBlank(rel) && !OidcConstants.WEBFINGER_REL.equalsIgnoreCase(rel)) {
-            LOGGER.warn("Handling discovery request for a non-standard OIDC relation [{}]", rel);
+            LOGGER.warn("Handling discovery request for a non-standard OIDC relation [{}]", toLogValue(rel));
         }
 
         val issuer = discovery.getIssuer();
         if (!Strings.CI.equals(resource, issuer)) {
             val resourceUri = normalize(resource);
             if (resourceUri == null) {
-                LOGGER.error("Unable to parse and normalize resource: [{}]", resource);
+                LOGGER.error("Unable to parse and normalize resource: [{}]", toLogValue(resource));
                 return buildNotFoundResponseEntity("Unable to normalize provided resource");
             }
             val issuerUri = normalize(issuer);
             if (!"acct".equals(resourceUri.getScheme())) {
-                LOGGER.error("Unable to accept resource scheme: [{}]", resourceUri.toUriString());
+                LOGGER.error("Unable to accept resource scheme: [{}]", toLogValue(resourceUri.toUriString()));
                 return buildNotFoundResponseEntity("Unable to recognize/accept resource scheme " + resourceUri.getScheme());
             }
 
@@ -73,13 +77,13 @@ public class OidcDefaultWebFingerDiscoveryService implements OidcWebFingerDiscov
                 user = Optional.ofNullable(userInfoRepository.findByUsername(resourceUri.getUserInfo()));
             }
             if (user.isEmpty()) {
-                LOGGER.info("User/Resource not found: [{}]", resource);
+                LOGGER.info("User/Resource not found: [{}]", toLogValue(resource));
                 return buildNotFoundResponseEntity("Unable to find resource");
             }
 
             if (!Strings.CI.equals(issuerUri.getHost(), resourceUri.getHost())) {
-                LOGGER.info("Host mismatch for resource [{}]: expected [{}] and yet received [{}]", resource,
-                    issuerUri.getHost(), resourceUri.getHost());
+                LOGGER.info("Host mismatch for resource [{}]: expected [{}] and yet received [{}]", toLogValue(resource),
+                    issuerUri.getHost(), toLogValue(resourceUri.getHost()));
                 return buildNotFoundResponseEntity("Unable to match resource host");
             }
         }
@@ -104,7 +108,7 @@ public class OidcDefaultWebFingerDiscoveryService implements OidcWebFingerDiscov
         val resourcePattern = RegexUtils.createPattern(properties.getResourcePattern());
         val matcher = resourcePattern.matcher(resource);
         if (!matcher.matches()) {
-            LOGGER.error("Unable to match the resource [{}] against pattern [{}] for normalization", resource, matcher.pattern().pattern());
+            LOGGER.error("Unable to match the resource [{}] against pattern [{}] for normalization", toLogValue(resource), matcher.pattern().pattern());
             return null;
         }
 
@@ -131,5 +135,16 @@ public class OidcDefaultWebFingerDiscoveryService implements OidcWebFingerDiscov
         }
         builder.fragment(null);
         return builder.build();
+    }
+
+    /**
+     * Prepares a value of the request for the logs, as a single line of limited length.
+     *
+     * @param value the value
+     * @return the value to log
+     */
+    private static String toLogValue(@Nullable final String value) {
+        val abbreviated = StringUtils.defaultString(StringUtils.abbreviate(value, MAX_LOGGED_LENGTH));
+        return NON_PRINTABLE.matcher(abbreviated).replaceAll("_");
     }
 }

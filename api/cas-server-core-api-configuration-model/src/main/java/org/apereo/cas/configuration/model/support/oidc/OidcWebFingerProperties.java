@@ -31,18 +31,21 @@ public class OidcWebFingerProperties implements Serializable {
 
     /**
      * The regular expression pattern to use to match against the resource URL.
+     * The default pattern never goes back over the parts that it has matched, so the time it takes
+     * only grows with the length of the resource. A custom pattern should do the same, since the
+     * resource can be a long value that does not match.
      */
     @RegularExpressionCapable
     private String resourcePattern = '^'
         + "((https|acct|http|mailto|tel|device):(//)?)?"
         + '('
         + "(([^@]+)@)?"
-        + "(([^\\?#:/]+)"
-        + "(:(\\d*))?)"
+        + "(([^\\?#:/]++)"
+        + "(:(\\d*+))?+)"
         + ')'
-        + "([^\\?#]*)?"
-        + "(\\?([^#]*))?"
-        + "(#(.*))?"
+        + "([^\\?#]*+)?+"
+        + "(\\?([^#]*+))?+"
+        + "(#(.*+))?+"
         + '$';
     
     /**

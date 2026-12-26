@@ -99,6 +99,10 @@ without Gradle is in `cas-handoff`; general conventions stay in AGENTS.md.
 
 - Log with parameters and brackets around each: `LOGGER.debug("Found [{}]", value)`. No string concatenation, no
   `isDebugEnabled()` checks, no `System.out`/`System.err`, no `printStackTrace()`, no `LogFactory.getLog`.
+- A pattern that meets a value of a request must take time proportional to its length: neighboring parts that accept the
+  same characters use possessive quantifiers (`[^/]++`), and a test matches a long value that fails at its end
+  (`assertTimeoutPreemptively`). Request headers may hold 500 KB, and a busy virtual thread keeps its CPU.
+- A value of a request that is logged at `INFO` or above goes in as one line of limited length, without control characters.
 - Randomness through `RandomUtils` (`org.apereo.cas.util`): never `new SecureRandom()`, `java.util.Random` or
   `RandomStringUtils.random*`.
 - No `Collections.emptyList/Map/Set` or `Collections.unmodifiable*` (serialization trouble): return a sized-zero
