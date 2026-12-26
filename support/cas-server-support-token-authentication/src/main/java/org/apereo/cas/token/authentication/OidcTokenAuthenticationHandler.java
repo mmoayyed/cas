@@ -10,6 +10,7 @@ import org.apereo.cas.authentication.principal.PrincipalFactory;
 import org.apereo.cas.authentication.principal.Service;
 import org.apereo.cas.configuration.model.support.token.TokenAuthenticationProperties;
 import org.apereo.cas.oidc.OidcConfigurationContext;
+import org.apereo.cas.oidc.OidcConstants;
 import org.apereo.cas.services.RegisteredServiceAccessStrategyUtils;
 import org.apereo.cas.support.oauth.util.OAuth20Utils;
 import org.apereo.cas.support.oauth.web.response.accesstoken.response.OAuth20JwtAccessTokenEncoder;
@@ -17,9 +18,13 @@ import org.apereo.cas.support.oauth.web.views.OAuth20UserProfileViewRenderer;
 import org.apereo.cas.ticket.accesstoken.OAuth20AccessToken;
 import org.apereo.cas.token.JwtBuilder;
 import org.apereo.cas.util.CollectionUtils;
+import org.apereo.cas.util.DigestUtils;
 import lombok.extern.slf4j.Slf4j;
 import lombok.val;
 import org.apache.commons.lang3.StringUtils;
+import org.jose4j.jwt.JwtClaims;
+import org.jose4j.jwt.MalformedClaimException;
+import org.jose4j.jwt.NumericDate;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.util.Assert;
 
@@ -61,6 +66,7 @@ public class OidcTokenAuthenticationHandler extends AbstractPreAndPostProcessing
                 val registeredService = OAuth20Utils.getRegisteredOAuthServiceByClientId(configurationContext.getServicesManager(), clientIdInIdToken);
                 RegisteredServiceAccessStrategyUtils.ensureServiceAccessIsAllowed(registeredService);
                 val claims = configurationContext.getIdTokenSigningAndEncryptionService().decode(tokenCredential.getId(), Optional.ofNullable(registeredService));
+                verifyIdTokenClaims(claims);
                 val principalId = claims.getSubject();
                 val principal = principalFactory.createPrincipal(principalId, (Map) claims.getClaimsMap());
                 tokenCredential.setId(Objects.requireNonNull(principal).getId());
@@ -97,5 +103,22 @@ public class OidcTokenAuthenticationHandler extends AbstractPreAndPostProcessing
     public boolean supports(final Credential credential) {
         return credential instanceof BasicIdentifiableCredential;
     }
-}
 
+    /**
+     * Verify that the claims are those of an ID token whose lifetime has begun and has not ended. CAS signs other tokens
+     * with the same keys, such as JWT access tokens, whose lifetime and revocation the ticket registry keeps track of, so
+     * they must not be accepted as ID tokens: only ID tokens carry a session identifier derived from their own
+     * identifier.
+     *
+     * @param claims the claims, whose signature is verified
+     * @throws MalformedClaimException when a claim cannot be read
+     */
+    private static void verifyIdTokenClaims(final JwtClaims claims) throws MalformedClaimException {
+        val jwtId = claims.getJwtId();
+        Assert.isTrue(StringUtils.isNotBlank(jwtId)
+            && DigestUtils.sha(jwtId).equals(claims.getClaimValueAsString(OidcConstants.CLAIM_SESSION_ID)), "Token is not an ID token");
+        val now = NumericDate.now();
+        Assert.isTrue(claims.getExpirationTime() != null && claims.getExpirationTime().isAfter(now), "ID token has expired");
+        Assert.isTrue(claims.getNotBefore() == null || !claims.getNotBefore().isAfter(now), "ID token is not valid yet");
+    }
+}

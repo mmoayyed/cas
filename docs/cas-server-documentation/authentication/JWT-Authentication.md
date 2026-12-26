@@ -117,8 +117,11 @@ The following endpoints are provided by CAS:
 
 ## OpenID Connect Tokens
 
-CAS also allows OpenID Connect access tokens and ID tokens to be passed as the `token` parameter. The token is 
-decoded and then fetched as a valid access token from the ticket registry,
-allowing CAS establish an authenticated session and subsequently create a single sign-on session.
+CAS also allows OpenID Connect access tokens and ID tokens to be passed as the `token` parameter,
+allowing CAS to establish an authenticated session and subsequently create a single sign-on session:
+
+- An access token is decoded and then fetched from the ticket registry, so it is refused once it has expired or is revoked.
+- An ID token is accepted on its own until it expires, even when the session of the user that obtained it has ended.
+  Keep the lifetime of ID tokens short for applications that are allowed to use them this way.
 
 To learn more about OpenID Connect, [please review this guide](../authentication/OIDC-Authentication.html).
