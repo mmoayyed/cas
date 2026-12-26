@@ -158,6 +158,14 @@ release:
         Possible breaking change: SPNEGO removes the realm or domain only from names of the realms and domains that CAS
         is configured for, or the default realm of the Kerberos configuration file. Users from other trusted realms or
         domains keep the full name, which attribute repositories and application access must account for.
+    - title: Actuator endpoints without a rule
+      type: action
+      area: operations
+      section: Actuator Endpoints
+      text: >-
+        Possible breaking change: turning on an actuator endpoint no longer opens it to everyone. Endpoints without an access
+        rule of their own follow the default rule, which denies access unless it is configured otherwise. Define an
+        access rule for every endpoint that you use, or for all of them.
     - title: Throttling with JDBC, MongoDb and Redis
       type: action
       area: authentication
@@ -1021,6 +1029,19 @@ The [MCP server](../installation/Admin-MCP-Server.html) offers more tools, promp
   accept. An IP address now matches only that address, a CIDR range only the addresses inside it, and a list of
   addresses matches neither; host names must match entirely as well.
 
+### Actuator Endpoints
+{: data-area="operations"}
+
+- {: .changed data-area="operations"} An [actuator endpoint](../monitoring/Monitoring-Statistics.html) that is turned on
+  individually, for example with `management.endpoint.env.access`{: .cas-setting}, but has no access rule of its own, now
+  follows the default rule `cas.monitor.endpoints.endpoint.defaults.access`{: .cas-setting}, which denies access unless it
+  is configured otherwise. Such endpoints used to be open to everyone, whatever the default rule said. Nothing changes
+  for endpoints with a rule of their own, those that are turned off, and those that are only turned on for all endpoints
+  at once, which already followed the default rule.
+- {: .changed data-area="operations"} A user whose CAS login is still in progress is only known to the pages of that login,
+  such as [FIDO2 WebAuthn](../mfa/FIDO2-WebAuthn-Authentication.html) registration, and never counts as an authenticated
+  user of actuator endpoints and other administrative pages. Modules declare the endpoints that such pages call.
+
 ### JSON Processing
 {: data-area="operations"}
 
@@ -1039,6 +1060,24 @@ The [MCP server](../installation/Admin-MCP-Server.html) offers more tools, promp
 
 ## Other Stuff
 
+- {: .changed data-area="authentication"} [QR code authentication](../authentication/QRCode-Authentication.html) no longer sends
+  the JWT of the mobile device to the browser. The browser receives a short-lived reference that is only good for the
+  login attempt that displayed the code, and clients can only subscribe to a channel by its exact name. Customized login pages keep
+  working; the device identifier they used to submit is no longer needed.
+- {: .changed data-area="authentication"} [Token login](../authentication/JWT-Authentication.html) with an OpenID Connect ID
+  token checks the lifetime of the token, and refuses other tokens that CAS signs with the same keys. Access tokens
+  are accepted as long as the ticket registry has them.
+- {: .fixed data-area="authentication"} [Rate limiting](../mfa/Simple-Multifactor-Authentication-RateLimiting.html) of simple
+  multifactor authentication counts every token that a user submits, including those that do not exist.
+- {: .changed data-area="operations"} The last step of [account registration](../registration/Account-Registration-Requests.html)
+  only accepts the password and security questions; additional fields belong in the registration metadata. Registration
+  through [SCIM](../registration/Account-Registration-Provisioning-SCIM.html) only creates accounts and fails when the
+  username is taken. Custom provisioners used for it must implement creating an account without updating one.
+- {: .changed data-area="services"} The [REST API](../protocol/REST-Protocol-Create-Service.html) that registers applications
+  reads the submitted definition after it has authenticated and authorized the caller, and no longer changes how the
+  other endpoints of CAS read JSON.
+- {: .fixed data-area="operations"} Email and text messages insert the values of their placeholders as they are. A value that
+  itself looks like a placeholder or an expression is no longer evaluated.
 - {: .changed data-area="project"} SNAPSHOT builds published to Maven Central no longer include the javadoc and tests
   jars of each module and are no longer signed, which makes publishing them much faster. Releases still include both
   jars and remain signed.
