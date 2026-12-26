@@ -301,6 +301,12 @@ General view, theme and template rules are in the `cas-ui` skill.
   anything else: the backdrop fades out (`swal2-backdrop-hide`) and takes clicks until it is removed, which drops the
   next click on a slower CI runner. Asking the same question again is the worst case: a check on the dialog's title then
   passes against the closing dialog, whose buttons no longer answer (`palantir-users`, unlocking twice).
+- A scenario clicks an item of a list Palantir may redraw after it first appears (the MFA providers) inside the page,
+  `page.$eval(selector, (item) => item.click())`: `page.click` resolves the element first and fails with "Node is
+  detached from document" when the redraw lands in between (`palantir-users`, Simple MFA).
+- Enter is checked by pressing it in a scenario (`page.focus(field)`, `page.keyboard.press("Enter")`), not by clicking
+  the button: the QR Code Devices card's `<form data-palantir-no-submit>` and the Simple MFA Issue Token dialog's
+  inputs (keydown bound to `Swal.clickConfirm()` in `didOpen`) are both covered that way in `palantir-users`.
 
 ## Escaping server values and session security
 
@@ -428,7 +434,15 @@ General view, theme and template rules are in the `cas-ui` skill.
 - The Throttles page summary (`PalantirThrottlingSummary`, palantir-throttles.js) reads `health/authenticationThrottling`
   (503 with the same body while down; details only when the health endpoint shows them) and the `cas.authn.throttle.*`
   meters with one request per tag value; a meter never recorded answers 404 and counts as zero. Records come from the
-  health details, else from the `records` gauge by `state`.
+  health details, else from the `records` gauge by `state`. The meter names are kept five minutes; while a throttling
+  meter is missing from them they are read again once the store's record count changed (failures add records) or a
+  minute passed, so a meter counted for the first time shows without a names read on every poll. The page's poll
+  returns `palantirAllRead([summary, list])`, and `read()` answers false when the health or a meter failed.
+- `GET throttles` lists at most `limit` records (1000 by default, 0 for the count alone, negative is 400) and always
+  sends `X-Total-Count`; the Throttles hint says "Showing N of M" (or "N of M ... are shown" when filtered) from it.
+- A throttle record of a client address alone (`admin;`, `mcp;` keys) has no `username`: the Throttles table shows its
+  `attemptedUsername` in the user column as escaped text (`tried: <name>`), never as a link to the user's page, since
+  unlocking that user does not lift the record.
 - Users page sources all load together; a source that would need a scan of every ticket gets a by-user lookup on the
   server (as `oauthTokens?username=` uses `TicketRegistry.query` by type and principal), never an on-request button.
 

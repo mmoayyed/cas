@@ -250,7 +250,10 @@ description: "Review and extend the CAS MCP server (support/cas-server-support-m
   the transport's 404 (`McpError`, not the filter's `-32001`) and is not ended. `-1`/`INFINITE` idle timeouts map to zero
   (`idleTimeoutOf`): no transport sweep, `NeverExpiresExpirationPolicy` (a `Duration.ofDays(Integer.MAX_VALUE)` would
   overflow the transport's `Flux.interval`). Tests: `CasMcpSessionEndTests`, `CasMcpSessionLimitsTests` (one cap per
-  context, so transport-starting tests stay one per class).
+  context, so transport-starting tests stay one per class). Scenario `mcp-server-sessions` (no Docker) covers the lifecycle
+  end to end with a 10 s idle timeout and a cap of 2: listing by reference, client `DELETE`, idle expiry, the third
+  `initialize` refused with 503 (`-32603`), and an actuator `DELETE` freeing the place for the next one. It first ends
+  every listed session, so an in-process retry does not start at the cap.
 - Cluster-wide counts go through `CasMcpSharedCounters`: one TST per kind and key (`TST-<kind>-` + 32 hex of
   `HMAC-SHA512(secret, key)`, so ids cannot be computed from an address or user name) holding a capped list of epoch
   millis, kept for the counting window. The secret is kept once in the registry as TST `TST-mcpcounters` with its creation
@@ -280,8 +283,19 @@ description: "Review and extend the CAS MCP server (support/cas-server-support-m
   (carried to deadline threads with `carryToolCall`), so nested tool calls are not counted. The refusal,
   `CasMcpToolRateLimitExceededException`, is audited `THROTTLED`. The access filter does not use these counters: it keeps
   failed authentications as `mcp;<address>` records in the authentication `ThrottledSubmissionsStore` (a lazy local
-  in-memory store when none is defined), with the same window, progressive locks and `Retry-After` as login throttling,
-  and does not reserve attempts up front, since every client behind an address shares the key.
+  in-memory store when none is defined), with the same window, progressive locks and `Retry-After` as login throttling.
+  Requests that carry an `Authorization` header reserve their attempt up front (`ClientAddressThrottle.reserve`, capped at
+  threshold times the address concurrency factor while the open window counts no failure, since every client behind an
+  address shares the key and valid tokens never fail, and at the threshold itself once one has failed, so a burst cannot
+  test threshold x factor guesses per window) and settle it after the chain, in a `finally`: `recordFailure` on 401,
+  `giveBack` otherwise. The attempted user goes to `ThrottledSubmission.attemptedUsername` (display only), never
+  `username`, or unlocking that user would lift the record; every store persists it unindexed (the shared store
+  contract checks it) and `findThrottledLogins` returns it as `attemptedUsername`.
+- MockMvc requests in `CasMcpServerTests` all come from the client address `CasTestExtension` puts in `ClientInfoHolder`
+  (`127.26.152.11`; a request's remote address does not change it). A test that fails credentials at `/mcp` on purpose
+  sets a `ClientInfo` with an address of its own around that request and restores the previous one in `finally`:
+  one counted failure on the shared address caps the parallel calls of every other test at the threshold, which
+  answers them `429` (`verifyProtectedResourceMetadata`).
 - `CasMcpObservationInterceptor` (advisor on every `@McpTool`/`@McpResource`/`@McpPrompt` at `HIGHEST_PRECEDENCE + 1`, inside
   the audit advisor) observes the outermost call as `cas.mcp.calls` with low-cardinality `kind`, `name` and `outcome`
   (`CasMcpOperation.Outcome.of(Throwable)`, lowercased); nested calls are skipped through a `ScopedValue` carried to

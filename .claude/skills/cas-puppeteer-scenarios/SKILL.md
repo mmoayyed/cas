@@ -123,6 +123,15 @@ description: "Write and review puppeteer scenarios (ci/tests/puppeteer/scenarios
 - With static users enabled (the default `casuser`), a wrong password for an LDAP user is reported as "account not recognized": the static handler's `AccountNotFoundException` outranks the LDAP handler's `FailedLoginException` in the webflow exception catalog. LDAP scenarios that assert login errors set `--cas.authn.accept.enabled=false` (`pm-must-change-password-ldap-ad`).
 - Before writing a negative assertion, read the server code for the exact error. Each token-endpoint failure surfaces differently: device code reuse → `access_denied` (`InvalidOAuth20DeviceTokenException`), a mismatched ST service → `INVALID_SERVICE` and the ticket is consumed. Where the specification names the error (CIBA Core §11: `authorization_pending`, `invalid_grant`), the scenario asserts the specification even when the current code differs, and the hand-off says so.
 - `from` in actuator and ticket registry queries (`ssoSessions?from=`, `TicketRegistryStreamCriteria`) is a 0-based offset in every registry. A scenario that deletes all SSO sessions passes `from=0` (or omits it); `from=1` leaves the first session alive, which only shows once that session outlives the scenario's other timeouts, such as a remember-me TGT in a browser profile that later browsers share.
+- A proxy ticket CAS issues for an internal login callback (the OAuth `callbackAuthorize` URL that `/oauth2.0/authorize`
+  hands the login form as its `service`) is refused by `InternalTicketValidator`: the callback answers 401 with the service
+  error view, keeps no profile, and the next authorization request shows the login form again. Request the proxy ticket
+  for the exact `service` of that login URL (`targetService`), or validation fails on the service instead
+  (`ticket-validation-pt-internal-callbacks`, which also checks that REST `POST /v1/tickets/<PGT>` answers 404).
+- A non-session transient session ticket a script can name: with `cas.authn.oauth.code.remove-related-access-tokens=true`
+  (off by default), redeeming an OAuth authorization code leaves `TST-<sha256 hex of the code>`, readable with
+  `ticketRegistry/query?type=TST&id=...&decode=true`
+  (`http-session-ticket-registry` uses it to show Spring Session ignores TSTs not marked `httpSession`).
 - A proxy callback (`pgtUrl`) is contacted by CAS itself (`ProxyAuthenticationHandler` expects an acceptable status), so
   it must be a local endpoint: GitHub stopped answering requests from the CI runners with an acceptable status, which
   failed `ticket-validation-casv3-pgt` and the `cas` unit tests using `https://www.github.com`. Scenarios use httpbin

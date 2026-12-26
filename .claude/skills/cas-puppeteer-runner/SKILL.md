@@ -68,7 +68,9 @@ Writing the scenario scripts themselves is in the `cas-puppeteer-scenarios` skil
   unsigned, `signed-sp`, `refeds-sp` asking for `https://refeds.org/profile/mfa`, `post-sp`). Do not bring back a test SP
   that builds itself at container start (the old `apereo/saml2-sp` image ran Gradle and Gretty and got 429 from Maven Central
   on shared runners). SimpleSAMLphp always sends its own ACS URL in the AuthnRequest; to exercise a request ACS that is not
-  in metadata, register the SP with a copy of its metadata whose ACS `Location` is rewritten (`saml2-idp-login-acs`).
+  in metadata, register the SP with a copy of its metadata whose ACS `Location` is rewritten (`saml2-idp-login-acs`). The
+  same scenario registers `post-sp` with a copy whose ACS `Binding` is rewritten to HTTP-Redirect (location kept), which
+  CAS answers over HTTP-POST with a WARN, and refuses that SP's request once it asks for HTTP-Artifact.
 - Give every CI image a real version, never `latest` or no tag, and put it in `export DOCKER_IMAGE="name:tag"` (one
   export per image, reassigned before the next `docker run`) or in a docker-compose `image:`; Renovate tracks only those
   two forms and bumps them in its grouped Docker images pull request. Resolve today's `latest` to its version by digest

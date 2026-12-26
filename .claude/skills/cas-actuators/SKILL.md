@@ -102,8 +102,10 @@ description: "Review and change CAS actuator endpoints: the security filter chai
   `configurationMetadata/{term}` (then matched over every known property in a `parallelStream`)
   and `casConfig` `/retrieve`. Treat these as ReDoS/CPU-exhaustion boundaries. Failed administrative
   logins (actuator HTTP Basic answered with 401, the admin login form) are throttled per client address by
-  `CasAdministrativeLoginThrottleFilter` (`admin;<address>` records in the throttle store, 429 with `Retry-After`); the
-  endpoints themselves are not rate limited. A successful administrative login does not clear those failures, so a
+  `CasAdministrativeLoginThrottleFilter` (`admin;<address>` records in the throttle store, 429 with `Retry-After`),
+  which reserves each login before the chain and settles it after (`ClientAddressThrottle.reserve`/`recordFailure`/
+  `giveBack`), so parallel guesses cannot all be checked: at threshold times the address concurrency factor while the
+  open window counts no failure, at the threshold once one has failed; the endpoints themselves are not rate limited. A successful administrative login does not clear those failures, so a
   scenario that fails admin logins clears the throttles at its start (`actuator-form-login`).
 - No actuator endpoint carries `@Audit`. Session destruction, service deletion, key rotation,
   configuration mutation and token minting all happen without an Inspektr record. Check for this
@@ -121,6 +123,9 @@ description: "Review and change CAS actuator endpoints: the security filter chai
   `DateTimeUtils.zonedDateTimeOf(Instant)`; do not substitute the current time for a missing event timestamp.
 - `ThrottledSubmissionHandlerEndpoint` obtains entries from a raw `ThrottledSubmissionsStore`; declare the local
   `Stream<ThrottledSubmission>` explicitly so username-filter predicates receive submissions instead of `Object`.
+- `GET throttles` never returns the whole store: at most `limit` records (default `DEFAULT_LIMIT`, 1000), with the
+  number that match in the `X-Total-Count` header (`TOTAL_COUNT_HEADER`); the body stays a plain JSON array, which
+  scenarios and Palantir read as is. A listing endpoint that a page polls gets the same treatment.
 
 - CAS runs with `spring.aop.proxy-target-class=false`, so beans that carry `@Audit` or `@Transactional` reach an
   endpoint as JDK proxies. To match a bean by its class (such as a SAML2 metadata manager looked up by class name), use

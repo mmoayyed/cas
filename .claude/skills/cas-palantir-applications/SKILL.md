@@ -21,6 +21,10 @@ Palantir's shell, helpers, widgets and escaping rules are in the `cas-palantir` 
   `jwtTicketSigningPublicKey` by `id` (not by a service URL, which a pattern cannot give), and is read again by
   `refresh()`; an empty answer means CAS publishes no public key (the signing key is not RSA, or CAS does not sign).
   Tickets the application does not sign and disabled applications are not read; `jwtRead` drops a superseded read.
+  The endpoint refuses, with 403 and the body `REFUSED_APPLICATION` ("CAS refuses this application"), every application
+  CAS would give no tickets (`ensureServiceAccessIsAllowed`: unknown, disabled, expired, outside a time-based access
+  window); the card says CAS refuses the application only for that body, since Spring Security also answers 403 when
+  the operator may not use the endpoint, and otherwise says the key could not be read.
   Only `#applicationDetailActivity[hidden]` narrows the page's grid to two columns, so other cards may hide freely.
   While the page
   shows, the Applications page's own content is hidden by `.is-showing-detail`, which the command palette's `isHidden`

@@ -23,6 +23,9 @@ description: "Run and write tests: testcas.sh categories, JUnit tags and module 
   ```bash
   ./gradlew :core:cas-server-core-authentication:testAuthenticationHandler --tests "*AcceptUsersAuthenticationHandlerTests"
   ```
+- A `--tests '*FooTests'` filter does not match the `@Nested` classes of `FooTests` (`FooTests$BarTests`): a class
+  whose tests all sit in nested classes (`CasMcpServerTests`) then runs nothing and the task still passes. Filter with
+  `'*FooTests*'` and check the log lists the nested tests as PASSED.
 - Compile production sources without assembling archives or compiling tests when you only need a fast validation pass:
   ```bash
   ./gradlew classes --parallel

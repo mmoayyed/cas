@@ -236,7 +236,13 @@ other git commands ask first. The subagents' shell is limited as described above
   wrap consumption in a shared lock, and keep a bucket at least as long as a blocking wait can owe it tokens. Every
   throttle backend (in-memory, Hazelcast, JDBC, MongoDB, Redis) is a `ThrottledSubmissionsStore` behind the one default
   throttle, so locks, unlocking and the LDAP receiver work the same everywhere; add a store, never a throttle subclass,
-  and never read the audit trail to throttle.
+  and never read the audit trail to throttle. A store's auto-configuration runs `before = CasThrottlingAutoConfiguration`
+  and steps aside with `@ConditionalOnMissingBean(name = ThrottledSubmissionsStore.BEAN_NAME)`, and its tests extend
+  `BaseThrottledSubmissionHandlerInterceptorAdapterTests`, whose `verifyStoreContract` holds it to the same results
+  as every other store. The throttle asks a store to lock only a record whose expiration is null
+  (never locked since its last failure): a closed lock is not renewed while its failure window keeps refusing, and a
+  zero lock window then costs one write per window, not one per refused request. Records of a client address alone
+  (`admin;`, `mcp;`) carry the attempted user in `attemptedUsername`, never `username`, which stores index for unlocking.
 - The client address is the request's remote address unless a deployment names a header for it; never default to a
   header such as `X-Forwarded-For`, which any client can send. New code takes the address from `ClientInfo` rather than
   reading headers again, so throttling, IP restrictions and audits agree. Match a client address against a configured
