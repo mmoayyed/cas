@@ -24,6 +24,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
  * @since 8.0.0
  */
 @TestPropertySource(properties = {
+    "cas.monitor.endpoints.endpoint.defaults.access=ANONYMOUS",
     "management.endpoint.oauthClientSecrets.access=UNRESTRICTED",
     "management.endpoints.web.exposure.include=*"
 })

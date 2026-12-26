@@ -31,6 +31,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @Tag("SAMLMetadata")
 @TestPropertySource(properties = {
     "management.endpoints.web.exposure.include=*",
+    "cas.monitor.endpoints.endpoint.defaults.access=ANONYMOUS",
     "management.endpoint.samlIdPRegisteredServiceMetadata.access=UNRESTRICTED"
 })
 @Import(SamlRegisteredServiceMetadataEndpointTests.SamlRegisteredServiceMetadataTestConfiguration.class)

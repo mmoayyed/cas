@@ -29,10 +29,12 @@ description: "Review and change CAS actuator endpoints: the security filter chai
   `EndpointRequest.to("defaults")`, which resolves to no path and silently registers nothing;
   the real default comes from `configureEndpointAccessToDenyUndefined`. Do not read the loop
   as the place defaults are enforced.
-- `configureEndpointAccessToDenyUndefined` reads `management.endpoint.<rootPath>.access` with
-  a raw `Environment.getProperty` call and maps `UNRESTRICTED`/`READ_ONLY` to `permitAll`.
-  Relaxed spellings of that key are not seen (fail-closed), but the canonical spelling turns a
-  Boot-level exposure decision into anonymous Spring Security access.
+- `configureEndpointAccessToDenyUndefined` gives every endpoint without a rule of its own the
+  `defaults` rule, which denies access unless it is configured. `management.endpoint.<rootPath>.access`
+  only decides whether an endpoint is turned on: `NONE` denies, and any other value never opens the endpoint
+  to anyone (up to 8.1 it did, and there the `defaults` rule only wins once it is configured). Tests and
+  scenarios that turn on an endpoint need a rule for it, or `defaults`; `AbstractCasEndpointTests` sets
+  `defaults` to `ANONYMOUS` for its subclasses.
 - `IP_ADDRESS` access is evaluated by `IpAddressAuthorizationManager`, which reads
   `cas.audit.engine.alternate-client-addr-header-name` straight off the request when it is defined,
   and the remote address otherwise. Since 8.2 no header is defined by default, because any client can
@@ -51,8 +53,7 @@ description: "Review and change CAS actuator endpoints: the security filter chai
   the gap `RestActuatorEndpointHandlerMapping.isMappingPermittedByAccessLevel` closes: it resolves
   the endpoint's access through the `EndpointAccessResolver` bean and applies the same rules Boot
   applies to operations, registering nothing under `NONE` and only `GET`/`HEAD`/`OPTIONS` mappings
-  under `READ_ONLY`. Note that `configureEndpointAccessToDenyUndefined` maps `READ_ONLY` to
-  `permitAll`, which is why the write methods used to get through, and maps `NONE` to `denyAll`, so
+  under `READ_ONLY`. `configureEndpointAccessToDenyUndefined` maps `NONE` to `denyAll`, so
   a `NONE` endpoint is usually refused by security before the missing mapping matters.
   `ActuatorEndpointAccessControlTests` covers all of it, with `releaseAttributes` beside
   `registeredServices` as the Boot operation endpoint that has always behaved this way.

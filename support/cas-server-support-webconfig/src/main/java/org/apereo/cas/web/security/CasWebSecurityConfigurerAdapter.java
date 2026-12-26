@@ -291,12 +291,8 @@ public class CasWebSecurityConfigurerAdapter {
                     LOGGER.trace("Endpoint security is defined for endpoint [{}]", rootPath);
                 } else {
                     val accessLevel = applicationContext.getEnvironment().getProperty("management.endpoint.%s.access".formatted(rootPath));
-                    if (StringUtils.isNotBlank(accessLevel)) {
-                        val access = Access.valueOf(accessLevel.toUpperCase(Locale.ENGLISH));
-                        switch (access) {
-                            case UNRESTRICTED, READ_ONLY -> configureEndpointAccessPermitAll(http, endpointMatcher);
-                            case NONE -> configureEndpointAccessToDenyAll(http, endpointMatcher);
-                        }
+                    if (StringUtils.isNotBlank(accessLevel) && Access.valueOf(accessLevel.toUpperCase(Locale.ENGLISH)) == Access.NONE) {
+                        configureEndpointAccessToDenyAll(http, endpointMatcher);
                     } else {
                         val endpointDefaults = casProperties.getMonitor().getEndpoints().getDefaultEndpointProperties();
                         LOGGER.trace("Endpoint security is NOT defined for endpoint [{}]. Using default security rules [{}]", rootPath, endpointDefaults);

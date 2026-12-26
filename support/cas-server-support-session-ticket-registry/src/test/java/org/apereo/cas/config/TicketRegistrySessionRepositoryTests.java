@@ -70,6 +70,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 },
     properties = {
         "management.endpoints.web.exposure.include=*",
+        "cas.monitor.endpoints.endpoint.defaults.access=ANONYMOUS",
         "management.endpoint.sessions.access=UNRESTRICTED"
     }
 )

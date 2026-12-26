@@ -289,6 +289,32 @@ class CasWebSecurityConfigurerAdapterWebTests {
         }
     }
 
+    /**
+     * An endpoint that is turned on without a security rule of its own is protected by the default rule.
+     */
+    @Nested
+    @TestPropertySource(properties = {
+        "management.endpoint.metrics.access=UNRESTRICTED",
+        "cas.monitor.endpoints.endpoint.defaults.access=AUTHENTICATED"
+    })
+    class DefaultEndpointRuleTests {
+        @Test
+        void verifyDefaultRuleApplies() throws Throwable {
+            mvc.perform(get("/cas/actuator/metrics")).andExpect(status().isUnauthorized());
+            mvc.perform(get("/cas/actuator/metrics").with(httpBasic("casuser", "Mellon"))).andExpect(status().isOk());
+        }
+    }
+
+    @Nested
+    @TestPropertySource(properties = "management.endpoint.metrics.access=UNRESTRICTED")
+    class UndefinedEndpointRuleTests {
+        @Test
+        void verifyAccessIsDenied() throws Throwable {
+            mvc.perform(get("/cas/actuator/metrics")).andExpect(status().isUnauthorized());
+            mvc.perform(get("/cas/actuator/metrics").with(httpBasic("casuser", "Mellon"))).andExpect(status().isForbidden());
+        }
+    }
+
     @TestConfiguration(value = "WebTestConfiguration", proxyBeanMethods = false)
     static class WebTestConfiguration {
 

@@ -41,6 +41,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
  */
 @SpringBootTest(classes = BaseWebAuthnWebflowTests.SharedTestConfiguration.class, properties = {
     "management.endpoints.web.exposure.include=*",
+    "cas.monitor.endpoints.endpoint.defaults.access=ANONYMOUS",
     "management.endpoint.webAuthnDevices.access=UNRESTRICTED"
 }, webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 @AutoConfigureMockMvc

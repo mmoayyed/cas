@@ -29,6 +29,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
         "cas.mcp.max-sessions=1",
         "cas.mcp.session-idle-timeout=PT5S",
         "management.endpoints.web.exposure.include=mcpSessions",
+        "cas.monitor.endpoints.endpoint.defaults.access=ANONYMOUS",
         "management.endpoint.mcpSessions.access=UNRESTRICTED"
     },
     webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)

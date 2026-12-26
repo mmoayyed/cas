@@ -150,6 +150,7 @@ class CasMcpServerTests {
         webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
     @TestPropertySource(properties = {
         "management.endpoints.web.exposure.include=mcpSessions",
+        "cas.monitor.endpoints.endpoint.defaults.access=ANONYMOUS",
         "management.endpoint.mcpSessions.access=UNRESTRICTED"
     })
     class ProtocolTests extends BaseCasMcpTests {

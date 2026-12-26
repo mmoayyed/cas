@@ -30,6 +30,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @Tag("SAML2Web")
 @TestPropertySource(properties = {
     "management.endpoints.web.exposure.include=*",
+    "cas.monitor.endpoints.endpoint.defaults.access=ANONYMOUS",
     "management.endpoint.samlPostProfileResponse.access=UNRESTRICTED"
 })
 class SSOSamlIdPPostProfileHandlerEndpointTests extends BaseSamlIdPConfigurationTests {

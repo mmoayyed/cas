@@ -515,6 +515,7 @@ class DashboardControllerTests {
     @Nested
     @TestPropertySource(properties = {
         "management.endpoints.web.exposure.include=health,info",
+        "cas.monitor.endpoints.endpoint.defaults.access=ANONYMOUS",
         "management.endpoint.health.access=READ_ONLY",
         "management.endpoint.info.access=UNRESTRICTED"
     })

@@ -47,6 +47,7 @@ import org.springframework.context.ConfigurableApplicationContext;
 import org.springframework.context.annotation.EnableAspectJAutoProxy;
 import org.springframework.context.annotation.Import;
 import org.springframework.scheduling.annotation.EnableScheduling;
+import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.web.servlet.MockMvc;
 
 /**
@@ -63,6 +64,7 @@ import org.springframework.test.web.servlet.MockMvc;
 @EnableScheduling
 @AutoConfigureMockMvc
 @EnableConfigurationProperties(CasConfigurationProperties.class)
+@TestPropertySource(properties = "cas.monitor.endpoints.endpoint.defaults.access=ANONYMOUS")
 @ExtendWith(CasTestExtension.class)
 public abstract class AbstractCasEndpointTests {
 

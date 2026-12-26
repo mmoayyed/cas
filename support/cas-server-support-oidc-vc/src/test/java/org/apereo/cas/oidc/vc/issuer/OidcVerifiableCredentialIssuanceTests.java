@@ -87,6 +87,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
     "cas.authn.oidc.vc.issuer.credential-configurations.DeferredReviewCredential.claims.license_number.mandatory=true",
     "cas.authn.oidc.vc.issuer.status-list.enabled=true",
     "management.endpoints.web.exposure.include=oidcVcStatus,oidcVcDeferred",
+    "cas.monitor.endpoints.endpoint.defaults.access=ANONYMOUS",
     "management.endpoint.oidcVcStatus.access=UNRESTRICTED",
     "management.endpoint.oidcVcDeferred.access=UNRESTRICTED"
 })
@@ -424,6 +425,7 @@ class OidcVerifiableCredentialIssuanceTests extends AbstractOidcTests {
         "cas.authn.oidc.vc.issuer.credential-configurations.UniversityDegreeCredential.format=DC_SD_JWT",
         "cas.authn.oidc.vc.issuer.credential-configurations.UniversityDegreeCredential.scope=UniversityDegree",
         "management.endpoints.web.exposure.include=oidcVcStatus",
+        "cas.monitor.endpoints.endpoint.defaults.access=ANONYMOUS",
         "management.endpoint.oidcVcStatus.access=UNRESTRICTED",
         "cas.authn.oidc.vc.issuer.encryption.enabled=true",
         "cas.authn.oidc.jwks.file-system.jwks-file=classpath:vc-encryption.jwks"
@@ -517,6 +519,7 @@ class OidcVerifiableCredentialIssuanceTests extends AbstractOidcTests {
         "cas.authn.oidc.vc.issuer.credential-configurations.UniversityDegreeCredential.format=DC_SD_JWT",
         "cas.authn.oidc.vc.issuer.credential-configurations.UniversityDegreeCredential.scope=UniversityDegree",
         "management.endpoints.web.exposure.include=oidcVcStatus",
+        "cas.monitor.endpoints.endpoint.defaults.access=ANONYMOUS",
         "management.endpoint.oidcVcStatus.access=UNRESTRICTED",
         "cas.authn.oidc.vc.issuer.encryption.enabled=true",
         "cas.authn.oidc.vc.issuer.encryption.request-encryption-required=true",
