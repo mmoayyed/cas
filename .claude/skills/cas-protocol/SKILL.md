@@ -14,6 +14,10 @@ description: "Review and change CAS protocol ticket validation and responses (CA
   the ordering between these stages, not inside any one class.
 - Internal login callbacks must reject proxy tickets. Stateless proxy tickets carry only one authentication,
   so preserve the validated ticket type in the assertion context and check it alongside the authentication chain.
+  The same holds for `/validate`, `/serviceValidate`, `/p3/serviceValidate` and SAML 1.1: their shared
+  `ASSERTION_SINGLE_AUTHENTICATION` evaluator refuses an assertion whose context carries the `ProxyTicket` marker, not
+  only a chain longer than one (`StatelessTicketManagementTests.verifyStatelessProxyTicketIsRefusedByServiceValidation`);
+  `ticket-validation-casv3-pgt-stateless` validates its proxy ticket at `/p3/proxyValidate` and asserts the refusal.
   `grantServiceTicket` refuses a proxy-granting ticket (`InvalidTicketException`): a service ticket granted from one
   (REST `POST /v1/tickets/PGT-...`) is a plain `ServiceTicket` that the stateless compactor reduces to a single
   authentication, so it would pass both checks. Proxy tickets come only from `grantProxyTicket`.

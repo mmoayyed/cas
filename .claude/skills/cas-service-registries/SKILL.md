@@ -46,7 +46,10 @@ description: "Services manager and service registries: lookups vs loads, caching
   `DefaultLogoutRedirectionStrategy` looks the service up only when `cas.logout.follow-service-redirects` is on, then asks
   the chained single logout URL builders `supports(...)` instead of `isServiceAuthorized(...)`, which looks the service up
   again in every builder. Build new logout checks on the result already resolved; crawlers sending
-  `/logout?service=<unknown>` pay for every lookup.
+  `/logout?service=<unknown>` pay for every lookup. Only `http`/`https` services are followed or receive single logout
+  messages through the original-URL fallback of `BaseSingleLogoutServiceLogoutUrlBuilder`, whatever the registry or
+  the URL validator (Commons `UrlValidator` accepts `ftp`) would allow: `casPropagateLogoutView` sets
+  `window.location` to the redirect, so a script scheme matched by a broad `serviceId` would run in the CAS origin.
 
 ## Loading at startup and on refresh
 

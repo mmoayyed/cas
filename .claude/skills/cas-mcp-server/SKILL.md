@@ -191,9 +191,12 @@ description: "Review and extend the CAS MCP server (support/cas-server-support-m
   `findAllowedResource`) so the tool and the protocol endpoints decide resource indicators the same way; new tools are
   added to `CasMcpServerTests.CAS_TOOLS` and to the optional-tool lists of the `mcp-server-*` scenarios.
 - `CasMcpAccessFilter` throttles the MCP endpoint per client address with the authentication throttling threshold and
-  range, counting failed credentials and refused tokens. `BaseCasMcpTests` sets a threshold of 3 for every MCP context and
-  MockMvc requests share one address, so a context that sends several refused credentials or tokens (`OAuthTests`) turns
-  the threshold off with its own `@TestPropertySource`; `verifyFailedAuthenticationIsThrottled` drives the filter directly.
+  range, counting failed credentials and refused tokens. `BaseCasMcpTests` sets a threshold of 50 for every MCP context,
+  above the number of test methods JUnit runs at once: MockMvc requests share one address, and until one of them
+  authenticates, the filter holds that address's requests in progress at the threshold, so a low threshold answers the
+  concurrent first requests of a context with `429`. A context that sends several refused credentials or tokens
+  (`OAuthTests`) turns the threshold off with its own `@TestPropertySource`; `verifyFailedAuthenticationIsThrottled`
+  drives the filter directly with a threshold of its own.
 - Tool lists are filtered per caller (`CasMcpToolListFilter`, an SDK `McpSyncListFilter`): operator tools (from
   `CasMcpToolListFilter.findOperatorTools`) need `ROLE_MCP_OPERATOR` or the `MCP_OPERATOR_STEP_UP`
   authority, every other tool `ROLE_MCP_ADMIN`. The tool list configuration is built in every deployment, so nothing it
@@ -285,10 +288,14 @@ description: "Review and extend the CAS MCP server (support/cas-server-support-m
   failed authentications as `mcp;<address>` records in the authentication `ThrottledSubmissionsStore` (a lazy local
   in-memory store when none is defined), with the same window, progressive locks and `Retry-After` as login throttling.
   Requests that carry an `Authorization` header reserve their attempt up front (`ClientAddressThrottle.reserve`, capped at
-  threshold times the address concurrency factor while the open window counts no failure, since every client behind an
-  address shares the key and valid tokens never fail, and at the threshold itself once one has failed, so a burst cannot
-  test threshold x factor guesses per window) and settle it after the chain, in a `finally`: `recordFailure` on 401,
-  `giveBack` otherwise. The attempted user goes to `ThrottledSubmission.attemptedUsername` (display only), never
+  the threshold until a request of the address authenticated on this node, then at threshold times the address
+  concurrency factor while no attempt failed since and the open window counts no failure, since every client behind an
+  address shares the key and valid tokens never fail; a first burst of guesses gets no more than the threshold) and settle
+  it after the chain, in a `finally`: `recordFailure` on 401 (which also forgets that the address authenticated),
+  `giveBack(request, authenticated)` otherwise, `authenticated` read from the security context (an authentication that
+  is not anonymous). Which addresses authenticated is a bounded per-node Caffeine cache in `ClientAddressThrottle`
+  (an hour after the last success), not a store column: a node that does not know an address applies the threshold,
+  which fails safe. A give-back without a reservation (throttling off, no credentials) never proves an address. The attempted user goes to `ThrottledSubmission.attemptedUsername` (display only), never
   `username`, or unlocking that user would lift the record; every store persists it unindexed (the shared store
   contract checks it) and `findThrottledLogins` returns it as `attemptedUsername`.
 - MockMvc requests in `CasMcpServerTests` all come from the client address `CasTestExtension` puts in `ClientInfoHolder`

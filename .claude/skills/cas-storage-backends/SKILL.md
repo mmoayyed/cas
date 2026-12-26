@@ -175,6 +175,12 @@ description: "Backend-specific rules for MongoDB (connection factory, client lif
   their reservation back), each write drops members whose score passed, `remove`, `removeAll` and a give-back that
   deletes the record `ZREM` the key, and `find` drops members whose record expired. An index set that is only `SADD`ed
   and re-`EXPIRE`d on every write never shrinks while its address keeps failing.
+- Every throttle store keeps `lastReservation` (when the newest pending attempt was reserved) next to `pending`, and
+  treats `pending` as 0 once `lastReservation + failure range <= now` (`ThrottledSubmissionsStore.getPending`; the Redis
+  Lua scripts and the Mongo update pipelines repeat that test, a missing `lastReservation` counting as stale), so attempts
+  of a crashed request or a lost node stop capping the key. Reserve and record-failure compare against the attempt's own
+  time (tests date attempts ahead), give-back against the clock. A new store must do the same; the shared store contract
+  (`StoreContract.verifyAbandonedReservations`) checks it, including a window reopened by a later failure.
 - `CasRedisTemplate.scan(pattern, count)` treats `count` as a cap on the results, not as the `SCAN COUNT` hint; for a hint, use `RedisTemplate.scan(ScanOptions)` and close the cursor.
 - Hibernate 7 JPQL bulk deletes (`DELETE FROM Entity e WHERE ...`) also delete the matching rows of the entity's element-collection tables (`DELETE ... WHERE id IN (SELECT ...)`), so they need no native SQL. The physical naming strategy turns table names into snake case (`google_authenticator_registration_record`), so native SQL must not use the `@Table` name as written.
 - A Java `Stream` built with `onClose(...)` releases nothing unless it is closed: wrap any stream that holds a cursor or connection, such as `CasRedisTemplate.scan(...)`, in try-with-resources, even for a terminal `count()` or `collect()`. When pooling is enabled, CAS turns off Lettuce native-connection sharing, so every leaked Redis connection is a pooled one. To catch such a leak in a test, enable the pool with a small `max-active` and call the method more times than the pool allows. The fakeredis emulator in the VM cannot run the Redis ticket-registry suites that need RediSearch.

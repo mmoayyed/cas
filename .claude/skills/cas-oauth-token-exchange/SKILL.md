@@ -139,8 +139,8 @@ General OAuth/OIDC protocol rules (resource indicators, DPoP, request objects) a
   token's access tokens and, recursively, the tokens exchanged from a token, which the generator records under the
   subject (`getExchangedTokensTicketId`, `EXCHANGED_TOKENS`, a transient ticket expiring with the latest recorded token).
   The revocation endpoint, code replay and the token management endpoint use it. Such index records are created
-  without a service: a transient ticket is a `ServiceAwareTicket`, and `ticketRegistry.countTicketsFor(service)` (the
-  `maxActiveTokens` check) would count one that names the application.
+  without a service: a transient ticket is a `ServiceAwareTicket`, and `ticketRegistry.countTicketsFor(service)` would
+  count one that names the application.
 - Token exchange policy `requireActorToken` (interface `requiresActorToken()`, deliberately not a bean getter so Jackson
   adds no property) is checked in the validator; the native SSO device secret does not satisfy it. `maxTimeToLive` is
   applied by the generator's `limitExpirationToTokenExchangePolicy` to exchanged access tokens and, in

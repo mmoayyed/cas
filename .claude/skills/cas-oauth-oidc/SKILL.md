@@ -136,6 +136,11 @@ description: "CAS OAuth2/OIDC protocol behavior: token endpoint errors, RFC 8707
   `OidcDPoPAuthenticator` authenticates public clients only (no secret, method unset or `none`); it used to
   authenticate any client named by `client_id`, with no secret.
 - Refresh tokens of public clients (`OAuth20Utils.isPublicClient`: no secret, auth method unset or `none`) carry `DPoPConfirmation` in their authentication (`OAuth20DefaultTokenGenerator.bindRefreshTokenToProofOfPossessionKey`). The refresh grant's authentication is the refresh token's, so its access tokens inherit the confirmation; `BaseOAuth20TokenRequestValidator.verifyBoundProofOfPossessionKey(token, attribute, manager)` makes the proof match first, for codes (`dpop_jkt`) and refresh tokens alike. A refresh token built from a ticket-granting ticket alone has no authentication, so read it null-safely. A public client redeems a code only with PKCE.
+- Requested claims (`claims` parameter, `OAuth20Token#getClaims`) are a compact field of the code, access token and
+  refresh token compactors (`OAuth20Utils.toCompactClaims`/`fromCompactClaims`, a plain `JsonMapper`: the CAS mappers
+  drop `null` and `false` map values, and `{"email": null}` is how a claim is usually requested), optional and written
+  only when there are claims; the access token writes the (possibly empty) actor field before it. Without them a
+  stateless deployment lost the OIDC `claims` request at the token endpoint.
 - Stateless compactors keep only the authentication attributes they are told to retain. `DPoPConfirmation` is retained for access and refresh tokens (`dpop_jkt` for codes); without it a DPoP-bound token expands as a plain bearer token. A new binding attribute must be added there too. `nonce` is retained for codes and access tokens: the token endpoint builds the ID token from the access token read back from its compact form (`OAuth20DefaultAccessTokenResponseGenerator.resolveToken`), so an attribute the ID token needs must survive the access token compactor, not only the code compactor.
 - Certificate-bound tokens (RFC 8705): `OAuth20X509Authenticator` leaves the certificate thumbprint (`x509_digest`) on the client's profile; the extractor copies it to `AccessTokenRequestContext.x509CertificateDigest` and the token generator puts it on the access token's authentication, so every grant is bound, not only `client_credentials` (whose principal is the client profile). `OAuth20Utils.getBoundCertificateThumbprint` and `isBoundCertificatePresented` (the `jakarta.servlet.request.X509Certificate` request attribute, as pac4j uses at the token endpoint) are shared by `OAuth20Utils.verifyProofOfPossession` and Heimdall. A test or puppeteer call that presents a certificate-bound token at a resource must also present the client certificate (`requestAttr` in MockMvc, the `httpsAgent` argument of `cas.doPost`).
 - The JWT bearer grant trusts an assertion signed with the client's own keys and takes the user from `sub`, so the client
@@ -319,6 +324,22 @@ description: "CAS OAuth2/OIDC protocol behavior: token endpoint errors, RFC 8707
   `Model has no value for key`, and `&`, `=`, `#` or spaces broke the fragment. A builder that assembles the whole URL
   itself encodes the values and calls `setExpandUriTemplateVariables(false)`; the query mode leaves its parameters in the
   model, which `RedirectView` encodes when it appends them.
+- Where an authorization response or an error sent to the redirect URI goes has one rule,
+  `OAuth20ResponseModeFactory.determineResponseMode(service, requested, responseType)`: the service's `responseMode` is
+  required and wins (the docs say "required"), the `response_mode` of the request applies only when the service
+  registers none, else `fragment` when the response type has `token` or `id_token` and `query` otherwise; `query`
+  becomes `fragment` and `query.jwt` becomes `fragment.jwt` for those response types (so the `invalid_request` that
+  refuses `response_mode=query` for `token` lands in the fragment), and a JARM-registered service therefore always gets
+  JWT responses. Every caller determines the mode with its response type: the code and token builders, the VC
+  builder's error, and every error path (`OAuth20InvalidAuthorizationResponseBuilder`,
+  `OAuth20AuthorizeEndpointController.redirectToCallbackWithError`, `OidcUnmetAuthenticationRequirementWebflowExceptionHandler`,
+  the `login_required` of `OidcCallbackAuthorizeViewResolver`). `DefaultOAuth20ResponseModeFactory.getBuilder` then uses
+  the mode it is given as is (only `NONE` is determined there, without a response type): determining again there,
+  without the response type, let a registered `query` put an implicit token response back in the query. Never default
+  to a mode by hand.
+- `OAuth20ResponseModeQueryBuilder` (and `query.jwt`) set the redirect view's encoding to UTF-8 and turn off URI template
+  expansion: `RedirectView` encodes model values with the request's character encoding, ISO-8859-1 when the request has
+  none, which turned a `state` of `é€` into `%E9?`.
 - Tests that read only `RedirectView.getUrl()` never reach template expansion: render the view with
   `MockHttpServletRequest`/`MockHttpServletResponse` and decode the `Location` fragment (`DefaultOAuth20AuthorizationModelAndViewBuilderTests`).
   `oidc-debugger-code-login-fragment` sends a JSON `state` end to end.
@@ -344,6 +365,23 @@ description: "CAS OAuth2/OIDC protocol behavior: token endpoint errors, RFC 8707
   which `/oidc/oidcAuthoriz%65` or `;x=y` bypasses. `OAuth20HandlerInterceptorAdapter.doesUriMatchPattern` strips
   `;params` before decoding, so the OAuth/OIDC interceptors see `/oidc/oidcPushAuthorize;x=y` as PAR. MockMvc tests of encoded paths need `get(URI.create(...))`
   (the String template re-encodes `%`).
+- The CIBA verification link (`oidcCiba/{clientId}/{requestId}`, emailed to the user) requires the user the request
+  names, signed in to CAS: `OidcHandlerInterceptorAdapter.isCibaVerificationRequest` runs
+  `requiresAuthenticationAuthorizeInterceptor` (login redirect and back, `401` for `XMLHttpRequest`), and the controller
+  compares the profile it leaves in `REQUEST_ATTRIBUTE_AUTHENTICATED_PROFILE` with the request's principal id exactly,
+  answering `403` otherwise (also for the `/**/oidcCiba/...` mappings the interceptor does not cover). The request
+  principal is resolved from the hint (`login_hint=casuser@apereo.org` gives principal id `casuser@apereo.org`), so the
+  profile matches when its id equals the request principal id or a value of one of the profile attributes named by
+  `cas.authn.oidc.ciba.verification.principal-attributes` (default `email`) does, exactly, case included; a pairwise or
+  attribute `sub` in `id_token_hint` matches neither and fails closed. The POST is also CSRF-protected
+  (`oidcProtocolEndpointConfigurer.getCsrfProtectedEndpoints`), and the link's client id must be the request's, since
+  tokens go to the link's client. A POST to the link without a CAS login is `401`, never saved and redirected:
+  `OAuth20CasAuthenticationInterceptor` saves a non-GET request as a GET URL with its body parameters (fine for the
+  authorize endpoint), which would put `userCode` and `_csrf` in history and logs; `OidcCasAuthenticationInterceptor
+  .isResumableAfterLogin` refuses it (`OidcRequestSupport.isCibaVerificationRequest`). `oidc-login-ciba` signs in as
+  `casuser` (JSON attribute repository: `email=casuser@apereo.org`) for `login_hint=casuser@apereo.org` and shows
+  `otheruser` (other id and email) refused; a stub attribute repository gives every user the same email, so it cannot
+  show a refusal. `OidcCibaControllerTests.verifyOnlyRequestedUserApprovesRequest`, `verifyRequestedUserMatchedByEmailAttribute`.
 - CIBA signed authentication requests (`OidcCibaController.validateRequestObject`): asymmetric only, `iss` = client,
   `aud` contains the issuer, `exp`/`iat`/`nbf`/`jti` required, within the OIDC core skew, `iat` not in the future,
   exp − iat and exp − nbf at most 60 minutes (FAPI CIBA), `jti` kept as a transient session ticket until exp + skew;
@@ -354,6 +392,10 @@ description: "CAS OAuth2/OIDC protocol behavior: token endpoint errors, RFC 8707
   URIs. That is intended: deployments are expected to tighten the service registry and remove the catch-all
   `^(https|imaps)://.*` service, so do not report it as an open redirect
   (`OidcLogoutEndpointControllerTests.verifyPostLogoutRedirectToAnotherRegisteredApplication`).
+- Error responses take `state` from the request object (or pushed request) first, then the raw URL/form parameter
+  (`OAuth20InvalidAuthorizationResponseBuilder`, RFC 9101 section 6.3), as the redirect URI is resolved;
+  `resolveEmbeddedRequestParameter` reads the request object in plain OAuth too (OIDC adds pushed requests). Never read
+  `state` through `resolveRequestParameter` alone: its fallback URL-decodes the already decoded parameter again.
 - OpenID Federation: see the `cas-oidc-federation` skill. Unsigned JWTs and token signing rules shared with other modules: see the `cas-jwt` skill.
 - Public clients (`OAuth20Utils.isPublicClient`: no non-blank secret, and method blank, `none` or a `client_secret_*`
   method, since such a client authenticates with anything) must use S256 PKCE
@@ -400,6 +442,19 @@ description: "CAS OAuth2/OIDC protocol behavior: token endpoint errors, RFC 8707
   as audience, never the token endpoint.
 - `OAuth20TokenResponseTypeAuthorizationRequestValidator` (also the `id_token` validators) refuses `query`/`query.jwt`
   response modes, from the request or the service's `responseMode`, and `id_token` requests without `nonce`.
+- `maxActiveTokens` (access and refresh token expiration policies, else `max-active-tokens-allowed`) is a client-wide
+  quota shared by all users: it counts the client's unexpired tokens of that kind, whatever the user, session (or none:
+  client credentials, refresh, token exchange) and redirect URI (`OAuth20Utils.isActiveTokenLimitReached`); it used to
+  apply only with a ticket-granting ticket and counted every ticket naming the redirect URI. The count asks the registry
+  with `TicketRegistryQueryCriteria.filter` (client match) and `count` = the limit, so registries stream, decode and
+  stop at the limit; below the limit (the usual case) it is still a scan of that token type per token issued. The OIDC
+  dynamic registration access token (scope `client_configuration_scope`) is neither refused nor counted, or a client
+  registered under a limit of one could never get a token. The access token that stands for a token exchange subject
+  token CAS did not issue (ID token, outside issuer) comes from `OAuth20AccessTokenFactory.createSubjectTokenRepresentation`,
+  which is never stored, so it is neither counted nor refused. Stateless compactors expand through the same factories,
+  which then query the stateless registry and find nothing.
+- `/actuator/oauthTokens?username=` matches the user exactly (`TicketRegistryQueryCriteria.exactPrincipal`), as the
+  account profile does; never list tokens to an operator or user by a case-insensitive principal match.
 - A refresh token issued by the refresh grant is capped at the presented refresh token's maximum expiration
   (`keepRefreshTokenGrantLimit`); token responses add `refresh_token_expires_in`.
 - `device_code` stays in the `response-types-supported` setting (it turns the device flow on) but is filtered out of the

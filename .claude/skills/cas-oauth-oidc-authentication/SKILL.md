@@ -137,7 +137,9 @@ Protocol behavior (token errors, resource indicators, discovery, DPoP, client ID
   (case-sensitive, as client lookup is; a request without a client takes any) and a live TGT cookie comes with the request,
   or the authentication was stateless. Otherwise it saves the request under `SESSION_ATTRIBUTE_REQUESTED_URL` (a `POST` as
   the `GET` URL with its parameters) and redirects to the login with `oauthCasClientRedirectActionBuilder`; an AJAX request
-  (`X-Requested-With: XMLHttpRequest` only) gets `401` with `Bearer realm="CAS"` and is not saved.
+  (`X-Requested-With: XMLHttpRequest` only) gets `401` with `Bearer realm="CAS"` and is not saved, as does any request
+  `isResumableAfterLogin` refuses: a `POST` whose parameters must not end up in a URL, such as the CIBA approval
+  (`userCode`, `_csrf`) in the OIDC override.
 - The service is `OAuth20CasCallbackUrlResolver.compute(request)`: `callbackAuthorize` plus the request parameters plus
   `client_name=CasOAuthClient`, byte for byte what pac4j sent, so tickets, service registry patterns and puppeteer
   assertions keep matching. The callback validates the ticket for `computeServiceForTicket(request)` (the raw query minus

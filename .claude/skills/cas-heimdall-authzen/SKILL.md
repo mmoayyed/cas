@@ -24,10 +24,13 @@ description: "Review and change Heimdall authorization and its AuthZEN PDP endpo
   stays CAS user credentials, split on the first colon. Both endpoints are throttled through
   `HeimdallThrottledRequestFilter` (POSTs to `/heimdall/authorize` and the AuthZEN paths). The throttle interceptors
   record a failure in `afterCompletion` only for a `401` or a request marked as an authentication failure, so denials
-  and malformed requests do not count. HTTP Basic credentials yield a throttling username only on a request that starts
-  the login flow, so Basic failures here count per client address; a `username` request parameter that names the failed
-  user still counts against the user and account keys. A `ThrottledRequestFilter` cannot
-  narrow what counts: the default `httpPost()` filter claims every POST and the plan combines filters with `anyMatch`.
+  and malformed requests do not count. `HeimdallThrottledRequestFilter.getUsername` names the Basic username on both
+  endpoints, so failures are keyed by address and username; `isAccountUsername` is false on the AuthZEN paths, so a
+  client id never gets an `account;` record (client ids are not secret: counting them from every address let anyone lock
+  a PEP out), while CAS users of `/heimdall/authorize` still count from every address. `DefaultAuthorizationPrincipalParser.authenticateClient`
+  marks the client id failed only for a registered client. A `ThrottledRequestFilter` cannot
+  narrow what counts: the default `httpPost()` filter claims every POST and the plan combines filters with `anyMatch`;
+  register the throttle interceptor only on paths that check credentials.
   Create registry-backed single-use markers through the `TicketFactory` (TST factory, custom `ExpirationPolicy` in
   a *mutable* properties map: `buildExpirationPolicy` removes that key, so `Map.of` throws), never by instantiating
   ticket implementations.

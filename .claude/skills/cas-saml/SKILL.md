@@ -284,3 +284,8 @@ description: "Review and change SAML2 SP and IdP metadata handling (resolvers, M
   signature-required SOAP request signed that way is refused at signature validation. To reach the success path, sign
   with `metadata/idp-signing.crt`/`.key`, whose certificate the `https://cassp.example.org` metadata in
   `testshib-providers.xml` lists (`SamlIdPSaml2AttributeQueryProfileHandlerControllerTests.verifyOK`).
+- `SamlIdPThrottleConfiguration` registers the throttle interceptor on the ECP endpoint alone, the only IdP endpoint
+  that checks credentials. The throttling plan's `httpPost()` filter claims every POST, so a wider pattern (`/idp/**`)
+  refuses POST SSO, SLO and SOAP attribute queries with 429 whenever their client address has failures (a NAT, an SP
+  calling many SOAP requests at once). Assert which interceptors a MockMvc request ran with `MvcResult.getInterceptors()`
+  (`ECPSamlIdPProfileHandlerControllerTests.ThrottledTests.verifyOnlyEcpIsThrottled`).

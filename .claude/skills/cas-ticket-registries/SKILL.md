@@ -145,7 +145,8 @@ description: "Review and change ticket registries: stateless (compact tickets), 
   `OidcCibaController.recordCibaRequest` reads the stored request back, and `fetchOidcCibaRequest` looks up `CIBA-` ids
   as is (the encoded-id equality check still rejects raw stateful ids). The ID token `auth_req_id` claim comes from
   `IdTokenGenerationContext.cibaRequestId` (set from the response result), since the stateless access token does not
-  keep that attribute. Scenario `oidc-login-ciba-stateless`.
+  keep that attribute. Scenario `oidc-login-ciba-stateless`, which signs in before it opens the tampered link (the
+  link asks for a CAS login first, so an anonymous tampered link redirects instead of answering `400`).
 - SAML IdP SSO path (`buildResponseBasedSingleSignOnSession`): the service ticket id is only the assertion's
   `SessionIndex` and is never read back (SAML2 SLO is unsupported here), so the raw id is fine.
 - Duo `TICKET_REGISTRY` session storage is unsupported with the stateless registry (maintainer decision: document only,
@@ -303,13 +304,25 @@ description: "Review and change ticket registries: stateless (compact tickets), 
 - Principal matching, every registry: `countSessionsFor`, `deleteTicketsFor` and `query` by principal match every spelling of the principal id (the unique-principal policy counts and removes through them); `getSessionsFor` hands out TGTs and keeps only the exact principal id (`Strings.CS`, `AbstractTicketRegistry.isTicketIssuedTo`), so the account profile never lists another account's sessions. Registries that index tickets by principal (JPA, MongoDB, DynamoDB, Cassandra, Geode, Ignite, Firestore, Hazelcast, Redis) store and look up `AbstractTicketRegistry.digestPrincipalIdentifier` (digest of the lower-cased id) and re-filter `getSessionsFor` exactly; counting must not go through that re-filter. `BaseTicketRegistryTests.verifyPrincipalSpelledInAnotherCase` holds every registry to it.
 - A caller of `query` by principal that hands the tickets or their ids to a user or a client (the OIDC account profile's
   token list) sets `TicketRegistryQueryCriteria.exactPrincipal`, which forces decoding (`isDecode()`) and is checked by
-  `criteria.matchesPrincipal(ticket)` on the decoded tickets in the default `query` and in every registry's override,
-  before the count is applied; without it user `Alice` saw the access and refresh tokens of `alice` (security review,
-  2026-12-25). A registry's principal-index path (folded digest) must still call `matchesPrincipal`. Callers that only
+  `criteria.matches(ticket)` (principal, then the criteria `filter`) on the decoded tickets in the default `query` and in
+  every registry's override, before the count is applied; without it user `Alice` saw the access and refresh tokens of
+  `alice` (security review, 2026-12-25). A registry's principal-index path (folded digest) must still call `matches`.
+- `TicketRegistryQueryCriteria.filter` (transient `Predicate`, forces decoding) narrows by what no index holds, such as an
+  OAuth token's client: every registry applies it with the principal before `count`, and its query streams, so a caller
+  that asks for `count = n` reads only until `n` tickets match (`OAuth20Utils.isActiveTokenLimitReached`). JPA must not
+  `setMaxResults` when a filter is given (rows are counted before the filter). A new registry `query` calls `matches`,
+  never `matchesPrincipal`, and keeps its read lazy up to the `limit`. A typed query with no id or principal must read
+  that type's own storage: falling back to `super.query` streams every table, region or collection of every type
+  (Cassandra, Geode, Ignite and Firestore did, one network read per document on Firestore); they now go through
+  `AbstractTicketRegistry.isQueryForTicketsOfType`/`queryTicketsOfType` (`GeodeTicketRegistryTests`/`IgniteTicketRegistryTests
+  .verifyTypedFilteredQueryReadsOnlyThatType` check with a spy that `stream` is never called). Cassandra, Geode and
+  Ignite stream lazily and stop reading at the count; Firestore reads the type's documents with one query (no paging)
+  and only decoding stops early. Tickets of other types sharing a table or region are read and dropped by prefix. Callers that only
   count or remove leave it off; admin callers that list (the `ssoSessions` endpoint, the MCP OAuth tools) re-filter with
-  `Strings.CS` themselves, while `oauthTokens?username=` deliberately matches regardless of case.
+  `Strings.CS` themselves, and `oauthTokens?username=` sets `exactPrincipal` too.
 - A TST whose id a caller can name or compute must not be loaded or deleted by a feature keyed by a client-chosen id unless it carries that feature's marker: the delegated-authentication callback (`delegatedclientid`) accepts only TSTs with `delegatedAuthenticationRequest`, Spring Session on the ticket registry (`SESSION` cookie) only those with `httpSession`, `TicketRegistryCasSessionStore` (distributed session cookie of delegation, OAuth and the SAML2 IdP) only those with `casSessionStore` and never creates a session under the id the cookie names, a delegated SAML2 `LogoutResponse` deletes only the ticket holding its `DelegatedAuthenticationClientLogoutRequest`, and the Duo Universal Prompt accepts a returned `state` only for its own ticket (`DuoSecurityAuthenticationService` and `duoProviderId` properties, id `TST-` + state). `TicketRegistry.getTicket(id, type)` checks only the type. Markers are string properties so the stateless TST compactor keeps them.
-- `TicketRegistry.query` reads every ticket of the asked type by default, so no registry answers it with nothing; a registry that can narrow by type (Redis, JPA, MongoDB, DynamoDB, Hazelcast, in-memory) overrides it. Look up tickets of one type, such as Spring sessions (`TransientSessionTicket`), through `query`, never through `getTickets(predicate)`, which reads every ticket.
+- `TicketRegistry.query` reads every ticket of the asked type by default, so no registry answers it with nothing; a registry that can narrow by type (Redis, JPA, MongoDB, DynamoDB, Hazelcast, Cassandra, Geode, Ignite, Firestore,
+  in-memory) overrides it. Look up tickets of one type, such as Spring sessions (`TransientSessionTicket`), through `query`, never through `getTickets(predicate)`, which reads every ticket.
 - Every registry that encrypts tickets compresses before encrypting: `AbstractTicketRegistry.serializeAndEncodeTicket` deflates (zlib, `Deflater.DEFAULT_COMPRESSION`) the JDK-serialized ticket, and `decodeAndDeserialize` inflates unless the decrypted bytes start with the serialization magic `0xACED` (tickets encrypted by earlier versions). Hot-path compression uses `CompressionUtils.deflate(bytes, level, raw)` with the default level; the two-argument `deflate(bytes, raw)` is level 9.
 
 ## Redis ticket registry

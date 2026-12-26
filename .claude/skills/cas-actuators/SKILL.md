@@ -105,8 +105,10 @@ description: "Review and change CAS actuator endpoints: the security filter chai
   logins (actuator HTTP Basic answered with 401, the admin login form) are throttled per client address by
   `CasAdministrativeLoginThrottleFilter` (`admin;<address>` records in the throttle store, 429 with `Retry-After`),
   which reserves each login before the chain and settles it after (`ClientAddressThrottle.reserve`/`recordFailure`/
-  `giveBack`), so parallel guesses cannot all be checked: at threshold times the address concurrency factor while the
-  open window counts no failure, at the threshold once one has failed; the endpoints themselves are not rate limited. A successful administrative login does not clear those failures, so a
+  `giveBack`), so parallel guesses cannot all be checked: at the threshold until a login of the address authenticated
+  on that node (`giveBack(request, true)`, read from the security context), then at threshold times the address
+  concurrency factor while none failed since and the open window counts no failure; the endpoints themselves are not
+  rate limited. A successful administrative login does not clear those failures, so a
   scenario that fails admin logins clears the throttles at its start (`actuator-form-login`).
 - No actuator endpoint carries `@Audit`. Session destruction, service deletion, key rotation,
   configuration mutation and token minting all happen without an Inspektr record. Check for this
