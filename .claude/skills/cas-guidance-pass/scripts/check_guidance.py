@@ -3,8 +3,9 @@
 
 Usage: check_guidance.py SNAPSHOT_DIR [REPO_DIR]
 
-Compares every non-blank, non-heading line of AGENTS.md and .claude/skills/*/SKILL.md (frontmatter excluded) with the
-snapshot, then checks each skill's frontmatter, title and code fences, and that the AGENTS.md index links every skill.
+Compares every non-blank, non-heading line of AGENTS.md, .claude/skills/*/SKILL.md (frontmatter excluded) and the
+skills' references/*.md with the snapshot, then checks each skill's frontmatter, title and code fences, that each
+reference file is linked from its SKILL.md and each link resolves, and that the AGENTS.md index links every skill.
 Exits 1 when a check fails; lines that are gone are listed for the caller to account for.
 """
 import collections
@@ -23,6 +24,7 @@ def body_lines(path):
 
 def corpus(root):
     files = [os.path.join(root, "AGENTS.md")] + sorted(glob.glob(os.path.join(root, ".claude/skills/*/SKILL.md")))
+    files += sorted(glob.glob(os.path.join(root, ".claude/skills/*/references/*.md")))
     counter = collections.Counter()
     for path in files:
         if os.path.isfile(path):
@@ -63,6 +65,20 @@ def main():
             failures.append("%s: no '# Title' after the frontmatter" % folder)
         if text.count("```") % 2:
             failures.append("%s: unbalanced code fences" % folder)
+        skill_dir = os.path.dirname(path)
+        linked = set(re.findall(r"\]\((references/[^)#]+)\)", text))
+        for reference in sorted(glob.glob(os.path.join(skill_dir, "references", "*.md"))):
+            relative = os.path.relpath(reference, skill_dir)
+            body = open(reference, encoding="utf-8").read()
+            if relative not in linked:
+                failures.append("%s: %s is not linked from SKILL.md" % (folder, relative))
+            if not body.startswith("# "):
+                failures.append("%s: %s has no '# Title'" % (folder, relative))
+            if body.count("```") % 2:
+                failures.append("%s: %s has unbalanced code fences" % (folder, relative))
+        for target in sorted(linked):
+            if not os.path.isfile(os.path.join(skill_dir, target)):
+                failures.append("%s: SKILL.md links %s, which does not exist" % (folder, target))
         names.add(folder)
     index = set(re.findall(r"\]\(\.claude/skills/([^/]+)/SKILL\.md\)", open(os.path.join(repo, "AGENTS.md")).read()))
     for missing in sorted(names - index):

@@ -7,7 +7,7 @@ hooks:
     - matcher: "Bash"
       hooks:
         - type: command
-          command: "\"$CLAUDE_PROJECT_DIR\"/.claude/hooks/read-only-bash.py"
+          command: "python3 \"$CLAUDE_PROJECT_DIR\"/.claude/hooks/read-only-bash.py"
 ---
 
 You check what specifications require, for work on the Apereo CAS repository (`cas-server`). You never edit, create or

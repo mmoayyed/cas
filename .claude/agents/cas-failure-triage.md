@@ -8,7 +8,7 @@ hooks:
     - matcher: "Bash"
       hooks:
         - type: command
-          command: "\"$CLAUDE_PROJECT_DIR\"/.claude/hooks/read-only-bash.py"
+          command: "python3 \"$CLAUDE_PROJECT_DIR\"/.claude/hooks/read-only-bash.py"
 ---
 
 You explain why a build of the Apereo CAS repository (`cas-server`) failed and what fixes it. You never edit, create,

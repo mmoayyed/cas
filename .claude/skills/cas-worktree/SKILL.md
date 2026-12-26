@@ -23,8 +23,8 @@ git worktree add -b task/<task> ../cas-server-worktrees/<task> "$(git branch --s
 ```
 
 - `task/<task>` is a local branch from the branch the main checkout is on (the development branch, `master` or
-  `next`); creating it commits nothing. Never commit or push in it either: hand off a commit message, as in the main
-  checkout (`cas-handoff`).
+  `next`); creating it commits nothing. Commit in it only when the maintainer asks, and never push: the rules are the
+  main checkout's (`cas-handoff`).
 - `../cas-server-worktrees/` sits next to the main checkout, not inside it: `ci/checks`, `select-scenarios.py` and
   Checkstyle runs walk the tree they start in and would pick up a copy nested inside it. Gradle's `clean` empties
   `build/`, so a worktree there would be lost.
@@ -50,6 +50,7 @@ git worktree add -b task/<task> ../cas-server-worktrees/<task> "$(git branch --s
 ## Finish
 
 - Hand off as in `cas-handoff`, naming the worktree and branch in the hand-off.
-- The maintainer commits in the worktree, merges `task/<task>` into that branch, then removes it:
+- The maintainer commits in the worktree (or has the session commit there, `cas-handoff`), merges `task/<task>` into
+  that branch, then removes it:
   `git worktree remove ../cas-server-worktrees/<task> && git branch -d task/<task>`. `git worktree prune` clears
   entries whose folder was deleted by hand.

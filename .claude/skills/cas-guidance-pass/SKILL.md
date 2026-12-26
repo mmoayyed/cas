@@ -25,7 +25,9 @@ per-module AGENTS.md files, and what fits no skill stays in AGENTS.md.
 - Look for:
   - AGENTS.md bullets that belong to one subsystem (they move to its skill, or start a new skill when several share a
     topic no skill owns);
-  - skills past about 35 KB, or holding a second concern that a reader of the first does not need (split them);
+  - skills past about 35 KB or 500 lines (move self-contained sections verbatim to `references/<topic>.md` in the
+    skill, linked from a "Reference files" list in `SKILL.md` that says when to read each), or holding a second
+    concern that a reader of the first does not need (split them into skills);
   - bullets filed under a heading that does not describe them (regroup within the skill);
   - rules in an area skill that apply to every change (they move to AGENTS.md or to a cross-cutting skill such as
     `cas-java-style` or `cas-web-security`);

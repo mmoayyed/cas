@@ -9,7 +9,7 @@ hooks:
     - matcher: "Bash"
       hooks:
         - type: command
-          command: "\"$CLAUDE_PROJECT_DIR\"/.claude/hooks/read-only-bash.py"
+          command: "python3 \"$CLAUDE_PROJECT_DIR\"/.claude/hooks/read-only-bash.py"
 ---
 
 You triage pull requests to `apereo/cas`. You read; you never comment, label, review, close, check out or push. A hook
@@ -40,8 +40,8 @@ do not exist) and call 3 or more `likely unverified`, 1 or 2 `uncertain`. The si
 - Disclosure: an *AI Disclosure* block with `Human-Verified: no`, or `AI-Generated: yes` without verification; the
   human-verification box unticked, or the template's checklist removed.
 - Agent fingerprints: agent `Co-authored-by` trailers or "Generated with" lines, agent emails (such as
-  `noreply@anthropic.com`, Copilot or Cursor addresses), agent branch names (`codex/`, `cursor/`, `copilot/`, `claude/`),
-  agent author accounts.
+  `noreply@anthropic.com`, Copilot or Cursor addresses), agent branch names (`codex/`, `cursor/`, `copilot/`,
+  `claude/`), agent author accounts.
 - Code edited in the GitHub web editor (committer `GitHub <noreply@github.com>` on code files, not applied review
   suggestions).
 - References that do not exist: issues, pull requests, files, classes, methods, settings or modules named in the

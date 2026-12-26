@@ -8,7 +8,8 @@ Guidance for AI coding agents working in the Apereo CAS source tree.
 
 Subsystem review discipline, scenario know-how and procedures live in skills under `.claude/skills/<name>/SKILL.md`.
 Claude Code loads them on demand; other agents should open the file listed below before working in that area. The
-rules in a skill are as binding as the ones in this file. Before reporting any change as done, follow `cas-handoff`.
+rules in a skill are as binding as the ones in this file; some skills keep detail in `references/*.md` next to their
+`SKILL.md` and say when to read each. Before reporting any change as done, follow `cas-handoff`.
 When you learn something new, record it in the skill that owns the area, or here when no skill fits.
 
 Subagents in `.claude/agents/`. Each returns one JSON object (see its "Output format" section) that includes the
@@ -27,17 +28,20 @@ read-only commands, plus the build for `cas-verifier`:
 - `cas-pr-triage`: flags apereo/cas pull requests that no person seems to have verified and drafts the response.
 
 `.claude/settings.json` adds guard rails for Claude Code sessions: hooks in `.claude/hooks/` refuse `git status`/`diff`
-without `--no-optional-locks` and any `git commit`/`push`, run Checkstyle on each edited Java file (Java 21+; the jar is
-fetched once into `build/tools/`), flag in Java lines an edit adds the CAS rules Checkstyle does not cover
-(`synchronized`, caught `RuntimeException`/`Error`, `Objects.hash` of one value, `equalsIgnoreCase` and `StringUtils`
-comparisons, `Thread.sleep` in tests, field-assigning constructors, a test class without `@Tag`, and more), and stop a
-session from ending on a stale `.git/index.lock`. Its permissions pre-approve the build and read-only git commands;
-other git commands ask first. The subagents' shell is limited as described above. Hooks run with `python3`.
+without `--no-optional-locks`, any `git push`, and a `git commit` that is signed, amends, skips hooks, sets another
+author or carries attribution trailers (commits are local, unsigned and only on the maintainer's request, see
+`cas-handoff`), run Checkstyle on each edited Java file (Java 21+; the jar is fetched once into `build/tools/`), flag in
+Java lines an edit adds the CAS rules Checkstyle does not cover (`synchronized`, caught `RuntimeException`/`Error`,
+`Objects.hash` of one value, `equalsIgnoreCase` and `StringUtils` comparisons, `Thread.sleep` in tests, field-assigning
+constructors, a test class without `@Tag`, and more), and stop a session from ending on a stale `.git/index.lock`. Its
+permissions pre-approve the build and read-only git commands; `git commit` and other git commands ask first. The
+subagents' shell is limited as described above. Hooks run with `python3`.
 
 | Skill | Read when the work touches |
 |---|---|
 | [`cas-actuators`](.claude/skills/cas-actuators/SKILL.md) | Actuator endpoints, management security |
 | [`cas-attribute-consent`](.claude/skills/cas-attribute-consent/SKILL.md) | `support/cas-server-support-consent*` |
+| [`cas-authn-throttling`](.claude/skills/cas-authn-throttling/SKILL.md) | `support/cas-server-support-throttle*`, throttle stores, failed-login counting, locks |
 | [`cas-backport`](.claude/skills/cas-backport/SKILL.md) | Run by the maintainer as `/cas-backport`: backport verdicts and cherry-pick commands |
 | [`cas-build-ci`](.claude/skills/cas-build-ci/SKILL.md) | Gradle build logic, `.github/workflows` (incl. PR triage), `ci/` scripts |
 | [`cas-dependencies`](.claude/skills/cas-dependencies/SKILL.md) | `gradle/dependencies.gradle`, `gradle/libs.versions.toml`, bundles, war contents and size |
@@ -105,7 +109,7 @@ other git commands ask first. The subagents' shell is limited as described above
 - Configuration model classes usually live under `api/.../configuration/model/**`, use Lombok accessors, and carry `@RequiresModule(name = "...")`; example: `LdapAuthorizationProperties`.
 - Tests are organized by JUnit tags, not by the plain Gradle `test` task. The shared `buildSrc` test conventions disable `test` and register tasks like `testAuthentication` and `testTickets` for the tags discovered by `TestCategoryTagsValueSource` in `*Tests.java`. Both root category selectors and module-qualified category tasks execute tests; the plain `test` task never does.
 - Related test scenarios are often grouped with `@Nested`; example: `support/cas-server-support-token-core/.../JwtBuilderTests.java`.
-- Unalias Linux/macOS commands before you run them, specially `tree`, `find`, `grep`, `cat`, etc.
+- Unalias Linux/macOS commands before you run them, especially `tree`, `find`, `grep`, `cat`, etc.
 - From a sandbox that cannot delete files, run read-only git commands with `GIT_OPTIONAL_LOCKS=0` (for example `GIT_OPTIONAL_LOCKS=0 git status`); otherwise git can leave a stale `.git/index.lock` that blocks the user's git.
 - Parse untrusted or configured numbers with Guava's `Longs.tryParse`/`Ints.tryParse` (null when the value is not a plain
   integer that fits), never `NumberUtils.isCreatable`/`isParsable`/`isDigits` followed by `Long.parseLong`/`Integer.parseInt`:
@@ -188,10 +192,12 @@ other git commands ask first. The subagents' shell is limited as described above
 - Tests that set a tenant or other state on the thread's `ClientInfo` restore the previous `ClientInfo` in `finally`;
   `CasTestExtension` sets a tenant-less one once per class, and later tests on the same thread rely on it.
 - Never add the Java `synchronized` keyword. When mutual exclusion is genuinely required, use `CasReentrantLock` and its execution helpers consistently with nearby CAS code.
-- If the user requests a `PLANS.md` plan, create it before implementation work and check off each step as it is completed.
+- Before implementation work, write the steps at the top of `PLANS.md` (git-ignored) and check each one off as it is
+  completed.
 - When code cannot be compiled locally, check overridden and called signatures for checked exceptions (for example `ByteArrayResource.getInputStream()` declares `IOException`) and reuse helpers' existing filtering instead of repeating it.
 - Honor explicit verification boundaries. If the user asks not to run tests, do not invoke tests or Gradle tasks; perform static review such as `git diff --check` and clearly report what was not run.
-- For release-bound security work, add one brief, user-facing note to the appropriate security/protocol section of the requested release-notes file after the implementation is complete.
+- Every change gets a brief, user-facing entry in the release notes of the release candidate in development once the
+  implementation is complete (`cas-handoff`); a security fix goes to the appropriate security or protocol section.
 - For all changes, cross check with puppeteer scenarios and make sure they continue to pass and are adjusted correctly.
 - Test sources compile with Error Prone and `-Werror`, so a warning such as `JdkObsolete` fails `compileTestJava`. When a test needs the flagged type on purpose (an unmodifiable `LinkedList` to get the non-`RandomAccess` wrapper), put `@SuppressWarnings("JdkObsolete")` on that test method. `DirectInvocationOnMock` fails a test that calls a stubbed
   method on a mock outside `when(...)`/`verify(...)`: keep the object the stub returns in a local and assert on that.
@@ -230,19 +236,7 @@ other git commands ask first. The subagents' shell is limited as described above
   (wizard and JSON editor, `cas-palantir-applications` skill).
 - For service-aware logic, look for `ServicesManager.findServiceBy(...)`; for ticket-aware logic, look for `ticketRegistry.getTicket(...)`. Those seams are used repeatedly across `core/` and `support/` and are usually the right integration points.
 - SCIM group members are identified by `value` (the user id, RFC 7643); `$ref` is the user's URI. When merging a group update, match members on `value`, keep the stored member as the server returned it and add each new `value` once: member sub-attributes are immutable, so a PUT that rewrites them (dropping `display` or `$ref`) can be refused with `mutability` (RFC 7644).
-- Authentication throttling: failure throttling needs both the threshold and its range (a half configuration fails
-  startup), capacity throttling runs without it, and side effects of a throttle (receivers such as the LDAP lock) run
-  after the throttle is stored, once per failure that turns into a throttle. Bucket4j buckets are thread-safe; never
-  wrap consumption in a shared lock, and keep a bucket at least as long as a blocking wait can owe it tokens. Every
-  throttle backend (in-memory, Hazelcast, JDBC, MongoDB, Redis) is a `ThrottledSubmissionsStore` behind the one default
-  throttle, so locks, unlocking and the LDAP receiver work the same everywhere; add a store, never a throttle subclass,
-  and never read the audit trail to throttle. A store's auto-configuration runs `before = CasThrottlingAutoConfiguration`
-  and steps aside with `@ConditionalOnMissingBean(name = ThrottledSubmissionsStore.BEAN_NAME)`, and its tests extend
-  `BaseThrottledSubmissionHandlerInterceptorAdapterTests`, whose `verifyStoreContract` holds it to the same results
-  as every other store. The throttle asks a store to lock only a record whose expiration is null
-  (never locked since its last failure): a closed lock is not renewed while its failure window keeps refusing, and a
-  zero lock window then costs one write per window, not one per refused request. Records of a client address alone
-  (`admin;`, `mcp;`) carry the attempted user in `attemptedUsername`, never `username`, which stores index for unlocking.
+- Authentication throttling (the throttle, its stores and records, locks): read the `cas-authn-throttling` skill.
 - The client address is the request's remote address unless a deployment names a header for it; never default to a
   header such as `X-Forwarded-For`, which any client can send. New code takes the address from `ClientInfo` rather than
   reading headers again, so throttling, IP restrictions and audits agree. Match a client address against a configured

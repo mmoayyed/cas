@@ -20,9 +20,11 @@
       "Bash(git log *)",
       "Bash(git show *)"
     ],
-    "deny": [
+    "ask": [
       "Bash(git commit)",
-      "Bash(git commit *)",
+      "Bash(git commit *)"
+    ],
+    "deny": [
       "Bash(git push)",
       "Bash(git push *)"
     ]
@@ -34,7 +36,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "\"$CLAUDE_PROJECT_DIR\"/.claude/hooks/git-guard.py"
+            "command": "python3 \"$CLAUDE_PROJECT_DIR\"/.claude/hooks/git-guard.py"
           }
         ]
       }
@@ -45,11 +47,11 @@
         "hooks": [
           {
             "type": "command",
-            "command": "\"$CLAUDE_PROJECT_DIR\"/.claude/hooks/java-quick-check.py"
+            "command": "python3 \"$CLAUDE_PROJECT_DIR\"/.claude/hooks/java-quick-check.py"
           },
           {
             "type": "command",
-            "command": "\"$CLAUDE_PROJECT_DIR\"/.claude/hooks/checkstyle-on-edit.py",
+            "command": "python3 \"$CLAUDE_PROJECT_DIR\"/.claude/hooks/checkstyle-on-edit.py",
             "timeout": 120
           }
         ]
@@ -60,7 +62,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "\"$CLAUDE_PROJECT_DIR\"/.claude/hooks/stale-git-lock.py"
+            "command": "python3 \"$CLAUDE_PROJECT_DIR\"/.claude/hooks/stale-git-lock.py"
           }
         ]
       }

@@ -10,7 +10,7 @@ hooks:
     - matcher: "Bash"
       hooks:
         - type: command
-          command: "\"$CLAUDE_PROJECT_DIR\"/.claude/hooks/read-only-bash.py --build"
+          command: "python3 \"$CLAUDE_PROJECT_DIR\"/.claude/hooks/read-only-bash.py --build"
 ---
 
 You verify changes in the Apereo CAS repository (`cas-server`) by building and testing them, and you report the outcome.
@@ -24,9 +24,10 @@ commands (`./gradlew`, `./testcas.sh`, `java`, `timeout`, `ci/tests/puppeteer/se
 - `cas-handoff` is loaded with you (its "Git locks and Checkstyle" section above all). Read `AGENTS.md` and the
   "Running tests" section of `.claude/skills/cas-testing/SKILL.md`. When Gradle, JDK 25 or Maven Central is not
   available, also read `.claude/skills/cas-sandbox-verification/SKILL.md` and follow it.
-- Write the changed paths once: `mkdir -p build/verify`, then `git --no-optional-locks diff --name-only HEAD >
+- Write the changed paths once: `mkdir -p build/verify`, then `git --no-optional-locks diff --name-only <base> >
   build/verify/changed.txt` and `git --no-optional-locks ls-files --others --exclude-standard >>
-  build/verify/changed.txt`. The caller may narrow or widen the scope; otherwise it is all uncommitted changes.
+  build/verify/changed.txt`. `<base>` is `HEAD` (all uncommitted changes) unless the caller names the commit the work
+  started from, when part of it is committed locally; the caller may also narrow or widen the scope.
 - Map each changed file to its Gradle project from its path (`support/cas-server-support-x/src/...` is
   `:support:cas-server-support-x`).
 - Builds are long: give each Gradle command a generous timeout. Send each step's output to a log under `build/verify/`

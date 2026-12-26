@@ -227,9 +227,12 @@ description: "Write and review puppeteer scenarios (ci/tests/puppeteer/scenarios
   digest of the lower-cased user id, and attribute tag names and values are the digest of the value as it is (`redis-ticket-registry-loadbalanced`,
   variation `encrypted`). Redis crypto keys at the top level of `script.json` turn encryption on even with
   `enabled=false`, so keep them inside the variation that wants them; a variation without `properties` is skipped.
-- Storage tests that extend `BaseAcceptableUsagePolicyRepositoryTests` only check that a submitted decision is read back
-  when `hasLiveUpdates()` is true; the MongoDb and Redis repositories stored decisions without ever reading them, and
-  their tests did not notice. Use a random principal there, since the backend outlives the test.
+- Storage tests that extend `BaseAcceptableUsagePolicyRepositoryTests` only check that a submitted decision is read back,
+  and that `reset` forgets it, when `hasLiveUpdates()` is true; the MongoDb and Redis repositories stored decisions without
+  ever reading them, and their tests did not notice. Use a random principal there, since the backend outlives the test.
+  AUP repositories take an `AcceptableUsagePolicyRequest`, never a `RequestContext`: tests build one with
+  `AcceptableUsagePolicyWebflowUtils.toPolicyRequest(context)`, which throws `AuthenticationException` without an
+  authentication, or with the builder for a lookup outside a sign-in.
 - `cas.doDelete(url)` swallows failures unless a failure handler is given; assert a status with
   `cas.doRequest(url, "DELETE", headers, status)`.
 - Read JPA tables by looking their names up (`information_schema`), not by entity name: CAS's physical naming

@@ -33,6 +33,9 @@ description: "Review and change Groovy scripting support (core/cas-server-core-s
   but replacement invokes that cleanup. Initial construction failure is a separate leak path in both versions:
   `WatchableGroovyScriptResource` starts the watcher before compilation, and a compilation exception leaves
   the resource outside the cache with no constructor cleanup.
+- AUP scripts (`verify`, `submit`, `fetch`, and the optional `reset`) receive `(request, applicationContext, principal,
+  logger)`, where `request` is the `AcceptableUsagePolicyRequest`, not a webflow `RequestContext`: the actuator endpoint
+  calls them outside a sign-in with the user alone. A script without `reset` resets nothing.
 - Inline (`groovy { ... }`) and external (`file:`/`classpath:`) scripts behave differently: only external
   scripts honour `failOnError` and support reload, and only inline scripts support bindings (the
   `setBinding` interface default is a no-op). Inline scripts swallow `GroovyRuntimeException`. Test both

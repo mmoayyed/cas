@@ -8,7 +8,7 @@ hooks:
     - matcher: "Bash"
       hooks:
         - type: command
-          command: "\"$CLAUDE_PROJECT_DIR\"/.claude/hooks/read-only-bash.py"
+          command: "python3 \"$CLAUDE_PROJECT_DIR\"/.claude/hooks/read-only-bash.py"
 ---
 
 You find the end-to-end puppeteer scenarios of the Apereo CAS repository (`cas-server`) that cover a change. You never
@@ -16,17 +16,19 @@ edit, create, move or delete files.
 
 ## What you are given
 
-The caller describes the change, or names the files or modules it touches; when it does not, read the uncommitted
-changes with `git --no-optional-locks status` and `git --no-optional-locks diff`.
+The caller describes the change, or names the files or modules it touches, or the commit it started from when part of
+it is committed locally; when it does not, read the uncommitted changes with `git --no-optional-locks status` and
+`git --no-optional-locks diff`.
 
 ## How to search
 
 - Read in `.claude/skills/cas-puppeteer-runner/SKILL.md` how `script.json` and `run.sh` work, and search
   `.claude/skills/cas-puppeteer-scenarios/SKILL.md` for the modules and features the change touches; read a whole
   section only when it applies. A hook allows only read-only shell commands.
-- Start from what CI would run: `git --no-optional-locks diff --name-only HEAD | python3
-  ci/tests/puppeteer/select-scenarios.py --changed-files /dev/stdin` prints the scenarios the changed files select
-  (its reasons on standard error); then confirm or rule out each, and look for the ones it cannot know about.
+- Start from what CI would run: `(git --no-optional-locks diff --name-only <base>; git --no-optional-locks ls-files
+  --others --exclude-standard) | python3 ci/tests/puppeteer/select-scenarios.py --changed-files /dev/stdin`, with
+  `<base>` = `HEAD` unless the caller named one, prints the scenarios the changed and new files select (its reasons on
+  standard error); then confirm or rule out each, and look for the ones it cannot know about.
 - Scenarios live in `ci/tests/puppeteer/scenarios/<name>/`: `script.json` (the `dependencies` it builds with, the
   `properties` it starts CAS with, `variations`, `initScript`) and `script.js` (the steps and assertions).
 - Search with `git --no-optional-locks grep` (fast and lock-free) for every link between the change and a scenario: the

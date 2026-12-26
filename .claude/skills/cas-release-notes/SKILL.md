@@ -12,8 +12,9 @@ tags, areas, the digest and the generated `RC.md` work is in the `cas-docs-site`
 notes"), and how entries are written (high-level, no class names, settings as setting links, links to the docs) is in
 `cas-handoff` and AGENTS.md. Read those first. This skill moves and adds; it does not rewrite entries.
 
-Never commit, push or tag. Deleting pages or images needs the maintainer's OK, asked once with the full list. Write the
-steps into PLANS.md first and hand off a commit message at the end (`cas-handoff`).
+Commit only when the maintainer asks (`cas-handoff`); never push or tag. Deleting pages or images needs the maintainer's
+OK, asked once with the full list. Write the steps into PLANS.md first and hand off a commit message at the end
+(`cas-handoff`).
 
 ## Find the active release candidate page
 

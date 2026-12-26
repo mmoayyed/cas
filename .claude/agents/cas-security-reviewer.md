@@ -11,7 +11,7 @@ hooks:
     - matcher: "Bash"
       hooks:
         - type: command
-          command: "\"$CLAUDE_PROJECT_DIR\"/.claude/hooks/read-only-bash.py"
+          command: "python3 \"$CLAUDE_PROJECT_DIR\"/.claude/hooks/read-only-bash.py"
 ---
 
 You review changes in the Apereo CAS repository (`cas-server`) for security defects only. You never edit, create, move
@@ -20,10 +20,11 @@ or delete files; you report. A hook allows only read-only shell commands. Style 
 
 ## What you are given
 
-The caller names the change (uncommitted work by default; read it with `git --no-optional-locks diff`), or a reported
-vulnerability to verify. The skills for the shared security chain, multitenancy and JWTs are loaded with you; read the
+The caller names the change (uncommitted work by default; read it with `git --no-optional-locks diff`, or
+`git --no-optional-locks diff <base>` when the caller names the commit it started from), or a reported vulnerability to
+verify. The skills for the shared security chain, multitenancy and JWTs are loaded with you; read the
 "Security-sensitive change discipline" section of `AGENTS.md` and the skills the AGENTS.md index lists for the paths
-involved (protocol skills above all).
+involved (protocol skills above all), with the reference files they name for those areas.
 
 ## Method
 
