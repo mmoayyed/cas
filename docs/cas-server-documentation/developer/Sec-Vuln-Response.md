@@ -207,8 +207,7 @@ are not produced in isolation.
 
 ## Trusted Contacts
 
-Please note that the CAS project cannot disclose details about the security issue and its effects to private individuals without first verifying
-their identity and Apereo Foundation membership status. If you consider yourself a trusted contact for your institution who is registered and vetted
+Please note that the CAS project cannot disclose details about the security issue and its effects to private individuals, companies and organizations without first verifying their identity and Apereo Foundation membership status. If you consider yourself a trusted contact for your institution who is registered and vetted
 by the Apereo Foundation, please provide the project with enough background information so we can happily proceed to explain the details in a relaxed
 and trusted environment. If you are not a trusted member yet, please be patient during the grace period and allow other trusted contacts to properly
 and securely take action to remedy the issue before the issue publicly disclosed to the wider user community.
@@ -232,15 +231,19 @@ remain anonymous. If the reporter is interested to receive public credit for the
 and effort, the following information at a minimum will need to be shared:
 
 1. Full real name
-2. Real, verifiable contact information
+2. Real, verifiable, non-personal contact information and profile
 3. Organization, Company, Affiliation
 4. Use case, scenario, reason/need for discovery, etc.
 
 The above profile details need to represent a real verifiable entity so the community can better
 understand the need, intent and purpose behind the reported issue. The likes 
-of *"Megatron, independent security researcher at gmail dot com working on security"* will not be accepted.
+of *"Megatron, independent security researcher at gmail dot com working on security"* will NOT be accepted.
 If you are not comfortable sharing details, it is then absolutely fine to remain
 anonymous, as this matter is completely optional.
+
+<div class="alert alert-info">:information_source: <strong>Anonymous Submissions</strong><p>Anonymous submissions that fail
+to provide the requested details above sufficiently and accurately receive no acknowledgement, confirmation or feedback. This is particularly
+important for submissions sent from a personal (i.e. GMail) account and provide no verifiable public contact information.</p></div>
 
 Regardless of whether a report is submitted *anonymously*, all reports will be 
 taken seriously if they include sufficient detail and comply with the acceptable 
