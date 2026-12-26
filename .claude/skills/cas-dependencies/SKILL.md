@@ -65,9 +65,12 @@ Gradle build logic, CI workflows and native images are in the `cas-build-ci` ski
 - `docs/cas-server-documentation-processor` depends on every bundle (`libraries.each`) and declares what it imports
   that no bundle carries (commons-cli). Before dropping a library from a bundle, search the whole repository
   (`docs/` included), not only `api`, `core`, `support` and `webapp`.
-- The `jakarta` bundle no longer carries a JAXB runtime: `jaxbimpl` is appended (list at the end of
-  `gradle/dependencies.gradle`) to the bundles that exclude their libraries' runtime (`casclient`, `geode`,
-  `hibernate`) and to `springws` (Spring-WS `Jaxb2Marshaller`); CXF brings its own. cqengine is used on-heap only, so
+- The `jakarta` bundle no longer carries a JAXB runtime: `jaxbruntime` (GlassFish `org.glassfish.jaxb:jaxb-runtime`) is
+  appended (list at the end of `gradle/dependencies.gradle`) to the bundles that exclude their libraries' runtime
+  (`casclient`, `geode`, `hibernate`) and to `springws` (Spring-WS `Jaxb2Marshaller`); CXF and Hibernate bring the same
+  one. Never add `com.sun.xml.bind:jaxb-impl`: its classes are a subset of the GlassFish runtime, and the two together put
+  every JAXB runtime class twice on the class path of the JPA modules. `overrides-conventions` aligns every
+  `org.glassfish.jaxb` module on the catalog's `jaxbRuntime` version. cqengine is used on-heap only, so
   its kryo dependencies are excluded (memcached declares `kryo` itself). Thymeleaf runs with the Spring dialect (SpEL),
   so OGNL is excluded. The configuration processor is the `springbootconfigprocessor` bundle, an annotation processor of
   `core-api-configuration-model` only; `springbootconfigmetadata` is runtime (jsoup, configuration metadata).
@@ -90,9 +93,20 @@ Gradle build logic, CI workflows and native images are in the `cas-build-ci` ski
 - `hibernate-ant` is the `hibernatetools` bundle, declared by `shell-core` only: in Hibernate 7.4 `SchemaExport`
   (`GenerateDdlCommand`) lives in `hibernate-reveng`, which brings Eclipse JDT, ECJ, JNA, FreeMarker and the Eclipse
   platform (about 18 MiB). Keep it out of `hibernate`, which every JPA module and deployment gets.
+- Micrometer is two bundles. `metrics` (core, commons, observation, jakarta9, java21) is what code needs and what
+  `core-monitor`, `saml-idp`, `palantir`, `metrics` and the tracing modules declare. `metricregistries` (Prometheus,
+  Datadog, StatsD, Graphite, Ganglia, Atlas, Elastic, InfluxDB, JMX, New Relic, CloudWatch, OTLP) belongs to the
+  `cas-server-support-metric-registries` module only, which deployers add to export metrics (the Prometheus endpoint
+  included); it exposes `cas-server-support-metrics` as `api`. `aws-cloudwatch` declares the CloudWatch registry it
+  builds. Scenarios that scrape `/actuator/prometheus` or export OTLP metrics list `metric-registries`. The registries
+  bring about 24 MB (StatsD shades Netty, CloudWatch brings the AWS SDK and Netty); keep them out of other bundles.
+- `springkafka` carries no `kafka-streams`: nothing in CAS uses Kafka Streams, and it brings RocksDB (about 70 MB of
+  native libraries). The `groovy` bundle carries no `groovy-groovysh` (the interactive shell, with JLine, Jansi and JNA).
 - Mermaid is declared `transitive = false`: CAS serves `dist/mermaid.min.js`, a self-contained bundle, and its npm
   dependencies are about 100 WebJARs (18.5 MiB). `WebjarTrimTransform` keeps only that file of the Mermaid WebJAR
-  (25.6 MiB to 1.5 MiB). Do the same for any WebJAR served through a single bundled file.
+  (25.6 MiB to 1.5 MiB). Do the same for any WebJAR served through a single bundled file. Ace keeps
+  `src-min-noconflict/` (it loads modes, themes and extensions from there at runtime); hotkeys-js, chart.js and
+  tom-select keep only the files `webjars.*` names.
 - `jclouds` takes the Google Compute Engine provider from `jclouds-allcompute` only (the old labs artifact duplicated
   its classes at another version), and `bcprov-ext-jdk18on` is excluded with the other legacy Bouncy Castle jars in
   `overrides-conventions`. The `okhttp` bundle only pins okio; OkHttp 2 was unused.

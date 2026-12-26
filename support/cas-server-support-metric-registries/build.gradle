@@ -1,0 +1,16 @@
+apply plugin: "org.apereo.cas.project-conventions"
+
+description = "Exports CAS metrics to monitoring systems such as Prometheus, Datadog, StatsD, Graphite, Atlas, CloudWatch and OTLP."
+ext {
+    publishMetadata = true
+    projectMetadata = [
+            category: "Monitoring",
+            title: "Apereo CAS Metric Registries",
+            aliases: ["metricregistries"]
+    ]
+}
+dependencies {
+    api project(":support:cas-server-support-metrics")
+
+    runtimeOnly libraries.metricregistries
+}

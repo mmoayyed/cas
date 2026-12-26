@@ -54,4 +54,5 @@ Please [see this guide](Configuring-Metrics-Custom.html).
 
 ## Storage
 
+Exporting metrics to a monitoring system such as Prometheus, Datadog or StatsD needs an additional module.
 Please [see this guide](Configuring-Metrics-Storage.html).

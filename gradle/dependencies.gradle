@@ -606,10 +606,6 @@ ext.libraries = [
                 },
                 dependencies.create(libs.apachegroovy.sql.get()) {
                     exclude(group: "commons-cli", module: "commons-cli")
-                },
-                dependencies.create(libs.apachegroovy.groovysh.get()) {
-                    exclude(group: "org.apache.groovy", module: "groovy-swing")
-                    exclude(group: "org.apache.groovy", module: "groovy-console")
                 }
         ],
         grouper                    : [
@@ -767,9 +763,8 @@ ext.libraries = [
                     exclude(group: "org.slf4j", module: "slf4j-api")
                 }
         ],
-        jaxbimpl                   : [
-                dependencies.create(libs.jaxb.impl.get()) {
-                    transitive = false
+        jaxbruntime                : [
+                dependencies.create(libs.jaxb.runtime.get()) {
                 }
         ],
         jasypt                     : dependencies.create(libs.jasypt.get()) {
@@ -1915,13 +1910,10 @@ ext.libraries = [
                     exclude(group: "commons-logging", module: "commons-logging")
                     exclude(group: "org.slf4j", module: "slf4j-api")
                     exclude(group: "commons-lang", module: "commons-lang")
-                },
+                }
+        ],
+        metricregistries           : [
                 dependencies.create(libs.micrometer.registry.elastic.get()) {
-                    exclude(group: "commons-logging", module: "commons-logging")
-                    exclude(group: "org.slf4j", module: "slf4j-api")
-                    exclude(group: "commons-lang", module: "commons-lang")
-                },
-                dependencies.create(libs.micrometer.observation.get()) {
                     exclude(group: "commons-logging", module: "commons-logging")
                     exclude(group: "org.slf4j", module: "slf4j-api")
                     exclude(group: "commons-lang", module: "commons-lang")
@@ -3169,8 +3161,6 @@ ext.libraries = [
                     exclude(group: "org.springframework.boot", module: "spring-boot-starter-validation")
                     exclude(group: "org.springframework.boot", module: "spring-boot-autoconfigure")
                 },
-                dependencies.create(libs.kafka.streams.get()) {
-                },
                 dependencies.create(libs.kafka.clients.get()) {
                 },
                 dependencies.create(libs.spring.kafka.get()) {
@@ -4165,7 +4155,7 @@ ext.libraries = [
  * in favor of the one managed here; each bundle carries it back.
  */
 ["casclient", "geode", "hibernate", "springws"].each { bundle ->
-    ext.libraries[bundle] = [ext.libraries[bundle]].flatten() + ext.libraries.jaxbimpl
+    ext.libraries[bundle] = [ext.libraries[bundle]].flatten() + ext.libraries.jaxbruntime
 }
 
 /*

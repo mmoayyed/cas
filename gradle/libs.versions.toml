@@ -120,7 +120,7 @@ javaMelody = "2.9.0"
 javaParser = "3.29.0"
 javers = "7.13.2"
 jaxbApi = "4.0.6"
-jaxbImpl = "4.0.10"
+jaxbRuntime = "4.0.10"
 jcifs = "1.3.17"
 jclouds = "2.7.0"
 jcpiAnnotations = "1.0-1"
@@ -281,7 +281,6 @@ animate-css = { module = "org.webjars.npm:animate.css", version.ref = "animateCs
 apache-client = { module = "software.amazon.awssdk:apache-client", version.ref = "amazonSdk" }
 apachegroovy-core = { module = "org.apache.groovy:groovy", version.ref = "groovy" }
 apachegroovy-datetime = { module = "org.apache.groovy:groovy-datetime", version.ref = "groovy" }
-apachegroovy-groovysh = { module = "org.apache.groovy:groovy-groovysh", version.ref = "groovy" }
 apachegroovy-json = { module = "org.apache.groovy:groovy-json", version.ref = "groovy" }
 apachegroovy-jsr223 = { module = "org.apache.groovy:groovy-jsr223", version.ref = "groovy" }
 apachegroovy-sql = { module = "org.apache.groovy:groovy-sql", version.ref = "groovy" }
@@ -441,7 +440,7 @@ java-driver-mapper-runtime = { module = "org.apache.cassandra:java-driver-mapper
 javamelody-spring-boot-starter = { module = "net.bull.javamelody:javamelody-spring-boot4-starter", version.ref = "javaMelody" }
 javaparser-core = { module = "com.github.javaparser:javaparser-core", version.ref = "javaParser" }
 javers-spring-boot-starter-mongo = { module = "org.javers:javers-spring-boot-starter-mongo", version.ref = "javers" }
-jaxb-impl = { module = "com.sun.xml.bind:jaxb-impl", version.ref = "jaxbImpl" }
+jaxb-runtime = { module = "org.glassfish.jaxb:jaxb-runtime", version.ref = "jaxbRuntime" }
 jcifs = { module = "jcifs:jcifs", version.ref = "jcifs" }
 jcip-annotations = { module = "com.github.stephenc.jcip:jcip-annotations", version.ref = "jcpiAnnotations" }
 jclouds-allcompute = { module = "org.apache.jclouds:jclouds-allcompute", version.ref = "jclouds" }
@@ -481,7 +480,6 @@ junit-platform-engine = { module = "org.junit.platform:junit-platform-engine", v
 junit-platform-launcher = { module = "org.junit.platform:junit-platform-launcher", version.ref = "junitPlatform" }
 junit-platform-suite-api = { module = "org.junit.platform:junit-platform-suite-api", version.ref = "junitPlatform" }
 kafka-clients = { module = "org.apache.kafka:kafka-clients", version.ref = "kafka" }
-kafka-streams = { module = "org.apache.kafka:kafka-streams", version.ref = "kafka" }
 kryo-sdk = { module = "com.esotericsoftware:kryo", version.ref = "kryo" }
 kryo-serializers = { module = "de.javakaffee:kryo-serializers", version.ref = "kryoSerializers" }
 kubernetes-httpclient-jdk = { module = "io.fabric8:kubernetes-httpclient-jdk", version.ref = "fabric8" }

@@ -1,5 +1,5 @@
 {
-  "dependencies": "reports,metrics",
+  "dependencies": "reports,metrics,metric-registries",
   "conditions": {
     "docker": "true"
   },

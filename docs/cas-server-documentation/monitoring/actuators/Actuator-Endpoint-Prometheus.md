@@ -10,4 +10,4 @@ category: Monitoring & Statistics
 
 Exposes metrics in a format that can be scraped by a Prometheus server. 
 
-{% include_cached actuators.html endpoints="prometheus" %}
+{% include_cached actuators.html endpoints="prometheus" casModule="cas-server-support-metric-registries" %}

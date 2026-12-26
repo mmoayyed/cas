@@ -26,7 +26,8 @@ import java.util.zip.ZipOutputStream;
  * <p>CAS serves a handful of files from each WebJar (see the {@code webjars.*} keys of
  * {@code cas_common_messages.properties}), while the WebJars ship complete distributions: source maps,
  * TypeScript declarations, SCSS sources, examples, icon metadata, SVG sets, alternative themes and legacy
- * font formats. Source maps and TypeScript declarations are removed from every WebJar; the other rules
+ * font formats. Ace keeps its {@code src-min-noconflict} build, from which it loads modes, themes and extensions at
+ * runtime. Source maps and TypeScript declarations are removed from every WebJar; the other rules
  * apply to the named WebJar only. License and notice files are always kept. Jars without such entries,
  * WebJars included, pass through untouched.
  *
@@ -39,17 +40,21 @@ public abstract class WebjarTrimTransform implements TransformAction<TransformPa
 
     private static final Pattern NOT_SERVED_BY_ANY_WEBJAR = Pattern.compile("\\.map$|\\.d\\.m?ts$");
 
-    private static final Map<String, Pattern> NOT_SERVED_BY_WEBJAR = Map.of(
-        "font-awesome", Pattern.compile("^(js|svgs|svgs-full|sprites|sprites-full|metadata|scss|less)/"),
-        "datatables", Pattern.compile("^(examples|types)/|\\.mjs$"),
-        "bootstrap", Pattern.compile("^scss/|\\.gz$"),
-        "mdi__font", Pattern.compile("^(scss|scripts|\\.github)/|^preview\\.html$|\\.(eot|ttf|woff)$"),
-        "jquery-ui", Pattern.compile("^(ui|themes)/|^dist/themes/(?!cupertino/)"),
-        "highlightjs", Pattern.compile("^languages/|^styles/(?!rainbow)"),
-        "dexie", Pattern.compile("^dist/modern/|\\.mjs$"),
-        "jquery", Pattern.compile("^(src|dist-module)/"),
-        "sweetalert2", Pattern.compile("^src/"),
-        "mermaid", Pattern.compile("^(?!dist/mermaid\\.min\\.js$)")
+    private static final Map<String, Pattern> NOT_SERVED_BY_WEBJAR = Map.ofEntries(
+        Map.entry("font-awesome", Pattern.compile("^(js|svgs|svgs-full|sprites|sprites-full|metadata|scss|less)/")),
+        Map.entry("datatables", Pattern.compile("^(examples|types)/|\\.mjs$")),
+        Map.entry("bootstrap", Pattern.compile("^scss/|\\.gz$")),
+        Map.entry("mdi__font", Pattern.compile("^(scss|scripts|\\.github)/|^preview\\.html$|\\.(eot|ttf|woff)$")),
+        Map.entry("jquery-ui", Pattern.compile("^(ui|themes)/|^dist/themes/(?!cupertino/)")),
+        Map.entry("highlightjs", Pattern.compile("^languages/|^styles/(?!rainbow)")),
+        Map.entry("dexie", Pattern.compile("^dist/modern/|\\.mjs$")),
+        Map.entry("jquery", Pattern.compile("^(src|dist-module)/")),
+        Map.entry("sweetalert2", Pattern.compile("^src/")),
+        Map.entry("mermaid", Pattern.compile("^(?!dist/mermaid\\.min\\.js$)")),
+        Map.entry("ace-builds", Pattern.compile("^(?!src-min-noconflict/)")),
+        Map.entry("hotkeys-js", Pattern.compile("^(?!dist/hotkeys-js\\.min\\.js$)")),
+        Map.entry("chart.js", Pattern.compile("^(?!dist/chart\\.umd(\\.min)?\\.js$)")),
+        Map.entry("tom-select", Pattern.compile("^(?!dist/(css/tom-select\\.min\\.css|js/tom-select\\.complete\\.min\\.js)$)"))
     );
 
     private static final Pattern ALWAYS_KEPT = Pattern.compile("(^|/)(LICENSE|NOTICE|COPYING)[^/]*$", Pattern.CASE_INSENSITIVE);

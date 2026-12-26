@@ -282,6 +282,17 @@ to build and verify Graal VM native images and we plan to extend the coverage to
   longer carries an outdated copy of the Google Compute Engine provider or a second Bouncy Castle provider. An unused
   OkHttp 2 client is gone, and tests no longer put the Apache Pulsar client and other unused test libraries on the
   class path of every module.
+- {: .changed data-area="operations"} Exporting [metrics](../monitoring/Configuring-Metrics-Storage.html) to a
+  monitoring system, the Prometheus actuator endpoint included, now needs the `cas-server-support-metric-registries`
+  module. The registries for Prometheus, Datadog, StatsD, Graphite, Atlas, OTLP and the others no longer come with the
+  SAML2 identity provider, the [admin dashboard](../installation/Admin-Dashboard.html), reports, metrics, tracing or
+  the monitors, which saves about 24 MB in each of those deployments;
+  [AWS CloudWatch](../monitoring/Configuring-Metrics-Storage-Cloudwatch.html) keeps its own registry.
+- {: .changed data-area="project"} Deployments that use Apache Kafka no longer carry Kafka Streams and its RocksDB
+  native libraries (about 70 MB), which CAS does not use. Groovy scripting no longer brings the interactive Groovy shell
+  and its terminal libraries, relational database features ship one JAXB implementation instead of two, and web
+  applications built by CAS keep only the files of the code editor, charts, keyboard shortcuts and select boxes of the
+  admin dashboard that CAS serves.
 - {: .fixed data-area="project"} The manifests of CAS libraries and web applications name the commit they were built from; a
   clean build used to record no commit and later builds the previous one. [Builds](../../developer/Build-Process.html)
   that include Git information no longer make Gradle discard its configuration cache, and running CAS from the build picks

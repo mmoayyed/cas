@@ -165,6 +165,9 @@ configurations.configureEach {
                 if (requested.group.startsWith('jakarta.xml.bind')) {
                     details.useVersion(libs.jakarta.xml.bind.api.get().version)
                 }
+                if (requested.group == 'org.glassfish.jaxb') {
+                    details.useVersion(libs.jaxb.runtime.get().version)
+                }
                 if (requested.name == 'jakarta.servlet.jsp.jstl-api') {
                     details.useVersion(libs.jakarta.servlet.jsp.jstl.api.get().version)
                 } else if (requested.group.startsWith('jakarta.servlet')) {
