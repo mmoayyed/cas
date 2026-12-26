@@ -84,23 +84,19 @@ public class SpringExpressionLanguageValueResolver implements Function {
 
 
     /**
-     * Format string using string substitution and Spring expressions.
+     * Format string using string substitution and Spring expressions. Only the placeholders and expressions of the
+     * contents themselves are replaced: the values of the parameters may come from users and are inserted as they are.
      *
      * @param contents   the contents
      * @param parameters the parameters
      * @return the string
      */
     public String format(final String contents, final Map<String, Object> parameters) {
-        val sub = new StringSubstitutor(parameters, "${", "}");
-        val body = sub.replace(contents);
-
-        val expressionSub = new StringSubstitutor();
-        expressionSub.setVariablePrefix("${");
-        expressionSub.setVariableSuffix("}");
-        expressionSub.setVariableResolver(variable -> !variable.isEmpty() && variable.charAt(0) == '#'
+        val substitutor = new StringSubstitutor(variable -> Strings.CS.startsWith(variable, "#")
             ? resolve("${%s}".formatted(variable), parameters, String.class)
-            : null);
-        return expressionSub.replace(body);
+            : Objects.toString(parameters.get(variable), null));
+        substitutor.setDisableSubstitutionInValues(true);
+        return substitutor.replace(contents);
     }
 
     /**

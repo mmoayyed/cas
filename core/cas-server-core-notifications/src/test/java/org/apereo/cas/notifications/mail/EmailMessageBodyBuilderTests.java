@@ -78,6 +78,16 @@ class EmailMessageBodyBuilderTests {
     }
 
     @Test
+    void verifyExpressionsOfParametersAreNotEvaluated() {
+        val props = new EmailProperties().setText("${firstname} ${lastname} ${#firstname} ${unknown}");
+        val results = EmailMessageBodyBuilder.builder()
+            .properties(props)
+            .parameters(CollectionUtils.wrap("firstname", "${#lastname}", "lastname", "${firstname}"))
+            .build();
+        assertEquals("${#lastname} ${firstname} ${#lastname} ${unknown}", results.get());
+    }
+
+    @Test
     void verifyTemplateOperation() {
         val props = new EmailProperties().setText("classpath:/GroovyEmailTemplate.gtemplate");
 
