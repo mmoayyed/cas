@@ -115,29 +115,39 @@ function formatDuration {
 }
 
 function progressBar {
-  local count=$1 total=$2 width=${3:-32}
+  local count=$1 total=$2 width=${3:-44}
   local partials=("" "▏" "▎" "▍" "▌" "▋" "▊" "▉")
-  local steps=0 full part filled="" empty="" i
+  local green="\e[32m" track="\e[38;5;238m"
+  local steps=0 full part filled="" empty="" left right i
   [ "${total}" -gt 0 ] && steps=$(( count * width * 8 / total ))
   [ "${steps}" -gt $(( width * 8 )) ] && steps=$(( width * 8 ))
   full=$(( steps / 8 ))
   part=$(( steps % 8 ))
   for (( i = 0; i < full; i++ )); do filled+="█"; done
-  [ "${part}" -gt 0 ] && filled+="${partials[$part]}"
   for (( i = full + (part > 0 ? 1 : 0); i < width; i++ )); do empty+="█"; done
-  printf "\e[32m%s\e[0m\e[38;5;238m%s\e[0m" "${filled}" "${empty}"
+  left="${track}"
+  right="${track}"
+  [ "${steps}" -gt 0 ] && left="${green}"
+  [ "${steps}" -ge $(( width * 8 )) ] && right="${green}"
+  printf "%b%s\e[0m%b%s" "${left}" "" "${green}" "${filled}"
+  [ "${part}" -gt 0 ] && printf "\e[32;48;5;238m%s\e[0m" "${partials[$part]}"
+  printf "%b%s%b%s\e[0m" "${track}" "${empty}" "${right}" ""
+}
+
+function progressClear {
+  printf "\r\e[2K\n\e[2K\n\e[2K\e[2A\r\e[?25h"
 }
 
 function followPublish {
   local mode="$1" version="$2" pid="$3"
   local total started now tick=0 frame poller="" pollFile pollTime=0 cache skip
-  local found=0 count=0 latest="" baseline="" first="" firstTime=0 rate eta percent polled=""
+  local found=0 count=0 latest="" baseline="" first="" firstTime=0 rate eta percent polled="" status shown
   total=$(publishedModules | wc -l | tr -d ' ')
   cache=$(mktemp -d "${TMPDIR:-/tmp}/cas-progress.XXXXXX")
   PROGRESS_CACHE="${cache}"
   pollFile="${cache}/.poll"
   started=$(date +%s)
-  printf "\e[?25l"
+  printf "\e[?25l\n"
   while true; do
     now=$(date +%s)
     if [ -n "${pid}" ] && ! kill -0 "${pid}" 2>/dev/null; then
@@ -177,38 +187,39 @@ function followPublish {
 
     frame="${PROGRESS_SPINNER[$(( tick % ${#PROGRESS_SPINNER[@]} ))]}"
     tick=$(( tick + 1 ))
-    printf "\r\e[2K \e[36m%s\e[0m \e[1m%s\e[0m  " "${frame}" "${version}"
+    shown=0
     if [ -z "${polled}" ] && { [ "${mode}" = "snapshot" ] || [ -z "${pid}" ]; }; then
-      printf "\e[90mchecking Maven Central...\e[0m"
+      status="\e[90mchecking Maven Central...\e[0m"
     elif [ "${mode}" = "release" ] && [ -n "${pid}" ]; then
-      printf "building and uploading the release bundle"
+      status="building and uploading the release bundle"
     elif [ "${mode}" = "snapshot" ] && [ "${found}" -eq 0 ] && [ -z "${pid}" ]; then
-      printf "no module of this version is on Maven Central yet"
+      status="no module of this version is on Maven Central yet"
     elif [ "${mode}" = "snapshot" ] && [ "${latest}" = "${baseline}" ] && [ -n "${pid}" ]; then
-      printf "building; no module uploaded yet"
+      status="building; no module uploaded yet"
     elif [ "${mode}" = "snapshot" ] && [ "${latest}" = "${baseline}" ]; then
-      printf "waiting for a new publish to upload its first module"
+      status="waiting for a new publish to upload its first module"
     else
+      shown="${count}"
       rate=0
       [ $(( now - firstTime )) -gt 0 ] && rate=$(( (count - first) * 60 / (now - firstTime) ))
       eta="--"
       [ "${rate}" -gt 0 ] && eta="$(( (total - count + rate - 1) / rate ))m"
       percent=$(( count * 100 / total ))
-      progressBar "${count}" "${total}"
-      printf "  %3d%%  %d/%d  \e[90m%d/min  ETA %s\e[0m" "${percent}" "${count}" "${total}" "${rate}" "${eta}"
-      if [ -z "${pid}" ] && { [ "${count}" -ge "${total}" ] || { [ -n "${baseline}" ] && [ "${count}" -ge "${found}" ]; }; }; then
-        break
-      fi
+      status=$(printf "\e[1m%d%%\e[0m  %d/%d modules  \e[90m%d/min  ETA %s\e[0m" "${percent}" "${count}" "${total}" "${rate}" "${eta}")
     fi
-    printf "  \e[90m%s\e[0m" "$(formatDuration $(( now - started )))"
+    printf "\r\e[2K  \e[36m%s\e[0m \e[1m%s\e[0m  %b  \e[90m%s\e[0m\n\e[2K  %s\n\e[2K\e[2A\r" \
+      "${frame}" "${version}" "${status}" "$(formatDuration $(( now - started )))" "$(progressBar "${shown}" "${total}")"
+    if [ -z "${pid}" ] && [ "${shown}" -gt 0 ] && { [ "${count}" -ge "${total}" ] || { [ -n "${baseline}" ] && [ "${count}" -ge "${found}" ]; }; }; then
+      break
+    fi
     sleep 0.25
   done
   if [ -n "${poller}" ]; then
     pkill -P "${poller}" 2>/dev/null
     kill "${poller}" 2>/dev/null
   fi
-  rm -rf "${cache}"
-  printf "\r\e[2K\e[?25h"
+  rm -rf "${cache}" 2>/dev/null
+  progressClear
   if [ -z "${pid}" ]; then
     printgreen "All ${count} modules of ${version} are on Maven Central ($(formatDuration $(( $(date +%s) - started ))))"
   fi
@@ -226,7 +237,7 @@ function runWithProgress {
   started=$(date +%s)
   "$@" < /dev/null > "${log}" 2>&1 &
   pid=$!
-  trap "kill ${pid} 2>/dev/null; rm -rf \"\${PROGRESS_CACHE}\"; printf '\r\e[2K\e[?25h'; printred 'Interrupted; Gradle output is in ${log}'; exit 130" INT TERM HUP
+  trap "kill ${pid} 2>/dev/null; rm -rf \"\${PROGRESS_CACHE}\"; progressClear; printred 'Interrupted; Gradle output is in ${log}'; exit 130" INT TERM HUP
   followPublish "${mode}" "${casVersion}" "${pid}"
   wait "${pid}"
   status=$?
@@ -243,7 +254,7 @@ function runWithProgress {
 function watchPublish {
   local mode="release"
   [[ "${casVersion}" == *-SNAPSHOT ]] && mode="snapshot"
-  trap "rm -rf \"\${PROGRESS_CACHE}\"; printf '\r\e[2K\e[?25h\n'; exit 130" INT TERM HUP
+  trap "rm -rf \"\${PROGRESS_CACHE}\"; progressClear; exit 130" INT TERM HUP
   followPublish "${mode}" "${casVersion}" ""
 }
 
