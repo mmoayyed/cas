@@ -43,11 +43,13 @@ async function registerDevices() {
 })();
 
 /**
- * Logs in through the QR channel with the registered device. Resolves once the browser shows the login as successful
- * and the device has been removed again, so the browser is not closed while the page is still in use.
+ * Logs in through the QR channel with the registered device, and checks that the channel never carries the token or the
+ * device, and that nobody can listen to the channels of others through a pattern. Resolves once the browser shows the
+ * login as successful and the device has been removed again, so the browser is not closed while the page is still in use.
  */
 async function connectAndLogin(channelId, page) {
     const {Client} = await import("@stomp/stompjs");
+    const overheard = [];
     let done = undefined;
     let failed = undefined;
     const finished = new Promise((resolve, reject) => {
@@ -69,6 +71,10 @@ async function connectAndLogin(channelId, page) {
     client.onConnect = (frame) => {
         const deviceId = "QRDevicePuppeteer";
         cas.logg(`We have now connected ${frame.headers["message"]}`);
+        ["/qrtopic/**", "/qrtopic/*/verify"].forEach((pattern) =>
+            client.subscribe(pattern, (message) => overheard.push({pattern: pattern, body: message.body})));
+        const notified = [];
+        client.subscribe(`/qrtopic/${channelId}/verify`, (message) => notified.push(message.body));
 
         const formData = {
             username: "casuser",
@@ -92,6 +98,8 @@ async function connectAndLogin(channelId, page) {
                 await cas.sleep(3000);
                 await cas.assertInnerText(page, "#content div h2", "Log In Successful");
                 await cas.assertCookie(page);
+                assert(overheard.length === 0, "Subscriptions to patterns must not receive the messages of a channel");
+                assert(notified.length === 1 && !notified[0].includes(token) && !notified[0].includes(deviceId));
                 await cas.doRequest(`${DEVICES}/QRDevicePuppeteer`, "DELETE", JSON_HEADERS, 204);
                 assert(JSON.parse(await cas.doRequest(`${DEVICES}/casuser`, "GET", JSON_HEADERS, 200)).length === 0);
                 client.forceDisconnect();

@@ -16,6 +16,7 @@ import org.apereo.cas.qr.authentication.QRAuthenticationTokenCredential;
 import org.apereo.cas.qr.validation.DefaultQRAuthenticationTokenValidatorService;
 import org.apereo.cas.qr.validation.QRAuthenticationTokenValidatorService;
 import org.apereo.cas.qr.web.QRAuthenticationChannelController;
+import org.apereo.cas.qr.web.QRAuthenticationChannelInterceptor;
 import org.apereo.cas.qr.web.QRAuthenticationDeviceRepositoryEndpoint;
 import org.apereo.cas.qr.web.flow.QRAuthenticationAccountProfileDevicesAction;
 import org.apereo.cas.qr.web.flow.QRAuthenticationAccountProfileRemoveDeviceAction;
@@ -23,6 +24,7 @@ import org.apereo.cas.qr.web.flow.QRAuthenticationGenerateCodeAction;
 import org.apereo.cas.qr.web.flow.QRAuthenticationValidateTokenAction;
 import org.apereo.cas.qr.web.flow.QRAuthenticationWebflowConfigurer;
 import org.apereo.cas.services.ServicesManager;
+import org.apereo.cas.ticket.TicketFactory;
 import org.apereo.cas.ticket.registry.TicketRegistry;
 import org.apereo.cas.token.JwtBuilder;
 import org.apereo.cas.util.spring.boot.ConditionalOnFeatureEnabled;
@@ -47,6 +49,7 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.ScopedProxyMode;
 import org.springframework.messaging.simp.SimpMessagingTemplate;
+import org.springframework.messaging.simp.config.ChannelRegistration;
 import org.springframework.messaging.simp.config.MessageBrokerRegistry;
 import org.springframework.web.socket.config.annotation.EnableWebSocketMessageBroker;
 import org.springframework.web.socket.config.annotation.StompEndpointRegistry;
@@ -292,6 +295,13 @@ public class CasQRAuthenticationAutoConfiguration {
                     config.enableSimpleBroker(QRAuthenticationConstants.QR_SIMPLE_BROKER_DESTINATION_PREFIX);
                     config.setApplicationDestinationPrefixes("/qr");
                 }
+
+                @Override
+                public void configureClientInboundChannel(
+                    @NonNull
+                    final ChannelRegistration registration) {
+                    registration.interceptors(new QRAuthenticationChannelInterceptor());
+                }
             };
         }
     }
@@ -305,8 +315,12 @@ public class CasQRAuthenticationAutoConfiguration {
             @Qualifier("brokerMessagingTemplate")
             final SimpMessagingTemplate template,
             @Qualifier("qrAuthenticationTokenValidatorService")
-            final QRAuthenticationTokenValidatorService qrAuthenticationTokenValidatorService) {
-            return new QRAuthenticationChannelController(template, qrAuthenticationTokenValidatorService);
+            final QRAuthenticationTokenValidatorService qrAuthenticationTokenValidatorService,
+            @Qualifier(TicketRegistry.BEAN_NAME)
+            final TicketRegistry ticketRegistry,
+            @Qualifier(TicketFactory.BEAN_NAME)
+            final TicketFactory ticketFactory) {
+            return new QRAuthenticationChannelController(template, qrAuthenticationTokenValidatorService, ticketRegistry, ticketFactory);
         }
 
     }
@@ -318,12 +332,14 @@ public class CasQRAuthenticationAutoConfiguration {
         @ConditionalOnMissingBean(name = CasWebflowConstants.ACTION_ID_QR_AUTHENTICATION_VALIDATE_CHANNEL)
         @RefreshScope(proxyMode = ScopedProxyMode.DEFAULT)
         public Action qrAuthenticationValidateWebSocketChannelAction(
+            @Qualifier(TicketRegistry.BEAN_NAME)
+            final TicketRegistry ticketRegistry,
             final ConfigurableApplicationContext applicationContext,
             final CasConfigurationProperties casProperties) {
             return WebflowActionBeanSupplier.builder()
                 .withApplicationContext(applicationContext)
                 .withProperties(casProperties)
-                .withAction(QRAuthenticationValidateTokenAction::new)
+                .withAction(() -> new QRAuthenticationValidateTokenAction(ticketRegistry))
                 .withId(CasWebflowConstants.ACTION_ID_QR_AUTHENTICATION_VALIDATE_CHANNEL)
                 .build()
                 .get();

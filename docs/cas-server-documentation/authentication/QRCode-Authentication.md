@@ -84,6 +84,11 @@ var stompMessage =
 client.send(stompMessage).subscribe();
 ```
 
+Once the token is accepted, CAS notifies the browser on the channel of the login attempt. The notification never contains the
+JWT or the device identifier: it carries a short-lived reference that is only good for the login attempt that
+displayed the QR code. Clients may subscribe to a channel by its exact name; subscriptions to patterns that cover several
+channels and messages that clients send to a channel directly are ignored.
+
 ## Obtaining JWT 
 
 The mobile device should ask for and then submit user credentials to the CAS 

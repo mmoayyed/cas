@@ -7,6 +7,7 @@ import org.apereo.cas.qr.BaseQRAuthenticationTokenValidatorServiceTests;
 import org.apereo.cas.qr.QRAuthenticationConstants;
 import org.apereo.cas.qr.authentication.QRAuthenticationDeviceRepository;
 import org.apereo.cas.test.CasTestExtension;
+import org.apereo.cas.ticket.TransientSessionTicket;
 import org.apereo.cas.ticket.registry.TicketRegistry;
 import org.apereo.cas.token.JwtBuilder;
 import org.apereo.cas.util.DateTimeUtils;
@@ -103,8 +104,12 @@ class QRAuthenticationChannelControllerTests {
         assertNotNull(result);
         val body = readPayload(result);
         assertEquals(Boolean.TRUE.toString(), body.get("success"));
-        assertEquals(jwt, body.get("token"));
-        assertEquals(deviceId, body.get("deviceId"));
+        assertFalse(body.containsKey("deviceId"));
+        assertNotEquals(jwt, body.get("token"));
+        val ticket = ticketRegistry.getTicket(body.get("token").toString(), TransientSessionTicket.class);
+        assertEquals(jwt, ticket.getProperty("token", String.class));
+        assertEquals(deviceId, ticket.getProperty(QRAuthenticationConstants.QR_AUTHENTICATION_DEVICE_ID, String.class));
+        assertEquals(channelId, ticket.getProperty(QRAuthenticationConstants.QR_AUTHENTICATION_CHANNEL_ID, String.class));
     }
 
     @Test
@@ -144,6 +149,24 @@ class QRAuthenticationChannelControllerTests {
         val missingDeviceReply = findMessageByDestination(messages, "/topic/accept").orElse(null);
         assertNotNull(missingDeviceReply);
         assertEquals("false", new String((byte[]) missingDeviceReply.getPayload(), StandardCharsets.UTF_8));
+    }
+
+    @Test
+    void verifyClientsReachOnlyChannelsTheyName() {
+        val channel = "/qrtopic/%s/verify".formatted(UUID.randomUUID());
+        assertTrue(clientInboundChannel.send(buildClientMessage(StompCommand.SUBSCRIBE, channel)));
+        Stream.of("/qrtopic/**", "/qrtopic/*/verify", "/qrtopic*/**", "/qrtopic/{channel}/verify",
+                "/user/qrtopic/**", channel + "/**")
+            .forEach(pattern -> assertFalse(clientInboundChannel.send(buildClientMessage(StompCommand.SUBSCRIBE, pattern)), pattern));
+        assertFalse(clientInboundChannel.send(buildClientMessage(StompCommand.SEND, channel)));
+    }
+
+    private static Message<String> buildClientMessage(final StompCommand command, final String destination) {
+        val accessor = StompHeaderAccessor.create(command);
+        accessor.setDestination(destination);
+        accessor.setSubscriptionId(UUID.randomUUID().toString());
+        accessor.setSessionId(UUID.randomUUID().toString());
+        return MessageBuilder.createMessage("{}", accessor.getMessageHeaders());
     }
 
     private List<Message<?>> sendAndCaptureBrokerMessages(final String payload,

@@ -4,7 +4,12 @@ import module java.base;
 import org.apereo.cas.qr.QRAuthenticationConstants;
 import org.apereo.cas.qr.validation.QRAuthenticationTokenValidationRequest;
 import org.apereo.cas.qr.validation.QRAuthenticationTokenValidatorService;
+import org.apereo.cas.ticket.TicketFactory;
+import org.apereo.cas.ticket.TransientSessionTicket;
+import org.apereo.cas.ticket.TransientSessionTicketFactory;
+import org.apereo.cas.ticket.registry.TicketRegistry;
 import org.apereo.cas.token.TokenConstants;
+import org.apereo.cas.util.CollectionUtils;
 import org.apereo.cas.util.LoggingUtils;
 import org.apereo.cas.util.serialization.JacksonObjectMapperFactory;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -37,8 +42,14 @@ public class QRAuthenticationChannelController {
 
     private final QRAuthenticationTokenValidatorService tokenValidatorService;
 
+    private final TicketRegistry ticketRegistry;
+
+    private final TicketFactory ticketFactory;
+
     /**
-     * Verify.
+     * Verify the token the mobile device sends for a channel. The token and its device are kept in a transient ticket
+     * that is bound to the channel, and the channel only receives the identifier of that ticket, which is only good for
+     * the login attempt that displays the channel. The token itself, which the device may use again, is never published.
      *
      * @param message the message
      * @return true/false
@@ -75,16 +86,24 @@ public class QRAuthenticationChannelController {
             tokenValidatorService.validate(validationRequest);
             LOGGER.debug("Current channel id is [{}]", channelId);
             val body = Map.of("success", Boolean.TRUE.toString(),
-                TokenConstants.PARAMETER_NAME_TOKEN, token,
-                "deviceId", deviceId);
+                TokenConstants.PARAMETER_NAME_TOKEN, storeToken(channelId.toString(), token, deviceId));
 
             convertAndSend(endpoint, body);
             return true;
-        } catch (final Exception e) {
+        } catch (final Throwable e) {
             LoggingUtils.error(LOGGER, e);
             convertAndSend(endpoint, Map.of("error", "cas.authn.qr.fail"));
         }
         return false;
+    }
+
+    private String storeToken(final String channelId, final String token, final String deviceId) throws Throwable {
+        val factory = (TransientSessionTicketFactory<TransientSessionTicket>) ticketFactory.get(TransientSessionTicket.class);
+        val ticket = factory.create(CollectionUtils.<String, Serializable>wrap(
+            QRAuthenticationConstants.QR_AUTHENTICATION_CHANNEL_ID, channelId,
+            QRAuthenticationConstants.QR_AUTHENTICATION_DEVICE_ID, deviceId,
+            TokenConstants.PARAMETER_NAME_TOKEN, token));
+        return Objects.requireNonNull(ticketRegistry.addTicket(ticket), "Unable to store QR authentication token").getId();
     }
 
     private void convertAndSend(final String endpoint, final Map<String, ?> data) {
