@@ -809,6 +809,8 @@ async function verifyMatchingChecksAndCompare(page) {
  *     and Download Public Key saves it as a PEM file;</li>
  *     <li>one with only an encryption key of its own gets unsigned tickets: the card says so and asks CAS for no key;</li>
  *     <li>a disabled application is given no tickets: the card says so and asks CAS for no key;</li>
+ *     <li>an expired application is given no tickets either: CAS refuses its key with 403, the one failed response this
+ *     step expects, and the card says CAS refuses the application;</li>
  *     <li>one with no keys of its own makes its tickets with the keys of CAS, as the token settings of CAS decide, and the
  *     card shows what CAS gives for it: a public key, or a note that CAS publishes none;</li>
  *     <li>an application whose service tickets are not JWTs shows no such card.</li>
@@ -816,10 +818,12 @@ async function verifyMatchingChecksAndCompare(page) {
  *
  * @param browser the puppeteer browser
  * @param page the puppeteer page
+ * @param failures the failures recorded so far
  */
-async function verifyJwtServiceTickets(browser, page) {
+async function verifyJwtServiceTickets(browser, page, failures) {
     await cas.separator();
-    const names = ["JwtTicketsExample", "PlainTicketsExample", "JwtTicketsEncryptedOnly", "JwtTicketsDisabled", "JwtTicketsCasKeys"];
+    const names = ["JwtTicketsExample", "PlainTicketsExample", "JwtTicketsEncryptedOnly", "JwtTicketsDisabled", "JwtTicketsCasKeys",
+        "JwtTicketsExpired"];
     await removeLeftoverApplications(page, names);
     const property = (value) => ({"@class": "org.apereo.cas.services.DefaultRegisteredServiceProperty", values: ["java.util.HashSet", [value]]});
     const signingKey = "file:${#environmentVars['PWD']}/ci/tests/puppeteer/scenarios/service-ticket-jwt-rsa/private.key";
@@ -859,7 +863,12 @@ async function verifyJwtServiceTickets(browser, page) {
         }, {accessStrategy: {"@class": "org.apereo.cas.services.DefaultRegisteredServiceAccessStrategy", enabled: false}}),
         application(names[4], "jwt-cas-keys", "Receives JWT service tickets made with the keys of CAS", {
             jwtAsServiceTicket: property("true")
-        })
+        }),
+        application(names[5], "jwt-expired", "Receives JWT service tickets, but has expired", {
+            jwtAsServiceTicket: property("true"),
+            jwtAsServiceTicketSigningKey: property(signingKey)
+        }, {expirationPolicy: {"@class": "org.apereo.cas.services.DefaultRegisteredServiceExpirationPolicy",
+            expirationDate: "2020-01-01T00:00:00Z"}})
     ]);
     const asked = [];
     const onRequest = (request) => {
@@ -942,6 +951,22 @@ async function verifyJwtServiceTickets(browser, page) {
             assert(casKeys.copy === published && casKeys.actions && casKeys.note === null, "The card shows the public key of CAS");
         }
         await cas.logg("An application without keys of its own makes its tickets with the keys of CAS, and the card shows what CAS publishes");
+
+        const before = failures.length;
+        const [refused, expired] = await Promise.all([
+            page.waitForResponse((response) => response.url().includes("/jwtTicketSigningPublicKey")
+                && new URL(response.url()).searchParams.get("id") === String(ids[5]), {timeout: 30000}),
+            open(5, () => $("#applicationDetailJwt").is(":visible") && /refuses|could not be read/.test($("#applicationDetailJwtNote").text()))
+        ]);
+        assert(refused.status() === 403, `CAS refuses the key of an expired application: ${refused.status()}`);
+        assert(expired.facts["Signed With"] === "This application's own key", expired.facts["Signed With"]);
+        assert(expired.note === "CAS refuses this application, so it gives it no tickets: it is disabled, expired or outside its access window.",
+            expired.note);
+        assert(!expired.actions && expired.copy === null, "No key is offered for an expired application");
+        const unexpected = failures.splice(before).filter((failure) => !/^response: 403 GET .*\/actuator\/jwtTicketSigningPublicKey\?/.test(failure)
+            && !/status of 403/.test(failure));
+        failures.push(...unexpected);
+        await cas.logg("CAS refuses the key of an expired application, and the card says CAS refuses it");
     } finally {
         page.off("request", onRequest);
         await removeLeftoverApplications(page, names);
@@ -1033,7 +1058,7 @@ async function openApplications(page) {
     await verifyApplicationBulkActions(page);
     await verifyEnableKeepsChain(page);
     await verifyMatchingChecksAndCompare(page);
-    await verifyJwtServiceTickets(browser, page);
+    await verifyJwtServiceTickets(browser, page, failures);
 
     if (failures.length > 0) {
         await cas.logr(`Browser reported ${failures.length} error(s):`);

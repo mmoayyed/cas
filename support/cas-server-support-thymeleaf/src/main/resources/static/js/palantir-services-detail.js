@@ -517,8 +517,10 @@ class PalantirApplicationDetail {
     /**
      * Show how the application's JWT service tickets are made, with the public key that verifies their signature, read
      * from CAS by the application's id, to copy or download. The card stays hidden for an application whose service
-     * tickets are not JWTs; a disabled application is given no tickets, so its key is not read, and when CAS publishes
-     * no public key, as for a signing key that is not an RSA key, the card says so. Only the latest read is shown.
+     * tickets are not JWTs; a disabled application is given no tickets, so its key is not read; CAS refuses the key of
+     * an application it gives no tickets for otherwise (expired, or outside the window of its access strategy) with
+     * 403, and the card says so; and when CAS publishes no public key, as for a signing key that is not an RSA key, the
+     * card says so too. Only the latest read is shown.
      *
      * @param service the application
      * @param sequence the page shown, so an answer for another one is dropped
@@ -581,7 +583,9 @@ class PalantirApplicationDetail {
         } catch (error) {
             if (sequence === PalantirApplicationDetail.sequence && read === PalantirApplicationDetail.jwtRead) {
                 console.debug("The JWT signing key could not be read", error);
-                render(null, "The public key could not be read just now.");
+                render(null, error?.status === 403 && String(error?.responseText ?? "").includes("CAS refuses this application")
+                    ? "CAS refuses this application, so it gives it no tickets: it is disabled, expired or outside its access window."
+                    : "The public key could not be read just now.");
             }
         }
     }

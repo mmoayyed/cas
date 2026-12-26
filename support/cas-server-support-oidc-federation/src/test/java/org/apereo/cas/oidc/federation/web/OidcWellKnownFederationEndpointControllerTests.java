@@ -336,9 +336,11 @@ class OidcWellKnownFederationEndpointControllerTests {
             assertEquals("PREVIOUS", states.get(retiringKey));
             assertEquals(List.of("CURRENT", "FUTURE", "PREVIOUS"), List.copyOf(states.values()));
             assertEquals(Set.copyOf(keyIds(rotated)), states.keySet());
+            verifyActuatorKeysArePublic(0);
 
             oidcFederationJwksEndpoint.revoke();
             val revoked = fetchEntityConfiguration();
+            verifyActuatorKeysArePublic(1);
             assertFalse(keyIds(revoked).contains(retiringKey));
             assertEquals(HttpStatus.OK, oidcFederationJwksEndpoint.keys().getStatusCode());
             assertEquals(HttpStatus.NOT_FOUND, oidcFederationJwksEndpoint.revokeKey("unknown", "compromised").getStatusCode());
@@ -366,6 +368,29 @@ class OidcWellKnownFederationEndpointControllerTests {
                 .andExpect(status().isOk())
                 .andReturn();
             return SignedJWT.parse(result.getResponse().getContentAsString());
+        }
+
+        /**
+         * The actuator endpoint answers the published and historical keys with no private member, and the state of
+         * every published key.
+         *
+         * @param historicalKeys how many historical keys are expected
+         * @throws Exception the exception
+         */
+        private void verifyActuatorKeysArePublic(final int historicalKeys) throws Exception {
+            val result = mockMvc.perform(get("/actuator/oidcFederationJwks").accept(MediaType.APPLICATION_JSON))
+                .andExpect(status().isOk())
+                .andReturn();
+            val body = JsonMapper.builder().build().readValue(result.getResponse().getContentAsString(), Map.class);
+            val published = (List<Map<String, Object>>) ((Map<String, Object>) body.get("published")).get("keys");
+            val historical = (List<Map<String, Object>>) body.get("historical");
+            val states = (Map<String, Object>) body.get("states");
+            assertFalse(published.isEmpty());
+            assertEquals(historicalKeys, historical.size());
+            val privateMembers = List.of("d", "p", "q", "dp", "dq", "qi", "k");
+            Stream.concat(published.stream(), historical.stream()).forEach(key ->
+                assertTrue(privateMembers.stream().noneMatch(key::containsKey), () -> "Key carries a private member: " + key.keySet()));
+            assertEquals(published.stream().map(key -> key.get("kid")).collect(Collectors.toSet()), states.keySet());
         }
 
         private static List<String> keyIds(final SignedJWT entityConfiguration) throws Exception {

@@ -225,16 +225,16 @@ class PalantirUserLookup {
                             action: {name: "remove-qr-device", label: "Remove", data: {key: device}}
                         })))
                         : `<p class="palantir-user-card__note"><i class="mdi mdi-information-outline" aria-hidden="true"></i>No device may sign this user in by scanning a QR code yet.</p>`}
-                    <div class="palantir-user-qr__authorize">
+                    <form class="palantir-user-qr__authorize" data-palantir-no-submit>
                         <label class="palantir-access__field">
                             <i class="mdi mdi-cellphone-key" aria-hidden="true"></i>
                             <span class="palantir-sr-only">Device ID</span>
                             <input id="userQrDeviceId" type="text" autocomplete="off" spellcheck="false" placeholder="Device ID"/>
                         </label>
-                        <button type="button" class="palantir-button" data-user-qr-authorize data-palantir-write="qrDevices">
+                        <button type="submit" class="palantir-button" data-user-qr-authorize data-palantir-write="qrDevices">
                             <i class="mdi mdi-cellphone-check" aria-hidden="true"></i>Authorize Device
                         </button>
-                    </div>`
+                    </form>`
             },
             {
                 key: "passwordless",
@@ -1317,13 +1317,7 @@ async function initializeUserLookupOperations() {
             await PalantirCredentialStatus.openFor(username);
         }
     });
-    $("#userLookupResults").on("click", "[data-user-qr-authorize]", () => PalantirUserLookup.authorizeQrDevice())
-        .on("keydown", "#userQrDeviceId", event => {
-            if (event.key === "Enter") {
-                event.preventDefault();
-                PalantirUserLookup.authorizeQrDevice();
-            }
-        });
+    $("#userLookupResults").on("click", "[data-user-qr-authorize]", () => PalantirUserLookup.authorizeQrDevice());
     $("#userLookupResults").on("click", "[data-user-release]", async event => {
         const picked = PalantirAttributeRelease.picked(String($("#userReleaseApplication").val() ?? ""));
         if (picked === null) {

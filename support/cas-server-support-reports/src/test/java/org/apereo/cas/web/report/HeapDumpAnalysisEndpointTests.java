@@ -7,6 +7,8 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.api.parallel.ResourceLock;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.http.MediaType;
 import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.test.context.TestPropertySource;
@@ -80,6 +82,57 @@ class HeapDumpAnalysisEndpointTests extends AbstractCasEndpointTests {
             .andExpect(jsonPath("$.retainedSizes").value(true))
             .andExpect(jsonPath("$.classesByShallowSize.length()").value(allOf(greaterThan(0), lessThanOrEqualTo(3))))
             .andExpect(jsonPath("$.classesByShallowSize[0].retainedSizeBytes").value(greaterThan(0)));
+    }
+
+    @Test
+    void verifyCurrentHeapWithUnreachableObjects() throws Throwable {
+        mockMvc.perform(post("/actuator/heapDumpAnalysis/current")
+                .queryParam("top", "2")
+                .queryParam("live", "false")
+                .accept(MediaType.APPLICATION_JSON))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.classCount").value(greaterThan(0)))
+            .andExpect(jsonPath("$.instanceCount").value(greaterThan(0)))
+            .andExpect(jsonPath("$.retainedSizes").value(false))
+            .andExpect(jsonPath("$.classesByInstanceCount.length()").value(allOf(greaterThan(0), lessThanOrEqualTo(2))))
+            .andExpect(jsonPath("$.classesByShallowSize.length()").value(allOf(greaterThan(0), lessThanOrEqualTo(2))));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"0", "-1"})
+    void verifyTopBelowOneIsRefused(final String top) throws Throwable {
+        mockMvc.perform(post("/actuator/heapDumpAnalysis/current")
+                .queryParam("top", top)
+                .accept(MediaType.APPLICATION_JSON))
+            .andExpect(status().isBadRequest());
+        val file = new MockMultipartFile("file", "sample.hprof", MediaType.APPLICATION_OCTET_STREAM_VALUE, new byte[]{1});
+        mockMvc.perform(multipart("/actuator/heapDumpAnalysis")
+                .file(file)
+                .queryParam("top", top)
+                .accept(MediaType.APPLICATION_JSON))
+            .andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void verifyClassHistogramWithModules() {
+        val histogram = """
+            12345:
+             num     #instances         #bytes  class name (module)
+            -------------------------------------------------------
+               1:        120385        9648112  [B (java.base@25)
+               2:         96210        2309040  java.lang.String (java.base@25)
+               3:          4021         225176  org.apereo.cas.Example
+            Total        220616       12182328
+            """;
+        val entries = HeapDumpAnalysisEndpoint.readClassHistogram(histogram);
+        assertEquals(3, entries.size());
+        assertEquals("[B", entries.getFirst().className());
+        assertEquals("java.lang.String", entries.get(1).className());
+        assertEquals(96210, entries.get(1).instanceCount());
+        assertEquals(2309040, entries.get(1).shallowSizeBytes());
+        assertEquals(24, entries.get(1).averageShallowSizeBytes());
+        assertEquals(-1, entries.get(1).retainedSizeBytes());
+        assertEquals("org.apereo.cas.Example", entries.get(2).className());
     }
 
     private static Path generateHeapDump(final Path directory) throws Exception {

@@ -786,8 +786,8 @@ The [MCP server](../installation/Admin-MCP-Server.html) offers more tools, promp
   Heimdall only while it is shown, says when Heimdall refuses the credentials of a simulated authorization request
   instead of reporting that CAS cannot be reached or leaving the browser waiting behind a sign-in prompt, says on an application's page whether all or any members of a chain
   within a chained access strategy must allow access, names the application that obtained a user's verifiable
-  credential on the Users page, escapes values from CAS in more of its messages and builds all of its pages with values
-  escaped by default, keeps the state of each page in the page's own scripts rather than in shared globals, no longer
+  credential on the Users page, escapes values from CAS in more of its messages, builds its newer markup with values
+  escaped by default and escapes them by hand elsewhere, keeps the state of each page in the page's own scripts rather than in shared globals, no longer
   shows a scrollbar inside a table header, and shows the client IP address on the System page in the same box as the
   other server facts.
 

@@ -855,7 +855,8 @@ class PalantirMfaProviders {
      * Issue a token of the CAS Simple provider for a user, as CAS sends one when the user signs in: the operator gives
      * the user's username and password, which CAS checks before it issues the token, and the service the token is for.
      * The token, its user, its service and how long it lives are shown, and can be copied. The password is sent once,
-     * in the request's Credential header, and kept nowhere.
+     * in the request's Credential header, and kept nowhere. Enter in any of the fields issues the token, since the
+     * dialog's own inputs do not submit it.
      *
      * @returns {Promise<void>} resolved once the token is shown, or the operator cancelled
      */
@@ -871,7 +872,15 @@ class PalantirMfaProviders {
             showCancelButton: true,
             confirmButtonText: "Issue Token",
             cancelButtonText: "Cancel",
-            didOpen: () => document.getElementById("mfaSimpleUsername")?.focus(),
+            didOpen: () => {
+                $("#mfaSimpleUsername, #mfaSimplePassword, #mfaSimpleService").on("keydown", event => {
+                    if (event.key === "Enter" && !event.originalEvent?.isComposing) {
+                        event.preventDefault();
+                        Swal.clickConfirm();
+                    }
+                });
+                document.getElementById("mfaSimpleUsername")?.focus();
+            },
             preConfirm: () => {
                 const values = {
                     username: String($("#mfaSimpleUsername").val() ?? "").trim(),

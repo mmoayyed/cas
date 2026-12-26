@@ -30,7 +30,8 @@ public class AuditSlf4jLogProperties implements Serializable {
     private boolean useSingleLine;
 
     /**
-     * Character to separate audit fields if single-line audits are used.
+     * Character to separate audit fields if single-line audits are used. Every character of the separator is escaped
+     * with a backslash wherever it occurs in a value, so the separator cannot hold a backslash itself.
      */
     private String singlelineSeparator = "|";
     

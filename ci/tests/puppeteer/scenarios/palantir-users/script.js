@@ -155,6 +155,7 @@ async function verifyThrottlesUsername(page) {
         && $("#showAllThrottlesButton").is(":visible"), {timeout: 10000});
     await cas.logg(`Throttled attempts of one username: ${response.status()}, ${await page.evaluate(() => $("#throttlesUsernameHint").text())}`);
     assert(response.status() === 200);
+    assert(response.headers()["x-total-count"] === "0", `CAS tells how many attempts match: ${response.headers()["x-total-count"]}`);
     await page.evaluate(() => $("#throttlesUsername").val(""));
     await page.evaluate(() => $("#throttlesAddress").val("203.0.113.250"));
     const [byAddress] = await Promise.all([
@@ -264,6 +265,29 @@ async function verifySummaryAndUnlockAddress(browser, page) {
     await page.click("#showAllThrottlesButton");
     await page.waitForFunction(() => !$("#showAllThrottlesButton").is(":visible"), {timeout: 10000});
     await cas.logg(`Unlocked ${address} from the row menu of its attempts; casuser signs in from it again`);
+
+    const nameReads = [];
+    const countNameReads = (request) => {
+        if (request.method() === "GET" && new URL(request.url()).pathname.endsWith("/actuator/metrics")) {
+            nameReads.push(request.url());
+        }
+    };
+    page.on("request", countNameReads);
+    let reads = 0;
+    try {
+        for (let attempt = 0; reads < 4 && attempt < 60; attempt++) {
+            if (await page.evaluate(() => PalantirThrottlingSummary.read()) === null) {
+                await cas.sleep(500);
+            } else {
+                reads++;
+            }
+        }
+    } finally {
+        page.off("request", countNameReads);
+    }
+    await cas.log(`The meter names were read ${nameReads.length} time(s) for ${reads} reads of the throttling summary`);
+    assert(reads === 4, `The throttling summary was read: ${reads}`);
+    assert(nameReads.length <= 2, `The summary keeps the meter names rather than reading them every time: ${nameReads.length}`);
 }
 
 /**
@@ -339,7 +363,7 @@ async function verifyUnlockUser(browser, page) {
 
 /**
  * The Users page shows the QR Code Devices card for casuser even with no device, authorizes a device typed on it
- * through the QR devices endpoint, lists it, and removes it after asking first; the endpoint no longer lists it. The
+ * through the QR devices endpoint when Enter is pressed in the field, lists it, and removes it after asking first; the endpoint no longer lists it. The
  * Users page reads every source of the user, and a source with nothing for casuser answers 404, which is not counted
  * as a browser error.
  *
@@ -358,7 +382,8 @@ async function verifyQrDevices(page, failures) {
     await page.waitForSelector("#userLookupResults [data-user-source='qrDevices'] #userQrDeviceId", {timeout: 30000});
     await page.evaluate(() => $("#userLookupResults [data-user-source='qrDevices']").prop("open", true));
     await page.type("#userQrDeviceId", device);
-    await page.click("#userLookupResults [data-user-qr-authorize]");
+    await page.focus("#userQrDeviceId");
+    await page.keyboard.press("Enter");
     const button = `#userLookupResults [data-user-source='qrDevices'] [data-user-action='remove-qr-device'][data-key='${device}']`;
     await page.waitForSelector(button, {timeout: 30000});
     const title = await page.evaluate(() => $("#userLookupResults [data-user-source='qrDevices'] summary").text().replace(/\s+/g, " ").trim());
@@ -379,7 +404,8 @@ async function verifyQrDevices(page, failures) {
 /**
  * The CAS Simple provider on the multifactor page issues a token of the provider for casuser and a registered
  * application, and shows it once with its user, service and lifetime; a wrong password issues no token, which CAS
- * answers with 400, the one failed response this step expects.
+ * answers with 400, the one failed response this step expects. The first token is asked for with the dialog's
+ * button, the second with Enter in the service field.
  *
  * @param page the puppeteer page
  * @param failures the failures recorded so far
@@ -395,7 +421,7 @@ async function verifySimpleMfaToken(page, failures) {
         $("#mfaProvidersTab").trigger("click");
     });
     await page.waitForSelector("[data-mfa-provider-id='mfa-simple']", {timeout: 60000});
-    await page.click("[data-mfa-provider-id='mfa-simple']");
+    await page.$eval("[data-mfa-provider-id='mfa-simple']", (provider) => provider.click());
     const button = "#mfaProviderDetail [data-mfa-provider-action='simple-token']";
     await page.waitForSelector(button, {timeout: 10000});
     for (const [password, expected] of [["Mellon", "Simple MFA Token Issued"], ["wrong", "No Token Issued"]]) {
@@ -405,7 +431,12 @@ async function verifySimpleMfaToken(page, failures) {
         await page.type("#mfaSimplePassword", password);
         await page.type("#mfaSimpleService", "https://portal.example.org/one");
         const before = failures.length;
-        await page.click(".swal2-confirm");
+        if (password === "Mellon") {
+            await page.click(".swal2-confirm");
+        } else {
+            await page.focus("#mfaSimpleService");
+            await page.keyboard.press("Enter");
+        }
         await page.waitForFunction((title) => Swal.isVisible() && Swal.getTitle()?.textContent === title, {timeout: 30000}, expected);
         if (password === "wrong") {
             const refused = failures.splice(before).filter((failure) => !/^response: 400 GET .*\/actuator\/mfaSimple\?/.test(failure)

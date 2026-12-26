@@ -47,10 +47,11 @@ public class HeapDumpAnalysisEndpoint extends BaseCasRestActuatorEndpoint {
      * meanwhile is refused as a conflict. Retained sizes need the dominators of the whole heap, which takes minutes on a
      * large heap, so they are worked out only when asked for.
      *
-     * @param top      how many classes to list
+     * @param top      how many classes to list, at least one
      * @param retained whether to work out the retained size of each class
      * @param file     the heap dump
-     * @return the analysis, or a conflict while another heap dump is analyzed
+     * @return the analysis, a bad request when fewer than one class is asked for, or a conflict while another heap
+     *     dump is analyzed
      * @throws Exception the exception
      */
     @RestActuatorReadOperation
@@ -70,6 +71,9 @@ public class HeapDumpAnalysisEndpoint extends BaseCasRestActuatorEndpoint {
         @RequestParam(defaultValue = "false") final boolean retained,
         @RequestPart("file") final MultipartFile file)
             throws Exception {
+        if (top < 1) {
+            return ResponseEntity.badRequest().build();
+        }
         if (!analysisLock.tryLock()) {
             return ResponseEntity.status(HttpStatus.CONFLICT).build();
         }
@@ -96,10 +100,11 @@ public class HeapDumpAnalysisEndpoint extends BaseCasRestActuatorEndpoint {
      * the dominators of the whole heap can take minutes. One analysis runs at a time; another request meanwhile is
      * refused as a conflict.
      *
-     * @param top      how many classes to list
+     * @param top      how many classes to list, at least one
      * @param live     whether to count only the objects still reachable
      * @param retained whether to take a heap dump and work out the retained size of each class
-     * @return the analysis, or a conflict while another heap dump is analyzed
+     * @return the analysis, a bad request when fewer than one class is asked for, or a conflict while another heap
+     *     dump is analyzed
      * @throws Exception the exception
      */
     @RestActuatorReadOperation
@@ -116,6 +121,9 @@ public class HeapDumpAnalysisEndpoint extends BaseCasRestActuatorEndpoint {
         @RequestParam(defaultValue = "true") final boolean live,
         @RequestParam(defaultValue = "false") final boolean retained)
             throws Exception {
+        if (top < 1) {
+            return ResponseEntity.badRequest().build();
+        }
         if (!analysisLock.tryLock()) {
             return ResponseEntity.status(HttpStatus.CONFLICT).build();
         }
@@ -150,17 +158,29 @@ public class HeapDumpAnalysisEndpoint extends BaseCasRestActuatorEndpoint {
         val histogram = (String) ManagementFactory.getPlatformMBeanServer().invoke(
             new ObjectName("com.sun.management:type=DiagnosticCommand"), "gcClassHistogram",
             new Object[]{arguments}, new String[]{String[].class.getName()});
-        val entries = histogram
-            .lines()
-            .map(HISTOGRAM_ROW::matcher)
-            .filter(Matcher::find)
-            .map(row -> toEntry(row.group(3), Long.parseLong(row.group(1)), Long.parseLong(row.group(2)), -1L))
-            .toList();
+        val entries = readClassHistogram(histogram);
         val instanceCount = entries.stream().mapToLong(ClassHistogramEntry::instanceCount).sum();
         return new HeapDumpAnalysis(entries.size(), instanceCount,
             entries.stream().sorted(Comparator.comparingLong(ClassHistogramEntry::instanceCount).reversed()).limit(top).toList(),
             entries.stream().sorted(Comparator.comparingLong(ClassHistogramEntry::shallowSizeBytes).reversed()).limit(top).toList(),
             false);
+    }
+
+    /**
+     * The rows of a class histogram as {@code jcmd GC.class_histogram} prints it: rank, instances, bytes and class
+     * name, which may be followed by the module that defines the class, such as {@code java.lang.String (java.base@25)}.
+     * The header and the total are not rows.
+     *
+     * @param histogram the class histogram
+     * @return the entries, one per class
+     */
+    static List<ClassHistogramEntry> readClassHistogram(final String histogram) {
+        return histogram
+            .lines()
+            .map(HISTOGRAM_ROW::matcher)
+            .filter(Matcher::find)
+            .map(row -> toEntry(row.group(3), Long.parseLong(row.group(1)), Long.parseLong(row.group(2)), -1L))
+            .toList();
     }
 
     private static HeapDumpAnalysis analyzeHeapDump(final Path hprof, final int top, final boolean retained) throws Exception {
