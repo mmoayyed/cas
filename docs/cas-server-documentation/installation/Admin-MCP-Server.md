@@ -109,9 +109,10 @@ with repeated locks. Failures are kept with other throttled attempts, by client 
 throttling, where they are listed and unlocked like any other; a cluster that keeps throttled attempts in a shared store
 throttles a client that spreads its attempts over its nodes as well. Requests that carry credentials are
 counted when they start and give their count back when they do not fail, so that guesses sent together cannot all be
-checked before the first of them fails; as with other attempts tracked by client address alone, which every client behind
-the address shares, they are held back only at a multiple of the threshold, until one of them fails: from then on until
-the window closes, at the threshold itself. A failure belongs to the client address, even when the admin dashboard and the
+checked before the first of them fails: no more of them than the threshold until a request from the address has
+authenticated on that CAS node. Every client behind an address shares its count, so once one of them has authenticated,
+and as long as none has failed since, the node holds them back only at a multiple of the threshold, so that a client that
+signed in may call tools in parallel; from a failure on until the window closes, at the threshold itself again. A failure belongs to the client address, even when the admin dashboard and the
 throttle tools show the username it named: unlocking that user leaves it in place. Nothing is throttled while the
 threshold and range are not set.
 

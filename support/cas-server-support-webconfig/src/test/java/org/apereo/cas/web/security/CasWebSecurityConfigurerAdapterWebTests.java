@@ -4,7 +4,10 @@ import module java.base;
 import org.apereo.cas.configuration.CasConfigurationProperties;
 import org.apereo.cas.test.CasTestExtension;
 import org.apereo.cas.throttle.AuthenticationThrottlingMetrics;
+import org.apereo.cas.throttle.ClientAddressThrottle;
+import org.apereo.cas.throttle.ConcurrentThrottledSubmissionsStore;
 import org.apereo.cas.web.CasWebSecurityConfigurer;
+import org.apereo.cas.web.support.ThrottledSubmissionsStore;
 import io.micrometer.core.instrument.MeterRegistry;
 import lombok.extern.slf4j.Slf4j;
 import lombok.val;
@@ -18,6 +21,7 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.support.StaticListableBeanFactory;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.context.TestConfiguration;
@@ -26,7 +30,10 @@ import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.mock.web.MockHttpServletRequest;
+import org.springframework.mock.web.MockHttpServletResponse;
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
+import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.web.csrf.CsrfToken;
 import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.web.servlet.MockMvc;
@@ -37,7 +44,9 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.context.WebApplicationContext;
+import jakarta.servlet.FilterChain;
 import jakarta.servlet.http.HttpServletRequestWrapper;
+import jakarta.servlet.http.HttpServletResponse;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.httpBasic;
 import static org.springframework.security.test.web.servlet.setup.SecurityMockMvcConfigurers.springSecurity;
@@ -186,6 +195,51 @@ class CasWebSecurityConfigurerAdapterWebTests {
         } finally {
             ClientInfoHolder.setClientInfo(previous);
         }
+    }
+
+    /**
+     * An administrative login earns its client address the address concurrency factor only when it authenticated, as the
+     * security context tells once the chain is done: a login that gives its count back without an authentication leaves
+     * the address held back at the threshold, so that a first burst of guesses gets no more attempts through.
+     *
+     * @throws Throwable the throwable
+     */
+    @Test
+    void verifyOnlyAuthenticatedLoginsEarnConcurrencyFactor() throws Throwable {
+        val properties = new CasConfigurationProperties();
+        properties.getAuthn().getThrottle().getFailure().setThreshold(2).setRangeSeconds(60).setAddressConcurrencyFactor(5);
+        val store = new ConcurrentThrottledSubmissionsStore(properties);
+        val throttle = new ClientAddressThrottle(properties,
+            new StaticListableBeanFactory(Map.of("store", store)).getBeanProvider(ThrottledSubmissionsStore.class),
+            CasAdministrativeLoginThrottleFilter.THROTTLE_KEY_PREFIX, new StaticListableBeanFactory().getBeanProvider(MeterRegistry.class));
+        val filter = new CasAdministrativeLoginThrottleFilter(throttle, _ -> false, _ -> false);
+        val previous = ClientInfoHolder.getClientInfo();
+        try {
+            ClientInfoHolder.setClientInfo(new ClientInfo("10.78.0.1", "10.78.0.1", "Firefox", "London"));
+            filter.doFilter(newBasicLogin(), new MockHttpServletResponse(), (_, response) -> ((HttpServletResponse) response).setStatus(200));
+            assertEquals(2, IntStream.range(0, 10).filter(_ -> throttle.reserve(newBasicLogin()).isEmpty()).count());
+            store.remove(CasAdministrativeLoginThrottleFilter.THROTTLE_KEY_PREFIX + "10.78.0.1");
+
+            val authenticating = (FilterChain) (_, response) -> {
+                SecurityContextHolder.getContextHolderStrategy().getContext()
+                    .setAuthentication(UsernamePasswordAuthenticationToken.authenticated("casuser", null, List.of()));
+                ((HttpServletResponse) response).setStatus(200);
+            };
+            try {
+                filter.doFilter(newBasicLogin(), new MockHttpServletResponse(), authenticating);
+            } finally {
+                SecurityContextHolder.getContextHolderStrategy().clearContext();
+            }
+            assertEquals(10, IntStream.range(0, 12).filter(_ -> throttle.reserve(newBasicLogin()).isEmpty()).count());
+        } finally {
+            ClientInfoHolder.setClientInfo(previous);
+        }
+    }
+
+    private static MockHttpServletRequest newBasicLogin() {
+        val request = new MockHttpServletRequest("GET", "/cas/actuator/env");
+        request.addHeader(HttpHeaders.AUTHORIZATION, "Basic " + Base64.getEncoder().encodeToString("casuser:Mellon".getBytes(StandardCharsets.UTF_8)));
+        return request;
     }
 
     @Test

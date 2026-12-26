@@ -21,6 +21,8 @@ import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
+import org.springframework.security.authentication.AuthenticationTrustResolverImpl;
+import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.web.util.matcher.RequestMatcher;
 import org.springframework.web.cors.CorsConfiguration;
 import org.springframework.web.filter.OncePerRequestFilter;
@@ -48,10 +50,11 @@ import jakarta.servlet.http.HttpServletResponse;
  * store of authentication throttling, so that they are listed and unlocked with other throttled attempts and shared by the
  * nodes of a cluster that keeps throttle records in a shared store; without a throttle store, each node counts its own.
  * Requests that carry credentials are counted before their credentials are checked, and give their count back when they
- * do not fail, so that guesses sent at the same time cannot all be checked before the first of them fails; since every
- * client behind an address shares its key, they are held back only at a multiple of the threshold, the address
- * concurrency factor, as other attempts of a client address alone are, so that a client's many requests at once do not
- * hold one another back.
+ * do not fail, so that guesses sent at the same time cannot all be checked before the first of them fails: no more of
+ * them than the threshold, until a request from the address authenticates. Since every client behind an address shares
+ * its key, an address whose request authenticated on this node is then held back only at a multiple of the threshold,
+ * the address concurrency factor, until one of its requests fails, so that a signed-in client's many requests at once
+ * do not hold one another back.
  *
  * @author Misagh Moayyed
  * @since 8.2.0
@@ -157,7 +160,8 @@ public class CasMcpAccessFilter extends OncePerRequestFilter {
     /**
      * Record the outcome of the request once the security chain decided it: a failed authentication with credentials is
      * counted as a failure of the client address, when failed authentications are throttled at all, and audited; refused
-     * authorizations are audited. Any other request gives back the count it took when it started.
+     * authorizations are audited. Any other request gives back the count it took when it started, telling whether its
+     * credentials authenticated, as the security context holds an authentication that is not anonymous.
      *
      * @param request  the request
      * @param response the response
@@ -169,7 +173,7 @@ public class CasMcpAccessFilter extends OncePerRequestFilter {
             audit(request, "authentication", Map.of(), CasMcpOperation.Outcome.UNAUTHENTICATED);
             return;
         }
-        getClientAddressThrottle().giveBack(request);
+        getClientAddressThrottle().giveBack(request, isAuthenticated());
         if (response.getStatus() == HttpStatus.FORBIDDEN.value()) {
             val challenge = StringUtils.defaultString(response.getHeader(HttpHeaders.WWW_AUTHENTICATE));
             if (Strings.CS.contains(challenge, INSUFFICIENT_SCOPE)) {
@@ -179,6 +183,10 @@ public class CasMcpAccessFilter extends OncePerRequestFilter {
                 audit(request, "role", Map.of(), CasMcpOperation.Outcome.DENIED);
             }
         }
+    }
+
+    private static boolean isAuthenticated() {
+        return new AuthenticationTrustResolverImpl().isAuthenticated(SecurityContextHolder.getContextHolderStrategy().getContext().getAuthentication());
     }
 
     private void audit(final HttpServletRequest request, final String operation, final Map<String, String> arguments,

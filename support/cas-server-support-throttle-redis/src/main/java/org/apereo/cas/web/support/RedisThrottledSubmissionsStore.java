@@ -79,6 +79,8 @@ public class RedisThrottledSubmissionsStore extends AbstractThrottledSubmissions
 
     private static final String FIELD_ATTEMPTED_USERNAME = "attemptedUsername";
 
+    private static final String FIELD_LAST_RESERVATION = "lastReservation";
+
     private static final long GIVEN_BACK_AND_REMOVED = 2;
 
     private static final RedisScript<Long> RECORD_FAILURE_SCRIPT = RedisScript.of("""
@@ -97,6 +99,10 @@ public class RedisThrottledSubmissionsStore extends AbstractThrottledSubmissions
             first = ARGV[3]
         end
         local pending = tonumber(redis.call('HGET', KEYS[1], '%14$s')) or 0
+        local lastReservation = tonumber(redis.call('HGET', KEYS[1], '%16$s'))
+        if not lastReservation or lastReservation + tonumber(ARGV[12]) <= tonumber(ARGV[3]) then
+            pending = 0
+        end
         if ARGV[14] == '1' and pending > 0 then
             pending = pending - 1
         end
@@ -119,7 +125,7 @@ public class RedisThrottledSubmissionsStore extends AbstractThrottledSubmissions
         return 1
         """.formatted(FIELD_KEY, FIELD_VALUE, FIELD_SUBMISSION_ID, FIELD_USERNAME, FIELD_CLIENT_IP_ADDRESS, FIELD_EXPIRATION, FIELD_TENANT,
             FIELD_USERNAME_KEY, FIELD_FAILURES, FIELD_FIRST_FAILURE, FIELD_LOCKS, FIELD_ENDPOINT, FIELD_NODE, FIELD_PENDING,
-            FIELD_ATTEMPTED_USERNAME), Long.class);
+            FIELD_ATTEMPTED_USERNAME, FIELD_LAST_RESERVATION), Long.class);
 
     private static final RedisScript<Long> RESERVE_SCRIPT = RedisScript.of("""
         local value = redis.call('HGET', KEYS[1], '%2$s')
@@ -129,6 +135,10 @@ public class RedisThrottledSubmissionsStore extends AbstractThrottledSubmissions
         end
         local failures = tonumber(redis.call('HGET', KEYS[1], '%9$s')) or 0
         local pending = tonumber(redis.call('HGET', KEYS[1], '%14$s')) or 0
+        local lastReservation = tonumber(redis.call('HGET', KEYS[1], '%15$s'))
+        if not lastReservation or lastReservation + tonumber(ARGV[12]) <= tonumber(ARGV[3]) then
+            pending = 0
+        end
         local open = value and value ~= '' and first and first ~= '' and tonumber(first) + tonumber(ARGV[12]) > tonumber(ARGV[3])
         if not open then
             failures = 0
@@ -143,6 +153,9 @@ public class RedisThrottledSubmissionsStore extends AbstractThrottledSubmissions
             redis.call('HSET', KEYS[1], '%2$s', ARGV[3], '%9$s', 0, '%10$s', '')
         end
         redis.call('HSET', KEYS[1], '%14$s', pending + 1)
+        if not lastReservation or lastReservation < tonumber(ARGV[3]) then
+            redis.call('HSET', KEYS[1], '%15$s', ARGV[3])
+        end
         if not open then
             local expireAt = tonumber(ARGV[7])
             local expiration = redis.call('HGET', KEYS[1], '%6$s')
@@ -162,12 +175,17 @@ public class RedisThrottledSubmissionsStore extends AbstractThrottledSubmissions
         end
         return 1
         """.formatted(FIELD_KEY, FIELD_VALUE, FIELD_SUBMISSION_ID, FIELD_USERNAME, FIELD_CLIENT_IP_ADDRESS, FIELD_EXPIRATION, FIELD_TENANT,
-            FIELD_USERNAME_KEY, FIELD_FAILURES, FIELD_FIRST_FAILURE, FIELD_LOCKS, FIELD_ENDPOINT, FIELD_NODE, FIELD_PENDING), Long.class);
+            FIELD_USERNAME_KEY, FIELD_FAILURES, FIELD_FIRST_FAILURE, FIELD_LOCKS, FIELD_ENDPOINT, FIELD_NODE, FIELD_PENDING,
+            FIELD_LAST_RESERVATION), Long.class);
 
     private static final RedisScript<Long> GIVE_BACK_SCRIPT = RedisScript.of("""
         local pending = tonumber(redis.call('HGET', KEYS[1], '%4$s'))
         if not pending then
             return 0
+        end
+        local lastReservation = tonumber(redis.call('HGET', KEYS[1], '%5$s'))
+        if not lastReservation or lastReservation + tonumber(ARGV[2]) <= tonumber(ARGV[1]) then
+            pending = 0
         end
         if pending > 0 then
             pending = pending - 1
@@ -181,7 +199,7 @@ public class RedisThrottledSubmissionsStore extends AbstractThrottledSubmissions
         end
         redis.call('HSET', KEYS[1], '%4$s', pending)
         return 1
-        """.formatted(FIELD_FAILURES, FIELD_EXPIRATION, FIELD_LOCKS, FIELD_PENDING), Long.class);
+        """.formatted(FIELD_FAILURES, FIELD_EXPIRATION, FIELD_LOCKS, FIELD_PENDING, FIELD_LAST_RESERVATION), Long.class);
 
     private static final long LOCK_FIRST = 2;
 
@@ -260,6 +278,9 @@ public class RedisThrottledSubmissionsStore extends AbstractThrottledSubmissions
             .orElse(StringUtils.EMPTY));
         fields.put(FIELD_LOCKS, String.valueOf(submission.getLocks()));
         fields.put(FIELD_PENDING, String.valueOf(submission.getPending()));
+        fields.put(FIELD_LAST_RESERVATION, Optional.ofNullable(submission.getLastReservation())
+            .map(RedisThrottledSubmissionsStore::toEpochMillis)
+            .orElse(StringUtils.EMPTY));
         fields.put(FIELD_ENDPOINT, StringUtils.defaultString(submission.getEndpoint()));
         fields.put(FIELD_NODE, StringUtils.defaultString(submission.getNode()));
         fields.put(FIELD_EXPIRATION, Optional.ofNullable(submission.getExpiration())
@@ -292,6 +313,8 @@ public class RedisThrottledSubmissionsStore extends AbstractThrottledSubmissions
     /**
      * Reserve the attempt with one script, which counts it in the record's window unless the window already counts as
      * many as the threshold, or opens a new window counting it, keeping the key's expiry as recording a failure does.
+     * Attempts in progress are dropped first when none was counted for as long as the failure range, and the attempt is
+     * remembered as the newest one counted.
      * The record is not indexed, since most attempts succeed and give their count back; it is indexed once it fails.
      *
      * @param submission the attempt
@@ -306,16 +329,18 @@ public class RedisThrottledSubmissionsStore extends AbstractThrottledSubmissions
     }
 
     /**
-     * Give the attempt's count back with one script, which removes a record left counting nothing, never locked and not
-     * locked now; a removed record is dropped from the indexes too. Reserving an attempt does not index its record, but
-     * a failure of an earlier window may have.
+     * Give the attempt's count back with one script, which drops attempts in progress when none was counted for as long
+     * as the failure range and removes a record left counting nothing, never locked and not locked now; a removed record
+     * is dropped from the indexes too. Reserving an attempt does not index its record, but a failure of an earlier window
+     * may have.
      *
      * @param submission the attempt
      */
     @Override
     public void giveBack(final ThrottledSubmission submission) {
         val result = redisTemplate.execute(GIVE_BACK_SCRIPT, List.of(KEY_PREFIX + submission.getKey()),
-            String.valueOf(Instant.now(Clock.systemUTC()).toEpochMilli()));
+            String.valueOf(Instant.now(Clock.systemUTC()).toEpochMilli()),
+            String.valueOf(getFailureRange(submission).toMillis()));
         if (Objects.equals(result, GIVEN_BACK_AND_REMOVED)) {
             unindex(submission.getKey(), ThrottledRequestFilter.usernameKey(submission.getUsername()), submission.getClientIpAddress());
         }
@@ -561,6 +586,7 @@ public class RedisThrottledSubmissionsStore extends AbstractThrottledSubmissions
             .firstFailure(StringUtils.isNotBlank(fields.get(FIELD_FIRST_FAILURE)) ? toDateTime(fields.get(FIELD_FIRST_FAILURE)) : null)
             .locks(NumberUtils.toInt(fields.get(FIELD_LOCKS)))
             .pending(NumberUtils.toInt(fields.get(FIELD_PENDING)))
+            .lastReservation(StringUtils.isNotBlank(fields.get(FIELD_LAST_RESERVATION)) ? toDateTime(fields.get(FIELD_LAST_RESERVATION)) : null)
             .endpoint(StringUtils.defaultIfEmpty(fields.get(FIELD_ENDPOINT), null))
             .node(StringUtils.defaultIfEmpty(fields.get(FIELD_NODE), null))
             .value(toDateTime(fields.get(FIELD_VALUE)))

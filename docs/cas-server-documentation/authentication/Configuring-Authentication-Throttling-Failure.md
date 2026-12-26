@@ -21,7 +21,12 @@ differ only in case, accents, surrounding or repeated whitespace, invisible char
 which directories and databases often match to the same account, are tracked as one. A username that names more than
 the account whose password is checked, such as the syntax of [surrogate authentication](../authentication/Surrogate-Authentication.html)
 that names a surrogate along with the primary account, is tracked as that account, whatever else it names, wherever CAS
-reads that syntax: at the login page and the REST endpoints.
+reads that syntax: at the login page and the REST endpoints. Endpoints that check HTTP Basic credentials themselves are
+tracked by the username of those credentials: the login page when its flow starts with them, SAML2 ECP, and the
+[Heimdall](../authorization/Heimdall-Authorization-Principal.html) endpoints, where the username of an AuthZEN caller is
+its client id, under which a failure counts only when the client id names a registered application. Of the endpoints of
+the SAML2 identity provider, only ECP, which checks credentials, is throttled at all; single sign-on, logout and the SOAP
+endpoints that service providers call are not.
 
 Failure throttling is defined by a number of failed attempts and a period of time in seconds, both defined through CAS
 properties. Define both to throttle failed attempts, or neither to turn this off, in which case
@@ -47,14 +52,20 @@ address alone, such as multifactor token submissions, are never cleared, since e
 The same rule applies wherever failed attempts are kept. Attempts for a username are counted when they start, before
 they can fail, and give their count back when they do not fail, so that attempts sent at the same time cannot all get
 through before the first of them fails; such attempts in progress hold back further attempts, but never lock anyone.
+An attempt that never completes, as when a request crashes or a CAS node is lost, stops counting once no attempt was
+counted for the same key for as long as the period that counts its failures, so that it cannot hold anyone back for
+good.
 Attempts tracked by client address alone, which everyone behind that address shares, are counted the same way but held
 back only at a multiple of the threshold, which still caps a burst of guesses, such as multifactor tokens, sent together.
 </p></div>
 
 Failed attempts for a username are also counted from every client address together, with a threshold and a period of
-their own, defined through CAS properties, which by default allow a hundred failures in an hour. Once a username reaches
-that threshold, its attempts are refused from every address until the period has passed, which stops guessing spread
-over many addresses at the cost of letting anyone who knows a username lock it out for that time; a successful
+their own, defined through CAS properties, which by default allow ten failures in fifteen minutes, as a common directory
+lockout policy does. The client id of an AuthZEN caller is not counted this way: a client id is no secret, so its
+failures count under the client address and the client id alone, as the client authentication of the OAuth endpoints
+counts under the client address, and nobody can lock the application out from every address. Once a username reaches that threshold, its attempts are refused from every address until the
+period has passed, which stops guessing spread over many addresses at the cost of letting anyone who knows a username
+lock it out for that time, fifteen minutes at most by default; a successful
 authentication of the user clears this count too. Reaching that threshold locks the username until the period has
 passed, once in each period: the lock is counted, shown with the other locks, and handed to whatever acts on locks, such
 as the [LDAP account lock](Configuring-Authentication-Throttling-LDAP.html) and the messages to users below. Turning the threshold or the period off counts failures by client
@@ -88,9 +99,12 @@ it: as a release of throttled attempts through the endpoint and the dashboard, a
 the MCP server. Failed logins to the [actuator endpoints](../monitoring/Monitoring-Statistics.html) and the
 [admin dashboard](../installation/Admin-Dashboard.html), by basic authentication or the administrative login form, are
 counted per client address by the same rules, kept and unlocked with the other failed attempts, and answered with
-`429` once too many fail; like other attempts tracked by client address alone, they are counted when they start and
-held back at a multiple of the threshold, so that guesses sent together cannot all be checked before the first of them
-fails, and once one of them has failed, at the threshold itself until the window of failures closes. Their records, and
+`429` once too many fail. They are counted when they start and held back at the threshold, so that guesses sent together
+cannot all be checked before the first of them fails; once a login from the address has succeeded on a CAS node, and as
+long as none has failed since, that node holds them back only at a multiple of the threshold, as other attempts tracked
+by client address alone are, so that a client that signed in may send many requests at once. A CAS node remembers the
+addresses whose logins succeeded there for an hour after the last of them, and an address that failed is held back at
+the threshold again until a login from it succeeds. Their records, and
 those of the [MCP server](../installation/Admin-MCP-Server.html), belong to the client address, even when they show the
 username a failed login named: unlocking that user leaves them in place, and unlocking the address removes them.
 

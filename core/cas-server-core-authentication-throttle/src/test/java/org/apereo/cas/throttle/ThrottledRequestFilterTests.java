@@ -64,6 +64,29 @@ class ThrottledRequestFilterTests {
         assertNull(ThrottledRequestFilter.getBasicLoginUsername(basicLoginRequest("/login", "Basic Y2FzdXNlcg==")));
     }
 
+    /**
+     * A filter for an endpoint that checks HTTP Basic credentials on its own supports its requests that carry them and
+     * names their username whatever the path, while other filters name none.
+     */
+    @Test
+    void verifyHttpBasicEndpoint() {
+        val filter = ThrottledRequestFilter.httpBasic(request -> request.getRequestURI().endsWith("/idp/profile/SAML2/SOAP/ECP"));
+        val request = new MockHttpServletRequest(HttpMethod.POST.name(), "/cas/idp/profile/SAML2/SOAP/ECP");
+        assertFalse(filter.supports(request, new MockHttpServletResponse()));
+        assertNull(filter.getUsername(request));
+        request.addHeader(HttpHeaders.AUTHORIZATION, "Basic Y2FzdXNlcjpNZWxsb24=");
+        assertTrue(filter.supports(request, new MockHttpServletResponse()));
+        assertEquals("casuser", filter.getUsername(request));
+        assertEquals("casuser", ThrottledRequestFilter.getBasicUsername(request));
+        assertNull(ThrottledRequestFilter.getBasicLoginUsername(request));
+        assertNull(ThrottledRequestFilter.httpPost().getUsername(request));
+
+        val other = new MockHttpServletRequest(HttpMethod.POST.name(), "/cas/idp/profile/SAML2/POST/SSO");
+        other.addHeader(HttpHeaders.AUTHORIZATION, "Basic Y2FzdXNlcjpNZWxsb24=");
+        assertFalse(filter.supports(other, new MockHttpServletResponse()));
+        assertNull(filter.getUsername(other));
+    }
+
     @Test
     void verifyUsernameNormalization() {
         assertNull(ThrottledRequestFilter.normalizeUsername(" \u200B\t "));

@@ -40,6 +40,7 @@ import org.apereo.cas.util.CollectionUtils;
 import org.apereo.cas.util.DigestUtils;
 import org.apereo.cas.util.EncodingUtils;
 import org.apereo.cas.util.function.FunctionUtils;
+import org.apereo.cas.web.support.ThrottledSubmissionHandlerInterceptor;
 import com.github.benmanes.caffeine.cache.LoadingCache;
 import com.nimbusds.jose.proc.SimpleSecurityContext;
 import com.nimbusds.jwt.JWTClaimNames;
@@ -133,7 +134,7 @@ public class DefaultAuthorizationPrincipalParser implements AuthorizationPrincip
             val id = StringUtils.substringBefore(credentials, ":");
             val secret = StringUtils.substringAfter(credentials, ":");
             return authZen
-                ? buildClaimSetFromClientCredentials(id, secret)
+                ? authenticateClient(id, secret, request)
                 : buildClaimSetFromAuthentication(id, secret);
         }
         val dpop = Strings.CI.startsWith(authorizationHeader, "DPoP ");
@@ -298,6 +299,38 @@ public class DefaultAuthorizationPrincipalParser implements AuthorizationPrincip
         val authentication = authenticationSystemSupport.finalizeAllAuthenticationTransactions(authResultBuilder, null);
         val claimsMap = buildClaimsFromAuthentication(authentication.getAuthentication());
         return JWTClaimsSet.parse(claimsMap);
+    }
+
+    /**
+     * Authenticate an OAuth client by its id and secret, and tell authentication throttling the outcome on the request:
+     * the client id as the username that authenticated, which clears its counted failures, or, when the secret of a
+     * registered client is refused, as the username that failed, so that the failure counts under the client address and
+     * client id. The client id is never counted from every address, which would let anyone who knows it lock the client
+     * out (see {@code HeimdallThrottledRequestFilter}). A client id that names no registered client is not told, so that
+     * its failure counts for the client address alone and cannot count against a user of the same name.
+     *
+     * @param clientId     the client id
+     * @param clientSecret the client secret
+     * @param request      the request, if any
+     * @return the claims of the client
+     * @throws Throwable the throwable
+     */
+    protected JWTClaimsSet authenticateClient(final String clientId, final String clientSecret,
+                                              final @Nullable HttpServletRequest request)
+            throws Throwable {
+        try {
+            val claims = buildClaimSetFromClientCredentials(clientId, clientSecret);
+            if (request != null) {
+                ThrottledSubmissionHandlerInterceptor.markAuthenticationSuccess(request, List.of(clientId));
+            }
+            return claims;
+        } catch (final AuthenticationException e) {
+            if (request != null && OAuth20Utils.getRegisteredOAuthServiceByClientId(
+                accessTokenJwtBuilder.getObject().getServicesManager(), clientId) != null) {
+                ThrottledSubmissionHandlerInterceptor.markFailedUsernames(request, List.of(clientId));
+            }
+            throw e;
+        }
     }
 
     protected JWTClaimsSet buildClaimSetFromClientCredentials(final String clientId, final String clientSecret) throws Throwable {

@@ -61,16 +61,18 @@ public class ThrottleFailureProperties implements Serializable {
      * Number of failed login attempts for a username, from every client address together, counted within the account
      * range from the first of them, after which further attempts for the username are throttled from every address until
      * the account range has passed. This applies while failed attempts are throttled at all, and only to requests that
-     * name a username. A value that is not positive turns it off.
+     * name a username. The default, ten failures in fifteen minutes, follows a common directory lockout policy: tight
+     * enough to stop guessing spread over many addresses, and short enough that anyone who knows a username and fails on
+     * purpose locks the account out for fifteen minutes at most. A value that is not positive turns it off.
      */
-    private int accountThreshold = 100;
+    private int accountThreshold = 10;
 
     /**
      * Period of time in seconds in which failed login attempts for a username, from every client address together, are
-     * counted toward the account threshold, starting with the first of them. A value that is not positive turns counting
-     * per username off.
+     * counted toward the account threshold, starting with the first of them, which is also how long the username stays
+     * throttled once the threshold is reached. A value that is not positive turns counting per username off.
      */
-    private int accountRangeSeconds = 3600;
+    private int accountRangeSeconds = 900;
 
     /**
      * Factor of the failure threshold that caps the attempts of a client address alone, such as multifactor token

@@ -60,7 +60,11 @@ Tokens are further subject to the following rules:
 
 When [authentication throttling](../authentication/Configuring-Authentication-Throttling.html) is enabled, failed caller
 authentication attempts (`401`) on `/heimdall/authorize` and `/heimdall/authzen` are throttled; authorization denials
-and malformed requests are not counted.
+and malformed requests are not counted. A caller that presents `Basic` credentials is throttled by its client address
+and the username of those credentials: the CAS user on `/heimdall/authorize`, the client id of a registered application
+on the AuthZEN endpoints. The failures of a CAS user are also counted for that user from every client address, as a login
+is; those of a client id are not, since a client id is no secret and anyone could otherwise lock the policy enforcement
+point out. A client id that names no registered application counts for the client address alone.
 
 Applications can be individually prevented from calling Heimdall with their tokens using a dedicated access strategy:
 

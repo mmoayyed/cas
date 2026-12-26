@@ -5,8 +5,10 @@ import com.google.errorprone.annotations.CanIgnoreReturnValue;
 import lombok.Getter;
 import lombok.val;
 import org.apache.commons.lang3.StringUtils;
+import org.jspecify.annotations.Nullable;
 import org.springframework.web.servlet.HandlerInterceptor;
 import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
 
 /**
  * This is {@link DefaultAuthenticationThrottlingExecutionPlan}.
@@ -52,10 +54,39 @@ public class DefaultAuthenticationThrottlingExecutionPlan implements Authenticat
         return resolved;
     }
 
+    /**
+     * The filter that supports a request when any registered filter supports it, and names the username the first
+     * registered filter that names one for the request, which also tells whether that username is an account.
+     *
+     * @return the authentication throttle filter
+     */
     @Override
     public ThrottledRequestFilter getAuthenticationThrottleFilter() {
-        return (request, response) -> authenticationThrottleFilters
-            .stream()
-            .anyMatch(filter -> filter.supports(request, response));
+        return new ThrottledRequestFilter() {
+            @Override
+            public boolean supports(final HttpServletRequest request, final HttpServletResponse response) {
+                return authenticationThrottleFilters.stream().anyMatch(filter -> filter.supports(request, response));
+            }
+
+            @Override
+            public @Nullable String getUsername(final HttpServletRequest request) {
+                return authenticationThrottleFilters
+                    .stream()
+                    .map(filter -> filter.getUsername(request))
+                    .filter(Objects::nonNull)
+                    .findFirst()
+                    .orElse(null);
+            }
+
+            @Override
+            public boolean isAccountUsername(final HttpServletRequest request) {
+                return authenticationThrottleFilters
+                    .stream()
+                    .filter(filter -> filter.getUsername(request) != null)
+                    .findFirst()
+                    .map(filter -> filter.isAccountUsername(request))
+                    .orElse(Boolean.TRUE);
+            }
+        };
     }
 }

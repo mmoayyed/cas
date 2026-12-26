@@ -1310,7 +1310,7 @@ class CasMcpToolsTests extends BaseCasMcpTests {
         val result = casThrottleTools.findThrottledLogins(' ' + username.toUpperCase(Locale.ENGLISH).replace('O', '\u00D6'), null);
         assertEquals(1, result.count(), result::toString);
         assertNull(result.reason());
-        assertEquals(3, result.settings().failureThreshold());
+        assertEquals(50, result.settings().failureThreshold());
         val login = result.logins().getFirst();
         assertEquals(username, login.username());
         assertTrue(login.throttled());

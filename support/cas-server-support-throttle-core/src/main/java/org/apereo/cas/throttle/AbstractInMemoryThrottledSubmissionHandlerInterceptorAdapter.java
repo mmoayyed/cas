@@ -161,7 +161,8 @@ public abstract class AbstractInMemoryThrottledSubmissionHandlerInterceptorAdapt
     /**
      * The attempts of the request to count: the attempt of its key, and, when the request names a username, the attempt
      * of its client address for failures whose username was not what failed and, when counting per username is turned
-     * on, the attempt of the username from every client address. Each tells the endpoint it was submitted to and the CAS
+     * on and the username is an account (see {@link #isAccountUsername(HttpServletRequest)}), the attempt of the username
+     * from every client address. Each tells the endpoint it was submitted to and the CAS
      * node that recorded it: the configured host name of CAS, or the name of the machine when none is configured, as
      * ticket identifiers use.
      *
@@ -187,7 +188,7 @@ public abstract class AbstractInMemoryThrottledSubmissionHandlerInterceptorAdapt
         val address = submission.withId(UUID.randomUUID().toString())
             .withKey(ThrottledSubmission.UNCONFIRMED_KEY_PREFIX + constructAddressKey(request))
             .withUsername(null);
-        if (!isAccountThrottlingEnabled()) {
+        if (!isAccountThrottlingEnabled() || !isAccountUsername(request)) {
             return List.of(submission, address);
         }
         return List.of(submission, address, submission

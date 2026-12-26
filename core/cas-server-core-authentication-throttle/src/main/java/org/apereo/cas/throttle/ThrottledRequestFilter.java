@@ -45,6 +45,28 @@ public interface ThrottledRequestFilter extends Ordered {
     }
 
     /**
+     * Filter that supports the requests the given test matches that carry HTTP Basic credentials, and names the username
+     * of those credentials as the username the request authenticates (see {@link #getUsername(HttpServletRequest)}), for
+     * endpoints that check HTTP Basic credentials on their own, such as SAML2 ECP.
+     *
+     * @param endpoint the test of the requests the endpoint answers
+     * @return the throttled request filter
+     */
+    static ThrottledRequestFilter httpBasic(final Predicate<HttpServletRequest> endpoint) {
+        return new ThrottledRequestFilter() {
+            @Override
+            public boolean supports(final HttpServletRequest request, final HttpServletResponse response) {
+                return endpoint.test(request) && getBasicUsername(request) != null;
+            }
+
+            @Override
+            public @Nullable String getUsername(final HttpServletRequest request) {
+                return endpoint.test(request) ? getBasicUsername(request) : null;
+            }
+        };
+    }
+
+    /**
      * The username of the HTTP Basic credentials of a request starting the login flow,
      * decoded the way Spring Security's {@code BasicAuthenticationConverter} decodes it.
      *
@@ -52,8 +74,19 @@ public interface ThrottledRequestFilter extends Ordered {
      * @return the username, or null if the request does not start the login flow or carries no valid Basic credentials
      */
     static @Nullable String getBasicLoginUsername(final HttpServletRequest request) {
+        return isLoginFlowStart(request) ? getBasicUsername(request) : null;
+    }
+
+    /**
+     * The username of the HTTP Basic credentials of a request, whatever endpoint it is made to, decoded the way Spring
+     * Security's {@code BasicAuthenticationConverter} decodes it.
+     *
+     * @param request the request
+     * @return the username, or null if the request carries no valid Basic credentials
+     */
+    static @Nullable String getBasicUsername(final HttpServletRequest request) {
         val header = StringUtils.trim(request.getHeader(HttpHeaders.AUTHORIZATION));
-        if (!isLoginFlowStart(request) || !Strings.CI.startsWith(header, "Basic") || header.length() <= "Basic".length()) {
+        if (!Strings.CI.startsWith(header, "Basic") || header.length() <= "Basic".length()) {
             return null;
         }
         try {
@@ -161,6 +194,35 @@ public interface ThrottledRequestFilter extends Ordered {
      * @return true/false
      */
     boolean supports(HttpServletRequest request, HttpServletResponse response);
+
+    /**
+     * The username whose credentials a request this filter supports checks, when the request carries it elsewhere than
+     * in the username parameter of the throttle, such as in HTTP Basic credentials checked by the endpoint itself, so
+     * that the request is throttled by client address and username, and counted for the username from every client
+     * address, as a login is, unless the filter says the username is no account (see
+     * {@link #isAccountUsername(HttpServletRequest)}). The default names none, which leaves the username parameter to decide; a filter names
+     * none either for a request it does not support.
+     *
+     * @param request the request
+     * @return the username, or null
+     */
+    default @Nullable String getUsername(final HttpServletRequest request) {
+        return null;
+    }
+
+    /**
+     * Whether the username this filter names for the request (see {@link #getUsername(HttpServletRequest)}) is an
+     * account whose failures also count from every client address together. The default says it is. A filter that names
+     * the id of a client application whose secret the endpoint checks says it is not: client ids are not secret, and
+     * counting them from every address would let anyone lock the application out, so its failures count under the
+     * client address and that id alone, as the client authentication of the OAuth endpoints counts under the address.
+     *
+     * @param request the request
+     * @return true if the failures of the username count from every client address
+     */
+    default boolean isAccountUsername(final HttpServletRequest request) {
+        return true;
+    }
 
     @Override
     default int getOrder() {

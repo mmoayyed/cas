@@ -20,8 +20,10 @@ import org.apereo.cas.throttle.AuthenticationThrottlingExecutionPlanConfigurer;
 import org.apereo.cas.throttle.AuthenticationThrottlingHealthIndicator;
 import org.apereo.cas.throttle.AuthenticationThrottlingMetrics;
 import org.apereo.cas.throttle.ConcurrentThrottledSubmissionsStore;
+import org.apereo.cas.throttle.ThrottledRequestFilter;
 import org.apereo.cas.throttle.ThrottledSubmissionNotificationReceiver;
 import org.apereo.cas.throttle.ThrottledSubmissionsStatistics;
+import org.apereo.cas.util.EncodingUtils;
 import org.apereo.cas.util.InetAddressUtils;
 import io.micrometer.core.instrument.MeterRegistry;
 import lombok.val;
@@ -30,6 +32,7 @@ import org.apache.commons.lang3.Strings;
 import org.apereo.inspektr.common.spi.PrincipalResolver;
 import org.apereo.inspektr.common.web.ClientInfo;
 import org.apereo.inspektr.common.web.ClientInfoHolder;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -53,6 +56,8 @@ import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.web.context.request.RequestContextHolder;
 import org.springframework.web.context.request.ServletRequestAttributes;
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
 import java.util.stream.IntStream;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
@@ -77,6 +82,10 @@ import static org.mockito.Mockito.*;
     })
 @EnableConfigurationProperties(CasConfigurationProperties.class)
 class ThrottledSubmissionFailureRecordingTests {
+    private static final String BASIC_ENDPOINT = "/cas/basic/endpoint";
+
+    private static final String CLIENT_ENDPOINT = "/cas/client/endpoint";
+
     @Autowired
     @Qualifier(ThrottledSubmissionHandlerInterceptor.BEAN_NAME)
     private ThrottledSubmissionHandlerInterceptor throttle;
@@ -588,6 +597,81 @@ class ThrottledSubmissionFailureRecordingTests {
     }
 
     /**
+     * An endpoint that checks HTTP Basic credentials on its own, such as SAML2 ECP or Heimdall, names their username
+     * through its filter of the throttling plan: its failures count under the client address and that username, and for
+     * the username from every address, which then throttles it from another address, while a request without Basic
+     * credentials to the same endpoint counts for its client address alone.
+     */
+    @Test
+    void verifyBasicCredentialsOfEndpointNameTheUsername() {
+        val previous = ClientInfoHolder.getClientInfo();
+        try {
+            val username = "deagol-" + UUID.randomUUID();
+            for (val address : List.of("10.97.0.1", "10.97.0.2")) {
+                val request = newBasicRequest(address, username);
+                ThrottledSubmissionHandlerInterceptor.markFailedUsernames(request, List.of(username));
+                assertTrue(throttle.preHandle(request, new MockHttpServletResponse(), throttle));
+                throttle.afterCompletion(request, newResponse(401), throttle, null);
+            }
+            val usernameKey = ThrottledRequestFilter.usernameKey(username);
+            assertEquals(1, throttleSubmissionStore.find(usernameKey, "10.97.0.1").count());
+            val account = Objects.requireNonNull(throttleSubmissionStore.get(ThrottledSubmission.ACCOUNT_KEY_PREFIX + username));
+            assertEquals(2, account.getFailures());
+            val elsewhere = new MockHttpServletResponse();
+            assertFalse(throttle.preHandle(newBasicRequest("10.97.0.3", username), elsewhere, throttle));
+            assertEquals(429, elsewhere.getStatus());
+
+            val anonymous = newRequest("10.97.0.4");
+            anonymous.setRequestURI(BASIC_ENDPOINT);
+            assertTrue(throttle.preHandle(anonymous, new MockHttpServletResponse(), throttle));
+            throttle.afterCompletion(anonymous, newResponse(401), throttle, null);
+            assertEquals(1, Objects.requireNonNull(throttleSubmissionStore.get("10.97.0.4")).getFailures());
+        } finally {
+            ClientInfoHolder.setClientInfo(previous);
+        }
+    }
+
+    /**
+     * An endpoint that checks the secret of a client application, such as the AuthZEN endpoints of Heimdall, names the
+     * client id through its filter of the throttling plan and says it is not an account: its failures count under the
+     * client address and the client id, which throttles the client from that address, but never for the client id from
+     * every address, so that failures from many addresses, far more than the account threshold, do not lock the client
+     * out from another address.
+     */
+    @Test
+    void verifyClientIdIsNotCountedFromEveryAddress() {
+        val previous = ClientInfoHolder.getClientInfo();
+        try {
+            val clientId = "pep-" + UUID.randomUUID();
+            for (var i = 1; i <= 12; i++) {
+                val request = newBasicRequest("10.98.0." + i, clientId, CLIENT_ENDPOINT);
+                ThrottledSubmissionHandlerInterceptor.markFailedUsernames(request, List.of(clientId));
+                assertTrue(throttle.preHandle(request, new MockHttpServletResponse(), throttle));
+                throttle.afterCompletion(request, newResponse(401), throttle, null);
+            }
+            assertNull(throttleSubmissionStore.get(ThrottledSubmission.ACCOUNT_KEY_PREFIX + clientId));
+            assertEquals(1, throttleSubmissionStore.find(ThrottledRequestFilter.usernameKey(clientId), "10.98.0.1").count());
+            assertTrue(throttle.preHandle(newBasicRequest("10.98.1.1", clientId, CLIENT_ENDPOINT), new MockHttpServletResponse(), throttle));
+            val again = new MockHttpServletResponse();
+            assertFalse(throttle.preHandle(newBasicRequest("10.98.0.1", clientId, CLIENT_ENDPOINT), again, throttle));
+            assertEquals(429, again.getStatus());
+        } finally {
+            ClientInfoHolder.setClientInfo(previous);
+        }
+    }
+
+    private static MockHttpServletRequest newBasicRequest(final String address, final String username) {
+        return newBasicRequest(address, username, BASIC_ENDPOINT);
+    }
+
+    private static MockHttpServletRequest newBasicRequest(final String address, final String username, final String endpoint) {
+        val request = newRequest(address);
+        request.setRequestURI(endpoint);
+        request.addHeader(HttpHeaders.AUTHORIZATION, "Basic " + EncodingUtils.encodeBase64(username + ":guess"));
+        return request;
+    }
+
+    /**
      * Failures of a username from every client address that reach the account threshold lock the count of the username
      * once in its window, until the window closes: the receivers get the locked count, which carries the username and no
      * client address, once however many addresses are refused, the lock is counted, and the client still waits until
@@ -615,7 +699,7 @@ class ThrottledSubmissionFailureRecordingTests {
             assertEquals(username, locked.getUsername());
             assertNull(locked.getClientIpAddress());
             assertEquals(1, locked.getLocks());
-            val windowEnd = ThrottledSubmissionsStore.getWindowEnd(counted, Duration.ofHours(1));
+            val windowEnd = ThrottledSubmissionsStore.getWindowEnd(counted, Duration.ofMinutes(15));
             assertEquals(windowEnd, locked.getExpiration().toInstant());
             assertEquals(windowEnd, Objects.requireNonNull(throttleSubmissionStore.get(accountKey)).getExpiration().toInstant());
             assertTrue(counted(AuthenticationThrottlingMetrics.LOCKS) - locksBefore >= 1);
@@ -663,6 +747,33 @@ class ThrottledSubmissionFailureRecordingTests {
         @Bean
         public ThrottledSubmissionReceiver<ThrottledSubmission> failingThrottledSubmissionReceiver() {
             return new FailingThrottledSubmissionReceiver();
+        }
+
+        @Bean
+        public AuthenticationThrottlingExecutionPlanConfigurer basicEndpointThrottlingExecutionPlanConfigurer() {
+            return plan -> plan.registerAuthenticationThrottleFilter(
+                ThrottledRequestFilter.httpBasic(request -> Strings.CS.endsWith(request.getRequestURI(), BASIC_ENDPOINT)));
+        }
+
+        @Bean
+        public AuthenticationThrottlingExecutionPlanConfigurer clientEndpointThrottlingExecutionPlanConfigurer() {
+            val basic = ThrottledRequestFilter.httpBasic(request -> Strings.CS.endsWith(request.getRequestURI(), CLIENT_ENDPOINT));
+            return plan -> plan.registerAuthenticationThrottleFilter(new ThrottledRequestFilter() {
+                @Override
+                public boolean supports(final HttpServletRequest request, final HttpServletResponse response) {
+                    return basic.supports(request, response);
+                }
+
+                @Override
+                public @Nullable String getUsername(final HttpServletRequest request) {
+                    return basic.getUsername(request);
+                }
+
+                @Override
+                public boolean isAccountUsername(final HttpServletRequest request) {
+                    return false;
+                }
+            });
         }
 
         @Bean

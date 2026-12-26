@@ -4,6 +4,8 @@ import module java.base;
 import org.apereo.cas.configuration.CasConfigurationProperties;
 import org.apereo.cas.web.support.ThrottledSubmission;
 import org.apereo.cas.web.support.ThrottledSubmissionsStore;
+import com.github.benmanes.caffeine.cache.Cache;
+import com.github.benmanes.caffeine.cache.Caffeine;
 import io.micrometer.core.instrument.MeterRegistry;
 import lombok.AccessLevel;
 import lombok.Getter;
@@ -24,18 +26,23 @@ import jakarta.servlet.http.HttpServletRequest;
  * rules of failure throttling, for endpoints whose credentials are checked outside the throttle of the login flow and
  * the protocol endpoints, such as the MCP endpoint and the administrative endpoints. Once the window that opened with
  * the first failure of the address counts as many failures as the threshold, the address is refused until the window
- * closes, and locked for the lock window, which grows with repeated locks. Attempts are counted when they start, before
- * their credentials are checked, and give their count back when they do not fail, so that attempts sent at the same
- * time cannot all get through before the first of them fails; since everyone behind the address shares its key, they
- * are held back only at the threshold times the address concurrency factor, as other attempts of a client address
- * alone are, until one of them fails: from then on until the window of failures closes, at the threshold. Failures
- * are kept as throttle records of their own, keyed by a prefix and the client address, in the store of authentication
- * throttling, so that they are listed and unlocked with other throttled attempts and shared by the
- * nodes of a cluster that keeps throttle records in a shared store; without a throttle store, each node counts its own.
- * The records throttle the address, not a user: the username an attempt named is only shown, never matched when a user
- * is looked up or unlocked. Nothing is throttled while the threshold or range is not set. Failures, locks and refused
- * requests are counted by the metrics of authentication throttling, the failures by the prefix of their keys. A lock is
- * logged as a warning once, and refused requests only at debug level.
+ * closes, and locked for the lock window, which grows with repeated locks. Attempts are counted when they start,
+ * before their credentials are checked, and give their count back when they do not fail, so that attempts sent at the
+ * same time cannot all get through before the first of them fails. They are held back at the threshold, unless an
+ * attempt of the address authenticated on this node not long ago and none failed since: since everyone behind the
+ * address shares its key, its attempts are then held back only at the threshold times the address concurrency factor,
+ * until one of them fails, and from then on until the window of failures closes, at the threshold again. An address
+ * therefore earns the factor only by showing valid credentials, so that a first burst of guesses gets no more attempts
+ * through than the threshold. Which addresses authenticated is remembered on each node, for a bounded number of
+ * addresses and an hour after their last successful authentication; a node that does not remember an address holds it
+ * back at the threshold until one of its attempts authenticates there. Failures are kept as throttle records of their
+ * own, keyed by a prefix and the client address, in the store of authentication throttling, so that they are listed
+ * and unlocked with other throttled attempts and shared by the nodes of a cluster that keeps throttle records in a
+ * shared store; without a throttle store, each node counts its own. The records throttle the address, not a user: the
+ * username an attempt named is only shown, never matched when a user is looked up or unlocked. Nothing is throttled
+ * while the threshold or range is not set. Failures, locks and refused requests are counted by the metrics of
+ * authentication throttling, the failures by the prefix of their keys. A lock is logged as a warning once, and refused
+ * requests only at debug level.
  *
  * @author Misagh Moayyed
  * @since 8.2.0
@@ -46,6 +53,10 @@ public class ClientAddressThrottle {
     private static final int MAX_ADDRESS_LENGTH = 256;
 
     private static final String REQUEST_ATTRIBUTE_RESERVED = ClientAddressThrottle.class.getName() + ".reserved.";
+
+    private static final int MAX_AUTHENTICATED_ADDRESSES = 10_000;
+
+    private static final Duration AUTHENTICATED_ADDRESS_LIFETIME = Duration.ofHours(1);
 
     private final CasConfigurationProperties casProperties;
 
@@ -58,6 +69,11 @@ public class ClientAddressThrottle {
     @Getter(value = AccessLevel.PRIVATE, lazy = true)
     private final ThrottledSubmissionsStore<ThrottledSubmission> localThrottledSubmissionsStore =
         new ConcurrentThrottledSubmissionsStore(casProperties);
+
+    private final Cache<String, Boolean> authenticatedAddresses = Caffeine.newBuilder()
+        .maximumSize(MAX_AUTHENTICATED_ADDRESSES)
+        .expireAfterWrite(AUTHENTICATED_ADDRESS_LIFETIME)
+        .build();
 
     /**
      * The client address of the request, as the audit engine resolved it, or the remote address of the request.
@@ -86,13 +102,15 @@ public class ClientAddressThrottle {
      * Count the attempt of the client address of the request before it is made, unless the address must wait: while
      * its lock is open, or while the window of its failures counts as many as the threshold, in which case the address
      * is locked for the lock window, which grows with every earlier lock, or while the failures of its window and its
-     * attempts in progress together reach the threshold times the address concurrency factor, or the threshold itself
-     * once the open window counts a failure: attempts of valid credentials, such as the parallel calls of an MCP client,
-     * never fail and keep the factor, while a burst of guesses gets no more than the threshold allows once one of them
-     * has failed. An address that must wait is told how long: until its lock and its window have closed, or a second
-     * when only attempts in progress hold it back, in whole seconds, rounded up, and at least one; the wait is counted as
-     * a refused request, which the caller is to refuse. A counted attempt is settled once the caller knows its outcome, as a failure (see
-     * {@link #recordFailure(HttpServletRequest, String)}) or given back (see {@link #giveBack(HttpServletRequest)}).
+     * attempts in progress together reach the threshold, or the threshold times the address concurrency factor once an
+     * attempt of the address authenticated on this node (see {@link #giveBack(HttpServletRequest, boolean)}) and as
+     * long as no attempt failed since and the open window counts no failure: attempts of valid credentials, such as
+     * the parallel calls of an MCP client that has signed in, never fail and keep the factor, while a burst of guesses
+     * gets no more through than the threshold, before any of them has failed as after. An address that must wait is
+     * told how long: until its lock and its window have closed, or a second when only attempts in progress hold it
+     * back, in whole seconds, rounded up, and at least one; the wait is counted as a refused request, which the caller
+     * is to refuse. A counted attempt is settled once the caller knows its outcome, as a failure (see
+     * {@link #recordFailure(HttpServletRequest, String)}) or given back (see {@link #giveBack(HttpServletRequest, boolean)}).
      *
      * @param request the request
      * @return how long to wait, if the attempt is refused; nothing once it is counted, or while throttling is off
@@ -112,7 +130,7 @@ public class ClientAddressThrottle {
         val range = AbstractThrottledSubmissionsStore.getFailureRange(casProperties);
         val failed = current != null && current.getFailures() > 0
             && ThrottledSubmissionsStore.getWindowEnd(current, range).isAfter(attempt.getValue().toInstant());
-        val cap = failed
+        val cap = failed || authenticatedAddresses.getIfPresent(attempt.getKey()) == null
             ? failure.getThreshold()
             : AbstractThrottledSubmissionsStore.getConcurrencyCap(failure.getThreshold(), failure.getAddressConcurrencyFactor());
         if (store.reserve(attempt, cap)) {
@@ -132,13 +150,15 @@ public class ClientAddressThrottle {
      * Count a failed authentication of the client address of the request, when failed authentications are throttled at
      * all, under the prefix of its key in the metrics of authentication throttling, settling the attempt the request
      * counted when it started under the key it was counted with. The username the authentication was attempted for is
-     * shown with the record, but is not the record's username.
+     * shown with the record, but is not the record's username. The address no longer counts as one that authenticated on
+     * this node, so that its attempts are held back at the threshold until one of them authenticates again.
      *
      * @param request  the request
      * @param username the username the authentication was attempted for, if any, which the record shows
      */
     public void recordFailure(final HttpServletRequest request, final @Nullable String username) {
         val reserved = takeReservation(request);
+        authenticatedAddresses.invalidate(reserved.map(ThrottledSubmission::getKey).orElseGet(() -> newAttempt(request).getKey()));
         if (isEnabled()) {
             val failure = reserved
                 .map(attempt -> attempt.withId(UUID.randomUUID().toString()).withValue(ZonedDateTime.now(Clock.systemUTC())))
@@ -152,13 +172,32 @@ public class ClientAddressThrottle {
     }
 
     /**
-     * Give back the count of the attempt the request counted when it started, since it did not fail; nothing when the
-     * request counted none.
+     * Give back the count of the attempt the request counted when it started, since it did not fail, without telling
+     * whether its credentials were valid; nothing when the request counted none.
      *
      * @param request the request
      */
     public void giveBack(final HttpServletRequest request) {
-        takeReservation(request).ifPresent(getThrottledSubmissionsStore()::giveBack);
+        giveBack(request, false);
+    }
+
+    /**
+     * Give back the count of the attempt the request counted when it started, since it did not fail; nothing when the
+     * request counted none. When the caller tells that the request authenticated, the client address counts as one that
+     * authenticated on this node, so that its attempts in progress are held back at the threshold times the address
+     * concurrency factor rather than the threshold, until one fails. A request that counted no attempt, as when
+     * throttling is off or the request carried no credentials, never does, whatever the caller tells.
+     *
+     * @param request       the request
+     * @param authenticated whether the credentials of the request were valid
+     */
+    public void giveBack(final HttpServletRequest request, final boolean authenticated) {
+        takeReservation(request).ifPresent(attempt -> {
+            getThrottledSubmissionsStore().giveBack(attempt);
+            if (authenticated) {
+                authenticatedAddresses.put(attempt.getKey(), Boolean.TRUE);
+            }
+        });
     }
 
     /**

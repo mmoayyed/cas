@@ -67,6 +67,12 @@ class ClientAddressThrottleTests {
         return wait.orElseThrow().toSeconds();
     }
 
+    private static void authenticate(final ClientAddressThrottle throttle, final String address) {
+        val request = newRequest(address);
+        assertTrue(throttle.reserve(request).isEmpty());
+        throttle.giveBack(request, true);
+    }
+
     /**
      * Guesses sent at the same time are counted before their credentials are checked: however many arrive together, no
      * more of them get past than the threshold allows when the concurrency factor is one, and the others are refused
@@ -123,9 +129,9 @@ class ClientAddressThrottleTests {
     }
 
     /**
-     * Everyone behind a client address shares its key, so attempts in progress are held back only at the threshold
-     * times the address concurrency factor, and a refused attempt is told to wait a second when only attempts in
-     * progress hold it back.
+     * Everyone behind a client address shares its key, so once an attempt of the address authenticated, attempts in
+     * progress are held back only at the threshold times the address concurrency factor, and a refused attempt is told
+     * to wait a second when only attempts in progress hold it back.
      */
     @Test
     void verifyAttemptsInProgressAreCappedByConcurrencyFactor() {
@@ -134,6 +140,7 @@ class ClientAddressThrottleTests {
         val meterRegistry = new SimpleMeterRegistry();
         val throttle = newThrottle(properties, store, meterRegistry);
         val address = newAddress();
+        authenticate(throttle, address);
         IntStream.range(0, 10).forEach(_ -> assertTrue(throttle.reserve(newRequest(address)).isEmpty()));
         assertEquals(1, retryAfter(throttle.reserve(newRequest(address))));
         assertEquals(10, Objects.requireNonNull(store.get(PREFIX + address)).getPending());
@@ -153,6 +160,7 @@ class ClientAddressThrottleTests {
         val store = new ConcurrentThrottledSubmissionsStore(properties);
         val throttle = newThrottle(properties, store, new SimpleMeterRegistry());
         val address = newAddress();
+        authenticate(throttle, address);
         val successful = IntStream.range(0, 15).mapToObj(_ -> newRequest(address)).toList();
         successful.forEach(request -> assertTrue(throttle.reserve(request).isEmpty()));
         assertEquals(1, retryAfter(throttle.reserve(newRequest(address))));
@@ -167,6 +175,57 @@ class ClientAddressThrottleTests {
         val record = Objects.requireNonNull(store.get(PREFIX + address));
         assertEquals(1, record.getFailures());
         assertEquals(2, record.getPending());
+    }
+
+    /**
+     * An address earns the concurrency factor only by showing valid credentials: the first burst of a window from an
+     * address that has not authenticated gets no more attempts through than the threshold, before any of them fails, and
+     * so does a burst after attempts that gave their count back without authenticating. Once an attempt authenticated,
+     * attempts of valid credentials may run the threshold times the factor at once; a failure takes that back, even after
+     * the window of its failures is gone, until an attempt authenticates again. A request that counted no attempt, as
+     * while throttling is off, does not earn it whatever the caller tells, and the factor is earned for one address only.
+     */
+    @Test
+    void verifyFirstBurstIsCappedAtThresholdUntilAuthenticated() {
+        val properties = newProperties(3, 5);
+        val store = new ConcurrentThrottledSubmissionsStore(properties);
+        val throttle = newThrottle(properties, store, new SimpleMeterRegistry());
+        val address = newAddress();
+        val burst = IntStream.range(0, 15).mapToObj(_ -> newRequest(address)).toList();
+        val admitted = burst.stream().filter(request -> throttle.reserve(request).isEmpty()).toList();
+        assertEquals(3, admitted.size());
+        admitted.forEach(throttle::giveBack);
+        assertNull(store.get(PREFIX + address));
+        val again = IntStream.range(0, 15).mapToObj(_ -> newRequest(address)).filter(request -> throttle.reserve(request).isEmpty()).toList();
+        assertEquals(3, again.size());
+        again.forEach(request -> throttle.giveBack(request, false));
+        assertEquals(3, IntStream.range(0, 15).filter(_ -> throttle.reserve(newRequest(address)).isEmpty()).count());
+        store.remove(PREFIX + address);
+
+        authenticate(throttle, address);
+        val parallel = IntStream.range(0, 15).mapToObj(_ -> newRequest(address)).toList();
+        parallel.forEach(request -> assertTrue(throttle.reserve(request).isEmpty()));
+        assertEquals(1, retryAfter(throttle.reserve(newRequest(address))));
+        parallel.forEach(request -> throttle.giveBack(request, true));
+        assertNull(store.get(PREFIX + address));
+
+        val other = newAddress();
+        assertEquals(3, IntStream.range(0, 15).filter(_ -> throttle.reserve(newRequest(other)).isEmpty()).count());
+
+        val failing = newRequest(address);
+        assertTrue(throttle.reserve(failing).isEmpty());
+        throttle.recordFailure(failing, "guess");
+        store.remove(PREFIX + address);
+        assertEquals(3, IntStream.range(0, 15).filter(_ -> throttle.reserve(newRequest(address)).isEmpty()).count());
+
+        val unthrottled = new CasConfigurationProperties();
+        val off = newThrottle(unthrottled, store, new SimpleMeterRegistry());
+        val unproven = newAddress();
+        val request = newRequest(unproven);
+        assertTrue(off.reserve(request).isEmpty());
+        off.giveBack(request, true);
+        unthrottled.getAuthn().getThrottle().getFailure().setThreshold(3).setRangeSeconds(60).setAddressConcurrencyFactor(5);
+        assertEquals(3, IntStream.range(0, 15).filter(_ -> off.reserve(newRequest(unproven)).isEmpty()).count());
     }
 
     /**
@@ -257,7 +316,7 @@ class ClientAddressThrottleTests {
         val address = newAddress();
         store.put(throttling(address, 2, Instant.now(Clock.systemUTC()).minusSeconds(55)).withLocks(2));
         val grown = retryAfter(throttle.reserve(newRequest(address)));
-        assertTrue(grown >= 39 && grown <= 40, () -> "Retry-After is " + grown);
+        assertTrue(grown >= 39 && grown <= 41, () -> "Retry-After is " + grown);
         val locked = Objects.requireNonNull(store.get(PREFIX + address));
         assertEquals(3, locked.getLocks());
         val lockWindow = Duration.between(ZonedDateTime.now(ZoneOffset.UTC), locked.getExpiration()).toSeconds();

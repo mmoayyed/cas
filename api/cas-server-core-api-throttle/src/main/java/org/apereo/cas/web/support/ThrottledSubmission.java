@@ -94,6 +94,13 @@ public class ThrottledSubmission implements Serializable {
     private final int pending;
 
     /**
+     * When the newest of the attempts in progress was counted. Attempts in progress are dropped once no attempt was
+     * counted for the key for as long as its failure range, since a request that started that long ago has settled or
+     * never will, as one that crashed or whose node was lost.
+     */
+    private final ZonedDateTime lastReservation;
+
+    /**
      * The endpoint the last failure was submitted to.
      */
     private final String endpoint;

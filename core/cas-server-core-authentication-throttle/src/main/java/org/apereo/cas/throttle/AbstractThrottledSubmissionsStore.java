@@ -72,8 +72,9 @@ public abstract class AbstractThrottledSubmissionsStore<T extends ThrottledSubmi
      */
     @Override
     public void giveBack(final T submission) {
-        Optional.ofNullable(get(submission.getKey())).ifPresent(existing -> Optional.ofNullable(ThrottledSubmissionsStore.givenBack(existing))
-            .ifPresentOrElse(this::put, () -> remove(submission.getKey())));
+        Optional.ofNullable(get(submission.getKey())).ifPresent(existing ->
+            Optional.ofNullable(ThrottledSubmissionsStore.givenBack(existing, getFailureRange(submission)))
+                .ifPresentOrElse(this::put, () -> remove(submission.getKey())));
     }
 
     /**

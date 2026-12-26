@@ -84,7 +84,7 @@ public abstract class BaseMappableThrottledSubmissionsStore<T extends ThrottledS
      */
     @Override
     public void giveBack(final T submission) {
-        backingMap.computeIfPresent(submission.getKey(), (_, existing) -> ThrottledSubmissionsStore.givenBack(existing));
+        backingMap.computeIfPresent(submission.getKey(), (_, existing) -> ThrottledSubmissionsStore.givenBack(existing, getFailureRange(submission)));
     }
 
     /**

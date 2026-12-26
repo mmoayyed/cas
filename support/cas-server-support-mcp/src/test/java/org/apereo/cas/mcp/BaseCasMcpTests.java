@@ -114,7 +114,9 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
 /**
- * This is {@link BaseCasMcpTests}.
+ * This is {@link BaseCasMcpTests}. Failure throttling is on in every MCP context, with a threshold above the number of
+ * test methods that run at once: MockMvc requests share one client address, and until one of them authenticates, the
+ * MCP endpoint holds the requests of an address in progress at once back at the threshold.
  *
  * @author Misagh Moayyed
  * @since 8.1.0
@@ -133,7 +135,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
     "cas.monitor.endpoints.json.location=classpath:/McpUserDetails.json",
     "cas.authn.attribute-repository.stub.attributes.mail=casuser@apereo.org",
     "cas.authn.adaptive.policy.require-multifactor.mfa-dummy=198[.]51[.]100[.][0-9]+",
-    "cas.authn.throttle.failure.threshold=3",
+    "cas.authn.throttle.failure.threshold=50",
     "cas.authn.throttle.failure.range-seconds=10",
     "cas.authn.oauth.core.allowed-resources=https://cas\\\\.example\\\\.org/cas/mcp",
     "cas.authn.throttle.failure.throttle-window-seconds=PT5M"

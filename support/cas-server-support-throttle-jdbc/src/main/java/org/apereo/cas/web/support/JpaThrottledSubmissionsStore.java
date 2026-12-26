@@ -115,7 +115,7 @@ public class JpaThrottledSubmissionsStore extends AbstractThrottledSubmissionsSt
         inTransaction(submission.getKey(), () -> {
             val entity = findForUpdate(submission.getKey());
             if (entity != null) {
-                Optional.ofNullable(ThrottledSubmissionsStore.givenBack(toThrottledSubmission(entity)))
+                Optional.ofNullable(ThrottledSubmissionsStore.givenBack(toThrottledSubmission(entity), getFailureRange(submission)))
                     .ifPresentOrElse(remaining -> write(entity, remaining), () -> entityManager.remove(entity));
             }
             return null;
@@ -321,6 +321,7 @@ public class JpaThrottledSubmissionsStore extends AbstractThrottledSubmissionsSt
             .setFirstFailureDate(Optional.ofNullable(submission.getFirstFailure()).map(ZonedDateTime::toInstant).orElse(null))
             .setLocks(submission.getLocks())
             .setPending(submission.getPending())
+            .setLastReservationDate(Optional.ofNullable(submission.getLastReservation()).map(ZonedDateTime::toInstant).orElse(null))
             .setEndpoint(StringUtils.abbreviate(submission.getEndpoint(), MAX_COLUMN_LENGTH))
             .setNode(StringUtils.abbreviate(submission.getNode(), MAX_COLUMN_LENGTH))
             .setSubmissionDate(submission.getValue().toInstant())
@@ -344,6 +345,7 @@ public class JpaThrottledSubmissionsStore extends AbstractThrottledSubmissionsSt
             .firstFailure(Optional.ofNullable(entity.getFirstFailureDate()).map(date -> date.atZone(ZoneOffset.UTC)).orElse(null))
             .locks(entity.getLocks())
             .pending(entity.getPending())
+            .lastReservation(Optional.ofNullable(entity.getLastReservationDate()).map(date -> date.atZone(ZoneOffset.UTC)).orElse(null))
             .endpoint(entity.getEndpoint())
             .node(entity.getNode())
             .value(entity.getSubmissionDate().atZone(ZoneOffset.UTC))

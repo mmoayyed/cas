@@ -382,7 +382,9 @@ public abstract class BaseThrottledSubmissionHandlerInterceptorAdapterTests {
      * after that window that starts afresh and, given back, leaves the record of a key that was locked; a record left
      * counting nothing is removed, and a release removes the records that can no longer throttle anyone and keeps the
      * others; a record of a client address alone keeps the username its failures named, which finding or removing that
-     * username never matches. After each step the record counts the same failures, pending attempts and locks, and carries the same
+     * username never matches; attempts reserved and never settled stop counting once no attempt was reserved for the key
+     * for as long as the failure range, whether its window of failures has closed or a later failure opened a new one,
+     * while those reserved since are kept. After each step the record counts the same failures, pending attempts and locks, and carries the same
      * times. Attempts are dated a minute ahead and a tenth of the failure range apart, so that no record of the sequence
      * expires and every step falls in the window it is meant to, however long the failure range of the context is and
      * however slowly the store answers. Every test class of a throttle context runs it as {@code verifyStoreContract},
@@ -407,6 +409,8 @@ public abstract class BaseThrottledSubmissionHandlerInterceptorAdapterTests {
             val removable = key + ";removable";
             val stale = key + ";stale";
             val ofAddress = "admin;" + address;
+            val abandoned = key + ";abandoned";
+            val reopened = key + ";reopened";
             val range = AbstractThrottledSubmissionsStore.getFailureRange(casProperties).toMillis();
             val step = range / 10;
             val start = ZonedDateTime.now(ZoneOffset.UTC).plusMinutes(1).truncatedTo(ChronoUnit.MILLIS);
@@ -462,13 +466,47 @@ public abstract class BaseThrottledSubmissionHandlerInterceptorAdapterTests {
                 await().atMost(Duration.ofSeconds(30)).until(() -> store.get(stale) == null);
                 assertRecord(key, new Expected(0, 0, 1, renewedLock, null, afresh));
 
+                verifyAbandonedReservations(abandoned, reopened, username, address, start, range);
                 verifyAttemptedUsername(ofAddress, address, start, at.apply(step));
                 assertEquals(0, store.entries(0).count());
                 assertEquals(1, store.entries(1).count());
                 assertTrue(store.entries(Long.MAX_VALUE).map(ThrottledSubmission::getKey).toList().containsAll(List.of(key, ofAddress)));
             } finally {
-                List.of(key, removable, stale, ofAddress).forEach(store::remove);
+                List.of(key, removable, stale, ofAddress, abandoned, reopened).forEach(store::remove);
             }
+        }
+
+        /**
+         * Attempts reserved and never settled, as those of a request that crashed or of a node that was lost, stop
+         * holding the key back once no attempt was reserved for it for as long as the failure range: a key whose window
+         * closed with an abandoned attempt reserves again, and a key whose newer failure opened a window while an older
+         * attempt was still pending reserves within that window as if the abandoned attempt were not there. A failure
+         * recorded then counts none of them either, while an attempt reserved since is kept and given back. The record
+         * remembers when its newest attempt was reserved.
+         */
+        private void verifyAbandonedReservations(final String abandoned, final String reopened, final String username,
+                                                 final String address, final ZonedDateTime start, final long range) {
+            val step = range / 10;
+            val at = (LongFunction<ZonedDateTime>) offset -> start.plus(Duration.ofMillis(offset));
+            assertTrue(store.reserve(attempt(abandoned, username, address, start), 1));
+            assertFalse(store.reserve(attempt(abandoned, username, address, at.apply(step)), 1));
+            assertEquals(start.toInstant(), Objects.requireNonNull(store.get(abandoned)).getLastReservation().toInstant());
+            assertTrue(store.reserve(attempt(abandoned, username, address, at.apply(range + step)), 1));
+            assertRecord(abandoned, new Expected(0, 1, 0, null, null, at.apply(range + step)));
+            assertEquals(at.apply(range + step).toInstant(), Objects.requireNonNull(store.get(abandoned)).getLastReservation().toInstant());
+            store.recordFailure(attempt(abandoned, username, address, at.apply(2 * range + 2 * step)));
+            assertRecord(abandoned, new Expected(1, 0, 0, null, at.apply(2 * range + 2 * step), at.apply(2 * range + 2 * step)));
+
+            store.recordFailure(attempt(reopened, username, address, start));
+            assertTrue(store.reserve(attempt(reopened, username, address, at.apply(range - step)), 2));
+            assertRecord(reopened, new Expected(1, 1, 0, null, start, start));
+            store.recordFailure(attempt(reopened, username, address, at.apply(range + step)));
+            assertRecord(reopened, new Expected(1, 1, 0, null, at.apply(range + step), at.apply(range + step)));
+            assertTrue(store.reserve(attempt(reopened, username, address, at.apply(2 * range)), 2));
+            assertRecord(reopened, new Expected(1, 1, 0, null, at.apply(range + step), at.apply(range + step)));
+            assertFalse(store.reserve(attempt(reopened, username, address, at.apply(2 * range)), 2));
+            store.giveBack(attempt(reopened, username, address, at.apply(2 * range)));
+            assertRecord(reopened, new Expected(1, 0, 0, null, at.apply(range + step), at.apply(range + step)));
         }
 
         /**

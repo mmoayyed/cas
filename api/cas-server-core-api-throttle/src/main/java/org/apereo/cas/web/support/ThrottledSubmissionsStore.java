@@ -36,7 +36,8 @@ public interface ThrottledSubmissionsStore<T extends ThrottledSubmission> {
     /**
      * The failure to store in place of the key's current record, as {@link #mergedFailure(ThrottledSubmission,
      * ThrottledSubmission, Duration)} has it, for an attempt that may have been reserved before it was made: the failure
-     * of a reserved attempt is no longer in progress, so it counts as a failure instead of a pending attempt.
+     * of a reserved attempt is no longer in progress, so it counts as a failure instead of a pending attempt. Attempts in
+     * progress that no longer count (see {@link #getPending(ThrottledSubmission, Instant, Duration)}) are dropped.
      *
      * @param <T>        the submission type
      * @param submission the failure
@@ -52,12 +53,31 @@ public interface ThrottledSubmissionsStore<T extends ThrottledSubmission> {
             return (T) submission.withFailures(1).withFirstFailure(submission.getValue()).withLocks(0).withPending(0);
         }
         val windowOpen = getWindowEnd(existing, range).isAfter(submission.getValue().toInstant());
+        val pending = getPending(existing, submission.getValue().toInstant(), range);
         return (T) submission
             .withExpiration(existing.isStillInExpirationWindow() ? existing.getExpiration() : null)
-            .withPending(reserved ? Math.max(0, existing.getPending() - 1) : existing.getPending())
+            .withPending(reserved ? Math.max(0, pending - 1) : pending)
+            .withLastReservation(existing.getLastReservation())
             .withFailures(windowOpen ? existing.getFailures() + 1 : 1)
             .withFirstFailure(windowOpen ? getWindowStart(existing) : submission.getValue())
             .withLocks(existing.getLocks());
+    }
+
+    /**
+     * How many attempts of the submission's key are still in progress at the given time: its pending attempts, unless
+     * the newest of them was counted as long ago as the failure range, or the record does not tell when, in which case
+     * none. A request that started that long ago has settled or never will, as one that crashed or whose node was lost,
+     * so that attempts which were never settled stop holding the key back once the range has passed without another
+     * attempt; while attempts keep being counted, none of those in progress is dropped.
+     *
+     * @param submission the submission
+     * @param at         when the attempts are counted
+     * @param range      the failure range, how long an attempt in progress is counted at most
+     * @return the attempts in progress
+     */
+    static int getPending(final ThrottledSubmission submission, final Instant at, final Duration range) {
+        val lastReservation = submission.getLastReservation();
+        return lastReservation != null && lastReservation.toInstant().plus(range).isAfter(at) ? submission.getPending() : 0;
     }
 
     /**
@@ -266,7 +286,10 @@ public interface ThrottledSubmissionsStore<T extends ThrottledSubmission> {
      * its pending attempts together already reach the threshold: attempts made at the same time then cannot all pass
      * before the first of them fails. Pending attempts never throttle or lock the key by themselves. An attempt that
      * fails is settled as a failure (see {@link #recordFailure(ThrottledSubmission, boolean)}), and one that does not
-     * gives its count back (see {@link #giveBack(ThrottledSubmission)}).
+     * gives its count back (see {@link #giveBack(ThrottledSubmission)}). Attempts that are never settled, as those of a
+     * request that crashed or of a node that was lost, stop counting once no attempt was counted for the key for as long
+     * as its failure range (see {@link #getPending(ThrottledSubmission, Instant, Duration)}), so that they cannot hold
+     * the key back for good.
      *
      * @param submission the attempt
      * @param threshold  the most attempts a window may count
@@ -276,7 +299,9 @@ public interface ThrottledSubmissionsStore<T extends ThrottledSubmission> {
 
     /**
      * Give back the count of a reserved attempt that did not fail, in one operation: the key counts one pending attempt
-     * fewer, and a record left with no failures and no pending attempts, never locked and not locked now is removed.
+     * fewer, attempts in progress that no longer count (see {@link #getPending(ThrottledSubmission, Instant, Duration)})
+     * are dropped, and a record left with no failures and no pending attempts, never locked and not locked now is
+     * removed.
      *
      * @param submission the attempt
      */
@@ -285,7 +310,10 @@ public interface ThrottledSubmissionsStore<T extends ThrottledSubmission> {
     /**
      * The record to store when an attempt is reserved: the key's record counting one more pending attempt, starting afresh
      * when its window of failures has closed, or the attempt itself as the only pending one when the key has no record;
-     * nothing when the failures of the open window and the pending attempts already reach the threshold.
+     * nothing when the failures of the open window and the pending attempts already reach the threshold. Attempts in
+     * progress that no longer count at the time of the attempt (see
+     * {@link #getPending(ThrottledSubmission, Instant, Duration)}) are dropped, and the record remembers the attempt as
+     * the newest one counted.
      *
      * @param <T>        the submission type
      * @param submission the attempt
@@ -297,29 +325,34 @@ public interface ThrottledSubmissionsStore<T extends ThrottledSubmission> {
     @SuppressWarnings("unchecked")
     static <T extends ThrottledSubmission> @Nullable T reserved(final T submission, final @Nullable T existing,
                                                                final int threshold, final Duration range) {
+        val at = submission.getValue();
         if (existing == null) {
-            return (T) submission.withFailures(0).withFirstFailure(null).withLocks(0).withPending(1);
+            return (T) submission.withFailures(0).withFirstFailure(null).withLocks(0).withPending(1).withLastReservation(at);
         }
-        val windowOpen = getWindowEnd(existing, range).isAfter(submission.getValue().toInstant());
-        if ((windowOpen ? existing.getFailures() : 0) + existing.getPending() >= threshold) {
+        val windowOpen = getWindowEnd(existing, range).isAfter(at.toInstant());
+        val pending = getPending(existing, at.toInstant(), range);
+        if ((windowOpen ? existing.getFailures() : 0) + pending >= threshold) {
             return null;
         }
-        val counted = (T) existing.withPending(existing.getPending() + 1);
-        return windowOpen ? counted : (T) counted.withFailures(0).withFirstFailure(null).withValue(submission.getValue());
+        val lastReservation = Optional.ofNullable(existing.getLastReservation()).filter(last -> last.isAfter(at)).orElse(at);
+        val counted = (T) existing.withPending(pending + 1).withLastReservation(lastReservation);
+        return windowOpen ? counted : (T) counted.withFailures(0).withFirstFailure(null).withValue(at);
     }
 
     /**
      * The record to store when a reserved attempt gives its count back: the key's record counting one pending attempt
-     * fewer, or nothing when the record is left with no failures and no pending attempts, was never locked and is not
-     * locked now, so that it is removed.
+     * fewer, attempts in progress that no longer count now dropped (see
+     * {@link #getPending(ThrottledSubmission, Instant, Duration)}), or nothing when the record is left with no failures
+     * and no pending attempts, was never locked and is not locked now, so that it is removed.
      *
      * @param <T>      the submission type
      * @param existing the key's current record
+     * @param range    the failure range, how long an attempt in progress is counted at most
      * @return the record to store, or null to remove it
      */
     @SuppressWarnings("unchecked")
-    static <T extends ThrottledSubmission> @Nullable T givenBack(final T existing) {
-        val pending = Math.max(0, existing.getPending() - 1);
+    static <T extends ThrottledSubmission> @Nullable T givenBack(final T existing, final Duration range) {
+        val pending = Math.max(0, getPending(existing, Instant.now(Clock.systemUTC()), range) - 1);
         if (pending == 0 && existing.getFailures() == 0 && existing.getLocks() == 0 && !existing.isStillInExpirationWindow()) {
             return null;
         }

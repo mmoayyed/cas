@@ -9,7 +9,9 @@ import org.apache.commons.lang3.Strings;
 import org.jspecify.annotations.Nullable;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
+import org.springframework.security.authentication.AuthenticationTrustResolverImpl;
 import org.springframework.security.core.AuthenticationException;
+import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.web.authentication.www.BasicAuthenticationConverter;
 import org.springframework.security.web.util.matcher.RequestMatcher;
 import org.springframework.web.filter.OncePerRequestFilter;
@@ -27,7 +29,9 @@ import jakarta.servlet.http.HttpServletResponse;
  * when the login form refuses its credentials; a request without credentials, and HTTP Basic credentials sent to
  * protocol endpoints or to endpoints that throttle their failed logins on their own, which check them on their own,
  * are not counted. A login is counted before its credentials are checked and gives its count back when it does not
- * fail, so that guesses sent at the same time cannot all be checked before the first of them fails.
+ * fail, so that guesses sent at the same time cannot all be checked before the first of them fails; a login that gives
+ * its count back tells whether it authenticated, as the security context then holds an authentication that is not
+ * anonymous, so that only an address that showed valid credentials earns the address concurrency factor.
  *
  * @author Misagh Moayyed
  * @since 8.2.0
@@ -84,7 +88,8 @@ public class CasAdministrativeLoginThrottleFilter extends OncePerRequestFilter {
             if (response.getStatus() == HttpStatus.UNAUTHORIZED.value() || Boolean.TRUE.equals(request.getAttribute(REQUEST_ATTRIBUTE_FAILED_LOGIN))) {
                 throttle.recordFailure(request, attemptedUser(request));
             } else {
-                throttle.giveBack(request);
+                throttle.giveBack(request, new AuthenticationTrustResolverImpl()
+                    .isAuthenticated(SecurityContextHolder.getContextHolderStrategy().getContext().getAuthentication()));
             }
         }
     }

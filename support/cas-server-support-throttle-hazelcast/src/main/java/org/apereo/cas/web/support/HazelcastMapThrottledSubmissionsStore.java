@@ -122,8 +122,9 @@ public class HazelcastMapThrottledSubmissionsStore<T extends ThrottledSubmission
     @Override
     public void giveBack(final T submission) {
         withKeyLocked(submission.getKey(), () -> {
-            Optional.ofNullable(get(submission.getKey())).ifPresent(existing -> Optional.ofNullable(ThrottledSubmissionsStore.givenBack(existing))
-                .ifPresentOrElse(this::put, () -> remove(submission.getKey())));
+            Optional.ofNullable(get(submission.getKey())).ifPresent(existing ->
+                Optional.ofNullable(ThrottledSubmissionsStore.givenBack(existing, getFailureRange(submission)))
+                    .ifPresentOrElse(this::put, () -> remove(submission.getKey())));
             return null;
         });
     }

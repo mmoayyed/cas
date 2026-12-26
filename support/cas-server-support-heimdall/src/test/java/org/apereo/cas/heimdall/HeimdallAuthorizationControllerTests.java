@@ -3,6 +3,8 @@ package org.apereo.cas.heimdall;
 import module java.base;
 import org.apereo.cas.authentication.Authentication;
 import org.apereo.cas.authentication.AuthenticationManager;
+import org.apereo.cas.config.CasCoreAuditAutoConfiguration;
+import org.apereo.cas.config.CasThrottlingAutoConfiguration;
 import org.apereo.cas.configuration.CasConfigurationProperties;
 import org.apereo.cas.heimdall.authzen.AuthZenAction;
 import org.apereo.cas.heimdall.authzen.AuthZenResource;
@@ -33,6 +35,9 @@ import org.apereo.cas.util.DateTimeUtils;
 import org.apereo.cas.util.EncodingUtils;
 import org.apereo.cas.util.MockWebServer;
 import org.apereo.cas.util.RandomUtils;
+import org.apereo.cas.web.support.ThrottledSubmission;
+import org.apereo.cas.web.support.ThrottledSubmissionHandlerInterceptor;
+import org.apereo.cas.web.support.ThrottledSubmissionsStore;
 import com.github.benmanes.caffeine.cache.LoadingCache;
 import com.nimbusds.jose.JWSAlgorithm;
 import com.nimbusds.jose.jwk.Curve;
@@ -55,6 +60,7 @@ import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
+import org.springframework.boot.autoconfigure.ImportAutoConfiguration;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
@@ -65,6 +71,7 @@ import org.springframework.http.MediaType;
 import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
+import org.springframework.test.web.servlet.request.RequestPostProcessor;
 import java.security.cert.X509Certificate;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
@@ -579,6 +586,32 @@ class HeimdallAuthorizationControllerTests {
             .andExpect(status().isUnauthorized());
     }
 
+    /**
+     * Authentication throttling is told how a client's secret fared on the request, so that the failures count under
+     * the client address and client id, and for the client id from every address: a refused secret names the client as
+     * the username that failed, a valid one as the username that authenticated. A client id that names no registered
+     * client is not told, so that it counts for the client address alone and never against a user of that name.
+     *
+     * @throws Throwable the throwable
+     */
+    @Test
+    void verifyAuthZenClientCredentialsAreToldToThrottling() throws Throwable {
+        val registeredService = newOidcRegisteredService("heimdall-" + UUID.randomUUID());
+        val credentials = clientCredentials(registeredService, UUID.randomUUID().toString());
+        val authenticated = mockMvc.perform(authZenRequest(credentials)).andExpect(status().isOk()).andReturn().getRequest();
+        assertEquals(Set.of(registeredService.getClientId()), ThrottledSubmissionHandlerInterceptor.getAuthenticatedUsernames(authenticated));
+        assertTrue(ThrottledSubmissionHandlerInterceptor.getFailedUsernames(authenticated).isEmpty());
+
+        val refused = mockMvc.perform(authZenRequest("Basic " + EncodingUtils.encodeBase64(registeredService.getClientId() + ":wrong")))
+            .andExpect(status().isUnauthorized()).andReturn().getRequest();
+        assertEquals(Set.of(registeredService.getClientId()), ThrottledSubmissionHandlerInterceptor.getFailedUsernames(refused));
+        assertTrue(ThrottledSubmissionHandlerInterceptor.getAuthenticatedUsernames(refused).isEmpty());
+
+        val unknown = mockMvc.perform(authZenRequest("Basic " + EncodingUtils.encodeBase64("unknown-" + UUID.randomUUID() + ":wrong")))
+            .andExpect(status().isUnauthorized()).andReturn().getRequest();
+        assertTrue(ThrottledSubmissionHandlerInterceptor.getFailedUsernames(unknown).isEmpty());
+    }
+
     @Test
     void verifyAuthZenIgnoresUnknownFields() throws Throwable {
         val body = """
@@ -1035,6 +1068,66 @@ class HeimdallAuthorizationControllerTests {
             } finally {
                 ticketRegistry.deleteTicket(token.getId());
             }
+        }
+    }
+
+    /**
+     * With authentication throttling on, the client id of an AuthZEN caller is not an account: refused client secrets
+     * count under the client address and the client id alone, so that more refusals than the account threshold, from as
+     * many addresses, do not lock the client out from another address, while the client stays throttled at the address
+     * that failed. Refused CAS user passwords on {@code /heimdall/authorize} still count for the user from every address.
+     */
+    @Nested
+    @ImportAutoConfiguration({CasCoreAuditAutoConfiguration.class, CasThrottlingAutoConfiguration.class})
+    @TestPropertySource(properties = {
+        "cas.authn.throttle.failure.threshold=2",
+        "cas.authn.throttle.failure.range-seconds=60",
+        "cas.authn.throttle.failure.account-threshold=3",
+        "cas.authn.throttle.failure.account-range-seconds=60"
+    })
+    class ThrottlingTests {
+        @Autowired
+        @Qualifier(ThrottledSubmissionsStore.BEAN_NAME)
+        private ThrottledSubmissionsStore<ThrottledSubmission> throttledSubmissionsStore;
+
+        @Test
+        void verifyClientIdIsNotLockedFromEveryAddress() throws Throwable {
+            val registeredService = newOidcRegisteredService("heimdall-" + UUID.randomUUID());
+            val credentials = clientCredentials(registeredService, UUID.randomUUID().toString());
+            val guess = "Basic " + EncodingUtils.encodeBase64(registeredService.getClientId() + ":guess");
+            for (var i = 1; i <= 12; i++) {
+                mockMvc.perform(authZenRequest(guess).with(fromAddress("10.71.0." + i))).andExpect(status().isUnauthorized());
+            }
+            assertNull(throttledSubmissionsStore.get(ThrottledSubmission.ACCOUNT_KEY_PREFIX + registeredService.getClientId()));
+            mockMvc.perform(authZenRequest(credentials).with(fromAddress("10.71.1.1")))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.decision").value(true));
+            mockMvc.perform(authZenRequest(guess).with(fromAddress("10.71.0.1"))).andExpect(status().isUnauthorized());
+            mockMvc.perform(authZenRequest(guess).with(fromAddress("10.71.0.1"))).andExpect(status().isTooManyRequests());
+        }
+
+        @Test
+        void verifyUserIsLockedFromEveryAddress() throws Throwable {
+            val username = "heimdall-user-" + UUID.randomUUID();
+            val guess = "Basic " + EncodingUtils.encodeBase64(username + ":guess");
+            for (var i = 1; i <= 3; i++) {
+                mockMvc.perform(authorizeRequest(guess).with(fromAddress("10.72.0." + i))).andExpect(status().isUnauthorized());
+            }
+            assertEquals(3, Objects.requireNonNull(throttledSubmissionsStore.get(ThrottledSubmission.ACCOUNT_KEY_PREFIX + username)).getFailures());
+            mockMvc.perform(authorizeRequest(guess).with(fromAddress("10.72.1.1"))).andExpect(status().isTooManyRequests());
+        }
+
+        private static MockHttpServletRequestBuilder authorizeRequest(final String authorizationHeader) {
+            return post("/heimdall/authorize").contentType(MediaType.APPLICATION_JSON)
+                .content(AuthorizationRequest.builder().uri("/api/basic").method("POST").namespace("API_BASIC").build().toJson())
+                .header(HttpHeaders.AUTHORIZATION, authorizationHeader);
+        }
+
+        private static RequestPostProcessor fromAddress(final String address) {
+            return request -> {
+                request.setRemoteAddr(address);
+                return request;
+            };
         }
     }
 

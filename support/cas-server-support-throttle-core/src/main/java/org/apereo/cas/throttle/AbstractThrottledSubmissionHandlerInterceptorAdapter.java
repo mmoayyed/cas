@@ -446,8 +446,10 @@ public abstract class AbstractThrottledSubmissionHandlerInterceptorAdapter
 
     /**
      * The username the throttle keys on: for a request starting the login flow with HTTP Basic credentials,
-     * which Basic authentication checks there, the username of those credentials; otherwise the configured
-     * username parameter. The username is normalized as LDAP string preparation does (RFC 4518), keeping its case;
+     * which Basic authentication checks there, the username of those credentials; for a request whose credentials a
+     * filter of the throttling plan names, such as the HTTP Basic credentials that SAML2 ECP and Heimdall check on their
+     * own, the username it names; otherwise the configured username parameter. The username is normalized as LDAP string
+     * preparation does (RFC 4518), keeping its case;
      * the key folds it further, see {@link ThrottledRequestFilter#foldUsername(String)}. A username that carries more
      * than the account whose credentials the request checks, such as the {@code surrogate+primary} syntax of surrogate
      * authentication, is resolved to that account by the resolvers of the throttling plan.
@@ -457,16 +459,38 @@ public abstract class AbstractThrottledSubmissionHandlerInterceptorAdapter
      */
     protected @Nullable String getUsernameParameterFromRequest(final HttpServletRequest request) {
         val throttle = getConfigurationContext().getCasProperties().getAuthn().getThrottle().getCore();
-        val basicUsername = ThrottledRequestFilter.getBasicLoginUsername(request);
-        val username = ThrottledRequestFilter.normalizeUsername(basicUsername != null
-            ? basicUsername
-            : request.getParameter(StringUtils.defaultIfBlank(throttle.getUsernameParameter(), "username")));
         val plan = Optional.ofNullable(getConfigurationContext().getAuthenticationThrottlingExecutionPlan())
             .map(ObjectProvider::getIfAvailable)
             .orElse(null);
+        val credentialUsername = Optional.ofNullable(ThrottledRequestFilter.getBasicLoginUsername(request))
+            .or(() -> Optional.ofNullable(plan).map(found -> found.getAuthenticationThrottleFilter().getUsername(request)))
+            .orElse(null);
+        val username = ThrottledRequestFilter.normalizeUsername(credentialUsername != null
+            ? credentialUsername
+            : request.getParameter(StringUtils.defaultIfBlank(throttle.getUsernameParameter(), "username")));
         return StringUtils.isBlank(username) || plan == null
             ? username
             : ThrottledRequestFilter.normalizeUsername(plan.resolveUsername(request, username));
+    }
+
+    /**
+     * Whether the failures of the username the throttle keys the request on also count from every client address: for
+     * a username the request names in a username parameter or in HTTP Basic credentials that start the login flow,
+     * always; for a username a filter of the throttling plan names, as that filter tells
+     * (see {@link ThrottledRequestFilter#isAccountUsername(HttpServletRequest)}), so that the client id of an AuthZEN
+     * caller counts under the client address alone and cannot be locked out from every address.
+     *
+     * @param request the request
+     * @return true if the failures of the request's username count from every client address
+     */
+    protected boolean isAccountUsername(final HttpServletRequest request) {
+        if (ThrottledRequestFilter.getBasicLoginUsername(request) != null) {
+            return true;
+        }
+        return Optional.ofNullable(getConfigurationContext().getAuthenticationThrottlingExecutionPlan())
+            .map(ObjectProvider::getIfAvailable)
+            .map(plan -> plan.getAuthenticationThrottleFilter().isAccountUsername(request))
+            .orElse(Boolean.TRUE);
     }
 
     protected void recordAuditAction(final HttpServletRequest request, final String actionName) {

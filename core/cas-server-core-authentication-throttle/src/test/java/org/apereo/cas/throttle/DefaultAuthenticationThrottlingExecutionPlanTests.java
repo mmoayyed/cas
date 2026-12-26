@@ -3,13 +3,17 @@ package org.apereo.cas.throttle;
 import module java.base;
 import lombok.val;
 import org.apache.commons.lang3.StringUtils;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.web.servlet.HandlerInterceptor;
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
@@ -33,6 +37,57 @@ class DefaultAuthenticationThrottlingExecutionPlanTests {
 
         request.setMethod(HttpMethod.POST.name());
         assertTrue(plan.getAuthenticationThrottleFilter().supports(request, response));
+    }
+
+    /**
+     * The filter of the plan names the username the first registered filter names for a request, and none when no
+     * filter names one.
+     */
+    @Test
+    void verifyFilterNamesUsernameOfFirstFilterThatNamesOne() {
+        val plan = new DefaultAuthenticationThrottlingExecutionPlan();
+        val request = new MockHttpServletRequest(HttpMethod.POST.name(), "/cas/ecp");
+        request.addHeader(HttpHeaders.AUTHORIZATION, "Basic Y2FzdXNlcjpNZWxsb24=");
+        plan.registerAuthenticationThrottleFilter(ThrottledRequestFilter.httpPost());
+        assertNull(plan.getAuthenticationThrottleFilter().getUsername(request));
+        plan.registerAuthenticationThrottleFilter(ThrottledRequestFilter.httpBasic(candidate -> candidate.getRequestURI().endsWith("/other")));
+        plan.registerAuthenticationThrottleFilter(ThrottledRequestFilter.httpBasic(candidate -> candidate.getRequestURI().endsWith("/ecp")));
+        assertEquals("casuser", plan.getAuthenticationThrottleFilter().getUsername(request));
+        assertTrue(plan.getAuthenticationThrottleFilter().supports(request, new MockHttpServletResponse()));
+    }
+
+    /**
+     * The filter of the plan tells whether the username it names is an account as the filter that names it does: a
+     * filter that names a client id says it is not, while a request whose username no filter names, such as a login
+     * form submission, counts as an account.
+     */
+    @Test
+    void verifyFilterTellsAccountOfFilterThatNamesUsername() {
+        val plan = new DefaultAuthenticationThrottlingExecutionPlan();
+        val clients = new ThrottledRequestFilter() {
+            @Override
+            public boolean supports(final HttpServletRequest request, final HttpServletResponse response) {
+                return request.getRequestURI().endsWith("/authzen");
+            }
+
+            @Override
+            public @Nullable String getUsername(final HttpServletRequest request) {
+                return request.getRequestURI().endsWith("/authzen") ? "client" : null;
+            }
+
+            @Override
+            public boolean isAccountUsername(final HttpServletRequest request) {
+                return false;
+            }
+        };
+        plan.registerAuthenticationThrottleFilter(ThrottledRequestFilter.httpPost()).registerAuthenticationThrottleFilter(clients);
+        val form = new MockHttpServletRequest(HttpMethod.POST.name(), "/cas/login");
+        form.addParameter("username", "casuser");
+        assertTrue(ThrottledRequestFilter.httpPost().isAccountUsername(form));
+        assertTrue(plan.getAuthenticationThrottleFilter().isAccountUsername(form));
+        val authZen = new MockHttpServletRequest(HttpMethod.POST.name(), "/cas/heimdall/authzen");
+        assertEquals("client", plan.getAuthenticationThrottleFilter().getUsername(authZen));
+        assertFalse(plan.getAuthenticationThrottleFilter().isAccountUsername(authZen));
     }
 
     /**
