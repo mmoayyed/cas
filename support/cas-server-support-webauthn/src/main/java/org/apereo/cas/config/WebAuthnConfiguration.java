@@ -628,6 +628,11 @@ class WebAuthnConfiguration {
             public CasWebSecurityConfigurer<HttpSecurity> webAuthnProtocolEndpointConfigurer() {
                 return new CasWebSecurityConfigurer<>() {
                     @Override
+                    public List<String> getLoginEndpoints() {
+                        return List.of(BaseWebAuthnController.BASE_ENDPOINT_WEBAUTHN + "/**");
+                    }
+
+                    @Override
                     public List<String> getCsrfProtectedEndpoints() {
                         return List.of(BaseWebAuthnController.BASE_ENDPOINT_WEBAUTHN + "/**");
                     }

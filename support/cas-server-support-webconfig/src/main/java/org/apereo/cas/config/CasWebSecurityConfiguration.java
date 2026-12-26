@@ -13,6 +13,7 @@ import org.apereo.cas.util.serialization.JacksonObjectMapperFactory;
 import org.apereo.cas.util.spring.boot.ConditionalOnFeatureEnabled;
 import org.apereo.cas.web.CasWebSecurityConfigurer;
 import org.apereo.cas.web.flow.CasWebflowConstants;
+import org.apereo.cas.web.security.CasSecurityContextRepository;
 import org.apereo.cas.web.security.CasWebSecurityConfigurerAdapter;
 import org.apereo.cas.web.security.CasWebflowSecurityContextRepository;
 import org.apereo.cas.web.support.ThrottledSubmissionsStore;
@@ -126,15 +127,16 @@ class CasWebSecurityConfiguration {
         @RefreshScope(proxyMode = ScopedProxyMode.DEFAULT)
         public SecurityContextRepository securityContextRepository(
             final ConfigurableApplicationContext applicationContext,
+            final ObjectProvider<List<CasWebSecurityConfigurer>> configurersList,
             @Qualifier("loginFlowUrlHandler")
             final FlowUrlHandler loginFlowUrlHandler,
             @Qualifier("loginFlowExecutor")
             final FlowExecutor loginFlowExecutor) {
-            return new DelegatingSecurityContextRepository(
+            return new CasSecurityContextRepository(new DelegatingSecurityContextRepository(
                 new RequestAttributeSecurityContextRepository(),
                 new HttpSessionSecurityContextRepository(),
                 new CasWebflowSecurityContextRepository(applicationContext)
-            );
+            ), configurersList);
         }
 
         @Bean

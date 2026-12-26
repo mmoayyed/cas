@@ -4,6 +4,8 @@ import module java.base;
 import org.apereo.cas.authentication.CoreAuthenticationTestUtils;
 import org.apereo.cas.test.CasTestExtension;
 import org.apereo.cas.util.MockRequestContext;
+import org.apereo.cas.util.spring.SecurityContextUtils;
+import org.apereo.cas.web.CasWebSecurityConfigurer;
 import org.apereo.cas.web.flow.CasDefaultFlowUrlHandler;
 import org.apereo.cas.web.flow.CasWebflowConstants;
 import org.apereo.cas.web.flow.executor.CasFlowExecutor;
@@ -19,7 +21,13 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.context.ConfigurableApplicationContext;
 import org.springframework.context.annotation.Bean;
+import org.springframework.mock.web.MockHttpServletRequest;
+import org.springframework.mock.web.MockHttpServletResponse;
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.config.annotation.web.builders.HttpSecurity;
+import org.springframework.security.core.context.SecurityContextImpl;
 import org.springframework.security.core.userdetails.User;
+import org.springframework.security.web.context.HttpRequestResponseHolder;
 import org.springframework.security.web.context.SecurityContextRepository;
 import org.springframework.webflow.core.collection.LocalAttributeMap;
 import org.springframework.webflow.execution.FlowExecution;
@@ -64,6 +72,7 @@ class CasWebflowSecurityContextRepositoryTests {
     void verifyWebflowAuthenticated() throws Exception {
         val requestContext = MockRequestContext.create(applicationContext);
         requestContext.setParameter(CasWebflowConstants.PARAMETER_FLOW_EXECUTION_KEY, UUID.randomUUID().toString());
+        requestContext.getHttpServletRequest().setRequestURI("/login-endpoint/register");
         assertTrue(securityContextRepository.containsContext(requestContext.getHttpServletRequest()));
         val secContext = securityContextRepository.loadDeferredContext(requestContext.getHttpServletRequest()).get();
         val principal = (User) secContext.getAuthentication().getPrincipal();
@@ -74,8 +83,58 @@ class CasWebflowSecurityContextRepositoryTests {
             .anyMatch(auth -> "ROLE_USER".equalsIgnoreCase(auth.getAuthority())));
     }
 
+    /**
+     * The user of a login that is in progress is only known to the endpoints of that login, whether the request names the
+     * webflow or belongs to an HTTP session a login page has put the user in. Users who signed in are known everywhere.
+     */
+    @Test
+    void verifyLoginInProgressIsLimitedToLoginEndpoints() throws Exception {
+        val webflowRequest = new MockHttpServletRequest("GET", "/actuator/env");
+        webflowRequest.setParameter(CasWebflowConstants.PARAMETER_FLOW_EXECUTION_KEY, UUID.randomUUID().toString());
+        assertNotAuthenticated(webflowRequest);
+
+        val sessionRequest = new MockHttpServletRequest("GET", "/actuator/env");
+        val response = new MockHttpServletResponse();
+        val loginContext = SecurityContextUtils.createSecurityContext(
+            CoreAuthenticationTestUtils.getPrincipal(USERNAME), sessionRequest);
+        securityContextRepository.saveContext(loginContext, sessionRequest, response);
+        val session = sessionRequest.getSession();
+        assertNotAuthenticated(sessionRequest);
+
+        val loginRequest = new MockHttpServletRequest("GET", "/login-endpoint/register");
+        loginRequest.setSession(session);
+        assertTrue(securityContextRepository.containsContext(loginRequest));
+        assertEquals(USERNAME, securityContextRepository.loadDeferredContext(loginRequest).get().getAuthentication().getName());
+
+        val signedInRequest = new MockHttpServletRequest("GET", "/actuator/env");
+        val signedInContext = new SecurityContextImpl(new UsernamePasswordAuthenticationToken("admin", "password", List.of()));
+        securityContextRepository.saveContext(signedInContext, signedInRequest, response);
+        assertTrue(securityContextRepository.containsContext(signedInRequest));
+        assertSame(signedInContext, securityContextRepository.loadDeferredContext(signedInRequest).get());
+    }
+
+    private void assertNotAuthenticated(final MockHttpServletRequest request) {
+        assertFalse(securityContextRepository.containsContext(request));
+        val deferredContext = securityContextRepository.loadDeferredContext(request);
+        assertNull(deferredContext.get().getAuthentication());
+        assertSame(deferredContext.get(), deferredContext.get());
+        assertTrue(deferredContext.isGenerated());
+        val holder = new HttpRequestResponseHolder(request, new MockHttpServletResponse());
+        assertNull(securityContextRepository.loadContext(holder).getAuthentication());
+    }
+
     @TestConfiguration(proxyBeanMethods = false)
     static class WebflowTestConfiguration {
+        @Bean
+        public CasWebSecurityConfigurer<HttpSecurity> loginEndpointConfigurer() {
+            return new CasWebSecurityConfigurer<>() {
+                @Override
+                public List<String> getLoginEndpoints() {
+                    return List.of("/login-endpoint/**");
+                }
+            };
+        }
+
         @Bean
         public FlowExecutor loginFlowExecutor() {
             val conversationScope = new LocalAttributeMap<>();

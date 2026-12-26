@@ -76,6 +76,17 @@ public interface CasWebSecurityConfigurer<T> extends Ordered, DisposableBean {
     }
 
     /**
+     * The endpoints that the pages of a CAS login call for the user who is signing in, as path patterns, such as those that
+     * register the device of the user before the login is complete. Spring Security knows that user on these endpoints
+     * only. Everywhere else a CAS login that is in progress, or has ended, does not count as an authenticated user.
+     *
+     * @return the path patterns
+     */
+    default List<String> getLoginEndpoints() {
+        return List.of();
+    }
+
+    /**
      * Configure.
      *
      * @param object the object

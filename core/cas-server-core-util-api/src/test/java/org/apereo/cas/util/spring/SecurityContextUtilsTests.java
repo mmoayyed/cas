@@ -7,6 +7,8 @@ import lombok.val;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.springframework.mock.web.MockHttpServletRequest;
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.core.context.SecurityContextImpl;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
@@ -26,6 +28,7 @@ class SecurityContextUtilsTests {
         val context = SecurityContextUtils.createSecurityContext(principal, new MockHttpServletRequest());
         assertTrue(context.getAuthentication().isAuthenticated());
         assertEquals("id", context.getAuthentication().getName());
+        assertTrue(SecurityContextUtils.isLoginSecurityContext(context));
     }
 
     @Test
@@ -40,5 +43,12 @@ class SecurityContextUtilsTests {
         val context = SecurityContextUtils.createSecurityContext(ticket, new MockHttpServletRequest());
         assertTrue(context.getAuthentication().isAuthenticated());
         assertEquals("id", context.getAuthentication().getName());
+    }
+
+    @Test
+    void verifyOtherContexts() {
+        assertFalse(SecurityContextUtils.isLoginSecurityContext(new SecurityContextImpl()));
+        assertFalse(SecurityContextUtils.isLoginSecurityContext(
+            new SecurityContextImpl(new UsernamePasswordAuthenticationToken("casuser", "Mellon", List.of()))));
     }
 }

@@ -120,6 +120,8 @@ class WebAuthnControllerMvcTests {
         /* Ensure security context does not interfere with actuator endpoint security */
         mvc.perform(get("/cas/actuator/env"))
             .andExpect(status().isUnauthorized());
+        mvc.perform(get("/cas/actuator/env").session((MockHttpSession) csrfResult.getRequest().getSession()))
+            .andExpect(status().isUnauthorized());
         mvc.perform(get("/cas/actuator/env")
                 .with(httpBasic("hello", "world")))
             .andExpect(status().isUnauthorized());

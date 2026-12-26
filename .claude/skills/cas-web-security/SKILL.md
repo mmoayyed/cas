@@ -17,6 +17,13 @@ in `cas-mcp-server`.
   once, with the `casCsrfTokenRepository` bean and `CasCsrfTokenRequestHandler` (accepts the token masked or raw). CIBA
   verification is declared this way by `oidcProtocolEndpointConfigurer`.
 
+## Users of a login in progress
+
+- `SecurityContextUtils.createSecurityContext` stands for the user of a CAS login, from its first step on and before
+  multifactor authentication. `CasSecurityContextRepository` hides it everywhere except on the paths that a configurer
+  declares with `getLoginEndpoints()` (WebAuthn declares its own). Declare a path there only when the pages of a login call
+  it, and never treat that user as signed in; tests that need a signed-in user must use another kind of authentication.
+
 ## Authentication entry points
 
 - Palantir's CAS login (`CasPalantirCasAuthenticationConfiguration`, `Palantir.cas-authentication`) shares the single

@@ -60,6 +60,18 @@ public class SecurityContextUtils {
         return context;
     }
 
+    /**
+     * Whether the security context was created here, for the user of a CAS login. Such a login may not be complete, so its
+     * security context does not stand for a user who has signed in.
+     *
+     * @param context the security context
+     * @return true or false
+     */
+    public static boolean isLoginSecurityContext(final SecurityContext context) {
+        val authentication = context.getAuthentication();
+        return authentication != null && authentication.getCredentials() instanceof SecurityContextCredential;
+    }
+
     @Getter
     @RequiredArgsConstructor
     private static final class SecurityContextCredential implements Credential {
