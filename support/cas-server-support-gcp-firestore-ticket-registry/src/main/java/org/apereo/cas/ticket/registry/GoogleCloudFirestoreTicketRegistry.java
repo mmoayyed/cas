@@ -194,7 +194,7 @@ public class GoogleCloudFirestoreTicketRegistry extends AbstractTicketRegistry {
             .mapToLong(Unchecked.toLongFunction(definition -> {
                 val collection = getTicketCollectionInstanceByMetadata(definition);
                 val query = firestore.collection(collection)
-                    .whereEqualTo("principal", digestIdentifier(principalId))
+                    .whereEqualTo("principal", digestPrincipalIdentifier(principalId))
                     .get()
                     .get();
                 val documents = query.getDocuments();
@@ -257,18 +257,32 @@ public class GoogleCloudFirestoreTicketRegistry extends AbstractTicketRegistry {
 
     @Override
     public long countSessionsFor(final String principalId) {
-        return getSessionsFor(principalId).count();
+        try (val sessions = streamSessionsOf(principalId)) {
+            return sessions.count();
+        }
     }
 
+    /**
+     * Get the unexpired sessions of the principal id exactly, case included: the principal field matches every spelling
+     * of it, as counting and removing tickets do, and a session listed for another principal whose id only differs in
+     * case would hand out its ticket-granting ticket.
+     *
+     * @param principalId the principal id
+     * @return the sessions
+     */
     @Override
     public Stream<? extends Ticket> getSessionsFor(final String principalId) {
+        return streamSessionsOf(principalId).filter(ticket -> isTicketIssuedTo(ticket, principalId));
+    }
+
+    private Stream<? extends Ticket> streamSessionsOf(final String principalId) {
         val ticketDefinitions = ticketCatalog.findTicketImplementations(TicketGrantingTicket.class);
         return ticketDefinitions
             .stream()
             .flatMap(definition -> FunctionUtils.doUnchecked(() -> {
                 val collection = getTicketCollectionInstanceByMetadata(definition);
                 val spliterator = firestore.collection(collection).whereEqualTo("principal",
-                    digestIdentifier(principalId)).get().get().spliterator();
+                    digestPrincipalIdentifier(principalId)).get().get().spliterator();
                 return StreamSupport.stream(spliterator, false);
             }))
             .map(document -> document.toObject(GoogleCloudFirestoreTicketDocument.class))
@@ -282,7 +296,8 @@ public class GoogleCloudFirestoreTicketRegistry extends AbstractTicketRegistry {
     /**
      * The decoded tickets of one type that belong to a principal are read through the index on the principal of that
      * type's collection, as {@link #getSessionsFor(String)} does for sessions; any other query is answered as every
-     * registry answers it.
+     * registry answers it. The index holds the principal in lower case, so the tickets are matched against the principal
+     * again, exactly when the criteria ask for it.
      *
      * @param criteria the criteria
      * @return the results
@@ -297,7 +312,7 @@ public class GoogleCloudFirestoreTicketRegistry extends AbstractTicketRegistry {
         return FunctionUtils.doUnchecked(() -> {
             val collection = getTicketCollectionInstanceByMetadata(definition);
             val documents = firestore.collection(collection)
-                .whereEqualTo("principal", digestIdentifier(criteria.getPrincipal()))
+                .whereEqualTo("principal", digestPrincipalIdentifier(criteria.getPrincipal()))
                 .get()
                 .get()
                 .getDocuments();
@@ -308,6 +323,7 @@ public class GoogleCloudFirestoreTicketRegistry extends AbstractTicketRegistry {
                 .map(document -> decodeTicket(deserializeTicket(document.getJson(), document.getType())))
                 .filter(Objects::nonNull)
                 .filter(ticket -> !ticket.isExpired())
+                .filter(criteria::matchesPrincipal)
                 .limit(criteria.getCount() > 0 ? criteria.getCount() : Long.MAX_VALUE)
                 .collect(Collectors.toList());
         });
@@ -416,7 +432,7 @@ public class GoogleCloudFirestoreTicketRegistry extends AbstractTicketRegistry {
             .prefix(digestIdentifier(ticket.getPrefix()))
             .ticketId(encTicket.getId())
             .json(json)
-            .principal(digestIdentifier(principal))
+            .principal(digestPrincipalIdentifier(principal))
             .attributes(collectAndDigestTicketAttributes(ticket))
             .expireAt(expireAt)
             .service(ticket instanceof final ServiceAwareTicket sat && Objects.nonNull(sat.getService()) ? sat.getService().getId() : StringUtils.EMPTY)

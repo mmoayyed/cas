@@ -7,12 +7,15 @@ import org.apereo.cas.support.events.logout.CasRequestSingleLogoutEvent;
 import org.apereo.cas.support.events.ticket.CasTicketGrantingTicketDestroyedEvent;
 import org.apereo.cas.ticket.AuthenticationAwareTicket;
 import org.apereo.cas.ticket.EncodedTicket;
+import org.apereo.cas.ticket.ExpirationPolicy;
+import org.apereo.cas.ticket.IdleExpirationPolicy;
 import org.apereo.cas.ticket.InvalidTicketException;
 import org.apereo.cas.ticket.ServiceAwareTicket;
 import org.apereo.cas.ticket.ServiceTicket;
 import org.apereo.cas.ticket.Ticket;
 import org.apereo.cas.ticket.TicketCatalog;
 import org.apereo.cas.ticket.TicketGrantingTicket;
+import org.apereo.cas.ticket.expiration.BaseDelegatingExpirationPolicy;
 import org.apereo.cas.ticket.proxy.ProxyGrantingTicket;
 import org.apereo.cas.ticket.serialization.TicketSerializationManager;
 import org.apereo.cas.util.CollectionUtils;
@@ -46,6 +49,8 @@ import org.springframework.context.ApplicationContext;
 @AllArgsConstructor
 public abstract class AbstractTicketRegistry implements TicketRegistry {
 
+    private static final int UNKNOWN_EXPIRATION_IN_YEARS = 100;
+
     private static final String TICKET_ENCRYPTION_LOG_MESSAGE = "Ticket encryption is not enabled. Falling back to default behavior";
 
     @Setter
@@ -63,6 +68,65 @@ public abstract class AbstractTicketRegistry implements TicketRegistry {
             ? Optional.ofNullable(authenticationAwareTicket.getAuthentication())
             .map(auth -> auth.getPrincipal().getId()).orElse(StringUtils.EMPTY)
             : StringUtils.EMPTY;
+    }
+
+    /**
+     * The principal id as registries that index tickets by principal store it and look it up: in lower case, so that
+     * counting, removing and querying the tickets of a principal match every spelling of it, and digested when tickets
+     * are encrypted. Lookups that hand out sessions, such as {@link #getSessionsFor(String)}, and queries that ask for
+     * the exact principal ({@link TicketRegistryQueryCriteria#isExactPrincipal()}) match the principal id of the decoded
+     * tickets exactly on top of it.
+     *
+     * @param principalId the principal id
+     * @return the principal key, blank for a blank principal id
+     */
+    protected String digestPrincipalIdentifier(final String principalId) {
+        return StringUtils.isBlank(principalId) ? principalId : digestIdentifier(principalId.toLowerCase(Locale.ROOT));
+    }
+
+    /**
+     * Whether the ticket was issued to the principal id exactly, case included, as sessions handed out for a principal
+     * must be.
+     *
+     * @param ticket      the ticket
+     * @param principalId the principal id
+     * @return true if the ticket's principal id is the given one
+     */
+    protected static boolean isTicketIssuedTo(final @Nullable Ticket ticket, final String principalId) {
+        return ticket instanceof final AuthenticationAwareTicket aat && aat.getAuthentication() != null
+            && Strings.CS.equals(aat.getAuthentication().getPrincipal().getId(), principalId);
+    }
+
+    /**
+     * The earliest time the ticket expires unless it is used again: now for a ticket that is already expired, such as
+     * one marked expired or out of uses, otherwise the earlier of its maximum and its idle expiration time, looking
+     * through a delegating policy, such as the remember-me policy, at the policy it hands the ticket to. A policy that
+     * gives neither time is taken to expire a hundred years from now. Stores that filter or expire tickets by a time kept
+     * next to an encoded ticket, which cannot tell whether it expired, keep this one.
+     *
+     * @param ticket the ticket
+     * @return the expiration time
+     */
+    public static ZonedDateTime getEarliestExpirationTime(final Ticket ticket) {
+        val now = ZonedDateTime.now(Clock.systemUTC());
+        if (ticket.isExpired()) {
+            return now;
+        }
+        val policy = ticket.getExpirationPolicy();
+        return Stream.of(policy.toMaximumExpirationTime(ticket), getIdleExpirationTime(policy, ticket))
+            .filter(Objects::nonNull)
+            .min(Comparator.comparing(ZonedDateTime::toInstant))
+            .orElseGet(() -> now.plusYears(UNKNOWN_EXPIRATION_IN_YEARS));
+    }
+
+    private static @Nullable ZonedDateTime getIdleExpirationTime(final ExpirationPolicy policy, final Ticket ticket) {
+        if (policy instanceof final BaseDelegatingExpirationPolicy delegating
+            && ticket instanceof final AuthenticationAwareTicket authenticationAware) {
+            return delegating.getExpirationPolicyFor(authenticationAware)
+                .map(delegate -> getIdleExpirationTime(delegate, ticket))
+                .orElse(null);
+        }
+        return policy instanceof final IdleExpirationPolicy idle ? idle.getIdleExpirationTime(ticket) : null;
     }
 
     protected Map collectAndDigestTicketAttributes(final Ticket ticket) {
@@ -216,7 +280,7 @@ public abstract class AbstractTicketRegistry implements TicketRegistry {
     public long countSessionsFor(final String principalId) {
         val ticketPredicate = (Predicate<Ticket>) t -> {
             if (t instanceof final TicketGrantingTicket ticket) {
-                return ticket.getAuthentication().getPrincipal().getId().equalsIgnoreCase(principalId);
+                return Strings.CI.equals(ticket.getAuthentication().getPrincipal().getId(), principalId);
             }
             return false;
         };

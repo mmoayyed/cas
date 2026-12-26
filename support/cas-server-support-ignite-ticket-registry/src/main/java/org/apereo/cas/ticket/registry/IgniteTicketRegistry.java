@@ -69,7 +69,7 @@ public class IgniteTicketRegistry extends AbstractTicketRegistry implements Disp
         val expirationTime = ticket.getExpirationPolicy().toMaximumExpirationTime(ticket);
         val entry = Tuple.create()
             .set("type", metadata.getImplementationClass().getName())
-            .set("principal", digestIdentifier(getPrincipalIdFrom(ticket)))
+            .set("principal", digestPrincipalIdentifier(getPrincipalIdFrom(ticket)))
             .set("prefix", metadata.getPrefix())
             .set("expire_at", expirationTime != null ? expirationTime.toLocalDateTime() : null)
             .set("attributes", attributesEncoded);
@@ -233,21 +233,34 @@ public class IgniteTicketRegistry extends AbstractTicketRegistry implements Disp
             .sum();
     }
 
+    /**
+     * Get the unexpired sessions of the principal id exactly, case included: the principal column matches every
+     * spelling of it, as counting and removing tickets do, and a session listed for another principal whose id only
+     * differs in case would hand out its ticket-granting ticket.
+     *
+     * @param principalId the principal id
+     * @return the sessions
+     */
     @Override
     public Stream<? extends Ticket> getSessionsFor(final String principalId) {
+        return streamSessionsOf(principalId).filter(ticket -> isTicketIssuedTo(ticket, principalId));
+    }
+
+    private Stream<? extends Ticket> streamSessionsOf(final String principalId) {
         val metadata = ticketCatalog.findTicketDefinition(TicketGrantingTicket.class).orElseThrow();
         val sql = "SELECT * FROM %s where principal=?".formatted(metadata.getProperties().getStorageName());
-        try (val resultSet = ignite.sql().execute(null, sql, digestIdentifier(principalId))) {
+        try (val resultSet = ignite.sql().execute(null, sql, digestPrincipalIdentifier(principalId))) {
             val payloads = new ArrayList<byte[]>();
             resultSet.forEachRemaining(row -> payloads.add(row.bytesValue("ticket")));
-            return decodeTickets(payloads);
+            return decodeTickets(payloads).filter(ticket -> !ticket.isExpired());
         }
     }
 
     /**
      * The decoded tickets of one type that belong to a principal are read through the index on the principal of that
      * type's table, as {@link #getSessionsFor(String)} does for sessions; any other query is answered as every
-     * registry answers it.
+     * registry answers it. The index holds the principal in lower case, so the tickets are matched against the principal
+     * again, exactly when the criteria ask for it.
      *
      * @param criteria the criteria
      * @return the results
@@ -261,7 +274,7 @@ public class IgniteTicketRegistry extends AbstractTicketRegistry implements Disp
         }
         val sql = "SELECT * FROM %s where principal=?".formatted(definition.getProperties().getStorageName());
         val payloads = new ArrayList<byte[]>();
-        try (val resultSet = ignite.sql().execute(null, sql, digestIdentifier(criteria.getPrincipal()))) {
+        try (val resultSet = ignite.sql().execute(null, sql, digestPrincipalIdentifier(criteria.getPrincipal()))) {
             resultSet.forEachRemaining(row -> payloads.add(row.bytesValue("ticket")));
         }
         try (val tickets = decodeTickets(payloads)) {
@@ -269,6 +282,7 @@ public class IgniteTicketRegistry extends AbstractTicketRegistry implements Disp
                 .map(Ticket.class::cast)
                 .filter(Objects::nonNull)
                 .filter(ticket -> !ticket.isExpired())
+                .filter(criteria::matchesPrincipal)
                 .limit(criteria.getCount() > 0 ? criteria.getCount() : Long.MAX_VALUE)
                 .collect(Collectors.toList());
         }
@@ -276,7 +290,9 @@ public class IgniteTicketRegistry extends AbstractTicketRegistry implements Disp
 
     @Override
     public long countSessionsFor(final String principalId) {
-        return getSessionsFor(principalId).count();
+        try (val sessions = streamSessionsOf(principalId)) {
+            return sessions.count();
+        }
     }
 
     @Override
@@ -285,7 +301,7 @@ public class IgniteTicketRegistry extends AbstractTicketRegistry implements Disp
             .stream()
             .mapToLong(ticketDefinition -> {
                 val sql = "DELETE FROM %s where principal=?".formatted(ticketDefinition.getProperties().getStorageName());
-                try (val rs = ignite.sql().execute(null, sql, digestIdentifier(principalId))) {
+                try (val rs = ignite.sql().execute(null, sql, digestPrincipalIdentifier(principalId))) {
                     return rs.affectedRows();
                 }
             })

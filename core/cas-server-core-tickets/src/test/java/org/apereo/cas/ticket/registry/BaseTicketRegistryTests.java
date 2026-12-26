@@ -475,6 +475,115 @@ public abstract class BaseTicketRegistryTests {
         }
     }
 
+    /**
+     * Counting, removing and querying the tickets of a principal match every spelling of the principal id, as the
+     * unique-principal policy relies on, while the sessions handed out for a principal, and the tickets of a query that
+     * asks for the exact principal, decoded whether or not decoding is asked, are those of the principal id exactly,
+     * case included.
+     */
+    @RepeatedTest(2)
+    @Transactional(transactionManager = TicketRegistry.TICKET_TRANSACTION_MANAGER, readOnly = false)
+    void verifyPrincipalSpelledInAnotherCase() throws Throwable {
+        assumeTrue(canTicketRegistryIterate(), "Ticket registry %s does not support iteration".formatted(getClass().getName()));
+        assumeTrue(canTicketRegistryDelete());
+        val principal = "CasUser-" + UUID.randomUUID();
+        val otherSpelling = principal.toUpperCase(Locale.ROOT);
+        val ticketGrantingTicketId = TICKET_GRANTING_TICKET_ID_GENERATOR.getNewTicketId(TicketGrantingTicket.PREFIX);
+        ticketRegistry.addTicket(new TicketGrantingTicketImpl(ticketGrantingTicketId,
+            CoreAuthenticationTestUtils.getAuthentication(principal), NeverExpiresExpirationPolicy.INSTANCE));
+        val otherTicketGrantingTicketId = TICKET_GRANTING_TICKET_ID_GENERATOR.getNewTicketId(TicketGrantingTicket.PREFIX);
+        ticketRegistry.addTicket(new TicketGrantingTicketImpl(otherTicketGrantingTicketId,
+            CoreAuthenticationTestUtils.getAuthentication(otherSpelling), NeverExpiresExpirationPolicy.INSTANCE));
+        val message = "useEncryption[" + useEncryption + ']';
+
+        for (val spelling : List.of(principal, otherSpelling)) {
+            try (val sessions = ticketRegistry.getSessionsFor(spelling)) {
+                val found = sessions.toList();
+                assertEquals(1, found.size(), () -> "Sessions of " + spelling + ". " + message);
+                assertTrue(found.stream().allMatch(ticket -> ticket instanceof final TicketGrantingTicket tgt
+                    && spelling.equals(tgt.getAuthentication().getPrincipal().getId())), () -> "Sessions of " + spelling + ". " + message);
+            }
+            assertEquals(2, ticketRegistry.countSessionsFor(spelling), () -> "Count of sessions of " + spelling + ". " + message);
+            for (val decode : List.of(Boolean.TRUE, Boolean.FALSE)) {
+                val results = ticketRegistry.query(new TicketRegistryQueryCriteria()
+                    .setType(TicketGrantingTicket.PREFIX)
+                    .setPrincipal(spelling)
+                    .setDecode(decode));
+                assertEquals(2, results.size(), () -> "Query of " + spelling + ". decode[" + decode + "], " + message);
+                val exact = ticketRegistry.query(new TicketRegistryQueryCriteria()
+                    .setType(TicketGrantingTicket.PREFIX)
+                    .setPrincipal(spelling)
+                    .setExactPrincipal(true)
+                    .setDecode(decode)
+                    .setCount(1));
+                assertEquals(1, exact.size(), () -> "Exact query of " + spelling + ". decode[" + decode + "], " + message);
+                assertTrue(exact.stream().allMatch(ticket -> ticket instanceof final TicketGrantingTicket tgt
+                    && spelling.equals(tgt.getAuthentication().getPrincipal().getId())),
+                    () -> "Exact query of " + spelling + ". decode[" + decode + "], " + message);
+            }
+        }
+        assertTrue(ticketRegistry.query(new TicketRegistryQueryCriteria()
+            .setType(TicketGrantingTicket.PREFIX)
+            .setPrincipal(principal.toLowerCase(Locale.ROOT))
+            .setExactPrincipal(true)).isEmpty(), () -> "Exact query of a spelling no ticket was issued to. " + message);
+        try (val sessions = ticketRegistry.getSessionsFor(principal.toLowerCase(Locale.ROOT))) {
+            assertEquals(0, sessions.count(), () -> "Sessions of a spelling no ticket was issued to. " + message);
+        }
+        assertTrue(ticketRegistry.deleteTicketsFor(otherSpelling) > 0, () -> "Removal of every spelling. " + message);
+        assertNull(ticketRegistry.getTicket(ticketGrantingTicketId), () -> "Ticket of the first spelling. " + message);
+        assertNull(ticketRegistry.getTicket(otherTicketGrantingTicketId), () -> "Ticket of the other spelling. " + message);
+        assertEquals(0, ticketRegistry.countSessionsFor(principal), () -> "Count of sessions after removal. " + message);
+    }
+
+    /**
+     * A ticket whose idle timeout passes after it is stored, while its maximum lifetime is far away, is left out of every
+     * query, decoded or not, and the number of tickets asked for is counted among the tickets that are kept.
+     */
+    @RepeatedTest(2)
+    void verifyQueryLeavesOutTicketsThatExpireWhenIdle() throws Throwable {
+        assumeTrue(canTicketRegistryIterate(), "Ticket registry %s does not support iteration".formatted(getClass().getName()));
+        val principal = UUID.randomUUID().toString();
+        val validTicketId = TICKET_GRANTING_TICKET_ID_GENERATOR.getNewTicketId(TicketGrantingTicket.PREFIX);
+        ticketRegistry.addTicket(new TicketGrantingTicketImpl(validTicketId,
+            CoreAuthenticationTestUtils.getAuthentication(principal), NeverExpiresExpirationPolicy.INSTANCE));
+        val expiringTickets = new ArrayList<TicketGrantingTicket>();
+        for (var i = 0; i < 5; i++) {
+            val expiringTicket = new TicketGrantingTicketImpl(TICKET_GRANTING_TICKET_ID_GENERATOR.getNewTicketId(TicketGrantingTicket.PREFIX),
+                CoreAuthenticationTestUtils.getAuthentication(principal), new TimeoutExpirationPolicy(getExpiringTicketTimeToLive()));
+            ticketRegistry.addTicket(expiringTicket);
+            expiringTickets.add(expiringTicket);
+        }
+        val criteria = new TicketRegistryQueryCriteria().setType(TicketGrantingTicket.PREFIX);
+        val storedForms = new HashMap<Boolean, List<Serializable>>();
+        for (val decode : List.of(Boolean.TRUE, Boolean.FALSE)) {
+            val message = "decode[" + decode + "], useEncryption[" + useEncryption + ']';
+            val forms = new ArrayList<Serializable>(ticketRegistry.query(criteria.withPrincipal(principal).withDecode(decode)));
+            assertEquals(expiringTickets.size() + 1, forms.size(), () -> "Query of valid tickets by principal. " + message);
+            val validForm = ticketRegistry.query(criteria.withId(validTicketId).withDecode(decode));
+            assertEquals(1, validForm.size(), () -> "Query of a valid ticket by id. " + message);
+            forms.removeAll(validForm);
+            assertEquals(expiringTickets.size(), forms.size(), () -> "Forms of the expiring tickets. " + message);
+            storedForms.put(decode, forms);
+        }
+
+        await().atMost(Duration.ofSeconds(getExpiringTicketTimeToLive() + 15L)).until(() -> expiringTickets.stream().allMatch(ticket ->
+            ticket.isExpired() && ZonedDateTime.now(Clock.systemUTC()).isAfter(ticket.getLastTimeUsed().plusSeconds(getExpiringTicketTimeToLive() + 1))));
+
+        for (val decode : List.of(Boolean.TRUE, Boolean.FALSE)) {
+            val query = criteria.withDecode(decode);
+            val message = "decode[" + decode + "], useEncryption[" + useEncryption + ']';
+            val expired = storedForms.get(decode);
+            assertEquals(1, ticketRegistry.query(query.withPrincipal(principal)).size(), () -> "Query of tickets by principal. " + message);
+            val limitedOfPrincipal = ticketRegistry.query(query.withPrincipal(principal).withCount(1));
+            assertEquals(1, limitedOfPrincipal.size(), () -> "Limited query of tickets by principal. " + message);
+            assertTrue(limitedOfPrincipal.stream().noneMatch(expired::contains), () -> "Limited query of tickets by principal. " + message);
+            assertTrue(ticketRegistry.query(query).stream().noneMatch(expired::contains), () -> "Query of tickets by type. " + message);
+            val limitedOfType = ticketRegistry.query(query.withCount(1));
+            assertEquals(1, limitedOfType.size(), () -> "Limited query of tickets by type. " + message);
+            assertTrue(limitedOfType.stream().noneMatch(expired::contains), () -> "Limited query of tickets by type. " + message);
+        }
+    }
+
     @RepeatedTest(2)
     void verifyGetExistingTicketWithImproperClass() throws Throwable {
         val ticketGrantingTicketId = TestTicketIdentifiers.generate().ticketGrantingTicketId();

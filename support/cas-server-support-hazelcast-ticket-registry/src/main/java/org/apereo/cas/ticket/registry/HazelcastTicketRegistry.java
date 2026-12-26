@@ -88,7 +88,7 @@ public class HazelcastTicketRegistry extends AbstractTicketRegistry {
         if (ticketMap != null) {
             val holder = HazelcastTicketDocument
                 .builder()
-                .principal(digestPrincipal(getPrincipalIdFrom(ticket)))
+                .principal(digestPrincipalIdentifier(getPrincipalIdFrom(ticket)))
                 .ticket(SerializationUtils.serialize(encTicket))
                 .service(ticket instanceof final ServiceAwareTicket sat && Objects.nonNull(sat.getService()) ? digestIdentifier(sat.getService().getId()) : null)
                 .attributes(TicketGrantingTicket.PREFIX.equals(metadata.getPrefix()) ? collectAttributeEntries(ticket) : ArrayUtils.EMPTY_STRING_ARRAY)
@@ -175,7 +175,7 @@ public class HazelcastTicketRegistry extends AbstractTicketRegistry {
     @Override
     public long countSessionsFor(final String principalId) {
         val ticketMap = getTicketMapInstanceByPrefix(TicketGrantingTicket.PREFIX);
-        return ticketMap != null ? ticketMap.aggregate(Aggregators.count(), Predicates.equal("principal", digestPrincipal(principalId))) : 0;
+        return ticketMap != null ? ticketMap.aggregate(Aggregators.count(), Predicates.equal("principal", digestPrincipalIdentifier(principalId))) : 0;
     }
 
     @Override
@@ -227,7 +227,7 @@ public class HazelcastTicketRegistry extends AbstractTicketRegistry {
      */
     @Override
     public long deleteTicketsFor(final String principalId) {
-        val predicate = Predicates.<String, HazelcastTicketDocument>equal("principal", digestPrincipal(principalId));
+        val predicate = Predicates.<String, HazelcastTicketDocument>equal("principal", digestPrincipalIdentifier(principalId));
         return getTicketMapInstances(AuthenticationAwareTicket.class)
             .mapToLong(ticketMap -> countRemovals(ticketMap.executeOnEntries(new HazelcastTicketDocumentRemovalProcessor(), predicate)))
             .sum();
@@ -291,7 +291,9 @@ public class HazelcastTicketRegistry extends AbstractTicketRegistry {
     }
 
     /**
-     * Finds the sessions of the principal through the principal index, matching the principal id regardless of case.
+     * Finds the sessions of the principal through the principal index, which matches the principal id regardless of
+     * case, and hands out those of the principal id exactly, case included: a session listed for another principal
+     * whose id only differs in case would hand out its ticket-granting ticket.
      *
      * @param principalId the principal id
      * @return the sessions
@@ -302,17 +304,22 @@ public class HazelcastTicketRegistry extends AbstractTicketRegistry {
         if (ticketMap == null) {
             return Stream.empty();
         }
-        return ticketMap.values(Predicates.equal("principal", digestPrincipal(principalId)))
+        return ticketMap.values(Predicates.equal("principal", digestPrincipalIdentifier(principalId)))
             .stream()
             .map(this::toTicket)
             .filter(Objects::nonNull)
-            .filter(ticket -> !ticket.isExpired());
+            .filter(ticket -> !ticket.isExpired())
+            .filter(ticket -> isTicketIssuedTo(ticket, principalId));
     }
 
     /**
      * Answers a query from the map of the asked ticket type alone: the ticket with the asked id, if it belongs to the asked
      * principal, the tickets of the asked principal through the principal index, or else every ticket of the map, read a
-     * batch at a time. Expired tickets are left out.
+     * batch at a time. Expired tickets are left out in both forms: an entry outlives the idle expiration of its ticket,
+     * since its time to live follows the maximum lifetime, and an encoded ticket cannot tell whether it expired, so every
+     * ticket is decoded to check it, and returned as stored when decoding is not asked. The principal index holds the
+     * principal in lower case, so the decoded tickets are matched against the principal again, exactly when the criteria
+     * ask for it.
      *
      * @param criteria the criteria
      * @return the tickets, decoded when asked
@@ -326,14 +333,17 @@ public class HazelcastTicketRegistry extends AbstractTicketRegistry {
         val documents = StringUtils.isNotBlank(criteria.getId())
             ? Stream.ofNullable(ticketMap.get(digestIdentifier(criteria.getId())))
                 .filter(document -> StringUtils.isBlank(criteria.getPrincipal())
-                    || Objects.equals(digestPrincipal(criteria.getPrincipal()), document.getPrincipal()))
+                    || Objects.equals(digestPrincipalIdentifier(criteria.getPrincipal()), document.getPrincipal()))
             : StringUtils.isNotBlank(criteria.getPrincipal())
-                ? ticketMap.values(Predicates.equal("principal", digestPrincipal(criteria.getPrincipal()))).stream()
+                ? ticketMap.values(Predicates.equal("principal", digestPrincipalIdentifier(criteria.getPrincipal()))).stream()
                 : streamTicketDocuments(ticketMap);
         return documents
-            .map(document -> criteria.isDecode() ? toTicket(document) : SerializationUtils.deserialize(document.getTicket(), Ticket.class))
-            .filter(Objects::nonNull)
-            .filter(ticket -> !ticket.isExpired())
+            .<Ticket>mapMulti((document, results) -> {
+                val ticket = toTicket(document);
+                if (ticket != null && !ticket.isExpired() && criteria.matchesPrincipal(ticket)) {
+                    results.accept(criteria.isDecode() ? ticket : SerializationUtils.deserialize(document.getTicket(), Ticket.class));
+                }
+            })
             .limit(criteria.getCount() > 0 ? criteria.getCount() : Long.MAX_VALUE)
             .collect(Collectors.toList());
     }
@@ -423,16 +433,6 @@ public class HazelcastTicketRegistry extends AbstractTicketRegistry {
             }
         }
         return documents.stream();
-    }
-
-    /**
-     * Digest of the principal id in lower case, so principals are stored and looked up regardless of case.
-     *
-     * @param principalId the principal id
-     * @return the digested principal id
-     */
-    private String digestPrincipal(final String principalId) {
-        return digestIdentifier(StringUtils.lowerCase(principalId, Locale.ENGLISH));
     }
 
     /**

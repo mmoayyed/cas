@@ -1,7 +1,6 @@
 package org.apereo.cas.ticket.registry;
 
 import module java.base;
-import org.apereo.cas.ticket.AuthenticationAwareTicket;
 import org.apereo.cas.ticket.EncodedTicket;
 import org.apereo.cas.ticket.ServiceTicket;
 import org.apereo.cas.ticket.Ticket;
@@ -20,7 +19,6 @@ import org.apereo.cas.util.crypto.CipherExecutor;
 import lombok.extern.slf4j.Slf4j;
 import lombok.val;
 import org.apache.commons.lang3.StringUtils;
-import org.apache.commons.lang3.Strings;
 import org.springframework.context.ApplicationContext;
 
 /**
@@ -159,7 +157,6 @@ public abstract class AbstractMapBasedTicketRegistry extends AbstractTicketRegis
      */
     @Override
     public List<? extends Serializable> query(final TicketRegistryQueryCriteria criteria) {
-        val matchPrincipal = StringUtils.isNotBlank(criteria.getPrincipal());
         return getMapInstance()
             .values()
             .parallelStream()
@@ -167,17 +164,12 @@ public abstract class AbstractMapBasedTicketRegistry extends AbstractTicketRegis
                 && (StringUtils.isBlank(criteria.getId()) || digestIdentifier(criteria.getId()).equals(ticket.getId())))
             .<Ticket>mapMulti((stored, results) -> {
                 val ticket = decodeTicket(stored);
-                if (ticket != null && !ticket.isExpired() && (!matchPrincipal || isTicketOfPrincipal(ticket, criteria.getPrincipal()))) {
+                if (ticket != null && !ticket.isExpired() && criteria.matchesPrincipal(ticket)) {
                     results.accept(criteria.isDecode() ? ticket : stored);
                 }
             })
             .limit(criteria.getCount() > 0 ? criteria.getCount() : Long.MAX_VALUE)
             .collect(Collectors.toList());
-    }
-
-    private static boolean isTicketOfPrincipal(final Ticket ticket, final String principal) {
-        return ticket instanceof final AuthenticationAwareTicket aat && aat.getAuthentication() != null
-            && Strings.CI.equals(principal, aat.getAuthentication().getPrincipal().getId());
     }
 
     /**

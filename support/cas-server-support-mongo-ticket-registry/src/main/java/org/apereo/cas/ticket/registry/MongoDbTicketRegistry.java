@@ -215,6 +215,14 @@ public class MongoDbTicketRegistry extends AbstractTicketRegistry {
             .filter(ticket -> !ticket.isExpired());
     }
 
+    /**
+     * Get the unexpired sessions of the principal id exactly, case included: the principal field matches every spelling
+     * of it, as counting and removing tickets do, and a session listed for another principal whose id only differs in
+     * case would hand out its ticket-granting ticket.
+     *
+     * @param principalId the principal id
+     * @return the sessions
+     */
     @Override
     public Stream<? extends Ticket> getSessionsFor(final String principalId) {
         val collectionNames = getTicketCollectionNames(getSessionTicketDefinitions(ticketCatalog));
@@ -222,7 +230,8 @@ public class MongoDbTicketRegistry extends AbstractTicketRegistry {
             () -> includeTicketContent(buildTicketQuery(buildPrincipalCriteria(principalId), buildUnexpiredTicketCriteria())))
             .map(this::decodeTicketFromDocument)
             .filter(Objects::nonNull)
-            .filter(ticket -> !ticket.isExpired());
+            .filter(ticket -> !ticket.isExpired())
+            .filter(ticket -> isTicketIssuedTo(ticket, principalId));
     }
 
     @Override
@@ -298,8 +307,11 @@ public class MongoDbTicketRegistry extends AbstractTicketRegistry {
 
     /**
      * Find the tickets of a type, decoded, or else as their id and principal. Documents whose expiration date has passed
-     * are left out in both forms, since the database removes them only some time after that date; decoded tickets are
-     * also checked against their own expiration policy.
+     * are left out in both forms, since the database removes them only some time after that date. That date does not
+     * follow the idle expiration of a ticket, so every ticket is also decoded and checked against its own expiration
+     * policy, in both forms, and the number of tickets asked for is counted among those that remain. The principal field
+     * holds the principal in lower case, so the decoded tickets are matched against the principal again, exactly when the
+     * criteria ask for it.
      *
      * @param criteria the criteria
      * @return the tickets, or their ids and principals
@@ -317,27 +329,26 @@ public class MongoDbTicketRegistry extends AbstractTicketRegistry {
         if (StringUtils.isNotBlank(criteria.getPrincipal())) {
             queryCriteria.add(buildPrincipalCriteria(criteria.getPrincipal()));
         }
-        val maxResults = criteria.getCount();
         try (val documentStream = streamTicketDocuments(getTicketCollectionNames(ticketDefinitions),
             () -> {
-                val query = limitQuery(buildTicketQuery(queryCriteria), maxResults);
+                val query = buildTicketQuery(queryCriteria);
                 if (criteria.isDecode()) {
                     return includeTicketContent(query);
                 }
-                query.fields()
-                    .include(MongoDbTicketDocument.FIELD_NAME_ID, MongoDbTicketDocument.FIELD_NAME_PRINCIPAL);
+                query.fields().include(MongoDbTicketDocument.FIELD_NAME_ID, MongoDbTicketDocument.FIELD_NAME_PRINCIPAL,
+                    MongoDbTicketDocument.FIELD_NAME_JSON, MongoDbTicketDocument.FIELD_NAME_TYPE);
                 return query;
             })) {
-            val limitedDocumentStream = maxResults > 0 ? documentStream.limit(maxResults) : documentStream;
-            return limitedDocumentStream
-                .map(document -> {
-                    if (criteria.isDecode()) {
-                        val ticket = decodeTicketFromDocument(document);
-                        return ticket != null && !ticket.isExpired() ? ticket : null;
+            return documentStream
+                .<Serializable>mapMulti((document, results) -> {
+                    val ticket = decodeTicketFromDocument(document);
+                    if (ticket != null && !ticket.isExpired() && criteria.matchesPrincipal(ticket)) {
+                        results.accept(criteria.isDecode()
+                            ? ticket
+                            : "%s:%s".formatted(document.getTicketId(), StringUtils.defaultIfBlank(document.getPrincipal(), "N/A")));
                     }
-                    return "%s:%s".formatted(document.getTicketId(), StringUtils.defaultIfBlank(document.getPrincipal(), "N/A"));
                 })
-                .filter(Objects::nonNull)
+                .limit(criteria.getCount() > 0 ? criteria.getCount() : Long.MAX_VALUE)
                 .collect(Collectors.toList());
         }
     }
@@ -395,7 +406,7 @@ public class MongoDbTicketRegistry extends AbstractTicketRegistry {
     }
 
     protected Criteria buildPrincipalCriteria(final String principalId) {
-        return Criteria.where(MongoDbTicketDocument.FIELD_NAME_PRINCIPAL).is(digestIdentifier(principalId));
+        return Criteria.where(MongoDbTicketDocument.FIELD_NAME_PRINCIPAL).is(digestPrincipalIdentifier(principalId));
     }
 
     protected Criteria buildUnexpiredTicketCriteria() {
@@ -432,7 +443,7 @@ public class MongoDbTicketRegistry extends AbstractTicketRegistry {
             .type(encTicket.getClass().getName())
             .ticketId(encTicket.getId())
             .json(json)
-            .principal(digestIdentifier(principal))
+            .principal(digestPrincipalIdentifier(principal))
             .service(ticket instanceof final ServiceAwareTicket sat && Objects.nonNull(sat.getService()) ? sat.getService().getId() : null)
             .attributes(isSessionCollection(collectionName) ? collectAndDigestTicketAttributes(ticket) : null)
             .build();

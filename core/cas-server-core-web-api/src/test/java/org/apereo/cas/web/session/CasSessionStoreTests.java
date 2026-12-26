@@ -7,6 +7,7 @@ import org.apereo.cas.ticket.TransientSessionTicket;
 import org.apereo.cas.ticket.TransientSessionTicketFactory;
 import org.apereo.cas.ticket.registry.TicketRegistry;
 import org.apereo.cas.util.cipher.WebflowConversationStateCipherExecutor;
+import org.apereo.cas.util.serialization.SerializationUtils;
 import org.apereo.cas.web.BrowserStorage;
 import org.apereo.cas.web.cookie.CasCookieBuilder;
 import lombok.val;
@@ -221,6 +222,9 @@ class CasSessionStoreTests {
             store.set(request, response, "text", "rO0AB-looking text");
             assertEquals(values, store.get(request, "values").orElseThrow());
             assertEquals("rO0AB-looking text", store.get(request, "text").orElseThrow());
+            val serializedText = SerializationUtils.serializeBase64(new ArrayList<>(List.of("serialized")));
+            store.set(request, response, "serializedText", serializedText);
+            assertEquals(serializedText, store.get(request, "serializedText").orElseThrow());
             assertInstanceOf(String.class, tickets.get(ticketId).getProperties().get("values"));
 
             store.set(request, response, "key", null);
@@ -233,13 +237,13 @@ class CasSessionStoreTests {
 
         @Test
         void verifyCookieFollowsUpdatedTicket() throws Throwable {
-            val storedTicket = newTicket("TST-stored", new HashMap<>());
-            tickets.put(storedTicket.getId(), storedTicket);
+            val store = new TicketRegistryCasSessionStore(ticketRegistry, ticketFactory, cookieGenerator);
+            store.set(new MockHttpServletRequest(), new MockHttpServletResponse(), "key", "value");
+            val storedTicket = tickets.values().iterator().next();
             val updatedTicket = mock(Ticket.class);
             when(updatedTicket.getId()).thenReturn("TST-updated");
             when(ticketRegistry.updateTicket(any(Ticket.class))).thenReturn(updatedTicket);
 
-            val store = new TicketRegistryCasSessionStore(ticketRegistry, ticketFactory, cookieGenerator);
             store.buildFromTrackableSession(request, storedTicket.getId());
             store.set(request, response, "key", "value");
             assertEquals("TST-updated", store.getTrackableSession(request).orElseThrow());
@@ -260,12 +264,40 @@ class CasSessionStoreTests {
 
         @Test
         void verifySessionIdFromCookie() {
-            val storedTicket = newTicket("TST-cookie", new HashMap<>(Map.of("key", "value")));
-            val ticketId = storedTicket.getId();
-            tickets.put(ticketId, storedTicket);
-            when(cookieGenerator.retrieveCookieValue(request)).thenReturn(ticketId);
             val store = new TicketRegistryCasSessionStore(ticketRegistry, ticketFactory, cookieGenerator);
+            store.set(new MockHttpServletRequest(), new MockHttpServletResponse(), "key", "value");
+            val ticketId = tickets.keySet().iterator().next();
+            when(cookieGenerator.retrieveCookieValue(request)).thenReturn(ticketId);
             assertEquals("value", store.get(request, "key").orElseThrow());
+        }
+
+        @Test
+        void verifyTicketsOfOtherFeaturesAreIgnored() throws Throwable {
+            val serializedText = SerializationUtils.serializeBase64(new ArrayList<>(List.of("serialized")));
+            val foreignTicketId = "TST-foreign";
+            val foreignProperties = new HashMap<String, Object>(Map.of("key", "value", "serialized", serializedText));
+            val foreignTicket = newTicket(foreignTicketId, foreignProperties);
+            tickets.put(foreignTicketId, foreignTicket);
+            when(cookieGenerator.retrieveCookieValue(request)).thenReturn(foreignTicketId);
+
+            val store = new TicketRegistryCasSessionStore(ticketRegistry, ticketFactory, cookieGenerator);
+            assertTrue(store.get(request, "key").isEmpty());
+            assertTrue(store.get(request, "serialized").isEmpty());
+
+            store.set(request, response, "key", "changed");
+            store.set(request, response, "serialized", null);
+            verify(ticketRegistry, never()).updateTicket(foreignTicket);
+            assertSame(foreignTicket, tickets.get(foreignTicketId));
+            assertEquals(Map.of("key", "value", "serialized", serializedText), foreignTicket.getProperties());
+            val sessionId = (String) store.getTrackableSession(request).orElseThrow();
+            assertNotEquals(foreignTicketId, sessionId);
+            assertEquals("changed", store.get(request, "key").orElseThrow());
+
+            val foreignRequest = new MockHttpServletRequest();
+            when(cookieGenerator.retrieveCookieValue(foreignRequest)).thenReturn(foreignTicketId);
+            assertTrue(store.destroySession(foreignRequest, response));
+            verify(ticketRegistry, never()).deleteTicket(foreignTicketId);
+            verify(cookieGenerator).removeCookie(response);
         }
 
         private static TransientSessionTicket newTicket(final String id, final Map<String, ?> properties) {

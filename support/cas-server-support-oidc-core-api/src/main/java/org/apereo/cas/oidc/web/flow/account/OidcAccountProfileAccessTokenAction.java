@@ -18,7 +18,8 @@ import org.springframework.webflow.execution.RequestContext;
 
 /**
  * This is {@link OidcAccountProfileAccessTokenAction}.
- * Lists access tokens and refresh tokens (offline access) issued to the authenticated principal.
+ * Lists access tokens and refresh tokens (offline access) issued to the authenticated principal, matched exactly, case
+ * included, so that an account never lists the tokens of another account whose id differs only in case.
  *
  * @author Misagh Moayyed
  * @since 7.1.0
@@ -39,6 +40,7 @@ public class OidcAccountProfileAccessTokenAction extends BaseCasWebflowAction {
                     .type(prefix)
                     .decode(Boolean.TRUE)
                     .principal(principal)
+                    .exactPrincipal(true)
                     .build())
                 .flatMap(criteria -> ticketRegistry.query(criteria).stream())
                 .filter(OAuth20Token.class::isInstance)

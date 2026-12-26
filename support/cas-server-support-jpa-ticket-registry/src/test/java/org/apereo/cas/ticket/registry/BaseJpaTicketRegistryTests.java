@@ -213,21 +213,21 @@ public abstract class BaseJpaTicketRegistryTests extends BaseTicketRegistryTests
         val idlePolicy = new TicketGrantingTicketExpirationPolicy(3600, 60);
         val idle = new TicketGrantingTicketImpl(TestTicketIdentifiers.generate().ticketGrantingTicketId(),
             CoreAuthenticationTestUtils.getAuthentication(), idlePolicy);
-        assertEquals(idle.getLastTimeUsed().plusSeconds(60).toInstant(), JpaTicketEntityFactory.toExpirationTime(idle).toInstant());
+        assertEquals(idle.getLastTimeUsed().plusSeconds(60).toInstant(), AbstractTicketRegistry.getEarliestExpirationTime(idle).toInstant());
 
         val delegating = new RememberMeDelegatingExpirationPolicy();
         delegating.addPolicy(BaseDelegatingExpirationPolicy.POLICY_NAME_DEFAULT, idlePolicy);
         val delegated = new TicketGrantingTicketImpl(TestTicketIdentifiers.generate().ticketGrantingTicketId(),
             CoreAuthenticationTestUtils.getAuthentication(), delegating);
         assertEquals(delegated.getLastTimeUsed().plusSeconds(60).toInstant(),
-            JpaTicketEntityFactory.toExpirationTime(delegated).toInstant());
+            AbstractTicketRegistry.getEarliestExpirationTime(delegated).toInstant());
 
         val hard = new TicketGrantingTicketImpl(TestTicketIdentifiers.generate().ticketGrantingTicketId(),
             CoreAuthenticationTestUtils.getAuthentication(), new HardTimeoutExpirationPolicy(30));
-        assertEquals(hard.getCreationTime().plusSeconds(30).toInstant(), JpaTicketEntityFactory.toExpirationTime(hard).toInstant());
+        assertEquals(hard.getCreationTime().plusSeconds(30).toInstant(), AbstractTicketRegistry.getEarliestExpirationTime(hard).toInstant());
 
         idle.markTicketExpired();
-        assertFalse(JpaTicketEntityFactory.toExpirationTime(idle).isAfter(ZonedDateTime.now(Clock.systemUTC())));
+        assertFalse(AbstractTicketRegistry.getEarliestExpirationTime(idle).isAfter(ZonedDateTime.now(Clock.systemUTC())));
     }
 
     @RepeatedTest(1)

@@ -6,6 +6,8 @@ import org.apereo.cas.mock.MockTicketGrantingTicket;
 import org.apereo.cas.services.RegisteredServiceTestUtils;
 import org.apereo.cas.ticket.ServiceTicket;
 import org.apereo.cas.ticket.TicketGrantingTicket;
+import org.apereo.cas.ticket.TicketGrantingTicketImpl;
+import org.apereo.cas.ticket.expiration.TimeoutExpirationPolicy;
 import org.apereo.cas.util.CollectionUtils;
 import org.apereo.cas.util.junit.EnabledIfListeningOnPort;
 import lombok.val;
@@ -49,6 +51,20 @@ class DynamoDbTicketRegistryFacilitatorTests {
             assertFalse(map.isEmpty());
             Arrays.stream(DynamoDbTicketRegistryFacilitator.ColumnNames.values())
                 .forEach(defn -> assertTrue(map.containsKey(defn.getColumnName())));
+        }
+
+        @Test
+        void verifyBuildAttributeMapStoresIdleExpiration() {
+            val ticket = new TicketGrantingTicketImpl(TicketGrantingTicket.PREFIX + '-' + UUID.randomUUID(),
+                CoreAuthenticationTestUtils.getAuthentication(), new TimeoutExpirationPolicy(60));
+            val map = dynamoDbTicketRegistryFacilitator.buildTableAttributeValuesMapFromTicket(
+                DynamoDbTicketRegistryFacilitator.TicketPayload.builder()
+                    .originalTicket(ticket)
+                    .encodedTicket(ticket)
+                    .principal("casuser")
+                    .build());
+            val expiration = map.get(DynamoDbTicketRegistryFacilitator.ColumnNames.EXPIRATION.getColumnName()).n();
+            assertEquals(ticket.getLastTimeUsed().plusSeconds(60).toEpochSecond(), Long.parseLong(expiration));
         }
 
         @Test
@@ -259,7 +275,7 @@ class DynamoDbTicketRegistryFacilitatorTests {
         }
 
         @Test
-        void verifyQueryWithCountLimit() {
+        void verifyQueryLeavesCountToCaller() {
             dynamoDbTicketRegistryFacilitator.createTicketTables(true);
             val principal = UUID.randomUUID().toString();
             for (var i = 0; i < 3; i++) {
@@ -277,7 +293,7 @@ class DynamoDbTicketRegistryFacilitatorTests {
                     .principal(principal)
                     .count(2L)
                     .build()).toList();
-            assertTrue(results.size() <= 2);
+            assertEquals(3, results.size());
         }
 
         @Test

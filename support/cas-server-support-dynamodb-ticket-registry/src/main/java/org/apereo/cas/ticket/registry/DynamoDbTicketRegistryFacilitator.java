@@ -9,7 +9,6 @@ import org.apereo.cas.ticket.IdleExpirationPolicy;
 import org.apereo.cas.ticket.Ticket;
 import org.apereo.cas.ticket.TicketCatalog;
 import org.apereo.cas.ticket.TicketDefinition;
-import org.apereo.cas.ticket.expiration.NeverExpiresExpirationPolicy;
 import org.apereo.cas.util.CollectionUtils;
 import org.apereo.cas.util.LoggingUtils;
 import org.apereo.cas.util.function.FunctionUtils;
@@ -178,7 +177,9 @@ public class DynamoDbTicketRegistryFacilitator {
     }
 
     /**
-     * Scan and paginate.
+     * Stream every stored ticket through the prefix index, a page at a time. Items whose expiration attribute has passed
+     * are kept until the table removes them, as the registry cleaner looks for expired tickets here to remove them, with
+     * single logout for ticket-granting tickets, before the table drops them on its own.
      *
      * @return the stream
      */
@@ -187,13 +188,15 @@ public class DynamoDbTicketRegistryFacilitator {
         val resultStreams = metadata
             .stream()
             .map(defn -> queryTicketsByIndex(defn.getProperties().getStorageName(),
-                PREFIX_INDEX_NAME, ColumnNames.PREFIX, defn.getPrefix(), 0, true))
+                PREFIX_INDEX_NAME, ColumnNames.PREFIX, defn.getPrefix(), 0, false))
             .toList();
         return Streams.concat(resultStreams.toArray(new Stream[0]));
     }
 
     /**
-     * Query the storage name.
+     * Find the stored tickets of a type, or of every type, through the prefix index, or through the principal index when a
+     * principal is asked for, leaving out items whose expiration attribute has passed. The stream reads the index a page at
+     * a time; the number of tickets asked for is left to the caller, which counts it among the tickets it keeps.
      *
      * @param criteria the criteria
      * @return the stream
@@ -210,12 +213,12 @@ public class DynamoDbTicketRegistryFacilitator {
                 val tableName = definition.getProperties().getStorageName();
                 if (StringUtils.isNotBlank(criteria.getPrincipal())) {
                     return queryTicketsByIndex(tableName, PRINCIPAL_INDEX_NAME, ColumnNames.PRINCIPAL,
-                        criteria.getPrincipal(), criteria.getCount(), true);
+                        criteria.getPrincipal(), 0, true);
                 }
                 return queryTicketsByIndex(tableName, PREFIX_INDEX_NAME, ColumnNames.PREFIX,
-                    definition.getPrefix(), criteria.getCount(), true);
+                    definition.getPrefix(), 0, true);
             });
-        return criteria.getCount() > 0 ? results.limit(criteria.getCount()) : results;
+        return results;
     }
 
     /**
@@ -408,7 +411,9 @@ public class DynamoDbTicketRegistryFacilitator {
     }
 
     /**
-     * Build table attribute values from ticket map.
+     * Build table attribute values from ticket map. The expiration attribute, which the indexes filter on and the table
+     * expires items by, is the earliest time the ticket expires, idle expiration included, rather than its maximum
+     * lifetime: an encoded ticket cannot tell whether it expired, so queries that return it undecoded rely on that time.
      *
      * @param payload the payload
      * @return the map
@@ -416,10 +421,7 @@ public class DynamoDbTicketRegistryFacilitator {
     public Map<String, AttributeValue> buildTableAttributeValuesMapFromTicket(
         final TicketPayload payload) {
         val values = new HashMap<String, AttributeValue>();
-        val ttl = Optional.ofNullable(payload.getOriginalTicket().getExpirationPolicy().toMaximumExpirationTime(payload.getOriginalTicket()))
-            .or(() -> Optional.ofNullable(NeverExpiresExpirationPolicy.INSTANCE.toMaximumExpirationTime(payload.getEncodedTicket())))
-            .map(ChronoZonedDateTime::toEpochSecond)
-            .orElse(-1L);
+        val ttl = AbstractTicketRegistry.getEarliestExpirationTime(payload.getOriginalTicket()).toEpochSecond();
 
         values.put(ColumnNames.ATTRIBUTES.getColumnName(),
             AttributeValue.builder().m(convertAttributes(payload)).build());
@@ -479,6 +481,16 @@ public class DynamoDbTicketRegistryFacilitator {
         return queryTicketsByIndex(dynamoDbProperties.getTicketGrantingTicketsTableName(),
                 PRINCIPAL_INDEX_NAME, ColumnNames.PRINCIPAL, principal, 0, true)
             .filter(ticket -> !ticket.isExpired());
+    }
+
+    /**
+     * Count the sessions of the principal whose expiration attribute has not passed, through the principal index.
+     *
+     * @param principal the principal key
+     * @return the number of sessions
+     */
+    public long countSessionsFor(final String principal) {
+        return countByIndex(dynamoDbProperties.getTicketGrantingTicketsTableName(), PRINCIPAL_INDEX_NAME, ColumnNames.PRINCIPAL, principal);
     }
 
     /**
@@ -576,7 +588,7 @@ public class DynamoDbTicketRegistryFacilitator {
             indexName,
             keyConditionExpression(excludeExpired),
             StringUtils.EMPTY,
-            expressionAttributeNames(partitionKey),
+            expressionAttributeNames(partitionKey, excludeExpired),
             expressionAttributeValues(partitionValue, excludeExpired),
             limit > 0 ? limit : DEFAULT_QUERY_PAGE_SIZE,
             DynamoDbTicketRegistryFacilitator::deserializeTicket);
@@ -641,7 +653,7 @@ public class DynamoDbTicketRegistryFacilitator {
             .tableName(tableName)
             .indexName(indexName)
             .keyConditionExpression(keyConditionExpression(true))
-            .expressionAttributeNames(expressionAttributeNames(partitionKey))
+            .expressionAttributeNames(expressionAttributeNames(partitionKey, true))
             .expressionAttributeValues(expressionAttributeValues(partitionValue, true))
             .select(Select.COUNT)
             .limit((int) DEFAULT_QUERY_PAGE_SIZE)
@@ -663,10 +675,13 @@ public class DynamoDbTicketRegistryFacilitator {
             : EXPRESSION_NAME_KEY + " = " + EXPRESSION_VALUE_KEY;
     }
 
-    private static Map<String, String> expressionAttributeNames(final ColumnNames partitionKey) {
-        return CollectionUtils.wrap(
-            EXPRESSION_NAME_KEY, partitionKey.getColumnName(),
-            EXPRESSION_NAME_EXPIRATION, ColumnNames.EXPIRATION.getColumnName());
+    private static Map<String, String> expressionAttributeNames(final ColumnNames partitionKey, final boolean includeExpiration) {
+        val names = new HashMap<String, String>();
+        names.put(EXPRESSION_NAME_KEY, partitionKey.getColumnName());
+        if (includeExpiration) {
+            names.put(EXPRESSION_NAME_EXPIRATION, ColumnNames.EXPIRATION.getColumnName());
+        }
+        return names;
     }
 
     private static Map<String, AttributeValue> expressionAttributeValues(final String partitionValue,

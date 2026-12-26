@@ -49,7 +49,8 @@ public abstract class BaseHazelcastTicketRegistryTests extends BaseTicketRegistr
         val principal = "CasUser-" + UUID.randomUUID();
         addSessionFor(principal);
         assertEquals(1, getNewTicketRegistry().countSessionsFor(principal.toLowerCase(Locale.ENGLISH)));
-        assertEquals(1, getNewTicketRegistry().getSessionsFor(principal.toUpperCase(Locale.ENGLISH)).count());
+        assertEquals(0, getNewTicketRegistry().getSessionsFor(principal.toUpperCase(Locale.ENGLISH)).count());
+        assertEquals(1, getNewTicketRegistry().getSessionsFor(principal).count());
         assertEquals(1, getNewTicketRegistry().deleteTicketsFor(principal.toLowerCase(Locale.ENGLISH)));
         assertEquals(0, getNewTicketRegistry().countSessionsFor(principal));
         assertEquals(0, getNewTicketRegistry().deleteTicketsFor(principal));

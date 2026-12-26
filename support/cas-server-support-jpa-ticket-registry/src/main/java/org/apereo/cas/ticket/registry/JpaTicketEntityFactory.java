@@ -7,12 +7,9 @@ import org.apereo.cas.configuration.model.support.jpa.ticketregistry.JpaTicketRe
 import org.apereo.cas.configuration.support.RelaxedPropertyNames;
 import org.apereo.cas.jpa.AbstractJpaEntityFactory;
 import org.apereo.cas.ticket.AuthenticationAwareTicket;
-import org.apereo.cas.ticket.ExpirationPolicy;
-import org.apereo.cas.ticket.IdleExpirationPolicy;
 import org.apereo.cas.ticket.ServiceAwareTicket;
 import org.apereo.cas.ticket.Ticket;
 import org.apereo.cas.ticket.TicketGrantingTicketAwareTicket;
-import org.apereo.cas.ticket.expiration.BaseDelegatingExpirationPolicy;
 import org.apereo.cas.ticket.registry.generic.BaseTicketEntity;
 import org.apereo.cas.ticket.registry.generic.JpaTicketEntity;
 import org.apereo.cas.ticket.registry.mssql.MsSqlServerJpaTicketEntity;
@@ -47,8 +44,6 @@ public class JpaTicketEntityFactory extends AbstractJpaEntityFactory<BaseTicketE
         "cachePrepStmts", "true",
         "prepStmtCacheSize", "250",
         "prepStmtCacheSqlLimit", "2048");
-
-    private static final int UNKNOWN_EXPIRATION_IN_YEARS = 100;
 
     public JpaTicketEntityFactory(final String dialect) {
         super(dialect);
@@ -112,7 +107,7 @@ public class JpaTicketEntityFactory extends AbstractJpaEntityFactory<BaseTicketE
             ? tgtAware.getTicketGrantingTicket()
             : null;
 
-        val expirationTime = toExpirationTime(realTicket);
+        val expirationTime = AbstractTicketRegistry.getEarliestExpirationTime(realTicket);
         val entity = FunctionUtils.doUnchecked(() -> getEntityClass().getDeclaredConstructor().newInstance());
         return entity
             .setId(encodedTicket.getId())
@@ -127,37 +122,6 @@ public class JpaTicketEntityFactory extends AbstractJpaEntityFactory<BaseTicketE
             .setExpirationTime(expirationTime)
             .setLastUsedTime(ObjectUtils.getIfNull(encodedTicket.getLastTimeUsed(), ZonedDateTime.now(Clock.systemUTC())))
             .setCreationTime(ObjectUtils.getIfNull(encodedTicket.getCreationTime(), ZonedDateTime.now(Clock.systemUTC())));
-    }
-
-    /**
-     * The time the ticket expires unless it is used again: now for a ticket that is already expired, such as one
-     * marked expired or out of uses, otherwise the earlier of its maximum and its idle expiration time. Rows are
-     * rewritten on every update, which is when the last-used time behind the idle expiration moves. A policy that
-     * gives neither time is stored as expiring far in the future and left to the cleaner's periodic full scan.
-     *
-     * @param ticket the ticket
-     * @return the expiration time
-     */
-    static ZonedDateTime toExpirationTime(final Ticket ticket) {
-        val now = ZonedDateTime.now(Clock.systemUTC());
-        if (ticket.isExpired()) {
-            return now;
-        }
-        val policy = ticket.getExpirationPolicy();
-        return Stream.of(policy.toMaximumExpirationTime(ticket), toIdleExpirationTime(policy, ticket))
-            .filter(Objects::nonNull)
-            .min(Comparator.comparing(ZonedDateTime::toInstant))
-            .orElseGet(() -> now.plusYears(UNKNOWN_EXPIRATION_IN_YEARS));
-    }
-
-    private static ZonedDateTime toIdleExpirationTime(final ExpirationPolicy policy, final Ticket ticket) {
-        if (policy instanceof final BaseDelegatingExpirationPolicy delegating
-            && ticket instanceof final AuthenticationAwareTicket authenticationAware) {
-            return delegating.getExpirationPolicyFor(authenticationAware)
-                .map(delegate -> toIdleExpirationTime(delegate, ticket))
-                .orElse(null);
-        }
-        return policy instanceof final IdleExpirationPolicy idle ? idle.getIdleExpirationTime(ticket) : null;
     }
 
     @Override

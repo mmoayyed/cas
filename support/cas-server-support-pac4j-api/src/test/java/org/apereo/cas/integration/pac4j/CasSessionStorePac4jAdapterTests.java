@@ -177,7 +177,7 @@ class CasSessionStorePac4jAdapterTests {
         @Test
         void verifyCookieFollowsUpdatedTicket() throws Throwable {
             val factory = (TransientSessionTicketFactory) ticketFactory.get(TransientSessionTicket.class);
-            val storedTicket = factory.create("stored", new HashMap<>());
+            val storedTicket = factory.create("stored", new HashMap<>(Map.of("casSessionStore", "true")));
             val updatedTicket = mock(Ticket.class);
             when(updatedTicket.getId()).thenReturn("TST-updated");
             val registry = mock(TicketRegistry.class);

@@ -154,7 +154,7 @@ public class CassandraTicketRegistry extends AbstractTicketRegistry implements D
             .mapToLong(definition -> {
                 val builder = QueryBuilder.selectFrom(properties.getKeyspace(), definition.getProperties().getStorageName())
                     .column("id")
-                    .whereColumn("principal").isEqualTo(QueryBuilder.literal(digestIdentifier(principalId)));
+                    .whereColumn("principal").isEqualTo(QueryBuilder.literal(digestPrincipalIdentifier(principalId)));
                 val select = builder
                     .build()
                     .setConsistencyLevel(DefaultConsistencyLevel.valueOf(properties.getConsistencyLevel()))
@@ -216,17 +216,22 @@ public class CassandraTicketRegistry extends AbstractTicketRegistry implements D
     /**
      * Sessions are found through the secondary index on the principal column, the same one
      * {@link #deleteTicketsFor(String)} queries. Without this the inherited version selects and
-     * decodes every ticket in every table.
+     * decodes every ticket in every table. The column matches every spelling of the principal id, and the
+     * sessions handed out are those of the principal id exactly, case included.
      *
      * @param principalId the principal id
      * @return the sessions held for the principal
      */
     @Override
     public Stream<? extends Ticket> getSessionsFor(final String principalId) {
+        return streamSessionsOf(principalId).filter(ticket -> isTicketIssuedTo(ticket, principalId));
+    }
+
+    private Stream<? extends Ticket> streamSessionsOf(final String principalId) {
         val metadata = ticketCatalog.findTicketDefinition(TicketGrantingTicket.class).orElseThrow();
         val select = QueryBuilder.selectFrom(properties.getKeyspace(), metadata.getProperties().getStorageName())
             .all()
-            .whereColumn("principal").isEqualTo(QueryBuilder.literal(digestIdentifier(principalId)))
+            .whereColumn("principal").isEqualTo(QueryBuilder.literal(digestPrincipalIdentifier(principalId)))
             .build()
             .setConsistencyLevel(DefaultConsistencyLevel.valueOf(properties.getConsistencyLevel()))
             .setSerialConsistencyLevel(DefaultConsistencyLevel.valueOf(properties.getSerialConsistencyLevel()))
@@ -245,7 +250,8 @@ public class CassandraTicketRegistry extends AbstractTicketRegistry implements D
     /**
      * The decoded tickets of one type that belong to a principal are read through the index on the principal of that
      * type's table, as {@link #getSessionsFor(String)} does for sessions; any other query is answered as every
-     * registry answers it.
+     * registry answers it. The index holds the principal in lower case, so the tickets are matched against the principal
+     * again, exactly when the criteria ask for it.
      *
      * @param criteria the criteria
      * @return the results
@@ -259,7 +265,7 @@ public class CassandraTicketRegistry extends AbstractTicketRegistry implements D
         }
         val select = QueryBuilder.selectFrom(properties.getKeyspace(), definition.getProperties().getStorageName())
             .all()
-            .whereColumn("principal").isEqualTo(QueryBuilder.literal(digestIdentifier(criteria.getPrincipal())))
+            .whereColumn("principal").isEqualTo(QueryBuilder.literal(digestPrincipalIdentifier(criteria.getPrincipal())))
             .build()
             .setConsistencyLevel(DefaultConsistencyLevel.valueOf(properties.getConsistencyLevel()))
             .setSerialConsistencyLevel(DefaultConsistencyLevel.valueOf(properties.getSerialConsistencyLevel()))
@@ -270,6 +276,7 @@ public class CassandraTicketRegistry extends AbstractTicketRegistry implements D
                 .map(holder -> decodeTicket(deserializeTicket(holder.getData(), holder.getType())))
                 .filter(Objects::nonNull)
                 .filter(ticket -> !ticket.isExpired())
+                .filter(criteria::matchesPrincipal)
                 .limit(criteria.getCount() > 0 ? criteria.getCount() : Long.MAX_VALUE)
                 .collect(Collectors.toList());
         }
@@ -277,7 +284,7 @@ public class CassandraTicketRegistry extends AbstractTicketRegistry implements D
 
     @Override
     public long countSessionsFor(final String principalId) {
-        try (val sessions = getSessionsFor(principalId)) {
+        try (val sessions = streamSessionsOf(principalId)) {
             return sessions.count();
         }
     }
@@ -436,7 +443,7 @@ public class CassandraTicketRegistry extends AbstractTicketRegistry implements D
                 .prefix(ticket.getPrefix())
                 .type(encTicket.getClass().getName())
                 .attributes(attributesEncoded)
-                .principal(digestIdentifier(principal))
+                .principal(digestPrincipalIdentifier(principal))
                 .build();
             val json = MAPPER.writeValueAsString(document);
             statement = QueryBuilder.insertInto(properties.getKeyspace(), metadata.getProperties().getStorageName())
@@ -448,7 +455,7 @@ public class CassandraTicketRegistry extends AbstractTicketRegistry implements D
                 .usingTtl(ttl)
                 .setColumn("data", QueryBuilder.literal(data))
                 .setColumn("attributes", QueryBuilder.literal(attributesEncoded))
-                .setColumn("principal", QueryBuilder.literal(digestIdentifier(principal)))
+                .setColumn("principal", QueryBuilder.literal(digestPrincipalIdentifier(principal)))
                 .whereColumn("id").isEqualTo(QueryBuilder.literal(encTicket.getId()))
                 .whereColumn("type").isEqualTo(QueryBuilder.literal(encTicket.getClass().getName()))
                 .build();

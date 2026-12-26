@@ -44,6 +44,33 @@ class OidcAccountProfileAccessTokenActionTests extends AbstractOidcTests {
         assertNotNull(oidcAccessTokens);
         assertEquals(1, oidcAccessTokens.size());
     }
+
+    /**
+     * Tokens are listed for the signed-in principal exactly: an account whose id differs only in case sees none of the
+     * tokens of the other, though the registry finds the tokens of a principal regardless of case.
+     *
+     * @throws Throwable the throwable
+     */
+    @Test
+    void verifyTokensOfAnotherCaseAreNotListed() throws Throwable {
+        val principalId = "casuser-" + UUID.randomUUID();
+        val accessToken = getAccessToken(RegisteredServiceTestUtils.getPrincipal(principalId));
+        ticketRegistry.addTicket(accessToken);
+
+        val context = MockRequestContext.create(applicationContext);
+        val other = RegisteredServiceTestUtils.getAuthentication(principalId.toUpperCase(Locale.ROOT));
+        WebUtils.putTicketGrantingTicketInScopes(context, new MockTicketGrantingTicket(other));
+        assertNull(oidcAccountProfileAccessTokensAction.execute(context));
+        val listed = context.getFlowScope().get("oidcAccessTokens", List.class);
+        assertNotNull(listed);
+        assertTrue(listed.isEmpty(), listed::toString);
+
+        val own = MockRequestContext.create(applicationContext);
+        WebUtils.putTicketGrantingTicketInScopes(own, new MockTicketGrantingTicket(accessToken.getAuthentication()));
+        assertNull(oidcAccountProfileAccessTokensAction.execute(own));
+        assertEquals(1, Objects.requireNonNull(own.getFlowScope().get("oidcAccessTokens", List.class)).size());
+    }
+
     @Test
     void verifyRefreshTokensAreListed() throws Throwable {
         val principal = RegisteredServiceTestUtils.getPrincipal(UUID.randomUUID().toString());

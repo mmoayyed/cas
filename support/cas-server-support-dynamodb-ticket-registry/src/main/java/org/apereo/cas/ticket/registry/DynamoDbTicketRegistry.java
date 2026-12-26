@@ -3,7 +3,6 @@ package org.apereo.cas.ticket.registry;
 import module java.base;
 import org.apereo.cas.authentication.principal.Service;
 import org.apereo.cas.monitor.Monitorable;
-import org.apereo.cas.ticket.AuthenticationAwareTicket;
 import org.apereo.cas.ticket.ServiceAwareTicket;
 import org.apereo.cas.ticket.ServiceTicket;
 import org.apereo.cas.ticket.Ticket;
@@ -15,7 +14,6 @@ import org.apereo.cas.util.function.FunctionUtils;
 import lombok.extern.slf4j.Slf4j;
 import lombok.val;
 import org.apache.commons.lang3.StringUtils;
-import org.apache.commons.lang3.Strings;
 import org.jooq.lambda.Unchecked;
 import org.springframework.context.ConfigurableApplicationContext;
 import software.amazon.awssdk.services.dynamodb.model.AttributeValue;
@@ -41,9 +39,33 @@ public class DynamoDbTicketRegistry extends AbstractTicketRegistry {
         this.dbTableService = dbTableService;
     }
 
+    /**
+     * Get the unexpired sessions of the principal id exactly, case included: the principal index matches every spelling
+     * of it, as counting and removing tickets do, and a session listed for another principal whose id only differs in
+     * case would hand out its ticket-granting ticket.
+     *
+     * @param principalId the principal id
+     * @return the sessions
+     */
     @Override
     public Stream<? extends Ticket> getSessionsFor(final String principalId) {
-        return dbTableService.getSessionsFor(digestIdentifier(principalId));
+        return dbTableService.getSessionsFor(digestPrincipalIdentifier(principalId))
+            .map(this::decodeTicket)
+            .filter(Objects::nonNull)
+            .filter(ticket -> !ticket.isExpired())
+            .filter(ticket -> isTicketIssuedTo(ticket, principalId));
+    }
+
+    /**
+     * Count the unexpired sessions of the principal through the principal index, matching every spelling of the
+     * principal id, without reading any ticket.
+     *
+     * @param principalId the principal id
+     * @return the number of sessions
+     */
+    @Override
+    public long countSessionsFor(final String principalId) {
+        return dbTableService.countSessionsFor(digestPrincipalIdentifier(principalId));
     }
 
     @Override
@@ -166,7 +188,7 @@ public class DynamoDbTicketRegistry extends AbstractTicketRegistry {
 
     @Override
     public long deleteTicketsFor(final String principalId) {
-        return dbTableService.deleteTicketsFor(digestIdentifier(principalId));
+        return dbTableService.deleteTicketsFor(digestPrincipalIdentifier(principalId));
     }
 
     /**
@@ -199,8 +221,11 @@ public class DynamoDbTicketRegistry extends AbstractTicketRegistry {
     /**
      * Find the tickets of a type, decoded or as they are stored. A ticket asked for by id is read and decoded to match
      * its principal and expiration; otherwise the indexes of the table only return items whose expiration attribute has
-     * not passed, as the database removes expired items only some time later, and decoded tickets are also checked
-     * against their own expiration policy.
+     * not passed, as the database removes expired items only some time later. That attribute holds the earliest time the
+     * ticket expires, idle expiration included, so an encoded ticket, which cannot tell whether it expired, is left out
+     * once it has; decoded tickets are also checked against their own expiration policy and, since the principal index
+     * holds the principal in lower case, against the principal again, exactly when the criteria ask for it, and the
+     * number of tickets asked for is counted among those that remain.
      *
      * @param criteria the criteria
      * @return the tickets
@@ -213,8 +238,7 @@ public class DynamoDbTicketRegistry extends AbstractTicketRegistry {
                 return List.of();
             }
             val decodedTicket = decodeTicket(ticket);
-            if ((decodedTicket != null && decodedTicket.isExpired())
-                || (StringUtils.isNotBlank(criteria.getPrincipal()) && !isTicketPrincipalMatching(decodedTicket, criteria.getPrincipal()))) {
+            if ((decodedTicket != null && decodedTicket.isExpired()) || !criteria.matchesPrincipal(decodedTicket)) {
                 return List.of();
             }
             return Optional.ofNullable(criteria.isDecode() ? decodedTicket : ticket)
@@ -222,22 +246,20 @@ public class DynamoDbTicketRegistry extends AbstractTicketRegistry {
                 .map(List::of)
                 .orElseGet(List::of);
         }
-        return dbTableService
-            .query(criteria.withPrincipal(digestIdentifier(criteria.getPrincipal())))
-            .map(ticket -> criteria.isDecode() ? decodeTicket(ticket) : ticket)
-            .filter(Objects::nonNull)
-            .filter(ticket -> !ticket.isExpired())
-            .collect(Collectors.toList());
-    }
-
-    private static boolean isTicketPrincipalMatching(final Ticket ticket, final String principal) {
-        return ticket instanceof final AuthenticationAwareTicket aat
-            && Strings.CI.equals(principal, aat.getAuthentication().getPrincipal().getId());
+        try (val tickets = dbTableService.query(criteria.withPrincipal(digestPrincipalIdentifier(criteria.getPrincipal())))) {
+            return tickets
+                .map(ticket -> criteria.isDecode() ? decodeTicket(ticket) : ticket)
+                .filter(Objects::nonNull)
+                .filter(ticket -> !ticket.isExpired())
+                .filter(ticket -> !criteria.isDecode() || criteria.matchesPrincipal(ticket))
+                .limit(criteria.getCount() > 0 ? criteria.getCount() : Long.MAX_VALUE)
+                .collect(Collectors.toList());
+        }
     }
 
     private DynamoDbTicketRegistryFacilitator.TicketPayload toTicketPayload(final Ticket ticket) throws Exception {
         val encTicket = encodeTicket(ticket);
-        val principal = digestIdentifier(getPrincipalIdFrom(ticket));
+        val principal = digestPrincipalIdentifier(getPrincipalIdFrom(ticket));
         return DynamoDbTicketRegistryFacilitator.TicketPayload
             .builder()
             .originalTicket(ticket)

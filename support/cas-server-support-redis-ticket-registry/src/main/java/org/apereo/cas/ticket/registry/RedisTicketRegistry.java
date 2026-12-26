@@ -564,8 +564,11 @@ public class RedisTicketRegistry extends AbstractTicketRegistry implements Clean
 
     /**
      * Find the tickets of a type, decoded, or else as the keys that store them. With a principal and no id, the keys come
-     * from the principal's ticket index, which matches the principal regardless of case. With an id, the ticket of that id
-     * is the answer, and with a principal as well it must be indexed for that principal.
+     * from the principal's ticket index, which matches the principal regardless of case; decoded tickets are matched
+     * against it again, exactly when the criteria ask for it. With an id, the ticket of that id
+     * is the answer, and with a principal as well it must be indexed for that principal. Keys listed by the search index
+     * or a scan are checked a batch at a time to exist, since a key whose time to live has passed counts as gone while
+     * the index may still list it, and the number of tickets asked for is counted among the tickets or keys that remain.
      *
      * @param queryCriteria the query criteria
      * @return the tickets, or the keys of the tickets
@@ -581,25 +584,28 @@ public class RedisTicketRegistry extends AbstractTicketRegistry implements Clean
         val keys = StringUtils.isNotBlank(queryCriteria.getId())
             ? Stream.of(redisKeyGenerator.forPrefixAndId(queryCriteria.getType(), RedisKeyGenerator.digest(queryCriteria.getId())))
             : keysOfType(queryCriteria.getType(), redisKeyGenerator);
-        val limitedKeys = queryCriteria.getCount() > 0 ? keys.limit(queryCriteria.getCount()) : keys;
+        val limit = queryCriteria.getCount() > 0 ? queryCriteria.getCount() : Long.MAX_VALUE;
 
         if (queryCriteria.isDecode()) {
-            try (val tickets = readTickets(limitedKeys)) {
+            try (val tickets = readTickets(keys)) {
                 return tickets
-                    .filter(ticket -> StringUtils.isBlank(queryCriteria.getPrincipal())
-                        || (ticket instanceof final AuthenticationAwareTicket aat
-                        && Strings.CI.equals(queryCriteria.getPrincipal(), aat.getAuthentication().getPrincipal().getId())))
+                    .filter(queryCriteria::matchesPrincipal)
                     .filter(ticket -> !ticket.isExpired())
+                    .limit(limit)
                     .collect(Collectors.toList());
             }
         }
-        try (limitedKeys) {
+        try (keys) {
             if (StringUtils.isBlank(queryCriteria.getId())) {
-                return limitedKeys.collect(Collectors.toList());
+                val batches = Iterators.partition(keys.iterator(), READ_BATCH_SIZE);
+                return StreamSupport.stream(Spliterators.spliteratorUnknownSize(batches, Spliterator.ORDERED), false)
+                    .flatMap(this::existingKeys)
+                    .limit(limit)
+                    .collect(Collectors.toList());
             }
             return StringUtils.isBlank(queryCriteria.getPrincipal())
-                ? limitedKeys.filter(key -> BooleanUtils.isTrue(casRedisTemplates.getTicketsRedisTemplate().hasKey(key))).collect(Collectors.toList())
-                : limitedKeys.filter(key -> isLiveTicketOfPrincipal(key, toPrincipalKey(queryCriteria.getPrincipal()))).collect(Collectors.toList());
+                ? keys.filter(key -> BooleanUtils.isTrue(casRedisTemplates.getTicketsRedisTemplate().hasKey(key))).collect(Collectors.toList())
+                : keys.filter(key -> isLiveTicketOfPrincipal(key, toPrincipalKey(queryCriteria.getPrincipal()))).collect(Collectors.toList());
         }
     }
 
@@ -635,8 +641,7 @@ public class RedisTicketRegistry extends AbstractTicketRegistry implements Clean
         }
         try (val tickets = readTickets(ticketKeysOfPrincipal(principal, queryCriteria.getType(), redisKeyGenerator))) {
             return tickets
-                .filter(ticket -> ticket instanceof final AuthenticationAwareTicket aat
-                    && Strings.CI.equals(queryCriteria.getPrincipal(), aat.getAuthentication().getPrincipal().getId()))
+                .filter(queryCriteria::matchesPrincipal)
                 .filter(ticket -> !ticket.isExpired())
                 .limit(queryCriteria.getCount() > 0 ? queryCriteria.getCount() : Long.MAX_VALUE)
                 .collect(Collectors.toList());
@@ -1159,7 +1164,7 @@ public class RedisTicketRegistry extends AbstractTicketRegistry implements Clean
      * @return the principal key, or null for a blank principal
      */
     private @Nullable String toPrincipalKey(final String principalId) {
-        return StringUtils.isBlank(principalId) ? null : digestIdentifier(principalId.toLowerCase(Locale.ROOT));
+        return StringUtils.isBlank(principalId) ? null : digestPrincipalIdentifier(principalId);
     }
 
     private Optional<String> toSessionsKey(final String principal) {

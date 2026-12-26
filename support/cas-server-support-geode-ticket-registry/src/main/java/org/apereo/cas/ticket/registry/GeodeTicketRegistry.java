@@ -66,7 +66,7 @@ public class GeodeTicketRegistry extends AbstractTicketRegistry implements Dispo
         val document = GeodeTicketDocument.builder()
             .id(encodedTicket.getId())
             .kind(metadata.getImplementationClass().getName())
-            .principal(digestIdentifier(getPrincipalIdFrom(ticket)))
+            .principal(digestPrincipalIdentifier(getPrincipalIdFrom(ticket)))
             .ticket(encodedTicket)
             .prefix(metadata.getPrefix())
             .attributes(attributesEncoded)
@@ -118,7 +118,7 @@ public class GeodeTicketRegistry extends AbstractTicketRegistry implements Dispo
                 val cache = getCacheFromMetadata(ticketDefinition);
                 val queryString = "SELECT t.id FROM /%s t WHERE t.principal = $1".formatted(cache.region().getName());
                 val query = cache.cache().getQueryService().newQuery(queryString);
-                val digestedId = digestIdentifier(principalId);
+                val digestedId = digestPrincipalIdentifier(principalId);
                 val results = (Collection<String>) query.execute(digestedId);
                 cache.region().removeAll(results);
                 return results.size();
@@ -212,11 +212,19 @@ public class GeodeTicketRegistry extends AbstractTicketRegistry implements Dispo
     @Override
     public long countSessionsFor(final String principalId) {
         return FunctionUtils.doUnchecked(() -> {
-            val digestedId = digestIdentifier(principalId);
+            val digestedId = digestPrincipalIdentifier(principalId);
             return countTicketsFor(TicketGrantingTicket.class, "t.principal = $1", new Object[]{digestedId});
         });
     }
 
+    /**
+     * Get the unexpired sessions of the principal id exactly, case included: the principal field matches every spelling
+     * of it, as counting and removing tickets do, and a session listed for another principal whose id only differs in
+     * case would hand out its ticket-granting ticket.
+     *
+     * @param principalId the principal id
+     * @return the sessions
+     */
     @Override
     public Stream<? extends Ticket> getSessionsFor(final String principalId) {
         return FunctionUtils.doUnchecked(() -> {
@@ -224,19 +232,21 @@ public class GeodeTicketRegistry extends AbstractTicketRegistry implements Dispo
             val cache = getCacheFromMetadata(metadata);
             val queryString = "SELECT * FROM /%s t WHERE t.principal = $1".formatted(cache.region().getName());
             val query = cache.cache().getQueryService().newQuery(queryString);
-            val results = (SelectResults<GeodeTicketDocument>) query.execute(digestIdentifier(principalId));
+            val results = (SelectResults<GeodeTicketDocument>) query.execute(digestPrincipalIdentifier(principalId));
             return results
                 .stream()
                 .map(object -> decodeTicket(object.getTicket()))
                 .filter(Objects::nonNull)
-                .filter(ticket -> !ticket.isExpired());
+                .filter(ticket -> !ticket.isExpired())
+                .filter(ticket -> isTicketIssuedTo(ticket, principalId));
         });
     }
 
     /**
      * The decoded tickets of one type that belong to a principal are read through the index on the principal of that
      * type's region, as {@link #getSessionsFor(String)} does for sessions; any other query is answered as every
-     * registry answers it.
+     * registry answers it. The index holds the principal in lower case, so the tickets are matched against the principal
+     * again, exactly when the criteria ask for it.
      *
      * @param criteria the criteria
      * @return the results
@@ -252,12 +262,13 @@ public class GeodeTicketRegistry extends AbstractTicketRegistry implements Dispo
             val cache = getCacheFromMetadata(definition);
             val queryString = "SELECT * FROM /%s t WHERE t.principal = $1".formatted(cache.region().getName());
             val query = cache.cache().getQueryService().newQuery(queryString);
-            val results = (SelectResults<GeodeTicketDocument>) query.execute(digestIdentifier(criteria.getPrincipal()));
+            val results = (SelectResults<GeodeTicketDocument>) query.execute(digestPrincipalIdentifier(criteria.getPrincipal()));
             return results
                 .stream()
                 .map(document -> decodeTicket(document.getTicket()))
                 .filter(Objects::nonNull)
                 .filter(ticket -> !ticket.isExpired())
+                .filter(criteria::matchesPrincipal)
                 .limit(criteria.getCount() > 0 ? criteria.getCount() : Long.MAX_VALUE)
                 .collect(Collectors.toList());
         });

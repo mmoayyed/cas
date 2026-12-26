@@ -2,12 +2,10 @@ package org.apereo.cas.ticket.registry;
 
 import module java.base;
 import org.apereo.cas.authentication.principal.Service;
-import org.apereo.cas.ticket.AuthenticationAwareTicket;
 import org.apereo.cas.ticket.Ticket;
 import org.apereo.cas.ticket.TicketGrantingTicket;
 import org.apereo.cas.util.crypto.CipherExecutor;
 import org.apache.commons.lang3.StringUtils;
-import org.apache.commons.lang3.Strings;
 import org.jooq.lambda.Unchecked;
 import org.jspecify.annotations.Nullable;
 
@@ -177,7 +175,7 @@ public interface TicketRegistry {
     /**
      * Count the number of single sign-on sessions
      * that are recorded in the ticket registry for
-     * the given user name.
+     * the given user name, matching every spelling of it regardless of case.
      *
      * @param principalId the principal id
      * @return the count
@@ -185,7 +183,9 @@ public interface TicketRegistry {
     long countSessionsFor(String principalId);
 
     /**
-     * Gets sessions for principal.
+     * Gets sessions for principal: the unexpired ticket-granting tickets of the principal id exactly, case included,
+     * since a session hands out its ticket-granting ticket. Registries that index tickets by the principal regardless
+     * of case match the principal id of the tickets they find again.
      * <p>
      * The returning stream may be bound to an IO channel (such as database connection),
      * so it should be properly closed after usage.
@@ -234,7 +234,10 @@ public interface TicketRegistry {
      * in raw form without a lot of post-processing of the ticket objects.
      * Registry implementations decide how to answer it best, such as reading only the tickets of the asked type.
      * By default, every ticket is read and those of the asked type, id and principal that have not expired are kept,
-     * so callers such as the Spring session repository get an answer from every registry.
+     * so callers such as the Spring session repository get an answer from every registry. The principal is matched
+     * regardless of case, or exactly when the criteria ask for it ({@link TicketRegistryQueryCriteria#isExactPrincipal()}),
+     * which every registry checks on the decoded tickets: callers that hand the tickets or their ids to a user or a
+     * client ask for it. The number of tickets asked for is counted among the tickets that are kept.
      * When decoding is not asked, a registry returns what it stores rather than decoded tickets: encoded tickets when
      * tickets are encrypted, or the keys under which tickets are kept, depending on the registry. The asked type, id
      * and principal are honoured either way. This default cannot reach the stored form and returns the decoded tickets;
@@ -247,10 +250,7 @@ public interface TicketRegistry {
         try (var tickets = getTickets(ticket -> Objects.equals(criteria.getType(), ticket.getPrefix())
             && (StringUtils.isBlank(criteria.getId()) || Objects.equals(criteria.getId(), ticket.getId()))
             && !ticket.isExpired()
-            && (StringUtils.isBlank(criteria.getPrincipal())
-                || (ticket instanceof final AuthenticationAwareTicket aware && Optional.ofNullable(aware.getAuthentication())
-                .filter(authentication -> Strings.CI.equals(criteria.getPrincipal(), authentication.getPrincipal().getId()))
-                .isPresent())))) {
+            && criteria.matchesPrincipal(ticket))) {
             return tickets
                 .limit(criteria.getCount() > 0 ? criteria.getCount() : Long.MAX_VALUE)
                 .collect(Collectors.toList());
@@ -302,7 +302,7 @@ public interface TicketRegistry {
     CipherExecutor getCipherExecutor();
 
     /**
-     * Delete tickets for given principal.
+     * Delete tickets for given principal, matching every spelling of the principal id regardless of case.
      *
      * @param principalId the principal id
      * @return deleted tickets count

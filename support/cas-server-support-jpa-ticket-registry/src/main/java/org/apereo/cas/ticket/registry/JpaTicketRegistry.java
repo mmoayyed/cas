@@ -173,7 +173,7 @@ public class JpaTicketRegistry extends AbstractTicketRegistry {
         return transactionTemplate.execute(_ -> {
             val sql = String.format("DELETE FROM %s t WHERE t.principalId=:principalId", ticketEntityFactory.getEntityName());
             val query = entityManager.createQuery(sql)
-                .setParameter("principalId", digestIdentifier(principalId));
+                .setParameter("principalId", digestPrincipalIdentifier(principalId));
             query.setLockMode(LockModeType.NONE);
             return Long.valueOf(query.executeUpdate());
         });
@@ -356,6 +356,7 @@ public class JpaTicketRegistry extends AbstractTicketRegistry {
     /**
      * Counted by the indexed query {@link #getSessionsFor(String)} runs, rather than by the inherited
      * version, which reads and decodes every ticket in the table through a cursor it never closes.
+     * Every spelling of the principal id is counted, as the principal column holds it in lower case.
      * <p>
      * The cursor is consumed inside the transaction because that is what keeps the JDBC connection,
      * and therefore the result set, open for the length of the traversal. Consuming it outside one
@@ -367,7 +368,7 @@ public class JpaTicketRegistry extends AbstractTicketRegistry {
     @Override
     public long countSessionsFor(final String principalId) {
         return transactionTemplate.execute(_ -> {
-            try (val sessions = getSessionsFor(principalId)) {
+            try (val sessions = streamSessionsOf(principalId)) {
                 return sessions.count();
             }
         });
@@ -397,18 +398,24 @@ public class JpaTicketRegistry extends AbstractTicketRegistry {
     }
 
     /**
-     * Get the unexpired single sign-on sessions of the principal. Outside a ticket transaction the tickets are
-     * collected first; see {@code streamTickets}.
+     * Get the unexpired single sign-on sessions of the principal id exactly, case included: the principal column
+     * matches every spelling of it, and a session listed for another principal whose id only differs in case would
+     * hand out its ticket-granting ticket. Outside a ticket transaction the tickets are collected first; see
+     * {@code streamTickets}.
      *
      * @param principalId the principal id
      * @return the sessions
      */
     @Override
     public Stream<? extends Ticket> getSessionsFor(final String principalId) {
+        return streamSessionsOf(principalId).filter(ticket -> isTicketIssuedTo(ticket, principalId));
+    }
+
+    private Stream<? extends Ticket> streamSessionsOf(final String principalId) {
         val sql = String.format("SELECT t FROM %s t WHERE t.type=:type AND t.principalId=:principalId", ticketEntityFactory.getEntityName());
         return streamTickets(() -> {
             val query = streaming(entityManager.createQuery(sql, ticketEntityFactory.getType()))
-                .setParameter("principalId", digestIdentifier(principalId))
+                .setParameter("principalId", digestPrincipalIdentifier(principalId))
                 .setParameter("type", getTicketTypeName(TicketGrantingTicket.class));
             query.setLockMode(LockModeType.NONE);
             return jpaBeanFactory
@@ -428,7 +435,8 @@ public class JpaTicketRegistry extends AbstractTicketRegistry {
      * stored as an encoded ticket and the type column cannot tell types apart, so the tickets read are kept by the prefix
      * they carry, and the number asked for is counted among those rather than among the rows. Expired tickets are left
      * out in both forms: rows by the expiration time stored with them, since an encoded ticket cannot tell, and decoded
-     * tickets by their own expiration policy as well.
+     * tickets by their own expiration policy as well. The principal column holds the principal in lower case, so decoded
+     * tickets are matched against the principal again, exactly when the criteria ask for it.
      *
      * @param criteria the criteria
      * @return the tickets
@@ -452,9 +460,9 @@ public class JpaTicketRegistry extends AbstractTicketRegistry {
                 query.setParameter("id", digestIdentifier(criteria.getId()));
             }
             if (StringUtils.isNotBlank(criteria.getPrincipal())) {
-                query.setParameter("principalId", digestIdentifier(criteria.getPrincipal()));
+                query.setParameter("principalId", digestPrincipalIdentifier(criteria.getPrincipal()));
             }
-            if (criteria.getCount() > 0 && !isCipherExecutorEnabled()) {
+            if (criteria.getCount() > 0 && !isCipherExecutorEnabled() && !criteria.isExactPrincipal()) {
                 query.setMaxResults((int) Math.min(criteria.getCount(), Integer.MAX_VALUE));
             }
             query.setLockMode(LockModeType.NONE);
@@ -465,6 +473,7 @@ public class JpaTicketRegistry extends AbstractTicketRegistry {
                     .map(ticket -> criteria.isDecode() ? decodeTicket(ticket) : ticket)
                     .filter(Objects::nonNull)
                     .filter(ticket -> !ticket.isExpired())
+                    .filter(ticket -> !criteria.isDecode() || criteria.matchesPrincipal(ticket))
                     .filter(ticket -> !isCipherExecutorEnabled() || criteria.getType().equals(ticket.getPrefix()))
                     .limit(criteria.getCount() > 0 ? criteria.getCount() : Long.MAX_VALUE)
                     .collect(Collectors.toList());
@@ -626,7 +635,7 @@ public class JpaTicketRegistry extends AbstractTicketRegistry {
         return FunctionUtils.doUnchecked(() -> {
             val ticketEntity = ticketEntityFactory
                 .fromTicket(encodedTicket, ticket)
-                .setPrincipalId(digestIdentifier(getPrincipalIdFrom(ticket)))
+                .setPrincipalId(digestPrincipalIdentifier(getPrincipalIdFrom(ticket)))
                 .setAttributes(collectAndDigestTicketAttributes(ticket));
             if (ticket instanceof final TicketGrantingTicketAwareTicket grantingTicketAware && grantingTicketAware.getTicketGrantingTicket() != null) {
                 ticketEntity.setParentId(digestIdentifier(grantingTicketAware.getTicketGrantingTicket().getId()));
