@@ -1,0 +1,22 @@
+{
+  "dependencies": "passwordless-webflow,throttle",
+  "properties": [
+    "--cas.server.name=https://localhost:8443",
+    "--cas.server.prefix=https://localhost:8443/cas",
+
+    "--cas.service-registry.core.init-from-json=true",
+
+    "--cas.authn.passwordless.tokens.sms.from=3477465300",
+    "--cas.authn.passwordless.tokens.sms.text=Passwordless:${token}",
+    "--cas.sms-provider.rest.url=http://localhost:5617",
+    "--cas.authn.passwordless.accounts.json.location=file:${PWD}/ci/tests/puppeteer/scenarios/${SCENARIO}/accounts.json",
+
+    "--cas.authn.throttle.core.username-parameter=username",
+    "--cas.authn.throttle.failure.threshold=3",
+    "--cas.authn.throttle.failure.range-seconds=60",
+
+    "--cas.monitor.endpoints.endpoint.defaults.access=ANONYMOUS",
+    "--management.endpoints.web.exposure.include=throttles",
+    "--management.endpoints.access.default=UNRESTRICTED"
+  ]
+}

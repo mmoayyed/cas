@@ -1,0 +1,27 @@
+{
+  "dependencies": "jpa-ticket-registry,rest,reports",
+  "properties": [
+    "--cas.server.name=https://localhost:8443",
+    "--cas.server.prefix=${cas.server.name}/cas",
+
+    "--cas.jdbc.show-sql=false",
+    "--cas.ticket.registry.jpa.ddl-auto=create-drop",
+    "--cas.ticket.registry.jpa.driver-class=org.h2.Driver",
+    "--cas.ticket.registry.jpa.dialect=org.hibernate.dialect.H2Dialect",
+    "--cas.ticket.registry.jpa.url=jdbc:h2:mem:cas-tickets-no-cleaner",
+
+    "--cas.service-registry.core.init-from-json=true",
+
+    "--cas.ticket.tgt.primary.max-time-to-live-in-seconds=PT15S",
+    "--cas.ticket.tgt.primary.time-to-kill-in-seconds=PT15S",
+    "--cas.ticket.st.time-to-kill-in-seconds=PT5S",
+
+    "--cas.ticket.registry.cleaner.schedule.enabled=false",
+    "--cas.ticket.registry.cleaner.schedule.start-delay=PT1S",
+    "--cas.ticket.registry.cleaner.schedule.repeat-interval=PT2S",
+
+    "--cas.monitor.endpoints.endpoint.defaults.access=ANONYMOUS",
+    "--management.endpoints.web.exposure.include=ssoSessions,ticketRegistry",
+    "--management.endpoints.access.default=UNRESTRICTED"
+  ]
+}

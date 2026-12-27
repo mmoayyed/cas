@@ -1,0 +1,8 @@
+{
+  "@class": "org.apereo.cas.services.CasRegisteredService",
+  "serviceId": "^https://localhost:9859/anything/themed-logout",
+  "id": 1,
+  "name": "ThemedLogout",
+  "evaluationOrder": 1,
+  "theme": "example"
+}

@@ -1,0 +1,15 @@
+{
+  "@class" : "java.util.LinkedHashMap",
+  "casuser" : {
+    "@class" : "org.apereo.cas.api.PasswordlessUserAccount",
+    "username": "casuser",
+    "phoneNumber": "1234567890",
+    "name" : "CAS"
+  },
+  "jdoe" : {
+    "@class" : "org.apereo.cas.api.PasswordlessUserAccount",
+    "username": "jdoe",
+    "phoneNumber": "1234567891",
+    "name" : "John Doe"
+  }
+}

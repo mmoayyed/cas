@@ -10,6 +10,8 @@
     "--spring.security.user.password=password",
     "--spring.security.user.roles=ADMIN",
 
+    "--cas.authn.accept.users=casuser::Mellon,colonuser::pass:word",
+
     "--cas.authn.throttle.failure.threshold=2",
     "--cas.authn.throttle.failure.range-seconds=60",
     "--cas.authn.throttle.failure.throttle-window-seconds=60",

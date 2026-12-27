@@ -17,5 +17,19 @@
     "--cas.authn.oidc.core.issuer=https://localhost:8443/cas/oidc",
     "--cas.authn.oidc.jwks.file-system.jwks-file=file:${#systemProperties['java.io.tmpdir']}/keystore.jwks"
   ],
+  "variations": [
+    {
+      "name": "default",
+      "properties": [
+        "--cas.http-client.host-name-verifier=default"
+      ]
+    },
+    {
+      "name": "trust-all",
+      "properties": [
+        "--cas.http-client.host-name-verifier=none"
+      ]
+    }
+  ],
   "initScript": "${PWD}/ci/tests/puppeteer/scenarios/${SCENARIO}/init.sh"
 }

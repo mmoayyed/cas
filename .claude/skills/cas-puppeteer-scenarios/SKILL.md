@@ -71,10 +71,13 @@ description: "Write and review puppeteer scenarios (ci/tests/puppeteer/scenarios
   `cas.audit.engine.alternate-client-addr-header-name` to it (`authn-throttle-per-account`, `actuator-form-login`,
   `palantir-users`). The scenarios clear the throttles at their start, and `palantir-users` picks a random address per
   step, so in-process retries never share records.
-- Multifactor token forms post no username, so failed codes are throttled under the bare client-address key (no
-  `unconfirmed;` prefix, no username): they hold back only requests that name no username, and another user's success
-  does not clear them. `unconfirmed;<address>` appears only when a request names a username that is not the one that
-  failed (`authn-throttle-mfa-tokens`).
+- Later steps of a sign-in (multifactor token forms, the passwordless token form) are keyed by the account the login
+  flow established (the username typed with the password, else the principal; passwordless: the account named first),
+  whatever `username` parameter the request sends: failed codes count at `<address>;casuser` and `account;casuser`, a
+  username added to the form counts nothing, casuser is then refused from that address at the password step too, while
+  another user signs in from it and casuser from another address (`authn-throttle-mfa-tokens`, which adds a hidden
+  `username` input to the token form). Wrong passwordless tokens (200, the token form again) count
+  for the account the user named, at `<address>;casuser` and `account;casuser` (`passwordless-login-throttle`).
 - Once a lock window (`throttle-window-seconds`) is set, locks grow by default (`throttle-window-multiplier=2`,
   `max-throttle-window-seconds=PT1H`): a key locked again
   while its earlier lock is remembered stays locked twice as long, and a successful sign-in removes the record and resets
@@ -164,6 +167,22 @@ description: "Write and review puppeteer scenarios (ci/tests/puppeteer/scenarios
   takes `characters-to-forbid` as space-separated single characters. `ValidateCaptchaAction` refuses a blank token without
   calling the verify URL, and a reCAPTCHA v3 score equal to the threshold is refused. Trusted-device storages drop expired
   records on every read, so the cleaner is only observable in the backend itself (the JSON file).
+- A ticket-granting ticket keeps one service ticket per service: issuing another for the same service deletes the
+  earlier one, so a script that leaves a ticket to expire issues it after the ones it validates
+  (`jpa-ticket-registry-no-cleaner`). An expired ticket is skipped by `ticketRegistry/query` and `activeSsoSessions`,
+  and removed by the first lookup that reaches it (REST `/v1/tickets/<id>`, validation); on JPA `totalSsoSessions`
+  counts ticket-granting ticket rows, expired ones included, and `DELETE ticketRegistry/clean` answers `total` and
+  `removed`, which is how a script proves rows remain with the cleaner off.
+- QR login without `cas.authn.qr.json.location` authorizes every device and stores none (`qrDevices` registrations are
+  accepted and forgotten), but the STOMP header's device must still be the token's `QR_AUTHENTICATION_DEVICE_ID`:
+  otherwise CAS sends `{"error":"cas.authn.qr.fail"}` on `/qrtopic/<channel>/verify` and the page shows `#qrerror` and
+  keeps listening on the same channel (`qrauthn-login-no-device-store`).
+- With Duo's `session-storage-type=TICKET_REGISTRY` the callback's `state` is the id of a transient session ticket that
+  the first callback deletes; capture the callback with `page.on("request")` (`/cas/login` with `duo_code` and `state`)
+  and replay it from a fresh context: it ends on the MFA unavailable page (`mfa-duo-universal-login-session-registry`).
+- Palantir's Issue Token dialog for CAS Simple sends `username:password` base64 in the `Credential` header, which
+  `mfaSimple` splits at the first colon only: a password with a colon works, a username with one is refused by the
+  dialog (`palantir-users`, `colonuser::pass:word` in `cas.authn.accept.users`).
 - `palantir-login` was split by dashboard area into `palantir-login` (home, tabs, settings, shortcuts),
   `palantir-search-users` (command palette, user lookup, interrupt inquiry; it needs the Duo secrets), `palantir-users`
   (no Duo: Throttles page summary after real failures, unlock by user and by address, QR Code Devices, Simple MFA Issue
@@ -181,6 +200,9 @@ description: "Write and review puppeteer scenarios (ci/tests/puppeteer/scenarios
 - Native-app loopback redirects: run an in-script `http.createServer().listen(0, "127.0.0.1")` as the redirect target and
   close it with `closeAllConnections()` and `close()` in `finally`; a server left open keeps node alive until the script
   timeout (`oidc-client-registration-open`).
+- `oidc-login-jwt-rsa` runs a `trust-all` variation (`cas.http-client.host-name-verifier=none`): that setting turns the
+  CAS HTTP client's trust managers into trust-all ones even with `cas.http-client.truststore.*` set, so client keys at
+  an https URL are fetched with the JVM's trust, which refuses httpbin, and the client's assertion gets 401.
 - CAS fetches OIDC client key sets at https URLs with the TLS settings of the CAS HTTP client (`noRedirectHttpClient`:
   `cas.http-client.truststore.*`, host name verifier), falling back to the JVM's trust when those settings trust every
   certificate (host name verifier `none`). A scenario that serves key sets from httpbin's TLS port builds a truststore in
@@ -195,6 +217,12 @@ description: "Write and review puppeteer scenarios (ci/tests/puppeteer/scenarios
   (`themes-external-per-service`).
 - A scenario that signs in or sets cookies starts with `cas.gotoLogout(page)` and clears those cookies: in-process
   retries share the browser profile.
+- `/cas/logout` runs the theme change interceptor too, and the chain asks the theme cookie first: a remembered theme
+  beats the service's theme, an unknown or invalid `?theme=` is ignored (the remembered theme stays, else the default),
+  and a service's theme is used without being remembered. Assert the theme by its hashed stylesheet
+  (`/cas/themes/<name>/css/cas-<hash>.css`) and the `#cas-logo` `alt` (`cas.theme.name`) (`themes-logout-param`). The
+  themes-collection `example` theme lists `/js/cas.js` before its own `cas.js`, and logout and 422 load
+  `clear-browser-storage.js` themselves, so console errors on `example` pages are real.
 
 ## Storage backend scenarios (service registry, SAML2 metadata, MFA devices, consent)
 
@@ -342,9 +370,13 @@ description: "Write and review puppeteer scenarios (ci/tests/puppeteer/scenarios
   `CasFeatureModule.SAMLIdentityProviderMetadata.<module>.enabled=false`.
 - One puppeteer scenario can cover several storage backends: put every backend module in `dependencies`, list the init scripts comma-separated in `initScript`, and give each backend a `variations` entry that turns the others off with `--CasFeatureModule.<Feature>.<module>.enabled=false` (each backend auto-configuration carries `@ConditionalOnFeatureEnabled`). `SCENARIO_VARIATION` holds the variation name. `mfa-gauth-login-encrypted` does this for GAuth on JPA and Redis, with encryption on.
 
+- A JPA ticket registry runs without Docker on an in-memory database: the HSQLDB default (no database settings) or H2
+  (`driver-class=org.h2.Driver`, `dialect=org.hibernate.dialect.H2Dialect`, `url=jdbc:h2:mem:<name>`); the generic ticket
+  entity lets the dialect choose the type of the attributes column, and locking works because the database is embedded
+  (`jpa-ticket-registry-no-cleaner`). Neither can find sessions by attribute (`getSessionsWithAttributes` finds none).
 - A JPA ticket registry on a file HSQLDB (`jdbc:hsqldb:file:...`) lets a script read what was stored (the `.log` holds
   the inserts as SQL text); it is not an embedded database, so turn locking off (`cas.ticket.registry.core.enable-locking=false`)
-  or the `INT_LOCK` tables are missing (`x509-login`, variation `jpa`).
+  or the `INT_LOCK` tables are missing.
 - Palantir's Multitenancy page needs the `multitenancy` dependency and a tenants JSON copied to `${TMPDIR}` by `init.sh`,
   since the tenants manager writes the file back (`palantir-system`).
 - `service-registry-git` uses a local bare remote with a `production` branch and a tag of the same name; REFEDS MFA for a
@@ -364,6 +396,13 @@ description: "Write and review puppeteer scenarios (ci/tests/puppeteer/scenarios
 - A scenario that collects browser errors (`trackFailures`) and has a step that is meant to fail (a wrong password, a
   refused token) lets that step's own failure through by status and path, as `verifyConsentImport` does, and nothing
   else.
+- Without the `authenticationThrottling` health check (off unless enabled), Palantir's Throttles page never asks for it
+  (it is missing from `healthContributors`), hides `#throttlesHealth` and `#throttlesModes`, and takes the records tile
+  from the `cas.authn.throttle.records` gauge (`state` `all` and `locked`) (`palantir-throttles-no-health`).
+- Static users whose ids differ only in case (`cas.authn.accept.users=casuser::Mellon,CASUSER::Mellon`) show principal
+  matching: `ssoSessions/users/<id>` (GET and DELETE) is exact, `ticketRegistry/query?principal=` and counting are not;
+  the unique principal policy with `maximum-allowed-sessions=1` refuses a third session across both spellings
+  (`redis-ticket-registry-principal-case`).
 - Palantir's MFA providers page lists the providers of the discovery profile, so a scenario that opens it needs the
   `discovery-profile` module; without it the page hides the providers tab and a wait for a provider never ends.
 

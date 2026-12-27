@@ -1,0 +1,25 @@
+{
+  "dependencies": "reports,palantir,throttle",
+  "properties": [
+    "--cas.server.name=https://localhost:8443",
+    "--cas.server.prefix=${cas.server.name}/cas",
+
+    "--cas.service-registry.core.init-from-json=true",
+
+    "--spring.security.user.name=casadmin",
+    "--spring.security.user.password=password",
+    "--spring.security.user.roles=ADMIN",
+
+    "--cas.authn.throttle.failure.threshold=2",
+    "--cas.authn.throttle.failure.range-seconds=60",
+    "--cas.authn.throttle.failure.throttle-window-seconds=60",
+    "--cas.authn.throttle.schedule.enabled=false",
+
+    "--management.health.authenticationThrottling.enabled=false",
+    "--management.endpoint.health.show-details=always",
+
+    "--cas.monitor.endpoints.endpoint.defaults.access=ANONYMOUS",
+    "--management.endpoints.web.exposure.include=*",
+    "--management.endpoints.access.default=UNRESTRICTED"
+  ]
+}

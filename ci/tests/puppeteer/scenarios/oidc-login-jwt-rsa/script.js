@@ -11,6 +11,14 @@ const profileEndpoint = "https://localhost:8443/cas/oidc/profile";
 const issuer = "https://localhost:8443/cas/oidc";
 const assertionType = "urn:ietf:params:oauth:client-assertion-type:jwt-bearer";
 
+/*
+ * In the trust-all variation, host name verification of the CAS HTTP client is off, which makes the client trust every
+ * certificate and ignore its truststore. Keys of applications published at an https URL are then requested with the
+ * trust of the JVM instead (OidcJsonWebKeyStoreUtils), which does not trust the certificate httpbin generates when it
+ * starts, so a client that publishes its keys there cannot authenticate, while keys in a file still work.
+ */
+const TRUST_ALL = process.env.SCENARIO_VARIATION === "trust-all";
+
 async function createClientAssertion(clientId, signingKey, claims = {}, options = {}) {
     const now = Math.floor(Date.now() / 1000);
     return cas.createJwt({
@@ -206,10 +214,16 @@ async function verifyAuthorizationCodeWithPrivateKeyJwt(privateKey) {
     await verifyAssertionRefused("basicclient", await createClientAssertion("basicclient", privateKey),
         "client registered for client_secret_basic presents a client assertion");
 
-    await cas.log("Keys published at an https URL are fetched over TLS from the validated addresses of its host");
-    await verifyAssertionAccepted("httpsjwksclient", await createClientAssertion("httpsjwksclient", privateKey));
-    await verifyAssertionRefused("httpsjwksclient", await createClientAssertion("httpsjwksclient", foreignKey),
-        "signed by a key that is not published at the client's https key set URL");
+    if (TRUST_ALL) {
+        await cas.log("Keys published at an https URL are fetched with the trust of the JVM when the CAS HTTP client trusts every certificate");
+        await verifyAssertionRefused("httpsjwksclient", await createClientAssertion("httpsjwksclient", privateKey),
+            "the https key set URL presents a certificate the JVM does not trust");
+    } else {
+        await cas.log("Keys published at an https URL are fetched over TLS from the validated addresses of its host");
+        await verifyAssertionAccepted("httpsjwksclient", await createClientAssertion("httpsjwksclient", privateKey));
+        await verifyAssertionRefused("httpsjwksclient", await createClientAssertion("httpsjwksclient", foreignKey),
+            "signed by a key that is not published at the client's https key set URL");
+    }
 
     await cas.log("private_key_jwt authenticates token revocation");
     await verifyRevocationRequiresClientAssertion(privateKey);

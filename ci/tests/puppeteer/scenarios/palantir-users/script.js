@@ -405,7 +405,9 @@ async function verifyQrDevices(page, failures) {
  * The CAS Simple provider on the multifactor page issues a token of the provider for casuser and a registered
  * application, and shows it once with its user, service and lifetime; a wrong password issues no token, which CAS
  * answers with 400, the one failed response this step expects. The first token is asked for with the dialog's
- * button, the second with Enter in the service field.
+ * button, the second with Enter in the service field. A password with a colon (colonuser's is pass:word) is sent
+ * as it is: CAS splits the Credential header at the first colon only, so the token is issued, while the same user
+ * with the password cut at its colon issues none.
  *
  * @param page the puppeteer page
  * @param failures the failures recorded so far
@@ -424,10 +426,15 @@ async function verifySimpleMfaToken(page, failures) {
     await page.$eval("[data-mfa-provider-id='mfa-simple']", (provider) => provider.click());
     const button = "#mfaProviderDetail [data-mfa-provider-action='simple-token']";
     await page.waitForSelector(button, {timeout: 10000});
-    for (const [password, expected] of [["Mellon", "Simple MFA Token Issued"], ["wrong", "No Token Issued"]]) {
+    const attempts = [
+        ["casuser", "Mellon", "Simple MFA Token Issued"],
+        ["casuser", "wrong", "No Token Issued"],
+        ["colonuser", "pass:word", "Simple MFA Token Issued"]
+    ];
+    for (const [username, password, expected] of attempts) {
         await page.click(button);
         await page.waitForFunction(() => Swal.isVisible() && $("#mfaSimpleUsername").length === 1, {timeout: 10000});
-        await page.type("#mfaSimpleUsername", "casuser");
+        await page.type("#mfaSimpleUsername", username);
         await page.type("#mfaSimplePassword", password);
         await page.type("#mfaSimpleService", "https://portal.example.org/one");
         const before = failures.length;
@@ -445,12 +452,34 @@ async function verifySimpleMfaToken(page, failures) {
         }
         const shown = await page.evaluate(() => $(".palantir-mfa-simple__token dd").toArray().map((entry) => entry.textContent.trim()));
         await cas.logg(`${expected}: ${JSON.stringify(shown)}`);
-        if (password === "Mellon") {
-            assert(/^CASMFA-/.test(shown[0]) && shown[1] === "casuser" && shown[2] === "https://portal.example.org/one", `Token shown: ${shown}`);
+        if (password !== "wrong") {
+            assert(/^CASMFA-/.test(shown[0]) && shown[1] === username && shown[2] === "https://portal.example.org/one", `Token shown: ${shown}`);
         }
         await cas.screenshot(page);
         await page.evaluate(() => Swal.close());
         await page.waitForFunction(() => !Swal.isVisible(), {timeout: 10000});
+    }
+    await verifySimpleMfaTokenCredential("colonuser:pass:word", 200);
+    await verifySimpleMfaTokenCredential("colonuser:pass", 400);
+}
+
+/**
+ * Ask the simple multifactor endpoint for a token with the given Credential header, the base64 encoding of the username
+ * and the password joined by a colon, as Palantir sends it.
+ *
+ * @param credential the username and password
+ * @param status the status CAS must answer with
+ */
+async function verifySimpleMfaTokenCredential(credential, status) {
+    const service = encodeURIComponent("https://portal.example.org/one");
+    const body = await cas.doRequest(`https://localhost:8443/cas/actuator/mfaSimple?service=${service}`, "GET", {
+        "Accept": "application/json",
+        "Credential": Buffer.from(credential).toString("base64")
+    }, status);
+    await cas.log(`Simple MFA token for ${credential.split(":")[0]}: ${status}`);
+    if (status === 200) {
+        const token = JSON.parse(body);
+        assert(/^CASMFA-/.test(token.id) && token.principal === "colonuser", `Token: ${body}`);
     }
 }
 
