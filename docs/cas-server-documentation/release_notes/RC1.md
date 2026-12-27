@@ -578,6 +578,34 @@ These numbers come from single runs on one machine and show orders of magnitude 
   token checks the lifetime of the token, and refuses other tokens that CAS signs with the same keys. Access tokens
   are accepted as long as the ticket registry has them.
 
+- {: .fixed data-area="oidc"} An application's registered response mode is required again; the `response_mode` of
+  a request applies only when the application registers none. Otherwise errors go in the fragment for `token` and
+  `id_token` response types and in the query for the code flow, tokens are never returned in the query, and applications
+  registered for a JWT (JARM) response mode always get JWT-secured responses. Values returned in the query are encoded
+  as UTF-8, and an error returns the `state` of the request object when there is one.
+- {: .fixed data-area="oidc"} `maxActiveTokens` caps all of an application's unexpired access or refresh tokens,
+  including those issued without a single sign-on session or to another redirect URI, without reading every token at
+  once; the registration access token of dynamic client registration, token exchange subject tokens and reading
+  stateless tokens no longer count against it.
+- {: .fixed data-area="oidc"} With the [stateless ticket registry](../ticketing/Stateless-Ticket-Registry.html),
+  authorization codes, access tokens and refresh tokens keep the `claims` request.
+- {: .fixed data-area="oidc"} The `oauthTokens` actuator endpoint lists only the tokens of the exact user named by
+  `username`, and the account profile lists only the tokens of the signed-in user, never of a user whose name differs
+  only in case.
+- {: .fixed data-area="oidc"} An authorization request sent by `POST` resumes after the CAS login without any client
+  secret, client assertion or PKCE code verifier it carried, and a device approval form submitted without a login
+  returns to the form instead of putting its user code in a URL.
+- {: .fixed data-area="oidc"} The [CIBA](../authentication/OIDC-Authentication-CIBA.html) verification link requires the
+  user named by the request to sign in to CAS, by user id or a configured attribute such as `email`
+  (`cas.authn.oidc.ciba.verification.principal-attributes`{: .cas-setting}), or by the subject CAS issues to the client
+  for a token hint; anyone else holding the link can no longer view or approve the request, tokens go only to the client
+  the request was issued for, and they are issued for the user who approved it. A `login_hint_token` is verified as a JWT
+  signed by the client whose `sub` names the user; invalid ones are refused with `invalid_request` and expired ones with
+  `expired_login_hint_token`.
+- {: .fixed data-area="oidc"} OpenID Connect post-logout redirect URIs, at logout and in dynamic client registration,
+  follow the same rule as CAS logout: custom application schemes are allowed, while `javascript`, `data`, `vbscript`,
+  `blob`, `file` and `about` are refused however they are obfuscated.
+
 ### SAML2 Service Provider Metadata
 {: .fixed data-area="saml"}
 
@@ -701,6 +729,17 @@ The [MCP server](../installation/Admin-MCP-Server.html) offers more tools, promp
 - {: .fixed data-area="tickets"} Cookies with `SameSite=None`, which includes the default policy, are always marked `Secure`
   when they are set and when they are removed, so browsers no longer drop them when the cookie is configured with
   `secure=false`.
+
+- {: .fixed data-area="tickets"} Every ticket registry counts, lists and removes tickets by user regardless of case, while
+  a user's single sign-on sessions are those of the exact user id. Queries leave out tickets that expired after their
+  idle timeout and apply their limit after filtering, the DynamoDB registry removes tickets at their idle expiry, and
+  queries for tickets of one type read only that type's storage.
+- {: .fixed data-area="tickets"} The distributed session store of delegated authentication, OAuth and the SAML2 identity
+  provider uses only its own tickets, never under an identifier the session cookie names, and never deserializes stored
+  text.
+- {: .fixed data-area="tickets"} With the [stateless ticket registry](../ticketing/Stateless-Ticket-Registry.html),
+  proxy tickets are refused by `/validate`, `/serviceValidate`, `/p3/serviceValidate` and `/samlValidate`, as the CAS
+  protocol requires; validate them at `/proxyValidate`.
 
 ### Themed Views
 {: .fixed data-area="ui"}
@@ -931,16 +970,20 @@ The [MCP server](../installation/Admin-MCP-Server.html) offers more tools, promp
   than the range.
 - {: .action} **Possible breaking change:**
   [Authentication throttling](../authentication/Configuring-Authentication-Throttling-Failure.html) also counts the failed
-  attempts of a username from every client address together, a hundred in an hour by default
+  attempts of a username from every client address together, ten in fifteen minutes by default
   (`cas.authn.throttle.failure.account-threshold`{: .cas-setting},
   `cas.authn.throttle.failure.account-range-seconds`{: .cas-setting}), and refuses the username from every address once
   they are reached. Attempts are counted when they start rather than when they fail, so that attempts sent together
-  cannot all get through before the first fails; attempts of a client address alone, such as multifactor tokens, are held
-  back only at a multiple of the threshold (`cas.authn.throttle.failure.address-concurrency-factor`{: .cas-setting}),
-  since everyone behind the address shares them. A failure counts under the submitted username only when the username
-  and password of that username failed; any other failure, such as a multifactor token submitted with a made-up username,
-  counts on a record of such failures kept for the client address, which every attempt from that address is checked
-  against, so that rotating usernames no longer escapes throttling. A [surrogate](../authentication/Surrogate-Authentication.html)
+  cannot all get through before the first fails. A failure counts under the submitted username only when the username
+  and password of that username failed. Later steps of a sign-in, such as multifactor token submissions, count for the
+  user the login flow already signed in, at the client address and from every address, whatever username the request
+  sends along. Any other failure counts on a record of such failures kept for the client address, which every attempt
+  from that address is checked against, so that rotating usernames no longer escapes throttling. Sign-ins from one
+  address share that record up to a multiple of the threshold
+  (`cas.authn.throttle.failure.address-concurrency-factor`{: .cas-setting}), since everyone behind the address shares
+  it; other attempts of a client address alone are held at the threshold, and those at application endpoints, such as
+  the OAuth token endpoint and Heimdall, earn the multiple only once the address has shown a valid client credential or
+  token. A [surrogate](../authentication/Surrogate-Authentication.html)
   login, at the login page or the REST endpoints, counts against the primary account whose password it checks,
   whatever surrogate it names. Failed authentications at the [MCP server](../installation/Admin-MCP-Server.html)
   are kept as throttled attempts of their own, by the same rules, listed and unlocked with the others; a cluster shares them
@@ -1024,6 +1067,34 @@ The [MCP server](../installation/Admin-MCP-Server.html) offers more tools, promp
   counted as failures.
 - {: .fixed data-area="authentication"} [Rate limiting](../mfa/Simple-Multifactor-Authentication-RateLimiting.html) of simple
   multifactor authentication counts every token that a user submits, including those that do not exist.
+
+- {: .fixed} Logins to the [actuator endpoints](../monitoring/Monitoring-Statistics.html), the
+  [admin dashboard](../installation/Admin-Dashboard.html) and the [MCP server](../installation/Admin-MCP-Server.html)
+  are counted when they start, so parallel guesses from one address cannot all be checked: they are held at the
+  threshold until a login from that address succeeds on the CAS node, and at a multiple of it afterwards while none
+  fails. Records of a client address alone show the username a failed attempt named.
+- {: .fixed} [Authentication throttling](../authentication/Configuring-Authentication-Throttling-Failure.html) locks only once for a lock window of zero, no longer renews a
+  lock that has closed while its failures are still counted, and tells the receivers of a lock, such as
+  [LDAP account locking](../authentication/Configuring-Authentication-Throttling-LDAP.html) and notifications, and the
+  locks metric about accounts refused from every address.
+- {: .fixed} [Authentication throttling](../authentication/Configuring-Authentication-Throttling-Failure.html) stops counting an attempt that never completes, as when a request
+  crashes or a node is lost, within twice a new reservation timeout
+  (`cas.authn.throttle.failure.reservation-timeout`{: .cas-setting}, a minute by default), even while other attempts
+  keep arriving; such attempts used to hold a client address back for good.
+- {: .fixed} [SAML2 ECP](../authentication/Configuring-SAML2-Authentication.html) and Heimdall logins with HTTP Basic
+  credentials are throttled by client address and username and count toward the account threshold; they were throttled
+  by address alone. Failed AuthZEN client secrets count per address and client id, so they cannot lock a policy
+  enforcement point out from every address, and a valid client credential or token never clears the failed sign-ins of
+  a user named like the client. The throttle of the SAML2 identity provider, which never ran, now covers the ECP
+  endpoint, the only one of its endpoints that checks credentials.
+- {: .new} The throttles actuator endpoint lists at most 1000 records by default (`limit`), with the total in the
+  `X-Total-Count` header, and the database and MongoDb stores read no more than that.
+- {: .new} Users who opted into lock notifications are told when their second factor keeps failing, as for failed
+  passwords.
+- {: .action} **Possible breaking change:** the database table of
+  [authentication throttling](../authentication/Configuring-Authentication-Throttling-JDBC.html) gains the columns
+  `ATTEMPTED_USERNAME`, `PREVIOUS_PENDING` and `RESERVATION_BUCKET_DATE`; databases that are not updated automatically
+  need them added.
 
 ### SPNEGO
 {: data-area="authentication"}
@@ -1178,5 +1249,14 @@ The [MCP server](../installation/Admin-MCP-Server.html) offers more tools, promp
 - {: .changed data-area="configuration"} [Spring Cloud Kubernetes](../configuration/Configuration-Server-Management-SpringCloud-Kubernetes.html)
   reads `ConfigMap`s and `Secret`s through the Kubernetes client's built-in Java HTTP client rather than Vert.x, and no
   longer carries a second Kubernetes client for service discovery, which CAS did not use.
+
+- {: .fixed data-area="operations"} [Single logout](../installation/Logout-Single-Signout.html) messages sent to a
+  service's own URL go only to `http` and `https` URLs, and logout follows a `service` redirect to `http`, `https` or a
+  custom application scheme such as `myapp://callback`, never to `javascript`, `data`, `vbscript`, `blob`, `file` or
+  `about`.
+- {: .fixed data-area="operations"} The [audit log](../audits/Audits.html) escapes backslashes and the entry separator in
+  single-line entries, refuses a separator that contains a backslash, and parses only the `what` of an entry as JSON.
+- {: .fixed data-area="operations"} The heap dump analysis endpoint refuses a `top` below one, and the JWT ticket signing
+  key endpoint answers `403` with a reason for an application that CAS refuses.
 
 {% include release-footer.html %}
