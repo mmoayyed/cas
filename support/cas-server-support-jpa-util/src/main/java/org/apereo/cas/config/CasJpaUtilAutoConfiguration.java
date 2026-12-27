@@ -5,14 +5,7 @@ import org.apereo.cas.configuration.CasConfigurationProperties;
 import org.apereo.cas.configuration.features.CasFeatureModule;
 import org.apereo.cas.discovery.CasServerProfileCustomizer;
 import org.apereo.cas.util.spring.boot.ConditionalOnFeatureEnabled;
-import com.microsoft.sqlserver.jdbc.SQLServerDriver;
 import lombok.val;
-import oracle.jdbc.driver.OracleDriver;
-import org.hibernate.dialect.MariaDBDialect;
-import org.hibernate.dialect.MySQLDialect;
-import org.hibernate.dialect.OracleDialect;
-import org.hibernate.dialect.PostgreSQLDialect;
-import org.hibernate.dialect.SQLServerDialect;
 import org.springframework.boot.autoconfigure.AutoConfiguration;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnClass;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
@@ -22,6 +15,7 @@ import org.springframework.cloud.context.config.annotation.RefreshScope;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.ScopedProxyMode;
+import org.springframework.util.ClassUtils;
 
 /**
  * This is {@link CasJpaUtilAutoConfiguration}.
@@ -40,27 +34,39 @@ public class CasJpaUtilAutoConfiguration {
     @ConditionalOnClass(CasServerProfileCustomizer.class)
     @ConditionalOnFeatureEnabled(feature = CasFeatureModule.FeatureCatalog.Discovery)
     static class CasJpaUtilDiscoveryConfiguration {
+        private static final List<String> JDBC_DRIVERS = List.of(
+            "org.postgresql.Driver",
+            "com.mysql.cj.jdbc.Driver",
+            "oracle.jdbc.driver.OracleDriver",
+            "com.microsoft.sqlserver.jdbc.SQLServerDriver",
+            "org.mariadb.jdbc.Driver"
+        );
 
+        private static final List<String> HIBERNATE_DIALECTS = List.of(
+            "org.hibernate.dialect.PostgreSQLDialect",
+            "org.hibernate.dialect.MySQLDialect",
+            "org.hibernate.dialect.OracleDialect",
+            "org.hibernate.dialect.SQLServerDialect",
+            "org.hibernate.dialect.MariaDBDialect"
+        );
+
+        /**
+         * Report the JDBC drivers and Hibernate dialects of the deployment in the discovery profile.
+         * Drivers are not part of the CAS modules that use a database, so only the classes
+         * present on the class path are listed.
+         *
+         * @param casProperties the CAS properties
+         * @return the customizer
+         */
         @RefreshScope(proxyMode = ScopedProxyMode.DEFAULT)
         @ConditionalOnMissingBean(name = "jpaUtilCasServerProfileCustomizer")
         @Bean
         public CasServerProfileCustomizer jpaUtilCasServerProfileCustomizer(
             final CasConfigurationProperties casProperties) {
             return (profile, request, response) -> {
-                val drivers = List.of(
-                    org.postgresql.Driver.class.getName(),
-                    com.mysql.cj.jdbc.Driver.class.getName(),
-                    OracleDriver.class.getName(),
-                    SQLServerDriver.class.getName(),
-                    org.mariadb.jdbc.Driver.class.getName()
-                );
-                val dialects = List.of(
-                    PostgreSQLDialect.class.getName(),
-                    MySQLDialect.class.getName(),
-                    OracleDialect.class.getName(),
-                    SQLServerDialect.class.getName(),
-                    MariaDBDialect.class.getName()
-                );
+                val classLoader = CasJpaUtilAutoConfiguration.class.getClassLoader();
+                val drivers = JDBC_DRIVERS.stream().filter(name -> ClassUtils.isPresent(name, classLoader)).toList();
+                val dialects = HIBERNATE_DIALECTS.stream().filter(name -> ClassUtils.isPresent(name, classLoader)).toList();
                 profile.getDetails().put("jdbcInfo",
                     Map.of("drivers", drivers, "dialects", dialects));
             };

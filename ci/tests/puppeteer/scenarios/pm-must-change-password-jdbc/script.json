@@ -1,5 +1,5 @@
 {
-  "dependencies": "jdbc,pm-jdbc,pm-webflow",
+  "dependencies": "jdbc,pm-jdbc,pm-webflow,jdbc-drivers",
   "conditions": {
     "docker": "true"
   },

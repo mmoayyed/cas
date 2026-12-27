@@ -1,5 +1,5 @@
 {
-  "dependencies": "gua",
+  "dependencies": "gua,jdbc-drivers",
 
   "properties": [
     "--cas.server.name=https://localhost:8443",

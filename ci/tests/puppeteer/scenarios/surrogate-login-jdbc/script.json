@@ -1,5 +1,5 @@
 {
-  "dependencies": "surrogate-webflow,surrogate-authentication-jdbc",
+  "dependencies": "surrogate-webflow,surrogate-authentication-jdbc,jdbc-drivers",
   "conditions": {
     "docker": "true"
   },

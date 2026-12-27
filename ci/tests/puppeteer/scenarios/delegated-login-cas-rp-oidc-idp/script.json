@@ -1,5 +1,5 @@
 {
-  "dependencies": "pac4j-webflow,jdbc,mongo-ticket-registry,pac4j-oidc",
+  "dependencies": "pac4j-webflow,jdbc,mongo-ticket-registry,pac4j-oidc,jdbc-drivers",
   "conditions": {
     "docker": "true"
   },               

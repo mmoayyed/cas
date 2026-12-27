@@ -1,5 +1,5 @@
 {
-  "dependencies": "audit-jdbc,pm-webflow",
+  "dependencies": "audit-jdbc,pm-webflow,jdbc-drivers",
 
   "properties": [
     "--CasFeatureModule.AccountManagement.enabled=true",

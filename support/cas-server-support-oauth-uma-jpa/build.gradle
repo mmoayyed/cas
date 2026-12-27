@@ -35,7 +35,7 @@ dependencies {
     implementation project(":core:cas-server-core-tickets-api")
     implementation project(":core:cas-server-core-cookie-api")
 
-    runtimeOnly project(":support:cas-server-support-jdbc-drivers")
+    testRuntimeOnly project(":support:cas-server-support-jdbc-drivers")
 
 
     

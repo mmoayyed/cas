@@ -1,5 +1,5 @@
 {
-  "dependencies": "reports,metric-registries,palantir,audit-jdbc,multitenancy,oidc,oidc-federation",
+  "dependencies": "reports,metric-registries,palantir,audit-jdbc,multitenancy,oidc,oidc-federation,jdbc-drivers",
   "healthcheck": {
     "urls": ["https://localhost:8443/cas/actuator/health"]
   },

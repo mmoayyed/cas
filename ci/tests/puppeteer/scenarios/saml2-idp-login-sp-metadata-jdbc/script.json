@@ -1,5 +1,5 @@
 {
-  "dependencies": "saml-idp,scripting,saml-idp-metadata-jpa",
+  "dependencies": "saml-idp,scripting,saml-idp-metadata-jpa,jdbc-drivers",
   "conditions": {
     "docker": "true"
   },

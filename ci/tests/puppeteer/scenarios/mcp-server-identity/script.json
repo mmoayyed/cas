@@ -1,5 +1,5 @@
 {
-  "dependencies": "mcp,passwordless-webflow,pac4j-webflow,pac4j-cas,heimdall",
+  "dependencies": "mcp,passwordless-webflow,pac4j-webflow,pac4j-cas,heimdall,jdbc-drivers",
   "properties": [
     "--cas.server.name=https://localhost:8443",
     "--cas.server.prefix=${cas.server.name}/cas",

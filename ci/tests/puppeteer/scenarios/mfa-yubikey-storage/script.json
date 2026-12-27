@@ -1,5 +1,5 @@
 {
-  "dependencies": "yubikey,yubikey-jpa,yubikey-mongo,yubikey-redis,yubikey-dynamodb",
+  "dependencies": "yubikey,yubikey-jpa,yubikey-mongo,yubikey-redis,yubikey-dynamodb,jdbc-drivers",
   "conditions": {
     "docker": "true"
   },

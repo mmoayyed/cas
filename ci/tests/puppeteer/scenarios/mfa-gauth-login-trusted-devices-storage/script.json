@@ -1,5 +1,5 @@
 {
-  "dependencies": "gauth,trusted-mfa-jdbc,trusted-mfa-redis,trusted-mfa-rest,trusted-mfa-dynamodb",
+  "dependencies": "gauth,trusted-mfa-jdbc,trusted-mfa-redis,trusted-mfa-rest,trusted-mfa-dynamodb,jdbc-drivers",
   "conditions": {
     "docker": "true"
   },

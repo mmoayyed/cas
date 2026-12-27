@@ -19,7 +19,7 @@ dependencies {
     implementation project(":support:cas-server-support-jdbc-authentication")
     implementation project(":support:cas-server-support-jpa-util")
 
-    runtimeOnly project(":support:cas-server-support-jdbc-drivers")
+    testRuntimeOnly project(":support:cas-server-support-jdbc-drivers")
 
     testImplementation project(":core:cas-server-core-util")
     testImplementation project(":core:cas-server-core-scripting")

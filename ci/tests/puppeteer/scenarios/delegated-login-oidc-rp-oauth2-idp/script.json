@@ -1,5 +1,5 @@
 {
-  "dependencies": "oidc,pac4j-webflow,pac4j-oidc,jpa-ticket-registry",
+  "dependencies": "oidc,pac4j-webflow,pac4j-oidc,jpa-ticket-registry,jdbc-drivers",
   "conditions": {
     "docker": "true"
   },

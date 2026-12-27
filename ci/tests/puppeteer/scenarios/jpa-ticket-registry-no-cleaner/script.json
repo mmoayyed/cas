@@ -1,5 +1,5 @@
 {
-  "dependencies": "jpa-ticket-registry,rest,reports",
+  "dependencies": "jpa-ticket-registry,rest,reports,jdbc-drivers",
   "properties": [
     "--cas.server.name=https://localhost:8443",
     "--cas.server.prefix=${cas.server.name}/cas",

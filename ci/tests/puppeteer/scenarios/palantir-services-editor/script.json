@@ -1,5 +1,5 @@
 {
-  "dependencies": "reports,palantir,oidc,saml-idp,interrupt-webflow,passwordless-webflow,heimdall,scripting,discovery-profile,gauth,simple-mfa,webauthn,consent-webflow,pac4j-cas,permitio,aws,surrogate-webflow",
+  "dependencies": "reports,palantir,oidc,saml-idp,interrupt-webflow,passwordless-webflow,heimdall,scripting,discovery-profile,gauth,simple-mfa,webauthn,consent-webflow,pac4j-cas,permitio,aws,surrogate-webflow,jdbc-drivers",
   "properties": [
     "--cas.heimdall.json.location=file:${PWD}/ci/tests/puppeteer/scenarios/${SCENARIO}/heimdall",
 

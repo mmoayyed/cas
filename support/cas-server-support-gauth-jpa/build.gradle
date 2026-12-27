@@ -48,5 +48,5 @@ dependencies {
     testImplementation project(path: ":support:cas-server-support-gauth-core", configuration: "tests")
     testImplementation project(path: ":support:cas-server-support-gauth", configuration: "tests")
 
-    runtimeOnly project(":support:cas-server-support-jdbc-drivers")
+    testRuntimeOnly project(":support:cas-server-support-jdbc-drivers")
 }

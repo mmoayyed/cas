@@ -30,7 +30,7 @@ dependencies {
     implementation project(":support:cas-server-support-jpa-util")
     implementation project(":support:cas-server-support-jpa-hibernate")
     
-    runtimeOnly project(":support:cas-server-support-jdbc-drivers")
+    testRuntimeOnly project(":support:cas-server-support-jdbc-drivers")
 
     testImplementation project(":core:cas-server-core-cookie")
     testImplementation project(":core:cas-server-core-util")

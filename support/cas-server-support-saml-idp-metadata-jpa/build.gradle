@@ -29,7 +29,7 @@ dependencies {
     implementation project(":support:cas-server-support-saml-idp-metadata")
     implementation project(":support:cas-server-support-saml-idp")
 
-    runtimeOnly project(":support:cas-server-support-jdbc-drivers")
+    testRuntimeOnly project(":support:cas-server-support-jdbc-drivers")
 
     implementation libraries.shibutiljavasupport
 

@@ -1,5 +1,5 @@
 {
-  "dependencies": "x509-webflow,jpa-ticket-registry",
+  "dependencies": "x509-webflow,jpa-ticket-registry,jdbc-drivers",
   "conditions": {
     "docker": "true"
   },

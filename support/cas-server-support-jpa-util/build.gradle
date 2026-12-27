@@ -12,17 +12,15 @@ dependencies {
     implementation libraries.hikaricp
     implementation libraries.jakartapersistence
     implementation libraries.springbootjdbc
-    compileOnly libraries.databasedrivers
 
     implementation project(":core:cas-server-core-util-api")
-    
-    implementation project(":support:cas-server-support-jdbc-drivers")
     
     compileOnly project(":support:cas-server-support-discovery-profile-core")
 
     testImplementation project(":support:cas-server-support-discovery-profile-core")
     testImplementation project(":core:cas-server-core-util")
     testImplementation project(":core:cas-server-core-scripting")
+    testRuntimeOnly project(":support:cas-server-support-jdbc-drivers")
 
     testImplementation project(path: ":core:cas-server-core-util-api", configuration: "tests")
 }

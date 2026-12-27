@@ -39,6 +39,8 @@ class CasJpaUtilDiscoveryTests {
     void verifyOperation() {
         val profile = new CasServerProfile();
         jpaUtilCasServerProfileCustomizer.customize(profile, new MockHttpServletRequest(), new MockHttpServletResponse());
-        assertNotNull(profile.getDetails().get("jdbcInfo"));
+        val jdbcInfo = assertInstanceOf(Map.class, profile.getDetails().get("jdbcInfo"));
+        assertTrue(assertInstanceOf(List.class, jdbcInfo.get("drivers")).contains("org.postgresql.Driver"));
+        assertTrue(assertInstanceOf(List.class, jdbcInfo.get("dialects")).contains("org.hibernate.dialect.PostgreSQLDialect"));
     }
 }

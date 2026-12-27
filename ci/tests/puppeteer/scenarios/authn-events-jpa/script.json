@@ -1,5 +1,5 @@
 {
-  "dependencies": "events-jpa,reports,geolocation-azure",
+  "dependencies": "events-jpa,reports,geolocation-azure,jdbc-drivers",
   "conditions": {
     "env": "AZURE_MAPS_CLIENT_ID,AZURE_MAPS_API_KEY",
     "docker": "true"

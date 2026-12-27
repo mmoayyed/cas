@@ -22,7 +22,7 @@ dependencies {
     implementation project(":support:cas-server-support-throttle")
     implementation project(":support:cas-server-support-throttle-core")
 
-    runtimeOnly project(":support:cas-server-support-jdbc-drivers")
+    testRuntimeOnly project(":support:cas-server-support-jdbc-drivers")
     
     testImplementation project(path: ":support:cas-server-support-throttle", configuration: "tests")
     testImplementation project(path: ":core:cas-server-core-authentication", configuration: "tests")

@@ -1,5 +1,5 @@
 {
-  "dependencies": "reports,multitenancy,consent-jdbc,consent-webflow",
+  "dependencies": "reports,multitenancy,consent-jdbc,consent-webflow,jdbc-drivers",
   "conditions": {
     "docker": "true"
   },

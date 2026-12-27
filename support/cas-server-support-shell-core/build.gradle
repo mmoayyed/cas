@@ -38,4 +38,5 @@ dependencies {
     implementation libraries.hibernatetools
 
     testImplementation libraries.springshelltests
+    testRuntimeOnly project(":support:cas-server-support-jdbc-drivers")
 }

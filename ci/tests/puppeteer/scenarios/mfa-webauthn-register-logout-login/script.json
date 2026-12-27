@@ -1,5 +1,5 @@
 {
-  "dependencies": "session-hazelcast,webauthn,webauthn-jpa,webauthn-mongo,webauthn-redis,webauthn-rest,webauthn-dynamodb,webauthn-ldap",
+  "dependencies": "session-hazelcast,webauthn,webauthn-jpa,webauthn-mongo,webauthn-redis,webauthn-rest,webauthn-dynamodb,webauthn-ldap,jdbc-drivers",
   "conditions": {
     "docker": "true"
   },

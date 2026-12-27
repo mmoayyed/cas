@@ -1,5 +1,5 @@
 {
-  "dependencies": "throttle,throttle-jdbc,throttle-redis,throttle-mongo,throttle-ldap,reports",
+  "dependencies": "throttle,throttle-jdbc,throttle-redis,throttle-mongo,throttle-ldap,reports,jdbc-drivers",
   "conditions": {
     "docker": "true"
   },

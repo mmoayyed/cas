@@ -1,5 +1,5 @@
 {
-  "dependencies": "reports,jpa-service-registry",
+  "dependencies": "reports,jpa-service-registry,jdbc-drivers",
 
   "properties": [
 

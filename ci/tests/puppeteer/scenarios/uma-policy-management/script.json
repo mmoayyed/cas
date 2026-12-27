@@ -1,5 +1,5 @@
 {
-  "dependencies": "oauth-webflow,oauth-uma",
+  "dependencies": "oauth-webflow,oauth-uma,jdbc-drivers",
 
   "properties": [
     "--cas.server.name=https://localhost:8443",

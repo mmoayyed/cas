@@ -1,5 +1,5 @@
 {
-  "dependencies": "core,jpa-ticket-registry,reports",
+  "dependencies": "core,jpa-ticket-registry,reports,jdbc-drivers",
   "conditions": {
     "docker": "true"
   },

@@ -1,5 +1,5 @@
 {
-  "dependencies": "audit-jdbc,reports,events-configuration",
+  "dependencies": "audit-jdbc,reports,events-configuration,jdbc-drivers",
 
   "properties": [
     "--cas.server.name=https://localhost:8443",

@@ -1,5 +1,5 @@
 {
-  "dependencies": "session-jdbc,reports",
+  "dependencies": "session-jdbc,reports,jdbc-drivers",
     "conditions": {
         "docker": "true"
     },

@@ -1,5 +1,5 @@
 {
-  "dependencies": "configuration-cloud-jdbc,reports",
+  "dependencies": "configuration-cloud-jdbc,reports,jdbc-drivers",
   "conditions": {
     "docker": "true"
   },

@@ -1,5 +1,5 @@
 {
-  "dependencies": "oidc,jpa-ticket-registry",
+  "dependencies": "oidc,jpa-ticket-registry,jdbc-drivers",
   "conditions": {
     "docker": "true"
   },

@@ -51,7 +51,7 @@ dependencies {
     implementation project(":support:cas-server-support-grouper-core")
     implementation project(":support:cas-server-support-person-directory-core")
 
-    runtimeOnly project(":support:cas-server-support-jdbc-drivers")
+    testRuntimeOnly project(":support:cas-server-support-jdbc-drivers")
     
     testImplementation libraries.grouper
     testImplementation libraries.hikaricp

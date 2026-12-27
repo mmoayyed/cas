@@ -16,7 +16,7 @@ dependencies {
 
     implementation project(":support:cas-server-support-jpa-util")
 
-    runtimeOnly project(":support:cas-server-support-jdbc-drivers")
+    testRuntimeOnly project(":support:cas-server-support-jdbc-drivers")
     
     implementation libraries.springsession
     implementation libraries.springsessionjdbc

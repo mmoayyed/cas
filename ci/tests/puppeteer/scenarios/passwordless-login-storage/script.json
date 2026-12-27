@@ -1,5 +1,5 @@
 {
-  "dependencies": "passwordless-webflow,passwordless-jpa,passwordless-mongo",
+  "dependencies": "passwordless-webflow,passwordless-jpa,passwordless-mongo,jdbc-drivers",
   "conditions": {
     "docker": "true"
   },

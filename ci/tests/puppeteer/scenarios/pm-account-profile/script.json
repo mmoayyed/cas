@@ -1,5 +1,5 @@
 {
-  "dependencies": "webauthn,gauth,yubikey,audit-jdbc,pm-webflow,trusted-mfa",
+  "dependencies": "webauthn,gauth,yubikey,audit-jdbc,pm-webflow,trusted-mfa,jdbc-drivers",
   "conditions": {
     "docker": "true"
   },

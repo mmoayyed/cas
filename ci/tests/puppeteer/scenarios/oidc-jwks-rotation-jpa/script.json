@@ -1,5 +1,5 @@
 {
-  "dependencies": "oidc,oidc-jpa",
+  "dependencies": "oidc,oidc-jpa,jdbc-drivers",
   "conditions": {
     "docker": "true"
   },

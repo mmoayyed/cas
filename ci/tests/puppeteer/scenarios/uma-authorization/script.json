@@ -1,5 +1,5 @@
 {
-  "dependencies": "oauth-webflow,oauth-uma",
+  "dependencies": "oauth-webflow,oauth-uma,jdbc-drivers",
   "conditions": {
     "docker": "true"
   },

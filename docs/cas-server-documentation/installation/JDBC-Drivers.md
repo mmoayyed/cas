@@ -8,10 +8,16 @@ category: Configuration
 
 # JDBC Drivers
 
-While in most cases this is unnecessary and handled by CAS automatically,
-you may need to also include the following module to account for various database drivers:
+CAS features that keep data in a relational database do not bring JDBC drivers with them, so a deployment
+only carries the driver of the database it uses. Include the JDBC driver of your database in the WAR Overlay,
+or include the following module, which brings drivers for HSQLDB, H2, PostgreSQL, MySQL, MariaDB, Microsoft SQL Server,
+Oracle and YugabyteDB along with the Hibernate dialects of other databases:
 
 {% include_cached casmodule.html group="org.apereo.cas" module="cas-server-support-jdbc-drivers" %}
+
+<div class="alert alert-info">:information_source: <strong>Note</strong><p>
+Features that are not configured with a database URL default to an in-memory HSQLDB database, whose driver is
+also not included by default.</p></div>
 
 ## JPA Implementations
                      
@@ -37,8 +43,8 @@ web services, Object XML mapping, and enterprise information systems.
 
 ## Database Support
 
-Automatic support for drivers includes the following databases.
-All other drivers need to be manually added to the build configuration.
+The module above brings drivers for the following databases.
+Drivers of other databases need to be added to the build configuration.
 
 {% include_cached {{ version }}/hibernate-configuration.md %}
 

@@ -1,5 +1,5 @@
 {
-  "dependencies": "palantir,mcp,throttle,audit-jdbc",
+  "dependencies": "palantir,mcp,throttle,audit-jdbc,jdbc-drivers",
   "properties": [
     "--cas.server.name=https://localhost:8443",
     "--cas.server.prefix=${cas.server.name}/cas",

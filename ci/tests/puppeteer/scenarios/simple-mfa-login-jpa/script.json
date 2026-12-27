@@ -1,5 +1,5 @@
 {
-  "dependencies": "simple-mfa,trusted-mfa,jpa-ticket-registry",
+  "dependencies": "simple-mfa,trusted-mfa,jpa-ticket-registry,jdbc-drivers",
   "conditions": {
     "docker": "true"
   },

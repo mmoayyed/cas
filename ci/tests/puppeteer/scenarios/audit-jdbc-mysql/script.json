@@ -1,5 +1,5 @@
 {
-  "dependencies": "audit-jdbc,jpa-service-registry,events-jpa,reports,events-configuration,jpa-ticket-registry",
+  "dependencies": "audit-jdbc,jpa-service-registry,events-jpa,reports,events-configuration,jpa-ticket-registry,jdbc-drivers",
   "conditions": {
     "docker": "true"
   },

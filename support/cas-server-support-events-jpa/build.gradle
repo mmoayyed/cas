@@ -17,7 +17,7 @@ dependencies {
     implementation project(":support:cas-server-support-jpa-hibernate")
     implementation project(":support:cas-server-support-jpa-util")
     
-    runtimeOnly project(":support:cas-server-support-jdbc-drivers")
+    testRuntimeOnly project(":support:cas-server-support-jdbc-drivers")
 
     testImplementation project(path: ":core:cas-server-core-authentication", configuration: "tests")
     testImplementation project(path: ":core:cas-server-core-authentication-api", configuration: "tests")

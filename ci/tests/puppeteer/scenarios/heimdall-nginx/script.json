@@ -1,5 +1,5 @@
 {
-  "dependencies": "heimdall,oauth-webflow",
+  "dependencies": "heimdall,oauth-webflow,jdbc-drivers",
   "conditions": {
     "docker": "true"
   },

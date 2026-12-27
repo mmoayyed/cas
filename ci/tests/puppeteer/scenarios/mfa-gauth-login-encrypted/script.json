@@ -1,5 +1,5 @@
 {
-  "dependencies": "gauth,gauth-jpa,gauth-redis,gauth-mongo,gauth-ldap,gauth-dynamodb,reports",
+  "dependencies": "gauth,gauth-jpa,gauth-redis,gauth-mongo,gauth-ldap,gauth-dynamodb,reports,jdbc-drivers",
   "conditions": {
     "docker": "true"
   },

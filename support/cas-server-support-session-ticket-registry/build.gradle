@@ -68,4 +68,5 @@ dependencies {
     testImplementation project(":support:cas-server-support-themes")
     testImplementation project(":support:cas-server-support-webconfig")
     testImplementation project(":support:cas-server-support-person-directory")
+    testRuntimeOnly project(":support:cas-server-support-jdbc-drivers")
 }

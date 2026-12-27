@@ -50,4 +50,5 @@ dependencies {
 
     testImplementation project(path: ":support:cas-server-support-oauth", configuration: "tests")
     testImplementation project(path: ":support:cas-server-support-oauth-services", configuration: "tests")
+    testRuntimeOnly project(":support:cas-server-support-jdbc-drivers")
 }

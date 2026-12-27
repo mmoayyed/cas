@@ -1,5 +1,5 @@
 {
-  "dependencies": "session-ticket-registry,reports,jpa-ticket-registry,webauthn,oauth-webflow",
+  "dependencies": "session-ticket-registry,reports,jpa-ticket-registry,webauthn,oauth-webflow,jdbc-drivers",
   "conditions": {
     "docker": "true"
   },

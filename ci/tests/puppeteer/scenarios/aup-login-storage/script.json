@@ -1,5 +1,5 @@
 {
-  "dependencies": "aup-webflow,aup-jdbc,aup-ldap,aup-mongo,aup-redis",
+  "dependencies": "aup-webflow,aup-jdbc,aup-ldap,aup-mongo,aup-redis,jdbc-drivers",
   "conditions": {
     "docker": "true"
   },

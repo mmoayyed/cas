@@ -297,6 +297,10 @@ to build and verify Graal VM native images and we plan to extend the coverage to
   SAML2 identity provider, the [admin dashboard](../installation/Admin-Dashboard.html), reports, metrics, tracing or
   the monitors, which saves about 24 MB in each of those deployments;
   [AWS CloudWatch](../monitoring/Configuring-Metrics-Storage-Cloudwatch.html) keeps its own registry.
+- {: .changed data-area="operations"} Features that keep data in a relational database no longer bring every
+  [JDBC driver](../installation/JDBC-Drivers.html) with them (about 22 MB). Include the driver of your database, or the
+  `cas-server-support-jdbc-drivers` module, in the WAR Overlay; that also applies to the in-memory HSQLDB database these
+  features use when no database is configured.
 - {: .changed data-area="project"} Deployments that use Apache Kafka no longer carry the RocksDB native libraries of
   Kafka Streams (about 70 MB), which CAS does not use. Groovy scripting no longer brings the interactive Groovy shell
   and its terminal libraries, relational database features ship one JAXB implementation instead of two, and web

@@ -1,5 +1,5 @@
 {
-  "dependencies": "reports,jpa-service-registry,javers",
+  "dependencies": "reports,jpa-service-registry,javers,jdbc-drivers",
   "conditions": {
     "docker": "true"
   },

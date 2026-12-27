@@ -1,5 +1,5 @@
 {
-  "dependencies": "simple-mfa,trusted-mfa-jdbc,scripting",
+  "dependencies": "simple-mfa,trusted-mfa-jdbc,scripting,jdbc-drivers",
   "conditions": {
     "docker": "true"
   },

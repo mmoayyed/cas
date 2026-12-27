@@ -100,6 +100,11 @@ Gradle build logic, CI workflows and native images are in the `cas-build-ci` ski
   included); it exposes `cas-server-support-metrics` as `api`. `aws-cloudwatch` declares the CloudWatch registry it
   builds. Scenarios that scrape `/actuator/prometheus` or export OTLP metrics list `metric-registries`. The registries
   bring about 24 MB (StatsD shades Netty, CloudWatch brings the AWS SDK and Netty); keep them out of other bundles.
+- No module brings JDBC drivers at runtime: modules declare `cas-server-support-jdbc-drivers` as `testRuntimeOnly`
+  (only the shell keeps it at runtime), and deployers add the driver of their database or that module. Features default
+  to in-memory HSQLDB, so scenarios whose modules use a database list `jdbc-drivers`. Never name a driver or Hibernate
+  dialect class in main code (`Foo.class`); `CasJpaUtilAutoConfiguration` lists them as strings and reports the ones
+  present (`ClassUtils.isPresent`). A new module that uses a database declares the drivers for its tests.
 - `springkafka` carries `kafka-streams` without `rocksdbjni`: nothing in CAS uses Kafka Streams, but Spring Boot's
   `KafkaMetricsAutoConfiguration` declares a Kafka Streams bean whenever spring-kafka and Micrometer are present (its
   condition never checks for Kafka Streams), and that bean fails without it; RocksDB, about 70 MB of native libraries,

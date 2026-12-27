@@ -103,4 +103,5 @@ dependencies {
     testImplementation project(path: ":support:cas-server-support-reports", configuration: "tests")
     testImplementation project(path: ":support:cas-server-support-oidc", configuration: "tests")
     testImplementation project(path: ":support:cas-server-support-person-directory-core", configuration: "tests")
+    testRuntimeOnly project(":support:cas-server-support-jdbc-drivers")
 }
