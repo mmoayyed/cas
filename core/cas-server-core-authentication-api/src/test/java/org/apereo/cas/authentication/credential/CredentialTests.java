@@ -1,8 +1,10 @@
 package org.apereo.cas.authentication.credential;
 
 import module java.base;
+import org.apereo.cas.authentication.Credential;
 import org.apereo.cas.authentication.CredentialMetadata;
 import org.apereo.cas.authentication.metadata.BasicCredentialMetadata;
+import org.apereo.cas.util.serialization.JacksonObjectMapperFactory;
 import lombok.val;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -52,6 +54,29 @@ class CredentialTests {
         assertTrue(credential.isValid());
         assertNotEquals(credential2, credential);
         assertEquals(credential, credential);
+    }
+
+    @Test
+    void verifyOneTimeTokenIsNeverTheIdentifier() throws Throwable {
+        val token = UUID.randomUUID().toString();
+        val credential = new OneTimeTokenCredential(token);
+        assertEquals(token, credential.getToken());
+        assertEquals(Credential.UNKNOWN_ID, credential.getId());
+        assertTrue(credential.isValid());
+        assertFalse(credential.toString().contains(token));
+        val mapper = JacksonObjectMapperFactory.builder().defaultTypingEnabled(true).build().toObjectMapper();
+        assertFalse(mapper.writeValueAsString(credential).contains(token));
+
+        assertEquals(Credential.UNKNOWN_ID, credential.getCredentialMetadata().getId());
+        val authenticated = new OneTimeTokenCredential(token);
+        authenticated.setId("casuser");
+        assertEquals("casuser", authenticated.getId());
+        assertEquals("casuser", authenticated.getCredentialMetadata().getId());
+        assertFalse(authenticated.toString().contains(token));
+
+        val empty = new OneTimeTokenCredential();
+        assertTrue(empty.getId().isEmpty());
+        assertFalse(empty.isValid());
     }
 
     @Test

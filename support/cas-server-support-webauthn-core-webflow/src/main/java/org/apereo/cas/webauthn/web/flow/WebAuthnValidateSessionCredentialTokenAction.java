@@ -46,13 +46,13 @@ public class WebAuthnValidateSessionCredentialTokenAction extends AbstractMultif
             return eventFactory.event(this, CasWebflowConstants.TRANSITION_ID_AUTHENTICATION_FAILURE);
         }
 
-        LOGGER.debug("Received web authn token [{}]", token);
+        LOGGER.debug("Received web authn session token");
         val credential = new WebAuthnCredential(token);
         WebUtils.putCredential(requestContext, credential);
 
         val session = sessionManager.getSession(request, WebAuthnCredential.from(credential));
         if (session.isEmpty()) {
-            LOGGER.warn("Unable to locate existing session from the current token [{}]", token);
+            LOGGER.warn("Unable to locate existing session from the current web authn session token");
             return eventFactory.event(this, CasWebflowConstants.TRANSITION_ID_AUTHENTICATION_FAILURE);
         }
         val result = webAuthnCredentialRepository.getUsernameForUserHandle(session.get());
@@ -61,6 +61,7 @@ public class WebAuthnValidateSessionCredentialTokenAction extends AbstractMultif
             return eventFactory.event(this, CasWebflowConstants.TRANSITION_ID_AUTHENTICATION_FAILURE);
         }
         val username = result.get();
+        credential.setId(username);
         return FunctionUtils.doUnchecked(() -> {
             val authentication = DefaultAuthenticationBuilder.newInstance()
                 .addCredential(credential)

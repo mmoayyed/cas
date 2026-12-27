@@ -43,7 +43,7 @@ public class DefaultQRAuthenticationTokenValidatorService implements QRAuthentic
     public QRAuthenticationTokenValidationResult validate(final QRAuthenticationTokenValidationRequest request) {
         val claims = Optional.ofNullable(jwtBuilder.unpack(request.getRegisteredService(), request.getToken()))
             .orElseThrow(() -> new AuthenticationException("QR token cannot be verified"));
-        LOGGER.trace("Unpacked QR token as [{}]", claims);
+        LOGGER.trace("Unpacked QR token for [{}]", claims.getSubject());
 
         val tgt = ticketRegistry.getTicket(claims.getJWTID(), TicketGrantingTicket.class);
         val dt = DateTimeUtils.localDateTimeOf(claims.getExpirationTime());
@@ -51,11 +51,11 @@ public class DefaultQRAuthenticationTokenValidatorService implements QRAuthentic
         val now = LocalDateTime.now(Clock.systemUTC());
         if (now.isAfter(dt)) {
             LOGGER.trace("Comparing now at [{}] with token's expiration time [{}]", now, dt);
-            throw new AuthenticationException(String.format("Token %s has expired", tgt.getId()));
+            throw new AuthenticationException("QR token has expired");
         }
 
         val authentication = tgt.getAuthentication();
-        LOGGER.trace("Authentication attempt linked to [{}] is [{}]", tgt.getId(), authentication);
+        LOGGER.trace("Authentication attempt linked to the QR token is [{}]", authentication);
 
         if (!authentication.getPrincipal().getId().equals(claims.getSubject())) {
             val message = String.format("Token %s does not belong to the assigned principal", claims.getSubject());
@@ -63,7 +63,7 @@ public class DefaultQRAuthenticationTokenValidatorService implements QRAuthentic
         }
 
         if (!claims.getIssuer().equals(casProperties.getServer().getPrefix())) {
-            val message = String.format("Token %s has an invalid issuer %s that does not match %s", tgt.getId(),
+            val message = String.format("QR token has an invalid issuer %s that does not match %s",
                 claims.getIssuer(), casProperties.getServer().getPrefix());
             throw new AuthenticationException(message);
         }

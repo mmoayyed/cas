@@ -45,12 +45,12 @@ public class UniversalPromptDuoSecurityAuthenticationService extends BaseDuoSecu
     @Override
     public DuoSecurityAuthenticationResult authenticateInternal(final Credential credential) throws Exception {
         val duoCredential = (DuoSecurityUniversalPromptCredential) credential;
-        LOGGER.trace("Exchanging Duo Security authorization code [{}]", credential.getId());
+        LOGGER.trace("Exchanging Duo Security authorization code for [{}]", credential.getId());
 
         val principalId = getDuoPrincipalId(duoCredential);
         val client = duoClient.getInstance();
-        val result = client.exchangeAuthorizationCodeFor2FAResult(credential.getId(), principalId);
-        LOGGER.debug("Validated Duo Security code [{}] with result [{}]", credential.getId(), result);
+        val result = client.exchangeAuthorizationCodeFor2FAResult(duoCredential.getToken(), principalId);
+        LOGGER.debug("Validated Duo Security code for [{}] with result [{}]", principalId, result);
 
         val username = StringUtils.defaultIfBlank(result.getPreferred_username(), result.getSub());
         val attributes = new LinkedHashMap<String, List<Object>>();

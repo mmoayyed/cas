@@ -206,7 +206,7 @@ public class DuoSecurityUniversalPromptValidateLoginAction extends DuoSecurityAu
                                                  final Authentication authentication,
                                                  final String duoCode,
                                                  final String duoSecurityIdentifier) {
-        LOGGER.trace("Received Duo Security code [{}] for Duo Security identifier [{}]", duoCode, duoSecurityIdentifier);
+        LOGGER.trace("Received Duo Security code for Duo Security identifier [{}]", duoSecurityIdentifier);
         val credential = new DuoSecurityUniversalPromptCredential(duoCode, Objects.requireNonNull(authentication));
         val credentialMetadata = new BasicCredentialMetadata(credential);
         credentialMetadata.setTenant(tenantExtractor.extract(requestContext).map(TenantDefinition::getId).orElse(null));

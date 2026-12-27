@@ -57,7 +57,7 @@ public class QRAuthenticationChannelController {
     @MessageMapping("/accept")
     public boolean verify(final Message<String> message) {
         val payload = message.getPayload();
-        LOGGER.trace("Received payload [{}]", payload);
+        LOGGER.trace("Received payload on the QR channel");
         val nativeHeaders = Objects.requireNonNull(message.getHeaders().get("nativeHeaders", LinkedMultiValueMap.class));
         if (!nativeHeaders.containsKey(QRAuthenticationConstants.QR_AUTHENTICATION_CHANNEL_ID)) {
             LOGGER.warn("Unable to locate [{}] in the message header", QRAuthenticationConstants.QR_AUTHENTICATION_CHANNEL_ID);
@@ -107,7 +107,7 @@ public class QRAuthenticationChannelController {
     }
 
     private void convertAndSend(final String endpoint, final Map<String, ?> data) {
-        LOGGER.trace("Sending [{}] to endpoint [{}]", data, endpoint);
+        LOGGER.trace("Sending [{}] to endpoint [{}]", data.keySet(), endpoint);
         messageTemplate.convertAndSend(endpoint, data);
     }
 }

@@ -68,6 +68,7 @@ public class CasTwilioMultifactorAuthenticationHandler extends AbstractPreAndPos
             tokenCredential.getCredentialMetadata().removeProperty(Authentication.class.getName());
             val resolvedPrincipal = resolvePrincipal(applicationContext, authentication.getPrincipal());
             val principal = casTwilioMultifactorAuthenticationService.validate(resolvedPrincipal, tokenCredential);
+            tokenCredential.setId(principal.getId());
             return createHandlerResult(tokenCredential, principal);
         }, MultifactorAuthenticationFailedException::new);
     }

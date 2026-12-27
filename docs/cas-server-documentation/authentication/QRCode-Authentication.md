@@ -89,6 +89,9 @@ JWT or the device identifier: it carries a short-lived reference that is only go
 displayed the QR code. Clients may subscribe to a channel by its exact name; subscriptions to patterns that cover several
 channels and messages that clients send to a channel directly are ignored.
 
+The JWT is a bearer token, so CAS keeps it out of its authentication logs and audit records: a login attempt is recorded
+under the device identifier until the token is accepted, and under the authenticated user from then on.
+
 ## Obtaining JWT 
 
 The mobile device should ask for and then submit user credentials to the CAS 

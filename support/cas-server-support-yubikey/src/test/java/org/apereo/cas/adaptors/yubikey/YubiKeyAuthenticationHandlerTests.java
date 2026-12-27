@@ -3,6 +3,7 @@ package org.apereo.cas.adaptors.yubikey;
 import module java.base;
 import org.apereo.cas.adaptors.yubikey.registry.PermissiveYubiKeyAccountRegistry;
 import org.apereo.cas.authentication.CoreAuthenticationTestUtils;
+import org.apereo.cas.authentication.Credential;
 import org.apereo.cas.authentication.MultifactorAuthenticationProvider;
 import org.apereo.cas.authentication.principal.PrincipalFactoryUtils;
 import org.apereo.cas.authentication.principal.Service;
@@ -83,8 +84,12 @@ class YubiKeyAuthenticationHandlerTests {
         when(response.getStatus()).thenReturn(ResponseStatus.OK);
         when(client.verify(anyString())).thenReturn(response);
         val handler = getHandler(client);
-        val result = handler.authenticate(new YubiKeyCredential(OTP), mock(Service.class));
+        val credential = new YubiKeyCredential(OTP);
+        assertEquals(Credential.UNKNOWN_ID, credential.getId());
+        val result = handler.authenticate(credential, mock(Service.class));
         assertNotNull(result);
+        assertEquals(result.getPrincipal().getId(), credential.getId());
+        assertFalse(credential.toString().contains(OTP));
     }
 
     @Test

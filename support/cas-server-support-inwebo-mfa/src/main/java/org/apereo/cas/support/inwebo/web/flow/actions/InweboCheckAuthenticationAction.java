@@ -40,7 +40,7 @@ public class InweboCheckAuthenticationAction extends BaseCasWebflowAction {
         if (StringUtils.isNotBlank(otp)) {
             val credential = new InweboCredential(login);
             credential.setOtp(otp);
-            LOGGER.debug("Received OTP: [{}] for login: [{}]", otp, login);
+            LOGGER.debug("Received OTP for login: [{}]", login);
             WebUtils.putCredential(requestContext, credential);
             return resolveEvent(requestContext);
         }

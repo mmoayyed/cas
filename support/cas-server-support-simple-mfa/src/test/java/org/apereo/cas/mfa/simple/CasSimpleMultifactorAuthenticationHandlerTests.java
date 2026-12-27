@@ -4,6 +4,7 @@ import module java.base;
 import org.apereo.cas.authentication.AuthenticationHandler;
 import org.apereo.cas.authentication.AuthenticationHandlerExecutionResult;
 import org.apereo.cas.authentication.AuthenticationHolder;
+import org.apereo.cas.authentication.Credential;
 import org.apereo.cas.authentication.MultifactorAuthenticationFailedException;
 import org.apereo.cas.authentication.MultifactorAuthenticationProvider;
 import org.apereo.cas.authentication.SurrogatePrincipal;
@@ -108,7 +109,12 @@ class CasSimpleMultifactorAuthenticationHandlerTests {
         ticketRegistry.addTicket(ticket);
         AuthenticationHolder.setCurrentAuthentication(RegisteredServiceTestUtils.getAuthentication("principal2"));
         val credential = new CasSimpleMultifactorTokenCredential(ticket.getId());
-        assertThrows(MultifactorAuthenticationFailedException.class, () -> casSimpleMultifactorAuthenticationHandler.authenticate(credential, mock(Service.class)));
+        credential.setTicketId(ticket.getId());
+        val error = assertThrows(MultifactorAuthenticationFailedException.class,
+            () -> casSimpleMultifactorAuthenticationHandler.authenticate(credential, mock(Service.class)));
+        assertFalse(error.getMessage().contains(ticket.getId()));
+        assertFalse(credential.toString().contains(ticket.getId()));
+        assertEquals(Credential.UNKNOWN_ID, credential.getId());
         AuthenticationHolder.clear();
     }
 
@@ -140,6 +146,13 @@ class CasSimpleMultifactorAuthenticationHandlerTests {
         val credential = new CasSimpleMultifactorTokenCredential(ticketIdWithoutPrefix);
         AuthenticationHolder.setCurrentAuthentication(RegisteredServiceTestUtils.getAuthentication(principal));
         assertNotNull(casSimpleMultifactorAuthenticationHandler.authenticate(credential, mock(Service.class)).getPrincipal());
+        assertEquals(principal.getId(), credential.getId());
+        assertFalse(credential.toString().contains(ticketIdWithoutPrefix));
+        credential.setTicketId(ticket.getId());
+        credential.clearSecrets();
+        assertTrue(credential.getToken().isEmpty());
+        assertNull(credential.getTicketId());
+        assertEquals(principal.getId(), credential.getId());
         AuthenticationHolder.clear();
     }
 

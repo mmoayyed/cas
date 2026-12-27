@@ -9,7 +9,6 @@ import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.RequiredArgsConstructor;
 import lombok.Setter;
-import lombok.ToString;
 import lombok.val;
 import org.jspecify.annotations.Nullable;
 import org.pac4j.core.credentials.AnonymousCredentials;
@@ -18,11 +17,13 @@ import org.pac4j.core.profile.UserProfile;
 
 /**
  * This class represents client credentials and (after authentication) a user profile.
+ * The credentials of the identity provider (an authorization code, access, refresh and ID tokens, a SAML response) and the
+ * profile, whose attributes may hold the same tokens, are left out of {@link #toString()}, which authentication logs and
+ * audit records show: it names the client and, once there is a profile, the profile id.
  *
  * @author Jerome Leleu
  * @since 3.5.0
  */
-@ToString
 @Setter
 @Getter
 @NoArgsConstructor(force = true)
@@ -79,5 +80,24 @@ public class ClientCredential extends AbstractCredential implements MutableCrede
             return this.typedIdUsed ? up.getTypedId() : up.getId();
         }
         return NOT_YET_AUTHENTICATED + UUID.randomUUID();
+    }
+
+    /**
+     * The client name and, once there is a profile, its id. Written by hand rather than generated: the credentials and
+     * the profile hold the tokens of the identity provider, and {@link #getId()} makes up a new random id for a
+     * credential without a profile, so neither is printed; this never fails, whatever is missing.
+     *
+     * @return the text
+     */
+    @Override
+    public String toString() {
+        val profile = userProfile != null
+            ? userProfile
+            : Optional.ofNullable(credentials).map(Credentials::getUserProfile).orElse(null);
+        val text = new StringBuilder("ClientCredential(clientName=").append(clientName);
+        if (profile != null) {
+            text.append(", profileId=").append(typedIdUsed ? profile.getTypedId() : profile.getId());
+        }
+        return text.append(')').toString();
     }
 }

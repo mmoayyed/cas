@@ -74,6 +74,7 @@ public class WebAuthnAuthenticationHandler extends AbstractPreAndPostProcessingA
         if (!uid.equalsIgnoreCase(username)) {
             throw new FailedLoginException("WebAuthn session token does not belong to the authenticated principal");
         }
+        webAuthnCredential.setId(uid);
         return createHandlerResult(webAuthnCredential, this.principalFactory.createPrincipal(uid));
     }
 }

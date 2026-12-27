@@ -115,8 +115,9 @@ class DefaultQRAuthenticationTokenValidatorServiceTests {
             .token(jwt)
             .deviceId(UUID.randomUUID().toString())
             .build();
-        assertThrows(AuthenticationException.class,
+        val error = assertThrows(AuthenticationException.class,
             () -> qrAuthenticationTokenValidatorService.validate(request));
+        assertFalse(error.getMessage().contains(tgt.getId()));
     }
 
     @Test
@@ -151,7 +152,6 @@ class DefaultQRAuthenticationTokenValidatorServiceTests {
             .jwtId(tgt.getId())
             .issuer("unknown")
             .serviceAudience(Set.of("https://example.com/normal/"))
-            .issuer(casProperties.getServer().getPrefix())
             .validUntilDate(DateTimeUtils.dateOf(LocalDate.now(Clock.systemUTC()).plusDays(1)))
             .build();
         val jwt = jwtBuilder.build(payload);
@@ -160,8 +160,10 @@ class DefaultQRAuthenticationTokenValidatorServiceTests {
             .token(jwt)
             .deviceId(UUID.randomUUID().toString())
             .build();
-        assertThrows(AuthenticationException.class,
+        val error = assertThrows(AuthenticationException.class,
             () -> qrAuthenticationTokenValidatorService.validate(request));
+        assertTrue(error.getMessage().contains("invalid issuer"));
+        assertFalse(error.getMessage().contains(tgt.getId()));
     }
 
     @Test

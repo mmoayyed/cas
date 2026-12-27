@@ -1,6 +1,7 @@
 package org.apereo.cas.gauth.rest;
 
 import module java.base;
+import org.apereo.cas.authentication.Credential;
 import org.apereo.cas.gauth.credential.GoogleAuthenticatorTokenCredential;
 import lombok.val;
 import org.junit.jupiter.api.Tag;
@@ -30,12 +31,14 @@ class GoogleAuthenticatorRestHttpRequestCredentialFactoryTests {
     void verifyCredentials() {
         val f = new GoogleAuthenticatorRestHttpRequestCredentialFactory();
         val body = new LinkedMultiValueMap<String, String>();
-        body.add(GoogleAuthenticatorRestHttpRequestCredentialFactory.PARAMETER_NAME_GAUTH_OTP, "132456");
+        body.add(GoogleAuthenticatorRestHttpRequestCredentialFactory.PARAMETER_NAME_GAUTH_OTP, "654321");
         body.add(GoogleAuthenticatorRestHttpRequestCredentialFactory.PARAMETER_NAME_GAUTH_ACCT, "132456");
         val results = f.fromRequest(new MockHttpServletRequest(), body);
         assertFalse(results.isEmpty());
         val credential = (GoogleAuthenticatorTokenCredential) results.getFirst();
-        assertEquals("132456", credential.getId());
+        assertEquals("654321", credential.getToken());
+        assertEquals(Credential.UNKNOWN_ID, credential.getId());
+        assertFalse(credential.toString().contains("654321"));
         assertEquals(132456, credential.getAccountId());
     }
 }

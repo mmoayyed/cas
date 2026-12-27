@@ -65,6 +65,8 @@ class TokenAuthenticationHandlerTests extends BaseTokenAuthenticationTests {
         val result = tokenAuthenticationHandler.authenticate(credential, credential.getService());
         assertEquals("casuser", result.getPrincipal().getId());
         assertEquals(List.of("CAS"), result.getPrincipal().getAttributes().get("department"));
+        assertEquals("casuser", credential.getId());
+        assertFalse(credential.toString().contains(token));
     }
 
     @Test
@@ -90,6 +92,8 @@ class TokenAuthenticationHandlerTests extends BaseTokenAuthenticationTests {
         val token = new PlainJWT(new JWTClaimsSet.Builder().subject("casuser").build()).serialize();
         val credential = new TokenCredential(token, service);
         assertThrows(AuthenticationException.class, () -> tokenAuthenticationHandler.authenticate(credential, credential.getService()));
+        assertFalse(credential.getId().contains(token));
+        assertFalse(credential.toString().contains(token));
     }
 
     @Test

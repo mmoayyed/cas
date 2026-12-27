@@ -87,6 +87,9 @@ class DelegatedClientSerializationTests {
         oidcProfile.setId("id");
         oidcProfile.setIdTokenString(creds.getIdToken());
         val clientCred = new ClientCredential(creds, "client", true, oidcProfile);
+        assertFalse(clientCred.toString().contains("authcode"), clientCred::toString);
+        assertFalse(clientCred.toString().contains("eyJ"), clientCred::toString);
+        assertTrue(clientCred.toString().contains(clientCred.getId()), clientCred::toString);
 
         val auth = DefaultAuthenticationBuilder
             .newInstance(RegisteredServiceTestUtils.getPrincipal())

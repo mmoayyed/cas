@@ -94,7 +94,7 @@ public class CasSimpleMultifactorSendTokenAction extends AbstractMultifactorAuth
         val authentication = WebUtils.getAuthentication(requestContext);
         val principal = resolvePrincipal(authentication.getPrincipal(), requestContext);
         val token = getOrCreateToken(requestContext, principal);
-        LOGGER.debug("Using token [{}] created at [{}]", token.getId(), token.getCreationTime());
+        LOGGER.debug("Using token created at [{}]", token.getCreationTime());
 
         val allRecipients = new LinkedHashMap<TokenSharingStrategyOptions, List<String>>();
         val communicationStrategy = tokenCommunicationStrategy.determineStrategy(token);
@@ -125,7 +125,7 @@ public class CasSimpleMultifactorSendTokenAction extends AbstractMultifactorAuth
             storeToken(requestContext, token);
             return buildSuccessEvent(token);
         }
-        LOGGER.error("Communication strategies failed to submit token [{}] to user", token.getId());
+        LOGGER.error("Communication strategies failed to submit token to user [{}]", principal.getId());
         return routeToErrorEvent();
     }
 

@@ -56,7 +56,9 @@ Once the token is generated, you may pass it to the `/login` endpoint of CAS as 
 /cas/login?service=https://...&token=<TOKEN_VALUE>
 ```
 
-The `token` parameter may also be passed as a request header.
+The `token` parameter may also be passed as a request header. The token is a bearer credential, so CAS keeps it out of
+its authentication logs and audit records: an attempt whose token is refused is recorded under an unknown user, and an
+accepted one under the authenticated user.
 
 ## Configuration
 

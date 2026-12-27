@@ -1,6 +1,7 @@
 package org.apereo.cas.webauthn.web.flow;
 
 import module java.base;
+import org.apereo.cas.authentication.Credential;
 import org.apereo.cas.authentication.MultifactorAuthenticationProvider;
 import org.apereo.cas.test.CasTestExtension;
 import org.apereo.cas.util.MockRequestContext;
@@ -123,7 +124,13 @@ class WebAuthnValidateSessionCredentialTokenActionTests {
 
         val result = webAuthnValidateSessionCredentialTokenAction.execute(context);
         assertEquals(CasWebflowConstants.TRANSITION_ID_FINALIZE, result.getId());
-        assertNotNull(WebUtils.getAuthentication(context));
+        val authentication = WebUtils.getAuthentication(context);
+        assertNotNull(authentication);
+        assertEquals(List.of("casuser"), authentication.getCredentials().stream().map(Credential::getId).toList());
+        val credential = WebUtils.getCredential(context);
+        assertNotNull(credential);
+        assertEquals("casuser", credential.getId());
+        assertFalse(credential.toString().contains(token.getBase64Url()));
     }
 
 }

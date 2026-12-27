@@ -42,6 +42,7 @@ public class PasswordlessAuthenticationToken implements Serializable {
 
     private String username;
 
+    @ToString.Exclude
     private String token;
 
     private ZonedDateTime expirationDate;

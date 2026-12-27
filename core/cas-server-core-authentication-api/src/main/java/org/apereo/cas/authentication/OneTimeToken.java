@@ -41,6 +41,7 @@ public class OneTimeToken implements Serializable, Comparable<OneTimeToken> {
     private long id;
 
     @Column(nullable = false)
+    @ToString.Exclude
     private Integer token;
 
     @Column(nullable = false)

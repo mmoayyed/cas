@@ -34,7 +34,7 @@ public class CachingOneTimeTokenRepository extends BaseOneTimeTokenRepository<On
     public OneTimeToken store(final OneTimeToken token) {
         return lock.tryLock(() -> {
             if (exists(token.getUserId(), token.getToken())) {
-                LOGGER.debug("Token [{}] for user [{}] already exists; rejecting as replay attempt", token.getToken(), token.getUserId());
+                LOGGER.debug("Token for user [{}] already exists; rejecting as replay attempt", token.getUserId());
                 return null;
             }
             token.assignIdIfNecessary();
@@ -70,7 +70,7 @@ public class CachingOneTimeTokenRepository extends BaseOneTimeTokenRepository<On
     public void remove(final String uid, final Integer otp) {
         lock.tryLock(_ -> {
             val dataset = this.storage.asMap();
-            LOGGER.debug("Locating user [{}] to remove token [{}]", uid, otp);
+            LOGGER.debug("Locating user [{}] to remove token", uid);
             if (dataset.containsKey(uid)) {
                 val tokens = dataset.get(uid);
                 tokens.removeIf(t -> otp.equals(t.getToken()));

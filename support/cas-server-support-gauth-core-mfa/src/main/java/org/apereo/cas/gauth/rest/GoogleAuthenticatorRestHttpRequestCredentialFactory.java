@@ -39,7 +39,7 @@ public class GoogleAuthenticatorRestHttpRequestCredentialFactory implements Rest
         }
         val token = requestBody.getFirst(PARAMETER_NAME_GAUTH_OTP);
         val id = requestBody.getFirst(PARAMETER_NAME_GAUTH_ACCT);
-        LOGGER.debug("Google authenticator token [{}] in the request body via account [{}]", token, id);
+        LOGGER.debug("Google authenticator token in the request body via account [{}]", id);
         if (StringUtils.isBlank(token)) {
             return new ArrayList<>();
         }

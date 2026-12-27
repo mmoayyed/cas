@@ -92,7 +92,7 @@ public class GoogleAuthenticatorOneTimeTokenCredentialValidator implements
 
         val uid = authentication.getPrincipal().getId();
         val otp = Integer.parseInt(tokenCredential.getToken());
-        LOGGER.trace("Received OTP [{}] assigned to account [{}]", otp, tokenCredential.getAccountId());
+        LOGGER.trace("Received OTP assigned to account [{}]", tokenCredential.getAccountId());
 
         LOGGER.trace("Received principal id [{}]. Attempting to locate account in credential repository...", uid);
         val accounts = credentialRepository.getForCurrentTenant(uid);
@@ -103,12 +103,12 @@ public class GoogleAuthenticatorOneTimeTokenCredentialValidator implements
         if (accounts.size() > 1 && tokenCredential.getAccountId() == null) {
             throw new PreventedException("Account identifier must be specified if multiple accounts are registered for " + uid);
         }
-        LOGGER.trace("Attempting to locate OTP token [{}] in token repository for [{}]...", otp, uid);
+        LOGGER.trace("Attempting to locate OTP token in token repository for [{}]...", uid);
         if (tokenRepository.exists(uid, otp)) {
-            throw new AccountExpiredException(uid + " cannot reuse OTP " + otp + " as it may be expired/invalid");
+            throw new AccountExpiredException(uid + " cannot reuse an OTP that may be expired/invalid");
         }
 
-        LOGGER.debug("Attempting to authorize OTP token [{}]...", otp);
+        LOGGER.debug("Attempting to authorize OTP token for [{}]...", uid);
         val result = getAuthorizedAccountForToken(tokenCredential, accounts)
             .or(() -> getAuthorizedScratchCodeForToken(tokenCredential, authentication, accounts));
         return result
@@ -134,18 +134,17 @@ public class GoogleAuthenticatorOneTimeTokenCredentialValidator implements
     public OneTimeTokenCredentialValidator<GoogleAuthenticatorTokenCredential, GoogleAuthenticatorToken> store(
         final GoogleAuthenticatorToken validatedToken) {
         if (tokenRepository.store(validatedToken) == null) {
-            throw new IllegalArgumentException(validatedToken.getUserId() + " cannot reuse OTP "
-                + validatedToken.getToken() + " as it may be expired/invalid");
+            throw new IllegalArgumentException(validatedToken.getUserId() + " cannot reuse an OTP that may be expired/invalid");
         }
         return this;
     }
 
     @Override
     public boolean isTokenAuthorizedFor(final int token, final OneTimeTokenAccount account) {
-        LOGGER.debug("Authorizing token [{}] against account [{}]", token, account);
+        LOGGER.debug("Authorizing token against account [{}]", account);
         val authorized = googleAuthenticatorInstance.authorize(account.getSecretKey(), token);
         if (!authorized && hasScratchCode(account, token)) {
-            LOGGER.debug("Token [{}] is a valid scratch code for account [{}]", token, account);
+            LOGGER.debug("Token is a valid scratch code for account [{}]", account);
             removeScratchCode(account, token);
             if (account.getId() > 0) {
                 credentialRepository.update(account);
@@ -161,16 +160,15 @@ public class GoogleAuthenticatorOneTimeTokenCredentialValidator implements
         final Collection<? extends OneTimeTokenAccount> accounts) {
         val uid = authentication.getPrincipal().getId();
         val otp = Integer.parseInt(tokenCredential.getToken());
-        LOGGER.debug("Checking scratch code [{}] for user [{}]", otp, uid);
+        LOGGER.debug("Checking scratch codes for user [{}]", uid);
         return accounts
             .stream()
             .filter(ac -> isCredentialAssignedToAccount(tokenCredential, ac))
-            .peek(ac -> LOGGER.debug("Comparing existing scratch codes [{}] for account [{}] against [{}]",
-                ac.getScratchCodes(), ac.getId(), otp))
+            .peek(ac -> LOGGER.debug("Comparing existing scratch codes for account [{}]", ac.getId()))
             .filter(ac -> hasScratchCode(ac, otp))
             .map(GoogleAuthenticatorAccount.class::cast)
             .peek(acct -> {
-                LOGGER.info("Using scratch code [{}] to authenticate user [{}]. Scratch code will be removed", otp, uid);
+                LOGGER.info("Using a scratch code to authenticate user [{}]. Scratch code will be removed", uid);
                 removeScratchCode(acct, otp);
                 credentialRepository.update(acct);
             })

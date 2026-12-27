@@ -2,11 +2,13 @@ package org.apereo.cas.support.inwebo.authentication;
 
 import module java.base;
 import org.apereo.cas.authentication.credential.BasicIdentifiableCredential;
+import com.fasterxml.jackson.annotation.JsonProperty;
 import lombok.EqualsAndHashCode;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
 import lombok.ToString;
+import org.apache.commons.lang3.StringUtils;
 
 /**
  * The Inwebo credentials.
@@ -24,6 +26,8 @@ public class InweboCredential extends BasicIdentifiableCredential {
     @Serial
     private static final long serialVersionUID = 7458888463097030052L;
 
+    @ToString.Exclude
+    @JsonProperty(access = JsonProperty.Access.WRITE_ONLY)
     private String otp;
 
     private String deviceName;
@@ -36,5 +40,10 @@ public class InweboCredential extends BasicIdentifiableCredential {
 
     public String getLogin() {
         return getId();
+    }
+
+    @Override
+    public void clearSecrets() {
+        otp = StringUtils.EMPTY;
     }
 }

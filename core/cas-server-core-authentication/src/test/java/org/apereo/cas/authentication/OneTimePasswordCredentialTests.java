@@ -24,9 +24,15 @@ class OneTimePasswordCredentialTests {
 
     @Test
     void verifySerializeAnOneTimePasswordCredentialToJson() {
-        val credentialWritten = new OneTimePasswordCredential("id", "password");
+        val credentialWritten = new OneTimePasswordCredential("id", "one-time-secret");
+        assertFalse(credentialWritten.toString().contains("one-time-secret"));
+        assertFalse(MAPPER.writeValueAsString(credentialWritten).contains("one-time-secret"));
         MAPPER.writeValue(JSON_FILE, credentialWritten);
         val credentialRead = MAPPER.readValue(JSON_FILE, OneTimePasswordCredential.class);
-        assertEquals(credentialWritten, credentialRead);
+        assertEquals("id", credentialRead.getId());
+        assertNull(credentialRead.getPassword());
+        credentialWritten.clearSecrets();
+        assertTrue(credentialWritten.getPassword().isEmpty());
+        assertEquals("id", credentialWritten.getId());
     }
 }

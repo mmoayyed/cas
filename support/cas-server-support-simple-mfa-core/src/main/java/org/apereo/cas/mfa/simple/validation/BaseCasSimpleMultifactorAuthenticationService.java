@@ -36,7 +36,7 @@ public abstract class BaseCasSimpleMultifactorAuthenticationService implements C
      */
     @Override
     public CasSimpleMultifactorAuthenticationTicket getMultifactorAuthenticationTicket(final CasSimpleMultifactorTokenCredential credential) {
-        val tokenId = normalize(credential.getId());
+        val tokenId = normalize(credential.getToken());
         val ticketId = credential.getTicketId();
         if (StringUtils.isNotBlank(ticketId) && !ticketId.equals(tokenId)) {
             val storedTicket = findStoredTicket(ticketId);
@@ -45,7 +45,7 @@ public abstract class BaseCasSimpleMultifactorAuthenticationService implements C
                 tokenId.getBytes(StandardCharsets.UTF_8))) {
                 return storedTicket;
             }
-            LOGGER.debug("Code does not match the token stored as [{}]", ticketId);
+            LOGGER.debug("Code does not match the token stored for this attempt");
         }
         return ticketRegistry.getTicket(tokenId, CasSimpleMultifactorAuthenticationTicket.class);
     }
@@ -54,7 +54,7 @@ public abstract class BaseCasSimpleMultifactorAuthenticationService implements C
         try {
             return ticketRegistry.getTicket(ticketId, CasSimpleMultifactorAuthenticationTicket.class);
         } catch (final InvalidTicketException e) {
-            LOGGER.debug("Token stored as [{}] cannot be found", ticketId);
+            LOGGER.debug("Token stored for this attempt cannot be found");
             return null;
         }
     }
@@ -62,15 +62,15 @@ public abstract class BaseCasSimpleMultifactorAuthenticationService implements C
     protected Principal validateTokenForPrincipal(final Principal resolvedPrincipal, final CasSimpleMultifactorAuthenticationTicket acct)
         throws FailedLoginException {
         if (!acct.getProperties().containsKey(CasSimpleMultifactorAuthenticationConstants.PROPERTY_PRINCIPAL)) {
-            LOGGER.warn("Unable to locate principal for token [{}]", acct.getId());
+            LOGGER.warn("Unable to locate principal for token presented by [{}]", resolvedPrincipal.getId());
             deleteToken(acct);
-            throw new FailedLoginException("Failed to authenticate code " + acct.getId());
+            throw new FailedLoginException("Failed to authenticate code for " + resolvedPrincipal.getId());
         }
         val principal = (Principal) acct.getProperties().get(CasSimpleMultifactorAuthenticationConstants.PROPERTY_PRINCIPAL);
         if (!principal.equals(resolvedPrincipal)) {
-            LOGGER.warn("Principal assigned to token [{}] is unauthorized for token [{}]", principal.getId(), acct.getId());
+            LOGGER.warn("Principal assigned to token [{}] is not [{}]", principal.getId(), resolvedPrincipal.getId());
             deleteToken(acct);
-            throw new FailedLoginException("Failed to authenticate code " + acct.getId());
+            throw new FailedLoginException("Failed to authenticate code for " + resolvedPrincipal.getId());
         }
         return principal;
     }

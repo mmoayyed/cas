@@ -30,7 +30,7 @@ public class YubiKeyRestHttpRequestCredentialFactory implements RestHttpRequestC
             return new ArrayList<>();
         }
         val otp = requestBody.getFirst(PARAMETER_NAME_YUBIKEY_OTP);
-        LOGGER.debug("YubiKey token in the request body: [{}]", otp);
+        LOGGER.debug("Found YubiKey token in the request body");
         if (StringUtils.isBlank(otp)) {
             return new ArrayList<>();
         }

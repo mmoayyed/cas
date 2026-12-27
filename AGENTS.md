@@ -156,6 +156,20 @@ subagents' shell is limited as described above. Hooks run with `python3`.
 - When replacing a library that verifies tokens, check what it does when nothing is configured: pac4j's `JwtAuthenticator` with no signature configuration skipped verification and accepted unsigned tokens, which let any `sub` log in through JWT authentication. Token validation in CAS refuses everything when the service defines no signing secret (`TokenAuthenticationSecurity`); keep it that way.
 - Never copy the claims of a JWT the client signs itself (a DPoP proof above all) onto an authenticated profile or principal: grant validators trust the profile's `client_id` and attributes, so such a claim stands in for whatever the client wants it to be. Keep only what CAS verified, such as the key thumbprint.
 - Audit resource resolvers record a service by its id (`DigestUtils.abbreviate(service.getId(), ...)`), never the `Service` object: its attributes hold the headers, cookies and parameters of the request (client credentials, `code_verifier`), and serializing it puts them in the audit trail in clear text. For the same reason `AbstractWebApplicationService` leaves its attributes out of `toString()`, so logging a service does not log the request; keep them out, and log attribute names rather than the attribute map.
+- A credential that carries a secret or bearer value (QR and JWT login tokens, one-time codes, WebAuthn session
+  tokens, the Duo Security code, one-time passwords, the Inwebo OTP) keeps it in a field of its own, excluded from
+  `toString()` and never written out as JSON (`@JsonProperty(access = WRITE_ONLY)`), and forgets it in
+  `Credential.clearSecrets()`, which `DefaultTicketGrantingTicketFactory` calls for the credentials of the authentication
+  it builds the ticket from: the ticket keeps the credentials themselves, and registries that store tickets with Java
+  serialization ignore JSON annotations. Do not clear earlier (the authentication manager is too early: the passwordless
+  flow authenticates the same credential twice), and never make such a field `transient`; the Java-serialized flow state
+  needs it until the handler runs. The credential id is a non-secret identifier (device id, first-factor principal,
+  `Credential.UNKNOWN_ID`, blank without a value) until the handler sets it to the principal id, and handlers read the
+  secret through its accessor (`getToken()`, `TokenCredential.tokenOf`). The id feeds the authentication log, the audit
+  principal, throttling and the credential metadata. Audit resources record credentials by `toString()` only
+  (`CredentialsAsFirstParameterResourceResolver`, JSON format too), because properties such as the pac4j credentials and
+  profile of `ClientCredential`, which the ticket JSON still needs, hold identity-provider tokens. Log a principal or
+  account id, never the code, token, scratch code, security answer or signed JWT itself.
 - Multitenancy: tickets, SSO, webflow resumes and tenant-scoped records are isolated per tenant, and per-tenant resources are
   built once per tenant definition; read the `cas-multitenancy` skill before touching tickets, services, `ClientInfo`,
   tenant definitions or repositories that store tenant-scoped records.

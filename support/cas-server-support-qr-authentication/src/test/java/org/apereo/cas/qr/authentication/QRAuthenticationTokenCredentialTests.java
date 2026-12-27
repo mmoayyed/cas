@@ -16,16 +16,21 @@ import static org.junit.jupiter.api.Assertions.*;
 class QRAuthenticationTokenCredentialTests {
     @Test
     void verifyOperation() {
-        val c = new QRAuthenticationTokenCredential("token", UUID.randomUUID().toString());
-        assertNotNull(c.getId());
-        assertNotNull(c.toString());
+        val token = UUID.randomUUID().toString();
+        val deviceId = UUID.randomUUID().toString();
+        val c = new QRAuthenticationTokenCredential(token, deviceId);
+        assertEquals(deviceId, c.getId());
+        assertEquals(token, c.getToken());
+        assertTrue(c.toString().contains(deviceId));
+        assertFalse(c.toString().contains(token));
     }
 
     @Test
     void verifyCtor() {
         val c = new QRAuthenticationTokenCredential("token", UUID.randomUUID().toString());
         val c1 = new QRAuthenticationTokenCredential();
-        c1.setId("token");
+        c1.setId(c.getDeviceId());
+        c1.setToken("token");
         c1.setDeviceId(c.getDeviceId());
         assertNotNull(c.getId());
         assertEquals(c1, c);

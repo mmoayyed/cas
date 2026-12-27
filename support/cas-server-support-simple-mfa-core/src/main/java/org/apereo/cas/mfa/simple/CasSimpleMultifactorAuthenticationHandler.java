@@ -79,8 +79,9 @@ public class CasSimpleMultifactorAuthenticationHandler extends AbstractPreAndPos
             if (!principal.equals(activePrincipal)) {
                 LOGGER.warn("Credential principal [{}] does not match authentication principal [{}]",
                     principal.getId(), activePrincipal.getId());
-                throw new MultifactorAuthenticationFailedException("Failed to authenticate code " + tokenCredential.getId());
+                throw new MultifactorAuthenticationFailedException("Failed to authenticate code for " + activePrincipal.getId());
             }
+            tokenCredential.setId(principal.getId());
             return createHandlerResult(tokenCredential, principal);
         }, MultifactorAuthenticationFailedException::new);
     }

@@ -3,6 +3,7 @@ package org.apereo.cas.audit.spi.resource;
 import module java.base;
 import org.apereo.cas.authentication.AuthenticationServiceSelectionPlan;
 import org.apereo.cas.authentication.AuthenticationTransaction;
+import org.apereo.cas.authentication.Credential;
 import org.apereo.cas.authentication.RegisteredServiceAwareAuthenticationTransaction;
 import org.apereo.cas.authentication.principal.Service;
 import org.apereo.cas.configuration.model.core.audit.AuditEngineProperties;
@@ -63,16 +64,29 @@ public class CredentialsAsFirstParameterResourceResolver implements AuditResourc
         return null;
     }
 
+    /**
+     * Record the credentials by their {@link Object#toString()}, in the JSON format as well, never as serialized objects:
+     * credentials leave their secrets (passwords, one-time codes, tokens of identity providers) out of
+     * {@code toString()}, while their properties, such as the pac4j credentials of delegated authentication, may hold them.
+     *
+     * @param args the arguments of the audited method
+     * @return the resources
+     */
     protected String[] toResources(final Object[] args) {
         val object = args[0];
         if (object instanceof final AuthenticationTransaction transaction) {
             return new String[]{tranactionToResourceString(transaction)};
         }
-        return new String[]{toResourceString(CollectionUtils.wrap(object))};
+        val resource = object instanceof final Credential credential ? credential.toString() : object;
+        return new String[]{toResourceString(CollectionUtils.wrap(resource))};
     }
 
     protected String tranactionToResourceString(final AuthenticationTransaction transaction) {
-        val payload = CollectionUtils.wrap("credential", transaction.getCredentials());
+        val credentials = transaction.getCredentials()
+            .stream()
+            .map(Credential::toString)
+            .collect(Collectors.toList());
+        val payload = CollectionUtils.wrap("credential", credentials);
         if (transaction instanceof final RegisteredServiceAwareAuthenticationTransaction rsat) {
             FunctionUtils.doIfNotNull(rsat.getRegisteredService(), registeredService -> {
                 payload.put("registeredServiceUrl", registeredService.getServiceId());

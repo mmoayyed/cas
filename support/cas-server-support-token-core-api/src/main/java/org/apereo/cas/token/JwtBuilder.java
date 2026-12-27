@@ -88,7 +88,7 @@ public class JwtBuilder {
                 ? Optional.ofNullable(JWTParser.parse(jwt).getJWTClaimsSet())
                 : Optional.empty();
         } catch (final Exception e) {
-            LOGGER.trace("Unable to parse [{}] JWT; trying JWT claim set...", jwt);
+            LOGGER.trace("Unable to parse value as a JWT; trying JWT claim set...");
             try {
                 return Optional.ofNullable(JWTClaimsSet.parse(jwt));
             } catch (final Exception ex) {
@@ -137,7 +137,7 @@ public class JwtBuilder {
         try {
             return StringUtils.isNotBlank(jwt) && JWTParser.parse(jwt) instanceof PlainJWT;
         } catch (final Exception e) {
-            LOGGER.trace("Unable to parse [{}] as a JWT", jwt);
+            LOGGER.trace("Unable to parse value as a JWT");
             return false;
         }
     }
@@ -260,7 +260,7 @@ public class JwtBuilder {
     public String build(@Nullable final RegisteredService registeredService,
                         final JWTClaimsSet claimsSet) {
         val jwtJson = claimsSet.toString();
-        LOGGER.debug("Generated JWT [{}]", jwtJson);
+        LOGGER.debug("Generated JWT for subject [{}] with claims [{}]", claimsSet.getSubject(), claimsSet.getClaims().keySet());
 
         if (registeredService != null) {
             val encoder = registeredServiceCipherExecutor.findEncoderFor(registeredService);

@@ -86,6 +86,7 @@ public class RadiusTokenAuthenticationHandler extends AbstractPreAndPostProcessi
         if (result.getKey()) {
             val radiusAttributes = CollectionUtils.toMultiValuedMap(result.getValue().orElseThrow());
             val finalPrincipal = principalFactory.createPrincipal(username, radiusAttributes);
+            radiusCredential.setId(username);
             return createHandlerResult(credential, finalPrincipal, new ArrayList<>());
         }
         throw new FailedLoginException("Radius authentication failed for user " + username);

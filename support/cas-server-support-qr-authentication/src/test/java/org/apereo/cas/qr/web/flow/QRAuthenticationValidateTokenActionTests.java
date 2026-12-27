@@ -63,7 +63,7 @@ class QRAuthenticationValidateTokenActionTests {
         val context = createContext(channelId, ticketId);
         assertEquals(CasWebflowConstants.TRANSITION_ID_FINALIZE, qrAuthenticationValidateWebSocketChannelAction.execute(context).getId());
         val credential = (QRAuthenticationTokenCredential) WebUtils.getCredential(context);
-        assertEquals("token", credential.getId());
+        assertEquals("token", credential.getToken());
         assertEquals("abcdefgh987654321", credential.getDeviceId());
 
         val secondAttempt = createContext(channelId, ticketId);

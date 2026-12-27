@@ -43,7 +43,7 @@ public class TokenAuthenticationHandler extends AbstractPreAndPostProcessingAuth
             val tokenCredential = (BasicIdentifiableCredential) credential;
             val registeredService = servicesManager.findServiceBy(service);
             val token = TokenAuthenticationSecurity.forRegisteredService(Objects.requireNonNull(registeredService))
-                .validateToken(tokenCredential.getId())
+                .validateToken(TokenCredential.tokenOf(tokenCredential))
                 .orElseThrow(() -> new IllegalArgumentException("Authentication attempt failed to validate the token"));
             val attributes = CollectionUtils.toMultiValuedMap(token.claims());
             val principal = Objects.requireNonNull(principalFactory.createPrincipal(token.subject(), attributes));

@@ -51,9 +51,9 @@ public class DefaultCasSimpleMultifactorAuthenticationService extends BaseCasSim
             val token = FunctionUtils.doAndThrow(() -> mfaFactory.create(service, properties), RuntimeException::new);
             val trackingToken = ticketRegistry.getTicket(token.getId());
             if (trackingToken != null) {
-                throw new IllegalArgumentException("Token: " + trackingToken.getId() + " already exists in ticket registry");
+                throw new IllegalArgumentException("Token already exists in ticket registry");
             }
-            LOGGER.debug("Created multifactor authentication token [{}] for service [{}]", token.getId(), service);
+            LOGGER.debug("Created multifactor authentication token for service [{}]", service);
             return token;
         }, MAX_ATTEMPTS);
     }
@@ -63,11 +63,11 @@ public class DefaultCasSimpleMultifactorAuthenticationService extends BaseCasSim
         token.update();
         val trackingToken = ticketRegistry.getTicket(token.getId());
         if (trackingToken != null) {
-            LOGGER.debug("Updating existing token [{}] to registry", token.getId());
-            return Objects.requireNonNull(ticketRegistry.updateTicket(token), () -> "Unable to update token " + token.getId());
+            LOGGER.debug("Updating existing token in registry");
+            return Objects.requireNonNull(ticketRegistry.updateTicket(token), "Unable to update token");
         }
-        LOGGER.debug("Adding token [{}] to registry", token.getId());
-        return Objects.requireNonNull(ticketRegistry.addTicket(token), () -> "Unable to add token " + token.getId());
+        LOGGER.debug("Adding token to registry");
+        return Objects.requireNonNull(ticketRegistry.addTicket(token), "Unable to add token");
     }
 
     @Override
@@ -87,10 +87,10 @@ public class DefaultCasSimpleMultifactorAuthenticationService extends BaseCasSim
                               final CasSimpleMultifactorTokenCredential credential)
             throws Exception {
         val acct = getMultifactorAuthenticationTicket(credential);
-        LOGGER.debug("Received token [{}] and principal id [{}]", acct, resolvedPrincipal.getId());
+        LOGGER.debug("Received token for principal id [{}]", resolvedPrincipal.getId());
         val principal = validateTokenForPrincipal(resolvedPrincipal, acct);
         deleteToken(acct);
-        LOGGER.debug("Validated token [{}] successfully for [{}].", credential.getId(), resolvedPrincipal.getId());
+        LOGGER.debug("Validated token successfully for [{}].", resolvedPrincipal.getId());
         return principal;
     }
 }

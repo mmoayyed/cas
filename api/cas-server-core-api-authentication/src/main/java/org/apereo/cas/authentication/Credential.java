@@ -43,6 +43,16 @@ public interface Credential extends Serializable {
     String getId();
 
     /**
+     * Forget the secret this credential carries (a one-time code, a bearer token, a one-time password) once it has
+     * been verified. The ticket-granting ticket factory calls this for the credentials of the authentication it builds
+     * the ticket from, because the ticket keeps them and some ticket registries store tickets with Java serialization.
+     * It is not called earlier: some login flows authenticate the same credential twice. Credentials without such a
+     * secret do nothing.
+     */
+    default void clearSecrets() {
+    }
+
+    /**
      * Gets credential metadata.
      *
      * @return the credential metadata

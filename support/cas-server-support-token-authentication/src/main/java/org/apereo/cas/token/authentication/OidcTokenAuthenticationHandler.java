@@ -58,14 +58,15 @@ public class OidcTokenAuthenticationHandler extends AbstractPreAndPostProcessing
     protected Optional<AuthenticationHandlerExecutionResult> attemptAuthenticationWithIdToken(
         final BasicIdentifiableCredential tokenCredential) {
         try {
-            if (JwtBuilder.tryParse(tokenCredential.getId()).isPresent()) {
-                val clientIdInIdToken = OAuth20Utils.extractClientIdFromToken(tokenCredential.getId());
+            val token = TokenCredential.tokenOf(tokenCredential);
+            if (JwtBuilder.tryParse(token).isPresent()) {
+                val clientIdInIdToken = OAuth20Utils.extractClientIdFromToken(token);
                 LOGGER.debug("Client id retrieved from ID token is [{}]", clientIdInIdToken);
 
                 val configurationContext = configurationContextProvider.getObject();
                 val registeredService = OAuth20Utils.getRegisteredOAuthServiceByClientId(configurationContext.getServicesManager(), clientIdInIdToken);
                 RegisteredServiceAccessStrategyUtils.ensureServiceAccessIsAllowed(registeredService);
-                val claims = configurationContext.getIdTokenSigningAndEncryptionService().decode(tokenCredential.getId(), Optional.ofNullable(registeredService));
+                val claims = configurationContext.getIdTokenSigningAndEncryptionService().decode(token, Optional.ofNullable(registeredService));
                 verifyIdTokenClaims(claims);
                 val principalId = claims.getSubject();
                 val principal = principalFactory.createPrincipal(principalId, (Map) claims.getClaimsMap());
@@ -83,7 +84,7 @@ public class OidcTokenAuthenticationHandler extends AbstractPreAndPostProcessing
         try {
             val configurationContext = configurationContextProvider.getObject();
             val accessTokenId = Objects.requireNonNull(OAuth20JwtAccessTokenEncoder.toDecodableCipher(
-                configurationContext.getAccessTokenJwtBuilder()).decode(tokenCredential.getId()));
+                configurationContext.getAccessTokenJwtBuilder()).decode(TokenCredential.tokenOf(tokenCredential)));
             val decodedToken = configurationContext.getTicketRegistry().getTicket(accessTokenId, OAuth20AccessToken.class);
             Assert.isTrue(decodedToken != null && !decodedToken.isExpired()
                 && Objects.nonNull(decodedToken.getAuthentication()), "Access token is invalid or expired");

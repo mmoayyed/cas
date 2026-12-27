@@ -1,12 +1,18 @@
 package org.apereo.cas.audit.spi;
 
 import module java.base;
+import org.apereo.cas.audit.spi.resource.CredentialsAsFirstParameterResourceResolver;
 import org.apereo.cas.authentication.AuthenticationException;
+import org.apereo.cas.authentication.AuthenticationServiceSelectionPlan;
 import org.apereo.cas.authentication.CoreAuthenticationTestUtils;
 import org.apereo.cas.authentication.Credential;
 import org.apereo.cas.authentication.DefaultAuthenticationTransaction;
+import org.apereo.cas.authentication.credential.AbstractCredential;
+import org.apereo.cas.configuration.model.core.audit.AuditEngineProperties;
 import org.apereo.cas.services.RegisteredServiceTestUtils;
 import org.apereo.cas.test.CasTestExtension;
+import lombok.Getter;
+import lombok.RequiredArgsConstructor;
 import lombok.val;
 import org.apereo.inspektr.audit.spi.AuditResourceResolver;
 import org.aspectj.lang.JoinPoint;
@@ -77,5 +83,41 @@ class CredentialsAsFirstParameterResourceResolverTests {
 
         when(jp.getArgs()).thenReturn(new Object[]{CoreAuthenticationTestUtils.getCredentialsWithDifferentUsernameAndPassword()});
         assertNull(credentialsAsFirstParameterResourceResolver.resolveTarget(jp, new Object()));
+    }
+
+    @Test
+    void verifyCredentialPropertiesAreNotAudited() {
+        val credential = new SecretBearingCredential("s3cr3t-token");
+        val transaction = CoreAuthenticationTestUtils.getAuthenticationTransactionFactory().newTransaction(credential);
+        for (val format : AuditEngineProperties.AuditFormatTypes.values()) {
+            val resolver = new CredentialsAsFirstParameterResourceResolver(mock(AuthenticationServiceSelectionPlan.class),
+                new AuditEngineProperties().setAuditFormat(format));
+            for (val argument : List.of(transaction, credential)) {
+                val jp = mock(JoinPoint.class);
+                when(jp.getArgs()).thenReturn(new Object[]{argument});
+                val resources = String.join(",", resolver.resolveFrom(jp, new Object()));
+                assertFalse(resources.contains("s3cr3t-token"), resources);
+                assertTrue(resources.contains("SecretBearingCredential(id=casuser)"), resources);
+            }
+        }
+    }
+
+    @Getter
+    @RequiredArgsConstructor
+    private static final class SecretBearingCredential extends AbstractCredential {
+        @Serial
+        private static final long serialVersionUID = 4217853006120593301L;
+
+        private final String secret;
+
+        @Override
+        public String getId() {
+            return "casuser";
+        }
+
+        @Override
+        public String toString() {
+            return "SecretBearingCredential(id=casuser)";
+        }
     }
 }

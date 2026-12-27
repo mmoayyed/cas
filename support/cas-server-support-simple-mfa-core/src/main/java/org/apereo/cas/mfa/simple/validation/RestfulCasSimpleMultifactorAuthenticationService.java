@@ -82,9 +82,9 @@ public class RestfulCasSimpleMultifactorAuthenticationService extends BaseCasSim
                 try (val content = ((HttpEntityContainer) response).getEntity().getContent()) {
                     val result = IOUtils.toString(content, StandardCharsets.UTF_8);
                     val mfaFactory = (CasSimpleMultifactorAuthenticationTicketFactory) ticketFactory.get(CasSimpleMultifactorAuthenticationTicket.class);
-                    LOGGER.debug("Multifactor authentication token received is [{}]", result);
+                    LOGGER.debug("Multifactor authentication token received");
                     val token = mfaFactory.create(result, service, CollectionUtils.wrap(CasSimpleMultifactorAuthenticationConstants.PROPERTY_PRINCIPAL, principal));
-                    LOGGER.debug("Created multifactor authentication token [{}] for service [{}]", token.getId(), service);
+                    LOGGER.debug("Created multifactor authentication token for service [{}]", service);
                     return token;
                 }
             }

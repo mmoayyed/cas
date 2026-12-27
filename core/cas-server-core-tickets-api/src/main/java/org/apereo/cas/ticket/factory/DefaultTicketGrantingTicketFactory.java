@@ -4,6 +4,7 @@ import module java.base;
 import org.apereo.cas.authentication.Authentication;
 import org.apereo.cas.authentication.AuthenticationManager;
 import org.apereo.cas.authentication.CoreAuthenticationUtils;
+import org.apereo.cas.authentication.Credential;
 import org.apereo.cas.authentication.principal.Service;
 import org.apereo.cas.configuration.support.Beans;
 import org.apereo.cas.services.RegisteredService;
@@ -54,8 +55,20 @@ public class DefaultTicketGrantingTicketFactory implements TicketGrantingTicketF
      */
     protected final ServicesManager servicesManager;
 
+    /**
+     * Create the ticket-granting ticket. The ticket keeps the authentication with its credentials, so the secrets they
+     * carry (one-time codes, bearer tokens) are cleared first: registries that store tickets with Java serialization
+     * would otherwise keep them.
+     *
+     * @param authentication the authentication
+     * @param service        the service
+     * @return the ticket-granting ticket
+     * @throws Throwable the throwable
+     */
     @Override
     public TicketGrantingTicket create(final Authentication authentication, final Service service) throws Throwable {
+        authentication.getCredentials().forEach(Credential::clearSecrets);
+        authentication.getSuccesses().values().forEach(result -> result.getCredential().clearSecrets());
         val tgtId = produceTicketIdentifier(authentication);
         return produceTicket(authentication, tgtId, service);
     }

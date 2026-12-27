@@ -32,9 +32,9 @@ public class DefaultYubiKeyAccountValidator implements YubiKeyAccountValidator {
                     LOGGER.debug("YubiKey response status [{}] at [{}]", status, response.getTimestamp());
                     return true;
                 }
-                LOGGER.error("Failed to verify YubiKey token: [{}]", response);
+                LOGGER.error("Failed to verify YubiKey token for [{}]: [{}]", uid, status);
             } else {
-                LOGGER.error("Invalid YubiKey token: [{}]", token);
+                LOGGER.error("Invalid YubiKey token for [{}]", uid);
             }
         } catch (final Exception e) {
             LoggingUtils.error(LOGGER, e);

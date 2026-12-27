@@ -77,7 +77,7 @@ public class YubiKeyAuthenticationHandler extends AbstractPreAndPostProcessingAu
         val otp = yubiKeyCredential.getToken();
 
         if (!YubicoClient.isValidOTPFormat(otp)) {
-            LOGGER.debug("Invalid OTP format [{}]", otp);
+            LOGGER.debug("Invalid OTP format");
             throw new AccountNotFoundException("OTP format is invalid");
         }
 
@@ -96,6 +96,7 @@ public class YubiKeyAuthenticationHandler extends AbstractPreAndPostProcessingAu
             val status = response.getStatus();
             if (status.compareTo(ResponseStatus.OK) == 0) {
                 LOGGER.debug("YubiKey response status [{}] at [{}]", status, response.getTimestamp());
+                yubiKeyCredential.setId(uid);
                 return createHandlerResult(yubiKeyCredential, this.principalFactory.createPrincipal(uid));
             }
             throw new FailedLoginException("Authentication failed with status: " + status);

@@ -57,7 +57,7 @@ public class GoogleAuthenticatorConfirmAccountRegistrationAction extends BaseCas
         if (BooleanUtils.isTrue(validate)) {
             val token = requestParameters.getRequired(GoogleAuthenticatorSaveRegistrationAction.REQUEST_PARAMETER_TOKEN, String.class);
             val principal = authentication.getPrincipal().getId();
-            LOGGER.debug("Validating account [{}] with token [{}] for principal [{}]", accountId, token, principal);
+            LOGGER.debug("Validating account [{}] with a token for principal [{}]", accountId, principal);
             val tokenCredential = new GoogleAuthenticatorTokenCredential(token, accountId);
             val validatedToken = validator.validate(authentication, tokenCredential);
             if (validatedToken != null) {
@@ -65,8 +65,8 @@ public class GoogleAuthenticatorConfirmAccountRegistrationAction extends BaseCas
                 accountRegistrationVerified(requestContext, findAccount(authentication, accountId));
                 return success();
             }
-            LOGGER.warn("Authorization of OTP token [{}] has failed", token);
-            throw new FailedLoginException("Failed to authenticate code " + token);
+            LOGGER.warn("Authorization of OTP token has failed for account [{}]", accountId);
+            throw new FailedLoginException("Failed to authenticate code for account " + accountId);
         }
 
         if (!isAccountRegistrationVerified(requestContext, account)) {

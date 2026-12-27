@@ -42,25 +42,36 @@ public class QRAuthenticationTokenAuthenticationHandler extends AbstractPreAndPo
         return QRAuthenticationTokenCredential.class.isAssignableFrom(clazz);
     }
 
+    /**
+     * Verify the token of the credential for its device. The token is a bearer token, so it is never logged or put in
+     * the failure; once it is verified, the credential is identified by the principal it was issued for, as
+     * the token authentication handler does.
+     *
+     * @param credential the credential
+     * @param service    the service
+     * @return the result
+     * @throws GeneralSecurityException when the token cannot be verified
+     */
     @Override
     protected AuthenticationHandlerExecutionResult doAuthentication(final Credential credential, final Service service) throws GeneralSecurityException {
         val tokenCredential = (QRAuthenticationTokenCredential) credential;
         try {
-            LOGGER.debug("Received token [{}]", tokenCredential.getId());
+            LOGGER.debug("Received token for device [{}]", tokenCredential.getDeviceId());
 
             val request = QRAuthenticationTokenValidationRequest.builder()
-                .token(tokenCredential.getId())
+                .token(tokenCredential.getToken())
                 .registeredService(Optional.empty())
                 .deviceId(tokenCredential.getDeviceId())
                 .build();
 
             val result = tokenValidatorService.validate(request);
             val principal = result.getAuthentication().getPrincipal();
+            tokenCredential.setId(principal.getId());
             return createHandlerResult(tokenCredential, principal);
         } catch (final Exception e) {
             LoggingUtils.error(LOGGER, e);
         }
-        throw new FailedLoginException("Unable to verify QR code " + tokenCredential.getId());
+        throw new FailedLoginException("Unable to verify QR code for device " + tokenCredential.getDeviceId());
     }
 }
 

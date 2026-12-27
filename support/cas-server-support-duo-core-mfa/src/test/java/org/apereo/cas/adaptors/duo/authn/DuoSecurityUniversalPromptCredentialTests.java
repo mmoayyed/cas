@@ -25,12 +25,20 @@ class DuoSecurityUniversalPromptCredentialTests {
     @Test
     void verifyOperation() {
         val id = UUID.randomUUID().toString();
-        val credential = new DuoSecurityUniversalPromptCredential(id, CoreAuthenticationTestUtils.getAuthentication());
-        credential.setProviderId(id);
+        val authentication = CoreAuthenticationTestUtils.getAuthentication();
+        val credential = new DuoSecurityUniversalPromptCredential(id, authentication);
+        val providerId = UUID.randomUUID().toString();
+        credential.setProviderId(providerId);
         assertNotNull(credential.getAuthentication());
-        assertEquals(id, credential.getId());
+        assertEquals(authentication.getPrincipal().getId(), credential.getId());
         assertEquals(id, credential.getToken());
-        assertEquals(id, credential.getProviderId());
+        assertFalse(credential.toString().contains(id));
+        assertEquals(credential.getId(), credential.getCredentialMetadata().getId());
+        assertEquals(Credential.UNKNOWN_ID, new DuoSecurityUniversalPromptCredential(id).getId());
+        credential.clearSecrets();
+        assertTrue(credential.getToken().isEmpty());
+        assertEquals(authentication.getPrincipal().getId(), credential.getId());
+        assertEquals(providerId, credential.getProviderId());
     }
 
     @Test
@@ -40,8 +48,9 @@ class DuoSecurityUniversalPromptCredentialTests {
 
         val json = MAPPER.writeValueAsString(credential);
         assertFalse(json.contains("\"authentication\""), json);
+        assertFalse(json.contains(credential.getToken()), json);
         val read = (DuoSecurityUniversalPromptCredential) MAPPER.readValue(json, Credential.class);
-        assertEquals(credential.getToken(), read.getToken());
+        assertNull(read.getToken());
         assertEquals("mfa-duo", read.getProviderId());
         assertNull(read.getAuthentication());
 

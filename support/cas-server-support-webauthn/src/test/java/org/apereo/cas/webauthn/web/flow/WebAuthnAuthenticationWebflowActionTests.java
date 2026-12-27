@@ -121,9 +121,12 @@ class WebAuthnAuthenticationWebflowActionTests {
             assertEquals(CasWebflowConstants.TRANSITION_ID_ERROR, result.getId());
 
             val sessionId = webAuthnSessionManager.createSession(request, userHandle);
-            WebUtils.putCredential(context, new WebAuthnCredential(sessionId.getBase64Url()));
+            val credential = new WebAuthnCredential(sessionId.getBase64Url());
+            WebUtils.putCredential(context, credential);
             result = webAuthnAuthenticationWebflowAction.execute(context);
             assertEquals(CasWebflowConstants.TRANSITION_ID_SUCCESS, result.getId());
+            assertEquals(authn.getPrincipal().getId(), credential.getId());
+            assertFalse(credential.toString().contains(sessionId.getBase64Url()));
 
             result = webAuthnAuthenticationWebflowAction.execute(context);
             assertEquals(CasWebflowConstants.TRANSITION_ID_ERROR, result.getId());

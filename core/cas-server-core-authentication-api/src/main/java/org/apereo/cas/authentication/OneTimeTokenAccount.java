@@ -41,7 +41,7 @@ import jakarta.persistence.Transient;
  */
 @MappedSuperclass
 @JsonTypeInfo(use = JsonTypeInfo.Id.CLASS)
-@ToString(exclude = {"secretKey", "scratchCodes"})
+@ToString(exclude = {"secretKey", "scratchCodes", "validationCode"})
 @Getter
 @Setter
 @EqualsAndHashCode

@@ -137,7 +137,9 @@ class GoogleAuthenticatorAuthenticationHandlerTests {
         tokenCredentialRepository.save(toSave);
         credential.setAccountId(toSave.getId());
         credential.setToken(Integer.toString((Integer.parseInt(credential.getToken()) + 1) % 1_000_000));
-        assertThrows(MultifactorAuthenticationFailedException.class, () -> handler.authenticate(credential, mock(Service.class)));
+        val error = assertThrows(MultifactorAuthenticationFailedException.class, () -> handler.authenticate(credential, mock(Service.class)));
+        assertFalse(error.getMessage().contains(credential.getToken()));
+        assertNotEquals(credential.getToken(), credential.getId());
     }
 
     @Test
@@ -155,6 +157,9 @@ class GoogleAuthenticatorAuthenticationHandlerTests {
         val result = handler.authenticate(credential, mock(Service.class));
         assertNotNull(result);
         assertNotNull(tokenRepository.get("casuser", Integer.valueOf(credential.getToken())));
+        assertEquals("casuser", credential.getId());
+        assertEquals("casuser", result.getCredential().getCredentialMetadata().getId());
+        assertFalse(credential.toString().contains(credential.getToken()));
     }
 
     @Test
