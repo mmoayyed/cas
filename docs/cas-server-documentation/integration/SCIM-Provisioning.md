@@ -107,6 +107,11 @@ A sample JSON file follows:
 }
 ```
 
+## Account Profile
+
+When [account management](../registration/Account-Management-Overview.html) is turned on, the account profile shows the
+user's account on the global SCIM server, read-only.
+
 ## Actuator Endpoints
 
 The following endpoints are provided by CAS to list the SCIM servers CAS provisions to, to look up the account of a

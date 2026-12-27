@@ -1,11 +1,16 @@
 package org.apereo.cas.scim.v2.web;
 
 import module java.base;
+import org.apereo.cas.authentication.CoreAuthenticationTestUtils;
 import org.apereo.cas.config.CasScimAutoConfiguration;
+import org.apereo.cas.configuration.CasConfigurationProperties;
+import org.apereo.cas.scim.v2.ScimService;
 import org.apereo.cas.services.DefaultRegisteredServiceProperty;
 import org.apereo.cas.services.RegisteredServiceProperty;
 import org.apereo.cas.services.RegisteredServiceTestUtils;
+import org.apereo.cas.ticket.registry.TicketRegistrySupport;
 import org.apereo.cas.util.function.FunctionUtils;
+import org.apereo.cas.web.cookie.CasCookieBuilder;
 import org.apereo.cas.web.report.AbstractCasEndpointTests;
 import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpServer;
@@ -18,6 +23,8 @@ import org.apache.commons.lang3.StringUtils;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.support.StaticListableBeanFactory;
 import org.springframework.boot.autoconfigure.ImportAutoConfiguration;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
@@ -25,7 +32,10 @@ import org.springframework.http.MediaType;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.context.TestPropertySource;
+import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import static org.hamcrest.Matchers.*;
+import static org.mockito.ArgumentMatchers.*;
+import static org.mockito.Mockito.*;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
@@ -49,6 +59,9 @@ class ScimEndpointTests extends AbstractCasEndpointTests {
         server.start();
         return server;
     });
+
+    @Autowired
+    private CasConfigurationProperties casProperties;
 
     @DynamicPropertySource
     static void scimServer(final DynamicPropertyRegistry registry) {
@@ -163,6 +176,40 @@ class ScimEndpointTests extends AbstractCasEndpointTests {
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.reachable").value(false))
             .andExpect(jsonPath("$.error").isNotEmpty());
+    }
+
+    @Test
+    void verifyAccountProfile() throws Throwable {
+        val provisioned = UUID.randomUUID().toString();
+        mockMvc.perform(post("/actuator/scim/users/{username}", provisioned).accept(MediaType.APPLICATION_JSON))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.status").value("active"));
+
+        val cookieBuilder = mock(CasCookieBuilder.class);
+        when(cookieBuilder.retrieveCookieValue(any())).thenReturn("TGT-1", "TGT-2", null);
+        val registrySupport = mock(TicketRegistrySupport.class);
+        when(registrySupport.getAuthenticationFrom("TGT-1")).thenReturn(CoreAuthenticationTestUtils.getAuthentication(provisioned));
+        when(registrySupport.getAuthenticationFrom("TGT-2")).thenReturn(CoreAuthenticationTestUtils.getAuthentication(UUID.randomUUID().toString()));
+        val beans = new StaticListableBeanFactory(Map.of(
+            ScimService.BEAN_NAME, applicationContext.getBean(ScimService.BEAN_NAME, ScimService.class),
+            CasCookieBuilder.BEAN_NAME_TICKET_GRANTING_COOKIE_BUILDER, cookieBuilder,
+            TicketRegistrySupport.BEAN_NAME, registrySupport));
+        val controller = new ScimAccountProfileController(casProperties, beans.getBeanProvider(ScimService.class),
+            beans.getBeanProvider(CasCookieBuilder.class), beans.getBeanProvider(TicketRegistrySupport.class));
+        val mvc = MockMvcBuilders.standaloneSetup(controller).build();
+
+        mvc.perform(get(ScimAccountProfileController.ENDPOINT_SCIM_ACCOUNT).accept(MediaType.APPLICATION_JSON))
+            .andExpect(status().isOk())
+            .andExpect(header().string(HttpHeaders.CACHE_CONTROL, "no-store"))
+            .andExpect(jsonPath("$.status").value("active"))
+            .andExpect(jsonPath("$.userName").value(provisioned))
+            .andExpect(jsonPath("$.id").doesNotExist());
+        mvc.perform(get(ScimAccountProfileController.ENDPOINT_SCIM_ACCOUNT).accept(MediaType.APPLICATION_JSON))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.status").value("missing"))
+            .andExpect(jsonPath("$.userName").doesNotExist());
+        mvc.perform(get(ScimAccountProfileController.ENDPOINT_SCIM_ACCOUNT).accept(MediaType.APPLICATION_JSON))
+            .andExpect(status().isUnauthorized());
     }
 
     private static String target() {

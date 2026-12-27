@@ -71,6 +71,14 @@ store and are shown read-only.
 When the [acceptable usage policy](../webflow/Webflow-Customization-AUP.html) is turned on, the profile shows whether the user has
 accepted it, together with the policy terms. Policy repositories do not record when the policy was accepted, so no date is shown.
 
+## SCIM Account
+
+When [SCIM provisioning](../integration/SCIM-Provisioning.html) is turned on and a global SCIM server is defined, the
+profile shows the user's account on that server, read-only: whether it is active, the user name, name, emails, phone
+numbers and groups, and when the account was created and last changed. The account is looked up only when the user
+opens the section, so a slow SCIM server does not hold up the profile. SCIM servers that applications define for
+themselves are not shown.
+
 ## Impersonation
 
 When [surrogate authentication](../authentication/Surrogate-Authentication.html) is turned on, the profile lists the accounts

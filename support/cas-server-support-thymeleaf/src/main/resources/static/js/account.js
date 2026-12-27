@@ -54,12 +54,92 @@
         }
         writeStorage(`#${panel.id}`);
         closeSections(profile, false);
+        if (panel.dataset.accountLoad && !panel.dataset.accountLoaded) {
+            loadPanel(panel);
+        }
         if (focusHeading) {
             const heading = panel.querySelector("h2");
             if (heading) {
                 heading.setAttribute("tabindex", "-1");
                 heading.focus({preventScroll: false});
             }
+        }
+    }
+
+    /**
+     * Fill in a section whose content is looked up only when it is first opened, such as the SCIM account. The section
+     * names the address to read in data-account-load; until the answer arrives it shows its "checking" state, and a
+     * failed lookup shows its "error" state, whose Try again button looks it up again. When the single sign-on session
+     * has ended, the account page is opened again with a fresh request, never a resubmitted form, so that the user is
+     * asked to sign in.
+     *
+     * @param panel the section
+     */
+    function loadPanel(panel) {
+        panel.dataset.accountLoaded = "true";
+        showScimState(panel, "checking");
+        fetch(panel.dataset.accountLoad, {credentials: "same-origin", headers: {Accept: "application/json"}})
+            .then((response) => {
+                if (response.status === 401) {
+                    window.location.assign(window.location.pathname);
+                    return {status: "checking"};
+                }
+                return response.ok ? response.json() : {status: "error"};
+            })
+            .catch(() => ({status: "error"}))
+            .then((account) => renderScimAccount(panel, account));
+    }
+
+    function showScimState(panel, state) {
+        panel.querySelectorAll("[data-scim-state]").forEach((element) => {
+            element.hidden = element.dataset.scimState !== state;
+        });
+        const details = state === "active" || state === "inactive";
+        panel.querySelectorAll("[data-scim-details]").forEach((element) => {
+            element.hidden = !details;
+        });
+    }
+
+    /**
+     * Fill in the SCIM account section from the account the SCIM endpoint answered. Dates the SCIM server sent without a
+     * time zone are read as UTC, as they would otherwise be off by the browser's offset from UTC.
+     *
+     * @param panel the section
+     * @param account the account, or its status alone
+     */
+    function renderScimAccount(panel, account) {
+        if (account?.status === "checking") {
+            return;
+        }
+        const states = ["active", "inactive", "missing", "error"];
+        const state = states.includes(account?.status) ? account.status : "error";
+        if (state === "error") {
+            delete panel.dataset.accountLoaded;
+        }
+        panel.querySelectorAll("[data-scim-field]").forEach((row) => {
+            const value = account?.[row.dataset.scimField];
+            let text = Array.isArray(value) ? value.join(", ") : value ?? "";
+            if (text && row.hasAttribute("data-scim-date")) {
+                const date = new Date(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d+)?)?$/.test(text) ? `${text}Z` : text);
+                text = Number.isNaN(date.getTime()) ? text : date.toLocaleString(undefined, {dateStyle: "medium", timeStyle: "short"});
+            }
+            row.querySelector("dd").textContent = text;
+            row.hidden = text === "";
+        });
+        const groups = Array.isArray(account?.groups) ? account.groups : [];
+        const container = panel.querySelector(".cas-account-scim-groups");
+        if (container) {
+            container.replaceChildren(...groups.map((group) => {
+                const tag = document.createElement("span");
+                tag.className = "cas-account-tag";
+                tag.textContent = group;
+                return tag;
+            }));
+        }
+        showScimState(panel, state);
+        const groupsCard = panel.querySelector("[data-scim-groups]");
+        if (groupsCard) {
+            groupsCard.hidden = groups.length === 0;
         }
     }
 
@@ -272,6 +352,13 @@
             case "close-sections":
                 closeSections(profile, true);
                 break;
+            case "reload-panel": {
+                const panel = action.closest("[data-account-load]");
+                if (panel) {
+                    loadPanel(panel);
+                }
+                break;
+            }
             case "password":
                 confirmAction(action, () => document.forms.fmChangePsw.submit());
                 break;

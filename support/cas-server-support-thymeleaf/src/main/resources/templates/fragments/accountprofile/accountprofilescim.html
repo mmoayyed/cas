@@ -1,0 +1,78 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>Account Profile</title>
+    <link href="../../static/css/account.css" rel="stylesheet" th:remove="tag"/>
+</head>
+<body>
+<!--/*
+    The signed-in user's account on the global SCIM server, read-only. It is looked up only when the section is first
+    opened (account.js reads data-account-load), so a slow SCIM server never holds up the account page.
+*/-->
+<section th:fragment="scim" th:if="${scimAccountProfile}" id="divScimAccount" class="profile-content" hidden
+         aria-labelledby="divScimAccountTitle" aria-live="polite"
+         th:data-account-load="@{/account/scim}"
+         th:data-account-trail="|#{screen.account.trail.root} › #{screen.account.group.privacy} › #{screen.account.scim.title}|">
+    <header>
+        <div>
+            <h2 id="divScimAccountTitle" th:text="#{screen.account.scim.title}">SCIM account</h2>
+            <p th:text="#{screen.account.scim.subtitle}">What CAS has provisioned about you to your organization's SCIM server.</p>
+        </div>
+    </header>
+    <p class="cas-account-status" data-scim-state="checking">
+        <span class="cas-account-tag is-info" th:text="#{screen.account.scim.status.checking}">Checking</span>
+        <span th:text="#{screen.account.scim.checking}">Looking up your SCIM account…</span>
+    </p>
+    <p class="cas-account-status" data-scim-state="active" hidden>
+        <span class="cas-account-tag is-success" th:text="#{screen.account.scim.status.active}">Active</span>
+        <span th:text="#{screen.account.scim.active}">Your SCIM account is active.</span>
+    </p>
+    <p class="cas-account-status" data-scim-state="inactive" hidden>
+        <span class="cas-account-tag is-warning" th:text="#{screen.account.scim.status.inactive}">Inactive</span>
+        <span th:text="#{screen.account.scim.inactive}">Your SCIM account is marked inactive.</span>
+    </p>
+    <p class="cas-account-status" data-scim-state="missing" hidden>
+        <span class="cas-account-tag" th:text="#{screen.account.scim.status.missing}">Not provisioned</span>
+        <span th:text="#{screen.account.scim.missing}">The SCIM server has no account for you yet.</span>
+    </p>
+    <div data-scim-state="error" hidden>
+        <p class="cas-account-status">
+            <span class="cas-account-tag is-failure" th:text="#{screen.account.scim.status.error}">Unavailable</span>
+            <span th:text="#{screen.account.scim.error}">The SCIM server could not be reached right now.</span>
+        </p>
+        <button type="button" class="acct-btn" data-account-action="reload-panel">
+            <i class="mdi mdi-refresh" aria-hidden="true"></i>
+            <span th:text="#{screen.account.scim.retry}">Try again</span>
+        </button>
+    </div>
+    <div class="cas-account-attributes" data-scim-details hidden>
+        <section class="cas-account-card" aria-labelledby="scimProfileTitle">
+            <h3 id="scimProfileTitle">
+                <span class="cas-account-card-icon" aria-hidden="true"><i class="mdi mdi-card-account-details-outline"></i></span>
+                <span th:text="#{screen.account.scim.profile}">Profile</span>
+            </h3>
+            <dl>
+                <div data-scim-field="userName"><dt th:text="#{screen.account.scim.username}">Username</dt><dd></dd></div>
+                <div data-scim-field="name"><dt th:text="#{screen.account.scim.name}">Name</dt><dd></dd></div>
+                <div data-scim-field="emails"><dt th:text="#{screen.account.scim.emails}">Emails</dt><dd></dd></div>
+                <div data-scim-field="phoneNumbers"><dt th:text="#{screen.account.scim.phones}">Phone Numbers</dt><dd></dd></div>
+                <div data-scim-field="created" data-scim-date><dt th:text="#{screen.account.scim.created}">Created</dt><dd></dd></div>
+                <div data-scim-field="lastModified" data-scim-date><dt th:text="#{screen.account.scim.updated}">Last Updated</dt><dd></dd></div>
+            </dl>
+        </section>
+        <section class="cas-account-card" aria-labelledby="scimGroupsTitle" data-scim-groups>
+            <h3 id="scimGroupsTitle">
+                <span class="cas-account-card-icon" aria-hidden="true"><i class="mdi mdi-account-group-outline"></i></span>
+                <span th:text="#{screen.account.scim.groups}">Groups</span>
+            </h3>
+            <div class="cas-account-scim-groups"></div>
+        </section>
+    </div>
+    <p class="cas-account-scim-note" data-scim-details hidden>
+        <i class="mdi mdi-information-outline" aria-hidden="true"></i>
+        <span th:text="#{screen.account.scim.readonly}">This view is read-only.</span>
+    </p>
+</section>
+</body>
+</html>

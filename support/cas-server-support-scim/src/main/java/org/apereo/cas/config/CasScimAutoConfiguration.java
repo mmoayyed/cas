@@ -10,17 +10,21 @@ import org.apereo.cas.scim.v2.access.DefaultScimService;
 import org.apereo.cas.scim.v2.provisioning.DefaultScimPrincipalAttributeMapper;
 import org.apereo.cas.scim.v2.provisioning.ScimPrincipalAttributeMapper;
 import org.apereo.cas.scim.v2.provisioning.ScimPrincipalProvisioner;
+import org.apereo.cas.scim.v2.web.ScimAccountProfileController;
 import org.apereo.cas.scim.v2.web.ScimEndpoint;
 import org.apereo.cas.services.ServicesManager;
+import org.apereo.cas.ticket.registry.TicketRegistrySupport;
 import org.apereo.cas.util.spring.beans.BeanCondition;
 import org.apereo.cas.util.spring.beans.BeanSupplier;
 import org.apereo.cas.util.spring.boot.ConditionalOnFeatureEnabled;
+import org.apereo.cas.web.cookie.CasCookieBuilder;
 import org.apereo.cas.web.flow.CasWebflowConfigurer;
 import org.apereo.cas.web.flow.CasWebflowConstants;
 import org.apereo.cas.web.flow.CasWebflowExecutionPlanConfigurer;
 import org.apereo.cas.web.flow.PrincipalProvisionerAction;
 import org.apereo.cas.web.flow.ScimWebflowConfigurer;
 import org.apereo.cas.web.flow.actions.ConsumerExecutionAction;
+import org.apereo.cas.web.flow.configurer.acct.AccountProfileContributionWebflowConfigurer;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.actuate.autoconfigure.endpoint.condition.ConditionalOnAvailableEndpoint;
@@ -150,6 +154,68 @@ public class CasScimAutoConfiguration {
             final ObjectProvider<ServicesManager> servicesManager) {
             return new ScimEndpoint(casProperties, applicationContext, defaultScimService,
                 principalProvisioner, defaultPrincipalResolver, servicesManager);
+        }
+    }
+
+    @Configuration(value = "CasScimAccountProfileConfiguration", proxyBeanMethods = false)
+    @EnableConfigurationProperties(CasConfigurationProperties.class)
+    @ConditionalOnFeatureEnabled(feature = CasFeatureModule.FeatureCatalog.AccountManagement, enabledByDefault = false)
+    static class CasScimAccountProfileConfiguration {
+        private static final BeanCondition CONDITION_ACCOUNT_PROFILE = BeanCondition.on("cas.scim.target")
+            .and("cas.scim.enabled").isTrue().evenIfMissing();
+
+        @ConditionalOnMissingBean(name = CasWebflowConstants.ACTION_ID_ACCOUNT_PROFILE_SCIM)
+        @Bean
+        @RefreshScope(proxyMode = ScopedProxyMode.DEFAULT)
+        public Action scimAccountProfileAction(final ConfigurableApplicationContext applicationContext) {
+            return BeanSupplier.of(Action.class)
+                .when(CONDITION_ACCOUNT_PROFILE.given(applicationContext.getEnvironment()))
+                .supply(() -> new ConsumerExecutionAction(context -> context.getFlowScope().put("scimAccountProfile", Boolean.TRUE)))
+                .otherwise(() -> ConsumerExecutionAction.NONE)
+                .get();
+        }
+
+        @ConditionalOnMissingBean(name = "scimAccountProfileWebflowConfigurer")
+        @Bean
+        @RefreshScope(proxyMode = ScopedProxyMode.DEFAULT)
+        public CasWebflowConfigurer scimAccountProfileWebflowConfigurer(
+            final CasConfigurationProperties casProperties,
+            final ConfigurableApplicationContext applicationContext,
+            @Qualifier(CasWebflowConstants.BEAN_NAME_FLOW_DEFINITION_REGISTRY)
+            final FlowDefinitionRegistry flowDefinitionRegistry,
+            @Qualifier(CasWebflowConstants.BEAN_NAME_FLOW_BUILDER_SERVICES)
+            final FlowBuilderServices flowBuilderServices) {
+            return BeanSupplier.of(CasWebflowConfigurer.class)
+                .when(CONDITION_ACCOUNT_PROFILE.given(applicationContext.getEnvironment()))
+                .supply(() -> new AccountProfileContributionWebflowConfigurer(flowBuilderServices,
+                    flowDefinitionRegistry, applicationContext, casProperties)
+                    .withRenderAction(CasWebflowConstants.ACTION_ID_ACCOUNT_PROFILE_SCIM))
+                .otherwiseProxy()
+                .get();
+        }
+
+        @ConditionalOnMissingBean(name = "scimAccountProfileWebflowExecutionPlanConfigurer")
+        @Bean
+        @RefreshScope(proxyMode = ScopedProxyMode.DEFAULT)
+        public CasWebflowExecutionPlanConfigurer scimAccountProfileWebflowExecutionPlanConfigurer(
+            @Qualifier("scimAccountProfileWebflowConfigurer")
+            final CasWebflowConfigurer scimAccountProfileWebflowConfigurer) {
+            return plan -> plan.registerWebflowConfigurer(scimAccountProfileWebflowConfigurer);
+        }
+
+        @ConditionalOnMissingBean(name = "scimAccountProfileController")
+        @Bean
+        @RefreshScope(proxyMode = ScopedProxyMode.DEFAULT)
+        public ScimAccountProfileController scimAccountProfileController(
+            final CasConfigurationProperties casProperties,
+            @Qualifier(ScimService.BEAN_NAME)
+            final ObjectProvider<ScimService> defaultScimService,
+            @Qualifier(CasCookieBuilder.BEAN_NAME_TICKET_GRANTING_COOKIE_BUILDER)
+            final ObjectProvider<CasCookieBuilder> ticketGrantingTicketCookieGenerator,
+            @Qualifier(TicketRegistrySupport.BEAN_NAME)
+            final ObjectProvider<TicketRegistrySupport> ticketRegistrySupport) {
+            return new ScimAccountProfileController(casProperties, defaultScimService,
+                ticketGrantingTicketCookieGenerator, ticketRegistrySupport);
         }
     }
 }

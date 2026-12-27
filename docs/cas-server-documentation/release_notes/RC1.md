@@ -45,6 +45,9 @@ palantir_images:
   - src: img_14.png
     alt: Palantir Users page with the Acceptable Usage Policy card and the SCIM Account card, its server picker, groups and actions menu
     title: A user's acceptable usage policy decision and SCIM account, provisioned, viewed or deactivated from the Users page
+  - src: img_15.png
+    alt: Account profile SCIM account section showing an active account with its user name, dates and groups
+    title: The account profile shows the user's account on the SCIM server, read-only, with its groups
 release:
   line: 8.2.0 development
   summary: >-
@@ -904,6 +907,9 @@ The [MCP server](../installation/Admin-MCP-Server.html) offers more tools, promp
   provision the user now or deactivate the account, and its application editor sets the SCIM server and credentials of
   an application and tests the connection, showing what the server supports. A new
   [actuator endpoint](../integration/SCIM-Provisioning.html#actuator-endpoints) backs both.
+- {: .new data-area="authentication"} The
+  [account profile](../registration/Account-Management-Overview.html#scim-account) shows the user's account on the
+  global [SCIM](../integration/SCIM-Provisioning.html) server, read-only, looked up when the user opens its section.
 
 ### Service Registries
 {: data-area="services"}

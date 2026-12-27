@@ -7,6 +7,20 @@ const DASHBOARD_URL = "https://localhost:8443/cas/palantir/dashboard";
 const SCIM_ENDPOINT = "https://localhost:8443/cas/actuator/scim";
 
 /**
+ * The account profile shows the SCIM account provisioned at sign-in, read-only, once its section is opened.
+ *
+ * @param page the puppeteer page
+ */
+async function verifyScimAccountProfile(page) {
+    await cas.goto(page, "https://localhost:8443/cas/account");
+    await cas.click(page, "#linkScimAccount");
+    await page.waitForSelector("#divScimAccount [data-scim-state='active']", {visible: true, timeout: 30000});
+    const userName = await page.$eval("#divScimAccount [data-scim-field='userName'] dd", (element) => element.textContent.trim());
+    await cas.log(`SCIM account in the account profile: ${userName}`);
+    assert(userName === "casscimuser", userName);
+}
+
+/**
  * The SCIM endpoint finds the account provisioned at sign-in, and reaches and signs in to the SCIM server with the
  * global settings.
  */
@@ -68,8 +82,7 @@ async function verifyScimFromPalantir(page) {
     await cas.loginWith(page, "casscimuser", "Mellon");
 
     await cas.assertCookie(page);
-    await cas.assertPageTitle(page, "CAS - Central Authentication Service Log In Successful");
-    await cas.assertInnerText(page, "#content div h2", "Log In Successful");
+    await verifyScimAccountProfile(page);
 
     const headers = { "Authorization": "Basic c2NpbS11c2VyOmNoYW5nZWl0" };
     let userId = undefined;

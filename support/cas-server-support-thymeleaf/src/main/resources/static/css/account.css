@@ -721,6 +721,21 @@
     text-align: center;
 }
 
+.cas-account-scim-groups {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+}
+
+.cas-account-scim-note {
+    display: flex;
+    gap: 6px;
+    align-items: baseline;
+    margin: 18px 0 0;
+    color: var(--acct-muted);
+    font-size: 13px;
+}
+
 .cas-account-inline-form {
     display: flex;
     flex-wrap: wrap;

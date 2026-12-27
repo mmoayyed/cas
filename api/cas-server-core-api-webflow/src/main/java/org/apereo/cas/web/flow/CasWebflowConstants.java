@@ -1490,6 +1490,11 @@ public interface CasWebflowConstants {
     String ACTION_ID_ACCOUNT_PROFILE_AUP = "acceptableUsagePolicyAccountProfileAction";
 
     /**
+     * Action id 'scimAccountProfileAction'.
+     */
+    String ACTION_ID_ACCOUNT_PROFILE_SCIM = "scimAccountProfileAction";
+
+    /**
      * Action id 'surrogateAccountProfileAction'.
      */
     String ACTION_ID_ACCOUNT_PROFILE_SURROGATE_ACCOUNTS = "surrogateAccountProfileAction";

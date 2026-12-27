@@ -1128,10 +1128,10 @@ class PalantirUserLookup {
         const rows = [{
             primary: account.userName ?? report.username,
             secondary: [
-                account.id ? `SCIM ID ${account.id}` : null,
-                account.meta?.created ? `created ${PalantirUserLookup.when(account.meta.created)}` : null,
-                account.meta?.lastModified ? `last changed ${PalantirUserLookup.when(account.meta.lastModified)}` : null
-            ]
+                account.meta?.created ? `Created ${PalantirUserLookup.scimDate(account.meta.created)}` : null,
+                account.meta?.lastModified ? `Last changed ${PalantirUserLookup.scimDate(account.meta.lastModified)}` : null
+            ],
+            code: account.id ? `SCIM ID ${account.id}` : null
         }];
         if (name || account.displayName || emails.length > 0) {
             rows.push({primary: "Name and Emails", secondary: [name || account.displayName, ...emails]});
@@ -1142,6 +1142,20 @@ class PalantirUserLookup {
                 <span>${groups.map(group => palantirHtml`<span class="palantir-tag">${group}</span>`)}</span></div>`}
             <p class="palantir-user-card__secondary palantir-user-scim__about">${
                 "Provision Now creates or updates the account and its groups from the attributes the attribute repositories hold; attributes only a sign-in adds are not known here, and no password is sent. Deactivate marks the account inactive and never deletes it; the next sign-in makes it active again."}</p>`;
+    }
+
+    /**
+     * A SCIM date-time for reading, such as "Dec 26, 2026, 9:16 PM" in the browser's language and time zone. A value
+     * the server sent without a time zone, as some SCIM servers do for some values, is read as UTC; read as local time
+     * instead, it would be off by the browser's offset from UTC. A value that is not a date-time is shown as sent.
+     *
+     * @param value the date-time the SCIM server sent
+     * @returns {string} the date-time to show
+     */
+    static scimDate(value) {
+        const text = String(value);
+        const date = new Date(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d+)?)?$/.test(text) ? `${text}Z` : text);
+        return Number.isNaN(date.getTime()) ? text : date.toLocaleString(undefined, {dateStyle: "medium", timeStyle: "short"});
     }
 
     /**

@@ -84,7 +84,8 @@
             </a>
         </li>
         <li class="cas-account-rail-divider" aria-hidden="true"
-            th:if="${consentDecisions != null || auditLog != null || acceptableUsagePolicyStatus != null || signInActivity != null}"></li>
+            th:if="${consentDecisions != null || auditLog != null || acceptableUsagePolicyStatus != null || signInActivity != null
+                    || scimAccountProfile != null}"></li>
         <li th:if="${consentDecisions}">
             <a id="linkConsentDecisions" class="cas-account-rail-link" href="#divConsentDecisions" data-account-panel="#divConsentDecisions">
                 <i class="mdi mdi-checkbox-marked-outline" aria-hidden="true"></i>
@@ -95,6 +96,12 @@
             <a id="linkAcceptableUsagePolicy" class="cas-account-rail-link" href="#divAcceptableUsagePolicy" data-account-panel="#divAcceptableUsagePolicy">
                 <i class="mdi mdi-file-document-check-outline" aria-hidden="true"></i>
                 <span th:text="#{screen.account.nav.aup}">Usage policy</span>
+            </a>
+        </li>
+        <li th:if="${scimAccountProfile}">
+            <a id="linkScimAccount" class="cas-account-rail-link" href="#divScimAccount" data-account-panel="#divScimAccount">
+                <i class="mdi mdi-account-sync-outline" aria-hidden="true"></i>
+                <span th:text="#{screen.account.nav.scim}">SCIM</span>
             </a>
         </li>
         <li th:if="${signInActivity}">
