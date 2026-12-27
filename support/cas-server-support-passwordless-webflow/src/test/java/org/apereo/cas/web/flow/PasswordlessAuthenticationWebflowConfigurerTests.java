@@ -1,12 +1,16 @@
 package org.apereo.cas.web.flow;
 
 import module java.base;
+import org.apereo.cas.api.PasswordlessRequestParser;
+import org.apereo.cas.api.PasswordlessUserAccount;
 import org.apereo.cas.config.CasCoreMultifactorAuthenticationAutoConfiguration;
 import org.apereo.cas.config.CasCoreMultifactorAuthenticationWebflowAutoConfiguration;
 import org.apereo.cas.config.CasCoreSamlAutoConfiguration;
 import org.apereo.cas.config.CasDelegatedAuthenticationAutoConfiguration;
 import org.apereo.cas.config.CasPasswordlessAuthenticationAutoConfiguration;
 import org.apereo.cas.config.CasPasswordlessAuthenticationWebflowAutoConfiguration;
+import org.apereo.cas.throttle.AuthenticationThrottlingExecutionPlanConfigurer;
+import org.apereo.cas.throttle.DefaultAuthenticationThrottlingExecutionPlan;
 import org.apereo.cas.util.MockRequestContext;
 import org.apereo.cas.util.spring.boot.SpringBootTestAutoConfigurations;
 import org.apereo.cas.web.flow.configurer.CasMultifactorWebflowConfigurer;
@@ -54,6 +58,37 @@ class PasswordlessAuthenticationWebflowConfigurerTests extends BaseWebflowConfig
     @Autowired
     @Qualifier("passwordlessInitializeCaptchaAction")
     private Action passwordlessInitializeCaptchaAction;
+
+    @Autowired
+    @Qualifier("passwordlessAuthenticationThrottlingExecutionPlanConfigurer")
+    private AuthenticationThrottlingExecutionPlanConfigurer passwordlessAuthenticationThrottlingExecutionPlanConfigurer;
+
+    /**
+     * Authentication throttling keys a submission of the token form by the account the user named first, which the flow
+     * keeps on the server, whatever username the submission sends along; at the form that asks for the user's
+     * identifier, or before an account is selected, the flow names no account.
+     */
+    @Test
+    void verifyThrottlingKeysTokenFormByAccountOfFlow() throws Throwable {
+        val plan = new DefaultAuthenticationThrottlingExecutionPlan();
+        passwordlessAuthenticationThrottlingExecutionPlanConfigurer.configureAuthenticationThrottlingExecutionPlan(plan);
+        val flow = (Flow) flowDefinitionRegistry.getFlowDefinition(CasWebflowConfigurer.FLOW_ID_LOGIN);
+        val requestContext = MockRequestContext.create(applicationContext);
+        requestContext.setActiveFlow(flow);
+        requestContext.setParameter(PasswordlessRequestParser.PARAMETER_USERNAME, "random-" + UUID.randomUUID());
+        val session = requestContext.getMockFlowExecutionContext().getMockActiveSession();
+        session.setState(flow.getStateInstance(CasWebflowConstants.STATE_ID_PASSWORDLESS_DISPLAY));
+        val execution = requestContext.getFlowExecutionContext();
+        assertNull(plan.resolveLoginFlowStepUsername(execution));
+
+        PasswordlessWebflowUtils.putPasswordlessAuthenticationAccount(requestContext,
+            PasswordlessUserAccount.builder().username("casuser").build());
+        assertEquals("casuser", plan.resolveLoginFlowStepUsername(execution));
+        session.setState(flow.getStateInstance(CasWebflowConstants.STATE_ID_PASSWORDLESS_GET_USERID));
+        assertNull(plan.resolveLoginFlowStepUsername(execution));
+        session.setState(flow.getStateInstance(CasWebflowConstants.STATE_ID_PASSWORDLESS_DISPLAY_SELECTION_MENU));
+        assertNull(plan.resolveLoginFlowStepUsername(execution));
+    }
 
     @Test
     void verifyOperation() throws Throwable {

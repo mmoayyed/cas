@@ -27,9 +27,34 @@ the client address (`cas-puppeteer-scenarios`) and the Hazelcast instance it sha
   zero lock window then costs one write per window, not one per refused request. Records of a client address alone
   (`admin;`, `mcp;`) carry the attempted user in `attemptedUsername`, never `username`, which stores index for unlocking. A
   throttle that keys a request by a username must not trust a `username` parameter on later steps of a sign-in: the
-  login-flow interceptor keys those steps by the principal of the flow execution the request resumes
+  login-flow interceptor keys those steps by the account of the flow execution the request resumes
   (`InProgressLoginFlowAuthentication`), and an execution that does not restore keeps the parameter, since the flow
-  refuses it before checking any credential.
+  refuses it before checking any credential. The account is, in order: what a `LoginFlowStepUsernameResolver` of the
+  throttling plan names for the paused state (a feature whose user names an account before proving anything registers
+  one; passwordless names its selected account at the token form only), else the id of the `UsernamePasswordCredential`
+  of the conversation's authentication, normalized and run through the plan's username resolvers exactly like the
+  parameter (so MFA failures land on the password's keys when the principal id differs from what was typed), else the
+  principal id. A step keyed by the typed username also reserves, counts and is refused under the principal's keys
+  (`<addr>;principal`, `account;principal`; `getStepPrincipalUsername`, only when the folded names differ), or aliases
+  mapped to one principal by a directory each get a threshold of second-factor guesses. That principal is the one the
+  handler result of the submitted password credential established (matched by the credential or its metadata, since
+  handlers check a transformed copy), never `authentication.getPrincipal()`: surrogate authentication replaces that with
+  the impersonated user, whose keys an impersonator would otherwise lock and clear. No matching result, no principal keys. A step's success clears its keys when the authenticated usernames include that key or the flow's
+  principal (MFA events name the principal, not the typed username). Test authentications from
+  `CoreAuthenticationTestUtils.getAuthentication` always carry a `casuser` password credential, so step tests build
+  their authentication with `DefaultAuthenticationBuilder`. Password reset security questions are such a step: their
+  resolver names the reset account at `STATE_ID_SECURITY_QUESTIONS_VIEW`, and `VerifySecurityQuestionsAction` marks wrong
+  answers with `markFailedUsernames` plus `markAuthenticationFailure` (the error view answers 200) and right ones with
+  `markAuthenticationSuccess`. The login flow executor also serves the reset flow at `/pswdreset`, so the throttle treats
+  `ThrottledRequestFilter.isLoginFlowExecutorRequest` paths (login and pswdreset) as login flow; `isLoginFlowRequest`
+  stays login-only because HTTP Basic credentials start only the login flow. Delegated discovery and GUA prove nothing at
+  CAS before the login form, which binds the `username` parameter it is keyed on.
+- The throttle and `CasWebflowSecurityContextRepository` (login executor first, with the request set as
+  `ExternalContextHolder`) restore client-side executions through `ClientFlowExecutionRepository#getFlowExecutionAheadOfFlow`,
+  which keeps the decoded state in a per-repository request attribute: other readers ahead of the flow reuse it, and
+  the flow's own `getFlowExecution` of the same key string and tenant takes it once (any `getFlowExecution` removes it).
+  The flow then mutates the objects the readers saw, so they must only read the execution. Session-bound executions
+  (Spring's `DefaultFlowExecutionRepository`) are still restored by each reader.
 
 ## Store implementations
 

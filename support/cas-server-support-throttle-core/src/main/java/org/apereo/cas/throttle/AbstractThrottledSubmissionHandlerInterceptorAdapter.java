@@ -465,9 +465,12 @@ public abstract class AbstractThrottledSubmissionHandlerInterceptorAdapter
 
     /**
      * The username the throttle keys on: for a later step of a sign-in in the login flow, such as a multifactor token
-     * submission, the principal the flow's authentication established, read on the server, whatever username the request
-     * sends along, or none when the authentication names none (see {@link InProgressLoginFlowAuthentication}); for a
-     * request starting the login flow with HTTP Basic credentials,
+     * submission or a passwordless token form, the account the flow established on the server, whatever username the
+     * request sends along (see {@link InProgressLoginFlowAuthentication}): the account a resolver of the throttling plan
+     * names for the step, or else the username the user submitted with the password of the flow's authentication, each
+     * normalized and resolved as a username parameter is, so that the failures of the step count under the same key as
+     * the failures of that password; or else the principal of the flow's authentication, or none when it names none; for
+     * a request starting the login flow with HTTP Basic credentials,
      * which Basic authentication checks there, the username of those credentials; for a request whose credentials a
      * filter of the throttling plan names, such as the HTTP Basic credentials that SAML2 ECP and Heimdall check on their
      * own, the username it names; otherwise the configured username parameter. The username is normalized as LDAP string
@@ -480,28 +483,40 @@ public abstract class AbstractThrottledSubmissionHandlerInterceptorAdapter
      * @return the username, or null if there is none
      */
     protected @Nullable String getUsernameParameterFromRequest(final HttpServletRequest request) {
+        val plan = getAuthenticationThrottlingExecutionPlan();
         val step = getInProgressLoginFlowAuthentication(request);
         if (step != null) {
-            return ThrottledRequestFilter.normalizeUsername(step.principal());
+            return StringUtils.isNotBlank(step.username())
+                ? resolveUsername(request, plan, step.username())
+                : ThrottledRequestFilter.normalizeUsername(step.principal());
         }
         val throttle = getConfigurationContext().getCasProperties().getAuthn().getThrottle().getCore();
-        val plan = Optional.ofNullable(getConfigurationContext().getAuthenticationThrottlingExecutionPlan())
-            .map(ObjectProvider::getIfAvailable)
-            .orElse(null);
         val credentialUsername = Optional.ofNullable(ThrottledRequestFilter.getBasicLoginUsername(request))
             .or(() -> Optional.ofNullable(plan).map(found -> found.getAuthenticationThrottleFilter().getUsername(request)))
             .orElse(null);
-        val username = ThrottledRequestFilter.normalizeUsername(credentialUsername != null
+        return resolveUsername(request, plan, credentialUsername != null
             ? credentialUsername
             : request.getParameter(StringUtils.defaultIfBlank(throttle.getUsernameParameter(), "username")));
+    }
+
+    private static @Nullable String resolveUsername(final HttpServletRequest request,
+                                                    final @Nullable AuthenticationThrottlingExecutionPlan plan,
+                                                    final @Nullable String submitted) {
+        val username = ThrottledRequestFilter.normalizeUsername(submitted);
         return StringUtils.isBlank(username) || plan == null
             ? username
             : ThrottledRequestFilter.normalizeUsername(plan.resolveUsername(request, username));
     }
 
+    private @Nullable AuthenticationThrottlingExecutionPlan getAuthenticationThrottlingExecutionPlan() {
+        return Optional.ofNullable(getConfigurationContext().getAuthenticationThrottlingExecutionPlan())
+            .map(ObjectProvider::getIfAvailable)
+            .orElse(null);
+    }
+
     /**
      * The in-progress authentication of the login flow step the request resumes, when the request is a later step of a
-     * sign-in whose credential step has completed, such as a multifactor token submission (see
+     * sign-in, such as a multifactor token submission or a passwordless token form (see
      * {@link InProgressLoginFlowAuthentication#resolve}); read once per request.
      *
      * @param request the request
@@ -516,7 +531,7 @@ public abstract class AbstractThrottledSubmissionHandlerInterceptorAdapter
             return null;
         }
         val step = InProgressLoginFlowAuthentication.resolve(getConfigurationContext().getApplicationContext(),
-            getConfigurationContext().getCasProperties(), request);
+            getConfigurationContext().getCasProperties(), getAuthenticationThrottlingExecutionPlan(), request);
         request.setAttribute(REQUEST_ATTRIBUTE_LOGIN_FLOW_STEP, step != null ? step : Boolean.FALSE);
         return step;
     }

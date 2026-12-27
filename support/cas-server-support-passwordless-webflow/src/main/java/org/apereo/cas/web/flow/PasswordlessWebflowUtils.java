@@ -7,6 +7,7 @@ import lombok.val;
 import org.apache.commons.lang3.BooleanUtils;
 import org.jspecify.annotations.Nullable;
 import org.springframework.webflow.execution.Event;
+import org.springframework.webflow.execution.FlowSession;
 import org.springframework.webflow.execution.RequestContext;
 
 /**
@@ -105,6 +106,19 @@ public class PasswordlessWebflowUtils {
             result = requestContext.getFlowScope().get("passwordlessAccount", clazz);
         }
         return result;
+    }
+
+    /**
+     * Gets the passwordless authentication account the flow session selected, as kept in its flow scope.
+     *
+     * @param <T>         the type parameter
+     * @param flowSession the flow session
+     * @param clazz       the clazz
+     * @return the passwordless authentication account, or null
+     */
+    public static @Nullable <T> T getPasswordlessAuthenticationAccount(final FlowSession flowSession, final Class<T> clazz) {
+        val account = flowSession.getScope().get("passwordlessAccount");
+        return clazz.isInstance(account) ? clazz.cast(account) : null;
     }
 
     /**

@@ -12,6 +12,7 @@ import org.springframework.http.HttpMethod;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.web.servlet.HandlerInterceptor;
+import org.springframework.webflow.execution.FlowExecutionContext;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import static org.junit.jupiter.api.Assertions.*;
@@ -103,6 +104,22 @@ class DefaultAuthenticationThrottlingExecutionPlanTests {
             .registerUsernameResolver((_, username) -> username.toUpperCase(Locale.ROOT));
         assertEquals("CASUSER", plan.resolveUsername(request, "jsmith+casuser"));
         assertEquals("CASUSER", plan.resolveUsername(request, "casuser"));
+    }
+
+    /**
+     * The account of a step of the login flow is named by the first registered resolver that names one, and by none
+     * when no resolver names one.
+     */
+    @Test
+    void verifyLoginFlowStepUsernameOfFirstResolverThatNamesOne() {
+        val plan = new DefaultAuthenticationThrottlingExecutionPlan();
+        val execution = mock(FlowExecutionContext.class);
+        assertNull(plan.resolveLoginFlowStepUsername(execution));
+        plan.registerLoginFlowStepUsernameResolver(_ -> null)
+            .registerLoginFlowStepUsernameResolver(_ -> " ")
+            .registerLoginFlowStepUsernameResolver(_ -> " casuser ")
+            .registerLoginFlowStepUsernameResolver(_ -> "other");
+        assertEquals("casuser", plan.resolveLoginFlowStepUsername(execution));
     }
 
     /**

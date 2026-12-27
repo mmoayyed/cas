@@ -29,6 +29,7 @@ import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.test.context.TestPropertySource;
 import org.springframework.webflow.config.FlowBuilderServicesBuilder;
 import org.springframework.webflow.config.FlowDefinitionRegistryBuilder;
+import org.springframework.webflow.context.ExternalContextHolder;
 import org.springframework.webflow.context.servlet.DefaultFlowUrlHandler;
 import org.springframework.webflow.core.collection.LocalAttributeMap;
 import org.springframework.webflow.definition.FlowDefinition;
@@ -98,6 +99,60 @@ class ClientFlowExecutionRepositoryTests {
         @Qualifier("flowExecutor")
         private FlowExecutor flowExecutor;
 
+        @Autowired
+        @Qualifier("clientFlowExecutionRepository")
+        private ClientFlowExecutionRepository clientFlowExecutionRepository;
+
+        private static MockExternalContext newExternalContext() {
+            val context = new MockExternalContext();
+            context.setNativeRequest(new MockHttpServletRequest());
+            context.setNativeResponse(new MockHttpServletResponse());
+            return context;
+        }
+
+        /**
+         * An execution restored ahead of the flow, as authentication throttling and the security context of a login in
+         * progress do, is decoded once per request: other readers ahead of the flow share the decoded state, and the
+         * flow's own restore of the same key in the same request takes it, once, and works on it, while a
+         * restore of another key or in another request decodes afresh, and nothing is kept for later restores.
+         */
+        @Test
+        void verifyFlowReusesExecutionRestoredAheadOfIt() {
+            val previous = ExternalContextHolder.getExternalContext();
+            val previousClientInfo = ClientInfoHolder.getClientInfo();
+            try {
+                ClientInfoHolder.setClientInfo(ClientInfo.from(new MockHttpServletRequest()));
+                val context = newExternalContext();
+                val pausedKey = flowExecutor.launchExecution("test-flow", new LocalAttributeMap<>(), context).getPausedKey();
+                val otherKey = flowExecutor.launchExecution("test-flow", new LocalAttributeMap<>(), newExternalContext()).getPausedKey();
+                ExternalContextHolder.setExternalContext(context);
+                val ahead = clientFlowExecutionRepository.getFlowExecutionAheadOfFlow(ClientFlowExecutionKey.parse(pausedKey));
+                assertSame(ahead, clientFlowExecutionRepository.getFlowExecutionAheadOfFlow(ClientFlowExecutionKey.parse(pausedKey)));
+                val restored = clientFlowExecutionRepository.getFlowExecution(ClientFlowExecutionKey.parse(pausedKey));
+                assertSame(ahead, restored);
+                assertEquals(pausedKey, restored.getKey().toString());
+                assertNotSame(restored, clientFlowExecutionRepository.getFlowExecution(ClientFlowExecutionKey.parse(pausedKey)));
+
+                val skipped = clientFlowExecutionRepository.getFlowExecutionAheadOfFlow(ClientFlowExecutionKey.parse(pausedKey));
+                assertNotSame(skipped, clientFlowExecutionRepository.getFlowExecution(ClientFlowExecutionKey.parse(otherKey)));
+                assertNotSame(skipped, clientFlowExecutionRepository.getFlowExecution(ClientFlowExecutionKey.parse(pausedKey)));
+
+                val elsewhere = clientFlowExecutionRepository.getFlowExecutionAheadOfFlow(ClientFlowExecutionKey.parse(pausedKey));
+                ExternalContextHolder.setExternalContext(newExternalContext());
+                assertNotSame(elsewhere, clientFlowExecutionRepository.getFlowExecution(ClientFlowExecutionKey.parse(pausedKey)));
+
+                ExternalContextHolder.setExternalContext(context);
+                clientFlowExecutionRepository.getFlowExecutionAheadOfFlow(ClientFlowExecutionKey.parse(pausedKey));
+                context.setEventId("submit");
+                context.getRequestMap().put("vegan", "0");
+                assertEquals("lasagnaDinner", flowExecutor.resumeExecution(pausedKey, context).getOutcome().getId());
+                assertThrows(IllegalArgumentException.class, () -> clientFlowExecutionRepository.getFlowExecutionAheadOfFlow(mock(FlowExecutionKey.class)));
+            } finally {
+                ExternalContextHolder.setExternalContext(previous);
+                ClientInfoHolder.setClientInfo(previousClientInfo);
+            }
+        }
+
         @Test
         void verifyBadKey() {
             val factory = new ClientFlowExecutionRepository(mock(FlowExecutionFactory.class),
@@ -147,19 +202,22 @@ class ClientFlowExecutionRepositoryTests {
 
         @Test
         void verifyLaunchAndResumeFlow() {
-            val context = new MockExternalContext();
-            context.setNativeRequest(new MockHttpServletRequest());
-            context.setNativeResponse(new MockHttpServletResponse());
-
-            val launchResult = flowExecutor.launchExecution("test-flow", new LocalAttributeMap<>(), context);
-            assertNotNull(launchResult.getPausedKey());
-            val key = ClientFlowExecutionKey.parse(launchResult.getPausedKey());
-            assertEquals(key.toString(), launchResult.getPausedKey());
-            context.setEventId("submit");
-            context.getRequestMap().put("vegan", "0");
-            val resumeResult = flowExecutor.resumeExecution(launchResult.getPausedKey(), context);
-            assertNotNull(resumeResult.getOutcome());
-            assertEquals("lasagnaDinner", resumeResult.getOutcome().getId());
+            val previousClientInfo = ClientInfoHolder.getClientInfo();
+            try {
+                ClientInfoHolder.setClientInfo(ClientInfo.from(new MockHttpServletRequest()));
+                val context = newExternalContext();
+                val launchResult = flowExecutor.launchExecution("test-flow", new LocalAttributeMap<>(), context);
+                assertNotNull(launchResult.getPausedKey());
+                val key = ClientFlowExecutionKey.parse(launchResult.getPausedKey());
+                assertEquals(key.toString(), launchResult.getPausedKey());
+                context.setEventId("submit");
+                context.getRequestMap().put("vegan", "0");
+                val resumeResult = flowExecutor.resumeExecution(launchResult.getPausedKey(), context);
+                assertNotNull(resumeResult.getOutcome());
+                assertEquals("lasagnaDinner", resumeResult.getOutcome().getId());
+            } finally {
+                ClientInfoHolder.setClientInfo(previousClientInfo);
+            }
         }
     }
 
@@ -184,15 +242,19 @@ class ClientFlowExecutionRepositoryTests {
             request.addHeader(HttpHeaders.USER_AGENT, "test");
             request.setContextPath("/tenants/webflow/login");
 
+            val previousClientInfo = ClientInfoHolder.getClientInfo();
             ClientInfoHolder.setClientInfo(ClientInfo.from(request));
+            try {
+                context.setNativeRequest(request);
+                context.setNativeResponse(new MockHttpServletResponse());
 
-            context.setNativeRequest(request);
-            context.setNativeResponse(new MockHttpServletResponse());
-
-            val launchResult = flowExecutor.launchExecution("test-flow", new LocalAttributeMap<>(), context);
-            assertNotNull(launchResult.getPausedKey());
-            val key = ClientFlowExecutionKey.parse(launchResult.getPausedKey());
-            assertEquals(key.toString(), launchResult.getPausedKey());
+                val launchResult = flowExecutor.launchExecution("test-flow", new LocalAttributeMap<>(), context);
+                assertNotNull(launchResult.getPausedKey());
+                val key = ClientFlowExecutionKey.parse(launchResult.getPausedKey());
+                assertEquals(key.toString(), launchResult.getPausedKey());
+            } finally {
+                ClientInfoHolder.setClientInfo(previousClientInfo);
+            }
         }
 
         @Test

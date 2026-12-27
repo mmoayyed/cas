@@ -9,6 +9,7 @@ import org.apereo.cas.audit.AuditTrailExecutionPlanConfigurer;
 import org.apereo.cas.impl.token.PasswordlessAuthenticationToken;
 import org.apereo.cas.util.MockRequestContext;
 import org.apereo.cas.util.function.FunctionUtils;
+import org.apereo.cas.web.support.ThrottledSubmissionHandlerInterceptor;
 import lombok.val;
 import org.apereo.inspektr.audit.AuditActionContext;
 import org.junit.jupiter.api.Tag;
@@ -60,9 +61,13 @@ class AcceptPasswordlessAuthenticationActionTests extends BasePasswordlessAuthen
         val token = createToken("casuser");
 
         context.setParameter("token", token.getToken());
+        context.setParameter("username", "attacker");
 
         assertEquals(CasWebflowConstants.TRANSITION_ID_SUCCESS, acceptPasswordlessAuthenticationAction.execute(context).getId());
         assertTrue(passwordlessTokenRepository.findToken("casuser").isEmpty());
+        val request = context.getHttpServletRequest();
+        assertTrue(ThrottledSubmissionHandlerInterceptor.getAuthenticatedUsernames(request).contains("casuser"));
+        assertFalse(ThrottledSubmissionHandlerInterceptor.isAuthenticationFailure(request));
     }
 
     @Test
@@ -74,8 +79,13 @@ class AcceptPasswordlessAuthenticationActionTests extends BasePasswordlessAuthen
         createToken("casuser2");
 
         context.setParameter("token", UUID.randomUUID().toString());
+        context.setParameter("username", "attacker");
 
         assertEquals(CasWebflowConstants.TRANSITION_ID_AUTHENTICATION_FAILURE, acceptPasswordlessAuthenticationAction.execute(context).getId());
+        val request = context.getHttpServletRequest();
+        assertTrue(ThrottledSubmissionHandlerInterceptor.isAuthenticationFailure(request));
+        assertEquals(Set.of("casuser2"), ThrottledSubmissionHandlerInterceptor.getFailedUsernames(request));
+        assertFalse(ThrottledSubmissionHandlerInterceptor.getAuthenticatedUsernames(request).contains("attacker"));
     }
 
     @Test
@@ -99,6 +109,7 @@ class AcceptPasswordlessAuthenticationActionTests extends BasePasswordlessAuthen
 
         putAccountInto(context, "casuser3");
         assertEquals(CasWebflowConstants.TRANSITION_ID_AUTHENTICATION_FAILURE, acceptPasswordlessAuthenticationAction.execute(context).getId());
+        assertTrue(ThrottledSubmissionHandlerInterceptor.isAuthenticationFailure(context.getHttpServletRequest()));
     }
 
     @Test

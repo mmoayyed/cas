@@ -11,8 +11,9 @@ CAS provides a facility for limiting failed login attempts to support password g
 Failed attempts are tracked by the client IP address together with the submitted username, so that successive failed
 logins against a particular user from the same IP address are throttled. The request parameter that carries the username,
 and optionally a request header whose value is added to the tracking key, can be defined through CAS properties. A request
-that carries no username is tracked by its IP address alone, while multifactor token submissions and the other steps
-that follow a sign-in are tracked by the user who signed in, as described below. A failure counts under the submitted
+that carries no username is tracked by its IP address alone, while multifactor token submissions, the token form of
+passwordless authentication and the other steps that follow a sign-in, or follow the user naming their account, are
+tracked by that account, as described below. A failure counts under the submitted
 username only when the username and password of that username are what failed; any other failure of a request that
 sends a username along, such as a credential other than a password whose form never checks that username, counts neither
 under that username nor against anyone's account, but on a record of such failures kept for the IP address, which every
@@ -60,10 +61,26 @@ at least that long, which should therefore outlast the slowest authentication.
 Multifactor token submissions and the other steps that follow a successful sign-in in the login flow are counted for the
 user who signed in, as the login flow recorded the sign-in in a form the client cannot alter, whatever username they
 send along: for the user and client address, held back at the threshold, and for the user from every address, as failed
-sign-ins are. To tell, throttling reads the flow execution of every request that resumes the login flow, once more
-than the flow itself does, so a refusal of that execution, such as one pinned to another client, is logged twice. A
-burst of token guesses therefore gets no more through than the threshold, and a user whose second factor keeps failing is held
-back from every address. Attempts tracked by client address alone, which everyone behind that address shares, are
+sign-ins are. The user is the username they signed in with, as they typed it with their password and tracked the way a
+submitted username is, so that the failed passwords and the failed second factors of one account count together even
+when the account carries another name, such as `jdoe` for `jdoe@example.org`. Such a step is counted, and held back,
+for the account as its password check named it as well, so that usernames a directory matches to one account, such as
+a user id and an email address, share one count of second-factor guesses instead of each getting a count of its own;
+when the two names are the same, the step counts once. With [surrogate authentication](../authentication/Surrogate-Authentication.html),
+that account is the user who signs in, never the user being impersonated, whose own failures a sign-in on their behalf
+neither adds to nor clears. A sign-in without a password is counted for its principal. A successful second factor
+clears those failures as a successful sign-in does. The token form of
+[passwordless authentication](Passwordless-Authentication.html) is counted the same way for the account the user named
+before the token was sent, which the login flow keeps on the server, whatever username a token submission sends along,
+and so are the answers to the security questions of a [password reset](../password_management/Password-Management-Reset.html),
+for the account whose password is being reset: wrong answers count as failed sign-ins of that account, right answers clear
+its failures, whether the reset runs at the login page or at the path of its own the password reset flow has.
+To tell, throttling reads the flow execution of every request that resumes the login flow before the flow does. An
+execution that the browser holds is verified and decoded once per request, for throttling, for the security context of a
+login in progress and for the flow, which carries on with what was decoded; an execution kept in the server session is
+restored by each of them. A refusal of that execution, such as one pinned to another
+client, is logged twice. A burst of token guesses therefore gets no more through than the threshold, and a user whose
+second factor or passwordless token keeps failing is held back from every address. Attempts tracked by client address alone, which everyone behind that address shares, are
 counted the same way. Other attempts of the login flow that name no username are held back at the threshold, whoever
 signed in from the address before.
 Attempts at other endpoints that name no username, such as token requests of OAuth clients or Heimdall calls that present
@@ -175,7 +192,8 @@ user from many addresses does not flood them; each CAS node tells on its own, an
 until a throttle is told, so plan for the cost of SMS accordingly. Messages are sent in the background, and a throttled
 request never waits for them. Nothing is sent until email or SMS settings for it are defined through CAS properties;
 attempts counted for a client address alone, or that name no confirmed username, are not told, while failed
-multifactor tokens count for the user who signed in and are told like failed passwords.
+multifactor tokens count for the user who signed in, and failed passwordless tokens for the account they were sent to,
+and are told like failed passwords.
 
 Enable the following module in your configuration overlay:
 

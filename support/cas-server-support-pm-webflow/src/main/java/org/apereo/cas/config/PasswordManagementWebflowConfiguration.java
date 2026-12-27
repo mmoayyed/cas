@@ -23,6 +23,7 @@ import org.apereo.cas.pm.PasswordValidationService;
 import org.apereo.cas.pm.web.PasswordManagementEndpoint;
 import org.apereo.cas.pm.web.flow.PasswordManagementAccountProfileWebflowConfigurer;
 import org.apereo.cas.pm.web.flow.PasswordManagementCaptchaWebflowConfigurer;
+import org.apereo.cas.pm.web.flow.PasswordManagementLoginFlowStepUsernameResolver;
 import org.apereo.cas.pm.web.flow.PasswordManagementMultifactorTrustWebflowConfigurer;
 import org.apereo.cas.pm.web.flow.PasswordManagementSingleSignOnParticipationStrategy;
 import org.apereo.cas.pm.web.flow.PasswordManagementWebflowConfigurer;
@@ -41,6 +42,7 @@ import org.apereo.cas.pm.web.flow.actions.ValidatePasswordResetTokenAction;
 import org.apereo.cas.pm.web.flow.actions.VerifyPasswordResetRequestAction;
 import org.apereo.cas.pm.web.flow.actions.VerifySecurityQuestionsAction;
 import org.apereo.cas.services.ServicesManager;
+import org.apereo.cas.throttle.AuthenticationThrottlingExecutionPlanConfigurer;
 import org.apereo.cas.ticket.ServiceTicketGeneratorAuthority;
 import org.apereo.cas.ticket.TicketFactory;
 import org.apereo.cas.ticket.registry.TicketRegistry;
@@ -157,6 +159,19 @@ class PasswordManagementWebflowConfiguration {
             final FlowBuilderServices flowBuilderServices) {
             return new PasswordManagementWebflowConfigurer(flowBuilderServices,
                 flowDefinitionRegistry, applicationContext, casProperties);
+        }
+
+        /**
+         * Let authentication throttling key a submission of the answers to the security questions of a password reset by
+         * the account the reset flow verified, rather than by a username the submission sends along.
+         *
+         * @return the configurer
+         */
+        @Bean
+        @RefreshScope(proxyMode = ScopedProxyMode.DEFAULT)
+        @ConditionalOnMissingBean(name = "passwordManagementAuthenticationThrottlingExecutionPlanConfigurer")
+        public AuthenticationThrottlingExecutionPlanConfigurer passwordManagementAuthenticationThrottlingExecutionPlanConfigurer() {
+            return plan -> plan.registerLoginFlowStepUsernameResolver(new PasswordManagementLoginFlowStepUsernameResolver());
         }
 
         @Bean

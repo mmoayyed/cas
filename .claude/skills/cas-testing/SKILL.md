@@ -111,7 +111,9 @@ description: "Run and write tests: testcas.sh categories, JUnit tags and module 
   `ClientInfo.from(request)` on a `/tenants/...` path) without clearing it, so a worker thread can carry another test's tenant.
   A test whose outcome depends on the request tenant (SSO participation, authentication handler selection, the `tenant`
   authentication attribute) sets or clears `ClientInfoHolder` itself, as `DefaultSingleSignOnParticipationStrategyTests`
-  does in a `@BeforeEach`.
+  does in a `@BeforeEach`. Webflow executions are encoded with the tenant's cipher, so a leaked tenant fails
+  even tests that never mention tenants: `ClientFlowExecutionRepositoryTests$DefaultTests` failed now and then with
+  `NoSuchElementException` from the cipher resolver after a sibling left a `/tenants/webflow` `ClientInfo` behind.
 - Tests of a Redis-backed module share one Redis across Spring contexts and runs: anything a context encrypts with
   random crypto keys and another context reads (the SAML IdP global metadata document, for one) needs fixed keys in
   the shared base test class, and tests that create search indexes drop them.

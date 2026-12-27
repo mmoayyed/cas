@@ -7,6 +7,7 @@ import lombok.val;
 import org.apache.commons.lang3.StringUtils;
 import org.jspecify.annotations.Nullable;
 import org.springframework.web.servlet.HandlerInterceptor;
+import org.springframework.webflow.execution.FlowExecutionContext;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
@@ -23,6 +24,8 @@ public class DefaultAuthenticationThrottlingExecutionPlan implements Authenticat
     private final List<ThrottledRequestFilter> authenticationThrottleFilters = new ArrayList<>();
 
     private final List<ThrottledUsernameResolver> usernameResolvers = new ArrayList<>();
+
+    private final List<LoginFlowStepUsernameResolver> loginFlowStepUsernameResolvers = new ArrayList<>();
 
     @Override
     @CanIgnoreReturnValue
@@ -52,6 +55,23 @@ public class DefaultAuthenticationThrottlingExecutionPlan implements Authenticat
             resolved = StringUtils.defaultIfBlank(resolver.resolve(request, resolved), resolved);
         }
         return resolved;
+    }
+
+    @Override
+    @CanIgnoreReturnValue
+    public AuthenticationThrottlingExecutionPlan registerLoginFlowStepUsernameResolver(final LoginFlowStepUsernameResolver resolver) {
+        this.loginFlowStepUsernameResolvers.add(resolver);
+        return this;
+    }
+
+    @Override
+    public @Nullable String resolveLoginFlowStepUsername(final FlowExecutionContext execution) {
+        return loginFlowStepUsernameResolvers
+            .stream()
+            .map(resolver -> StringUtils.trimToNull(resolver.resolve(execution)))
+            .filter(Objects::nonNull)
+            .findFirst()
+            .orElse(null);
     }
 
     /**

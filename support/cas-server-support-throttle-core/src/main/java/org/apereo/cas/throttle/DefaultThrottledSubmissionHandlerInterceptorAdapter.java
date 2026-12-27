@@ -54,6 +54,11 @@ public class DefaultThrottledSubmissionHandlerInterceptorAdapter extends Abstrac
     }
 
     @Override
+    protected String constructUsernameKey(final HttpServletRequest request, final String username) {
+        return constructKey(request, username);
+    }
+
+    @Override
     public String getName() {
         return "defaultThrottle";
     }

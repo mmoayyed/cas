@@ -10,7 +10,10 @@ import lombok.val;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.Strings;
 import org.apereo.inspektr.common.web.ClientInfoHolder;
+import org.jspecify.annotations.Nullable;
 import org.springframework.util.Assert;
+import org.springframework.webflow.context.ExternalContext;
+import org.springframework.webflow.context.ExternalContextHolder;
 import org.springframework.webflow.core.collection.MutableAttributeMap;
 import org.springframework.webflow.definition.registry.FlowDefinitionLocator;
 import org.springframework.webflow.execution.FlowExecution;
@@ -20,6 +23,7 @@ import org.springframework.webflow.execution.FlowExecutionKeyFactory;
 import org.springframework.webflow.execution.repository.FlowExecutionLock;
 import org.springframework.webflow.execution.repository.FlowExecutionRepository;
 import org.springframework.webflow.execution.repository.FlowExecutionRepositoryException;
+import jakarta.servlet.http.HttpServletRequest;
 
 /**
  * Stores all flow execution state in {@link ClientFlowExecutionKey}, which effectively stores execution state on the
@@ -62,6 +66,12 @@ public class ClientFlowExecutionRepository implements FlowExecutionRepository, F
 
     private final WebflowProperties webflowProperties;
 
+    /**
+     * The request attribute that holds the state a reader ahead of the flow decoded, of this repository alone, since
+     * another repository may verify executions with other keys.
+     */
+    private final String decodedStateAttribute = ClientFlowExecutionRepository.class.getName() + ".decodedState." + UUID.randomUUID();
+
     @Override
     public FlowExecutionKey parseFlowExecutionKey(final String encodedKey) throws FlowExecutionRepositoryException {
         return ClientFlowExecutionKey.parse(encodedKey);
@@ -72,25 +82,99 @@ public class ClientFlowExecutionRepository implements FlowExecutionRepository, F
         return NOOP_LOCK;
     }
 
+    /**
+     * Restore the execution the key holds. When a reader restored the same execution earlier in the same request
+     * through {@link #getFlowExecutionAheadOfFlow(FlowExecutionKey)}, the state it decoded is taken from the request
+     * instead of being verified, decrypted, decompressed and deserialized again, once: the checks of the tenant and of
+     * the pinned session run again either way, and any later restore in the request decodes the key afresh.
+     *
+     * @param key the key
+     * @return the flow execution
+     * @throws FlowExecutionRepositoryException when the execution cannot be restored
+     */
     @Override
     public FlowExecution getFlowExecution(final FlowExecutionKey key) throws FlowExecutionRepositoryException {
         if (key instanceof final ClientFlowExecutionKey clientFlowExecutionKey) {
             try {
-                val encoded = clientFlowExecutionKey.getData();
-                val state = (SerializedFlowExecutionState) determineTranscoder().decode(encoded);
-                verifyWebflowTenantMatchesRequest(state);
-
-                if (webflowProperties.getSession().isPinToSession()) {
-                    verifyWebflowSessionIsCorrectlyPinned(state);
-                }
-                val conversationScope = state.getConversationScope();
-                val flow = flowDefinitionLocator.getFlowDefinition(state.getFlowId());
-                return flowExecutionFactory.restoreFlowExecution(state.getExecution(), flow, key, conversationScope, this.flowDefinitionLocator);
+                val decoded = takeDecodedState(clientFlowExecutionKey);
+                return restore(key, decoded.isPresent() ? decoded.get() : decode(clientFlowExecutionKey));
             } catch (final Exception e) {
                 throw new ClientFlowExecutionRepositoryException("Error decoding flow execution", e);
             }
         }
         throw new IllegalArgumentException("Expected instance of ClientFlowExecutionKey but got " + key.getClass().getName());
+    }
+
+    /**
+     * Restore the execution the key holds for a reader that runs before the flow in the same request, such as
+     * authentication throttling, which reads the account a step of the login flow continues, or the security context of
+     * a login in progress, and keep the state it decoded on the request, so that other readers ahead of the flow reuse
+     * it and the flow's own restore of the same key takes it once instead of decoding the key again (see
+     * {@link #getFlowExecution(FlowExecutionKey)}). The flow then works on the very objects the readers were handed, so
+     * a reader must only read the execution and must not change it. The state is kept only when the request is known,
+     * only for this repository, the exact key and the tenant it was decoded for, and never beyond the request: it lives
+     * in a request attribute, which the flow's restore removes. The checks of the tenant and of the pinned session run
+     * for every reader.
+     *
+     * @param key the key
+     * @return the flow execution
+     * @throws FlowExecutionRepositoryException when the execution cannot be restored
+     */
+    public FlowExecution getFlowExecutionAheadOfFlow(final FlowExecutionKey key) throws FlowExecutionRepositoryException {
+        if (key instanceof final ClientFlowExecutionKey clientFlowExecutionKey) {
+            try {
+                val decoded = findDecodedState(clientFlowExecutionKey);
+                val state = decoded.isPresent() ? decoded.get() : decode(clientFlowExecutionKey);
+                val execution = restore(key, state);
+                getCurrentRequest().ifPresent(request -> request.setAttribute(decodedStateAttribute,
+                    new DecodedFlowExecutionState(clientFlowExecutionKey.toString(), getCurrentTenant(), state)));
+                return execution;
+            } catch (final Exception e) {
+                throw new ClientFlowExecutionRepositoryException("Error decoding flow execution", e);
+            }
+        }
+        throw new IllegalArgumentException("Expected instance of ClientFlowExecutionKey but got " + key.getClass().getName());
+    }
+
+    private SerializedFlowExecutionState decode(final ClientFlowExecutionKey key) throws IOException {
+        return (SerializedFlowExecutionState) determineTranscoder().decode(key.getData());
+    }
+
+    private FlowExecution restore(final FlowExecutionKey key, final SerializedFlowExecutionState state) {
+        verifyWebflowTenantMatchesRequest(state);
+        if (webflowProperties.getSession().isPinToSession()) {
+            verifyWebflowSessionIsCorrectlyPinned(state);
+        }
+        val conversationScope = state.getConversationScope();
+        val flow = flowDefinitionLocator.getFlowDefinition(state.getFlowId());
+        return flowExecutionFactory.restoreFlowExecution(state.getExecution(), flow, key, conversationScope, this.flowDefinitionLocator);
+    }
+
+    private Optional<SerializedFlowExecutionState> takeDecodedState(final ClientFlowExecutionKey key) {
+        val decoded = findDecodedState(key);
+        getCurrentRequest().ifPresent(request -> request.removeAttribute(decodedStateAttribute));
+        return decoded;
+    }
+
+    private Optional<SerializedFlowExecutionState> findDecodedState(final ClientFlowExecutionKey key) {
+        return getCurrentRequest()
+            .map(request -> request.getAttribute(decodedStateAttribute))
+            .filter(DecodedFlowExecutionState.class::isInstance)
+            .map(DecodedFlowExecutionState.class::cast)
+            .filter(found -> found.key().equals(key.toString()) && Objects.equals(found.tenant(), getCurrentTenant()))
+            .map(DecodedFlowExecutionState::state);
+    }
+
+    private static Optional<HttpServletRequest> getCurrentRequest() {
+        return Optional.ofNullable(ExternalContextHolder.getExternalContext())
+            .map(ExternalContext::getNativeRequest)
+            .filter(HttpServletRequest.class::isInstance)
+            .map(HttpServletRequest.class::cast);
+    }
+
+    private static @Nullable String getCurrentTenant() {
+        val clientInfo = ClientInfoHolder.getClientInfo();
+        return clientInfo != null ? StringUtils.trimToNull(clientInfo.getTenant()) : null;
     }
 
 
@@ -192,6 +276,17 @@ public class ClientFlowExecutionRepository implements FlowExecutionRepository, F
         }
     }
 
+
+    /**
+     * The state of an execution that a reader ahead of the flow decoded in the request, with the key and the tenant it
+     * was decoded for.
+     *
+     * @param key    the key, as the request sent it
+     * @param tenant the tenant of the request when it was decoded, if any
+     * @param state  the decoded state
+     */
+    private record DecodedFlowExecutionState(String key, @Nullable String tenant, SerializedFlowExecutionState state) {
+    }
 
     @Getter
     public static class SerializedFlowExecutionState implements Serializable {

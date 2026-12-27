@@ -65,6 +65,22 @@ class ThrottledRequestFilterTests {
     }
 
     /**
+     * The executor of the login flow runs the login flow and the password reset flow, also at a path of its own; only the
+     * login flow is the login flow, which HTTP Basic credentials start.
+     */
+    @Test
+    void verifyLoginFlowExecutorRequests() {
+        for (val path : List.of("/login", "/tenants/shire/login", "/pswdreset", "/tenants/shire/pswdreset.html")) {
+            assertTrue(ThrottledRequestFilter.isLoginFlowExecutorRequest(basicLoginRequest(path, null)), path);
+        }
+        assertFalse(ThrottledRequestFilter.isLoginFlowRequest(basicLoginRequest("/pswdreset", null)));
+        assertNull(ThrottledRequestFilter.getBasicLoginUsername(basicLoginRequest("/pswdreset", "Basic Y2FzdXNlcjpNZWxsb24=")));
+        for (val path : List.of("/logout", "/oauth2.0/accessToken", "/pswdreset/other", "/xpswdreset")) {
+            assertFalse(ThrottledRequestFilter.isLoginFlowExecutorRequest(basicLoginRequest(path, null)), path);
+        }
+    }
+
+    /**
      * A filter for an endpoint that checks HTTP Basic credentials on its own supports its requests that carry them and
      * names their username whatever the path, while other filters name none.
      */

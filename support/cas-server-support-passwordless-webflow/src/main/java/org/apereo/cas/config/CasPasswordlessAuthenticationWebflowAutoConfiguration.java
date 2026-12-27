@@ -15,6 +15,7 @@ import org.apereo.cas.configuration.features.CasFeatureModule;
 import org.apereo.cas.multitenancy.TenantExtractor;
 import org.apereo.cas.notifications.CommunicationsManager;
 import org.apereo.cas.services.ServicesManager;
+import org.apereo.cas.throttle.AuthenticationThrottlingExecutionPlanConfigurer;
 import org.apereo.cas.util.nativex.CasRuntimeHintsRegistrar;
 import org.apereo.cas.util.scripting.ExecutableCompiledScriptFactory;
 import org.apereo.cas.util.scripting.ScriptResourceCacheManager;
@@ -43,6 +44,7 @@ import org.apereo.cas.web.flow.PasswordlessAccountProfileContactMethodsAction;
 import org.apereo.cas.web.flow.PasswordlessAuthenticationCaptchaWebflowConfigurer;
 import org.apereo.cas.web.flow.PasswordlessAuthenticationWebflowConfigurer;
 import org.apereo.cas.web.flow.PasswordlessCasWebflowLoginContextProvider;
+import org.apereo.cas.web.flow.PasswordlessLoginFlowStepUsernameResolver;
 import org.apereo.cas.web.flow.PasswordlessWebflowUtils;
 import org.apereo.cas.web.flow.PrepareForPasswordlessAuthenticationAction;
 import org.apereo.cas.web.flow.PreparePasswordlessSelectionMenuAction;
@@ -351,6 +353,20 @@ public class CasPasswordlessAuthenticationWebflowAutoConfiguration {
         @RefreshScope(proxyMode = ScopedProxyMode.DEFAULT)
         public ComponentSerializationPlanConfigurer passwordlessComponentSerializationPlanConfigurer() {
             return plan -> plan.registerSerializableClass(PasswordlessUserAccount.class);
+        }
+
+        /**
+         * Let authentication throttling key a passwordless token submission by the account the user named first and
+         * the flow selected, rather than by a username the submission sends along, so that guesses of the token count
+         * against that account and cannot be spread over usernames of the client's choice.
+         *
+         * @return the configurer
+         */
+        @Bean
+        @ConditionalOnMissingBean(name = "passwordlessAuthenticationThrottlingExecutionPlanConfigurer")
+        @RefreshScope(proxyMode = ScopedProxyMode.DEFAULT)
+        public AuthenticationThrottlingExecutionPlanConfigurer passwordlessAuthenticationThrottlingExecutionPlanConfigurer() {
+            return plan -> plan.registerLoginFlowStepUsernameResolver(new PasswordlessLoginFlowStepUsernameResolver());
         }
 
     }

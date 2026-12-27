@@ -28,6 +28,7 @@ dependencies {
     implementation project(":core:cas-server-core-services-authentication")
     implementation project(":core:cas-server-core-notifications-api")
     implementation project(":core:cas-server-core-authentication-mfa-api")
+    implementation project(":core:cas-server-core-authentication-throttle")
     implementation project(":core:cas-server-core-webflow-mfa-api")
 
     implementation project(":support:cas-server-support-captcha-core")

@@ -67,3 +67,9 @@ Please see [this guide](Passwordless-Authentication-PerApplication.html) for det
 ## reCAPTCHA Integration
 
 Please see [this guide](Passwordless-Authentication-Recaptcha.html) for details.
+
+## Throttling
+
+When [authentication throttling](Configuring-Authentication-Throttling-Failure.html) is turned on, failed tokens are
+counted for the account the user named before the token was sent, at the client address and from every address, as
+failed passwords are, whatever username a token submission sends along.

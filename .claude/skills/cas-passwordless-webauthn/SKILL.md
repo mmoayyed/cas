@@ -30,6 +30,14 @@ description: "Review and change passwordless authentication (token repositories,
   `verifyCleaner` tests in the JPA and Mongo modules asserted that `clean()` removes a live token, i.e. they encoded the inverted
   query; they now assert the contract. `clean()` is global, so keep exactly one test per class calling it and give every other
   test a live token of its own.
+- Authentication throttling keys the token form by the selected account (`flowScope.passwordlessAccount`) through
+  `PasswordlessLoginFlowStepUsernameResolver`, registered by the webflow auto-configuration, and only at
+  `STATE_ID_PASSWORDLESS_DISPLAY`: at the user-id form the submitted `username` is the key, and a flow scope account left
+  from an earlier attempt must not override it. A new state that checks a credential of the selected account must be
+  added to that resolver (`cas-authn-throttling`). A wrong token re-renders the token form with 200, so
+  `AcceptPasswordlessAuthenticationAction` marks the request itself (`markFailedUsernames` + `markAuthenticationFailure`
+  for the selected account, `markAuthenticationSuccess` on a right token); without the marks the throttle never saw a
+  failed token (`passwordless-login-throttle` scenario).
 - `PasswordlessTokenAuthenticationHandler.supports` accepts any `OneTimePasswordCredential` subclass (Duo passcodes included)
   because it is registered globally; check the credential type hierarchy before widening or relying on it.
 - When reviewing wallet/passkey integration, check against the current WebAuthn Level 3 Recommendation and the W3C Digital

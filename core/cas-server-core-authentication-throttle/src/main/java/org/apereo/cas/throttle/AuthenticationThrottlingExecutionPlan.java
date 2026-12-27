@@ -2,8 +2,10 @@ package org.apereo.cas.throttle;
 
 import module java.base;
 import org.apereo.cas.util.spring.RefreshableHandlerInterceptor;
+import org.jspecify.annotations.Nullable;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.web.servlet.HandlerInterceptor;
+import org.springframework.webflow.execution.FlowExecutionContext;
 import jakarta.servlet.http.HttpServletRequest;
 
 /**
@@ -66,6 +68,23 @@ public interface AuthenticationThrottlingExecutionPlan {
      * @return the username of the account
      */
     String resolveUsername(HttpServletRequest request, String username);
+
+    /**
+     * Register a resolver of the account that a step of the login flow proves a credential for.
+     *
+     * @param resolver the resolver
+     * @return the authentication throttling execution plan
+     */
+    AuthenticationThrottlingExecutionPlan registerLoginFlowStepUsernameResolver(LoginFlowStepUsernameResolver resolver);
+
+    /**
+     * The username of the account that the step of the login flow the execution is paused at proves a credential for,
+     * as the first registered resolver that names one tells.
+     *
+     * @param execution the flow execution the request resumes
+     * @return the username, or null when no resolver names one
+     */
+    @Nullable String resolveLoginFlowStepUsername(FlowExecutionContext execution);
 
     /**
      * Gets authentication throttle interceptor.

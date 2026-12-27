@@ -5,6 +5,8 @@ import org.apereo.cas.pm.PasswordManagementService;
 import org.apereo.cas.web.flow.CasWebflowConstants;
 import lombok.experimental.UtilityClass;
 import lombok.val;
+import org.jspecify.annotations.Nullable;
+import org.springframework.webflow.execution.FlowSession;
 import org.springframework.webflow.execution.RequestContext;
 
 /**
@@ -126,6 +128,16 @@ public class PasswordManagementWebflowUtils {
     public static String getPasswordResetUsername(final RequestContext requestContext) {
         val flowScope = requestContext.getFlowScope();
         return flowScope.getString("username");
+    }
+
+    /**
+     * Gets the username of the account whose password the flow session resets, as kept in its flow scope.
+     *
+     * @param flowSession the flow session
+     * @return the password reset username, or null
+     */
+    public static @Nullable String getPasswordResetUsername(final FlowSession flowSession) {
+        return flowSession.getScope().get("username") instanceof final String username ? username : null;
     }
 
     /**

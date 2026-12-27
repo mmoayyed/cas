@@ -9,7 +9,9 @@ import org.apereo.cas.web.CasWebSecurityConfigurer;
 import org.apereo.cas.web.flow.CasDefaultFlowUrlHandler;
 import org.apereo.cas.web.flow.CasWebflowConstants;
 import org.apereo.cas.web.flow.executor.CasFlowExecutor;
+import org.apereo.cas.web.flow.executor.ClientFlowExecutionRepository;
 import org.apereo.cas.web.security.BaseWebSecurityTests;
+import org.apereo.cas.web.security.CasWebflowSecurityContextRepository;
 import org.apereo.cas.web.support.WebUtils;
 import lombok.val;
 import org.junit.jupiter.api.Tag;
@@ -21,6 +23,7 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.context.ConfigurableApplicationContext;
 import org.springframework.context.annotation.Bean;
+import org.springframework.context.support.StaticApplicationContext;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
@@ -29,6 +32,7 @@ import org.springframework.security.core.context.SecurityContextImpl;
 import org.springframework.security.core.userdetails.User;
 import org.springframework.security.web.context.HttpRequestResponseHolder;
 import org.springframework.security.web.context.SecurityContextRepository;
+import org.springframework.webflow.context.ExternalContextHolder;
 import org.springframework.webflow.core.collection.LocalAttributeMap;
 import org.springframework.webflow.execution.FlowExecution;
 import org.springframework.webflow.execution.FlowExecutionKey;
@@ -111,6 +115,52 @@ class CasWebflowSecurityContextRepositoryTests {
         securityContextRepository.saveContext(signedInContext, signedInRequest, response);
         assertTrue(securityContextRepository.containsContext(signedInRequest));
         assertSame(signedInContext, securityContextRepository.loadDeferredContext(signedInRequest).get());
+    }
+
+    /**
+     * The security context of a login in progress reads a client-side execution as a reader ahead of the flow, through
+     * the executor of the login flow first and with the request as the flow's external context, so that the execution is
+     * decoded once per request for this read, authentication throttling and the flow; it never restores it as the flow.
+     */
+    @Test
+    void verifyClientExecutionIsReadAheadOfFlow() {
+        val previous = ExternalContextHolder.getExternalContext();
+        val conversationScope = new LocalAttributeMap<>();
+        WebUtils.putAuthentication(CoreAuthenticationTestUtils.getAuthentication(USERNAME), conversationScope);
+        val flowExecution = mock(FlowExecution.class);
+        when(flowExecution.getConversationScope()).thenReturn(conversationScope);
+        val requests = new ArrayList<Object>();
+        val loginRepository = mock(ClientFlowExecutionRepository.class);
+        when(loginRepository.parseFlowExecutionKey(anyString())).thenReturn(mock(FlowExecutionKey.class));
+        when(loginRepository.getFlowExecutionAheadOfFlow(any(FlowExecutionKey.class))).thenAnswer(_ -> {
+            requests.add(ExternalContextHolder.getExternalContext().getNativeRequest());
+            return flowExecution;
+        });
+        val logoutRepository = mock(ClientFlowExecutionRepository.class);
+
+        val context = new StaticApplicationContext();
+        context.getBeanFactory().registerSingleton("logoutFlowExecutor", newFlowExecutor(logoutRepository));
+        context.getBeanFactory().registerSingleton("loginFlowExecutor", newFlowExecutor(loginRepository));
+        context.refresh();
+        val repository = new CasWebflowSecurityContextRepository(context);
+
+        val request = new MockHttpServletRequest("POST", "/cas/login");
+        request.setParameter(CasWebflowConstants.PARAMETER_FLOW_EXECUTION_KEY, UUID.randomUUID().toString());
+        assertTrue(repository.containsContext(request));
+        assertEquals(USERNAME, repository.loadContext(new HttpRequestResponseHolder(request, new MockHttpServletResponse()))
+            .getAuthentication().getName());
+        assertFalse(requests.isEmpty());
+        assertTrue(requests.stream().allMatch(request::equals));
+        assertSame(previous, ExternalContextHolder.getExternalContext());
+        verify(loginRepository, never()).getFlowExecution(any());
+        verifyNoInteractions(logoutRepository);
+    }
+
+    private static CasFlowExecutor newFlowExecutor(final FlowExecutionRepository repository) {
+        val executor = mock(CasFlowExecutor.class);
+        when(executor.getFlowExecutionRepository()).thenReturn(repository);
+        when(executor.getFlowUrlHandler()).thenReturn(new CasDefaultFlowUrlHandler(List.of()));
+        return executor;
     }
 
     private void assertNotAuthenticated(final MockHttpServletRequest request) {

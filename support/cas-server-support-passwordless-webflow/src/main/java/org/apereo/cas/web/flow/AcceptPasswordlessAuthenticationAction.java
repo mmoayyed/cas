@@ -16,9 +16,11 @@ import org.apereo.cas.util.spring.beans.BeanSupplier;
 import org.apereo.cas.web.flow.actions.AbstractAuthenticationAction;
 import org.apereo.cas.web.flow.resolver.CasDelegatingWebflowEventResolver;
 import org.apereo.cas.web.flow.resolver.CasWebflowEventResolver;
+import org.apereo.cas.web.support.ThrottledSubmissionHandlerInterceptor;
 import org.apereo.cas.web.support.WebUtils;
 import lombok.extern.slf4j.Slf4j;
 import lombok.val;
+import org.apache.commons.lang3.StringUtils;
 import org.jspecify.annotations.Nullable;
 import org.springframework.beans.factory.BeanFactoryUtils;
 import org.springframework.core.annotation.AnnotationAwareOrderComparator;
@@ -65,9 +67,12 @@ public class AcceptPasswordlessAuthenticationAction extends AbstractAuthenticati
                 && !passwordlessTokenRepository.deleteToken(Objects.requireNonNull(passwordlessToken))) {
                 throw new AuthenticationException("Passwordless token for " + passwordlessUserAccount.getUsername() + " has already been used");
             }
+            markThrottledAttempt(requestContext, passwordlessUserAccount,
+                finalEvent != null && !CasWebflowConstants.TRANSITION_ID_AUTHENTICATION_FAILURE.equals(finalEvent.getId()));
             return finalEvent;
         } catch (final Throwable e) {
             LoggingUtils.error(LOGGER, e);
+            markThrottledAttempt(requestContext, passwordlessUserAccount, false);
             val attributes = new LocalAttributeMap<>();
             attributes.put("error", e);
             val request = PasswordlessAuthenticationRequest.builder()
@@ -76,6 +81,27 @@ public class AcceptPasswordlessAuthenticationAction extends AbstractAuthenticati
             var account = passwordlessUserAccountStore.findUser(request);
             account.ifPresent(o -> attributes.put("passwordlessAccount", passwordlessUserAccount));
             return eventFactory.event(this, CasWebflowConstants.TRANSITION_ID_AUTHENTICATION_FAILURE, attributes);
+        }
+    }
+
+    /**
+     * Mark the request for authentication throttling as a successful or failed authentication of the account the flow
+     * selected, which throttling also keys the token form on: a wrong token is answered with the token form again rather
+     * than a {@code 401}, so throttling would not see it fail otherwise, and a right token clears the account's failures.
+     *
+     * @param requestContext the request context
+     * @param account        the account the flow selected
+     * @param success        whether the token authenticated
+     */
+    protected static void markThrottledAttempt(final RequestContext requestContext, final PasswordlessUserAccount account,
+                                               final boolean success) {
+        val request = WebUtils.getHttpServletRequestFromExternalWebflowContext(requestContext);
+        val usernames = StringUtils.isNotBlank(account.getUsername()) ? List.of(account.getUsername()) : List.<String>of();
+        if (success) {
+            ThrottledSubmissionHandlerInterceptor.markAuthenticationSuccess(request, usernames);
+        } else {
+            ThrottledSubmissionHandlerInterceptor.markFailedUsernames(request, usernames);
+            ThrottledSubmissionHandlerInterceptor.markAuthenticationFailure(request);
         }
     }
 

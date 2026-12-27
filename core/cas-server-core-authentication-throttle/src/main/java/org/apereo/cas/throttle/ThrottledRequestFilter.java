@@ -3,6 +3,7 @@ package org.apereo.cas.throttle;
 import module java.base;
 import org.apereo.cas.CasProtocolConstants;
 import org.apereo.cas.util.RegexUtils;
+import org.apereo.cas.web.flow.CasWebflowConfigurer;
 import org.apereo.cas.web.flow.CasWebflowConstants;
 import lombok.val;
 import org.apache.commons.lang3.RegExUtils;
@@ -178,12 +179,27 @@ public interface ThrottledRequestFilter extends Ordered {
      * @return true/false
      */
     static boolean isLoginFlowRequest(final HttpServletRequest request) {
+        return StringUtils.removeStart(CasProtocolConstants.ENDPOINT_LOGIN, "/").equals(getFlowId(request));
+    }
+
+    /**
+     * Whether the request is made to a flow that the executor of the login flow runs, starting or resuming it: the login
+     * flow, or the password reset flow, which the login flow runs as a subflow and which CAS also maps to a path of its
+     * own, where the executor of the login flow resumes any execution the request names.
+     *
+     * @param request the request
+     * @return true/false
+     */
+    static boolean isLoginFlowExecutorRequest(final HttpServletRequest request) {
+        return isLoginFlowRequest(request) || CasWebflowConfigurer.FLOW_ID_PASSWORD_RESET.equals(getFlowId(request));
+    }
+
+    private static String getFlowId(final HttpServletRequest request) {
         val flowPath = Objects.requireNonNullElseGet(request.getPathInfo(), () -> {
             val servletPath = StringUtils.defaultString(request.getServletPath());
             return servletPath.contains(".") ? StringUtils.substringBeforeLast(servletPath, ".") : servletPath;
         });
-        val flowId = StringUtils.substringAfterLast('/' + RegExUtils.removePattern((CharSequence) flowPath, "#.*"), "/").trim();
-        return StringUtils.removeStart(CasProtocolConstants.ENDPOINT_LOGIN, "/").equals(flowId);
+        return StringUtils.substringAfterLast('/' + RegExUtils.removePattern((CharSequence) flowPath, "#.*"), "/").trim();
     }
 
     /**

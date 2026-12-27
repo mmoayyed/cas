@@ -118,8 +118,8 @@ public interface ThrottledSubmissionHandlerInterceptor extends AsyncHandlerInter
      * Mark the request with the usernames of the username and password credentials that failed to authenticate in it,
      * so that throttling counts a failure of the request under the username the request names only when that username
      * is one of them, and under the client address alone otherwise, such as for a credential other than a password sent
-     * with a username its form never checks; a later step of a sign-in in the login flow is keyed by the principal of
-     * that sign-in instead, whatever username it sends.
+     * with a username its form never checks; a later step of a sign-in in the login flow, such as the security questions
+     * of a password reset, is keyed by the account the flow established instead, whatever username it sends.
      *
      * @param request   the request
      * @param usernames the usernames whose username and password failed to authenticate

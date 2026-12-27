@@ -14,6 +14,11 @@ may receive a secure link with a time-based expiration policy at their registere
 will allow the user to provide answers to his/her pre-defined security questions, which if successfully done,
 will allow the user to next reset their password and login again. You may also specify a pattern for accepted passwords. 
 
+Password management keeps no count of wrong answers to security questions of its own. When
+[authentication throttling](../authentication/Configuring-Authentication-Throttling-Failure.html) is turned on, wrong answers
+count against the account whose password is being reset, at the client address and from every address, as failed passwords
+do, whatever username the form sends along, and right answers clear those failures as a successful sign-in does.
+
 By default, after a user has successfully changed their password they will be redirected to the login screen
 to enter their new password and log in. CAS can also be configured to automatically log the user in after
 a successful change. This behavior can be altered via CAS settings. 

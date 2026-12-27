@@ -5,6 +5,8 @@ import org.apereo.cas.authentication.MultifactorAuthenticationProvider;
 import org.apereo.cas.config.CasPasswordManagementAutoConfiguration;
 import org.apereo.cas.config.CasPasswordManagementWebflowAutoConfiguration;
 import org.apereo.cas.config.CasSimpleMultifactorAuthenticationAutoConfiguration;
+import org.apereo.cas.throttle.AuthenticationThrottlingExecutionPlanConfigurer;
+import org.apereo.cas.throttle.DefaultAuthenticationThrottlingExecutionPlan;
 import org.apereo.cas.util.MockRequestContext;
 import org.apereo.cas.web.flow.BaseWebflowConfigurerTests;
 import org.apereo.cas.web.flow.CasWebflowConfigurer;
@@ -111,6 +113,33 @@ class PasswordManagementWebflowConfigurerTests {
         @Autowired
         @Qualifier("passwordManagementMultifactorWebflowCustomizer")
         private CasMultifactorWebflowCustomizer passwordManagementMultifactorWebflowCustomizer;
+
+        @Autowired
+        @Qualifier("passwordManagementAuthenticationThrottlingExecutionPlanConfigurer")
+        private AuthenticationThrottlingExecutionPlanConfigurer passwordManagementAuthenticationThrottlingExecutionPlanConfigurer;
+
+        /**
+         * Authentication throttling keys a submission of the answers to the security questions by the account the reset
+         * flow verified, whatever username the submission sends along; other states of the reset flow name no account.
+         */
+        @Test
+        void verifyThrottlingKeysSecurityQuestionsByAccountOfFlow() throws Throwable {
+            val plan = new DefaultAuthenticationThrottlingExecutionPlan();
+            passwordManagementAuthenticationThrottlingExecutionPlanConfigurer.configureAuthenticationThrottlingExecutionPlan(plan);
+            val flow = (Flow) flowDefinitionRegistry.getFlowDefinition(CasWebflowConfigurer.FLOW_ID_PASSWORD_RESET);
+            val context = MockRequestContext.create(applicationContext);
+            context.setActiveFlow(flow);
+            context.setParameter("username", "random-" + UUID.randomUUID());
+            val session = context.getMockFlowExecutionContext().getMockActiveSession();
+            session.setState(flow.getStateInstance(CasWebflowConstants.STATE_ID_SECURITY_QUESTIONS_VIEW));
+            val execution = context.getFlowExecutionContext();
+            assertNull(plan.resolveLoginFlowStepUsername(execution));
+
+            PasswordManagementWebflowUtils.putPasswordResetUsername(context, "casuser");
+            assertEquals("casuser", plan.resolveLoginFlowStepUsername(execution));
+            session.setState(flow.getStateInstance(CasWebflowConstants.STATE_ID_PASSWORD_RESET_ERROR_VIEW));
+            assertNull(plan.resolveLoginFlowStepUsername(execution));
+        }
 
         @Test
         void verifyOperation() throws Throwable {
