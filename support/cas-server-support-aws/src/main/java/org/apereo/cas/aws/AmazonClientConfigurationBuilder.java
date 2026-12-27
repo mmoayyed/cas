@@ -13,8 +13,8 @@ import software.amazon.awssdk.awscore.client.builder.AwsClientBuilder;
 import software.amazon.awssdk.awscore.client.builder.AwsSyncClientBuilder;
 import software.amazon.awssdk.core.client.config.ClientOverrideConfiguration;
 import software.amazon.awssdk.core.retry.RetryMode;
-import software.amazon.awssdk.http.apache.ApacheHttpClient;
-import software.amazon.awssdk.http.apache.ProxyConfiguration;
+import software.amazon.awssdk.http.apache5.Apache5HttpClient;
+import software.amazon.awssdk.http.apache5.ProxyConfiguration;
 import software.amazon.awssdk.regions.Region;
 
 /**
@@ -45,7 +45,7 @@ public class AmazonClientConfigurationBuilder {
                 .username(props.getProxyUsername());
         }
 
-        val httpClientBuilder = ApacheHttpClient.builder()
+        val httpClientBuilder = Apache5HttpClient.builder()
             .proxyConfiguration(proxyConfig.build());
 
         httpClientBuilder

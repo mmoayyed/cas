@@ -301,6 +301,13 @@ to build and verify Graal VM native images and we plan to extend the coverage to
   [JDBC driver](../installation/JDBC-Drivers.html) with them (about 22 MB). Include the driver of your database, or the
   `cas-server-support-jdbc-drivers` module, in the WAR Overlay; that also applies to the in-memory HSQLDB database these
   features use when no database is configured.
+- {: .changed data-area="project"} Deployments that use Google Cloud no longer carry the libraries of Google's DirectPath
+  networking (about 19 MB), which CAS never turns on, and the Azure Key Vault configuration and Azure Maps geolocation
+  talk to Azure through the Java HTTP client instead of Netty. Features that use Amazon Web Services no longer carry the
+  Netty client of the AWS SDK (about 5 MB), which only DynamoDb, SQS logging and CloudWatch metrics need, and
+  [Firehose audits](../audits/Audits-AWS-Firehose.html) no longer bring DynamoDb. AWS clients now run on the Apache
+  HttpClient 5 client of the AWS SDK, since the SDK deprecates its HttpClient 4 client, which leaves HttpClient 4 out of
+  those deployments.
 - {: .changed data-area="project"} Deployments that use Apache Kafka no longer carry the RocksDB native libraries of
   Kafka Streams (about 70 MB), which CAS does not use. Groovy scripting no longer brings the interactive Groovy shell
   and its terminal libraries, relational database features ship one JAXB implementation instead of two, and web

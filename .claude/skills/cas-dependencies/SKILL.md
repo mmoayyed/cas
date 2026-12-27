@@ -105,6 +105,24 @@ Gradle build logic, CI workflows and native images are in the `cas-build-ci` ski
   to in-memory HSQLDB, so scenarios whose modules use a database list `jdbc-drivers`. Never name a driver or Hibernate
   dialect class in main code (`Foo.class`); `CasJpaUtilAutoConfiguration` lists them as strings and reports the ones
   present (`ClassUtils.isPresent`). A new module that uses a database declares the drivers for its tests.
+- Google Cloud bundles (`googlecloud*`, `firebaseadmin`) exclude `grpc-xds`, `grpc-alts` and `conscrypt-openjdk-uber`
+  (list at the end of `gradle/dependencies.gradle`): they serve DirectPath, which gax attempts only when a client sets
+  `attemptDirectPath` (the gRPC Storage transport, which CAS does not use). Add a new Google Cloud bundle to that list.
+- Azure Key Vault (`azurekeyvault`) and Azure Maps (`azuremaps`) exclude `azure-core-http-netty` and declare
+  `azure-core-http-jdk-httpclient`, which azure-core finds through `ServiceLoader`. Each bundle has its own catalog
+  version (`azureCoreHttpJdkSpring` for Spring Cloud Azure, `azureCoreHttpJdkMaps` for Maps) that must require the same
+  azure-core as the rest of that bundle, or `failOnVersionConflict` fails; bump them together with their SDKs.
+  `azure-monitor` keeps Netty: the Kusto log4j appender pins azure-core 1.21, older than any JDK client.
+- AWS bundles whose clients are synchronous exclude `netty-nio-client` (list at the end of `gradle/dependencies.gradle`):
+  CAS builds sync clients on the Apache client (`AmazonClientConfigurationBuilder`). `awscloudwatch`
+  (`CloudWatchAsyncClient`), `awssqs` (`SqsAsyncClient` in the SQS appender) and `awsjavadynamodb` (the DAX client runs
+  on Netty and gets it only through the SDK's Netty client) keep it. A bundle whose module builds an async client must
+  not be on that list.
+- AWS clients run on `Apache5HttpClient` (`AmazonClientConfigurationBuilder`); the SDK deprecates its Apache 4
+  `ApacheHttpClient`. The `aws` bundle declares `apache5-client` and every AWS bundle excludes `apache-client`, so AWS
+  bundles are not in the `httpclient4` append list. Don't add `ApacheHttpClient` or the `apache-client` artifact back.
+- Spring AI's `jtokkit` stays in the MCP module: `KnuddelsRuntimeHints` (in `aot.factories` of `spring-ai-model`)
+  registers a jtokkit resource, and Spring AOT fails when it is missing, which breaks native builds.
 - `springkafka` carries `kafka-streams` without `rocksdbjni`: nothing in CAS uses Kafka Streams, but Spring Boot's
   `KafkaMetricsAutoConfiguration` declares a Kafka Streams bean whenever spring-kafka and Micrometer are present (its
   condition never checks for Kafka Streams), and that bean fails without it; RocksDB, about 70 MB of native libraries,

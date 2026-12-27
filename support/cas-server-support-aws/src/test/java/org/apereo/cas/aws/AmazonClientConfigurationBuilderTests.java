@@ -10,6 +10,7 @@ import software.amazon.awssdk.auth.credentials.AwsBasicCredentials;
 import software.amazon.awssdk.auth.credentials.StaticCredentialsProvider;
 import software.amazon.awssdk.awscore.client.builder.AwsClientBuilder;
 import software.amazon.awssdk.awscore.client.builder.AwsSyncClientBuilder;
+import software.amazon.awssdk.http.apache5.Apache5HttpClient;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
@@ -37,6 +38,7 @@ class AmazonClientConfigurationBuilderTests {
         when(clientBuilder.httpClientBuilder(any())).thenReturn(httpClientBuilder);
         assertDoesNotThrow(() -> AmazonClientConfigurationBuilder.prepareSyncClientBuilder(clientBuilder,
             StaticCredentialsProvider.create(AwsBasicCredentials.create("key", "secret")), properties));
+        verify(clientBuilder).httpClientBuilder(isA(Apache5HttpClient.Builder.class));
     }
 
     @Test

@@ -665,6 +665,8 @@ ext.libraries = [
                 },
                 dependencies.create(libs.azure.identity.get()) {
                     exclude(group: "org.slf4j", module: "slf4j-api")
+                },
+                dependencies.create(libs.azure.core.http.jdk.maps.get()) {
                 }
         ],
         googlegeocoding            : [
@@ -906,14 +908,6 @@ ext.libraries = [
                 }
         ],
         aws                        : [
-                dependencies.create(libs.core.get()) {
-                    exclude(group: "commons-logging", module: "commons-logging")
-                    exclude(group: "org.apache.httpcomponents", module: "httpclient")
-                    exclude(group: "org.apache.httpcomponents", module: "httpclient-cache")
-                    exclude(group: "tools.jackson.core", module: "jackson-databind")
-                    exclude(group: "tools.jackson.core", module: "jackson-core")
-                    exclude(group: "org.slf4j", module: "slf4j-api")
-                },
                 dependencies.create(libs.aws.core.get()) {
                     exclude(group: "commons-logging", module: "commons-logging")
                     exclude(group: "org.apache.httpcomponents", module: "httpclient")
@@ -922,7 +916,7 @@ ext.libraries = [
                     exclude(group: "tools.jackson.core", module: "jackson-core")
                     exclude(group: "org.slf4j", module: "slf4j-api")
                 },
-                dependencies.create(libs.apache.client.get()) {
+                dependencies.create(libs.apache5.client.get()) {
                     exclude(group: "commons-logging", module: "commons-logging")
                     exclude(group: "org.apache.httpcomponents", module: "httpclient")
                     exclude(group: "org.apache.httpcomponents", module: "httpclient-cache")
@@ -1432,6 +1426,8 @@ ext.libraries = [
                     exclude(group: "com.nimbusds", module: "nimbus-jose-jwt")
                     exclude(group: "org.springframework.boot", module: "spring-boot-starter-logging")
                     exclude(group: "org.springframework.boot", module: "spring-boot-starter-web")
+                },
+                dependencies.create(libs.azure.core.http.jdk.spring.get()) {
                 }
         ],
         azuread                    : [
@@ -4149,14 +4145,58 @@ ext.libraries = [
  * so that a single version is managed here; each bundle carries it back.
  */
 [
-        "apachecxf", "apachefediz", "aws", "awsclouddirectory", "awscloudwatch", "awscognito",
-        "awsfirehose", "awsjavadynamodb", "awss3", "awssecretsmanager", "awsses", "awssns",
-        "awssqs", "awsssm", "awssts", "awsverifiedpermissions", "azuremaps", "eurekaclient",
+        "apachecxf", "apachefediz", "azuremaps", "eurekaclient",
         "jgit", "mailgun", "mailjet", "maxmind", "nexmo", "oktasdk", "opensaml", "pac4jsaml",
         "scimsdk", "shibutiljavasupport", "springcloudbusamqp", "springcloudconfigserver",
         "springcloudeureka", "springintegrationamqp", "textmagic", "twilio", "webauthn"
 ].each { bundle ->
     ext.libraries[bundle] = [ext.libraries[bundle]].flatten() + ext.libraries.httpclient4
+}
+
+/*
+ * Google Cloud libraries bring the xDS and ALTS gRPC extensions and Conscrypt for DirectPath,
+ * which is opt-in and which CAS never turns on; these bundles leave them out.
+ */
+["firebaseadmin", "googlecloudfirestore", "googlecloudlogging", "googlecloudpubsub",
+ "googlecloudsecretsmanager", "googlecloudstorage", "googlecloudtrace"].each { bundle ->
+    [ext.libraries[bundle]].flatten().each { dependency ->
+        dependency.exclude(group: "io.grpc", module: "grpc-xds")
+        dependency.exclude(group: "io.grpc", module: "grpc-alts")
+        dependency.exclude(group: "org.conscrypt", module: "conscrypt-openjdk-uber")
+    }
+}
+
+/*
+ * Azure SDK clients in these bundles run on the JDK HTTP client, which each bundle declares,
+ * instead of Netty.
+ */
+["azurekeyvault", "azuremaps"].each { bundle ->
+    [ext.libraries[bundle]].flatten().each { dependency ->
+        dependency.exclude(group: "com.azure", module: "azure-core-http-netty")
+    }
+}
+
+/*
+ * AWS SDK clients in these bundles are synchronous and run on the Apache HTTP client; the Netty
+ * client of the SDK serves asynchronous clients only. CloudWatch, DynamoDb (DAX runs on Netty)
+ * and SQS keep it.
+ */
+["awsclouddirectory", "awscognito", "awsfirehose", "awss3", "awssecretsmanager", "awsses",
+ "awssns", "awsssm", "awssts", "awsverifiedpermissions"].each { bundle ->
+    [ext.libraries[bundle]].flatten().each { dependency ->
+        dependency.exclude(group: "software.amazon.awssdk", module: "netty-nio-client")
+    }
+}
+
+/*
+ * AWS SDK clients run on the Apache 5 HTTP client, which the aws bundle declares; the SDK's
+ * Apache 4 client, deprecated by the SDK, and HttpClient 4 stay out.
+ */
+["aws", "awsclouddirectory", "awscloudwatch", "awscognito", "awsfirehose", "awsjavadynamodb", "awss3",
+ "awssecretsmanager", "awsses", "awssns", "awssqs", "awsssm", "awssts", "awsverifiedpermissions"].each { bundle ->
+    [ext.libraries[bundle]].flatten().each { dependency ->
+        dependency.exclude(group: "software.amazon.awssdk", module: "apache-client")
+    }
 }
 
 /*

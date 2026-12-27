@@ -18,7 +18,6 @@ dependencies {
     implementation libraries.awsfirehose
 
     implementation project(":support:cas-server-support-aws")
-    implementation project(":support:cas-server-support-dynamodb-core")
 
     implementation project(":core:cas-server-core-util-api")
     implementation project(":core:cas-server-core-configuration-api")

@@ -18,6 +18,8 @@ authlete = "1.11"
 authleteCbor = "1.21"
 awaitility = "4.4.0"
 awsmemcached = "1.2.5"
+azureCoreHttpJdkMaps = "1.4.0"
+azureCoreHttpJdkSpring = "1.3.0"
 azureIdentity = "1.19.1"
 azureMapsGeoLocation = "1.0.0-beta.3"
 azureMapsSearch = "2.0.0-beta.2"
@@ -278,7 +280,7 @@ acme4j-client = { module = "org.shredzone.acme4j:acme4j-client", version.ref = "
 amazon-dax-client = { module = "software.amazon.dax:amazon-dax-client", version.ref = "amazonDax" }
 angus-mail = { module = "org.eclipse.angus:angus-mail", version.ref = "eclipseAngusMail" }
 animate-css = { module = "org.webjars.npm:animate.css", version.ref = "animateCss" }
-apache-client = { module = "software.amazon.awssdk:apache-client", version.ref = "amazonSdk" }
+apache5-client = { module = "software.amazon.awssdk:apache5-client", version.ref = "amazonSdk" }
 apachegroovy-core = { module = "org.apache.groovy:groovy", version.ref = "groovy" }
 apachegroovy-datetime = { module = "org.apache.groovy:groovy-datetime", version.ref = "groovy" }
 apachegroovy-json = { module = "org.apache.groovy:groovy-json", version.ref = "groovy" }
@@ -297,6 +299,8 @@ authlete-cbor = { module = "com.authlete:cbor", version.ref = "authleteCbor" }
 authlete-sd-jwt = { module = "com.authlete:sd-jwt", version.ref = "authlete" }
 awaitility = { module = "org.awaitility:awaitility", version.ref = "awaitility" }
 aws-core = { module = "software.amazon.awssdk:aws-core", version.ref = "amazonSdk" }
+azure-core-http-jdk-maps = { module = "com.azure:azure-core-http-jdk-httpclient", version.ref = "azureCoreHttpJdkMaps" }
+azure-core-http-jdk-spring = { module = "com.azure:azure-core-http-jdk-httpclient", version.ref = "azureCoreHttpJdkSpring" }
 azure-identity = { module = "com.azure:azure-identity", version.ref = "azureIdentity" }
 azure-maps-geolocation = { module = "com.azure:azure-maps-geolocation", version.ref = "azureMapsGeoLocation" }
 azure-maps-search = { module = "com.azure:azure-maps-search", version.ref = "azureMapsSearch" }
