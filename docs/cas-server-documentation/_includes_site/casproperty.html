@@ -20,7 +20,7 @@
                 <dt>Default</dt><dd>{% if property.defaultText != "" %}<code>{{ property.defaultText | escape }}</code>{% else %}<em>none</em>{% endif %}</dd>
                 {%- if property.owner.size > 0 -%}<dt>Defined by</dt><dd><code title="{{ property.owner }}">{{ property.owner | split: "." | last }}</code></dd>{%- endif -%}
                 {%- if property.expressionLanguage -%}<dt>Supports</dt><dd><a href="/cas/{{ version }}/configuration/Configuration-Spring-Expressions.html">Spring Expression Language</a></dd>{%- endif -%}
-                {%- if property.deprecationLevel.size > 0 -%}<dt>Deprecation</dt><dd><code>{{ property.deprecationLevel }}</code>{% if property.deprecationReplacement.size > 0 %}, replaced by <code>{{ property.deprecationReplacement }}</code>{% else %}, no replacement{% endif %}</dd>{%- endif -%}
+                {%- if property.deprecationLevel.size > 0 -%}<dt>Deprecation</dt><dd><code>{{ property.deprecationLevel }}</code>{% if property.deprecationReplacement.size > 0 %}, replaced by <code>{{ property.deprecationReplacement }}</code>{% elsif property.deprecationReason.size > 0 %}, {{ property.deprecationReason | escape }}{% else %}, no replacement{% endif %}</dd>{%- endif -%}
             </dl>
         </div>
     </div>

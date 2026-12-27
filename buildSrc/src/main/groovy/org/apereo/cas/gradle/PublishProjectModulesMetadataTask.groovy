@@ -62,8 +62,12 @@ abstract class PublishProjectModulesMetadataTask extends DefaultTask {
             throw new GradleException("${metadataDescription.get()} file does not exist: ${metadataFile}")
         }
 
-        def mongoUri = findMongoUri()
         def version = casVersion.get()
+        if (!(version.tokenize("-").first() ==~ /\d+\.\d+\.0/)) {
+            logger.quiet("CAS ${version} is a patch or security release; skipping ${metadataDescription.get()} publication.")
+            return
+        }
+        def mongoUri = findMongoUri()
         def versionNumbers = version.tokenize("-").first().replace(".", "")
         if (!versionNumbers) {
             throw new GradleException("Unable to determine ${metadataDescription.get()} collection from version ${version}")

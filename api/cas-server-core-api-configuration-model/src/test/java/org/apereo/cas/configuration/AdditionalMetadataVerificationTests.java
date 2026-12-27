@@ -1,9 +1,12 @@
 package org.apereo.cas.configuration;
 
 import module java.base;
+import org.apereo.cas.configuration.metadata.CasConfigurationMetadata;
+import org.apereo.cas.configuration.metadata.ConfigurationMetadataGenerator;
 import org.apereo.cas.test.CasTestExtension;
 import org.apereo.cas.util.spring.boot.SpringBootTestAutoConfigurations;
 import lombok.val;
+import org.apache.commons.io.FileUtils;
 import org.apache.commons.lang3.StringUtils;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -76,6 +79,86 @@ class AdditionalMetadataVerificationTests {
                     fail("Deprecation replacement should not end in [0].");
                 }
             }
+        }
+    }
+
+    /**
+     * The generator finds the sources of the module relative to its input, so the files go under the build directory
+     * at the depth of the compiled metadata.
+     */
+    @Test
+    void verifyGeneratedMetadata() throws Throwable {
+        val directory = Files.createDirectories(Path.of("build", "tmp", UUID.randomUUID().toString(), "main", "META-INF"));
+        val input = directory.resolve("input.json").toFile().getAbsoluteFile();
+        val output = directory.resolve("output.json").toFile().getAbsoluteFile();
+        try {
+            Files.writeString(input.toPath(), """
+                {
+                  "groups": [
+                    {"name": "cas", "type": "org.apereo.cas.configuration.CasConfigurationProperties"},
+                    {"name": "cas.authn", "type": "org.apereo.cas.configuration.model.core.authentication.AuthenticationProperties"},
+                    {"name": "cas.authn.accept", "type": "org.apereo.cas.configuration.model.support.generic.AcceptAuthenticationProperties"},
+                    {"name": "cas.authn.oidc", "type": "org.apereo.cas.configuration.model.support.oidc.OidcProperties"},
+                    {"name": "cas.authn.oidc.response", "type": "org.apereo.cas.configuration.model.support.oidc.OidcResponseProperties"},
+                    {"name": "cas.authn.oidc.response.crypto",
+                      "type": "org.apereo.cas.configuration.model.core.util.EncryptionOptionalSigningOptionalJwkCryptographyProperties"},
+                    {"name": "cas.ticket", "type": "org.apereo.cas.configuration.model.core.util.TicketProperties"},
+                    {"name": "cas.ticket.crypto",
+                      "type": "org.apereo.cas.configuration.model.core.util.EncryptionJwtSigningJwtCryptographyProperties"}
+                  ],
+                  "properties": [
+                    {"name": "cas.authn.accept.state", "defaultValue": "active", "description": "The state.",
+                      "type": "org.apereo.cas.configuration.model.core.authentication.AuthenticationHandlerStates",
+                      "sourceType": "org.apereo.cas.configuration.model.support.generic.AcceptAuthenticationProperties"},
+                    {"name": "cas.authn.accept.users", "type": "java.lang.String", "description": "Users. @deprecated since 1.0",
+                      "deprecated": true, "deprecation": {}},
+                    {"name": "cas.authn.oidc.response.crypto.enabled", "type": "java.lang.Boolean", "description": "Enabled."},
+                    {"name": "cas.authn.wsfed", "type": "java.util.List<org.apereo.cas.configuration.model.support.wsfed.WsFederationDelegationProperties>"},
+                    {"name": "cas.ticket.crypto.enabled", "type": "java.lang.Boolean", "description": "Enabled."}
+                  ],
+                  "hints": []
+                }
+                """);
+            ConfigurationMetadataGenerator.main(new String[]{input.getPath(), output.getPath()});
+
+            val mapper = JsonMapper.builderWithJackson2Defaults().build();
+            val metadata = mapper.readTree(output);
+            val properties = metadata.get("properties").valueStream()
+                .collect(Collectors.toMap(property -> property.get("name").asString(), Function.identity()));
+            val state = properties.get("cas.authn.accept.state");
+            assertFalse(state.has("deprecation"));
+            assertFalse(state.has("sourceType"));
+            val users = properties.get("cas.authn.accept.users");
+            assertEquals("Users.", users.get("description").asString());
+            assertEquals("WARNING", users.get("deprecation").get("level").asString());
+            assertEquals("since 1.0", users.get("deprecation").get("reason").asString());
+            assertTrue(properties.get("cas.ticket.crypto.enabled").has("deprecation"));
+            assertTrue(properties.get("cas.authn.wsfed[].identity-attribute").has("deprecation"));
+
+            val hint = metadata.get("hints").valueStream()
+                .filter(candidate -> "cas.authn.accept.state".equals(candidate.get("name").asString()))
+                .findFirst()
+                .orElseThrow();
+            assertEquals(List.of("ACTIVE", "STANDBY"), hint.get("values").valueStream().map(value -> value.get("value").asString()).toList());
+            assertTrue(metadata.get("groups").valueStream()
+                .filter(group -> "cas.authn.oidc.response.crypto".equals(group.get("name").asString()))
+                .allMatch(group -> group.hasNonNull("description")));
+
+            val casMetadata = mapper.readValue(directory.resolve(CasConfigurationMetadata.FILE_NAME), CasConfigurationMetadata.class);
+            val settings = casMetadata.properties()
+                .stream()
+                .collect(Collectors.toMap(CasConfigurationMetadata.Setting::name, Function.identity()));
+            val crypto = settings.get("cas.authn.oidc.response.crypto.enabled");
+            assertEquals("cas-server-support-oidc", crypto.module());
+            assertFalse(crypto.automated());
+            assertEquals("org.apereo.cas.configuration.model.core.util.EncryptionOptionalSigningOptionalJwkCryptographyProperties", crypto.owner());
+            assertFalse(crypto.required());
+            assertTrue(settings.get("cas.authn.accept.users").required());
+            assertTrue(casMetadata.groups()
+                .stream()
+                .anyMatch(group -> "cas.authn.oidc.response.crypto".equals(group.name()) && "cas-server-core-util".equals(group.module())));
+        } finally {
+            FileUtils.deleteDirectory(directory.getParent().getParent().toFile());
         }
     }
 }

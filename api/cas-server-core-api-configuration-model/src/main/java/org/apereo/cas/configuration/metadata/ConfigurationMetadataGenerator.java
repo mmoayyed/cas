@@ -3,7 +3,6 @@ package org.apereo.cas.configuration.metadata;
 import module java.base;
 import org.apereo.cas.configuration.support.DurationCapable;
 import org.apereo.cas.configuration.support.ExpressionLanguageCapable;
-import org.apereo.cas.configuration.support.PropertyOwner;
 import org.apereo.cas.configuration.support.RegularExpressionCapable;
 import org.apereo.cas.configuration.support.RelaxedPropertyNames;
 import org.apereo.cas.configuration.support.RequiredProperty;
@@ -12,6 +11,9 @@ import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.annotation.Nulls;
 import com.github.javaparser.ParserConfiguration;
 import com.github.javaparser.StaticJavaParser;
+import com.github.javaparser.ast.CompilationUnit;
+import com.github.javaparser.ast.body.ClassOrInterfaceDeclaration;
+import com.github.javaparser.ast.body.FieldDeclaration;
 import com.github.javaparser.ast.body.TypeDeclaration;
 import com.github.javaparser.ast.expr.BooleanLiteralExpr;
 import com.github.javaparser.ast.expr.FieldAccessExpr;
@@ -23,16 +25,17 @@ import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.Strings;
 import org.jooq.lambda.Unchecked;
 import org.springframework.boot.configurationmetadata.ConfigurationMetadataProperty;
-import org.springframework.boot.configurationmetadata.Deprecation;
-import org.springframework.boot.configurationmetadata.ValueHint;
 import org.springframework.boot.context.properties.NestedConfigurationProperty;
 import org.springframework.util.ReflectionUtils;
 import tools.jackson.core.type.TypeReference;
 import tools.jackson.core.util.DefaultPrettyPrinter;
 import tools.jackson.databind.DeserializationFeature;
+import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.MapperFeature;
 import tools.jackson.databind.ObjectMapper;
 import tools.jackson.databind.json.JsonMapper;
+import tools.jackson.databind.node.ArrayNode;
+import tools.jackson.databind.node.ObjectNode;
 
 /**
  * This is {@link ConfigurationMetadataGenerator}.
@@ -46,8 +49,9 @@ import tools.jackson.databind.json.JsonMapper;
  * {@code
  * private var list = new ArrayList<>()
  * }
- * The generator additionally adds hints to the metadata generated to indicate
- * required properties and modules.
+ * The generator additionally describes groups, lists the values of enum settings as hints,
+ * and writes the facts CAS declares about its settings, such as
+ * their module or whether they are required, to {@link CasConfigurationMetadata#FILE_NAME} next to the output file.
  *
  * @author Misagh Moayyed
  * @since 5.2.0
@@ -64,7 +68,11 @@ public class ConfigurationMetadataGenerator {
         .findAndAddModules()
         .build();
 
-    private static final Pattern PATTERN_GENERICS = Pattern.compile(".+\\<(.+)\\>");
+    private static final ObjectMapper CAS_METADATA_MAPPER = JsonMapper.builder()
+        .changeDefaultPropertyInclusion(handler -> handler.withValueInclusion(JsonInclude.Include.NON_DEFAULT))
+        .build();
+
+    private static final String DEPRECATED_TAG = "@deprecated";
 
     private static final Pattern NESTED_TYPE_PATTERN1 = Pattern.compile("java\\.util\\.\\w+<(org\\.apereo\\.cas\\..+)>");
 
@@ -78,6 +86,7 @@ public class ConfigurationMetadataGenerator {
     private final File inputSpringConfigurationMetadata;
     private final File outputSpringConfigurationMetadata;
     private final File projectDirectory;
+    private final Map<String, CompilationUnit> compilationUnits = new HashMap<>();
 
     public ConfigurationMetadataGenerator(final File inputSpringConfigurationMetadata,
                                           final File outputSpringConfigurationMetadata) {
@@ -110,133 +119,219 @@ public class ConfigurationMetadataGenerator {
         }
         LOGGER.info("Project directory [{}]", projectDirectory);
         StaticJavaParser.getParserConfiguration().setLanguageLevel(ParserConfiguration.LanguageLevel.JAVA_25);
-        final Map<String, Object> jsonMap = MAPPER.readValue(inputSpringConfigurationMetadata, new TypeReference<>() {});
-        final List<ConfigurationMetadataProperty> properties = MAPPER.convertValue(jsonMap.get("properties"), new TypeReference<>() {});
-        Objects.requireNonNull(properties);
-        final List<ConfigurationMetadataProperty> groups = MAPPER.convertValue(jsonMap.get("groups"), new TypeReference<>() {});
-        Objects.requireNonNull(groups);
-        
+        val metadata = (ObjectNode) MAPPER.readTree(inputSpringConfigurationMetadata);
+        val properties = readItems(metadata, "properties");
+        val groups = readItems(metadata, "groups");
+
         processMappableProperties(properties, groups);
         processNestedTypes(properties, groups);
-
-        val hints = processHints(properties, groups);
         processNestedEnumProperties(properties, groups);
-        processDeprecatedProperties(properties);
         processTopLevelEnumTypes(properties);
+        processGroups(properties, groups);
+        processDeprecatedProperties(properties);
 
+        val settings = collectSettings(properties, groups);
         removeNestedConfigurationPropertyGroups(properties, groups);
 
-        jsonMap.put("properties", properties.stream().collect(Collectors.toMap(
-            ConfigurationMetadataProperty::getName, Function.identity(), (first, second) -> second, TreeMap::new)).values());
-        jsonMap.put("groups", groups.stream().collect(Collectors.toMap(
-            ConfigurationMetadataProperty::getName, Function.identity(), (first, second) -> second, TreeMap::new)).values());
-        jsonMap.put("hints", hints.stream().collect(Collectors.toMap(
-            ConfigurationMetadataHint::getName, Function.identity(), (first, second) -> second, TreeMap::new)).values());
-        MAPPER.writerWithDefaultPrettyPrinter().writeValue(outputSpringConfigurationMetadata, jsonMap);
+        metadata.set("properties", writeItems(properties));
+        metadata.set("groups", writeItems(groups));
+        metadata.set("hints", MAPPER.valueToTree(collectValueHints(properties)));
+        MAPPER.writerWithDefaultPrettyPrinter().writeValue(outputSpringConfigurationMetadata, metadata);
+
+        val names = properties.stream().map(ConfigurationMetadataProperty::getName).collect(Collectors.toSet());
+        val casMetadata = new CasConfigurationMetadata(collectGroups(groups),
+            settings.stream().filter(setting -> names.contains(setting.name())).toList());
+        val outputCasConfigurationMetadata = new File(outputSpringConfigurationMetadata.getParentFile(),
+            CasConfigurationMetadata.FILE_NAME);
+        CAS_METADATA_MAPPER.writeValue(outputCasConfigurationMetadata, casMetadata);
     }
 
-    protected static Set<ConfigurationMetadataHint> processHints(final Collection<ConfigurationMetadataProperty> props,
-                                                                 final Collection<ConfigurationMetadataProperty> groups) {
-
-        var hints = new LinkedHashSet<ConfigurationMetadataHint>();
-        val allValidProps = props.stream()
-            .filter(p -> p.getDeprecation() == null
-                || Deprecation.Level.ERROR != p.getDeprecation().getLevel()).toList();
-
-        for (val entry : allValidProps) {
-            val propName = StringUtils.substringAfterLast(entry.getName(), ".");
-            val groupName = StringUtils.substringBeforeLast(entry.getName(), ".");
-            groups
-                .stream()
-                .filter(g -> g.getName().equalsIgnoreCase(groupName))
-                .findFirst()
-                .ifPresent(grp -> {
-                    try {
-                        val matcher = PATTERN_GENERICS.matcher(grp.getType());
-                        val className = matcher.find() ? matcher.group(1) : grp.getType();
-                        val clazz = ClassUtils.getClass(className);
-
-                        val hint = new ConfigurationMetadataHint();
-                        hint.setName(entry.getName());
-
-                        val annotation = findRequiresModule(clazz);
-
-                        val valueHint = new ValueHint();
-
-                        val hintsMap = new TreeMap<>();
-                        hintsMap.put("module", annotation.name());
-                        hintsMap.put("automated", annotation.automated());
-                        valueHint.setValue(toJson(hintsMap));
-                        valueHint.setDescription(RequiresModule.class.getName());
-                        hint.getValues().add(valueHint);
-
-                        val grpHint = new ValueHint();
-                        grpHint.setValue(toJson(Map.of("owner", clazz.getCanonicalName())));
-                        grpHint.setDescription(PropertyOwner.class.getName());
-                        hint.getValues().add(grpHint);
-
-                        val names = RelaxedPropertyNames.forCamelCase(propName);
-                        names.getValues().forEach(Unchecked.consumer(name -> {
-                            val f = ReflectionUtils.findField(clazz, name);
-                            if (f != null && f.isAnnotationPresent(RequiredProperty.class)) {
-                                val propertyHint = new ValueHint();
-                                propertyHint.setValue(toJson(Map.of("owner", clazz.getName())));
-                                propertyHint.setDescription(RequiredProperty.class.getName());
-                                hint.getValues().add(propertyHint);
-                            }
-                            if (f != null && f.isAnnotationPresent(DurationCapable.class)) {
-                                val propertyHint = new ValueHint();
-                                propertyHint.setDescription(DurationCapable.class.getName());
-                                propertyHint.setValue(toJson(List.of(DurationCapable.class.getName())));
-                                hint.getValues().add(propertyHint);
-                            }
-
-                            if (f != null && f.isAnnotationPresent(ExpressionLanguageCapable.class)) {
-                                val propertyHint = new ValueHint();
-                                propertyHint.setDescription(ExpressionLanguageCapable.class.getName());
-                                propertyHint.setValue(toJson(List.of(ExpressionLanguageCapable.class.getName())));
-                                hint.getValues().add(propertyHint);
-                            }
-
-                            if (f != null && f.isAnnotationPresent(RegularExpressionCapable.class)) {
-                                val propertyHint = new ValueHint();
-                                propertyHint.setDescription(RegularExpressionCapable.class.getName());
-                                propertyHint.setValue(toJson(List.of(RegularExpressionCapable.class.getName())));
-                                hint.getValues().add(propertyHint);
-                            }
-                        }));
-
-                        if (!hint.getValues().isEmpty()) {
-                            hints.add(hint);
-                        }
-                    } catch (final Exception e) {
-                        LOGGER.error(e.getMessage(), e);
-                    }
-                });
-        }
-        return hints;
+    private static List<ConfigurationMetadataProperty> readItems(final JsonNode metadata, final String items) {
+        return MAPPER.readerFor(new TypeReference<ArrayList<ConfigurationMetadataProperty>>() {
+        }).readValue(metadata.required(items));
     }
 
-    private static RequiresModule findRequiresModule(final Class<?> clazz) {
-        var currentClass = clazz;
-        while (currentClass != null) {
-            val annotation = currentClass.getAnnotation(RequiresModule.class);
-            if (annotation != null) {
-                return annotation;
+    /**
+     * The result leaves out the source type of each item on purpose: Spring Boot reads settings
+     * that have one by their short name, while CAS looks up its settings by their full name.
+     */
+    private static ArrayNode writeItems(final List<ConfigurationMetadataProperty> items) {
+        val results = MAPPER.createArrayNode();
+        items.stream()
+            .collect(Collectors.toMap(ConfigurationMetadataProperty::getName, Function.identity(), (_, second) -> second, TreeMap::new))
+            .values()
+            .forEach(item -> {
+                val node = (ObjectNode) MAPPER.valueToTree(item);
+                node.remove("hints");
+                results.add(node);
+            });
+        return results;
+    }
+
+    /**
+     * Collect the values of settings that only accept a known set, as Spring Boot value hints.
+     *
+     * @param properties the properties
+     * @return the hints, ordered by the name of the setting
+     */
+    protected static Collection<ConfigurationMetadataHint> collectValueHints(final List<ConfigurationMetadataProperty> properties) {
+        return properties
+            .stream()
+            .filter(property -> !property.getHints().getValueHints().isEmpty())
+            .map(property -> {
+                val hint = new ConfigurationMetadataHint();
+                hint.setName(property.getName());
+                hint.getValues().addAll(property.getHints().getValueHints());
+                return hint;
+            })
+            .collect(Collectors.toMap(ConfigurationMetadataHint::getName, Function.identity(), (_, second) -> second, TreeMap::new))
+            .values();
+    }
+
+    /**
+     * Collect the facts CAS declares about each setting through annotations.
+     * The build fails when the class of a setting names no module. Settings of types shared between
+     * features, such as signing keys or connection pools, are reported for the nearest enclosing
+     * feature module rather than the core module of the type, since that is the module to include to use them.
+     *
+     * @param properties the properties
+     * @param groups     the groups
+     * @return the settings, ordered by name
+     */
+    protected static Collection<CasConfigurationMetadata.Setting> collectSettings(final List<ConfigurationMetadataProperty> properties,
+                                                                                  final List<ConfigurationMetadataProperty> groups) {
+        val groupTypes = indexGroupTypes(groups);
+        val settings = new TreeMap<String, CasConfigurationMetadata.Setting>();
+        properties.forEach(property -> {
+            val groupName = getEnclosingGroupName(property.getName());
+            val clazz = groupTypes.get(groupName.toLowerCase(Locale.ENGLISH));
+            if (clazz != null) {
+                val module = findFeatureModule(groupName, groupTypes);
+                val field = findField(clazz, property.getName());
+                final Predicate<Class<? extends java.lang.annotation.Annotation>> declares =
+                    annotation -> field.filter(candidate -> candidate.isAnnotationPresent(annotation)).isPresent();
+                settings.put(property.getName(), new CasConfigurationMetadata.Setting(property.getName(),
+                    module.name(), module.automated(), clazz.getCanonicalName(),
+                    declares.test(RequiredProperty.class),
+                    declares.test(DurationCapable.class),
+                    declares.test(ExpressionLanguageCapable.class),
+                    declares.test(RegularExpressionCapable.class)));
             }
-            currentClass = currentClass.getEnclosingClass();
-        }
-        throw new RuntimeException(clazz.getCanonicalName() + " is missing @RequiresModule");
+        });
+        return settings.values();
     }
 
+    private static List<CasConfigurationMetadata.Group> collectGroups(final List<ConfigurationMetadataProperty> groups) {
+        val groupTypes = indexGroupTypes(groups);
+        return groups
+            .stream()
+            .map(ConfigurationMetadataProperty::getName)
+            .filter(name -> groupTypes.containsKey(name.toLowerCase(Locale.ENGLISH)))
+            .distinct()
+            .sorted()
+            .flatMap(name -> findRequiresModule(groupTypes.get(name.toLowerCase(Locale.ENGLISH)))
+                .map(module -> new CasConfigurationMetadata.Group(name, module.name(), module.automated()))
+                .stream())
+            .toList();
+    }
+
+    private static Map<String, Class<?>> indexGroupTypes(final List<ConfigurationMetadataProperty> groups) {
+        val results = new HashMap<String, Class<?>>();
+        groups.stream()
+            .filter(group -> group.getType().startsWith("org.apereo.cas"))
+            .forEach(Unchecked.consumer(group ->
+                results.put(group.getName().toLowerCase(Locale.ENGLISH), ClassUtils.getClass(group.getType()))));
+        return results;
+    }
+
+    private static String getEnclosingGroupName(final String name) {
+        return StringUtils.substringBeforeLast(removeCollectionNotation(name), ".");
+    }
+
+    private static String removeCollectionNotation(final String name) {
+        return Strings.CS.removeEnd(Strings.CS.removeEnd(name, ".[key]"), "[]");
+    }
+
+    private static Optional<Field> findField(final Class<?> clazz, final String propertyName) {
+        val shortName = StringUtils.substringAfterLast(removeCollectionNotation(propertyName), ".");
+        return RelaxedPropertyNames.forCamelCase(shortName).getValues()
+            .stream()
+            .map(name -> ReflectionUtils.findField(clazz, name))
+            .filter(Objects::nonNull)
+            .findFirst();
+    }
+
+    private static RequiresModule findFeatureModule(final String groupName, final Map<String, Class<?>> groupTypes) {
+        val clazz = groupTypes.get(groupName.toLowerCase(Locale.ENGLISH));
+        val module = findRequiresModule(clazz)
+            .orElseThrow(() -> new IllegalStateException(clazz.getCanonicalName() + " is missing @RequiresModule"));
+        return Stream.iterate(groupName, name -> name.contains("."), ConfigurationMetadataGenerator::getEnclosingGroupName)
+            .map(name -> groupTypes.get(name.toLowerCase(Locale.ENGLISH)))
+            .filter(Objects::nonNull)
+            .flatMap(type -> findRequiresModule(type).stream())
+            .filter(Predicate.not(RequiresModule::automated))
+            .findFirst()
+            .orElse(module);
+    }
+
+    private static Optional<RequiresModule> findRequiresModule(final Class<?> clazz) {
+        return Stream.<Class<?>>iterate(clazz, Objects::nonNull, Class::getEnclosingClass)
+            .map(type -> type.getAnnotation(RequiresModule.class))
+            .filter(Objects::nonNull)
+            .findFirst();
+    }
+
+    /**
+     * Describe each group with the documentation of the field that holds it, and
+     * mark the settings of a group as deprecated when that field is.
+     *
+     * @param properties the properties
+     * @param groups     the groups
+     */
+    protected void processGroups(final List<ConfigurationMetadataProperty> properties,
+                                 final List<ConfigurationMetadataProperty> groups) {
+        val groupTypes = indexGroupTypes(groups);
+        groups.forEach(group -> Optional.ofNullable(groupTypes.get(getEnclosingGroupName(group.getName()).toLowerCase(Locale.ENGLISH)))
+            .flatMap(clazz -> findField(clazz, group.getName()))
+            .flatMap(this::findFieldDeclaration)
+            .ifPresent(field -> {
+                field.getJavadoc()
+                    .map(javadoc -> javadoc.getDescription().toText())
+                    .filter(StringUtils::isNotBlank)
+                    .ifPresent(group::setDescription);
+                if (field.isAnnotationPresent(Deprecated.class)) {
+                    properties.stream()
+                        .filter(property -> property.getName().startsWith(group.getName() + '.'))
+                        .filter(property -> property.getDeprecation() == null)
+                        .forEach(property -> property.setDeprecation(ConfigurationMetadataPropertyCreator.toDeprecation(field)));
+                }
+            }));
+    }
+
+    private Optional<FieldDeclaration> findFieldDeclaration(final Field field) {
+        val declaringClass = field.getDeclaringClass();
+        val typePath = ConfigurationMetadataClassSourceLocator.buildTypeSourcePath(projectDirectory.getPath(), declaringClass.getName());
+        return compilationUnits.computeIfAbsent(typePath, Unchecked.function(path -> StaticJavaParser.parse(new File(path))))
+            .findAll(ClassOrInterfaceDeclaration.class)
+            .stream()
+            .filter(type -> type.getNameAsString().equals(declaringClass.getSimpleName()))
+            .findFirst()
+            .flatMap(type -> type.getFieldByName(field.getName()));
+    }
+
+    /**
+     * Move the deprecation note that Spring Boot leaves at the end of a description to the reason of the deprecation.
+     *
+     * @param properties the properties
+     */
     protected static void processDeprecatedProperties(final List<ConfigurationMetadataProperty> properties) {
         properties.stream()
-            .filter(p -> p.getDeprecation() != null)
-            .forEach(property -> property.getDeprecation().setLevel(Deprecation.Level.ERROR));
-    }
-
-    protected static String toJson(final Object value) throws Exception {
-        return MAPPER.writeValueAsString(value);
+            .filter(property -> property.getDeprecation() != null)
+            .filter(property -> Strings.CS.contains(property.getDescription(), DEPRECATED_TAG))
+            .forEach(property -> {
+                property.getDeprecation().setReason(StringUtils.substringAfter(property.getDescription(), DEPRECATED_TAG).trim());
+                property.setDescription(StringUtils.substringBefore(property.getDescription(), DEPRECATED_TAG).trim());
+            });
     }
 
     protected static void removeNestedConfigurationPropertyGroups(final List<ConfigurationMetadataProperty> properties,

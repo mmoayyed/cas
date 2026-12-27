@@ -1,136 +1,88 @@
 #!/usr/bin/env node
+/*
+ * Writes the search index of the documentation and, when asked, the configuration catalog that is published to MongoDB.
+ * Usage: node ci/docs/index.js --spring <file> --cas <file> --output <index.json> [--third-party <config.yml>]
+ *   [--catalog <file> --modules <modules.json> --features <config.yml> --docs <directory> --cas-version <version>]
+ */
+"use strict";
 
-const fs = require('fs');
-const yaml = require('js-yaml');
+const fs = require("node:fs");
+const {parseArgs} = require("node:util");
+const yaml = require("js-yaml");
+const {buildCatalog} = require("./catalog.js");
 
-const jsonPath = process.argv[2];
-const yamlPath = process.argv[3];
-const outputPath = process.argv[4];
-const combinedOutputPath = process.argv[5];
-console.log(`JSON path: ${jsonPath}`);
-console.log(`YAML path: ${yamlPath}`);
-console.log(`Output path: ${outputPath}`);
-if (combinedOutputPath) {
-    console.log(`Combined metadata output path: ${combinedOutputPath}`);
-}
-
-let yamlProps = [];
-let inputParsingFailed = false;
-try {
-    if (fs.existsSync(yamlPath)) {
-        const rawYaml = fs.readFileSync(yamlPath, 'utf8');
-        const parsed = yaml.load(rawYaml);
-        yamlProps = Array.isArray(parsed) ? parsed : [];
-        console.log(`Found ${yamlProps.length} YAML properties`);
-    } else {
-        console.log(`YAML path does not exist: ${yamlPath}`);
-        inputParsingFailed = true;
-    }
-} catch(e) {
-    console.log(`Error parsing YAML file: ${e}`);
-    inputParsingFailed = true;
-}
-
-let jsonMetadata = {};
-let jsonProps = [];
-try {
-    if (fs.existsSync(jsonPath)) {
-        const raw = fs.readFileSync(jsonPath, 'utf8');
-        jsonMetadata = JSON.parse(raw);
-        jsonProps = Array.isArray(jsonMetadata.properties) ? jsonMetadata.properties : [];
-        console.log(`Found ${jsonProps.length} JSON properties`);
-    } else {
-        console.log(`JSON path does not exist: ${jsonPath}`);
-        inputParsingFailed = true;
-    }
-} catch(e) {
-    console.log(`Error parsing JSON file: ${e}`);
-    inputParsingFailed = true;
-}
-
-if (jsonProps.length === 0 && yamlProps.length === 0) {
-    console.log(`No properties found, skipping search index generation`);
-    process.exit(0);
-}
-const allProps = [...jsonProps, ...yamlProps];
-console.log(`Found ${allProps.length} properties`);
-
-const HINT_REQUIRED = 'org.apereo.cas.configuration.support.RequiredProperty';
-const HINT_MODULE = 'org.apereo.cas.configuration.support.RequiresModule';
-const HINT_DURATION = 'org.apereo.cas.configuration.support.DurationCapable';
-const hintsByName = new Map((Array.isArray(jsonMetadata.hints) ? jsonMetadata.hints : [])
-    .map(hint => [hint.name, Array.isArray(hint.values) ? hint.values : []]));
-
-function hintModule(values) {
-    const hint = values.find(value => value.description === HINT_MODULE);
-    try {
-        return hint ? JSON.parse(hint.value).module : undefined;
-    } catch (e) {
+function read(file, parse) {
+    if (!file) {
         return undefined;
+    }
+    try {
+        return parse(fs.readFileSync(file, "utf8"));
+    } catch (e) {
+        console.error(`Unable to read ${file}: ${e.message}`);
+        process.exit(1);
     }
 }
 
 function defaultText(value) {
     if (value === undefined || value === null) {
-        return '';
+        return "";
     }
-    return Array.isArray(value) ? value.join(',') : String(value);
+    return Array.isArray(value) ? value.join(",") : String(value);
 }
 
-function shortType(type) {
-    return (type || '').replace(/\b[a-z][a-z0-9_]*\./g, '').replace(/\$/g, '.');
-}
-
-// Every setting once, CAS settings first; the page searches these directly.
-const seen = new Set();
-const docs = [];
-const addDoc = (prop, thirdParty) => {
-    if (!prop || !prop.name || seen.has(prop.name)) {
-        return;
-    }
-    seen.add(prop.name);
-    const hints = hintsByName.get(prop.name) || [];
-    const deprecation = prop.deprecation || {};
-    const doc = {
-        name: prop.name,
-        type: shortType(prop.type),
-        description: prop.description || prop.shortDescription || '',
-        defaultValue: defaultText(prop.defaultValue),
-        kind: thirdParty ? 'thirdparty' : (hints.some(value => value.description === HINT_REQUIRED) || prop.required === true ? 'required' : 'optional')
+/* What the settings search of the documentation needs of a setting, with the default as Spring Boot writes it. */
+function searchEntry(setting, defaultValue) {
+    const {name, source, type, description = "", module, required, duration, deprecation} = setting;
+    return {
+        name,
+        type: type || "",
+        description,
+        defaultValue: defaultText(defaultValue),
+        kind: source === "thirdparty" ? "thirdparty" : (required ? "required" : "optional"),
+        ...(module && {module}),
+        ...(duration && {duration}),
+        ...(deprecation && {deprecated: deprecation.level}),
+        ...(deprecation?.replacement && {replacement: deprecation.replacement})
     };
-    const module = thirdParty ? undefined : (hintModule(hints) || prop.module);
-    if (module) {
-        doc.module = module;
-    }
-    if (hints.some(value => value.description === HINT_DURATION) || prop.duration === true) {
-        doc.duration = true;
-    }
-    const level = deprecation.level || prop.deprecationLevel || (prop.deprecated ? 'warning' : '');
-    if (level) {
-        doc.deprecated = String(level).toLowerCase();
-        const replacement = deprecation.replacement || prop.deprecationReplacement;
-        if (replacement) {
-            doc.replacement = replacement;
-        }
-    }
-    docs.push(doc);
-};
-jsonProps.forEach(prop => addDoc(prop, false));
-yamlProps.forEach(prop => addDoc(prop, true));
+}
 
-const out = {
-    generated: new Date().toISOString(),
-    docs
-};
-
-fs.writeFileSync(outputPath, JSON.stringify(out));
-console.log(`Search index is written to ${outputPath}`);
-
-if (combinedOutputPath) {
-    if (inputParsingFailed) {
-        console.error(`Combined configuration metadata cannot be created because an input could not be read`);
+function main() {
+    const text = {type: "string"};
+    const {values: options} = parseArgs({options: {spring: text, cas: text, output: text, "third-party": text, catalog: text,
+        modules: text, features: text, docs: text, "cas-version": text}});
+    if (!options.spring || !options.cas || !options.output) {
+        console.error("--spring, --cas and --output are required");
+        process.exit(2);
+    }
+    const spring = read(options.spring, JSON.parse);
+    const thirdParty = read(options["third-party"], yaml.load) || [];
+    const generated = new Date().toISOString();
+    const catalog = buildCatalog({
+        spring,
+        cas: read(options.cas, JSON.parse),
+        thirdParty,
+        modules: read(options.modules, JSON.parse),
+        features: read(options.features, yaml.load),
+        docs: options.docs,
+        version: options["cas-version"],
+        generated
+    });
+    console.log(`Configuration catalog: ${JSON.stringify(catalog.manifest.counts)}`);
+    if (catalog.settings.length === 0) {
+        console.error("The configuration catalog has no settings");
         process.exit(1);
     }
-    fs.writeFileSync(combinedOutputPath, JSON.stringify(allProps));
-    console.log(`Combined configuration metadata is written to ${combinedOutputPath}`);
+
+    const defaults = new Map([...thirdParty, ...spring.properties].map(({name, defaultValue}) => [name, defaultValue]));
+    const docs = catalog.settings.map(setting => searchEntry(setting, defaults.get(setting.name)));
+    fs.writeFileSync(options.output, JSON.stringify({generated, docs}));
+    console.log(`Search index is written to ${options.output}`);
+
+    if (options.catalog) {
+        const {manifest, settings, groups, modules, features} = catalog;
+        fs.writeFileSync(options.catalog, JSON.stringify([manifest, ...modules, ...features, ...groups, ...settings]));
+        console.log(`Configuration catalog is written to ${options.catalog}`);
+    }
 }
+
+main();

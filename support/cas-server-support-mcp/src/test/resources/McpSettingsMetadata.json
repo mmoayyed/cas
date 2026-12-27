@@ -15,19 +15,5 @@
       "sourceType": "org.springframework.ai.mcp.server.common.autoconfigure.properties.McpServerProperties"
     }
   ],
-  "hints": [
-    {
-      "name": "cas.server.name",
-      "values": [
-        {
-          "value": "{\"automated\":true,\"module\":\"cas-server-core\"}",
-          "description": "org.apereo.cas.configuration.support.RequiresModule"
-        },
-        {
-          "value": "{\"owner\":\"org.apereo.cas.configuration.model.core.CasServerProperties\"}",
-          "description": "org.apereo.cas.configuration.support.RequiredProperty"
-        }
-      ]
-    }
-  ]
+  "hints": []
 }

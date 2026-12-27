@@ -488,9 +488,9 @@ public abstract class BaseCasMcpTests {
 
         @Bean(name = CasConfigurationMetadataRepository.BEAN_NAME)
         public CasConfigurationMetadataRepository casConfigurationMetadataRepository() throws Exception {
-            try (val in = new ClassPathResource("McpSettingsMetadata.json").getInputStream()) {
-                return new CasConfigurationMetadataRepository(List.of(in.readAllBytes()));
-            }
+            return new CasConfigurationMetadataRepository(
+                List.of(new ClassPathResource("McpSettingsMetadata.json").getContentAsByteArray()),
+                List.of(new ClassPathResource("McpCasSettingsMetadata.json").getContentAsByteArray()));
         }
 
         @Bean(name = ThrottledSubmissionsStore.BEAN_NAME)

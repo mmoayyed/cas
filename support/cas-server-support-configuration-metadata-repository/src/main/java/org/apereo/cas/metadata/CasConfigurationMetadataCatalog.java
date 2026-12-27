@@ -1,12 +1,6 @@
 package org.apereo.cas.metadata;
 
 import module java.base;
-import org.apereo.cas.configuration.support.DurationCapable;
-import org.apereo.cas.configuration.support.ExpressionLanguageCapable;
-import org.apereo.cas.configuration.support.PropertyOwner;
-import org.apereo.cas.configuration.support.RegularExpressionCapable;
-import org.apereo.cas.configuration.support.RequiredProperty;
-import org.apereo.cas.configuration.support.RequiresModule;
 import org.apereo.cas.util.function.FunctionUtils;
 import org.apereo.cas.util.serialization.JacksonObjectMapperFactory;
 import com.fasterxml.jackson.annotation.JsonInclude;
@@ -14,9 +8,7 @@ import lombok.experimental.UtilityClass;
 import lombok.val;
 import org.apache.commons.lang3.ObjectUtils;
 import org.apache.commons.lang3.StringUtils;
-import org.jooq.lambda.Unchecked;
 import org.springframework.boot.configurationmetadata.ConfigurationMetadataProperty;
-import org.springframework.boot.configurationmetadata.ConfigurationMetadataRepository;
 import org.springframework.util.ReflectionUtils;
 import tools.jackson.databind.ObjectMapper;
 import tools.jackson.databind.SerializationFeature;
@@ -94,9 +86,9 @@ public class CasConfigurationMetadataCatalog {
 
         val properties = allProperties
             .stream()
-            .filter(entry -> doesPropertyBelongToModule(entry.getValue(), query))
+            .filter(entry -> doesPropertyBelongToModule(entry.getValue(), query, repo))
             .map(Map.Entry::getValue)
-            .map(property -> collectReferenceProperty(property, repo.getRepository()))
+            .map(property -> collectReferenceProperty(property, repo))
             .filter(Objects::nonNull)
             .filter(property -> query.getRequiredPropertiesOnly() == null || query.getRequiredPropertiesOnly().equals(property.isRequired()))
             .sorted(Comparator.comparing(CasReferenceProperty::getName))
@@ -105,61 +97,28 @@ public class CasConfigurationMetadataCatalog {
     }
 
     private static boolean doesPropertyBelongToModule(final ConfigurationMetadataProperty property,
-                                                      final ConfigurationMetadataCatalogQuery query) {
-        if (query.getModules().isEmpty()) {
-            return true;
-        }
-
-        val valueHints = property.getHints().getValueHints();
-        return valueHints
-            .stream()
-            .filter(hint -> StringUtils.isNotBlank(hint.getDescription()))
-            .filter(hint -> hint.getDescription().equals(RequiresModule.class.getName()))
-            .anyMatch(hint -> {
-                val results = reasonJsonValueAsMap(hint.getValue().toString());
-                val module = results.get("module").toString();
-                return query.getModules().contains(module);
-            });
-    }
-
-    private static Map reasonJsonValueAsMap(final String value) {
-        return FunctionUtils.doUnchecked(() -> MAPPER.readValue(value, Map.class));
+                                                      final ConfigurationMetadataCatalogQuery query,
+                                                      final CasConfigurationMetadataRepository repository) {
+        return query.getModules().isEmpty() || repository.findSetting(property.getId())
+            .filter(setting -> query.getModules().contains(setting.module()))
+            .isPresent();
     }
 
     private static CasReferenceProperty collectReferenceProperty(final ConfigurationMetadataProperty property,
-                                                                 final ConfigurationMetadataRepository repository) {
-        if (repository.getAllGroups().containsKey(property.getId())) {
+                                                                 final CasConfigurationMetadataRepository repository) {
+        if (repository.getRepository().getAllGroups().containsKey(property.getId())) {
             return null;
         }
 
         val builder = CasReferenceProperty.builder();
         builder.owner(determinePropertySourceType(property));
-
-        property.getHints().getValueHints().forEach(Unchecked.consumer(hint -> {
-            val description = hint.getDescription();
-            if (StringUtils.isNotBlank(description)) {
-                if (description.equals(RequiredProperty.class.getName())) {
-                    builder.required(true);
-                }
-                if (description.equals(RequiresModule.class.getName())) {
-                    val results = MAPPER.readValue(hint.getValue().toString(), Map.class);
-                    builder.module(results.get("module").toString());
-                }
-                if (description.equals(PropertyOwner.class.getName())) {
-                    val results = MAPPER.readValue(hint.getValue().toString(), Map.class);
-                    builder.owner(results.get("owner").toString());
-                }
-                if (description.equals(DurationCapable.class.getName())) {
-                    builder.duration(true);
-                }
-                if (description.equals(ExpressionLanguageCapable.class.getName())) {
-                    builder.expressionLanguage(true);
-                }
-                if (description.equals(RegularExpressionCapable.class.getName())) {
-                    builder.regexPattern(true);
-                }
-            }
-        }));
+        repository.findSetting(property.getId()).ifPresent(setting -> builder
+            .owner(setting.owner())
+            .module(setting.module())
+            .required(setting.required())
+            .duration(setting.duration())
+            .expressionLanguage(setting.expressionLanguage())
+            .regexPattern(setting.regularExpression()));
         builder.type(property.getType());
         val description = StringUtils.defaultString(
             StringUtils.defaultIfBlank(property.getDescription(), property.getShortDescription()));

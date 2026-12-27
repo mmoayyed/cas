@@ -1,0 +1,12 @@
+{
+  "groups": [],
+  "properties": [
+    {
+      "name": "cas.server.name",
+      "module": "cas-server-core",
+      "automated": true,
+      "owner": "org.apereo.cas.configuration.model.core.CasServerProperties",
+      "required": true
+    }
+  ]
+}

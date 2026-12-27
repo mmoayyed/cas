@@ -37,7 +37,7 @@ public class CheckRequiredModuleAnnotationReferences {
 
     protected static void checkPattern(final String location) throws IOException {
         var failBuild = new AtomicBoolean(false);
-        var pattern = Pattern.compile("@RequiresModule\\(name = \"(.+)\"\\)");
+        var pattern = Pattern.compile("@RequiresModule\\(name = \"([^\"]+)\"");
 
         Files.walk(Paths.get(location))
             .filter(file -> Files.isRegularFile(file) && file.toFile().getName().endsWith("Properties.java"))

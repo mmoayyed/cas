@@ -21,7 +21,7 @@ class ConfigurationMetadataSearchResultTests {
         val properties = repository.getRepository().getAllProperties();
         val prop = properties.get("server.port");
         assertNotNull(prop);
-        val result = new ConfigurationMetadataSearchResult(prop);
+        val result = new ConfigurationMetadataSearchResult(prop, repository);
         assertEquals(prop.getDefaultValue(), result.getDefaultValue());
         assertEquals(prop.getId(), result.getId());
         assertEquals(prop.getName(), result.getName());

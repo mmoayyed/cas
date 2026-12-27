@@ -404,8 +404,8 @@ final class CasBuildSettings {
     }
 
     static Map<String, Object> projectModuleMetadata(final Project project, final String projectPath) {
-        MODULE_METADATA.computeIfAbsent("${project.rootDir.absolutePath}:${projectPath}".toString()) {
-            def buildFile = projectBuildFile(project, projectPath)
+        def buildFile = projectBuildFile(project, projectPath)
+        MODULE_METADATA.computeIfAbsent("${buildFile.absolutePath}:${buildFile.lastModified()}".toString()) {
             if (!buildFile.exists()) {
                 return [publishMetadata: false, description: projectNameFromPath(projectPath), projectMetadata: [:]].asImmutable()
             }

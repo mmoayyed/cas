@@ -1277,6 +1277,18 @@ The [MCP server](../installation/Admin-MCP-Server.html) offers more tools, promp
 - {: .changed data-area="configuration"} [Spring Cloud Kubernetes](../configuration/Configuration-Server-Management-SpringCloud-Kubernetes.html)
   reads `ConfigMap`s and `Secret`s through the Kubernetes client's built-in Java HTTP client rather than Vert.x, and no
   longer carries a second Kubernetes client for service discovery, which CAS did not use.
+- {: .fixed data-area="operations"} The [configuration catalog](../configuration/Configuration-Metadata-Repository.html)
+  marks deprecated CAS settings again, in the documentation, the actuator endpoint, the admin dashboard and the MCP server.
+  Settings shared by several features, such as signing and encryption keys, name the feature module they belong to rather
+  than a core module, groups of settings are described, settings with a fixed set of values list them, and searches through the
+  actuator endpoint report the module of a setting and whether it is required.
+- {: .changed data-area="project"} The configuration catalog published for tools such as the
+  [CAS Initializr](../installation/WAR-Overlay-Initializr.html) describes CAS and third-party settings, their groups, the
+  modules to include and the feature toggles in one format, once per major and minor version. The Initializr can also
+  offer the [LDAP service registry](../services/LDAP-Service-Management.html), [REST audits](../audits/Audits-REST.html),
+  [remote address authentication](../authentication/Remote-Authentication.html) and the
+  [Eureka client](../installation/Service-Discovery-Guide-Eureka.html), and lists both
+  [Clickatell](../notifications/SMS-Messaging-Configuration-Clickatell.html) and TextMagic by name.
 
 - {: .fixed data-area="operations"} [Single logout](../installation/Logout-Single-Signout.html) messages sent to a
   service's own URL go only to `http` and `https` URLs, and logout follows a `service` redirect to `http`, `https` or a

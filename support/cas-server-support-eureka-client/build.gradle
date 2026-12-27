@@ -1,6 +1,14 @@
 apply plugin: "org.apereo.cas.project-conventions"
 
 description = "Registers CAS with Eureka so other services can discover it in Spring Cloud environments."
+ext {
+    publishMetadata = true
+    projectMetadata = [
+            category: "Integrations",
+            title: "Eureka Discovery Client"
+    ]
+}
+
 dependencies {
     api project(":api:cas-server-core-api-ha")
     

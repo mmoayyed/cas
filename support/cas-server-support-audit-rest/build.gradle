@@ -1,6 +1,14 @@
 apply plugin: "org.apereo.cas.project-conventions"
 
 description = "Sends CAS audit records to REST endpoints for centralized security reporting."
+ext {
+    publishMetadata = true
+    projectMetadata = [
+            category: "Audits",
+            title: "Audits via REST"
+    ]
+}
+
 dependencies {
     api project(":api:cas-server-core-api")
     api project(":api:cas-server-core-api-audit")

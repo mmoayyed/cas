@@ -56,44 +56,54 @@ function publishConfigurationMetadata() {
   fi
 
   local releaseVersion="${casVersion%%-*}"
-  if [[ ! "$releaseVersion" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+  if [[ ! "$releaseVersion" =~ ^[0-9]+\.[0-9]+\.[0-9]+(\.[0-9]+)*$ ]]; then
     printred "Unable to determine configuration metadata collection from CAS version $casVersion"
     return 1
   fi
-  local patchVersion="${releaseVersion##*.}"
-  if [[ "$patchVersion" != "0" ]]; then
+  if [[ ! "$releaseVersion" =~ ^[0-9]+\.[0-9]+\.0$ ]]; then
     printyellow "CAS $casVersion is a patch or security release; skipping configuration metadata publication."
     return 0
   fi
 
   if [[ ! -s "$metadataFile" ]]; then
-    printred "Combined configuration metadata file does not exist or is empty: $metadataFile"
+    printred "Configuration catalog file does not exist or is empty: $metadataFile"
     return 1
   fi
 
+  # One collection per major and minor version, such as casconfig820 for every 8.2 milestone and release.
   local versionNumbers="$releaseVersion"
   versionNumbers="${versionNumbers//./}"
   local collectionName="casconfig${versionNumbers}"
   local mongoImportExecutable="${CAS_MODULE_METADATA_MONGOIMPORT_EXECUTABLE:-mongoimport}"
-  if ! command -v "$mongoImportExecutable" >/dev/null 2>&1; then
-    printred "MongoDB import executable is not available: $mongoImportExecutable"
-    return 1
-  fi
+  local mongoShellExecutable="${CAS_MODULE_METADATA_MONGOSH_EXECUTABLE:-mongosh}"
+  local executable
+  for executable in "$mongoImportExecutable" "$mongoShellExecutable"; do
+    if ! command -v "$executable" >/dev/null 2>&1; then
+      printred "MongoDB executable is not available: $executable"
+      return 1
+    fi
+  done
 
-  printgreen "Uploading combined configuration metadata for CAS $casVersion to $collectionName..."
+  printgreen "Uploading the configuration catalog for CAS $casVersion to $collectionName..."
   "$mongoImportExecutable" \
     --uri "$CAS_MODULE_METADATA_MONGODB_URL" \
-    --collection "$collectionName" \
+    --collection "${collectionName}_staging" \
     --file "$metadataFile" \
     --type json \
     --jsonArray \
     --drop
-  local result=$?
-  if [[ $result -ne 0 ]]; then
-    printred "Failed to upload combined configuration metadata to MongoDB collection $collectionName"
-    return $result
+  if [[ $? -ne 0 ]]; then
+    printred "Failed to upload the configuration catalog to MongoDB collection ${collectionName}_staging"
+    return 1
   fi
-  printgreen "Uploaded combined configuration metadata to MongoDB collection $collectionName"
+  # Readers keep the previous catalog until the new one is complete and indexed.
+  CAS_CATALOG_COLLECTION="$collectionName" "$mongoShellExecutable" "$CAS_MODULE_METADATA_MONGODB_URL" \
+    --quiet --file "$PWD/ci/docs/publish-catalog.mongodb.js"
+  if [[ $? -ne 0 ]]; then
+    printred "Failed to replace MongoDB collection $collectionName"
+    return 1
+  fi
+  printgreen "Published the configuration catalog to MongoDB collection $collectionName"
 }
 
 # Exits with 5 when the documentation checks fail.
@@ -426,6 +436,7 @@ if [[ $generateData == "true" ]]; then
   if [[ ! -f "$docgen" ]]; then
     ./gradlew :docs:cas-server-documentation-processor:jsonDependencies \
       :docs:cas-server-documentation-processor:docsGeneratorArguments \
+      generateProjectModulesMetadata \
       $GRADLE_BUILD_OPTIONS ${DOCS_GENERATOR_GRADLE_OPTIONS--DskipErrorProneCompiler=true}
     if [ $? -ne 0 ] || [[ ! -s "$docgen" ]]; then
       printred "Unable to build the documentation processor. Aborting..."
@@ -450,13 +461,17 @@ if [[ $generateData == "true" ]]; then
   printgreen "CAS version is $casVersion"
   configurationCatalog="$PWD/api/cas-server-core-api-configuration-model/build/libs/cas-server-core-api-configuration-model-${casVersion}.jar"
   springConfigurationMetadata="$PWD/gh-pages/spring-configuration-metadata.json"
+  casConfigurationMetadata="$PWD/gh-pages/cas-configuration-metadata.json"
   thirdPartyConfigurationMetadata="$PWD/gh-pages/_data/$dataDir/third-party/config.yml"
+  featuresMetadata="$PWD/gh-pages/_data/$dataDir/features/config.yml"
+  modulesMetadata="$PWD/build/modules.json"
   combinedConfigurationMetadata="$PWD/gh-pages/combined-configuration-properties.json"
   printgreen "Configuration catalog is at $configurationCatalog"
-  rm -f "$springConfigurationMetadata" "$combinedConfigurationMetadata" >/dev/null 2>&1
+  rm -f "$springConfigurationMetadata" "$casConfigurationMetadata" "$combinedConfigurationMetadata" >/dev/null 2>&1
   unzip -p "$configurationCatalog" META-INF/spring-configuration-metadata.json > "$springConfigurationMetadata"
-  if [[ ! -s "$springConfigurationMetadata" ]]; then
-    printred "CAS configuration metadata file does not exist or is empty: $springConfigurationMetadata"
+  unzip -p "$configurationCatalog" META-INF/cas-configuration-metadata.json > "$casConfigurationMetadata"
+  if [[ ! -s "$springConfigurationMetadata" || ! -s "$casConfigurationMetadata" ]]; then
+    printred "CAS configuration metadata files do not exist or are empty: $springConfigurationMetadata, $casConfigurationMetadata"
     exit 1
   fi
   if [[ "$thirdParty" == "true" && ! -s "$thirdPartyConfigurationMetadata" ]]; then
@@ -468,12 +483,19 @@ if [[ $generateData == "true" ]]; then
   printgreen "Creating configuration metadata index..."
   mkdir -p "$PWD/gh-pages/assets/data/$branchVersion"
   indexArguments=(
-    "$springConfigurationMetadata"
-    "$thirdPartyConfigurationMetadata"
-    "$PWD/gh-pages/assets/data/$branchVersion/index.json"
+    --spring "$springConfigurationMetadata"
+    --cas "$casConfigurationMetadata"
+    --output "$PWD/gh-pages/assets/data/$branchVersion/index.json"
   )
   if [[ "$thirdParty" == "true" ]]; then
-    indexArguments+=("$combinedConfigurationMetadata")
+    indexArguments+=(
+      --third-party "$thirdPartyConfigurationMetadata"
+      --catalog "$combinedConfigurationMetadata"
+      --docs "$PWD/docs/cas-server-documentation"
+      --cas-version "$casVersion"
+    )
+    [[ -s "$modulesMetadata" ]] && indexArguments+=(--modules "$modulesMetadata")
+    [[ -s "$featuresMetadata" ]] && indexArguments+=(--features "$featuresMetadata")
   fi
   node "$PWD/ci/docs/index.js" "${indexArguments[@]}"
   if [[ $? -ne 0 ]]; then
@@ -491,7 +513,7 @@ if [[ $generateData == "true" ]]; then
     rm -f "$combinedConfigurationMetadata" >/dev/null 2>&1
     exit 1
   fi
-  rm -f "$springConfigurationMetadata" "$combinedConfigurationMetadata" >/dev/null 2>&1
+  rm -f "$springConfigurationMetadata" "$casConfigurationMetadata" "$combinedConfigurationMetadata" >/dev/null 2>&1
   if [[ ! -e "$PWD/gh-pages/assets/data/$branchVersion"/index.json ]]; then
     printred "$PWD/gh-pages/assets/data/$branchVersion/index.json does not exist."
   fi

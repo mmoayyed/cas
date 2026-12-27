@@ -2,17 +2,23 @@ package org.apereo.cas.configuration.metadata;
 
 import module java.base;
 import org.apereo.cas.configuration.support.RelaxedPropertyNames;
+import com.github.javaparser.ast.body.ClassOrInterfaceDeclaration;
 import com.github.javaparser.ast.body.EnumDeclaration;
 import com.github.javaparser.ast.body.FieldDeclaration;
 import com.github.javaparser.ast.expr.BooleanLiteralExpr;
 import com.github.javaparser.ast.expr.FieldAccessExpr;
 import com.github.javaparser.ast.expr.LiteralStringValueExpr;
+import com.github.javaparser.javadoc.JavadocBlockTag;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import lombok.val;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.Strings;
+import org.jspecify.annotations.Nullable;
+import org.springframework.beans.BeanUtils;
 import org.springframework.boot.configurationmetadata.ConfigurationMetadataProperty;
+import org.springframework.boot.configurationmetadata.Deprecation;
+import org.springframework.boot.configurationmetadata.ValueHint;
 
 /**
  * This is {@link ConfigurationMetadataPropertyCreator}.
@@ -61,7 +67,41 @@ public class ConfigurationMetadataPropertyCreator {
                 builder.append(member);
             });
         builder.append("</ul>");
+        val valueHints = prop.getHints().getValueHints();
+        valueHints.clear();
+        em.getEntries().forEach(entry -> {
+            val valueHint = new ValueHint();
+            valueHint.setValue(entry.getNameAsString());
+            entry.getJavadoc().ifPresent(javadoc -> valueHint.setDescription(javadoc.getDescription().toText()));
+            valueHints.add(valueHint);
+        });
         return builder;
+    }
+
+    /**
+     * Build the deprecation of a setting from its {@code @deprecated} javadoc tag.
+     *
+     * @param fieldDecl the deprecated field
+     * @return the deprecation
+     */
+    static Deprecation toDeprecation(final FieldDeclaration fieldDecl) {
+        val deprecation = new Deprecation();
+        fieldDecl.getJavadoc()
+            .stream()
+            .flatMap(javadoc -> javadoc.getBlockTags().stream())
+            .filter(tag -> tag.getType() == JavadocBlockTag.Type.DEPRECATED)
+            .map(tag -> tag.getContent().toText())
+            .findFirst()
+            .ifPresent(deprecation::setReason);
+        return deprecation;
+    }
+
+    private static @Nullable Deprecation findDeprecation(final FieldDeclaration fieldDecl) {
+        val deprecated = fieldDecl.isAnnotationPresent(Deprecated.class)
+            || fieldDecl.findAncestor(ClassOrInterfaceDeclaration.class)
+            .filter(type -> type.isAnnotationPresent(Deprecated.class))
+            .isPresent();
+        return deprecated ? toDeprecation(fieldDecl) : null;
     }
 
     /**
@@ -103,6 +143,7 @@ public class ConfigurationMetadataPropertyCreator {
         }
         prop.setName(indexedName);
         prop.setId(indexedName);
+        prop.setDeprecation(findDeprecation(fieldDecl));
 
         var elementType = fieldDecl.getElementType();
         val elementTypeStr = elementType.asString();
@@ -147,7 +188,7 @@ public class ConfigurationMetadataPropertyCreator {
                     if (valueType.isArray()) {
                         prop.setDefaultValue(Arrays.toString((Object[]) resultingValue));
                     } else if (resultingValue instanceof final Collection<?> results) {
-                        if (!results.isEmpty()) {
+                        if (!results.isEmpty() && results.stream().allMatch(value -> BeanUtils.isSimpleValueType(value.getClass()))) {
                             val values = results.stream()
                                 .map(Object::toString)
                                 .collect(Collectors.joining(","));

@@ -7,6 +7,7 @@ const path = require("node:path");
 const {execFileSync} = require("node:child_process");
 const {parseHtml, pageMarkdown, sidebarSections, llmsIndex, publishedVersions, writeIndex} = require("./markdown.js");
 const {compare, settingKey, sameDefault} = require("./settings-changes.js");
+const {buildCatalog} = require("./catalog.js");
 
 const page = body => `<!DOCTYPE html><html><head><title>CAS - Sample Page · Apereo CAS Documentation</title>
 <meta name="description" content="A sample &amp; its description."></head><body><nav>Skip</nav>
@@ -139,4 +140,103 @@ test("compares catalogs while ignoring collection notation and equal durations",
     assert.deepEqual(result.defaults.map(entry => [entry.name, entry.before, entry.after]), [["cas.a.size", "10", "100"]]);
     assert.ok(sameDefault("10000", "PT10S"));
     assert.ok(!sameDefault("PT30S", "PT5M"));
+});
+
+const catalogSources = {
+    spring: {
+        groups: [
+            {name: "cas.authn.mfa.gauth", type: "org.apereo.cas.GoogleAuthenticatorMultifactorProperties"},
+            {name: "cas.authn.mfa.gauth.redis", type: "org.apereo.cas.RedisGoogleAuthenticatorMultifactorProperties", description: "Store devices in Redis."},
+            {name: "cas.authn.mfa.gauth.redis.pool", type: "org.apereo.cas.RedisPoolProperties"}
+        ],
+        properties: [
+            {name: "cas.authn.accept.state", type: "org.apereo.cas.AuthenticationHandlerStates", description: "The state.", defaultValue: "active"},
+            {name: "cas.authn.jdbc.query[].password", type: "java.lang.String", description: "The database password."},
+            {name: "cas.authn.mfa.gauth.redis.host", type: "java.lang.String", description: "Server host. More text."},
+            {name: "cas.authn.mfa.gauth.redis.pool.max-wait", type: "java.lang.String", description: "Wait.", defaultValue: "PT5S"},
+            {name: "cas.old.flag", type: "java.lang.Boolean", description: "Old.", defaultValue: false, deprecated: true,
+                deprecation: {level: "WARNING", reason: "since 7.3.0"}}
+        ],
+        hints: [{name: "cas.authn.accept.state", values: [{value: "ACTIVE", description: "Active."}, {value: "STANDBY"}]}]
+    },
+    cas: {
+        groups: [{name: "cas.authn.mfa.gauth.redis", module: "cas-server-support-gauth-redis"},
+            {name: "cas.authn.mfa.gauth.redis.pool", module: "cas-server-support-redis-core"}],
+        properties: [
+            {name: "cas.authn.accept.state", module: "cas-server-core-authentication", automated: true},
+            {name: "cas.authn.jdbc.query[].password", module: "cas-server-support-jdbc-authentication"},
+            {name: "cas.authn.mfa.gauth.redis.host", module: "cas-server-support-gauth-redis", required: true},
+            {name: "cas.authn.mfa.gauth.redis.pool.max-wait", module: "cas-server-support-redis-core", duration: true}
+        ]
+    },
+    thirdParty: [{name: "server.port", type: "java.lang.Integer", description: "Server HTTP port.", defaultValue: 8080},
+        {name: "server.old", type: "java.lang.String", deprecationLevel: "ERROR", deprecationReplacement: "server.new"}],
+    modules: [{name: "cas-server-support-jdbc", details: {title: "JDBC"}}, {name: "cas-server-support-gauth-redis", details: {title: "Redis"}},
+        {name: "cas-server-support-shell", details: {title: "Shell", selectable: false}}],
+    features: [{property: "CasFeatureModule.AcceptableUsagePolicy.enabled", type: "org.apereo.cas.Config", enabledByDefault: true}]
+};
+
+test("describes CAS and third-party settings in one shape", () => {
+    const {settings, groups, manifest} = buildCatalog({...catalogSources, version: "8.2.0-SNAPSHOT"});
+    const find = name => settings.find(setting => setting.name === name);
+    assert.deepEqual(find("cas.authn.accept.state"), {_id: "setting:cas.authn.accept.state", kind: "setting", name: "cas.authn.accept.state",
+        group: "cas.authn.accept", source: "cas", type: "AuthenticationHandlerStates", defaultValue: "ACTIVE",
+        values: [{value: "ACTIVE", description: "Active."}, {value: "STANDBY"}], summary: "The state.", description: "The state.",
+        module: "cas-server-core-authentication", automated: true, control: "enum"});
+    assert.deepEqual(find("cas.old.flag").deprecation, {level: "warning", reason: "since 7.3.0", replacement: undefined});
+    assert.deepEqual(find("server.old").deprecation, {level: "error", reason: undefined, replacement: "server.new"});
+    assert.equal(find("server.port").source, "thirdparty");
+    assert.equal(find("server.port").control, "integer");
+    assert.equal(find("cas.authn.jdbc.query[].password").control, "secret");
+    assert.equal(find("cas.authn.mfa.gauth.redis.host").required, true);
+    assert.equal(find("cas.authn.mfa.gauth.redis.host").summary, "Server host.");
+    assert.equal(find("cas.authn.mfa.gauth.redis.pool.max-wait").control, "duration");
+    assert.equal(groups[1].description, "Store devices in Redis.");
+    assert.equal(groups[1].parent, "cas.authn.mfa.gauth");
+    assert.deepEqual(manifest.counts, {settings: 7, groups: 3, modules: 3, features: 1});
+});
+
+test("finds the module an overlay adds for a setting", () => {
+    const {settings} = buildCatalog(catalogSources);
+    const dependency = name => settings.find(setting => setting.name === name).dependency;
+    assert.equal(dependency("cas.authn.mfa.gauth.redis.pool.max-wait"), "cas-server-support-gauth-redis");
+    assert.equal(dependency("cas.authn.jdbc.query[].password"), "cas-server-support-jdbc");
+    assert.equal(dependency("cas.authn.accept.state"), undefined);
+    assert.equal(dependency("server.port"), undefined);
+});
+
+test("links settings to the pages with the most specific listing", t => {
+    const docs = fs.mkdtempSync(path.join(os.tmpdir(), "cas-catalog-docs-"));
+    t.after(() => fs.rmSync(docs, {recursive: true, force: true}));
+    fs.mkdirSync(path.join(docs, "mfa"));
+    fs.writeFileSync(path.join(docs, "All.md"), `{% include_cached casproperties.html properties="cas.authn.mfa" %}`);
+    fs.writeFileSync(path.join(docs, "mfa", "Redis.md"), `{% include_cached casproperties.html properties="cas.authn.mfa.gauth.redis" excludes=".pool" %}`);
+    const {settings} = buildCatalog({...catalogSources, docs});
+    const pages = name => settings.find(setting => setting.name === name).docs;
+    assert.deepEqual(pages("cas.authn.mfa.gauth.redis.host"), ["mfa/Redis.html"]);
+    assert.deepEqual(pages("cas.authn.mfa.gauth.redis.pool.max-wait"), ["All.html"]);
+    assert.equal(pages("server.port"), undefined);
+});
+
+test("writes the search index and the catalog, and refuses unreadable input", t => {
+    const directory = fs.mkdtempSync(path.join(os.tmpdir(), "cas-catalog-"));
+    t.after(() => fs.rmSync(directory, {recursive: true, force: true}));
+    const file = name => path.join(directory, name);
+    const run = (...args) => execFileSync(process.execPath, [path.join(__dirname, "index.js"), ...args], {stdio: "pipe"});
+    fs.writeFileSync(file("spring.json"), JSON.stringify(catalogSources.spring));
+    fs.writeFileSync(file("cas.json"), JSON.stringify(catalogSources.cas));
+    fs.writeFileSync(file("third-party.yml"), JSON.stringify(catalogSources.thirdParty));
+    run("--spring", file("spring.json"), "--cas", file("cas.json"), "--third-party", file("third-party.yml"),
+        "--output", file("index.json"), "--catalog", file("catalog.json"), "--cas-version", "8.2.0");
+    const {docs} = JSON.parse(fs.readFileSync(file("index.json"), "utf8"));
+    assert.deepEqual(docs.find(({name}) => name === "cas.authn.accept.state"), {name: "cas.authn.accept.state",
+        type: "AuthenticationHandlerStates", description: "The state.", defaultValue: "active", kind: "optional",
+        module: "cas-server-core-authentication"});
+    assert.equal(docs.find(({name}) => name === "cas.authn.mfa.gauth.redis.host").kind, "required");
+    assert.equal(docs.find(({name}) => name === "cas.old.flag").deprecated, "warning");
+    assert.deepEqual(docs.find(({name}) => name === "server.old").replacement, "server.new");
+    const catalog = JSON.parse(fs.readFileSync(file("catalog.json"), "utf8"));
+    assert.equal(catalog.length, 1 + Object.values(catalog[0].counts).reduce((total, count) => total + count, 0));
+    assert.equal(new Set(catalog.map(({_id}) => _id)).size, catalog.length);
+    assert.throws(() => run("--spring", file("spring.json"), "--cas", file("missing.json"), "--output", file("none.json")));
 });

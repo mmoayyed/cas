@@ -1,6 +1,14 @@
 apply plugin: "org.apereo.cas.project-conventions"
 
 description = "Adds login flow support for authenticating users by remote address."
+ext {
+    publishMetadata = true
+    projectMetadata = [
+            category: "Authentication",
+            title: "Remote Address Authentication"
+    ]
+}
+
 dependencies {
     implementation libraries.jose4j
     

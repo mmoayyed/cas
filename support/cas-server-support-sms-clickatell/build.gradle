@@ -5,7 +5,7 @@ ext {
     publishMetadata = true
     projectMetadata = [
             category: "SMS & Text Messaging",
-            title: "TextMagic"
+            title: "Clickatell"
     ]
 }
 

@@ -2,6 +2,7 @@ package org.apereo.cas.metadata;
 
 import module java.base;
 import org.apereo.cas.configuration.CasConfigurationProperties;
+import org.apereo.cas.configuration.metadata.CasConfigurationMetadata;
 import org.apereo.cas.util.function.FunctionUtils;
 import com.google.common.base.Suppliers;
 import lombok.val;
@@ -29,16 +30,24 @@ public class CasConfigurationMetadataRepository {
 
     private final Supplier<ConfigurationMetadataRepository> repository;
 
+    private final Supplier<Map<String, CasConfigurationMetadata.Setting>> settings;
+
     public CasConfigurationMetadataRepository() {
-        this(CasConfigurationMetadataRepository::collectConfigurationMetadata);
+        this(() -> readResources(CONFIGURATION_METADATA_RESOURCE_PATTERN),
+            () -> readResources("classpath*:" + CasConfigurationMetadata.RESOURCE_LOCATION));
     }
 
     public CasConfigurationMetadataRepository(final List<byte[]> sources) {
-        this(() -> sources);
+        this(sources, List.of());
     }
 
-    private CasConfigurationMetadataRepository(final Supplier<List<byte[]>> sources) {
+    public CasConfigurationMetadataRepository(final List<byte[]> sources, final List<byte[]> casSources) {
+        this(() -> sources, () -> casSources);
+    }
+
+    private CasConfigurationMetadataRepository(final Supplier<List<byte[]>> sources, final Supplier<List<byte[]>> casSources) {
         this.repository = Suppliers.memoize(() -> buildRepository(sources.get()));
+        this.settings = Suppliers.memoize(() -> indexSettings(casSources.get()));
     }
 
     /**
@@ -50,6 +59,24 @@ public class CasConfigurationMetadataRepository {
      */
     public ConfigurationMetadataRepository getRepository() {
         return repository.get();
+    }
+
+    /**
+     * Find what CAS declares about one of its settings, such as the module that provides it.
+     *
+     * @param name the full name of the setting
+     * @return the setting, or empty for the settings of other libraries
+     */
+    public Optional<CasConfigurationMetadata.Setting> findSetting(final String name) {
+        return Optional.ofNullable(settings.get().get(name));
+    }
+
+    private static Map<String, CasConfigurationMetadata.Setting> indexSettings(final List<byte[]> sources) {
+        return sources
+            .stream()
+            .map(source -> CasConfigurationMetadataCatalog.getObjectMapper().readValue(source, CasConfigurationMetadata.class))
+            .flatMap(metadata -> metadata.properties().stream())
+            .collect(Collectors.toMap(CasConfigurationMetadata.Setting::name, Function.identity(), (first, _) -> first));
     }
 
     private static ConfigurationMetadataRepository buildRepository(final List<byte[]> sources) {
@@ -99,9 +126,9 @@ public class CasConfigurationMetadataRepository {
             .collect(Collectors.toSet());
     }
 
-    private static List<byte[]> collectConfigurationMetadata() {
+    private static List<byte[]> readResources(final String pattern) {
         return FunctionUtils.doUnchecked(() -> {
-            val resources = new PathMatchingResourcePatternResolver().getResources(CONFIGURATION_METADATA_RESOURCE_PATTERN);
+            val resources = new PathMatchingResourcePatternResolver().getResources(pattern);
             return Arrays.stream(resources)
                 .map(Unchecked.function(r -> {
                     try (val in = r.getInputStream()) {

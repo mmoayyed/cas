@@ -1,10 +1,7 @@
 package org.apereo.cas.metadata.rest;
 
 import module java.base;
-import org.apereo.cas.configuration.support.RequiredProperty;
-import org.apereo.cas.configuration.support.RequiresModule;
 import org.apereo.cas.metadata.CasConfigurationMetadataRepository;
-import org.apereo.cas.util.CollectionUtils;
 import org.apereo.cas.util.LoggingUtils;
 import org.apereo.cas.util.RegexUtils;
 import lombok.EqualsAndHashCode;
@@ -49,7 +46,8 @@ public class ConfigurationMetadataSearchResult extends ConfigurationMetadataProp
 
     private boolean requiredModuleAutomated;
 
-    public ConfigurationMetadataSearchResult(final ConfigurationMetadataProperty prop) {
+    public ConfigurationMetadataSearchResult(final ConfigurationMetadataProperty prop,
+                                             final CasConfigurationMetadataRepository repository) {
         try {
             setDefaultValue(prop.getDefaultValue());
             setDeprecation(prop.getDeprecation());
@@ -60,16 +58,10 @@ public class ConfigurationMetadataSearchResult extends ConfigurationMetadataProp
             setType(prop.getType());
             setGroup(CasConfigurationMetadataRepository.getPropertyGroupId(prop));
             setOrder(CasConfigurationMetadataRepository.isCasProperty(prop) ? Ordered.HIGHEST_PRECEDENCE : Ordered.LOWEST_PRECEDENCE);
-            val valueHints = prop.getHints().getValueHints();
-            valueHints.forEach(hint -> {
-                val values = CollectionUtils.toCollection(hint.getValue());
-                if (values.contains(RequiresModule.class.getName())) {
-                    setRequiredModule(hint.getDescription());
-                    setRequiredModuleAutomated(values.contains(Boolean.TRUE));
-                }
-                if (values.contains(RequiredProperty.class.getName())) {
-                    setRequiredProperty(true);
-                }
+            repository.findSetting(prop.getId()).ifPresent(setting -> {
+                setRequiredModule(setting.module());
+                setRequiredModuleAutomated(setting.automated());
+                setRequiredProperty(setting.required());
             });
         } catch (final Exception e) {
             LoggingUtils.error(LOGGER, e);

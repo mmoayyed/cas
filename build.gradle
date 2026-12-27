@@ -336,6 +336,7 @@ if (projectModulesMetadataTaskRequested) {
     def moduleMetadataJson = groovy.json.JsonOutput.toJson(moduleMetadataResults)
 
     def generateProjectModulesMetadata = tasks.register('generateProjectModulesMetadata') {
+        inputs.property('modules', moduleMetadataJson)
         outputs.file(modulesOutputFile)
         doLast {
             def output = modulesOutputFile.get().asFile

@@ -69,7 +69,7 @@ public class CasConfigurationMetadataServerEndpoint extends BaseCasRestActuatorE
             .filter(entry ->
                 RegexUtils.find(pattern, entry.getKey()) || RegexUtils.find(pattern, StringUtils.defaultString(entry.getValue().getDescription())))
             .map(entry ->
-                new ConfigurationMetadataSearchResult(entry.getValue()))
+                new ConfigurationMetadataSearchResult(entry.getValue(), repository))
             .sorted()
             .toList();
     }

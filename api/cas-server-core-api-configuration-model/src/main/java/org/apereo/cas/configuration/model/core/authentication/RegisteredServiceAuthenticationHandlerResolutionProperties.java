@@ -12,7 +12,7 @@ import lombok.experimental.Accessors;
  * @author Misagh Moayyed
  * @since 6.4.0
  */
-@RequiresModule(name = "cas-server-support-authentication", automated = true)
+@RequiresModule(name = "cas-server-core-authentication", automated = true)
 @Getter
 @Setter
 @Accessors(chain = true)
