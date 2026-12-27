@@ -66,13 +66,34 @@ page with its CSRF token, together with the user code when the client sent one, 
 client the request was issued for. An approval submitted without a CAS login is refused rather than sent to the login
 page, so the user code and the CSRF token never end up in a URL.
 
-CAS resolves the user the request names from its hint, such as the `login_hint`. The signed-in user is that user when
-their identifier is the one CAS resolved from the hint, or when one of their attributes listed in the CIBA verification
-settings, by default `email`, has a value equal to it. Both comparisons are exact, case included. So a request whose
-`login_hint` is `casuser@example.org` can be approved by the user who signs in as `casuser`, when that user's `email`
-attribute is `casuser@example.org`. A request whose `id_token_hint` names the user by a pairwise or attribute-based
-subject cannot be approved this way, since that subject is neither the user's identifier nor one of these attribute
-values: such a request is refused.
+CAS resolves the user the request names from its hint: the `login_hint` as it is, or the subject (`sub`) of the
+`id_token_hint` or of the `login_hint_token`. The signed-in user is that user when one of these holds, comparing exactly,
+case included:
+
+- their identifier is the identifier CAS resolved from the hint;
+- the value of one of their attributes listed in the CIBA verification settings, by default `email`, is that identifier;
+- for a request named by its `id_token_hint` or `login_hint_token` only, the subject CAS issues to the application for
+  them, as its ID tokens carry it, such as a pairwise identifier or the value of the attribute the application receives as
+  its username, equals the subject of that hint. A `login_hint` is never compared with that subject, and an application
+  that receives the same static username for every user cannot name a user this way.
+
+Whichever way the user matches, the tokens are issued for the user who approves the request, as the application knows
+them, with their own attributes, never for the user CAS resolved from the hint. The hint is chosen by the application: a
+`login_hint` is any identifier, and the `sub` of a `login_hint_token` is whatever the application signed, so the user it
+resolves to need not be the user whose subject matched.
+
+So a request whose `login_hint` is `casuser@example.org` can be approved by the user who signs in as `casuser`, when that
+user's `email` attribute is `casuser@example.org`, and a request whose `id_token_hint` carries the pairwise subject CAS issued
+to the application for `casuser` can be approved by `casuser` alone. To send the verification link, CAS must still find
+the email address of the user from the subject of the hint through its attribute sources; a request whose subject they
+cannot resolve to a user with an email address is refused when it is made.
+
+### Login Hint Token
+
+CAS reads a `login_hint_token` as a JWT that the application signs, whose `sub` names the user. It is verified as the
+request objects of the application are at the authorization endpoint: with the keys of the application, or with its client
+secret for HMAC algorithms, and it may be encrypted to CAS. A token that is unsigned, does not verify, is not a JWT or carries no `sub` is refused with `invalid_request`, and one
+whose `exp` has passed with `expired_login_hint_token`.
 
 ### Delivery Modes
 

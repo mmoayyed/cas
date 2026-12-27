@@ -38,6 +38,16 @@ import jakarta.servlet.http.HttpServletResponse;
 @UtilityClass
 @Slf4j
 public class HttpRequestUtils {
+    private static final Set<String> NON_NAVIGABLE_URL_SCHEMES = Set.of("javascript", "data", "vbscript", "blob", "file", "about");
+
+    private static final Pattern URL_SCHEME = Pattern.compile("([a-zA-Z][a-zA-Z0-9+.\\-]*+):");
+
+    private static final Pattern IGNORED_URL_CHARACTERS = Pattern.compile("[\\p{Cntrl}\\p{Space}\\p{Z}\\p{Cf}]++");
+
+    private static final Pattern URL_LEADING_TRAILING_CONTROLS = Pattern.compile("^[\\x00-\\x20]++|[\\x00-\\x20]++$");
+
+    private static final Pattern URL_TAB_OR_NEWLINE = Pattern.compile("[\\t\\n\\r]++");
+
     
     /**
      * Number of bytes read from a response body before the read is abandoned, unless the request
@@ -327,5 +337,36 @@ public class HttpRequestUtils {
      */
     public static String getFullRequestUrl(final HttpServletRequest request) {
         return request.getRequestURL() + (request.getQueryString() != null ? '?' + request.getQueryString() : StringUtils.EMPTY);
+    }
+
+    /**
+     * Whether a browser may be sent to the URL, such as a redirect after logout. The URL is first read as a browser parses
+     * it (WHATWG URL standard): C0 control characters and spaces before and after it are removed, and so are ASCII tabs and
+     * newlines anywhere in it ({@code java\tscript:}). It must then start with a scheme (RFC 3986, section 3.1, followed by
+     * {@code :}); a URL without one, which a browser would resolve against CAS, is refused, and so is one whose scheme
+     * runs or loads content in the page or reads local resources: {@code javascript}, {@code data}, {@code vbscript},
+     * {@code blob}, {@code file} or {@code about}, compared without case. In case a browser or another client is more
+     * lenient, the URL is also refused when removing every control, whitespace and format character from it leaves one of
+     * those schemes ({@code javascript\u200b:}). Any other scheme, such as {@code https} or the custom scheme of a native
+     * application ({@code myapp://callback}), is accepted.
+     *
+     * @param url the url
+     * @return true if the browser may be sent to the url
+     */
+    public static boolean isNavigableUrl(@Nullable final String url) {
+        if (StringUtils.isBlank(url)) {
+            return false;
+        }
+        val trimmed = URL_LEADING_TRAILING_CONTROLS.matcher(url).replaceAll(StringUtils.EMPTY);
+        val browserScheme = findUrlScheme(URL_TAB_OR_NEWLINE.matcher(trimmed).replaceAll(StringUtils.EMPTY));
+        val strictScheme = findUrlScheme(IGNORED_URL_CHARACTERS.matcher(url).replaceAll(StringUtils.EMPTY));
+        return browserScheme.isPresent()
+            && !NON_NAVIGABLE_URL_SCHEMES.contains(browserScheme.get())
+            && strictScheme.filter(NON_NAVIGABLE_URL_SCHEMES::contains).isEmpty();
+    }
+
+    private static Optional<String> findUrlScheme(final String url) {
+        val matcher = URL_SCHEME.matcher(url);
+        return matcher.lookingAt() ? Optional.of(matcher.group(1).toLowerCase(Locale.ENGLISH)) : Optional.empty();
     }
 }

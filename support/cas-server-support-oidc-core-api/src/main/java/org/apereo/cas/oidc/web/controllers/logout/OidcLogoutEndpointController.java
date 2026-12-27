@@ -10,6 +10,7 @@ import org.apereo.cas.oidc.web.controllers.BaseOidcController;
 import org.apereo.cas.services.OidcRegisteredService;
 import org.apereo.cas.support.oauth.OAuth20Constants;
 import org.apereo.cas.support.oauth.util.OAuth20Utils;
+import org.apereo.cas.util.http.HttpRequestUtils;
 import org.apereo.cas.web.UrlValidator;
 import org.apereo.cas.web.support.WebUtils;
 import io.swagger.v3.oas.annotations.Operation;
@@ -137,7 +138,7 @@ public class OidcLogoutEndpointController extends BaseOidcController {
                     || urls.stream().anyMatch(url -> postLogoutRedirectUrlMatcher.matches(postLogoutRedirectUrl, url))
                     || getConfigurationContext().getServicesManager().findServiceBy(postLogoutService) != null;
 
-                if (matchResult && OAuth20Utils.isNavigableUrl(postLogoutRedirectUrl)) {
+                if (matchResult && HttpRequestUtils.isNavigableUrl(postLogoutRedirectUrl)) {
                     LOGGER.debug("Requested logout URL [{}] is authorized for redirects", postLogoutRedirectUrl);
                     return executeLogoutRedirect(Optional.ofNullable(StringUtils.trimToNull(state)),
                         Optional.of(postLogoutRedirectUrl), Optional.of(clientIdInIdToken), request, response);

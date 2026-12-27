@@ -27,6 +27,35 @@ import static org.mockito.Mockito.*;
 @Tag("Utility")
 class HttpRequestUtilsTests {
 
+    /**
+     * A browser is never sent to a scheme that runs or loads content in the page or reads local resources, however the
+     * scheme is written, nor to a URL without a scheme; any other scheme is accepted.
+     */
+    @ParameterizedTest
+    @ValueSource(strings = {
+        "javascript:alert(1)", "JavaScript:alert(1)", " javascript:alert(1)", "java\tscript:alert(1)", "java\nscript:alert(1)",
+        "java\rscript:alert(1)", "\u0000javascript:alert(1)", "\u0001javascript:alert(1)", "javascript\u200b:alert(1)",
+        "\ufeffjavascript:alert(1)", "j a v a s c r i p t:alert(1)", "java\u00a0script:alert(1)",
+        "data:text/html,x", "DATA:text/html;base64,PHNjcmlwdD4=", "vbscript:msgbox(1)", "blob:https://app.example.org/6b8b",
+        "file:///etc/passwd", "FILE://server/share", "about:blank", "//evil.example.org/x", "/cas/login",
+        "evil.example.org/x", ":myapp", "1app://callback", " ", "\t",
+        "x javascript:alert(1)", "my app://callback", "my\u00a0app://callback", "\u00a0https://app.example.org",
+        "https\u200b://app.example.org", " \tjava\n\rscript\u0000:alert(1)"
+    })
+    void verifyUrlIsNotNavigable(final String url) {
+        assertFalse(HttpRequestUtils.isNavigableUrl(url));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+        "https://app.example.org/logout", "HTTP://app.example.org", "myapp://callback", "com.example.app:/oauth/logout",
+        "MyApp+X.v2://logout?done=true", "https://app.example.org/logout#javascript:x",
+        " https://app.example.org ", "\u0000https://app.example.org", "ht\ttps://app.example.org", "https://app.example.org/a b"
+    })
+    void verifyUrlIsNavigable(final String url) {
+        assertTrue(HttpRequestUtils.isNavigableUrl(url));
+    }
+
     @Test
     void verifyResponseDeclaredSizeLimit() throws Exception {
         val entity = mock(HttpEntity.class);

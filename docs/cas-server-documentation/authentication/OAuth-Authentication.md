@@ -41,6 +41,18 @@ After enabling OAuth support, the following endpoints will be available:
 | `/oauth2.0/device`                        | Approve device user codes via the [device flow protocol](https://tools.ietf.org/html/draft-denniss-oauth-device-flow).                                                                                           | `POST` |
 | `/oauth2.0/revoke`                        | [Revoke](https://tools.ietf.org/html/rfc7009) access or refresh tokens. This endpoint expects HTTP basic authentication with OAuth2 service `client_id` and `client_secret` associated as username and password. | `POST` |
 
+### Signing In To CAS
+
+The authorization endpoint and the device approval page require the user to be signed in to CAS. A browser that is not
+is sent to the CAS login page and comes back afterwards:
+
+- An authorization request, sent with `GET` or with `POST` as OpenID Connect allows, resumes after the login with its
+  parameters. A client secret, a client assertion or a PKCE code verifier sent along with it is dropped: it never ends up
+  in the saved request, the login URL, the browser history or the logs.
+- The submission of the device approval form, a `POST` that carries the user code, comes back to the device approval
+  page without the user code, which the user enters again; it is never turned into a URL.
+- A request made by a script (`X-Requested-With: XMLHttpRequest`) cannot follow the login page and is refused with `401`.
+
 ## Protocol Flows
 
 The following protocol flows, response and grant types are supported.

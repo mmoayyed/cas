@@ -20,10 +20,10 @@ import org.apereo.cas.support.oauth.OAuth20Constants;
 import org.apereo.cas.support.oauth.OAuth20GrantTypes;
 import org.apereo.cas.support.oauth.OAuth20ResponseTypes;
 import org.apereo.cas.support.oauth.services.OAuthRegisteredServiceClientSecret;
-import org.apereo.cas.support.oauth.util.OAuth20Utils;
 import org.apereo.cas.util.CollectionUtils;
 import org.apereo.cas.util.RandomUtils;
 import org.apereo.cas.util.function.FunctionUtils;
+import org.apereo.cas.util.http.HttpRequestUtils;
 import org.apereo.cas.util.serialization.JacksonObjectMapperFactory;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -352,8 +352,10 @@ public class OidcDefaultClientRegistrationRequestTranslator implements OidcClien
      * a web redirect URI is in the sector of its host and any other one in the client's own, so that mixing them needs a
      * sector identifier URI too, and a web redirect URI whose host cannot be read is refused. The policy and terms of
      * service URIs are links on the consent page and must be {@code http} or {@code https} URLs, so that following them
-     * cannot run a script; post logout redirect URIs may not use the {@code javascript}, {@code data} or
-     * {@code vbscript} schemes, nor contain a comma, since they are kept as one comma-separated list.
+     * cannot run a script; post logout redirect URIs must be URLs a browser may be sent to
+     * ({@link HttpRequestUtils#isNavigableUrl(String)}: a scheme, and not {@code javascript}, {@code data},
+     * {@code vbscript}, {@code blob}, {@code file} or {@code about}, however obfuscated), without a comma, since they are
+     * kept as one comma-separated list.
      *
      * @param registrationRequest the registration request
      * @throws Exception when the registration is not valid
@@ -377,7 +379,7 @@ public class OidcDefaultClientRegistrationRequestTranslator implements OidcClien
             });
         Objects.requireNonNullElseGet(registrationRequest.getPostLogoutRedirectUris(), List::<String>of)
             .stream()
-            .filter(uri -> StringUtils.contains(uri, ',') || !OAuth20Utils.isNavigableUrl(uri))
+            .filter(uri -> StringUtils.contains(uri, ',') || !HttpRequestUtils.isNavigableUrl(uri))
             .findFirst()
             .ifPresent(_ -> {
                 throw new IllegalArgumentException("Post logout redirect uris must be URLs a browser can be sent to, without commas");

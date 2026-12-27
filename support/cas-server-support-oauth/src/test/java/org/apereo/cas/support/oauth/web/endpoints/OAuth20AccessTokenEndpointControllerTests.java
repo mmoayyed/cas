@@ -1512,7 +1512,7 @@ class OAuth20AccessTokenEndpointControllerTests {
             assertEquals(org.springframework.http.HttpStatus.FOUND.value(), devResponse.getStatus());
             assertNotNull(devResponse.getRedirectedUrl());
             assertTrue(devResponse.getRedirectedUrl().contains(OAuth20Constants.CALLBACK_AUTHORIZE_URL));
-            assertTrue(devResponse.getRedirectedUrl().contains(OAuth20DeviceUserCodeApprovalEndpointController.PARAMETER_USER_CODE));
+            assertFalse(devResponse.getRedirectedUrl().contains(userCode));
             val deviceUserCode = ticketRegistry.getTicket(defaultDeviceUserCodeFactory.normalizeUserCode(userCode), OAuth20DeviceUserCode.class);
             assertNotNull(deviceUserCode);
             deviceUserCode.setUserCodeApproved(true);

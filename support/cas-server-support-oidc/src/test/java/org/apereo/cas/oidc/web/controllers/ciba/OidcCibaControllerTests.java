@@ -1,6 +1,7 @@
 package org.apereo.cas.oidc.web.controllers.ciba;
 
 import module java.base;
+import org.apereo.cas.authentication.principal.OidcPairwisePersistentIdGenerator;
 import org.apereo.cas.authentication.principal.PrincipalFactoryUtils;
 import org.apereo.cas.configuration.CasConfigurationProperties;
 import org.apereo.cas.mock.MockTicketGrantingTicket;
@@ -8,10 +9,16 @@ import org.apereo.cas.oidc.AbstractOidcTests;
 import org.apereo.cas.oidc.OidcConstants;
 import org.apereo.cas.oidc.ticket.OidcCibaRequest;
 import org.apereo.cas.oidc.ticket.OidcCibaRequestCompactor;
+import org.apereo.cas.oidc.ticket.OidcCibaRequestFactory;
+import org.apereo.cas.oidc.token.ciba.CibaPollTokenDeliveryHandler;
 import org.apereo.cas.oidc.token.ciba.CibaTokenDeliveryHandler;
 import org.apereo.cas.services.OidcBackchannelTokenDeliveryModes;
 import org.apereo.cas.services.OidcRegisteredService;
+import org.apereo.cas.services.OidcSubjectTypes;
+import org.apereo.cas.services.PairwiseOidcRegisteredServiceUsernameAttributeProvider;
+import org.apereo.cas.services.PrincipalAttributeRegisteredServiceUsernameProvider;
 import org.apereo.cas.services.RegisteredServiceTestUtils;
+import org.apereo.cas.services.StaticRegisteredServiceUsernameProvider;
 import org.apereo.cas.support.oauth.OAuth20Constants;
 import org.apereo.cas.support.oauth.OAuth20GrantTypes;
 import org.apereo.cas.support.oauth.OAuth20ResponseTypes;
@@ -38,14 +45,17 @@ import com.nimbusds.jose.jwk.JWKSet;
 import com.nimbusds.jose.jwk.RSAKey;
 import com.nimbusds.jose.jwk.gen.RSAKeyGenerator;
 import com.nimbusds.jwt.JWTClaimsSet;
+import com.nimbusds.jwt.PlainJWT;
 import com.nimbusds.jwt.SignedJWT;
 import lombok.val;
+import org.apache.commons.lang3.StringUtils;
 import org.apereo.inspektr.common.web.ClientInfo;
 import org.apereo.inspektr.common.web.ClientInfoHolder;
 import org.hamcrest.Matchers;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.http.HttpHeaders;
@@ -647,6 +657,285 @@ class OidcCibaControllerTests extends AbstractOidcTests {
         verify(handler).deliver(any(), any());
     }
 
+    /**
+     * A request that names the user by the pairwise subject CAS issues to the client, as an {@code id_token_hint} does,
+     * is approved by that user signed in to CAS, whatever the identifier of the profile the login left, and refused for
+     * any other user: the subject is computed for the CAS principal of the single sign-on session, as an ID token for
+     * the client would carry it.
+     */
+    @Test
+    void verifyRequestedUserMatchedByPairwiseSubject() throws Throwable {
+        val salt = RandomUtils.randomAlphanumeric(32);
+        val sector = "sector-%s.example.org".formatted(UUID.randomUUID());
+        val registeredService = getOidcRegisteredService(UUID.randomUUID().toString());
+        registeredService.setBackchannelTokenDeliveryMode(OidcBackchannelTokenDeliveryModes.POLL.getMode());
+        registeredService.setSupportedGrantTypes(Set.of(OAuth20GrantTypes.CIBA.getType()));
+        registeredService.setSubjectType(OidcSubjectTypes.PAIRWISE.getType());
+        registeredService.setSectorIdentifierUri("https://%s/redirect-uris.json".formatted(sector));
+        registeredService.setUsernameAttributeProvider(PairwiseOidcRegisteredServiceUsernameAttributeProvider.withSalt(salt));
+        servicesManager.save(registeredService);
+
+        val generator = new OidcPairwisePersistentIdGenerator();
+        generator.setSalt(salt);
+        val user = "casuser-" + UUID.randomUUID();
+        val pairwiseSubject = generator.generate(user, sector);
+        assertNotEquals(user, pairwiseSubject);
+
+        val handler = mock(CibaTokenDeliveryHandler.class);
+        when(handler.supports(any())).thenReturn(true);
+        val controller = new OidcCibaController(oidcConfigurationContext, List.of(handler));
+        val cibaRequest = controller.recordCibaRequest(CibaRequestContext.builder()
+            .scope(Set.of(OidcConstants.StandardScopes.OPENID.getScope()))
+            .clientId(registeredService.getClientId())
+            .clientNotificationToken(UUID.randomUUID().toString())
+            .principal(RegisteredServiceTestUtils.getPrincipal(pairwiseSubject))
+            .hintedSubject(pairwiseSubject)
+            .build());
+        val clientId = registeredService.getClientId();
+        val requestId = cibaRequest.getEncodedId();
+
+        val otherUser = "otheruser-" + UUID.randomUUID();
+        for (val request : List.of(requestSignedInWithTicket(user, otherUser, Map.of()), requestSignedInAs(otherUser),
+            requestSignedInWithTicket(UUID.randomUUID().toString(), user.toUpperCase(Locale.ENGLISH), Map.of()))) {
+            val view = assertInstanceOf(ModelAndView.class, controller.initializeBackchannelVerificationRequest(request, clientId, requestId));
+            assertEquals(HttpStatus.FORBIDDEN, view.getStatus());
+            assertEquals(HttpStatus.FORBIDDEN, controller.verifyBackchannelVerificationRequest(request, null, clientId, requestId).getStatusCode());
+        }
+        verify(handler, never()).deliver(any(), any());
+
+        val email = user + "@example.org";
+        val signedIn = requestSignedInWithTicket(UUID.randomUUID().toString(), user, Map.of("email", List.of(email)));
+        val view = assertInstanceOf(ModelAndView.class, controller.initializeBackchannelVerificationRequest(signedIn, clientId, requestId));
+        assertEquals(OidcConstants.CIBA_VERIFICATION_VIEW, view.getViewName());
+        assertEquals(HttpStatus.OK, controller.verifyBackchannelVerificationRequest(signedIn, null, clientId, requestId).getStatusCode());
+        val delivered = ArgumentCaptor.forClass(OidcCibaRequest.class);
+        verify(handler).deliver(any(), delivered.capture());
+        val principal = delivered.getValue().getAuthentication().getPrincipal();
+        assertEquals(pairwiseSubject, principal.getId());
+        assertEquals(List.of(email), principal.getAttributes().get("email"));
+    }
+
+    /**
+     * The approval works on a copy of the request: a delivery that fails leaves the request the ticket registry holds as
+     * it was, still issued for the user of its hint and not ready, so the same user can approve it again. Here the
+     * profile of the login carries another identifier than the CAS principal, as a profile established for another client
+     * does, and the user matches by email; had the failed approval changed the stored request, its principal would be the
+     * CAS principal, which neither the profile identifier nor its email matches.
+     */
+    @Test
+    void verifyFailedDeliveryLeavesRequestUnchanged() throws Throwable {
+        val registeredService = getOidcRegisteredService(UUID.randomUUID().toString());
+        registeredService.setBackchannelTokenDeliveryMode(OidcBackchannelTokenDeliveryModes.PING.getMode());
+        registeredService.setSupportedGrantTypes(Set.of(OAuth20GrantTypes.CIBA.getType()));
+        servicesManager.save(registeredService);
+
+        val handler = mock(CibaTokenDeliveryHandler.class);
+        when(handler.supports(any())).thenReturn(true);
+        doThrow(new IllegalStateException("Ping failed")).doReturn(Map.of()).when(handler).deliver(any(), any());
+        val controller = new OidcCibaController(oidcConfigurationContext, List.of(handler));
+        val loginHint = UUID.randomUUID() + "@example.org";
+        val cibaRequest = controller.recordCibaRequest(CibaRequestContext.builder()
+            .scope(Set.of(OidcConstants.StandardScopes.OPENID.getScope()))
+            .clientId(registeredService.getClientId())
+            .clientNotificationToken(UUID.randomUUID().toString())
+            .principal(RegisteredServiceTestUtils.getPrincipal(loginHint))
+            .build());
+
+        val principalId = "casuser-" + UUID.randomUUID();
+        val ticket = new MockTicketGrantingTicket(principalId, new HashMap<>(Map.of("email", List.of(loginHint))));
+        ticketRegistry.addTicket(ticket);
+        val signedIn = requestSignedInAs("pairwise-" + UUID.randomUUID(), Map.of("email", List.of(loginHint)));
+        ((OAuth20UserProfile) signedIn.getAttribute(OAuth20Constants.REQUEST_ATTRIBUTE_AUTHENTICATED_PROFILE))
+            .addAttribute(TicketGrantingTicket.class.getName(), ticket.getId());
+
+        assertEquals(HttpStatus.BAD_REQUEST, controller.verifyBackchannelVerificationRequest(signedIn, null,
+            registeredService.getClientId(), cibaRequest.getEncodedId()).getStatusCode());
+        val stored = ticketRegistry.getTicket(cibaRequest.getId(), OidcCibaRequest.class);
+        assertEquals(loginHint, stored.getAuthentication().getPrincipal().getId());
+        assertFalse(stored.isReady());
+
+        assertEquals(HttpStatus.OK, controller.verifyBackchannelVerificationRequest(signedIn, null,
+            registeredService.getClientId(), cibaRequest.getEncodedId()).getStatusCode());
+        val delivered = ArgumentCaptor.forClass(OidcCibaRequest.class);
+        verify(handler, times(2)).deliver(any(), delivered.capture());
+        assertEquals(principalId, delivered.getValue().getAuthentication().getPrincipal().getId());
+        assertEquals(cibaRequest.getId(), delivered.getValue().getId());
+        assertEquals(cibaRequest.getEncodedId(), delivered.getValue().getEncodedId());
+    }
+
+    /**
+     * A {@code login_hint_token} is signed by the client, which chooses its {@code sub} freely. With a client given the
+     * nickname of the user as its subject, a token naming {@code bob} resolves to the CAS user {@code bob}, and Mallory,
+     * whose nickname is {@code bob}, may approve the request, since that is how the client knows her. The tokens are
+     * issued for Mallory, the user who approved the request, with her attributes, never for the CAS user {@code bob}
+     * that the hint resolved to, and the poll delivery stores the request with her as its principal.
+     */
+    @Test
+    void verifyTokensAreIssuedForApprovingUser() throws Throwable {
+        val registeredService = getOidcRegisteredService(UUID.randomUUID().toString());
+        registeredService.setBackchannelTokenDeliveryMode(OidcBackchannelTokenDeliveryModes.POLL.getMode());
+        registeredService.setSupportedGrantTypes(Set.of(OAuth20GrantTypes.CIBA.getType()));
+        registeredService.setUsernameAttributeProvider(new PrincipalAttributeRegisteredServiceUsernameProvider().setUsernameAttribute("nickname"));
+        servicesManager.save(registeredService);
+
+        val handler = mock(CibaTokenDeliveryHandler.class);
+        when(handler.supports(any())).thenReturn(true);
+        val controller = new OidcCibaController(oidcConfigurationContext, List.of(handler, new CibaPollTokenDeliveryHandler(oidcConfigurationContext)));
+        val bob = "bob-" + UUID.randomUUID();
+        val cibaRequest = controller.recordCibaRequest(CibaRequestContext.builder()
+            .scope(Set.of(OidcConstants.StandardScopes.OPENID.getScope()))
+            .clientId(registeredService.getClientId())
+            .clientNotificationToken(UUID.randomUUID().toString())
+            .principal(RegisteredServiceTestUtils.getPrincipal(bob, Map.of("email", List.of(bob + "@example.org"))))
+            .hintedSubject(bob)
+            .build());
+
+        val mallory = "mallory-" + UUID.randomUUID();
+        val signedIn = requestSignedInWithTicket(mallory, mallory,
+            Map.of("nickname", List.of(bob), "email", List.of(mallory + "@example.org")));
+        assertEquals(HttpStatus.OK, controller.verifyBackchannelVerificationRequest(signedIn, null,
+            registeredService.getClientId(), cibaRequest.getEncodedId()).getStatusCode());
+        val delivered = ArgumentCaptor.forClass(OidcCibaRequest.class);
+        verify(handler).deliver(any(), delivered.capture());
+        val authentication = delivered.getValue().getAuthentication();
+        assertEquals(List.of(mallory + "@example.org"), authentication.getPrincipal().getAttributes().get("email"));
+        assertNotEquals(List.of(bob + "@example.org"), authentication.getPrincipal().getAttributes().get("email"));
+        assertTrue(authentication.containsAttribute(OidcConstants.CLIENT_NOTIFICATION_TOKEN));
+        assertEquals(bob, authentication.getSingleValuedAttribute(OidcCibaRequest.ATTRIBUTE_HINTED_SUBJECT, String.class));
+        val stored = ticketRegistry.getTicket(cibaRequest.getId(), OidcCibaRequest.class);
+        assertTrue(stored.isReady());
+        assertEquals(List.of(mallory + "@example.org"), stored.getAuthentication().getPrincipal().getAttributes().get("email"));
+    }
+
+    /**
+     * A request whose {@code id_token_hint} names the user by the value of the principal attribute the client is given as
+     * its subject is approved by the user whose attribute has that value, though the CIBA verification settings do not
+     * list it, and refused for a user whose attribute has another value. A request whose {@code login_hint} is that same
+     * value is refused to that user: a login hint is any identifier the client chose, not a subject CAS issued, so it is
+     * never compared with the subject of the client. A client given the same static username for every user names no one
+     * by it.
+     */
+    @Test
+    void verifyRequestedUserMatchedByAttributeSubject() throws Throwable {
+        val registeredService = getOidcRegisteredService(UUID.randomUUID().toString());
+        registeredService.setBackchannelTokenDeliveryMode(OidcBackchannelTokenDeliveryModes.POLL.getMode());
+        registeredService.setSupportedGrantTypes(Set.of(OAuth20GrantTypes.CIBA.getType()));
+        registeredService.setUsernameAttributeProvider(new PrincipalAttributeRegisteredServiceUsernameProvider().setUsernameAttribute("employeeNumber"));
+        servicesManager.save(registeredService);
+
+        val handler = mock(CibaTokenDeliveryHandler.class);
+        when(handler.supports(any())).thenReturn(true);
+        val controller = new OidcCibaController(oidcConfigurationContext, List.of(handler));
+        val employeeNumber = "E-" + UUID.randomUUID();
+        val cibaRequest = controller.recordCibaRequest(CibaRequestContext.builder()
+            .scope(Set.of(OidcConstants.StandardScopes.OPENID.getScope()))
+            .clientId(registeredService.getClientId())
+            .clientNotificationToken(UUID.randomUUID().toString())
+            .principal(RegisteredServiceTestUtils.getPrincipal(employeeNumber))
+            .hintedSubject(employeeNumber)
+            .build());
+        val clientId = registeredService.getClientId();
+        val requestId = cibaRequest.getEncodedId();
+
+        val namedByLoginHint = controller.recordCibaRequest(CibaRequestContext.builder()
+            .scope(Set.of(OidcConstants.StandardScopes.OPENID.getScope()))
+            .clientId(registeredService.getClientId())
+            .clientNotificationToken(UUID.randomUUID().toString())
+            .principal(RegisteredServiceTestUtils.getPrincipal(employeeNumber))
+            .build());
+        val holder = requestSignedInWithTicket("casuser", "casuser", Map.of("employeeNumber", List.of(employeeNumber)));
+        assertEquals(HttpStatus.FORBIDDEN, controller.verifyBackchannelVerificationRequest(holder, null, clientId, namedByLoginHint.getEncodedId()).getStatusCode());
+
+        val refused = requestSignedInWithTicket("otheruser", "otheruser", Map.of("employeeNumber", List.of("E-" + UUID.randomUUID())));
+        assertEquals(HttpStatus.FORBIDDEN, controller.verifyBackchannelVerificationRequest(refused, null, clientId, requestId).getStatusCode());
+
+        registeredService.setUsernameAttributeProvider(new StaticRegisteredServiceUsernameProvider(employeeNumber));
+        servicesManager.save(registeredService);
+        assertEquals(HttpStatus.FORBIDDEN, controller.verifyBackchannelVerificationRequest(refused, null, clientId, requestId).getStatusCode());
+        verify(handler, never()).deliver(any(), any());
+
+        registeredService.setUsernameAttributeProvider(new PrincipalAttributeRegisteredServiceUsernameProvider().setUsernameAttribute("employeeNumber"));
+        servicesManager.save(registeredService);
+        val signedIn = requestSignedInWithTicket("casuser", "casuser", Map.of("employeeNumber", List.of(employeeNumber)));
+        assertEquals(HttpStatus.OK, controller.verifyBackchannelVerificationRequest(signedIn, null, clientId, requestId).getStatusCode());
+        verify(handler).deliver(any(), any());
+    }
+
+    /**
+     * A {@code login_hint_token} is a JWT the client signs, whose {@code sub} names the user: it is verified with the keys
+     * of the client, and its subject becomes the principal of the request. A token that is tampered with, signed with
+     * another key, unsigned, not a JWT or without a subject is refused with {@code invalid_request}, and one that has
+     * expired with {@code expired_login_hint_token}; a request without any hint names no one.
+     */
+    @Test
+    void verifyLoginHintToken() throws Throwable {
+        val signingKey = new RSAKeyGenerator(2048).keyID(UUID.randomUUID().toString()).generate();
+        val registeredService = getOidcRegisteredService(UUID.randomUUID().toString());
+        registeredService.setBackchannelTokenDeliveryMode(OidcBackchannelTokenDeliveryModes.POLL.getMode());
+        registeredService.setBackchannelClientNotificationEndpoint("https://localhost:1234");
+        registeredService.setSupportedGrantTypes(Set.of(OAuth20GrantTypes.CIBA.getType()));
+        registeredService.setJwks(new JWKSet(signingKey.toPublicJWK()).toString());
+        servicesManager.save(registeredService);
+
+        val subject = "casuser-" + UUID.randomUUID();
+        val inFiveMinutes = Date.from(Instant.now(Clock.systemUTC()).plusSeconds(300));
+        val valid = signLoginHintToken(signingKey, new JWTClaimsSet.Builder().subject(subject).expirationTime(inFiveMinutes));
+        val response = mockMvc.perform(loginHintTokenRequest(registeredService, valid))
+            .andExpect(status().isOk())
+            .andReturn()
+            .getResponse()
+            .getContentAsString();
+        val authRequestId = MAPPER.readValue(response, Map.class).get(OidcConstants.AUTH_REQ_ID).toString();
+        val factory = (OidcCibaRequestFactory) defaultTicketFactory.get(OidcCibaRequest.class);
+        val recorded = ticketRegistry.getTicket(factory.decodeId(authRequestId), OidcCibaRequest.class);
+        assertEquals(subject, recorded.getAuthentication().getPrincipal().getId());
+        assertEquals(subject, recorded.getAuthentication().getSingleValuedAttribute(OidcCibaRequest.ATTRIBUTE_HINTED_SUBJECT, String.class));
+
+        val parts = StringUtils.split(valid, '.');
+        val tampered = parts[0] + '.' + EncodingUtils.encodeUrlSafeBase64(new JWTClaimsSet.Builder().subject("otheruser")
+            .expirationTime(inFiveMinutes).build().toString().getBytes(StandardCharsets.UTF_8)) + '.' + parts[2];
+        val otherKey = new RSAKeyGenerator(2048).keyID(signingKey.getKeyID()).generate();
+        val invalid = List.of(tampered,
+            signLoginHintToken(otherKey, new JWTClaimsSet.Builder().subject(subject)),
+            new PlainJWT(new JWTClaimsSet.Builder().subject(subject).build()).serialize(),
+            signLoginHintToken(signingKey, new JWTClaimsSet.Builder().expirationTime(inFiveMinutes)),
+            subject);
+        for (val token : invalid) {
+            mockMvc.perform(loginHintTokenRequest(registeredService, token))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error").value(OAuth20Constants.INVALID_REQUEST))
+                .andExpect(jsonPath("$.error_description").value("Login hint token cannot be verified"));
+        }
+
+        val expired = signLoginHintToken(signingKey, new JWTClaimsSet.Builder().subject(subject)
+            .expirationTime(Date.from(Instant.now(Clock.systemUTC()).minus(Duration.ofHours(1)))));
+        mockMvc.perform(loginHintTokenRequest(registeredService, expired))
+            .andExpect(status().isBadRequest())
+            .andExpect(jsonPath("$.error").value("expired_login_hint_token"));
+
+        mockMvc.perform(loginHintTokenRequest(registeredService, null))
+            .andExpect(status().isBadRequest())
+            .andExpect(jsonPath("$.error_description").value("Unable to determine subject"));
+    }
+
+    private static MockHttpServletRequestBuilder loginHintTokenRequest(final OidcRegisteredService registeredService,
+                                                                       @Nullable final String loginHintToken) {
+        val request = post("/cas/" + OidcConstants.BASE_OIDC_URL + '/' + OidcConstants.CIBA_URL)
+            .secure(true)
+            .with(withHttpRequestProcessor())
+            .header(HttpHeaders.AUTHORIZATION, "Basic " + EncodingUtils.encodeBase64("%s:%s".formatted(registeredService.getClientId(),
+                registeredService.getClientSecrets().getFirst().getValue()).getBytes(StandardCharsets.UTF_8)))
+            .queryParam(OAuth20Constants.SCOPE, OidcConstants.StandardScopes.OPENID.getScope())
+            .queryParam(OAuth20Constants.CLIENT_ID, registeredService.getClientId());
+        return loginHintToken == null ? request : request.queryParam(OidcConstants.LOGIN_HINT_TOKEN, loginHintToken);
+    }
+
+    private static String signLoginHintToken(final RSAKey signingKey, final JWTClaimsSet.Builder claims) throws Exception {
+        val token = new SignedJWT(new JWSHeader.Builder(JWSAlgorithm.RS256).keyID(signingKey.getKeyID()).build(), claims.build());
+        token.sign(new RSASSASigner(signingKey));
+        return token.serialize();
+    }
+
     @Test
     void verifyStatelessRequestIsGivenTheStoredId() throws Throwable {
         val registeredService = getOidcRegisteredService(UUID.randomUUID().toString());
@@ -668,8 +957,10 @@ class OidcCibaControllerTests extends AbstractOidcTests {
             .clientId(registeredService.getClientId())
             .clientNotificationToken(UUID.randomUUID().toString())
             .principal(RegisteredServiceTestUtils.getPrincipal("casuser"))
+            .hintedSubject("pairwise-casuser")
             .build());
         assertTrue(cibaRequest.isStateless());
+        assertEquals("pairwise-casuser", cibaRequest.getAuthentication().getSingleValuedAttribute(OidcCibaRequest.ATTRIBUTE_HINTED_SUBJECT, String.class));
         assertEquals(cibaRequest.getId(), cibaRequest.getEncodedId());
         assertTrue(cibaRequest.getEncodedId().startsWith(OidcCibaRequest.PREFIX));
 
@@ -719,6 +1010,27 @@ class OidcCibaControllerTests extends AbstractOidcTests {
         ClientInfoHolder.setClientInfo(ClientInfo.from(request));
         assertNotNull(ticketGrantingTicketCookieGenerator.addCookie(request, response, ticket.getId()));
         return new BrowserSession(session, List.of(response.getCookies()));
+    }
+
+    /**
+     * A request as the authentication interceptor of the verification link leaves it for a user signed in to CAS with a
+     * single sign-on session: the profile names the session, whose principal is the CAS principal of the user.
+     *
+     * @param profileId   the identifier of the profile
+     * @param principalId the principal id of the single sign-on session
+     * @param attributes  the principal attributes
+     * @return the request
+     * @throws Throwable the throwable
+     */
+    private MockHttpServletRequest requestSignedInWithTicket(final String profileId, final String principalId,
+                                                             final Map<String, List<Object>> attributes)
+            throws Throwable {
+        val ticket = new MockTicketGrantingTicket(principalId, new HashMap<>(attributes));
+        ticketRegistry.addTicket(ticket);
+        val request = requestSignedInAs(profileId);
+        ((OAuth20UserProfile) request.getAttribute(OAuth20Constants.REQUEST_ATTRIBUTE_AUTHENTICATED_PROFILE))
+            .addAttribute(TicketGrantingTicket.class.getName(), ticket.getId());
+        return request;
     }
 
     private record BrowserSession(MockHttpSession session, List<Cookie> cookies) {

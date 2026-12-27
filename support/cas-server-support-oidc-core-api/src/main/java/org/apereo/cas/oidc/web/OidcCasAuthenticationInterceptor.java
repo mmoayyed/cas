@@ -64,18 +64,25 @@ public class OidcCasAuthenticationInterceptor extends OAuth20CasAuthenticationIn
 
     /**
      * The approval of a backchannel authentication request, a {@code POST} to its verification link
-     * ({@code oidcCiba/{clientId}/{requestId}}), is never saved and resumed after login: it would be saved as a
-     * {@code GET} URL that carries its user code and CSRF token, and so lands in the browser history and in logs. Without a
-     * user signed in to CAS it is refused with {@code 401}; the verification view it is posted from requires the login
-     * already.
+     * ({@code oidcCiba/{clientId}/{requestId}}), never resumes after login: the verification view posts it with a script
+     * that cannot follow the login page, carrying its user code and CSRF token, and the view requires the login already.
+     * Without a user signed in to CAS it is refused with {@code 401}. Any other request resumes as for OAuth, a
+     * {@code POST} to the OpenID Connect authorization endpoint ({@code oidcAuthorize}) with its parameters.
      *
      * @param request the request
-     * @return true or false
+     * @return how the request resumes after login
      */
     @Override
-    protected boolean isResumableAfterLogin(final HttpServletRequest request) {
-        return super.isResumableAfterLogin(request)
-            && !(HttpMethod.POST.matches(request.getMethod()) && OidcRequestSupport.isCibaVerificationRequest(request));
+    protected LoginResumption getLoginResumption(final HttpServletRequest request) {
+        if (!HttpMethod.GET.matches(request.getMethod()) && OidcRequestSupport.isCibaVerificationRequest(request)) {
+            return LoginResumption.NONE;
+        }
+        return super.getLoginResumption(request);
+    }
+
+    @Override
+    protected boolean isAuthorizationRequest(final HttpServletRequest request) {
+        return super.isAuthorizationRequest(request) || isRequestForEndpoint(request, OidcConstants.AUTHORIZE_URL);
     }
 
     /**

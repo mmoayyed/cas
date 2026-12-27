@@ -64,7 +64,8 @@ class OidcCasAuthenticationInterceptorTests extends AbstractOidcTests {
         cookieBuilder = mock(CasCookieBuilder.class);
         ticketGrantingTicket = new MockTicketGrantingTicket("casuser");
         ticketRegistry.addTicket(ticketGrantingTicket);
-        request = new MockHttpServletRequest();
+        request = new MockHttpServletRequest(HttpMethod.GET.name(), "/cas/" + OidcConstants.BASE_OIDC_URL + '/' + OidcConstants.AUTHORIZE_URL);
+        request.setContextPath("/cas");
         response = new MockHttpServletResponse();
     }
 
@@ -89,6 +90,55 @@ class OidcCasAuthenticationInterceptorTests extends AbstractOidcTests {
         request.addParameter(OAuth20Constants.PROMPT, OidcConstants.PROMPT_LOGIN);
         assertRedirectsToLogin(newInterceptor());
         assertTrue(response.getHeader(HttpHeaders.LOCATION).contains(CasProtocolConstants.PARAMETER_RENEW + "=true"));
+    }
+
+    /**
+     * A {@code POST} authorization request to either OpenID Connect authorization endpoint resumes after login as the
+     * {@code GET} request with its parameters, less a client secret, a client assertion or a PKCE code verifier, which never
+     * reach the saved request or the service of the login. The approval of a backchannel authentication request is never
+     * saved: without a login it is refused with {@code 401}, while its verification view, a {@code GET}, resumes.
+     */
+    @Test
+    void verifyLoginResumptionOfEachEndpoint() throws Throwable {
+        val secrets = Map.of(OAuth20Constants.CLIENT_SECRET, "S3cr3t-" + UUID.randomUUID(),
+            OAuth20Constants.CLIENT_ASSERTION, "eyJ-" + UUID.randomUUID(), OAuth20Constants.CODE_VERIFIER, "V-" + UUID.randomUUID());
+        for (val path : List.of(OidcConstants.BASE_OIDC_URL + '/' + OidcConstants.AUTHORIZE_URL,
+            OidcConstants.BASE_OIDC_URL + '/' + OAuth20Constants.AUTHORIZE_URL,
+            OidcConstants.BASE_OIDC_URL + "/custom/" + OidcConstants.AUTHORIZE_URL + '/')) {
+            request = newRequest(HttpMethod.POST, path);
+            request.addParameter(OAuth20Constants.CLIENT_ID, "client");
+            request.addParameter(OAuth20Constants.SCOPE, OidcConstants.StandardScopes.OPENID.getScope());
+            secrets.forEach(request::addParameter);
+            assertRedirectsToLogin(newInterceptor());
+            val requestedUrl = oauthDistributedSessionStore.get(request, OAuth20Constants.SESSION_ATTRIBUTE_REQUESTED_URL).orElseThrow().toString();
+            assertEquals("https://sso.example.org/cas/" + path + "?client_id=client&scope=openid", requestedUrl, path);
+            val location = response.getHeader(HttpHeaders.LOCATION);
+            secrets.forEach((name, value) -> assertFalse(location.contains(value) || location.contains(name), name));
+        }
+
+        val verificationPath = OidcConstants.BASE_OIDC_URL + '/' + OidcConstants.CIBA_URL + "/client/" + UUID.randomUUID();
+        request = newRequest(HttpMethod.POST, verificationPath);
+        request.addParameter("userCode", "U-" + UUID.randomUUID());
+        response = new MockHttpServletResponse();
+        assertFalse(newInterceptor().preHandle(request, response, new Object()));
+        assertEquals(HttpStatus.UNAUTHORIZED.value(), response.getStatus());
+        assertNull(response.getHeader(HttpHeaders.LOCATION));
+        assertTrue(oauthDistributedSessionStore.get(request, OAuth20Constants.SESSION_ATTRIBUTE_REQUESTED_URL).isEmpty());
+
+        request = newRequest(HttpMethod.GET, verificationPath);
+        assertRedirectsToLogin(newInterceptor());
+        assertEquals("https://sso.example.org/cas/" + verificationPath,
+            oauthDistributedSessionStore.get(request, OAuth20Constants.SESSION_ATTRIBUTE_REQUESTED_URL).orElseThrow());
+    }
+
+    private static MockHttpServletRequest newRequest(final HttpMethod method, final String path) {
+        val request = new MockHttpServletRequest(method.name(), "/cas/" + path);
+        request.setScheme("https");
+        request.setServerName("sso.example.org");
+        request.setServerPort(443);
+        request.setSecure(true);
+        request.setContextPath("/cas");
+        return request;
     }
 
     @Test

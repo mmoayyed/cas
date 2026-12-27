@@ -32,9 +32,11 @@ user experience by creating symmetry between login and logout.
 
 Per the [CAS Protocol](../protocol/CAS-Protocol.html), the `/logout` endpoint is responsible for destroying the current SSO session.
 Upon logout, it may also be desirable to redirect back to a service. This is controlled via specifying the redirect
-link via the `service` parameter. The specified `service` must be an `http` or `https` URL, registered in the service registry
-of CAS and enabled, and CAS must be allowed to follow service redirects. A `service` with any other scheme is not followed,
-even when a registered service matches it.
+link via the `service` parameter. The specified `service` must be registered in the service registry of CAS and enabled,
+and CAS must be allowed to follow service redirects. It may use any scheme that leaves the page, such as `https` or the
+custom scheme of a native application (`myapp://callback`), but never `javascript`, `data`, `vbscript`, `blob`, `file` or
+`about`, whatever their case and whatever control characters or spaces surround or split the scheme, and it must name a
+scheme: such a `service` is not followed, even when a registered service matches it.
 
 {% include_cached casproperties.html properties="cas.logout" %}
 

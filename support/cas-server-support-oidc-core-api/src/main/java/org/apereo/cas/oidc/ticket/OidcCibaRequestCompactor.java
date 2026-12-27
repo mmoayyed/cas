@@ -21,7 +21,8 @@ import org.springframework.beans.factory.ObjectProvider;
 
 /**
  * This is {@link OidcCibaRequestCompactor}. It keeps the client id, scopes, resources, principal id, client notification
- * token, user code, binding message and tenant of the request, and builds the request again through the CIBA request
+ * token, user code, binding message and tenant of the request, and the subject its {@code id_token_hint} or
+ * {@code login_hint_token} named, as an optional last field written only when there is one, and builds the request again through the CIBA request
  * factory. The principal keeps its id and gets its attributes from the principal resolver again, as the ticket-granting
  * ticket does. The ready flag is not kept, so only the push delivery mode works with the stateless ticket registry.
  *
@@ -45,6 +46,8 @@ public class OidcCibaRequestCompactor implements TicketCompactor<OidcCibaRequest
     private static final int BINDING_MESSAGE_INDEX = 8;
 
     private static final int TENANT_INDEX = 9;
+
+    private static final int HINTED_SUBJECT_INDEX = 10;
 
     private final ObjectProvider<TicketFactory> ticketFactory;
 
@@ -72,11 +75,15 @@ public class OidcCibaRequestCompactor implements TicketCompactor<OidcCibaRequest
         fields.add(StringUtils.defaultString(authentication.getSingleValuedAttribute(OidcConstants.USER_CODE, String.class)));
         fields.add(StringUtils.defaultString(authentication.getSingleValuedAttribute(OidcConstants.BINDING_MESSAGE, String.class)));
         fields.add(StringUtils.defaultString(cibaRequest.getTenantId()));
+        val hintedSubject = authentication.getSingleValuedAttribute(OidcCibaRequest.ATTRIBUTE_HINTED_SUBJECT, String.class);
+        if (StringUtils.isNotBlank(hintedSubject)) {
+            fields.add(hintedSubject);
+        }
     }
 
     @Override
     public Ticket expand(final String compactTicket) throws Throwable {
-        val structure = parse(compactTicket, TENANT_INDEX + 1);
+        val structure = parse(compactTicket, HINTED_SUBJECT_INDEX, 1);
         val principal = resolvePrincipal(structure.get(PRINCIPAL_INDEX));
         val context = CibaRequestContext.builder()
             .clientId(structure.get(CLIENT_ID_INDEX))
@@ -87,6 +94,7 @@ public class OidcCibaRequestCompactor implements TicketCompactor<OidcCibaRequest
             .userCode(StringUtils.trimToNull(structure.get(USER_CODE_INDEX)))
             .bindingMessage(StringUtils.trimToNull(structure.get(BINDING_MESSAGE_INDEX)))
             .tenant(StringUtils.trimToNull(structure.get(TENANT_INDEX)))
+            .hintedSubject(structure.ticketElements().size() > HINTED_SUBJECT_INDEX ? structure.get(HINTED_SUBJECT_INDEX) : null)
             .build();
         val factory = (OidcCibaRequestFactory) ticketFactory.getObject().get(getTicketType());
         val cibaRequest = factory.create(context);

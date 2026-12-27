@@ -35,6 +35,11 @@ public class CibaRequestContext implements Serializable {
     private final Principal principal;
     private final String tenant;
 
+    /**
+     * The subject the {@code id_token_hint} or {@code login_hint_token} of the request named, if it was named by one.
+     */
+    private final String hintedSubject;
+
     @Builder.Default
     private final Set<String> resources = new LinkedHashSet<>();
 }

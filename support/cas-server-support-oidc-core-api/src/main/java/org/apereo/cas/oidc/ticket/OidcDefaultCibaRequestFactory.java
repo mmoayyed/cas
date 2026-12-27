@@ -57,6 +57,8 @@ public class OidcDefaultCibaRequestFactory implements OidcCibaRequestFactory {
             token -> authenticationBuilder.addAttribute(OidcConstants.CLIENT_NOTIFICATION_TOKEN, token));
         FunctionUtils.doIfNotBlank(holder.getBindingMessage(),
             bindingMessage -> authenticationBuilder.addAttribute(OidcConstants.BINDING_MESSAGE, bindingMessage));
+        FunctionUtils.doIfNotBlank(holder.getHintedSubject(),
+            subject -> authenticationBuilder.addAttribute(OidcCibaRequest.ATTRIBUTE_HINTED_SUBJECT, subject));
         
         val authentication = authenticationBuilder.build();
         val request = new OidcDefaultCibaRequest(id, authentication, expirationPolicy,

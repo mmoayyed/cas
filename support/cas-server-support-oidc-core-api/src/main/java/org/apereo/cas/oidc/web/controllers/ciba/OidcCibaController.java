@@ -5,6 +5,8 @@ import org.apereo.cas.audit.AuditActionResolvers;
 import org.apereo.cas.audit.AuditResourceResolvers;
 import org.apereo.cas.audit.AuditableActions;
 import org.apereo.cas.authentication.AuthenticationException;
+import org.apereo.cas.authentication.CoreAuthenticationUtils;
+import org.apereo.cas.authentication.DefaultAuthenticationBuilder;
 import org.apereo.cas.authentication.credential.BasicIdentifiableCredential;
 import org.apereo.cas.authentication.principal.Principal;
 import org.apereo.cas.configuration.support.Beans;
@@ -21,6 +23,9 @@ import org.apereo.cas.oidc.web.controllers.BaseOidcController;
 import org.apereo.cas.services.OidcBackchannelTokenDeliveryModes;
 import org.apereo.cas.services.OidcRegisteredService;
 import org.apereo.cas.services.RegisteredServiceAccessStrategyUtils;
+import org.apereo.cas.services.RegisteredServiceAttributeReleasePolicyContext;
+import org.apereo.cas.services.RegisteredServiceUsernameProviderContext;
+import org.apereo.cas.services.StaticRegisteredServiceUsernameProvider;
 import org.apereo.cas.support.oauth.OAuth20Constants;
 import org.apereo.cas.support.oauth.OAuth20GrantTypes;
 import org.apereo.cas.support.oauth.profile.OAuth20UserProfile;
@@ -28,11 +33,12 @@ import org.apereo.cas.support.oauth.util.OAuth20Utils;
 import org.apereo.cas.support.oauth.web.OAuth20RequestParameterResolver;
 import org.apereo.cas.ticket.ExpirationPolicy;
 import org.apereo.cas.ticket.InvalidTicketException;
+import org.apereo.cas.ticket.TicketGrantingTicket;
 import org.apereo.cas.ticket.TransientSessionTicket;
 import org.apereo.cas.ticket.TransientSessionTicketFactory;
 import org.apereo.cas.ticket.UniqueTicketIdGenerator;
 import org.apereo.cas.ticket.expiration.HardTimeoutExpirationPolicy;
-import org.apereo.cas.token.JwtBuilder;
+import org.apereo.cas.util.CollectionUtils;
 import org.apereo.cas.util.DigestUtils;
 import org.apereo.cas.util.LoggingUtils;
 import org.apereo.cas.util.concurrent.CasReentrantLock;
@@ -40,6 +46,7 @@ import org.apereo.cas.util.function.FunctionUtils;
 import org.apereo.cas.util.spring.SpringExpressionLanguageValueResolver;
 import org.apereo.cas.util.spring.beans.BeanSupplier;
 import com.nimbusds.jose.JWSAlgorithm;
+import com.nimbusds.jwt.JWTClaimNames;
 import com.nimbusds.jwt.JWTClaimsSet;
 import com.nimbusds.jwt.JWTParser;
 import com.nimbusds.jwt.SignedJWT;
@@ -49,7 +56,6 @@ import io.swagger.v3.oas.annotations.enums.ParameterIn;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import lombok.extern.slf4j.Slf4j;
 import lombok.val;
-import org.apache.commons.collections.CollectionUtils;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.Strings;
 import org.apache.hc.core5.net.URIBuilder;
@@ -84,6 +90,8 @@ public class OidcCibaController extends BaseOidcController {
     private static final String REQUEST_OBJECT_TICKET_PREFIX = "OidcCibaRequestObject:";
 
     private static final int REQUEST_OBJECT_LOCK_STRIPES = 64;
+
+    private static final String EXPIRED_LOGIN_HINT_TOKEN = "expired_login_hint_token";
 
     private static final List<CasReentrantLock> REQUEST_OBJECT_LOCKS =
         Stream.generate(CasReentrantLock::new).limit(REQUEST_OBJECT_LOCK_STRIPES).toList();
@@ -122,7 +130,7 @@ public class OidcCibaController extends BaseOidcController {
         try {
             val registeredService = findRegisteredService(clientId);
             val cibaRequest = fetchOidcCibaRequest(clientId, requestId);
-            if (!isSignedInAsRequestedUser(request, cibaRequest)) {
+            if (!isSignedInAsRequestedUser(request, cibaRequest, registeredService)) {
                 return OAuth20Utils.produceUnauthorizedErrorView(HttpStatus.FORBIDDEN);
             }
             val model = new LinkedHashMap<String, Object>();
@@ -144,7 +152,9 @@ public class OidcCibaController extends BaseOidcController {
     /**
      * Verify backchannel verification request model and view. Only the user the request was issued for, signed in to
      * CAS, may approve it, with the CSRF token of the verification view and the user code when the request has one;
-     * any other user is refused with {@code 403} and no token is delivered.
+     * any other user is refused with {@code 403} and no token is delivered. The tokens are issued for the approving user,
+     * as the client knows them ({@link #determineApprovingPrincipal(HttpServletRequest, OidcCibaRequest, OidcRegisteredService)}),
+     * never for the principal CAS resolved from the hint of the request.
      *
      * @param request   the request
      * @param userCode  the user code
@@ -173,7 +183,8 @@ public class OidcCibaController extends BaseOidcController {
         try {
             val registeredService = findRegisteredService(clientId);
             val cibaRequest = fetchOidcCibaRequest(clientId, requestId);
-            if (!isSignedInAsRequestedUser(request, cibaRequest)) {
+            val approvingPrincipal = determineApprovingPrincipal(request, cibaRequest, registeredService);
+            if (approvingPrincipal.isEmpty()) {
                 return ResponseEntity.status(HttpStatus.FORBIDDEN).build();
             }
             if (cibaRequest.getAuthentication().containsAttribute(OidcConstants.USER_CODE)) {
@@ -184,15 +195,18 @@ public class OidcCibaController extends BaseOidcController {
                 }
             }
 
+            val approvedRequest = cibaRequest.approvedBy(DefaultAuthenticationBuilder.newInstance(cibaRequest.getAuthentication())
+                .setPrincipal(approvingPrincipal.get())
+                .build());
             for (val handler : tokenDeliveryHandlers) {
                 if (BeanSupplier.isNotProxy(handler) && handler.supports(registeredService)) {
-                    handler.deliver(registeredService, cibaRequest);
+                    handler.deliver(registeredService, approvedRequest);
                 }
             }
 
             val model = new LinkedHashMap<String, Object>();
             model.put("registeredService", registeredService);
-            model.put("cibaRequest", cibaRequest);
+            model.put("cibaRequest", approvedRequest);
             return ResponseEntity.ok(model);
         } catch (final Exception e) {
             LoggingUtils.error(LOGGER, e);
@@ -201,30 +215,67 @@ public class OidcCibaController extends BaseOidcController {
     }
 
     /**
-     * Whether the user signed in to CAS is the one the request was issued for. The profile is the one the authentication
-     * interceptor of the verification link found for the CAS login of the browser. The principal of the request is the one
-     * CAS resolved from the hint of the request, such as the email address of a {@code login_hint}; the signed-in user is
-     * that user when the identifier of the profile is the principal identifier of the request, or when a value of one of
-     * the profile attributes the CIBA verification settings list, such as {@code email}, is equal to it, case included. A
-     * request whose {@code id_token_hint} names the user by a pairwise or attribute-based subject matches neither, unless
-     * that subject is such an attribute value, and cannot be approved.
+     * Whether the user signed in to CAS is the one the request was issued for
+     * ({@link #determineApprovingPrincipal(HttpServletRequest, OidcCibaRequest, OidcRegisteredService)}).
      *
-     * @param request     the request
-     * @param cibaRequest the CIBA request
+     * @param request           the request
+     * @param cibaRequest       the CIBA request
+     * @param registeredService the registered service of the client the request was issued for
      * @return true or false
      */
-    protected boolean isSignedInAsRequestedUser(final HttpServletRequest request, final OidcCibaRequest cibaRequest) {
+    protected boolean isSignedInAsRequestedUser(final HttpServletRequest request, final OidcCibaRequest cibaRequest,
+                                                final OidcRegisteredService registeredService) {
+        return determineApprovingPrincipal(request, cibaRequest, registeredService).isPresent();
+    }
+
+    /**
+     * The principal the tokens of the request are issued for, when the user signed in to CAS is the one the request was
+     * issued for: the principal CAS issues to the client for the signed-in user
+     * ({@link #determinePrincipalForClient(HttpServletRequest, OAuth20UserProfile, OidcRegisteredService)}), never the
+     * principal CAS resolved from the hint of the request. The hint is chosen by the client: a {@code login_hint} is any
+     * identifier, and the {@code sub} of a {@code login_hint_token} is whatever the client signed, so the principal it
+     * resolves to may be another user than the one who approves. The profile is the one the authentication interceptor of
+     * the verification link found for the CAS login of the browser. The signed-in user is the user of the request, case
+     * included, when:
+     * <ul>
+     *     <li>the identifier of the profile is the principal identifier of the request;</li>
+     *     <li>a value of one of the profile attributes the CIBA verification settings list, such as {@code email}, is the
+     *     principal identifier of the request;</li>
+     *     <li>for a request named by its {@code id_token_hint} or {@code login_hint_token} only, the subject CAS issues to
+     *     the client for the signed-in user, as its ID tokens carry it, such as a pairwise identifier or the value of a
+     *     principal attribute, is the subject that hint named ({@link OidcCibaRequest#ATTRIBUTE_HINTED_SUBJECT}), unless
+     *     the client is given the same static username for every user. A {@code login_hint} is never compared with that
+     *     subject: a value such as a nickname could be the subject of another user.</li>
+     * </ul>
+     * A user who matches but whose subject for the client cannot be determined is refused.
+     *
+     * @param request           the request
+     * @param cibaRequest       the CIBA request
+     * @param registeredService the registered service of the client the request was issued for
+     * @return the principal to issue the tokens for, or empty when the signed-in user may not approve the request
+     */
+    protected Optional<Principal> determineApprovingPrincipal(final HttpServletRequest request, final OidcCibaRequest cibaRequest,
+                                                              final OidcRegisteredService registeredService) {
         val requestedPrincipal = cibaRequest.getAuthentication().getPrincipal().getId();
-        if (request.getAttribute(OAuth20Constants.REQUEST_ATTRIBUTE_AUTHENTICATED_PROFILE) instanceof final OAuth20UserProfile profile) {
-            if (requestedPrincipal.equals(profile.getId()) || isNamedByProfileAttributes(profile, requestedPrincipal)) {
-                return true;
-            }
+        val hintedSubject = cibaRequest.getAuthentication().getSingleValuedAttribute(OidcCibaRequest.ATTRIBUTE_HINTED_SUBJECT, String.class);
+        if (!(request.getAttribute(OAuth20Constants.REQUEST_ATTRIBUTE_AUTHENTICATED_PROFILE) instanceof final OAuth20UserProfile profile)) {
+            LOGGER.warn("CIBA request of client [{}] cannot be verified without a signed-in user", cibaRequest.getClientId());
+            return Optional.empty();
+        }
+        val clientPrincipal = determinePrincipalForClient(request, profile, registeredService);
+        val namedBySubject = StringUtils.isNotBlank(hintedSubject)
+            && !(registeredService.getUsernameAttributeProvider() instanceof StaticRegisteredServiceUsernameProvider)
+            && clientPrincipal.map(Principal::getId).filter(hintedSubject::equals).isPresent();
+        if (!requestedPrincipal.equals(profile.getId()) && !isNamedByProfileAttributes(profile, requestedPrincipal) && !namedBySubject) {
             LOGGER.warn("CIBA request of client [{}] was issued for [{}], not for the signed-in user [{}]",
                 cibaRequest.getClientId(), requestedPrincipal, profile.getId());
-            return false;
+            return Optional.empty();
         }
-        LOGGER.warn("CIBA request of client [{}] cannot be verified without a signed-in user", cibaRequest.getClientId());
-        return false;
+        if (clientPrincipal.isEmpty()) {
+            LOGGER.warn("CIBA request of client [{}] cannot be approved: the subject of [{}] for the client cannot be determined",
+                cibaRequest.getClientId(), profile.getId());
+        }
+        return clientPrincipal;
     }
 
     private boolean isNamedByProfileAttributes(final OAuth20UserProfile profile, final String requestedPrincipal) {
@@ -236,6 +287,71 @@ public class OidcCibaController extends BaseOidcController {
             .filter(Objects::nonNull)
             .flatMap(value -> value instanceof final Collection<?> values ? values.stream() : Stream.of(value))
             .anyMatch(value -> requestedPrincipal.equals(String.valueOf(value)));
+    }
+
+    /**
+     * The principal CAS issues to the client for the signed-in user, as the login of an authorization request gives it to
+     * the client through service ticket validation: its identifier is the subject of the user for the client, the
+     * username that the username attribute provider of the registered service resolves for the CAS principal of the user
+     * from the attributes its release policy releases (a pairwise identifier for the sector of the client, the value of a
+     * principal attribute, ...), and its attributes are those of the CAS principal with the released ones merged in, which
+     * the claims of the tokens are then filtered from. The CAS principal is the one of the single sign-on session the
+     * profile was established with, or, for a stateless login, the principal the profile names; the profile itself
+     * otherwise.
+     *
+     * @param request           the request
+     * @param profile           the profile of the signed-in user
+     * @param registeredService the registered service of the client
+     * @return the principal, or empty when it cannot be determined
+     */
+    protected Optional<Principal> determinePrincipalForClient(final HttpServletRequest request, final OAuth20UserProfile profile,
+                                                              final OidcRegisteredService registeredService) {
+        try {
+            val principal = determineSignedInPrincipal(profile);
+            val context = getConfigurationContext();
+            val service = context.getAuthenticationBuilder().buildService(registeredService, request, false);
+            val releaseContext = RegisteredServiceAttributeReleasePolicyContext.builder()
+                .registeredService(registeredService)
+                .service(service)
+                .principal(principal)
+                .applicationContext(context.getApplicationContext())
+                .build();
+            val releasedAttributes = Objects.requireNonNull(registeredService.getAttributeReleasePolicy()).getAttributes(releaseContext);
+            val usernameContext = RegisteredServiceUsernameProviderContext.builder()
+                .service(service)
+                .principal(principal)
+                .registeredService(registeredService)
+                .releasingAttributes(releasedAttributes)
+                .applicationContext(context.getApplicationContext())
+                .build();
+            val subject = registeredService.getUsernameAttributeProvider().resolveUsername(usernameContext);
+            if (StringUtils.isBlank(subject)) {
+                return Optional.empty();
+            }
+            val attributes = CoreAuthenticationUtils.mergeAttributes(principal.getAttributes(), releasedAttributes);
+            return Optional.of(context.getPrincipalFactory().createPrincipal(subject, attributes));
+        } catch (final Throwable e) {
+            LOGGER.debug("Unable to determine the subject of [{}] for client [{}]: [{}]", profile.getId(), registeredService.getClientId(), e.getMessage());
+            return Optional.empty();
+        }
+    }
+
+    private Principal determineSignedInPrincipal(final OAuth20UserProfile profile) throws Throwable {
+        val context = getConfigurationContext();
+        val ticketGrantingTicketId = profile.getAttribute(TicketGrantingTicket.class.getName());
+        if (ticketGrantingTicketId != null) {
+            val ticketGrantingTicket = context.getTicketRegistry().getTicket(ticketGrantingTicketId.toString(), TicketGrantingTicket.class);
+            val authentication = ticketGrantingTicket == null || ticketGrantingTicket.isExpired() ? null : ticketGrantingTicket.getAuthentication();
+            if (authentication != null) {
+                return authentication.getPrincipal();
+            }
+        }
+        val statelessPrincipal = profile.getAttribute(Principal.class.getName());
+        if (statelessPrincipal instanceof final Principal principal) {
+            return principal;
+        }
+        val principalId = statelessPrincipal == null ? profile.getId() : statelessPrincipal.toString();
+        return context.getPrincipalFactory().createPrincipal(principalId, CollectionUtils.toMultiValuedMap(profile.getAttributes()));
     }
 
     /**
@@ -295,16 +411,30 @@ public class OidcCibaController extends BaseOidcController {
             || !Strings.CI.startsWith(registeredService.getBackchannelClientNotificationEndpoint(), "https://")) {
             return badCibaRequest("Client backchannel notification endpoint is invalid");
         }
-        val principal = determineCibaRequestPrincipal(cibaRequestContext, registeredService);
+        if (StringUtils.isNotBlank(cibaRequestContext.getLoginHintToken())) {
+            val loginHintToken = verifyLoginHintToken(cibaRequestContext.getLoginHintToken(), registeredService);
+            if (loginHintToken == null) {
+                return badCibaRequest("Login hint token cannot be verified");
+            }
+            if (isExpired(loginHintToken)) {
+                val body = OAuth20Utils.getErrorResponseBody(EXPIRED_LOGIN_HINT_TOKEN, "Login hint token has expired");
+                return ResponseEntity.badRequest().body(body);
+            }
+        }
+        val subject = determineCibaRequestSubject(cibaRequestContext, registeredService);
+        val principal = StringUtils.isNotBlank(subject)
+            ? configurationContext.getPrincipalResolver().resolve(new BasicIdentifiableCredential(subject))
+            : null;
         if (principal == null) {
             return badCibaRequest("Unable to determine subject");
         }
         LOGGER.debug("Resolved CIBA principal to be [{}]", principal);
         val emailProperties = configurationContext.getCasProperties().getAuthn().getOidc().getCiba().getVerification().getMail();
-        if (!CollectionUtils.containsAny(principal.getAttributes().keySet(), emailProperties.getAttributeName())) {
+        if (emailProperties.getAttributeName().stream().noneMatch(principal.getAttributes()::containsKey)) {
             return badCibaRequest("Principal does not contain required attributes for notification");
         }
-        val cibaRequest = recordCibaRequest(cibaRequestContext.withPrincipal(principal));
+        val namedByToken = StringUtils.isNotBlank(cibaRequestContext.getIdTokenHint()) || StringUtils.isNotBlank(cibaRequestContext.getLoginHintToken());
+        val cibaRequest = recordCibaRequest(cibaRequestContext.withPrincipal(principal).withHintedSubject(namedByToken ? subject : null));
         request.setAttribute(CibaRequestContext.class.getName(), cibaRequestContext);
         request.setAttribute(Principal.class.getName(), principal);
         val cibaResponse = buildCibaResponse(cibaRequest);
@@ -577,8 +707,21 @@ public class OidcCibaController extends BaseOidcController {
         return ResponseEntity.badRequest().body(body);
     }
 
-    protected @Nullable Principal determineCibaRequestPrincipal(final CibaRequestContext cibaRequest,
-                                                                final OidcRegisteredService registeredService)
+    /**
+     * The subject the request names by its hint: the {@code login_hint} as it is, the {@code sub} of the
+     * {@code id_token_hint}, an ID token CAS issued to the client, or the {@code sub} of the {@code login_hint_token}, once
+     * verified ({@link #verifyLoginHintToken(String, OidcRegisteredService)}) and when it has not expired. A
+     * {@code login_hint_token} that cannot be verified, or has expired, names no one. The principal of the request is
+     * resolved from this subject; the subject of an {@code id_token_hint} or {@code login_hint_token} is also kept with
+     * the request ({@link OidcCibaRequest#ATTRIBUTE_HINTED_SUBJECT}), as the subject the client knows the user by.
+     *
+     * @param cibaRequest       the CIBA request
+     * @param registeredService the registered service of the client
+     * @return the subject, or null when the hints name no one
+     * @throws Throwable the throwable
+     */
+    protected @Nullable String determineCibaRequestSubject(final CibaRequestContext cibaRequest,
+                                                           final OidcRegisteredService registeredService)
             throws Throwable {
         var subject = cibaRequest.getLoginHint();
         if (StringUtils.isNotBlank(cibaRequest.getIdTokenHint())) {
@@ -587,12 +730,56 @@ public class OidcCibaController extends BaseOidcController {
             subject = claims.getSubject();
         }
         if (StringUtils.isNotBlank(cibaRequest.getLoginHintToken())) {
-            subject = JwtBuilder.tryParse(cibaRequest.getLoginHint()).map(JWTClaimsSet::getSubject).orElse(null);
+            subject = Optional.ofNullable(verifyLoginHintToken(cibaRequest.getLoginHintToken(), registeredService))
+                .filter(claims -> !isExpired(claims))
+                .map(JWTClaimsSet::getSubject)
+                .orElse(null);
         }
-        if (StringUtils.isNotBlank(subject)) {
-            return configurationContext.getPrincipalResolver().resolve(new BasicIdentifiableCredential(subject));
+        return StringUtils.trimToNull(subject);
+    }
+
+    /**
+     * Verify the {@code login_hint_token} of the request and read its claims. CIBA Core 1.0 leaves the format of the token
+     * to the deployment (section 7.1) and asks that it be signed by its issuer (section 14); CAS reads it as a JWT that the
+     * client signs, whose {@code sub} names the user, and verifies it as it verifies the request objects of the client:
+     * with the keys of the client, its client secrets for {@code HS256}, {@code HS384} and {@code HS512}, after decrypting
+     * it when it is encrypted to CAS. An unsigned token ({@code alg: none}), one whose signature does not verify, one that is
+     * not a JWT, or one without a {@code sub} is refused.
+     *
+     * @param loginHintToken    the login hint token
+     * @param registeredService the registered service of the client
+     * @return the claims, or null when the token cannot be verified or names no subject
+     */
+    protected @Nullable JWTClaimsSet verifyLoginHintToken(final String loginHintToken, final OidcRegisteredService registeredService) {
+        try {
+            val claims = getConfigurationContext().getRequestParameterResolver().resolveJwtRequestParameters(loginHintToken, registeredService,
+                List.of(JWTClaimNames.SUBJECT, JWTClaimNames.EXPIRATION_TIME), Object.class);
+            if (!(claims.get(JWTClaimNames.SUBJECT) instanceof final String subject) || StringUtils.isBlank(subject)) {
+                LOGGER.warn("Login hint token of client [{}] cannot be verified or names no subject", registeredService.getClientId());
+                return null;
+            }
+            val builder = new JWTClaimsSet.Builder().subject(subject);
+            if (claims.get(JWTClaimNames.EXPIRATION_TIME) instanceof final Date expiration) {
+                builder.expirationTime(expiration);
+            }
+            return builder.build();
+        } catch (final Throwable e) {
+            LOGGER.warn("Login hint token of client [{}] cannot be verified: [{}]", registeredService.getClientId(), e.getMessage());
+            LOGGER.debug(e.getMessage(), e);
+            return null;
         }
-        return null;
+    }
+
+    /**
+     * Whether the {@code login_hint_token} has expired: its {@code exp}, when it has one, is past, beyond the allowed skew.
+     *
+     * @param loginHintToken the claims of the login hint token
+     * @return true or false
+     */
+    protected boolean isExpired(final JWTClaimsSet loginHintToken) {
+        val skew = Beans.newDuration(getConfigurationContext().getCasProperties().getAuthn().getOidc().getCore().getSkew());
+        return loginHintToken.getExpirationTime() != null
+            && !loginHintToken.getExpirationTime().toInstant().plus(skew).isAfter(Instant.now(Clock.systemUTC()));
     }
 
     /**

@@ -261,24 +261,28 @@ class OidcLogoutEndpointControllerTests {
         }
 
         /**
-         * A logout URL that a client registered before such URLs were refused at registration, here a script, is never
-         * followed after logout, though the client lists it.
+         * A logout URL that a client registered before such URLs were refused at registration, here a script or a local
+         * resource, is never followed after logout, though the client lists it, however its scheme is written.
          */
         @Test
         void verifyOidcLogoutRefusesScriptPostLogoutRedirectUrl() throws Throwable {
-            val registeredService = getOidcRegisteredService(UUID.randomUUID().toString(), randomServiceUrl(), false);
-            registeredService.setLogoutUrl("javascript:alert(1)");
-            servicesManager.save(registeredService);
-            val idToken = oidcTokenSigningAndEncryptionService.encode(registeredService, getClaims(registeredService.getClientId()));
-            val request = mockMvc.perform(get("/cas/oidc/logout")
-                    .with(withHttpRequestProcessor())
-                    .queryParam(OidcConstants.ID_TOKEN_HINT, idToken)
-                    .queryParam(OidcConstants.POST_LOGOUT_REDIRECT_URI, "javascript:alert(1)"))
-                .andExpect(status().isOk())
-                .andReturn()
-                .getRequest();
-            val redirectUrl = WebUtils.getLogoutRedirectUrl(request, String.class);
-            assertFalse(Strings.CI.startsWith(redirectUrl, "javascript:"), () -> "Redirect to " + redirectUrl);
+            for (val logoutUrl : List.of("javascript:alert(1)", " JavaScript:alert(1)", "java\tscript:alert(1)", "\u0000javascript:alert(1)",
+                "javascript\u200b:alert(1)", "vbscript:msgbox(1)", "data:text/html,x", "blob:https://apereo.github.io/6b8b",
+                "file:///etc/passwd", "about:blank")) {
+                val registeredService = getOidcRegisteredService(UUID.randomUUID().toString(), randomServiceUrl(), false);
+                registeredService.setLogoutUrl(logoutUrl);
+                servicesManager.save(registeredService);
+                val idToken = oidcTokenSigningAndEncryptionService.encode(registeredService, getClaims(registeredService.getClientId()));
+                val request = mockMvc.perform(get("/cas/oidc/logout")
+                        .with(withHttpRequestProcessor())
+                        .queryParam(OidcConstants.ID_TOKEN_HINT, idToken)
+                        .queryParam(OidcConstants.POST_LOGOUT_REDIRECT_URI, logoutUrl))
+                    .andExpect(status().isOk())
+                    .andReturn()
+                    .getRequest();
+                val redirectUrl = WebUtils.getLogoutRedirectUrl(request, String.class);
+                assertFalse(Strings.CS.startsWith(redirectUrl, logoutUrl), () -> "Redirect to " + redirectUrl);
+            }
         }
 
         @Test

@@ -155,6 +155,63 @@ class OAuth20CasAuthenticationInterceptorTests extends AbstractOAuth20Tests {
             oauthDistributedSessionStore.get(request, OAuth20Constants.SESSION_ATTRIBUTE_REQUESTED_URL).orElseThrow());
     }
 
+    /**
+     * A client secret, a client assertion or a PKCE code verifier sent to the authorization endpoint, in the body of a
+     * {@code POST} or in the query of a {@code GET}, never reaches the saved request or the service of the login.
+     */
+    @Test
+    void verifySecretsAreNotSaved() throws Throwable {
+        val secrets = Map.of(OAuth20Constants.CLIENT_SECRET, "S3cr3t-" + UUID.randomUUID(),
+            OAuth20Constants.CLIENT_ASSERTION, "eyJ-" + UUID.randomUUID(), OAuth20Constants.CODE_VERIFIER, "V-" + UUID.randomUUID());
+        request.setMethod(HttpMethod.POST.name());
+        request.addParameter(OAuth20Constants.CLIENT_ID, "client");
+        secrets.forEach(request::addParameter);
+        var location = assertRedirectsToLogin();
+        assertEquals(CAS_SCHEME + "://" + CAS_SERVER + "/cas" + OAuth20Constants.BASE_OAUTH20_URL + '/'
+            + OAuth20Constants.AUTHORIZE_URL + "?client_id=client",
+            oauthDistributedSessionStore.get(request, OAuth20Constants.SESSION_ATTRIBUTE_REQUESTED_URL).orElseThrow());
+        for (val entry : secrets.entrySet()) {
+            assertFalse(location.contains(entry.getValue()), entry.getKey());
+        }
+
+        request.setMethod(HttpMethod.GET.name());
+        request.setQueryString("client_id=client&client%5Fsecret=" + secrets.get(OAuth20Constants.CLIENT_SECRET)
+            + "&code_verifier=" + secrets.get(OAuth20Constants.CODE_VERIFIER) + "&client_assertion=" + secrets.get(OAuth20Constants.CLIENT_ASSERTION));
+        location = assertRedirectsToLogin();
+        assertEquals(CAS_SCHEME + "://" + CAS_SERVER + "/cas" + OAuth20Constants.BASE_OAUTH20_URL + '/'
+            + OAuth20Constants.AUTHORIZE_URL + "?client_id=client",
+            oauthDistributedSessionStore.get(request, OAuth20Constants.SESSION_ATTRIBUTE_REQUESTED_URL).orElseThrow());
+        for (val entry : secrets.entrySet()) {
+            assertFalse(location.contains(entry.getValue()), entry.getKey());
+        }
+    }
+
+    /**
+     * The {@code POST} of the device approval form, with its user code and approval token, is never saved with them: it
+     * resumes after login at the device approval form, without a query, and neither value reaches the login.
+     */
+    @Test
+    void verifyDeviceApprovalPostResumesWithoutParameters() throws Throwable {
+        request.setRequestURI("/cas" + OAuth20Constants.BASE_OAUTH20_URL + '/' + OAuth20Constants.DEVICE_AUTHZ_URL);
+        request.setMethod(HttpMethod.POST.name());
+        val userCode = "U-" + UUID.randomUUID();
+        val approvalToken = "T-" + UUID.randomUUID();
+        request.addParameter("usercode", userCode);
+        request.addParameter("approvaltoken", approvalToken);
+        request.addParameter("_csrf", "C-" + UUID.randomUUID());
+        val location = assertRedirectsToLogin();
+        assertEquals(CAS_SCHEME + "://" + CAS_SERVER + "/cas" + OAuth20Constants.BASE_OAUTH20_URL + '/' + OAuth20Constants.DEVICE_AUTHZ_URL,
+            oauthDistributedSessionStore.get(request, OAuth20Constants.SESSION_ATTRIBUTE_REQUESTED_URL).orElseThrow());
+        assertFalse(location.contains(userCode));
+        assertFalse(location.contains(approvalToken));
+
+        request.setMethod(HttpMethod.GET.name());
+        request.setQueryString("user_code=" + userCode);
+        assertRedirectsToLogin();
+        assertEquals(CAS_SCHEME + "://" + CAS_SERVER + "/cas" + OAuth20Constants.BASE_OAUTH20_URL + '/' + OAuth20Constants.DEVICE_AUTHZ_URL
+            + "?user_code=" + userCode, oauthDistributedSessionStore.get(request, OAuth20Constants.SESSION_ATTRIBUTE_REQUESTED_URL).orElseThrow());
+    }
+
     @Test
     void verifyAjaxRequestIsRefused() throws Throwable {
         request.addHeader("X-Requested-With", "XMLHttpRequest");

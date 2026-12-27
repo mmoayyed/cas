@@ -135,11 +135,32 @@ Protocol behavior (token errors, resource indicators, discovery, DPoP, client ID
   for OIDC, which also refuses the session profile for `prompt=login` or an authentication older than `max_age`). It uses the
   profile under `SESSION_ATTRIBUTE_AUTHENTICATED_PROFILE` only when its `oauthClientId` matches the client of the request
   (case-sensitive, as client lookup is; a request without a client takes any) and a live TGT cookie comes with the request,
-  or the authentication was stateless. Otherwise it saves the request under `SESSION_ATTRIBUTE_REQUESTED_URL` (a `POST` as
-  the `GET` URL with its parameters) and redirects to the login with `oauthCasClientRedirectActionBuilder`; an AJAX request
-  (`X-Requested-With: XMLHttpRequest` only) gets `401` with `Bearer realm="CAS"` and is not saved, as does any request
-  `isResumableAfterLogin` refuses: a `POST` whose parameters must not end up in a URL, such as the CIBA approval
-  (`userCode`, `_csrf`) in the OIDC override.
+  or the authentication was stateless. Otherwise it saves the request under `SESSION_ATTRIBUTE_REQUESTED_URL` and
+  redirects to the login with `oauthCasClientRedirectActionBuilder`. One hook decides how each endpoint resumes,
+  `getLoginResumption` (`LoginResumption`): an AJAX request (`X-Requested-With: XMLHttpRequest` only) is `NONE` (`401`
+  with `Bearer realm="CAS"`, not saved), as is a non-`GET` to the CIBA verification link in the OIDC override (the view
+  posts the approval with `$.ajax`, `userCode` and `_csrf`); a `GET` (authorize, consent Allow/Deny links, device form,
+  CIBA verification view) and a `POST` to an authorization endpoint (`authorize`, OIDC `oidcAuthorize`, by
+  `isAuthorizationRequest`) are `WITH_PARAMETERS` (a `POST` saved as the `GET` URL with its parameters); any other
+  request (the device approval `POST` with `usercode`/`approvaltoken`) is `WITHOUT_PARAMETERS`: it resumes at the `GET`
+  of its own path without a query. The saved URL and the login's service are both built from the `ResumedRequest`
+  wrapper, which drops `client_secret`, `client_assertion` and `code_verifier` (query and parameters) and, for
+  `WITHOUT_PARAMETERS`, every parameter: `compute(request)` copies every request parameter into the service URL, so
+  filtering only the saved URL would still put the body into the login URL. A new endpoint behind this interceptor
+  gets its rule there, never a separate check (`OAuth20CasAuthenticationInterceptorTests.verifySecretsAreNotSaved`,
+  `verifyDeviceApprovalPostResumesWithoutParameters`, `OidcCasAuthenticationInterceptorTests.verifyLoginResumptionOfEachEndpoint`).
+- Client authenticators tell authentication throttling when they verified a credential of the client, so that token
+  requests (which name no username, so are keyed on the client address alone) earn the address concurrency factor
+  (`AuthenticatedClientAddresses`): `OAuth20ClientIdClientSecretAuthenticator` (and its PKCE and OIDC subclasses) only
+  for confidential clients (`isClientCredentialVerified`; a public client is accepted with any secret, and the refresh
+  token authenticator returns false), `OidcJwtAuthenticator` and `OAuth20X509Authenticator`, each with
+  `ThrottledSubmissionHandlerInterceptor.markClientAuthenticationSuccess(request)`, never `markAuthenticationSuccess`
+  with the client id: the authenticated-username set clears the failures of the request's `username` parameter, so a
+  valid client plus `username=<client id>` would clear a user's failures. Without the mark an address stays at
+  `threshold` concurrent token requests forever; login-flow requests (`ThrottledRequestFilter.isLoginFlowRequest`) never
+  get the factor, whatever the address showed. The client id never becomes a throttle username at the token
+  endpoint (the OAuth throttle filter names none, only the `username` parameter of the password grant does), so it never
+  becomes an account key (`OAuth20HandlerInterceptorAdapterTests.ClientAddressConcurrencyTests`).
 - The service is `OAuth20CasCallbackUrlResolver.compute(request)`: `callbackAuthorize` plus the request parameters plus
   `client_name=CasOAuthClient`, byte for byte what pac4j sent, so tickets, service registry patterns and puppeteer
   assertions keep matching. The callback validates the ticket for `computeServiceForTicket(request)` (the raw query minus

@@ -46,10 +46,16 @@ description: "Services manager and service registries: lookups vs loads, caching
   `DefaultLogoutRedirectionStrategy` looks the service up only when `cas.logout.follow-service-redirects` is on, then asks
   the chained single logout URL builders `supports(...)` instead of `isServiceAuthorized(...)`, which looks the service up
   again in every builder. Build new logout checks on the result already resolved; crawlers sending
-  `/logout?service=<unknown>` pay for every lookup. Only `http`/`https` services are followed or receive single logout
-  messages through the original-URL fallback of `BaseSingleLogoutServiceLogoutUrlBuilder`, whatever the registry or
-  the URL validator (Commons `UrlValidator` accepts `ftp`) would allow: `casPropagateLogoutView` sets
-  `window.location` to the redirect, so a script scheme matched by a broad `serviceId` would run in the CAS origin.
+  `/logout?service=<unknown>` pay for every lookup. Only `http`/`https` services receive single logout messages through
+  the original-URL fallback of `BaseSingleLogoutServiceLogoutUrlBuilder` (messages cannot be posted to an app scheme),
+  whatever the registry or the URL validator (Commons `UrlValidator` accepts `ftp`) would allow. The logout redirect
+  (`HttpRequestUtils.isNavigableUrl` in `cas-server-core-util-api`, shared with OIDC logout and dynamic registration) follows any scheme that leaves the page, custom app schemes
+  (`myapp://callback`) included, and refuses `javascript`, `data`, `vbscript`, `blob`, `file`, `about` and URLs without a
+  scheme, after removing control characters and whitespace the way browsers do (`java\tscript:`): `casPropagateLogoutView`
+  sets `window.location` to the redirect (a Thymeleaf JavaScript-inlined string, so quoting is safe and only the scheme
+  matters), where a script scheme matched by a broad `serviceId` would run in the CAS origin. The webflow redirect goes
+  through CAS's own `ExternalRedirectAction` (a plain `Location` header); Spring Web Flow's external redirect would make a
+  non-http(s) URL context-relative.
 
 ## Loading at startup and on refresh
 

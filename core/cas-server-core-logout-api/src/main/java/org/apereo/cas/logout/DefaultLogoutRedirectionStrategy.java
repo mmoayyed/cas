@@ -8,13 +8,13 @@ import org.apereo.cas.logout.slo.SingleLogoutServiceLogoutUrlBuilder;
 import org.apereo.cas.services.CasRegisteredService;
 import org.apereo.cas.services.ServicesManager;
 import org.apereo.cas.util.function.FunctionUtils;
+import org.apereo.cas.util.http.HttpRequestUtils;
 import org.apereo.cas.web.support.ArgumentExtractor;
 import org.apereo.cas.web.support.WebUtils;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import lombok.val;
 import org.apache.commons.lang3.StringUtils;
-import org.apache.commons.lang3.Strings;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
@@ -62,19 +62,21 @@ public class DefaultLogoutRedirectionStrategy implements LogoutRedirectionStrate
     }
 
     /**
-     * Whether the logout request may redirect to the service. Only an {@code http} or {@code https} URL is followed,
-     * whatever the registered service accepts: the logout views send the browser to it from a script, where a
-     * {@code javascript:} or {@code data:} URL would run in the CAS origin. The service is looked up once and the single
-     * logout URL builders are asked whether they support it, rather than through their {@code isServiceAuthorized},
-     * which looks the service up again in every builder.
+     * Whether the logout request may redirect to the service. The original URL of the service must name a scheme, and not
+     * one that runs or loads content in the page instead of leaving it ({@link HttpRequestUtils#isNavigableUrl(String)}): the
+     * logout views send the browser to it from a script, where a {@code javascript:} or {@code data:} URL would run in the
+     * CAS origin. Other schemes, such as the {@code myapp://callback} of a native application, are followed when the
+     * registered service accepts them. The service is looked up once and the single logout URL builders are asked whether
+     * they support it, rather than through their {@code isServiceAuthorized}, which looks the service up again in every
+     * builder.
      *
      * @param service the service
      * @param request the request
-     * @return true if the service is an http(s) URL of a registered CAS service the builders support
+     * @return true if the service is a navigable URL of a registered CAS service the builders support
      */
     protected boolean isServiceAuthorizedForRedirect(final WebApplicationService service, final HttpServletRequest request) {
-        if (!Strings.CI.startsWithAny(service.getOriginalUrl(), "http://", "https://")) {
-            LOGGER.debug("Cannot redirect to [{}] given it is not an http(s) URL", service);
+        if (!HttpRequestUtils.isNavigableUrl(service.getOriginalUrl())) {
+            LOGGER.debug("Cannot redirect to [{}] given it names no scheme or a scheme that runs in the page", service);
             return false;
         }
         val registeredService = servicesManager.findServiceBy(service);

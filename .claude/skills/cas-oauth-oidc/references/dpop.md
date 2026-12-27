@@ -53,7 +53,8 @@ Part of the `cas-oauth-oidc` skill; read its SKILL.md first.
   assertion `jti` (unlike `OidcJwtAuthenticator` for client assertions); `oidc-jwt-bearer` still sends a random one.
 - Dynamic registration accepts `policy_uri` and `tos_uri` only as `http`/`https` URLs with a host (they become links on the
   consent page; the logo is only an `img` source and is not checked for its scheme), and `post_logout_redirect_uris` only
-  when `OAuth20Utils.isNavigableUrl` accepts them (no `javascript`, `data` or `vbscript` scheme; fragments are fine) and
+  when `HttpRequestUtils.isNavigableUrl` accepts them (the one rule CAS logout shares: a scheme is required, and `javascript`,
+  `data`, `vbscript`, `blob`, `file` and `about` are refused after control/whitespace/format characters are removed; fragments are fine) and
   they hold no comma (they are stored as one comma-separated `logoutUrl` and split again); the logout endpoint follows a
   requested `post_logout_redirect_uri` only through the same check; in open mode the logo and
   policy hosts must also be redirect URI hosts. Templates render client and MDUI information or privacy links only through

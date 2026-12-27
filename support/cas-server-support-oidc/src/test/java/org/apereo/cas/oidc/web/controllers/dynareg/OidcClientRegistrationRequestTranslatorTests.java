@@ -54,7 +54,8 @@ class OidcClientRegistrationRequestTranslatorTests {
 
         /**
          * The policy and terms of service URIs are links on the consent page, so only web URLs are accepted, whatever host
-         * they name; post logout redirect URIs may use any scheme, private-use ones included, but one that runs script.
+         * they name; post logout redirect URIs may use any scheme, private-use ones included, but one that runs script or reads
+         * local resources, however it is written.
          *
          * @throws Throwable the throwable
          */
@@ -74,7 +75,9 @@ class OidcClientRegistrationRequestTranslatorTests {
             }
             val postLogout = new OidcClientRegistrationRequest();
             postLogout.setRedirectUris(List.of("https://apereo.github.io"));
-            for (val logoutUri : List.of("javascript:alert(1)", "https://apereo.github.io/bye,javascript:alert(1)")) {
+            for (val logoutUri : List.of("javascript:alert(1)", "https://apereo.github.io/bye,javascript:alert(1)", " JavaScript:alert(1)",
+                "java\tscript:alert(1)", "\u0000javascript:alert(1)", "javascript\u200b:alert(1)", "vbscript:msgbox(1)",
+                "blob:https://apereo.github.io/6b8b", "file:///etc/passwd", "about:blank", "//apereo.github.io/bye", "apereo.github.io/bye")) {
                 postLogout.setPostLogoutRedirectUris(List.of("https://apereo.github.io/bye", logoutUri));
                 assertThrows(IllegalArgumentException.class,
                     () -> oidcClientRegistrationRequestTranslator.translate(postLogout, Optional.empty()), logoutUri);
@@ -82,7 +85,7 @@ class OidcClientRegistrationRequestTranslatorTests {
 
             val registrationRequest = new OidcClientRegistrationRequest();
             registrationRequest.setRedirectUris(List.of("https://apereo.github.io"));
-            registrationRequest.setPostLogoutRedirectUris(List.of("https://apereo.github.io/#/bye", "com.example.app:/logout"));
+            registrationRequest.setPostLogoutRedirectUris(List.of("https://apereo.github.io/#/bye", "com.example.app:/logout", "myapp://callback"));
             registrationRequest.setTermsOfUseUri("https://apereo.github.io/tos");
             registrationRequest.setPolicyUri("https://apereo.github.io/policy");
             val registeredService = oidcClientRegistrationRequestTranslator.translate(registrationRequest, Optional.empty());

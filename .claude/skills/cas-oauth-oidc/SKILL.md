@@ -125,17 +125,43 @@ Read the file for the area you touch before changing or reviewing it; its rules 
   compares the profile it leaves in `REQUEST_ATTRIBUTE_AUTHENTICATED_PROFILE` with the request's principal id exactly,
   answering `403` otherwise (also for the `/**/oidcCiba/...` mappings the interceptor does not cover). The request
   principal is resolved from the hint (`login_hint=casuser@apereo.org` gives principal id `casuser@apereo.org`), so the
-  profile matches when its id equals the request principal id or a value of one of the profile attributes named by
-  `cas.authn.oidc.ciba.verification.principal-attributes` (default `email`) does, exactly, case included; a pairwise or
-  attribute `sub` in `id_token_hint` matches neither and fails closed. The POST is also CSRF-protected
+  profile matches when its id equals the request principal id, a value of one of the profile attributes named by
+  `cas.authn.oidc.ciba.verification.principal-attributes` (default `email`) does, or, for a request named by
+  `id_token_hint`/`login_hint_token` only, the subject CAS issues to the link's client for the signed-in user equals the
+  hint's raw `sub` (`OidcCibaRequest.ATTRIBUTE_HINTED_SUBJECT`, an authentication attribute of the request, kept by
+  `OidcCibaRequestCompactor` as an optional last field) (`determinePrincipalForClient`), exactly, case included. Never
+  compare the client subject with a `login_hint`: with a username attribute provider (nickname), the user whose value is
+  `bob` would approve `login_hint=bob` meant for someone else. Neither hint is a subject CAS issued: a `login_hint_token`
+  `sub` is whatever the client signed. So the tokens are always issued for the approving user, never for the principal the
+  hint resolved to: `determineApprovingPrincipal` returns the client principal of the signed-in user (id = username for
+  the client, attributes = CAS principal attributes merged with the released ones) and the controller replaces the
+  request's principal with it (`OidcCibaRequest.approvedBy`, keeping the request's authentication attributes) before
+  every delivery handler; poll and ping store that request with `updateTicket`
+  (`OidcCibaControllerTests.verifyTokensAreIssuedForApprovingUser`: Mallory whose nickname is `bob` approves a
+  `sub=bob` request and gets tokens with her own attributes). That subject is computed
+  forward, never reversed (pairwise cannot be): the CAS principal of the profile's TGT (`TicketGrantingTicket` profile
+  attribute; stateless: the `Principal` attribute; else the profile), the client's attribute release policy, then its
+  username attribute provider, as `DefaultCentralAuthenticationService` does at service ticket validation, which is where
+  ID token subjects come from (the access token principal is already the provider's username; the ID token generator
+  applies no provider). The profile id itself may be another client's pairwise id, because the verification link has no
+  `client_id` and the interceptor accepts any client's profile, so never compute from it when the TGT is there. A
+  `StaticRegisteredServiceUsernameProvider` names everyone alike and never matches a hinted subject. Sending the email still needs the
+  attribute repository to resolve the hinted subject (`Principal does not contain required attributes`), which a
+  pairwise id usually is not. The POST is also CSRF-protected
   (`oidcProtocolEndpointConfigurer.getCsrfProtectedEndpoints`), and the link's client id must be the request's, since
-  tokens go to the link's client. A POST to the link without a CAS login is `401`, never saved and redirected:
-  `OAuth20CasAuthenticationInterceptor` saves a non-GET request as a GET URL with its body parameters (fine for the
-  authorize endpoint), which would put `userCode` and `_csrf` in history and logs; `OidcCasAuthenticationInterceptor
-  .isResumableAfterLogin` refuses it (`OidcRequestSupport.isCibaVerificationRequest`). `oidc-login-ciba` signs in as
+  tokens go to the link's client. A POST to the link without a CAS login is `401`, never saved and redirected
+  (`OidcCasAuthenticationInterceptor.getLoginResumption`, see `cas-oauth-oidc-authentication`). `oidc-login-ciba` signs in as
   `casuser` (JSON attribute repository: `email=casuser@apereo.org`) for `login_hint=casuser@apereo.org` and shows
   `otheruser` (other id and email) refused; a stub attribute repository gives every user the same email, so it cannot
-  show a refusal. `OidcCibaControllerTests.verifyOnlyRequestedUserApprovesRequest`, `verifyRequestedUserMatchedByEmailAttribute`.
+  show a refusal. `OidcCibaControllerTests.verifyOnlyRequestedUserApprovesRequest`, `verifyRequestedUserMatchedByEmailAttribute`,
+  `verifyRequestedUserMatchedByPairwiseSubject`, `verifyRequestedUserMatchedByAttributeSubject`.
+- CIBA `login_hint_token` (`OidcCibaController.verifyLoginHintToken`): CIBA Core leaves its format to the deployment
+  (7.1) and asks that it be signed by its issuer (14); CAS reads it as a JWT signed by the client whose `sub` names the
+  user, verified like the client's request objects through `OAuth20RequestParameterResolver.resolveJwtRequestParameters`
+  (client `jwks`, HMAC with client secrets in the OIDC resolver, JWE to CAS decrypted, `alg: none` refused). Unverifiable
+  or no `sub` is `invalid_request` ("Login hint token cannot be verified"), a past `exp` (plus skew) is
+  `expired_login_hint_token` (CIBA 13). It used to parse `getLoginHint()` unverified, so the token never named anyone
+  (`OidcCibaControllerTests.verifyLoginHintToken`).
 - CIBA signed authentication requests (`OidcCibaController.validateRequestObject`): asymmetric only, `iss` = client,
   `aud` contains the issuer, `exp`/`iat`/`nbf`/`jti` required, within the OIDC core skew, `iat` not in the future,
   exp − iat and exp − nbf at most 60 minutes (FAPI CIBA), `jti` kept as a transient session ticket until exp + skew;

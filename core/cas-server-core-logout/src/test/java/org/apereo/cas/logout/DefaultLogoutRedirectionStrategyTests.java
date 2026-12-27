@@ -20,6 +20,8 @@ import org.apereo.cas.services.RegisteredServiceTestUtils;
 import org.apereo.cas.services.ServicesManager;
 import org.apereo.cas.test.CasTestExtension;
 import org.apereo.cas.util.MockRequestContext;
+import org.apereo.cas.util.RandomUtils;
+import org.apereo.cas.util.http.HttpRequestUtils;
 import org.apereo.cas.util.spring.boot.SpringBootTestAutoConfigurations;
 import org.apereo.cas.web.UrlValidator;
 import org.apereo.cas.web.support.ArgumentExtractor;
@@ -182,28 +184,61 @@ class DefaultLogoutRedirectionStrategyTests {
             verify(mockServicesManager).findServiceBy(any(Service.class));
         }
 
+        /**
+         * The browser is sent after logout to a registered service whose URL names a scheme that leaves the page, such as
+         * the custom scheme of a native application or {@code https}, but never to one that runs or loads content in the
+         * CAS origin or reads local resources, however the scheme is written: in another case, or with the control
+         * characters and whitespace that browsers drop from it. A URL without a scheme is refused too. A refused URL is
+         * not looked up.
+         */
         @Test
-        void verifyNoRedirectToServiceThatIsNotHttp() throws Throwable {
+        void verifyRedirectOnlyToNavigableUrls() throws Throwable {
             val mockServicesManager = mock(ServicesManager.class);
-            when(mockServicesManager.findServiceBy(any(Service.class))).thenReturn(RegisteredServiceTestUtils.getRegisteredService(".+"));
             val builder = new ChainingSingleLogoutServiceLogoutUrlBuilder(
                 List.of(new DefaultSingleLogoutServiceLogoutUrlBuilder(mockServicesManager, urlValidator)));
             val strategy = new DefaultLogoutRedirectionStrategy(argumentExtractor, casProperties,
                 builder, webApplicationServiceFactory, mockServicesManager);
-            for (val serviceId : List.of("javascript:alert(document.domain)", "data:text/html,logout", "ftp://ftp.example.org/logout")) {
+            val refused = List.of(
+                "javascript:alert(document.domain)", "JavaScript:alert(1)", " javascript:alert(1)", "java\tscript:alert(1)",
+                "java\nscript:alert(1)", "\u0000javascript:alert(1)", "javascript\u200b:alert(1)", "j a v a s c r i p t:alert(1)",
+                "data:text/html,logout", "DATA:text/html;base64,PHNjcmlwdD4=", "vbscript:msgbox(1)", "VBScript:msgbox(1)",
+                "blob:https://app.example.org/6b8b4567", "file:///etc/passwd", "FILE://server/share", "about:blank",
+                "//evil.example.org/logout", "/cas/login", "evil.example.org/logout", ":myapp", "1app://callback");
+            for (val serviceId : refused) {
                 val context = getMockRequestContext();
                 context.setParameter("targetParam", serviceId);
                 val response = strategy.handle(context.getHttpServletRequest(), context.getHttpServletResponse());
                 assertTrue(response.getLogoutRedirectUrl().isEmpty(), serviceId);
                 assertTrue(response.getService().isEmpty(), serviceId);
+                assertFalse(HttpRequestUtils.isNavigableUrl(serviceId), serviceId);
             }
             verifyNoInteractions(mockServicesManager);
 
-            val serviceId = "HTTPS://%s.example.org/logout".formatted(UUID.randomUUID());
             when(mockServicesManager.findServiceBy(any(Service.class))).thenReturn(RegisteredServiceTestUtils.getRegisteredService(".+"));
+            for (val serviceId : List.of("myapp://callback", "com.example.app:/oauth/logout", "MyApp+X.v2://logout?done=true",
+                "HTTPS://%s.example.org/logout".formatted(UUID.randomUUID()), "https://app.example.org/logout#javascript:x")) {
+                val context = getMockRequestContext();
+                context.setParameter("targetParam", serviceId);
+                val response = strategy.handle(context.getHttpServletRequest(), context.getHttpServletResponse());
+                assertEquals(serviceId, response.getLogoutRedirectUrl().orElseThrow(), serviceId);
+                assertEquals(serviceId, response.getService().orElseThrow().getOriginalUrl(), serviceId);
+            }
+        }
+
+        /**
+         * A custom scheme is followed only for a registered service that accepts it.
+         */
+        @Test
+        void verifyRedirectToRegisteredCustomScheme() throws Throwable {
+            val serviceId = "app%s://callback".formatted(RandomUtils.randomAlphabetic(8).toLowerCase(Locale.ENGLISH));
             val context = getMockRequestContext();
             context.setParameter("targetParam", serviceId);
-            assertEquals(serviceId, strategy.handle(context.getHttpServletRequest(), context.getHttpServletResponse()).getLogoutRedirectUrl().orElseThrow());
+            assertTrue(defaultLogoutRedirectionStrategy.handle(context.getHttpServletRequest(), context.getHttpServletResponse())
+                .getLogoutRedirectUrl().isEmpty());
+
+            servicesManager.save(RegisteredServiceTestUtils.getRegisteredService(serviceId));
+            assertEquals(serviceId, defaultLogoutRedirectionStrategy.handle(context.getHttpServletRequest(), context.getHttpServletResponse())
+                .getLogoutRedirectUrl().orElseThrow());
         }
     }
 
