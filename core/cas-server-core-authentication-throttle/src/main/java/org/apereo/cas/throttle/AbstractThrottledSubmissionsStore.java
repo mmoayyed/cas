@@ -9,6 +9,7 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import lombok.val;
 import org.apache.commons.lang3.Strings;
+import org.jspecify.annotations.Nullable;
 
 /**
  * This is {@link AbstractThrottledSubmissionsStore}, which decides whether a submission throttles and which records
@@ -39,11 +40,12 @@ public abstract class AbstractThrottledSubmissionsStore<T extends ThrottledSubmi
      * Stores that other requests or nodes change at the same time do both as one.
      *
      * @param submission the failure, without a lock
-     * @param reserved   whether the attempt was counted when it was reserved
+     * @param reservedAt when the attempt was reserved, or null when it was not
      */
     @Override
-    public void recordFailure(final T submission, final boolean reserved) {
-        put(ThrottledSubmissionsStore.mergedFailure(submission, get(submission.getKey()), getFailureRange(submission), reserved));
+    public void recordFailure(final T submission, final @Nullable ZonedDateTime reservedAt) {
+        put(ThrottledSubmissionsStore.mergedFailure(submission, get(submission.getKey()), getFailureRange(submission),
+            reservedAt, getReservationTimeout()));
     }
 
     /**
@@ -56,7 +58,8 @@ public abstract class AbstractThrottledSubmissionsStore<T extends ThrottledSubmi
      */
     @Override
     public boolean reserve(final T submission, final int threshold) {
-        val reserved = ThrottledSubmissionsStore.reserved(submission, get(submission.getKey()), threshold, getFailureRange(submission));
+        val reserved = ThrottledSubmissionsStore.reserved(submission, get(submission.getKey()), threshold,
+            getFailureRange(submission), getReservationTimeout());
         if (reserved == null) {
             return false;
         }
@@ -73,7 +76,7 @@ public abstract class AbstractThrottledSubmissionsStore<T extends ThrottledSubmi
     @Override
     public void giveBack(final T submission) {
         Optional.ofNullable(get(submission.getKey())).ifPresent(existing ->
-            Optional.ofNullable(ThrottledSubmissionsStore.givenBack(existing, getFailureRange(submission)))
+            Optional.ofNullable(ThrottledSubmissionsStore.givenBack(existing, submission.getValue(), getReservationTimeout()))
                 .ifPresentOrElse(this::put, () -> remove(submission.getKey())));
     }
 
@@ -134,6 +137,55 @@ public abstract class AbstractThrottledSubmissionsStore<T extends ThrottledSubmi
     }
 
     /**
+     * How many attempts of a client address alone may be in progress at once, failed ones in the window included, for
+     * an address that authenticated on this node not long ago, or not: the threshold times the address concurrency
+     * factor (see {@link #getConcurrencyCap(int, int)}) once the address authenticated and as long as the open window of
+     * its key counts no failure, and the threshold otherwise. A first burst of guesses from an address that never
+     * authenticated thus gets no more attempts through than the threshold, while everyone behind an address that
+     * proved valid credentials may make attempts at once. The key's record is read only for an address that
+     * authenticated.
+     *
+     * @param casProperties the CAS properties
+     * @param authenticated whether the address showed valid credentials on this node not long ago (see {@link AuthenticatedClientAddresses})
+     * @param record        reads the current record of the key of the address alone, if any
+     * @param at            when the attempt is made
+     * @return the cap
+     */
+    public static int getAddressConcurrencyCap(final CasConfigurationProperties casProperties, final boolean authenticated,
+                                               final Supplier<@Nullable ThrottledSubmission> record, final Instant at) {
+        val failure = casProperties.getAuthn().getThrottle().getFailure();
+        if (!authenticated) {
+            return failure.getThreshold();
+        }
+        val current = record.get();
+        val failed = current != null && current.getFailures() > 0
+            && ThrottledSubmissionsStore.getWindowEnd(current, getFailureRange(casProperties, current)).isAfter(at);
+        return failed ? failure.getThreshold() : getConcurrencyCap(failure.getThreshold(), failure.getAddressConcurrencyFactor());
+    }
+
+    /**
+     * How long a bucket of attempts in progress lasts (see {@link ThrottledSubmissionsStore#getPending(ThrottledSubmission,
+     * Instant, Duration)}): the reservation timeout, and at least a second.
+     *
+     * @return the reservation timeout
+     */
+    protected Duration getReservationTimeout() {
+        return getReservationTimeout(casProperties);
+    }
+
+    /**
+     * How long a bucket of attempts in progress lasts under the given properties: the reservation timeout, and at least a
+     * second. An attempt in progress counts for at least that long after it was reserved, and at most twice as long.
+     *
+     * @param casProperties the CAS properties
+     * @return the reservation timeout
+     */
+    public static Duration getReservationTimeout(final CasConfigurationProperties casProperties) {
+        val timeout = Beans.newDuration(casProperties.getAuthn().getThrottle().getFailure().getReservationTimeout());
+        return timeout.compareTo(Duration.ofSeconds(1)) < 0 ? Duration.ofSeconds(1) : timeout;
+    }
+
+    /**
      * The submission with its username key, the username as throttling compares usernames, which stores keep with the
      * record so that a username's records can be looked up by it.
      *
@@ -146,14 +198,14 @@ public abstract class AbstractThrottledSubmissionsStore<T extends ThrottledSubmi
     }
 
     /**
-     * How long a record written now can live at most: the longer of the failure range and the longest lock window, and
-     * then as long as its locks are remembered.
+     * How long a record written now can live at most: the longest of the failure range, the longest lock window and twice
+     * the reservation timeout, and then as long as its locks are remembered.
      *
      * @return the longest lifetime of a record
      */
     protected Duration getRecordLifetime() {
         val account = Duration.ofSeconds(Math.max(1, casProperties.getAuthn().getThrottle().getFailure().getAccountRangeSeconds()));
-        return Stream.of(getLockWindow(casProperties, Integer.MAX_VALUE), getFailureRange(), account)
+        return Stream.of(getLockWindow(casProperties, Integer.MAX_VALUE), getFailureRange(), account, getReservationTimeout().multipliedBy(2))
             .max(Comparator.naturalOrder())
             .orElseThrow()
             .plus(getLockHistoryRetention());
@@ -261,35 +313,39 @@ public abstract class AbstractThrottledSubmissionsStore<T extends ThrottledSubmi
     }
 
     /**
-     * The time after which the submission can no longer throttle anyone, nor make a later lock grow: the end of its lock
-     * window, the end of the failure range after its last failure, or, for a key that was locked, the end of the time
-     * its locks are remembered, whichever comes later. Stores that expire records on their own use it.
+     * The time after which the submission can no longer throttle anyone, nor make a later lock grow, nor hold back
+     * attempts while others are in progress: the end of its lock window, the end of the failure range after its last
+     * failure, for a key that was locked, the end of the time its locks are remembered, or, for a key with attempts in
+     * progress, the end of the time they count, whichever comes later. Stores that expire records on their own use it.
      *
      * @param submission the submission
      * @return the time the submission can be dropped
      */
     protected Instant getExpirationInstant(final T submission) {
-        return getExpirationInstant(submission, getFailureRange(submission), getLockHistoryRetention());
+        return getExpirationInstant(submission, getFailureRange(submission), getLockHistoryRetention(), getReservationTimeout());
     }
 
     /**
-     * The time after which the submission can no longer throttle anyone, nor make a later lock grow, given the failure
-     * range and how long locks are remembered: the end of its lock window, the end of the failure range after its last
-     * failure, or, for a key that was locked, the end of the time its locks are remembered after the later of its lock
-     * and its last failure; whichever comes latest.
+     * The time after which the submission can no longer throttle anyone, nor make a later lock grow, nor hold back
+     * attempts while others are in progress, given the failure range, how long locks are remembered and the reservation
+     * timeout: the end of its lock window, the end of the failure range after its last failure, for a key that was
+     * locked, the end of the time its locks are remembered after the later of its lock and its last failure, or, for a
+     * key with attempts in progress, the end of the time they count; whichever comes latest.
      *
      * @param submission the submission
      * @param range      the failure range
      * @param history    how long locks are remembered
+     * @param timeout    the reservation timeout
      * @return the time the submission can be dropped
      */
-    protected static Instant getExpirationInstant(final ThrottledSubmission submission, final Duration range, final Duration history) {
+    protected static Instant getExpirationInstant(final ThrottledSubmission submission, final Duration range,
+                                                  final Duration history, final Duration timeout) {
         val lastFailure = submission.getValue().toInstant();
         val lockEnd = Optional.ofNullable(submission.getExpiration()).map(ZonedDateTime::toInstant);
         val historyEnd = Optional.of(history)
             .filter(retention -> retention.isPositive() && submission.getLocks() > 0)
             .map(retention -> lockEnd.filter(end -> end.isAfter(lastFailure)).orElse(lastFailure).plus(retention));
-        return Stream.of(lockEnd, Optional.of(lastFailure.plus(range)), historyEnd)
+        return Stream.of(lockEnd, Optional.of(lastFailure.plus(range)), historyEnd, ThrottledSubmissionsStore.getPendingEnd(submission, timeout))
             .flatMap(Optional::stream)
             .max(Comparator.naturalOrder())
             .orElseThrow();

@@ -75,11 +75,27 @@ public class ThrottleFailureProperties implements Serializable {
     private int accountRangeSeconds = 900;
 
     /**
-     * Factor of the failure threshold that caps the attempts of a client address alone, such as multifactor token
-     * submissions that name no username, that may be in progress at once, failed ones in the window included. Since
-     * everyone behind the address shares its attempts, they are not held back at the threshold itself, but a burst of
-     * attempts sent together cannot exceed this many times the threshold before the first of them fails. A factor below
-     * one counts as one.
+     * Factor of the failure threshold that caps attempts a client address shares among everyone behind it that may be in
+     * progress at once, failed ones in the window included, so that they are not held back at the threshold itself while
+     * a burst sent together still cannot exceed this many times the threshold before the first of them fails. It applies
+     * to the count of sign-ins that name a username, which every such sign-in from the address shares (each username is
+     * held back at the threshold on its own); to requests that name no username at endpoints other than the login flow,
+     * such as token requests of applications, once the address showed a valid client credential or token on the CAS node
+     * and as long as no failure of the address alone was counted since and the window counts none; and to failed
+     * administrative and MCP logins once a login from the address succeeded on the node and none failed since. Requests
+     * of the login flow that name no username, and the steps that follow a sign-in, such as multifactor token
+     * submissions, never get it. A factor below one counts as one.
      */
     private int addressConcurrencyFactor = 5;
+
+    /**
+     * How long an attempt is counted as in progress, at least, when it was counted before it was made but never
+     * settled, as when the request crashed or the CAS node that handled it was lost: such an attempt stops holding back
+     * further attempts after at least this long and at most twice as long, however many attempts are made in the
+     * meantime. Attempts in progress are counted in buckets of this length, and an attempt still in progress counts for
+     * at least this long, so it should outlast the longest request that authenticates, such as a slow directory or a
+     * multifactor push that waits for an answer. Values below a second count as a second.
+     */
+    @DurationCapable
+    private String reservationTimeout = "PT1M";
 }

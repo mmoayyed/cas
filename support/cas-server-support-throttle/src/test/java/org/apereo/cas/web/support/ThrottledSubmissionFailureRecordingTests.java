@@ -25,6 +25,7 @@ import org.apereo.cas.throttle.ThrottledSubmissionNotificationReceiver;
 import org.apereo.cas.throttle.ThrottledSubmissionsStatistics;
 import org.apereo.cas.util.EncodingUtils;
 import org.apereo.cas.util.InetAddressUtils;
+import org.apereo.cas.util.RandomUtils;
 import io.micrometer.core.instrument.MeterRegistry;
 import lombok.val;
 import org.apache.commons.lang3.StringUtils;
@@ -546,30 +547,102 @@ class ThrottledSubmissionFailureRecordingTests {
     }
 
     /**
-     * Attempts of a client address alone, such as multifactor token submissions, are shared by everyone behind the
-     * address, so they are held back only once the attempts in progress reach the address concurrency factor times the
-     * threshold, which still caps a burst of attempts sent together before the first of them fails.
+     * Attempts of a client address alone at an endpoint other than the login flow, such as token requests of OAuth
+     * clients, are held back at the threshold, however many arrive together, until a request from the address showed a
+     * valid client or token credential on this node: a sign-in from the address earns nothing. From then on everyone
+     * behind the address shares a multiple of the threshold, the address concurrency factor, which still caps a burst,
+     * until a failure of the address alone ends it. Attempts of the login flow that name no username, such as
+     * multifactor token submissions, are held back at the threshold whatever the address showed before.
      */
     @Test
     void verifyAddressAttemptsInProgressAreCappedByConcurrencyFactor() {
         val previous = ClientInfoHolder.getClientInfo();
         try {
-            val address = "10.93.0.1";
-            val attempts = IntStream.range(0, 3).mapToObj(_ -> newRequest(address)).toList();
-            attempts.forEach(attempt -> assertTrue(throttle.preHandle(attempt, new MockHttpServletResponse(), throttle)));
-            assertEquals(3, Objects.requireNonNull(throttleSubmissionStore.get(address)).getPending());
-            val refused = new MockHttpServletResponse();
-            assertFalse(throttle.preHandle(newRequest(address), refused, throttle));
-            assertEquals(429, refused.getStatus());
-            assertNull(Objects.requireNonNull(throttleSubmissionStore.get(address)).getExpiration());
-            attempts.forEach(attempt -> throttle.afterCompletion(attempt, newResponse(200), throttle, null));
-            assertNull(throttleSubmissionStore.get(address));
-            assertTrue(throttle.preHandle(newRequest(address), new MockHttpServletResponse(), throttle));
+            val address = "10.93.%s.%s".formatted(RandomUtils.nextInt(1, 255), RandomUtils.nextInt(1, 255));
+            assertCappedAtThreshold(newRequest(address), newRequest(address));
+
+            val login = newRequest(address);
+            login.addParameter(CasProtocolConstants.PARAMETER_USERNAME, "faramir");
+            assertTrue(throttle.preHandle(login, new MockHttpServletResponse(), throttle));
+            completeAuthentication(login, "faramir");
+            assertCappedAtThreshold(newRequest(address), newRequest(address));
+
+            val client = newRequest(address);
+            assertTrue(throttle.preHandle(client, new MockHttpServletResponse(), throttle));
+            ThrottledSubmissionHandlerInterceptor.markClientAuthenticationSuccess(client);
+            throttle.afterCompletion(client, newResponse(200), throttle, null);
+            assertCappedByConcurrencyFactor(address);
+            assertCappedAtThreshold(newLoginFlowRequest(address), newLoginFlowRequest(address));
+
+            val failing = newRequest(address);
+            assertTrue(throttle.preHandle(failing, new MockHttpServletResponse(), throttle));
+            ThrottledSubmissionHandlerInterceptor.markClientAuthenticationSuccess(failing);
+            throttle.afterCompletion(failing, newResponse(401), throttle, null);
+            throttleSubmissionStore.remove(address);
+            assertCappedAtThreshold(newRequest(address), newRequest(address));
+
             assertEquals(3, AbstractInMemoryThrottledSubmissionHandlerInterceptorAdapter.getConcurrencyCap(3, 0));
             assertEquals(Integer.MAX_VALUE, AbstractInMemoryThrottledSubmissionHandlerInterceptorAdapter.getConcurrencyCap(3, 1_000_000_000));
         } finally {
             ClientInfoHolder.setClientInfo(previous);
         }
+    }
+
+    /**
+     * Sign-ins of different users from one client address, as behind a network that shares an address, share the count
+     * of the address for failures whose username was not what failed, which holds back their attempts in progress only
+     * at the threshold times the address concurrency factor, whether or not anyone signed in from the address before;
+     * each username's own key holds back the guesses against that account at the threshold.
+     */
+    @Test
+    void verifySignInsOfAnAddressShareConcurrencyFactor() {
+        val previous = ClientInfoHolder.getClientInfo();
+        try {
+            val address = "10.99.%s.%s".formatted(RandomUtils.nextInt(1, 255), RandomUtils.nextInt(1, 255));
+            val signIns = IntStream.range(0, 3).mapToObj(index -> newSignInRequest(address, "user" + index)).toList();
+            signIns.forEach(signIn -> assertTrue(throttle.preHandle(signIn, new MockHttpServletResponse(), throttle)));
+            val unconfirmed = ThrottledSubmission.UNCONFIRMED_KEY_PREFIX + address;
+            assertEquals(3, Objects.requireNonNull(throttleSubmissionStore.get(unconfirmed)).getPending());
+            assertFalse(throttle.preHandle(newSignInRequest(address, "user3"), new MockHttpServletResponse(), throttle));
+            signIns.forEach(signIn -> throttle.afterCompletion(signIn, newResponse(200), throttle, null));
+            assertNull(throttleSubmissionStore.get(unconfirmed));
+        } finally {
+            ClientInfoHolder.setClientInfo(previous);
+        }
+    }
+
+    private static MockHttpServletRequest newSignInRequest(final String address, final String username) {
+        val request = newRequest(address);
+        request.addParameter(CasProtocolConstants.PARAMETER_USERNAME, username);
+        return request;
+    }
+
+    private static MockHttpServletRequest newLoginFlowRequest(final String address) {
+        val request = newRequest(address);
+        request.setRequestURI("/cas/login");
+        request.setServletPath("/login");
+        return request;
+    }
+
+    private void assertCappedAtThreshold(final MockHttpServletRequest first, final MockHttpServletRequest second) {
+        assertTrue(throttle.preHandle(first, new MockHttpServletResponse(), throttle));
+        val refused = new MockHttpServletResponse();
+        assertFalse(throttle.preHandle(second, refused, throttle));
+        assertEquals(429, refused.getStatus());
+        throttle.afterCompletion(first, newResponse(200), throttle, null);
+        assertNull(throttleSubmissionStore.get(first.getRemoteAddr()));
+    }
+
+    private void assertCappedByConcurrencyFactor(final String address) {
+        val attempts = IntStream.range(0, 3).mapToObj(_ -> newRequest(address)).toList();
+        attempts.forEach(attempt -> assertTrue(throttle.preHandle(attempt, new MockHttpServletResponse(), throttle)));
+        assertEquals(3, Objects.requireNonNull(throttleSubmissionStore.get(address)).getPending());
+        val refused = new MockHttpServletResponse();
+        assertFalse(throttle.preHandle(newRequest(address), refused, throttle));
+        assertEquals(429, refused.getStatus());
+        assertNull(Objects.requireNonNull(throttleSubmissionStore.get(address)).getExpiration());
+        attempts.forEach(attempt -> throttle.afterCompletion(attempt, newResponse(200), throttle, null));
+        assertNull(throttleSubmissionStore.get(address));
     }
 
     /**

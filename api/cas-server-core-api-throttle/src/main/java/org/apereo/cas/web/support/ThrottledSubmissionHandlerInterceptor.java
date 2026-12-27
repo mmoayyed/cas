@@ -38,6 +38,11 @@ public interface ThrottledSubmissionHandlerInterceptor extends AsyncHandlerInter
     String REQUEST_ATTRIBUTE_FAILED_USERNAMES = "casThrottledFailedUsernames";
 
     /**
+     * Request attribute that marks a request whose client or token credential was verified.
+     */
+    String REQUEST_ATTRIBUTE_CLIENT_AUTHENTICATION_SUCCESS = "casThrottledClientAuthenticationSuccess";
+
+    /**
      * Mark the request as a failed authentication attempt, for endpoints that must answer a failed
      * attempt with a status other than {@code 401}, such as a SOAP fault.
      *
@@ -72,6 +77,31 @@ public interface ThrottledSubmissionHandlerInterceptor extends AsyncHandlerInter
     }
 
     /**
+     * Mark the request as one whose client or token credential was verified, such as the secret, client assertion or
+     * certificate of a confidential OAuth client, or a valid access token or JWT presented to an application endpoint.
+     * The mark names no username: a client id is never matched against the username a request names, so verifying a
+     * client clears no failures of any user, however the request names one. It only tells throttling that the client
+     * address showed a valid client or token credential, so that attempts of that address alone at application
+     * endpoints may be in progress at the address concurrency factor rather than at the threshold; attempts of the
+     * login flow, such as multifactor token submissions, never are.
+     *
+     * @param request the request
+     */
+    static void markClientAuthenticationSuccess(final HttpServletRequest request) {
+        request.setAttribute(REQUEST_ATTRIBUTE_CLIENT_AUTHENTICATION_SUCCESS, Boolean.TRUE);
+    }
+
+    /**
+     * Whether the request was marked as one whose client or token credential was verified.
+     *
+     * @param request the request
+     * @return true if marked
+     */
+    static boolean isClientAuthenticationSuccess(final HttpServletRequest request) {
+        return Boolean.TRUE.equals(request.getAttribute(REQUEST_ATTRIBUTE_CLIENT_AUTHENTICATION_SUCCESS));
+    }
+
+    /**
      * The usernames that successful authentications of the request established.
      *
      * @param request the request
@@ -87,8 +117,9 @@ public interface ThrottledSubmissionHandlerInterceptor extends AsyncHandlerInter
     /**
      * Mark the request with the usernames of the username and password credentials that failed to authenticate in it,
      * so that throttling counts a failure of the request under the username the request names only when that username
-     * is one of them, and under the client address alone otherwise, such as for a multifactor token submission that
-     * names a username the token form never checks.
+     * is one of them, and under the client address alone otherwise, such as for a credential other than a password sent
+     * with a username its form never checks; a later step of a sign-in in the login flow is keyed by the principal of
+     * that sign-in instead, whatever username it sends.
      *
      * @param request   the request
      * @param usernames the usernames whose username and password failed to authenticate

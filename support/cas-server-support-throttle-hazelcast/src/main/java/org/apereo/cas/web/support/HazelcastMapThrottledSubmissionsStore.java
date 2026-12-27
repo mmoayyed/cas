@@ -86,12 +86,13 @@ public class HazelcastMapThrottledSubmissionsStore<T extends ThrottledSubmission
      * their classpath and would drop the entry's own time to live.
      *
      * @param submission the failure, without a lock
-     * @param reserved   whether the attempt was counted when it was reserved
+     * @param reservedAt when the attempt was reserved, or null when it was not
      */
     @Override
-    public void recordFailure(final T submission, final boolean reserved) {
+    public void recordFailure(final T submission, final @Nullable ZonedDateTime reservedAt) {
         withKeyLocked(submission.getKey(), () -> {
-            put(ThrottledSubmissionsStore.mergedFailure(submission, get(submission.getKey()), getFailureRange(submission), reserved));
+            put(ThrottledSubmissionsStore.mergedFailure(submission, get(submission.getKey()), getFailureRange(submission),
+                reservedAt, getReservationTimeout()));
             return null;
         });
     }
@@ -106,7 +107,8 @@ public class HazelcastMapThrottledSubmissionsStore<T extends ThrottledSubmission
     @Override
     public boolean reserve(final T submission, final int threshold) {
         return Boolean.TRUE.equals(withKeyLocked(submission.getKey(), () -> {
-            val reserved = ThrottledSubmissionsStore.reserved(submission, get(submission.getKey()), threshold, getFailureRange(submission));
+            val reserved = ThrottledSubmissionsStore.reserved(submission, get(submission.getKey()), threshold,
+                getFailureRange(submission), getReservationTimeout());
             if (reserved != null) {
                 put(reserved);
             }
@@ -123,7 +125,7 @@ public class HazelcastMapThrottledSubmissionsStore<T extends ThrottledSubmission
     public void giveBack(final T submission) {
         withKeyLocked(submission.getKey(), () -> {
             Optional.ofNullable(get(submission.getKey())).ifPresent(existing ->
-                Optional.ofNullable(ThrottledSubmissionsStore.givenBack(existing, getFailureRange(submission)))
+                Optional.ofNullable(ThrottledSubmissionsStore.givenBack(existing, submission.getValue(), getReservationTimeout()))
                     .ifPresentOrElse(this::put, () -> remove(submission.getKey())));
             return null;
         });

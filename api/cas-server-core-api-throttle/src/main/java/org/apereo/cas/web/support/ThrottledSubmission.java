@@ -35,7 +35,8 @@ public class ThrottledSubmission implements Serializable {
 
     /**
      * Prefix of the keys that count, per client address, the failures of requests that named a username whose username
-     * and password were not what failed, such as multifactor token submissions with a username sent along.
+     * and password were not what failed, such as a credential other than a password sent with a username that its form
+     * never checks.
      */
     public static final String UNCONFIRMED_KEY_PREFIX = "unconfirmed;";
 
@@ -89,16 +90,23 @@ public class ThrottledSubmission implements Serializable {
 
     /**
      * How many attempts of the key are in progress: counted when they started, before they could fail, and not yet
-     * settled as a failure or given back. They hold back further attempts, but never throttle or lock the key.
+     * settled as a failure or given back. They hold back further attempts, but never throttle or lock the key. They are
+     * counted in two buckets of the reservation timeout, the current one, which starts at {@link #reservationBucket},
+     * and the one before it; this counts both, and {@link #previousPending} tells how many of them the bucket before
+     * counts. Once time moves past a bucket's successor, the attempts of that bucket no longer count, since a request
+     * that started that long ago has settled or never will, as one that crashed or whose node was lost.
      */
     private final int pending;
 
     /**
-     * When the newest of the attempts in progress was counted. Attempts in progress are dropped once no attempt was
-     * counted for the key for as long as its failure range, since a request that started that long ago has settled or
-     * never will, as one that crashed or whose node was lost.
+     * How many of the attempts in progress were counted in the bucket before the current one.
      */
-    private final ZonedDateTime lastReservation;
+    private final int previousPending;
+
+    /**
+     * When the current bucket of attempts in progress started: a multiple of the reservation timeout since the epoch.
+     */
+    private final ZonedDateTime reservationBucket;
 
     /**
      * The endpoint the last failure was submitted to.

@@ -4,8 +4,6 @@ import module java.base;
 import org.apereo.cas.configuration.CasConfigurationProperties;
 import org.apereo.cas.web.support.ThrottledSubmission;
 import org.apereo.cas.web.support.ThrottledSubmissionsStore;
-import com.github.benmanes.caffeine.cache.Cache;
-import com.github.benmanes.caffeine.cache.Caffeine;
 import io.micrometer.core.instrument.MeterRegistry;
 import lombok.AccessLevel;
 import lombok.Getter;
@@ -54,10 +52,6 @@ public class ClientAddressThrottle {
 
     private static final String REQUEST_ATTRIBUTE_RESERVED = ClientAddressThrottle.class.getName() + ".reserved.";
 
-    private static final int MAX_AUTHENTICATED_ADDRESSES = 10_000;
-
-    private static final Duration AUTHENTICATED_ADDRESS_LIFETIME = Duration.ofHours(1);
-
     private final CasConfigurationProperties casProperties;
 
     private final ObjectProvider<ThrottledSubmissionsStore> throttledSubmissionsStore;
@@ -70,10 +64,7 @@ public class ClientAddressThrottle {
     private final ThrottledSubmissionsStore<ThrottledSubmission> localThrottledSubmissionsStore =
         new ConcurrentThrottledSubmissionsStore(casProperties);
 
-    private final Cache<String, Boolean> authenticatedAddresses = Caffeine.newBuilder()
-        .maximumSize(MAX_AUTHENTICATED_ADDRESSES)
-        .expireAfterWrite(AUTHENTICATED_ADDRESS_LIFETIME)
-        .build();
+    private final AuthenticatedClientAddresses authenticatedAddresses = new AuthenticatedClientAddresses();
 
     /**
      * The client address of the request, as the audit engine resolved it, or the remote address of the request.
@@ -128,11 +119,8 @@ public class ClientAddressThrottle {
         }
         val failure = casProperties.getAuthn().getThrottle().getFailure();
         val range = AbstractThrottledSubmissionsStore.getFailureRange(casProperties);
-        val failed = current != null && current.getFailures() > 0
-            && ThrottledSubmissionsStore.getWindowEnd(current, range).isAfter(attempt.getValue().toInstant());
-        val cap = failed || authenticatedAddresses.getIfPresent(attempt.getKey()) == null
-            ? failure.getThreshold()
-            : AbstractThrottledSubmissionsStore.getConcurrencyCap(failure.getThreshold(), failure.getAddressConcurrencyFactor());
+        val cap = AbstractThrottledSubmissionsStore.getAddressConcurrencyCap(casProperties,
+            authenticatedAddresses.isAuthenticated(attempt.getKey()), () -> current, attempt.getValue().toInstant());
         if (store.reserve(attempt, cap)) {
             request.setAttribute(REQUEST_ATTRIBUTE_RESERVED + keyPrefix, attempt);
             return Optional.empty();
@@ -158,12 +146,13 @@ public class ClientAddressThrottle {
      */
     public void recordFailure(final HttpServletRequest request, final @Nullable String username) {
         val reserved = takeReservation(request);
-        authenticatedAddresses.invalidate(reserved.map(ThrottledSubmission::getKey).orElseGet(() -> newAttempt(request).getKey()));
+        authenticatedAddresses.failed(reserved.map(ThrottledSubmission::getKey).orElseGet(() -> newAttempt(request).getKey()));
         if (isEnabled()) {
             val failure = reserved
                 .map(attempt -> attempt.withId(UUID.randomUUID().toString()).withValue(ZonedDateTime.now(Clock.systemUTC())))
                 .orElseGet(() -> newAttempt(request));
-            getThrottledSubmissionsStore().recordFailure(failure.withAttemptedUsername(toAttemptedUsername(username)), reserved.isPresent());
+            getThrottledSubmissionsStore().recordFailure(failure.withAttemptedUsername(toAttemptedUsername(username)),
+                reserved.map(ThrottledSubmission::getValue).orElse(null));
             AuthenticationThrottlingMetrics.increment(meterRegistry, AuthenticationThrottlingMetrics.FAILURES, 1,
                 "kind", StringUtils.removeEnd(keyPrefix, ";"));
         } else {
@@ -195,7 +184,7 @@ public class ClientAddressThrottle {
         takeReservation(request).ifPresent(attempt -> {
             getThrottledSubmissionsStore().giveBack(attempt);
             if (authenticated) {
-                authenticatedAddresses.put(attempt.getKey(), Boolean.TRUE);
+                authenticatedAddresses.authenticated(attempt.getKey());
             }
         });
     }

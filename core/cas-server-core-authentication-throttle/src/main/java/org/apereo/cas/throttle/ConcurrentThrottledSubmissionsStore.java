@@ -10,8 +10,9 @@ import lombok.val;
 /**
  * This is {@link ConcurrentThrottledSubmissionsStore}, which keeps throttled submissions in memory. Each submission
  * expires on its own once it can no longer throttle anyone, at the end of its lock window or of the failure range after
- * its last failure, whichever comes later, or once its locks are no longer remembered, so that the store stays bounded by the rate of failures even when the
- * scheduled cleanup is turned off. No submission is dropped before then, however many there are, so that a flood of
+ * its last failure, whichever comes later, once its locks are no longer remembered and once its attempts in progress no
+ * longer count, so that the store stays bounded by the rate of failures and attempts even when the scheduled cleanup is
+ * turned off. No submission is dropped before then, however many there are, so that a flood of
  * failures cannot push a lock out.
  *
  * @author Misagh Moayyed
@@ -24,9 +25,10 @@ public class ConcurrentThrottledSubmissionsStore extends BaseMappableThrottledSu
 
     private static Map<String, ThrottledSubmission> newBackingMap(final CasConfigurationProperties casProperties) {
         val history = getLockHistoryRetention(casProperties);
+        val timeout = getReservationTimeout(casProperties);
         val expiry = Expiry.<String, ThrottledSubmission>writing((_, submission) -> {
             val remaining = Duration.between(Instant.now(Clock.systemUTC()),
-                getExpirationInstant(submission, getFailureRange(casProperties, submission), history));
+                getExpirationInstant(submission, getFailureRange(casProperties, submission), history, timeout));
             return remaining.isNegative() ? Duration.ZERO : remaining;
         });
         return Caffeine.newBuilder()

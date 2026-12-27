@@ -28,7 +28,14 @@ description: "Review and change Heimdall authorization and its AuthZEN PDP endpo
   endpoints, so failures are keyed by address and username; `isAccountUsername` is false on the AuthZEN paths, so a
   client id never gets an `account;` record (client ids are not secret: counting them from every address let anyone lock
   a PEP out), while CAS users of `/heimdall/authorize` still count from every address. `DefaultAuthorizationPrincipalParser.authenticateClient`
-  marks the client id failed only for a registered client. A `ThrottledRequestFilter` cannot
+  marks the client id failed only for a registered client; a valid client secret, and a verified bearer, DPoP, ID
+  token or JWT assertion (`markTokenAuthenticated`), call `ThrottledSubmissionHandlerInterceptor.markClientAuthenticationSuccess`,
+  never `markAuthenticationSuccess` with the client id: the authenticated-username set is matched against the request's
+  `username` parameter (bearer callers have no Basic username, so the parameter decides), and a valid token plus
+  `username=<client id>` cleared that user's `<addr>;` and `account;` failures
+  (`ThrottlingTests.verifyValidTokenDoesNotClearFailuresOfUsernameSentAlong`). Bearer callers name no username, so their
+  requests are keyed on the address alone and stay at `threshold` in progress until a client credential or token from
+  the address was verified on the node (`ThrottlingTests.verifyBearerCallerEarnsAddressConcurrency`). A `ThrottledRequestFilter` cannot
   narrow what counts: the default `httpPost()` filter claims every POST and the plan combines filters with `anyMatch`;
   register the throttle interceptor only on paths that check credentials.
   Create registry-backed single-use markers through the `TicketFactory` (TST factory, custom `ExpirationPolicy` in

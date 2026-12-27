@@ -51,12 +51,12 @@ public abstract class BaseMappableThrottledSubmissionsStore<T extends ThrottledS
      * a lock still open for it.
      *
      * @param submission the failure, without a lock
-     * @param reserved   whether the attempt was counted when it was reserved
+     * @param reservedAt when the attempt was reserved, or null when it was not
      */
     @Override
-    public void recordFailure(final T submission, final boolean reserved) {
-        backingMap.compute(submission.getKey(),
-            (_, existing) -> keyed(ThrottledSubmissionsStore.mergedFailure(submission, existing, getFailureRange(submission), reserved)));
+    public void recordFailure(final T submission, final @Nullable ZonedDateTime reservedAt) {
+        backingMap.compute(submission.getKey(), (_, existing) -> keyed(ThrottledSubmissionsStore.mergedFailure(submission, existing,
+            getFailureRange(submission), reservedAt, getReservationTimeout())));
     }
 
     /**
@@ -70,7 +70,7 @@ public abstract class BaseMappableThrottledSubmissionsStore<T extends ThrottledS
     public boolean reserve(final T submission, final int threshold) {
         val counted = new AtomicBoolean();
         backingMap.compute(submission.getKey(), (_, existing) -> {
-            val reserved = ThrottledSubmissionsStore.reserved(submission, existing, threshold, getFailureRange(submission));
+            val reserved = ThrottledSubmissionsStore.reserved(submission, existing, threshold, getFailureRange(submission), getReservationTimeout());
             counted.set(reserved != null);
             return reserved != null ? keyed(reserved) : existing;
         });
@@ -84,7 +84,8 @@ public abstract class BaseMappableThrottledSubmissionsStore<T extends ThrottledS
      */
     @Override
     public void giveBack(final T submission) {
-        backingMap.computeIfPresent(submission.getKey(), (_, existing) -> ThrottledSubmissionsStore.givenBack(existing, getFailureRange(submission)));
+        backingMap.computeIfPresent(submission.getKey(),
+            (_, existing) -> ThrottledSubmissionsStore.givenBack(existing, submission.getValue(), getReservationTimeout()));
     }
 
     /**

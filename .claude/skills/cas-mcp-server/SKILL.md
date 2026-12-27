@@ -293,8 +293,11 @@ description: "Review and extend the CAS MCP server (support/cas-server-support-m
   address shares the key and valid tokens never fail; a first burst of guesses gets no more than the threshold) and settle
   it after the chain, in a `finally`: `recordFailure` on 401 (which also forgets that the address authenticated),
   `giveBack(request, authenticated)` otherwise, `authenticated` read from the security context (an authentication that
-  is not anonymous). Which addresses authenticated is a bounded per-node Caffeine cache in `ClientAddressThrottle`
-  (an hour after the last success), not a store column: a node that does not know an address applies the threshold,
+  is not anonymous). Which addresses authenticated is a bounded per-node Caffeine cache (`AuthenticatedClientAddresses`, one per
+  `ClientAddressThrottle`, an hour after the last success), not a store column, and the cap comes from
+  `AbstractThrottledSubmissionsStore.getAddressConcurrencyCap`, which the login-flow interceptor uses too for keys of an
+  address alone at endpoints other than `/login` (marked by `markClientAuthenticationSuccess`; `/login` keys of an
+  address alone stay at the threshold and `unconfirmed;` keys always get the factor): a node that does not know an address applies the threshold,
   which fails safe. A give-back without a reservation (throttling off, no credentials) never proves an address. The attempted user goes to `ThrottledSubmission.attemptedUsername` (display only), never
   `username`, or unlocking that user would lift the record; every store persists it unindexed (the shared store
   contract checks it) and `findThrottledLogins` returns it as `attemptedUsername`.

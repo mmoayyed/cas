@@ -48,6 +48,11 @@ description: "Run and write tests: testcas.sh categories, JUnit tags and module 
   that its records are gone or kept, and read a counter before storing the record it expects to be counted
   (`JdbcThrottledSubmissionHandlerInterceptorAdapterTests`). Tests against a database container give time windows room
   for a slow database: the throttle tests use a 10-second range on Postgres and MySQL.
+- Throttle base tests log in from an address of their own (`newAddress()`): every login that names a username also
+  reserves the shared `unconfirmed;<address>` key, which holds attempts in progress at the threshold times the address
+  concurrency factor (five by default); a burst test (`verifyParallelAttemptsAreCountedUpFront`, four times the
+  threshold on eight threads) fills it on its own, so sibling tests sharing its address got 429 at random (JDBC
+  `LockWindowTests`, threshold 1).
 - The Log4j logger context is shared by every test class of a JVM, and another class may be starting it: until then it
   runs on its default configuration, without the appenders of `log4j2-test.xml` (and their files). Tests that read an
   appender or its file wait for `LoggerContext.getContext(false).isStarted()` first (`CasAppenderTests`,

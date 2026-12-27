@@ -31,6 +31,8 @@ public abstract class AbstractInMemoryThrottledSubmissionHandlerInterceptorAdapt
 
     private final List<ThrottledSubmissionReceiver> throttledSubmissionReceivers;
 
+    private final AuthenticatedClientAddresses authenticatedAddresses = new AuthenticatedClientAddresses();
+
     protected AbstractInMemoryThrottledSubmissionHandlerInterceptorAdapter(
         final ThrottledSubmissionHandlerConfigurationContext configurationContext) {
         super(configurationContext);
@@ -46,32 +48,43 @@ public abstract class AbstractInMemoryThrottledSubmissionHandlerInterceptorAdapt
      * one operation, so that a lock set at the same time is kept too. The record also tells the endpoint the failure was
      * submitted to and the CAS node that recorded it. A request that names a username also counts the failure for the
      * username from every client address, when that is turned on. An attempt that was counted when it was reserved is
-     * not counted again. The failure counts under the username the request names only when that username is the one
-     * whose username and password failed to authenticate; any other failure of a request that names a username, such as
-     * a multifactor token submission whose form never checks the username, counts for the client address alone, so that
+     * not counted again. The failure counts under the username the request is keyed on when that username is the one
+     * whose username and password failed to authenticate, or the principal of a later step of a sign-in in the login
+     * flow, such as a multifactor token submission, which the flow established on the server (see
+     * {@link InProgressLoginFlowAuthentication}), so that guesses of a second factor count against that account from
+     * every address; any other failure of a request that names a username, such as a credential other than a password
+     * whose form never checks that username, counts for the client address alone, so that
      * a username sent along with it can neither start a fresh count nor count against someone else; it counts on a key
      * of its own, which every request of the address is checked against. The attempts that the
-     * request reserved and that do not count the failure are given back.
+     * request reserved and that do not count the failure are given back. A failure that counts for the client address
+     * alone ends the address concurrency factor of the address on this node (see
+     * {@link #reserveSubmission(HttpServletRequest)}) until it shows a valid client or token credential again; a refused
+     * client or token credential is such a failure when the request names no username.
      *
      * @param request the request
      */
     @Override
     public void recordSubmissionFailure(final HttpServletRequest request) {
         val store = getConfigurationContext().getThrottledSubmissionStore();
-        val reserved = getReservedSubmissions(request).stream().map(ThrottledSubmission::getKey).collect(Collectors.toSet());
+        val reserved = getReservedSubmissionsByKey(request);
         request.removeAttribute(REQUEST_ATTRIBUTE_RESERVED_SUBMISSIONS);
         val usernameKey = ThrottledRequestFilter.usernameKey(getUsernameParameterFromRequest(request));
-        val confirmed = usernameKey != null && ThrottledSubmissionHandlerInterceptor.getFailedUsernames(request)
+        val confirmed = usernameKey != null && (getInProgressLoginFlowAuthentication(request) != null
+            || ThrottledSubmissionHandlerInterceptor.getFailedUsernames(request)
             .stream()
             .map(ThrottledRequestFilter::usernameKey)
-            .anyMatch(usernameKey::equals);
+            .anyMatch(usernameKey::equals));
         getSubmissions(request).forEach(submission -> {
+            val reservation = reserved.get(submission.getKey());
             if (usernameKey == null || confirmed == StringUtils.isNotBlank(submission.getUsername())) {
                 LOGGER.debug("Recording submission failure entry [{}]", submission);
-                store.recordFailure(submission, reserved.contains(submission.getKey()));
+                if (StringUtils.isBlank(submission.getUsername())) {
+                    authenticatedAddresses.failed(constructAddressKey(request));
+                }
+                store.recordFailure(submission, reservation != null ? reservation.getValue() : null);
                 recordMetric(AuthenticationThrottlingMetrics.FAILURES, 1, "kind", getFailureKind(submission));
-            } else if (reserved.contains(submission.getKey())) {
-                store.giveBack(submission);
+            } else if (reservation != null) {
+                store.giveBack(reservation);
             }
         });
     }
@@ -105,10 +118,28 @@ public abstract class AbstractInMemoryThrottledSubmissionHandlerInterceptorAdapt
     /**
      * Count the request's attempt as pending for its key, and for its username from every client address when that is
      * turned on, before it is made. When the failures and pending attempts of a key already reach its threshold, the
-     * counts taken so far are given back and the request is throttled, without locking the key. A key of the client
-     * address alone, as for multifactor token submissions, is shared by everyone behind that address, so its attempts in
-     * progress are held back only at a multiple of its threshold, the address concurrency factor, rather than at the
-     * threshold itself.
+     * counts taken so far are given back and the request is throttled, without locking the key. A key that names a
+     * username is held back at its threshold. The other keys belong to the client address alone and are shared by
+     * everyone behind it:
+     * <ul>
+     *     <li>The count of the failures of requests whose username was not what failed, which every request that names
+     *     a username reserves, is held back at the threshold times the address concurrency factor: each username's own
+     *     key holds back the guesses against that account.</li>
+     *     <li>The key of a request of the login flow that names no username is held back at the threshold, whoever
+     *     signed in from the address before. A later step of a sign-in, such as a multifactor token submission, is keyed
+     *     by the principal the flow established rather than by any username it sends along (see
+     *     {@link #getUsernameParameterFromRequest(HttpServletRequest)}), so that a burst of token guesses gets no more
+     *     through than the threshold of that user; it is keyed by the address alone when that principal is unknown.</li>
+     *     <li>The key of a request to another endpoint that names no username, such as a token request that authenticates
+     *     an OAuth client or an authorization request that presents an access token, is held back at the threshold until
+     *     a request from the address showed a valid client or token credential on this node (see
+     *     {@link #recordClientAuthenticationSuccess(HttpServletRequest)}), and from then on, as long as no failure was
+     *     counted for the address alone since and the open window of the key counts no failure, at the threshold times the address concurrency factor
+     *     (see {@link AbstractThrottledSubmissionsStore#getAddressConcurrencyCap}), so that the clients behind an address
+     *     that proved valid credentials may call at once.</li>
+     * </ul>
+     * A request belongs to the login flow when it is made to the login endpoint, starting or resuming the login flow
+     * (see {@link ThrottledRequestFilter#isLoginFlowRequest(HttpServletRequest)}).
      *
      * @param request the request
      * @return true if the attempt may go ahead
@@ -117,10 +148,19 @@ public abstract class AbstractInMemoryThrottledSubmissionHandlerInterceptorAdapt
     protected boolean reserveSubmission(final HttpServletRequest request) {
         val store = getConfigurationContext().getThrottledSubmissionStore();
         val reserved = new ArrayList<ThrottledSubmission>();
-        val factor = getConfigurationContext().getCasProperties().getAuthn().getThrottle().getFailure().getAddressConcurrencyFactor();
+        val casProperties = getConfigurationContext().getCasProperties();
+        val authenticated = !ThrottledRequestFilter.isLoginFlowRequest(request)
+            && authenticatedAddresses.isAuthenticated(constructAddressKey(request));
         for (val submission : getSubmissions(request)) {
             val threshold = getFailureThreshold(submission);
-            if (!store.reserve(submission, StringUtils.isBlank(submission.getUsername()) ? getConcurrencyCap(threshold, factor) : threshold)) {
+            var cap = threshold;
+            if (Strings.CS.startsWith(submission.getKey(), ThrottledSubmission.UNCONFIRMED_KEY_PREFIX)) {
+                cap = getConcurrencyCap(threshold, casProperties.getAuthn().getThrottle().getFailure().getAddressConcurrencyFactor());
+            } else if (StringUtils.isBlank(submission.getUsername())) {
+                cap = AbstractThrottledSubmissionsStore.getAddressConcurrencyCap(casProperties, authenticated,
+                    () -> store.get(submission.getKey()), submission.getValue().toInstant());
+            }
+            if (!store.reserve(submission, cap)) {
                 reserved.forEach(store::giveBack);
                 Optional.ofNullable(store.get(submission.getKey()))
                     .ifPresent(full -> request.setAttribute(REQUEST_ATTRIBUTE_FULL_SUBMISSION, full));
@@ -135,8 +175,9 @@ public abstract class AbstractInMemoryThrottledSubmissionHandlerInterceptorAdapt
     }
 
     /**
-     * How many attempts of a client address alone may be in progress at once, failed ones in the window included: the
-     * threshold times the address concurrency factor, a factor below one counting as one, and at most the largest integer.
+     * How many attempts of a client address alone may be in progress at once when they are held back at the address
+     * concurrency factor, failed ones in the window included: the threshold times the address concurrency factor, a factor below one counting as one, and at
+     * most the largest integer.
      *
      * @param threshold the failure threshold
      * @param factor    the address concurrency factor
@@ -204,14 +245,20 @@ public abstract class AbstractInMemoryThrottledSubmissionHandlerInterceptorAdapt
             : List.of();
     }
 
+    private static Map<String, ThrottledSubmission> getReservedSubmissionsByKey(final HttpServletRequest request) {
+        return getReservedSubmissions(request).stream()
+            .collect(Collectors.toMap(ThrottledSubmission::getKey, Function.identity(), (first, _) -> first));
+    }
+
     /**
      * Clear the failures of the request's key after a successful authentication, so that earlier failures no longer
      * count toward the threshold, but only when the key names the user who authenticated: the request's username must
      * match, as throttling compares usernames, one that the authentication established. A key of the client address
-     * alone, as for multifactor token submissions, is shared by everyone at that address and is never cleared, and
+     * alone is shared by everyone at that address and is never cleared, and
      * neither is a key whose lock window is still open; the attempts the request reserved for those are given back. The
      * failures of the username from every client address are cleared the same way, and those of the request's client
-     * address alone never are.
+     * address alone never are, nor does a successful sign-in earn the client address the address concurrency factor:
+     * only a valid client or token credential does (see {@link #recordClientAuthenticationSuccess(HttpServletRequest)}).
      *
      * @param request the request
      */
@@ -228,7 +275,7 @@ public abstract class AbstractInMemoryThrottledSubmissionHandlerInterceptorAdapt
             return;
         }
         val store = getConfigurationContext().getThrottledSubmissionStore();
-        val reserved = getReservedSubmissions(request).stream().map(ThrottledSubmission::getKey).collect(Collectors.toSet());
+        val reserved = getReservedSubmissionsByKey(request);
         request.removeAttribute(REQUEST_ATTRIBUTE_RESERVED_SUBMISSIONS);
         getSubmissions(request).forEach(submission -> {
             val key = submission.getKey();
@@ -236,10 +283,23 @@ public abstract class AbstractInMemoryThrottledSubmissionHandlerInterceptorAdapt
             if (StringUtils.isNotBlank(submission.getUsername()) && record != null && !record.isStillInExpirationWindow()) {
                 LOGGER.debug("Removing throttled submission [{}] after a successful authentication", StringUtils.normalizeSpace(key));
                 store.remove(key);
-            } else if (reserved.contains(key)) {
-                store.giveBack(submission);
+            } else {
+                Optional.ofNullable(reserved.get(key)).ifPresent(store::giveBack);
             }
         });
+    }
+
+    /**
+     * Remember on this node that the client address of the request showed a valid client or token credential, so that
+     * its attempts of the client address alone at endpoints other than the login flow are held back at the address
+     * concurrency factor rather than at the threshold (see {@link #reserveSubmission(HttpServletRequest)}). The mark
+     * clears no failures: a client id is no username.
+     *
+     * @param request the request
+     */
+    @Override
+    protected void recordClientAuthenticationSuccess(final HttpServletRequest request) {
+        authenticatedAddresses.authenticated(constructAddressKey(request));
     }
 
     /**
@@ -247,9 +307,9 @@ public abstract class AbstractInMemoryThrottledSubmissionHandlerInterceptorAdapt
      * that the cleaner removes in the meantime counts as none rather than failing the request. The request is throttled
      * while the lock window of its key is open, or while its window of failures counts as many failures as the threshold.
      * Every request is throttled the same way by the failures its client address counted for requests whose username was
-     * not what failed, such as multifactor token submissions with a made-up username, so that a different username, or
-     * none, with each such attempt escapes nothing; the failures of the address alone, which everyone behind it shares,
-     * such as mistyped multifactor tokens, hold back only requests that name no username.
+     * not what failed, such as a credential other than a password sent with a made-up username, so that a different
+     * username, or none, with each such attempt escapes nothing; the failures of the address alone, which everyone behind
+     * it shares, such as refused client credentials of applications, hold back only requests that name no username.
      *
      * @param request the request
      * @return true if the request is throttled

@@ -14,6 +14,7 @@ import org.apereo.cas.support.oauth.web.OAuth20RequestParameterResolver;
 import org.apereo.cas.util.CollectionUtils;
 import org.apereo.cas.util.RegexUtils;
 import org.apereo.cas.util.function.FunctionUtils;
+import org.apereo.cas.web.support.ThrottledSubmissionHandlerInterceptor;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import lombok.val;
@@ -88,6 +89,7 @@ public class OAuth20X509Authenticator implements OAuth20ClientCredentialsAuthent
         if (!accepted) {
             throw new BadCredentialsException("Unable to accept certificate");
         }
+        ThrottledSubmissionHandlerInterceptor.markClientAuthenticationSuccess(request);
         return Optional.of(profile);
     }
 

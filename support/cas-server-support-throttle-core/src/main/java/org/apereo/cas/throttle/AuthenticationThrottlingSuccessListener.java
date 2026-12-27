@@ -43,7 +43,9 @@ public class AuthenticationThrottlingSuccessListener implements CasEventListener
     /**
      * Mark the request in progress, if any, with the username of the transaction's credential when that credential is
      * a username and password that failed to authenticate. Any other credential, such as a multifactor token, marks
-     * nothing, so its failure counts for the client address alone.
+     * nothing, so its failure does not count under a username the request sends along: it counts for the principal of
+     * the sign-in that the login flow continues, when the request is such a later step, and for the client address alone
+     * otherwise.
      *
      * @param event the event
      */

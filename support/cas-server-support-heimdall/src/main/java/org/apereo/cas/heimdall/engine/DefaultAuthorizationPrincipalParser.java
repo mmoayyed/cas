@@ -158,16 +158,21 @@ public class DefaultAuthorizationPrincipalParser implements AuthorizationPrincip
                 val claims = buildClaimsFromAuthentication(ticket.getAuthentication());
                 claims.putAll(ticket.getClaims());
                 claims.put(OAuth20Constants.SCOPE, ticket.getScopes());
-                return validateClaims(JWTClaimsSet.parse(claims));
+                val validated = validateClaims(JWTClaimsSet.parse(claims));
+                markTokenAuthenticated(request, ticket.getClientId());
+                return validated;
             }
             FunctionUtils.throwIf(dpop, () -> new AuthenticationException("DPoP requires an access token"));
             val claims = parseOidcIdToken(token)
                 .or(() -> parseJwtAuthorization(token))
                 .orElseThrow(() -> new AuthenticationException("Unable to parse and verify token"));
-            validateClient(claims.getStringClaim(OAuth20Constants.CLIENT_ID));
+            val clientId = claims.getStringClaim(OAuth20Constants.CLIENT_ID);
+            validateClient(clientId);
             FunctionUtils.throwIf(claims.getClaim("cnf") != null || claims.getClaim(OAuth20Constants.DPOP_CONFIRMATION) != null,
                 () -> new AuthenticationException("Sender-constrained tokens require access token validation"));
-            return validateClaims(claims);
+            val validated = validateClaims(claims);
+            markTokenAuthenticated(request, clientId);
+            return validated;
         }
         throw new AuthenticationException("Unknown authorization header type");
     }
@@ -303,9 +308,9 @@ public class DefaultAuthorizationPrincipalParser implements AuthorizationPrincip
 
     /**
      * Authenticate an OAuth client by its id and secret, and tell authentication throttling the outcome on the request:
-     * the client id as the username that authenticated, which clears its counted failures, or, when the secret of a
-     * registered client is refused, as the username that failed, so that the failure counts under the client address and
-     * client id. The client id is never counted from every address, which would let anyone who knows it lock the client
+     * a verified client credential, which clears no failures, since a client id is never matched against a username, or,
+     * when the secret of a registered client is refused, the client id as the username that failed, so that the failure
+     * counts under the client address and client id. The client id is never counted from every address, which would let anyone who knows it lock the client
      * out (see {@code HeimdallThrottledRequestFilter}). A client id that names no registered client is not told, so that
      * its failure counts for the client address alone and cannot count against a user of the same name.
      *
@@ -321,7 +326,7 @@ public class DefaultAuthorizationPrincipalParser implements AuthorizationPrincip
         try {
             val claims = buildClaimSetFromClientCredentials(clientId, clientSecret);
             if (request != null) {
-                ThrottledSubmissionHandlerInterceptor.markAuthenticationSuccess(request, List.of(clientId));
+                ThrottledSubmissionHandlerInterceptor.markClientAuthenticationSuccess(request);
             }
             return claims;
         } catch (final AuthenticationException e) {
@@ -330,6 +335,23 @@ public class DefaultAuthorizationPrincipalParser implements AuthorizationPrincip
                 ThrottledSubmissionHandlerInterceptor.markFailedUsernames(request, List.of(clientId));
             }
             throw e;
+        }
+    }
+
+    /**
+     * Tell authentication throttling that the caller authenticated with a valid token, a bearer or DPoP-bound access
+     * token, an ID token or a JWT assertion of its client, issued to or signed by the given client. The client address
+     * then counts as one that showed a valid credential, so its attempts in progress are held back at the address
+     * concurrency factor rather than at the failure threshold. The mark clears no failures: a client id is never matched
+     * against the username a request names, so a username sent along with a valid token cannot clear that user's
+     * failures.
+     *
+     * @param request  the request, if any
+     * @param clientId the client id
+     */
+    protected void markTokenAuthenticated(final @Nullable HttpServletRequest request, final String clientId) {
+        if (request != null && StringUtils.isNotBlank(clientId)) {
+            ThrottledSubmissionHandlerInterceptor.markClientAuthenticationSuccess(request);
         }
     }
 

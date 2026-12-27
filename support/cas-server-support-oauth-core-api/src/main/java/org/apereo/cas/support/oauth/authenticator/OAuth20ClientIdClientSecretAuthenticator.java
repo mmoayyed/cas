@@ -25,6 +25,7 @@ import org.apereo.cas.ticket.TicketFactory;
 import org.apereo.cas.ticket.code.OAuth20Code;
 import org.apereo.cas.ticket.registry.TicketRegistry;
 import org.apereo.cas.util.function.FunctionUtils;
+import org.apereo.cas.web.support.ThrottledSubmissionHandlerInterceptor;
 import lombok.Getter;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -111,6 +112,9 @@ public class OAuth20ClientIdClientSecretAuthenticator implements OAuth20ClientCr
             profile.addAttributes(principal.getAttributes());
 
             LOGGER.debug("Authenticated user profile [{}]", profile);
+            if (isClientCredentialVerified(registeredService)) {
+                ThrottledSubmissionHandlerInterceptor.markClientAuthenticationSuccess(request);
+            }
             return Optional.<OAuth20UserProfile>of(profile);
         });
     }
@@ -119,6 +123,19 @@ public class OAuth20ClientIdClientSecretAuthenticator implements OAuth20ClientCr
         val credential = new OAuth20ClientIdClientSecretCredential(Objects.requireNonNull(token.getUsername()),
             Objects.requireNonNull((String) token.getCredentials()));
         return Objects.requireNonNull(principalResolver.resolve(credential));
+    }
+
+    /**
+     * Whether the authentication verified a credential of the client, so that authentication throttling counts its client
+     * address as one that authenticated (see {@link ThrottledSubmissionHandlerInterceptor#markClientAuthenticationSuccess}): a
+     * client secret of a confidential client. A public client is accepted with any secret, or none, so authenticating as
+     * one proves nothing.
+     *
+     * @param registeredService the registered service of the client
+     * @return true or false
+     */
+    protected boolean isClientCredentialVerified(final OAuthRegisteredService registeredService) {
+        return !OAuth20Utils.isPublicClient(registeredService);
     }
 
     protected boolean isAuthenticationMethodSupported(final HttpServletRequest request, final OAuthRegisteredService registeredService,

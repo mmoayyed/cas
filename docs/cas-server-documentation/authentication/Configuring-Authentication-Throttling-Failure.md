@@ -11,10 +11,11 @@ CAS provides a facility for limiting failed login attempts to support password g
 Failed attempts are tracked by the client IP address together with the submitted username, so that successive failed
 logins against a particular user from the same IP address are throttled. The request parameter that carries the username,
 and optionally a request header whose value is added to the tracking key, can be defined through CAS properties. A request
-that carries no username, such as a multifactor token submission, is tracked by its IP address alone. A failure counts
-under the submitted username only when the username and password of that username are what failed; any other failure,
-such as a multifactor token submission that sends a username along, which its form never checks, counts neither under
-that username nor against anyone's account, but on a record of such failures kept for the IP address, which every
+that carries no username is tracked by its IP address alone, while multifactor token submissions and the other steps
+that follow a sign-in are tracked by the user who signed in, as described below. A failure counts under the submitted
+username only when the username and password of that username are what failed; any other failure of a request that
+sends a username along, such as a credential other than a password whose form never checks that username, counts neither
+under that username nor against anyone's account, but on a record of such failures kept for the IP address, which every
 attempt from that address is checked against, so that sending a made-up username along gains at most one more
 threshold's worth of attempts in a period, rather than a fresh count with every attempt. Usernames that
 differ only in case, accents, surrounding or repeated whitespace, invisible characters or Unicode compatibility forms,
@@ -48,15 +49,34 @@ it has closed opens a new window, counted from one. For instance, with three fai
 three failures are answered as such, however quickly they come, and the attempts after them are refused until ten
 seconds have passed since the first. A successful authentication of a user clears the failures counted for that user
 and client address, so that earlier mistakes no longer count, unless the user is locked; failures counted for a client
-address alone, such as multifactor token submissions, are never cleared, since everyone at that address shares them.
+address alone are never cleared, since everyone at that address shares them.
 The same rule applies wherever failed attempts are kept. Attempts for a username are counted when they start, before
 they can fail, and give their count back when they do not fail, so that attempts sent at the same time cannot all get
 through before the first of them fails; such attempts in progress hold back further attempts, but never lock anyone.
-An attempt that never completes, as when a request crashes or a CAS node is lost, stops counting once no attempt was
-counted for the same key for as long as the period that counts its failures, so that it cannot hold anyone back for
-good.
-Attempts tracked by client address alone, which everyone behind that address shares, are counted the same way but held
-back only at a multiple of the threshold, which still caps a burst of guesses, such as multifactor tokens, sent together.
+An attempt that never completes, as when a request crashes or a CAS node is lost, stops counting after a reservation
+timeout, defined through CAS properties, a minute by default, and at most twice as long, however many attempts are made
+for the same key in the meantime, so that it cannot hold anyone back for good; an attempt still in progress counts for
+at least that long, which should therefore outlast the slowest authentication.
+Multifactor token submissions and the other steps that follow a successful sign-in in the login flow are counted for the
+user who signed in, as the login flow recorded the sign-in in a form the client cannot alter, whatever username they
+send along: for the user and client address, held back at the threshold, and for the user from every address, as failed
+sign-ins are. To tell, throttling reads the flow execution of every request that resumes the login flow, once more
+than the flow itself does, so a refusal of that execution, such as one pinned to another client, is logged twice. A
+burst of token guesses therefore gets no more through than the threshold, and a user whose second factor keeps failing is held
+back from every address. Attempts tracked by client address alone, which everyone behind that address shares, are
+counted the same way. Other attempts of the login flow that name no username are held back at the threshold, whoever
+signed in from the address before.
+Attempts at other endpoints that name no username, such as token requests of OAuth clients or Heimdall calls that present
+a token, are held back at the threshold until a request from the address has shown a valid client credential or token
+on the CAS node, and from then on, as long as no failure of the address alone has been counted since and the window
+counts none, only at a multiple of the threshold, so that the clients behind such an address may call at once; a sign-in
+from the address earns nothing there. Valid client credentials are the secret of a confidential client, a signed client
+assertion or a client certificate presented to the OAuth or OpenID Connect endpoints, and the client secret, access
+token, ID token or JWT assertion presented to Heimdall. A CAS node remembers those addresses for an hour after the last
+valid credential, and forgets them when it restarts or its configuration is refreshed. A valid client credential or
+token clears no failures of anyone, whatever username the request names, and a client id is never counted from every
+address. Sign-ins of different users from one address also share a count of that address, held back at the same
+multiple of the threshold, while the attempts for each username are held back at the threshold.
 </p></div>
 
 Failed attempts for a username are also counted from every client address together, with a threshold and a period of
@@ -154,7 +174,8 @@ or for the lock window or the failure range when locks do not grow, however many
 user from many addresses does not flood them; each CAS node tells on its own, and every user whose password is guessed
 until a throttle is told, so plan for the cost of SMS accordingly. Messages are sent in the background, and a throttled
 request never waits for them. Nothing is sent until email or SMS settings for it are defined through CAS properties;
-failures of multifactor token forms and other attempts that name no confirmed username are not told.
+attempts counted for a client address alone, or that name no confirmed username, are not told, while failed
+multifactor tokens count for the user who signed in and are told like failed passwords.
 
 Enable the following module in your configuration overlay:
 

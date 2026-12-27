@@ -24,6 +24,7 @@ import org.apereo.cas.support.oauth.OAuth20GrantTypes;
 import org.apereo.cas.support.oauth.OAuth20ResponseTypes;
 import org.apereo.cas.support.oauth.util.OAuth20Utils;
 import org.apereo.cas.test.CasTestExtension;
+import org.apereo.cas.throttle.ThrottledRequestFilter;
 import org.apereo.cas.ticket.ExpirationPolicy;
 import org.apereo.cas.ticket.accesstoken.OAuth20AccessToken;
 import org.apereo.cas.ticket.expiration.NeverExpiresExpirationPolicy;
@@ -48,6 +49,8 @@ import com.nimbusds.oauth2.sdk.dpop.DefaultDPoPProofFactory;
 import com.nimbusds.oauth2.sdk.token.DPoPAccessToken;
 import com.nimbusds.openid.connect.sdk.Nonce;
 import lombok.val;
+import org.apereo.inspektr.common.web.ClientInfo;
+import org.apereo.inspektr.common.web.ClientInfoHolder;
 import org.jose4j.jwk.JsonWebKeySet;
 import org.jose4j.jwk.PublicJsonWebKey;
 import org.jspecify.annotations.Nullable;
@@ -66,8 +69,11 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.context.ConfigurableApplicationContext;
 import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
+import org.springframework.mock.web.MockHttpServletRequest;
+import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
@@ -587,9 +593,30 @@ class HeimdallAuthorizationControllerTests {
     }
 
     /**
+     * A caller that authenticates with a valid bearer access token tells authentication throttling that it showed a
+     * valid token credential, so that its client address counts as one that authenticated, but names no username that
+     * authenticated: the id of the client clears no failures; a token that cannot be verified tells nothing.
+     *
+     * @throws Throwable the throwable
+     */
+    @Test
+    void verifyBearerCallerIsToldToThrottling() throws Throwable {
+        val accessToken = buildAdminAccessToken();
+        ticketRegistry.addTicket(accessToken);
+        val authenticated = mockMvc.perform(legacyUsersRequest(accessToken.getId())).andExpect(status().isOk()).andReturn().getRequest();
+        assertTrue(ThrottledSubmissionHandlerInterceptor.isClientAuthenticationSuccess(authenticated));
+        assertTrue(ThrottledSubmissionHandlerInterceptor.getAuthenticatedUsernames(authenticated).isEmpty());
+
+        val refused = mockMvc.perform(legacyUsersRequest(OAuth20AccessToken.PREFIX + '-' + UUID.randomUUID()))
+            .andExpect(status().isUnauthorized()).andReturn().getRequest();
+        assertFalse(ThrottledSubmissionHandlerInterceptor.isClientAuthenticationSuccess(refused));
+        assertTrue(ThrottledSubmissionHandlerInterceptor.getAuthenticatedUsernames(refused).isEmpty());
+    }
+
+    /**
      * Authentication throttling is told how a client's secret fared on the request, so that the failures count under
-     * the client address and client id, and for the client id from every address: a refused secret names the client as
-     * the username that failed, a valid one as the username that authenticated. A client id that names no registered
+     * the client address and client id: a refused secret names the client as the username that failed, while a valid one
+     * is told as a verified client credential that names no username, so that it clears no failures. A client id that names no registered
      * client is not told, so that it counts for the client address alone and never against a user of that name.
      *
      * @throws Throwable the throwable
@@ -599,7 +626,8 @@ class HeimdallAuthorizationControllerTests {
         val registeredService = newOidcRegisteredService("heimdall-" + UUID.randomUUID());
         val credentials = clientCredentials(registeredService, UUID.randomUUID().toString());
         val authenticated = mockMvc.perform(authZenRequest(credentials)).andExpect(status().isOk()).andReturn().getRequest();
-        assertEquals(Set.of(registeredService.getClientId()), ThrottledSubmissionHandlerInterceptor.getAuthenticatedUsernames(authenticated));
+        assertTrue(ThrottledSubmissionHandlerInterceptor.isClientAuthenticationSuccess(authenticated));
+        assertTrue(ThrottledSubmissionHandlerInterceptor.getAuthenticatedUsernames(authenticated).isEmpty());
         assertTrue(ThrottledSubmissionHandlerInterceptor.getFailedUsernames(authenticated).isEmpty());
 
         val refused = mockMvc.perform(authZenRequest("Basic " + EncodingUtils.encodeBase64(registeredService.getClientId() + ":wrong")))
@@ -1090,6 +1118,10 @@ class HeimdallAuthorizationControllerTests {
         @Qualifier(ThrottledSubmissionsStore.BEAN_NAME)
         private ThrottledSubmissionsStore<ThrottledSubmission> throttledSubmissionsStore;
 
+        @Autowired
+        @Qualifier(ThrottledSubmissionHandlerInterceptor.BEAN_NAME)
+        private ThrottledSubmissionHandlerInterceptor authenticationThrottle;
+
         @Test
         void verifyClientIdIsNotLockedFromEveryAddress() throws Throwable {
             val registeredService = newOidcRegisteredService("heimdall-" + UUID.randomUUID());
@@ -1115,6 +1147,69 @@ class HeimdallAuthorizationControllerTests {
             }
             assertEquals(3, Objects.requireNonNull(throttledSubmissionsStore.get(ThrottledSubmission.ACCOUNT_KEY_PREFIX + username)).getFailures());
             mockMvc.perform(authorizeRequest(guess).with(fromAddress("10.72.1.1"))).andExpect(status().isTooManyRequests());
+        }
+
+        /**
+         * Bearer callers name no username, so throttling keys them on the client address alone: until a caller
+         * authenticated from the address, as many of its requests may be in progress as the failure threshold, and
+         * afterwards as many as the threshold times the address concurrency factor.
+         *
+         * @throws Throwable the throwable
+         */
+        @Test
+        void verifyBearerCallerEarnsAddressConcurrency() throws Throwable {
+            val address = "10.73.%s.%s".formatted(RandomUtils.nextInt(1, 255), RandomUtils.nextInt(1, 255));
+            assertEquals(2, reserveConcurrently(address, 3));
+            val accessToken = buildAdminAccessToken();
+            ticketRegistry.addTicket(accessToken);
+            mockMvc.perform(legacyUsersRequest(accessToken.getId()).with(fromAddress(address))).andExpect(status().isOk());
+            assertEquals(10, reserveConcurrently(address, 11));
+        }
+
+        /**
+         * A valid bearer token of a client clears no failures of a user named like that client, whatever username the
+         * request sends along with it: the failed passwords of that user from the address, and from every address,
+         * stay counted.
+         *
+         * @throws Throwable the throwable
+         */
+        @Test
+        void verifyValidTokenDoesNotClearFailuresOfUsernameSentAlong() throws Throwable {
+            val address = "10.74.%s.%s".formatted(RandomUtils.nextInt(1, 255), RandomUtils.nextInt(1, 255));
+            val accessToken = buildAdminAccessToken();
+            ticketRegistry.addTicket(accessToken);
+            val clientId = accessToken.getClientId();
+            mockMvc.perform(authorizeRequest("Basic " + EncodingUtils.encodeBase64(clientId + ":guess")).with(fromAddress(address)))
+                .andExpect(status().isUnauthorized());
+            val usernameKey = ThrottledRequestFilter.usernameKey(clientId);
+            assertTrue(throttledSubmissionsStore.find(usernameKey, address).findAny().isPresent());
+            mockMvc.perform(legacyUsersRequest(accessToken.getId()).param("username", clientId).with(fromAddress(address)))
+                .andExpect(status().isOk());
+            assertTrue(throttledSubmissionsStore.find(usernameKey, address).findAny().isPresent());
+            assertNotNull(throttledSubmissionsStore.get(ThrottledSubmission.ACCOUNT_KEY_PREFIX + ThrottledRequestFilter.foldUsername(clientId)));
+        }
+
+        private int reserveConcurrently(final String address, final int count) throws Throwable {
+            val previous = ClientInfoHolder.getClientInfo();
+            try {
+                val started = new ArrayList<MockHttpServletRequest>();
+                for (var i = 0; i < count; i++) {
+                    val request = new MockHttpServletRequest(HttpMethod.POST.name(), HeimdallThrottledRequestFilter.AUTHORIZE_ENDPOINT);
+                    request.setRemoteAddr(address);
+                    request.addHeader(HttpHeaders.AUTHORIZATION, "Bearer " + UUID.randomUUID());
+                    ClientInfoHolder.setClientInfo(ClientInfo.from(request));
+                    if (authenticationThrottle.preHandle(request, new MockHttpServletResponse(), new Object())) {
+                        started.add(request);
+                    }
+                }
+                for (val request : started) {
+                    ClientInfoHolder.setClientInfo(ClientInfo.from(request));
+                    authenticationThrottle.afterCompletion(request, new MockHttpServletResponse(), new Object(), null);
+                }
+                return started.size();
+            } finally {
+                ClientInfoHolder.setClientInfo(previous);
+            }
         }
 
         private static MockHttpServletRequestBuilder authorizeRequest(final String authorizationHeader) {
@@ -1224,6 +1319,12 @@ class HeimdallAuthorizationControllerTests {
 
     private OAuth20AccessToken buildAccessToken(final Authentication authentication) {
         return buildAccessToken(NeverExpiresExpirationPolicy.INSTANCE, authentication);
+    }
+
+    private OAuth20AccessToken buildAdminAccessToken() {
+        val principal = RegisteredServiceTestUtils.getPrincipal(UUID.randomUUID().toString(),
+            Map.of("color", List.of("red", "green"), "memberOf", List.of("admin")));
+        return buildAccessToken(RegisteredServiceTestUtils.getAuthentication(principal));
     }
 
     private @Nullable OidcRegisteredService findRegisteredService(final OAuth20AccessToken accessToken) {

@@ -71,8 +71,11 @@ public class JpaThrottledSubmission implements Serializable {
     @Column(name = "PENDING")
     private int pending;
 
-    @Column(name = "LAST_RESERVATION_DATE")
-    private Instant lastReservationDate;
+    @Column(name = "PREVIOUS_PENDING")
+    private int previousPending;
+
+    @Column(name = "RESERVATION_BUCKET_DATE")
+    private Instant reservationBucketDate;
 
     @Column(name = "ENDPOINT", length = 512)
     private String endpoint;

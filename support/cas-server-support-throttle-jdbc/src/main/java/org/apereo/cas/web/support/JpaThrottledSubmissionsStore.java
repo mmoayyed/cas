@@ -69,15 +69,15 @@ public class JpaThrottledSubmissionsStore extends AbstractThrottledSubmissionsSt
      * keeping a lock still open for the key.
      *
      * @param submission the failure, without a lock
-     * @param reserved   whether the attempt was counted when it was reserved
+     * @param reservedAt when the attempt was reserved, or null when it was not
      */
     @Override
-    public void recordFailure(final ThrottledSubmission submission, final boolean reserved) {
+    public void recordFailure(final ThrottledSubmission submission, final @Nullable ZonedDateTime reservedAt) {
         inTransaction(submission.getKey(), () -> {
             val existing = findForUpdate(submission.getKey());
             val failure = ThrottledSubmissionsStore.mergedFailure(submission,
                 Optional.ofNullable(existing).map(JpaThrottledSubmissionsStore::toThrottledSubmission).orElse(null),
-                getFailureRange(submission), reserved);
+                getFailureRange(submission), reservedAt, getReservationTimeout());
             return store(existing, failure);
         });
         LOGGER.debug("Recorded throttled submission failure [{}]", submission.getKey());
@@ -96,7 +96,7 @@ public class JpaThrottledSubmissionsStore extends AbstractThrottledSubmissionsSt
             val entity = findForUpdate(submission.getKey());
             val reserved = ThrottledSubmissionsStore.reserved(submission,
                 Optional.ofNullable(entity).map(JpaThrottledSubmissionsStore::toThrottledSubmission).orElse(null),
-                threshold, getFailureRange(submission));
+                threshold, getFailureRange(submission), getReservationTimeout());
             if (reserved != null) {
                 store(entity, reserved);
             }
@@ -115,7 +115,7 @@ public class JpaThrottledSubmissionsStore extends AbstractThrottledSubmissionsSt
         inTransaction(submission.getKey(), () -> {
             val entity = findForUpdate(submission.getKey());
             if (entity != null) {
-                Optional.ofNullable(ThrottledSubmissionsStore.givenBack(toThrottledSubmission(entity), getFailureRange(submission)))
+                Optional.ofNullable(ThrottledSubmissionsStore.givenBack(toThrottledSubmission(entity), submission.getValue(), getReservationTimeout()))
                     .ifPresentOrElse(remaining -> write(entity, remaining), () -> entityManager.remove(entity));
             }
             return null;
@@ -148,7 +148,8 @@ public class JpaThrottledSubmissionsStore extends AbstractThrottledSubmissionsSt
      * another node writes in the meantime is judged on its new values rather than removed on the strength of old ones.
      * A record is released once its lock window, if any, has closed and its last failure is older than the failure
      * range, so that the window of its failures has closed too, and, for a key that was locked, once its lock and its
-     * last failure are older than the time its locks are remembered.
+     * last failure are older than the time its locks are remembered, and, for a key with attempts in progress, once its
+     * current bucket of them started at least twice the reservation timeout ago, so that none of them counts any more.
      */
     @Override
     public long release() {
@@ -156,17 +157,20 @@ public class JpaThrottledSubmissionsStore extends AbstractThrottledSubmissionsSt
         val cutOff = now.minus(getFailureRange());
         val accountCutOff = now.minus(getFailureRange(ThrottledSubmission.builder().key(ThrottledSubmission.ACCOUNT_KEY_PREFIX).build()));
         val forgotten = now.minus(getLockHistoryRetention());
+        val settled = now.minus(getReservationTimeout().multipliedBy(2));
         val removed = transactionTemplate.execute(_ -> entityManager
             .createQuery("DELETE FROM " + ENTITY_NAME + " r WHERE (r.expirationDate IS NULL OR r.expirationDate < :now) "
                 + "AND ((r.submissionKey NOT LIKE :accounts AND r.submissionDate < :cutOff) "
                 + "OR (r.submissionKey LIKE :accounts AND r.submissionDate < :accountCutOff)) "
                 + "AND (r.locks = 0 OR (r.submissionDate < :forgotten "
-                + "AND (r.expirationDate IS NULL OR r.expirationDate < :forgotten)))")
+                + "AND (r.expirationDate IS NULL OR r.expirationDate < :forgotten))) "
+                + "AND (r.pending <= 0 OR r.reservationBucketDate IS NULL OR r.reservationBucketDate <= :settled)")
             .setParameter("now", now)
             .setParameter("cutOff", cutOff)
             .setParameter("accountCutOff", accountCutOff)
             .setParameter("accounts", ThrottledSubmission.ACCOUNT_KEY_PREFIX + '%')
             .setParameter("forgotten", forgotten)
+            .setParameter("settled", settled)
             .executeUpdate());
         LOGGER.debug("Released [{}] throttled submission(s)", removed);
         return Objects.requireNonNullElse(removed, 0);
@@ -321,7 +325,8 @@ public class JpaThrottledSubmissionsStore extends AbstractThrottledSubmissionsSt
             .setFirstFailureDate(Optional.ofNullable(submission.getFirstFailure()).map(ZonedDateTime::toInstant).orElse(null))
             .setLocks(submission.getLocks())
             .setPending(submission.getPending())
-            .setLastReservationDate(Optional.ofNullable(submission.getLastReservation()).map(ZonedDateTime::toInstant).orElse(null))
+            .setPreviousPending(submission.getPreviousPending())
+            .setReservationBucketDate(Optional.ofNullable(submission.getReservationBucket()).map(ZonedDateTime::toInstant).orElse(null))
             .setEndpoint(StringUtils.abbreviate(submission.getEndpoint(), MAX_COLUMN_LENGTH))
             .setNode(StringUtils.abbreviate(submission.getNode(), MAX_COLUMN_LENGTH))
             .setSubmissionDate(submission.getValue().toInstant())
@@ -345,7 +350,8 @@ public class JpaThrottledSubmissionsStore extends AbstractThrottledSubmissionsSt
             .firstFailure(Optional.ofNullable(entity.getFirstFailureDate()).map(date -> date.atZone(ZoneOffset.UTC)).orElse(null))
             .locks(entity.getLocks())
             .pending(entity.getPending())
-            .lastReservation(Optional.ofNullable(entity.getLastReservationDate()).map(date -> date.atZone(ZoneOffset.UTC)).orElse(null))
+            .previousPending(entity.getPreviousPending())
+            .reservationBucket(Optional.ofNullable(entity.getReservationBucketDate()).map(date -> date.atZone(ZoneOffset.UTC)).orElse(null))
             .endpoint(entity.getEndpoint())
             .node(entity.getNode())
             .value(entity.getSubmissionDate().atZone(ZoneOffset.UTC))

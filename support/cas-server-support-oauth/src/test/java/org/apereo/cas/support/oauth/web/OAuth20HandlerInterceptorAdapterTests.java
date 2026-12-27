@@ -16,9 +16,14 @@ import org.apereo.cas.support.oauth.util.OAuth20Utils;
 import org.apereo.cas.support.oauth.web.endpoints.OAuth20ConfigurationContext;
 import org.apereo.cas.throttle.ThrottledRequestFilter;
 import org.apereo.cas.util.EncodingUtils;
+import org.apereo.cas.util.RandomUtils;
 import org.apereo.cas.util.spring.DirectObjectProvider;
 import org.apereo.cas.web.session.DefaultCasSessionStore;
+import org.apereo.cas.web.support.ThrottledSubmissionHandlerInterceptor;
 import lombok.val;
+import org.apereo.inspektr.common.web.ClientInfo;
+import org.apereo.inspektr.common.web.ClientInfoHolder;
+import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -30,6 +35,7 @@ import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
+import org.springframework.test.context.TestPropertySource;
 import org.springframework.web.servlet.HandlerInterceptor;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
@@ -316,6 +322,88 @@ class OAuth20HandlerInterceptorAdapterTests extends AbstractOAuth20Tests {
         assertFalse(interceptor.preHandle(new MockHttpServletRequest(), response, new Object()));
         assertEquals(HttpStatus.UNAUTHORIZED.value(), response.getStatus());
         assertEquals(OAuth20ClientAuthenticationInterceptor.BASIC_AUTHENTICATION_CHALLENGE, response.getHeader(HttpHeaders.WWW_AUTHENTICATE));
+    }
+
+    /**
+     * Token requests that authenticate a client name no username, so throttling keys them on the client address alone.
+     * Such an address may have as many requests in progress as the failure threshold until a client authenticated from
+     * it, as a {@code client_credentials} request with a valid secret does, and then as many as the threshold times the
+     * address concurrency factor. A public client, which is accepted with any secret, earns nothing, and the client id is
+     * never told as a username that authenticated, so it clears no failures of a user of that name.
+     */
+    @Nested
+    @TestPropertySource(properties = {
+        "cas.authn.throttle.failure.threshold=2",
+        "cas.authn.throttle.failure.range-seconds=60",
+        "cas.authn.throttle.failure.address-concurrency-factor=3"
+    })
+    class ClientAddressConcurrencyTests extends AbstractOAuth20Tests {
+        @Autowired
+        @Qualifier(ThrottledSubmissionHandlerInterceptor.BEAN_NAME)
+        private ThrottledSubmissionHandlerInterceptor authenticationThrottle;
+
+        @Test
+        void verifyClientAuthenticationEarnsAddressConcurrency() throws Throwable {
+            val previous = ClientInfoHolder.getClientInfo();
+            try {
+                val address = "10.%s.%s.%s".formatted(RandomUtils.nextInt(1, 255), RandomUtils.nextInt(1, 255), RandomUtils.nextInt(1, 255));
+                val confidential = getRegisteredService(UUID.randomUUID().toString(), CLIENT_SECRET);
+                servicesManager.save(confidential);
+                val publicClient = getRegisteredService(UUID.randomUUID().toString(), CLIENT_SECRET);
+                publicClient.setClientSecrets(new ArrayList<>());
+                servicesManager.save(publicClient);
+
+                assertEquals(2, reserveConcurrently(address, 3));
+                val publicRequest = clientCredentialsRequest(address, publicClient.getClientId(), WRONG_CLIENT_SECRET);
+                completeClientAuthentication(publicRequest);
+                assertFalse(ThrottledSubmissionHandlerInterceptor.isClientAuthenticationSuccess(publicRequest));
+                assertEquals(2, reserveConcurrently(address, 3));
+
+                val request = clientCredentialsRequest(address, confidential.getClientId(), CLIENT_SECRET);
+                completeClientAuthentication(request);
+                assertTrue(ThrottledSubmissionHandlerInterceptor.isClientAuthenticationSuccess(request));
+                assertTrue(ThrottledSubmissionHandlerInterceptor.getAuthenticatedUsernames(request).isEmpty());
+                assertEquals(6, reserveConcurrently(address, 7));
+            } finally {
+                ClientInfoHolder.setClientInfo(previous);
+            }
+        }
+
+        private void completeClientAuthentication(final MockHttpServletRequest request) throws Throwable {
+            ClientInfoHolder.setClientInfo(ClientInfo.from(request));
+            val response = new MockHttpServletResponse();
+            assertTrue(authenticationThrottle.preHandle(request, response, new Object()));
+            assertTrue(requiresAuthenticationInterceptor.preHandle(request, response, new Object()));
+            authenticationThrottle.afterCompletion(request, response, new Object(), null);
+        }
+
+        /**
+         * Start as many token requests from the address as given, none of which completes, and count those the throttle
+         * lets through; then complete them without a verdict, which gives their attempts back.
+         */
+        private int reserveConcurrently(final String address, final int count) throws Throwable {
+            val started = new ArrayList<MockHttpServletRequest>();
+            for (var i = 0; i < count; i++) {
+                val request = clientCredentialsRequest(address, UUID.randomUUID().toString(), CLIENT_SECRET);
+                ClientInfoHolder.setClientInfo(ClientInfo.from(request));
+                if (authenticationThrottle.preHandle(request, new MockHttpServletResponse(), new Object())) {
+                    started.add(request);
+                }
+            }
+            for (val request : started) {
+                ClientInfoHolder.setClientInfo(ClientInfo.from(request));
+                authenticationThrottle.afterCompletion(request, new MockHttpServletResponse(), new Object(), null);
+            }
+            return started.size();
+        }
+
+        private static MockHttpServletRequest clientCredentialsRequest(final String address, final String clientId, final String secret) {
+            val request = new MockHttpServletRequest(HttpMethod.POST.name(), "/cas" + OAuth20Constants.BASE_OAUTH20_URL + '/' + OAuth20Constants.TOKEN_URL);
+            request.setRemoteAddr(address);
+            request.addParameter(OAuth20Constants.GRANT_TYPE, OAuth20GrantTypes.CLIENT_CREDENTIALS.getType());
+            request.addHeader(HttpHeaders.AUTHORIZATION, "Basic " + EncodingUtils.encodeBase64(clientId + ':' + secret));
+            return request;
+        }
     }
 
     private OAuth20ClientAuthenticationInterceptor newClientAuthenticationInterceptor(final OAuth20ClientAuthenticationProvider... providers) {

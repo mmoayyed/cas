@@ -20,64 +20,142 @@ public interface ThrottledSubmissionsStore<T extends ThrottledSubmission> {
      * The failure to store in place of the key's current record: the failure itself, keeping the record's lock while
      * the lock is still open and how many times the key was locked, counted with the failures of the record's window.
      * A window opens with the first failure of the key and lasts for the failure range; a failure made once the window
-     * has passed opens a new one, counted from one.
+     * has passed opens a new one, counted from one. The record's attempts in progress are kept, moved on to the bucket
+     * of the failure's time (see {@link #getPending(ThrottledSubmission, Instant, Duration)}), and the failure of an
+     * attempt that was reserved before it was made is no longer in progress: it counts as a failure instead, taken from
+     * the bucket its reservation was counted in, if that bucket still counts.
      *
      * @param <T>        the submission type
      * @param submission the failure
      * @param existing   the key's current record, if any
      * @param range      the failure range, how long a window lasts
+     * @param reservedAt when the attempt was reserved, or null when it was not
+     * @param timeout    the reservation timeout, how long a bucket of attempts in progress lasts
      * @return the record to store
      */
     @SuppressWarnings("unchecked")
-    static <T extends ThrottledSubmission> T mergedFailure(final T submission, final @Nullable T existing, final Duration range) {
-        return mergedFailure(submission, existing, range, false);
-    }
-
-    /**
-     * The failure to store in place of the key's current record, as {@link #mergedFailure(ThrottledSubmission,
-     * ThrottledSubmission, Duration)} has it, for an attempt that may have been reserved before it was made: the failure
-     * of a reserved attempt is no longer in progress, so it counts as a failure instead of a pending attempt. Attempts in
-     * progress that no longer count (see {@link #getPending(ThrottledSubmission, Instant, Duration)}) are dropped.
-     *
-     * @param <T>        the submission type
-     * @param submission the failure
-     * @param existing   the key's current record, if any
-     * @param range      the failure range, how long a window lasts
-     * @param reserved   whether the attempt was counted when it was reserved
-     * @return the record to store
-     */
-    @SuppressWarnings("unchecked")
-    static <T extends ThrottledSubmission> T mergedFailure(final T submission, final @Nullable T existing,
-                                                           final Duration range, final boolean reserved) {
+    static <T extends ThrottledSubmission> T mergedFailure(final T submission, final @Nullable T existing, final Duration range,
+                                                           final @Nullable ZonedDateTime reservedAt, final Duration timeout) {
         if (existing == null) {
-            return (T) submission.withFailures(1).withFirstFailure(submission.getValue()).withLocks(0).withPending(0);
+            return (T) submission.withFailures(1).withFirstFailure(submission.getValue()).withLocks(0)
+                .withPending(0).withPreviousPending(0).withReservationBucket(null);
         }
         val windowOpen = getWindowEnd(existing, range).isAfter(submission.getValue().toInstant());
-        val pending = getPending(existing, submission.getValue().toInstant(), range);
+        val inProgress = settled(rolled(existing, submission.getValue().toInstant(), timeout), reservedAt, timeout);
         return (T) submission
             .withExpiration(existing.isStillInExpirationWindow() ? existing.getExpiration() : null)
-            .withPending(reserved ? Math.max(0, pending - 1) : pending)
-            .withLastReservation(existing.getLastReservation())
+            .withPending(inProgress.getPending())
+            .withPreviousPending(inProgress.getPreviousPending())
+            .withReservationBucket(inProgress.getReservationBucket())
             .withFailures(windowOpen ? existing.getFailures() + 1 : 1)
             .withFirstFailure(windowOpen ? getWindowStart(existing) : submission.getValue())
             .withLocks(existing.getLocks());
     }
 
     /**
-     * How many attempts of the submission's key are still in progress at the given time: its pending attempts, unless
-     * the newest of them was counted as long ago as the failure range, or the record does not tell when, in which case
-     * none. A request that started that long ago has settled or never will, as one that crashed or whose node was lost,
-     * so that attempts which were never settled stop holding the key back once the range has passed without another
-     * attempt; while attempts keep being counted, none of those in progress is dropped.
+     * The bucket of attempts in progress that a time falls in: how many reservation timeouts have passed since the
+     * epoch. Buckets are the same on every node and in every store, so that a store can tell them apart by arithmetic.
+     *
+     * @param at      the time
+     * @param timeout the reservation timeout, how long a bucket lasts, at least a millisecond
+     * @return the bucket
+     */
+    static long getReservationBucket(final Instant at, final Duration timeout) {
+        return Math.floorDiv(at.toEpochMilli(), Math.max(1L, timeout.toMillis()));
+    }
+
+    /**
+     * When a bucket of attempts in progress starts.
+     *
+     * @param bucket  the bucket
+     * @param timeout the reservation timeout, how long a bucket lasts, at least a millisecond
+     * @return the start of the bucket
+     */
+    static ZonedDateTime getReservationBucketStart(final long bucket, final Duration timeout) {
+        return Instant.ofEpochMilli(bucket * Math.max(1L, timeout.toMillis())).atZone(ZoneOffset.UTC);
+    }
+
+    /**
+     * How many attempts of the submission's key are still in progress at the given time. Attempts in progress are
+     * counted in buckets of the reservation timeout: those of the record's current bucket count until the end of the
+     * bucket after it, and those of the bucket before until the end of the current one, so that an attempt counts for
+     * at least the reservation timeout after it was reserved and at most twice as long. A request that started that
+     * long ago has settled or never will, as one that crashed or whose node was lost, so that attempts which were never
+     * settled stop holding the key back within twice the reservation timeout, however many attempts keep being counted
+     * for the key in the meantime. A record that does not tell when its current bucket started counts none.
      *
      * @param submission the submission
      * @param at         when the attempts are counted
-     * @param range      the failure range, how long an attempt in progress is counted at most
+     * @param timeout    the reservation timeout, how long a bucket of attempts in progress lasts
      * @return the attempts in progress
      */
-    static int getPending(final ThrottledSubmission submission, final Instant at, final Duration range) {
-        val lastReservation = submission.getLastReservation();
-        return lastReservation != null && lastReservation.toInstant().plus(range).isAfter(at) ? submission.getPending() : 0;
+    static int getPending(final ThrottledSubmission submission, final Instant at, final Duration timeout) {
+        val bucket = submission.getReservationBucket();
+        if (bucket == null) {
+            return 0;
+        }
+        val elapsed = getReservationBucket(at, timeout) - getReservationBucket(bucket.toInstant(), timeout);
+        if (elapsed <= 0) {
+            return Math.max(0, submission.getPending());
+        }
+        return elapsed == 1 ? Math.max(0, submission.getPending() - submission.getPreviousPending()) : 0;
+    }
+
+    /**
+     * Until when the record must be kept for its attempts in progress: the end of the bucket after its current one, if
+     * it counts any attempt in progress.
+     *
+     * @param submission the submission
+     * @param timeout    the reservation timeout, how long a bucket of attempts in progress lasts
+     * @return the time its attempts in progress stop counting, if it counts any
+     */
+    static Optional<Instant> getPendingEnd(final ThrottledSubmission submission, final Duration timeout) {
+        return Optional.ofNullable(submission.getReservationBucket())
+            .filter(_ -> submission.getPending() > 0)
+            .map(bucket -> getReservationBucketStart(getReservationBucket(bucket.toInstant(), timeout) + 2, timeout).toInstant());
+    }
+
+    /**
+     * The record with its buckets of attempts in progress moved on to the bucket of the given time: when that is the
+     * bucket after the record's current one, the attempts of the current bucket are those of the bucket before and the
+     * bucket before is dropped; when it is later still, both are dropped. A record already in that bucket, or in a later
+     * one, is kept as it is.
+     */
+    @SuppressWarnings("unchecked")
+    private static <T extends ThrottledSubmission> T rolled(final T submission, final Instant at, final Duration timeout) {
+        val bucket = submission.getReservationBucket();
+        if (bucket == null) {
+            return (T) submission.withPending(0).withPreviousPending(0);
+        }
+        val current = getReservationBucket(at, timeout);
+        val elapsed = current - getReservationBucket(bucket.toInstant(), timeout);
+        if (elapsed <= 0) {
+            return submission;
+        }
+        val carried = elapsed == 1 ? Math.max(0, submission.getPending() - submission.getPreviousPending()) : 0;
+        return (T) submission.withPending(carried).withPreviousPending(carried)
+            .withReservationBucket(getReservationBucketStart(current, timeout));
+    }
+
+    /**
+     * The record counting one attempt in progress fewer, taken from the bucket the attempt was reserved in: the current
+     * bucket, or the bucket before; nothing when that bucket no longer counts, or the bucket has no attempt to take.
+     */
+    @SuppressWarnings("unchecked")
+    private static <T extends ThrottledSubmission> T settled(final T submission, final @Nullable ZonedDateTime reservedAt,
+                                                            final Duration timeout) {
+        val bucket = submission.getReservationBucket();
+        if (reservedAt == null || bucket == null) {
+            return submission;
+        }
+        val elapsed = getReservationBucket(bucket.toInstant(), timeout) - getReservationBucket(reservedAt.toInstant(), timeout);
+        if (elapsed <= 0 && submission.getPending() > submission.getPreviousPending()) {
+            return (T) submission.withPending(submission.getPending() - 1);
+        }
+        if (elapsed == 1 && submission.getPreviousPending() > 0) {
+            return (T) submission.withPending(submission.getPending() - 1).withPreviousPending(submission.getPreviousPending() - 1);
+        }
+        return submission;
     }
 
     /**
@@ -261,35 +339,37 @@ public interface ThrottledSubmissionsStore<T extends ThrottledSubmission> {
 
     /**
      * Record a failure as the key's last failure, in one operation, counted with the failures of the key's window (see
-     * {@link #mergedFailure(ThrottledSubmission, ThrottledSubmission, Duration)}): the failure replaces the key's
-     * record, except that a lock still open for the key is kept, so that a request that started before the key was
-     * locked does not lift the lock when it fails. Stores that other requests or nodes change at the same time read and
-     * write the record as one, so that a lock set or a failure counted in between is never lost.
+     * {@link #mergedFailure(ThrottledSubmission, ThrottledSubmission, Duration, ZonedDateTime, Duration)}): the failure
+     * replaces the key's record, except that a lock still open for the key is kept, so that a request that started
+     * before the key was locked does not lift the lock when it fails. Stores that other requests or nodes change at the
+     * same time read and write the record as one, so that a lock set or a failure counted in between is never lost.
      *
      * @param submission the failure, without a lock
      */
     default void recordFailure(final T submission) {
-        recordFailure(submission, false);
+        recordFailure(submission, null);
     }
 
     /**
      * Record a failure as {@link #recordFailure(ThrottledSubmission)} does, for an attempt that may have been reserved
-     * before it was made (see {@link #reserve(ThrottledSubmission, int)}), which then counts one pending attempt fewer.
+     * before it was made (see {@link #reserve(ThrottledSubmission, int)}), which then counts one pending attempt fewer,
+     * taken from the bucket its reservation was counted in.
      *
      * @param submission the failure, without a lock
-     * @param reserved   whether the attempt was reserved before it was made
+     * @param reservedAt when the attempt was reserved, the time of the attempt that was reserved, or null when it was not
      */
-    void recordFailure(T submission, boolean reserved);
+    void recordFailure(T submission, @Nullable ZonedDateTime reservedAt);
 
     /**
      * Count an attempt as pending before it is made, in one operation, unless the key's failures in its open window and
      * its pending attempts together already reach the threshold: attempts made at the same time then cannot all pass
      * before the first of them fails. Pending attempts never throttle or lock the key by themselves. An attempt that
-     * fails is settled as a failure (see {@link #recordFailure(ThrottledSubmission, boolean)}), and one that does not
-     * gives its count back (see {@link #giveBack(ThrottledSubmission)}). Attempts that are never settled, as those of a
-     * request that crashed or of a node that was lost, stop counting once no attempt was counted for the key for as long
-     * as its failure range (see {@link #getPending(ThrottledSubmission, Instant, Duration)}), so that they cannot hold
-     * the key back for good.
+     * fails is settled as a failure (see {@link #recordFailure(ThrottledSubmission, ZonedDateTime)}), and one that does
+     * not gives its count back (see {@link #giveBack(ThrottledSubmission)}), both by the time of the attempt, which tells
+     * the bucket it was counted in. Attempts that are never settled, as those of a request that crashed or of a node
+     * that was lost, stop counting within twice the reservation timeout, however many attempts are counted for the key
+     * in the meantime (see {@link #getPending(ThrottledSubmission, Instant, Duration)}), so that they cannot hold the
+     * key back for good.
      *
      * @param submission the attempt
      * @param threshold  the most attempts a window may count
@@ -299,64 +379,74 @@ public interface ThrottledSubmissionsStore<T extends ThrottledSubmission> {
 
     /**
      * Give back the count of a reserved attempt that did not fail, in one operation: the key counts one pending attempt
-     * fewer, attempts in progress that no longer count (see {@link #getPending(ThrottledSubmission, Instant, Duration)})
-     * are dropped, and a record left with no failures and no pending attempts, never locked and not locked now is
-     * removed.
+     * fewer, taken from the bucket the attempt was counted in, which the time of the attempt tells, and a record left
+     * with no failures and no attempts in progress that still count (see
+     * {@link #getPending(ThrottledSubmission, Instant, Duration)}), never locked and not locked now is removed.
      *
-     * @param submission the attempt
+     * @param submission the attempt, as it was reserved
      */
     void giveBack(T submission);
 
     /**
      * The record to store when an attempt is reserved: the key's record counting one more pending attempt, starting afresh
      * when its window of failures has closed, or the attempt itself as the only pending one when the key has no record;
-     * nothing when the failures of the open window and the pending attempts already reach the threshold. Attempts in
-     * progress that no longer count at the time of the attempt (see
-     * {@link #getPending(ThrottledSubmission, Instant, Duration)}) are dropped, and the record remembers the attempt as
-     * the newest one counted.
+     * nothing when the failures of the open window and the pending attempts already reach the threshold. The record's
+     * buckets of attempts in progress first move on to the bucket of the attempt's time, dropping the attempts that no
+     * longer count then (see {@link #getPending(ThrottledSubmission, Instant, Duration)}), and the attempt is counted in
+     * the current bucket, or in the bucket before when it was made before the current bucket started, as on a node whose
+     * clock is behind.
      *
      * @param <T>        the submission type
      * @param submission the attempt
      * @param existing   the key's current record, if any
      * @param threshold  the most attempts a window may count
      * @param range      the failure range, how long a window lasts
+     * @param timeout    the reservation timeout, how long a bucket of attempts in progress lasts
      * @return the record to store, or null when the attempt cannot be counted
      */
     @SuppressWarnings("unchecked")
     static <T extends ThrottledSubmission> @Nullable T reserved(final T submission, final @Nullable T existing,
-                                                               final int threshold, final Duration range) {
+                                                               final int threshold, final Duration range, final Duration timeout) {
         val at = submission.getValue();
+        val bucket = getReservationBucket(at.toInstant(), timeout);
         if (existing == null) {
-            return (T) submission.withFailures(0).withFirstFailure(null).withLocks(0).withPending(1).withLastReservation(at);
+            return (T) submission.withFailures(0).withFirstFailure(null).withLocks(0)
+                .withPending(1).withPreviousPending(0).withReservationBucket(getReservationBucketStart(bucket, timeout));
         }
         val windowOpen = getWindowEnd(existing, range).isAfter(at.toInstant());
-        val pending = getPending(existing, at.toInstant(), range);
-        if ((windowOpen ? existing.getFailures() : 0) + pending >= threshold) {
+        val rolled = rolled(existing, at.toInstant(), timeout);
+        if ((windowOpen ? existing.getFailures() : 0) + rolled.getPending() >= threshold) {
             return null;
         }
-        val lastReservation = Optional.ofNullable(existing.getLastReservation()).filter(last -> last.isAfter(at)).orElse(at);
-        val counted = (T) existing.withPending(pending + 1).withLastReservation(lastReservation);
+        val current = rolled.getReservationBucket();
+        val counted = current == null
+            ? (T) rolled.withPending(1).withPreviousPending(0).withReservationBucket(getReservationBucketStart(bucket, timeout))
+            : (T) rolled.withPending(rolled.getPending() + 1).withPreviousPending(getReservationBucket(current.toInstant(), timeout) > bucket
+                ? rolled.getPreviousPending() + 1
+                : rolled.getPreviousPending());
         return windowOpen ? counted : (T) counted.withFailures(0).withFirstFailure(null).withValue(at);
     }
 
     /**
      * The record to store when a reserved attempt gives its count back: the key's record counting one pending attempt
-     * fewer, attempts in progress that no longer count now dropped (see
-     * {@link #getPending(ThrottledSubmission, Instant, Duration)}), or nothing when the record is left with no failures
-     * and no pending attempts, was never locked and is not locked now, so that it is removed.
+     * fewer, taken from the bucket the attempt was reserved in, if that bucket still counts, or nothing when the record
+     * is left with no failures and no attempts in progress that still count now (see
+     * {@link #getPending(ThrottledSubmission, Instant, Duration)}), was never locked and is not locked now, so that it
+     * is removed.
      *
-     * @param <T>      the submission type
-     * @param existing the key's current record
-     * @param range    the failure range, how long an attempt in progress is counted at most
+     * @param <T>        the submission type
+     * @param existing   the key's current record
+     * @param reservedAt when the attempt was reserved
+     * @param timeout    the reservation timeout, how long a bucket of attempts in progress lasts
      * @return the record to store, or null to remove it
      */
-    @SuppressWarnings("unchecked")
-    static <T extends ThrottledSubmission> @Nullable T givenBack(final T existing, final Duration range) {
-        val pending = Math.max(0, getPending(existing, Instant.now(Clock.systemUTC()), range) - 1);
-        if (pending == 0 && existing.getFailures() == 0 && existing.getLocks() == 0 && !existing.isStillInExpirationWindow()) {
+    static <T extends ThrottledSubmission> @Nullable T givenBack(final T existing, final ZonedDateTime reservedAt, final Duration timeout) {
+        val remaining = settled(existing, reservedAt, timeout);
+        if (getPending(remaining, Instant.now(Clock.systemUTC()), timeout) == 0 && remaining.getFailures() == 0
+            && remaining.getLocks() == 0 && !remaining.isStillInExpirationWindow()) {
             return null;
         }
-        return (T) existing.withPending(pending);
+        return remaining;
     }
 
     /**

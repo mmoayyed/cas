@@ -75,6 +75,17 @@ public class OAuth20RefreshTokenAuthenticator extends OAuth20ClientIdClientSecre
         return false;
     }
 
+    /**
+     * A refresh token is no credential of the client: a public client presents it without any.
+     *
+     * @param registeredService the registered service of the client
+     * @return false
+     */
+    @Override
+    protected boolean isClientCredentialVerified(final OAuthRegisteredService registeredService) {
+        return false;
+    }
+
     @Override
     protected void validateCredentials(final OAuth20ClientAuthenticationToken credentials,
                                        final OAuthRegisteredService registeredService,

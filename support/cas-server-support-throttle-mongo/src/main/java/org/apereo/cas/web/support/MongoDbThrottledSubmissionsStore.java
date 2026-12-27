@@ -65,7 +65,9 @@ public class MongoDbThrottledSubmissionsStore extends AbstractThrottledSubmissio
 
     private static final String FIELD_PENDING = "pending";
 
-    private static final String FIELD_LAST_RESERVATION = "lastReservation";
+    private static final String FIELD_PREVIOUS_PENDING = "previousPending";
+
+    private static final String FIELD_RESERVATION_BUCKET = "reservationBucket";
 
     private final MongoOperations mongoTemplate;
 
@@ -118,21 +120,26 @@ public class MongoDbThrottledSubmissionsStore extends AbstractThrottledSubmissio
      * Record the failure with one update of the key's record, inserting it when the key has none, which counts it with
      * the failures of the record's window, or opens a new window once the record's has passed, keeps a lock still open
      * for the key and expires the record at the later of the lock and the failure range, or, for a key that was locked,
-     * once its locks are no longer remembered. The failure of a reserved attempt counts one pending attempt fewer, and
-     * attempts in progress are dropped when none was counted for as long as the failure range.
+     * once its locks are no longer remembered, and not before its attempts in progress stop counting. The attempts in
+     * progress move on to the bucket of the failure's time, and the failure of a reserved attempt counts one pending
+     * attempt fewer, taken from the bucket it was reserved in.
      *
      * @param submission the failure, without a lock
-     * @param reserved   whether the attempt was reserved before it was made
+     * @param reservedAt when the attempt was reserved, or null when it was not
      */
     @Override
-    public void recordFailure(final ThrottledSubmission submission, final boolean reserved) {
+    public void recordFailure(final ThrottledSubmission submission, final @Nullable ZonedDateTime reservedAt) {
         val now = Date.from(Instant.now(Clock.systemUTC()));
         val failedAt = Date.from(submission.getValue().toInstant());
         val openLock = new Document("$cond", Arrays.asList(
             new Document("$gte", List.of('$' + FIELD_EXPIRATION, now)), '$' + FIELD_EXPIRATION, null));
         val windowStart = windowStart();
         val windowOpen = windowOpen(submission, failedAt);
-        val pending = livePending(submission, failedAt);
+        val atBucket = bucketOf(failedAt.toInstant());
+        val reservedBucket = Optional.ofNullable(reservedAt).map(reserved -> bucketOf(reserved.toInstant())).orElse(null);
+        val pending = settled(rolledPending(atBucket), rolledPrevious(atBucket), rolledBucketIndex(atBucket), reservedBucket, false);
+        val previous = settled(rolledPending(atBucket), rolledPrevious(atBucket), rolledBucketIndex(atBucket), reservedBucket, true);
+        val bucket = rolledBucket(atBucket);
         val fields = new Document(FIELD_KEY, literal(submission.getKey()))
             .append(FIELD_SUBMISSION_ID, literal(submission.getId()))
             .append(FIELD_USERNAME, literal(submission.getUsername()))
@@ -144,12 +151,14 @@ public class MongoDbThrottledSubmissionsStore extends AbstractThrottledSubmissio
             .append(FIELD_NODE, literal(submission.getNode()))
             .append(FIELD_FAILURES, new Document("$cond", Arrays.asList(windowOpen,
                 new Document("$add", List.of(new Document("$ifNull", Arrays.asList('$' + FIELD_FAILURES, 0)), 1)), 1)))
-            .append(FIELD_PENDING, reserved ? new Document("$max", List.of(0, new Document("$subtract", List.of(pending, 1)))) : pending)
+            .append(FIELD_PENDING, pending)
+            .append(FIELD_PREVIOUS_PENDING, previous)
+            .append(FIELD_RESERVATION_BUCKET, bucket)
             .append(FIELD_FIRST_FAILURE, new Document("$cond", Arrays.asList(windowOpen, windowStart, failedAt)))
             .append(FIELD_LOCKS, new Document("$ifNull", Arrays.asList('$' + FIELD_LOCKS, 0)))
             .append(FIELD_VALUE, failedAt)
             .append(FIELD_EXPIRATION, openLock)
-            .append(FIELD_EXPIRE_AT, expireAt(submission, openLock));
+            .append(FIELD_EXPIRE_AT, new Document("$max", Arrays.asList(expireAt(submission, openLock), pendingEnd(pending, bucket))));
         mongoTemplate.upsert(byKey(submission.getKey()), pipeline(fields), collectionName);
         LOGGER.debug("Recorded throttled submission failure [{}]", submission.getKey());
     }
@@ -158,8 +167,8 @@ public class MongoDbThrottledSubmissionsStore extends AbstractThrottledSubmissio
      * Reserve the attempt with one update of the key's record, which counts one more pending attempt, starting afresh when
      * its window of failures has closed, only while the failures of its open window and its pending attempts together do
      * not already reach the threshold, and otherwise leaves the record as it was; a key without a record gets one.
-     * Attempts in progress are dropped first when none was counted for as long as the failure range, and the attempt is
-     * remembered as the newest one counted. Since
+     * The attempts in progress move on to the bucket of the attempt's time first, which drops those that no longer count,
+     * and the record is kept at least as long as they count. Since
      * an upsert cannot be conditioned on the record's own fields, the condition is part of the update, and the record as
      * it was before the update tells whether the attempt was counted. A record inserted by another node at the same time
      * makes the insert fail, so the update is tried once more.
@@ -172,7 +181,13 @@ public class MongoDbThrottledSubmissionsStore extends AbstractThrottledSubmissio
     public boolean reserve(final ThrottledSubmission submission, final int threshold) {
         val reservedAt = Date.from(submission.getValue().toInstant());
         val windowOpen = windowOpen(submission, reservedAt);
-        val pending = livePending(submission, reservedAt);
+        val atBucket = bucketOf(reservedAt.toInstant());
+        val pending = rolledPending(atBucket);
+        val newPending = new Document("$cond", Arrays.asList(hasBucket(), new Document("$add", List.of(pending, 1)), 1));
+        val newPrevious = new Document("$cond", Arrays.asList(new Document("$and", List.of(hasBucket(),
+                new Document("$lt", List.of(elapsed(atBucket), 0)))),
+            new Document("$add", List.of(rolledPrevious(atBucket), 1)), rolledPrevious(atBucket)));
+        val newBucket = new Document("$cond", Arrays.asList(hasBucket(), rolledBucket(atBucket), bucketStart(atBucket)));
         val counted = new Document("$add", List.of(
             new Document("$cond", Arrays.asList(windowOpen, new Document("$ifNull", Arrays.asList('$' + FIELD_FAILURES, 0)), 0)), pending));
         val full = new Document("$and", List.of(
@@ -190,11 +205,14 @@ public class MongoDbThrottledSubmissionsStore extends AbstractThrottledSubmissio
             .append(FIELD_NODE, kept(FIELD_NODE, submission.getNode()))
             .append(FIELD_FAILURES, new Document("$cond", Arrays.asList(windowOpen, new Document("$ifNull", Arrays.asList('$' + FIELD_FAILURES, 0)), 0)))
             .append(FIELD_FIRST_FAILURE, new Document("$cond", Arrays.asList(windowOpen, '$' + FIELD_FIRST_FAILURE, null)))
-            .append(FIELD_PENDING, new Document("$add", List.of(pending, 1)))
-            .append(FIELD_LAST_RESERVATION, new Document("$max", Arrays.asList('$' + FIELD_LAST_RESERVATION, reservedAt)))
+            .append(FIELD_PENDING, newPending)
+            .append(FIELD_PREVIOUS_PENDING, newPrevious)
+            .append(FIELD_RESERVATION_BUCKET, newBucket)
             .append(FIELD_LOCKS, new Document("$ifNull", Arrays.asList('$' + FIELD_LOCKS, 0)))
             .append(FIELD_VALUE, new Document("$cond", Arrays.asList(windowOpen, '$' + FIELD_VALUE, reservedAt)))
-            .append(FIELD_EXPIRE_AT, new Document("$cond", Arrays.asList(windowOpen, '$' + FIELD_EXPIRE_AT, expireAt(submission, openLock))));
+            .append(FIELD_EXPIRE_AT, new Document("$max", Arrays.asList(
+                new Document("$cond", Arrays.asList(windowOpen, '$' + FIELD_EXPIRE_AT, expireAt(submission, openLock))),
+                pendingEnd(newPending, newBucket))));
         val fields = new Document();
         reserved.forEach((field, value) -> fields.append(field, new Document("$cond", Arrays.asList(full, '$' + field, value))));
         for (var attempt = 0; attempt < 2; attempt++) {
@@ -212,7 +230,7 @@ public class MongoDbThrottledSubmissionsStore extends AbstractThrottledSubmissio
     /**
      * Whether the record, as it was before a reservation, already counted as many attempts as the threshold, as the
      * update of the reservation decided it: the failures of its window, if that window was still open when the attempt
-     * was made, and its pending attempts, unless none was counted for as long as the failure range.
+     * was made, and its attempts in progress that still count then.
      *
      * @param record     the record before the reservation
      * @param submission the attempt
@@ -224,44 +242,173 @@ public class MongoDbThrottledSubmissionsStore extends AbstractThrottledSubmissio
         val windowStart = Optional.ofNullable(record.getDate(FIELD_FIRST_FAILURE)).orElseGet(() -> record.getDate(FIELD_VALUE));
         val windowOpen = windowStart != null && windowStart.getTime() + getFailureRange(submission).toMillis() > at.getTime();
         val failures = windowOpen ? Optional.ofNullable(record.get(FIELD_FAILURES, Number.class)).map(Number::longValue).orElse(0L) : 0L;
-        val lastReservation = record.getDate(FIELD_LAST_RESERVATION);
-        val pending = lastReservation != null && lastReservation.getTime() + getFailureRange(submission).toMillis() > at.getTime()
-            ? Optional.ofNullable(record.get(FIELD_PENDING, Number.class)).map(Number::longValue).orElse(0L)
-            : 0L;
+        val inProgress = ThrottledSubmission.builder()
+            .pending(intOf(record, FIELD_PENDING))
+            .previousPending(intOf(record, FIELD_PREVIOUS_PENDING))
+            .reservationBucket(toDateTime(record.getDate(FIELD_RESERVATION_BUCKET)))
+            .build();
+        val pending = ThrottledSubmissionsStore.getPending(inProgress, at.toInstant(), getReservationTimeout());
         return record.containsKey(FIELD_KEY) && failures + pending >= threshold;
     }
 
     /**
-     * Give the attempt's count back with one update, which drops attempts in progress when none was counted for as long
-     * as the failure range, and remove the record with a delete that matches only while it has no failures and no
-     * pending attempts, was never locked and is not locked now.
+     * Give the attempt's count back with one update, which takes it from the bucket it was reserved in, if that bucket
+     * still counts, and remove the record when the update left it with no failures and no attempts in progress that still
+     * count, never locked and not locked now, with a delete that matches only while the record holds what the update
+     * left, so that an attempt another node reserved or failed in between is never removed.
      *
      * @param submission the attempt
      */
     @Override
     public void giveBack(final ThrottledSubmission submission) {
         val id = DigestUtils.sha256(submission.getKey());
-        val remaining = new Document("$max", List.of(0, new Document("$subtract",
-            List.of(livePending(submission, Date.from(Instant.now(Clock.systemUTC()))), 1))));
-        mongoTemplate.updateFirst(Query.query(new Criteria().andOperator(Criteria.where(FIELD_ID).is(id), Criteria.where(FIELD_PENDING).gt(0))),
-            pipeline(new Document(FIELD_PENDING, remaining)), collectionName);
-        mongoTemplate.remove(Query.query(new Criteria().andOperator(
-            Criteria.where(FIELD_ID).is(id),
-            new Criteria().orOperator(Criteria.where(FIELD_PENDING).lte(0), Criteria.where(FIELD_PENDING).is(null)),
-            new Criteria().orOperator(Criteria.where(FIELD_FAILURES).lte(0), Criteria.where(FIELD_FAILURES).is(null)),
-            Criteria.where(FIELD_LOCKS).in(0, null),
-            new Criteria().orOperator(Criteria.where(FIELD_EXPIRATION).is(null),
-                Criteria.where(FIELD_EXPIRATION).lt(Date.from(Instant.now(Clock.systemUTC())))))), collectionName);
+        val reservedBucket = bucketOf(submission.getValue().toInstant());
+        val storedBucket = new Document("$cond", Arrays.asList(hasBucket(), bucketIndex('$' + FIELD_RESERVATION_BUCKET), null));
+        val fields = new Document(FIELD_PENDING, settled(pendingField(), previousField(), storedBucket, reservedBucket, false))
+            .append(FIELD_PREVIOUS_PENDING, settled(pendingField(), previousField(), storedBucket, reservedBucket, true));
+        val updated = mongoTemplate.findAndModify(Query.query(Criteria.where(FIELD_ID).is(id)), pipeline(fields),
+            FindAndModifyOptions.options().returnNew(true), Document.class, collectionName);
+        if (updated == null) {
+            return;
+        }
+        val remaining = toThrottledSubmission(updated);
+        val now = Instant.now(Clock.systemUTC());
+        if (ThrottledSubmissionsStore.getPending(remaining, now, getReservationTimeout()) == 0 && remaining.getFailures() == 0
+            && remaining.getLocks() == 0 && !remaining.isStillInExpirationWindow()) {
+            mongoTemplate.remove(Query.query(new Criteria().andOperator(
+                Criteria.where(FIELD_ID).is(id),
+                Criteria.where(FIELD_PENDING).is(updated.get(FIELD_PENDING)),
+                Criteria.where(FIELD_PREVIOUS_PENDING).is(updated.get(FIELD_PREVIOUS_PENDING)),
+                Criteria.where(FIELD_RESERVATION_BUCKET).is(updated.get(FIELD_RESERVATION_BUCKET)),
+                new Criteria().orOperator(Criteria.where(FIELD_FAILURES).lte(0), Criteria.where(FIELD_FAILURES).is(null)),
+                Criteria.where(FIELD_LOCKS).in(0, null),
+                new Criteria().orOperator(Criteria.where(FIELD_EXPIRATION).is(null),
+                    Criteria.where(FIELD_EXPIRATION).lt(Date.from(now))))), collectionName);
+        }
     }
 
     /**
-     * The pending attempts of the record at the given time, as an expression of the update: none once no attempt was
-     * counted for as long as the failure range, or when the record does not tell when the last one was.
+     * The bucket of attempts in progress that a time falls in.
      */
-    private Document livePending(final ThrottledSubmission submission, final Date at) {
-        val counting = new Document("$gt", Arrays.asList(
-            new Document("$add", Arrays.asList('$' + FIELD_LAST_RESERVATION, getFailureRange(submission).toMillis())), at));
-        return new Document("$cond", Arrays.asList(counting, new Document("$ifNull", Arrays.asList('$' + FIELD_PENDING, 0)), 0));
+    private long bucketOf(final Instant at) {
+        return ThrottledSubmissionsStore.getReservationBucket(at, getReservationTimeout());
+    }
+
+    /**
+     * When a bucket of attempts in progress starts.
+     */
+    private Date bucketStart(final long bucket) {
+        return Date.from(ThrottledSubmissionsStore.getReservationBucketStart(bucket, getReservationTimeout()).toInstant());
+    }
+
+    /**
+     * The bucket of attempts in progress that a time of the record falls in, as an expression of the update.
+     */
+    private Document bucketIndex(final Object date) {
+        return new Document("$floor", new Document("$divide", List.of(new Document("$toLong", date), getReservationTimeout().toMillis())));
+    }
+
+    /**
+     * Whether the record tells when its current bucket of attempts in progress started.
+     */
+    private static Document hasBucket() {
+        return new Document("$ne", Arrays.asList(new Document("$ifNull", Arrays.asList('$' + FIELD_RESERVATION_BUCKET, null)), null));
+    }
+
+    private static Document pendingField() {
+        return new Document("$ifNull", Arrays.asList('$' + FIELD_PENDING, 0));
+    }
+
+    private static Document previousField() {
+        return new Document("$ifNull", Arrays.asList('$' + FIELD_PREVIOUS_PENDING, 0));
+    }
+
+    /**
+     * How many buckets passed from the record's current bucket to the given one.
+     */
+    private Document elapsed(final long atBucket) {
+        return new Document("$subtract", List.of(atBucket, bucketIndex('$' + FIELD_RESERVATION_BUCKET)));
+    }
+
+    /**
+     * The record's attempts in progress, or the part of them counted in the bucket before, moved on to the given
+     * bucket, as {@link ThrottledSubmissionsStore#reserved} moves them: kept in the record's current bucket or a later
+     * one, those of the current bucket counted in the bucket before when the given bucket follows it, and none later
+     * still or when the record tells no bucket.
+     */
+    private Document rolled(final long atBucket, final Document field) {
+        val carried = new Document("$max", List.of(0, new Document("$subtract", List.of(pendingField(), previousField()))));
+        return new Document("$cond", Arrays.asList(hasBucket(),
+            new Document("$cond", Arrays.asList(new Document("$lte", List.of(elapsed(atBucket), 0)), field,
+                new Document("$cond", Arrays.asList(new Document("$eq", List.of(elapsed(atBucket), 1)), carried, 0)))), 0));
+    }
+
+    private Document rolledPending(final long atBucket) {
+        return rolled(atBucket, pendingField());
+    }
+
+    private Document rolledPrevious(final long atBucket) {
+        return rolled(atBucket, previousField());
+    }
+
+    /**
+     * The start of the record's current bucket of attempts in progress, moved on to the given bucket, or nothing when
+     * the record tells none.
+     */
+    private Document rolledBucket(final long atBucket) {
+        return new Document("$cond", Arrays.asList(hasBucket(),
+            new Document("$cond", Arrays.asList(new Document("$lte", List.of(elapsed(atBucket), 0)),
+                '$' + FIELD_RESERVATION_BUCKET, bucketStart(atBucket))), null));
+    }
+
+    /**
+     * The index of the record's current bucket of attempts in progress, moved on to the given bucket, or nothing when the
+     * record tells none.
+     */
+    private Document rolledBucketIndex(final long atBucket) {
+        return new Document("$cond", Arrays.asList(hasBucket(),
+            new Document("$cond", Arrays.asList(new Document("$lte", List.of(elapsed(atBucket), 0)),
+                bucketIndex('$' + FIELD_RESERVATION_BUCKET), atBucket)), null));
+    }
+
+    /**
+     * The attempts in progress, or the part of them counted in the bucket before, once a settled attempt is taken from
+     * the bucket it was reserved in, as {@link ThrottledSubmissionsStore#givenBack} takes it: from the current bucket
+     * while that counts more attempts than the bucket before, from the bucket before while it counts any, and from
+     * neither when the attempt was not reserved or its bucket no longer counts.
+     */
+    private static Object settled(final Document pending, final Document previous, final Document bucket,
+                                  final @Nullable Long reservedBucket, final boolean previousPart) {
+        if (reservedBucket == null) {
+            return previousPart ? previous : pending;
+        }
+        val since = new Document("$subtract", Arrays.asList(bucket, reservedBucket));
+        val takeCurrent = new Document("$and", List.of(new Document("$ne", Arrays.asList(bucket, null)),
+            new Document("$lte", List.of(since, 0)), new Document("$gt", List.of(pending, previous))));
+        val takePrevious = new Document("$and", List.of(new Document("$ne", Arrays.asList(bucket, null)),
+            new Document("$eq", List.of(since, 1)), new Document("$gt", List.of(previous, 0))));
+        if (previousPart) {
+            return new Document("$cond", Arrays.asList(takePrevious, new Document("$subtract", List.of(previous, 1)), previous));
+        }
+        return new Document("$cond", Arrays.asList(new Document("$or", List.of(takeCurrent, takePrevious)),
+            new Document("$subtract", List.of(pending, 1)), pending));
+    }
+
+    /**
+     * Until when the record must be kept for its attempts in progress, as an expression of the update: the end of the
+     * bucket after its current one while it counts any attempt in progress, and nothing otherwise.
+     */
+    private Document pendingEnd(final Object pending, final Object bucket) {
+        return new Document("$cond", Arrays.asList(new Document("$gt", List.of(pending, 0)),
+            new Document("$add", Arrays.asList(bucket, getReservationTimeout().multipliedBy(2).toMillis())), null));
+    }
+
+    private static int intOf(final Document document, final String field) {
+        return Optional.ofNullable(document.get(field, Number.class)).map(Number::intValue).orElse(0);
+    }
+
+    private static @Nullable ZonedDateTime toDateTime(final @Nullable Date date) {
+        return date == null ? null : date.toInstant().atZone(ZoneOffset.UTC);
     }
 
     private static Document windowStart() {
@@ -286,9 +433,9 @@ public class MongoDbThrottledSubmissionsStore extends AbstractThrottledSubmissio
 
     /**
      * Lock the key with one conditional update of its record, unless a lock is still open for it, and expire the record
-     * at the later of the end of the time its locks are remembered after the lock and the failure range after its last
-     * failure. A key with no record gets the given
-     * submission, locked.
+     * at the latest of the end of the time its locks are remembered after the lock, the failure range after its last
+     * failure and the end of the time its attempts in progress count. A key with no record gets the given submission,
+     * locked.
      *
      * @param submission the submission whose key to lock
      * @param expiration the end of the lock
@@ -356,7 +503,8 @@ public class MongoDbThrottledSubmissionsStore extends AbstractThrottledSubmissio
      * node writes in the meantime is judged on its new values rather than removed on the strength of old ones.
      * A record is released once its lock window, if any, has closed and its last failure is older than the failure
      * range, so that the window of its failures has closed too, and, for a key that was locked, once its lock and its
-     * last failure are older than the time its locks are remembered. Records that count a username from every client
+     * last failure are older than the time its locks are remembered, and, for a key with attempts in progress, once its
+     * current bucket of them started at least twice the reservation timeout ago. Records that count a username from every client
      * address, whose keys start with the account prefix, are told apart by comparing keys rather than by a pattern: their
      * keys sort from the prefix up to, but not including, the prefix with its last character raised by one.
      */
@@ -368,7 +516,10 @@ public class MongoDbThrottledSubmissionsStore extends AbstractThrottledSubmissio
         val prefix = ThrottledSubmission.ACCOUNT_KEY_PREFIX;
         val pastPrefix = prefix.substring(0, prefix.length() - 1) + (char) (prefix.charAt(prefix.length() - 1) + 1);
         val forgotten = Date.from(now.minus(getLockHistoryRetention()));
+        val settled = Date.from(now.minus(getReservationTimeout().multipliedBy(2)));
         val criteria = new Criteria().andOperator(
+            new Criteria().orOperator(Criteria.where(FIELD_PENDING).lte(0), Criteria.where(FIELD_PENDING).is(null),
+                Criteria.where(FIELD_RESERVATION_BUCKET).is(null), Criteria.where(FIELD_RESERVATION_BUCKET).lte(settled)),
             new Criteria().orOperator(Criteria.where(FIELD_EXPIRATION).is(null), Criteria.where(FIELD_EXPIRATION).lt(Date.from(now))),
             new Criteria().orOperator(
                 new Criteria().andOperator(
@@ -458,7 +609,8 @@ public class MongoDbThrottledSubmissionsStore extends AbstractThrottledSubmissio
         val fields = new Document(FIELD_EXPIRATION, until)
             .append(FIELD_LOCKS, new Document("$add", List.of(new Document("$ifNull", Arrays.asList('$' + FIELD_LOCKS, 0)), firstLock)))
             .append(FIELD_EXPIRE_AT, new Document("$max", List.of(Date.from(expiration.toInstant().plus(getLockHistoryRetention())),
-                new Document("$add", List.of('$' + FIELD_VALUE, getFailureRange(ThrottledSubmission.builder().key(key).build()).toMillis())))));
+                new Document("$add", List.of('$' + FIELD_VALUE, getFailureRange(ThrottledSubmission.builder().key(key).build()).toMillis())),
+                pendingEnd(pendingField(), '$' + FIELD_RESERVATION_BUCKET))));
         val previous = mongoTemplate.findAndModify(query, pipeline(fields),
             FindAndModifyOptions.options().returnNew(false), Document.class, collectionName);
         return Optional.ofNullable(previous).map(MongoDbThrottledSubmissionsStore::toThrottledSubmission).orElse(null);
@@ -477,7 +629,8 @@ public class MongoDbThrottledSubmissionsStore extends AbstractThrottledSubmissio
             .append(FIELD_FIRST_FAILURE, Optional.ofNullable(submission.getFirstFailure()).map(ZonedDateTime::toInstant).map(Date::from).orElse(null))
             .append(FIELD_LOCKS, submission.getLocks())
             .append(FIELD_PENDING, submission.getPending())
-            .append(FIELD_LAST_RESERVATION, Optional.ofNullable(submission.getLastReservation())
+            .append(FIELD_PREVIOUS_PENDING, submission.getPreviousPending())
+            .append(FIELD_RESERVATION_BUCKET, Optional.ofNullable(submission.getReservationBucket())
                 .map(ZonedDateTime::toInstant).map(Date::from).orElse(null))
             .append(FIELD_ENDPOINT, submission.getEndpoint())
             .append(FIELD_NODE, submission.getNode())
@@ -510,9 +663,9 @@ public class MongoDbThrottledSubmissionsStore extends AbstractThrottledSubmissio
             .failures(document.getInteger(FIELD_FAILURES, 0))
             .firstFailure(Optional.ofNullable(document.getDate(FIELD_FIRST_FAILURE)).map(date -> date.toInstant().atZone(ZoneOffset.UTC)).orElse(null))
             .locks(document.getInteger(FIELD_LOCKS, 0))
-            .pending(document.getInteger(FIELD_PENDING, 0))
-            .lastReservation(Optional.ofNullable(document.getDate(FIELD_LAST_RESERVATION))
-                .map(date -> date.toInstant().atZone(ZoneOffset.UTC)).orElse(null))
+            .pending(intOf(document, FIELD_PENDING))
+            .previousPending(intOf(document, FIELD_PREVIOUS_PENDING))
+            .reservationBucket(toDateTime(document.getDate(FIELD_RESERVATION_BUCKET)))
             .endpoint(document.getString(FIELD_ENDPOINT))
             .node(document.getString(FIELD_NODE))
             .value(document.getDate(FIELD_VALUE).toInstant().atZone(ZoneOffset.UTC))

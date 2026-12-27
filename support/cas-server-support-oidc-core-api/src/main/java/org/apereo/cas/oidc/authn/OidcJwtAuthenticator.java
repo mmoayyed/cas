@@ -36,6 +36,7 @@ import org.apereo.cas.util.LoggingUtils;
 import org.apereo.cas.util.crypto.CipherExecutor;
 import org.apereo.cas.util.function.FunctionUtils;
 import org.apereo.cas.util.spring.SpringExpressionLanguageValueResolver;
+import org.apereo.cas.web.support.ThrottledSubmissionHandlerInterceptor;
 import com.nimbusds.jose.Algorithm;
 import com.nimbusds.jose.JOSEObjectType;
 import com.nimbusds.jose.JWSAlgorithm;
@@ -214,7 +215,10 @@ public class OidcJwtAuthenticator implements OAuth20ClientCredentialsAuthenticat
                 LOGGER.warn("Client assertion JWT identifier has already been used");
                 return Optional.<OAuth20UserProfile>empty();
             }
-            profile.ifPresent(found -> found.addAttribute(OAuth20Constants.CLIENT_ID, registeredService.getClientId()));
+            profile.ifPresent(found -> {
+                found.addAttribute(OAuth20Constants.CLIENT_ID, registeredService.getClientId());
+                ThrottledSubmissionHandlerInterceptor.markClientAuthenticationSuccess(request);
+            });
             return profile;
         }, e -> {
             LoggingUtils.error(LOGGER, e);
