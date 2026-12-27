@@ -35,19 +35,7 @@ import static org.junit.jupiter.api.Assertions.*;
  * @author Misagh Moayyed
  * @since 6.2.0
  */
-@SpringBootTestAutoConfigurations
-@SpringBootTest(classes = {
-    CasHazelcastTicketRegistryAutoConfiguration.class,
-    CasCoreWebAutoConfiguration.class,
-    CasCoreAutoConfiguration.class,
-    CasCoreLogoutAutoConfiguration.class,
-    CasCoreAuthenticationAutoConfiguration.class,
-    CasCoreServicesAutoConfiguration.class,
-    CasCoreUtilAutoConfiguration.class,
-    CasCoreNotificationsAutoConfiguration.class,
-    CasCoreTicketsAutoConfiguration.class,
-    CasHazelcastThrottlingAutoConfiguration.class
-},
+@SpringBootTest(classes = CasHazelcastThrottlingConfigurationTests.HazelcastThrottlingTestApplication.class,
     properties = {
         "cas.authn.throttle.hazelcast.cluster.network.port=5710",
         "cas.authn.throttle.hazelcast.cluster.network.tcpip-enabled=false",
@@ -179,7 +167,7 @@ class CasHazelcastThrottlingConfigurationTests {
      */
     @Nested
     @NestedTestConfiguration(NestedTestConfiguration.EnclosingConfiguration.OVERRIDE)
-    @SpringBootTest(classes = {DeployerStoreConfiguration.class, DeployerStoreApplication.class}, properties = {
+    @SpringBootTest(classes = {DeployerStoreConfiguration.class, HazelcastThrottlingTestApplication.class}, properties = {
         "cas.ticket.registry.hazelcast.cluster.network.tcpip-enabled=false",
         "cas.ticket.registry.hazelcast.cluster.core.instance-name=throttle-deployer-store",
         "cas.authn.throttle.hazelcast.cluster.network.tcpip-enabled=false",
@@ -199,8 +187,8 @@ class CasHazelcastThrottlingConfigurationTests {
     }
 
     /**
-     * The application of a deployment that defines its own store, with the Hazelcast store among its
-     * auto-configurations, which are processed after the deployment's own configuration as in a running CAS.
+     * The application of the tests, with the Hazelcast store among its auto-configurations, which are processed after
+     * any configuration of a deployment, such as one that defines its own store, as in a running CAS.
      */
     @SpringBootTestAutoConfigurations
     @ImportAutoConfiguration({
@@ -216,7 +204,7 @@ class CasHazelcastThrottlingConfigurationTests {
         CasHazelcastThrottlingAutoConfiguration.class
     })
     @SpringBootConfiguration(proxyBeanMethods = false)
-    static class DeployerStoreApplication {
+    static class HazelcastThrottlingTestApplication {
     }
 
     @TestConfiguration(value = "DeployerStoreConfiguration", proxyBeanMethods = false)

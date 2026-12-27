@@ -111,9 +111,7 @@ description: "Run and write tests: testcas.sh categories, JUnit tags and module 
   `ClientInfo.from(request)` on a `/tenants/...` path) without clearing it, so a worker thread can carry another test's tenant.
   A test whose outcome depends on the request tenant (SSO participation, authentication handler selection, the `tenant`
   authentication attribute) sets or clears `ClientInfoHolder` itself, as `DefaultSingleSignOnParticipationStrategyTests`
-  does in a `@BeforeEach`. Webflow executions are encoded with the tenant's cipher, so a leaked tenant fails
-  even tests that never mention tenants: `ClientFlowExecutionRepositoryTests$DefaultTests` failed now and then with
-  `NoSuchElementException` from the cipher resolver after a sibling left a `/tenants/webflow` `ClientInfo` behind.
+  does in a `@BeforeEach`.
 - Tests of a Redis-backed module share one Redis across Spring contexts and runs: anything a context encrypts with
   random crypto keys and another context reads (the SAML IdP global metadata document, for one) needs fixed keys in
   the shared base test class, and tests that create search indexes drop them.
@@ -153,6 +151,19 @@ description: "Run and write tests: testcas.sh categories, JUnit tags and module 
   asserting the login redirect.
 
 ## Mocks, test servers and compilation
+
+- Test classes of a `configuration: "tests"` dependency do not bring that module's own test dependencies. A module
+  whose tests extend `AbstractCasEndpointTests` (reports tests) also needs
+  `testImplementation project(path: ":core:cas-server-core-audit-api", configuration: "tests")`, or every context
+  fails with `NoClassDefFoundError: MockAuditTrailManager`. A test that calls a webflow helper reading the servlet
+  request builds its context with `MockRequestContext.create(applicationContext)`, never `new MockRequestContext()`.
+
+- The Code Analysis check `ci/checks/CheckDuplicateTestConfiguration.java` reads the first `@SpringBootTest(classes =
+  {...})`, the first `@ImportAutoConfiguration({...})` and the first `@Import({...})` of each `*Tests.java` file as one
+  list and fails on any class named twice, even when they belong to an outer test and a nested one. When a nested test
+  needs the outer test's auto-configurations, declare them once on a nested `@SpringBootConfiguration` application and
+  start both tests from it (`@SpringBootTest(classes = Outer.Application.class)`), as
+  `CasHazelcastThrottlingConfigurationTests` does.
 
 - `DependenciesEndpoint` reports the number of distinct vulnerable dependencies, not the number of findings; two OSV
   findings for one dependency still give `vulnerabilitiesCount=1`. OSV `querybatch` pages each query on its own

@@ -480,6 +480,7 @@ junit-platform-engine = { module = "org.junit.platform:junit-platform-engine", v
 junit-platform-launcher = { module = "org.junit.platform:junit-platform-launcher", version.ref = "junitPlatform" }
 junit-platform-suite-api = { module = "org.junit.platform:junit-platform-suite-api", version.ref = "junitPlatform" }
 kafka-clients = { module = "org.apache.kafka:kafka-clients", version.ref = "kafka" }
+kafka-streams = { module = "org.apache.kafka:kafka-streams", version.ref = "kafka" }
 kryo-sdk = { module = "com.esotericsoftware:kryo", version.ref = "kryo" }
 kryo-serializers = { module = "de.javakaffee:kryo-serializers", version.ref = "kryoSerializers" }
 kubernetes-httpclient-jdk = { module = "io.fabric8:kubernetes-httpclient-jdk", version.ref = "fabric8" }

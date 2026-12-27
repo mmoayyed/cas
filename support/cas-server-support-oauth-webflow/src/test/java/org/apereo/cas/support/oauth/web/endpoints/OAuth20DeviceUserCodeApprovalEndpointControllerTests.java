@@ -47,6 +47,12 @@ class OAuth20DeviceUserCodeApprovalEndpointControllerTests extends AbstractOAuth
         assertTrue(result.getResponse().getRedirectedUrl().contains(OAuth20Constants.CALLBACK_AUTHORIZE_URL));
     }
 
+    /**
+     * A device approval form posted before signing in sends the browser to sign in and back to the form without its
+     * body, so the user code never ends up in a URL; the user enters it again.
+     *
+     * @throws Throwable the throwable
+     */
     @Test
     void verifyPostNoCode() throws Throwable {
         var result = performOAuthRequest(prepareDeviceApprovalRequest(HttpMethod.POST, null));
@@ -57,7 +63,8 @@ class OAuth20DeviceUserCodeApprovalEndpointControllerTests extends AbstractOAuth
         result = performOAuthRequest(prepareDeviceApprovalRequest(HttpMethod.POST, id));
         assertEquals(HttpStatus.FOUND.value(), result.getResponse().getStatus());
         assertNotNull(result.getResponse().getRedirectedUrl());
-        assertTrue(result.getResponse().getRedirectedUrl().contains(OAuth20DeviceUserCodeApprovalEndpointController.PARAMETER_USER_CODE));
+        assertFalse(result.getResponse().getRedirectedUrl().contains(OAuth20DeviceUserCodeApprovalEndpointController.PARAMETER_USER_CODE));
+        assertFalse(result.getResponse().getRedirectedUrl().contains(id));
     }
 
     @Test
@@ -69,14 +76,14 @@ class OAuth20DeviceUserCodeApprovalEndpointControllerTests extends AbstractOAuth
         assertEquals(HttpStatus.FOUND.value(), result.getResponse().getStatus());
         assertNotNull(result.getResponse().getRedirectedUrl());
         assertTrue(result.getResponse().getRedirectedUrl().contains(OAuth20Constants.CALLBACK_AUTHORIZE_URL));
-        assertTrue(result.getResponse().getRedirectedUrl().contains(OAuth20DeviceUserCodeApprovalEndpointController.PARAMETER_USER_CODE));
+        assertFalse(result.getResponse().getRedirectedUrl().contains(userCode.getId()));
         assertFalse(userCode.isUserCodeApproved());
 
         var request = prepareDeviceApprovalRequest(HttpMethod.POST, userCode.getId());
         result = performOAuthRequest(request);
         assertEquals(HttpStatus.FOUND.value(), result.getResponse().getStatus());
         assertNotNull(result.getResponse().getRedirectedUrl());
-        assertTrue(result.getResponse().getRedirectedUrl().contains(OAuth20DeviceUserCodeApprovalEndpointController.PARAMETER_USER_CODE));
+        assertFalse(result.getResponse().getRedirectedUrl().contains(userCode.getId()));
 
         ClientInfoHolder.setClientInfo(ClientInfo.from(request));
 

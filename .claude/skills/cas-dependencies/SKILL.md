@@ -100,8 +100,11 @@ Gradle build logic, CI workflows and native images are in the `cas-build-ci` ski
   included); it exposes `cas-server-support-metrics` as `api`. `aws-cloudwatch` declares the CloudWatch registry it
   builds. Scenarios that scrape `/actuator/prometheus` or export OTLP metrics list `metric-registries`. The registries
   bring about 24 MB (StatsD shades Netty, CloudWatch brings the AWS SDK and Netty); keep them out of other bundles.
-- `springkafka` carries no `kafka-streams`: nothing in CAS uses Kafka Streams, and it brings RocksDB (about 70 MB of
-  native libraries). The `groovy` bundle carries no `groovy-groovysh` (the interactive shell, with JLine, Jansi and JNA).
+- `springkafka` carries `kafka-streams` without `rocksdbjni`: nothing in CAS uses Kafka Streams, but Spring Boot's
+  `KafkaMetricsAutoConfiguration` declares a Kafka Streams bean whenever spring-kafka and Micrometer are present (its
+  condition never checks for Kafka Streams), and that bean fails without it; RocksDB, about 70 MB of native libraries,
+  stays out. Before dropping a library, check the auto-configurations of the starters that may reach it, not only CAS
+  code; `KafkaTicketRegistryTests` imports that one. The `groovy` bundle carries no `groovy-groovysh` (the interactive shell, with JLine, Jansi and JNA).
 - Mermaid is declared `transitive = false`: CAS serves `dist/mermaid.min.js`, a self-contained bundle, and its npm
   dependencies are about 100 WebJARs (18.5 MiB). `WebjarTrimTransform` keeps only that file of the Mermaid WebJAR
   (25.6 MiB to 1.5 MiB). Do the same for any WebJAR served through a single bundled file. Ace keeps

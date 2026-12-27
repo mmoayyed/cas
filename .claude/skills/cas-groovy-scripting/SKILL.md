@@ -36,6 +36,10 @@ description: "Review and change Groovy scripting support (core/cas-server-core-s
 - AUP scripts (`verify`, `submit`, `fetch`, and the optional `reset`) receive `(request, applicationContext, principal,
   logger)`, where `request` is the `AcceptableUsagePolicyRequest`, not a webflow `RequestContext`: the actuator endpoint
   calls them outside a sign-in with the user alone. A script without `reset` resets nothing.
+- Groovy reports a missing script function with a subclass of `groovy.lang.MissingMethodException`
+  (`MissingMethodExceptionNoStack` from its call sites), so a check for one compares the whole class hierarchy, never
+  the exact class name; modules without Groovy on their compile class path compare names (see
+  `GroovyAcceptableUsagePolicyRepository`).
 - Inline (`groovy { ... }`) and external (`file:`/`classpath:`) scripts behave differently: only external
   scripts honour `failOnError` and support reload, and only inline scripts support bindings (the
   `setBinding` interface default is a no-op). Inline scripts swallow `GroovyRuntimeException`. Test both

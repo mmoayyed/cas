@@ -6,6 +6,7 @@ import org.apereo.cas.util.LoggingUtils;
 import org.apereo.cas.util.scripting.ExecutableCompiledScript;
 import lombok.extern.slf4j.Slf4j;
 import lombok.val;
+import org.apache.commons.lang3.ClassUtils;
 import org.apache.commons.lang3.Strings;
 import org.apache.commons.lang3.exception.ExceptionUtils;
 import org.jspecify.annotations.Nullable;
@@ -81,7 +82,8 @@ public class GroovyAcceptableUsagePolicyRepository extends BaseAcceptableUsagePo
 
     /**
      * Whether a failure of the script is only that it defines no {@code reset} function, which scripts written before
-     * resetting existed do not.
+     * resetting existed do not. Groovy reports it with a subclass of its missing method exception, such as the one
+     * without a stack trace that its call sites throw, so the whole class hierarchy of each cause is compared.
      *
      * @param error the failure, which may wrap the cause
      * @return true if the script has no reset function
@@ -89,7 +91,9 @@ public class GroovyAcceptableUsagePolicyRepository extends BaseAcceptableUsagePo
     private static boolean isMissingResetFunction(final Throwable error) {
         return ExceptionUtils.getThrowableList(error)
             .stream()
-            .anyMatch(cause -> "groovy.lang.MissingMethodException".equals(cause.getClass().getName())
-                && Strings.CS.contains(cause.getMessage(), "reset"));
+            .filter(cause -> Strings.CS.contains(cause.getMessage(), "reset"))
+            .map(Throwable::getClass)
+            .flatMap(type -> Stream.concat(Stream.of(type), ClassUtils.getAllSuperclasses(type).stream()))
+            .anyMatch(type -> "groovy.lang.MissingMethodException".equals(type.getName()));
     }
 }

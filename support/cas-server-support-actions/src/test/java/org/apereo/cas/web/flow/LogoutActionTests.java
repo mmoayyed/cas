@@ -46,7 +46,7 @@ class LogoutActionTests {
 
         @Test
         void verifyLogoutForServiceWithFollowRedirectsAndMatchingService() throws Throwable {
-            val testServiceId = UUID.randomUUID().toString();
+            val testServiceId = "https://logout.example.org/" + UUID.randomUUID();
             val requestContext = MockRequestContext.create(applicationContext);
             requestContext.getHttpServletRequest().addParameter(CasProtocolConstants.PARAMETER_SERVICE, testServiceId);
             val service = new CasRegisteredService();

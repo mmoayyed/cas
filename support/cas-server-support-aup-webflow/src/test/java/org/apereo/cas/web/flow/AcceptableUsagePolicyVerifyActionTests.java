@@ -126,7 +126,7 @@ class AcceptableUsagePolicyVerifyActionTests {
 
         @Test
         void verifyNoOpRepository() throws Throwable {
-            val context = new MockRequestContext();
+            val context = MockRequestContext.create(applicationContext);
             WebUtils.putAuthentication(CoreAuthenticationTestUtils.getAuthentication(UUID.randomUUID().toString()), context);
             assertTrue(acceptableUsagePolicyRepository.fetchPolicy(AcceptableUsagePolicyWebflowUtils.toPolicyRequest(context)).isEmpty());
             assertFalse(acceptableUsagePolicyRepository.submit(AcceptableUsagePolicyWebflowUtils.toPolicyRequest(context)));

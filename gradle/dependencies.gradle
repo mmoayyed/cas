@@ -3150,6 +3150,15 @@ ext.libraries = [
                 },
         ],
         springkafka                : [
+                /*
+                 * Kafka Streams itself is not used, but Spring Boot's Kafka metrics declare a Kafka Streams bean whenever
+                 * spring-kafka and Micrometer are present, which fails without it. RocksDB, its state store and by far
+                 * its largest dependency, is left out.
+                 */
+                dependencies.create(libs.kafka.streams.get()) {
+                    exclude(group: "org.rocksdb", module: "rocksdbjni")
+                    exclude(group: "org.slf4j", module: "slf4j-api")
+                },
                 dependencies.create(libs.spring.boot.kafka.get()) {
                     exclude(group: "org.springframework", module: "spring-core")
                     exclude(group: "org.springframework.retry", module: "spring-retry")

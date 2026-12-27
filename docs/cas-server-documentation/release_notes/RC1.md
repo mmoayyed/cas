@@ -297,8 +297,8 @@ to build and verify Graal VM native images and we plan to extend the coverage to
   SAML2 identity provider, the [admin dashboard](../installation/Admin-Dashboard.html), reports, metrics, tracing or
   the monitors, which saves about 24 MB in each of those deployments;
   [AWS CloudWatch](../monitoring/Configuring-Metrics-Storage-Cloudwatch.html) keeps its own registry.
-- {: .changed data-area="project"} Deployments that use Apache Kafka no longer carry Kafka Streams and its RocksDB
-  native libraries (about 70 MB), which CAS does not use. Groovy scripting no longer brings the interactive Groovy shell
+- {: .changed data-area="project"} Deployments that use Apache Kafka no longer carry the RocksDB native libraries of
+  Kafka Streams (about 70 MB), which CAS does not use. Groovy scripting no longer brings the interactive Groovy shell
   and its terminal libraries, relational database features ship one JAXB implementation instead of two, and web
   applications built by CAS keep only the files of the code editor, charts, keyboard shortcuts and select boxes of the
   admin dashboard that CAS serves.
@@ -1183,7 +1183,7 @@ The [MCP server](../installation/Admin-MCP-Server.html) offers more tools, promp
 
 - {: .changed data-area="operations"} An [actuator endpoint](../monitoring/Monitoring-Statistics.html) that is turned on
   individually, for example with `management.endpoint.env.access`{: .cas-setting}, but has no access rule of its own, now
-  follows the default rule `cas.monitor.endpoints.endpoint.defaults.access`{: .cas-setting}, which denies access unless it
+  follows the default rule which denies access unless it
   is configured otherwise. Such endpoints used to be open to everyone, whatever the default rule said. Nothing changes
   for endpoints with a rule of their own, those that are turned off, and those that are only turned on for all endpoints
   at once, which already followed the default rule.
