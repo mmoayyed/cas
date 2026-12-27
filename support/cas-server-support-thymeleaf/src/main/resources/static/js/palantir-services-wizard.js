@@ -335,6 +335,10 @@ function hideAdvancedRegisteredServiceOptions() {
     if (!CAS_FEATURES.some(feature => feature === "DelegatedAuthentication" || feature.startsWith("DelegatedAuthentication."))) {
         hideElements($("#registeredServiceDelegatedAuthenticationPolicy"));
     }
+    if (!CAS_FEATURES.includes("SCIM")) {
+        hideElements($("#registeredServiceScimProvisioning"));
+    }
+    $("#editServiceWizardMenuItemScim .palantir-scim-connection").toggle(Boolean(CasActuatorEndpoints.scim()));
     RegisteredServiceSections.refresh();
 }
 
@@ -834,6 +838,7 @@ async function openRegisteredServiceWizardDialog(existingService = null, options
         PalantirWizardSuggestions.reset();
         PalantirWizardChains.bind();
         $("#editServiceWizardGeneralContainer").find("input").val("");
+        $("#registeredServiceScimConnectionResult").empty();
         $(".jqueryui-multiselectmenu").each(function () {
             this.tomselect?.clear();
         });

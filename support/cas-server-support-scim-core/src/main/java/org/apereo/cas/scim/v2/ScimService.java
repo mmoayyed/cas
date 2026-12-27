@@ -54,4 +54,13 @@ public interface ScimService {
      * @return the server response
      */
     ServerResponse<ListResponse<Group>> findUserGroups(ScimRequestBuilder scimService, String memberId);
+
+    /**
+     * Replace the user resource on the SCIM server with the given one.
+     *
+     * @param scimService the scim service
+     * @param user        the user, with its id
+     * @return the user as the server stored it, or empty when the server refused the update
+     */
+    Optional<User> updateUser(ScimRequestBuilder scimService, User user);
 }

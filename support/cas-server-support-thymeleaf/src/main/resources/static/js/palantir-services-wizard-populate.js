@@ -7,7 +7,7 @@
  * @param {Object} serviceDefinition - The service definition JSON object
  */
 function populateWizardFromServiceDefinition(definition, options = {}) {
-    const serviceDefinition = PalantirWizardChains.unpack(definition);
+    const serviceDefinition = PalantirWizardScim.take(PalantirWizardChains.unpack(definition));
     const $wizardDialog = $("#editServiceWizardDialog").closest(".ui-dialog");
     $wizardDialog.addClass("is-populating").attr("aria-busy", "true");
 

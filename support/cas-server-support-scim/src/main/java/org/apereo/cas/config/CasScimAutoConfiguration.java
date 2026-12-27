@@ -2,6 +2,7 @@ package org.apereo.cas.config;
 
 import module java.base;
 import org.apereo.cas.authentication.principal.PrincipalProvisioner;
+import org.apereo.cas.authentication.principal.PrincipalResolver;
 import org.apereo.cas.configuration.CasConfigurationProperties;
 import org.apereo.cas.configuration.features.CasFeatureModule;
 import org.apereo.cas.scim.v2.ScimService;
@@ -9,6 +10,8 @@ import org.apereo.cas.scim.v2.access.DefaultScimService;
 import org.apereo.cas.scim.v2.provisioning.DefaultScimPrincipalAttributeMapper;
 import org.apereo.cas.scim.v2.provisioning.ScimPrincipalAttributeMapper;
 import org.apereo.cas.scim.v2.provisioning.ScimPrincipalProvisioner;
+import org.apereo.cas.scim.v2.web.ScimEndpoint;
+import org.apereo.cas.services.ServicesManager;
 import org.apereo.cas.util.spring.beans.BeanCondition;
 import org.apereo.cas.util.spring.beans.BeanSupplier;
 import org.apereo.cas.util.spring.boot.ConditionalOnFeatureEnabled;
@@ -18,7 +21,9 @@ import org.apereo.cas.web.flow.CasWebflowExecutionPlanConfigurer;
 import org.apereo.cas.web.flow.PrincipalProvisionerAction;
 import org.apereo.cas.web.flow.ScimWebflowConfigurer;
 import org.apereo.cas.web.flow.actions.ConsumerExecutionAction;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Qualifier;
+import org.springframework.boot.actuate.autoconfigure.endpoint.condition.ConditionalOnAvailableEndpoint;
 import org.springframework.boot.autoconfigure.AutoConfiguration;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
@@ -123,6 +128,28 @@ public class CasScimAutoConfiguration {
         public ScimService defaultScimService(
             final CasConfigurationProperties casProperties) {
             return new DefaultScimService(casProperties.getScim());
+        }
+    }
+
+    @Configuration(value = "CasScimEndpointConfiguration", proxyBeanMethods = false)
+    @EnableConfigurationProperties(CasConfigurationProperties.class)
+    static class CasScimEndpointConfiguration {
+        @Bean
+        @ConditionalOnAvailableEndpoint
+        @RefreshScope(proxyMode = ScopedProxyMode.DEFAULT)
+        public ScimEndpoint scimEndpoint(
+            final CasConfigurationProperties casProperties,
+            final ConfigurableApplicationContext applicationContext,
+            @Qualifier(ScimService.BEAN_NAME)
+            final ObjectProvider<ScimService> defaultScimService,
+            @Qualifier(PrincipalProvisioner.BEAN_NAME)
+            final ObjectProvider<PrincipalProvisioner> principalProvisioner,
+            @Qualifier(PrincipalResolver.BEAN_NAME_PRINCIPAL_RESOLVER)
+            final ObjectProvider<PrincipalResolver> defaultPrincipalResolver,
+            @Qualifier(ServicesManager.BEAN_NAME)
+            final ObjectProvider<ServicesManager> servicesManager) {
+            return new ScimEndpoint(casProperties, applicationContext, defaultScimService,
+                principalProvisioner, defaultPrincipalResolver, servicesManager);
         }
     }
 }

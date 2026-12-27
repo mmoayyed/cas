@@ -79,7 +79,9 @@ Memberships can be dynamically created, updated or removed based on the principa
 
 ## Per Application
 
-SCIM relevant settings can be specified per application in form of service properties. 
+SCIM relevant settings can be specified per application in form of service properties. They can also be defined in
+the SCIM Provisioning section of the application editor in [Palantir](../installation/Admin-Dashboard.html), which
+can test the connection to the SCIM server before the application is saved.
 
 {% include_cached registeredserviceproperties.html groups="SCIM" %}
  
@@ -104,3 +106,22 @@ A sample JSON file follows:
   }
 }
 ```
+
+## Actuator Endpoints
+
+The following endpoints are provided by CAS to list the SCIM servers CAS provisions to, to look up the account of a
+user on one of them, to provision a user now or deactivate their account, and to test whether CAS can reach and sign
+in to a SCIM server:
+
+{% include_cached actuators.html endpoints="scim" %}
+
+Provisioning a user from the endpoint resolves the user with the attributes the attribute repositories hold, and
+creates or updates the account and its groups; no password is sent, since none is known outside a sign-in. Attributes
+that only an authentication handler adds during a sign-in are not available to the endpoint, so groups mapped from
+them are removed from the account until the user signs in again. Deactivating an account marks it inactive on the
+SCIM server and never deletes it; the user's next sign-in makes it active again.
+
+A connection test reads the server's configuration and resource types and writes nothing to it. Credentials of the
+global SCIM settings are only used to test the global SCIM server, so that they are never sent to another one. Since a
+connection test has CAS send requests to the server it is given, it is not a read operation and requires write access
+to the endpoint.

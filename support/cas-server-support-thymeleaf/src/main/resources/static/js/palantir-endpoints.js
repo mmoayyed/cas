@@ -234,6 +234,10 @@ class CasActuatorEndpoints {
         return this.withSelectors("acceptableUsagePolicy");
     }
 
+    static scim() {
+        return this.endpoints().scim;
+    }
+
     static mfaSimple() {
         return this.endpoints().mfasimple || this.endpoints().mfaSimple;
     }
@@ -507,6 +511,7 @@ class PalantirAvailability {
         passwordless: () => Boolean(CasActuatorEndpoints.passwordless()),
         qrDevices: () => Boolean(CasActuatorEndpoints.qrDevices()),
         acceptableUsagePolicy: () => Boolean(CasActuatorEndpoints.acceptableUsagePolicy()),
+        scim: () => Boolean(CasActuatorEndpoints.scim()),
         passwordHistory: () => Boolean(CasActuatorEndpoints.passwordManagement()),
         interrupts: () => Boolean(CasActuatorEndpoints.interrupts()),
         credentials: () => Boolean(CasActuatorEndpoints.oidcVcStatus()),

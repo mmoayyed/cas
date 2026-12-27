@@ -109,13 +109,7 @@ public abstract class BaseScimService<T extends ScimProperties> implements ScimS
             .sendRequest();
     }
 
-    /**
-     * Update user.
-     *
-     * @param scimService the scim service
-     * @param user        the user
-     * @return true or false
-     */
+    @Override
     public Optional<User> updateUser(final ScimRequestBuilder scimService, final User user) {
         val response = scimService
             .update(User.class, EndpointPaths.USERS, user.getId().orElseThrow())

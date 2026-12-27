@@ -1,5 +1,5 @@
 {
-  "dependencies": "scim",
+  "dependencies": "scim,palantir",
   "conditions": {
     "docker": "true"
   },
@@ -22,7 +22,15 @@
     
     "--cas.authn.accept.users=casscimuser::Mellon",
 
-    "--cas.http-client.host-name-verifier=none"
+    "--cas.http-client.host-name-verifier=none",
+
+    "--spring.security.user.name=casadmin",
+    "--spring.security.user.password=password",
+    "--spring.security.user.roles=ADMIN",
+
+    "--cas.monitor.endpoints.endpoint.defaults.access=ANONYMOUS",
+    "--management.endpoints.web.exposure.include=*",
+    "--management.endpoints.access.default=UNRESTRICTED"
   ],
   "initScript": "${PWD}/ci/tests/puppeteer/scenarios/${SCENARIO}/init.sh"
 }

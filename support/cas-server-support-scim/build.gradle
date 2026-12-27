@@ -53,6 +53,12 @@ dependencies {
     testImplementation project(path: ":support:cas-server-support-person-directory-core", configuration: "tests")
 
     testImplementation project(":support:cas-server-support-person-directory")
+    testImplementation project(":support:cas-server-support-reports")
+    testImplementation project(":support:cas-server-support-webconfig")
+    testImplementation project(":support:cas-server-support-validation")
+    testImplementation project(":support:cas-server-support-thymeleaf")
+    testImplementation project(":core:cas-server-core-logging")
+    testImplementation project(path: ":support:cas-server-support-reports", configuration: "tests")
 }
 
 

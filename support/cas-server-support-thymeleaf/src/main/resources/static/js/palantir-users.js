@@ -24,6 +24,10 @@ class PalantirUserLookup {
 
     static relativeTime = null;
 
+    static scimService = null;
+
+    static scimAccount = null;
+
     static ACTION_ENDPOINTS = {
         "end-session": "ssoSessions",
         "end-all-sessions": "ssoSessions",
@@ -33,6 +37,7 @@ class PalantirUserLookup {
         "remove-trusted-device": "multifactorTrustedDevices",
         "remove-qr-device": "qrDevices",
         "reset-aup": "acceptableUsagePolicy",
+        "deactivate-scim": "scim",
         "remove-throttle": "throttles",
         "revoke-consent": "attributeConsent",
         "revoke-all-consent": "attributeConsent"
@@ -270,6 +275,29 @@ class PalantirUserLookup {
                     return report && typeof report === "object" ? [report] : [];
                 },
                 render: reports => PalantirUserLookup.acceptableUsagePolicyCard(reports[0])
+            },
+            {
+                key: "scim",
+                title: "SCIM Account",
+                icon: "mdi-account-sync-outline",
+                available: PalantirAvailability.USER_LOOKUP.scim,
+                shownEmpty: true,
+                counted: false,
+                load: async username => {
+                    const targets = await PalantirUserLookup.get(`${CasActuatorEndpoints.scim()}/targets`) ?? [];
+                    const selected = targets.find(target => String(target.id ?? "") === String(PalantirUserLookup.scimService ?? ""))
+                        ?? targets[0];
+                    PalantirUserLookup.scimService = selected?.id ?? null;
+                    if (targets.length === 0) {
+                        return [{report: null, targets: targets}];
+                    }
+                    const report = await PalantirUserLookup.get(`${CasActuatorEndpoints.scim()}/users/${encodeURIComponent(username)}`,
+                        PalantirUserLookup.scimService === null ? undefined : {service: PalantirUserLookup.scimService});
+                    return [{report: report, targets: targets}];
+                },
+                badge: entries => PalantirUserLookup.scimBadge(entries[0].report),
+                render: entries => PalantirUserLookup.scimCard(entries[0].report, entries[0].targets),
+                afterRender: () => initializeDropDowns(document.querySelector("#userLookupResults [data-user-source=scim]"))
             },
             {
                 key: "interrupts",
@@ -1028,6 +1056,170 @@ class PalantirUserLookup {
     }
 
     /**
+     * The state of the user's SCIM account, as a pill in the card's header.
+     *
+     * @param report the account as the SCIM endpoint reports it, or null when no SCIM server is defined
+     * @returns {string} the pill markup
+     */
+    static scimBadge(report) {
+        const states = {
+            active: {label: "Active", style: "is-active"},
+            inactive: {label: "Inactive", style: "is-inactive"},
+            missing: {label: "Not Provisioned", style: "is-missing"},
+            error: {label: "Unreachable", style: "is-error"}
+        };
+        const state = states[report?.status];
+        return state ? palantirHtml`<span class="palantir-user-scim__state ${state.style}">${state.label}</span>` : "";
+    }
+
+    /**
+     * Draw the user's account on a SCIM server: the server to look at, Provision Now and the other actions, and the
+     * account, or why there is none.
+     *
+     * @param report the account as the SCIM endpoint reports it, or null when no SCIM server is defined
+     * @param targets the SCIM servers to choose from, the global one and those applications define
+     * @returns {string} the card markup
+     */
+    static scimCard(report, targets) {
+        PalantirUserLookup.scimAccount = report;
+        if (targets.length === 0 || report === null) {
+            return palantirHtml`<p class="palantir-user-card__note"><i class="mdi mdi-information-outline" aria-hidden="true"></i>${
+                "No SCIM server is defined. Define one through CAS properties, or for an application in its SCIM Provisioning section."}</p>`;
+        }
+        const hostOf = address => {
+            try {
+                return new URL(address).host;
+            } catch {
+                return address;
+            }
+        };
+        const selected = String(PalantirUserLookup.scimService ?? "");
+        const options = targets.map(target => palantirHtml`<option value="${target.id ?? ""}"${
+            palantirHtml.raw(String(target.id ?? "") === selected ? " selected" : "")}>${target.name} · ${hostOf(target.target)}</option>`);
+        const account = report.resource ?? {};
+        const exists = report.status === "active" || report.status === "inactive";
+        const application = targets.find(target => target.id !== undefined && String(target.id) === selected);
+        const bar = palantirHtml`
+            <div class="palantir-user-scim__bar">
+                <label class="palantir-user-scim__target" for="userScimTarget">
+                    <span>SCIM Server</span>
+                    <select id="userScimTarget" class="jqueryui-selectmenu">${options}</select>
+                </label>
+                <span class="palantir-user-scim__actions">
+                    <button type="button" class="palantir-button is-primary" data-user-scim-provision data-palantir-write="scim">
+                        <i class="mdi mdi-account-sync-outline" aria-hidden="true"></i>Provision Now
+                    </button>
+                    ${exists && palantirHtml`<button type="button" class="palantir-button palantir-user-scim__more" data-user-scim-menu
+                        aria-label="More SCIM Actions" title="More SCIM Actions"><i class="mdi mdi-dots-horizontal" aria-hidden="true"></i></button>`}
+                </span>
+            </div>`;
+        if (report.status === "error") {
+            return palantirHtml`${bar}<p class="palantir-user-card__note is-error"><i class="mdi mdi-alert-circle-outline" aria-hidden="true"></i>${
+                `The SCIM server could not answer: ${report.error ?? "unknown error"}. Check the server and its credentials in the SCIM settings${application ? " or on the application" : ""}.`}</p>`;
+        }
+        if (!exists) {
+            return palantirHtml`${bar}<p class="palantir-user-card__note"><i class="mdi mdi-information-outline" aria-hidden="true"></i>${
+                `No account with the user name ${report.username} exists on this server yet. It is created at the user's next sign-in${
+                    application ? ` to ${application.name}` : ""}, or now.`}</p>`;
+        }
+        const emails = [].concat(account.emails ?? []).map(email => `${email.value}${email.primary ? " (primary)" : ""}`);
+        const name = account.name?.formatted ?? [account.name?.givenName, account.name?.familyName].filter(Boolean).join(" ");
+        const groups = [].concat(account.groups ?? []).map(group => group.display ?? group.value).filter(Boolean);
+        const rows = [{
+            primary: account.userName ?? report.username,
+            secondary: [
+                account.id ? `SCIM ID ${account.id}` : null,
+                account.meta?.created ? `created ${PalantirUserLookup.when(account.meta.created)}` : null,
+                account.meta?.lastModified ? `last changed ${PalantirUserLookup.when(account.meta.lastModified)}` : null
+            ]
+        }];
+        if (name || account.displayName || emails.length > 0) {
+            rows.push({primary: "Name and Emails", secondary: [name || account.displayName, ...emails]});
+        }
+        return palantirHtml`${bar}
+            ${palantirHtml.raw(PalantirUserLookup.list(rows))}
+            ${groups.length > 0 && palantirHtml`<div class="palantir-user-scim__groups"><span class="palantir-user-card__primary">Groups</span>
+                <span>${groups.map(group => palantirHtml`<span class="palantir-tag">${group}</span>`)}</span></div>`}
+            <p class="palantir-user-card__secondary palantir-user-scim__about">${
+                "Provision Now creates or updates the account and its groups from the attributes the attribute repositories hold; attributes only a sign-in adds are not known here, and no password is sent. Deactivate marks the account inactive and never deletes it; the next sign-in makes it active again."}</p>`;
+    }
+
+    /**
+     * Provision the user shown to the SCIM server picked on the SCIM Account card, as a sign-in would, then redraw the
+     * card if that user is still shown.
+     *
+     * @param button the Provision Now button
+     * @returns {Promise<void>} resolved once the card is redrawn
+     */
+    static async provisionScim(button) {
+        const username = PalantirUserLookup.currentUsername;
+        const sequence = PalantirUserLookup.lookupSequence;
+        const service = PalantirUserLookup.scimService;
+        button.disabled = true;
+        try {
+            const result = await $.ajax({
+                url: `${CasActuatorEndpoints.scim()}/users/${encodeURIComponent(username)}${service === null ? "" : `?service=${encodeURIComponent(service)}`}`,
+                type: "POST",
+                dataType: "json"
+            });
+            if (result?.provisioned) {
+                notyf.success(`${username} is provisioned to ${result.target}.`);
+            } else {
+                PalantirDialogs.warning("Not Provisioned", `CAS could not provision ${username} to ${result?.target ?? "the SCIM server"}; see the CAS logs for the reason.`);
+            }
+        } catch (xhr) {
+            displayBanner(xhr);
+        } finally {
+            button.disabled = false;
+        }
+        await PalantirUserLookup.reloadScim(username, sequence);
+    }
+
+    /**
+     * Deactivate the account of the user shown on the SCIM server picked on the SCIM Account card, once the operator
+     * confirms it, then redraw the card if that user is still shown.
+     *
+     * @returns {Promise<void>} resolved once the card is redrawn, or the operator declined
+     */
+    static async deactivateScim() {
+        const username = PalantirUserLookup.currentUsername;
+        const sequence = PalantirUserLookup.lookupSequence;
+        const service = PalantirUserLookup.scimService;
+        const confirmed = await PalantirDialogs.confirm({
+            title: `Deactivate the SCIM Account of ${username}?`,
+            text: "The account is marked inactive on the SCIM server and kept; provisioning at the user's next sign-in, or Provision Now, makes it active again."
+        });
+        if (!confirmed.isConfirmed) {
+            return;
+        }
+        try {
+            await $.ajax({
+                url: `${CasActuatorEndpoints.scim()}/users/${encodeURIComponent(username)}${service === null ? "" : `?service=${encodeURIComponent(service)}`}`,
+                type: "DELETE",
+                dataType: "json"
+            });
+            notyf.success(`The SCIM account of ${username} is deactivated.`);
+        } catch (xhr) {
+            displayBanner(xhr);
+        }
+        await PalantirUserLookup.reloadScim(username, sequence);
+    }
+
+    /**
+     * Redraw the SCIM Account card for a user, if that user is still shown.
+     *
+     * @param username the user
+     * @param sequence the lookup the user was shown by
+     * @returns {Promise<void>} resolved once the card is redrawn
+     */
+    static async reloadScim(username, sequence) {
+        const source = PalantirUserLookup.sources().find(entry => entry.key === "scim");
+        if (source && sequence === PalantirUserLookup.lookupSequence) {
+            await PalantirUserLookup.loadSource(source, username, sequence);
+        }
+    }
+
+    /**
      * Draw one card in its loading, empty, failed or loaded state.
      *
      * Cards are disclosure widgets stacked on top of each other. A source with nothing recorded keeps a hidden
@@ -1057,6 +1249,7 @@ class PalantirUserLookup {
                     <i class="mdi ${source.icon}" aria-hidden="true"></i>
                     <h4>${escapePalantirMarkup(source.title)}</h4>
                     ${count === null ? "" : `<span class="palantir-user-card__count">${count}</span>`}
+                    ${state === "loaded" && source.badge ? source.badge(content) : ""}
                     ${state === "error" ? "<i class=\"mdi mdi-alert-circle-outline palantir-user-card__alert\" aria-hidden=\"true\"></i>" : ""}
                     <i class="mdi mdi-chevron-down palantir-user-card__chevron" aria-hidden="true"></i>
                 </summary>
@@ -1373,6 +1566,42 @@ async function initializeUserLookupOperations() {
         }
     });
     $("#userLookupResults").on("click", "[data-user-qr-authorize]", () => PalantirUserLookup.authorizeQrDevice());
+    $("#userLookupResults").on("click", "[data-user-scim-provision]", event => PalantirUserLookup.provisionScim(event.currentTarget));
+    $("#userLookupResults").on("selectmenuchange change", "#userScimTarget", event => {
+        const value = String($(event.currentTarget).val() ?? "");
+        PalantirUserLookup.scimService = value === "" ? null : value;
+        PalantirUserLookup.reloadScim(PalantirUserLookup.currentUsername, PalantirUserLookup.lookupSequence);
+    });
+    initializeContextMenu({
+        selector: "#userLookupResults [data-user-scim-menu]",
+        trigger: "left",
+        items: {
+            json: {name: "View SCIM Resource", icon: contextMenuIcon("mdi-code-json")},
+            copy: {name: "Copy SCIM ID", icon: contextMenuIcon("mdi-content-copy")},
+            deactivate: {
+                name: "Deactivate…",
+                icon: contextMenuIcon("mdi-account-off-outline"),
+                write: "scim",
+                disabled: () => PalantirUserLookup.scimAccount?.status !== "active"
+            }
+        },
+        callback: async key => {
+            const account = PalantirUserLookup.scimAccount;
+            if (key === "json" && account?.resource) {
+                showPalantirCodeDialog("userScimResourceDialog", `SCIM Resource of ${account.username}`,
+                    JSON.stringify(account.resource, null, 2), "json");
+            } else if (key === "copy" && account?.resource?.id) {
+                try {
+                    await navigator.clipboard.writeText(account.resource.id);
+                    notyf.success("The SCIM ID is copied.");
+                } catch {
+                    notyf.error("The SCIM ID could not be copied.");
+                }
+            } else if (key === "deactivate") {
+                await PalantirUserLookup.deactivateScim();
+            }
+        }
+    });
     $("#userLookupResults").on("click", "[data-user-release]", async event => {
         const picked = PalantirAttributeRelease.picked(String($("#userReleaseApplication").val() ?? ""));
         if (picked === null) {

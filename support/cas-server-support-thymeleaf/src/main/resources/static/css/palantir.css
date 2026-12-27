@@ -12568,6 +12568,157 @@ html.palantir-page[data-theme="dark"] .palantir-record-card:hover {
     width: 100%;
 }
 
+.palantir-user-scim__bar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    margin: 4px 0 8px;
+}
+
+.palantir-user-scim__target {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin: 0;
+    color: var(--palantir-text-muted);
+    font-size: 13px;
+}
+
+.palantir-user-scim__actions {
+    display: flex;
+    gap: 8px;
+    margin-left: auto;
+}
+
+.palantir-user-scim__groups {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    padding: 8px 0;
+}
+
+.palantir-user-scim__about {
+    margin: 6px 0 0;
+}
+
+.palantir-user-scim__state {
+    padding: 1px 10px;
+    border-radius: 999px;
+    font-size: 12px;
+    font-weight: 600;
+}
+
+.palantir-user-scim__state.is-active {
+    background: var(--palantir-success-bg);
+    color: var(--palantir-success);
+}
+
+.palantir-user-scim__state.is-inactive {
+    background: var(--palantir-warn-bg);
+    color: var(--palantir-warn);
+}
+
+.palantir-user-scim__state.is-missing {
+    background: var(--palantir-tint);
+    color: var(--palantir-brand);
+}
+
+.palantir-user-scim__state.is-error {
+    background: var(--palantir-danger-bg);
+    color: var(--palantir-danger);
+}
+
+.palantir-scim-connection__lead {
+    margin: 0 0 8px;
+    color: var(--palantir-text-muted);
+    font-size: 13px;
+}
+
+.palantir-scim-connection {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 8px;
+    margin-top: 4px;
+}
+
+.palantir-scim-connection > [role="status"] {
+    width: 100%;
+}
+
+.palantir-scim-connection__result {
+    overflow: hidden;
+    border: 1px solid var(--palantir-border);
+    border-radius: 12px;
+}
+
+.palantir-scim-connection__head {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 10px 14px;
+    font-size: 13px;
+    font-weight: 600;
+}
+
+.palantir-scim-connection__result.is-connected .palantir-scim-connection__head {
+    background: var(--palantir-success-bg);
+    color: var(--palantir-success);
+}
+
+.palantir-scim-connection__result.is-failed .palantir-scim-connection__head {
+    background: var(--palantir-danger-bg);
+    color: var(--palantir-danger);
+}
+
+.palantir-scim-connection__head small {
+    margin-left: auto;
+    color: var(--palantir-text-muted);
+    font-weight: 500;
+}
+
+.palantir-scim-connection__caps {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+    gap: 8px;
+    padding: 12px 14px 4px;
+}
+
+.palantir-scim-connection__cap {
+    padding: 8px 10px;
+    border: 1px solid var(--palantir-divider);
+    border-radius: 10px;
+    font-size: 12px;
+}
+
+.palantir-scim-connection__cap b {
+    display: block;
+    margin-bottom: 2px;
+    color: var(--palantir-text);
+    font-size: 13px;
+}
+
+.palantir-scim-connection__cap .is-yes {
+    color: var(--palantir-success-text);
+    font-weight: 600;
+}
+
+.palantir-scim-connection__cap .is-no {
+    color: var(--palantir-text-muted);
+}
+
+.palantir-scim-connection__note {
+    margin: 0;
+    padding: 8px 14px 12px;
+    color: var(--palantir-text-muted);
+    font-size: 12px;
+}
+
+.palantir-scim-connection__note.is-error {
+    color: var(--palantir-danger);
+}
+
 .palantir-user-release.is-dialog {
     text-align: start;
 }

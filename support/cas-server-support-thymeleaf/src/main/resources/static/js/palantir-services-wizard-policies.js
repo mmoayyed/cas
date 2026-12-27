@@ -702,3 +702,181 @@ function createRegisteredServiceExpirationPolicy() {
         title: "Specifies the expiration date for the registered service in the format YYYY-MM-DD."
     });
 }
+
+/**
+ * The SCIM Provisioning section: the SCIM server an application provisions its users to, and its credentials, kept
+ * as the application's SCIM properties, with a check that CAS can reach and sign in to the server. The section owns
+ * those properties: they are written from its fields and left out of the Properties section.
+ */
+class PalantirWizardScim {
+    static FIELDS = Object.freeze([
+        {property: "scimTarget", name: "registeredServiceScimTarget", label: "SCIM Server URL", type: "url",
+            title: "The address of the SCIM server users of this application are provisioned to, such as https://scim.example.org/scim/v2."},
+        {property: "scimUsername", name: "registeredServiceScimUsername", label: "Username", type: "text",
+            title: "The user name CAS signs in to the SCIM server with, using basic authentication."},
+        {property: "scimPassword", name: "registeredServiceScimPassword", label: "Password", type: "password",
+            title: "The password CAS signs in to the SCIM server with, using basic authentication."},
+        {property: "scimOAuthToken", name: "registeredServiceScimOAuthToken", label: "OAuth Token", type: "password",
+            title: "The bearer token CAS sends to the SCIM server. Leave the fields empty to use the global SCIM settings."}
+    ]);
+
+    static PROPERTY_CLASS = "org.apereo.cas.services.DefaultRegisteredServiceProperty";
+
+    /**
+     * Draw the section's fields, the Test Connection button and the place its result goes.
+     */
+    static create() {
+        PalantirWizardScim.FIELDS.forEach(field => {
+            createInputField({
+                labelTitle: field.label,
+                name: field.name,
+                required: false,
+                dataType: field.type,
+                containerId: "editServiceWizardMenuItemScim",
+                title: field.title
+            }).data("beforeGenerate", ($input, serviceDefinition) =>
+                PalantirWizardScim.write(serviceDefinition, field.property, String($input.val() ?? "").trim()));
+        });
+        $("#editServiceWizardMenuItemScim").append(palantirHtml`
+            <div class="palantir-scim-connection">
+                <button type="button" class="palantir-button" id="registeredServiceScimTestConnection" data-palantir-write="scim">
+                    <i class="mdi mdi-lan-connect" aria-hidden="true"></i>Test Connection
+                </button>
+                <div id="registeredServiceScimConnectionResult" role="status" aria-live="polite"></div>
+            </div>`);
+        $("#registeredServiceScimTestConnection").off("click").on("click", () => PalantirWizardScim.testConnection());
+    }
+
+    /**
+     * Put one SCIM property into the definition, or take it out when its field is empty.
+     *
+     * @param serviceDefinition the definition being generated
+     * @param property the property name
+     * @param value the field's value
+     */
+    static write(serviceDefinition, property, value) {
+        if (value.length > 0) {
+            serviceDefinition.properties ??= {"@class": "java.util.TreeMap"};
+            serviceDefinition.properties[property] = {
+                "@class": PalantirWizardScim.PROPERTY_CLASS,
+                "values": ["java.util.HashSet", [value]]
+            };
+        } else if (serviceDefinition.properties) {
+            delete serviceDefinition.properties[property];
+            if (Object.keys(serviceDefinition.properties).every(key => key === "@class")) {
+                delete serviceDefinition.properties;
+            }
+        }
+    }
+
+    /**
+     * Fill the section's fields from a definition and hand back the definition without the SCIM properties, so the
+     * Properties section does not show them a second time.
+     *
+     * @param serviceDefinition the definition the wizard opens
+     * @returns {object} the definition, without the SCIM properties
+     */
+    static take(serviceDefinition) {
+        const properties = serviceDefinition?.properties;
+        PalantirWizardScim.FIELDS.forEach(field => {
+            const values = properties?.[field.property]?.values;
+            const value = Array.isArray(values) ? [].concat(values[1] ?? []).join(",") : "";
+            const $input = $(`#${field.name}`).val(value);
+            if (value.length > 0) {
+                PalantirWizardFieldValues.floatMdcTextFieldLabel($input);
+            }
+        });
+        $("#registeredServiceScimConnectionResult").empty();
+        if (!properties || typeof properties !== "object") {
+            return serviceDefinition;
+        }
+        const kept = Object.fromEntries(Object.entries(properties)
+            .filter(([key]) => !PalantirWizardScim.FIELDS.some(field => field.property === key)));
+        const copy = {...serviceDefinition, properties: kept};
+        if (Object.keys(kept).every(key => key === "@class")) {
+            delete copy.properties;
+        }
+        return copy;
+    }
+
+    /**
+     * Ask CAS whether it can reach and sign in to the SCIM server with the values as typed, and show what the server
+     * supports. Fields left empty use the global SCIM settings; global credentials are only used with the global server.
+     *
+     * @returns {Promise<void>} resolved once the result is shown
+     */
+    static async testConnection() {
+        const result = $("#registeredServiceScimConnectionResult")
+            .html("<p class=\"palantir-scim-connection__note\">Testing the connection…</p>");
+        const button = $("#registeredServiceScimTestConnection").prop("disabled", true);
+        const value = name => String($(`#${name}`).val() ?? "").trim() || null;
+        try {
+            const report = await $.ajax({
+                url: `${CasActuatorEndpoints.scim()}/connection`,
+                type: "POST",
+                contentType: "application/json",
+                dataType: "json",
+                data: JSON.stringify({
+                    target: value("registeredServiceScimTarget"),
+                    username: value("registeredServiceScimUsername"),
+                    password: value("registeredServiceScimPassword"),
+                    oauthToken: value("registeredServiceScimOAuthToken")
+                })
+            });
+            result.html(PalantirWizardScim.render(report));
+        } catch (xhr) {
+            result.html(palantirHtml`<p class="palantir-scim-connection__note is-error">${
+                xhr?.status ? `CAS could not test the connection: the endpoint answered ${xhr.status}.` : "CAS could not be reached."}</p>`);
+        } finally {
+            button.prop("disabled", false);
+        }
+    }
+
+    /**
+     * Draw the outcome of a connection test: whether CAS reached and signed in to the server, and what it supports.
+     *
+     * @param report the outcome as the SCIM endpoint reports it
+     * @returns {string} the markup
+     */
+    static render(report) {
+        const connected = report.reachable && report.authenticated;
+        const headline = !report.reachable
+            ? `Could Not Reach ${report.target || "the SCIM Server"}`
+            : report.authenticated ? "Connected and Authenticated" : "Reached, but Not Signed In";
+        const detail = [report.latency === undefined ? null : `${report.latency} ms`,
+            report.status ? `status ${report.status}` : null].filter(Boolean).join(" · ");
+        const capabilities = report.capabilities;
+        const features = capabilities ? [
+            ["Patch", capabilities.patch],
+            ["Filter", capabilities.filter, capabilities.filterMaxResults ? `max ${capabilities.filterMaxResults}` : null],
+            ["Bulk", capabilities.bulk],
+            ["Sort", capabilities.sort],
+            ["ETag", capabilities.etag],
+            ["Cursor Paging", capabilities.cursorPagination, "RFC 9865"]
+        ] : [];
+        const caps = features.map(([name, supported, note]) => palantirHtml`
+            <div class="palantir-scim-connection__cap">
+                <b>${name}</b><span class="${supported ? "is-yes" : "is-no"}">${supported ? "Supported" : "Not Supported"}</span>${
+                    supported && note && palantirHtml` · ${note}`}
+            </div>`);
+        const summary = [
+            report.resourceTypes?.length > 0 ? `Resource types: ${report.resourceTypes.join(", ")}` : null,
+            capabilities?.authenticationSchemes?.length > 0 ? `Authentication schemes: ${capabilities.authenticationSchemes.join(", ")}` : null
+        ].filter(Boolean).join(" · ");
+        return palantirHtml`
+            <div class="palantir-scim-connection__result ${connected ? "is-connected" : "is-failed"}">
+                <div class="palantir-scim-connection__head">
+                    <i class="mdi ${connected ? "mdi-check-circle-outline" : "mdi-alert-circle-outline"}" aria-hidden="true"></i>
+                    <span>${headline}</span>
+                    ${detail && palantirHtml`<small>${detail}</small>`}
+                </div>
+                ${report.error && palantirHtml`<p class="palantir-scim-connection__note is-error">${report.error}</p>`}
+                ${features.length > 0 && palantirHtml`<div class="palantir-scim-connection__caps">${caps}</div>`}
+                ${summary.length > 0 && palantirHtml`<p class="palantir-scim-connection__note">${summary}</p>`}
+            </div>`;
+    }
+}
+
+function createRegisteredServiceScim() {
+    PalantirWizardScim.create();
+}

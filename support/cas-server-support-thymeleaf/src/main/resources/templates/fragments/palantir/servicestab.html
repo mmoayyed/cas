@@ -799,6 +799,11 @@
                                                         dataAttrs='param-skip-false=true,param-name=passwordlessPolicy.enabled,param-type=org.apereo.cas.services.DefaultRegisteredServicePasswordlessPolicy')}"/>
 
                                               </div>
+                                            <h3 data-section-group="Access & Authentication" id="registeredServiceScimProvisioning" class="advanced-option">SCIM Provisioning</h3>
+                                              <div id="editServiceWizardMenuItemScim">
+                                                    <p class="palantir-scim-connection__lead">Users signing in to this application are provisioned to this SCIM server instead of the global one.</p>
+                                                    <template data-palantir-wizard-field="createRegisteredServiceScim"></template>
+                                              </div>
                                             <h3 data-section-group="Access & Authentication" id="registeredServiceSurrogatePolicy" class="advanced-option">Surrogate (Impersonation) Policy</h3>
                                               <div id="editServiceWizardMenuItemSurrogatePolicy">
                                                       <div th:replace="~{fragments/switchbutton :: switchbutton (id='surrogateEnabled',

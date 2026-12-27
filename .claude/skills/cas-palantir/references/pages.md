@@ -158,9 +158,14 @@ Part of the `cas-palantir` skill; read its SKILL.md first.
   which the prefilter lets through) and its control carries no `data-palantir-write`: today `casConfig/encrypt`,
   `heapDumpAnalysis` and `groovyCache/resources/validate`. Writes on purpose: `serviceAccess` (checks passwords, audits),
   `casConfig` decrypt and retrieve (reveal secrets), `registeredServices/validate` (deserializes a caller's definition),
-  `releaseAttributes` (a Boot `@WriteOperation`) and the protocol testers (they issue tickets). Compare endpoint ids case-insensitively:
+  `releaseAttributes` (a Boot `@WriteOperation`), `scim/connection` (has CAS call the server it is given) and the
+  protocol testers (they issue tickets). Compare endpoint ids case-insensitively:
   Boot keys the links of CAS REST endpoints in lowercase (`ticketregistry`) while the access map uses the id
   (`ticketRegistry`); a case-sensitive match lets writes through.
+- The SCIM Account card (`scim` endpoint: `/targets`, `/users/{username}?service=`, `/connection`) keeps the picked
+  SCIM server in `PalantirUserLookup.scimService`; the wizard's SCIM Provisioning section (`PalantirWizardScim`) owns
+  the `scim*` service properties: `take()` strips them from the definition before the Properties section is filled,
+  and each field's `beforeGenerate` writes them back. A section that owns other properties follows the same pattern.
 - Feature catalog switches (`CasFeatureToggles` in `palantir-cas-features.js`): a feature with modules is switched
   through its modules' flags only, never `CasFeatureModule.<feature>.enabled`, which also governs the feature itself;
   store `CasFeatureModule.<feature>[.<module>].enabled`

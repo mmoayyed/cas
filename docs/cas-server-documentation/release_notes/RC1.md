@@ -39,6 +39,12 @@ palantir_images:
   - src: img_12.png
     alt: Palantir OpenID Connect Entity Configuration tab showing the decoded federation statement of CAS, its signing key and its authority hints
     title: The OpenID Federation entity configuration of CAS, decoded, with the key that signed it and the authorities above it
+  - src: img_13.png
+    alt: Account profile Acceptable Usage Policy page showing that the policy is accepted, with the policy terms below
+    title: The account profile shows whether the user accepted the acceptable usage policy, with the terms that apply
+  - src: img_14.png
+    alt: Palantir Users page with the Acceptable Usage Policy card and the SCIM Account card, its server picker, groups and actions menu
+    title: A user's acceptable usage policy decision and SCIM account, provisioned, viewed or deactivated from the Users page
 release:
   line: 8.2.0 development
   summary: >-
@@ -893,6 +899,11 @@ The [MCP server](../installation/Admin-MCP-Server.html) offers more tools, promp
   escaped by default and escapes them by hand elsewhere, keeps the state of each page in the page's own scripts rather than in shared globals, no longer
   shows a scrollbar inside a table header, and shows the client IP address on the System page in the same box as the
   other server facts.
+- {: .new data-area="ui"} [Palantir](../installation/Admin-Dashboard.html) shows a user's account on a
+  [SCIM](../integration/SCIM-Provisioning.html) server on the Users page, global or of an application, with buttons to
+  provision the user now or deactivate the account, and its application editor sets the SCIM server and credentials of
+  an application and tests the connection, showing what the server supports. A new
+  [actuator endpoint](../integration/SCIM-Provisioning.html#actuator-endpoints) backs both.
 
 ### Service Registries
 {: data-area="services"}

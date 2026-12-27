@@ -140,15 +140,15 @@ is remembered in the browser, except for a ticket id, which is never kept.
 
 The *Users* page gathers what CAS holds about one user: single sign-on sessions, registered multifactor devices,
 trusted devices, devices authorized to sign the user in with a [QR code](../authentication/QRCode-Authentication.html),
-attribute consent decisions, resolved attributes, accounts the user may impersonate, the passwordless
-account, password history, throttled login attempts, whether the user has accepted the
-[acceptable usage policy](../webflow/Webflow-Customization-AUP.html) and the policy terms that apply, the interrupt the
-user would see at login, the verifiable credentials issued to the user and recent audit events, over the last day, week
-or month. Each source that has something
-recorded for the user gets a card, which expands to show its records and its usual actions, such as ending a session,
-removing a device, revoking a consent decision or resetting the user's acceptance of the policy so that they are asked
-again at their next sign-in, or ending all of the user's sessions or revoking all of the
-user's consent decisions at once; the first card starts
+attribute consent decisions, resolved attributes, accounts the user may impersonate, the passwordless account, password
+history, throttled login attempts, whether the user has accepted the [acceptable usage
+policy](../webflow/Webflow-Customization-AUP.html) and the policy terms that apply, the user's account on a
+[SCIM](../integration/SCIM-Provisioning.html) server, the interrupt the user would see at login, the verifiable
+credentials issued to the user and recent audit events, over the last day, week or month. Each source that has
+something recorded for the user gets a card, which expands to show its records and its usual actions, such as ending a
+session, removing a device, revoking a consent decision, resetting the user's acceptance of the policy so that they are
+asked again at their next sign-in, provisioning the user to a SCIM server or deactivating their SCIM account, or
+ending all of the user's sessions or revoking all of the user's consent decisions at once; the first card starts
 expanded. A source is only consulted when the
 actuator endpoint behind it is enabled and exposed, and the page itself is hidden when none of them is. OAuth and
 OpenID Connect tokens load with the other cards: the ticket registry is asked for that user's tokens only, which
@@ -312,7 +312,9 @@ Connect claims can be released per scope, for a custom scope or regardless of sc
 SAML2 service providers can be given the attributes released to attribute queries or those mapped from entity
 attributes. The wizard also matches services by the start of their URL, keeps applications out of single sign-on
 altogether, sets the salt and source attribute of anonymous and pairwise identifiers, and sets how OpenID Connect relying parties
-sign backchannel authentication requests and whether those requests may carry a user code.
+sign backchannel authentication requests and whether those requests may carry a user code. Its SCIM Provisioning
+section sets the [SCIM](../integration/SCIM-Provisioning.html) server an application's users are provisioned to, with
+its credentials, and tests the connection to that server, showing what it supports, before the application is saved.
 
 Settings CAS can chain have a switch above their type that makes them a chain: the access strategy, its activation
 criteria and delegated authentication policy, the attribute release policy, its activation criteria, value filters and
