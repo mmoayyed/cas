@@ -36,10 +36,9 @@
                     </script>
                 </div>
                 <div th:remove="tag" th:unless="${enableProceed}">
+                    <script type="text/javascript" th:src="@{/js/clear-browser-storage.js}"></script>
                     <script type="text/javascript">
-                        clearLocalStorage();
-                        clearSessionStorage();
-                        clearCookieStorage();
+                        clearCasBrowserStorage();
                     </script>
                 </div>
             </div>

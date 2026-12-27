@@ -43,8 +43,13 @@ everyone.
 
 ```properties
 cas.standard.css.file=/themes/[theme_name]/css/cas.css
-cas.standard.js.file=/themes/[theme_name]/js/cas.js
+cas.standard.js.file=/js/cas.js,/themes/[theme_name]/js/cas.js
 ```
+
+The scripts a theme lists replace the standard scripts of the default theme, and CAS views call functions of the core
+`/js/cas.js`, for example to keep state in the browser during login and read it back. Keep `/js/cas.js` first in the
+list and add the theme's own files after it; a function the theme's file declares again replaces the core one.
+Clearing the browser storage on logout does not depend on these scripts.
 
 - Clone the default set of view pages into a new directory based on the theme id (i.e. `src/main/resources/templates/<theme-id>`).
   For external views, put the theme definition at the root of the template prefix and the view pages under its `themes/<theme-id>` directory, as shown above.

@@ -1,20 +1,21 @@
 package org.apereo.cas.ticket.registry.generic;
 
 import module java.base;
-import io.hypersistence.utils.hibernate.type.json.JsonType;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
 import lombok.SuperBuilder;
 import lombok.experimental.Accessors;
-import org.hibernate.annotations.Type;
-import jakarta.persistence.Column;
+import org.hibernate.annotations.JdbcTypeCode;
+import org.hibernate.type.SqlTypes;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Index;
 import jakarta.persistence.Table;
 
 /**
- * This is {@link JpaTicketEntity}.
+ * This is {@link JpaTicketEntity}, the ticket entity of every database without an entity of its own, such as
+ * MariaDB and the default in-memory HSQLDB. The attributes column takes the JSON type of the database
+ * (JSON on MariaDB and H2, a long character column on HSQLDB), so the table can be created on all of them.
  *
  * @author Misagh Moayyed
  * @since 6.5.0
@@ -36,7 +37,6 @@ public class JpaTicketEntity extends BaseTicketEntity {
     @Serial
     private static final long serialVersionUID = 4589814295318995496L;
 
-    @Type(JsonType.class)
-    @Column(columnDefinition = "json")
+    @JdbcTypeCode(SqlTypes.JSON)
     private Map<String, List<Object>> attributes;
 }

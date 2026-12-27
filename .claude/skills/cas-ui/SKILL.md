@@ -40,6 +40,10 @@ description: "Change CAS views and presentation: Thymeleaf render path, theme re
   these three rules; extend its allowlist only for deployment-written markup.
   Thymeleaf JS inlining (`th:inline="javascript"`, `[[${...}]]`) is safe; string-concatenating a
   model value into a `<script>` body or into `innerHTML` is not.
+- A theme's `cas.standard.js.file` replaces the default list, core `/js/cas.js` included (the `example` theme dropped it,
+  and its logout page failed with `clearLocalStorage is not defined`). Theme definitions keep `/js/cas.js` first; a view
+  whose script must run under every theme, such as clearing the browser on logout, loads a self-contained script of its
+  own and calls no function of `cas.js` (`CasBrowserStorageClearingTemplatesTests` checks the logout and 422 views).
 - Puppeteer scenarios that cover this layer: `themes-per-service`, `themes-external-per-service`,
   `themes-collection-twbs-login`, `themes-collections-example`, `thymeleaf-templates-external`,
   `thymeleaf-templates-rest`, `cas-validation-protocol-v2`, `cas-validation-protocol-v3`,

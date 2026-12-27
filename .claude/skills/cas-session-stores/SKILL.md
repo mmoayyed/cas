@@ -37,7 +37,9 @@ Session stores kept on the ticket registry, and their limits with the stateless 
   unambiguous separator. Change both together.
 - Do not clear the cookies on read generically: the stateless ticket registry reads its TGT payload on every login.
   Single-use consumers clear their own context server-side (Duo does, in `DuoSecurityUniversalPromptValidateLoginAction`);
-  logout and the 422 page clear all of them.
+  logout and the 422 page clear all of them, with local and session storage, through `static/js/clear-browser-storage.js`
+  (`clearCasBrowserStorage()`), which both views load themselves and which depends on no other script, since a theme can
+  replace `cas.js`. Its cookie prefix must stay `BrowserStorage.COOKIE_NAME_PREFIX` (`CasBrowserStorageClearingTemplatesTests`).
 - The Duo payload is the serialized, encrypted flow state, likely tens of KB and 10+ cookies (not yet measured in a run). CAS accepts 500KB headers, but
   fronting proxies often cap a header at 8-16KB; that is deployment configuration, documented on the Duo page.
 - Scenario `mfa-duo-universal-login-storage-fails` covers both halves: storage broken with cookies falling back to a full

@@ -84,7 +84,9 @@ You can also create your own custom JavaScript file and include it in `scripts.h
 ```
 
 If you are developing themes per service, each theme also has the ability 
-to specify a custom `cas.js` file under the `cas.standard.js.file` setting.
+to specify a custom `cas.js` file under the `cas.standard.js.file` setting. The files a theme lists there replace
+the standard ones, and CAS views call functions of the core `/js/cas.js`, so list `/js/cas.js` first and the theme's
+own file after it. Clearing the browser storage on logout does not depend on these files.
 
 Most importantly, the following JavaScript libraries are utilized by CAS automatically:
 
