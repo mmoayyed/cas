@@ -3,13 +3,16 @@ package org.apereo.cas.config;
 import module java.base;
 import org.apereo.cas.configuration.CasConfigurationProperties;
 import org.apereo.cas.configuration.features.CasFeatureModule;
+import org.apereo.cas.configuration.support.JpaBeans;
 import org.apereo.cas.mongo.MongoDbConnectionFactory;
 import org.apereo.cas.services.RegisteredService;
 import org.apereo.cas.services.ServicesManager;
+import org.apereo.cas.util.spring.beans.BeanSupplier;
 import org.apereo.cas.util.spring.boot.ConditionalOnFeatureEnabled;
 import org.apereo.cas.version.EntityHistoryEndpoint;
 import org.apereo.cas.version.EntityHistoryRepository;
 import org.apereo.cas.version.JaversEntityHistoryRepository;
+import org.apereo.cas.version.JaversJdbcFactory;
 import lombok.extern.slf4j.Slf4j;
 import lombok.val;
 import org.aspectj.lang.ProceedingJoinPoint;
@@ -17,12 +20,16 @@ import org.aspectj.lang.annotation.Around;
 import org.aspectj.lang.annotation.Aspect;
 import org.aspectj.lang.annotation.Pointcut;
 import org.javers.core.Javers;
+import org.javers.core.JaversBuilder;
+import org.javers.core.JaversCoreProperties;
+import org.javers.spring.boot.mongo.JaversMongoAutoConfiguration;
 import org.jspecify.annotations.Nullable;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.actuate.autoconfigure.endpoint.condition.ConditionalOnAvailableEndpoint;
 import org.springframework.boot.autoconfigure.AutoConfiguration;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.cloud.context.config.annotation.RefreshScope;
 import org.springframework.context.ConfigurableApplicationContext;
@@ -30,7 +37,12 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.Lazy;
 import org.springframework.context.annotation.ScopedProxyMode;
+import org.springframework.core.Ordered;
+import org.springframework.core.annotation.Order;
 import org.springframework.data.mongodb.MongoDatabaseFactory;
+import org.springframework.jdbc.datasource.DataSourceTransactionManager;
+import org.springframework.transaction.PlatformTransactionManager;
+import javax.sql.DataSource;
 
 /**
  * This is {@link CasJaversAutoConfiguration}.
@@ -40,9 +52,58 @@ import org.springframework.data.mongodb.MongoDatabaseFactory;
  */
 @EnableConfigurationProperties(CasConfigurationProperties.class)
 @ConditionalOnFeatureEnabled(feature = CasFeatureModule.FeatureCatalog.Audit, module = "javers")
-@AutoConfiguration
+@AutoConfiguration(before = JaversMongoAutoConfiguration.class)
 @Lazy(false)
 public class CasJaversAutoConfiguration {
+
+    /**
+     * Keeps the history in a SQL database once its URL is defined. This configuration goes first, so its beans take the
+     * place of the MongoDb ones: {@link JaversMongoAutoConfiguration} still applies and backs off from creating its own
+     * {@link Javers}, yet it cannot start without a {@link MongoDatabaseFactory}, so it is given one that does nothing.
+     */
+    @Configuration(value = "CasJaversJdbcRepositoryConfiguration", proxyBeanMethods = false)
+    @ConditionalOnFeatureEnabled(feature = CasFeatureModule.FeatureCatalog.Audit, module = "javers-jdbc")
+    @ConditionalOnProperty(name = "cas.javers.jdbc.url")
+    @SuppressWarnings("ConditionalOnProperty")
+    @Order(Ordered.HIGHEST_PRECEDENCE)
+    static class CasJaversJdbcRepositoryConfiguration {
+
+        @Bean(defaultCandidate = false)
+        @ConditionalOnMissingBean(name = "javersDataSource")
+        @RefreshScope(proxyMode = ScopedProxyMode.DEFAULT)
+        public DataSource javersDataSource(final CasConfigurationProperties casProperties) {
+            return JpaBeans.newDataSource(casProperties.getJavers().getJdbc());
+        }
+
+        @Bean(defaultCandidate = false)
+        @ConditionalOnMissingBean(name = "javersTransactionManager")
+        @RefreshScope(proxyMode = ScopedProxyMode.DEFAULT)
+        public PlatformTransactionManager javersTransactionManager(
+            @Qualifier("javersDataSource") final DataSource javersDataSource) {
+            return new DataSourceTransactionManager(javersDataSource);
+        }
+
+        @Bean(name = "JaversFromStarter")
+        @ConditionalOnMissingBean(name = "JaversFromStarter")
+        @RefreshScope(proxyMode = ScopedProxyMode.DEFAULT)
+        public Javers javers(
+            @Qualifier("javersDataSource") final DataSource javersDataSource,
+            @Qualifier("javersTransactionManager") final PlatformTransactionManager javersTransactionManager,
+            final ObjectProvider<JaversCoreProperties> javersProperties,
+            final CasConfigurationProperties casProperties)
+                throws Exception {
+            val javersBuilder = JaversBuilder.javers();
+            javersProperties.ifAvailable(javersBuilder::withProperties);
+            return JaversJdbcFactory.newJavers(javersBuilder, javersDataSource,
+                javersTransactionManager, casProperties.getJavers().getJdbc());
+        }
+
+        @Bean
+        @ConditionalOnMissingBean(name = "javersMongoDatabaseFactory")
+        public MongoDatabaseFactory javersMongoDatabaseFactory() {
+            return BeanSupplier.of(MongoDatabaseFactory.class).neverMatch().otherwiseProxy().get();
+        }
+    }
 
     @Configuration(value = "CasJaversMongoDbRepositoryConfiguration", proxyBeanMethods = false)
     @ConditionalOnFeatureEnabled(feature = CasFeatureModule.FeatureCatalog.Audit, module = "javers-mongo")
@@ -84,14 +145,20 @@ public class CasJaversAutoConfiguration {
         @Bean
         @ConditionalOnMissingBean(name = "servicesManagerJaversAspect")
         public ServicesManagerJaversAspect servicesManagerJaversAspect(
-            @Qualifier("objectVersionRepository") final EntityHistoryRepository objectVersionRepository) {
+            @Qualifier("objectVersionRepository") final ObjectProvider<EntityHistoryRepository> objectVersionRepository) {
             return new ServicesManagerJaversAspect(objectVersionRepository);
         }
 
+        /**
+         * Records the changes the services manager makes. The history repository is looked up for each change, since a
+         * refresh replaces it and closes the connections of the one it replaces.
+         *
+         * @param objectVersionRepository the history repository
+         */
         @Aspect
         @Slf4j
         @SuppressWarnings("UnusedMethod")
-        record ServicesManagerJaversAspect(EntityHistoryRepository objectVersionRepository) {
+        record ServicesManagerJaversAspect(ObjectProvider<EntityHistoryRepository> objectVersionRepository) {
 
             @Pointcut("execution(* org.apereo.cas.services.ServicesManager.save(..))")
             private void serviceManagementSaveOperation() {
@@ -134,7 +201,7 @@ public class CasJaversAutoConfiguration {
 
             private void remember(final @Nullable Object entity) {
                 if (entity != null) {
-                    objectVersionRepository.save(entity);
+                    objectVersionRepository.getObject().save(entity);
                 }
             }
 
@@ -156,7 +223,7 @@ public class CasJaversAutoConfiguration {
                 val result = joinPoint.proceed();
                 if (result instanceof final RegisteredService deleted) {
                     try {
-                        objectVersionRepository.delete(deleted);
+                        objectVersionRepository.getObject().delete(deleted);
                     } catch (final Exception e) {
                         LOGGER.debug("The deletion of [{}] is not recorded in its history: [{}]", deleted.getName(), e.getMessage());
                     }

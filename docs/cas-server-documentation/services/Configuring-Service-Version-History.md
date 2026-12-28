@@ -1,7 +1,7 @@
 ---
 layout: default
 title: CAS - Service Change Management & History
-description: "Track changes to registered service definitions and keep a version history with Javers, stored in MongoDB."
+description: "Track changes to registered service definitions and keep a version history with Javers, stored in MongoDB or a relational database."
 category: Services
 ---
 
@@ -36,6 +36,20 @@ inside a MongoDb database. You'll need to define the connection settings and det
 configuration to point to the MongoDb instance and the rest is handled by CAS automatically.
 
 {% include_cached casproperties.html properties="cas.javers.mongo" %}
+
+## Database Storage
+
+The history can be kept in a relational database instead: once the URL of a database is defined for it in the CAS
+configuration, changes are recorded in and read from that database, and MongoDb is no longer used. History that was
+already recorded in MongoDb is not copied over.
+
+H2, PostgreSQL, MySQL, MariaDB, Oracle and Microsoft SQL Server are supported. HSQLDB is not.
+To learn how to configure database drivers, please [review this guide](../installation/JDBC-Drivers.html).
+
+{% include_cached casproperties.html properties="cas.javers.jdbc" %}
+
+The tables of the history, whose names start with `jv_`, are created when they are missing and are never dropped.
+CAS can also be configured to leave the database schema alone, in which case the tables must exist beforehand.
 
 ## Actuator Endpoints
 

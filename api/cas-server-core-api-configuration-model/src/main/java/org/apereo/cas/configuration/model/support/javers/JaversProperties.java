@@ -27,4 +27,10 @@ public class JaversProperties implements Serializable {
     @NestedConfigurationProperty
     private JaversMongoDbProperties mongo = new JaversMongoDbProperties();
 
+    /**
+     * Family of sub-properties pertaining to SQL database settings.
+     * The history is kept in this database, rather than in MongoDb, once its URL is defined.
+     */
+    @NestedConfigurationProperty
+    private JaversJdbcProperties jdbc = new JaversJdbcProperties();
 }

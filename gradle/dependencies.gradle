@@ -76,6 +76,12 @@ ext.libraries = [
                     exclude(group: "ch.qos.logback", module: "logback-classic")
                 }
         ],
+        javerssql: [
+                dependencies.create(libs.javers.persistence.sql.get()) {
+                    exclude(group: "org.slf4j", module: "slf4j-api")
+                    exclude(group: "com.google.guava", module: "guava")
+                }
+        ],
         netbeanslibprofiler          : [
                 dependencies.create(libs.netbeans.lib.profiler.get()) {
                     exclude(group: "org.slf4j", module: "slf4j-api")

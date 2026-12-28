@@ -21,14 +21,30 @@
     "--management.endpoint.health.show-details=always",
     "--management.endpoints.access.default=UNRESTRICTED",
 
-    "--cas.javers.mongo.client-uri=mongodb://root:secret@localhost:27017/cas?authSource=admin",
-    
     "--cas.service-registry.jpa.ddl-auto=create",
     "--cas.service-registry.jpa.user=root",
     "--cas.service-registry.jpa.password=password",
     "--cas.service-registry.jpa.driver-class=com.mysql.cj.jdbc.Driver",
     "--cas.service-registry.jpa.url=jdbc:mysql://localhost:3306/cas?allowPublicKeyRetrieval=true&characterEncoding=UTF-8&useSSL=FALSE",
     "--cas.service-registry.jpa.dialect=org.hibernate.dialect.MySQLDialect"
+  ],
+  "variations": [
+    {
+      "name": "mongodb",
+      "properties": [
+        "--cas.javers.mongo.client-uri=mongodb://root:secret@localhost:27017/cas?authSource=admin"
+      ]
+    },
+    {
+      "name": "jdbc",
+      "properties": [
+        "--CasFeatureModule.Audit.javers-mongo.enabled=false",
+        "--cas.javers.jdbc.user=root",
+        "--cas.javers.jdbc.password=password",
+        "--cas.javers.jdbc.driver-class=com.mysql.cj.jdbc.Driver",
+        "--cas.javers.jdbc.url=jdbc:mysql://localhost:3306/cas?allowPublicKeyRetrieval=true&characterEncoding=UTF-8&useSSL=FALSE"
+      ]
+    }
   ],
   "initScript": "${PWD}/ci/tests/mysql/run-mysql-server.sh,${PWD}/ci/tests/mongodb/run-mongodb-server.sh,${PWD}/ci/tests/httpbin/run-httpbin-server.sh"
 }

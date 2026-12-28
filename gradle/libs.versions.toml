@@ -443,6 +443,7 @@ java-driver-core = { module = "org.apache.cassandra:java-driver-core", version.r
 java-driver-mapper-runtime = { module = "org.apache.cassandra:java-driver-mapper-runtime", version.ref = "apacheCassandra" }
 javamelody-spring-boot-starter = { module = "net.bull.javamelody:javamelody-spring-boot4-starter", version.ref = "javaMelody" }
 javaparser-core = { module = "com.github.javaparser:javaparser-core", version.ref = "javaParser" }
+javers-persistence-sql = { module = "org.javers:javers-persistence-sql", version.ref = "javers" }
 javers-spring-boot-starter-mongo = { module = "org.javers:javers-spring-boot-starter-mongo", version.ref = "javers" }
 jaxb-runtime = { module = "org.glassfish.jaxb:jaxb-runtime", version.ref = "jaxbRuntime" }
 jcifs = { module = "jcifs:jcifs", version.ref = "jcifs" }

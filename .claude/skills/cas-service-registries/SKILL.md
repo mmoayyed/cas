@@ -14,6 +14,16 @@ description: "Services manager and service registries: lookups vs loads, caching
   Javers tests use the in-memory repository (`JaversBuilder.javers().build()`), which is not safe for concurrent use;
   `EntityHistoryEndpointTests` serializes calls through a proxy so its methods can stay parallel. Do the same in any
   new test that shares an in-memory Javers across methods.
+- The Javers history is kept in MongoDb, or in a SQL database once `cas.javers.jdbc.url` is defined; both live in
+  `cas-server-support-javers`. The MongoDb starter always applies: the SQL configuration goes first (`@Order`), provides
+  the `JaversFromStarter` bean the starter then leaves alone, and an inert `MongoDatabaseFactory`, without which the
+  starter fails. Do not add the Javers SQL or Redis starters: they inject one `EntityManagerFactory`/transaction manager by
+  type, or read settings of their own. Javers never closes the connection it is given, so every call to the SQL instance
+  runs in a transaction of `javersTransactionManager` (`JaversJdbcFactory`). Singletons, the services aspect included,
+  look the history repository up on each use: a refresh closes the data source of the one it replaces. The module leaves
+  `spring-boot-jdbc` out of `jpa-util`: with it and HikariCP but no database, Spring Boot's own `dataSource` fails the
+  startup of MongoDb deployments that collect metrics. Its SQL tests are nested per database in
+  `EntityHistoryRepositoryJdbcTests`; the scenario is `service-registry-jpa` (variations `mongodb` and `jdbc`).
 - `ServicesManager.findServiceBy(Service)` matches against the services cache only while the background
   reload is enabled and the cache size is above zero; it consults the registry on a miss only when the
   scheduler is off or the cache is disabled. A test that writes straight to a `ServiceRegistry` and then

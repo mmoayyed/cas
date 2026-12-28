@@ -938,6 +938,9 @@ The [MCP server](../installation/Admin-MCP-Server.html) offers more tools, promp
 - {: .fixed} Applications looked up through the service index, such as OAuth and OpenID Connect clients by their client
   id, are no longer missed for a moment while services reload on schedule, which could fail a token or profile request
   with `401` or an error under load.
+- {: .new} The [service change history](../services/Configuring-Service-Version-History.html#database-storage) can be kept
+  in a relational database (H2, PostgreSQL, MySQL, MariaDB, Oracle or Microsoft SQL Server) instead of MongoDb, once
+  `cas.javers.jdbc.url`{: .cas-setting} is defined.
 - {: .changed data-area="services"} The [REST API](../protocol/REST-Protocol-Create-Service.html) that registers applications
   reads the submitted definition after it has authenticated and authorized the caller, and no longer changes how the
   other endpoints of CAS read JSON.

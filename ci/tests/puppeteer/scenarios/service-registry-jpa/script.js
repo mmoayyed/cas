@@ -54,9 +54,12 @@ async function importServices() {
     }
 }
 
-async function verifyBackend() {
-    const sql = async (statement) => cas.dockerExec("mysql-server",
+async function sql(statement) {
+    return cas.dockerExec("mysql-server",
         ["mysql", "-uroot", "-ppassword", "-D", "cas", "-N", "-e", statement]);
+}
+
+async function verifyBackend() {
     await cas.verifyServiceRegistry({
         insert: async (definition) => sql("INSERT INTO registered_services "
             + "(id, body, evaluation_order, evaluation_priority, name, service_id) VALUES "
@@ -101,6 +104,12 @@ async function verifyHistoryRestore() {
     assert.strictEqual(restoredHistory[0].entity.description, original.entity.description);
     assert.strictEqual(restoredHistory[1].entity.description, updated.description);
     assert(restoredHistory.some((revision) => revision.id === original.id));
+
+    if (process.env.SCENARIO_VARIATION === "jdbc") {
+        const versions = await sql("SELECT COUNT(*) FROM jv_snapshot s JOIN jv_global_id g ON s.global_id_fk = g.global_id_pk "
+            + "WHERE g.local_id = '1'");
+        assert(Number(versions) > 0, "The history of the service is kept in MySQL");
+    }
 }
 
 (async () => {
