@@ -1,8 +1,11 @@
 package org.apereo.cas.pm.web.flow.actions;
 
 import module java.base;
+import org.apereo.cas.authentication.AuthenticationManager;
+import org.apereo.cas.authentication.DefaultAuthenticationBuilder;
 import org.apereo.cas.config.CasCoreWebflowAutoConfiguration;
 import org.apereo.cas.mock.MockTicketGrantingTicket;
+import org.apereo.cas.services.RegisteredServiceTestUtils;
 import org.apereo.cas.util.MockRequestContext;
 import org.apereo.cas.web.flow.CasWebflowConstants;
 import org.apereo.cas.web.support.WebUtils;
@@ -69,5 +72,25 @@ class AccountProfileUpdateSecurityQuestionsActionTests extends BasePasswordManag
         context.setParameter("answers", new String[]{"answer1", "answer2"});
         val result = accountProfileUpdateSecurityQuestionsAction.execute(context);
         assertEquals(CasWebflowConstants.TRANSITION_ID_SUCCESS, result.getId());
+    }
+
+    /**
+     * A single sign-on session in which an account acts as another (surrogate authentication) cannot overwrite the
+     * security questions of the impersonated account.
+     */
+    @Test
+    void verifyImpersonationIsRefused() throws Throwable {
+        val context = MockRequestContext.create(applicationContext);
+        val authentication = DefaultAuthenticationBuilder.newInstance(RegisteredServiceTestUtils.getPrincipal("impersonated"))
+            .addAttribute(AuthenticationManager.AUTHENTICATION_IMPERSONATION_ATTRIBUTE, Boolean.TRUE)
+            .build();
+        val tgt = new MockTicketGrantingTicket(authentication);
+        WebUtils.putTicketGrantingTicketInScopes(context, tgt);
+        WebUtils.putTicketGrantingTicket(context, tgt);
+        ticketRegistry.addTicket(tgt);
+        context.setParameter("questions", new String[]{"question1", "question2"});
+        context.setParameter("answers", new String[]{"answer1", "answer2"});
+        val result = accountProfileUpdateSecurityQuestionsAction.execute(context);
+        assertEquals(CasWebflowConstants.TRANSITION_ID_ERROR, result.getId());
     }
 }

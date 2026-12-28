@@ -45,8 +45,10 @@ the client address (`cas-puppeteer-scenarios`) and the Hazelcast instance it sha
   their authentication with `DefaultAuthenticationBuilder`. Password reset security questions are such a step: their
   resolver names the reset account at `STATE_ID_SECURITY_QUESTIONS_VIEW`, and `VerifySecurityQuestionsAction` marks wrong
   answers with `markFailedUsernames` plus `markAuthenticationFailure` (the error view answers 200) and right ones with
-  `markAuthenticationSuccess`. The login flow executor also serves the reset flow at `/pswdreset`, so the throttle treats
-  `ThrottledRequestFilter.isLoginFlowExecutorRequest` paths (login and pswdreset) as login flow; `isLoginFlowRequest`
+  `markAuthenticationSuccess`; an account without questions (none of none answered) is refused with neither mark, since
+  the chaining password management service turns a backend failure into no questions. The login flow executor also
+  serves the reset flow at `/pswdreset`, so the throttle treats `ThrottledRequestFilter.isLoginFlowExecutorRequest` paths
+  (login and pswdreset) as login flow; `isLoginFlowRequest`
   stays login-only because HTTP Basic credentials start only the login flow. Delegated discovery and GUA prove nothing at
   CAS before the login form, which binds the `username` parameter it is keyed on.
 - The throttle and `CasWebflowSecurityContextRepository` (login executor first, with the request set as

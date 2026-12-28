@@ -19,7 +19,9 @@ import org.springframework.webflow.execution.RequestContext;
  * password is being reset. Wrong answers are marked on the request as a failed authentication of that account, so that
  * authentication throttling counts them against it, as it counts failed passwords, and right answers as a successful
  * one, which clears its failures; the account is the one the reset flow verified, kept on the server, which authentication
- * throttling also keys the submission on (see {@code PasswordManagementLoginFlowStepUsernameResolver}).
+ * throttling also keys the submission on (see {@code PasswordManagementLoginFlowStepUsernameResolver}). An account
+ * without security questions is refused, as the reset request is when the link is opened: there is nothing to answer,
+ * so the step must not pass, and the refusal is marked neither as a right nor as a wrong answer.
  *
  * @author Misagh Moayyed
  * @since 5.0.0
@@ -38,6 +40,10 @@ public class VerifySecurityQuestionsAction extends BasePasswordManagementAction 
         val questions = passwordManagementService.getSecurityQuestions(query);
         val canonicalQuestions = PasswordManagementService.canonicalizeSecurityQuestions(questions);
         LOGGER.debug("Canonical security questions are [{}]", canonicalQuestions);
+        if (canonicalQuestions.isEmpty()) {
+            LOGGER.warn("No security questions could be found for [{}]; the password reset request is refused", username);
+            return error();
+        }
 
         val index = new AtomicInteger(0);
         val count = canonicalQuestions

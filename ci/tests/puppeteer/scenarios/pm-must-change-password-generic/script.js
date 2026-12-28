@@ -4,7 +4,11 @@ const cas = require("../../cas.js");
 (async () => {
     const browser = await cas.newBrowser(cas.browserOptions());
     const page = await cas.newPage(browser);
-    await cas.gotoLogin(page);
+    await cas.log("An account refused the service leaves the login form; the next account must change its own password");
+    await cas.gotoLogin(page, "https://localhost:9859/anything/restricted");
+    await cas.loginWith(page, "casuser", "Mellon");
+    await cas.sleep(1000);
+    await cas.assertVisibility(page, "#username");
     await cas.loginWith(page, "mustchangepswd", "mustchangepswd");
     await cas.sleep(2000);
     await cas.assertInnerText(page, "#pwdmain h2", "Hello, mustchangepswd. You must change your password.");

@@ -156,20 +156,61 @@ subagents' shell is limited as described above. Hooks run with `python3`.
 - When replacing a library that verifies tokens, check what it does when nothing is configured: pac4j's `JwtAuthenticator` with no signature configuration skipped verification and accepted unsigned tokens, which let any `sub` log in through JWT authentication. Token validation in CAS refuses everything when the service defines no signing secret (`TokenAuthenticationSecurity`); keep it that way.
 - Never copy the claims of a JWT the client signs itself (a DPoP proof above all) onto an authenticated profile or principal: grant validators trust the profile's `client_id` and attributes, so such a claim stands in for whatever the client wants it to be. Keep only what CAS verified, such as the key thumbprint.
 - Audit resource resolvers record a service by its id (`DigestUtils.abbreviate(service.getId(), ...)`), never the `Service` object: its attributes hold the headers, cookies and parameters of the request (client credentials, `code_verifier`), and serializing it puts them in the audit trail in clear text. For the same reason `AbstractWebApplicationService` leaves its attributes out of `toString()`, so logging a service does not log the request; keep them out, and log attribute names rather than the attribute map.
-- A credential that carries a secret or bearer value (QR and JWT login tokens, one-time codes, WebAuthn session
-  tokens, the Duo Security code, one-time passwords, the Inwebo OTP) keeps it in a field of its own, excluded from
-  `toString()` and never written out as JSON (`@JsonProperty(access = WRITE_ONLY)`), and forgets it in
-  `Credential.clearSecrets()`, which `DefaultTicketGrantingTicketFactory` calls for the credentials of the authentication
-  it builds the ticket from: the ticket keeps the credentials themselves, and registries that store tickets with Java
-  serialization ignore JSON annotations. Do not clear earlier (the authentication manager is too early: the passwordless
-  flow authenticates the same credential twice), and never make such a field `transient`; the Java-serialized flow state
-  needs it until the handler runs. The credential id is a non-secret identifier (device id, first-factor principal,
-  `Credential.UNKNOWN_ID`, blank without a value) until the handler sets it to the principal id, and handlers read the
-  secret through its accessor (`getToken()`, `TokenCredential.tokenOf`). The id feeds the authentication log, the audit
-  principal, throttling and the credential metadata. Audit resources record credentials by `toString()` only
-  (`CredentialsAsFirstParameterResourceResolver`, JSON format too), because properties such as the pac4j credentials and
-  profile of `ClientCredential`, which the ticket JSON still needs, hold identity-provider tokens. Log a principal or
-  account id, never the code, token, scratch code, security answer or signed JWT itself.
+- A credential that carries a secret or bearer value (QR and JWT login tokens, one-time codes, WebAuthn session tokens,
+  the Duo Security code, one-time passwords, the Inwebo OTP, the password of `UsernamePasswordCredential` and its
+  subclasses, the OAuth client secret among them, the SPNEGO tokens) keeps it in a field of its own, excluded from
+  `toString()` and never written out as JSON (`@JsonProperty(access = WRITE_ONLY)` or `@JsonIgnore`), and forgets it in
+  `Credential.clearSecrets()`, which `DefaultTicketGrantingTicketFactory` calls for the credentials of the
+  authentication it builds the ticket from: the ticket keeps the credentials themselves, and registries that store
+  tickets with Java serialization ignore JSON annotations. Do not clear earlier (the authentication manager is too
+  early: the passwordless flow authenticates the same credential twice), and never make such a field `transient`; the
+  Java-serialized flow state needs it until the handler runs. The flow's credentials are usually the very objects the
+  ticket keeps, so before it builds the ticket `CreateTicketGrantingTicketAction` replaces every credential in the
+  request, flash, flow and conversation scopes whose type overrides `clearSecrets()` (the login form's, a credential a
+  multifactor action put in the request) with a serialization clone, one per object, keeping the original when it cannot
+  be copied: actions that run after the ticket in the same flow (principal provisioning, the password change offered
+  right after signing in) read those copies whole, while a credential kept anywhere else (inside the authentication
+  result builder, in another flow session) loses its secret with the ticket. Anything that needs the password once the
+  ticket exists captures it while the user authenticates (ClearPass's `CacheCredentialsMetaDataPopulator` keeps it as
+  the `credential` authentication attribute), and work handed to another thread reads it on the calling thread first
+  (the asynchronous REST password synchronization), since the ticket is built milliseconds later. Clearing must not
+  change a comparison that matters: `DefaultSingleSignOnBuildingStrategy` compares the ticket's credentials with those
+  of a new attempt, so `UsernamePasswordCredential` leaves the password out of `equals` and `hashCode` (a cleared
+  credential still equals a new attempt of the same user) and `SpnegoCredential` compares its principal only. One-time
+  token credentials keep comparing their token on purpose: a new code is a new attempt (a step-up must issue a new
+  ticket, not merely update the old one), and before the handler runs their id is `unknown` for every code. Tickets
+  other than the ticket-granting ticket that hold a sign-in in progress may still carry the secret (the Duo Security
+  universal prompt with `session-storage-type=TICKET_REGISTRY` stores the flow state in a transient ticket). The
+  credential id is a non-secret identifier (device id, first-factor principal, `Credential.UNKNOWN_ID`, blank without a
+  value) until the handler sets it to the principal id, and handlers read the secret through its accessor (`getToken()`,
+  `TokenCredential.tokenOf`). The id feeds the authentication log, the audit principal, throttling and the credential
+  metadata. Audit resources record credentials by `toString()` only (`CredentialsAsFirstParameterResourceResolver`, JSON
+  format too), because properties such as the pac4j credentials and profile of `ClientCredential`, which the ticket JSON
+  still needs, hold identity-provider tokens. Log a principal or account id, never the code, token, scratch code,
+  security answer or signed JWT itself.
+- A password change acts only on the account that just authenticated or that the reset link (or the single sign-on
+  session) verified. The conversation keeps the credential of a failed sign-in (`ClearWebflowCredentialAction`, key
+  `Credential.class.getName()`) for the must-change-password and unlock views only: `CreateTicketGrantingTicketAction`
+  removes it, the password change after signing in (`doChangePassword`, the warnings view) names the account from the
+  flow's authentication and is only offered when a password was typed in this flow
+  (`PasswordManagementWebflowUtils.getPasswordSignInCredential`: the flow-scope `credential` carries a password and
+  names an account whose password credential is part of the authentication; `doChangePassword` must read true, as at the
+  start state). An authentication that merely contains a cleared password credential proves nothing: a single sign-on
+  session or a multifactor step-up reuses the stored one, and X.509, SPNEGO or delegated sign-ins have none, so offering
+  the change there would set a password with no proof of the current one, the reset flow never takes it, and
+  `PasswordChangeAction` passes the flow credential's password as the current one only when the credential names that
+  account. The flow marks a change as following a sign-in (`pswdChangePostLogin`) only when that sign-in asked for one
+  or showed its warnings, forgets the mark and `doChangePassword` on entering failure handling or the login form, and
+  `InitPasswordChangeAction` treats a change as following a sign-in only while the conversation holds no failed
+  credential, so a later sign-in of the same flow never acts on the authentication an earlier one left in the flow. A
+  stale failed credential let anyone who signed in to their own account with `doChangePassword` change the password of
+  the account that had failed (JSON and JDBC password management never check the current password). A single sign-on
+  session that impersonates another account (surrogate authentication:
+  `AuthenticationManager.AUTHENTICATION_IMPERSONATION_ATTRIBUTE`, or a principal whose `getOwner()` is another account)
+  never resets or changes a password or the security questions that guard its reset (`VerifyPasswordResetRequestAction`,
+  `AccountProfilePasswordChangeRequestAction`, `AccountProfileUpdateSecurityQuestionsAction`): its principal is the
+  impersonated account, whose password the impersonator never proved; `PasswordManagementWebflowUtils.isImpersonation`
+  is the check, since password management cannot depend on the surrogate modules.
 - Multitenancy: tickets, SSO, webflow resumes and tenant-scoped records are isolated per tenant, and per-tenant resources are
   built once per tenant definition; read the `cas-multitenancy` skill before touching tickets, services, `ClientInfo`,
   tenant definitions or repositories that store tenant-scoped records.
@@ -215,6 +256,9 @@ subagents' shell is limited as described above. Hooks run with `python3`.
 - For all changes, cross check with puppeteer scenarios and make sure they continue to pass and are adjusted correctly.
 - Test sources compile with Error Prone and `-Werror`, so a warning such as `JdkObsolete` fails `compileTestJava`. When a test needs the flagged type on purpose (an unmodifiable `LinkedList` to get the non-`RandomAccess` wrapper), put `@SuppressWarnings("JdkObsolete")` on that test method. `DirectInvocationOnMock` fails a test that calls a stubbed
   method on a mock outside `when(...)`/`verify(...)`: keep the object the stub returns in a local and assert on that.
+- `WebUtils.getCredential(context, SomeCredential.class)` throws `ClassCastException` when the flow holds another
+  credential type; an action that runs on every login (an entry action of `createTicketGrantingTicket`, say) tests
+  `WebUtils.getCredential(context) instanceof SomeCredential` instead, or it breaks X.509, delegated and MFA logins.
 - `WebApplicationServiceFactory` validates HTTP service URLs (a host, no user information, no backslash), so never hand a registered service's regex `serviceId` such as `https://oauth\.example\.org.*` to `RegisteredServiceTestUtils.getService`; use a concrete URL that the pattern matches.
 - A fixed cipher key in a test must have the size the cipher expects: stringable encryption keys default to 512 bits (86 base64url characters) for `A256CBC-HS512`, and a shorter key fails with `DecryptionException`.
 - `DefaultServiceMatchingStrategy` compares service URLs verbatim up to the query and decodes only the query, so `+` and `%20` in parameters still match while an encoded `#` or `/` before the query never does.

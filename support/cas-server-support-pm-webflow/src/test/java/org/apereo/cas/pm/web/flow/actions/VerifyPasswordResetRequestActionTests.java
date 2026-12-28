@@ -1,11 +1,14 @@
 package org.apereo.cas.pm.web.flow.actions;
 
 import module java.base;
+import org.apereo.cas.authentication.AuthenticationManager;
+import org.apereo.cas.authentication.DefaultAuthenticationBuilder;
 import org.apereo.cas.mock.MockTicketGrantingTicket;
 import org.apereo.cas.pm.PasswordManagementQuery;
 import org.apereo.cas.pm.PasswordManagementService;
 import org.apereo.cas.pm.web.flow.PasswordManagementWebflowUtils;
 import org.apereo.cas.pm.web.flow.PasswordResetRequest;
+import org.apereo.cas.services.RegisteredServiceTestUtils;
 import org.apereo.cas.ticket.InvalidTicketException;
 import org.apereo.cas.ticket.TransientSessionTicket;
 import org.apereo.cas.ticket.TransientSessionTicketFactory;
@@ -109,6 +112,29 @@ class VerifyPasswordResetRequestActionTests {
 
             
             assertEquals(CasWebflowConstants.TRANSITION_ID_SUCCESS, verifyPasswordResetRequestAction.execute(context).getId());
+        }
+
+        /**
+         * A single sign-on session in which an account acts as another (surrogate authentication) does not start a reset
+         * of the impersonated account's password.
+         */
+        @Test
+        void verifyImpersonatingSessionIsRefused() throws Throwable {
+            val context = MockRequestContext.create(applicationContext);
+            context.setRemoteAddr("1.2.3.4");
+            context.setLocalAddr("1.2.3.4");
+            context.withUserAgent();
+            context.setClientInfo();
+
+            val authentication = DefaultAuthenticationBuilder.newInstance(RegisteredServiceTestUtils.getPrincipal("casuser"))
+                .addAttribute(AuthenticationManager.AUTHENTICATION_IMPERSONATION_ATTRIBUTE, Boolean.TRUE)
+                .build();
+            val tgt = new MockTicketGrantingTicket(authentication);
+            ticketRegistry.addTicket(tgt);
+            WebUtils.putTicketGrantingTicketInScopes(context, tgt);
+
+            assertEquals(CasWebflowConstants.TRANSITION_ID_ERROR, verifyPasswordResetRequestAction.execute(context).getId());
+            assertNull(PasswordManagementWebflowUtils.getPasswordResetUsername(context));
         }
 
         @Test

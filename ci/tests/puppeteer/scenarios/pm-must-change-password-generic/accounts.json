@@ -4,5 +4,10 @@
     "@class" : "org.apereo.cas.adaptors.generic.CasUserAccount",
     "password" : "mustchangepswd",
     "status" : "MUST_CHANGE_PASSWORD"
+  },
+  "casuser" : {
+    "@class" : "org.apereo.cas.adaptors.generic.CasUserAccount",
+    "password" : "Mellon",
+    "status" : "OK"
   }
 }

@@ -38,6 +38,9 @@ Also note that CAS by default attempts to encrypt the cached credential in memor
 for signing and encryption. When the attribute is to be released to the application, CAS will internally decode
 the credential first and then will attempt to encrypt it again this time using the service's public key credentials.
 
+The password is captured as an authentication attribute while the user authenticates: the credential kept with the
+single sign-on session forgets its password once the session is established.
+
 
 <div class="alert alert-info">:information_source: <strong>ClearPass via Proxying!</strong><p>CAS no longer supports retrieving
 the credential via the proxying mechanism. Applications that intend to obtain the credential

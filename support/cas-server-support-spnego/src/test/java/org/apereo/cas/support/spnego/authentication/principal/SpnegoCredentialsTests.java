@@ -56,6 +56,20 @@ class SpnegoCredentialsTests {
     }
 
     @Test
+    void verifyTokensAreClearedButNotTheId() throws Throwable {
+        val credential = new SpnegoCredential(new byte[]{'N', 'T', 'L', 'M', 'S', 'S', 'P', 0, 3});
+        credential.setNextToken(new byte[]{1, 2, 3});
+        credential.setPrincipal(PrincipalFactoryUtils.newPrincipalFactory().createPrincipal("casuser"));
+        val hashCode = credential.hashCode();
+        credential.clearSecrets();
+        assertEquals(hashCode, credential.hashCode());
+        assertNull(credential.getInitToken());
+        assertNull(credential.getNextToken());
+        assertEquals("casuser", credential.getId());
+        assertTrue(credential.isNtlm());
+    }
+
+    @Test
     void verifyJsonWithToken() {
         val credentials = new SpnegoCredential(new byte[16]);
         credentials.setNextToken(new byte[16]);

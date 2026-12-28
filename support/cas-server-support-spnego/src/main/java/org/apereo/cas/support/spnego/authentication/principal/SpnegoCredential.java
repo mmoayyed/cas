@@ -25,7 +25,7 @@ import lombok.ToString;
 @Getter
 @NoArgsConstructor
 @AllArgsConstructor
-@EqualsAndHashCode(of = {"initToken", "nextToken", "principal"}, callSuper = false)
+@EqualsAndHashCode(of = "principal", callSuper = false)
 public class SpnegoCredential extends AbstractCredential {
 
     @Serial
@@ -99,5 +99,15 @@ public class SpnegoCredential extends AbstractCredential {
     @Override
     public String getId() {
         return this.principal != null ? this.principal.getId() : UNKNOWN_ID;
+    }
+
+    /**
+     * Forget the tokens once the ticket-granting ticket is built: the init token holds the Kerberos ticket or the NTLM
+     * responses of the client, and the next token has been sent back already.
+     */
+    @Override
+    public void clearSecrets() {
+        initToken = null;
+        nextToken = null;
     }
 }

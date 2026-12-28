@@ -1,10 +1,18 @@
 package org.apereo.cas.pm.web.flow;
 
 import module java.base;
+import org.apereo.cas.authentication.Authentication;
+import org.apereo.cas.authentication.Credential;
+import org.apereo.cas.authentication.DefaultAuthenticationBuilder;
 import org.apereo.cas.authentication.MultifactorAuthenticationProvider;
+import org.apereo.cas.authentication.credential.BasicIdentifiableCredential;
+import org.apereo.cas.authentication.credential.OneTimeTokenCredential;
+import org.apereo.cas.authentication.credential.UsernamePasswordCredential;
 import org.apereo.cas.config.CasPasswordManagementAutoConfiguration;
 import org.apereo.cas.config.CasPasswordManagementWebflowAutoConfiguration;
 import org.apereo.cas.config.CasSimpleMultifactorAuthenticationAutoConfiguration;
+import org.apereo.cas.pm.PasswordManagementService;
+import org.apereo.cas.services.RegisteredServiceTestUtils;
 import org.apereo.cas.throttle.AuthenticationThrottlingExecutionPlanConfigurer;
 import org.apereo.cas.throttle.DefaultAuthenticationThrottlingExecutionPlan;
 import org.apereo.cas.util.MockRequestContext;
@@ -13,8 +21,11 @@ import org.apereo.cas.web.flow.CasWebflowConfigurer;
 import org.apereo.cas.web.flow.CasWebflowConstants;
 import org.apereo.cas.web.flow.actions.ConsumerExecutionAction;
 import org.apereo.cas.web.flow.configurer.CasMultifactorWebflowCustomizer;
+import org.apereo.cas.web.support.ThrottledSubmissionHandlerInterceptor;
 import org.apereo.cas.web.support.WebUtils;
 import lombok.val;
+import org.apache.commons.lang3.StringUtils;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -141,6 +152,84 @@ class PasswordManagementWebflowConfigurerTests {
             assertNull(plan.resolveLoginFlowStepUsername(execution));
         }
 
+        /**
+         * A password change asked for at sign-in ({@code doChangePassword=true}) is only offered when a password was
+         * typed in this flow by the account the flow authenticated; a certificate, an external identity provider, a
+         * single sign-on session or a multifactor step-up proves no current password.
+         */
+        @Test
+        void verifyPasswordChangeAfterLoginOnlyForPasswordSignIn() throws Throwable {
+            val flow = (Flow) flowDefinitionRegistry.getFlowDefinition(CasWebflowConfigurer.FLOW_ID_LOGIN);
+            val createTgt = (TransitionableState) flow.getState(CasWebflowConstants.STATE_ID_CREATE_TICKET_GRANTING_TICKET);
+            val principal = RegisteredServiceTestUtils.getPrincipal("casuser");
+            val passwordAuthentication = DefaultAuthenticationBuilder.newInstance(principal)
+                .addCredential(new UsernamePasswordCredential("casuser", StringUtils.EMPTY)).build();
+
+            assertFalse(requestsPasswordChange(createTgt, "true", DefaultAuthenticationBuilder.newInstance(principal)
+                .addCredential(new BasicIdentifiableCredential("CN=casuser, OU=Example")).build(), null));
+            assertFalse(requestsPasswordChange(createTgt, "true", passwordAuthentication, null));
+            assertFalse(requestsPasswordChange(createTgt, "true", passwordAuthentication, new OneTimeTokenCredential("123456")));
+            assertFalse(requestsPasswordChange(createTgt, "true", passwordAuthentication, new UsernamePasswordCredential("casuser", StringUtils.EMPTY)));
+            assertFalse(requestsPasswordChange(createTgt, "true", passwordAuthentication, new UsernamePasswordCredential("someone-else", "P@ssw0rd")));
+            assertFalse(requestsPasswordChange(createTgt, "false", passwordAuthentication, new UsernamePasswordCredential("casuser", "P@ssw0rd")));
+            assertFalse(requestsPasswordChange(createTgt, null, passwordAuthentication, new UsernamePasswordCredential("casuser", "P@ssw0rd")));
+            assertTrue(requestsPasswordChange(createTgt, "true", passwordAuthentication, new UsernamePasswordCredential("casuser", "P@ssw0rd")));
+        }
+
+        private boolean requestsPasswordChange(final TransitionableState createTgt, final @Nullable String parameter,
+                                               final Authentication authentication, final @Nullable Credential flowCredential)
+                throws Exception {
+            val context = MockRequestContext.create(applicationContext);
+            if (parameter != null) {
+                context.setParameter(PasswordManagementService.PARAMETER_DO_CHANGE_PASSWORD, parameter);
+            }
+            WebUtils.putAuthentication(authentication, context);
+            context.getFlowScope().put(CasWebflowConstants.VAR_ID_CREDENTIAL, flowCredential);
+            executeConsumerExitActions(createTgt, context);
+            return Boolean.TRUE.equals(context.getFlowScope().get(PasswordManagementService.PARAMETER_DO_CHANGE_PASSWORD));
+        }
+
+        /**
+         * The flow remembers that a password change follows a sign-in only when the sign-in asked for one, and forgets
+         * it as soon as it handles a failed sign-in or shows the login form again.
+         */
+        @Test
+        void verifyPasswordChangeAfterLoginIsForgottenOnFailureAndLoginForm() throws Throwable {
+            val flow = (Flow) flowDefinitionRegistry.getFlowDefinition(CasWebflowConfigurer.FLOW_ID_LOGIN);
+            val check = (TransitionableState) flow.getState(CasWebflowConstants.STATE_ID_CHECK_DO_CHANGE_PASSWORD);
+            val context = MockRequestContext.create(applicationContext);
+            executeConsumerEntryActions(check, context);
+            assertEquals(Boolean.FALSE, context.getFlowScope().get(PasswordManagementWebflowUtils.ATTRIBUTE_PASSWORD_CHANGE_AFTER_LOGIN));
+            context.getFlowScope().put(PasswordManagementService.PARAMETER_DO_CHANGE_PASSWORD, Boolean.TRUE);
+            executeConsumerEntryActions(check, context);
+            assertEquals(Boolean.TRUE, context.getFlowScope().get(PasswordManagementWebflowUtils.ATTRIBUTE_PASSWORD_CHANGE_AFTER_LOGIN));
+
+            for (val stateId : List.of(CasWebflowConstants.STATE_ID_HANDLE_AUTHN_FAILURE,
+                CasWebflowConstants.STATE_ID_INIT_LOGIN_FORM, CasWebflowConstants.STATE_ID_VIEW_LOGIN_FORM)) {
+                context.getFlowScope().put(PasswordManagementWebflowUtils.ATTRIBUTE_PASSWORD_CHANGE_AFTER_LOGIN, Boolean.TRUE);
+                context.getFlowScope().put(PasswordManagementService.PARAMETER_DO_CHANGE_PASSWORD, Boolean.TRUE);
+                executeConsumerEntryActions((TransitionableState) flow.getState(stateId), context);
+                assertFalse(context.getFlowScope().contains(PasswordManagementWebflowUtils.ATTRIBUTE_PASSWORD_CHANGE_AFTER_LOGIN), stateId);
+                assertFalse(context.getFlowScope().contains(PasswordManagementService.PARAMETER_DO_CHANGE_PASSWORD), stateId);
+            }
+        }
+
+        private static void executeConsumerEntryActions(final TransitionableState state, final MockRequestContext context) throws Exception {
+            for (val action : state.getEntryActionList().toArray()) {
+                if (action instanceof final ConsumerExecutionAction consumer) {
+                    consumer.execute(context);
+                }
+            }
+        }
+
+        private static void executeConsumerExitActions(final TransitionableState state, final MockRequestContext context) throws Exception {
+            for (val action : state.getExitActionList().toArray()) {
+                if (action instanceof final ConsumerExecutionAction consumer) {
+                    consumer.execute(context);
+                }
+            }
+        }
+
         @Test
         void verifyOperation() throws Throwable {
             assertFalse(casWebflowExecutionPlan.getWebflowConfigurers().isEmpty());
@@ -174,7 +263,8 @@ class PasswordManagementWebflowConfigurerTests {
                 startState.getTransition(CasWebflowConstants.TRANSITION_ID_RESUME_RESET_PASSWORD).getTargetStateId());
 
             val context = MockRequestContext.create(applicationContext);
-            assertEquals(CasWebflowConstants.TRANSITION_ID_SUCCESS, verifySecurityQuestionsAction.execute(context).getId());
+            assertEquals(CasWebflowConstants.TRANSITION_ID_ERROR, verifySecurityQuestionsAction.execute(context).getId());
+            assertTrue(ThrottledSubmissionHandlerInterceptor.getAuthenticatedUsernames(context.getHttpServletRequest()).isEmpty());
 
             state = (TransitionableState) flow.getState(CasWebflowConstants.STATE_ID_EXPIRED_PASSWORD);
             assertNotNull(state);

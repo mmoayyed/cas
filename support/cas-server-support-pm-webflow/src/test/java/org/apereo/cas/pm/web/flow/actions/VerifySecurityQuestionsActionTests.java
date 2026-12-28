@@ -49,4 +49,20 @@ class VerifySecurityQuestionsActionTests extends BasePasswordManagementActionTes
         assertEquals(Set.of("casuser"), ThrottledSubmissionHandlerInterceptor.getFailedUsernames(request));
         assertTrue(ThrottledSubmissionHandlerInterceptor.getAuthenticatedUsernames(request).isEmpty());
     }
+
+    /**
+     * An account without security questions has nothing to answer, so the step is refused rather than passed with
+     * none of none answered, and the refusal is marked neither as a right nor as a wrong answer.
+     */
+    @Test
+    void verifyAccountWithoutQuestionsIsRefused() throws Throwable {
+        val context = MockRequestContext.create(applicationContext);
+        context.setParameter("q0", "securityAnswer1");
+        context.getFlowScope().put("username", "noquestions");
+        assertEquals(CasWebflowConstants.TRANSITION_ID_ERROR, verifySecurityQuestionsAction.execute(context).getId());
+        val request = context.getHttpServletRequest();
+        assertTrue(ThrottledSubmissionHandlerInterceptor.getAuthenticatedUsernames(request).isEmpty());
+        assertFalse(ThrottledSubmissionHandlerInterceptor.isAuthenticationFailure(request));
+        assertTrue(ThrottledSubmissionHandlerInterceptor.getFailedUsernames(request).isEmpty());
+    }
 }

@@ -4,6 +4,7 @@ import module java.base;
 import org.apereo.cas.configuration.CasConfigurationProperties;
 import org.apereo.cas.pm.PasswordManagementQuery;
 import org.apereo.cas.pm.PasswordManagementService;
+import org.apereo.cas.pm.web.flow.PasswordManagementWebflowUtils;
 import org.apereo.cas.ticket.AuthenticationAwareTicket;
 import org.apereo.cas.util.LoggingUtils;
 import org.apereo.cas.util.function.FunctionUtils;
@@ -22,7 +23,9 @@ import org.springframework.webflow.execution.Event;
 import org.springframework.webflow.execution.RequestContext;
 
 /**
- * This is {@link AccountProfileUpdateSecurityQuestionsAction}.
+ * This is {@link AccountProfileUpdateSecurityQuestionsAction}, which updates the security questions of the account of
+ * the single sign-on session. A session in which an account acts as another (surrogate authentication) is refused: its
+ * principal is the impersonated account, whose security questions guard its password reset.
  *
  * @author Misagh Moayyed
  * @since 6.6.0
@@ -36,6 +39,8 @@ public class AccountProfileUpdateSecurityQuestionsAction extends BaseCasWebflowA
     private static final String CODE_FAILURE = "screen.account.securityquestions.failure";
 
     private static final String CODE_SUCCESS = "screen.account.securityquestions.success";
+
+    private static final String CODE_IMPERSONATION = "screen.account.securityquestions.impersonation";
 
     private final PasswordManagementService passwordManagementService;
 
@@ -65,6 +70,13 @@ public class AccountProfileUpdateSecurityQuestionsAction extends BaseCasWebflowA
             FunctionUtils.throwIf(securityQuestions.isEmpty(),
                 () -> new IllegalArgumentException("Security questions cannot be empty or unspecified"));
             val tgt = WebUtils.getTicketGrantingTicket(requestContext);
+            if (tgt instanceof final AuthenticationAwareTicket aat && PasswordManagementWebflowUtils.isImpersonation(aat.getAuthentication())) {
+                LOGGER.warn("A single sign-on session that impersonates [{}] cannot update its security questions",
+                    aat.getAuthentication().getPrincipal().getId());
+                WebUtils.addErrorMessageToContext(requestContext, CODE_IMPERSONATION,
+                    "The security questions of an account that is impersonated cannot be updated.");
+                return error();
+            }
             if (tgt instanceof final AuthenticationAwareTicket aat) {
                 val principal = aat.getAuthentication().getPrincipal();
                 val query = PasswordManagementQuery.builder()

@@ -19,6 +19,7 @@ import org.apereo.cas.web.flow.resolver.CurrentEventViewTargetStateResolver;
 import org.apereo.cas.web.flow.util.MultifactorAuthenticationWebflowUtils;
 import org.apereo.cas.web.support.WebUtils;
 import lombok.val;
+import org.apache.commons.lang3.BooleanUtils;
 import org.springframework.context.ConfigurableApplicationContext;
 import org.springframework.core.annotation.AnnotationAwareOrderComparator;
 import org.springframework.webflow.definition.registry.FlowDefinitionRegistry;
@@ -27,6 +28,7 @@ import org.springframework.webflow.engine.Flow;
 import org.springframework.webflow.engine.SubflowState;
 import org.springframework.webflow.engine.ViewState;
 import org.springframework.webflow.engine.builder.support.FlowBuilderServices;
+import org.springframework.webflow.execution.RequestContext;
 
 /**
  * This is {@link PasswordManagementWebflowConfigurer}.
@@ -151,7 +153,7 @@ public class PasswordManagementWebflowConfigurer extends AbstractCasWebflowConfi
 
     private void configurePasswordMustChangeForAuthnWarnings(final Flow flow) {
         val warningState = getTransitionableState(flow, CasWebflowConstants.STATE_ID_SHOW_AUTHN_WARNING_MSGS);
-        warningState.getEntryActionList().add(createEvaluateAction("flowScope.pswdChangePostLogin=true"));
+        warningState.getEntryActionList().add(createEvaluateAction("flowScope." + PasswordManagementWebflowUtils.ATTRIBUTE_PASSWORD_CHANGE_AFTER_LOGIN + "=true"));
         createTransitionForState(warningState, "changePassword", CasWebflowConstants.STATE_ID_MUST_CHANGE_PASSWORD);
     }
 
@@ -198,9 +200,7 @@ public class PasswordManagementWebflowConfigurer extends AbstractCasWebflowConfi
         pswdResetSubFlowState.setAttributeMapper(subflowMapper);
 
         val createTgt = getTransitionableState(flow, CasWebflowConstants.STATE_ID_CREATE_TICKET_GRANTING_TICKET);
-        val setAction = createEvaluateAction(String.join(PasswordManagementService.PARAMETER_DO_CHANGE_PASSWORD,
-            "flowScope.", " = requestParameters.", " != null"));
-        createTgt.getEntryActionList().add(setAction);
+        createTgt.getExitActionList().add(new ConsumerExecutionAction(PasswordManagementWebflowConfigurer::requestPasswordChangeAfterLogin));
 
         createDecisionState(flow, CasWebflowConstants.DECISION_STATE_CHECK_FOR_PASSWORD_RESET_TOKEN_ACTION,
             "requestParameters."
@@ -224,14 +224,22 @@ public class PasswordManagementWebflowConfigurer extends AbstractCasWebflowConfi
             "flowScope." + PasswordManagementService.PARAMETER_DO_CHANGE_PASSWORD + " == true",
             CasWebflowConstants.STATE_ID_MUST_CHANGE_PASSWORD,
             createTgt.getTransition(CasWebflowConstants.TRANSITION_ID_SUCCESS).getTargetStateId())
-            .getEntryActionList().add(createEvaluateAction("flowScope.pswdChangePostLogin=true"));
+            .getEntryActionList().add(new ConsumerExecutionAction(context -> context.getFlowScope().put(
+                PasswordManagementWebflowUtils.ATTRIBUTE_PASSWORD_CHANGE_AFTER_LOGIN,
+                Boolean.TRUE.equals(context.getFlowScope().get(PasswordManagementService.PARAMETER_DO_CHANGE_PASSWORD)))));
+        val forgetPasswordChangeAfterLogin = new ConsumerExecutionAction(PasswordManagementWebflowConfigurer::forgetPasswordChangeAfterLogin);
+        Stream.of(CasWebflowConstants.STATE_ID_HANDLE_AUTHN_FAILURE, CasWebflowConstants.STATE_ID_INIT_LOGIN_FORM,
+                CasWebflowConstants.STATE_ID_VIEW_LOGIN_FORM)
+            .map(stateId -> getTransitionableState(flow, stateId))
+            .filter(Objects::nonNull)
+            .forEach(loginState -> loginState.getEntryActionList().add(forgetPasswordChangeAfterLogin));
 
         createTransitionForState(createTgt,
             CasWebflowConstants.TRANSITION_ID_SUCCESS, CasWebflowConstants.STATE_ID_CHECK_DO_CHANGE_PASSWORD, true);
 
         createDecisionState(flow,
             CasWebflowConstants.STATE_ID_POST_LOGIN_PASSWORD_CHANGE_CHECK,
-            "flowScope.pswdChangePostLogin == true",
+            "flowScope." + PasswordManagementWebflowUtils.ATTRIBUTE_PASSWORD_CHANGE_AFTER_LOGIN + " == true",
             getTransitionableState(flow, CasWebflowConstants.STATE_ID_SHOW_AUTHN_WARNING_MSGS)
                 .getTransition(CasWebflowConstants.TRANSITION_ID_PROCEED).getTargetStateId(),
             autoLogin ? CasWebflowConstants.STATE_ID_REAL_SUBMIT : CasWebflowConstants.STATE_ID_REDIRECT_TO_LOGIN);
@@ -240,6 +248,30 @@ public class PasswordManagementWebflowConfigurer extends AbstractCasWebflowConfi
             getTransitionableState(flow, CasWebflowConstants.STATE_ID_PASSWORD_UPDATE_SUCCESS),
             CasWebflowConstants.TRANSITION_ID_PROCEED,
             CasWebflowConstants.STATE_ID_POST_LOGIN_PASSWORD_CHANGE_CHECK);
+    }
+
+    /**
+     * Forget that a password change follows a successful sign-in once the flow handles a failed sign-in or shows the
+     * login form again, so that a later sign-in of the same flow never acts on the authentication of an earlier one.
+     *
+     * @param requestContext the request context
+     */
+    private static void forgetPasswordChangeAfterLogin(final RequestContext requestContext) {
+        requestContext.getFlowScope().remove(PasswordManagementWebflowUtils.ATTRIBUTE_PASSWORD_CHANGE_AFTER_LOGIN);
+        requestContext.getFlowScope().remove(PasswordManagementService.PARAMETER_DO_CHANGE_PASSWORD);
+    }
+
+    /**
+     * Record whether the sign-in asked for a password change ({@code doChangePassword=true}, read as the start of the
+     * flow reads it). Only a sign-in that typed a password in this flow is offered one, since the change takes that
+     * password as the current one; a single sign-on session or a multifactor step-up proves no password typed now.
+     *
+     * @param requestContext the request context
+     */
+    private static void requestPasswordChangeAfterLogin(final RequestContext requestContext) {
+        val requested = BooleanUtils.toBoolean(requestContext.getRequestParameters().get(PasswordManagementService.PARAMETER_DO_CHANGE_PASSWORD));
+        val passwordSignIn = PasswordManagementWebflowUtils.getPasswordSignInCredential(requestContext) != null;
+        requestContext.getFlowScope().put(PasswordManagementService.PARAMETER_DO_CHANGE_PASSWORD, requested && passwordSignIn);
     }
 
     private void createTransitionStateForMultifactorSubflows(final Flow passwordResetFlow) {

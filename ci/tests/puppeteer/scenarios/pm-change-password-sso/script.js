@@ -47,4 +47,22 @@ async function changePassword(page, password) {
     await cas.assertVisibility(page, "#passwordManagementForm .acct-banner-error");
     await cas.assertInnerTextContains(page, "#passwordManagementForm .acct-banner-error p", "Could not update the account password");
     await cas.closeBrowser(browser);
+
+    await cas.log("A password change requested at sign-in acts on the account that signed in, not on an earlier failed one");
+    const otherBrowser = await cas.newBrowser(cas.browserOptions());
+    const otherPage = await cas.newPage(otherBrowser);
+    await cas.gotoLogin(otherPage);
+    await cas.loginWith(otherPage, "casuser", "Wr0ng-guess");
+    await cas.assertVisibility(otherPage, "#username");
+    await otherPage.$eval("#fm1", (form) => {
+        const input = document.createElement("input");
+        input.type = "hidden";
+        input.name = "doChangePassword";
+        input.value = "true";
+        form.appendChild(input);
+    });
+    await cas.loginWith(otherPage, "otheruser", "0therP@ss");
+    await cas.sleep(2000);
+    await cas.assertInnerText(otherPage, "#pwdmain h2", "Hello, otheruser. You must change your password.");
+    await cas.closeBrowser(otherBrowser);
 })();

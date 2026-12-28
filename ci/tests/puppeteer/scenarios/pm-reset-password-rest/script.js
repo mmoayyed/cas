@@ -8,6 +8,7 @@ const EMAIL = "casuser@example.org";
 (async () => {
     const lookups = [];
     const changes = [];
+    let questionsRemoved = false;
     const app = express();
     app.use(express.json());
     app.get("/pm/user", (req, res) => {
@@ -28,7 +29,7 @@ const EMAIL = "casuser@example.org";
     });
     app.get("/pm/questions", (req, res) => {
         lookups.push(`questions:${req.query.username}`);
-        res.json({"What is your favorite city?": "Rome"});
+        res.json(questionsRemoved ? {} : {"What is your favorite city?": "Rome"});
     });
     app.post("/pm/change", (req, res) => {
         cas.log(`Changing password for ${req.body.username}`);
@@ -87,6 +88,28 @@ const EMAIL = "casuser@example.org";
         assert(changes.length === 1);
         assert(changes[0].username === USERNAME);
         assert(changes[0].password === newPassword);
+
+        await cas.logg("Answers are refused once the account has no security questions left");
+        await cas.gotoLogin(page);
+        await cas.click(page, "#forgotPasswordLink");
+        await cas.sleep(1000);
+        await cas.type(page, "#username", USERNAME);
+        await cas.pressEnter(page);
+        await cas.waitForNavigation(page);
+        await cas.sleep(1000);
+        await cas.assertInnerText(page, "#content h2", "Password Reset Instructions Sent Successfully.");
+        const secondLink = await cas.extractFromEmail(browser);
+        await cas.goto(page, secondLink);
+        await cas.sleep(2000);
+        await cas.assertInnerText(page, "#content h2", "Answer Security Questions");
+        questionsRemoved = true;
+        await cas.type(page, "#q0", "Rome", true);
+        await cas.pressEnter(page);
+        await cas.waitForNavigation(page);
+        await cas.sleep(2000);
+        await cas.assertInnerText(page, "#content h2", "Password Reset Failed");
+        await cas.assertElementDoesNotExist(page, "#password");
+        assert(changes.length === 1, "No password change may follow a refused reset");
     } finally {
         await cas.closeBrowser(browser);
         server.close();

@@ -95,9 +95,24 @@ public class VerifyPasswordResetRequestAction extends BasePasswordManagementActi
             .ifPresent(token -> FunctionUtils.doAndHandle(_ -> ticketRegistrySupport.getTicketRegistry().deleteTicket(token)));
     }
 
-    protected PasswordResetRequest getPasswordResetRequestFrom(final String tgt) {
-        val principal = ticketRegistrySupport.getAuthenticatedPrincipalFrom(tgt);
-        return PasswordResetRequest.builder().username(principal.getId()).build();
+    /**
+     * The password reset request of the account of a single sign-on session. A session in which an account acts as
+     * another (surrogate authentication) is refused: its principal is the impersonated account, whose password the
+     * impersonator never proved.
+     *
+     * @param tgt the ticket-granting ticket id
+     * @return the password reset request, or null
+     */
+    protected @Nullable PasswordResetRequest getPasswordResetRequestFrom(final String tgt) {
+        val authentication = ticketRegistrySupport.getAuthenticationFrom(tgt);
+        if (authentication == null) {
+            return null;
+        }
+        if (PasswordManagementWebflowUtils.isImpersonation(authentication)) {
+            LOGGER.warn("A single sign-on session that impersonates [{}] cannot reset its password", authentication.getPrincipal().getId());
+            return null;
+        }
+        return PasswordResetRequest.builder().username(authentication.getPrincipal().getId()).build();
     }
     
     private Optional<PasswordResetRequest> getPasswordResetRequestFrom(final RequestContext requestContext,

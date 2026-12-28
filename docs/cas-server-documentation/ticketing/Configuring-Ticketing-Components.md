@@ -111,6 +111,15 @@ A number of cache-based ticket registries support secure replication of ticket d
 so that tickets are encrypted and signed on replication attempts to prevent sniffing and eavesdrops.
 [See this guide](../installation/Ticket-Registry-Replication-Encryption.html) for more info.
 
+The ticket-granting ticket keeps the credentials the user authenticated with, without their secrets: passwords,
+one-time codes and passcodes, QR code and JWT login tokens and SPNEGO tokens are forgotten when the ticket is created,
+so the ticket-granting ticket does not carry them into the ticket registry. Credentials of delegated authentication
+still carry what the external identity provider returned. Features that need the password later capture it while the
+user authenticates; for example, [ClearPass](../integration/ClearPass.html) keeps it as an authentication attribute of
+the ticket. Other tickets that hold the state of a sign-in in progress may still carry the password: with
+[Duo Security](../mfa/DuoSecurity-Authentication.html) keeping its session in the ticket registry, the state of the
+login flow, the submitted credential included, is stored with a short-lived ticket until Duo Security returns.
+
 ### Ticket Registry Locking
 
 A number of ticket registries support advanced distributed locking operations for highly concurrent requests,

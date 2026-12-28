@@ -22,7 +22,10 @@ import org.springframework.webflow.validation.DefaultValidationContext;
 import jakarta.validation.constraints.Size;
 
 /**
- * Credential for authenticating with a username and password.
+ * Credential for authenticating with a username and password. The password is left out of {@link #toString()},
+ * {@code equals} and {@code hashCode} and never written out as JSON, and it is cleared ({@link #clearSecrets()}) when
+ * the ticket-granting ticket that keeps the credential is built. Features that need the password afterwards capture it
+ * while the user authenticates: ClearPass caches it as an authentication attribute.
  *
  * @author Scott Battaglia
  * @author Marvin S. Addison
@@ -75,6 +78,11 @@ public class UsernamePasswordCredential extends AbstractCredential implements Mu
     @Override
     public void setId(final String id) {
         this.username = id;
+    }
+
+    @Override
+    public void clearSecrets() {
+        password = ArrayUtils.EMPTY_CHAR_ARRAY;
     }
 
     @Override

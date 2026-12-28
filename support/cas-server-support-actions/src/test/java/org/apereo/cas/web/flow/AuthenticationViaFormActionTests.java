@@ -149,10 +149,11 @@ class AuthenticationViaFormActionTests extends AbstractWebflowActionsTests {
         val authResult = CoreAuthenticationTestUtils.getAuthenticationResult(getAuthenticationSystemSupport(),
             RegisteredServiceTestUtils.getService(TEST), credential);
         val ticketGrantingTicket = getCentralAuthenticationService().createTicketGrantingTicket(authResult);
+        assertEquals(0, credential.getPassword().length);
 
         val context = MockRequestContext.create(applicationContext);
 
-        putCredentialInRequestScope(context, credential);
+        putCredentialInRequestScope(context, CoreAuthenticationTestUtils.getCredentialsWithSameUsernameAndPassword());
         WebUtils.putAuthenticationResult(authResult, context);
         WebUtils.putServiceIntoFlowScope(context, RegisteredServiceTestUtils.getService(TEST));
         WebUtils.putAuthentication(authResult.getAuthentication(), context);

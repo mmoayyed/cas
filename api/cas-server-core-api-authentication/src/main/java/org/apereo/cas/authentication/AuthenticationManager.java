@@ -37,6 +37,12 @@ public interface AuthenticationManager {
     String AUTHENTICATION_DATE_ATTRIBUTE = "authenticationDate";
 
     /**
+     * Authentication attribute that marks an authentication in which one account acts as another
+     * (surrogate authentication); the principal of such an authentication is the impersonated account.
+     */
+    String AUTHENTICATION_IMPERSONATION_ATTRIBUTE = "surrogateEnabled";
+
+    /**
      * Authenticates the provided credentials. On success, an {@link Authentication} object
      * is returned containing metadata about the result of each authenticated credential.
      * Note that a particular implementation may require some or all credentials to be

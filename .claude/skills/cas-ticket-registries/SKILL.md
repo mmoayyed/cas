@@ -18,6 +18,17 @@ Read the file for the area you touch before changing or reviewing it; its rules 
   other modules.
 - [`references/redis.md`](references/redis.md): the Redis ticket registry.
 
+## What a ticket-granting ticket carries
+
+- The ticket's authentication keeps its credentials, and registries that store tickets with Java serialization or Kryo
+  ignore JSON annotations, so `DefaultTicketGrantingTicketFactory` clears every credential's secret
+  (`Credential.clearSecrets()`: passwords, one-time codes, login tokens, SPNEGO tokens) before it builds the ticket. A
+  registry or compactor that rebuilds a ticket (`TicketGrantingTicketCompactor.expand`) goes through the factory too;
+  never build a `TicketGrantingTicketImpl` from an authentication elsewhere. In a ticket-granting ticket the ClearPass
+  `credential` authentication attribute is the one place a password stays, by design; a transient ticket that stores a
+  sign-in in progress (the Duo Security universal prompt kept in the ticket registry) still carries the flow state with
+  the submitted password until the callback (see AGENTS.md, security-sensitive change discipline).
+
 ## Registry tests and two-node scenarios
 
 - Tests in classes extending `BaseTicketRegistryTests` must be `@RepeatedTest`, never `@Test`: its `@BeforeEach` takes

@@ -2,6 +2,7 @@ package org.apereo.cas.authentication.surrogate;
 
 import module java.base;
 import org.apereo.cas.authentication.AuthenticationBuilder;
+import org.apereo.cas.authentication.AuthenticationManager;
 import org.apereo.cas.authentication.principal.Principal;
 import org.apereo.cas.authentication.principal.Service;
 import lombok.val;
@@ -46,7 +47,7 @@ public interface SurrogateAuthenticationService {
     /**
      * Indicates that surrogate authn is enabled and activated.
      */
-    String AUTHENTICATION_ATTR_SURROGATE_ENABLED = "surrogateEnabled";
+    String AUTHENTICATION_ATTR_SURROGATE_ENABLED = AuthenticationManager.AUTHENTICATION_IMPERSONATION_ATTRIBUTE;
 
     /**
      * Checks whether a principal can authenticate as a surrogate user.

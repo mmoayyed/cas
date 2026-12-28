@@ -29,6 +29,7 @@ import lombok.Getter;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import lombok.val;
+import org.apache.commons.lang3.ArrayUtils;
 import org.apache.commons.lang3.StringUtils;
 import org.apereo.inspektr.common.web.ClientInfoHolder;
 import org.jspecify.annotations.Nullable;
@@ -76,8 +77,11 @@ public class PasswordChangeAction extends BaseCasWebflowAction {
         val clientInfo = ClientInfoHolder.getClientInfo();
 
         val bean = getPasswordChangeRequest(requestContext);
-        Optional.ofNullable(WebUtils.getCredential(requestContext, UsernamePasswordCredential.class))
-                .ifPresent(credential -> bean.setCurrentPassword(credential.getPassword()));
+        if (WebUtils.getCredential(requestContext) instanceof final UsernamePasswordCredential credential
+            && Objects.equals(credential.getId(), bean.getUsername())
+            && ArrayUtils.isNotEmpty(credential.getPassword())) {
+            bean.setCurrentPassword(credential.getPassword());
+        }
 
         try {
 
