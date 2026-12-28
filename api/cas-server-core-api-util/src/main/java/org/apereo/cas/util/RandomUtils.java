@@ -108,7 +108,7 @@ public class RandomUtils {
     }
 
     /**
-     * <p> Returns a random double within 0 - Double.MAX_VALUE </p> .
+     * Returns a random double within 0 - Double.MAX_VALUE.
      *
      * @return the random double
      * @see #nextDouble(double, double)

@@ -161,6 +161,11 @@ Protocol behavior (token errors, resource indicators, discovery, DPoP, client ID
   get the factor, whatever the address showed. The client id never becomes a throttle username at the token
   endpoint (the OAuth throttle filter names none, only the `username` parameter of the password grant does), so it never
   becomes an account key (`OAuth20HandlerInterceptorAdapterTests.ClientAddressConcurrencyTests`).
+- The internal OAuth callback service releases no attributes (`DenyAllAttributeReleasePolicy`), so the profile the
+  login handshake leaves carries the principal id and CAS's own markers (the ticket-granting ticket id, the client id),
+  never principal attributes. Code that must compare the signed-in user's attributes (CIBA approval by `email`) reads
+  the CAS principal of the profile's SSO session (`OidcCibaController.determineSignedInPrincipal`); tests that put
+  attributes on the profile pass where a real login fails.
 - The service is `OAuth20CasCallbackUrlResolver.compute(request)`: `callbackAuthorize` plus the request parameters plus
   `client_name=CasOAuthClient`, byte for byte what pac4j sent, so tickets, service registry patterns and puppeteer
   assertions keep matching. The callback validates the ticket for `computeServiceForTicket(request)` (the raw query minus

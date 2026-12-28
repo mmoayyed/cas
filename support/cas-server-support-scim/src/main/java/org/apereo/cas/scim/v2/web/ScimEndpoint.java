@@ -159,7 +159,9 @@ public class ScimEndpoint extends BaseCasRestActuatorEndpoint {
     }
 
     /**
-     * Deactivate the user's account on a SCIM server: the account is kept and marked inactive, never deleted.
+     * Deactivate the user's account on a SCIM server: the account is kept and marked inactive, never deleted. The
+     * account is sent back without its groups, which the server manages and which SCIM defines as read-only (RFC 7643,
+     * section 4.1.2), as provisioning does; servers that check mutability refuse an update that carries them.
      *
      * @param username the user name
      * @param service  the id of the application whose SCIM server is used; the global one when missing
@@ -184,6 +186,7 @@ public class ScimEndpoint extends BaseCasRestActuatorEndpoint {
             }
             val user = response.getResource().getListedResources().getFirst();
             user.setActive(Boolean.FALSE);
+            user.setGroups(List.of());
             val deactivated = scim.updateUser(requestBuilder, user).isPresent();
             val result = lookUp(username, application);
             result.put("deactivated", deactivated);

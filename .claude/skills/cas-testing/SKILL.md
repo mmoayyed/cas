@@ -37,6 +37,10 @@ description: "Run and write tests: testcas.sh categories, JUnit tags and module 
 
 ## Parallel test execution and shared registries
 
+- A stand-in repository or store that a test context registers is as safe for concurrent use as the real ones
+  (`ConcurrentHashMap.newKeySet()`, not `LinkedHashSet`): CAS listeners write to them from other threads while the
+  test reads, and a plain collection fails with `ConcurrentModificationException` (`DelegatingAuditEventRepositoryTests`).
+
 - Initialize shared pac4j clients with `DelegatedIdentityProviders.initialize(client)`, never a bare `client.init()`: pac4j returns immediately, uninitialized, while another thread is initializing the same instance. The helper waits lock-free on `isInitializing()`.
 - Most categories in `buildSrc/.../TestCategories.groovy` are declared parallel, and JUnit's default mode there is `concurrent` for classes *and* methods, so sibling `@Test` methods in one class run at the same time against the same Spring context. A test that clears a shared registry wholesale -- `servicesManager.getAllServicesOfType(...).forEach(servicesManager::delete)` in a setup step, say -- deletes what its siblings just saved, and the failure surfaces in whichever method lost the race rather than in the one that did the clearing.
 - Tickets a test adds to the shared registry need ids of their own: a helper that mocks every refresh token as `ABCD` let a sibling method overwrite it with another client's token (`OAuth20RefreshTokenAuthenticatorTests`, `Invalid token: ABCD`). Build ids with `UUID.randomUUID()`, as `BaseOAuth20AuthenticatorTests.getRefreshToken` now does.

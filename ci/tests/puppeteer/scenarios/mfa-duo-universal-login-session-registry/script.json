@@ -1,5 +1,5 @@
 {
-  "dependencies": "duo",
+  "dependencies": "duo,reports",
 
   "conditions": {
     "docker": true,

@@ -89,6 +89,10 @@ Read the file for the area you touch before changing or reviewing it; its rules 
 - Row context menus: always `initializeDataTableContextMenu({table, selector, items, callback})` (palantir-utils; jQuery
   contextMenu, already themed and keyboard-reachable); `items` may be a function of the row context, items take
   `visible` and `write: "<endpoint>"`. Search for `initializeDataTableContextMenu`/`$.contextMenu` before building any menu.
+  Never call `$.contextMenu` with fixed `items` and no `build`: jQuery contextMenu renders such a menu into the page,
+  hidden, as soon as it is registered, and that list then sits before every menu opened later, where scenarios waiting
+  for `.context-menu-list .context-menu-item` to be visible keep finding the hidden one. `initializeContextMenu` builds
+  every menu, fixed items included, when it opens.
 - Cards that stand in for table rows: draw them with `palantirRowCards(table, row => row.record, card)` (or
   `renderPalantirRecordCards`), pass `cards: "<cardsId>"` to `initializeDataTableContextMenu`, and give each card at
   most one primary button `data-palantir-card-action="<menu key>"` plus `palantirRecordCardMenuButton(label)`; never

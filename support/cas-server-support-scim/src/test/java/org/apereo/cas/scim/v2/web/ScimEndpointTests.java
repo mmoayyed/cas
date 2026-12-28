@@ -17,6 +17,7 @@ import com.sun.net.httpserver.HttpServer;
 import de.captaingoldfish.scim.sdk.common.constants.HttpHeader;
 import de.captaingoldfish.scim.sdk.common.constants.SchemaUris;
 import de.captaingoldfish.scim.sdk.common.resources.User;
+import de.captaingoldfish.scim.sdk.common.resources.multicomplex.GroupNode;
 import de.captaingoldfish.scim.sdk.common.utils.JsonHelper;
 import lombok.val;
 import org.apache.commons.lang3.StringUtils;
@@ -218,7 +219,8 @@ class ScimEndpointTests extends AbstractCasEndpointTests {
 
     /**
      * Answer a request as a small SCIM server would: the service provider configuration and resource types for anyone,
-     * and users and groups, kept in memory, for requests that carry the bearer token.
+     * and users and groups, kept in memory, for requests that carry the bearer token. A user it creates belongs to a
+     * group, and an update that tries to set the groups of a user is refused, since SCIM servers manage them.
      *
      * @param exchange the request and its response
      * @throws IOException the exception
@@ -264,10 +266,21 @@ class ScimEndpointTests extends AbstractCasEndpointTests {
         } else if (path.endsWith("/Users") && "POST".equals(method)) {
             val user = JsonHelper.readJsonDocument(new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8), User.class);
             user.setId(UUID.randomUUID().toString());
+            user.setGroups(List.of(GroupNode.builder()
+                .value(UUID.randomUUID().toString()).display("staff").type("direct").build()));
             USERS.put(user.getUserName().orElseThrow(), user);
             respond(exchange, HttpStatus.CREATED, user.toString());
         } else if (path.contains("/Users/") && "PUT".equals(method)) {
             val user = JsonHelper.readJsonDocument(new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8), User.class);
+            if (!user.getGroups().isEmpty()) {
+                respond(exchange, HttpStatus.BAD_REQUEST, """
+                    {"schemas": ["urn:ietf:params:scim:api:messages:2.0:Error"], "status": "400", "scimType": "mutability",
+                     "detail": "The groups of a user are read-only"}
+                    """);
+                return;
+            }
+            Optional.ofNullable(USERS.get(user.getUserName().orElseThrow()))
+                .ifPresent(stored -> user.setGroups(stored.getGroups()));
             USERS.put(user.getUserName().orElseThrow(), user);
             respond(exchange, HttpStatus.OK, user.toString());
         } else {

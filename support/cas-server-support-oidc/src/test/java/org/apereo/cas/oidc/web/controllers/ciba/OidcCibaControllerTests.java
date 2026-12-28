@@ -658,6 +658,46 @@ class OidcCibaControllerTests extends AbstractOidcTests {
     }
 
     /**
+     * A request whose hint is the email address of a user is approved by that user when only the CAS principal of their
+     * single sign-on session carries the email, as after a real login, whose profile carries no attributes since the
+     * internal OAuth callback service releases none; a user whose session has another email is refused.
+     */
+    @Test
+    void verifyRequestedUserMatchedByEmailOfSignedInPrincipal() throws Throwable {
+        val registeredService = getOidcRegisteredService(UUID.randomUUID().toString());
+        registeredService.setBackchannelTokenDeliveryMode(OidcBackchannelTokenDeliveryModes.POLL.getMode());
+        registeredService.setSupportedGrantTypes(Set.of(OAuth20GrantTypes.CIBA.getType()));
+        servicesManager.save(registeredService);
+
+        val handler = mock(CibaTokenDeliveryHandler.class);
+        when(handler.supports(any())).thenReturn(true);
+        val controller = new OidcCibaController(oidcConfigurationContext, List.of(handler));
+        val loginHint = UUID.randomUUID() + "@example.org";
+        val cibaRequest = controller.recordCibaRequest(CibaRequestContext.builder()
+            .scope(Set.of(OidcConstants.StandardScopes.OPENID.getScope()))
+            .clientId(registeredService.getClientId())
+            .clientNotificationToken(UUID.randomUUID().toString())
+            .principal(RegisteredServiceTestUtils.getPrincipal(loginHint))
+            .build());
+        val clientId = registeredService.getClientId();
+        val requestId = cibaRequest.getEncodedId();
+
+        val other = UUID.randomUUID().toString();
+        val refused = requestSignedInWithTicket(other, other, Map.of("email", List.of(other + "@example.org")));
+        val refusedView = assertInstanceOf(ModelAndView.class, controller.initializeBackchannelVerificationRequest(refused, clientId, requestId));
+        assertEquals(HttpStatus.FORBIDDEN, refusedView.getStatus());
+        assertEquals(HttpStatus.FORBIDDEN, controller.verifyBackchannelVerificationRequest(refused, null, clientId, requestId).getStatusCode());
+        verify(handler, never()).deliver(any(), any());
+
+        val user = UUID.randomUUID().toString();
+        val signedIn = requestSignedInWithTicket(user, user, Map.of("email", List.of(loginHint)));
+        val view = assertInstanceOf(ModelAndView.class, controller.initializeBackchannelVerificationRequest(signedIn, clientId, requestId));
+        assertEquals(OidcConstants.CIBA_VERIFICATION_VIEW, view.getViewName());
+        assertEquals(HttpStatus.OK, controller.verifyBackchannelVerificationRequest(signedIn, null, clientId, requestId).getStatusCode());
+        verify(handler).deliver(any(), any());
+    }
+
+    /**
      * A request that names the user by the pairwise subject CAS issues to the client, as an {@code id_token_hint} does,
      * is approved by that user signed in to CAS, whatever the identifier of the profile the login left, and refused for
      * any other user: the subject is computed for the CAS principal of the single sign-on session, as an ID token for

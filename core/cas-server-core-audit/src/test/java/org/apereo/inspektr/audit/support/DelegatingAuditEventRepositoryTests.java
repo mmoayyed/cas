@@ -88,10 +88,17 @@ class DelegatingAuditEventRepositoryTests {
 
     @TestConfiguration(value = "AuditEventRepositoryTestConfiguration", proxyBeanMethods = false)
     public static class AuditEventRepositoryTestConfiguration {
+        /**
+         * A repository that keeps events in a set that can be read while another thread writes to it, as the real
+         * repositories can: CAS records events from listeners on other threads, so a plain set read here could fail
+         * with a concurrent modification.
+         *
+         * @return the event repository
+         */
         @Bean
         public CasEventRepository casEventRepository() {
             return new AbstractCasEventRepository(CasEventRepositoryFilter.noOp()) {
-                private final Collection<CasEvent> events = new LinkedHashSet<>();
+                private final Collection<CasEvent> events = ConcurrentHashMap.newKeySet();
 
                 @Override
                 public CasEvent saveInternal(final CasEvent event) {

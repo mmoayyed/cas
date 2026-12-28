@@ -7,6 +7,13 @@ description: "Write and review puppeteer scenarios (ci/tests/puppeteer/scenarios
 
 ## Browser and cas.js helpers
 
+- A scenario lists every module whose endpoints or registries it uses: the `ticketRegistry` actuator comes with
+  `reports` (without it the path is denied with 403, not 404), and `init-from-json=false` with a JSON location reads
+  services only with `json-service-registry` (otherwise only the empty in-memory registry loads and every service is
+  "not authorized").
+- `page.waitForSelector(selector, {visible: true})` checks the first element that matches, not any: a hidden element
+  earlier in the page keeps it waiting even while a later match is shown.
+
 - A `page.waitForFunction` predicate that names a class or function of a lazily loaded Palantir bundle guards it with
   `typeof X !== "undefined"`: the page can become current before its bundle has run, and the `ReferenceError` the
   predicate throws then stops puppeteer's polling, so the wait times out (`palantir-search-users`, `PalantirApplicationMatcher`).

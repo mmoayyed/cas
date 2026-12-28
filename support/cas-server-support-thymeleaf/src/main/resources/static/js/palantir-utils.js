@@ -2929,33 +2929,25 @@ function keepPalantirPopupsInView() {
         .on("resize.palantirInView", () => $(".ui-dialog-content").each((index, content) => fit(content)));
 }
 
-function initializeContextMenu({selector, callback, items, build, trigger = "right"}) {
+/**
+ * Attach a context menu to the elements a selector matches. Every menu is built when it opens and removed when it
+ * closes, also one with fixed items: jQuery contextMenu renders a menu without a builder into the page as soon as it
+ * is registered, and that hidden list would sit before the open one, where anything looking for the open menu by its
+ * classes finds it first.
+ *
+ * @param {string} selector the elements that open the menu
+ * @param callback runs the chosen item, given its key and the menu's options, whose <code>context</code> is the context
+ * @param items the menu items, or a function of the context that returns them
+ * @param build gives the context of the element that opens the menu, or false when it opens none
+ * @param {string} trigger what opens the menu
+ */
+function initializeContextMenu({selector, callback, items, build = () => ({}), trigger = "right"}) {
     installJQueryCompatibility();
     $.contextMenu("destroy", selector);
-
-    const contextMenuOptions = {
+    $.contextMenu({
         selector: selector,
         trigger: trigger,
-        callback: function (key, options) {
-            callback(key, options);
-        },
-        events: {
-            show: function (options) {
-                highlightContextMenuRow(options);
-            },
-            hide: function (options) {
-                clearContextMenuRow(options);
-            }
-        },
-        items: typeof items === "function" || !items
-            ? items
-            : Object.fromEntries(Object.entries(items).map(([key, item]) => [key, restrictContextMenuItem(item)]))
-    };
-
-    if (build) {
-        delete contextMenuOptions.callback;
-        delete contextMenuOptions.items;
-        contextMenuOptions.build = function ($trigger, event) {
+        build: function ($trigger, event) {
             const context = build($trigger, event);
             if (!context) {
                 return false;
@@ -2988,10 +2980,8 @@ function initializeContextMenu({selector, callback, items, build, trigger = "rig
                 },
                 items: menuItems
             };
-        };
-    }
-
-    $.contextMenu(contextMenuOptions);
+        }
+    });
 }
 
 function initializeDataTableContextMenu({table, selector, callback, items, cards = null, trigger = "right"}) {

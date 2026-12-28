@@ -319,6 +319,22 @@ to build and verify Graal VM native images and we plan to extend the coverage to
   its [debugger port](../../developer/Build-Process.html#remote-debugging) at every start, so a port that was taken in the
   meantime no longer stops it.
 
+### Configuration Catalog
+{: data-area="operations"}
+
+- {: .fixed data-area="operations"} The [configuration catalog](../configuration/Configuration-Metadata-Repository.html)
+  marks deprecated CAS settings again, in the documentation, the actuator endpoint, the admin dashboard and the MCP server.
+  Settings shared by several features, such as signing and encryption keys, name the feature module they belong to rather
+  than a core module, groups of settings are described, settings with a fixed set of values list them, and searches through the
+  actuator endpoint report the module of a setting and whether it is required.
+- {: .changed data-area="project"} The configuration catalog published for tools such as the
+  [CAS Initializr](../installation/WAR-Overlay-Initializr.html) describes CAS and third-party settings, their groups, the
+  modules to include and the feature toggles in one format, once per major and minor version. The Initializr can also
+  offer the [LDAP service registry](../services/LDAP-Service-Management.html), [REST audits](../audits/Audits-REST.html),
+  [remote address authentication](../authentication/Remote-Authentication.html) and the
+  [Eureka client](../installation/Service-Discovery-Guide-Eureka.html), and lists both
+  [Clickatell](../notifications/SMS-Messaging-Configuration-Clickatell.html) and TextMagic by name.
+
 ### Testing Strategy
 {: data-area="project"}
 
@@ -625,6 +641,9 @@ These numbers come from single runs on one machine and show orders of magnitude 
 - {: .fixed data-area="oidc"} OpenID Connect post-logout redirect URIs, at logout and in dynamic client registration,
   follow the same rule as CAS logout: custom application schemes are allowed, while `javascript`, `data`, `vbscript`,
   `blob`, `file` and `about` are refused however they are obfuscated.
+- {: .fixed data-area="authentication"} [WebFinger discovery](../authentication/OIDC-Authentication-WebFinger.html) for OpenID
+  Connect answers quickly however long the requested resource is, and logs it as a single, shortened line. If you
+  define `cas.authn.oidc.webfinger.resource-pattern`{: .cas-setting} yourself, compare it with the new default.
 
 ### SAML2 Service Provider Metadata
 {: .fixed data-area="saml"}
@@ -800,6 +819,17 @@ The [MCP server](../installation/Admin-MCP-Server.html) offers more tools, promp
   [actuator endpoint](../webflow/Webflow-Customization-AUP.html#actuator-endpoints) reports whether a user has accepted
   the policy, whether the storage keeps that per user, and the policy terms that apply, and forgets the acceptance;
   [Palantir](../installation/Admin-Dashboard.html) shows it on the Users page, with a button to reset the acceptance.
+
+### SCIM Provisioning
+{: data-area="operations"}
+
+- {: .changed data-area="operations"} The last step of [account registration](../registration/Account-Registration-Requests.html)
+  only accepts the password and security questions; additional fields belong in the registration metadata. Registration
+  through [SCIM](../registration/Account-Registration-Provisioning-SCIM.html) only creates accounts and fails when the
+  username is taken. Custom provisioners used for it must implement creating an account without updating one.
+- {: .fixed data-area="operations"} Requests to [SCIM](../integration/SCIM-Provisioning.html) servers verify that the
+  server's certificate matches its host name; they used to accept any host name. A SCIM server reached over `https`
+  whose certificate does not match its address now fails.
 
 ### Palantir
 {: .new data-area="ui"}
@@ -1192,6 +1222,16 @@ The [MCP server](../installation/Admin-MCP-Server.html) offers more tools, promp
   accept. An IP address now matches only that address, a CIDR range only the addresses inside it, and a list of
   addresses matches neither; host names must match entirely as well.
 
+### Audit Logging
+{: .fixed data-area="operations"}
+
+- {: .fixed data-area="operations"} The [audit log](../audits/Audits.html) escapes line breaks and other control
+  characters in the values it writes as lines of text, so that a value a client supplies, such as a username, can no
+  longer forge audit entries of its own. A failed [basic authentication](../authentication/Basic-Authentication.html)
+  at the login endpoint shows the login page with its error, rather than the error page of a broken configuration.
+- {: .fixed data-area="operations"} The [audit log](../audits/Audits.html) escapes backslashes and the entry separator in
+  single-line entries, refuses a separator that contains a backslash, and parses only the `what` of an entry as JSON.
+
 ### Actuator Endpoints
 {: data-area="operations"}
 
@@ -1204,6 +1244,8 @@ The [MCP server](../installation/Admin-MCP-Server.html) offers more tools, promp
 - {: .changed data-area="operations"} A user whose CAS login is still in progress is only known to the pages of that login,
   such as [FIDO2 WebAuthn](../mfa/FIDO2-WebAuthn-Authentication.html) registration, and never counts as an authenticated
   user of actuator endpoints and other administrative pages. Modules declare the endpoints that such pages call.
+- {: .fixed data-area="operations"} The heap dump analysis endpoint refuses a `top` below one, and the JWT ticket signing
+  key endpoint answers `403` with a reason for an application that CAS refuses.
 
 ### JSON Processing
 {: data-area="operations"}
@@ -1227,19 +1269,8 @@ The [MCP server](../installation/Admin-MCP-Server.html) offers more tools, promp
   the JWT of the mobile device to the browser. The browser receives a short-lived reference that is only good for the
   login attempt that displayed the code, and clients can only subscribe to a channel by its exact name. Customized login pages keep
   working; the device identifier they used to submit is no longer needed.
-- {: .fixed data-area="authentication"} [WebFinger discovery](../authentication/OIDC-Authentication-WebFinger.html) for OpenID
-  Connect answers quickly however long the requested resource is, and logs it as a single, shortened line. If you
-  define `cas.authn.oidc.webfinger.resource-pattern`{: .cas-setting} yourself, compare it with the new default.
-- {: .changed data-area="operations"} The last step of [account registration](../registration/Account-Registration-Requests.html)
-  only accepts the password and security questions; additional fields belong in the registration metadata. Registration
-  through [SCIM](../registration/Account-Registration-Provisioning-SCIM.html) only creates accounts and fails when the
-  username is taken. Custom provisioners used for it must implement creating an account without updating one.
 - {: .fixed data-area="operations"} Email and text messages insert the values of their placeholders as they are. A value that
   itself looks like a placeholder or an expression is no longer evaluated.
-- {: .fixed data-area="operations"} The [audit log](../audits/Audits.html) escapes line breaks and other control
-  characters in the values it writes as lines of text, so that a value a client supplies, such as a username, can no
-  longer forge audit entries of its own. A failed [basic authentication](../authentication/Basic-Authentication.html)
-  at the login endpoint shows the login page with its error, rather than the error page of a broken configuration.
 - {: .fixed data-area="operations"} Scheduled jobs, such as the ticket registry cleaner, the reload of the service
   registry, the cleanup of throttled attempts, multifactor authentication devices and tokens, the rotation and revocation
   of OpenID Connect keys, and the SAML2 metadata refresh, can run on a cron expression; defining one used to fail startup,
@@ -1269,9 +1300,6 @@ The [MCP server](../installation/Admin-MCP-Server.html) offers more tools, promp
 - {: .fixed data-area="authentication"} [X.509 authentication](../authentication/X509-Authentication.html) checks that a
   certificate comes from a trusted issuer before checking its revocation, so certificates of other issuers no longer make
   CAS fetch revocation lists.
-- {: .fixed data-area="operations"} Requests to [SCIM](../integration/SCIM-Provisioning.html) servers verify that the
-  server's certificate matches its host name; they used to accept any host name. A SCIM server reached over `https`
-  whose certificate does not match its address now fails.
 - {: .changed} The [cluster topology](../high_availability/Cluster-Topology.html) lists the
   MongoDb servers of the features that store their data in MongoDb, not only the ticket registry, and of every kind of
   deployment: replica set members, standalone servers and the routers of sharded deployments. Each server is listed once
@@ -1280,26 +1308,9 @@ The [MCP server](../installation/Admin-MCP-Server.html) offers more tools, promp
 - {: .changed data-area="configuration"} [Spring Cloud Kubernetes](../configuration/Configuration-Server-Management-SpringCloud-Kubernetes.html)
   reads `ConfigMap`s and `Secret`s through the Kubernetes client's built-in Java HTTP client rather than Vert.x, and no
   longer carries a second Kubernetes client for service discovery, which CAS did not use.
-- {: .fixed data-area="operations"} The [configuration catalog](../configuration/Configuration-Metadata-Repository.html)
-  marks deprecated CAS settings again, in the documentation, the actuator endpoint, the admin dashboard and the MCP server.
-  Settings shared by several features, such as signing and encryption keys, name the feature module they belong to rather
-  than a core module, groups of settings are described, settings with a fixed set of values list them, and searches through the
-  actuator endpoint report the module of a setting and whether it is required.
-- {: .changed data-area="project"} The configuration catalog published for tools such as the
-  [CAS Initializr](../installation/WAR-Overlay-Initializr.html) describes CAS and third-party settings, their groups, the
-  modules to include and the feature toggles in one format, once per major and minor version. The Initializr can also
-  offer the [LDAP service registry](../services/LDAP-Service-Management.html), [REST audits](../audits/Audits-REST.html),
-  [remote address authentication](../authentication/Remote-Authentication.html) and the
-  [Eureka client](../installation/Service-Discovery-Guide-Eureka.html), and lists both
-  [Clickatell](../notifications/SMS-Messaging-Configuration-Clickatell.html) and TextMagic by name.
-
 - {: .fixed data-area="operations"} [Single logout](../installation/Logout-Single-Signout.html) messages sent to a
   service's own URL go only to `http` and `https` URLs, and logout follows a `service` redirect to `http`, `https` or a
   custom application scheme such as `myapp://callback`, never to `javascript`, `data`, `vbscript`, `blob`, `file` or
   `about`.
-- {: .fixed data-area="operations"} The [audit log](../audits/Audits.html) escapes backslashes and the entry separator in
-  single-line entries, refuses a separator that contains a backslash, and parses only the `what` of an entry as JSON.
-- {: .fixed data-area="operations"} The heap dump analysis endpoint refuses a `top` below one, and the JWT ticket signing
-  key endpoint answers `403` with a reason for an application that CAS refuses.
 
 {% include release-footer.html %}

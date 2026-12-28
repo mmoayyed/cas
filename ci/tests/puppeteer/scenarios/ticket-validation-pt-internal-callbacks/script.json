@@ -1,5 +1,5 @@
 {
-  "dependencies": "oauth-webflow,rest",
+  "dependencies": "json-service-registry,oauth-webflow,rest",
   "conditions": {
     "docker": "true"
   },

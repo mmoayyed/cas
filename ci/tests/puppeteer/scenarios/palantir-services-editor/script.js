@@ -143,7 +143,8 @@ async function inspectWizard(page, serviceClass, hideAdvanced) {
             registeredServiceWebflowInterruptPolicy: "InterruptNotifications",
             registeredServicePasswordlessPolicy: "PasswordlessAuthn",
             registeredServiceSurrogatePolicy: "SurrogateAuthentication",
-            registeredServiceDelegatedAuthenticationPolicy: "DelegatedAuthentication"
+            registeredServiceDelegatedAuthenticationPolicy: "DelegatedAuthentication",
+            registeredServiceScimProvisioning: "SCIM"
         };
         const expected = (entry.protocolFields ?? [])
             .map((field) => typeof field === "string" ? {selector: field} : field);

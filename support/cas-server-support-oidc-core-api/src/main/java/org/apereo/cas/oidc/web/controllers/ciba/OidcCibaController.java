@@ -239,8 +239,10 @@ public class OidcCibaController extends BaseOidcController {
      * included, when:
      * <ul>
      *     <li>the identifier of the profile is the principal identifier of the request;</li>
-     *     <li>a value of one of the profile attributes the CIBA verification settings list, such as {@code email}, is the
-     *     principal identifier of the request;</li>
+     *     <li>a value of one of the attributes the CIBA verification settings list, such as {@code email}, is the
+     *     principal identifier of the request, whether the profile carries it or the CAS principal of the signed-in user
+     *     does: the login of the verification link validates its ticket for the internal OAuth callback service, which
+     *     releases no attributes, so the profile it leaves carries none of them;</li>
      *     <li>for a request named by its {@code id_token_hint} or {@code login_hint_token} only, the subject CAS issues to
      *     the client for the signed-in user, as its ID tokens carry it, such as a pairwise identifier or the value of a
      *     principal attribute, is the subject that hint named ({@link OidcCibaRequest#ATTRIBUTE_HINTED_SUBJECT}), unless
@@ -266,7 +268,8 @@ public class OidcCibaController extends BaseOidcController {
         val namedBySubject = StringUtils.isNotBlank(hintedSubject)
             && !(registeredService.getUsernameAttributeProvider() instanceof StaticRegisteredServiceUsernameProvider)
             && clientPrincipal.map(Principal::getId).filter(hintedSubject::equals).isPresent();
-        if (!requestedPrincipal.equals(profile.getId()) && !isNamedByProfileAttributes(profile, requestedPrincipal) && !namedBySubject) {
+        if (!requestedPrincipal.equals(profile.getId()) && !isNamedByAttributes(profile::getAttribute, requestedPrincipal)
+            && !isNamedBySignedInPrincipal(profile, requestedPrincipal) && !namedBySubject) {
             LOGGER.warn("CIBA request of client [{}] was issued for [{}], not for the signed-in user [{}]",
                 cibaRequest.getClientId(), requestedPrincipal, profile.getId());
             return Optional.empty();
@@ -278,12 +281,22 @@ public class OidcCibaController extends BaseOidcController {
         return clientPrincipal;
     }
 
-    private boolean isNamedByProfileAttributes(final OAuth20UserProfile profile, final String requestedPrincipal) {
+    private boolean isNamedBySignedInPrincipal(final OAuth20UserProfile profile, final String requestedPrincipal) {
+        try {
+            val attributes = determineSignedInPrincipal(profile).getAttributes();
+            return isNamedByAttributes(attributes::get, requestedPrincipal);
+        } catch (final Throwable e) {
+            LOGGER.debug("Unable to determine the signed-in principal of [{}]: [{}]", profile.getId(), e.getMessage());
+            return false;
+        }
+    }
+
+    private boolean isNamedByAttributes(final Function<String, Object> attributes, final String requestedPrincipal) {
         val attributeNames = getConfigurationContext().getCasProperties().getAuthn().getOidc().getCiba().getVerification().getPrincipalAttributes();
         return attributeNames
             .stream()
             .filter(StringUtils::isNotBlank)
-            .map(profile::getAttribute)
+            .map(attributes)
             .filter(Objects::nonNull)
             .flatMap(value -> value instanceof final Collection<?> values ? values.stream() : Stream.of(value))
             .anyMatch(value -> requestedPrincipal.equals(String.valueOf(value)));
