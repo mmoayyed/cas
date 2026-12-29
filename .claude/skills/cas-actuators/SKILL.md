@@ -93,7 +93,7 @@ description: "Review and change CAS actuator endpoints: the security filter chai
   the approach with the maintainer first. `casConfig` `/encrypt` and `/decrypt` are a deliberate
   operator tool that Palantir exposes in its UI, not an oracle to close.
 - Before proposing masking on any actuator response, work out how the admin UI consumes it: grep
-  `support/cas-server-support-thymeleaf/src/main/resources/static/js/palantir-*.js`. Palantir's
+  `support/cas-server-support-palantir/src/main/resources/static/js/palantir-*.js`. Palantir's
   service editor does a full `GET /registeredServices/{id}` -> edit -> `PUT` round-trip
   (`palantir-services.js`), so masking any path it reads would write the mask back into the
   registry, and `/export` has the same requirement; redacting there needs the save path to preserve

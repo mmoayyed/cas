@@ -24,6 +24,9 @@ description: "Gradle build logic and CI: configuration and build cache, Isolated
   root `ext {}`: `configureProjectExtensions` already exposes them as project extensions on every project, root
   included. `settings.gradle` cannot see buildSrc and repeats the same lookup rule by hand; `PublishProjectModulesMetadataTask`
   reads its MongoDB URI at execution time on purpose so the secret stays out of the configuration cache.
+- `CasBuildSettings.includedProjectPaths` and `casModuleProjectPaths` return Groovy `GString`s (`":${name}"`), so
+  `contains(':support:...')` with a `String` is always false; compare with `toString()` (as the `bootRun` Palantir
+  resources check in `spring-boot-conventions` does).
 - Gradle configures extension and task closures delegate-first: a name the configured object lacks falls through to the
   script and its `ext`, so a mistyped option in `nmcpAggregation { centralPortal { ... } }` silently writes a root
   property instead of failing, and a right-hand side named like an option reads the option itself. nmcp 1.x calls it

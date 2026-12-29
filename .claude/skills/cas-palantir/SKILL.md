@@ -7,6 +7,11 @@ description: "Palantir, the CAS admin dashboard (palantir/ templates, palantir-*
 
 General view, theme and template rules are in the `cas-ui` skill.
 
+Palantir's templates (`templates/palantir/`, `templates/fragments/palantir/`), scripts (`static/js/palantir*.js`) and
+`static/css/palantir.css` live in `support/cas-server-support-palantir/src/main/resources`, not in the Thymeleaf
+module, so deployments without Palantir do not carry them. `bootRun` adds that folder to its resources when
+`casModules` (`-DcasModules` or `CAS_MODULES`) includes `palantir`, so edits there are picked up without a rebuild.
+
 ## Reference files
 
 Read the file for the area you touch before changing or reviewing it; its rules are as binding as the ones here.

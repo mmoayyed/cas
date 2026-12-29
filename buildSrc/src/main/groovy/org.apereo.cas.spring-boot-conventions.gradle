@@ -17,6 +17,11 @@ if (project.ext.forceBootifulArtifact || (!publishFlag && !skipBootifulArtifact)
                         new File(project.rootDir, 'webapp/cas-server-webapp-resources/src/main/resources/'),
                         new File(project.rootDir, 'support/cas-server-support-thymeleaf/src/main/resources/'),
                         new File(project.rootDir, 'support/cas-server-support-themes-collection/src/main/resources/')
+                    def palantirIncluded = CasBuildSettings.casModuleProjectPaths(project)
+                        .any { projectPath -> projectPath.toString() == ':support:cas-server-support-palantir' }
+                    if (palantirIncluded) {
+                        srcDir new File(project.rootDir, 'support/cas-server-support-palantir/src/main/resources/')
+                    }
                 }
             }
         }
