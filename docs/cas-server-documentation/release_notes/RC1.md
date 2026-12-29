@@ -809,6 +809,10 @@ The [MCP server](../installation/Admin-MCP-Server.html) offers more tools, promp
 - {: .changed data-area="ui"} The [QR code](../authentication/QRCode-Authentication.html) panel of the login page is
   laid out on its own: the code framed on a tile, and the channel id in one field with its copy button, so the login
   card no longer narrows when the panel is shown.
+- {: .changed data-area="authentication"} [QR code authentication](../authentication/QRCode-Authentication.html) no longer sends
+  the JWT of the mobile device to the browser. The browser receives a short-lived reference that is only good for the
+  login attempt that displayed the code, and clients can only subscribe to a channel by its exact name. Customized login pages keep
+  working; the device identifier they used to submit is no longer needed.
 
 ### Acceptable Usage Policy
 {: data-area="authentication"}
@@ -1257,6 +1261,11 @@ The [MCP server](../installation/Admin-MCP-Server.html) offers more tools, promp
   user of actuator endpoints and other administrative pages. Modules declare the endpoints that such pages call.
 - {: .fixed data-area="operations"} The heap dump analysis endpoint refuses a `top` below one, and the JWT ticket signing
   key endpoint answers `403` with a reason for an application that CAS refuses.
+- {: .changed} The [cluster topology](../high_availability/Cluster-Topology.html) lists the
+  MongoDb servers of the features that store their data in MongoDb, not only the ticket registry, and of every kind of
+  deployment: replica set members, standalone servers and the routers of sharded deployments. Each server is listed once
+  with the features that use it, and a deployment that cannot be reached is shown as unavailable with the reason. Server-side HTTP sessions and the MongoDb configuration source, which keep their own connections, are not
+  included.
 
 ### JSON Processing
 {: data-area="operations"}
@@ -1276,10 +1285,6 @@ The [MCP server](../installation/Admin-MCP-Server.html) offers more tools, promp
 
 ## Other Stuff
 
-- {: .changed data-area="authentication"} [QR code authentication](../authentication/QRCode-Authentication.html) no longer sends
-  the JWT of the mobile device to the browser. The browser receives a short-lived reference that is only good for the
-  login attempt that displayed the code, and clients can only subscribe to a channel by its exact name. Customized login pages keep
-  working; the device identifier they used to submit is no longer needed.
 - {: .fixed data-area="operations"} Email and text messages insert the values of their placeholders as they are. A value that
   itself looks like a placeholder or an expression is no longer evaluated.
 - {: .fixed data-area="operations"} Scheduled jobs, such as the ticket registry cleaner, the reload of the service
@@ -1311,11 +1316,6 @@ The [MCP server](../installation/Admin-MCP-Server.html) offers more tools, promp
 - {: .fixed data-area="authentication"} [X.509 authentication](../authentication/X509-Authentication.html) checks that a
   certificate comes from a trusted issuer before checking its revocation, so certificates of other issuers no longer make
   CAS fetch revocation lists.
-- {: .changed} The [cluster topology](../high_availability/Cluster-Topology.html) lists the
-  MongoDb servers of the features that store their data in MongoDb, not only the ticket registry, and of every kind of
-  deployment: replica set members, standalone servers and the routers of sharded deployments. Each server is listed once
-  with the features that use it, and a deployment that cannot be reached is shown as unavailable with the reason. Server-side HTTP sessions and the MongoDb configuration source, which keep their own connections, are not
-  included.
 - {: .changed data-area="configuration"} [Spring Cloud Kubernetes](../configuration/Configuration-Server-Management-SpringCloud-Kubernetes.html)
   reads `ConfigMap`s and `Secret`s through the Kubernetes client's built-in Java HTTP client rather than Vert.x, and no
   longer carries a second Kubernetes client for service discovery, which CAS did not use.
