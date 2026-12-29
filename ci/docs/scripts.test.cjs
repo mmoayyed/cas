@@ -155,7 +155,8 @@ const catalogSources = {
             {name: "cas.authn.mfa.gauth.redis.host", type: "java.lang.String", description: "Server host. More text."},
             {name: "cas.authn.mfa.gauth.redis.pool.max-wait", type: "java.lang.String", description: "Wait.", defaultValue: "PT5S"},
             {name: "cas.old.flag", type: "java.lang.Boolean", description: "Old.", defaultValue: false, deprecated: true,
-                deprecation: {level: "WARNING", reason: "since 7.3.0"}}
+                deprecation: {level: "WARNING", reason: "since 7.3.0"}},
+            {name: "cas.webflow.session.server.hazelcast.core.instance-name", type: "java.lang.String", description: "Name."}
         ],
         hints: [{name: "cas.authn.accept.state", values: [{value: "ACTIVE", description: "Active."}, {value: "STANDBY"}]}]
     },
@@ -166,12 +167,14 @@ const catalogSources = {
             {name: "cas.authn.accept.state", module: "cas-server-core-authentication", automated: true},
             {name: "cas.authn.jdbc.query[].password", module: "cas-server-support-jdbc-authentication"},
             {name: "cas.authn.mfa.gauth.redis.host", module: "cas-server-support-gauth-redis", required: true},
-            {name: "cas.authn.mfa.gauth.redis.pool.max-wait", module: "cas-server-support-redis-core", duration: true}
+            {name: "cas.authn.mfa.gauth.redis.pool.max-wait", module: "cas-server-support-redis-core", duration: true},
+            {name: "cas.webflow.session.server.hazelcast.core.instance-name", module: "cas-server-support-hazelcast-core"}
         ]
     },
     thirdParty: [{name: "server.port", type: "java.lang.Integer", description: "Server HTTP port.", defaultValue: 8080},
         {name: "server.old", type: "java.lang.String", deprecationLevel: "ERROR", deprecationReplacement: "server.new"}],
     modules: [{name: "cas-server-support-jdbc", details: {title: "JDBC"}}, {name: "cas-server-support-gauth-redis", details: {title: "Redis"}},
+        {name: "cas-server-support-session-hazelcast", details: {title: "Sessions"}},
         {name: "cas-server-support-shell", details: {title: "Shell", selectable: false}}],
     features: [{property: "CasFeatureModule.AcceptableUsagePolicy.enabled", type: "org.apereo.cas.Config", enabledByDefault: true}]
 };
@@ -193,7 +196,7 @@ test("describes CAS and third-party settings in one shape", () => {
     assert.equal(find("cas.authn.mfa.gauth.redis.pool.max-wait").control, "duration");
     assert.equal(groups[1].description, "Store devices in Redis.");
     assert.equal(groups[1].parent, "cas.authn.mfa.gauth");
-    assert.deepEqual(manifest.counts, {settings: 7, groups: 3, modules: 3, features: 1});
+    assert.deepEqual(manifest.counts, {settings: 8, groups: 3, modules: 4, features: 1});
 });
 
 test("finds the module an overlay adds for a setting", () => {
@@ -201,6 +204,7 @@ test("finds the module an overlay adds for a setting", () => {
     const dependency = name => settings.find(setting => setting.name === name).dependency;
     assert.equal(dependency("cas.authn.mfa.gauth.redis.pool.max-wait"), "cas-server-support-gauth-redis");
     assert.equal(dependency("cas.authn.jdbc.query[].password"), "cas-server-support-jdbc");
+    assert.equal(dependency("cas.webflow.session.server.hazelcast.core.instance-name"), "cas-server-support-session-hazelcast");
     assert.equal(dependency("cas.authn.accept.state"), undefined);
     assert.equal(dependency("server.port"), undefined);
 });

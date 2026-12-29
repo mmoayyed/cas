@@ -60,7 +60,7 @@ if (!skipConfigurationMetadata) {
     def inputFile= project.layout.buildDirectory.file("classes/java/main/META-INF/spring-configuration-metadata.json")
 
     tasks.register('generateConfigurationMetadata', JavaExec) {
-        dependsOn("processResources", "compileConfigurationMetadataJava", "processConfigurationMetadataResources")
+        dependsOn("compileJava", "processResources", "compileConfigurationMetadataJava", "processConfigurationMetadataResources")
 
         def sortedClasspath = sourceSets.main.compileClasspath + sourceSets.main.runtimeClasspath + sourceSets.configurationMetadata.runtimeClasspath
         classpath = files(sortedClasspath.sort())

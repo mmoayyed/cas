@@ -17,7 +17,7 @@ import org.springframework.boot.context.properties.NestedConfigurationProperty;
  */
 @Getter
 @Setter
-@RequiresModule(name = "cas-server-core-monitor", automated = true)
+@RequiresModule(name = "cas-server-support-ldap")
 @Accessors(chain = true)
 public class LdapSecurityActuatorEndpointsMonitorProperties extends AbstractLdapAuthenticationProperties {
 

@@ -36,8 +36,8 @@ public class ConfigurationMetadataFieldVisitor extends VoidVisitorAdapter<Config
             + TriStateBoolean.class.getSimpleName() + '|'
             + Resource.class.getSimpleName() + '|'
             + Map.class.getSimpleName() + "<.+>|"
-            + List.class.getSimpleName() + "<(String|Long|Double|Integer|Boolean)>|"
-            + Set.class.getSimpleName() + "<(String|Long|Double|Integer|Boolean)>");
+            + List.class.getSimpleName() + "<.+>|"
+            + Set.class.getSimpleName() + "<.+>");
     }
 
     private final Set<ConfigurationMetadataProperty> properties;

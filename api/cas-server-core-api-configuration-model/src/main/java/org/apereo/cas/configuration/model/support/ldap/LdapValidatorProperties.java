@@ -13,7 +13,7 @@ import org.apache.commons.lang3.StringUtils;
  * @author Misagh Moayyed
  * @since 5.3.0
  */
-@RequiresModule(name = "cas-server-support-ldap")
+@RequiresModule(name = "cas-server-support-ldap-core")
 @Getter
 @Setter
 @Accessors(chain = true)

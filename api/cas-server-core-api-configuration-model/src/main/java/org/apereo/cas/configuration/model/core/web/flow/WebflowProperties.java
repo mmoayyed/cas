@@ -14,7 +14,7 @@ import org.springframework.boot.context.properties.NestedConfigurationProperty;
  * @author Dmitriy Kopylenko
  * @since 5.0.0
  */
-@RequiresModule(name = "cas-server-core-webflow")
+@RequiresModule(name = "cas-server-core-webflow", automated = true)
 @Getter
 @Setter
 @Accessors(chain = true)

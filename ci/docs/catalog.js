@@ -14,6 +14,7 @@ const SCHEMA_VERSION = 1;
 
 // Modules that applications get through another module, and that module.
 const MODULE_ALIASES = {
+    "cas-server-support-hazelcast-core": "cas-server-support-session-hazelcast",
     "cas-server-support-jdbc-authentication": "cas-server-support-jdbc",
     "cas-server-support-oauth": "cas-server-support-oauth-webflow",
     "cas-server-support-pac4j-api": "cas-server-support-pac4j-webflow",

@@ -96,6 +96,7 @@ class AdditionalMetadataVerificationTests {
                 {
                   "groups": [
                     {"name": "cas", "type": "org.apereo.cas.configuration.CasConfigurationProperties"},
+                    {"name": "cas.acceptable-usage-policy", "type": "org.apereo.cas.configuration.model.support.aup.AcceptableUsagePolicyProperties"},
                     {"name": "cas.authn", "type": "org.apereo.cas.configuration.model.core.authentication.AuthenticationProperties"},
                     {"name": "cas.authn.accept", "type": "org.apereo.cas.configuration.model.support.generic.AcceptAuthenticationProperties"},
                     {"name": "cas.authn.oidc", "type": "org.apereo.cas.configuration.model.support.oidc.OidcProperties"},
@@ -107,6 +108,8 @@ class AdditionalMetadataVerificationTests {
                       "type": "org.apereo.cas.configuration.model.core.util.EncryptionJwtSigningJwtCryptographyProperties"}
                   ],
                   "properties": [
+                    {"name": "cas.acceptable-usage-policy.ldap",
+                      "type": "java.util.List<org.apereo.cas.configuration.model.support.aup.LdapAcceptableUsagePolicyProperties>"},
                     {"name": "cas.authn.accept.state", "defaultValue": "active", "description": "The state.",
                       "type": "org.apereo.cas.configuration.model.core.authentication.AuthenticationHandlerStates",
                       "sourceType": "org.apereo.cas.configuration.model.support.generic.AcceptAuthenticationProperties"},
@@ -114,6 +117,7 @@ class AdditionalMetadataVerificationTests {
                       "deprecated": true, "deprecation": {}},
                     {"name": "cas.authn.oidc.response.crypto.enabled", "type": "java.lang.Boolean", "description": "Enabled."},
                     {"name": "cas.authn.wsfed", "type": "java.util.List<org.apereo.cas.configuration.model.support.wsfed.WsFederationDelegationProperties>"},
+                    {"name": "cas.monitor.mongo", "type": "java.util.List<org.apereo.cas.configuration.model.core.monitor.MongoDbMonitorProperties>"},
                     {"name": "cas.ticket.crypto.enabled", "type": "java.lang.Boolean", "description": "Enabled."}
                   ],
                   "hints": []
@@ -134,6 +138,8 @@ class AdditionalMetadataVerificationTests {
             assertEquals("since 1.0", users.get("deprecation").get("reason").asString());
             assertTrue(properties.get("cas.ticket.crypto.enabled").has("deprecation"));
             assertTrue(properties.get("cas.authn.wsfed[].identity-attribute").has("deprecation"));
+            assertTrue(properties.containsKey("cas.acceptable-usage-policy.ldap[].search-entry-handlers[].type"));
+            assertTrue(properties.keySet().stream().noneMatch(name -> name.contains("search-entry-handlers.")));
 
             val hint = metadata.get("hints").valueStream()
                 .filter(candidate -> "cas.authn.accept.state".equals(candidate.get("name").asString()))
@@ -154,6 +160,10 @@ class AdditionalMetadataVerificationTests {
             assertEquals("org.apereo.cas.configuration.model.core.util.EncryptionOptionalSigningOptionalJwkCryptographyProperties", crypto.owner());
             assertFalse(crypto.required());
             assertTrue(settings.get("cas.authn.accept.users").required());
+            assertEquals("cas-server-support-aup-ldap", settings.get("cas.acceptable-usage-policy.ldap[].validator.type").module());
+            assertEquals("cas-server-support-mongo-monitor", settings.get("cas.monitor.mongo[].host").module());
+            assertEquals("cas-server-support-aup-ldap",
+                settings.get("cas.acceptable-usage-policy.ldap[].search-entry-handlers[].case-change.attribute-names").module());
             assertTrue(casMetadata.groups()
                 .stream()
                 .anyMatch(group -> "cas.authn.oidc.response.crypto".equals(group.name()) && "cas-server-core-util".equals(group.module())));

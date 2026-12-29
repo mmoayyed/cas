@@ -16,7 +16,9 @@ description: "Edit the CAS documentation site (docs/cas-server-documentation, Je
   no `sourceType`, because Boot's reader then shortens the setting names CAS looks up in full) and
   `cas-configuration-metadata.json` (`CasConfigurationMetadata`: module, owner, required, duration, SpEL and regex per
   setting; never put these back into hints). A setting names the nearest enclosing feature module, not the core module
-  of a shared type. `ci/docs/catalog.js` joins both with the third-party settings, `build/modules.json`
+  of a shared type nor a library module features share (`*-core`). For that, `@RequiresModule` on a configuration class
+  names the module whose code reads it (`cas-server-support-ldap` for LDAP attribute repositories), the shared library for
+  types several features nest (`cas-server-support-ldap-core`), and `automated = true` only for modules in every server. `ci/docs/catalog.js` joins both with the third-party settings, `build/modules.json`
   (`generateProjectModulesMetadata`), the feature toggles and the pages that list a setting into one record shape
   (`kind`: manifest, module, feature, group, setting; `dependency` is the module an overlay adds). `index.js` derives
   the search index and the MongoDB export from it; change the record there, never in a consumer, and raise

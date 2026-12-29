@@ -17,7 +17,7 @@ import org.springframework.boot.context.properties.NestedConfigurationProperty;
  */
 @Getter
 @Setter
-@RequiresModule(name = "cas-server-core-webflow")
+@RequiresModule(name = "cas-server-core-webflow", automated = true)
 @Accessors(chain = true)
 public class WebflowServerSessionsProperties implements Serializable {
 

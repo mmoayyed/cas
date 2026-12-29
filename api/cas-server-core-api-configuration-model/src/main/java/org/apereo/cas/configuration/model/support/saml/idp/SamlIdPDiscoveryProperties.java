@@ -6,7 +6,6 @@ import org.apereo.cas.configuration.support.RequiresModule;
 import lombok.Getter;
 import lombok.Setter;
 import lombok.experimental.Accessors;
-import org.springframework.boot.context.properties.NestedConfigurationProperty;
 
 /**
  * This is {@link SamlIdPDiscoveryProperties}.
@@ -26,7 +25,6 @@ public class SamlIdPDiscoveryProperties implements Serializable {
     /**
      * Locate discovery feed json file.
      */
-    @NestedConfigurationProperty
     private List<SpringResourceProperties> resource = new ArrayList<>();
 
 }

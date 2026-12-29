@@ -192,7 +192,8 @@ public class ConfigurationMetadataGenerator {
      * Collect the facts CAS declares about each setting through annotations.
      * The build fails when the class of a setting names no module. Settings of types shared between
      * features, such as signing keys or connection pools, are reported for the nearest enclosing
-     * feature module rather than the core module of the type, since that is the module to include to use them.
+     * feature module rather than the core module of the type, or the library module that features share, such as
+     * {@code cas-server-support-ldap-core}, since that is the module to include to use them.
      *
      * @param properties the properties
      * @param groups     the groups
@@ -269,7 +270,7 @@ public class ConfigurationMetadataGenerator {
             .map(name -> groupTypes.get(name.toLowerCase(Locale.ENGLISH)))
             .filter(Objects::nonNull)
             .flatMap(type -> findRequiresModule(type).stream())
-            .filter(Predicate.not(RequiresModule::automated))
+            .filter(candidate -> !candidate.automated() && !candidate.name().endsWith("-core"))
             .findFirst()
             .orElse(module);
     }
@@ -551,6 +552,14 @@ public class ConfigurationMetadataGenerator {
         }
     }
 
+    /**
+     * Describe the settings inside lists and sets of nested types. The group of each element has the type
+     * of the element, even when the element inherits all of its settings from a parent type.
+     *
+     * @param properties the properties
+     * @param groups     the groups
+     * @throws Exception if a source file cannot be read
+     */
     protected void processNestedTypes(final List<ConfigurationMetadataProperty> properties,
                                       final List<ConfigurationMetadataProperty> groups)
             throws Exception {
@@ -589,6 +598,10 @@ public class ConfigurationMetadataGenerator {
                 val collectedGroups = new HashSet<ConfigurationMetadataProperty>();
                 val parser = new ConfigurationMetadataUnitParser(projectDirectory.getCanonicalPath());
                 parser.parseCompilationUnit(collectedProps, collectedGroups, property, typePath, typeName, indexBrackets);
+                val elementType = typeName;
+                collectedGroups.stream()
+                    .filter(group -> group.getName().equals(property.getName() + "[]"))
+                    .forEach(group -> group.setType(elementType));
                 collectedProps.stream()
                     .filter(prop -> propertyNames.add(prop.getName()))
                     .forEach(prop -> {

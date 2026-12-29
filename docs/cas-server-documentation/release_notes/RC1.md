@@ -322,11 +322,17 @@ to build and verify Graal VM native images and we plan to extend the coverage to
 ### Configuration Catalog
 {: data-area="operations"}
 
-- {: .fixed data-area="operations"} The [configuration catalog](../configuration/Configuration-Metadata-Repository.html)
-  marks deprecated CAS settings again, in the documentation, the actuator endpoint, the admin dashboard and the MCP server.
-  Settings shared by several features, such as signing and encryption keys, name the feature module they belong to rather
-  than a core module, groups of settings are described, settings with a fixed set of values list them, and searches through the
-  actuator endpoint report the module of a setting and whether it is required.
+- {: .fixed data-area="operations"} The [configuration
+  catalog](../configuration/Configuration-Metadata-Repository.html) marks deprecated CAS settings again, in the
+  documentation, the actuator endpoint, the admin dashboard and the MCP server. Settings shared by several features,
+  such as signing and encryption keys or LDAP and Redis connections, name the feature module they belong to rather
+  than a core or library module, and those of [LDAP](../integration/Attribute-Resolution-LDAP.html),
+  [JDBC](../integration/Attribute-Resolution-JDBC.html) and
+  [Grouper](../integration/Attribute-Resolution-Grouper.html) attribute repositories name the module to include.
+  Settings for [YubiKey](../mfa/YubiKey-Authentication.html) devices in a JSON file and for the SAML discovery feed
+  are listed in full. Settings of lists within lists are no longer listed twice, groups of settings are described,
+  settings with a fixed set of values list them, and searches through the actuator endpoint report the module of a
+  setting and whether it is required.
 - {: .changed data-area="project"} The configuration catalog published for tools such as the
   [CAS Initializr](../installation/WAR-Overlay-Initializr.html) describes CAS and third-party settings, their groups, the
   modules to include and the feature toggles in one format, once per major and minor version. The Initializr can also

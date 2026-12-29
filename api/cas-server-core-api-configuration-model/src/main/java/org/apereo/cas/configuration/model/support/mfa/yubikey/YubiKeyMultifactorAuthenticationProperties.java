@@ -5,7 +5,6 @@ import org.apereo.cas.configuration.model.core.util.EncryptionJwtCryptoPropertie
 import org.apereo.cas.configuration.model.core.util.EncryptionJwtSigningJwtCryptographyProperties;
 import org.apereo.cas.configuration.model.core.util.SigningJwtCryptoProperties;
 import org.apereo.cas.configuration.model.support.mfa.BaseMultifactorAuthenticationProviderProperties;
-import org.apereo.cas.configuration.support.ExpressionLanguageCapable;
 import org.apereo.cas.configuration.support.RequiredProperty;
 import org.apereo.cas.configuration.support.RequiresModule;
 import lombok.Getter;
@@ -58,7 +57,7 @@ public class YubiKeyMultifactorAuthenticationProperties extends BaseMultifactorA
     /**
      * Keep device registration records inside a static JSON resource.
      */
-    @ExpressionLanguageCapable
+    @NestedConfigurationProperty
     private YubiKeyJsonMultifactorProperties json = new YubiKeyJsonMultifactorProperties();
 
     /**
