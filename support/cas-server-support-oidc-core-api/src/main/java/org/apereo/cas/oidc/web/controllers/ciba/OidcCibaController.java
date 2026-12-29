@@ -309,8 +309,8 @@ public class OidcCibaController extends BaseOidcController {
      * from the attributes its release policy releases (a pairwise identifier for the sector of the client, the value of a
      * principal attribute, ...), and its attributes are those of the CAS principal with the released ones merged in, which
      * the claims of the tokens are then filtered from. The CAS principal is the one of the single sign-on session the
-     * profile was established with, or, for a stateless login, the principal the profile names; the profile itself
-     * otherwise.
+     * profile was established with, or, for a stateless login, the principal the profile names with its attributes resolved
+     * again from the attribute sources, as stateless tickets resolve them; the profile itself otherwise.
      *
      * @param request           the request
      * @param profile           the profile of the signed-in user
@@ -349,6 +349,16 @@ public class OidcCibaController extends BaseOidcController {
         }
     }
 
+    /**
+     * The CAS principal of the user signed in to CAS: the principal of the ticket-granting ticket the profile names, or,
+     * for a stateless login, whose profile names only the principal id, that principal with its attributes resolved
+     * again through the principal resolver, since the internal OAuth callback service releases none of them and a
+     * stateless ticket carries none; the profile itself otherwise.
+     *
+     * @param profile the profile of the signed-in user
+     * @return the principal
+     * @throws Throwable the throwable
+     */
     private Principal determineSignedInPrincipal(final OAuth20UserProfile profile) throws Throwable {
         val context = getConfigurationContext();
         val ticketGrantingTicketId = profile.getAttribute(TicketGrantingTicket.class.getName());
@@ -363,8 +373,14 @@ public class OidcCibaController extends BaseOidcController {
         if (statelessPrincipal instanceof final Principal principal) {
             return principal;
         }
-        val principalId = statelessPrincipal == null ? profile.getId() : statelessPrincipal.toString();
-        return context.getPrincipalFactory().createPrincipal(principalId, CollectionUtils.toMultiValuedMap(profile.getAttributes()));
+        val profileAttributes = CollectionUtils.toMultiValuedMap(profile.getAttributes());
+        if (statelessPrincipal != null) {
+            val principalId = statelessPrincipal.toString();
+            val resolved = context.getPrincipalResolver().resolve(new BasicIdentifiableCredential(principalId));
+            return context.getPrincipalFactory().createPrincipal(principalId,
+                CoreAuthenticationUtils.mergeAttributes(profileAttributes, resolved.getAttributes()));
+        }
+        return context.getPrincipalFactory().createPrincipal(profile.getId(), profileAttributes);
     }
 
     /**

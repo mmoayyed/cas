@@ -20,6 +20,10 @@ Read the file for the area you touch before changing or reviewing it; its rules 
 
 ## What a ticket-granting ticket carries
 
+- `AuthenticationAwareTicket.getAuthentication()` is `@Nullable` (a service ticket read back without its ticket-granting
+  ticket, for instance): registry-wide filters bind it with `aat.getAuthentication() instanceof final Authentication a`
+  before reading its principal, as `AbstractTicketRegistry.deleteTicketsFor` does.
+
 - The ticket's authentication keeps its credentials, and registries that store tickets with Java serialization or Kryo
   ignore JSON annotations, so `DefaultTicketGrantingTicketFactory` clears every credential's secret
   (`Credential.clearSecrets()`: passwords, one-time codes, login tokens, SPNEGO tokens) before it builds the ticket. A

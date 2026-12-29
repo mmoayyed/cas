@@ -7,6 +7,10 @@ description: "Write and review puppeteer scenarios (ci/tests/puppeteer/scenarios
 
 ## Browser and cas.js helpers
 
+- Never launch a second browser while one is open: every browser uses the same Chromium user data directory, and the
+  launch fails with "The browser is already running". A step that needs another user signs in from
+  `browser.createBrowserContext()` of the open browser and closes the context (`oidc-login-ciba`,
+  `mfa-duo-universal-login-session-registry`).
 - A scenario lists every module whose endpoints or registries it uses: the `ticketRegistry` actuator comes with
   `reports` (without it the path is denied with 403, not 404), and `init-from-json=false` with a JSON location reads
   services only with `json-service-registry` (otherwise only the empty in-memory registry loads and every service is

@@ -13,7 +13,6 @@ import org.apereo.cas.services.ReturnAllowedAttributeReleasePolicy;
 import org.apereo.cas.services.ServicesManager;
 import org.apereo.cas.test.CasTestExtension;
 import org.apereo.cas.util.junit.EnabledIfListeningOnPort;
-import org.apereo.cas.util.spring.beans.BeanSupplier;
 import lombok.val;
 import org.javers.common.exception.JaversException;
 import org.javers.core.JaversBuilder;
@@ -27,7 +26,9 @@ import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.cloud.context.scope.refresh.RefreshScope;
+import org.springframework.dao.DataAccessResourceFailureException;
 import org.springframework.data.mongodb.MongoDatabaseFactory;
+import org.springframework.data.mongodb.core.MongoTemplate;
 import org.springframework.jdbc.datasource.DataSourceTransactionManager;
 import org.springframework.test.context.TestPropertySource;
 import static org.junit.jupiter.api.Assertions.*;
@@ -123,9 +124,20 @@ class EntityHistoryRepositoryJdbcTests {
         @Qualifier("javersMongoDatabaseFactory")
         private MongoDatabaseFactory javersMongoDatabaseFactory;
 
+        @Autowired
+        @Qualifier("mongoTemplate")
+        private MongoTemplate mongoTemplate;
+
+        /**
+         * The MongoDb factory that the Javers and Spring Boot MongoDb auto-configurations need connects to nothing:
+         * Spring Boot builds its template from it, and any use of a database is refused.
+         */
         @Test
         void verifyMongoDbIsNotUsed() {
-            assertTrue(BeanSupplier.isProxy(javersMongoDatabaseFactory));
+            assertInstanceOf(UnavailableMongoDatabaseFactory.class, javersMongoDatabaseFactory);
+            assertSame(javersMongoDatabaseFactory, mongoTemplate.getMongoDatabaseFactory());
+            assertNotNull(javersMongoDatabaseFactory.getExceptionTranslator());
+            assertThrows(DataAccessResourceFailureException.class, javersMongoDatabaseFactory::getMongoDatabase);
         }
 
         @Test

@@ -7,12 +7,12 @@ import org.apereo.cas.configuration.support.JpaBeans;
 import org.apereo.cas.mongo.MongoDbConnectionFactory;
 import org.apereo.cas.services.RegisteredService;
 import org.apereo.cas.services.ServicesManager;
-import org.apereo.cas.util.spring.beans.BeanSupplier;
 import org.apereo.cas.util.spring.boot.ConditionalOnFeatureEnabled;
 import org.apereo.cas.version.EntityHistoryEndpoint;
 import org.apereo.cas.version.EntityHistoryRepository;
 import org.apereo.cas.version.JaversEntityHistoryRepository;
 import org.apereo.cas.version.JaversJdbcFactory;
+import org.apereo.cas.version.UnavailableMongoDatabaseFactory;
 import lombok.extern.slf4j.Slf4j;
 import lombok.val;
 import org.aspectj.lang.ProceedingJoinPoint;
@@ -59,7 +59,9 @@ public class CasJaversAutoConfiguration {
     /**
      * Keeps the history in a SQL database once its URL is defined. This configuration goes first, so its beans take the
      * place of the MongoDb ones: {@link JaversMongoAutoConfiguration} still applies and backs off from creating its own
-     * {@link Javers}, yet it cannot start without a {@link MongoDatabaseFactory}, so it is given one that does nothing.
+     * {@link Javers}, yet it cannot start without a {@link MongoDatabaseFactory}, so it is given one that connects to
+     * nothing ({@link UnavailableMongoDatabaseFactory}). Spring Boot builds its own MongoDb converter and template from
+     * that factory too, which needs a working exception translator, so a proxy that answers nothing will not do.
      */
     @Configuration(value = "CasJaversJdbcRepositoryConfiguration", proxyBeanMethods = false)
     @ConditionalOnFeatureEnabled(feature = CasFeatureModule.FeatureCatalog.Audit, module = "javers-jdbc")
@@ -101,7 +103,7 @@ public class CasJaversAutoConfiguration {
         @Bean
         @ConditionalOnMissingBean(name = "javersMongoDatabaseFactory")
         public MongoDatabaseFactory javersMongoDatabaseFactory() {
-            return BeanSupplier.of(MongoDatabaseFactory.class).neverMatch().otherwiseProxy().get();
+            return new UnavailableMongoDatabaseFactory();
         }
     }
 

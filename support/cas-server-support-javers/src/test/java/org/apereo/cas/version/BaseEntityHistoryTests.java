@@ -20,6 +20,7 @@ import org.apereo.cas.util.spring.boot.SpringBootTestAutoConfigurations;
 import org.javers.spring.boot.mongo.JaversMongoAutoConfiguration;
 import org.springframework.boot.SpringBootConfiguration;
 import org.springframework.boot.autoconfigure.ImportAutoConfiguration;
+import org.springframework.boot.data.mongodb.autoconfigure.DataMongoAutoConfiguration;
 
 /**
  * This is {@link BaseEntityHistoryTests}.
@@ -45,6 +46,7 @@ public abstract class BaseEntityHistoryTests {
         CasThemesAutoConfiguration.class,
         CasThymeleafAutoConfiguration.class,
         JaversMongoAutoConfiguration.class,
+        DataMongoAutoConfiguration.class,
         CasJaversAutoConfiguration.class
     })
     @SpringBootConfiguration

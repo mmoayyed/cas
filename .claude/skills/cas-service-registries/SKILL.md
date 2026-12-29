@@ -17,7 +17,9 @@ description: "Services manager and service registries: lookups vs loads, caching
 - The Javers history is kept in MongoDb, or in a SQL database once `cas.javers.jdbc.url` is defined; both live in
   `cas-server-support-javers`. The MongoDb starter always applies: the SQL configuration goes first (`@Order`), provides
   the `JaversFromStarter` bean the starter then leaves alone, and an inert `MongoDatabaseFactory`, without which the
-  starter fails. Do not add the Javers SQL or Redis starters: they inject one `EntityManagerFactory`/transaction manager by
+  starter fails. That factory is `UnavailableMongoDatabaseFactory`, never a `BeanSupplier` proxy: Spring Boot's own MongoDb
+  data auto-configuration builds its converter and template from the same bean and needs its exception translator.
+  `BaseEntityHistoryTests` imports `DataMongoAutoConfiguration` so the tests see that, as a running CAS does. Do not add the Javers SQL or Redis starters: they inject one `EntityManagerFactory`/transaction manager by
   type, or read settings of their own. Javers never closes the connection it is given, so every call to the SQL instance
   runs in a transaction of `javersTransactionManager` (`JaversJdbcFactory`). Singletons, the services aspect included,
   look the history repository up on each use: a refresh closes the data source of the one it replaces. The module leaves

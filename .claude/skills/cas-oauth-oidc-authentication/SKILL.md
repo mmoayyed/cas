@@ -165,7 +165,9 @@ Protocol behavior (token errors, resource indicators, discovery, DPoP, client ID
   login handshake leaves carries the principal id and CAS's own markers (the ticket-granting ticket id, the client id),
   never principal attributes. Code that must compare the signed-in user's attributes (CIBA approval by `email`) reads
   the CAS principal of the profile's SSO session (`OidcCibaController.determineSignedInPrincipal`); tests that put
-  attributes on the profile pass where a real login fails.
+  attributes on the profile pass where a real login fails. A stateless service ticket leaves no ticket-granting ticket
+  id, only the principal id (`Principal.class.getName()`), so the principal is resolved again through the
+  `principalResolver`, as `DefaultOAuth20UserProfileDataCreator` does for stateless tokens.
 - The service is `OAuth20CasCallbackUrlResolver.compute(request)`: `callbackAuthorize` plus the request parameters plus
   `client_name=CasOAuthClient`, byte for byte what pac4j sent, so tickets, service registry patterns and puppeteer
   assertions keep matching. The callback validates the ticket for `computeServiceForTicket(request)` (the raw query minus

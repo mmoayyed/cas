@@ -2,6 +2,7 @@ package org.apereo.cas.oidc.web.controllers.ciba;
 
 import module java.base;
 import org.apereo.cas.authentication.principal.OidcPairwisePersistentIdGenerator;
+import org.apereo.cas.authentication.principal.Principal;
 import org.apereo.cas.authentication.principal.PrincipalFactoryUtils;
 import org.apereo.cas.configuration.CasConfigurationProperties;
 import org.apereo.cas.mock.MockTicketGrantingTicket;
@@ -691,6 +692,39 @@ class OidcCibaControllerTests extends AbstractOidcTests {
 
         val user = UUID.randomUUID().toString();
         val signedIn = requestSignedInWithTicket(user, user, Map.of("email", List.of(loginHint)));
+        val view = assertInstanceOf(ModelAndView.class, controller.initializeBackchannelVerificationRequest(signedIn, clientId, requestId));
+        assertEquals(OidcConstants.CIBA_VERIFICATION_VIEW, view.getViewName());
+        assertEquals(HttpStatus.OK, controller.verifyBackchannelVerificationRequest(signedIn, null, clientId, requestId).getStatusCode());
+        verify(handler).deliver(any(), any());
+    }
+
+    /**
+     * A stateless login leaves only the id of the user in the profile: the user is resolved again from the attribute
+     * sources, as stateless tickets are, so a request whose hint is the email address the attribute repository gives the
+     * user is approved by that user.
+     */
+    @Test
+    void verifyRequestedUserMatchedByEmailOfStatelessPrincipal() throws Throwable {
+        val registeredService = getOidcRegisteredService(UUID.randomUUID().toString());
+        registeredService.setBackchannelTokenDeliveryMode(OidcBackchannelTokenDeliveryModes.POLL.getMode());
+        registeredService.setSupportedGrantTypes(Set.of(OAuth20GrantTypes.CIBA.getType()));
+        servicesManager.save(registeredService);
+
+        val handler = mock(CibaTokenDeliveryHandler.class);
+        when(handler.supports(any())).thenReturn(true);
+        val controller = new OidcCibaController(oidcConfigurationContext, List.of(handler));
+        val cibaRequest = controller.recordCibaRequest(CibaRequestContext.builder()
+            .scope(Set.of(OidcConstants.StandardScopes.OPENID.getScope()))
+            .clientId(registeredService.getClientId())
+            .clientNotificationToken(UUID.randomUUID().toString())
+            .principal(RegisteredServiceTestUtils.getPrincipal("casuser@apereo.org"))
+            .build());
+        val clientId = registeredService.getClientId();
+        val requestId = cibaRequest.getEncodedId();
+
+        val signedIn = requestSignedInAs("casuser");
+        ((OAuth20UserProfile) signedIn.getAttribute(OAuth20Constants.REQUEST_ATTRIBUTE_AUTHENTICATED_PROFILE))
+            .addAttribute(Principal.class.getName(), "casuser");
         val view = assertInstanceOf(ModelAndView.class, controller.initializeBackchannelVerificationRequest(signedIn, clientId, requestId));
         assertEquals(OidcConstants.CIBA_VERIFICATION_VIEW, view.getViewName());
         assertEquals(HttpStatus.OK, controller.verifyBackchannelVerificationRequest(signedIn, null, clientId, requestId).getStatusCode());

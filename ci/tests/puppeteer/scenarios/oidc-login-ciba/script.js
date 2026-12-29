@@ -11,12 +11,14 @@ const CIBA_USER = "casuser@apereo.org";
 /**
  * The verification link asks a browser that is not signed in to log in to CAS, and refuses
  * a user other than the one the CIBA request names, whose username and email address both differ
- * from the login hint: the request cannot be approved from it.
+ * from the login hint: the request cannot be approved from it. The other user signs in from a
+ * browser context of its own in the browser already open, since a second browser cannot share
+ * its user data directory.
  */
-async function verifyOtherUserCannotApprove(verificationUrl) {
-    const browser = await cas.newBrowser(cas.browserOptions());
+async function verifyOtherUserCannotApprove(browser, verificationUrl) {
+    const context = await browser.createBrowserContext();
     try {
-        const page = await cas.newPage(browser);
+        const page = await cas.newPage(context);
         await cas.goto(page, verificationUrl);
         await cas.assertVisibility(page, "#username");
         await cas.loginWith(page, "otheruser", "Mellon");
@@ -26,7 +28,7 @@ async function verifyOtherUserCannotApprove(verificationUrl) {
         await cas.assertInvisibility(page, "#cibaContainer");
         await cas.assertInvisibility(page, "#confirmButton");
     } finally {
-        await cas.closeBrowser(browser);
+        await context.close();
     }
 }
 
@@ -144,7 +146,7 @@ async function verifyDeliveryMode(clientId = "client", deliveryMode = "push",
         throw `A CIBA verification without a CSRF token must be refused: ${res.status}`;
     }, (error) => assert(error.response.status === 403));
     if (otherUser) {
-        await verifyOtherUserCannotApprove(verificationUrl);
+        await verifyOtherUserCannotApprove(browser, verificationUrl);
     }
     await cas.goto(page, verificationUrl);
     await cas.assertVisibility(page, "#username");
