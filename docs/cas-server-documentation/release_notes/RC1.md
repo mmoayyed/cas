@@ -879,7 +879,7 @@ The [MCP server](../installation/Admin-MCP-Server.html) offers more tools, promp
   [verifiable credentials](../authentication/OIDC-Authentication-Verifiable-Credentials.html#credential-status) issued
   to a user, with their status, on the Authentication page, where one can be suspended, revoked or reinstated, and on
   the Users page. Next to them, under the same tab, *Deferred Issuance* lists the credential requests waiting for a decision, each approved or
-  denied from its menu.
+  denied from its menu; the Users page shows a user's requests too, and opens *Deferred Issuance* narrowed to them.
 - {: .new data-area="ui"} [Palantir](../installation/Admin-Dashboard.html) shows which application CAS uses for an
   address: *Application Matching* on the Access page lists every application whose pattern matches it, in evaluation
   order, with the one CAS uses and the ones it never reaches, as the applications endpoint now answers. The applications

@@ -514,7 +514,7 @@ class PalantirAvailability {
         scim: () => Boolean(CasActuatorEndpoints.scim()),
         passwordHistory: () => Boolean(CasActuatorEndpoints.passwordManagement()),
         interrupts: () => Boolean(CasActuatorEndpoints.interrupts()),
-        credentials: () => Boolean(CasActuatorEndpoints.oidcVcStatus()),
+        credentials: () => Boolean(CasActuatorEndpoints.oidcVcStatus()) || Boolean(CasActuatorEndpoints.oidcVcDeferred()),
         throttles: () => Boolean(CasActuatorEndpoints.throttles()),
         activity: () => Boolean(CasActuatorEndpoints.auditLog())
     });

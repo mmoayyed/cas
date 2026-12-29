@@ -144,9 +144,10 @@ attribute consent decisions, resolved attributes, accounts the user may imperson
 history, throttled login attempts, whether the user has accepted the [acceptable usage
 policy](../webflow/Webflow-Customization-AUP.html) and the policy terms that apply, the user's account on a
 [SCIM](../integration/SCIM-Provisioning.html) server, the interrupt the user would see at login, the verifiable
-credentials issued to the user and recent audit events, over the last day, week or month. Each source that has
-something recorded for the user gets a card, which expands to show its records and its usual actions, such as ending a
-session, removing a device, revoking a consent decision, resetting the user's acceptance of the policy so that they are
+credentials issued to the user, the user's credential requests held for a decision and recent audit events, over the
+last day, week or month. Each source that has something recorded for the user gets a card, which
+expands to show its records and its usual actions, such as ending a session, removing a device, revoking a consent
+decision, resetting the user's acceptance of the policy so that they are
 asked again at their next sign-in, provisioning the user to a SCIM server or deactivating their SCIM account, or
 ending all of the user's sessions or revoking all of the user's consent decisions at once; the first card starts
 expanded. A source is only consulted when the
@@ -265,7 +266,8 @@ time they read the status list. The link `#authentication/credentials` opens it.
 [holds for a decision](../authentication/OIDC-Authentication-Verifiable-Credentials.html#deferred-credential-endpoint): each one's
 transaction, user, application, credential, number of credentials, status and when it was requested. A request is
 approved or denied from its menu; denying asks first. The wallet collects the credentials, or is told they will not be
-issued, the next time it asks. The link `#authentication/credentials/deferred-issuance` opens it.
+issued, the next time it asks. The link `#authentication/credentials/deferred-issuance` opens it; the *Users* page
+opens it narrowed to the requests of the user it shows, with a button that shows every request again.
 
 Under *Impersonation*, it shows the accounts a user may [impersonate](../authentication/Surrogate-Authentication.html)
 as cards, or says that the user may impersonate any account or none. When attribute resolution is available, each card

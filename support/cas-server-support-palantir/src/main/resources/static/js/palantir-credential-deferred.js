@@ -20,6 +20,8 @@ class PalantirDeferredIssuance {
 
     static read = () => null;
 
+    static user = null;
+
     /**
      * Offer the tab when the endpoint is enabled, and set up the table, its row menu and the refresh button.
      */
@@ -70,6 +72,7 @@ class PalantirDeferredIssuance {
         PalantirDeferredIssuance.read = PalantirPolling.every("deferred credential requests", PalantirDeferredIssuance.fetch,
             {tab: Tabs.AUTHENTICATION, panel: "#credentialdeferred-tab", status: "#credentialdeferred-tab"});
         $("#refreshDeferredIssuanceButton").off("click").on("click", () => PalantirDeferredIssuance.read());
+        $("#deferredIssuanceHint").off("click").on("click", "[data-deferred-show-all]", () => PalantirDeferredIssuance.showAll());
         $("#authentication-tabs, #credentials-tabs").off("tabsactivate.deferredIssuance").on("tabsactivate.deferredIssuance", () => {
             if ($("#credentialdeferred-tab").is(":visible")) {
                 PalantirDeferredIssuance.read();
@@ -90,11 +93,39 @@ class PalantirDeferredIssuance {
         ]);
         const rows = (Array.isArray(transactions) ? transactions : []).map(PalantirDeferredIssuance.toRow);
         replacePalantirTableRows(PalantirDeferredIssuance.table, rows);
-        const pending = rows.filter(row => row.status === "PENDING").length;
-        $("#deferredIssuanceHint").text(rows.length === 0
-            ? "No credential requests are waiting for a decision."
-            : `${pending} of ${rows.length} credential request${rows.length === 1 ? "" : "s"} waiting for a decision. `
+        PalantirDeferredIssuance.hint(rows);
+    }
+
+    /**
+     * Say how many of the requests shown wait for a decision; when the table shows one user's requests only, say whose,
+     * with a button that shows every request again.
+     *
+     * @param rows the rows of every request
+     */
+    static hint(rows) {
+        const user = PalantirDeferredIssuance.user;
+        const shown = user === null ? rows : rows.filter(row => String(row.principal ?? "").toLowerCase() === user.toLowerCase());
+        const pending = shown.filter(row => row.status === "PENDING").length;
+        const whose = user === null ? "" : ` of ${user}`;
+        const hint = $("#deferredIssuanceHint").text(shown.length === 0
+            ? `No credential requests${whose} are waiting for a decision.`
+            : `${pending} of ${shown.length} credential request${shown.length === 1 ? "" : "s"}${whose} waiting for a decision. `
                 + "Wallets collect approved credentials the next time they ask.");
+        if (user !== null) {
+            hint.append(" ", $("<button type=\"button\" class=\"palantir-button\" data-deferred-show-all></button>")
+                .text("Show All Requests"));
+        }
+    }
+
+    /**
+     * Show every request again after the table was narrowed to one user's.
+     *
+     * @returns {Promise<void>} resolved once the requests are read
+     */
+    static showAll() {
+        PalantirDeferredIssuance.user = null;
+        PalantirDeferredIssuance.table?.column(1).search("").draw(false);
+        return PalantirDeferredIssuance.read();
     }
 
     static toRow(transaction) {
@@ -116,6 +147,29 @@ class PalantirDeferredIssuance {
             name,
             status: transaction.status
         };
+    }
+
+    /**
+     * Open Deferred Issuance on the Authentication page with the table narrowed to one user's requests, matched exactly
+     * on the user column, as the Users page does for a user it shows; the hint says whose requests are shown.
+     *
+     * @param username the user
+     * @returns {Promise<void>} resolved once the requests are read
+     */
+    static async openFor(username) {
+        PalantirPages.open(Tabs.AUTHENTICATION);
+        await initializeDashboardTab(Tabs.AUTHENTICATION);
+        PalantirDeferredIssuance.user = username;
+        PalantirDeferredIssuance.table?.search("").column(1).search(`^${$.fn.dataTable.util.escapeRegex(username)}$`, true, false).draw(false);
+        const tabs = $("#authentication-tabs");
+        if (tabs.data("ui-tabs")) {
+            tabs.tabs("option", "active", tabs.find("> ul > li").index($("#credentialstatus").parent()));
+        }
+        const inner = $("#credentials-tabs");
+        if (inner.data("ui-tabs")) {
+            inner.tabs("option", "active", inner.find("> ul > li").index($("#credentialdeferred").parent()));
+        }
+        return PalantirDeferredIssuance.read();
     }
 
     /**

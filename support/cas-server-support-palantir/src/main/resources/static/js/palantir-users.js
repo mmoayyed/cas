@@ -317,8 +317,20 @@ class PalantirUserLookup {
                 icon: "mdi-card-account-details-outline",
                 available: PalantirAvailability.USER_LOOKUP.credentials,
                 load: async username => {
-                    const entries = await PalantirUserLookup.get(`${CasActuatorEndpoints.oidcVcStatus()}/${encodeURIComponent(username)}`);
-                    return Array.isArray(entries) ? entries : [];
+                    const [entries, requests] = await Promise.all([
+                        CasActuatorEndpoints.oidcVcStatus()
+                            ? PalantirUserLookup.get(`${CasActuatorEndpoints.oidcVcStatus()}/${encodeURIComponent(username)}`)
+                            : null,
+                        CasActuatorEndpoints.oidcVcDeferred()
+                            ? PalantirUserLookup.get(CasActuatorEndpoints.oidcVcDeferred(), {principal: username})
+                            : null
+                    ]);
+                    return [
+                        ...(Array.isArray(entries) ? entries : []),
+                        ...(Array.isArray(requests) ? requests : [])
+                            .filter(request => typeof request?.transactionId === "string")
+                            .map(request => ({...request, requested: true}))
+                    ];
                 },
                 render: (entries, username) => PalantirUserLookup.credentialsCard(entries, username)
             },
@@ -1008,26 +1020,42 @@ class PalantirUserLookup {
     }
 
     /**
-     * The verifiable credentials of a user that carry a status: each one's configuration, status, the application that
-     * obtained it, named as on the Authentication page, and expiry, and, when the Authentication page is offered, a
-     * button to change their status there.
+     * The verifiable credentials of a user that carry a status, then the user's deferred credential requests. A credential
+     * shows its configuration, status, the application that obtained it, named as on the Authentication page, and expiry;
+     * a request shows its credential, status, application and when it was made. When the Authentication page is offered,
+     * a button opens the credentials there to change their status, and another opens the requests in Deferred Issuance.
      *
-     * @param entries the status list entries
+     * @param entries the status list entries, and the deferred requests, marked as requested
      * @param username the user
      * @returns {string} the card's content
      */
     static credentialsCard(entries, username) {
-        const rows = entries.map(entry => ({
-            primary: entry.credentialConfigurationId,
-            secondary: [PalantirCredentialStatus.STATUSES[entry.status]?.label ?? entry.status,
-                `issued through ${PalantirCredentialStatus.client(entry.clientId)}`,
-                Number(entry.expiresAt) > 0 ? `expires ${PalantirUserLookup.when(new Date(Number(entry.expiresAt) * 1000).toISOString())}` : null]
-        }));
-        const manage = PalantirPages.available(Tabs.AUTHENTICATION) ? `
+        const requests = entries.filter(entry => entry.requested === true);
+        const issued = entries.filter(entry => entry.requested !== true);
+        const rows = [
+            ...issued.map(entry => ({
+                primary: entry.credentialConfigurationId,
+                secondary: [PalantirCredentialStatus.STATUSES[entry.status]?.label ?? entry.status,
+                    `issued through ${PalantirCredentialStatus.client(entry.clientId)}`,
+                    Number(entry.expiresAt) > 0 ? `expires ${PalantirUserLookup.when(new Date(Number(entry.expiresAt) * 1000).toISOString())}` : null]
+            })),
+            ...requests.map(request => ({
+                primary: request.credentialConfigurationId,
+                secondary: [`${PalantirDeferredIssuance.STATUSES[request.status]?.label ?? request.status} request`,
+                    `requested through ${PalantirCredentialStatus.client(request.clientId)}`,
+                    Number(request.createdAt) > 0 ? PalantirUserLookup.when(new Date(Number(request.createdAt) * 1000).toISOString()) : null]
+            }))
+        ];
+        const authentication = PalantirPages.available(Tabs.AUTHENTICATION);
+        const manage = authentication && issued.length > 0 ? `
             <button type="button" class="palantir-button" data-user-navigate="credentials" data-username="${escapePalantirMarkup(username)}">
                 <i class="mdi mdi-open-in-app" aria-hidden="true"></i>Manage in Verifiable Credentials
             </button>` : "";
-        return `${PalantirUserLookup.list(rows)}${manage}`;
+        const review = authentication && requests.length > 0 ? `
+            <button type="button" class="palantir-button" data-user-navigate="deferred-issuance" data-username="${escapePalantirMarkup(username)}">
+                <i class="mdi mdi-open-in-app" aria-hidden="true"></i>Review in Deferred Issuance
+            </button>` : "";
+        return `${PalantirUserLookup.list(rows)}${manage}${review}`;
     }
 
     /**
@@ -1577,6 +1605,12 @@ async function initializeUserLookupOperations() {
         const username = event.currentTarget.dataset.username;
         if (await PalantirScripts.ready("authentication")) {
             await PalantirCredentialStatus.openFor(username);
+        }
+    });
+    $("#userLookupResults").on("click", "[data-user-navigate=deferred-issuance]", async event => {
+        const username = event.currentTarget.dataset.username;
+        if (await PalantirScripts.ready("authentication")) {
+            await PalantirDeferredIssuance.openFor(username);
         }
     });
     $("#userLookupResults").on("click", "[data-user-qr-authorize]", () => PalantirUserLookup.authorizeQrDevice());
