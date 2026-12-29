@@ -1285,6 +1285,11 @@ The [MCP server](../installation/Admin-MCP-Server.html) offers more tools, promp
 
 ## Other Stuff
 
+- {: .new data-area="authentication"} [Risk-based authentication](../authentication/Configuring-RiskBased-Authentication-Calculation.html)
+  can detect impossible travel (`cas.authn.adaptive.risk.impossible-travel.enabled`{: .cas-setting}): a login whose
+  location is too far from the user's previous login for the time between them, faster than a maximum speed and beyond a
+  minimum distance that absorbs imprecise IP locations. Impossible travel makes the login risky on its own instead of
+  being averaged with the other risk calculators, unless configured otherwise.
 - {: .fixed data-area="operations"} Email and text messages insert the values of their placeholders as they are. A value that
   itself looks like a placeholder or an expression is no longer evaluated.
 - {: .fixed data-area="operations"} Scheduled jobs, such as the ticket registry cleaner, the reload of the service

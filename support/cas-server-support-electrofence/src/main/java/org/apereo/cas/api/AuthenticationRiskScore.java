@@ -33,6 +33,12 @@ public class AuthenticationRiskScore {
 
     private ClientInfo clientInfo;
 
+    /**
+     * Whether this score alone decides the outcome of the risk evaluation, rather than being averaged with the
+     * scores of the other risk calculators.
+     */
+    private boolean decisive;
+
     @JsonIgnore
     public boolean isHighestRisk() {
         return score.compareTo(HIGHEST_RISK_SCORE.getScore()) == 0;

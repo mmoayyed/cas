@@ -109,6 +109,10 @@ subagents' shell is limited as described above. Hooks run with `python3`.
 - Configuration model classes usually live under `api/.../configuration/model/**`, use Lombok accessors, and carry `@RequiresModule(name = "...")`; example: `LdapAuthorizationProperties`.
 - Tests are organized by JUnit tags, not by the plain Gradle `test` task. The shared `buildSrc` test conventions disable `test` and register tasks like `testAuthentication` and `testTickets` for the tags discovered by `TestCategoryTagsValueSource` in `*Tests.java`. Both root category selectors and module-qualified category tasks execute tests; the plain `test` task never does.
 - Related test scenarios are often grouped with `@Nested`; example: `support/cas-server-support-token-core/.../JwtBuilderTests.java`.
+- Electrofence (risk-based authentication) averages the scores of the enabled calculators over all of them, so one
+  calculator alone rarely crosses the threshold; a calculator whose finding must decide on its own (impossible travel)
+  marks its `AuthenticationRiskScore` as decisive and the evaluator then returns the highest risk. Event locations may
+  lack accuracy and timestamp (IP-derived ones do), so do not use `GeoLocationRequest.isValid()` to find located events.
 - Unalias Linux/macOS commands before you run them, especially `tree`, `find`, `grep`, `cat`, etc.
 - From a sandbox that cannot delete files, run read-only git commands with `GIT_OPTIONAL_LOCKS=0` (for example `GIT_OPTIONAL_LOCKS=0 git status`); otherwise git can leave a stale `.git/index.lock` that blocks the user's git.
 - Parse untrusted or configured numbers with Guava's `Longs.tryParse`/`Ints.tryParse` (null when the value is not a plain

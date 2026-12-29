@@ -54,6 +54,28 @@ The story here is:
 
 {% endtab %}
 
+{% tab adaptiveriskcalc <i class="fa fa-plane px-1"></i>Impossible Travel %}
+
+This calculator compares the location of the authentication request with the location of the most recent earlier
+authentication event of the user that has one, and considers the request risky when getting from one to the other in
+the time between them would take traveling faster than a maximum speed, such as a login from New York followed an hour
+later by a login from London. Locations come from the client browser, or else from the client IP address when a
+[geolocation service](GeoTracking-Authentication-Requests.html) is available, as for the geolocation calculator, and
+moves shorter than a minimum distance are ignored, since locations derived from IP addresses can be off by tens or
+hundreds of kilometers. A request whose location is unknown, or a user with no earlier located authentication event,
+cannot be judged by this calculator and is left to the others.
+
+Unlike the other calculators, impossible travel is decisive by default: a request that needs impossible travel is
+considered risky regardless of the scores of the other calculators, rather than averaged with them. The maximum speed,
+the minimum distance and whether the calculator is decisive can be defined and tuned through CAS properties.
+The story here is:
+
+> Find the most recent earlier authentication event with a location, and consider the request risky if the user would have to travel too fast to make it.
+
+{% include_cached casproperties.html properties="cas.authn.adaptive.risk.impossible-travel" %}
+
+{% endtab %}
+
 {% tab adaptiveriskcalc <i class="fa fa-clock px-1"></i>Date/Time %}
 
 This calculator looks into past authentication events that fit within the defined time-window. It is applicable if you wish

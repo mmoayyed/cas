@@ -47,6 +47,13 @@ public class RiskBasedAuthenticationProperties implements Serializable {
     private RiskBasedAuthenticationGeoLocationProperties geoLocation = new RiskBasedAuthenticationGeoLocationProperties();
 
     /**
+     * Handle risky authentication attempts via impossible travel criteria:
+     * the speed needed to travel between the locations of consecutive authentication attempts.
+     */
+    @NestedConfigurationProperty
+    private RiskBasedAuthenticationImpossibleTravelProperties impossibleTravel = new RiskBasedAuthenticationImpossibleTravelProperties();
+
+    /**
      * Handle risky authentication attempts via an date/time criteria.
      */
     @NestedConfigurationProperty

@@ -21,7 +21,8 @@ public interface AuthenticationRiskEvaluator {
     List<AuthenticationRequestRiskCalculator> getCalculators();
 
     /**
-     * Calculate final authentication risk score.
+     * Calculate final authentication risk score: the average of the scores of the calculators, or the highest
+     * risk when a calculator marks its score as decisive (see {@link AuthenticationRiskScore#isDecisive()}).
      *
      * @param authentication the authentication
      * @param service        the service

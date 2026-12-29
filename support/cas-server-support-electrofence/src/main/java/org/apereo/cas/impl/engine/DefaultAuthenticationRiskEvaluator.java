@@ -58,6 +58,10 @@ public class DefaultAuthenticationRiskEvaluator implements AuthenticationRiskEva
             .toList();
 
         LOGGER.debug("Collected [{}] risk scores from [{}] risk calculators", scores.size(), calculators.size());
+        if (scores.stream().anyMatch(AuthenticationRiskScore::isDecisive)) {
+            LOGGER.debug("A risk calculator decided the authentication attempt is risky on its own");
+            return AuthenticationRiskScore.highestRiskScore().withClientInfo(clientInfo);
+        }
         val sum = scores
             .stream()
             .map(AuthenticationRiskScore::getScore)
