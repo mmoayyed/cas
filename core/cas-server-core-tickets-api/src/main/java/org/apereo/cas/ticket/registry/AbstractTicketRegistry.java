@@ -1,7 +1,6 @@
 package org.apereo.cas.ticket.registry;
 
 import module java.base;
-import org.apereo.cas.authentication.Authentication;
 import org.apereo.cas.authentication.CoreAuthenticationUtils;
 import org.apereo.cas.authentication.principal.Service;
 import org.apereo.cas.support.events.logout.CasRequestSingleLogoutEvent;
@@ -160,8 +159,8 @@ public abstract class AbstractTicketRegistry implements TicketRegistry {
     @Override
     public long deleteTicketsFor(final String principalId) {
         try (val tickets = getTickets(ticket -> ticket instanceof final AuthenticationAwareTicket aat
-            && aat.getAuthentication() instanceof final Authentication authentication
-            && Strings.CI.equals(authentication.getPrincipal().getId(), principalId))) {
+            && aat.getAuthentication() != null
+            && Strings.CI.equals(aat.getAuthentication().getPrincipal().getId(), principalId))) {
             return tickets
                 .mapToLong(ticket -> FunctionUtils.doAndHandle(() -> deleteTicket(ticket), t -> 0).get())
                 .sum();

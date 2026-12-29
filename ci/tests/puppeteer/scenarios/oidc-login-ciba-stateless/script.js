@@ -6,6 +6,11 @@ const fs = require("fs");
 const path = require("path");
 
 const CIBA_USER = "casuser@apereo.org";
+/**
+ * The user who approves the request at the verification link: the tokens are issued for that user, whose subject for
+ * the client is the username, not the login hint the request was made with.
+ */
+const APPROVING_USER = "casuser";
 
 let notifications = 0;
 let notificationError = undefined;
@@ -91,7 +96,7 @@ async function verifyPushDelivery(userCode) {
             assert(requestBody.token_type === "Bearer");
             assert(requestBody.scope === "openid profile");
             const decoded = await cas.decodeJwt(requestBody.id_token);
-            assert(decoded.sub === CIBA_USER, decoded.sub);
+            assert(decoded.sub === APPROVING_USER, decoded.sub);
             assert(decoded["urn:openid:params:jwt:claim:auth_req_id"] === requestBody.auth_req_id);
             notifications += 1;
             res.status(200).send("Accepted");

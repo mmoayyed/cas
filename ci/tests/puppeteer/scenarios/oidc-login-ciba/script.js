@@ -7,6 +7,11 @@ const path = require("path");
 
 const API_RESOURCE = "https://localhost:9859/anything/api";
 const CIBA_USER = "casuser@apereo.org";
+/**
+ * The user who approves the request at the verification link: the tokens are issued for that user, whose subject for
+ * the client is the username, not the login hint the request was made with.
+ */
+const APPROVING_USER = "casuser";
 
 /**
  * The verification link asks a browser that is not signed in to log in to CAS, and refuses
@@ -264,7 +269,7 @@ async function verifyExpiredRequest(clientId = "clientpoll", clientSecret = "sec
         assert(requestBody.scope === "openid profile");
         
         const decoded = await cas.decodeJwt(requestBody.id_token);
-        assert(decoded.sub === CIBA_USER);
+        assert(decoded.sub === APPROVING_USER, decoded.sub);
         assert(decoded["urn:openid:params:jwt:claim:auth_req_id"] !== undefined);
         assert(decoded["urn:openid:params:jwt:claim:rt_hash"] !== undefined);
 
