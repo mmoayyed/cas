@@ -672,7 +672,7 @@ ext.libraries = [
                 dependencies.create(libs.azure.identity.get()) {
                     exclude(group: "org.slf4j", module: "slf4j-api")
                 },
-                dependencies.create(libs.azure.core.http.jdk.maps.get()) {
+                dependencies.create(libs.azure.core.http.jdk.get()) {
                 }
         ],
         googlegeocoding            : [
@@ -1433,7 +1433,7 @@ ext.libraries = [
                     exclude(group: "org.springframework.boot", module: "spring-boot-starter-logging")
                     exclude(group: "org.springframework.boot", module: "spring-boot-starter-web")
                 },
-                dependencies.create(libs.azure.core.http.jdk.spring.get()) {
+                dependencies.create(libs.azure.core.http.jdk.get()) {
                 }
         ],
         azuread                    : [
@@ -4151,10 +4151,7 @@ ext.libraries = [
  * so that a single version is managed here; each bundle carries it back.
  */
 [
-        "apachecxf", "apachefediz", "azuremaps", "eurekaclient",
-        "jgit", "mailgun", "mailjet", "maxmind", "nexmo", "oktasdk", "opensaml", "pac4jsaml",
-        "scimsdk", "shibutiljavasupport", "springcloudbusamqp", "springcloudconfigserver",
-        "springcloudeureka", "springintegrationamqp", "textmagic", "twilio", "webauthn"
+        "eurekaclient", "jgit", "nexmo", "oktasdk", "scimsdk", "springcloudbusamqp", "springcloudconfigserver"
 ].each { bundle ->
     ext.libraries[bundle] = [ext.libraries[bundle]].flatten() + ext.libraries.httpclient4
 }

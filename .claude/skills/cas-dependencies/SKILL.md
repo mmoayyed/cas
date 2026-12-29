@@ -34,7 +34,9 @@ Gradle build logic, CI workflows and native images are in the `cas-build-ci` ski
   module that pulled another version would already have failed to resolve.
 - Apache HttpClient 4 is no longer a `runtimeOnly` of every project. Bundles that exclude `httpclient` from a library
   get the `httpclient4` bundle appended by the list at the end of `gradle/dependencies.gradle`; add a bundle there when
-  it excludes `httpclient` from a library that uses it. `core-scripting` carries it because Groovy scripts get
+  it excludes `httpclient` from a library that uses it, and only then: check the library's classes for `org/apache/http/`
+  references first (CXF, Fediz, OpenSAML, pac4j-saml, Twilio, TextMagic, Mailgun, Mailjet, MaxMind, WebAuthn, Spring
+  Cloud Eureka and Azure Maps were on the list without using it). `core-scripting` carries it because Groovy scripts get
   `org.apache.http` packages as default imports (`ScriptingUtils`). `springcloud` and `springcloudconfigclient` are left
   out on purpose: every module and war gets them, and their libraries do not use HttpClient 4.
 - `webapp-dependencies-conventions` registers `WebjarTrimTransform` (buildSrc, Java) on `runtimeClasspath` of the web
@@ -109,9 +111,9 @@ Gradle build logic, CI workflows and native images are in the `cas-build-ci` ski
   (list at the end of `gradle/dependencies.gradle`): they serve DirectPath, which gax attempts only when a client sets
   `attemptDirectPath` (the gRPC Storage transport, which CAS does not use). Add a new Google Cloud bundle to that list.
 - Azure Key Vault (`azurekeyvault`) and Azure Maps (`azuremaps`) exclude `azure-core-http-netty` and declare
-  `azure-core-http-jdk-httpclient`, which azure-core finds through `ServiceLoader`. Each bundle has its own catalog
-  version (`azureCoreHttpJdkSpring` for Spring Cloud Azure, `azureCoreHttpJdkMaps` for Maps) that must require the same
-  azure-core as the rest of that bundle, or `failOnVersionConflict` fails; bump them together with their SDKs.
+  `azure-core-http-jdk-httpclient` (`azureCoreHttpJdk`), which azure-core finds through `ServiceLoader`. That version
+  must require the same azure-core as Spring Cloud Azure and the Maps SDK, or `failOnVersionConflict` fails; bump them
+  together, and keep one catalog entry per module so the CAS BOM manages one version.
   `azure-monitor` keeps Netty: the Kusto log4j appender pins azure-core 1.21, older than any JDK client.
 - AWS bundles whose clients are synchronous exclude `netty-nio-client` (list at the end of `gradle/dependencies.gradle`):
   CAS builds sync clients on the Apache client (`AmazonClientConfigurationBuilder`). `awscloudwatch`
