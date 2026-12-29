@@ -36,7 +36,6 @@ import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.test.web.servlet.MockMvc;
 import java.lang.reflect.Proxy;
 import static org.junit.jupiter.api.Assertions.*;
-import static org.mockito.Mockito.*;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
@@ -396,9 +395,16 @@ class EntityHistoryEndpointTests extends BaseEntityHistoryTests {
 
     @TestConfiguration(proxyBeanMethods = false)
     static class EntityHistoryTestConfiguration {
+        /**
+         * A factory that connects to nothing yet answers what the MongoDb support of Spring Boot asks for while it
+         * builds its converter and template; a mock answers {@code null} for the exception translator and the context
+         * fails to start.
+         *
+         * @return the factory
+         */
         @Bean
         public MongoDatabaseFactory javersMongoDatabaseFactory() {
-            return mock(MongoDatabaseFactory.class);
+            return new UnavailableMongoDatabaseFactory();
         }
 
         /**

@@ -8,7 +8,6 @@ import org.apereo.cas.test.CasTestExtension;
 import org.apereo.cas.util.junit.EnabledIfListeningOnPort;
 import lombok.Getter;
 import lombok.val;
-import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -24,6 +23,8 @@ import static org.junit.jupiter.api.Assertions.*;
 
 /**
  * This is {@link MongoDbGoogleAuthenticatorTokenCredentialRepositoryTests}.
+ * The collection is dropped once, when the context starts, and never between tests: the tests run in parallel, each
+ * with usernames of its own, and wiping the collection before one test removes what another has just saved.
  *
  * @author Misagh Moayyed
  * @since 5.0.0
@@ -61,11 +62,6 @@ class MongoDbGoogleAuthenticatorTokenCredentialRepositoryTests extends BaseOneTi
 
     @Autowired
     private CasConfigurationProperties casProperties;
-
-    @BeforeEach
-    void cleanUp() {
-        registry.deleteAll();
-    }
 
     @Test
     void verifyUsernamesDifferingByAccentAreDistinct() {

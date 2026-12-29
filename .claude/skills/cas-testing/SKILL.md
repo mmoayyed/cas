@@ -67,6 +67,8 @@ description: "Run and write tests: testcas.sh categories, JUnit tags and module 
 - The same holds for the ticket registry: `ticketRegistry.deleteAll()` in a `@BeforeEach` removes tickets a concurrent
   method just created. `CasSessionStorePac4jAdapterTests.verifySerializableValues` failed that way, a value it had set a
   moment earlier coming back as `Optional.empty()`; each test already had its own session ticket, so the clear was dropped.
+  MFA device repositories too: `MongoDbGoogleAuthenticatorTokenCredentialRepositoryTests` emptied its collection before
+  each method, so devices other methods had just saved were gone by `get(username, id)`; every test uses a UUID username.
 - Write registry predicates as `expected.equals(service.getClientId())` rather than the reverse: once the registry is no longer cleared, entries from other tests flow through the same stream.
 - The mirror image of that symptom is a test asserting a *negative* that only holds while the registry
   happens to contain no match for its service id. `servicesManager.findServiceBy(<random id>)` returning
@@ -155,6 +157,10 @@ description: "Run and write tests: testcas.sh categories, JUnit tags and module 
   asserting the login redirect.
 
 ## Mocks, test servers and compilation
+
+- A context that applies Spring Boot's `DataMongoAutoConfiguration` builds `mappingMongoConverter` from the
+  `MongoDatabaseFactory` bean, which must answer `getExceptionTranslator()`: a Mockito mock answers `null` and the context
+  fails (`ExceptionTranslator must not be null`). Use a real factory or javers' `UnavailableMongoDatabaseFactory`.
 
 - Test classes of a `configuration: "tests"` dependency do not bring that module's own test dependencies. A module
   whose tests extend `AbstractCasEndpointTests` (reports tests) also needs
