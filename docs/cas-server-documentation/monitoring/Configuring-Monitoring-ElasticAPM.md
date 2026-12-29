@@ -41,6 +41,14 @@ server_url=http://127.0.0.1:8800
    
 Consult the [Elastic APM documentation](https://www.elastic.co/guide/en/apm/agent/java/current/configuration.html) 
 for additional configuration options.
+
+### Attaching the Agent at Launch
+
+The self-attach library embeds the complete agent and adds about 14 MB to the CAS web application. If you control
+how the JVM is launched, you may instead start CAS with the agent jar downloaded from Elastic and passed
+as `-javaagent:/path/to/elastic-apm-agent.jar` and turn off the automatic attach operation as described above.
+The CAS spans described below continue to work with an agent that is attached at launch, and you may exclude the
+`co.elastic.apm:apm-agent-attach` library from the module in your WAR Overlay build to leave the embedded agent out.
   
 ## Spans
 

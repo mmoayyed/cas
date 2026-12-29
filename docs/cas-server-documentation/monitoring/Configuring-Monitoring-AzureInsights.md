@@ -36,3 +36,11 @@ classpath from `src/main/resources`. You can configure the name of the JSON file
 may also use the system property `applicationinsights.configuration.file` to configure a file outside the classpath.
 
 By default, the `applicationinsights.log` file containing the agent logs are located in the directory from where the JVM is launched.
+
+## Attaching the Agent at Launch
+
+The module carries the runtime-attach library, which embeds the complete agent and adds about 37 MB to the CAS web
+application. If you control how the JVM is launched, you may instead start CAS with the agent jar
+downloaded from Microsoft and passed as `-javaagent:/path/to/applicationinsights-agent.jar`, which is the approach
+Microsoft documents for production use. In that case, the module above is not needed at all and the agent is
+configured as Microsoft describes for the standalone agent.

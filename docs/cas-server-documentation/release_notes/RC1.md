@@ -307,7 +307,12 @@ to build and verify Graal VM native images and we plan to extend the coverage to
   Netty client of the AWS SDK (about 5 MB), which only DynamoDb, SQS logging and CloudWatch metrics need, and
   [Firehose audits](../audits/Audits-AWS-Firehose.html) no longer bring DynamoDb. AWS clients now run on the Apache
   HttpClient 5 client of the AWS SDK, since the SDK deprecates its HttpClient 4 client, which leaves HttpClient 4 out of
-  those deployments.
+  those deployments. SAML2, WS-Federation, WebAuthn, Twilio, TextMagic, Mailgun, Mailjet and MaxMind features no longer
+  bring HttpClient 4 either, since none of their libraries uses it, and the pages, scripts and styles of the
+  [admin dashboard](../installation/Admin-Dashboard.html) now ship with its own module instead of every deployment.
+  The [Azure Monitor](../monitoring/Configuring-Monitoring-AzureInsights.html) and
+  [Elastic APM](../monitoring/Configuring-Monitoring-ElasticAPM.html) pages describe how to attach their agents at launch,
+  which leaves the libraries that embed the agents out of the web application.
 - {: .changed data-area="project"} Deployments that use Apache Kafka no longer carry the RocksDB native libraries of
   Kafka Streams (about 70 MB), which CAS does not use. Groovy scripting no longer brings the interactive Groovy shell
   and its terminal libraries, relational database features ship one JAXB implementation instead of two, and web
