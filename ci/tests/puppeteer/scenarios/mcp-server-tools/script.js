@@ -323,6 +323,10 @@ async function failLogin(username, expectedStatus) {
     assert(validation.urls[1].matches === false && validation.urls[1].winner === "EXISTING");
     const invalid = JSON.parse((await callTool(MCP_ADMIN, sessionId, "validateServiceDefinition", {definition: "{\"serviceId\":"})).text);
     assert(invalid.valid === false && invalid.errors[0].startsWith("CAS cannot read"));
+    const slow = JSON.parse((await callTool(MCP_ADMIN, sessionId, "validateServiceDefinition", {definition: JSON.stringify({
+        "@class": "org.apereo.cas.services.CasRegisteredService", serviceId: "^https://slow.example.org/(.*a){12}$", name: "Slow", id: 9001
+    })})).text);
+    assert(slow.valid === false && slow.errors[0].includes("catastrophic backtracking"), JSON.stringify(slow));
 
     const sources = JSON.parse((await callTool(MCP_ADMIN, sessionId, "findAttributeSources", {username: "casuser"})).text);
     assert(sources.repositories.some((source) => source.found && source.attributeNames.includes("mail")));

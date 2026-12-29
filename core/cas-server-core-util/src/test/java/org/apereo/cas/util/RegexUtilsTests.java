@@ -65,6 +65,29 @@ class RegexUtilsTests {
     }
 
     @Test
+    void verifyMatchesWithin() {
+        val timeout = Duration.ofMillis(100);
+        assertEquals(Optional.of(Boolean.TRUE), RegexUtils.matchesWithin(RegexUtils.createPattern("^https://.+"), "https://example.org", true, timeout));
+        assertEquals(Optional.of(Boolean.TRUE), RegexUtils.matchesWithin(RegexUtils.createPattern("example"), "https://example.org", false, timeout));
+        assertEquals(Optional.of(Boolean.FALSE), RegexUtils.matchesWithin(RegexUtils.createPattern("example"), "https://example.org", true, timeout));
+        val catastrophic = RegexUtils.createPattern("^(.*a){12}$");
+        val stopWatch = StopWatch.createStarted();
+        assertTrue(RegexUtils.matchesWithin(catastrophic, "a".repeat(64) + '!', true, timeout).isEmpty());
+        assertTrue(stopWatch.getTime() < 5000, () -> "Evaluation took " + stopWatch.getTime() + " [ms]");
+    }
+
+    @Test
+    void verifyCatastrophicRegex() {
+        val timeout = Duration.ofMillis(100);
+        List.of("^https://.*.*.*.*.*\\.example\\.org$", "^(.*a){12}$", ".*.*.*.*.*.*x", "^https://slow.example.org/(.*a){12}$",
+                "(?i)^(https|imaps)://app[.]example[.]org/(.*x){10}$")
+            .forEach(pattern -> assertTrue(RegexUtils.isCatastrophicRegex(pattern, timeout), pattern));
+        List.of("^https://app\\.example\\.org/.*", "^(https|imaps)://.*", ".*", "^https://(www\\.)?example\\.org(:\\d+)?/.*",
+                "^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\\.[a-zA-Z]{2,}$", "(unclosed", StringUtils.EMPTY)
+            .forEach(pattern -> assertFalse(RegexUtils.isCatastrophicRegex(pattern, timeout), pattern));
+    }
+
+    @Test
     void verifyPatternPerformance() {
         val pattern = "^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\\.[a-zA-Z]{2,}$";
         val stopWatch = new StopWatch();

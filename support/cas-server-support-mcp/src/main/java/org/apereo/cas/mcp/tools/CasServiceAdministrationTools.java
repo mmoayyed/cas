@@ -49,7 +49,7 @@ public class CasServiceAdministrationTools {
         + "service when its id is not in use, or a replacement of the service with that id. Values shown as "
         + CasMcpRedaction.REDACTED + " by findService keep the secrets of the saved service, so a definition "
         + "read with findService can be edited and saved back; they are refused when no saved service has that id. The "
-        + "definition must be readable and its service id pattern a valid regular expression; use validateServiceDefinition "
+        + "definition must be readable and its service id pattern a valid regular expression that is quick to evaluate; use validateServiceDefinition "
         + "first to check which applications it would match. The definition is not echoed back.",
         title = "Save Service Definition",
         generateOutputSchema = true,
@@ -96,6 +96,9 @@ public class CasServiceAdministrationTools {
         }
         if (!RegexUtils.isValidRegex(registeredService.getServiceId())) {
             return SavedService.refused(List.of("The service id pattern is not a valid regular expression"));
+        }
+        if (CasServiceManagementTools.isSlowPattern(registeredService.getServiceId())) {
+            return SavedService.refused(List.of(CasServiceManagementTools.SLOW_PATTERN));
         }
         val warnings = servicesManager
             .getAllServices()

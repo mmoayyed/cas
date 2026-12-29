@@ -57,7 +57,8 @@ public class CasServiceLintTools {
     @McpTool(description = "Check every registered service (application) at once and report problems: services of the same "
         + "type with the same serviceId pattern or evaluation order, OAuth/OpenID Connect clients sharing a client id, "
         + "clients that must authenticate with a client secret but have none, clients whose grant types and response types "
-        + "do not fit together, and services that are expired or turned off. Each finding names the services involved.",
+        + "do not fit together, services that are expired or turned off, and serviceId patterns that take too long to evaluate "
+        + "for some inputs. Each finding names the services involved.",
         title = "Lint Registered Services",
         generateOutputSchema = true,
         annotations = @McpTool.McpAnnotations(readOnlyHint = true, destructiveHint = false,
@@ -80,6 +81,10 @@ public class CasServiceLintTools {
         services.forEach(service -> {
             findings.addAll(clientFindings(service));
             findings.addAll(staleFindings(service));
+            if (CasServiceManagementTools.isSlowPattern(service.getServiceId())) {
+                findings.add(finding("SLOW_SERVICE_ID", SEVERITY_ERROR, "The serviceId pattern takes too long to evaluate for some "
+                    + "inputs (catastrophic backtracking), which slows down every login that reaches it", List.of(service)));
+            }
         });
         val sorted = findings.stream()
             .sorted(Comparator.comparingInt((ServiceLintFinding finding) -> rank(finding.severity()))

@@ -677,6 +677,10 @@ The [MCP server](../installation/Admin-MCP-Server.html) offers more tools, promp
 - {: .new data-area="operations"} `lintServices` checks every registered service at once for clashing definitions, OAuth and
   OpenID Connect clients that cannot work as registered, and expired or turned-off services; `previewSamlResponse`
   builds and summarizes the SAML2 response a service provider would receive for a person.
+- {: .changed data-area="operations"} Service id patterns prone to catastrophic backtracking, whose evaluation takes
+  far longer as the input grows, are refused by `saveServiceDefinition`, reported by `validateServiceDefinition`
+  and flagged by `lintServices`; patterns given to the MCP tools are evaluated against the inputs callers name only for a
+  limited time, so one such pattern can no longer tie up the server.
 - {: .new data-area="operations"} Among the tools that change CAS, `rotateSigningKeys` rotates or revokes the OpenID Connect
   signing keys, and `revokeAccountAccess` takes away the sessions, tokens, trusted devices and, when asked, the multifactor
   authentication devices of a compromised account in one confirmed call.

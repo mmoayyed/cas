@@ -96,9 +96,14 @@ public class CasWebflowTools {
                 startState == null ? "The flow %s has no start state".formatted(definition.getId()) : null);
         }
         val pattern = stateId.trim();
+        if (CasServiceManagementTools.isSlowPattern(pattern)) {
+            return new FlowDescription(definition.getId(), startState, stateIds.size(), null, null, flowIds,
+                "The state pattern %s takes too long to evaluate for some inputs".formatted(pattern));
+        }
         val regex = RegexUtils.createPattern(pattern);
         val matching = stateIds.stream()
-            .filter(id -> id.equals(pattern) || RegexUtils.matches(regex, id))
+            .filter(id -> id.equals(pattern)
+                || RegexUtils.matchesWithin(regex, id, true, CasServiceManagementTools.PATTERN_TIMEOUT).orElse(Boolean.FALSE))
             .toList();
         val details = matching.stream()
             .limit(MAX_STATE_DETAILS)

@@ -34,6 +34,20 @@ public class RegexUtils {
     private static final Pattern IP_ADDRESS_OR_RANGE = Pattern.compile(
         "(\\d{1,3}(\\.\\d{1,3}){3}|\\[?[0-9a-f.]*:[0-9a-f:.]*]?)(/\\d{1,3})?", Pattern.CASE_INSENSITIVE);
 
+    private static final String PROBE_CHARACTERS = "a0./-_ %=";
+
+    private static final List<String> PROBE_PAIRS = List.of("a.", "a/", "a-", "0.", "0/", "0-");
+
+    private static final int SHORT_PROBE_REPEAT = 40;
+
+    private static final int LONG_PROBE_LENGTH = 2048;
+
+    private static final String PROBE_ENDING = "\n!";
+
+    private static final String METACHARACTERS = "\\[]{}()*+?|$^";
+
+    private static final Pattern INLINE_FLAGS = Pattern.compile("^\\(\\?[a-zA-Z]+\\)");
+
     private static final Cache<String, Pattern> PATTERN_CACHE = Caffeine.newBuilder()
         .expireAfterAccess(15, TimeUnit.MINUTES)
         .maximumSize(10_000)
@@ -199,6 +213,59 @@ public class RegexUtils {
     }
 
     /**
+     * Whether a pattern finds, or with a complete match matches, the value, giving up once the timeout has passed.
+     * Java regular expressions do not stop when their thread is interrupted, so a pattern prone to catastrophic
+     * backtracking would otherwise run for as long as its input allows. The value is read through a character sequence
+     * that fails once the deadline has passed, which ends the evaluation. A pattern that recurses too deeply for the
+     * value, as a repeated alternation does over a long value, cannot be evaluated either.
+     *
+     * @param pattern       the pattern
+     * @param value         the value
+     * @param completeMatch whether the pattern must match the whole value, or find a part of it
+     * @param timeout       how long the evaluation may take
+     * @return whether the pattern matches, or empty when the evaluation ran out of time or stack
+     */
+    public static Optional<Boolean> matchesWithin(final Pattern pattern, final CharSequence value,
+                                                  final boolean completeMatch, final Duration timeout) {
+        val matcher = pattern.matcher(new TimeLimitedCharSequence(value, System.nanoTime() + timeout.toNanos()));
+        try {
+            return Optional.of(completeMatch ? matcher.matches() : matcher.find());
+        } catch (RegexTimeoutException _) {
+            LOGGER.debug("Pattern [{}] took longer than [{}] to evaluate", pattern.pattern(), timeout);
+            return Optional.empty();
+        } catch (StackOverflowError _) {
+            LOGGER.debug("Pattern [{}] recursed too deeply to evaluate", pattern.pattern());
+            return Optional.empty();
+        }
+    }
+
+    /**
+     * Whether a pattern is prone to catastrophic backtracking, where evaluating it against some inputs takes time that
+     * grows with a high power of their length, as with several {@code .*} in a row or a counted repetition of a group that
+     * ends in one, or to recursing too deeply on long inputs. Java remembers where a repeated group has failed, which
+     * defuses the classic nested repetitions such as {@code (a+)+}, but not those. The pattern, compiled as
+     * {@link #createPattern(String)} compiles it, is tried with crafted inputs that such patterns choke on: its literal
+     * prefix, followed by a character, or a character and a separator, repeated a few dozen and a few thousand times, and
+     * an ending that fails the match. The pattern is prone when any try, as a complete match or a find, takes longer than
+     * the timeout or runs out of stack. This is a probe, not a proof: a pattern that passes is not guaranteed to be safe for
+     * every input.
+     *
+     * @param pattern the pattern
+     * @param timeout how long one try may take
+     * @return true when a try ran out of time or stack; false for patterns that are fast on every try, or invalid
+     */
+    public static boolean isCatastrophicRegex(final String pattern, final Duration timeout) {
+        if (!isValidRegex(pattern)) {
+            return false;
+        }
+        val compiled = createPattern(pattern);
+        return catastrophicBacktrackingProbes(pattern)
+            .stream()
+            .anyMatch(probe -> matchesWithin(compiled, probe, true, timeout).isEmpty()
+                || matchesWithin(compiled, probe, false, timeout).isEmpty());
+    }
+
+    /**
      * Matches ip address.
      * <p>
      * The pattern is a full IP address or a netmask; otherwise, it is a regular expression
@@ -225,11 +292,141 @@ public class RegexUtils {
             && matches(createPattern(pattern), remoteAddr);
     }
 
+    /**
+     * The inputs that {@link #isCatastrophicRegex(String, Duration)} tries: the literal prefix of the pattern, then a
+     * repeated unit, then an ending that fails the match. Units are the probe characters, the letters and digits the
+     * pattern names, and a letter or a digit followed by a separator.
+     *
+     * @param pattern the pattern
+     * @return the inputs
+     */
+    private static List<String> catastrophicBacktrackingProbes(final String pattern) {
+        val units = new LinkedHashSet<String>();
+        PROBE_CHARACTERS.chars().forEach(character -> units.add(Character.toString(character)));
+        pattern.toLowerCase(Locale.ROOT).chars()
+            .filter(Character::isLetterOrDigit)
+            .forEach(character -> units.add(Character.toString(character)));
+        units.addAll(PROBE_PAIRS);
+        val prefix = literalPrefix(pattern);
+        return units.stream()
+            .flatMap(unit -> Stream.of(prefix + unit.repeat(SHORT_PROBE_REPEAT) + PROBE_ENDING,
+                prefix + unit.repeat(LONG_PROBE_LENGTH / unit.length()) + PROBE_ENDING))
+            .toList();
+    }
+
+    /**
+     * The text every match of the pattern starts with, as far as it can be read without evaluating the pattern: after an
+     * anchor and inline flags, literal and escaped characters, single-character classes and the first alternative of a
+     * plain group, skipping those made optional and stopping at the first repeated or other construct.
+     *
+     * @param pattern the pattern
+     * @return the prefix, possibly empty
+     */
+    private static String literalPrefix(final String pattern) {
+        val prefix = new StringBuilder();
+        var index = 0;
+        for (var attempt = 0; attempt < 2; attempt++) {
+            if (pattern.startsWith("^", index)) {
+                index++;
+            }
+            val flags = INLINE_FLAGS.matcher(pattern.substring(index));
+            if (flags.find()) {
+                index += flags.end();
+            }
+        }
+        while (index < pattern.length()) {
+            val token = literalAt(pattern, index);
+            if (token == null) {
+                break;
+            }
+            val next = token.getValue();
+            val quantifier = next < pattern.length() ? pattern.charAt(next) : ' ';
+            if (quantifier == '?' || quantifier == '*') {
+                index = next + 1;
+                continue;
+            }
+            prefix.append(token.getKey());
+            if (quantifier == '+' || quantifier == '{') {
+                break;
+            }
+            index = next;
+        }
+        return prefix.toString();
+    }
+
+    /**
+     * The literal text at a position of the pattern and the position after it: an escaped symbol, a single-character
+     * class, the first alternative of a plain group, or a character that is not a metacharacter. An unescaped dot is
+     * kept as a dot, which it matches.
+     *
+     * @param pattern the pattern
+     * @param index   the position
+     * @return the literal and the position after it, or null when the pattern has some other construct there
+     */
+    private static Map.@Nullable Entry<String, Integer> literalAt(final String pattern, final int index) {
+        val current = pattern.charAt(index);
+        if (current == '\\') {
+            return index + 1 < pattern.length() && !Character.isLetterOrDigit(pattern.charAt(index + 1))
+                ? Map.entry(String.valueOf(pattern.charAt(index + 1)), index + 2)
+                : null;
+        }
+        if (current == '[') {
+            return index + 2 < pattern.length() && pattern.charAt(index + 2) == ']' && "^\\".indexOf(pattern.charAt(index + 1)) < 0
+                ? Map.entry(String.valueOf(pattern.charAt(index + 1)), index + 3)
+                : null;
+        }
+        if (current == '(') {
+            val closing = pattern.indexOf(')', index);
+            if (closing < 0) {
+                return null;
+            }
+            val alternative = StringUtils.substringBefore(StringUtils.removeStart(pattern.substring(index + 1, closing), "?:"), "|");
+            return StringUtils.containsAny(alternative, METACHARACTERS) ? null : Map.entry(alternative, closing + 1);
+        }
+        return METACHARACTERS.indexOf(current) >= 0 ? null : Map.entry(String.valueOf(current), index + 1);
+    }
+
     private static Pattern computePattern(final String pattern) {
         return computePattern(pattern, 0);
     }
 
     private static Pattern computePattern(final String pattern, final int flags) {
         return PATTERN_CACHE.get(pattern + '|' + flags, p -> Pattern.compile(pattern, flags));
+    }
+
+    /**
+     * A character sequence that fails once a deadline has passed, so that a regular expression reading it stops.
+     *
+     * @param value    the characters
+     * @param deadline the deadline, in {@link System#nanoTime()} terms
+     */
+    private record TimeLimitedCharSequence(CharSequence value, long deadline) implements CharSequence {
+        @Override
+        public int length() {
+            return value.length();
+        }
+
+        @Override
+        public char charAt(final int index) {
+            if (System.nanoTime() - deadline > 0) {
+                throw new RegexTimeoutException();
+            }
+            return value.charAt(index);
+        }
+
+        @Override
+        public CharSequence subSequence(final int start, final int end) {
+            return new TimeLimitedCharSequence(value.subSequence(start, end), deadline);
+        }
+
+        @Override
+        public String toString() {
+            return value.toString();
+        }
+    }
+
+    private static final class RegexTimeoutException extends RuntimeException {
+        @Serial
+        private static final long serialVersionUID = 5287386163734419537L;
     }
 }

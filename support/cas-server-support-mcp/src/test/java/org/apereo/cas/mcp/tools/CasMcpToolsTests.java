@@ -920,6 +920,8 @@ class CasMcpToolsTests extends BaseCasMcpTests {
         val duplicate = newOAuthClient(clientId);
         servicesManager.save(client);
         servicesManager.save(duplicate);
+        val slow = RegisteredServiceTestUtils.getRegisteredService("^https://slow-" + UUID.randomUUID() + "\\.example\\.org/(.*a){12}$");
+        servicesManager.save(slow);
 
         val report = casServiceLintTools.lintServices();
         assertTrue(report.checkedServices() >= 4, report::toString);
@@ -931,6 +933,10 @@ class CasMcpToolsTests extends BaseCasMcpTests {
         assertLintFinding(report, "GRANT_RESPONSE_MISMATCH", client.getId());
         assertLintFinding(report, "EXPIRED_SERVICE", second.getId());
         assertLintFinding(report, "DISABLED_SERVICE", second.getId());
+        assertLintFinding(report, "SLOW_SERVICE_ID", slow.getId());
+        assertTrue(report.findings().stream().noneMatch(finding -> "SLOW_SERVICE_ID".equals(finding.check())
+            && finding.services().stream().anyMatch(service -> service.id() == first.getId())), report::toString);
+        servicesManager.delete(slow);
         assertTrue(report.findings().stream().noneMatch(finding -> "CLIENT_WITHOUT_SECRET".equals(finding.check())
             && finding.services().stream().anyMatch(service -> service.id() == duplicate.getId())), report::toString);
     }
@@ -1062,6 +1068,8 @@ class CasMcpToolsTests extends BaseCasMcpTests {
         val start = casWebflowTools.describeLoginFlow("login", login.startState());
         assertEquals(login.startState(), Objects.requireNonNull(start.details()).getFirst().id(), start::toString);
         assertNotNull(casWebflowTools.describeLoginFlow("login", "^no-such-state$").reason());
+        val slowPattern = casWebflowTools.describeLoginFlow("login", "^(.*a){12}$");
+        assertTrue(Objects.requireNonNull(slowPattern.reason()).contains("too long"), slowPattern::toString);
     }
 
     @Test
@@ -1129,6 +1137,13 @@ class CasMcpToolsTests extends BaseCasMcpTests {
         assertFalse(casServiceAdministrationTools.saveServiceDefinition("""
             {"@class": "org.apereo.cas.services.CasRegisteredService", "serviceId": "[", "name": "MCP-Bad", "id": 1}
             """, null).saved());
+        val slowId = ThreadLocalRandom.current().nextLong(Integer.MAX_VALUE, Long.MAX_VALUE);
+        val slow = casServiceAdministrationTools.saveServiceDefinition("""
+            {"@class": "org.apereo.cas.services.CasRegisteredService", "serviceId": "^https://slow.example.org/(.*a){12}$", "name": "MCP-Slow", "id": %s}
+            """.formatted(slowId), null);
+        assertFalse(slow.saved(), slow::toString);
+        assertEquals(List.of(CasServiceManagementTools.SLOW_PATTERN), slow.errors());
+        assertNull(servicesManager.findServiceBy(slowId));
     }
 
     /**
@@ -1424,6 +1439,21 @@ class CasMcpToolsTests extends BaseCasMcpTests {
             {"@class":"org.apereo.cas.services.CasRegisteredService","serviceId":"https://(unclosed","name":"Broken","id":5}
             """, null);
         assertFalse(badPattern.valid(), badPattern::toString);
+
+        val slowPattern = casServiceManagementTools.validateServiceDefinition("""
+            {"@class":"org.apereo.cas.services.CasRegisteredService","serviceId":"^https://slow.example.org/(.*a){12}$","name":"Slow","id":6}
+            """, List.of("https://slow.example.org/" + "a".repeat(64) + '!'));
+        assertFalse(slowPattern.valid(), slowPattern::toString);
+        assertEquals(List.of(CasServiceManagementTools.SLOW_PATTERN), slowPattern.errors());
+        assertTrue(slowPattern.urls().isEmpty(), slowPattern::toString);
+
+        val slowForUrl = casServiceManagementTools.validateServiceDefinition("""
+            {"@class":"org.apereo.cas.services.CasRegisteredService","serviceId":"^x{0}https://(.*a){12}$","name":"SlowForUrl","id":7}
+            """, List.of("https://" + "a".repeat(64) + '!', "https://" + "a".repeat(12)));
+        assertFalse(slowForUrl.valid(), slowForUrl::toString);
+        assertTrue(slowForUrl.errors().getFirst().startsWith("The service id pattern takes too long to evaluate against"), slowForUrl::toString);
+        assertEquals(1, slowForUrl.urls().size(), slowForUrl::toString);
+        assertTrue(slowForUrl.urls().getFirst().matches(), slowForUrl::toString);
     }
 
     @Test

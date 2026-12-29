@@ -77,6 +77,15 @@ description: "Review and extend the CAS MCP server (support/cas-server-support-m
   (SAML1 preview, `CasMcpSaml1Configuration`) and `CasMcpGroupMembershipSource` (Grouper, SCIM, Syncope in `mcp.groups`, each
   returning empty when its system is not configured). CAS ticket expiration overrides of a service (TGT, ST, PT, PGT) are read
   from the service, since only the OAuth builders implement `buildTicketExpirationPolicyFor`.
+- Caller-supplied regular expressions are never evaluated without a time limit: Java regex ignores interrupts and the
+  deadline interceptor only covers open-world tools. Use `RegexUtils.matchesWithin` (a deadline-checking `CharSequence`)
+  for caller patterns or inputs, and `CasServiceManagementTools.isSlowPattern` (`RegexUtils.isCatastrophicRegex` probes,
+  200 ms a try) before saving or accepting a service id pattern; `saveServiceDefinition` refuses, `validateServiceDefinition`
+  reports and `lintServices` flags (`SLOW_SERVICE_ID`). The probes miss patterns whose literal prefix they cannot read
+  (`^x{0}https://...`), so URL checks stay time-limited too. The login path's matching strategies are deliberately not
+  time-limited (Misagh, 2026-12-29). Java 25 memoizes failed repetitions, so `(a+)+` is not slow any more: test with
+  `(.*a){12}` or several `.*` in a row, and expect `StackOverflowError` (handled as "too costly") from repeated
+  alternations such as `(a|aa)+` on long inputs.
 - `saveServiceDefinition` restores values carrying `<redacted>`, whole or in part (a URL), from the saved service at the same
   JSON path when they still equal what findService showed (the redacted saved tree), and refuses when none is saved or the
   value was edited around the redaction; `rotateClientSecret` is the only tool that returns a secret, once.

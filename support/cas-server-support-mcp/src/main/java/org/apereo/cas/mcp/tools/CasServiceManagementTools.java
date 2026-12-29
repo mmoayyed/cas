@@ -34,6 +34,19 @@ public class CasServiceManagementTools {
      */
     static final String REDACTED = CasMcpRedaction.REDACTED;
 
+    /**
+     * How long one evaluation of a service id pattern may take, when it is tried with crafted inputs or matched against
+     * the application URLs a caller names.
+     */
+    static final Duration PATTERN_TIMEOUT = Duration.ofMillis(200);
+
+    /**
+     * Why a service id pattern prone to catastrophic backtracking is refused.
+     */
+    static final String SLOW_PATTERN = "The service id pattern takes too long to evaluate for some inputs (catastrophic "
+        + "backtracking), which would slow down every login that reaches it; avoid repetitions that can match the same text, "
+        + "such as several .* in a row";
+
     private static final int MAX_SERVICES = 50;
 
     private static final int MAX_ERROR_LENGTH = 500;
@@ -126,7 +139,7 @@ public class CasServiceManagementTools {
      * @return the validation result
      */
     @McpTool(description = "Check a proposed registered service (application) definition, given as JSON, without saving it: "
-        + "whether CAS can read it, whether its service id pattern is valid, whether its id or name collides with an existing "
+        + "whether CAS can read it, whether its service id pattern is valid and quick to evaluate, whether its id or name collides with an existing "
         + "service, and for each given application URL whether the definition matches it, which existing service matches it "
         + "today and which of the two CAS would pick, by evaluation priority and order. The definition is not echoed back.",
         title = "Validate Service Definition",
@@ -146,12 +159,13 @@ public class CasServiceManagementTools {
         if (candidate == null) {
             return new ServiceValidation(false, null, errors, warnings, List.of());
         }
+        val slowPattern = StringUtils.isNotBlank(candidate.getServiceId()) && isSlowPattern(candidate.getServiceId());
         if (StringUtils.isBlank(candidate.getServiceId())) {
             errors.add("The service id pattern is blank");
-        } else {
-            if (!RegexUtils.isValidRegex(candidate.getServiceId())) {
-                errors.add("The service id pattern is not a valid regular expression: " + candidate.getServiceId());
-            }
+        } else if (!RegexUtils.isValidRegex(candidate.getServiceId())) {
+            errors.add("The service id pattern is not a valid regular expression: " + candidate.getServiceId());
+        } else if (slowPattern) {
+            errors.add(SLOW_PATTERN);
         }
         if (StringUtils.isBlank(candidate.getName())) {
             warnings.add("The service has no name");
@@ -165,17 +179,50 @@ public class CasServiceManagementTools {
             .stream()
             .filter(service -> service.getId() != candidate.getId() && Strings.CI.equals(service.getName(), candidate.getName()))
             .forEach(service -> warnings.add("Another service with id %s already has the name %s".formatted(service.getId(), service.getName())));
-        val checks = Objects.requireNonNullElseGet(urls, List::<String>of)
+        val givenUrls = Objects.requireNonNullElseGet(urls, List::<String>of).stream().filter(StringUtils::isNotBlank).toList();
+        val checks = slowPattern ? List.<UrlCheck>of() : givenUrls
             .stream()
-            .filter(StringUtils::isNotBlank)
+            .filter(url -> isEvaluatedInTime(candidate, url, errors))
             .map(url -> check(candidate, url))
             .toList();
-        if (checks.isEmpty()) {
+        if (givenUrls.isEmpty()) {
             warnings.add("No application URLs were given, so matching was not checked");
-        } else if (checks.stream().noneMatch(UrlCheck::matches)) {
+        } else if (!checks.isEmpty() && checks.stream().noneMatch(UrlCheck::matches)) {
             warnings.add("The definition matches none of the given application URLs");
         }
         return new ServiceValidation(errors.isEmpty(), summarize(candidate), errors, warnings, checks);
+    }
+
+    /**
+     * Whether a service id pattern is prone to catastrophic backtracking (see
+     * {@link RegexUtils#isCatastrophicRegex(String, Duration)}), so that it must not be saved.
+     *
+     * @param pattern the service id pattern
+     * @return true when the pattern is too slow for some inputs
+     */
+    static boolean isSlowPattern(final String pattern) {
+        return RegexUtils.isCatastrophicRegex(pattern, PATTERN_TIMEOUT);
+    }
+
+    /**
+     * Whether the service id pattern of the candidate is evaluated against the URL within {@link #PATTERN_TIMEOUT}, both
+     * as a complete match and as a find, before the candidate matches the URL without a time limit. The probe of
+     * {@link #isSlowPattern(String)} tries crafted inputs only, so a URL the caller names may still be one the pattern
+     * chokes on; such a URL is reported as an error and not checked.
+     *
+     * @param candidate the proposed service
+     * @param url       the application URL
+     * @param errors    the errors, to which a URL the pattern takes too long for is added
+     * @return true when the URL may be checked
+     */
+    private static boolean isEvaluatedInTime(final RegisteredService candidate, final String url, final List<String> errors) {
+        val pattern = candidate.compileServiceIdPattern();
+        if (RegexUtils.matchesWithin(pattern, url, true, PATTERN_TIMEOUT).isPresent()
+            && RegexUtils.matchesWithin(pattern, url, false, PATTERN_TIMEOUT).isPresent()) {
+            return true;
+        }
+        errors.add("The service id pattern takes too long to evaluate against " + StringUtils.abbreviate(url, MAX_ERROR_LENGTH));
+        return false;
     }
 
     private @Nullable RegisteredService parse(final String definition, final List<String> errors) {
