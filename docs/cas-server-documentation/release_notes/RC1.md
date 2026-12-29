@@ -1289,6 +1289,8 @@ The [MCP server](../installation/Admin-MCP-Server.html) offers more tools, promp
 
 ## Other Stuff
 
+- {: .fixed data-area="operations"} CAS no longer logs warnings at startup about java.time converters it registers for
+  MongoDb; the conversions MongoDb actually uses for java.time values are unchanged.
 - {: .new data-area="authentication"} [Risk-based authentication](../authentication/Configuring-RiskBased-Authentication-Calculation.html)
   can detect impossible travel (`cas.authn.adaptive.risk.impossible-travel.enabled`{: .cas-setting}): a login whose
   location is too far from the user's previous login for the time between them, faster than a maximum speed and beyond a

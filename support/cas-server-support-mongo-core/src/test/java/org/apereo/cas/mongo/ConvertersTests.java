@@ -59,6 +59,18 @@ class ConvertersTests {
     }
 
     @Test
+    void verifyJsr310ConvertersReadOnlyFromStoreTypes() {
+        val conversions = new MongoDbConnectionFactory().getCustomConversions();
+        assertFalse(conversions.hasCustomReadTarget(LocalDateTime.class, Instant.class));
+        assertFalse(conversions.hasCustomReadTarget(Instant.class, LocalDateTime.class));
+        assertFalse(conversions.hasCustomReadTarget(LocalTime.class, String.class));
+        assertTrue(conversions.hasCustomReadTarget(Date.class, LocalDateTime.class));
+        assertTrue(conversions.hasCustomReadTarget(String.class, LocalTime.class));
+        assertTrue(conversions.hasCustomWriteTarget(LocalDateTime.class, Date.class));
+        assertTrue(conversions.hasCustomWriteTarget(Duration.class, String.class));
+    }
+
+    @Test
     void verifyEncryptedScratchCodesAreEncodable() {
         val properties = new SingleCollectionMongoDbProperties();
         properties.setDatabaseName("cas");

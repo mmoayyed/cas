@@ -63,6 +63,16 @@ public class MongoDbConnectionFactory {
 
     private static final int DEFAULT_PORT = 27017;
 
+    /**
+     * Spring Data's java.time converters that are marked as reading converters although MongoDB never returns
+     * their source type. Spring Data skips them among its own default converters; registered as user converters,
+     * they are never used to read and only produce warnings at startup.
+     */
+    private static final Set<Converter<?, ?>> UNREADABLE_JSR310_CONVERTERS = Set.of(
+        Jsr310Converters.LocalDateTimeToInstantConverter.INSTANCE,
+        Jsr310Converters.InstantToLocalDateTimeConverter.INSTANCE,
+        Jsr310Converters.LocalTimeToStringConverter.INSTANCE);
+
     @Getter
     private final MongoCustomConversions customConversions;
 
@@ -106,7 +116,10 @@ public class MongoDbConnectionFactory {
         mongoConverters.add(new BaseConverters.StringToZonedDateTimeConverter());
         mongoConverters.add(new BaseConverters.BigIntegerToStringConverter());
         mongoConverters.add(new BaseConverters.StringToBigIntegerConverter());
-        mongoConverters.addAll(Jsr310Converters.getConvertersToRegister());
+        Jsr310Converters.getConvertersToRegister()
+            .stream()
+            .filter(Predicate.not(UNREADABLE_JSR310_CONVERTERS::contains))
+            .forEach(mongoConverters::add);
 
         this.customConversions = new MongoCustomConversions(mongoConverters);
         this.sslContext = sslContext;
