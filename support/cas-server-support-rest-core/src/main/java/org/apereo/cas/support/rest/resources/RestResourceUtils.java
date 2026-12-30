@@ -56,7 +56,7 @@ public class RestResourceUtils {
 
             return new ResponseEntity<>(MAPPER.writerWithDefaultPrettyPrinter().writeValueAsString(errorsMap), HttpStatus.UNAUTHORIZED);
         } catch (final JacksonException exception) {
-            LoggingUtils.error(LOGGER, e);
+            LoggingUtils.error(LOGGER, exception);
             return new ResponseEntity<>(StringEscapeUtils.escapeHtml4(e.getMessage()), HttpStatus.INTERNAL_SERVER_ERROR);
         }
     }

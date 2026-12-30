@@ -1341,7 +1341,9 @@ The [MCP server](../installation/Admin-MCP-Server.html) offers more tools, promp
 - {: .fixed} [Interrupt notifications](../webflow/Webflow-Customization-Interrupt.html) no longer fail a login or a
   request to the interrupts endpoint that runs while another one is asking the same interrupt sources.
 - {: .fixed data-area="operations"} A failed outgoing HTTP request is logged with its actual error, such as a timeout or a refused
-  connection, instead of only a message that the retry attempts were used up.
+  connection, instead of only a message that the retry attempts were used up. The
+  [REST protocol](../protocol/REST-Protocol.html) also logs the actual error when it cannot write its response to a failed
+  authentication.
 - {: .changed data-area="project"} Pull requests to CAS carry an *AI Disclosure* block and ask the contributor to confirm,
   as a person, that they built, tested and read the change. Pull requests that look like unverified agent output are
   labeled for human verification with one explanatory comment. See
