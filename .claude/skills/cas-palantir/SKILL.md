@@ -62,7 +62,8 @@ Read the file for the area you touch before changing or reviewing it; its rules 
   per-user source there, not a new page (cards are `<details>`; an empty source keeps a hidden card so a reload can
   bring it back, and only the first non-empty card opens by default; a table is the standard `mdc-data-table__table` DataTable, rendered
   empty and filled in the source's `afterRender`); reads go through `PalantirUserLookup.get` (404 means no records; the audit log
-  endpoint needs a form content type even on GET and matches its principal as a regex, so quote it).
+  endpoint needs a form content type even on GET and matches its principal as a regex, so quote it; the events endpoint
+  takes exact `principal` and `type` filters, as the Risky Logins card uses).
 - Magnify any chart or SVG diagram with markup only: a button with `data-palantir-magnify="<target id>"` (optional
   `data-palantir-magnify-title`), or `data-palantir-magnifiable="Title"` on the target for a click (legend clicks and controls inside are left alone)
   (`PalantirMagnifier` in palantir-utils: Chart.js canvases are redrawn, SVGs zoom and pan).

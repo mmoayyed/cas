@@ -1981,15 +1981,29 @@ class CasMcpToolsTests extends BaseCasMcpTests {
         old.setPrincipalId(username);
         old.setCreationTime(now.minus(Duration.ofDays(10)));
         casEventRepository.save(old);
+        val risky = new CasEvent();
+        risky.setType("org.apereo.cas.support.events.authentication.adaptive.CasRiskyAuthenticationDetectedEvent");
+        risky.setPrincipalId(username);
+        risky.setCreationTime(now.minus(Duration.ofHours(2)));
+        risky.put(CasEvent.FIELD_RISK_SCORE, "0.75");
+        risky.put(CasEvent.FIELD_RISK_THRESHOLD, "0.6");
+        risky.put(CasEvent.FIELD_RISK_CALCULATORS, "[{\"calculator\":\"ipAddress\",\"score\":1,\"weight\":3.0,\"decisive\":false}]");
+        casEventRepository.save(risky);
 
         val result = casAuthenticationEventTools.findAuthenticationEvents(username, null);
-        assertEquals(1, result.count(), result::toString);
+        assertEquals(2, result.count(), result::toString);
         val event = result.events().getFirst();
         assertEquals("CasTicketGrantingTicketCreatedEvent", event.type());
         assertEquals("192.0.2.10", event.clientIpAddress());
         assertEquals("Firefox", event.userAgent());
+        assertNull(event.riskScore());
         assertFalse(result.toString().contains("secret-device-fingerprint"));
-        assertEquals(2, casAuthenticationEventTools.findAuthenticationEvents(username, 30).count());
+        val riskyEvent = result.events().getLast();
+        assertEquals(0, new BigDecimal("0.75").compareTo(Objects.requireNonNull(riskyEvent.riskScore())));
+        assertEquals(Double.valueOf(0.6), riskyEvent.riskThreshold());
+        assertEquals(List.of(new CasAuthenticationRiskTools.CalculatorScore("ipAddress", BigDecimal.ONE, 3, false)),
+            riskyEvent.riskCalculators());
+        assertEquals(3, casAuthenticationEventTools.findAuthenticationEvents(username, 30).count());
     }
 
     @Test
@@ -2097,8 +2111,9 @@ class CasMcpToolsTests extends BaseCasMcpTests {
         assertEquals(0, BigDecimal.ZERO.compareTo(Objects.requireNonNull(familiar.score())), familiar::toString);
         assertEquals(Boolean.FALSE, familiar.risky());
         assertEquals(Double.valueOf(0.6), familiar.threshold());
-        assertEquals(List.of("IpAddressAuthenticationRequestRiskCalculator", "UserAgentAuthenticationRequestRiskCalculator"),
+        assertEquals(List.of("ipAddress", "userAgent"),
             familiar.calculators().stream().map(CasAuthenticationRiskTools.CalculatorScore::calculator).toList());
+        assertTrue(familiar.calculators().stream().allMatch(entry -> entry.weight() == 1 && !entry.decisive()));
 
         val unfamiliar = casAuthenticationRiskTools.evaluateAuthenticationRisk(username, serviceUrl, "198.51.100.7", "curl", "48.85,2.35");
         assertEquals(0, BigDecimal.ONE.compareTo(Objects.requireNonNull(unfamiliar.score())), unfamiliar::toString);

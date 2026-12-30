@@ -1296,6 +1296,11 @@ The [MCP server](../installation/Admin-MCP-Server.html) offers more tools, promp
   location is too far from the user's previous login for the time between them, faster than a maximum speed and beyond a
   minimum distance that absorbs imprecise IP locations. Impossible travel makes the login risky on its own instead of
   being averaged with the other risk calculators, unless configured otherwise.
+- {: .new data-area="authentication"} [Risk calculators](../authentication/Configuring-RiskBased-Authentication-Calculation.html#weights)
+  can carry weights (such as `cas.authn.adaptive.risk.ip.weight`{: .cas-setting}), so the overall risk score is their
+  weighted average. The score and weight of each calculator are recorded with every risky login and its audit record, so
+  that the [Palantir](../installation/Admin-Dashboard.html) *Users* page and the [MCP server](../installation/Admin-MCP-Server.html)
+  can show why a login was risky. The MCP tools now name calculators by short names, such as `ipAddress`.
 - {: .fixed data-area="operations"} Email and text messages insert the values of their placeholders as they are. A value that
   itself looks like a placeholder or an expression is no longer evaluated.
 - {: .fixed data-area="operations"} Scheduled jobs, such as the ticket registry cleaner, the reload of the service

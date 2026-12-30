@@ -143,9 +143,12 @@ class CasAuthenticationEventListenerTests {
         val event = new CasRiskyAuthenticationDetectedEvent(this,
             CoreAuthenticationTestUtils.getAuthentication(principalId),
             CoreAuthenticationTestUtils.getRegisteredService(),
-            new Object(), null);
+            new Object(), null, Map.of(CasEvent.FIELD_RISK_SCORE, "0.75", CasEvent.FIELD_RISK_THRESHOLD, "0.6"));
         publishEventAndWaitToProcess(event);
-        assertEquals(1, getEventsForPrincipal().size());
+        val events = getEventsForPrincipal();
+        assertEquals(1, events.size());
+        assertEquals("0.75", events.getFirst().get(CasEvent.FIELD_RISK_SCORE));
+        assertEquals("0.6", events.getFirst().get(CasEvent.FIELD_RISK_THRESHOLD));
     }
 
     @Test

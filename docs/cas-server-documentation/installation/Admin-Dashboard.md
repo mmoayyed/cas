@@ -141,7 +141,8 @@ is remembered in the browser, except for a ticket id, which is never kept.
 The *Users* page gathers what CAS holds about one user: single sign-on sessions, registered multifactor devices,
 trusted devices, devices authorized to sign the user in with a [QR code](../authentication/QRCode-Authentication.html),
 attribute consent decisions, resolved attributes, accounts the user may impersonate, the passwordless account, password
-history, throttled login attempts, whether the user has accepted the [acceptable usage
+history, throttled login attempts, [risky login attempts](../authentication/Configuring-RiskBased-Authentication-Calculation.html)
+with the score of each risk calculator that made them risky, whether the user has accepted the [acceptable usage
 policy](../webflow/Webflow-Customization-AUP.html) and the policy terms that apply, the user's account on a
 [SCIM](../integration/SCIM-Provisioning.html) server, the interrupt the user would see at login, the verifiable
 credentials issued to the user, the user's credential requests held for a decision and recent audit events, over the

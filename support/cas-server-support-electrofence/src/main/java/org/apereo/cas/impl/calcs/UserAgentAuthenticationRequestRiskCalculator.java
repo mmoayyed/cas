@@ -39,4 +39,14 @@ public class UserAgentAuthenticationRequestRiskCalculator extends BaseAuthentica
         LOGGER.debug("Total authentication events found for [{}]: [{}]", agent, count);
         return calculateScoreBasedOnEventsCount(authentication, events, count);
     }
+
+    @Override
+    public String getName() {
+        return "userAgent";
+    }
+
+    @Override
+    public double getWeight() {
+        return casProperties.getAuthn().getAdaptive().getRisk().getAgent().getWeight();
+    }
 }

@@ -7935,6 +7935,95 @@ html.palantir-page[data-theme="dark"] .palantir-user-card__note.is-error {
     flex: none;
 }
 
+/* Risky Logins: one entry per attempt, a bar per risk calculator scaled from 0 to 1. */
+.palantir-user-card__list > li.palantir-user-risk {
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 4px;
+}
+
+.palantir-user-risk__head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+}
+
+.palantir-user-risk__total {
+    padding: 1px 10px;
+    border-radius: 999px;
+    background: var(--palantir-danger-bg);
+    color: var(--palantir-danger);
+    font-size: 12px;
+    font-weight: 600;
+    white-space: nowrap;
+}
+
+.palantir-user-risk__calculators {
+    display: grid;
+    grid-template-columns: minmax(120px, max-content) minmax(80px, 1fr) max-content max-content max-content;
+    align-items: center;
+    gap: 4px 12px;
+    margin: 4px 0 0;
+    padding: 0;
+    list-style: none;
+}
+
+.palantir-user-risk__calculator {
+    display: contents;
+    color: var(--palantir-text);
+    font-size: 13px;
+}
+
+.palantir-user-risk__bar {
+    display: block;
+    height: 8px;
+    overflow: hidden;
+    border-radius: 999px;
+    background: var(--palantir-step-off);
+}
+
+.palantir-user-risk__bar > span {
+    display: block;
+    height: 100%;
+    border-radius: inherit;
+    background: var(--palantir-danger-line);
+}
+
+.palantir-user-risk__calculator.is-ignored .palantir-user-risk__bar > span {
+    background: var(--palantir-switch-off);
+}
+
+.palantir-user-risk__score {
+    font-variant-numeric: tabular-nums;
+    font-weight: 600;
+}
+
+.palantir-user-risk__weight {
+    color: var(--palantir-text-muted);
+    font-size: 12px;
+}
+
+.palantir-user-risk__tags {
+    display: flex;
+    gap: 4px;
+}
+
+.palantir-user-risk__tag {
+    padding: 0 8px;
+    border-radius: 999px;
+    background: var(--palantir-tint);
+    color: var(--palantir-brand);
+    font-size: 11px;
+    font-weight: 600;
+}
+
+.palantir-user-risk__tag.is-decisive {
+    background: var(--palantir-danger-bg);
+    color: var(--palantir-danger);
+}
+
 td.palantir-user-card__resource {
     max-width: 420px;
     color: var(--palantir-text-2);

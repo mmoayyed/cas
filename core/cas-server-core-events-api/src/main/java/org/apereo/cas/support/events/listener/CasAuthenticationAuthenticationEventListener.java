@@ -119,6 +119,7 @@ public class CasAuthenticationAuthenticationEventListener implements CasAuthenti
         val dto = prepareCasEvent(event);
         dto.putEventId(event.getService().getName());
         dto.setPrincipalId(event.getAuthentication().getPrincipal().getId());
+        event.getDetails().forEach(dto::put);
         casEventRepository.save(dto);
     }
 

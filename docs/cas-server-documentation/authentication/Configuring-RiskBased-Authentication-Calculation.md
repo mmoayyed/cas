@@ -15,6 +15,25 @@ A high-level explanation of the risk calculation strategy follows:
 - If the number of recorded events for the principal based on the active criteria matches the total number of events, consider the
 request safe.
 
+## Weights
+
+The overall risk score of an authentication request is the weighted average of the scores of the enabled calculators,
+each of which counts equally by default. The weight of each calculator can be defined and tuned through CAS properties,
+so that some criteria count more than others; for example, an unknown IP address may count three times as much as an
+unknown browser. A calculator with a weight of zero is still evaluated and reported when the risk is explained, but it
+does not count towards the overall score, nor can it decide the outcome on its own.
+
+## Explaining Risk
+
+The score of each calculator, its weight and whether it decided the outcome on its own are kept with the overall score.
+When an authentication request is found risky, they are recorded with the risky authentication event, together with the
+overall score and the threshold it went over, and with the audit record of the evaluation, so that the decision can be
+explained later. The [Palantir admin console](../installation/Admin-Dashboard-Palantir.html) shows them for a user on its
+Users page, and the [MCP server](../installation/Admin-MCP-Server.html) reports them when evaluating the risk of an
+attempt and when listing the authentication events of a user.
+
+## Calculators
+
 {% tabs adaptiveriskcalc %}
 
 {% tab adaptiveriskcalc <i class="fa fa-computer px-1"></i> IP Address %}

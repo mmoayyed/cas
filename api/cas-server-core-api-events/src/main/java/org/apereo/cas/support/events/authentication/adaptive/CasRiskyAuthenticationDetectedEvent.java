@@ -27,15 +27,29 @@ public class CasRiskyAuthenticationDetectedEvent extends AbstractCasEvent {
 
     private final Object score;
 
+    /**
+     * What explains the risk score, such as the score of each risk calculator, recorded with the event.
+     */
+    private final Map<String, String> details;
 
     public CasRiskyAuthenticationDetectedEvent(final Object source,
                                                final Authentication authentication,
                                                final RegisteredService service,
                                                final Object riskScore,
                                                final ClientInfo clientInfo) {
+        this(source, authentication, service, riskScore, clientInfo, Map.of());
+    }
+
+    public CasRiskyAuthenticationDetectedEvent(final Object source,
+                                               final Authentication authentication,
+                                               final RegisteredService service,
+                                               final Object riskScore,
+                                               final ClientInfo clientInfo,
+                                               final Map<String, String> details) {
         super(source, clientInfo);
         this.authentication = authentication;
         this.service = service;
         this.score = riskScore;
+        this.details = Map.copyOf(details);
     }
 }

@@ -1,7 +1,6 @@
 package org.apereo.cas.mcp.tools;
 
 import module java.base;
-import org.apereo.cas.api.AuthenticationRequestRiskCalculator;
 import org.apereo.cas.api.AuthenticationRiskEvaluator;
 import org.apereo.cas.configuration.CasConfigurationProperties;
 import org.apereo.cas.mcp.CasMcpEvaluationContextFactory;
@@ -11,7 +10,6 @@ import lombok.val;
 import org.jspecify.annotations.Nullable;
 import org.springframework.ai.mcp.annotation.McpTool;
 import org.springframework.ai.mcp.annotation.McpToolParam;
-import org.springframework.aop.support.AopUtils;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.security.access.prepost.PreAuthorize;
 
@@ -38,11 +36,12 @@ public class CasAuthenticationRiskTools {
      * @param clientIpAddress the client IP address of the attempt
      * @param userAgent       the user agent of the attempt
      * @param geoLocation     the optional location of the attempt, as latitude,longitude
-     * @return the score of each risk calculator, the overall score and whether the attempt counts as risky
+     * @return the score and weight of each risk calculator, the overall score and whether the attempt counts as risky
      */
     @McpTool(description = "Evaluate how risky a login attempt by a person to an application would be when made from the "
         + "given client IP address, user agent and optional location, comparing it with the person's recorded sign-ins. "
-        + "Reports the score of each risk calculator, the overall score, the configured threshold and whether CAS would "
+        + "Reports the score and weight of each risk calculator, whether a calculator decided the outcome on its own, "
+        + "the overall score (the weighted average of the scores), the configured threshold and whether CAS would "
         + "treat the attempt as risky. Each evaluation is recorded in the audit log.",
         title = "Evaluate Authentication Risk",
         generateOutputSchema = true,
@@ -69,22 +68,15 @@ public class CasAuthenticationRiskTools {
         val context = evaluationContextFactory.build(username, service);
         val registeredService = context.registeredService();
         val clientInfo = evaluationContextFactory.newClientInfo(client);
-        val calculators = evaluator.getCalculators()
-            .stream()
-            .map(calculator -> {
-                val score = calculator.calculate(context.authentication(), registeredService, clientInfo);
-                return new CalculatorScore(calculatorName(calculator), score != null ? score.getScore() : null);
-            })
-            .toList();
         val score = evaluator.evaluate(context.authentication(), registeredService, clientInfo);
+        val calculators = score.getCalculators()
+            .stream()
+            .map(entry -> new CalculatorScore(entry.calculator(), entry.score(), entry.weight(), entry.decisive()))
+            .toList();
         return new RiskEvaluation(context.service().getId(), context.principal().getId(),
             registeredService != null ? registeredService.getName() : null, client.describe(), calculators, score.getScore(),
             casProperties.getAuthn().getAdaptive().getRisk().getCore().getThreshold(),
             evaluator.isRiskyAuthenticationScore(score, context.authentication(), registeredService), null);
-    }
-
-    private static String calculatorName(final AuthenticationRequestRiskCalculator calculator) {
-        return AopUtils.getTargetClass(calculator).getSimpleName();
     }
 
     @JsonInclude(JsonInclude.Include.NON_NULL)
@@ -94,6 +86,6 @@ public class CasAuthenticationRiskTools {
     }
 
     @JsonInclude(JsonInclude.Include.NON_NULL)
-    public record CalculatorScore(String calculator, @Nullable BigDecimal score) {
+    public record CalculatorScore(String calculator, @Nullable BigDecimal score, double weight, boolean decisive) {
     }
 }

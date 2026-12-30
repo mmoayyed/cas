@@ -6,6 +6,7 @@
 
     "--cas.authn.adaptive.risk.ip.enabled=true",
     "--cas.authn.adaptive.risk.agent.enabled=true",
+    "--cas.authn.adaptive.risk.ip.weight=3",
 
     "--cas.interrupt.json.location=file:${PWD}/ci/tests/puppeteer/scenarios/${SCENARIO}/interrupt.json",
 

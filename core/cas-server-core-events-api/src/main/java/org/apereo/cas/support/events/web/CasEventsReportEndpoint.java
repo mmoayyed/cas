@@ -85,14 +85,20 @@ public class CasEventsReportEndpoint extends BaseCasRestActuatorEndpoint {
     @Operation(summary = "Provide a report of the newest CAS events in the event repository",
         parameters = {
             @Parameter(name = "limit", required = false, description = "Limit the number of events to fetch"),
-            @Parameter(name = "since", required = false, description = "Only fetch events created at or after this ISO-8601 instant")
+            @Parameter(name = "since", required = false, description = "Only fetch events created at or after this ISO-8601 instant"),
+            @Parameter(name = "principal", required = false, description = "Only fetch events of this principal"),
+            @Parameter(name = "type", required = false, description = "Only fetch events of this type, as the fully qualified event class name")
         })
     public ResponseEntity<ResponseBodyEmitter> events(
         final HttpServletResponse response,
         @RequestParam(required = false, defaultValue = "1000")
         final int limit,
         @RequestParam(required = false)
-        @Nullable final String since)
+        @Nullable final String since,
+        @RequestParam(required = false)
+        @Nullable final String principal,
+        @RequestParam(required = false)
+        @Nullable final String type)
             throws Exception {
         val start = parseSince(since);
         if (StringUtils.isNotBlank(since) && start.isEmpty()) {
@@ -102,7 +108,7 @@ public class CasEventsReportEndpoint extends BaseCasRestActuatorEndpoint {
         executor.submit(() ->
             eventRepositoryProvider.getObject().withTransaction(_ -> {
                 val repository = eventRepositoryProvider.getObject();
-                try (val stream = start.isPresent() ? repository.load(start.get()) : repository.load()) {
+                try (val stream = load(repository, start, principal, type)) {
                     val events = newest(stream, limit);
                     emitter.send("[".getBytes(StandardCharsets.UTF_8), MediaType.APPLICATION_JSON);
                     for (var index = 0; index < events.size(); index++) {
@@ -118,6 +124,22 @@ public class CasEventsReportEndpoint extends BaseCasRestActuatorEndpoint {
                 }
             }));
         return ResponseEntity.ok(emitter);
+    }
+
+    private static Stream<? extends CasEvent> load(final CasEventRepository repository, final Optional<ZonedDateTime> start,
+                                                   @Nullable final String principal, @Nullable final String type) {
+        val since = start.orElse(null);
+        if (StringUtils.isNotBlank(principal) && StringUtils.isNotBlank(type)) {
+            return since == null ? repository.getEventsOfTypeForPrincipal(type, principal)
+                : repository.getEventsOfTypeForPrincipal(type, principal, since);
+        }
+        if (StringUtils.isNotBlank(principal)) {
+            return since == null ? repository.getEventsForPrincipal(principal) : repository.getEventsForPrincipal(principal, since);
+        }
+        if (StringUtils.isNotBlank(type)) {
+            return since == null ? repository.getEventsOfType(type) : repository.getEventsOfType(type, since);
+        }
+        return since == null ? repository.load() : repository.load(since);
     }
 
     private static Optional<ZonedDateTime> parseSince(@Nullable final String since) {

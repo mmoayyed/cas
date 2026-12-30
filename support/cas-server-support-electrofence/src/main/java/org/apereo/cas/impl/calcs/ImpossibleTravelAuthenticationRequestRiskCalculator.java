@@ -145,4 +145,14 @@ public class ImpossibleTravelAuthenticationRequestRiskCalculator implements Auth
             + Math.cos(Math.toRadians(from[0])) * Math.cos(Math.toRadians(to[0])) * Math.pow(Math.sin(longitudeDelta / 2), 2);
         return 2 * EARTH_RADIUS_IN_KILOMETERS * Math.asin(Math.min(1, Math.sqrt(haversine)));
     }
+
+    @Override
+    public String getName() {
+        return "impossibleTravel";
+    }
+
+    @Override
+    public double getWeight() {
+        return casProperties.getAuthn().getAdaptive().getRisk().getImpossibleTravel().getWeight();
+    }
 }

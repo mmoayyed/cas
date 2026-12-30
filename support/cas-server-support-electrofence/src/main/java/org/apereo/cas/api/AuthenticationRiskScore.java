@@ -7,6 +7,7 @@ import lombok.Getter;
 import lombok.RequiredArgsConstructor;
 import lombok.With;
 import org.apereo.inspektr.common.web.ClientInfo;
+import org.jspecify.annotations.Nullable;
 
 /**
  * This is {@link AuthenticationRiskScore}.
@@ -38,6 +39,12 @@ public class AuthenticationRiskScore {
      * scores of the other risk calculators.
      */
     private boolean decisive;
+
+    /**
+     * The score of each risk calculator that made up this score, which explains why an authentication attempt is
+     * considered risky. Empty for the score of a single calculator.
+     */
+    private List<CalculatorScore> calculators = List.of();
 
     @JsonIgnore
     public boolean isHighestRisk() {
@@ -75,5 +82,16 @@ public class AuthenticationRiskScore {
      */
     public static AuthenticationRiskScore lowestRiskScore() {
         return LOWEST_RISK_SCORE;
+    }
+
+    /**
+     * The score of one risk calculator, as it counted towards the overall score.
+     *
+     * @param calculator the name of the calculator
+     * @param score      the score of the calculator, if it produced one
+     * @param weight     how much the calculator counts towards the overall score
+     * @param decisive   whether the score of the calculator alone decided the overall score
+     */
+    public record CalculatorScore(String calculator, @Nullable BigDecimal score, double weight, boolean decisive) {
     }
 }

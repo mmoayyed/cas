@@ -516,6 +516,7 @@ class PalantirAvailability {
         interrupts: () => Boolean(CasActuatorEndpoints.interrupts()),
         credentials: () => Boolean(CasActuatorEndpoints.oidcVcStatus()) || Boolean(CasActuatorEndpoints.oidcVcDeferred()),
         throttles: () => Boolean(CasActuatorEndpoints.throttles()),
+        riskyLogins: () => Boolean(CasActuatorEndpoints.events()) && CAS_FEATURES.includes("Electrofence"),
         activity: () => Boolean(CasActuatorEndpoints.auditLog())
     });
 

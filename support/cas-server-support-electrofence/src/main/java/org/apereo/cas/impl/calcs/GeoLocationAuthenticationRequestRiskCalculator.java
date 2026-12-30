@@ -58,4 +58,14 @@ public class GeoLocationAuthenticationRequestRiskCalculator extends BaseAuthenti
         LOGGER.debug("Request does not contain enough geolocation data");
         return AuthenticationRiskScore.highestRiskScore().getScore();
     }
+
+    @Override
+    public String getName() {
+        return "geoLocation";
+    }
+
+    @Override
+    public double getWeight() {
+        return casProperties.getAuthn().getAdaptive().getRisk().getGeoLocation().getWeight();
+    }
 }

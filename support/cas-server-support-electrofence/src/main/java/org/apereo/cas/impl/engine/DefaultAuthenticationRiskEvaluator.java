@@ -53,23 +53,34 @@ public class DefaultAuthenticationRiskEvaluator implements AuthenticationRiskEva
 
         val scores = calculators
             .stream()
-            .map(riskCalculator -> riskCalculator.calculate(authentication, service, clientInfo))
-            .filter(Objects::nonNull)
+            .map(calculator -> {
+                val score = calculator.calculate(authentication, service, clientInfo);
+                val weight = Math.max(0, calculator.getWeight());
+                return new AuthenticationRiskScore.CalculatorScore(calculator.getName(),
+                    score != null ? score.getScore() : null, weight, score != null && score.isDecisive() && weight > 0);
+            })
             .toList();
+        LOGGER.debug("Collected risk scores [{}] from [{}] risk calculators", scores, calculators.size());
 
-        LOGGER.debug("Collected [{}] risk scores from [{}] risk calculators", scores.size(), calculators.size());
-        if (scores.stream().anyMatch(AuthenticationRiskScore::isDecisive)) {
+        if (scores.stream().anyMatch(AuthenticationRiskScore.CalculatorScore::decisive)) {
             LOGGER.debug("A risk calculator decided the authentication attempt is risky on its own");
-            return AuthenticationRiskScore.highestRiskScore().withClientInfo(clientInfo);
+            return AuthenticationRiskScore.highestRiskScore().withClientInfo(clientInfo).withCalculators(scores);
+        }
+        val totalWeight = scores.stream().mapToDouble(AuthenticationRiskScore.CalculatorScore::weight).sum();
+        if (totalWeight <= 0) {
+            LOGGER.warn("All risk calculators carry a weight of zero, so none of them counts towards the authentication risk. "
+                + "CAS will proceed to regard the authentication attempt as highly risky. Examine your configuration "
+                + "and ensure at least one risk calculator carries a weight above zero.");
+            return AuthenticationRiskScore.highestRiskScore().withClientInfo(clientInfo).withCalculators(scores);
         }
         val sum = scores
             .stream()
-            .map(AuthenticationRiskScore::getScore)
-            .filter(Objects::nonNull)
+            .filter(entry -> entry.score() != null)
+            .map(entry -> Objects.requireNonNull(entry.score()).multiply(BigDecimal.valueOf(entry.weight())))
             .reduce(BigDecimal.ZERO, BigDecimal::add);
-        val score = sum.divide(BigDecimal.valueOf(calculators.size()), 2, RoundingMode.UP);
+        val score = sum.divide(BigDecimal.valueOf(totalWeight), 2, RoundingMode.UP);
         LOGGER.debug("Final authentication risk score is calculated as [{}]", score);
-        return new AuthenticationRiskScore(score).withClientInfo(clientInfo);
+        return new AuthenticationRiskScore(score).withClientInfo(clientInfo).withCalculators(scores);
     }
 
     @Override

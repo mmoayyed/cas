@@ -39,4 +39,14 @@ public class DeviceFingerprintAuthenticationRequestRiskCalculator extends BaseAu
         LOGGER.debug("Total authentication events found for [{}]: [{}]", deviceFingerprint, count);
         return calculateScoreBasedOnEventsCount(authentication, events, count);
     }
+
+    @Override
+    public String getName() {
+        return "deviceFingerprint";
+    }
+
+    @Override
+    public double getWeight() {
+        return casProperties.getAuthn().getAdaptive().getRisk().getDeviceFingerprint().getWeight();
+    }
 }

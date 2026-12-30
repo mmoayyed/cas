@@ -50,4 +50,14 @@ public class DateTimeAuthenticationRequestRiskCalculator extends BaseAuthenticat
         LOGGER.debug("Total authentication events found for [{}] in a [{}]h window: [{}]", timestamp, windowInHours, count);
         return calculateScoreBasedOnEventsCount(authentication, events, count);
     }
+
+    @Override
+    public String getName() {
+        return "dateTime";
+    }
+
+    @Override
+    public double getWeight() {
+        return casProperties.getAuthn().getAdaptive().getRisk().getDateTime().getWeight();
+    }
 }

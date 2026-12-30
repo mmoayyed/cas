@@ -7,6 +7,8 @@ import org.apereo.cas.config.CasCoreMultifactorAuthenticationAutoConfiguration;
 import org.apereo.cas.config.CasCoreMultifactorAuthenticationWebflowAutoConfiguration;
 import org.apereo.cas.config.CasElectronicFenceAutoConfiguration;
 import org.apereo.cas.services.RegisteredServiceTestUtils;
+import org.apereo.cas.support.events.authentication.adaptive.CasRiskyAuthenticationDetectedEvent;
+import org.apereo.cas.support.events.dao.CasEvent;
 import org.apereo.cas.util.MockRequestContext;
 import org.apereo.cas.web.flow.resolver.CasWebflowEventResolver;
 import org.apereo.cas.web.support.WebUtils;
@@ -17,6 +19,8 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.autoconfigure.ImportAutoConfiguration;
 import org.springframework.test.context.TestPropertySource;
+import org.springframework.test.context.event.ApplicationEvents;
+import org.springframework.test.context.event.RecordApplicationEvents;
 import static org.junit.jupiter.api.Assertions.*;
 
 /**
@@ -37,6 +41,7 @@ import static org.junit.jupiter.api.Assertions.*;
     "cas.authn.adaptive.risk.response.sms.text=Message",
     "cas.authn.adaptive.risk.response.sms.from=3487244312"
 })
+@RecordApplicationEvents
 class RiskAwareAuthenticationWebflowEventResolverTests extends BaseWebflowConfigurerTests {
     @Autowired
     @Qualifier("riskAwareAuthenticationWebflowEventResolver")
@@ -50,13 +55,20 @@ class RiskAwareAuthenticationWebflowEventResolverTests extends BaseWebflowConfig
     }
 
     @Test
-    void verifyResolution() throws Throwable {
+    void verifyResolution(final ApplicationEvents applicationEvents) throws Throwable {
         val context = MockRequestContext.create(applicationContext).setClientInfo();
         TestMultifactorAuthenticationProvider.registerProviderIntoApplicationContext(applicationContext);
         WebUtils.putAuthentication(RegisteredServiceTestUtils.getAuthentication(), context);
         WebUtils.putRegisteredService(context, RegisteredServiceTestUtils.getRegisteredService());
         assertEquals(TestMultifactorAuthenticationProvider.ID,
             riskAwareAuthenticationWebflowEventResolver.resolve(context).iterator().next().getId());
+        val detected = applicationEvents.stream(CasRiskyAuthenticationDetectedEvent.class).findFirst().orElseThrow();
+        assertEquals(0, BigDecimal.ONE.compareTo(new BigDecimal(detected.getDetails().get(CasEvent.FIELD_RISK_SCORE))));
+        assertEquals("0.6", detected.getDetails().get(CasEvent.FIELD_RISK_THRESHOLD));
+        val calculators = detected.getDetails().get(CasEvent.FIELD_RISK_CALCULATORS);
+        assertTrue(calculators.contains("\"calculator\":\"ipAddress\""), calculators);
+        assertTrue(calculators.contains("\"weight\":1.0"), calculators);
+        assertTrue(calculators.contains("\"decisive\":false"), calculators);
     }
 
 }

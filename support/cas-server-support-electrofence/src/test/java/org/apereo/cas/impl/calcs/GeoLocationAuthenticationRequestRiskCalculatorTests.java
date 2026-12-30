@@ -102,6 +102,10 @@ class GeoLocationAuthenticationRequestRiskCalculatorTests extends BaseAuthentica
             val evaluated = evaluator.evaluate(authentication, service, clientInfo);
             assertTrue(evaluated.isHighestRisk());
             assertTrue(evaluator.isRiskyAuthenticationScore(evaluated, authentication, service));
+            assertEquals(2, evaluated.getCalculators().size());
+            assertEquals(new AuthenticationRiskScore.CalculatorScore("impossibleTravel", BigDecimal.ONE, 1, true),
+                evaluated.getCalculators().getFirst());
+            assertFalse(evaluated.getCalculators().getLast().decisive());
 
             val impossibleTravel = casProperties.getAuthn().getAdaptive().getRisk().getImpossibleTravel();
             impossibleTravel.setDecisive(false);
@@ -110,10 +114,31 @@ class GeoLocationAuthenticationRequestRiskCalculatorTests extends BaseAuthentica
                 assertTrue(averaged.isHighestRisk());
                 assertFalse(averaged.isDecisive());
                 val evaluatedAverage = evaluator.evaluate(authentication, service, clientInfo);
-                assertFalse(evaluatedAverage.isHighestRisk());
+                assertEquals(0, new BigDecimal("0.50").compareTo(evaluatedAverage.getScore()));
                 assertFalse(evaluator.isRiskyAuthenticationScore(evaluatedAverage, authentication, service));
+
+                impossibleTravel.setWeight(3);
+                val weighted = evaluator.evaluate(authentication, service, clientInfo);
+                assertEquals(0, new BigDecimal("0.75").compareTo(weighted.getScore()));
+                assertTrue(evaluator.isRiskyAuthenticationScore(weighted, authentication, service));
+                assertEquals(3, weighted.getCalculators().getFirst().weight());
             } finally {
                 impossibleTravel.setDecisive(true);
+                impossibleTravel.setWeight(1);
+            }
+
+            impossibleTravel.setWeight(0);
+            try {
+                val ignored = evaluator.evaluate(authentication, service, clientInfo);
+                assertTrue(ignored.isLowestRisk());
+                assertEquals(new AuthenticationRiskScore.CalculatorScore("impossibleTravel", BigDecimal.ONE, 0, false),
+                    ignored.getCalculators().getFirst());
+                val alone = new DefaultAuthenticationRiskEvaluator(List.of(impossibleTravelCalculator), casProperties, casEventRepository)
+                    .evaluate(authentication, service, clientInfo);
+                assertTrue(alone.isHighestRisk());
+                assertEquals(1, alone.getCalculators().size());
+            } finally {
+                impossibleTravel.setWeight(1);
             }
         }
 

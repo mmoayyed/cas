@@ -10,11 +10,16 @@ import com.fasterxml.jackson.annotation.JsonInclude;
 import lombok.RequiredArgsConstructor;
 import lombok.val;
 import org.apache.commons.lang3.ClassUtils;
+import org.apache.commons.lang3.StringUtils;
+import org.apache.commons.lang3.math.NumberUtils;
 import org.jspecify.annotations.Nullable;
 import org.springframework.ai.mcp.annotation.McpTool;
 import org.springframework.ai.mcp.annotation.McpToolParam;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.security.access.prepost.PreAuthorize;
+import tools.jackson.core.JacksonException;
+import tools.jackson.core.type.TypeReference;
+import tools.jackson.databind.json.JsonMapper;
 
 /**
  * This is {@link CasAuthenticationEventTools}.
@@ -24,6 +29,8 @@ import org.springframework.security.access.prepost.PreAuthorize;
  */
 @RequiredArgsConstructor
 public class CasAuthenticationEventTools {
+    private static final JsonMapper MAPPER = JsonMapper.builder().build();
+
     private static final int MAX_EVENTS = 100;
 
     private static final int DEFAULT_DAYS = 7;
@@ -39,7 +46,9 @@ public class CasAuthenticationEventTools {
      */
     @McpTool(description = "Find the recorded authentication events of a person, newest first, such as single sign-on "
         + "sessions created and destroyed, authentication failures and risky authentication attempts, with the client IP "
-        + "address, user agent and location of each. Events are only recorded when an events repository is configured. "
+        + "address, user agent and location of each. Risky authentication attempts also carry the overall risk score, the "
+        + "threshold it went over and the score and weight of each risk calculator, which explain why the attempt was risky. "
+        + "Events are only recorded when an events repository is configured. "
         + "At most " + MAX_EVENTS + " events are returned."
         + CasMcpToolDescriptions.UNTRUSTED_DATA,
         title = "Find Authentication Events",
@@ -73,10 +82,25 @@ public class CasAuthenticationEventTools {
     }
 
     private static AuthenticationEvent summarize(final CasEvent event) {
+        val riskScore = Optional.ofNullable(event.get(CasEvent.FIELD_RISK_SCORE)).filter(NumberUtils::isParsable).map(BigDecimal::new);
+        val riskThreshold = Optional.ofNullable(event.get(CasEvent.FIELD_RISK_THRESHOLD)).filter(NumberUtils::isParsable).map(Double::valueOf);
         return new AuthenticationEvent(event.getCreationTime().toString(), ClassUtils.getShortClassName(event.getType()),
             event.getEventId(), event.getClientIpAddress(), event.getServerIpAddress(), event.getAgent(),
             event.get(CasEvent.FIELD_GEO_ADDRESS), event.get(CasEvent.FIELD_GEO_LATITUDE), event.get(CasEvent.FIELD_GEO_LONGITUDE),
-            event.getTenant());
+            event.getTenant(), riskScore.orElse(null), riskThreshold.orElse(null),
+            riskCalculators(event.get(CasEvent.FIELD_RISK_CALCULATORS)));
+    }
+
+    private static @Nullable List<CasAuthenticationRiskTools.CalculatorScore> riskCalculators(@Nullable final String json) {
+        if (StringUtils.isBlank(json)) {
+            return null;
+        }
+        try {
+            return MAPPER.readValue(json, new TypeReference<>() {
+            });
+        } catch (JacksonException _) {
+            return null;
+        }
     }
 
     @JsonInclude(JsonInclude.Include.NON_NULL)
@@ -87,6 +111,8 @@ public class CasAuthenticationEventTools {
     @JsonInclude(JsonInclude.Include.NON_NULL)
     public record AuthenticationEvent(String when, String type, @Nullable String eventId, @Nullable String clientIpAddress,
                                       @Nullable String serverIpAddress, @Nullable String userAgent, @Nullable String geoAddress,
-                                      @Nullable String geoLatitude, @Nullable String geoLongitude, @Nullable String tenant) {
+                                      @Nullable String geoLatitude, @Nullable String geoLongitude, @Nullable String tenant,
+                                      @Nullable BigDecimal riskScore, @Nullable Double riskThreshold,
+                                      @Nullable List<CasAuthenticationRiskTools.CalculatorScore> riskCalculators) {
     }
 }

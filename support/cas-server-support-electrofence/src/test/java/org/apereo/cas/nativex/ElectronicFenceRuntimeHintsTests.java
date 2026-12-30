@@ -2,6 +2,7 @@ package org.apereo.cas.nativex;
 
 import module java.base;
 import org.apereo.cas.api.AuthenticationRequestRiskCalculator;
+import org.apereo.cas.api.AuthenticationRiskScore;
 import lombok.val;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -23,6 +24,7 @@ class ElectronicFenceRuntimeHintsTests {
         val hints = new RuntimeHints();
         new ElectronicFenceRuntimeHints().registerHints(hints, getClass().getClassLoader());
         assertTrue(RuntimeHintsPredicates.proxies().forInterfaces(AuthenticationRequestRiskCalculator.class).test(hints));
+        assertTrue(RuntimeHintsPredicates.reflection().onType(AuthenticationRiskScore.CalculatorScore.class).test(hints));
     }
 }
 

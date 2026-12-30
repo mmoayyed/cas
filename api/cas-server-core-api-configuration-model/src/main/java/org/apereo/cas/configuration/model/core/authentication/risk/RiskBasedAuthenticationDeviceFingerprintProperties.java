@@ -25,4 +25,11 @@ public class RiskBasedAuthenticationDeviceFingerprintProperties implements Seria
      * to calculate risky authentication attempts.
      */
     private boolean enabled;
+
+    /**
+     * How much this calculator counts towards the overall risk score, which is the weighted average of the scores
+     * of all risk calculators. A weight of zero still reports the score of this calculator when the risk of an
+     * authentication attempt is explained, but keeps it out of the overall score and its verdict.
+     */
+    private double weight = 1;
 }

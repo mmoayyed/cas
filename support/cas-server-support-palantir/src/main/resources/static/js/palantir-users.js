@@ -20,6 +20,8 @@ class PalantirUserLookup {
 
     static counts = new Map();
 
+    static RISKY_LOGIN_EVENT = "org.apereo.cas.support.events.authentication.adaptive.CasRiskyAuthenticationDetectedEvent";
+
     static settled = 0;
 
     static relativeTime = null;
@@ -351,6 +353,21 @@ class PalantirUserLookup {
                     code: record.key,
                     action: {name: "remove-throttle", label: "Remove", data: {key: record.key}}
                 })))
+            },
+            {
+                key: "riskyLogins",
+                title: "Risky Logins",
+                icon: "mdi-shield-alert-outline",
+                available: PalantirAvailability.USER_LOOKUP.riskyLogins,
+                load: async username => {
+                    const events = await PalantirUserLookup.get(CasActuatorEndpoints.events(), {
+                        principal: username,
+                        type: PalantirUserLookup.RISKY_LOGIN_EVENT,
+                        limit: 50
+                    });
+                    return Array.isArray(events) ? events : [];
+                },
+                render: events => PalantirUserLookup.riskyLoginsCard(events)
             },
             {
                 key: "activity",
@@ -1056,6 +1073,73 @@ class PalantirUserLookup {
                 <i class="mdi mdi-open-in-app" aria-hidden="true"></i>Review in Deferred Issuance
             </button>` : "";
         return `${PalantirUserLookup.list(rows)}${manage}${review}`;
+    }
+
+    /**
+     * The risky login attempts of a user, newest first, each with the client it came from, its overall risk score
+     * against the threshold it went over, and a bar per risk calculator with the calculator's score and weight, which
+     * explain why the attempt was risky. A calculator that decided the outcome on its own is marked as decisive, and
+     * one with a weight of zero, which did not count, as not counted.
+     *
+     * @param events the risky authentication events CAS recorded for the user
+     * @returns {string} the card body markup
+     */
+    static riskyLoginsCard(events) {
+        const number = value => (value === null || value === undefined || value === "" || Number.isNaN(Number(value)) ? null : Number(value));
+        const items = events.map(event => {
+            const properties = event?.properties ?? {};
+            const score = number(properties.riskScore);
+            const threshold = number(properties.riskThreshold);
+            const location = [properties.geoLatitude, properties.geoLongitude].filter(Boolean).join(",");
+            const client = [properties.clientip, properties.agent, properties.geoAddress || location, properties.eventId].filter(Boolean);
+            let calculators = [];
+            try {
+                calculators = JSON.parse(properties.riskCalculators ?? "[]");
+            } catch {
+                calculators = [];
+            }
+            const bars = (Array.isArray(calculators) ? calculators : []).map(entry => {
+                const value = number(entry?.score);
+                const width = value === null ? 0 : Math.max(0, Math.min(100, value * 100));
+                const counted = Number(entry?.weight ?? 1) > 0;
+                return palantirHtml`
+                    <li class="palantir-user-risk__calculator${counted ? "" : " is-ignored"}">
+                        <span class="palantir-user-risk__name">${PalantirUserLookup.riskCalculatorTitle(entry?.calculator)}</span>
+                        <span class="palantir-user-risk__bar" role="img" aria-label="${value === null ? "No score" : `Score ${value.toFixed(2)}`}">
+                            <span data-palantir-style="width:${width}%"></span>
+                        </span>
+                        <span class="palantir-user-risk__score">${value === null ? "N/A" : value.toFixed(2)}</span>
+                        <span class="palantir-user-risk__weight">Weight ${entry?.weight ?? 1}</span>
+                        <span class="palantir-user-risk__tags">${entry?.decisive && palantirHtml`<span class="palantir-user-risk__tag is-decisive">Decisive</span>`}${
+                            !counted && palantirHtml`<span class="palantir-user-risk__tag">Not Counted</span>`}</span>
+                    </li>`;
+            });
+            return palantirHtml`
+                <li class="palantir-user-risk">
+                    <div class="palantir-user-risk__head">
+                        <span class="palantir-user-card__primary">${PalantirUserLookup.when(event?.creationTime)}</span>
+                        ${score !== null && palantirHtml`<span class="palantir-user-risk__total">${score.toFixed(2)}${
+                            threshold !== null && ` over ${threshold.toFixed(2)}`}</span>`}
+                    </div>
+                    ${client.length > 0 && palantirHtml`<span class="palantir-user-card__secondary">${client.join(" · ")}</span>`}
+                    ${bars.length > 0
+                        ? palantirHtml`<ul class="palantir-user-risk__calculators">${bars}</ul>`
+                        : palantirHtml`<p class="palantir-user-card__note">No risk calculator scores were recorded for this attempt.</p>`}
+                </li>`;
+        });
+        return palantirHtml`<ul class="palantir-user-card__list palantir-user-risk__list">${items}</ul>`;
+    }
+
+    /**
+     * The title of a risk calculator from its name, such as "IP Address" for ipAddress.
+     *
+     * @param name the name of the calculator
+     * @returns {string} its title
+     */
+    static riskCalculatorTitle(name) {
+        const known = {ipAddress: "IP Address", geoLocation: "Geolocation", dateTime: "Date & Time"};
+        const text = String(name ?? "Unnamed");
+        return known[text] ?? text.replace(/([a-z0-9])([A-Z])/g, "$1 $2").replace(/^./, first => first.toUpperCase());
     }
 
     /**

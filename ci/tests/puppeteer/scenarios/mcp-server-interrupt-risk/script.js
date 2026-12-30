@@ -86,6 +86,8 @@ async function callTool(sessionId, name, args) {
     await cas.log("Without recorded sign-ins every attempt is regarded as risky");
     assert(unknown.risky === true);
     assert(unknown.calculators.length === 2);
+    assert(unknown.calculators.find((entry) => entry.calculator === "ipAddress").weight === 3);
+    assert(unknown.calculators.find((entry) => entry.calculator === "userAgent").weight === 1);
 
     const credentials = new URLSearchParams({username: "casuser", password: "Mellon"}).toString();
     const ticketGrantingTicketId = await cas.doRequest("https://localhost:8443/cas/v1/tickets", "POST", {

@@ -3,12 +3,14 @@ package org.apereo.cas.web.flow;
 import module java.base;
 import org.apereo.cas.api.AuthenticationRiskEvaluator;
 import org.apereo.cas.api.AuthenticationRiskMitigator;
+import org.apereo.cas.api.AuthenticationRiskScore;
 import org.apereo.cas.authentication.Authentication;
 import org.apereo.cas.services.RegisteredService;
 import org.apereo.cas.support.events.authentication.adaptive.CasRiskBasedAuthenticationEvaluationStartedEvent;
 import org.apereo.cas.support.events.authentication.adaptive.CasRiskBasedAuthenticationMitigationStartedEvent;
 import org.apereo.cas.support.events.authentication.adaptive.CasRiskyAuthenticationDetectedEvent;
 import org.apereo.cas.support.events.authentication.adaptive.CasRiskyAuthenticationMitigatedEvent;
+import org.apereo.cas.support.events.dao.CasEvent;
 import org.apereo.cas.util.CollectionUtils;
 import org.apereo.cas.web.flow.resolver.impl.AbstractCasWebflowEventResolver;
 import org.apereo.cas.web.flow.resolver.impl.CasWebflowEventResolutionConfigurationContext;
@@ -20,6 +22,7 @@ import org.springframework.core.Ordered;
 import org.springframework.core.annotation.Order;
 import org.springframework.webflow.execution.Event;
 import org.springframework.webflow.execution.RequestContext;
+import tools.jackson.databind.json.JsonMapper;
 import jakarta.servlet.http.HttpServletRequest;
 
 /**
@@ -31,6 +34,7 @@ import jakarta.servlet.http.HttpServletRequest;
 @Slf4j
 @Order(Ordered.HIGHEST_PRECEDENCE)
 public class RiskAwareAuthenticationWebflowEventResolver extends AbstractCasWebflowEventResolver {
+    private static final JsonMapper MAPPER = JsonMapper.builder().build();
 
     private final AuthenticationRiskEvaluator authenticationRiskEvaluator;
 
@@ -71,7 +75,8 @@ public class RiskAwareAuthenticationWebflowEventResolver extends AbstractCasWebf
         val score = authenticationRiskEvaluator.evaluate(authentication, service, clientInfo);
 
         if (authenticationRiskEvaluator.isRiskyAuthenticationScore(score, authentication, service)) {
-            applicationContext.publishEvent(new CasRiskyAuthenticationDetectedEvent(this, authentication, service, score, clientInfo));
+            applicationContext.publishEvent(new CasRiskyAuthenticationDetectedEvent(this, authentication, service,
+                score, clientInfo, explain(score)));
             LOGGER.debug("Calculated risk score [{}] for authentication request by [{}] is above the risk threshold",
                 score.getScore(), authentication.getPrincipal());
             applicationContext.publishEvent(new CasRiskBasedAuthenticationMitigationStartedEvent(this, authentication, service, score, clientInfo));
@@ -82,5 +87,23 @@ public class RiskAwareAuthenticationWebflowEventResolver extends AbstractCasWebf
 
         LOGGER.debug("Authentication request for [{}] is below the risk threshold", authentication.getPrincipal());
         return null;
+    }
+
+    /**
+     * What explains a risky score, recorded with the risky authentication event: the overall score, the threshold
+     * it went over and the score of each risk calculator.
+     *
+     * @param score the risk score
+     * @return the details of the score
+     */
+    protected Map<String, String> explain(final AuthenticationRiskScore score) {
+        val details = new LinkedHashMap<String, String>();
+        details.put(CasEvent.FIELD_RISK_SCORE, score.getScore().toPlainString());
+        details.put(CasEvent.FIELD_RISK_THRESHOLD,
+            String.valueOf(getConfigurationContext().getCasProperties().getAuthn().getAdaptive().getRisk().getCore().getThreshold()));
+        if (!score.getCalculators().isEmpty()) {
+            details.put(CasEvent.FIELD_RISK_CALCULATORS, MAPPER.writeValueAsString(score.getCalculators()));
+        }
+        return details;
     }
 }

@@ -34,6 +34,7 @@ import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.test.web.servlet.MockMvc;
+import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
@@ -130,6 +131,40 @@ class CasEventsReportEndpointTests {
                 .accept(MediaType.APPLICATION_JSON)
                 .headers(HttpUtils.createBasicAuthHeaders("casuser", "Mellon")))
             .andExpect(status().isBadRequest());
+    }
+
+    /**
+     * Events of one principal, of one type, or both. Other tests of this class delete all events while it runs, so the
+     * events are saved again before each read; saving the same events again does not add them twice.
+     */
+    @Test
+    void verifyEventsOfPrincipalAndType() {
+        val principal = UUID.randomUUID().toString();
+        val type = UUID.randomUUID().toString();
+        val events = List.of(
+            new CasEvent().setPrincipalId(principal).setType(type).setCreationTime(Instant.now()).put(CasEvent.FIELD_RISK_SCORE, "0.90"),
+            new CasEvent().setPrincipalId(principal).setType("other").setCreationTime(Instant.now()),
+            new CasEvent().setPrincipalId(UUID.randomUUID().toString()).setType(type).setCreationTime(Instant.now()));
+        Awaitility.await().untilAsserted(() -> {
+            for (val event : events) {
+                casEventRepository.save(event);
+            }
+            val ofType = readEvents(Map.of("principal", principal, "type", type));
+            assertEquals(1, ofType.size());
+            assertEquals("0.90", ofType.get(0).get("properties").get(CasEvent.FIELD_RISK_SCORE).asString());
+            assertEquals(2, readEvents(Map.of("principal", principal)).size());
+            assertEquals(2, readEvents(Map.of("type", type)).size());
+        });
+    }
+
+    private JsonNode readEvents(final Map<String, String> parameters) throws Throwable {
+        val builder = get("/actuator/events")
+            .accept(MediaType.APPLICATION_JSON)
+            .headers(HttpUtils.createBasicAuthHeaders("casuser", "Mellon"));
+        parameters.forEach(builder::queryParam);
+        val result = mockMvc.perform(builder).andExpect(request().asyncStarted()).andReturn();
+        Awaitility.await().untilAsserted(() -> assertTrue(result.getResponse().getContentAsString().endsWith("]")));
+        return MAPPER.readTree(result.getResponse().getContentAsString());
     }
 
     @Test

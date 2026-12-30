@@ -100,6 +100,22 @@ public class CasEvent implements Serializable {
      */
     public static final String FIELD_TICKET_CREATION_TIME = "ticketCreationTime";
 
+    /**
+     * Field name for the overall risk score of a risky authentication attempt.
+     */
+    public static final String FIELD_RISK_SCORE = "riskScore";
+
+    /**
+     * Field name for the risk threshold a risky authentication attempt went over.
+     */
+    public static final String FIELD_RISK_THRESHOLD = "riskThreshold";
+
+    /**
+     * Field name for the score of each risk calculator of a risky authentication attempt, as a JSON array of
+     * objects with the calculator name, score, weight and whether the score was decisive.
+     */
+    public static final String FIELD_RISK_CALCULATORS = "riskCalculators";
+
     @Serial
     private static final long serialVersionUID = -4206712375316470417L;
 

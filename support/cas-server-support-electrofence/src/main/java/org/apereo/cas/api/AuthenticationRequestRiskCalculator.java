@@ -24,4 +24,24 @@ public interface AuthenticationRequestRiskCalculator {
     AuthenticationRiskScore calculate(Authentication authentication,
                                       RegisteredService service,
                                       ClientInfo clientInfo);
+
+    /**
+     * The name of this calculator, which identifies its score when the risk of an authentication attempt is explained.
+     *
+     * @return the name
+     */
+    default String getName() {
+        return getClass().getSimpleName();
+    }
+
+    /**
+     * How much this calculator counts towards the overall risk score, which is the weighted average of the scores of
+     * all calculators. A weight of zero keeps this calculator out of the overall score and its verdict, while its score
+     * is still reported when the risk is explained.
+     *
+     * @return the weight
+     */
+    default double getWeight() {
+        return 1;
+    }
 }
