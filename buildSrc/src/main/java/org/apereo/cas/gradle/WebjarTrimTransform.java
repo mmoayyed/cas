@@ -31,6 +31,9 @@ import java.util.zip.ZipOutputStream;
  * apply to the named WebJar only. License and notice files are always kept. Jars without such entries,
  * WebJars included, pass through untouched.
  *
+ * <p>CAS Initializr overlays apply a copy of these rules ({@code gradle/webjars.gradle}) to the WebJars their
+ * modules bring; change both together.
+ *
  * @author Misagh Moayyed
  * @since 8.1.0
  */

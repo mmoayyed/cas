@@ -46,6 +46,8 @@ Gradle build logic, CI workflows and native images are in the `cas-build-ci` ski
   `cas_common_messages.properties`; when a view starts using another file of a trimmed WebJar, relax its rule.
   License and notice files are always kept. Other jars pass through untouched; module POMs are unchanged, and an
   overlay's own copy of a WebJar wins over the war's (the freefair overlay spec uses `DuplicatesStrategy.EXCLUDE`).
+  CAS Initializr overlays (8.1+, on by default) trim the WebJars that their modules bring with a copy of these rules in
+  `app/src/main/resources/overlay/gradle/webjars.gradle.mustache` of cas-initializr; change both together.
 - Jackson 2 (`com.fasterxml.jackson` databind/core) is the `jackson2` bundle, not part of `jackson` (which every module
   gets): WebAuthn gets it from Yubico's POM, `core-scripting` carries it for the `com.fasterxml.jackson.databind`
   default import of Groovy scripts, and `grouper` carries it because it excludes Jackson 2 core from grouperClient.
