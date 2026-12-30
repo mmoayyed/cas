@@ -69,7 +69,7 @@ class OAuth20InvalidAuthorizationResponseBuilderTests extends AbstractOAuth20Tes
         val request = new MockHttpServletRequest();
         val claims = """
             {"client_id":"%s","redirect_uri":"%s"}""".formatted(service.getClientId(), REDIRECT_URI);
-        request.addParameter(OAuth20Constants.REQUEST, accessTokenJwtBuilder.getDefaultTokenCipherExecutor().encode(claims));
+        request.addParameter(OAuth20Constants.REQUEST, accessTokenJwtBuilder.getDefaultTokenCipherExecutor().encode(withRequestObjectClaims(service.getClientId(), claims)));
         request.addParameter(OAuth20Constants.CLIENT_ID, service.getClientId());
         request.addParameter(OAuth20Constants.REDIRECT_URI, OTHER_REDIRECT_URI);
         request.setAttribute(OAuth20Constants.ERROR, OAuth20Constants.UNSUPPORTED_RESPONSE_TYPE);
@@ -91,7 +91,7 @@ class OAuth20InvalidAuthorizationResponseBuilderTests extends AbstractOAuth20Tes
         val request = new MockHttpServletRequest();
         val claims = """
             {"client_id":"%s","redirect_uri":"%s","state":"from-request-object"}""".formatted(service.getClientId(), REDIRECT_URI);
-        request.addParameter(OAuth20Constants.REQUEST, accessTokenJwtBuilder.getDefaultTokenCipherExecutor().encode(claims));
+        request.addParameter(OAuth20Constants.REQUEST, accessTokenJwtBuilder.getDefaultTokenCipherExecutor().encode(withRequestObjectClaims(service.getClientId(), claims)));
         request.addParameter(OAuth20Constants.CLIENT_ID, service.getClientId());
         request.addParameter(OAuth20Constants.REDIRECT_URI, OTHER_REDIRECT_URI);
         request.addParameter(OAuth20Constants.STATE, "from-query");
@@ -102,7 +102,7 @@ class OAuth20InvalidAuthorizationResponseBuilderTests extends AbstractOAuth20Tes
         val withoutState = new MockHttpServletRequest();
         val stateless = """
             {"client_id":"%s","redirect_uri":"%s"}""".formatted(service.getClientId(), REDIRECT_URI);
-        withoutState.addParameter(OAuth20Constants.REQUEST, accessTokenJwtBuilder.getDefaultTokenCipherExecutor().encode(stateless));
+        withoutState.addParameter(OAuth20Constants.REQUEST, accessTokenJwtBuilder.getDefaultTokenCipherExecutor().encode(withRequestObjectClaims(service.getClientId(), stateless)));
         withoutState.addParameter(OAuth20Constants.CLIENT_ID, service.getClientId());
         withoutState.addParameter(OAuth20Constants.STATE, STATE);
         withoutState.setAttribute(OAuth20Constants.ERROR, OAuth20Constants.INVALID_REQUEST);

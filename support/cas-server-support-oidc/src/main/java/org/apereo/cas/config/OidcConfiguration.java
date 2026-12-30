@@ -242,9 +242,11 @@ class OidcConfiguration {
             @Qualifier(TicketRegistry.BEAN_NAME)
             final ObjectProvider<TicketRegistry> ticketRegistry,
             @Qualifier(TicketFactory.BEAN_NAME)
-            final ObjectProvider<TicketFactory> ticketFactory) {
+            final ObjectProvider<TicketFactory> ticketFactory,
+            @Qualifier(OidcIssuerService.BEAN_NAME)
+            final ObjectProvider<OidcIssuerService> oidcIssuerService) {
             return new OidcRequestParameterResolver(accessTokenJwtBuilder, oidcRequestObjectDecrypter, oauth20ClientSecretValidator,
-                ticketRegistry, ticketFactory);
+                ticketRegistry, ticketFactory, oidcIssuerService);
         }
 
         @Bean

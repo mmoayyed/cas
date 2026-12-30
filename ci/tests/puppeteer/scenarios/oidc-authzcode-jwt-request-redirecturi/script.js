@@ -1,13 +1,20 @@
 
 const cas = require("../../cas.js");
 const assert = require("assert");
+const jose = require("jose");
+const crypto = require("crypto");
+const fs = require("fs");
+const path = require("path");
+
+const ISSUER = "https://localhost:8443/cas/oidc";
+const REDIRECT_URI = "https://localhost:9859/anything/cas";
 
 (async () => {
     const browser = await cas.newBrowser(cas.browserOptions());
     const page = await cas.newPage(browser);
 
     const redirectUrl = "https://localhost:9859/anything/cas";
-    const request = "eyJhbGciOiJSUzI1NiIsInR5cCI6IkpXVCIsImtpZCI6IjEyMzQ1Njc4OTAiLCJvcmcuYXBlcmVvLmNhcy5zZXJ2aWNlcy5SZWdpc3RlcmVkU2VydmljZSI6IjIxMzMyNDg2MjEifQ.CnsKICAic3ViIjogImNhc3VzZXIiLAogICJzY29wZSI6ICJvcGVuaWQiLAogICJpc3MiOiAiaHR0cHM6Ly9jYXMuZXhhbXBsZS5vcmciLAogICJyZXNwb25zZV90eXBlIjogImNvZGUiLAogICJyZWRpcmVjdF91cmkiOiAiaHR0cHM6Ly9sb2NhbGhvc3Q6OTg1OS9hbnl0aGluZy9jYXMiLAogICJpYXQiOiAxNjQ2NzMxODE5LAogICJqdGkiOiAiZWVkY2Q5Y2ItNDA1MS00ODAyLWFmYWUtYmFkMzU1NDNiYjU3IiwKICAiY2xpZW50X2lkIjogImNsaWVudCIKfQo.x1LLYmH_8jAbdfiYlQ5hreI2IY3m2olGbBM4Hi2O5wUE_fRPhFD3Z_YsMbK4Qp9Us1aqn3VdYaEovnBzr0W37WJhzTysWId2cffajH_z9xF47DIlkc5PXWNeWo0g8N_lMvFWkcQQNw1inU8J9370-sGZXyJSggLmCcbNjWrWGvFKtSBLMY-v-_HSnFKCDq9LK6mLN9HFqzWG3GhDrcCtl8JIsd1JC44QSoJ4WsxWIoUtto_j6EFwNyMC_2xI6E68L9uAbFfknXz3siuzp9NN9_M_peRGKXigKrZg8et9ggsRHqSHj2j5T-P9FmaFDlJz-rmCHytKE0KgKiYBkWG9Cg";
+    const request = await signRequestObject();
     const url = `https://localhost:8443/cas/oidc/authorize?request=${request}&client_id=client&scope=openid&state=vIN1b0Y4Ck&nonce=1N9mqPO9ft&redirect_uri=https://unknown.net`;
 
     await cas.log(`Navigating to ${url}`);
@@ -55,3 +62,34 @@ const assert = require("assert");
 
     await cas.closeBrowser(browser);
 })();
+
+/**
+ * A request object of client, signed with the key of its registered key set, issued by the client and addressed to
+ * CAS as RFC 9101 asks, valid for five minutes and usable once. A claim given replaces the default one, and a claim given
+ * as undefined is left out.
+ *
+ * @param claims the claims to change
+ * @returns {Promise<string>} the request object
+ */
+async function signRequestObject(claims = {}) {
+    const key = JSON.parse(fs.readFileSync(path.join(__dirname, "client-signing-key.json"), "utf8"));
+    const now = Math.floor(Date.now() / 1000);
+    const payload = {
+        iss: "client",
+        aud: ISSUER,
+        client_id: "client",
+        response_type: "code",
+        scope: "openid",
+        redirect_uri: REDIRECT_URI,
+        iat: now,
+        exp: now + 300,
+        jti: crypto.randomUUID(),
+        ...claims
+    };
+    for (const name of Object.keys(payload).filter((claim) => payload[claim] === undefined)) {
+        delete payload[name];
+    }
+    return new jose.SignJWT(payload)
+        .setProtectedHeader({alg: "RS256", kid: key.kid})
+        .sign(await jose.importJWK(key, "RS256"));
+}

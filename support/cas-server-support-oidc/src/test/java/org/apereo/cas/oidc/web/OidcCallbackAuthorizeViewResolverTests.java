@@ -207,12 +207,12 @@ class OidcCallbackAuthorizeViewResolverTests extends AbstractOidcTests {
         registeredService.setClientSecrets(new ArrayList<>());
         registeredService.setClientSecret(RandomUtils.randomAlphanumeric(64));
         servicesManager.save(registeredService);
-        val claims = new JWTClaimsSet.Builder()
+        val claims = withRequestObjectClaims(registeredService.getClientId(), new JWTClaimsSet.Builder()
             .claim(OAuth20Constants.CLIENT_ID, registeredService.getClientId())
             .claim(OAuth20Constants.REDIRECT_URI, "https://client.example.org/cb")
             .claim(OAuth20Constants.STATE, "s1")
             .claim(OAuth20Constants.PROMPT, OidcConstants.PROMPT_NONE)
-            .build();
+            .build());
         val jwt = new SignedJWT(new JWSHeader(JWSAlgorithm.HS256), claims);
         jwt.sign(new MACSigner(registeredService.getClientSecret().getBytes(StandardCharsets.UTF_8)));
 

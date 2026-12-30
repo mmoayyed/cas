@@ -262,12 +262,19 @@ class OidcAuthorizeEndpointControllerTests {
                 .claim(OAuth20Constants.RESPONSE_TYPE, OAuth20ResponseTypes.CODE.getType())
                 .claim(OAuth20Constants.SCOPE, "openid profile")
                 .claim(OAuth20Constants.STATE, STATE)
+                .jwtID(UUID.randomUUID().toString())
                 .build();
             val authorizeUrl = "https://sso.example.org/cas/oidc/%s?client_id=%s&response_type=code&scope=openid&request=%s".formatted(
                 OidcConstants.AUTHORIZE_URL, id, signWithServiceKey(service, claims));
             val code = getIssuedCode(perform(authorizeUrl, seedAuthenticatedSession(id)), "https://oauth.example.org/request-object");
             assertEquals(List.of("https://oauth.example.org/request-object"),
                 code.getAuthentication().getAttributes().get(OAuth20Constants.REDIRECT_URI));
+
+            val reused = perform(authorizeUrl, seedAuthenticatedSession(id)).getResponse().getRedirectedUrl();
+            assertNotNull(reused);
+            val parameters = getQueryParameters(URI.create(reused));
+            assertEquals(OAuth20Constants.INVALID_REQUEST_OBJECT, parameters.get(OAuth20Constants.ERROR));
+            assertFalse(parameters.containsKey(OAuth20Constants.CODE));
         }
 
         @Test
@@ -486,7 +493,7 @@ class OidcAuthorizeEndpointControllerTests {
                 .key(jsonWebKey.getPrivateKey())
                 .algorithm(jsonWebKey.getAlgorithm())
                 .build()
-                .sign(JwtClaims.parse(claims.toString()));
+                .sign(JwtClaims.parse(withRequestObjectClaims(service.getClientId(), claims).toString()));
         }
 
         private record BrowserSession(MockHttpSession session, List<Cookie> cookies) {

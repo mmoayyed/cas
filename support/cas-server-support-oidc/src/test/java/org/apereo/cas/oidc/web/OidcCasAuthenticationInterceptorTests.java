@@ -204,10 +204,10 @@ class OidcCasAuthenticationInterceptorTests extends AbstractOidcTests {
         service.setClientSecrets(new ArrayList<>());
         service.setClientSecret(RandomUtils.randomAlphanumeric(64));
         servicesManager.save(service);
-        val claims = new JWTClaimsSet.Builder()
+        val claims = withRequestObjectClaims(service.getClientId(), new JWTClaimsSet.Builder()
             .claim(OAuth20Constants.CLIENT_ID, service.getClientId())
             .claim(OidcConstants.MAX_AGE, 0)
-            .build();
+            .build());
         val jwt = new SignedJWT(new JWSHeader(JWSAlgorithm.HS256), claims);
         jwt.sign(new MACSigner(service.getClientSecret().getBytes(StandardCharsets.UTF_8)));
         request.addParameter(OAuth20Constants.CLIENT_ID, service.getClientId());

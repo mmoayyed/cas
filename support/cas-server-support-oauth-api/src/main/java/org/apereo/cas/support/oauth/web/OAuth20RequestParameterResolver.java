@@ -24,6 +24,12 @@ public interface OAuth20RequestParameterResolver {
      * Default bean name.
      */
     String BEAN_NAME = "oauthRequestParameterResolver";
+
+    /**
+     * Request attribute that holds why the request object of the request is refused, once it was verified and its
+     * claims do not allow it to be used.
+     */
+    String REQUEST_OBJECT_ERROR = OAuth20RequestParameterResolver.class.getName() + ".requestObjectError";
     
     /**
      * Logger instance.

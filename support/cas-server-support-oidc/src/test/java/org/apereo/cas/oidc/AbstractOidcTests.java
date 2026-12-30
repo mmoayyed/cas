@@ -538,6 +538,23 @@ public abstract class AbstractOidcTests {
         oauthDistributedSessionStore.set(request, new MockHttpServletResponse(), OAuth20Constants.SESSION_ATTRIBUTE_AUTHENTICATED_PROFILE, profile);
     }
 
+    /**
+     * The claims of a request object with the claims CAS requires of every request object added (RFC 9101, section 4):
+     * issued by the client, addressed to CAS, as the OpenID provider and as the OAuth authorization server, and expiring
+     * in five minutes.
+     *
+     * @param clientId the client that issues the request object
+     * @param claims   the other claims
+     * @return the claims
+     */
+    protected JWTClaimsSet withRequestObjectClaims(final String clientId, final JWTClaimsSet claims) {
+        return new JWTClaimsSet.Builder(claims)
+            .issuer(clientId)
+            .audience(List.of(oidcIssuerService.determineIssuer(Optional.empty()), casProperties.getServer().getPrefix()))
+            .expirationTime(Date.from(Instant.now(Clock.systemUTC()).plusSeconds(300)))
+            .build();
+    }
+
     protected String randomServiceUrl() {
         return "https://app.example.org/%s".formatted(RandomUtils.randomAlphabetic(8));
     }

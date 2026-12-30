@@ -3,8 +3,11 @@ package org.apereo.cas.oidc.web;
 import module java.base;
 import org.apereo.cas.oidc.OidcConstants;
 import org.apereo.cas.oidc.discovery.OidcServerDiscoverySettingsFactory;
+import org.apereo.cas.oidc.issuer.OidcIssuerService;
 import org.apereo.cas.oidc.ticket.OidcPushedAuthorizationRequest;
 import org.apereo.cas.oidc.ticket.OidcPushedAuthorizationRequestFactory;
+import org.apereo.cas.oidc.util.OidcRequestSupport;
+import org.apereo.cas.services.OidcRegisteredService;
 import org.apereo.cas.services.RegisteredService;
 import org.apereo.cas.support.oauth.OAuth20Constants;
 import org.apereo.cas.support.oauth.services.OAuthRegisteredService;
@@ -48,15 +51,54 @@ public class OidcRequestParameterResolver extends DefaultOAuth20RequestParameter
 
     private final ObjectProvider<TicketFactory> ticketFactory;
 
+    private final ObjectProvider<OidcIssuerService> issuerService;
+
     public OidcRequestParameterResolver(final JwtBuilder jwtBuilder, final OidcRequestObjectDecrypter requestObjectDecrypter,
                                         final OAuth20ClientSecretValidator clientSecretValidator,
                                         final ObjectProvider<TicketRegistry> ticketRegistry,
-                                        final ObjectProvider<TicketFactory> ticketFactory) {
+                                        final ObjectProvider<TicketFactory> ticketFactory,
+                                        final ObjectProvider<OidcIssuerService> issuerService) {
         super(jwtBuilder);
         this.requestObjectDecrypter = requestObjectDecrypter;
         this.clientSecretValidator = clientSecretValidator;
         this.ticketRegistry = ticketRegistry;
         this.ticketFactory = ticketFactory;
+        this.issuerService = issuerService;
+    }
+
+    /**
+     * A signed authentication request at the CIBA endpoint is checked by that endpoint, against the stricter rules of
+     * CIBA Core (section 7.1.1); request objects of other endpoints are checked here.
+     *
+     * @param request           the request
+     * @param registeredService the registered service of the client, if known
+     * @param clientId          the client id parameter of the request
+     * @param claims            the claims of the request object
+     * @return the reason the request object is refused, or null when it may be used
+     */
+    @Override
+    protected @Nullable String validateRequestObjectClaims(final HttpServletRequest request,
+                                                           final @Nullable RegisteredService registeredService,
+                                                           final String clientId, final JWTClaimsSet claims) {
+        return OidcRequestSupport.isRequestForEndpoint(request, OidcConstants.CIBA_URL)
+            ? null
+            : super.validateRequestObjectClaims(request, registeredService, clientId, claims);
+    }
+
+    /**
+     * A request object is addressed to the issuer of CAS as an OpenID provider, as the client sees it (RFC 9101,
+     * section 4).
+     *
+     * @param request           the request
+     * @param registeredService the registered service of the client, if known
+     * @return the audiences
+     */
+    @Override
+    protected Set<String> getRequestObjectAudiences(final HttpServletRequest request, final @Nullable RegisteredService registeredService) {
+        val service = registeredService instanceof final OidcRegisteredService oidcService ? Optional.of(oidcService) : Optional.<OidcRegisteredService>empty();
+        return Optional.ofNullable(issuerService.getIfAvailable())
+            .map(issuers -> Set.of(issuers.determineIssuer(service)))
+            .orElseGet(() -> super.getRequestObjectAudiences(request, registeredService));
     }
 
     /**

@@ -495,6 +495,10 @@ These numbers come from single runs on one machine and show orders of magnitude 
 ### OAuth & OpenID Connect
 {: data-area="oidc"}
 
+- {: .action data-area="oidc"} [Request objects](../authentication/OIDC-Authentication-JWKS-Clients.html#request-objects)
+  sent to the authorization and pushed authorization endpoints must carry `iss` (the client), `aud` (the issuer of CAS)
+  and an `exp` no more than an hour away, and a request object with a `jti` can be used once. Others are refused with
+  `invalid_request_object`; clients that send bare request objects must add these claims.
 - {: .fixed data-area="oidc"} The [JWT bearer grant](../authentication/OIDC-Authentication-JWT-Bearer.html) is refused with
   `unauthorized_client` for an application whose supported grant types leave it out. An application registered from a
   client ID metadata document could otherwise sign an assertion with its own keys and obtain tokens for any user.

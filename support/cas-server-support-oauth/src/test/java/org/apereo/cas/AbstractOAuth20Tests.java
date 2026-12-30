@@ -88,6 +88,7 @@ import org.apereo.cas.util.serialization.ComponentSerializationPlanConfigurer;
 import org.apereo.cas.util.serialization.JacksonObjectMapperFactory;
 import org.apereo.cas.util.spring.boot.SpringBootTestAutoConfigurations;
 import org.apereo.cas.web.CasSessionStore;
+import com.nimbusds.jwt.JWTClaimNames;
 import lombok.extern.slf4j.Slf4j;
 import lombok.val;
 import org.apache.commons.lang3.StringUtils;
@@ -851,6 +852,22 @@ public abstract class AbstractOAuth20Tests {
 
     protected void storeProfileIntoSession(final HttpServletRequest request, final OAuth20UserProfile profile) {
         oauthDistributedSessionStore.set(request, new MockHttpServletResponse(), OAuth20Constants.SESSION_ATTRIBUTE_AUTHENTICATED_PROFILE, profile);
+    }
+
+    /**
+     * The claims of a request object, as JSON, with the claims CAS requires of every request object added (RFC 9101,
+     * section 4): issued by the client, addressed to CAS and expiring in five minutes.
+     *
+     * @param clientId the client that issues the request object
+     * @param claims   the other claims, as JSON
+     * @return the claims, as JSON
+     */
+    protected String withRequestObjectClaims(final String clientId, final String claims) {
+        val values = new LinkedHashMap<String, Object>(MAPPER.readValue(claims, Map.class));
+        values.put(JWTClaimNames.ISSUER, clientId);
+        values.put(JWTClaimNames.AUDIENCE, casProperties.getServer().getPrefix());
+        values.put(JWTClaimNames.EXPIRATION_TIME, Instant.now(Clock.systemUTC()).plusSeconds(300).getEpochSecond());
+        return MAPPER.writeValueAsString(values);
     }
 
     @TestConfiguration(value = "OAuth20TestConfiguration", proxyBeanMethods = false)

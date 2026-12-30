@@ -1,6 +1,7 @@
 package org.apereo.cas.support.oauth.web;
 
 import module java.base;
+import org.apereo.cas.configuration.support.Beans;
 import org.apereo.cas.services.RegisteredService;
 import org.apereo.cas.support.oauth.OAuth20Constants;
 import org.apereo.cas.support.oauth.OAuth20GrantTypes;
@@ -38,6 +39,11 @@ import jakarta.servlet.http.HttpServletRequest;
 @RequiredArgsConstructor
 @Slf4j
 public class DefaultOAuth20RequestParameterResolver implements OAuth20RequestParameterResolver {
+    /**
+     * How long a request object may be valid at most, from its {@code nbf}, else its {@code iat}, else its receipt.
+     */
+    public static final Duration MAX_REQUEST_OBJECT_LIFETIME = Duration.ofMinutes(60);
+
     private static final ObjectMapper MAPPER = JacksonObjectMapperFactory.builder()
         .singleArrayElementUnwrapped(true).build().toObjectMapper();
 
@@ -173,10 +179,79 @@ public class DefaultOAuth20RequestParameterResolver implements OAuth20RequestPar
             LOGGER.warn("Request object is for client [{}], not for client [{}] of the request", jwt.getClaim(OAuth20Constants.CLIENT_ID), id);
             return null;
         }
+        val error = jwt == null ? null : validateRequestObjectClaims(request, service, id, jwt);
+        if (error != null) {
+            LOGGER.warn("Request object of client [{}] is refused: [{}]", id, error);
+            request.setAttribute(REQUEST_OBJECT_ERROR, error);
+            return null;
+        }
         if (jwt != null) {
             request.setAttribute(UnpackedJwtRequest.class.getName(), new UnpackedJwtRequest(jwtRequest, jwt));
         }
         return jwt;
+    }
+
+    /**
+     * Why the claims of a verified request object do not allow it to be used (RFC 9101, sections 4 and 10.8; FAPI 2.0
+     * Message Signing, section 5.3.2): it must be issued by the client of the request ({@code iss}), be addressed to CAS
+     * ({@code aud} must name one of {@link #getRequestObjectAudiences(HttpServletRequest, RegisteredService)}), and expire
+     * ({@code exp}) no more than {@link #MAX_REQUEST_OBJECT_LIFETIME} after it becomes valid, which is its {@code nbf},
+     * else its {@code iat}, else now. It must not have expired, and neither {@code nbf} nor {@code iat} may lie in the
+     * future, with the allowed clock skew either way. When the request names no client, {@code iss} must be the
+     * {@code client_id} of the request object, and when that names no single client either, {@code iss} only has to be
+     * present.
+     *
+     * @param request           the request
+     * @param registeredService the registered service of the client, if known
+     * @param clientId          the client id parameter of the request
+     * @param claims            the claims of the request object
+     * @return the reason the request object is refused, or null when it may be used
+     */
+    protected @Nullable String validateRequestObjectClaims(final HttpServletRequest request,
+                                                           final @Nullable RegisteredService registeredService,
+                                                           final String clientId, final JWTClaimsSet claims) {
+        val client = StringUtils.defaultIfBlank(clientId,
+            claims.getClaim(OAuth20Constants.CLIENT_ID) instanceof final String claimed ? claimed : StringUtils.EMPTY);
+        if (StringUtils.isBlank(claims.getIssuer())) {
+            return "Request object must name its issuer (iss)";
+        }
+        if (StringUtils.isNotBlank(client) && !client.equals(claims.getIssuer())) {
+            return "Request object must be issued (iss) by client " + client;
+        }
+        val audiences = getRequestObjectAudiences(request, registeredService);
+        if (claims.getAudience() == null || claims.getAudience().stream().noneMatch(audiences::contains)) {
+            return "Request object must be addressed (aud) to " + String.join(" or ", audiences);
+        }
+        val skew = Beans.newDuration(jwtBuilder.getCasProperties().getAuthn().getOidc().getCore().getSkew());
+        val now = Instant.now(Clock.systemUTC());
+        if (claims.getExpirationTime() == null || !claims.getExpirationTime().toInstant().plus(skew).isAfter(now)) {
+            return "Request object has no expiration (exp) or has expired";
+        }
+        if (claims.getNotBeforeTime() != null && claims.getNotBeforeTime().toInstant().minus(skew).isAfter(now)) {
+            return "Request object is not valid yet (nbf)";
+        }
+        if (claims.getIssueTime() != null && claims.getIssueTime().toInstant().minus(skew).isAfter(now)) {
+            return "Request object is issued (iat) in the future";
+        }
+        val validFrom = Optional.ofNullable(claims.getNotBeforeTime()).or(() -> Optional.ofNullable(claims.getIssueTime()))
+            .map(Date::toInstant).orElse(now);
+        if (claims.getExpirationTime().toInstant().isAfter(validFrom.plus(MAX_REQUEST_OBJECT_LIFETIME))) {
+            return "Request object may be valid for %s minutes at most".formatted(MAX_REQUEST_OBJECT_LIFETIME.toMinutes());
+        }
+        return null;
+    }
+
+    /**
+     * The audiences a request object may be addressed to: the issuer of CAS as an OAuth authorization server, which is
+     * the CAS server prefix, or the base URL of its OAuth endpoints.
+     *
+     * @param request           the request
+     * @param registeredService the registered service of the client, if known
+     * @return the audiences
+     */
+    protected Set<String> getRequestObjectAudiences(final HttpServletRequest request, final @Nullable RegisteredService registeredService) {
+        val prefix = jwtBuilder.getCasProperties().getServer().getPrefix();
+        return new LinkedHashSet<>(List.of(prefix, StringUtils.removeEnd(prefix, "/") + OAuth20Constants.BASE_OAUTH20_URL));
     }
 
     /**

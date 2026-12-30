@@ -29,15 +29,15 @@ import static org.mockito.Mockito.*;
 @Tag("OAuth")
 class DefaultOAuth20RequestParameterResolverTests extends AbstractOidcTests {
 
-    private static JWTClaimsSet getRequestObjectClaims() {
-        return new JWTClaimsSet.Builder().subject("cas")
+    private JWTClaimsSet getRequestObjectClaims() {
+        return withRequestObjectClaims("client1", new JWTClaimsSet.Builder().subject("cas")
             .claim("scope", new String[]{"openid", "profile"})
             .claim("response", "code")
             .claim("client_id", List.of("client1", "client2"))
-            .build();
+            .build());
     }
 
-    private static MockHttpServletRequest getUnsignedJwtRequest() {
+    private MockHttpServletRequest getUnsignedJwtRequest() {
         val request = new MockHttpServletRequest();
         request.addParameter(OAuth20Constants.REQUEST, new PlainJWT(getRequestObjectClaims()).serialize());
         return request;
@@ -55,6 +55,7 @@ class DefaultOAuth20RequestParameterResolverTests extends AbstractOidcTests {
         val claims = PlainJWT.parse(request.getParameter(OAuth20Constants.REQUEST)).getJWTClaimsSet();
         val jwtBuilder = mock(JwtBuilder.class);
         when(jwtBuilder.getServicesManager()).thenReturn(servicesManager);
+        when(jwtBuilder.getCasProperties()).thenReturn(casProperties);
         when(jwtBuilder.unpack(any(Optional.class), anyString())).thenReturn(claims);
         val resolver = new DefaultOAuth20RequestParameterResolver(jwtBuilder);
 
@@ -159,13 +160,12 @@ class DefaultOAuth20RequestParameterResolverTests extends AbstractOidcTests {
     @Test
     void verifyRequestAsSignedJwt() throws Exception {
         val service = getOidcRegisteredService("whatever");
-        val claims = new JWTClaimsSet.Builder()
+        val claims = withRequestObjectClaims(service.getClientId(), new JWTClaimsSet.Builder()
             .subject("cas")
             .claim("scope", new String[]{"openid", "profile"})
-            .claim("aud", "https://server.example.com")
             .claim("client_notification_token", UUID.randomUUID().toString())
             .claim("client_id", List.of(service.getClientId()))
-            .build();
+            .build());
         servicesManager.save(service);
 
         val signedJwt = signWithServiceKey(service, claims);
@@ -176,6 +176,6 @@ class DefaultOAuth20RequestParameterResolverTests extends AbstractOidcTests {
         val scopes = oauthRequestParameterResolver.resolveRequestParameter(request, OAuth20Constants.SCOPE, List.class).orElseThrow();
         assertEquals(2, Objects.requireNonNull(scopes).size());
         val aud = oauthRequestParameterResolver.resolveRequestParameter(request, "aud", List.class).orElseThrow();
-        assertEquals(1, Objects.requireNonNull(aud).size());
+        assertEquals(2, Objects.requireNonNull(aud).size());
     }
 }

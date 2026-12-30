@@ -68,6 +68,36 @@ Client secrets are checked for expiry and decoded the same way as when the appli
 Request objects must be signed: an unsigned request object, whose algorithm is `none`, carries no proof of who sent it
 and is refused with `invalid_request_object`, and discovery does not advertise `none` for request objects.
 
+A request object sent to the authorization or the pushed authorization endpoint must also say who issued it, to whom,
+and until when, as [RFC 9101](https://www.rfc-editor.org/rfc/rfc9101#section-4) and
+[FAPI 2.0](https://openid.net/specs/fapi-message-signing-2_0.html) ask; otherwise it is refused with
+`invalid_request_object`, whose description says why:
+
+- `iss` must be the client id of the application.
+- `aud` must name the issuer of CAS.
+- `exp` must be present and not passed, and no more than 60 minutes after `nbf`, else `iat`, else the time CAS receives
+  the request object.
+- `nbf` and `iat`, when present, must not lie in the future.
+- A request object with a `jti` can be used once: once an authorization response is sent for it, or a `request_uri` is
+  issued for it, the same request object is refused. It may still come back to CAS while the user signs in or approves
+  the request.
+
+The allowed clock skew applies to every time. For example:
+
+```json
+{
+  "iss": "client",
+  "aud": "https://sso.example.org/cas/oidc",
+  "client_id": "client",
+  "response_type": "code",
+  "scope": "openid profile",
+  "redirect_uri": "https://app.example.org/callback",
+  "iat": 1798650000,
+  "exp": 1798650300,
+  "jti": "7f6a1c0e-2b65-4f3e-9b2a-8a3c1d5e9f10"
+}
+```
+
 ## Dynamic JWKS Registration
 
 CAS does allow client applications and relying parties to register their JWKS dynamically separately and outside

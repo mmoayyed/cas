@@ -70,7 +70,7 @@ class DefaultOidcRequestParameterResolverTests extends AbstractOidcTests {
         val request = new MockHttpServletRequest();
         request.addParameter(OAuth20Constants.SCOPE, "openid UniversityDegree UnknownScope");
         val scopes = new OidcRequestParameterResolver(jwtBuilder, mock(OidcRequestObjectDecrypter.class), mock(OAuth20ClientSecretValidator.class),
-            new DirectObjectProvider<>(ticketRegistry), new DirectObjectProvider<>(defaultTicketFactory))
+            new DirectObjectProvider<>(ticketRegistry), new DirectObjectProvider<>(defaultTicketFactory), new DirectObjectProvider<>(oidcIssuerService))
             .resolveRequestScopes(request);
         assertEquals(Set.of(OidcConstants.StandardScopes.OPENID.getScope(), "UniversityDegree"), scopes);
     }
@@ -86,11 +86,12 @@ class DefaultOidcRequestParameterResolverTests extends AbstractOidcTests {
 
         val payload = JwtBuilder.JwtRequest.builder()
             .registeredService(Optional.of(registeredService))
-            .serviceAudience(Set.of(UUID.randomUUID().toString()))
-            .issuer("https://cas.example.org")
+            .serviceAudience(Set.of(oidcIssuerService.determineIssuer(Optional.empty())))
+            .issuer(registeredService.getClientId())
             .jwtId(UUID.randomUUID().toString())
             .subject("casuser")
             .issueDate(new Date())
+            .validUntilDate(Date.from(Instant.now(Clock.systemUTC()).plusSeconds(300)))
             .attributes(Map.of(OAuth20Constants.SCOPE, List.of(OidcConstants.StandardScopes.OPENID.getScope()),
                 OAuth20Constants.REDIRECT_URI, List.of("https://apereo.github.io"),
                 OAuth20Constants.RESPONSE_TYPE, List.of("code"),
@@ -194,7 +195,7 @@ class DefaultOidcRequestParameterResolverTests extends AbstractOidcTests {
         when(validator.getCipherExecutor()).thenReturn(CipherExecutor.noOpOfSerializableToString());
         when(validator.isClientSecretExpired(any(), any())).thenReturn(Boolean.FALSE);
         val resolver = new OidcRequestParameterResolver(oidcAccessTokenJwtBuilder, mock(OidcRequestObjectDecrypter.class), validator,
-            new DirectObjectProvider<>(ticketRegistry), new DirectObjectProvider<>(defaultTicketFactory));
+            new DirectObjectProvider<>(ticketRegistry), new DirectObjectProvider<>(defaultTicketFactory), new DirectObjectProvider<>(oidcIssuerService));
         assertTrue(resolver.isRequestObjectVerified(requestWith(service.getClientId(), requestObject)));
 
         when(validator.isClientSecretExpired(any(), any())).thenReturn(Boolean.TRUE);
@@ -390,13 +391,13 @@ class DefaultOidcRequestParameterResolverTests extends AbstractOidcTests {
             .orElseThrow();
     }
 
-    private static String signWithSecret(final JWSAlgorithm algorithm, final String secret, final String clientId) throws Exception {
+    private String signWithSecret(final JWSAlgorithm algorithm, final String secret, final String clientId) throws Exception {
         val jwt = new SignedJWT(new JWSHeader(algorithm), requestObjectClaims(clientId));
         jwt.sign(new MACSigner(secret.getBytes(StandardCharsets.UTF_8)));
         return jwt.serialize();
     }
 
-    private static String signWithShortSecret(final String secret, final String clientId) throws Exception {
+    private String signWithShortSecret(final String secret, final String clientId) throws Exception {
         val input = Base64URL.encode(new JWSHeader(JWSAlgorithm.HS512).toString()) + "." + Base64URL.encode(requestObjectClaims(clientId).toString());
         val mac = Mac.getInstance("HmacSHA512");
         mac.init(new SecretKeySpec(secret.getBytes(StandardCharsets.UTF_8), "HmacSHA512"));
@@ -410,12 +411,12 @@ class DefaultOidcRequestParameterResolverTests extends AbstractOidcTests {
         return request;
     }
 
-    private static JWTClaimsSet requestObjectClaims(final String clientId) {
-        return new JWTClaimsSet.Builder()
+    private JWTClaimsSet requestObjectClaims(final String clientId) {
+        return withRequestObjectClaims(clientId, new JWTClaimsSet.Builder()
             .subject("cas")
             .claim(OAuth20Constants.SCOPE, List.of(OidcConstants.StandardScopes.OPENID.getScope(), OidcConstants.StandardScopes.PROFILE.getScope()))
             .claim(OAuth20Constants.CLIENT_ID, clientId)
-            .build();
+            .build());
     }
 
     private static String encrypt(final String payload, final PublicJsonWebKey key) throws Exception {

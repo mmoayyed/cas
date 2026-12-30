@@ -4,6 +4,7 @@ import module java.base;
 import org.apereo.cas.oidc.OidcConfigurationContext;
 import org.apereo.cas.oidc.OidcConstants;
 import org.apereo.cas.support.oauth.OAuth20Constants;
+import org.apereo.cas.support.oauth.services.OAuthRegisteredService;
 import org.apereo.cas.support.oauth.util.OAuth20Utils;
 import org.apereo.cas.util.LoggingUtils;
 import com.nimbusds.oauth2.sdk.dpop.verifiers.InvalidDPoPNonceException;
@@ -50,6 +51,22 @@ public class OidcPushedAuthorizeEndpointController extends OidcAuthorizeEndpoint
         }
         val keyBindingError = verifyProofOfPossessionKey(request, response);
         return keyBindingError != null ? keyBindingError : super.handleRequest(request, response);
+    }
+
+    /**
+     * A pushed request object used before is answered with {@code invalid_request_object} in the body of the response,
+     * as every error of the pushed authorization endpoint is (RFC 9126, section 2.3).
+     *
+     * @param registeredService the registered service of the client
+     * @param request           the request
+     * @param response          the response
+     * @return the model and view
+     */
+    @Override
+    protected ModelAndView refuseReusedRequestObject(final OAuthRegisteredService registeredService,
+                                                     final HttpServletRequest request,
+                                                     final HttpServletResponse response) {
+        return OAuth20Utils.writeError(response, OAuth20Constants.INVALID_REQUEST_OBJECT, REUSED_REQUEST_OBJECT);
     }
 
     /**

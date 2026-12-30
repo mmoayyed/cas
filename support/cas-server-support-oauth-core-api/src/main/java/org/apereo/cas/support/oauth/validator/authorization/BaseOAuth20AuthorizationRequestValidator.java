@@ -77,7 +77,8 @@ public abstract class BaseOAuth20AuthorizationRequestValidator implements OAuth2
     }
 
     /**
-     * A request object that cannot be decrypted or verified refuses the request with {@code invalid_request_object}
+     * A request object that cannot be decrypted or verified, or whose claims do not allow it to be used, refuses the
+     * request with {@code invalid_request_object}
      * (OpenID Connect Core 1.0, section 6.3.2; RFC 9101, section 6.3), sent to the redirect URI already checked
      * against the service, instead of letting the request continue on its query parameters alone.
      *
@@ -86,7 +87,9 @@ public abstract class BaseOAuth20AuthorizationRequestValidator implements OAuth2
      */
     private boolean verifyRequestObject(final HttpServletRequest request) {
         if (!requestParameterResolver.isRequestObjectVerified(request)) {
-            setErrorDetails(request, OAuth20Constants.INVALID_REQUEST_OBJECT, "Request object cannot be decrypted or verified", true);
+            val reason = Objects.toString(request.getAttribute(OAuth20RequestParameterResolver.REQUEST_OBJECT_ERROR),
+                "Request object cannot be decrypted or verified");
+            setErrorDetails(request, OAuth20Constants.INVALID_REQUEST_OBJECT, reason, true);
             return false;
         }
         return true;

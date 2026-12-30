@@ -40,3 +40,15 @@ Part of the `cas-oauth-oidc` skill; read its SKILL.md first.
   to sign with an `ES*` algorithm of another curve ("expects a key using P-521 but was P-256").
 - Use `OidcIssuerService.determineIssuer(Optional.empty())` (strips the trailing slash) for identifiers others compare
   to the entity id (OID4VP `openid_federation:` client id); the raw `cas.authn.oidc.core.issuer` may end with `/`.
+- Request object claims (authorize and PAR, OAuth and OIDC; `DefaultOAuth20RequestParameterResolver.validateRequestObjectClaims`,
+  run in `unpackJwtRequest` once the object verifies; the OIDC resolver skips the CIBA endpoint, which applies its own
+  stricter CIBA Core 7.1.1 checks and error messages): `iss` = client, `aud` names CAS (OIDC: `OidcIssuerService` for the
+  client; plain OAuth: server prefix or `/oauth2.0`), `exp` required and at most `MAX_REQUEST_OBJECT_LIFETIME` (60 min)
+  after `nbf`, else `iat`, else now; `nbf`/`iat` not in the future; skew from `cas.authn.oidc.core.skew`. The reason goes
+  to `REQUEST_OBJECT_ERROR` and becomes the `invalid_request_object` description. Pushed objects re-read at authorize
+  (`resolveJwtRequestParameter(String, service, …)`) are not re-checked. A `jti` is one-time: consumed in
+  `OAuth20AuthorizeEndpointController.buildAuthorizationForRequest` (TST `OAuthRequestObject:<client>:<sha256(jti)>`), not at
+  validation, so login/consent re-entry still works; PAR answers a reused one with 400 JSON
+  (`OidcPushedAuthorizeEndpointController.refuseReusedRequestObject`). Test fixtures: `withRequestObjectClaims` in
+  `AbstractOAuth20Tests` (JSON) and `AbstractOidcTests` (`JWTClaimsSet`); puppeteer `oidc-authzcode-jwt-request-*` sign at
+  runtime with `client-signing-key.json`.

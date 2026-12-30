@@ -8,6 +8,7 @@ import org.apereo.cas.oidc.ticket.OidcPushedAuthorizationRequest;
 import org.apereo.cas.support.oauth.OAuth20Constants;
 import org.apereo.cas.support.oauth.OAuth20ResponseTypes;
 import org.apereo.cas.util.CollectionUtils;
+import org.apereo.cas.util.RandomUtils;
 import com.jayway.jsonpath.JsonPath;
 import com.nimbusds.jose.JOSEObjectType;
 import com.nimbusds.jose.JWSAlgorithm;
@@ -34,6 +35,7 @@ import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.http.HttpHeaders;
 import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.web.servlet.ResultActions;
+import static org.hamcrest.Matchers.containsString;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
@@ -138,6 +140,68 @@ class OidcPushedAuthorizeEndpointControllerTests extends AbstractOidcTests {
             .andExpect(status().isBadRequest())
             .andExpect(jsonPath("$.error").value(OAuth20Constants.INVALID_REQUEST_OBJECT))
             .andExpect(jsonPath("$.request_uri").doesNotExist());
+    }
+
+    /**
+     * A pushed request object must be issued by the client, be addressed to CAS and expire no more than an hour after it
+     * becomes valid (RFC 9101, section 4; FAPI 2.0 Message Signing, section 5.3.2), and its {@code jti} can be used once.
+     *
+     * @throws Exception the exception
+     */
+    @Test
+    void verifyPostWithRequestObjectClaims() throws Exception {
+        val id = UUID.randomUUID().toString();
+        val service = getOidcRegisteredService(id);
+        service.setBypassApprovalPrompt(true);
+        service.setClientSecrets(new ArrayList<>());
+        service.setClientSecret(RandomUtils.randomAlphanumeric(64));
+        servicesManager.save(service);
+        val valid = withRequestObjectClaims(id, new JWTClaimsSet.Builder()
+            .claim(OAuth20Constants.CLIENT_ID, id)
+            .claim(OAuth20Constants.REDIRECT_URI, "https://oauth.example.org/")
+            .claim(OAuth20Constants.RESPONSE_TYPE, OAuth20ResponseTypes.CODE.getType())
+            .jwtID(UUID.randomUUID().toString())
+            .build());
+        val requestObject = signWithClientSecret(service.getClientSecret(), valid);
+        pushRequestObject(id, service.getClientSecret(), requestObject)
+            .andExpect(status().isCreated())
+            .andExpect(jsonPath("$.request_uri").exists());
+        pushRequestObject(id, service.getClientSecret(), requestObject)
+            .andExpect(status().isBadRequest())
+            .andExpect(jsonPath("$.error").value(OAuth20Constants.INVALID_REQUEST_OBJECT))
+            .andExpect(jsonPath("$.request_uri").doesNotExist());
+
+        val now = Instant.now(Clock.systemUTC());
+        val refused = Map.of(
+            "(exp)", new JWTClaimsSet.Builder(valid).expirationTime(null),
+            "expired", new JWTClaimsSet.Builder(valid).expirationTime(Date.from(now.minusSeconds(300))),
+            "60 minutes", new JWTClaimsSet.Builder(valid).expirationTime(Date.from(now.plus(Duration.ofHours(2)))),
+            "(nbf)", new JWTClaimsSet.Builder(valid).notBeforeTime(Date.from(now.plusSeconds(600))),
+            "(aud)", new JWTClaimsSet.Builder(valid).audience("https://other.example.org"),
+            "(iss)", new JWTClaimsSet.Builder(valid).issuer("other-client"));
+        for (val entry : refused.entrySet()) {
+            val claims = entry.getValue().jwtID(UUID.randomUUID().toString()).build();
+            pushRequestObject(id, service.getClientSecret(), signWithClientSecret(service.getClientSecret(), claims))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error").value(OAuth20Constants.INVALID_REQUEST_OBJECT))
+                .andExpect(jsonPath("$.error_description").value(containsString(entry.getKey())));
+        }
+    }
+
+    private ResultActions pushRequestObject(final String clientId, final String clientSecret, final String requestObject) throws Exception {
+        return mockMvc.perform(post("/cas/oidc/" + OidcConstants.PUSHED_AUTHORIZE_URL)
+            .param(OAuth20Constants.CLIENT_ID, clientId)
+            .param(OAuth20Constants.CLIENT_SECRET, clientSecret)
+            .param(OAuth20Constants.REDIRECT_URI, "https://oauth.example.org/")
+            .param(OAuth20Constants.RESPONSE_TYPE, OAuth20ResponseTypes.CODE.getType())
+            .param(OAuth20Constants.REQUEST, requestObject)
+            .with(withHttpRequestProcessor()));
+    }
+
+    private static String signWithClientSecret(final String secret, final JWTClaimsSet claims) throws Exception {
+        val jwt = new SignedJWT(new JWSHeader(JWSAlgorithm.HS256), claims);
+        jwt.sign(new MACSigner(secret.getBytes(StandardCharsets.UTF_8)));
+        return jwt.serialize();
     }
 
     @Test

@@ -58,9 +58,20 @@ class OAuth20AuthorizationCodeResponseTypeAuthorizationRequestValidatorTests ext
         assertEquals(OAuth20Constants.INVALID_REQUEST_OBJECT, request.getAttribute(OAuth20Constants.ERROR));
 
         val signedRequest = new MockHttpServletRequest();
-        signedRequest.setParameter(OAuth20Constants.REQUEST, configurationContext.getAccessTokenJwtBuilder().getDefaultTokenCipherExecutor().encode(claims));
+        signedRequest.setParameter(OAuth20Constants.REQUEST,
+            configurationContext.getAccessTokenJwtBuilder().getDefaultTokenCipherExecutor().encode(withRequestObjectClaims(clientId, claims)));
         assertTrue(validator.supports(signedRequest, response));
         assertTrue(validator.validate(signedRequest, response));
+
+        val bareRequest = new MockHttpServletRequest();
+        bareRequest.setParameter(OAuth20Constants.REQUEST,
+            configurationContext.getAccessTokenJwtBuilder().getDefaultTokenCipherExecutor().encode(claims));
+        bareRequest.setParameter(OAuth20Constants.CLIENT_ID, clientId);
+        bareRequest.setParameter(OAuth20Constants.REDIRECT_URI, "https://staging.certification.openid.net/test/a/CAS/callback");
+        bareRequest.setParameter(OAuth20Constants.RESPONSE_TYPE, OAuth20ResponseTypes.CODE.getType());
+        assertFalse(validator.supports(bareRequest, response));
+        assertEquals(OAuth20Constants.INVALID_REQUEST_OBJECT, bareRequest.getAttribute(OAuth20Constants.ERROR));
+        assertTrue(bareRequest.getAttribute(OAuth20Constants.ERROR_DESCRIPTION).toString().contains("(iss)"));
     }
 
     @Test

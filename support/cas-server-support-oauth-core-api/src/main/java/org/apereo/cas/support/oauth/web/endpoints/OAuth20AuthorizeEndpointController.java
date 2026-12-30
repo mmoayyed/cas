@@ -8,6 +8,7 @@ import org.apereo.cas.authentication.DefaultAuthenticationBuilder;
 import org.apereo.cas.authentication.PreventedException;
 import org.apereo.cas.authentication.principal.Principal;
 import org.apereo.cas.authentication.principal.Service;
+import org.apereo.cas.configuration.support.Beans;
 import org.apereo.cas.services.RegisteredServiceAccessStrategyUtils;
 import org.apereo.cas.support.oauth.OAuth20Constants;
 import org.apereo.cas.support.oauth.OAuth20GrantTypes;
@@ -16,16 +17,25 @@ import org.apereo.cas.support.oauth.events.OAuth20AuthorizationResponseEvent;
 import org.apereo.cas.support.oauth.profile.OAuth20UserProfile;
 import org.apereo.cas.support.oauth.services.OAuthRegisteredService;
 import org.apereo.cas.support.oauth.util.OAuth20Utils;
+import org.apereo.cas.support.oauth.web.DefaultOAuth20RequestParameterResolver;
 import org.apereo.cas.support.oauth.web.response.OAuth20AuthorizationRequest;
 import org.apereo.cas.support.oauth.web.response.accesstoken.ext.AccessTokenRequestContext;
 import org.apereo.cas.support.oauth.web.response.callback.OAuth20AuthorizationResponseBuilder;
 import org.apereo.cas.support.oauth.web.response.callback.OAuth20ResponseModeFactory;
+import org.apereo.cas.ticket.ExpirationPolicy;
+import org.apereo.cas.ticket.InvalidTicketException;
 import org.apereo.cas.ticket.TicketGrantingTicket;
+import org.apereo.cas.ticket.TransientSessionTicket;
+import org.apereo.cas.ticket.TransientSessionTicketFactory;
+import org.apereo.cas.ticket.expiration.HardTimeoutExpirationPolicy;
 import org.apereo.cas.util.CollectionUtils;
+import org.apereo.cas.util.DigestUtils;
 import org.apereo.cas.util.JsonUtils;
 import org.apereo.cas.util.LoggingUtils;
+import org.apereo.cas.util.function.FunctionUtils;
 import org.apereo.cas.util.http.HttpRequestUtils;
 import org.apereo.cas.util.spring.beans.BeanSupplier;
+import com.nimbusds.jwt.JWTClaimNames;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import lombok.extern.slf4j.Slf4j;
@@ -53,6 +63,13 @@ import jakarta.servlet.http.HttpServletResponse;
 @Slf4j
 @Tag(name = "OAuth")
 public class OAuth20AuthorizeEndpointController<T extends OAuth20ConfigurationContext> extends BaseOAuth20Controller<T> {
+    /**
+     * Description of the error that refuses a request object used before.
+     */
+    protected static final String REUSED_REQUEST_OBJECT = "Request object (jti) has already been used";
+
+    private static final String REQUEST_OBJECT_TICKET_PREFIX = "OAuthRequestObject:";
+
     public OAuth20AuthorizeEndpointController(final T oAuthConfigurationContext) {
         super(oAuthConfigurationContext);
     }
@@ -373,6 +390,9 @@ public class OAuth20AuthorizeEndpointController<T extends OAuth20ConfigurationCo
         final OAuthRegisteredService registeredService,
         final HttpServletRequest request, final HttpServletResponse response, final Service service,
         final Authentication authentication) {
+        if (!isFirstUseOfRequestObject(registeredService, request)) {
+            return refuseReusedRequestObject(registeredService, request, response);
+        }
 
         val registeredBuilders = getAuthorizationResponseBuilders();
         val authzRequest = buildAuthorizationRequest(registeredBuilders, registeredService, request, response, service, authentication);
@@ -409,6 +429,63 @@ public class OAuth20AuthorizeEndpointController<T extends OAuth20ConfigurationCo
                 new OAuth20AuthorizationResponseEvent(this, ClientInfoHolder.getClientInfo(), protocolContext));
         }
         return result;
+    }
+
+    /**
+     * Whether the request object of the request, which has a {@code jti}, is used for the first time, recording its use
+     * when it is, so that a captured request object cannot be replayed. Its use is recorded when the
+     * authorization response is built, not when the request object is first verified, so the same authorization request
+     * can return from the login and consent pages; a request object used again afterwards is refused. The use is
+     * remembered in the ticket registry, so that it holds across a cluster, for as long as the request object can be
+     * valid. A request object without {@code jti}, or a request without request object, is not checked.
+     *
+     * @param registeredService the registered service of the client
+     * @param request           the request
+     * @return true unless the request object was used before
+     */
+    protected boolean isFirstUseOfRequestObject(final OAuthRegisteredService registeredService, final HttpServletRequest request) {
+        val jwtId = StringUtils.isBlank(request.getParameter(OAuth20Constants.REQUEST))
+            ? Optional.<String>empty()
+            : getConfigurationContext().getRequestParameterResolver().resolveEmbeddedRequestParameter(request, JWTClaimNames.JWT_ID);
+        if (jwtId.isEmpty()) {
+            return true;
+        }
+        val ticketRegistry = getConfigurationContext().getTicketRegistry();
+        val ticketId = TransientSessionTicketFactory.normalizeTicketId(
+            REQUEST_OBJECT_TICKET_PREFIX + registeredService.getClientId() + ':' + DigestUtils.sha256(jwtId.get()));
+        try {
+            val used = ticketRegistry.getTicket(ticketId, TransientSessionTicket.class);
+            if (used != null && !used.isExpired()) {
+                LOGGER.warn("Request object [{}] of client [{}] has already been used", jwtId.get(), registeredService.getClientId());
+                return false;
+            }
+        } catch (InvalidTicketException _) {
+            LOGGER.trace("Request object [{}] has not been used", ticketId);
+        }
+        val skew = Beans.newDuration(getConfigurationContext().getCasProperties().getAuthn().getOidc().getCore().getSkew());
+        val lifetime = DefaultOAuth20RequestParameterResolver.MAX_REQUEST_OBJECT_LIFETIME.plus(skew.multipliedBy(2)).toSeconds();
+        val properties = new HashMap<String, Serializable>();
+        properties.put(OAuth20Constants.CLIENT_ID, registeredService.getClientId());
+        properties.put(ExpirationPolicy.class.getName(), new HardTimeoutExpirationPolicy(Math.max(1, lifetime)));
+        val factory = (TransientSessionTicketFactory) getConfigurationContext().getTicketFactory().get(TransientSessionTicket.class);
+        FunctionUtils.doUnchecked(_ -> ticketRegistry.addTicket(factory.create(ticketId, properties)));
+        return true;
+    }
+
+    /**
+     * Answer an authorization request whose request object was used before with {@code invalid_request_object}, at the
+     * redirect URI of the client.
+     *
+     * @param registeredService the registered service of the client
+     * @param request           the request
+     * @param response          the response
+     * @return the model and view
+     */
+    protected ModelAndView refuseReusedRequestObject(final OAuthRegisteredService registeredService,
+                                                     final HttpServletRequest request,
+                                                     final HttpServletResponse response) {
+        return redirectToCallbackWithError(registeredService, request, response,
+            OAuth20Constants.INVALID_REQUEST_OBJECT, REUSED_REQUEST_OBJECT);
     }
 
     private List<OAuth20AuthorizationResponseBuilder> getAuthorizationResponseBuilders() {
