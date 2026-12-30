@@ -1344,6 +1344,8 @@ The [MCP server](../installation/Admin-MCP-Server.html) offers more tools, promp
   connection, instead of only a message that the retry attempts were used up. The
   [REST protocol](../protocol/REST-Protocol.html) also logs the actual error when it cannot write its response to a failed
   authentication.
+- {: .fixed data-area="operations"} The [events](../authentication/Configuring-Authentication-Events.html) actuator endpoint
+  runs its reports side by side; a long report or a slow client used to hold up every other one.
 - {: .changed data-area="project"} Pull requests to CAS carry an *AI Disclosure* block and ask the contributor to confirm,
   as a person, that they built, tested and read the change. Pull requests that look like unverified agent output are
   labeled for human verification with one explanatory comment. See

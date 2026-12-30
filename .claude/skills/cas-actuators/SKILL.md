@@ -62,6 +62,11 @@ description: "Review and change CAS actuator endpoints: the security filter chai
   (`CasActuatorEndpoints.READ_OPERATIONS`). Never mark anything that stores, deletes or issues tickets, checks a
   password (a password oracle that can lock directory accounts), reveals secrets (decrypt, raw property values) or
   deserializes a definition from the request.
+- A REST actuator endpoint that streams its response runs each request on a virtual thread of its own, never on a shared
+  single thread, and never shuts that executor down with the bean: the handler mapping keeps calling the instance created
+  at startup after a configuration refresh, which would then refuse every request. Read inside the repository's transaction
+  and send after it, so a slow client holds no database connection. `MockMvcBuilders.standaloneSetup` does not map these
+  endpoints: use the application's `mockMvc`.
 - Keep REST actuator handler beans in a private identity map; do not convert it with `Map.copyOf`.
   HotswapAgent's Spring proxies delegate `equals` to their target, so `proxy.equals(proxy)` can be false;
   `Map.copyOf` then returns null even for a key obtained from its own key set, aborting handler registration.

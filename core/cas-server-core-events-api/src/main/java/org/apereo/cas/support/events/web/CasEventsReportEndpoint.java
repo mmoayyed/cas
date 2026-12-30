@@ -11,7 +11,6 @@ import lombok.val;
 import org.apache.commons.io.IOUtils;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.Strings;
-import org.jooq.lambda.Unchecked;
 import org.jspecify.annotations.Nullable;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.boot.actuate.endpoint.Access;
@@ -39,7 +38,11 @@ import jakarta.servlet.http.HttpServletResponse;
 @EnableTransactionManagement(proxyTargetClass = false)
 @Transactional(transactionManager = CasEventRepository.TRANSACTION_MANAGER_EVENTS)
 public class CasEventsReportEndpoint extends BaseCasRestActuatorEndpoint {
-    private final ExecutorService executor = Executors.newSingleThreadExecutor();
+    /**
+     * Runs each report on a thread of its own, so a long report or a slow client holds up no other. It is never shut
+     * down with the bean: after the configuration is refreshed, requests still reach the endpoint created at startup.
+     */
+    private final ExecutorService executor = Executors.newVirtualThreadPerTaskExecutor();
 
     private final ObjectProvider<CasEventRepository> eventRepositoryProvider;
 
@@ -49,7 +52,6 @@ public class CasEventsReportEndpoint extends BaseCasRestActuatorEndpoint {
         super(casProperties, applicationContext);
         this.eventRepositoryProvider = eventRepositoryProvider;
     }
-
 
     /**
      * Delete all events response entity.
@@ -105,25 +107,45 @@ public class CasEventsReportEndpoint extends BaseCasRestActuatorEndpoint {
             return ResponseEntity.badRequest().build();
         }
         val emitter = new ResponseBodyEmitter();
-        executor.submit(() ->
-            eventRepositoryProvider.getObject().withTransaction(_ -> {
-                val repository = eventRepositoryProvider.getObject();
-                try (val stream = load(repository, start, principal, type)) {
-                    val events = newest(stream, limit);
-                    emitter.send("[".getBytes(StandardCharsets.UTF_8), MediaType.APPLICATION_JSON);
-                    for (var index = 0; index < events.size(); index++) {
-                        if (index > 0) {
-                            emitter.send(",".getBytes(StandardCharsets.UTF_8), MediaType.APPLICATION_JSON);
-                        }
-                        emitter.send(MAPPER.writeValueAsBytes(events.get(index)), MediaType.APPLICATION_JSON);
+        executor.submit(() -> {
+            try {
+                val events = read(start, principal, type, limit);
+                emitter.send("[".getBytes(StandardCharsets.UTF_8), MediaType.APPLICATION_JSON);
+                for (var index = 0; index < events.size(); index++) {
+                    if (index > 0) {
+                        emitter.send(",".getBytes(StandardCharsets.UTF_8), MediaType.APPLICATION_JSON);
                     }
-                    emitter.send("]".getBytes(StandardCharsets.UTF_8), MediaType.APPLICATION_JSON);
-                    emitter.complete();
-                } catch (final Exception e) {
-                    emitter.completeWithError(e);
+                    emitter.send(events.get(index), MediaType.APPLICATION_JSON);
                 }
-            }));
+                emitter.send("]".getBytes(StandardCharsets.UTF_8), MediaType.APPLICATION_JSON);
+                emitter.complete();
+            } catch (final Exception e) {
+                emitter.completeWithError(e);
+            }
+        });
         return ResponseEntity.ok(emitter);
+    }
+
+    /**
+     * Reads the newest events and writes them as JSON within the transaction, which ends before anything is sent, so a
+     * slow client never holds a database connection.
+     *
+     * @param start     the start time, if any
+     * @param principal the principal, if any
+     * @param type      the event type, if any
+     * @param limit     how many of the newest events to read
+     * @return the events as JSON, newest first
+     */
+    private List<byte[]> read(final Optional<ZonedDateTime> start, @Nullable final String principal,
+                              @Nullable final String type, final int limit) {
+        val events = new ArrayList<byte[]>();
+        val repository = eventRepositoryProvider.getObject();
+        repository.withTransaction(_ -> {
+            try (val stream = load(repository, start, principal, type)) {
+                newest(stream, limit).stream().map(MAPPER::writeValueAsBytes).forEach(events::add);
+            }
+        });
+        return events;
     }
 
     private static Stream<? extends CasEvent> load(final CasEventRepository repository, final Optional<ZonedDateTime> start,
@@ -194,14 +216,22 @@ public class CasEventsReportEndpoint extends BaseCasRestActuatorEndpoint {
     public ResponseBodyEmitter aggregate() throws Exception {
         val emitter = new ResponseBodyEmitter();
         executor.submit(() -> {
-            try (val stream = eventRepositoryProvider.getObject().aggregate()) {
-                stream.forEach(Unchecked.consumer(pojo -> emitter.send(MAPPER.writeValueAsString(pojo), MediaType.APPLICATION_JSON)));
+            try {
+                for (val aggregate : readAggregates()) {
+                    emitter.send(aggregate, MediaType.APPLICATION_JSON);
+                }
                 emitter.complete();
             } catch (final Exception e) {
                 emitter.completeWithError(e);
             }
         });
         return emitter;
+    }
+
+    private List<String> readAggregates() {
+        try (val stream = eventRepositoryProvider.getObject().aggregate()) {
+            return stream.map(MAPPER::writeValueAsString).toList();
+        }
     }
 
     /**

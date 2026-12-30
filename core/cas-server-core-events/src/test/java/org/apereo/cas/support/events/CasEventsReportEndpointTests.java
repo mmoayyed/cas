@@ -19,24 +19,30 @@ import org.apereo.inspektr.common.web.ClientInfo;
 import org.apereo.inspektr.common.web.ClientInfoHolder;
 import org.awaitility.Awaitility;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.api.parallel.ResourceLock;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.cloud.context.scope.refresh.RefreshScope;
 import org.springframework.context.ConfigurableApplicationContext;
 import org.springframework.context.annotation.Bean;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.mock.web.MockHttpServletRequest;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.MvcResult;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.Mockito.*;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
@@ -256,12 +262,83 @@ class CasEventsReportEndpointTests {
         applicationContext.publishEvent(successEvent);
     }
 
+    /**
+     * Has a context of its own, since the configuration is refreshed while the tests of the outer class may be running.
+     * Its own tests share one mock repository and run one at a time.
+     */
+    @Nested
+    @ResourceLock("mockCasEventRepository")
+    class RefreshedConfigurationTests {
+        @Autowired
+        @Qualifier("refreshScope")
+        private RefreshScope refreshScope;
+
+        @Autowired
+        @Qualifier("mockMvc")
+        private MockMvc refreshedMvc;
+
+        @MockitoBean(name = CasEventRepository.BEAN_NAME)
+        private CasEventRepository eventRepository;
+
+        /**
+         * No report may finish before both have started, so the second one starts only if the first does not hold it up.
+         */
+        @Test
+        void verifyReportsRunSideBySide() throws Throwable {
+            val bothStarted = new CountDownLatch(2);
+            val mayFinish = new CountDownLatch(1);
+            when(eventRepository.aggregate()).thenAnswer(_ -> {
+                bothStarted.countDown();
+                mayFinish.await();
+                return Stream.of(new CasEventAggregate(LocalDateTime.now(Clock.systemUTC()), "type", 1L, "CAS"));
+            });
+            refreshScope.refreshAll();
+            try {
+                val first = requestReport("/actuator/events/aggregate");
+                val second = requestReport("/actuator/events/aggregate");
+                assertTrue(bothStarted.await(10, TimeUnit.SECONDS));
+                mayFinish.countDown();
+                Awaitility.await().untilAsserted(() -> {
+                    assertTrue(first.getResponse().getContentAsString().endsWith("}"));
+                    assertTrue(second.getResponse().getContentAsString().endsWith("}"));
+                });
+            } finally {
+                mayFinish.countDown();
+            }
+        }
+
+        /**
+         * Events are sent once the transaction has ended, so nothing is sent when it fails at the end.
+         */
+        @Test
+        void verifyEventsAreSentAfterTransaction() throws Throwable {
+            val failure = new IllegalStateException("Unable to end the transaction");
+            when(eventRepository.load()).thenAnswer(_ -> Stream.of(new CasEvent().putEventId("event").setCreationTime(Instant.now())));
+            doAnswer(invocation -> {
+                invocation.<Consumer<Object>>getArgument(0).accept(null);
+                throw failure;
+            }).when(eventRepository).withTransaction(any());
+            val result = requestReport("/actuator/events");
+            assertSame(failure, result.getAsyncResult(Duration.ofSeconds(10).toMillis()));
+            assertTrue(result.getResponse().getContentAsString().isEmpty());
+            verify(eventRepository).load();
+        }
+
+        private MvcResult requestReport(final String path) throws Exception {
+            return refreshedMvc.perform(get(path)
+                    .accept(MediaType.APPLICATION_NDJSON_VALUE)
+                    .headers(HttpUtils.createBasicAuthHeaders("casuser", "Mellon")))
+                .andExpect(request().asyncStarted())
+                .andReturn();
+        }
+    }
+
     @TestConfiguration(value = "CasEventsReportEndpointTestConfiguration", proxyBeanMethods = false)
     static class CasEventsReportEndpointTestConfiguration {
         @Bean
         public CasEventRepository casEventRepository() {
             return new AbstractCasEventRepository(CasEventRepositoryFilter.noOp()) {
-                private final Collection<CasEvent> events = new LinkedHashSet<>();
+                private final Collection<CasEvent> events = ConcurrentHashMap.newKeySet();
 
                 @Override
                 public CasEvent saveInternal(final CasEvent event) {
