@@ -34,7 +34,7 @@ public class ActiveDirectoryLdapEntryHandler implements LdapEntryHandler {
      */
     public static final int PASSWORD_EXPIRED = 0x00800000;
 
-    private static final int AD_STARTING_YEAR = 1601;
+    private static final Instant AD_EPOCH = Instant.parse("1601-01-01T00:00:00Z");
     private static final int DATE_TO_MILLISECONDS = 10000;
 
     //CHECKSTYLE:OFF
@@ -77,14 +77,8 @@ public class ActiveDirectoryLdapEntryHandler implements LdapEntryHandler {
             val adDate = Long.parseLong(accountExpires.getStringValue());
             LOGGER.debug("Current active directory account expiration date [{}]", adDate);
             if (adDate > 0) {
-                val cal = new GregorianCalendar(TimeZone.getDefault());
-                cal.set(AD_STARTING_YEAR, Calendar.JANUARY, 1, 0, 0);
-
-                val converted = adDate / DATE_TO_MILLISECONDS;
-                val timeStamp = Long.valueOf(converted + cal.getTime().getTime());
-                val date = new Date(timeStamp);
-                val accountExpiresDate = date.toInstant().atZone(ZoneId.systemDefault()).toLocalDateTime();
-                val now = LocalDateTime.now(ZoneId.systemDefault());
+                val accountExpiresDate = AD_EPOCH.plusMillis(adDate / DATE_TO_MILLISECONDS);
+                val now = Instant.now(Clock.systemUTC());
                 LOGGER.debug("Now: [{}], account expires at [{}]", now, accountExpiresDate);
                 if (accountExpiresDate.isBefore(now)) {
                     LOGGER.warn("Account has expired with date [{}]", accountExpiresDate);

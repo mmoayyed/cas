@@ -1355,6 +1355,9 @@ The [MCP server](../installation/Admin-MCP-Server.html) offers more tools, promp
   [JWT service ticket](../installation/Configure-ServiceTicket-JWT.html) keys or those of a single application, is refused
   at startup or when first needed if it names a file or address that no key can be read from, or if an encryption key
   cannot be decoded; CAS used to carry on without the intended key.
+- {: .fixed data-area="authentication"} The expiration date of Active Directory accounts is read in UTC. When
+  [LDAP](../integration/Attribute-Resolution-LDAP.html) searches check the status of Active Directory accounts, CAS used
+  to treat accounts as expired hours too late west of UTC and too early east of it.
 - {: .fixed data-area="authentication"} [X.509 authentication](../authentication/X509-Authentication.html) checks that a
   certificate comes from a trusted issuer before checking its revocation, so certificates of other issuers no longer make
   CAS fetch revocation lists.

@@ -31,3 +31,7 @@ description: "Review and change LDAP integration: LdapUtils, connection factorie
   throttle's LDAP receiver locks once failures turn into a throttle). Default to a lock the directory lifts by itself
   (`pwdAccountLockedTime` set to the current generalized time, lifted after the policy's lockout duration), never to a
   permanent value such as `000001010000Z`, which stays opt-in.
+- Active Directory times such as `accountExpires` count 100-nanosecond intervals from 1601-01-01 **UTC**: compare
+  `Instant`s and never involve the server's time zone. Test such code with JUnit Pioneer's `@DefaultTimeZone` on
+  both sides of UTC, since build machines run in UTC and hide the difference. Its lock only keeps out tests that declare
+  the zone too: a test in the same run whose result depends on the default zone needs `@ReadsDefaultTimeZone`.
