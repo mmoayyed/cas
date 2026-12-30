@@ -234,7 +234,13 @@ subagents' shell is limited as described above. Hooks run with `python3`.
 - A security component that cannot be built from its configuration (a custom password encoder class, a script that
   cannot run in a native image) must fail rather than fall back to a weaker default. `PasswordEncoderUtils` used to
   return a no-op encoder, so stored hashes matched as literal passwords and JDBC password management stored new
-  passwords in plain text; a blank type or `NONE` is the only way to turn password encoding off.
+  passwords in plain text; a blank type or `NONE` is the only way to turn password encoding off. The cipher executors
+  likewise used the location of an unreadable key file as the key itself: a value that names a location
+  (`AbstractCipherExecutor.isKeyLocation`) yields the key stored there or an exception. Work handed to an executor
+  during construction must be joined (`CompletableFuture.allOf(...).join()`), since `execute` loses its exceptions, and
+  a new cipher bean is built with a plain condition, not inside `FunctionUtils.doIf(...)`, which turns any failure into its
+  fallback, `CipherExecutor.noOp()` (three beans in `OidcConfiguration` still do). The web application initializes beans
+  lazily, so such a failure can appear at the first use of the key rather than at startup.
 
 ## Test, concurrency, and hand-off expectations
 

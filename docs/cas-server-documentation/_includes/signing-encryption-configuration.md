@@ -65,6 +65,11 @@ a public key which will be used to encrypt the payload and whose path (i.e. `fil
 needs to be configured for the encryption key in CAS properties for the relevant feature.
 Once the payload is submitted, the client should use its own private key to decode the payload and unpack it.
 
+CAS fails, at startup or when the key is first needed, if it cannot read a key from the path it is given, for example
+when the file is missing, CAS has no permission to read it, or the private key is protected by a passphrase. Always
+write the path with its prefix (i.e. `file:/path/to/key.pem`): without it, CAS cannot tell the path of a missing file
+from a key.
+
 {% endif %}
 
 <hr>

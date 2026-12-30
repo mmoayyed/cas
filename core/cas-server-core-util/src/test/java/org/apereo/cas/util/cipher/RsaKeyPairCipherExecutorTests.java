@@ -78,4 +78,12 @@ class RsaKeyPairCipherExecutorTests {
         assertNotNull(testValue);
         assertNull(cipher.decode(testValue));
     }
+
+    @Test
+    void verifyRsaKeyPairWithUnreadableKeysIsRefused() {
+        val publicKey = "classpath:keys/RSA2048Public.key";
+        val privateKey = "classpath:keys/RSA2048Private.key";
+        assertThrows(IllegalArgumentException.class, () -> new RsaKeyPairCipherExecutor(publicKey, publicKey));
+        assertThrows(IllegalArgumentException.class, () -> new RsaKeyPairCipherExecutor(privateKey, privateKey));
+    }
 }

@@ -2,12 +2,15 @@ package org.apereo.cas.support.wsfederation.web;
 
 import module java.base;
 import org.apereo.cas.CasProtocolConstants;
+import org.apereo.cas.configuration.model.support.wsfed.WsFederationDelegatedCookieProperties;
 import org.apereo.cas.services.RegisteredServiceTestUtils;
 import org.apereo.cas.support.wsfederation.AbstractWsFederationTests;
 import org.apereo.cas.util.MockRequestContext;
 import lombok.val;
+import org.apache.commons.lang3.exception.ExceptionUtils;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.springframework.test.util.ReflectionTestUtils;
 import static org.junit.jupiter.api.Assertions.*;
 
 /**
@@ -47,6 +50,16 @@ class WsFederationCookieManagerTests extends AbstractWsFederationTests {
         assertEquals("en", request.getAttribute("locale"));
         assertEquals("custom", request.getAttribute("theme"));
         assertEquals("POST", request.getAttribute(CasProtocolConstants.PARAMETER_METHOD));
+    }
+
+    @Test
+    void verifyCookieIsNeverLeftUnprotected() {
+        val cookie = new WsFederationDelegatedCookieProperties();
+        cookie.getCrypto().getSigning().setKey("file:/path/to/missing.key");
+        val configuration = applicationContext.getBean("WsFedAuthenticationProvidersConfiguration");
+        val exception = assertThrows(RuntimeException.class,
+            () -> ReflectionTestUtils.invokeMethod(configuration, "getCipherExecutorForWsFederationConfig", cookie));
+        assertInstanceOf(FileNotFoundException.class, ExceptionUtils.getRootCause(exception));
     }
 
     @Test

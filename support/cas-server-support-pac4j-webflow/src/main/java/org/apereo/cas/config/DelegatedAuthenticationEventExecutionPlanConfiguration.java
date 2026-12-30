@@ -48,7 +48,6 @@ import org.apereo.cas.util.CollectionUtils;
 import org.apereo.cas.util.cipher.CipherExecutorUtils;
 import org.apereo.cas.util.cipher.DefaultCipherExecutorResolver;
 import org.apereo.cas.util.crypto.CipherExecutor;
-import org.apereo.cas.util.function.FunctionUtils;
 import org.apereo.cas.util.http.HttpRequestUtils;
 import org.apereo.cas.util.spring.beans.BeanSupplier;
 import org.apereo.cas.util.spring.boot.ConditionalOnFeatureEnabled;
@@ -130,22 +129,21 @@ class DelegatedAuthenticationEventExecutionPlanConfiguration {
         @Bean
         public CipherExecutor delegatedClientDistributedSessionCookieCipherExecutor(final CasConfigurationProperties casProperties) {
             val replication = casProperties.getAuthn().getPac4j().getCore().getSessionReplication();
-            return FunctionUtils.doIf(replication.isReplicateSessions(),
-                () -> {
-                    val cookie = replication.getCookie();
-                    val crypto = cookie.getCrypto();
-                    var enabled = crypto.isEnabled();
-                    if (!enabled && StringUtils.isNotBlank(crypto.getEncryption().getKey())
-                        && StringUtils.isNotBlank(crypto.getSigning().getKey())) {
-                        LOGGER.warn("Encryption/Signing is not enabled explicitly in the configuration for cookie [{}], yet signing/encryption keys "
-                            + "are defined for operations. CAS will proceed to enable the cookie encryption/signing functionality.", cookie.getName());
-                        enabled = true;
-                    }
-                    return enabled
-                        ? CipherExecutorUtils.newStringCipherExecutor(crypto, DelegatedClientAuthenticationDistributedSessionCookieCipherExecutor.class)
-                        : CipherExecutor.noOp();
-                },
-                CipherExecutor::noOp).get();
+            if (!replication.isReplicateSessions()) {
+                return CipherExecutor.noOp();
+            }
+            val cookie = replication.getCookie();
+            val crypto = cookie.getCrypto();
+            var enabled = crypto.isEnabled();
+            if (!enabled && StringUtils.isNotBlank(crypto.getEncryption().getKey())
+                && StringUtils.isNotBlank(crypto.getSigning().getKey())) {
+                LOGGER.warn("Encryption/Signing is not enabled explicitly in the configuration for cookie [{}], yet signing/encryption keys "
+                    + "are defined for operations. CAS will proceed to enable the cookie encryption/signing functionality.", cookie.getName());
+                enabled = true;
+            }
+            return enabled
+                ? CipherExecutorUtils.newStringCipherExecutor(crypto, DelegatedClientAuthenticationDistributedSessionCookieCipherExecutor.class)
+                : CipherExecutor.noOp();
         }
 
         @ConditionalOnMissingBean(name = "delegatedClientDistributedSessionCookieGenerator")

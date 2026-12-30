@@ -4,8 +4,6 @@ import module java.base;
 import org.apereo.cas.configuration.model.core.util.EncryptionJwtCryptoProperties;
 import org.apereo.cas.configuration.model.core.util.SigningJwtCryptoProperties;
 import org.apereo.cas.util.EncodingUtils;
-import org.apereo.cas.util.LoggingUtils;
-import org.apereo.cas.util.ResourceUtils;
 import org.apereo.cas.util.crypto.CipherExecutor;
 import org.apereo.cas.util.crypto.PropertyBoundCipherExecutor;
 import org.apereo.cas.util.jwt.JsonWebTokenEncryptor;
@@ -146,8 +144,8 @@ public abstract class BaseStringCipherExecutor extends AbstractCipherExecutor<Se
                             getName(), getClass().getSimpleName());
                     }
                 });
-                executor.execute(signingCertTask);
-                executor.execute(encryptionCertTask);
+                CompletableFuture.allOf(CompletableFuture.runAsync(signingCertTask, executor),
+                    CompletableFuture.runAsync(encryptionCertTask, executor)).join();
             }
             this.initialized = true;
         }
@@ -230,25 +228,20 @@ public abstract class BaseStringCipherExecutor extends AbstractCipherExecutor<Se
                 LOGGER.debug("Using pre-defined encryption key to use for [{}]", getEncryptionKeySetting());
             }
         }
-        try {
-            if (ResourceUtils.doesResourceExist(secretKeyToUse)) {
-                configureEncryptionKeyFromPublicKeyResource(secretKeyToUse);
-            }
-        } catch (final Exception e) {
-            LoggingUtils.error(LOGGER, e);
-        } finally {
-            if (this.encryptionKey == null) {
-                LOGGER.trace("Creating encryption key instance based on provided secret key");
-                this.encryptionKey = EncodingUtils.generateJsonWebKey(secretKeyToUse);
-            }
-            if (StringUtils.isBlank(contentEncryptionAlgorithmIdentifier)) {
-                this.contentEncryptionAlgorithmIdentifier = EncryptionJwtCryptoProperties.DEFAULT_CONTENT_ENCRYPTION_ALGORITHM;
-            } else {
-                this.contentEncryptionAlgorithmIdentifier = contentEncryptionAlgorithmIdentifier;
-            }
-            LOGGER.trace("Initialized cipher encryption sequence via content encryption [{}] and algorithm [{}]",
-                this.contentEncryptionAlgorithmIdentifier, this.encryptionAlgorithm);
+        if (isKeyLocation(secretKeyToUse)) {
+            configureEncryptionKeyFromPublicKeyResource(secretKeyToUse);
         }
+        if (this.encryptionKey == null) {
+            LOGGER.trace("Creating encryption key instance based on provided secret key");
+            this.encryptionKey = EncodingUtils.generateJsonWebKey(secretKeyToUse);
+        }
+        if (StringUtils.isBlank(contentEncryptionAlgorithmIdentifier)) {
+            this.contentEncryptionAlgorithmIdentifier = EncryptionJwtCryptoProperties.DEFAULT_CONTENT_ENCRYPTION_ALGORITHM;
+        } else {
+            this.contentEncryptionAlgorithmIdentifier = contentEncryptionAlgorithmIdentifier;
+        }
+        LOGGER.trace("Initialized cipher encryption sequence via content encryption [{}] and algorithm [{}]",
+            this.contentEncryptionAlgorithmIdentifier, this.encryptionAlgorithm);
     }
 
     private String decryptAndVerify(final Serializable value, final Key encryptionKey, final Key signingKey) {

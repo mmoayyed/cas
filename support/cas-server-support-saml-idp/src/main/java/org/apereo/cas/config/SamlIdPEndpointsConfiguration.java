@@ -63,7 +63,6 @@ import org.apereo.cas.util.InternalTicketValidator;
 import org.apereo.cas.util.cipher.CipherExecutorUtils;
 import org.apereo.cas.util.cipher.DefaultCipherExecutorResolver;
 import org.apereo.cas.util.crypto.CipherExecutor;
-import org.apereo.cas.util.function.FunctionUtils;
 import org.apereo.cas.util.http.HttpClient;
 import org.apereo.cas.util.spring.boot.ConditionalOnFeatureEnabled;
 import org.apereo.cas.validation.AuthenticationAttributeReleasePolicy;
@@ -462,22 +461,21 @@ class SamlIdPEndpointsConfiguration {
         @Deprecated(since = "7.3.0", forRemoval = true)
         public CipherExecutor samlIdPDistributedSessionCookieCipherExecutor(final CasConfigurationProperties casProperties) {
             val type = casProperties.getAuthn().getSamlIdp().getCore().getSessionStorageType();
-            return FunctionUtils.doIf(type.isTicketRegistry(),
-                () -> {
-                    val cookie = casProperties.getAuthn().getSamlIdp().getCore().getSessionReplication().getCookie();
-                    val crypto = cookie.getCrypto();
-                    var enabled = crypto.isEnabled();
-                    if (!enabled && StringUtils.isNotBlank(crypto.getEncryption().getKey())
-                        && StringUtils.isNotBlank(crypto.getSigning().getKey())) {
-                        LOGGER.warn("Encryption/Signing is not enabled explicitly in the configuration for cookie [{}], yet signing/encryption keys "
-                                    + "are defined for operations. CAS will proceed to enable the cookie encryption/signing functionality.", cookie.getName());
-                        enabled = true;
-                    }
-                    return enabled
-                        ? CipherExecutorUtils.newStringCipherExecutor(crypto, SamlIdPDistributedSessionCookieCipherExecutor.class)
-                        : CipherExecutor.noOp();
-                },
-                CipherExecutor::noOp).get();
+            if (!type.isTicketRegistry()) {
+                return CipherExecutor.noOp();
+            }
+            val cookie = casProperties.getAuthn().getSamlIdp().getCore().getSessionReplication().getCookie();
+            val crypto = cookie.getCrypto();
+            var enabled = crypto.isEnabled();
+            if (!enabled && StringUtils.isNotBlank(crypto.getEncryption().getKey())
+                && StringUtils.isNotBlank(crypto.getSigning().getKey())) {
+                LOGGER.warn("Encryption/Signing is not enabled explicitly in the configuration for cookie [{}], yet signing/encryption keys "
+                            + "are defined for operations. CAS will proceed to enable the cookie encryption/signing functionality.", cookie.getName());
+                enabled = true;
+            }
+            return enabled
+                ? CipherExecutorUtils.newStringCipherExecutor(crypto, SamlIdPDistributedSessionCookieCipherExecutor.class)
+                : CipherExecutor.noOp();
         }
 
         @ConditionalOnMissingBean(name = "samlIdPDistributedSessionCookieGenerator")

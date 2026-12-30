@@ -682,22 +682,21 @@ class CasOAuth20Configuration {
             @Deprecated(since = "7.3.0", forRemoval = true)
             public CipherExecutor oauthDistributedSessionCookieCipherExecutor(final CasConfigurationProperties casProperties) {
                 val replication = casProperties.getAuthn().getOauth().getSessionReplication();
-                return FunctionUtils.doIf(replication.isReplicateSessions(),
-                    () -> {
-                        val cookie = replication.getCookie();
-                        val crypto = cookie.getCrypto();
-                        var enabled = crypto.isEnabled();
-                        if (!enabled && StringUtils.isNotBlank(crypto.getEncryption().getKey())
-                            && StringUtils.isNotBlank(crypto.getSigning().getKey())) {
-                            LOGGER.warn("Encryption/Signing is not enabled explicitly in the configuration for cookie [{}], yet signing/encryption keys "
-                                + "are defined for operations. CAS will proceed to enable the cookie encryption/signing functionality.", cookie.getName());
-                            enabled = true;
-                        }
-                        return enabled
-                            ? CipherExecutorUtils.newStringCipherExecutor(crypto, OAuth20DistributedSessionCookieCipherExecutor.class)
-                            : CipherExecutor.noOp();
-                    },
-                    CipherExecutor::noOp).get();
+                if (!replication.isReplicateSessions()) {
+                    return CipherExecutor.noOp();
+                }
+                val cookie = replication.getCookie();
+                val crypto = cookie.getCrypto();
+                var enabled = crypto.isEnabled();
+                if (!enabled && StringUtils.isNotBlank(crypto.getEncryption().getKey())
+                    && StringUtils.isNotBlank(crypto.getSigning().getKey())) {
+                    LOGGER.warn("Encryption/Signing is not enabled explicitly in the configuration for cookie [{}], yet signing/encryption keys "
+                        + "are defined for operations. CAS will proceed to enable the cookie encryption/signing functionality.", cookie.getName());
+                    enabled = true;
+                }
+                return enabled
+                    ? CipherExecutorUtils.newStringCipherExecutor(crypto, OAuth20DistributedSessionCookieCipherExecutor.class)
+                    : CipherExecutor.noOp();
             }
 
             @ConditionalOnMissingBean(name = "oauthDistributedSessionCookieGenerator")

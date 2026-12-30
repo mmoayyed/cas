@@ -55,10 +55,7 @@ import static org.junit.jupiter.api.Assertions.*;
 })
 @ImportAutoConfiguration(CasStatelessTicketRegistryAutoConfiguration.class)
 @Getter
-@TestPropertySource(properties = {
-    "cas.ticket.registry.stateless.crypto.signing.key=classpath:/private.key",
-    "cas.ticket.registry.stateless.crypto.encryption.key=classpath:/public.key"
-})
+@TestPropertySource(properties = "cas.ticket.registry.stateless.crypto.signing.key=classpath:/private.key")
 class StatelessTicketRegistryTests extends BaseTicketRegistryTests {
     @Autowired
     @Qualifier(TicketRegistry.BEAN_NAME)

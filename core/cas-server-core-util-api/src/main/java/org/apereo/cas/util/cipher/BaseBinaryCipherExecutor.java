@@ -74,8 +74,8 @@ public abstract class BaseBinaryCipherExecutor extends AbstractCipherExecutor<by
         try (val executor = Executors.newVirtualThreadPerTaskExecutor()) {
             val signingCertTask = Unchecked.runnable(() -> ensureSigningKeyExists(signingSecretKey, signingKeySize));
             val encryptionCertTask = Unchecked.runnable(() -> ensureEncryptionKeyExists(encryptionSecretKey, encryptionKeySize));
-            executor.execute(signingCertTask);
-            executor.execute(encryptionCertTask);
+            CompletableFuture.allOf(CompletableFuture.runAsync(signingCertTask, executor),
+                CompletableFuture.runAsync(encryptionCertTask, executor)).join();
         }
         this.encryptionKey = new SecretKeySpec(this.encryptionSecretKey, this.secretKeyAlgorithm);
         this.parameterSpec = buildParameterSpec(encryptionKeySize);
@@ -176,6 +176,9 @@ public abstract class BaseBinaryCipherExecutor extends AbstractCipherExecutor<by
                 val prop = String.format("%s=%s", getEncryptionKeySetting(), encodedKey);
                 issueWarningToAddKeyToSettings("encryption", encryptionKeySize, encodedKey, prop);
             }
+        } else if (isKeyLocation(encryptionSecretKey)) {
+            throw new IllegalArgumentException("Encryption key defined under %s must be the key itself and not its location"
+                .formatted(getEncryptionKeySetting()));
         } else if (encryptionKeySize <= MINIMUM_ENCRYPTION_KEY_LENGTH) {
             val base64 = EncodingUtils.isBase64(encryptionSecretKey);
             val key = base64 ? EncodingUtils.decodeBase64(encryptionSecretKey) : ArrayUtils.EMPTY_BYTE_ARRAY;

@@ -2,11 +2,13 @@ package org.apereo.cas.support.oauth.logout;
 
 import module java.base;
 import org.apereo.cas.AbstractOAuth20Tests;
+import org.apereo.cas.configuration.CasConfigurationProperties;
 import org.apereo.cas.logout.LogoutExecutionPlan;
 import org.apereo.cas.test.CasTestExtension;
 import org.apereo.cas.ticket.TicketGrantingTicket;
 import org.apereo.cas.web.CasSessionStore;
 import lombok.val;
+import org.apache.commons.lang3.exception.ExceptionUtils;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -14,10 +16,12 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.context.TestConfiguration;
+import org.springframework.context.ConfigurableApplicationContext;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.EnableAspectJAutoProxy;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
+import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.transaction.annotation.EnableTransactionManagement;
 import org.springframework.web.context.request.RequestContextHolder;
 import org.springframework.web.context.request.ServletRequestAttributes;
@@ -50,6 +54,9 @@ class OAuth20LogoutReplicateSessionTests {
     @Qualifier(LogoutExecutionPlan.BEAN_NAME)
     private LogoutExecutionPlan logoutExecutionPlan;
 
+    @Autowired
+    private ConfigurableApplicationContext applicationContext;
+
     @Test
     void verifyThatTheOAuthSpecificLogoutPostProcessorApplies() {
 
@@ -63,6 +70,20 @@ class OAuth20LogoutReplicateSessionTests {
         val processor = processors.iterator().next();
         processor.handle(tgt);
         verify(OAuthDistributedSessionTestConfiguration.SESSION_STORE).destroySession(request, response);
+    }
+
+    @Test
+    void verifySessionCookieIsNeverLeftUnprotected() {
+        val properties = new CasConfigurationProperties();
+        val replication = properties.getAuthn().getOauth().getSessionReplication();
+        replication.setReplicateSessions(true);
+        val crypto = replication.getCookie().getCrypto();
+        crypto.setEnabled(true);
+        crypto.getSigning().setKey("file:/path/to/missing.key");
+        val configuration = applicationContext.getBean("CasOAuth20SessionConfiguration");
+        val exception = assertThrows(RuntimeException.class,
+            () -> ReflectionTestUtils.invokeMethod(configuration, "oauthDistributedSessionCookieCipherExecutor", properties));
+        assertInstanceOf(FileNotFoundException.class, ExceptionUtils.getRootCause(exception));
     }
 
     @TestConfiguration(value = "OAuthDistributedSessionTestConfiguration", proxyBeanMethods = false)

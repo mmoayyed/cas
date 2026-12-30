@@ -143,6 +143,16 @@ release:
         that the embedded Apache Tomcat does not trust, such as a public one or a CDN in front of a private one, or on an
         external servlet container, trust the proxies, or name a header they always overwrite; otherwise CAS sees the proxy as
         the client.
+    - title: Signing and encryption keys in files
+      type: action
+      area: operations
+      section: Platform & Operations
+      text: >-
+        Possible breaking change: CAS refuses a signing or encryption key that names a file or address no key can be read
+        from, and fails at startup or when the key is first needed, so a clean start does not prove the keys are fine. Check
+        that key files exist, that CAS may read them, that private keys have no passphrase and that their paths start with
+        `file:`. The encryption keys of the webflow and the ticket registry must be the key itself, not a file. Generate new
+        keys if CAS was running with such a setting.
     - title: IP address patterns
       type: action
       area: operations
@@ -1341,6 +1351,10 @@ The [MCP server](../installation/Admin-MCP-Server.html) offers more tools, promp
   [password management](../password_management/Password-Management-JDBC.html) cannot be created; it used to fall back to
   no encoding, which compared submitted passwords with stored hashes as plain text and stored changed passwords
   unencoded. Groovy password encoders are refused the same way in native images, where they cannot run.
+- {: .fixed data-area="operations"} A signing or encryption key, such as the
+  [JWT service ticket](../installation/Configure-ServiceTicket-JWT.html) keys or those of a single application, is refused
+  at startup or when first needed if it names a file or address that no key can be read from, or if an encryption key
+  cannot be decoded; CAS used to carry on without the intended key.
 - {: .fixed data-area="authentication"} [X.509 authentication](../authentication/X509-Authentication.html) checks that a
   certificate comes from a trusted issuer before checking its revocation, so certificates of other issuers no longer make
   CAS fetch revocation lists.

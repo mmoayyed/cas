@@ -2,9 +2,12 @@ package org.apereo.cas.support.saml.idp;
 
 import module java.base;
 import org.apereo.cas.CasProtocolConstants;
+import org.apereo.cas.configuration.CasConfigurationProperties;
+import org.apereo.cas.configuration.model.core.web.session.SessionStorageTypes;
 import org.apereo.cas.support.saml.BaseSamlIdPConfigurationTests;
 import org.apereo.cas.support.saml.SamlIdPConstants;
 import lombok.val;
+import org.apache.commons.lang3.exception.ExceptionUtils;
 import org.apache.commons.lang3.tuple.Pair;
 import org.apache.hc.core5.net.URIBuilder;
 import org.junit.jupiter.api.Tag;
@@ -13,6 +16,7 @@ import org.opensaml.messaging.context.MessageContext;
 import org.opensaml.saml.saml2.core.AuthnRequest;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
+import org.springframework.test.util.ReflectionTestUtils;
 import static org.junit.jupiter.api.Assertions.*;
 
 /**
@@ -63,5 +67,19 @@ class SamlIdPSessionManagerTests extends BaseSamlIdPConfigurationTests {
             .toASCIIString();
         request.setParameter(CasProtocolConstants.PARAMETER_SERVICE, serviceUrl);
         assertDoesNotThrow(() -> sessionManager.fetch(request, AuthnRequest.class).orElseThrow());
+    }
+
+    @Test
+    void verifySessionCookieIsNeverLeftUnprotected() {
+        val properties = new CasConfigurationProperties();
+        val core = properties.getAuthn().getSamlIdp().getCore();
+        core.setSessionStorageType(SessionStorageTypes.TICKET_REGISTRY);
+        val crypto = core.getSessionReplication().getCookie().getCrypto();
+        crypto.setEnabled(true);
+        crypto.getSigning().setKey("file:/path/to/missing.key");
+        val configuration = applicationContext.getBean("SamlIdPEndpointCoreConfiguration");
+        val exception = assertThrows(RuntimeException.class,
+            () -> ReflectionTestUtils.invokeMethod(configuration, "samlIdPDistributedSessionCookieCipherExecutor", properties));
+        assertInstanceOf(FileNotFoundException.class, ExceptionUtils.getRootCause(exception));
     }
 }

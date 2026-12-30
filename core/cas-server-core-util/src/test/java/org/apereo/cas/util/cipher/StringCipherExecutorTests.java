@@ -7,6 +7,8 @@ import org.jose4j.jwk.JsonWebKey;
 import org.jose4j.jwk.RsaJwkGenerator;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import static org.junit.jupiter.api.Assertions.*;
 
 /**
@@ -52,5 +54,43 @@ class StringCipherExecutorTests {
 
         verifier.setSigningKey(null);
         assertNull(verifier.decode(encoded, ArrayUtils.EMPTY_OBJECT_ARRAY));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"classpath:keys/RSA2048Public.key", "classpath:keys/missing.key", "file:/path/to/missing.key"})
+    void verifySigningKeyLocationWithoutPrivateKeyIsRefused(final String location) {
+        val exception = assertThrows(CompletionException.class,
+            () -> new BaseStringCipherExecutor(null, location, false, true, 0, 0) {
+            });
+        assertInstanceOf(IllegalArgumentException.class, exception.getCause());
+        assertTrue(exception.getCause().getMessage().contains(location));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"classpath:keys/RSA2048Private.key", "classpath:keys/missing.key", "file:/path/to/missing.key"})
+    void verifyEncryptionKeyLocationWithoutPublicKeyIsRefused(final String location) {
+        val exception = assertThrows(CompletionException.class,
+            () -> new BaseStringCipherExecutor(location, null, true, false, 0, 0) {
+            });
+        assertInstanceOf(IllegalArgumentException.class, exception.getCause());
+        assertTrue(exception.getCause().getMessage().contains(location));
+    }
+
+    @Test
+    void verifyPathOfFileWithoutKeyIsRefused() throws Exception {
+        val path = Files.createTempFile("signing", ".key").toString();
+        assertThrows(CompletionException.class,
+            () -> new BaseStringCipherExecutor(null, path, false, true, 0, 0) {
+            });
+        assertThrows(CompletionException.class,
+            () -> new BaseStringCipherExecutor(path, null, true, false, 0, 0) {
+            });
+    }
+
+    @Test
+    void verifyUnusableEncryptionKeyIsRefused() {
+        assertThrows(CompletionException.class,
+            () -> new BaseStringCipherExecutor("!!!", null, true, false, 0, 0) {
+            });
     }
 }

@@ -130,14 +130,13 @@ class WsFedAuthenticationEventExecutionPlanConfiguration {
         }
 
         private static CipherExecutor getCipherExecutorForWsFederationConfig(final WsFederationDelegatedCookieProperties cookie) {
-            return FunctionUtils.doIf(cookie.getCrypto().isEnabled(),
-                () -> CipherExecutorUtils.newStringCipherExecutor(cookie.getCrypto(), WsFederationCookieCipherExecutor.class),
-                () -> {
-                    LOGGER.info("WsFederation delegated authentication cookie encryption/signing is turned off and "
-                        + "MAY NOT be safe in a production environment. "
-                        + "Consider using other choices to handle encryption, signing and verification of delegated authentication cookie.");
-                    return CipherExecutor.noOp();
-                }).get();
+            if (cookie.getCrypto().isEnabled()) {
+                return CipherExecutorUtils.newStringCipherExecutor(cookie.getCrypto(), WsFederationCookieCipherExecutor.class);
+            }
+            LOGGER.info("WsFederation delegated authentication cookie encryption/signing is turned off and "
+                + "MAY NOT be safe in a production environment. "
+                + "Consider using other choices to handle encryption, signing and verification of delegated authentication cookie.");
+            return CipherExecutor.noOp();
         }
 
         @ConditionalOnMissingBean(name = "wsFederationConfigurations")

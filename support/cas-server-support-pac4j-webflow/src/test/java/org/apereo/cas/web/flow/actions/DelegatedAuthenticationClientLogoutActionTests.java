@@ -1,6 +1,7 @@
 package org.apereo.cas.web.flow.actions;
 
 import module java.base;
+import org.apereo.cas.configuration.CasConfigurationProperties;
 import org.apereo.cas.logout.LogoutManager;
 import org.apereo.cas.logout.slo.SingleLogoutExecutionRequest;
 import org.apereo.cas.mock.MockTicketGrantingTicket;
@@ -14,6 +15,7 @@ import org.apereo.cas.web.flow.CasWebflowConstants;
 import org.apereo.cas.web.flow.DelegationWebflowUtils;
 import org.apereo.cas.web.support.WebUtils;
 import lombok.val;
+import org.apache.commons.lang3.exception.ExceptionUtils;
 import org.apache.hc.core5.http.HttpStatus;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -24,6 +26,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.ConfigurableApplicationContext;
+import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.webflow.execution.Action;
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -47,6 +50,21 @@ class DelegatedAuthenticationClientLogoutActionTests {
 
     @Autowired
     private ConfigurableApplicationContext applicationContext;
+
+    @Test
+    void verifySessionCookieIsNeverLeftUnprotected() {
+        val properties = new CasConfigurationProperties();
+        val replication = properties.getAuthn().getPac4j().getCore().getSessionReplication();
+        replication.setReplicateSessions(true);
+        val crypto = replication.getCookie().getCrypto();
+        crypto.setEnabled(true);
+        crypto.getSigning().setKey("file:/path/to/missing.key");
+        val configuration = applicationContext.getBean("DelegatedAuthenticationEventExecutionPlanCoreConfiguration");
+        val exception = assertThrows(RuntimeException.class,
+            () -> ReflectionTestUtils.invokeMethod(configuration, "delegatedClientDistributedSessionCookieCipherExecutor", properties));
+        assertInstanceOf(FileNotFoundException.class, ExceptionUtils.getRootCause(exception));
+    }
+
     @Test
     void verifyOperationWithProfile() throws Throwable {
         val context = MockRequestContext.create(applicationContext).withUserAgent().setClientInfo();

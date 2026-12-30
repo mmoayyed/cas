@@ -51,7 +51,8 @@ public abstract class AbstractCipherExecutor<T, R> implements CipherExecutor<T, 
     private String signingAlgorithm;
 
     /**
-     * Extract private key from resource private key.
+     * Extract private key from resource private key. A resource that holds no readable private key is refused,
+     * so that the caller never carries on without a key or with one made from the location.
      *
      * @param signingSecretKey the signing secret key
      * @return the private key
@@ -64,8 +65,8 @@ public abstract class AbstractCipherExecutor<T, R> implements CipherExecutor<T, 
             factory.setAlgorithm(RsaKeyUtil.RSA);
             factory.setLocation(resource);
             factory.setSingleton(false);
-            return factory.getObject();
-        }, e -> new IllegalArgumentException("Unable to extract private key from location %s".formatted(signingSecretKey)));
+            return Objects.requireNonNull(factory.getObject(), "Resource holds no readable private key");
+        }, e -> new IllegalArgumentException("Unable to extract private key from location %s".formatted(signingSecretKey), e));
     }
 
     /**
@@ -75,13 +76,25 @@ public abstract class AbstractCipherExecutor<T, R> implements CipherExecutor<T, 
      * @return the public key
      */
     public static PublicKey extractPublicKeyFromResource(final String secretKeyToUse) {
-        return FunctionUtils.doUnchecked(() -> {
+        return FunctionUtils.doAndThrowUnchecked(() -> {
             LOGGER.debug("Attempting to extract public key from [{}]...", secretKeyToUse);
             val resource = ResourceUtils.getResourceFrom(secretKeyToUse);
             val factory = new PublicKeyFactoryBean(resource, RsaKeyUtil.RSA);
             factory.setSingleton(false);
             return factory.getObject();
-        });
+        }, e -> new IllegalArgumentException("Unable to extract public key from location %s".formatted(secretKeyToUse), e));
+    }
+
+    /**
+     * Whether the key is the location of a key rather than the secret itself: an address such as {@code file:}
+     * or {@code classpath:}, or the path of a file that exists, even when nothing can be read from it. The bare path of
+     * a missing file cannot be told apart from a secret.
+     *
+     * @param key the key
+     * @return true/false
+     */
+    protected static boolean isKeyLocation(final String key) {
+        return org.springframework.util.ResourceUtils.isUrl(key) || ResourceUtils.isClasspathResource(key) || new File(key).exists();
     }
 
     @Override
@@ -143,20 +156,18 @@ public abstract class AbstractCipherExecutor<T, R> implements CipherExecutor<T, 
     /**
      * Sets signing key. If the key provided is resolved as a private key,
      * then will create use the private key as is, and will sign values
-     * using RSA. Otherwise, AES is used.
+     * using RSA. Otherwise, AES is used. The location of a key is never used
+     * as the secret itself: a location without a readable private key fails.
      *
      * @param signingSecretKey the signing secret key
      */
     protected void configureSigningKey(final String signingSecretKey) {
-        try {
-            if (ResourceUtils.doesResourceExist(signingSecretKey)) {
-                configureSigningKeyFromPrivateKeyResource(signingSecretKey);
-            }
-        } finally {
-            if (this.signingKey == null) {
-                setSigningKey(new AesKey(signingSecretKey.getBytes(StandardCharsets.UTF_8)));
-                LOGGER.trace("Created signing key instance [{}] based on provided secret key", this.signingKey.getClass().getSimpleName());
-            }
+        if (isKeyLocation(signingSecretKey)) {
+            configureSigningKeyFromPrivateKeyResource(signingSecretKey);
+        }
+        if (this.signingKey == null) {
+            setSigningKey(new AesKey(signingSecretKey.getBytes(StandardCharsets.UTF_8)));
+            LOGGER.trace("Created signing key instance [{}] based on provided secret key", this.signingKey.getClass().getSimpleName());
         }
     }
 
