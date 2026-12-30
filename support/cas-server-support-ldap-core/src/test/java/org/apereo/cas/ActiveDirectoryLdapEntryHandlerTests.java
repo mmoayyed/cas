@@ -22,6 +22,8 @@ import static org.junit.jupiter.api.Assertions.*;
 class ActiveDirectoryLdapEntryHandlerTests {
     private static final long FILE_TIME_OF_UNIX_EPOCH = 116_444_736_000_000_000L;
 
+    private static final int HOURS_PER_WEEK = 168;
+
     @Test
     void verifyAccountLocked() {
         val handler = new ActiveDirectoryLdapEntryHandler();
@@ -65,26 +67,19 @@ class ActiveDirectoryLdapEntryHandlerTests {
     }
 
     @Test
-    void verifyAccountLogonHours() {
-        val handler = new ActiveDirectoryLdapEntryHandler();
-        val logonHours = new byte[21];
-        for (var day = 1; day <= 6; day++) {
-            for (var hour = 1; hour < 23; hour++) {
-                val bitIndex = day * 24 + hour;
-                val byteIndex = bitIndex / 8;
-                val bitPosition = 7 - (bitIndex % 8);
-                logonHours[byteIndex] |= (byte) (1 << bitPosition);
-            }
-        }
-        
-        val entry = LdapEntry.builder()
-            .attributes(LdapAttribute.builder().name("logonHours")
-                .values(logonHours)
-                .build())
-            .build();
-        assertDoesNotThrow(() -> handler.apply(entry));
+    @DefaultTimeZone("America/New_York")
+    void verifyAccountWithinLogonHours() {
+        assertNotNull(new ActiveDirectoryLdapEntryHandler().apply(getEntryWithLogonHours(getCurrentHoursOfWeek())));
     }
-    
+
+    @Test
+    @DefaultTimeZone("Asia/Tokyo")
+    void verifyAccountOutsideLogonHours() {
+        val logonHours = getCurrentHoursOfWeek();
+        logonHours.flip(0, HOURS_PER_WEEK);
+        assertNull(new ActiveDirectoryLdapEntryHandler().apply(getEntryWithLogonHours(logonHours)));
+    }
+
     @Test
     void verifyAccountDisabled() {
         val handler = new ActiveDirectoryLdapEntryHandler();
@@ -104,6 +99,29 @@ class ActiveDirectoryLdapEntryHandlerTests {
         return LdapEntry.builder()
             .attributes(LdapAttribute.builder().name("accountExpires")
                 .values(String.valueOf(accountExpires))
+                .build())
+            .build();
+    }
+
+    /**
+     * The current hour of the week in UTC, counted from Sunday midnight, and the next one in case the hour changes
+     * while the test runs.
+     *
+     * @return the hours
+     */
+    private static BitSet getCurrentHoursOfWeek() {
+        val now = LocalDateTime.now(Clock.systemUTC());
+        val hourOfWeek = now.getDayOfWeek().getValue() % 7 * 24 + now.getHour();
+        val hours = new BitSet(HOURS_PER_WEEK);
+        hours.set(hourOfWeek);
+        hours.set((hourOfWeek + 1) % HOURS_PER_WEEK);
+        return hours;
+    }
+
+    private static LdapEntry getEntryWithLogonHours(final BitSet logonHours) {
+        return LdapEntry.builder()
+            .attributes(LdapAttribute.builder().name("logonHours")
+                .values(Arrays.copyOf(logonHours.toByteArray(), HOURS_PER_WEEK / Byte.SIZE))
                 .build())
             .build();
     }

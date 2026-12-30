@@ -1357,7 +1357,9 @@ The [MCP server](../installation/Admin-MCP-Server.html) offers more tools, promp
   cannot be decoded; CAS used to carry on without the intended key.
 - {: .fixed data-area="authentication"} The expiration date of Active Directory accounts is read in UTC. When
   [LDAP](../integration/Attribute-Resolution-LDAP.html) searches check the status of Active Directory accounts, CAS used
-  to treat accounts as expired hours too late west of UTC and too early east of it.
+  to treat accounts as expired hours too late west of UTC and too early east of it. The logon hours of these accounts are
+  also checked against the right day and hour; CAS used to read those of the previous day. Warnings about locked and
+  disabled accounts name the account only, no longer with all its attributes.
 - {: .fixed data-area="authentication"} [X.509 authentication](../authentication/X509-Authentication.html) checks that a
   certificate comes from a trusted issuer before checking its revocation, so certificates of other issuers no longer make
   CAS fetch revocation lists.

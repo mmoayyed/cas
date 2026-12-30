@@ -37,21 +37,6 @@ public class ActiveDirectoryLdapEntryHandler implements LdapEntryHandler {
     private static final Instant AD_EPOCH = Instant.parse("1601-01-01T00:00:00Z");
     private static final int DATE_TO_MILLISECONDS = 10000;
 
-    //CHECKSTYLE:OFF
-    private static String decodeLogonBits(final byte b) {
-        val sb = new StringBuilder();
-        sb.append((b & 0x01) > 0 ? "1" : "0");
-        sb.append((b & 0x02) > 0 ? "1" : "0");
-        sb.append((b & 0x04) > 0 ? "1" : "0");
-        sb.append((b & 0x08) > 0 ? "1" : "0");
-        sb.append((b & 0x10) > 0 ? "1" : "0");
-        sb.append((b & 0x20) > 0 ? "1" : "0");
-        sb.append((b & 0x40) > 0 ? "1" : "0");
-        sb.append((b & 0x80) > 0 ? "1" : "0");
-        return sb.toString();
-    }
-    //CHECKSTYLE:ON
-
     @Override
     @SuppressWarnings("NullAway")
     public @Nullable LdapEntry apply(final LdapEntry ldapEntry) {
@@ -59,11 +44,11 @@ public class ActiveDirectoryLdapEntryHandler implements LdapEntryHandler {
         if (attr != null) {
             val uac = Integer.parseInt(attr.getStringValue());
             if ((uac & LOCKOUT) == LOCKOUT) {
-                LOGGER.warn("Account is disabled with UAC [{}] for entry [{}]", uac, ldapEntry);
+                LOGGER.warn("Account is locked with UAC [{}] for entry [{}]", uac, ldapEntry.getDn());
                 return null;
             }
             if ((uac & ACCOUNT_DISABLED) == ACCOUNT_DISABLED) {
-                LOGGER.warn("Account is disabled with UAC [{}] for entry [{}]", uac, ldapEntry);
+                LOGGER.warn("Account is disabled with UAC [{}] for entry [{}]", uac, ldapEntry.getDn());
                 return null;
             }
             if ((uac & PASSWORD_EXPIRED) == PASSWORD_EXPIRED) {
@@ -94,39 +79,22 @@ public class ActiveDirectoryLdapEntryHandler implements LdapEntryHandler {
         return ldapEntry;
     }
 
-    protected boolean isValidLogonHour(final LdapEntry attr) {
-        if (attr.getAttribute("logonHours") != null) {
-            val raw = attr.getAttribute("logonHours").getBinaryValue();
-            val days = DayOfWeek.values();
-            //CHECKSTYLE:OFF
-            val ret = IntStream.range(0, days.length)
-                .mapToObj(day -> day == 6 ? new byte[]{raw[19], raw[20], raw[0]} : new byte[]{raw[day * 3], raw[day * 3 + 1], raw[day * 3 + 2]})
-                .map(vBits -> IntStream.range(0, 3).mapToObj(b -> decodeLogonBits(vBits[b])).collect(Collectors.joining()))
-                .toList();
-            //CHECKSTYLE:ON
-
-            val result = new String[ret.size()];
-            ret.toArray(result);
-
-            val currentDay = LocalDate.now(ZoneId.systemDefault()).getDayOfWeek();
-            var currentHour = LocalDateTime.now(ZoneId.systemDefault()).getHour() - 1;
-            if (currentHour < 0) {
-                currentHour = 0;
-            }
-            LOGGER.debug("Current day [{}], current hour [{}]", currentDay, currentHour);
-            for (var day = 0; day < days.length; day++) {
-                if (days[day] == currentDay) {
-                    val validHours = result[day];
-                    LOGGER.debug("Valid hours are [{}]", validHours);
-                    val hourEnabled = String.valueOf(validHours.charAt(currentHour));
-                    LOGGER.debug("Hour enabled at [{}] is [{}]", currentHour, hourEnabled);
-                    if (!"1".equalsIgnoreCase(hourEnabled)) {
-                        LOGGER.warn("Invalid login hour");
-                        return false;
-                    }
-                }
-            }
+    /**
+     * Is the account allowed to log on at this hour? Active Directory keeps one bit for each hour of the week,
+     * from Sunday midnight UTC and starting with the lowest bit of the first byte.
+     *
+     * @param ldapEntry the ldap entry
+     * @return true if the account has no logon hours, or they include the current hour
+     */
+    protected boolean isValidLogonHour(final LdapEntry ldapEntry) {
+        val logonHours = ldapEntry.getAttribute("logonHours");
+        if (logonHours == null) {
+            return true;
         }
-        return true;
+        val now = ZonedDateTime.now(Clock.systemUTC());
+        val startOfWeek = now.with(TemporalAdjusters.previousOrSame(DayOfWeek.SUNDAY)).truncatedTo(ChronoUnit.DAYS);
+        val hourOfWeek = (int) ChronoUnit.HOURS.between(startOfWeek, now);
+        LOGGER.debug("Now: [{}], current hour of the week [{}]", now, hourOfWeek);
+        return BitSet.valueOf(logonHours.getBinaryValue()).get(hourOfWeek);
     }
 }
