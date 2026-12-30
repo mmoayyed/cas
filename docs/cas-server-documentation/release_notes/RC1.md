@@ -1364,6 +1364,9 @@ The [MCP server](../installation/Admin-MCP-Server.html) offers more tools, promp
   to treat accounts as expired hours too late west of UTC and too early east of it. The logon hours of these accounts are
   also checked against the right day and hour; CAS used to read those of the previous day. Warnings about locked and
   disabled accounts name the account only, no longer with all its attributes.
+- {: .changed} [SAML2](../authentication/Configuring-SAML2-Authentication.html) objects that CAS stores, logs or publishes,
+  such as pending authentication requests and metadata, are written with the XML transformer of the JDK, without searching
+  the class path for one each time. An XML transformer that a deployment adds is no longer used for this.
 - {: .fixed data-area="authentication"} [X.509 authentication](../authentication/X509-Authentication.html) checks that a
   certificate comes from a trusted issuer before checking its revocation, so certificates of other issuers no longer make
   CAS fetch revocation lists.

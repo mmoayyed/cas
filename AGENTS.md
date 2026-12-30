@@ -134,6 +134,8 @@ subagents' shell is limited as described above. Hooks run with `python3`.
   close executors with try-with-resources. Passed together to `Collectors.toMap`, `Function.identity()` and
   `BinaryOperator.maxBy(Comparator.naturalOrder())` cannot be inferred: write `Function.<String>identity()` and
   `BinaryOperator.<String>maxBy(...)`.
+- Never cache an expensive object in a `ThreadLocal`: each request runs on a new virtual thread, so nothing is ever
+  reused. Share a thread-safe object, or build one per call.
 - Keep overloaded methods (same name, any parameters or visibility) next to each other, with no other method between
   them; Checkstyle's `OverloadMethodsDeclarationOrder` fails the build otherwise. Check this when adding a method whose
   name already exists in the class or interface, including private helpers.

@@ -16,7 +16,6 @@ import net.shibboleth.shared.codec.Base64Support;
 import net.shibboleth.shared.resolver.CriteriaSet;
 import org.apache.commons.lang3.StringUtils;
 import org.cryptacular.util.CertUtil;
-import org.jooq.lambda.Unchecked;
 import org.jspecify.annotations.Nullable;
 import org.opensaml.core.xml.XMLObject;
 import org.opensaml.core.xml.config.XMLObjectProviderRegistrySupport;
@@ -54,13 +53,6 @@ import java.security.cert.X509Certificate;
 @Slf4j
 @UtilityClass
 public class SamlUtils {
-    private static final ThreadLocal<TransformerFactory> TRANSFORMER_FACTORY_INSTANCE = ThreadLocal.withInitial(
-        Unchecked.supplier(() -> {
-            val tf = TransformerFactory.newInstance();
-            tf.setFeature(XMLConstants.FEATURE_SECURE_PROCESSING, true);
-            return tf;
-        }));
-
     /**
      * The constant DEFAULT_ELEMENT_NAME_FIELD.
      */
@@ -236,7 +228,7 @@ public class SamlUtils {
                 val domSource = new DOMSource(element);
 
                 val result = new StreamResult(writer);
-                val transformer = TRANSFORMER_FACTORY_INSTANCE.get().newTransformer();
+                val transformer = newTransformer();
 
                 if (indent) {
                     transformer.setOutputProperty(OutputKeys.INDENT, "yes");
@@ -378,6 +370,20 @@ public class SamlUtils {
             credentialFactoryBean.setPublicKeyInfo(resource);
             return credentialFactoryBean.getObject();
         }
+    }
+
+    /**
+     * Uses the transformer of the JDK itself, so nothing is looked up on the class path for each object and an XML
+     * library that a deployment adds does not change what is written here. Factories are cheap to create that way
+     * and not safe to share between threads.
+     *
+     * @return the transformer
+     * @throws TransformerConfigurationException the exception
+     */
+    private static Transformer newTransformer() throws TransformerConfigurationException {
+        val factory = TransformerFactory.newDefaultInstance();
+        factory.setFeature(XMLConstants.FEATURE_SECURE_PROCESSING, true);
+        return factory.newTransformer();
     }
 
     private static CriteriaSet buildSignatureValidationFilterCriteria() {

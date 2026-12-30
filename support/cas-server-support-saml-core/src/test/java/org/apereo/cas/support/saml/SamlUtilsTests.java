@@ -1,6 +1,7 @@
 package org.apereo.cas.support.saml;
 
 import module java.base;
+import module java.xml;
 import org.apereo.cas.config.BaseSamlConfigurationTests;
 import org.apereo.cas.support.saml.util.NonInflatingSaml20ObjectBuilder;
 import org.apereo.cas.test.CasTestExtension;
@@ -12,6 +13,7 @@ import org.apache.velocity.app.VelocityEngine;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.api.io.TempDir;
 import org.opensaml.core.xml.XMLObject;
 import org.opensaml.core.xml.XMLObjectBuilderFactory;
 import org.opensaml.core.xml.io.MarshallerFactory;
@@ -107,5 +109,25 @@ class SamlUtilsTests {
             "whatever".getBytes(StandardCharsets.UTF_8), XMLObject.class));
         assertThrows(SamlException.class, () -> SamlUtils.transformSamlObject(mock(OpenSamlConfigBean.class), mock(XMLObject.class)));
         assertThrows(SamlException.class, () -> SamlUtils.logSamlObject(mock(OpenSamlConfigBean.class), mock(XMLObject.class)));
+    }
+
+    /**
+     * The class path offers another XML transformer that cannot be loaded, visible only to the thread that writes the
+     * object.
+     */
+    @Test
+    void verifyTransformIgnoresOtherXmlLibraries(@TempDir final Path directory) throws Throwable {
+        val services = Files.createDirectories(directory.resolve("META-INF/services"));
+        Files.writeString(services.resolve(TransformerFactory.class.getName()), "org.example.UnknownTransformerFactory");
+        val nameId = new NonInflatingSaml20ObjectBuilder(openSamlConfigBean).newNameID(NameIDType.TRANSIENT, "value");
+        val expected = SamlUtils.transformSamlObject(openSamlConfigBean, nameId).toString();
+        try (val classLoader = new URLClassLoader(new URL[]{directory.toUri().toURL()}, getClass().getClassLoader());
+             val executor = Executors.newVirtualThreadPerTaskExecutor()) {
+            val result = executor.submit(() -> {
+                Thread.currentThread().setContextClassLoader(classLoader);
+                return SamlUtils.transformSamlObject(openSamlConfigBean, nameId).toString();
+            });
+            assertEquals(expected, result.get());
+        }
     }
 }
