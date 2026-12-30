@@ -74,6 +74,14 @@ class OidcDefaultWebFingerDiscoveryServiceTests extends AbstractOidcTests {
         assertEquals(HttpStatus.SC_NOT_FOUND, entity.getStatusCode().value());
     }
 
+    /**
+     * Values from the request are logged on one shortened line. Loggers are asynchronous, so each attempt waits for its
+     * messages. The appender is attached to the logging configuration in force for each attempt: test classes running at
+     * the same time start and close Spring contexts, which reinitialize Log4j and drop appenders added to the
+     * configuration they replace, so an attempt whose appender was dropped is repeated with a fresh resource.
+     *
+     * @throws Throwable the throwable
+     */
     @Test
     void verifyResourceIsLoggedOnOneLine() throws Throwable {
         val messages = new CopyOnWriteArrayList<String>();
@@ -85,21 +93,24 @@ class OidcDefaultWebFingerDiscoveryServiceTests extends AbstractOidcTests {
             .when(appender).append(any());
 
         val context = LoggerContext.getContext(false);
-        val loggerConfig = context.getConfiguration().getLoggerConfig(OidcDefaultWebFingerDiscoveryService.class.getName());
-        loggerConfig.addAppender(appender, Level.ERROR, null);
-        context.updateLoggers();
         try {
-            val id = UUID.randomUUID().toString();
-            for (val resource : List.of(id + "#\nsecond", "https://" + id + "\r\nsecond", id + "#\u2028" + "a".repeat(5_000))) {
-                val entity = oidcWebFingerDiscoveryService.handleRequest(resource, OidcConstants.WEBFINGER_REL);
-                assertEquals(HttpStatus.SC_NOT_FOUND, entity.getStatusCode().value());
-            }
-            await().until(() -> messages.stream().filter(message -> message.contains(id)).count() == 5);
-            assertTrue(messages.stream()
-                .filter(message -> message.contains(id))
-                .allMatch(message -> message.length() < 1_000 && StringUtils.containsNone(message, "\r\n\u2028")));
+            await().atMost(Duration.ofMinutes(1)).ignoreExceptions().untilAsserted(() -> {
+                val loggerConfig = context.getConfiguration().getLoggerConfig(OidcDefaultWebFingerDiscoveryService.class.getName());
+                loggerConfig.removeAppender(appenderName);
+                loggerConfig.addAppender(appender, Level.ERROR, null);
+                context.updateLoggers();
+                val id = UUID.randomUUID().toString();
+                for (val resource : List.of(id + "#\nsecond", "https://" + id + "\r\nsecond", id + "#\u2028" + "a".repeat(5_000))) {
+                    val entity = oidcWebFingerDiscoveryService.handleRequest(resource, OidcConstants.WEBFINGER_REL);
+                    assertEquals(HttpStatus.SC_NOT_FOUND, entity.getStatusCode().value());
+                }
+                await().atMost(Duration.ofSeconds(5)).until(() -> messages.stream().filter(message -> message.contains(id)).count() >= 5);
+                val logged = messages.stream().filter(message -> message.contains(id)).toList();
+                assertEquals(5, logged.size(), logged::toString);
+                assertTrue(logged.stream().allMatch(message -> message.length() < 1_000 && StringUtils.containsNone(message, "\r\n\u2028")));
+            });
         } finally {
-            loggerConfig.removeAppender(appenderName);
+            context.getConfiguration().getLoggerConfig(OidcDefaultWebFingerDiscoveryService.class.getName()).removeAppender(appenderName);
             context.updateLoggers();
         }
     }
