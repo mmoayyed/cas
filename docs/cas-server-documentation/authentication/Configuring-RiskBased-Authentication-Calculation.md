@@ -28,7 +28,7 @@ does not count towards the overall score, nor can it decide the outcome on its o
 The score of each calculator, its weight and whether it decided the outcome on its own are kept with the overall score.
 When an authentication request is found risky, they are recorded with the risky authentication event, together with the
 overall score and the threshold it went over, and with the audit record of the evaluation, so that the decision can be
-explained later. The [Palantir admin console](../installation/Admin-Dashboard-Palantir.html) shows them for a user on its
+explained later. The [Palantir admin console](../installation/Admin-Dashboard.html) shows them for a user on its
 Users page, and the [MCP server](../installation/Admin-MCP-Server.html) reports them when evaluating the risk of an
 attempt and when listing the authentication events of a user.
 

@@ -161,6 +161,10 @@ description: "Run and write tests: testcas.sh categories, JUnit tags and module 
 - A context that applies Spring Boot's `DataMongoAutoConfiguration` builds `mappingMongoConverter` from the
   `MongoDatabaseFactory` bean, which must answer `getExceptionTranslator()`: a Mockito mock answers `null` and the context
   fails (`ExceptionTranslator must not be null`). Use a real factory or javers' `UnavailableMongoDatabaseFactory`.
+- `MockWebServer` answers one connection at a time on a single thread; a socket error on one connection (a client that
+  refused the TLS handshake often leaves the server a broken pipe) must not end it, or the port keeps listening unanswered
+  and later requests fail with "Read timed out" after 5 s (`HttpUtilsTests.verifyBadSSLLogging`). Only closing the
+  server socket stops it. `DefaultCasSSLContextTests` reached badssl.com, whose resets failed it; it uses `MockWebServer(true)`.
 
 - Test classes of a `configuration: "tests"` dependency do not bring that module's own test dependencies. A module
   whose tests extend `AbstractCasEndpointTests` (reports tests) also needs

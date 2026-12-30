@@ -392,6 +392,12 @@ public class MockWebServer implements Closeable {
             return String.format("%s: %s%s", name, value, SEPARATOR).getBytes(StandardCharsets.UTF_8);
         }
 
+        /**
+         * Answers connections one at a time until the server socket is closed. A socket error on one connection, such
+         * as a client that closed it after refusing the TLS handshake (broken pipe, connection reset), ends only that
+         * connection: stopping on it would leave the port listening with nothing to answer, and every later
+         * connection would wait for its read timeout.
+         */
         @Override
         public void run() {
             while (this.running) {
@@ -426,8 +432,8 @@ public class MockWebServer implements Closeable {
                     socket.shutdownOutput();
                     awaitClientClose(socket, in);
                 } catch (final SocketException e) {
-                    LOGGER.debug("Stopping on socket close: [{}]", e.getMessage(), e);
-                    this.running = false;
+                    LOGGER.debug("Socket error, server socket closed [{}]: [{}]", serverSocket.isClosed(), e.getMessage(), e);
+                    this.running = !serverSocket.isClosed();
                 } catch (final Exception e) {
                     LoggingUtils.error(LOGGER, e);
                 }

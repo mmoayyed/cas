@@ -4,6 +4,7 @@ import module java.base;
 import org.apereo.cas.config.CasCoreWebAutoConfiguration;
 import org.apereo.cas.configuration.CasConfigurationProperties;
 import org.apereo.cas.test.CasTestExtension;
+import org.apereo.cas.util.MockWebServer;
 import org.apereo.cas.util.spring.boot.SpringBootTestAutoConfigurations;
 import lombok.val;
 import org.apache.commons.io.IOUtils;
@@ -60,8 +61,11 @@ class DefaultCasSSLContextTests {
         @Test
         void verifyOperation() {
             assertNotNull(casSslContext.getTrustManagerFactory());
-            assertThrows(Exception.class,
-                () -> SharedTestConfiguration.contactUrl("https://self-signed.badssl.com", casSslContext));
+            try (val server = new MockWebServer(true)) {
+                server.start();
+                assertThrows(Exception.class,
+                    () -> SharedTestConfiguration.contactUrl("https://localhost:%s".formatted(server.getPort()), casSslContext));
+            }
         }
     }
 
@@ -76,7 +80,10 @@ class DefaultCasSSLContextTests {
 
         @Test
         void verifyOperation() throws Throwable {
-            assertNotNull(SharedTestConfiguration.contactUrl("https://untrusted-root.badssl.com/", casSslContext));
+            try (val server = new MockWebServer(true)) {
+                server.start();
+                assertEquals("OK", SharedTestConfiguration.contactUrl("https://localhost:%s".formatted(server.getPort()), casSslContext));
+            }
         }
     }
 }

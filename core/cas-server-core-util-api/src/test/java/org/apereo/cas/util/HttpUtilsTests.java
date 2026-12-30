@@ -394,6 +394,7 @@ class HttpUtilsTests {
      * A request to a server whose certificate is not trusted is answered with the URL of the server, without its query.
      * What {@link HttpUtils} logs is captured and shown when the test fails, since the build does not print the output
      * of passing or failing tests; the error logged is the request's own, not the message of the retry template.
+     * The request is sent several times: the mock server must keep answering after a client refused its handshake.
      */
     @Test
     void verifyBadSSLLogging() throws Exception {
@@ -413,13 +414,15 @@ class HttpUtilsTests {
                 .url(endpoint + "?secret=sensitiveinfo")
                 .build()
                 .withoutRetry();
-            val response = HttpUtils.execute(exec);
-            assertNotNull(response);
-            Supplier<String> outcome = () -> response.getCode() + " " + response.getReasonPhrase() + ", logged: " + appender.getMessages();
-            assertTrue(HttpStatus.valueOf(response.getCode()).is5xxServerError(), outcome);
-            assertTrue(response.getReasonPhrase().contains(endpoint), outcome);
-            assertFalse(response.getReasonPhrase().contains("sensitiveinfo"));
-            assertTrue(appender.getMessages().stream().noneMatch(message -> message.contains("Retry policy")), outcome);
+            for (var attempt = 0; attempt < 5; attempt++) {
+                val response = HttpUtils.execute(exec);
+                assertNotNull(response);
+                Supplier<String> outcome = () -> response.getCode() + " " + response.getReasonPhrase() + ", logged: " + appender.getMessages();
+                assertTrue(HttpStatus.valueOf(response.getCode()).is5xxServerError(), outcome);
+                assertTrue(response.getReasonPhrase().contains(endpoint), outcome);
+                assertFalse(response.getReasonPhrase().contains("sensitiveinfo"));
+                assertTrue(appender.getMessages().stream().noneMatch(message -> message.contains("Retry policy")), outcome);
+            }
         } finally {
             configuration.removeLogger(loggerConfig.getName());
             appender.stop();
