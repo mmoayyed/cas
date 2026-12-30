@@ -266,6 +266,15 @@ description: "Review and change SAML2 SP and IdP metadata handling (resolvers, M
   certificate is written into a temporary SP metadata file. Do not reintroduce a pac4j `SAML2Client` as a test SP.
 - OpenSAML 5 has no `BasicSignatureSigningParameters`; build `org.opensaml.xmlsec.SignatureSigningParameters` directly.
 
+## Delegated SAML2 logout
+
+- Logging out with a service after delegation to a SAML2 identity provider sends the logout request first and returns to
+  the service only once the identity provider answers: `DelegatedSaml2ClientFinishLogoutAction` (an exit action of the
+  finish-logout state) stores the logout request in a transient ticket named by its ID, clears the logout redirect and
+  records the response as complete, so the redirect end state leaves the response the logout action wrote alone. It reads
+  the SAML request from the redirect address (HTTP-Redirect) or from the posted form fields kept in the logout request's
+  `data` (HTTP-POST); handle both bindings in any change there. `delegated-login-saml2-slo` covers the POST binding.
+
 ## SAML2 SOAP profiles (ECP, attribute query, artifact resolution)
 
 - SOAP endpoints answer failures with a SOAP fault and HTTP 200, so a test that only checks the status passes on a fault;

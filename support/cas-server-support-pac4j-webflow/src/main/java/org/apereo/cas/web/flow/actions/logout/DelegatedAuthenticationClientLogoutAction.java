@@ -20,6 +20,7 @@ import org.pac4j.core.client.Client;
 import org.pac4j.core.context.CallContext;
 import org.pac4j.core.context.WebContext;
 import org.pac4j.core.context.session.SessionStore;
+import org.pac4j.core.exception.http.AutomaticFormPostAction;
 import org.pac4j.core.exception.http.RedirectionAction;
 import org.pac4j.core.exception.http.WithLocationAction;
 import org.pac4j.core.profile.ProfileManager;
@@ -114,6 +115,9 @@ public class DelegatedAuthenticationClientLogoutAction extends BaseCasWebflowAct
             .target(targetUrl);
         if (action instanceof final WithLocationAction location) {
             logoutActionBuilder.location(location.getLocation());
+        }
+        if (action instanceof final AutomaticFormPostAction formPost) {
+            logoutActionBuilder.data(new LinkedHashMap<>(formPost.getData()));
         }
         val logoutAction = logoutActionBuilder.build();
         DelegationWebflowUtils.putDelegatedAuthenticationLogoutRequest(requestContext, logoutAction);

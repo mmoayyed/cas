@@ -20,6 +20,7 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import lombok.val;
 import org.apache.commons.lang3.StringUtils;
+import org.apache.hc.core5.http.NameValuePair;
 import org.apache.hc.core5.net.URIBuilder;
 import org.apereo.inspektr.common.web.ClientInfoHolder;
 import org.jooq.lambda.Unchecked;
@@ -99,28 +100,25 @@ public class DelegatedSaml2ClientFinishLogoutAction extends BaseCasWebflowAction
                         DelegatedIdentityProviders.initialize(client);
                         Optional.ofNullable(delegatedClientLogoutRequest)
                             .filter(_ -> StringUtils.isNotBlank(logoutRedirect))
-                            .filter(_ -> StringUtils.isNotBlank(delegatedClientLogoutRequest.getLocation()))
-                            .ifPresent(Unchecked.consumer(_ -> {
+                            .flatMap(Unchecked.function(DelegatedSaml2ClientFinishLogoutAction::findSamlRequest))
+                            .ifPresent(Unchecked.consumer(samlRequest -> {
                                 try {
-                                    val urlBuilder = new URIBuilder(delegatedClientLogoutRequest.getLocation());
-                                    val samlRequestParam = Optional.ofNullable(urlBuilder.getFirstQueryParam(SamlProtocolConstants.PARAMETER_SAML_REQUEST));
-                                    samlRequestParam.ifPresent(Unchecked.consumer(samlRequest -> {
-                                        val logoutRequest = SamlUtils.convertToSamlObject(openSamlConfigBean, samlRequest.getValue(), LogoutRequest.class);
-                                        val service = serviceFactory.createService(logoutRequest.getIssuer().getValue());
-                                        service.setTenant(ClientInfoHolder.getClientInfo().getTenant());
+                                    val logoutRequest = SamlUtils.convertToSamlObject(openSamlConfigBean, samlRequest, LogoutRequest.class);
+                                    val service = serviceFactory.createService(logoutRequest.getIssuer().getValue());
+                                    service.setTenant(ClientInfoHolder.getClientInfo().getTenant());
 
-                                        val logoutRequestTicketId = TransientSessionTicketFactory.normalizeTicketId(logoutRequest.getID());
-                                        val transientFactory = (TransientSessionTicketFactory) ticketFactory.get(TransientSessionTicket.class);
-                                        val transientSessionTicket = transientFactory.create(logoutRequestTicketId,
-                                            service,
-                                            Map.of(DelegatedAuthenticationClientLogoutRequest.class.getName(), delegatedClientLogoutRequest)
-                                        );
-                                        val storedTicket = ticketRegistry.addTicket(transientSessionTicket);
-                                        DelegationWebflowUtils.putDelegatedAuthenticationLogoutRequestTicket(requestContext, storedTicket);
-                                    }));
+                                    val logoutRequestTicketId = TransientSessionTicketFactory.normalizeTicketId(logoutRequest.getID());
+                                    val transientFactory = (TransientSessionTicketFactory) ticketFactory.get(TransientSessionTicket.class);
+                                    val transientSessionTicket = transientFactory.create(logoutRequestTicketId,
+                                        service,
+                                        Map.of(DelegatedAuthenticationClientLogoutRequest.class.getName(), delegatedClientLogoutRequest)
+                                    );
+                                    val storedTicket = ticketRegistry.addTicket(transientSessionTicket);
+                                    DelegationWebflowUtils.putDelegatedAuthenticationLogoutRequestTicket(requestContext, storedTicket);
                                 } finally {
                                     LOGGER.debug("Captured post logout url: [{}]", logoutRedirect);
                                     WebUtils.putLogoutRedirectUrl(requestContext, null);
+                                    requestContext.getExternalContext().recordResponseComplete();
                                 }
                             }));
                     });
@@ -129,4 +127,23 @@ public class DelegatedSaml2ClientFinishLogoutAction extends BaseCasWebflowAction
         return null;
     }
 
+    /**
+     * Find the SAML request of the logout request sent to the identity provider: a query parameter of the address the
+     * browser is redirected to with the redirect binding, or a field of the form the browser posts with the POST binding.
+     * The redirect to the service after logout is put off until the identity provider answers that request, and the
+     * response that carries it is left as it is.
+     *
+     * @param logoutRequest the logout request
+     * @return the SAML request, if any
+     * @throws Exception when the address cannot be parsed
+     */
+    private static Optional<String> findSamlRequest(final DelegatedAuthenticationClientLogoutRequest logoutRequest) throws Exception {
+        if (StringUtils.isNotBlank(logoutRequest.getLocation())) {
+            return Optional.ofNullable(new URIBuilder(logoutRequest.getLocation()).getFirstQueryParam(SamlProtocolConstants.PARAMETER_SAML_REQUEST))
+                .map(NameValuePair::getValue);
+        }
+        return Optional.ofNullable(logoutRequest.getData())
+            .map(data -> data.get(SamlProtocolConstants.PARAMETER_SAML_REQUEST))
+            .filter(StringUtils::isNotBlank);
+    }
 }

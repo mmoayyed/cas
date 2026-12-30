@@ -4,12 +4,14 @@ import module java.base;
 import org.apereo.cas.authentication.principal.ServiceFactory;
 import org.apereo.cas.logout.LogoutConfirmationResolver;
 import org.apereo.cas.pac4j.client.DelegatedIdentityProviders;
+import org.apereo.cas.services.RegisteredServiceTestUtils;
 import org.apereo.cas.support.pac4j.authentication.DelegatedAuthenticationClientLogoutRequest;
 import org.apereo.cas.support.saml.OpenSamlConfigBean;
 import org.apereo.cas.support.saml.SamlProtocolConstants;
 import org.apereo.cas.test.CasTestExtension;
 import org.apereo.cas.ticket.TicketFactory;
 import org.apereo.cas.ticket.registry.TicketRegistry;
+import org.apereo.cas.util.CollectionUtils;
 import org.apereo.cas.util.MockRequestContext;
 import org.apereo.cas.web.flow.CasWebflowConstants;
 import org.apereo.cas.web.flow.DelegationWebflowUtils;
@@ -24,6 +26,7 @@ import org.pac4j.core.credentials.extractor.CredentialsExtractor;
 import org.pac4j.core.exception.http.FoundAction;
 import org.pac4j.core.exception.http.WithLocationAction;
 import org.pac4j.core.logout.processor.LogoutProcessor;
+import org.pac4j.core.util.Pac4jConstants;
 import org.pac4j.jee.context.JEEContext;
 import org.pac4j.jee.context.session.JEESessionStore;
 import org.pac4j.saml.client.SAML2Client;
@@ -58,6 +61,10 @@ class DelegatedAuthenticationClientFinishLogoutActionTests {
     private DelegatedIdentityProviders identityProviders;
 
     @Autowired
+    @Qualifier(CasWebflowConstants.ACTION_ID_DELEGATED_AUTHENTICATION_CLIENT_LOGOUT)
+    private Action delegatedAuthenticationClientLogoutAction;
+
+    @Autowired
     private ConfigurableApplicationContext applicationContext;
 
     @Test
@@ -88,6 +95,39 @@ class DelegatedAuthenticationClientFinishLogoutActionTests {
         assertNull(result);
         assertNull(WebUtils.getLogoutRedirectUrl(context, String.class));
         assertNotNull(DelegationWebflowUtils.getDelegatedAuthenticationLogoutRequestTicket(context));
+        assertTrue(context.getExternalContext().isResponseComplete());
+    }
+
+    /**
+     * With the POST binding, the logout request is a form the browser posts to the identity provider. Its SAML request
+     * is kept with the form, the redirect to the service waits for the identity provider's answer, and the response
+     * that carries the form is not replaced by that redirect.
+     */
+    @Test
+    void verifyOperationWithPostBinding() throws Throwable {
+        val context = MockRequestContext.create(applicationContext).withUserAgent().setClientInfo();
+        WebUtils.putServiceIntoFlowScope(context, RegisteredServiceTestUtils.getService("https://google.com"));
+        val webContext = new JEEContext(context.getHttpServletRequest(), context.getHttpServletResponse());
+        val samlClient = (SAML2Client) identityProviders.findClient("SAML2Client", webContext).orElseThrow();
+        samlClient.init();
+        val userProfile = new SAML2Profile();
+        userProfile.setId("casuser");
+        userProfile.setClientName(samlClient.getName());
+        context.setRequestAttribute(Pac4jConstants.USER_PROFILES, CollectionUtils.wrapLinkedHashMap(userProfile.getClientName(), userProfile));
+
+        assertNull(delegatedAuthenticationClientLogoutAction.execute(context));
+        val logoutRequest = DelegationWebflowUtils.getDelegatedAuthenticationLogoutRequest(context, DelegatedAuthenticationClientLogoutRequest.class);
+        assertNotNull(logoutRequest);
+        assertNull(logoutRequest.getLocation());
+        assertTrue(logoutRequest.getData().containsKey(SamlProtocolConstants.PARAMETER_SAML_REQUEST));
+        assertFalse(context.getExternalContext().isResponseComplete());
+
+        WebUtils.putLogoutRedirectUrl(context, "https://google.com");
+        assertNull(delegatedAuthenticationClientFinishLogoutAction.execute(context));
+        assertNull(WebUtils.getLogoutRedirectUrl(context, String.class));
+        assertNotNull(DelegationWebflowUtils.getDelegatedAuthenticationLogoutRequestTicket(context));
+        assertTrue(context.getExternalContext().isResponseComplete());
+        assertTrue(context.getHttpServletResponse().getContentAsString().contains(SamlProtocolConstants.PARAMETER_SAML_REQUEST));
     }
 
     @Test
@@ -99,6 +139,7 @@ class DelegatedAuthenticationClientFinishLogoutActionTests {
         val result = delegatedAuthenticationClientFinishLogoutAction.execute(context);
         assertNull(result);
         assertNull(WebUtils.getLogoutRedirectUrl(context, String.class));
+        assertFalse(context.getExternalContext().isResponseComplete());
     }
 
     @Test

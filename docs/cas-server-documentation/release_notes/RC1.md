@@ -1293,6 +1293,10 @@ The [MCP server](../installation/Admin-MCP-Server.html) offers more tools, promp
 
 ## Other Stuff
 
+- {: .fixed data-area="authentication"} Logging out with a service after [delegated authentication to a SAML2 identity
+  provider](../integration/Delegate-Authentication-SAML2.html) whose logout requests use the POST binding now sends the
+  logout request to the identity provider and returns to the service once it answers; CAS used to skip the identity
+  provider and redirect to the service at once.
 - {: .fixed data-area="operations"} CAS no longer logs warnings at startup about java.time converters it registers for
   MongoDb; the conversions MongoDb actually uses for java.time values are unchanged.
 - {: .new data-area="authentication"} [Risk-based authentication](../authentication/Configuring-RiskBased-Authentication-Calculation.html)
