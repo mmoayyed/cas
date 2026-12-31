@@ -76,32 +76,27 @@ public class RestAuthenticationHandler extends AbstractUsernamePasswordAuthentic
         final String originalPassword)
             throws Throwable {
 
-        var response = (HttpResponse) null;
-        try {
-            val exec = HttpExecutionRequest
-                .builder()
-                .basicAuthUsername(credential.getUsername())
-                .basicAuthPassword(credential.toPassword())
-                .method(HttpMethod.valueOf(properties.getMethod().toUpperCase(Locale.ENGLISH)))
-                .url(SpringExpressionLanguageValueResolver.getInstance().resolve(properties.getUri()))
-                .httpClient(httpClient)
-                .build()
-                .withoutRetry();
-            response = HttpUtils.execute(exec);
-            val status = HttpStatus.resolve(Objects.requireNonNull(response).getCode());
-            return switch (Objects.requireNonNull(status)) {
-                case OK -> buildPrincipalFromResponse(credential, response);
-                case FORBIDDEN -> throw new AccountDisabledException("Could not authenticate forbidden account for " + credential.getUsername());
-                case UNAUTHORIZED -> throw new FailedLoginException("Could not authenticate account for " + credential.getUsername());
-                case NOT_FOUND -> throw new AccountNotFoundException("Could not locate account for " + credential.getUsername());
-                case LOCKED -> throw new AccountLockedException("Could not authenticate locked account for " + credential.getUsername());
-                case PRECONDITION_FAILED -> throw new AccountExpiredException("Could not authenticate expired account for " + credential.getUsername());
-                case PRECONDITION_REQUIRED -> throw new AccountPasswordMustChangeException("Account password must change for " + credential.getUsername());
-                default -> throw new FailedLoginException("Rest endpoint returned an unknown status code " + status + " for " + credential.getUsername());
-            };
-        } finally {
-            HttpUtils.close(response);
-        }
+        val exec = HttpExecutionRequest
+            .builder()
+            .basicAuthUsername(credential.getUsername())
+            .basicAuthPassword(credential.toPassword())
+            .method(HttpMethod.valueOf(properties.getMethod().toUpperCase(Locale.ENGLISH)))
+            .url(SpringExpressionLanguageValueResolver.getInstance().resolve(properties.getUri()))
+            .httpClient(httpClient)
+            .build()
+            .withoutRetry();
+        val response = HttpUtils.execute(exec);
+        val status = HttpStatus.resolve(Objects.requireNonNull(response).getCode());
+        return switch (Objects.requireNonNull(status)) {
+            case OK -> buildPrincipalFromResponse(credential, response);
+            case FORBIDDEN -> throw new AccountDisabledException("Could not authenticate forbidden account for " + credential.getUsername());
+            case UNAUTHORIZED -> throw new FailedLoginException("Could not authenticate account for " + credential.getUsername());
+            case NOT_FOUND -> throw new AccountNotFoundException("Could not locate account for " + credential.getUsername());
+            case LOCKED -> throw new AccountLockedException("Could not authenticate locked account for " + credential.getUsername());
+            case PRECONDITION_FAILED -> throw new AccountExpiredException("Could not authenticate expired account for " + credential.getUsername());
+            case PRECONDITION_REQUIRED -> throw new AccountPasswordMustChangeException("Account password must change for " + credential.getUsername());
+            default -> throw new FailedLoginException("Rest endpoint returned an unknown status code " + status + " for " + credential.getUsername());
+        };
     }
 
     protected AuthenticationHandlerExecutionResult buildPrincipalFromResponse(

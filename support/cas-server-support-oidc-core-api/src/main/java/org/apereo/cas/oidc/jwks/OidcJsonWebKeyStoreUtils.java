@@ -227,16 +227,12 @@ public class OidcJsonWebKeyStoreUtils {
                 .maximumResponseSize(MAXIMUM_REMOTE_KEYS_SIZE)
                 .build();
             val response = HttpUtils.execute(execution);
-            try {
-                if (response.getCode() != HttpStatus.SC_OK || !(response instanceof final HttpEntityContainer container)
-                    || container.getEntity() == null) {
-                    return null;
-                }
-                try (val content = container.getEntity().getContent()) {
-                    return IOUtils.toString(content, StandardCharsets.UTF_8);
-                }
-            } finally {
-                HttpUtils.close(response);
+            if (response.getCode() != HttpStatus.SC_OK || !(response instanceof final HttpEntityContainer container)
+                || container.getEntity() == null) {
+                return null;
+            }
+            try (val content = container.getEntity().getContent()) {
+                return IOUtils.toString(content, StandardCharsets.UTF_8);
             }
         }
         if (ResourceUtils.doesResourceExist(serviceJwks)) {

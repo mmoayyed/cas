@@ -15,7 +15,6 @@ import lombok.extern.slf4j.Slf4j;
 import lombok.val;
 import org.apache.commons.io.IOUtils;
 import org.apache.hc.core5.http.HttpEntityContainer;
-import org.apache.hc.core5.http.HttpResponse;
 import org.hjson.JsonValue;
 import org.springframework.context.ConfigurableApplicationContext;
 import org.springframework.http.HttpMethod;
@@ -44,29 +43,23 @@ public class SurrogateRestAuthenticationService extends BaseSurrogateAuthenticat
     public boolean canImpersonateInternal(final String surrogate, final Principal principal,
                                           final Optional<? extends Service> service) {
         val properties = casProperties.getAuthn().getSurrogate().getRest();
-        HttpResponse response = null;
-        try {
-            val exec = HttpExecutionRequest.builder()
-                .basicAuthPassword(properties.getBasicAuthPassword())
-                .basicAuthUsername(properties.getBasicAuthUsername())
-                .maximumRetryAttempts(properties.getMaximumRetryAttempts())
-                .method(HttpMethod.valueOf(properties.getMethod().toUpperCase(Locale.ENGLISH).trim()))
-                .url(properties.getUrl())
-                .headers(properties.getHeaders())
-                .parameters(CollectionUtils.wrap("surrogate", surrogate, "principal", principal.getId()))
-                .build();
-            response = HttpUtils.execute(exec);
-            val statusCode = response.getCode();
-            return HttpStatus.valueOf(statusCode).is2xxSuccessful();
-        } finally {
-            HttpUtils.close(response);
-        }
+        val exec = HttpExecutionRequest.builder()
+            .basicAuthPassword(properties.getBasicAuthPassword())
+            .basicAuthUsername(properties.getBasicAuthUsername())
+            .maximumRetryAttempts(properties.getMaximumRetryAttempts())
+            .method(HttpMethod.valueOf(properties.getMethod().toUpperCase(Locale.ENGLISH).trim()))
+            .url(properties.getUrl())
+            .headers(properties.getHeaders())
+            .parameters(CollectionUtils.wrap("surrogate", surrogate, "principal", principal.getId()))
+            .build();
+        val response = HttpUtils.execute(exec);
+        val statusCode = response.getCode();
+        return HttpStatus.valueOf(statusCode).is2xxSuccessful();
     }
 
     @Override
     public Collection<String> getImpersonationAccounts(final String username, final Optional<? extends Service> service) {
         val properties = casProperties.getAuthn().getSurrogate().getRest();
-        HttpResponse response = null;
         try {
             val exec = HttpExecutionRequest.builder()
                 .basicAuthPassword(properties.getBasicAuthPassword())
@@ -77,7 +70,7 @@ public class SurrogateRestAuthenticationService extends BaseSurrogateAuthenticat
                 .parameters(CollectionUtils.wrap("principal", username))
                 .headers(properties.getHeaders())
                 .build();
-            response = HttpUtils.execute(exec);
+            val response = HttpUtils.execute(exec);
             try (val content = ((HttpEntityContainer) response).getEntity().getContent()) {
                 val result = IOUtils.toString(content, StandardCharsets.UTF_8);
                 val expectedType = MAPPER.getTypeFactory().constructParametricType(List.class, String.class);
@@ -85,8 +78,6 @@ public class SurrogateRestAuthenticationService extends BaseSurrogateAuthenticat
             }
         } catch (final Exception e) {
             LoggingUtils.error(LOGGER, e);
-        } finally {
-            HttpUtils.close(response);
         }
         return new ArrayList<>();
     }

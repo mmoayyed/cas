@@ -27,7 +27,6 @@ import lombok.extern.slf4j.Slf4j;
 import lombok.val;
 import org.apache.commons.lang3.Strings;
 import org.apache.hc.core5.http.HttpEntityContainer;
-import org.apache.hc.core5.http.HttpResponse;
 import org.apache.hc.core5.http.io.entity.EntityUtils;
 import org.springframework.context.ConfigurableApplicationContext;
 import org.springframework.http.HttpMethod;
@@ -205,42 +204,37 @@ public class SyncopeUtils {
     private static List<Map<String, List<Object>>> syncopeUserSearchForDomain(final BaseSyncopeSearchProperties properties,
                                                                               final String domain,
                                                                               final String user) {
-        HttpResponse response = null;
-        try {
-            val filter = properties.getSearchFilter().replace("{user}", user).replace("{0}", user);
-            val fiql = EncodingUtils.urlEncode(filter);
-            val syncopeRestUrl = Strings.CI.appendIfMissing(SpringExpressionLanguageValueResolver.getInstance().resolve(properties.getUrl()), "/")
-                + "rest/users/?page=1&size=1&details=true&fiql=" + fiql;
-            LOGGER.debug("Executing Syncope search via [{}]", syncopeRestUrl);
-            val requestHeaders = new LinkedHashMap<String, String>();
-            requestHeaders.put(SyncopeUtils.SYNCOPE_HEADER_DOMAIN, domain);
-            requestHeaders.putAll(properties.getHeaders());
-            val exec = HttpExecutionRequest.builder()
-                .method(HttpMethod.GET)
-                .url(syncopeRestUrl)
-                .basicAuthUsername(properties.getBasicAuthUsername())
-                .basicAuthPassword(properties.getBasicAuthPassword())
-                .headers(requestHeaders)
-                .build();
-            response = Objects.requireNonNull(HttpUtils.execute(exec));
-            LOGGER.debug("Received http response status as [{}]", response.getReasonPhrase());
-            if (Objects.requireNonNull(HttpStatus.resolve(response.getCode())).is2xxSuccessful()) {
-                val entity = ((HttpEntityContainer) response).getEntity();
-                return FunctionUtils.doUnchecked(() -> {
-                    val result = EntityUtils.toString(entity);
-                    LOGGER.debug("Received user entity as [{}]", result);
-                    val it = Optional.of(MAPPER.readTree(result))
-                        .filter(sr -> sr.has("result"))
-                        .map(sr -> sr.get("result"))
-                        .map(JsonNode::iterator)
-                        .orElse(Collections.emptyIterator());
-                    return StreamSupport.stream(Spliterators.spliteratorUnknownSize(it, Spliterator.ORDERED), false)
-                        .map(node -> SyncopeUtils.convertFromUserEntity(node, properties.getAttributeMappings()))
-                        .collect(Collectors.toList());
-                });
-            }
-        } finally {
-            HttpUtils.close(response);
+        val filter = properties.getSearchFilter().replace("{user}", user).replace("{0}", user);
+        val fiql = EncodingUtils.urlEncode(filter);
+        val syncopeRestUrl = Strings.CI.appendIfMissing(SpringExpressionLanguageValueResolver.getInstance().resolve(properties.getUrl()), "/")
+            + "rest/users/?page=1&size=1&details=true&fiql=" + fiql;
+        LOGGER.debug("Executing Syncope search via [{}]", syncopeRestUrl);
+        val requestHeaders = new LinkedHashMap<String, String>();
+        requestHeaders.put(SyncopeUtils.SYNCOPE_HEADER_DOMAIN, domain);
+        requestHeaders.putAll(properties.getHeaders());
+        val exec = HttpExecutionRequest.builder()
+            .method(HttpMethod.GET)
+            .url(syncopeRestUrl)
+            .basicAuthUsername(properties.getBasicAuthUsername())
+            .basicAuthPassword(properties.getBasicAuthPassword())
+            .headers(requestHeaders)
+            .build();
+        val response = Objects.requireNonNull(HttpUtils.execute(exec));
+        LOGGER.debug("Received http response status as [{}]", response.getReasonPhrase());
+        if (Objects.requireNonNull(HttpStatus.resolve(response.getCode())).is2xxSuccessful()) {
+            val entity = ((HttpEntityContainer) response).getEntity();
+            return FunctionUtils.doUnchecked(() -> {
+                val result = EntityUtils.toString(entity);
+                LOGGER.debug("Received user entity as [{}]", result);
+                val it = Optional.of(MAPPER.readTree(result))
+                    .filter(sr -> sr.has("result"))
+                    .map(sr -> sr.get("result"))
+                    .map(JsonNode::iterator)
+                    .orElse(Collections.emptyIterator());
+                return StreamSupport.stream(Spliterators.spliteratorUnknownSize(it, Spliterator.ORDERED), false)
+                    .map(node -> SyncopeUtils.convertFromUserEntity(node, properties.getAttributeMappings()))
+                    .collect(Collectors.toList());
+            });
         }
         return new ArrayList<>();
     }
@@ -254,49 +248,42 @@ public class SyncopeUtils {
      */
     public static List<Map<String, List<Object>>> syncopeUserGroupsSearch(final BaseSyncopeSearchProperties properties,
                                                                           final String user) {
+        val fiql = EncodingUtils.urlEncode("$member==%s".formatted(user));
+        val syncopeRestUrl = Strings.CI.appendIfMissing(
+            SpringExpressionLanguageValueResolver.getInstance().resolve(properties.getUrl()), "/")
+            + "rest/groups/?page=1&size=50&details=true&fiql=" + fiql;
+        LOGGER.debug("Executing Syncope user group search via [{}]", syncopeRestUrl);
+        val requestHeaders = new LinkedHashMap<String, String>();
+        requestHeaders.put(SyncopeUtils.SYNCOPE_HEADER_DOMAIN, properties.getDomain());
+        requestHeaders.putAll(properties.getHeaders());
+        val exec = HttpExecutionRequest.builder()
+            .method(HttpMethod.GET)
+            .url(syncopeRestUrl)
+            .basicAuthUsername(properties.getBasicAuthUsername())
+            .basicAuthPassword(properties.getBasicAuthPassword())
+            .headers(requestHeaders)
+            .build();
 
-        HttpResponse response = null;
-        try {
-            val fiql = EncodingUtils.urlEncode("$member==%s".formatted(user));
-            val syncopeRestUrl = Strings.CI.appendIfMissing(
-                SpringExpressionLanguageValueResolver.getInstance().resolve(properties.getUrl()), "/")
-                + "rest/groups/?page=1&size=50&details=true&fiql=" + fiql;
-            LOGGER.debug("Executing Syncope user group search via [{}]", syncopeRestUrl);
-            val requestHeaders = new LinkedHashMap<String, String>();
-            requestHeaders.put(SyncopeUtils.SYNCOPE_HEADER_DOMAIN, properties.getDomain());
-            requestHeaders.putAll(properties.getHeaders());
-            val exec = HttpExecutionRequest.builder()
-                .method(HttpMethod.GET)
-                .url(syncopeRestUrl)
-                .basicAuthUsername(properties.getBasicAuthUsername())
-                .basicAuthPassword(properties.getBasicAuthPassword())
-                .headers(requestHeaders)
-                .build();
-
-            response = Objects.requireNonNull(HttpUtils.execute(exec));
-            if (Objects.requireNonNull(HttpStatus.resolve(response.getCode())).is2xxSuccessful()) {
-                val entity = ((HttpEntityContainer) response).getEntity();
-                return FunctionUtils.doUnchecked(() -> {
-                    val result = EntityUtils.toString(entity);
-                    val it = Optional.of(MAPPER.readTree(result))
-                        .filter(sr -> sr.has("result"))
-                        .map(sr -> sr.get("result"))
-                        .map(JsonNode::iterator)
-                        .orElse(Collections.emptyIterator());
-                    val groups = new ArrayList<>();
-                    StreamSupport.stream(Spliterators.spliteratorUnknownSize(it, Spliterator.ORDERED), false)
-                        .forEach(node -> convertFromGroupEntity(node, groups));
-                    val name = properties.getAttributeMappings().getOrDefault("groups", "syncopeUserGroups");
-                    val attributes = new HashMap<String, List<Object>>();
-                    attributes.put(name, groups);
-                    return List.of(attributes);
-                });
-            }
-        } finally {
-            HttpUtils.close(response);
+        val response = Objects.requireNonNull(HttpUtils.execute(exec));
+        if (Objects.requireNonNull(HttpStatus.resolve(response.getCode())).is2xxSuccessful()) {
+            val entity = ((HttpEntityContainer) response).getEntity();
+            return FunctionUtils.doUnchecked(() -> {
+                val result = EntityUtils.toString(entity);
+                val it = Optional.of(MAPPER.readTree(result))
+                    .filter(sr -> sr.has("result"))
+                    .map(sr -> sr.get("result"))
+                    .map(JsonNode::iterator)
+                    .orElse(Collections.emptyIterator());
+                val groups = new ArrayList<>();
+                StreamSupport.stream(Spliterators.spliteratorUnknownSize(it, Spliterator.ORDERED), false)
+                    .forEach(node -> convertFromGroupEntity(node, groups));
+                val name = properties.getAttributeMappings().getOrDefault("groups", "syncopeUserGroups");
+                val attributes = new HashMap<String, List<Object>>();
+                attributes.put(name, groups);
+                return List.of(attributes);
+            });
         }
         return new ArrayList<>();
-
     }
 
     private static void convertFromGroupEntity(final JsonNode group,

@@ -14,7 +14,6 @@ import lombok.val;
 import org.apache.commons.io.IOUtils;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.hc.core5.http.HttpEntityContainer;
-import org.apache.hc.core5.http.HttpResponse;
 import org.apache.hc.core5.http.HttpStatus;
 import org.apereo.inspektr.audit.AuditActionContext;
 import org.apereo.inspektr.audit.AuditActionCount;
@@ -48,31 +47,25 @@ public class RestAuditTrailManager extends AbstractAuditTrailManager {
 
     @Override
     public void saveAuditRecord(final AuditActionContext audit) {
-        HttpResponse response = null;
-        try {
-            val auditJson = serializer.toString(audit);
-            val headers = CollectionUtils.<String, String>wrap(HttpHeaders.CONTENT_TYPE, MediaType.APPLICATION_JSON_VALUE,
-                "userAgent", StringUtils.defaultIfBlank(audit.getClientInfo().getUserAgent(), "N/A"));
-            headers.putAll(properties.getHeaders());
+        val auditJson = serializer.toString(audit);
+        val headers = CollectionUtils.<String, String>wrap(HttpHeaders.CONTENT_TYPE, MediaType.APPLICATION_JSON_VALUE,
+            "userAgent", StringUtils.defaultIfBlank(audit.getClientInfo().getUserAgent(), "N/A"));
+        headers.putAll(properties.getHeaders());
 
-            LOGGER.trace("Sending audit action context to REST endpoint [{}]", properties.getUrl());
-            val exec = HttpExecutionRequest.builder()
-                .basicAuthPassword(properties.getBasicAuthPassword())
-                .basicAuthUsername(properties.getBasicAuthUsername())
-                .method(HttpMethod.POST)
-                .url(properties.getUrl())
-                .entity(auditJson)
-                .headers(headers)
-                .build();
-            response = HttpUtils.execute(exec);
-        } finally {
-            HttpUtils.close(response);
-        }
+        LOGGER.trace("Sending audit action context to REST endpoint [{}]", properties.getUrl());
+        val exec = HttpExecutionRequest.builder()
+            .basicAuthPassword(properties.getBasicAuthPassword())
+            .basicAuthUsername(properties.getBasicAuthUsername())
+            .method(HttpMethod.POST)
+            .url(properties.getUrl())
+            .entity(auditJson)
+            .headers(headers)
+            .build();
+        HttpUtils.execute(exec);
     }
 
     @Override
     public List<? extends AuditActionContext> getAuditRecords(final Map<WhereClauseFields, Object> whereClause) {
-        HttpResponse response = null;
         try {
             val date = (TemporalAccessor) whereClause.get(WhereClauseFields.DATE);
             LOGGER.debug("Sending query to audit REST endpoint to fetch records from [{}]", date);
@@ -91,7 +84,7 @@ public class RestAuditTrailManager extends AbstractAuditTrailManager {
                 .parameters(parameters)
                 .headers(properties.getHeaders())
                 .build();
-            response = HttpUtils.execute(exec);
+            val response = HttpUtils.execute(exec);
             if (response != null && response.getCode() == HttpStatus.SC_OK) {
                 try (val content = ((HttpEntityContainer) response).getEntity().getContent()) {
                     val result = IOUtils.toString(content, StandardCharsets.UTF_8);
@@ -100,8 +93,6 @@ public class RestAuditTrailManager extends AbstractAuditTrailManager {
             }
         } catch (final Exception e) {
             LoggingUtils.error(LOGGER, e);
-        } finally {
-            HttpUtils.close(response);
         }
         return List.of();
     }
@@ -136,7 +127,6 @@ public class RestAuditTrailManager extends AbstractAuditTrailManager {
      */
     @Override
     public Optional<List<AuditActionCount>> summarize(final AuditSummaryQuery query) {
-        HttpResponse response = null;
         try {
             val parameters = CollectionUtils.<String, String>wrap(
                 "summary", "hourly",
@@ -154,7 +144,7 @@ public class RestAuditTrailManager extends AbstractAuditTrailManager {
                 .parameters(parameters)
                 .headers(properties.getHeaders())
                 .build();
-            response = HttpUtils.execute(exec);
+            val response = HttpUtils.execute(exec);
             if (response != null && response.getCode() == HttpStatus.SC_OK) {
                 try (val content = ((HttpEntityContainer) response).getEntity().getContent()) {
                     return readAuditSummary(IOUtils.toString(content, StandardCharsets.UTF_8));
@@ -162,8 +152,6 @@ public class RestAuditTrailManager extends AbstractAuditTrailManager {
             }
         } catch (final Exception e) {
             LoggingUtils.warn(LOGGER, e);
-        } finally {
-            HttpUtils.close(response);
         }
         return Optional.empty();
     }
@@ -187,22 +175,17 @@ public class RestAuditTrailManager extends AbstractAuditTrailManager {
 
     @Override
     public void removeAll() {
-        HttpResponse response = null;
-        try {
-            LOGGER.debug("Sending query to audit REST endpoint to delete records");
-            val exec = HttpExecutionRequest.builder()
-                .basicAuthPassword(properties.getBasicAuthPassword())
-                .basicAuthUsername(properties.getBasicAuthUsername())
-                .method(HttpMethod.DELETE)
-                .url(properties.getUrl())
-                .headers(properties.getHeaders())
-                .build();
-            response = HttpUtils.execute(exec);
-            if (response != null && response.getCode() == HttpStatus.SC_OK) {
-                LOGGER.debug("Deleted audit records successfully");
-            }
-        } finally {
-            HttpUtils.close(response);
+        LOGGER.debug("Sending query to audit REST endpoint to delete records");
+        val exec = HttpExecutionRequest.builder()
+            .basicAuthPassword(properties.getBasicAuthPassword())
+            .basicAuthUsername(properties.getBasicAuthUsername())
+            .method(HttpMethod.DELETE)
+            .url(properties.getUrl())
+            .headers(properties.getHeaders())
+            .build();
+        val response = HttpUtils.execute(exec);
+        if (response != null && response.getCode() == HttpStatus.SC_OK) {
+            LOGGER.debug("Deleted audit records successfully");
         }
     }
 }

@@ -12,7 +12,6 @@ import lombok.extern.slf4j.Slf4j;
 import lombok.val;
 import org.apache.commons.io.IOUtils;
 import org.apache.hc.core5.http.HttpEntityContainer;
-import org.apache.hc.core5.http.HttpResponse;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
 import org.springframework.webflow.execution.RequestContext;
@@ -32,7 +31,6 @@ public class RestfulIPAddressIntelligenceService extends BaseIPAddressIntelligen
 
     @Override
     public IPAddressIntelligenceResponse examineInternal(final RequestContext context, final String clientIpAddress) {
-        HttpResponse response = null;
         try {
             val rest = adaptiveAuthenticationProperties.getIpIntel().getRest();
 
@@ -49,7 +47,7 @@ public class RestfulIPAddressIntelligenceService extends BaseIPAddressIntelligen
                 .maximumRetryAttempts(rest.getMaximumRetryAttempts())
                 .build();
 
-            response = HttpUtils.execute(exec);
+            val response = HttpUtils.execute(exec);
             if (response != null) {
                 val status = HttpStatus.valueOf(response.getCode());
                 if (status == HttpStatus.FORBIDDEN || status == HttpStatus.UNAUTHORIZED) {
@@ -68,8 +66,6 @@ public class RestfulIPAddressIntelligenceService extends BaseIPAddressIntelligen
             }
         } catch (final Exception e) {
             LoggingUtils.error(LOGGER, e);
-        } finally {
-            HttpUtils.close(response);
         }
         return IPAddressIntelligenceResponse.banned();
     }

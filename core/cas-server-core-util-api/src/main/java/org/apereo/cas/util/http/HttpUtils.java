@@ -96,7 +96,8 @@ public class HttpUtils {
 
     /**
      * Execute http request and produce a response. A failed request is logged with the error of its last attempt, not
-     * with the retry template's own message, which only says that the attempts were used up.
+     * with the retry template's own message, which only says that the attempts were used up. The response is a copy
+     * that was read in full, and its connection is already released: it never needs to be closed.
      *
      * @param execution the request
      * @return the http response
@@ -251,7 +252,9 @@ public class HttpUtils {
      * Close the response.
      *
      * @param response the response to close
+     * @deprecated Since 8.2.0, and marked for removal; responses of {@link #execute(HttpExecutionRequest)} need not be closed.
      */
+    @Deprecated(since = "8.2.0", forRemoval = true)
     public void close(final @Nullable HttpResponse response) {
         if (response instanceof final CloseableHttpResponse closeableHttpResponse) {
             FunctionUtils.doAndHandle(_ -> closeableHttpResponse.close());

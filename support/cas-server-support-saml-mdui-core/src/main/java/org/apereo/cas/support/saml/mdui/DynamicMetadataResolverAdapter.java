@@ -14,7 +14,6 @@ import lombok.val;
 import org.apache.commons.io.IOUtils;
 import org.apache.commons.io.input.ClosedInputStream;
 import org.apache.hc.core5.http.HttpEntityContainer;
-import org.apache.hc.core5.http.HttpResponse;
 import org.apache.hc.core5.http.HttpStatus;
 import org.opensaml.saml.metadata.resolver.filter.MetadataFilterChain;
 import org.opensaml.saml.saml2.metadata.EntityDescriptor;
@@ -78,7 +77,6 @@ public class DynamicMetadataResolverAdapter extends AbstractMetadataResolverAdap
     @Override
     protected InputStream getResourceInputStream(final Resource resource, final String entityId) throws IOException {
         if (resource instanceof UrlResource && resource.getURL().toExternalForm().toLowerCase(Locale.ENGLISH).endsWith("/entities/")) {
-            HttpResponse response = null;
             try {
                 val encodedId = EncodingUtils.urlEncode(entityId);
                 val url = resource.getURL().toExternalForm().concat(encodedId);
@@ -88,7 +86,7 @@ public class DynamicMetadataResolverAdapter extends AbstractMetadataResolverAdap
                     .url(url)
                     .headers(Map.of("Accept", "*/*"))
                     .build();
-                response = HttpUtils.execute(exec);
+                val response = HttpUtils.execute(exec);
                 if (response != null && response.getCode() == HttpStatus.SC_OK) {
                     try (val content = ((HttpEntityContainer) response).getEntity().getContent()) {
                         val result = IOUtils.toString(content, StandardCharsets.UTF_8);
@@ -97,8 +95,6 @@ public class DynamicMetadataResolverAdapter extends AbstractMetadataResolverAdap
                 }
             } catch (final Exception e) {
                 LoggingUtils.error(LOGGER, e);
-            } finally {
-                HttpUtils.close(response);
             }
         }
         return ClosedInputStream.INSTANCE;

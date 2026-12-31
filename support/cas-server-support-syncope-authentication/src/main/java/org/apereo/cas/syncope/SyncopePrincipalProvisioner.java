@@ -17,7 +17,6 @@ import lombok.extern.slf4j.Slf4j;
 import lombok.val;
 import org.apache.commons.lang3.Strings;
 import org.apache.hc.core5.http.HttpEntityContainer;
-import org.apache.hc.core5.http.HttpResponse;
 import org.apache.hc.core5.http.io.entity.EntityUtils;
 import org.jooq.lambda.Unchecked;
 import org.springframework.http.HttpHeaders;
@@ -58,32 +57,27 @@ public class SyncopePrincipalProvisioner implements PrincipalProvisioner {
         return Splitter.on(",").splitToList(properties.getDomain())
             .stream()
             .allMatch(Unchecked.predicate(domain -> {
-                HttpResponse response = null;
-                try {
-                    val syncopeRestUrl = Strings.CI.appendIfMissing(SpringExpressionLanguageValueResolver.getInstance()
-                        .resolve(properties.getUrl()), "/rest/users/" + principal.getId());
-                    val headers = CollectionUtils.<String, String>wrap(SyncopeUtils.SYNCOPE_HEADER_DOMAIN, domain,
-                        HttpHeaders.ACCEPT, MediaType.APPLICATION_JSON_VALUE,
-                        HttpHeaders.CONTENT_TYPE, MediaType.APPLICATION_JSON_VALUE);
-                    headers.putAll(properties.getHeaders());
+                val syncopeRestUrl = Strings.CI.appendIfMissing(SpringExpressionLanguageValueResolver.getInstance()
+                    .resolve(properties.getUrl()), "/rest/users/" + principal.getId());
+                val headers = CollectionUtils.<String, String>wrap(SyncopeUtils.SYNCOPE_HEADER_DOMAIN, domain,
+                    HttpHeaders.ACCEPT, MediaType.APPLICATION_JSON_VALUE,
+                    HttpHeaders.CONTENT_TYPE, MediaType.APPLICATION_JSON_VALUE);
+                headers.putAll(properties.getHeaders());
 
-                    val entity = MAPPER.writeValueAsString(SyncopeUtils.convertToUserUpdateEntity(principal, getSyncopeRealm(principal)));
-                    val exec = HttpExecutionRequest.builder()
-                        .method(HttpMethod.PATCH)
-                        .url(syncopeRestUrl)
-                        .basicAuthUsername(properties.getBasicAuthUsername())
-                        .basicAuthPassword(properties.getBasicAuthPassword())
-                        .headers(headers)
-                        .entity(entity)
-                        .build();
-                    response = Objects.requireNonNull(HttpUtils.execute(exec));
-                    LOGGER.debug("Received http response status as [{}]", response.getReasonPhrase());
-                    val result = EntityUtils.toString(((HttpEntityContainer) response).getEntity());
-                    LOGGER.debug("Received response payload as [{}]", result);
-                    return HttpStatus.valueOf(response.getCode()).is2xxSuccessful();
-                } finally {
-                    HttpUtils.close(response);
-                }
+                val entity = MAPPER.writeValueAsString(SyncopeUtils.convertToUserUpdateEntity(principal, getSyncopeRealm(principal)));
+                val exec = HttpExecutionRequest.builder()
+                    .method(HttpMethod.PATCH)
+                    .url(syncopeRestUrl)
+                    .basicAuthUsername(properties.getBasicAuthUsername())
+                    .basicAuthPassword(properties.getBasicAuthPassword())
+                    .headers(headers)
+                    .entity(entity)
+                    .build();
+                val response = Objects.requireNonNull(HttpUtils.execute(exec));
+                LOGGER.debug("Received http response status as [{}]", response.getReasonPhrase());
+                val result = EntityUtils.toString(((HttpEntityContainer) response).getEntity());
+                LOGGER.debug("Received response payload as [{}]", result);
+                return HttpStatus.valueOf(response.getCode()).is2xxSuccessful();
             }));
     }
 
@@ -97,31 +91,26 @@ public class SyncopePrincipalProvisioner implements PrincipalProvisioner {
         return Splitter.on(",").splitToList(properties.getDomain())
             .stream()
             .allMatch(Unchecked.predicate(domain -> {
-                HttpResponse response = null;
-                try {
-                    val syncopeRestUrl = Strings.CI.appendIfMissing(SpringExpressionLanguageValueResolver.getInstance()
-                        .resolve(properties.getUrl()), "/rest/users");
-                    val headers = CollectionUtils.<String, String>wrap(SyncopeUtils.SYNCOPE_HEADER_DOMAIN, domain,
-                        HttpHeaders.ACCEPT, MediaType.APPLICATION_JSON_VALUE,
-                        HttpHeaders.CONTENT_TYPE, MediaType.APPLICATION_JSON_VALUE);
-                    headers.putAll(properties.getHeaders());
-                    val entity = MAPPER.writeValueAsString(SyncopeUtils.convertToUserCreateEntity(principal, getSyncopeRealm(principal)));
-                    val exec = HttpExecutionRequest.builder()
-                        .method(HttpMethod.POST)
-                        .url(syncopeRestUrl)
-                        .basicAuthUsername(properties.getBasicAuthUsername())
-                        .basicAuthPassword(properties.getBasicAuthPassword())
-                        .headers(headers)
-                        .entity(entity)
-                        .build();
-                    response = Objects.requireNonNull(HttpUtils.execute(exec));
-                    LOGGER.debug("Received http response status as [{}]", response.getReasonPhrase());
-                    val result = EntityUtils.toString(((HttpEntityContainer) response).getEntity());
-                    LOGGER.debug("Received response payload as [{}]", result);
-                    return HttpStatus.valueOf(response.getCode()).is2xxSuccessful();
-                } finally {
-                    HttpUtils.close(response);
-                }
+                val syncopeRestUrl = Strings.CI.appendIfMissing(SpringExpressionLanguageValueResolver.getInstance()
+                    .resolve(properties.getUrl()), "/rest/users");
+                val headers = CollectionUtils.<String, String>wrap(SyncopeUtils.SYNCOPE_HEADER_DOMAIN, domain,
+                    HttpHeaders.ACCEPT, MediaType.APPLICATION_JSON_VALUE,
+                    HttpHeaders.CONTENT_TYPE, MediaType.APPLICATION_JSON_VALUE);
+                headers.putAll(properties.getHeaders());
+                val entity = MAPPER.writeValueAsString(SyncopeUtils.convertToUserCreateEntity(principal, getSyncopeRealm(principal)));
+                val exec = HttpExecutionRequest.builder()
+                    .method(HttpMethod.POST)
+                    .url(syncopeRestUrl)
+                    .basicAuthUsername(properties.getBasicAuthUsername())
+                    .basicAuthPassword(properties.getBasicAuthPassword())
+                    .headers(headers)
+                    .entity(entity)
+                    .build();
+                val response = Objects.requireNonNull(HttpUtils.execute(exec));
+                LOGGER.debug("Received http response status as [{}]", response.getReasonPhrase());
+                val result = EntityUtils.toString(((HttpEntityContainer) response).getEntity());
+                LOGGER.debug("Received response payload as [{}]", result);
+                return HttpStatus.valueOf(response.getCode()).is2xxSuccessful();
             }));
     }
 

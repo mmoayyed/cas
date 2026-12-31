@@ -14,7 +14,6 @@ import lombok.val;
 import org.apache.commons.io.IOUtils;
 import org.apache.commons.lang3.Strings;
 import org.apache.hc.core5.http.HttpEntityContainer;
-import org.apache.hc.core5.http.HttpResponse;
 import org.apereo.inspektr.common.web.ClientInfoHolder;
 import org.springframework.context.ConfigurableApplicationContext;
 import org.springframework.http.HttpHeaders;
@@ -68,7 +67,6 @@ public class RestfulServiceRegistry extends AbstractServiceRegistry {
 
     @Override
     public RegisteredService save(final RegisteredService registeredService) {
-        HttpResponse response = null;
         try {
             registeredService.assignIdIfNecessary();
             invokeServiceRegistryListenerPreSave(registeredService);
@@ -82,7 +80,7 @@ public class RestfulServiceRegistry extends AbstractServiceRegistry {
                 .maximumRetryAttempts(properties.getMaximumRetryAttempts())
                 .entity(entity)
                 .build();
-            response = HttpUtils.execute(exec);
+            val response = HttpUtils.execute(exec);
             if (response != null && response.getCode() == HttpStatus.OK.value()) {
                 try (val content = ((HttpEntityContainer) response).getEntity().getContent()) {
                     val result = IOUtils.toString(content, StandardCharsets.UTF_8);
@@ -91,15 +89,12 @@ public class RestfulServiceRegistry extends AbstractServiceRegistry {
             }
         } catch (final Exception e) {
             LoggingUtils.error(LOGGER, e);
-        } finally {
-            HttpUtils.close(response);
         }
         return null;
     }
 
     @Override
     public boolean delete(final RegisteredService registeredService) {
-        HttpResponse response = null;
         try {
             val completeUrl = Strings.CI.appendIfMissing(
                     SpringExpressionLanguageValueResolver.getInstance().resolve(properties.getUrl()), "/")
@@ -113,32 +108,25 @@ public class RestfulServiceRegistry extends AbstractServiceRegistry {
                 .url(completeUrl)
                 .headers(getRequestHeaders(properties))
                 .build();
-            response = HttpUtils.execute(exec);
+            val response = HttpUtils.execute(exec);
             return response != null && response.getCode() == HttpStatus.OK.value();
         } catch (final Exception e) {
             LoggingUtils.error(LOGGER, e);
-        } finally {
-            HttpUtils.close(response);
         }
         return false;
     }
 
     @Override
     public void deleteAll() {
-        HttpResponse response = null;
-        try {
-            val exec = HttpExecutionRequest.builder()
-                .basicAuthPassword(properties.getBasicAuthPassword())
-                .basicAuthUsername(properties.getBasicAuthUsername())
-                .method(HttpMethod.DELETE)
-                .url(SpringExpressionLanguageValueResolver.getInstance().resolve(properties.getUrl()))
-                .headers(getRequestHeaders(properties))
-                .maximumRetryAttempts(properties.getMaximumRetryAttempts())
-                .build();
-            response = HttpUtils.execute(exec);
-        } finally {
-            HttpUtils.close(response);
-        }
+        val exec = HttpExecutionRequest.builder()
+            .basicAuthPassword(properties.getBasicAuthPassword())
+            .basicAuthUsername(properties.getBasicAuthUsername())
+            .method(HttpMethod.DELETE)
+            .url(SpringExpressionLanguageValueResolver.getInstance().resolve(properties.getUrl()))
+            .headers(getRequestHeaders(properties))
+            .maximumRetryAttempts(properties.getMaximumRetryAttempts())
+            .build();
+        HttpUtils.execute(exec);
     }
 
     @Override
@@ -162,7 +150,6 @@ public class RestfulServiceRegistry extends AbstractServiceRegistry {
 
     @Override
     public RegisteredService findServiceById(final long id) {
-        HttpResponse response = null;
         try {
             val completeUrl = Strings.CI.appendIfMissing(
                 SpringExpressionLanguageValueResolver.getInstance().resolve(properties.getUrl()), "/").concat(Long.toString(id));
@@ -174,7 +161,7 @@ public class RestfulServiceRegistry extends AbstractServiceRegistry {
                 .headers(getRequestHeaders(properties))
                 .maximumRetryAttempts(properties.getMaximumRetryAttempts())
                 .build();
-            response = HttpUtils.execute(exec);
+            val response = HttpUtils.execute(exec);
             if (response != null && response.getCode() == HttpStatus.OK.value()) {
                 try (val content = ((HttpEntityContainer) response).getEntity().getContent()) {
                     val result = IOUtils.toString(content, StandardCharsets.UTF_8);
@@ -183,8 +170,6 @@ public class RestfulServiceRegistry extends AbstractServiceRegistry {
             }
         } catch (final Exception e) {
             LoggingUtils.error(LOGGER, e);
-        } finally {
-            HttpUtils.close(response);
         }
         return null;
     }
@@ -207,7 +192,6 @@ public class RestfulServiceRegistry extends AbstractServiceRegistry {
     }
 
     private List<RegisteredService> fetchServices() {
-        HttpResponse response = null;
         try {
             val exec = HttpExecutionRequest.builder()
                 .basicAuthPassword(properties.getBasicAuthPassword())
@@ -217,7 +201,7 @@ public class RestfulServiceRegistry extends AbstractServiceRegistry {
                 .headers(getRequestHeaders(properties))
                 .maximumRetryAttempts(properties.getMaximumRetryAttempts())
                 .build();
-            response = HttpUtils.execute(exec);
+            val response = HttpUtils.execute(exec);
             if (response != null && response.getCode() == HttpStatus.OK.value()) {
                 try (val content = ((HttpEntityContainer) response).getEntity().getContent()) {
                     val result = IOUtils.toString(content, StandardCharsets.UTF_8);
@@ -232,8 +216,6 @@ public class RestfulServiceRegistry extends AbstractServiceRegistry {
                 .formatted(sanitizeUrl(exec.getUrl()), response != null ? response.getCode() : "none"));
         } catch (final IOException e) {
             throw new UncheckedIOException(e);
-        } finally {
-            HttpUtils.close(response);
         }
     }
 }

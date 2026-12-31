@@ -22,7 +22,6 @@ import lombok.Getter;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import lombok.val;
-import org.apache.hc.core5.http.HttpResponse;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
@@ -65,7 +64,6 @@ public class CibaPushTokenDeliveryHandler implements CibaTokenDeliveryHandler {
         val delayInSeconds = Beans.newDuration(verification.getDelay()).toSeconds();
         configurationContext.getTaskScheduler().schedule(
             () -> {
-                HttpResponse response = null;
                 try {
                     val clientNotificationValue = cibaRequest.getAuthentication().getSingleValuedAttribute(OidcConstants.CLIENT_NOTIFICATION_TOKEN, String.class);
                     val exec = HttpExecutionRequest.builder()
@@ -77,15 +75,13 @@ public class CibaPushTokenDeliveryHandler implements CibaTokenDeliveryHandler {
                         .headers(CollectionUtils.wrap(HttpHeaders.CONTENT_TYPE, MediaType.APPLICATION_JSON_VALUE))
                         .build();
                     LOGGER.debug("Sending a POST request to [{}] with payload [{}]", exec.getUrl(), exec.getEntity());
-                    response = HttpUtils.execute(exec);
+                    val response = HttpUtils.execute(exec);
                     if (response == null || !HttpStatus.valueOf(response.getCode()).is2xxSuccessful()) {
                         LOGGER.error("Unable to deliver tokens to client application [{}]", registeredService.getName());
                         configurationContext.getTicketRegistry().deleteTicket(cibaRequest);
                     }
                 } catch (final Exception e) {
                     LoggingUtils.error(LOGGER, e);
-                } finally {
-                    HttpUtils.close(response);
                 }
             },
             LocalDateTime.now(Clock.systemUTC()).plusSeconds(delayInSeconds).toInstant(ZoneOffset.UTC));

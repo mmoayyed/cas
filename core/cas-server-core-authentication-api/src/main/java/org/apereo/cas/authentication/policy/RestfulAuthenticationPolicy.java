@@ -21,7 +21,6 @@ import lombok.Setter;
 import lombok.experimental.Accessors;
 import lombok.extern.slf4j.Slf4j;
 import lombok.val;
-import org.apache.hc.core5.http.HttpResponse;
 import org.jspecify.annotations.Nullable;
 import org.springframework.context.ConfigurableApplicationContext;
 import org.springframework.http.HttpHeaders;
@@ -75,31 +74,26 @@ public class RestfulAuthenticationPolicy extends BaseAuthenticationPolicy {
             LOGGER.warn("Authentication attempt is null and cannot satisfy policy");
             return AuthenticationPolicyExecutionResult.failure();
         }
-        HttpResponse response = null;
         val principal = authentication.getPrincipal();
-        try {
-            val entity = MAPPER.writeValueAsString(principal);
-            val headers = CollectionUtils.<String, String>wrap(HttpHeaders.CONTENT_TYPE, MediaType.APPLICATION_JSON_VALUE);
-            headers.putAll(Objects.requireNonNull(properties).getHeaders());
-            val exec = HttpExecutionRequest.builder()
-                .url(properties.getUrl())
-                .basicAuthUsername(properties.getBasicAuthUsername())
-                .basicAuthPassword(properties.getBasicAuthPassword())
-                .method(HttpMethod.POST)
-                .entity(entity)
-                .headers(headers)
-                .maximumRetryAttempts(properties.getMaximumRetryAttempts())
-                .build();
-            response = HttpUtils.execute(exec);
-            val statusCode = HttpStatus.valueOf(response.getCode());
-            if (statusCode != HttpStatus.OK) {
-                val ex = handleResponseStatusCode(statusCode, principal);
-                throw new GeneralSecurityException(ex);
-            }
-            return AuthenticationPolicyExecutionResult.success();
-        } finally {
-            HttpUtils.close(response);
+        val entity = MAPPER.writeValueAsString(principal);
+        val headers = CollectionUtils.<String, String>wrap(HttpHeaders.CONTENT_TYPE, MediaType.APPLICATION_JSON_VALUE);
+        headers.putAll(Objects.requireNonNull(properties).getHeaders());
+        val exec = HttpExecutionRequest.builder()
+            .url(properties.getUrl())
+            .basicAuthUsername(properties.getBasicAuthUsername())
+            .basicAuthPassword(properties.getBasicAuthPassword())
+            .method(HttpMethod.POST)
+            .entity(entity)
+            .headers(headers)
+            .maximumRetryAttempts(properties.getMaximumRetryAttempts())
+            .build();
+        val response = HttpUtils.execute(exec);
+        val statusCode = HttpStatus.valueOf(response.getCode());
+        if (statusCode != HttpStatus.OK) {
+            val ex = handleResponseStatusCode(statusCode, principal);
+            throw new GeneralSecurityException(ex);
         }
+        return AuthenticationPolicyExecutionResult.success();
     }
 
     @Override

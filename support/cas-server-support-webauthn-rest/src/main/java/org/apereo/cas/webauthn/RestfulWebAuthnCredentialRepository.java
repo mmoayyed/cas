@@ -15,7 +15,6 @@ import lombok.extern.slf4j.Slf4j;
 import lombok.val;
 import org.apache.commons.io.IOUtils;
 import org.apache.hc.core5.http.HttpEntityContainer;
-import org.apache.hc.core5.http.HttpResponse;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
@@ -37,7 +36,6 @@ public class RestfulWebAuthnCredentialRepository extends BaseWebAuthnCredentialR
     @Override
     public Collection<CredentialRegistration> getRegistrationsByUsername(final String username) {
         val restProperties = getProperties().getAuthn().getMfa().getWebAuthn().getRest();
-        HttpResponse response = null;
         try {
             val parameters = CollectionUtils.<String, String>wrap("username", username);
             val exec = HttpExecutionRequest.builder()
@@ -49,7 +47,7 @@ public class RestfulWebAuthnCredentialRepository extends BaseWebAuthnCredentialR
                 .headers(restProperties.getHeaders())
                 .maximumRetryAttempts(restProperties.getMaximumRetryAttempts())
                 .build();
-            response = HttpUtils.execute(exec);
+            val response = HttpUtils.execute(exec);
             if (Objects.requireNonNull(response).getCode() == HttpStatus.OK.value()) {
                 try (val content = ((HttpEntityContainer) response).getEntity().getContent()) {
                     val result = getCipherExecutor().decode(IOUtils.toString(content, StandardCharsets.UTF_8));
@@ -59,8 +57,6 @@ public class RestfulWebAuthnCredentialRepository extends BaseWebAuthnCredentialR
             }
         } catch (final Exception e) {
             LoggingUtils.error(LOGGER, e);
-        } finally {
-            HttpUtils.close(response);
         }
         return new ArrayList<>();
     }
@@ -68,7 +64,6 @@ public class RestfulWebAuthnCredentialRepository extends BaseWebAuthnCredentialR
     @Override
     public Stream<CredentialRegistration> stream() {
         val restProperties = getProperties().getAuthn().getMfa().getWebAuthn().getRest();
-        HttpResponse response = null;
         try {
             val exec = HttpExecutionRequest.builder()
                 .basicAuthPassword(restProperties.getBasicAuthPassword())
@@ -78,7 +73,7 @@ public class RestfulWebAuthnCredentialRepository extends BaseWebAuthnCredentialR
                 .headers(restProperties.getHeaders())
                 .maximumRetryAttempts(restProperties.getMaximumRetryAttempts())
                 .build();
-            response = HttpUtils.execute(exec);
+            val response = HttpUtils.execute(exec);
             if (Objects.requireNonNull(response).getCode() == HttpStatus.OK.value()) {
                 try (val content = ((HttpEntityContainer) response).getEntity().getContent()) {
                     val result = getCipherExecutor().decode(IOUtils.toString(content, StandardCharsets.UTF_8));
@@ -89,8 +84,6 @@ public class RestfulWebAuthnCredentialRepository extends BaseWebAuthnCredentialR
             }
         } catch (final Exception e) {
             LoggingUtils.error(LOGGER, e);
-        } finally {
-            HttpUtils.close(response);
         }
         return Stream.empty();
     }
@@ -98,25 +91,20 @@ public class RestfulWebAuthnCredentialRepository extends BaseWebAuthnCredentialR
     @Override
     protected void update(final String username, final Collection<CredentialRegistration> records) {
         val restProperties = getProperties().getAuthn().getMfa().getWebAuthn().getRest();
-        HttpResponse response = null;
-        try {
-            val headers = CollectionUtils.<String, String>wrap(HttpHeaders.CONTENT_TYPE, MediaType.APPLICATION_JSON_VALUE);
-            headers.putAll(restProperties.getHeaders());
-            val parameters = CollectionUtils.<String, String>wrap("username", username);
-            val jsonRecords = FunctionUtils.doUnchecked(() -> getCipherExecutor().encode(WebAuthnUtils.getObjectMapper().writeValueAsString(records)));
-            val exec = HttpExecutionRequest.builder()
-                .basicAuthPassword(restProperties.getBasicAuthPassword())
-                .basicAuthUsername(restProperties.getBasicAuthUsername())
-                .method(HttpMethod.POST)
-                .url(restProperties.getUrl())
-                .entity(jsonRecords)
-                .headers(headers)
-                .parameters(parameters)
-                .maximumRetryAttempts(restProperties.getMaximumRetryAttempts())
-                .build();
-            response = HttpUtils.execute(exec);
-        } finally {
-            HttpUtils.close(response);
-        }
+        val headers = CollectionUtils.<String, String>wrap(HttpHeaders.CONTENT_TYPE, MediaType.APPLICATION_JSON_VALUE);
+        headers.putAll(restProperties.getHeaders());
+        val parameters = CollectionUtils.<String, String>wrap("username", username);
+        val jsonRecords = FunctionUtils.doUnchecked(() -> getCipherExecutor().encode(WebAuthnUtils.getObjectMapper().writeValueAsString(records)));
+        val exec = HttpExecutionRequest.builder()
+            .basicAuthPassword(restProperties.getBasicAuthPassword())
+            .basicAuthUsername(restProperties.getBasicAuthUsername())
+            .method(HttpMethod.POST)
+            .url(restProperties.getUrl())
+            .entity(jsonRecords)
+            .headers(headers)
+            .parameters(parameters)
+            .maximumRetryAttempts(restProperties.getMaximumRetryAttempts())
+            .build();
+        HttpUtils.execute(exec);
     }
 }

@@ -141,20 +141,16 @@ public class DependenciesEndpoint extends BaseCasRestActuatorEndpoint {
                     .build();
 
                 val response = HttpUtils.execute(exec);
-                try {
-                    val statusCode = HttpStatus.valueOf(response.getCode());
-                    if (!statusCode.is2xxSuccessful()) {
-                        errors.add("OSV querybatch request failed with status code " + statusCode);
-                        return;
-                    }
+                val statusCode = HttpStatus.valueOf(response.getCode());
+                if (!statusCode.is2xxSuccessful()) {
+                    errors.add("OSV querybatch request failed with status code " + statusCode);
+                    return;
+                }
 
-                    try (val content = ((HttpEntityContainer) response).getEntity().getContent()) {
-                        val responseBody = IOUtils.toString(content, StandardCharsets.UTF_8);
-                        val osvResponse = MAPPER.readValue(responseBody, BatchResponse.class);
-                        pageTokens = mapOsvResults(new ArrayList<>(pageTokens.keySet()), osvResponse, vulnerabilities, errors);
-                    }
-                } finally {
-                    HttpUtils.close(response);
+                try (val content = ((HttpEntityContainer) response).getEntity().getContent()) {
+                    val responseBody = IOUtils.toString(content, StandardCharsets.UTF_8);
+                    val osvResponse = MAPPER.readValue(responseBody, BatchResponse.class);
+                    pageTokens = mapOsvResults(new ArrayList<>(pageTokens.keySet()), osvResponse, vulnerabilities, errors);
                 }
             } catch (final Exception e) {
                 LOGGER.warn("Unable to query OSV for runtime dependency vulnerabilities", e);
@@ -237,8 +233,6 @@ public class DependenciesEndpoint extends BaseCasRestActuatorEndpoint {
         } catch (final Exception e) {
             LOGGER.warn("Unable to query OSV vulnerability details for [{}]", vulnerability.id(), e);
             errors.add("OSV vulnerability details for " + vulnerability.id() + " cannot be read: " + e.getMessage());
-        } finally {
-            HttpUtils.close(response);
         }
         return null;
     }

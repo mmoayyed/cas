@@ -31,7 +31,6 @@ import org.apache.commons.lang3.Strings;
 import org.apache.commons.lang3.time.StopWatch;
 import org.apache.commons.lang3.tuple.Pair;
 import org.apache.hc.core5.http.HttpEntityContainer;
-import org.apache.hc.core5.http.HttpResponse;
 import org.apache.hc.core5.http.io.entity.EntityUtils;
 import org.jooq.lambda.Unchecked;
 import org.jspecify.annotations.NonNull;
@@ -293,25 +292,20 @@ public class SamlRegisteredServiceCachedMetadataEndpoint extends BaseCasRestActu
     }
 
     protected byte[] downloadMetadata(final String location) throws Exception {
-        HttpResponse response = null;
-        try {
-            val execution = HttpExecutionRequest.builder()
-                .method(HttpMethod.GET)
-                .url(location)
-                .httpClient(httpClient.getObject())
-                .maximumRetryAttempts(casProperties.getAuthn().getSamlIdp().getMetadata().getCore().getMaximumRetryAttempts())
-                .build();
-            response = HttpUtils.execute(execution);
-            if (response == null) {
-                throw new SamlException("%s did not answer".formatted(location));
-            }
-            if (!HttpStatusCode.valueOf(response.getCode()).is2xxSuccessful()) {
-                throw new SamlException("%s answered HTTP %s".formatted(location, response.getCode()));
-            }
-            return EntityUtils.toByteArray(((HttpEntityContainer) response).getEntity());
-        } finally {
-            HttpUtils.close(response);
+        val execution = HttpExecutionRequest.builder()
+            .method(HttpMethod.GET)
+            .url(location)
+            .httpClient(httpClient.getObject())
+            .maximumRetryAttempts(casProperties.getAuthn().getSamlIdp().getMetadata().getCore().getMaximumRetryAttempts())
+            .build();
+        val response = HttpUtils.execute(execution);
+        if (response == null) {
+            throw new SamlException("%s did not answer".formatted(location));
         }
+        if (!HttpStatusCode.valueOf(response.getCode()).is2xxSuccessful()) {
+            throw new SamlException("%s answered HTTP %s".formatted(location, response.getCode()));
+        }
+        return EntityUtils.toByteArray(((HttpEntityContainer) response).getEntity());
     }
 
     private static String toReadableMetadataLocation(final String metadataLocation) {

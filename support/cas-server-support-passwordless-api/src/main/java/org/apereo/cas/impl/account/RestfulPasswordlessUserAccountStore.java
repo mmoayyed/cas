@@ -15,7 +15,6 @@ import lombok.val;
 import org.apache.commons.io.IOUtils;
 import org.apache.commons.lang3.Strings;
 import org.apache.hc.core5.http.HttpEntityContainer;
-import org.apache.hc.core5.http.HttpResponse;
 import org.hjson.JsonValue;
 import org.springframework.context.ConfigurableApplicationContext;
 import org.springframework.http.HttpMethod;
@@ -40,7 +39,6 @@ public class RestfulPasswordlessUserAccountStore implements PasswordlessUserAcco
 
     @Override
     public Optional<PasswordlessUserAccount> findUser(final PasswordlessAuthenticationRequest request) {
-        HttpResponse response = null;
         try {
             val parameters = new HashMap<String, String>();
             parameters.put("username", request.getUsername());
@@ -54,7 +52,7 @@ public class RestfulPasswordlessUserAccountStore implements PasswordlessUserAcco
                 .parameters(parameters)
                 .headers(restProperties.getHeaders())
                 .build();
-            response = HttpUtils.execute(exec);
+            val response = HttpUtils.execute(exec);
 
             if (response != null && HttpStatus.valueOf(response.getCode()).is2xxSuccessful() && ((HttpEntityContainer) response).getEntity() != null) {
                 try (val content = ((HttpEntityContainer) response).getEntity().getContent()) {
@@ -65,8 +63,6 @@ public class RestfulPasswordlessUserAccountStore implements PasswordlessUserAcco
             }
         } catch (final Exception e) {
             LoggingUtils.error(LOGGER, e);
-        } finally {
-            HttpUtils.close(response);
         }
         return Optional.empty();
     }

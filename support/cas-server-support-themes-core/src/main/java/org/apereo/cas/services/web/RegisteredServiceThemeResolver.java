@@ -25,7 +25,6 @@ import org.apache.commons.io.IOUtils;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.Strings;
 import org.apache.hc.core5.http.HttpEntityContainer;
-import org.apache.hc.core5.http.HttpResponse;
 import org.apache.hc.core5.http.HttpStatus;
 import org.jspecify.annotations.NonNull;
 import org.springframework.beans.factory.ObjectProvider;
@@ -101,7 +100,6 @@ public class RegisteredServiceThemeResolver extends AbstractThemeResolver {
     protected String determineThemeNameToChoose(final HttpServletRequest request,
                                                 final Service service,
                                                 final WebBasedRegisteredService registeredService) {
-        HttpResponse response = null;
         try {
             LOGGER.debug("Service [{}] is configured to use a custom theme [{}]", registeredService, registeredService.getTheme());
 
@@ -118,7 +116,7 @@ public class RegisteredServiceThemeResolver extends AbstractThemeResolver {
                     .url(url)
                     .method(HttpMethod.GET)
                     .build();
-                response = HttpUtils.execute(exec);
+                val response = HttpUtils.execute(exec);
                 if (response != null && response.getCode() == HttpStatus.SC_OK) {
                     try (val content = ((HttpEntityContainer) response).getEntity().getContent()) {
                         val result = IOUtils.toString(content, StandardCharsets.UTF_8);
@@ -135,8 +133,6 @@ public class RegisteredServiceThemeResolver extends AbstractThemeResolver {
                 registeredService.getTheme(), registeredService.getName());
         } catch (final Exception e) {
             LoggingUtils.error(LOGGER, e);
-        } finally {
-            HttpUtils.close(response);
         }
         return getDefaultThemeName();
     }

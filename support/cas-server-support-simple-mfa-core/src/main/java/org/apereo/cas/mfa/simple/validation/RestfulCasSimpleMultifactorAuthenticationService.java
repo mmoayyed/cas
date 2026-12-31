@@ -21,7 +21,6 @@ import lombok.val;
 import org.apache.commons.io.IOUtils;
 import org.apache.commons.lang3.Strings;
 import org.apache.hc.core5.http.HttpEntityContainer;
-import org.apache.hc.core5.http.HttpResponse;
 import org.hjson.JsonValue;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
@@ -56,7 +55,6 @@ public class RestfulCasSimpleMultifactorAuthenticationService extends BaseCasSim
 
     @Override
     public CasSimpleMultifactorAuthenticationTicket generate(final Principal principal, final Service service) throws Exception {
-        HttpResponse response = null;
         try (val writer = new StringWriter()) {
             MAPPER.writer().with(new MinimalPrettyPrinter()).writeValue(writer, principal);
 
@@ -76,7 +74,7 @@ public class RestfulCasSimpleMultifactorAuthenticationService extends BaseCasSim
                 .maximumRetryAttempts(properties.getMaximumRetryAttempts())
                 .parameters(parameters)
                 .build();
-            response = HttpUtils.execute(exec);
+            val response = HttpUtils.execute(exec);
             val statusCode = response.getCode();
             if (HttpStatus.valueOf(statusCode).is2xxSuccessful()) {
                 try (val content = ((HttpEntityContainer) response).getEntity().getContent()) {
@@ -89,14 +87,11 @@ public class RestfulCasSimpleMultifactorAuthenticationService extends BaseCasSim
                 }
             }
             throw new FailedLoginException("Unable to validate multifactor credential with status " + statusCode);
-        } finally {
-            HttpUtils.close(response);
         }
     }
 
     @Override
     public Ticket store(final CasSimpleMultifactorAuthenticationTicket token) throws Exception {
-        HttpResponse response = null;
         try (val writer = new StringWriter()) {
             MAPPER.writer().with(new MinimalPrettyPrinter()).writeValue(writer, token);
 
@@ -111,14 +106,12 @@ public class RestfulCasSimpleMultifactorAuthenticationService extends BaseCasSim
                 .basicAuthUsername(properties.getBasicAuthUsername())
                 .maximumRetryAttempts(properties.getMaximumRetryAttempts())
                 .build();
-            response = HttpUtils.execute(exec);
+            val response = HttpUtils.execute(exec);
             val statusCode = response.getCode();
             if (HttpStatus.valueOf(statusCode).isError()) {
                 throw new FailedLoginException("Unable to validate multifactor credential with status " + statusCode);
             }
             return token;
-        } finally {
-            HttpUtils.close(response);
         }
     }
 
@@ -126,7 +119,6 @@ public class RestfulCasSimpleMultifactorAuthenticationService extends BaseCasSim
     public Principal validate(final Principal resolvedPrincipal,
                               final CasSimpleMultifactorTokenCredential credential)
             throws Exception {
-        HttpResponse response = null;
         try (val writer = new StringWriter()) {
             MAPPER.writer().with(new MinimalPrettyPrinter()).writeValue(writer, resolvedPrincipal);
             val headers = CollectionUtils.<String, String>wrap(HttpHeaders.CONTENT_TYPE, MediaType.APPLICATION_JSON_VALUE);
@@ -140,7 +132,7 @@ public class RestfulCasSimpleMultifactorAuthenticationService extends BaseCasSim
                 .basicAuthUsername(properties.getBasicAuthUsername())
                 .maximumRetryAttempts(properties.getMaximumRetryAttempts())
                 .build();
-            response = HttpUtils.execute(exec);
+            val response = HttpUtils.execute(exec);
             val statusCode = response.getCode();
             if (HttpStatus.valueOf(statusCode).is2xxSuccessful()) {
                 try (val content = ((HttpEntityContainer) response).getEntity().getContent()) {
@@ -149,58 +141,46 @@ public class RestfulCasSimpleMultifactorAuthenticationService extends BaseCasSim
                 }
             }
             throw new FailedLoginException("Unable to validate multifactor credential with status " + statusCode);
-        } finally {
-            HttpUtils.close(response);
         }
     }
 
     @Override
     public Principal fetch(final CasSimpleMultifactorTokenCredential tokenCredential) throws Exception {
-        HttpResponse response = null;
-        try {
-            val headers = CollectionUtils.<String, String>wrap(HttpHeaders.CONTENT_TYPE, MediaType.APPLICATION_JSON_VALUE);
-            headers.putAll(properties.getHeaders());
-            val exec = HttpExecutionRequest.builder()
-                .method(HttpMethod.GET)
-                .headers(headers)
-                .url(Strings.CI.appendIfMissing(properties.getUrl(), "/").concat(tokenCredential.getToken()))
-                .basicAuthPassword(properties.getBasicAuthPassword())
-                .basicAuthUsername(properties.getBasicAuthUsername())
-                .maximumRetryAttempts(properties.getMaximumRetryAttempts())
-                .build();
-            response = HttpUtils.execute(exec);
-            val statusCode = response.getCode();
-            if (HttpStatus.valueOf(statusCode).is2xxSuccessful()) {
-                try (val content = ((HttpEntityContainer) response).getEntity().getContent()) {
-                    val result = IOUtils.toString(content, StandardCharsets.UTF_8);
-                    return MAPPER.readValue(JsonValue.readHjson(result).toString(), Principal.class);
-                }
+        val headers = CollectionUtils.<String, String>wrap(HttpHeaders.CONTENT_TYPE, MediaType.APPLICATION_JSON_VALUE);
+        headers.putAll(properties.getHeaders());
+        val exec = HttpExecutionRequest.builder()
+            .method(HttpMethod.GET)
+            .headers(headers)
+            .url(Strings.CI.appendIfMissing(properties.getUrl(), "/").concat(tokenCredential.getToken()))
+            .basicAuthPassword(properties.getBasicAuthPassword())
+            .basicAuthUsername(properties.getBasicAuthUsername())
+            .maximumRetryAttempts(properties.getMaximumRetryAttempts())
+            .build();
+        val response = HttpUtils.execute(exec);
+        val statusCode = response.getCode();
+        if (HttpStatus.valueOf(statusCode).is2xxSuccessful()) {
+            try (val content = ((HttpEntityContainer) response).getEntity().getContent()) {
+                val result = IOUtils.toString(content, StandardCharsets.UTF_8);
+                return MAPPER.readValue(JsonValue.readHjson(result).toString(), Principal.class);
             }
-            throw new FailedLoginException("Unable to validate multifactor credential with status " + statusCode);
-        } finally {
-            HttpUtils.close(response);
         }
+        throw new FailedLoginException("Unable to validate multifactor credential with status " + statusCode);
     }
 
     @Override
     public void update(final Principal principal, final Map<String, Object> attributes) {
-        HttpResponse response = null;
-        try {
-            val headers = CollectionUtils.<String, String>wrap(HttpHeaders.CONTENT_TYPE, MediaType.APPLICATION_JSON_VALUE);
-            headers.putAll(properties.getHeaders());
-            val exec = HttpExecutionRequest.builder()
-                .method(HttpMethod.PUT)
-                .headers(headers)
-                .entity(JsonUtils.render(MAPPER, Map.of("principal", principal, "attributes", attributes)))
-                .url(properties.getUrl())
-                .basicAuthPassword(properties.getBasicAuthPassword())
-                .basicAuthUsername(properties.getBasicAuthUsername())
-                .maximumRetryAttempts(properties.getMaximumRetryAttempts())
-                .build();
-            response = HttpUtils.execute(exec);
-            Assert.isTrue(HttpStatus.valueOf(response.getCode()).is2xxSuccessful(), "Unable to update principal");
-        } finally {
-            HttpUtils.close(response);
-        }
+        val headers = CollectionUtils.<String, String>wrap(HttpHeaders.CONTENT_TYPE, MediaType.APPLICATION_JSON_VALUE);
+        headers.putAll(properties.getHeaders());
+        val exec = HttpExecutionRequest.builder()
+            .method(HttpMethod.PUT)
+            .headers(headers)
+            .entity(JsonUtils.render(MAPPER, Map.of("principal", principal, "attributes", attributes)))
+            .url(properties.getUrl())
+            .basicAuthPassword(properties.getBasicAuthPassword())
+            .basicAuthUsername(properties.getBasicAuthUsername())
+            .maximumRetryAttempts(properties.getMaximumRetryAttempts())
+            .build();
+        val response = HttpUtils.execute(exec);
+        Assert.isTrue(HttpStatus.valueOf(response.getCode()).is2xxSuccessful(), "Unable to update principal");
     }
 }

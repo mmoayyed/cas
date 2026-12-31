@@ -143,7 +143,6 @@ class HttpUtilsTests {
                 val response = HttpUtils.execute(exec);
                 assertNotNull(response);
                 assertEquals(HttpStatus.OK.value(), response.getCode());
-                HttpUtils.close(response);
             }
 
             val failures = new ConcurrentLinkedQueue<String>();
@@ -159,7 +158,6 @@ class HttpUtilsTests {
                         if (response == null || response.getCode() != HttpStatus.OK.value()) {
                             failures.add("Unexpected response " + response);
                         }
-                        HttpUtils.close(response);
                         return null;
                     }));
                 }
@@ -272,12 +270,8 @@ class HttpUtilsTests {
             val withoutHostNameVerification = newHttpClientFactory(trusting, NoopHostnameVerifier.INSTANCE);
             try {
                 val response = HttpUtils.execute(execution.withHttpClient(withoutHostNameVerification.getObject()));
-                try {
-                    assertEquals(HttpStatus.OK.value(), response.getCode());
-                    assertEquals(body, EntityUtils.toString(((HttpEntityContainer) response).getEntity()));
-                } finally {
-                    HttpUtils.close(response);
-                }
+                assertEquals(HttpStatus.OK.value(), response.getCode());
+                assertEquals(body, EntityUtils.toString(((HttpEntityContainer) response).getEntity()));
             } finally {
                 withoutHostNameVerification.destroy();
             }

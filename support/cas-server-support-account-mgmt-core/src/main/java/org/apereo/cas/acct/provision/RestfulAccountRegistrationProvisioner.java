@@ -42,15 +42,10 @@ public class RestfulAccountRegistrationProvisioner implements AccountRegistratio
 
     @Override
     public AccountRegistrationResponse provision(final AccountRegistrationRequest request) throws Exception {
-        HttpResponse response = null;
-        try {
-            response = executeRequest(request);
-            return response == null
-                ? new AccountRegistrationResponse()
-                : buildAccountRegistrationResponse(Objects.requireNonNull(response));
-        } finally {
-            HttpUtils.close(response);
-        }
+        val response = executeRequest(request);
+        return response == null
+            ? new AccountRegistrationResponse()
+            : buildAccountRegistrationResponse(response);
     }
 
     protected AccountRegistrationResponse buildAccountRegistrationResponse(final HttpResponse response) {

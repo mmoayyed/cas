@@ -12,7 +12,6 @@ import lombok.val;
 import org.apache.commons.io.IOUtils;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.hc.core5.http.HttpEntityContainer;
-import org.apache.hc.core5.http.HttpResponse;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.util.UriComponentsBuilder;
@@ -60,7 +59,6 @@ public class RestfulUrlTemplateResolver extends ThemeFileTemplateResolver {
         headers.putAll(HttpRequestUtils.getRequestHeaders(request));
         headers.putAll(rest.getHeaders());
 
-        HttpResponse response = null;
         try {
             val exec = HttpExecutionRequest.builder()
                 .basicAuthPassword(rest.getBasicAuthPassword())
@@ -70,9 +68,8 @@ public class RestfulUrlTemplateResolver extends ThemeFileTemplateResolver {
                 .headers(headers)
                 .parameters(queryParams.toSingleValueMap())
                 .maximumRetryAttempts(rest.getMaximumRetryAttempts())
-                .maximumRetryAttempts(rest.getMaximumRetryAttempts())
                 .build();
-            response = HttpUtils.execute(exec);
+            val response = HttpUtils.execute(exec);
             val statusCode = response.getCode();
             if (HttpStatus.valueOf(statusCode).is2xxSuccessful()) {
                 val entity = ((HttpEntityContainer) response).getEntity();
@@ -83,8 +80,6 @@ public class RestfulUrlTemplateResolver extends ThemeFileTemplateResolver {
             }
         } catch (final Exception e) {
             LoggingUtils.error(LOGGER, e);
-        } finally {
-            HttpUtils.close(response);
         }
 
         return super.computeTemplateResource(configuration, ownerTemplate, template, resourceName,

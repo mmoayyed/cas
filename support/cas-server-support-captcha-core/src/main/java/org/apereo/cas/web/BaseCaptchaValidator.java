@@ -40,16 +40,13 @@ public abstract class BaseCaptchaValidator implements CaptchaValidator {
 
     @Override
     public boolean validate(final String recaptchaResponse, final String userAgent) {
-        HttpResponse response = null;
         try {
-            response = executeCaptchaVerification(recaptchaResponse, userAgent);
+            val response = executeCaptchaVerification(recaptchaResponse, userAgent);
             if (response != null && response.getCode() == HttpStatus.OK.value()) {
                 return parseCaptchaResponse(response);
             }
         } catch (final Exception e) {
             LoggingUtils.error(LOGGER, e);
-        } finally {
-            HttpUtils.close(response);
         }
         return false;
     }

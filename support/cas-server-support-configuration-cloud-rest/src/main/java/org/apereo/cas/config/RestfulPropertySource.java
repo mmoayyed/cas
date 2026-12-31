@@ -15,7 +15,6 @@ import org.apache.commons.io.IOUtils;
 import org.apache.commons.lang3.ArrayUtils;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.hc.core5.http.HttpEntityContainer;
-import org.apache.hc.core5.http.HttpResponse;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.event.Level;
 import org.springframework.core.env.EnumerablePropertySource;
@@ -62,12 +61,11 @@ public class RestfulPropertySource extends EnumerablePropertySource<Environment>
 
     @Override
     public void removeAll() {
-        HttpResponse response = null;
         try {
             val executionRequest = executionRequestBuilder()
                 .method(HttpMethod.DELETE)
                 .build();
-            response = HttpUtils.execute(executionRequest);
+            val response = HttpUtils.execute(executionRequest);
             val status = response != null ? HttpStatus.valueOf(response.getCode()) : HttpStatus.INTERNAL_SERVER_ERROR;
             LOGGER.debug("Removing all properties [{}] resulted in HTTP status [{}]", name, status);
             if (status.is2xxSuccessful()) {
@@ -75,20 +73,17 @@ public class RestfulPropertySource extends EnumerablePropertySource<Environment>
             }
         } catch (final Exception e) {
             LoggingUtils.error(LOGGER, e);
-        } finally {
-            HttpUtils.close(response);
         }
     }
 
     @Override
     public void removeProperty(final String name) {
-        HttpResponse response = null;
         try {
             val executionRequest = executionRequestBuilder()
                 .parameters(Map.of("name", name))
                 .method(HttpMethod.DELETE)
                 .build();
-            response = HttpUtils.execute(executionRequest);
+            val response = HttpUtils.execute(executionRequest);
             val status = response != null ? HttpStatus.valueOf(response.getCode()) : HttpStatus.INTERNAL_SERVER_ERROR;
             LOGGER.debug("Removing property [{}] resulted in HTTP status [{}]", name, status);
             if (status.is2xxSuccessful()) {
@@ -96,20 +91,17 @@ public class RestfulPropertySource extends EnumerablePropertySource<Environment>
             }
         } catch (final Exception e) {
             LoggingUtils.error(LOGGER, e);
-        } finally {
-            HttpUtils.close(response);
         }
     }
 
     @Override
     public MutablePropertySource setProperty(final String name, final Object value) {
-        HttpResponse response = null;
         try {
             val executionRequest = executionRequestBuilder()
                 .parameters(Map.of("name", name, "value", value))
                 .method(HttpMethod.POST)
                 .build();
-            response = HttpUtils.execute(executionRequest);
+            val response = HttpUtils.execute(executionRequest);
             if (response != null) {
                 val status = HttpStatus.valueOf(response.getCode());
                 val logLevel = status.is2xxSuccessful() ? Level.INFO : Level.WARN;
@@ -118,8 +110,6 @@ public class RestfulPropertySource extends EnumerablePropertySource<Environment>
             }
         } catch (final Exception e) {
             LoggingUtils.error(LOGGER, e);
-        } finally {
-            HttpUtils.close(response);
         }
         return this;
     }
@@ -132,12 +122,11 @@ public class RestfulPropertySource extends EnumerablePropertySource<Environment>
     @Override
     public @Nullable Object getProperty(final String name) {
         if (propertyNames.contains(name)) {
-            HttpResponse response = null;
             try {
                 val executionRequest = executionRequestBuilder()
                     .parameters(Map.of("name", name))
                     .build();
-                response = HttpUtils.execute(executionRequest);
+                val response = HttpUtils.execute(executionRequest);
                 if (response instanceof final HttpEntityContainer container
                     && container.getEntity() != null
                     && Objects.requireNonNull(HttpStatus.resolve(response.getCode())).is2xxSuccessful()) {
@@ -149,8 +138,6 @@ public class RestfulPropertySource extends EnumerablePropertySource<Environment>
                 }
             } catch (final Exception e) {
                 LoggingUtils.error(LOGGER, e);
-            } finally {
-                HttpUtils.close(response);
             }
         }
         return null;
@@ -171,12 +158,11 @@ public class RestfulPropertySource extends EnumerablePropertySource<Environment>
 
 
     private Set<String> fetchPropertyNames() {
-        HttpResponse response = null;
         try {
             var executionRequest = executionRequestBuilder().build();
             executionRequest = executionRequest.withUrl(executionRequest.getUrl() + "/names");
 
-            response = HttpUtils.execute(executionRequest);
+            val response = HttpUtils.execute(executionRequest);
             if (response instanceof final HttpEntityContainer container && container.getEntity() != null) {
                 try (val content = container.getEntity().getContent()) {
                     val results = IOUtils.toString(content, StandardCharsets.UTF_8);
@@ -188,8 +174,6 @@ public class RestfulPropertySource extends EnumerablePropertySource<Environment>
             }
         } catch (final Exception e) {
             LoggingUtils.error(LOGGER, e);
-        } finally {
-            HttpUtils.close(response);
         }
         return new HashSet<>();
     }

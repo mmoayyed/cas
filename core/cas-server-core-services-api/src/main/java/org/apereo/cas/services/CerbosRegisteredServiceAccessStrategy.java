@@ -27,7 +27,6 @@ import org.apache.commons.lang3.ArrayUtils;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.Strings;
 import org.apache.hc.core5.http.HttpEntityContainer;
-import org.apache.hc.core5.http.HttpResponse;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
@@ -85,7 +84,6 @@ public class CerbosRegisteredServiceAccessStrategy extends BaseRegisteredService
         if (actions.isEmpty()) {
             return false;
         }
-        HttpResponse response = null;
         try {
             val attributes = new HashMap<>(request.getAttributes());
             attributes.put("serviceUrl", List.of(request.getService().getId()));
@@ -131,7 +129,7 @@ public class CerbosRegisteredServiceAccessStrategy extends BaseRegisteredService
                 .entity(cerbosRequest.toJson())
                 .build();
             LOGGER.debug("Submitting authorization request to [{}] for [{}]", url, cerbosRequest);
-            response = HttpUtils.execute(exec);
+            val response = HttpUtils.execute(exec);
 
             try (val content = ((HttpEntityContainer) response).getEntity().getContent()) {
                 val results = IOUtils.toString(content, StandardCharsets.UTF_8);
@@ -148,8 +146,6 @@ public class CerbosRegisteredServiceAccessStrategy extends BaseRegisteredService
             }
         } catch (final Exception e) {
             LoggingUtils.error(LOGGER, e);
-        } finally {
-            HttpUtils.close(response);
         }
         return false;
     }

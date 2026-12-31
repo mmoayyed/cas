@@ -122,8 +122,6 @@ class DependenciesEndpointTests extends AbstractCasEndpointTests {
             assertEquals(List.of("org.apereo.cas:cas-server-test"), secondBody.read("$.queries[*].package.name", List.class));
             assertEquals("next-page", secondBody.read("$.queries[0].page_token", String.class));
             assertEquals("https://api.osv.dev/v1/vulns/CVE-TEST-2", captured.get(4).getUrl());
-            List.of(firstBatch, firstDetails, otherDetails, secondBatch, secondDetails)
-                .forEach(response -> http.verify(() -> HttpUtils.close(response)));
         }
     }
 
@@ -141,7 +139,6 @@ class DependenciesEndpointTests extends AbstractCasEndpointTests {
                 .andExpect(jsonPath("$.vulnerabilities").doesNotExist())
                 .andExpect(jsonPath("$.errors").doesNotExist()));
             http.verify(() -> HttpUtils.execute(any(HttpExecutionRequest.class)));
-            http.verify(() -> HttpUtils.close(batch));
         }
     }
 
@@ -171,9 +168,6 @@ class DependenciesEndpointTests extends AbstractCasEndpointTests {
                 }
             });
             http.verify(() -> HttpUtils.execute(any(HttpExecutionRequest.class)));
-            if (!"transport-error".equals(failure)) {
-                http.verify(() -> HttpUtils.close(batch));
-            }
         }
     }
 
@@ -206,9 +200,6 @@ class DependenciesEndpointTests extends AbstractCasEndpointTests {
                 }
             });
             http.verify(() -> HttpUtils.execute(any(HttpExecutionRequest.class)), times(3));
-            http.verify(() -> HttpUtils.close(batch));
-            http.verify(() -> HttpUtils.close(failedDetails));
-            http.verify(() -> HttpUtils.close(validDetails));
         }
     }
 

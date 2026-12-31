@@ -12,7 +12,6 @@ import lombok.extern.slf4j.Slf4j;
 import lombok.val;
 import org.apache.commons.io.IOUtils;
 import org.apache.hc.core5.http.HttpEntityContainer;
-import org.apache.hc.core5.http.HttpResponse;
 import org.hjson.JsonValue;
 import org.jspecify.annotations.Nullable;
 import org.springframework.http.HttpHeaders;
@@ -41,7 +40,6 @@ public class RestfulPrincipalFactory extends DefaultPrincipalFactory {
 
     @Override
     public @Nullable Principal createPrincipal(final String id, final Map<String, List<Object>> attributes) throws Throwable {
-        HttpResponse response = null;
         try {
             val current = super.createPrincipal(id, attributes);
             val entity = MAPPER.writeValueAsString(current);
@@ -58,7 +56,7 @@ public class RestfulPrincipalFactory extends DefaultPrincipalFactory {
                 .headers(headers)
                 .maximumRetryAttempts(properties.getMaximumRetryAttempts())
                 .build();
-            response = HttpUtils.execute(exec);
+            val response = HttpUtils.execute(exec);
             if (response != null && response.getCode() == HttpStatus.OK.value()) {
                 try (val content = ((HttpEntityContainer) response).getEntity().getContent()) {
                     val result = IOUtils.toString(content, StandardCharsets.UTF_8);
@@ -68,8 +66,6 @@ public class RestfulPrincipalFactory extends DefaultPrincipalFactory {
             }
         } catch (final Exception e) {
             throw new IllegalArgumentException(e.getMessage(), e);
-        } finally {
-            HttpUtils.close(response);
         }
         LOGGER.error("Unable to create principal from REST endpoint [{}] for [{}]", properties.getUrl(), id);
         return null;

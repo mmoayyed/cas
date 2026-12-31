@@ -18,7 +18,6 @@ import lombok.val;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.Strings;
 import org.apache.hc.core5.http.HttpEntityContainer;
-import org.apache.hc.core5.http.HttpResponse;
 import org.apache.hc.core5.http.io.entity.EntityUtils;
 import org.jooq.lambda.Unchecked;
 import org.springframework.http.HttpHeaders;
@@ -58,39 +57,34 @@ public class SyncopeAccountRegistrationProvisioner implements AccountRegistratio
     private AccountRegistrationResponse submitRequest(final AccountRegistrationRequest request,
                                                       final String domain)
             throws Exception {
-        HttpResponse response = null;
-        try {
-            val syncopeRestUrl = Strings.CI.appendIfMissing(SpringExpressionLanguageValueResolver.getInstance().resolve(properties.getUrl()), "/rest/users");
-            val headers = CollectionUtils.<String, String>wrap(SyncopeUtils.SYNCOPE_HEADER_DOMAIN, domain,
-                HttpHeaders.ACCEPT, MediaType.APPLICATION_JSON_VALUE,
-                HttpHeaders.CONTENT_TYPE, MediaType.APPLICATION_JSON_VALUE);
-            headers.putAll(properties.getHeaders());
+        val syncopeRestUrl = Strings.CI.appendIfMissing(SpringExpressionLanguageValueResolver.getInstance().resolve(properties.getUrl()), "/rest/users");
+        val headers = CollectionUtils.<String, String>wrap(SyncopeUtils.SYNCOPE_HEADER_DOMAIN, domain,
+            HttpHeaders.ACCEPT, MediaType.APPLICATION_JSON_VALUE,
+            HttpHeaders.CONTENT_TYPE, MediaType.APPLICATION_JSON_VALUE);
+        headers.putAll(properties.getHeaders());
 
-            val entity = MAPPER.writeValueAsString(SyncopeUtils.convertToUserCreateEntity(request.getProperties(),
-                new UsernamePasswordCredential(Objects.requireNonNull(request.getUsername()), request.getPassword()), getSyncopeRealm(request)));
+        val entity = MAPPER.writeValueAsString(SyncopeUtils.convertToUserCreateEntity(request.getProperties(),
+            new UsernamePasswordCredential(Objects.requireNonNull(request.getUsername()), request.getPassword()), getSyncopeRealm(request)));
 
-            val exec = HttpExecutionRequest.builder()
-                .method(HttpMethod.POST)
-                .url(syncopeRestUrl)
-                .basicAuthUsername(properties.getBasicAuthUsername())
-                .basicAuthPassword(properties.getBasicAuthPassword())
-                .headers(headers)
-                .entity(entity)
-                .build();
-            response = Objects.requireNonNull(HttpUtils.execute(exec));
-            LOGGER.debug("Received http response status as [{}]", response.getReasonPhrase());
-            if (!HttpStatus.valueOf(response.getCode()).isError()) {
-                val result = EntityUtils.toString(((HttpEntityContainer) response).getEntity());
-                LOGGER.debug("Received user object as [{}]", result);
-                val responseJson = MAPPER.readValue(result, new TypeReference<Map<String, Object>>() {
-                });
-                return AccountRegistrationResponse.success()
-                    .putProperty("domain", domain)
-                    .putProperty("entity", responseJson.get("entity"))
-                    .putProperty("propagationStatuses", responseJson.get("propagationStatuses"));
-            }
-        } finally {
-            HttpUtils.close(response);
+        val exec = HttpExecutionRequest.builder()
+            .method(HttpMethod.POST)
+            .url(syncopeRestUrl)
+            .basicAuthUsername(properties.getBasicAuthUsername())
+            .basicAuthPassword(properties.getBasicAuthPassword())
+            .headers(headers)
+            .entity(entity)
+            .build();
+        val response = Objects.requireNonNull(HttpUtils.execute(exec));
+        LOGGER.debug("Received http response status as [{}]", response.getReasonPhrase());
+        if (!HttpStatus.valueOf(response.getCode()).isError()) {
+            val result = EntityUtils.toString(((HttpEntityContainer) response).getEntity());
+            LOGGER.debug("Received user object as [{}]", result);
+            val responseJson = MAPPER.readValue(result, new TypeReference<Map<String, Object>>() {
+            });
+            return AccountRegistrationResponse.success()
+                .putProperty("domain", domain)
+                .putProperty("entity", responseJson.get("entity"))
+                .putProperty("propagationStatuses", responseJson.get("propagationStatuses"));
         }
         return AccountRegistrationResponse.failure().putProperty("domain", domain);
     }

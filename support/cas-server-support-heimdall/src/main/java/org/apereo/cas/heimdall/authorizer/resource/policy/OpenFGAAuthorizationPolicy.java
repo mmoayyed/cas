@@ -26,7 +26,6 @@ import org.apache.commons.io.IOUtils;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.Strings;
 import org.apache.hc.core5.http.HttpEntityContainer;
-import org.apache.hc.core5.http.HttpResponse;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
@@ -72,7 +71,6 @@ public class OpenFGAAuthorizationPolicy implements ResourceAuthorizationPolicy {
     
     @Override
     public AuthorizationResult evaluate(final AuthorizableResource resource, final AuthorizationRequest request) {
-        HttpResponse response = null;
         try {
             val headers = new HashMap<String, String>();
             headers.put(HttpHeaders.CONTENT_TYPE, MediaType.APPLICATION_JSON_VALUE);
@@ -91,7 +89,7 @@ public class OpenFGAAuthorizationPolicy implements ResourceAuthorizationPolicy {
                 .entity(checkEntity)
                 .build();
             LOGGER.debug("Submitting authorization request to [{}] for [{}]", fgaApiUrl, checkEntity);
-            response = HttpUtils.execute(exec);
+            val response = HttpUtils.execute(exec);
             val httpStatus = HttpStatus.resolve(response.getCode());
             LOGGER.debug("Received response status code [{}] from endpoint [{}]", httpStatus, url);
             if (httpStatus.is2xxSuccessful()) {
@@ -105,8 +103,6 @@ public class OpenFGAAuthorizationPolicy implements ResourceAuthorizationPolicy {
             throw new HttpClientErrorException(httpStatus);
         } catch (final Exception e) {
             LoggingUtils.error(LOGGER, e);
-        } finally {
-            HttpUtils.close(response);
         }
         return AuthorizationResult.denied("Denied");
     }

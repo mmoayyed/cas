@@ -12,7 +12,6 @@ import lombok.extern.slf4j.Slf4j;
 import lombok.val;
 import org.apache.commons.io.IOUtils;
 import org.apache.hc.core5.http.HttpEntityContainer;
-import org.apache.hc.core5.http.HttpResponse;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
 import org.springframework.webflow.execution.RequestContext;
@@ -39,7 +38,6 @@ public class VpnDetectionIPAddressIntelligenceService extends BaseIPAddressIntel
 
     @Override
     public IPAddressIntelligenceResponse examineInternal(final RequestContext context, final String clientIpAddress) {
-        HttpResponse response = null;
         try {
             val properties = adaptiveAuthenticationProperties.getIpIntel().getVpnDetection();
             val resolvedUrl = SpringExpressionLanguageValueResolver.getInstance().resolve(properties.getUrl());
@@ -51,7 +49,7 @@ public class VpnDetectionIPAddressIntelligenceService extends BaseIPAddressIntel
                 .url(url)
                 .build()
                 .withoutRetry();
-            response = HttpUtils.execute(exec);
+            val response = HttpUtils.execute(exec);
             if (response == null || response.getCode() != HttpStatus.OK.value()) {
                 LOGGER.error("Unable to examine IP address [{}]; response code is [{}]",
                     clientIpAddress, response == null ? null : response.getCode());
@@ -71,8 +69,6 @@ public class VpnDetectionIPAddressIntelligenceService extends BaseIPAddressIntel
             }
         } catch (final Exception e) {
             LoggingUtils.error(LOGGER, e);
-        } finally {
-            HttpUtils.close(response);
         }
         return IPAddressIntelligenceResponse.banned();
     }

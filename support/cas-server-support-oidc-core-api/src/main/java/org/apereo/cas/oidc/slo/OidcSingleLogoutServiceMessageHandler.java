@@ -24,7 +24,6 @@ import org.apereo.cas.util.http.HttpUtils;
 import org.apereo.cas.web.HttpMessage;
 import lombok.extern.slf4j.Slf4j;
 import lombok.val;
-import org.apache.hc.core5.http.HttpResponse;
 import org.jose4j.jwt.ReservedClaimNames;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
@@ -107,22 +106,17 @@ public class OidcSingleLogoutServiceMessageHandler extends BaseSingleLogoutServi
     protected boolean sendMessageToEndpoint(final HttpMessage msg, final SingleLogoutRequestContext request,
                                             final SingleLogoutMessage logoutMessage) {
         val payload = logoutMessage.getPayload();
-        HttpResponse response = null;
-        try {
-            val exec = HttpExecutionRequest.builder()
-                .method(HttpMethod.POST)
-                .url(msg.getUrl().toExternalForm())
-                .entity("logout_token=" + payload)
-                .headers(CollectionUtils.wrap(HttpHeaders.CONTENT_TYPE, msg.getContentType()))
-                .httpClient(getHttpClient())
-                .build();
-            response = HttpUtils.execute(exec);
-            if (response != null && !Objects.requireNonNull(HttpStatus.resolve(response.getCode())).isError()) {
-                LOGGER.trace("Received logout response [{}]", response.getCode());
-                return true;
-            }
-        } finally {
-            HttpUtils.close(response);
+        val exec = HttpExecutionRequest.builder()
+            .method(HttpMethod.POST)
+            .url(msg.getUrl().toExternalForm())
+            .entity("logout_token=" + payload)
+            .headers(CollectionUtils.wrap(HttpHeaders.CONTENT_TYPE, msg.getContentType()))
+            .httpClient(getHttpClient())
+            .build();
+        val response = HttpUtils.execute(exec);
+        if (response != null && !Objects.requireNonNull(HttpStatus.resolve(response.getCode())).isError()) {
+            LOGGER.trace("Received logout response [{}]", response.getCode());
+            return true;
         }
         LOGGER.warn("No (successful) logout response received from the url [{}]", msg.getUrl().toExternalForm());
         return false;

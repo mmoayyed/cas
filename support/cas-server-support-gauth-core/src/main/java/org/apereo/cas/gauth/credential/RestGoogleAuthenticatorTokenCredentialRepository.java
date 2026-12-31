@@ -16,7 +16,6 @@ import lombok.val;
 import org.apache.commons.io.IOUtils;
 import org.apache.commons.lang3.Strings;
 import org.apache.hc.core5.http.HttpEntityContainer;
-import org.apache.hc.core5.http.HttpResponse;
 import org.hjson.JsonValue;
 import org.jspecify.annotations.Nullable;
 import org.springframework.http.HttpHeaders;
@@ -51,7 +50,6 @@ public class RestGoogleAuthenticatorTokenCredentialRepository extends BaseGoogle
     @Override
     public OneTimeTokenAccount get(final long id) {
         val rest = gauth.getRest();
-        HttpResponse response = null;
         try {
             val headers = CollectionUtils.<String, String>wrap(
                 HttpHeaders.CONTENT_TYPE, MediaType.APPLICATION_JSON_VALUE,
@@ -65,7 +63,7 @@ public class RestGoogleAuthenticatorTokenCredentialRepository extends BaseGoogle
                 .url(rest.getUrl())
                 .headers(headers)
                 .build();
-            response = HttpUtils.execute(exec);
+            val response = HttpUtils.execute(exec);
             if (response != null) {
                 val status = HttpStatus.valueOf(response.getCode());
                 if (status.is2xxSuccessful()) {
@@ -82,15 +80,12 @@ public class RestGoogleAuthenticatorTokenCredentialRepository extends BaseGoogle
             }
         } catch (final Exception e) {
             LoggingUtils.error(LOGGER, e);
-        } finally {
-            HttpUtils.close(response);
         }
         return null;
     }
 
     @Override
     public OneTimeTokenAccount get(final String username, final long id) {
-        HttpResponse response = null;
         try {
             val rest = gauth.getRest();
 
@@ -106,7 +101,7 @@ public class RestGoogleAuthenticatorTokenCredentialRepository extends BaseGoogle
                 .headers(headers)
                 .build();
 
-            response = HttpUtils.execute(exec);
+            val response = HttpUtils.execute(exec);
             if (response != null) {
                 val status = HttpStatus.valueOf(response.getCode());
                 if (status.is2xxSuccessful()) {
@@ -123,8 +118,6 @@ public class RestGoogleAuthenticatorTokenCredentialRepository extends BaseGoogle
             }
         } catch (final Exception e) {
             LoggingUtils.error(LOGGER, e);
-        } finally {
-            HttpUtils.close(response);
         }
         return null;
     }
@@ -160,7 +153,6 @@ public class RestGoogleAuthenticatorTokenCredentialRepository extends BaseGoogle
     @Override
     public Collection<? extends OneTimeTokenAccount> load() {
         val rest = gauth.getRest();
-        HttpResponse response = null;
         try {
             val headers = CollectionUtils.<String, String>wrap(HttpHeaders.ACCEPT, MediaType.APPLICATION_JSON_VALUE);
             headers.putAll(rest.getHeaders());
@@ -172,7 +164,7 @@ public class RestGoogleAuthenticatorTokenCredentialRepository extends BaseGoogle
                 .url(rest.getUrl())
                 .headers(headers)
                 .build();
-            response = HttpUtils.execute(exec);
+            val response = HttpUtils.execute(exec);
             if (response != null) {
                 val status = HttpStatus.valueOf(response.getCode());
                 if (status.is2xxSuccessful()) {
@@ -189,8 +181,6 @@ public class RestGoogleAuthenticatorTokenCredentialRepository extends BaseGoogle
             }
         } catch (final Exception e) {
             LoggingUtils.error(LOGGER, e);
-        } finally {
-            HttpUtils.close(response);
         }
         return new ArrayList<>();
     }
@@ -203,7 +193,6 @@ public class RestGoogleAuthenticatorTokenCredentialRepository extends BaseGoogle
     @Override
     public OneTimeTokenAccount update(final OneTimeTokenAccount accountToUpdate) {
         val rest = gauth.getRest();
-        HttpResponse response = null;
         try {
             val account = encode(accountToUpdate);
             val headers = new HashMap<String, String>();
@@ -231,7 +220,7 @@ public class RestGoogleAuthenticatorTokenCredentialRepository extends BaseGoogle
                 .url(rest.getUrl())
                 .headers(headers)
                 .build();
-            response = HttpUtils.execute(exec);
+            val response = HttpUtils.execute(exec);
 
             if (response != null) {
                 val status = HttpStatus.valueOf(response.getCode());
@@ -242,8 +231,6 @@ public class RestGoogleAuthenticatorTokenCredentialRepository extends BaseGoogle
             }
         } catch (final Exception e) {
             LoggingUtils.error(LOGGER, e);
-        } finally {
-            HttpUtils.close(response);
         }
         LOGGER.warn("Failed to save google authenticator account");
         return null;
@@ -252,67 +239,51 @@ public class RestGoogleAuthenticatorTokenCredentialRepository extends BaseGoogle
     @Override
     public void deleteAll() {
         val rest = gauth.getRest();
-        HttpResponse response = null;
-        try {
-            val exec = HttpExecutionRequest.builder()
-                .basicAuthPassword(rest.getBasicAuthPassword())
-                .basicAuthUsername(rest.getBasicAuthUsername())
-                .method(HttpMethod.DELETE)
-                .url(rest.getUrl())
-                .headers(rest.getHeaders())
-                .build();
-            response = HttpUtils.execute(exec);
-        } finally {
-            HttpUtils.close(response);
-        }
+        val exec = HttpExecutionRequest.builder()
+            .basicAuthPassword(rest.getBasicAuthPassword())
+            .basicAuthUsername(rest.getBasicAuthUsername())
+            .method(HttpMethod.DELETE)
+            .url(rest.getUrl())
+            .headers(rest.getHeaders())
+            .build();
+        HttpUtils.execute(exec);
     }
 
     @Override
     public void delete(final String username) {
         val rest = gauth.getRest();
-        HttpResponse response = null;
-        try {
-            val headers = CollectionUtils.<String, String>wrap(
-                HttpHeaders.ACCEPT, MediaType.APPLICATION_JSON_VALUE,
-                "username", username);
-            headers.putAll(rest.getHeaders());
-            val exec = HttpExecutionRequest.builder()
-                .basicAuthPassword(rest.getBasicAuthPassword())
-                .basicAuthUsername(rest.getBasicAuthUsername())
-                .method(HttpMethod.DELETE)
-                .url(rest.getUrl())
-                .headers(headers)
-                .build();
-            response = HttpUtils.execute(exec);
-        } finally {
-            HttpUtils.close(response);
-        }
+        val headers = CollectionUtils.<String, String>wrap(
+            HttpHeaders.ACCEPT, MediaType.APPLICATION_JSON_VALUE,
+            "username", username);
+        headers.putAll(rest.getHeaders());
+        val exec = HttpExecutionRequest.builder()
+            .basicAuthPassword(rest.getBasicAuthPassword())
+            .basicAuthUsername(rest.getBasicAuthUsername())
+            .method(HttpMethod.DELETE)
+            .url(rest.getUrl())
+            .headers(headers)
+            .build();
+        HttpUtils.execute(exec);
     }
 
     @Override
     public void delete(final long id) {
         val rest = gauth.getRest();
-        HttpResponse response = null;
-        try {
-            val headers = CollectionUtils.<String, String>wrap(HttpHeaders.ACCEPT, MediaType.APPLICATION_JSON_VALUE, "id", id);
-            headers.putAll(rest.getHeaders());
-            val exec = HttpExecutionRequest.builder()
-                .basicAuthPassword(rest.getBasicAuthPassword())
-                .basicAuthUsername(rest.getBasicAuthUsername())
-                .method(HttpMethod.DELETE)
-                .url(rest.getUrl())
-                .headers(headers)
-                .build();
-            response = HttpUtils.execute(exec);
-        } finally {
-            HttpUtils.close(response);
-        }
+        val headers = CollectionUtils.<String, String>wrap(HttpHeaders.ACCEPT, MediaType.APPLICATION_JSON_VALUE, "id", id);
+        headers.putAll(rest.getHeaders());
+        val exec = HttpExecutionRequest.builder()
+            .basicAuthPassword(rest.getBasicAuthPassword())
+            .basicAuthUsername(rest.getBasicAuthUsername())
+            .method(HttpMethod.DELETE)
+            .url(rest.getUrl())
+            .headers(headers)
+            .build();
+        HttpUtils.execute(exec);
     }
 
     @Override
     public long count() {
         val rest = gauth.getRest();
-        HttpResponse response = null;
         try {
             val headers = CollectionUtils.<String, String>wrap(HttpHeaders.ACCEPT, MediaType.APPLICATION_JSON_VALUE);
             headers.putAll(rest.getHeaders());
@@ -324,7 +295,7 @@ public class RestGoogleAuthenticatorTokenCredentialRepository extends BaseGoogle
                 .url(countUrl)
                 .headers(headers)
                 .build();
-            response = HttpUtils.execute(exec);
+            val response = HttpUtils.execute(exec);
             if (response != null) {
                 val status = HttpStatus.valueOf(response.getCode());
                 if (status.is2xxSuccessful()) {
@@ -338,8 +309,6 @@ public class RestGoogleAuthenticatorTokenCredentialRepository extends BaseGoogle
             }
         } catch (final Exception e) {
             LoggingUtils.error(LOGGER, e);
-        } finally {
-            HttpUtils.close(response);
         }
         return 0;
     }
@@ -370,9 +339,8 @@ public class RestGoogleAuthenticatorTokenCredentialRepository extends BaseGoogle
     }
 
     private static @Nullable String fetchRequiredContent(final HttpExecutionRequest exec, final String username) {
-        HttpResponse response = null;
         try {
-            response = HttpUtils.execute(exec);
+            val response = HttpUtils.execute(exec);
             if (response == null) {
                 throw new IllegalStateException("No response from %s for %s".formatted(exec.getUrl(), username));
             }
@@ -388,8 +356,6 @@ public class RestGoogleAuthenticatorTokenCredentialRepository extends BaseGoogle
             }
         } catch (final IOException e) {
             throw new UncheckedIOException(e);
-        } finally {
-            HttpUtils.close(response);
         }
     }
 }

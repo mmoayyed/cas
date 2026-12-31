@@ -13,7 +13,6 @@ import lombok.val;
 import org.apache.commons.io.IOUtils;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.hc.core5.http.HttpEntityContainer;
-import org.apache.hc.core5.http.HttpResponse;
 import org.hjson.JsonValue;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
@@ -42,7 +41,6 @@ public class BlackDotIPAddressIntelligenceService extends BaseIPAddressIntellige
     public IPAddressIntelligenceResponse examineInternal(final RequestContext context, final String clientIpAddress) {
         val bannedResponse = IPAddressIntelligenceResponse.banned();
 
-        HttpResponse response = null;
         try {
             val properties = adaptiveAuthenticationProperties.getIpIntel().getBlackDot();
             val resolvedUrl = SpringExpressionLanguageValueResolver.getInstance().resolve(properties.getUrl());
@@ -68,7 +66,7 @@ public class BlackDotIPAddressIntelligenceService extends BaseIPAddressIntellige
                 .url(url)
                 .build()
                 .withoutRetry();
-            response = HttpUtils.execute(exec);
+            val response = HttpUtils.execute(exec);
             if (response == null || response.getCode() == HttpStatus.TOO_MANY_REQUESTS.value()) {
                 LOGGER.error("Exceeded the number of allowed queries");
                 return bannedResponse;
@@ -98,8 +96,6 @@ public class BlackDotIPAddressIntelligenceService extends BaseIPAddressIntellige
             }
         } catch (final Exception e) {
             LoggingUtils.error(LOGGER, e);
-        } finally {
-            HttpUtils.close(response);
         }
         return bannedResponse;
     }

@@ -189,9 +189,8 @@ public class UrlResourceMetadataResolver extends BaseSamlRegisteredServiceMetada
                                                                          final File backupFile,
                                                                          final List<String> failures) {
         LOGGER.info("Loading SAML metadata from [{}]", metadataLocation);
-        HttpResponse response = null;
         try {
-            response = fetchMetadata(service, metadataLocation, criteriaSet, backupFile);
+            val response = fetchMetadata(service, metadataLocation, criteriaSet, backupFile);
             if (response == null) {
                 failures.add("%s: no response".formatted(metadataLocation));
                 return null;
@@ -217,8 +216,6 @@ public class UrlResourceMetadataResolver extends BaseSamlRegisteredServiceMetada
         } catch (final Exception e) {
             LoggingUtils.error(LOGGER, e);
             failures.add("%s: %s".formatted(metadataLocation, StringUtils.defaultIfBlank(e.getMessage(), e.getClass().getSimpleName())));
-        } finally {
-            HttpUtils.close(response);
         }
         return null;
     }

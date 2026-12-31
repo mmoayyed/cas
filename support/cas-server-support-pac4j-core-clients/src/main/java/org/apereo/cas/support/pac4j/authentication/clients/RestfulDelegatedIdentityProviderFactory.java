@@ -54,8 +54,6 @@ public class RestfulDelegatedIdentityProviderFactory extends BaseDelegatedIdenti
             try (val content = ((HttpEntityContainer) response).getEntity().getContent()) {
                 val result = IOUtils.toString(content, StandardCharsets.UTF_8);
                 return buildClientsBasedProperties(result);
-            } finally {
-                HttpUtils.close(response);
             }
         }
         return new ArrayList<>();

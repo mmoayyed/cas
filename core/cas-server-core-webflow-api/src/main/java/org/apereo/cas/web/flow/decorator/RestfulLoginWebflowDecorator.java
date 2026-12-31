@@ -10,7 +10,6 @@ import lombok.RequiredArgsConstructor;
 import lombok.val;
 import org.apache.commons.io.IOUtils;
 import org.apache.hc.core5.http.HttpEntityContainer;
-import org.apache.hc.core5.http.HttpResponse;
 import org.hjson.JsonValue;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
@@ -33,27 +32,22 @@ public class RestfulLoginWebflowDecorator implements WebflowDecorator {
     @Override
     public void decorate(final RequestContext requestContext) {
         FunctionUtils.doUnchecked(_ -> {
-            HttpResponse response = null;
-            try {
-                val exec = HttpExecutionRequest.builder()
-                    .basicAuthPassword(restProperties.getBasicAuthPassword())
-                    .basicAuthUsername(restProperties.getBasicAuthUsername())
-                    .maximumRetryAttempts(restProperties.getMaximumRetryAttempts())
-                    .method(HttpMethod.valueOf(restProperties.getMethod().toUpperCase(Locale.ENGLISH).trim()))
-                    .url(restProperties.getUrl())
-                    .headers(restProperties.getHeaders())
-                    .build();
-                response = HttpUtils.execute(exec);
-                val statusCode = response.getCode();
-                if (HttpStatus.valueOf(statusCode).is2xxSuccessful()) {
-                    try (val content = ((HttpEntityContainer) response).getEntity().getContent()) {
-                        val result = IOUtils.toString(content, StandardCharsets.UTF_8);
-                        val jsonObject = MAPPER.readValue(JsonValue.readHjson(result).toString(), Map.class);
-                        requestContext.getFlowScope().put("decoration", jsonObject);
-                    }
+            val exec = HttpExecutionRequest.builder()
+                .basicAuthPassword(restProperties.getBasicAuthPassword())
+                .basicAuthUsername(restProperties.getBasicAuthUsername())
+                .maximumRetryAttempts(restProperties.getMaximumRetryAttempts())
+                .method(HttpMethod.valueOf(restProperties.getMethod().toUpperCase(Locale.ENGLISH).trim()))
+                .url(restProperties.getUrl())
+                .headers(restProperties.getHeaders())
+                .build();
+            val response = HttpUtils.execute(exec);
+            val statusCode = response.getCode();
+            if (HttpStatus.valueOf(statusCode).is2xxSuccessful()) {
+                try (val content = ((HttpEntityContainer) response).getEntity().getContent()) {
+                    val result = IOUtils.toString(content, StandardCharsets.UTF_8);
+                    val jsonObject = MAPPER.readValue(JsonValue.readHjson(result).toString(), Map.class);
+                    requestContext.getFlowScope().put("decoration", jsonObject);
                 }
-            } finally {
-                HttpUtils.close(response);
             }
         });
     }

@@ -47,33 +47,27 @@ public class RestAcceptableUsagePolicyRepository extends BaseAcceptableUsagePoli
 
     @Override
     public boolean submit(final AcceptableUsagePolicyRequest request) {
-        HttpResponse response = null;
-        try {
-            val rest = aupProperties.getRest();
-            val parameters = parametersFor(request);
-            LOGGER.debug("Sending AUP acceptance payload [{}] to [{}]", rest.getUrl(), parameters);
-            val exec = HttpExecutionRequest.builder()
-                .basicAuthPassword(rest.getBasicAuthPassword())
-                .basicAuthUsername(rest.getBasicAuthUsername())
-                .maximumRetryAttempts(rest.getMaximumRetryAttempts())
-                .method(HttpMethod.POST)
-                .url(rest.getUrl())
-                .httpClient(this.httpClient)
-                .parameters(parameters)
-                .headers(rest.getHeaders())
-                .build();
-            response = HttpUtils.execute(exec);
-            val statusCode = Optional.ofNullable(response).map(HttpResponse::getCode).orElseGet(HttpStatus.SERVICE_UNAVAILABLE::value);
-            LOGGER.debug("AUP submit policy request returned with response code [{}]", statusCode);
-            return HttpStatus.valueOf(statusCode).is2xxSuccessful();
-        } finally {
-            HttpUtils.close(response);
-        }
+        val rest = aupProperties.getRest();
+        val parameters = parametersFor(request);
+        LOGGER.debug("Sending AUP acceptance payload [{}] to [{}]", rest.getUrl(), parameters);
+        val exec = HttpExecutionRequest.builder()
+            .basicAuthPassword(rest.getBasicAuthPassword())
+            .basicAuthUsername(rest.getBasicAuthUsername())
+            .maximumRetryAttempts(rest.getMaximumRetryAttempts())
+            .method(HttpMethod.POST)
+            .url(rest.getUrl())
+            .httpClient(this.httpClient)
+            .parameters(parameters)
+            .headers(rest.getHeaders())
+            .build();
+        val response = HttpUtils.execute(exec);
+        val statusCode = Optional.ofNullable(response).map(HttpResponse::getCode).orElseGet(HttpStatus.SERVICE_UNAVAILABLE::value);
+        LOGGER.debug("AUP submit policy request returned with response code [{}]", statusCode);
+        return HttpStatus.valueOf(statusCode).is2xxSuccessful();
     }
 
     @Override
     public Optional<AcceptableUsagePolicyTerms> fetchPolicy(final AcceptableUsagePolicyRequest request) {
-        HttpResponse response = null;
         try {
             val rest = aupProperties.getRest();
             val url = Strings.CI.appendIfMissing(rest.getUrl(), "/").concat("policy");
@@ -89,7 +83,7 @@ public class RestAcceptableUsagePolicyRepository extends BaseAcceptableUsagePoli
                 .parameters(CollectionUtils.wrap("username", request.getPrincipal().getId(),
                     "locale", request.getLocale().toString()))
                 .build();
-            response = HttpUtils.execute(exec);
+            val response = HttpUtils.execute(exec);
             val statusCode = Optional.ofNullable(response).map(HttpResponse::getCode).orElseGet(HttpStatus.SERVICE_UNAVAILABLE::value);
             if (HttpStatus.valueOf(statusCode).is2xxSuccessful()) {
                 try (val content = ((HttpEntityContainer) response).getEntity().getContent()) {
@@ -101,8 +95,6 @@ public class RestAcceptableUsagePolicyRepository extends BaseAcceptableUsagePoli
             LOGGER.warn("AUP fetch policy request returned with response code [{}]", statusCode);
         } catch (final Exception e) {
             LoggingUtils.error(LOGGER, e);
-        } finally {
-            HttpUtils.close(response);
         }
         return Optional.empty();
     }
@@ -112,7 +104,6 @@ public class RestAcceptableUsagePolicyRepository extends BaseAcceptableUsagePoli
         var status = super.verify(request);
         if (status.isDenied()) {
             val principal = request.getPrincipal();
-            HttpResponse response = null;
             try {
                 val rest = aupProperties.getRest();
                 val url = Strings.CI.appendIfMissing(rest.getUrl(), "/").concat("status");
@@ -128,7 +119,7 @@ public class RestAcceptableUsagePolicyRepository extends BaseAcceptableUsagePoli
                     .parameters(parameters)
                     .headers(rest.getHeaders())
                     .build();
-                response = HttpUtils.execute(exec);
+                val response = HttpUtils.execute(exec);
                 val statusCode = response.getCode();
                 LOGGER.debug("AUP status request returned with response code [{}]", statusCode);
                 if (HttpStatus.valueOf(statusCode).is2xxSuccessful()) {
@@ -136,8 +127,6 @@ public class RestAcceptableUsagePolicyRepository extends BaseAcceptableUsagePoli
                 }
             } catch (final Exception e) {
                 LoggingUtils.error(LOGGER, e);
-            } finally {
-                HttpUtils.close(response);
             }
             return AcceptableUsagePolicyStatus.denied(principal);
         }
@@ -153,27 +142,22 @@ public class RestAcceptableUsagePolicyRepository extends BaseAcceptableUsagePoli
      */
     @Override
     public boolean reset(final AcceptableUsagePolicyRequest request) {
-        HttpResponse response = null;
-        try {
-            val rest = aupProperties.getRest();
-            val exec = HttpExecutionRequest.builder()
-                .basicAuthPassword(rest.getBasicAuthPassword())
-                .basicAuthUsername(rest.getBasicAuthUsername())
-                .maximumRetryAttempts(rest.getMaximumRetryAttempts())
-                .method(HttpMethod.DELETE)
-                .url(rest.getUrl())
-                .httpClient(this.httpClient)
-                .parameters(CollectionUtils.wrap("username", request.getPrincipal().getId(),
-                    "locale", request.getLocale().toString()))
-                .headers(rest.getHeaders())
-                .build();
-            response = HttpUtils.execute(exec);
-            val statusCode = Optional.ofNullable(response).map(HttpResponse::getCode).orElseGet(HttpStatus.SERVICE_UNAVAILABLE::value);
-            LOGGER.debug("AUP reset request returned with response code [{}]", statusCode);
-            return HttpStatus.valueOf(statusCode).is2xxSuccessful();
-        } finally {
-            HttpUtils.close(response);
-        }
+        val rest = aupProperties.getRest();
+        val exec = HttpExecutionRequest.builder()
+            .basicAuthPassword(rest.getBasicAuthPassword())
+            .basicAuthUsername(rest.getBasicAuthUsername())
+            .maximumRetryAttempts(rest.getMaximumRetryAttempts())
+            .method(HttpMethod.DELETE)
+            .url(rest.getUrl())
+            .httpClient(this.httpClient)
+            .parameters(CollectionUtils.wrap("username", request.getPrincipal().getId(),
+                "locale", request.getLocale().toString()))
+            .headers(rest.getHeaders())
+            .build();
+        val response = HttpUtils.execute(exec);
+        val statusCode = Optional.ofNullable(response).map(HttpResponse::getCode).orElseGet(HttpStatus.SERVICE_UNAVAILABLE::value);
+        LOGGER.debug("AUP reset request returned with response code [{}]", statusCode);
+        return HttpStatus.valueOf(statusCode).is2xxSuccessful();
     }
 
     /**

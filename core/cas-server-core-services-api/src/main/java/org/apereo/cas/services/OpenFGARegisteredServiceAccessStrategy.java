@@ -22,7 +22,6 @@ import org.apache.commons.io.IOUtils;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.Strings;
 import org.apache.hc.core5.http.HttpEntityContainer;
-import org.apache.hc.core5.http.HttpResponse;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
@@ -68,7 +67,6 @@ public class OpenFGARegisteredServiceAccessStrategy extends BaseRegisteredServic
 
     @Override
     public boolean authorizeRequest(final RegisteredServiceAccessStrategyRequest request) {
-        HttpResponse response = null;
         try {
             val headers = new HashMap<String, String>();
             headers.put(HttpHeaders.CONTENT_TYPE, MediaType.APPLICATION_JSON_VALUE);
@@ -92,7 +90,7 @@ public class OpenFGARegisteredServiceAccessStrategy extends BaseRegisteredServic
                 .entity(checkEntity)
                 .build();
             LOGGER.debug("Submitting authorization request to [{}] for [{}]", fgaApiUrl, checkEntity);
-            response = HttpUtils.execute(exec);
+            val response = HttpUtils.execute(exec);
             if (response != null && HttpStatus.resolve(response.getCode()).is2xxSuccessful()) {
                 try (val content = ((HttpEntityContainer) response).getEntity().getContent()) {
                     val results = IOUtils.toString(content, StandardCharsets.UTF_8);
@@ -103,8 +101,6 @@ public class OpenFGARegisteredServiceAccessStrategy extends BaseRegisteredServic
             }
         } catch (final Exception e) {
             LoggingUtils.error(LOGGER, e);
-        } finally {
-            HttpUtils.close(response);
         }
         return false;
     }

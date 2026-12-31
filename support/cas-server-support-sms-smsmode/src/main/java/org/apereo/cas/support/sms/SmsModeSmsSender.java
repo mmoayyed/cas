@@ -12,7 +12,6 @@ import lombok.extern.slf4j.Slf4j;
 import lombok.val;
 import org.apache.commons.io.IOUtils;
 import org.apache.hc.core5.http.HttpEntityContainer;
-import org.apache.hc.core5.http.HttpResponse;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
@@ -33,7 +32,6 @@ public record SmsModeSmsSender(SmsModeProperties properties) implements SmsSende
 
     @Override
     public boolean send(final String from, final String to, final String message) {
-        HttpResponse response = null;
         try {
             val data = new HashMap<String, Object>();
             val recipient = new HashMap<String, Object>();
@@ -55,7 +53,7 @@ public record SmsModeSmsSender(SmsModeProperties properties) implements SmsSende
                 .headers(headers)
                 .entity(MAPPER.writeValueAsString(data))
                 .build();
-            response = HttpUtils.execute(exec);
+            val response = HttpUtils.execute(exec);
 
             val status = HttpStatus.valueOf(response.getCode());
             try (val content = ((HttpEntityContainer) response).getEntity().getContent()) {
@@ -65,8 +63,6 @@ public record SmsModeSmsSender(SmsModeProperties properties) implements SmsSende
             }
         } catch (final Exception e) {
             LoggingUtils.error(LOGGER, e);
-        } finally {
-            HttpUtils.close(response);
         }
         return false;
     }

@@ -18,7 +18,6 @@ import lombok.val;
 import org.apache.commons.io.IOUtils;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.hc.core5.http.HttpEntityContainer;
-import org.apache.hc.core5.http.HttpResponse;
 import org.hjson.JsonValue;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
@@ -56,7 +55,6 @@ public class RestEndpointInterruptInquirer extends BaseInterruptInquirer {
                                              final RegisteredService registeredService,
                                              final Service service,
                                              final Credential credential) {
-        HttpResponse response = null;
         try {
             val parameters = new HashMap<String, String>();
             parameters.put("username", authentication.getPrincipal().getId());
@@ -85,7 +83,7 @@ public class RestEndpointInterruptInquirer extends BaseInterruptInquirer {
                 .parameters(parameters)
                 .headers(headers)
                 .build();
-            response = HttpUtils.execute(exec);
+            val response = HttpUtils.execute(exec);
             if (response != null && !HttpStatusCode.valueOf(response.getCode()).is2xxSuccessful()) {
                 LOGGER.warn("Interrupt endpoint [{}] returned status [{}]; no interrupt is produced", restProperties.getUrl(), response.getCode());
                 return InterruptResponse.none();
@@ -98,8 +96,6 @@ public class RestEndpointInterruptInquirer extends BaseInterruptInquirer {
             }
         } catch (final Exception e) {
             LoggingUtils.error(LOGGER, e);
-        } finally {
-            HttpUtils.close(response);
         }
         return InterruptResponse.none();
     }

@@ -13,7 +13,6 @@ import org.apereo.cas.util.serialization.JacksonObjectMapperFactory;
 import lombok.val;
 import org.apache.commons.lang3.Strings;
 import org.apache.commons.lang3.tuple.Pair;
-import org.apache.hc.core5.http.HttpResponse;
 import org.springframework.beans.factory.InitializingBean;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
@@ -56,29 +55,24 @@ public class RestfulSamlIdPMetadataGenerator extends BaseSamlIdPMetadataGenerato
         doc.setAppliesTo(getAppliesToFor(registeredService));
         val properties = getConfigurationContext().getCasProperties().getAuthn().getSamlIdp().getMetadata().getRest();
         val url = Strings.CI.appendIfMissing(properties.getUrl(), "/").concat("idp");
-        HttpResponse response = null;
-        try {
-            val headers = CollectionUtils.<String, String>wrap(HttpHeaders.CONTENT_TYPE, MediaType.APPLICATION_JSON_VALUE);
-            headers.putAll(properties.getHeaders());
+        val headers = CollectionUtils.<String, String>wrap(HttpHeaders.CONTENT_TYPE, MediaType.APPLICATION_JSON_VALUE);
+        headers.putAll(properties.getHeaders());
 
-            val exec = HttpExecutionRequest.builder()
-                .basicAuthPassword(properties.getBasicAuthPassword())
-                .basicAuthUsername(properties.getBasicAuthUsername())
-                .method(HttpMethod.POST)
-                .url(url)
-                .headers(headers)
-                .entity(MAPPER.writeValueAsString(doc))
-                .maximumRetryAttempts(properties.getMaximumRetryAttempts())
-                .build();
-            response = HttpUtils.execute(exec);
-            if (response != null) {
-                val status = HttpStatus.valueOf(response.getCode());
-                if (status.is2xxSuccessful()) {
-                    return doc;
-                }
+        val exec = HttpExecutionRequest.builder()
+            .basicAuthPassword(properties.getBasicAuthPassword())
+            .basicAuthUsername(properties.getBasicAuthUsername())
+            .method(HttpMethod.POST)
+            .url(url)
+            .headers(headers)
+            .entity(MAPPER.writeValueAsString(doc))
+            .maximumRetryAttempts(properties.getMaximumRetryAttempts())
+            .build();
+        val response = HttpUtils.execute(exec);
+        if (response != null) {
+            val status = HttpStatus.valueOf(response.getCode());
+            if (status.is2xxSuccessful()) {
+                return doc;
             }
-        } finally {
-            HttpUtils.close(response);
         }
         return null;
     }

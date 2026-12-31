@@ -16,7 +16,6 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import lombok.val;
 import org.apache.hc.core5.http.HttpException;
-import org.apache.hc.core5.http.HttpResponse;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
@@ -42,27 +41,22 @@ public class CibaPingTokenDeliveryHandler implements CibaTokenDeliveryHandler {
 
     @Override
     public Map<String, ?> deliver(final OidcRegisteredService registeredService, final OidcCibaRequest cibaRequest) throws Throwable {
-        HttpResponse response = null;
-        try {
-            val clientNotificationValue = cibaRequest.getAuthentication().getSingleValuedAttribute(OidcConstants.CLIENT_NOTIFICATION_TOKEN, String.class);
-            val payload = Map.of(OidcConstants.AUTH_REQ_ID, cibaRequest.getEncodedId());
-            val exec = HttpExecutionRequest.builder()
-                .bearerToken(clientNotificationValue)
-                .method(HttpMethod.POST)
-                .url(registeredService.getBackchannelClientNotificationEndpoint())
-                .entity(MAPPER.writeValueAsString(payload))
-                .httpClient(configurationContext.getHttpClient())
-                .headers(CollectionUtils.wrap(HttpHeaders.CONTENT_TYPE, MediaType.APPLICATION_JSON_VALUE))
-                .build();
-            LOGGER.debug("Sending a POST request to [{}] with payload [{}]", exec.getUrl(), exec.getEntity());
-            response = HttpUtils.execute(exec);
-            FunctionUtils.throwIf(!HttpStatus.valueOf(response.getCode()).is2xxSuccessful(),
-                () -> new HttpException("Unable to deliver tokens to client application %s".formatted(registeredService.getName())));
-            LOGGER.debug("Marking CIBA authentication request [{}] as ready", cibaRequest.getEncodedId());
-            configurationContext.getTicketRegistry().updateTicket(cibaRequest.markTicketReady());
-            return payload;
-        } finally {
-            HttpUtils.close(response);
-        }
+        val clientNotificationValue = cibaRequest.getAuthentication().getSingleValuedAttribute(OidcConstants.CLIENT_NOTIFICATION_TOKEN, String.class);
+        val payload = Map.of(OidcConstants.AUTH_REQ_ID, cibaRequest.getEncodedId());
+        val exec = HttpExecutionRequest.builder()
+            .bearerToken(clientNotificationValue)
+            .method(HttpMethod.POST)
+            .url(registeredService.getBackchannelClientNotificationEndpoint())
+            .entity(MAPPER.writeValueAsString(payload))
+            .httpClient(configurationContext.getHttpClient())
+            .headers(CollectionUtils.wrap(HttpHeaders.CONTENT_TYPE, MediaType.APPLICATION_JSON_VALUE))
+            .build();
+        LOGGER.debug("Sending a POST request to [{}] with payload [{}]", exec.getUrl(), exec.getEntity());
+        val response = HttpUtils.execute(exec);
+        FunctionUtils.throwIf(!HttpStatus.valueOf(response.getCode()).is2xxSuccessful(),
+            () -> new HttpException("Unable to deliver tokens to client application %s".formatted(registeredService.getName())));
+        LOGGER.debug("Marking CIBA authentication request [{}] as ready", cibaRequest.getEncodedId());
+        configurationContext.getTicketRegistry().updateTicket(cibaRequest.markTicketReady());
+        return payload;
     }
 }

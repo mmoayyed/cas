@@ -136,8 +136,8 @@ public class SamlIdPSingleLogoutServiceMessageHandler extends BaseSingleLogoutSe
 
     protected boolean sendLogoutRequest(final HttpMessage msg, final SingleLogoutMessage logoutMessage,
                                         @Nullable final String binding) {
-        HttpResponse response = null;
         try {
+            HttpResponse response = null;
             val logoutRequest = (LogoutRequest) logoutMessage.getMessage();
             LOGGER.debug("Sending logout request for binding [{}]", binding);
             if (SAMLConstants.SAML2_REDIRECT_BINDING_URI.equalsIgnoreCase(binding)) {
@@ -176,8 +176,6 @@ public class SamlIdPSingleLogoutServiceMessageHandler extends BaseSingleLogoutSe
             }
         } catch (final Exception e) {
             LoggingUtils.error(LOGGER, e);
-        } finally {
-            HttpUtils.close(response);
         }
         LOGGER.warn("No (successful) logout response received from the url [{}]", msg.getUrl().toExternalForm());
         return false;

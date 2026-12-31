@@ -14,7 +14,6 @@ import org.apache.commons.io.IOUtils;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.Strings;
 import org.apache.hc.core5.http.HttpEntityContainer;
-import org.apache.hc.core5.http.HttpResponse;
 import org.apache.hc.core5.http.HttpStatus;
 import org.jspecify.annotations.Nullable;
 import org.springframework.http.HttpHeaders;
@@ -117,28 +116,23 @@ public class DefaultOidcClientIdMetadataDocumentFetcher implements OidcClientIdM
             .responseTimeout(timeout)
             .resolvedAddresses(Map.of(host, addresses))
             .build();
-        HttpResponse response = null;
-        try {
-            response = HttpUtils.execute(execution);
-            if (response == null || response.getCode() != HttpStatus.SC_OK) {
-                throw new IllegalArgumentException("Document request answered with status %s"
-                    .formatted(response == null ? "none" : response.getCode()));
-            }
-            val contentType = response.getFirstHeader(HttpHeaders.CONTENT_TYPE);
-            if (jsonContentTypeRequired && (contentType == null || !isJson(contentType.getValue()))) {
-                throw new IllegalArgumentException("Document is not served as JSON");
-            }
-            if (!(response instanceof final HttpEntityContainer container) || container.getEntity() == null) {
-                throw new IllegalArgumentException("Document is empty");
-            }
-            try (val content = container.getEntity().getContent()) {
-                val json = IOUtils.toString(content, StandardCharsets.UTF_8);
-                val cacheControl = response.getFirstHeader(HttpHeaders.CACHE_CONTROL);
-                return new OidcClientIdMetadataDocument(clientId.toString(), json,
-                    cacheLifetime(cacheControl == null ? null : cacheControl.getValue()));
-            }
-        } finally {
-            HttpUtils.close(response);
+        val response = HttpUtils.execute(execution);
+        if (response == null || response.getCode() != HttpStatus.SC_OK) {
+            throw new IllegalArgumentException("Document request answered with status %s"
+                .formatted(response == null ? "none" : response.getCode()));
+        }
+        val contentType = response.getFirstHeader(HttpHeaders.CONTENT_TYPE);
+        if (jsonContentTypeRequired && (contentType == null || !isJson(contentType.getValue()))) {
+            throw new IllegalArgumentException("Document is not served as JSON");
+        }
+        if (!(response instanceof final HttpEntityContainer container) || container.getEntity() == null) {
+            throw new IllegalArgumentException("Document is empty");
+        }
+        try (val content = container.getEntity().getContent()) {
+            val json = IOUtils.toString(content, StandardCharsets.UTF_8);
+            val cacheControl = response.getFirstHeader(HttpHeaders.CACHE_CONTROL);
+            return new OidcClientIdMetadataDocument(clientId.toString(), json,
+                cacheLifetime(cacheControl == null ? null : cacheControl.getValue()));
         }
     }
 

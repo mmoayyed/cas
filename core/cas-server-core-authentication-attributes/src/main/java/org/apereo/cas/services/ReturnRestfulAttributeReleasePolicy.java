@@ -19,7 +19,6 @@ import lombok.extern.slf4j.Slf4j;
 import lombok.val;
 import org.apache.commons.io.IOUtils;
 import org.apache.hc.core5.http.HttpEntityContainer;
-import org.apache.hc.core5.http.HttpResponse;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
@@ -58,7 +57,6 @@ public class ReturnRestfulAttributeReleasePolicy extends BaseMappedAttributeRele
     @Override
     public Map<String, List<Object>> getAttributesInternal(final RegisteredServiceAttributeReleasePolicyContext context,
                                                            final Map<String, List<Object>> attributes) {
-        HttpResponse response = null;
         try (val writer = new StringWriter()) {
             MAPPER.writeValue(writer, attributes);
             headers.put(HttpHeaders.CONTENT_TYPE, MediaType.APPLICATION_JSON_VALUE);
@@ -71,7 +69,7 @@ public class ReturnRestfulAttributeReleasePolicy extends BaseMappedAttributeRele
                 .entity(writer.toString())
                 .headers(headers)
                 .build();
-            response = HttpUtils.execute(exec);
+            val response = HttpUtils.execute(exec);
             if (response != null && HttpStatus.resolve(response.getCode()).is2xxSuccessful()) {
                 try (val content = ((HttpEntityContainer) response).getEntity().getContent()) {
                     val result = IOUtils.toString(content, StandardCharsets.UTF_8);
@@ -86,8 +84,6 @@ public class ReturnRestfulAttributeReleasePolicy extends BaseMappedAttributeRele
             }
         } catch (final Exception e) {
             LoggingUtils.error(LOGGER, e);
-        } finally {
-            HttpUtils.close(response);
         }
         return new HashMap<>();
     }

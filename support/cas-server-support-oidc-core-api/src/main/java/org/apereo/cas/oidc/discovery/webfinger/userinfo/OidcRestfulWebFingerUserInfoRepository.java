@@ -13,7 +13,6 @@ import lombok.extern.slf4j.Slf4j;
 import lombok.val;
 import org.apache.commons.io.IOUtils;
 import org.apache.hc.core5.http.HttpEntityContainer;
-import org.apache.hc.core5.http.HttpResponse;
 import org.apache.hc.core5.http.HttpStatus;
 import org.hjson.JsonValue;
 import org.springframework.http.HttpMethod;
@@ -50,7 +49,6 @@ public class OidcRestfulWebFingerUserInfoRepository implements OidcWebFingerUser
      * @return the map
      */
     protected Map<String, Object> findAccountViaRestApi(final Map<String, String> headers) {
-        HttpResponse response = null;
         try {
             headers.putAll(properties.getHeaders());
             val exec = HttpExecutionRequest.builder()
@@ -62,7 +60,7 @@ public class OidcRestfulWebFingerUserInfoRepository implements OidcWebFingerUser
                 .headers(properties.getHeaders())
                 .headers(headers)
                 .build();
-            response = HttpUtils.execute(exec);
+            val response = HttpUtils.execute(exec);
             if (response != null && ((HttpEntityContainer) response).getEntity() != null && response.getCode() == HttpStatus.SC_OK) {
                 try (val content = ((HttpEntityContainer) response).getEntity().getContent()) {
                     val result = IOUtils.toString(content, StandardCharsets.UTF_8);
@@ -71,8 +69,6 @@ public class OidcRestfulWebFingerUserInfoRepository implements OidcWebFingerUser
             }
         } catch (final Exception e) {
             LoggingUtils.error(LOGGER, e);
-        } finally {
-            HttpUtils.close(response);
         }
         return new HashMap<>();
     }

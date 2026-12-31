@@ -64,12 +64,8 @@ public class RemoteEndpointServiceAccessStrategy extends BaseRegisteredServiceAc
     public boolean authorizeRequest(final RegisteredServiceAccessStrategyRequest request) {
         return Unchecked.supplier(() -> {
             val response = HttpUtils.execute(buildExecutionRequest(request));
-            try {
-                val currentCodes = StringUtils.commaDelimitedListToSet(this.acceptableResponseCodes);
-                return response != null && currentCodes.contains(String.valueOf(response.getCode()));
-            } finally {
-                HttpUtils.close(response);
-            }
+            val currentCodes = StringUtils.commaDelimitedListToSet(this.acceptableResponseCodes);
+            return response != null && currentCodes.contains(String.valueOf(response.getCode()));
         }).get();
     }
 

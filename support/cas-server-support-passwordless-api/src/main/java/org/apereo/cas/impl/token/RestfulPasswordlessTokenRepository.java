@@ -12,7 +12,6 @@ import lombok.extern.slf4j.Slf4j;
 import lombok.val;
 import org.apache.commons.io.IOUtils;
 import org.apache.hc.core5.http.HttpEntityContainer;
-import org.apache.hc.core5.http.HttpResponse;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
 
@@ -35,7 +34,6 @@ public class RestfulPasswordlessTokenRepository extends BasePasswordlessTokenRep
 
     @Override
     public Optional<PasswordlessAuthenticationToken> findToken(final String username) {
-        HttpResponse response = null;
         try {
             val parameters = new HashMap<String, String>();
             parameters.put("username", username);
@@ -49,7 +47,7 @@ public class RestfulPasswordlessTokenRepository extends BasePasswordlessTokenRep
                 .parameters(parameters)
                 .build();
 
-            response = HttpUtils.execute(exec);
+            val response = HttpUtils.execute(exec);
             if (response != null && ((HttpEntityContainer) response).getEntity() != null) {
                 try (val content = ((HttpEntityContainer) response).getEntity().getContent()) {
                     val token = IOUtils.toString(content, StandardCharsets.UTF_8);
@@ -59,96 +57,74 @@ public class RestfulPasswordlessTokenRepository extends BasePasswordlessTokenRep
             }
         } catch (final Exception e) {
             LoggingUtils.error(LOGGER, e);
-        } finally {
-            HttpUtils.close(response);
         }
         return Optional.empty();
     }
 
     @Override
     public void deleteTokens(final String username) {
-        HttpResponse response = null;
-        try {
-            val parameters = new HashMap<String, String>();
-            parameters.put("username", username);
-            val exec = HttpExecutionRequest.builder()
-                .basicAuthPassword(restProperties.getBasicAuthPassword())
-                .basicAuthUsername(restProperties.getBasicAuthUsername())
-                .maximumRetryAttempts(restProperties.getMaximumRetryAttempts())
-                .method(HttpMethod.DELETE)
-                .url(restProperties.getUrl())
-                .headers(restProperties.getHeaders())
-                .parameters(parameters)
-                .build();
-            response = HttpUtils.execute(exec);
-        } finally {
-            HttpUtils.close(response);
-        }
+        val parameters = new HashMap<String, String>();
+        parameters.put("username", username);
+        val exec = HttpExecutionRequest.builder()
+            .basicAuthPassword(restProperties.getBasicAuthPassword())
+            .basicAuthUsername(restProperties.getBasicAuthUsername())
+            .maximumRetryAttempts(restProperties.getMaximumRetryAttempts())
+            .method(HttpMethod.DELETE)
+            .url(restProperties.getUrl())
+            .headers(restProperties.getHeaders())
+            .parameters(parameters)
+            .build();
+        HttpUtils.execute(exec);
     }
 
     @Override
     public boolean deleteToken(final PasswordlessAuthenticationToken token) {
-        HttpResponse response = null;
-        try {
-            val parameters = new HashMap<String, String>();
-            parameters.put("username", token.getUsername());
-            parameters.put("token", encodeToken(token));
-            val exec = HttpExecutionRequest.builder()
-                .basicAuthPassword(restProperties.getBasicAuthPassword())
-                .basicAuthUsername(restProperties.getBasicAuthUsername())
-                .maximumRetryAttempts(restProperties.getMaximumRetryAttempts())
-                .method(HttpMethod.DELETE)
-                .url(restProperties.getUrl())
-                .headers(restProperties.getHeaders())
-                .parameters(parameters)
-                .build();
-            response = HttpUtils.execute(exec);
-            return response != null && HttpStatus.valueOf(response.getCode()).is2xxSuccessful();
-        } finally {
-            HttpUtils.close(response);
-        }
+        val parameters = new HashMap<String, String>();
+        parameters.put("username", token.getUsername());
+        parameters.put("token", encodeToken(token));
+        val exec = HttpExecutionRequest.builder()
+            .basicAuthPassword(restProperties.getBasicAuthPassword())
+            .basicAuthUsername(restProperties.getBasicAuthUsername())
+            .maximumRetryAttempts(restProperties.getMaximumRetryAttempts())
+            .method(HttpMethod.DELETE)
+            .url(restProperties.getUrl())
+            .headers(restProperties.getHeaders())
+            .parameters(parameters)
+            .build();
+        val response = HttpUtils.execute(exec);
+        return response != null && HttpStatus.valueOf(response.getCode()).is2xxSuccessful();
     }
 
     @Override
     public PasswordlessAuthenticationToken saveToken(final PasswordlessUserAccount passwordlessAccount,
                                                      final PasswordlessAuthenticationRequest passwordlessRequest,
                                                      final PasswordlessAuthenticationToken authnToken) {
-        HttpResponse response = null;
-        try {
-            val parameters = new HashMap<String, String>();
-            parameters.put("username", passwordlessAccount.getUsername());
-            parameters.put("token", encodeToken(authnToken));
-            val exec = HttpExecutionRequest.builder()
-                .basicAuthPassword(restProperties.getBasicAuthPassword())
-                .basicAuthUsername(restProperties.getBasicAuthUsername())
-                .maximumRetryAttempts(restProperties.getMaximumRetryAttempts())
-                .method(HttpMethod.POST)
-                .headers(restProperties.getHeaders())
-                .url(restProperties.getUrl())
-                .parameters(parameters)
-                .build();
-            response = HttpUtils.execute(exec);
-            return authnToken;
-        } finally {
-            HttpUtils.close(response);
-        }
+        val parameters = new HashMap<String, String>();
+        parameters.put("username", passwordlessAccount.getUsername());
+        parameters.put("token", encodeToken(authnToken));
+        val exec = HttpExecutionRequest.builder()
+            .basicAuthPassword(restProperties.getBasicAuthPassword())
+            .basicAuthUsername(restProperties.getBasicAuthUsername())
+            .maximumRetryAttempts(restProperties.getMaximumRetryAttempts())
+            .method(HttpMethod.POST)
+            .headers(restProperties.getHeaders())
+            .url(restProperties.getUrl())
+            .parameters(parameters)
+            .build();
+        HttpUtils.execute(exec);
+        return authnToken;
     }
 
     @Override
     public void clean() {
-        HttpResponse response = null;
-        try {
-            val exec = HttpExecutionRequest.builder()
-                .basicAuthPassword(restProperties.getBasicAuthPassword())
-                .basicAuthUsername(restProperties.getBasicAuthUsername())
-                .maximumRetryAttempts(restProperties.getMaximumRetryAttempts())
-                .method(HttpMethod.DELETE)
-                .url(restProperties.getUrl())
-                .headers(restProperties.getHeaders())
-                .build();
-            response = HttpUtils.execute(exec);
-        } finally {
-            HttpUtils.close(response);
-        }
+        val exec = HttpExecutionRequest.builder()
+            .basicAuthPassword(restProperties.getBasicAuthPassword())
+            .basicAuthUsername(restProperties.getBasicAuthUsername())
+            .maximumRetryAttempts(restProperties.getMaximumRetryAttempts())
+            .method(HttpMethod.DELETE)
+            .url(restProperties.getUrl())
+            .headers(restProperties.getHeaders())
+            .build();
+        HttpUtils.execute(exec);
     }
 }

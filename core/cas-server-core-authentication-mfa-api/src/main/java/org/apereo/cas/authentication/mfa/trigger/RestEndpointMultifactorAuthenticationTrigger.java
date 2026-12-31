@@ -23,7 +23,6 @@ import lombok.val;
 import org.apache.commons.io.IOUtils;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.hc.core5.http.HttpEntityContainer;
-import org.apache.hc.core5.http.HttpResponse;
 import org.jspecify.annotations.Nullable;
 import org.springframework.context.ApplicationContext;
 import org.springframework.core.Ordered;
@@ -99,32 +98,27 @@ public class RestEndpointMultifactorAuthenticationTrigger implements Multifactor
     protected @Nullable String callRestEndpointForMultifactor(final Principal principal,
                                                               final Service resolvedService)
             throws Exception {
-        HttpResponse response = null;
-        try {
-            val rest = casProperties.getAuthn().getMfa().getTriggers().getRest();
-            val entity = new RestEndpointEntity(principal.getId(), resolvedService.getId());
+        val rest = casProperties.getAuthn().getMfa().getTriggers().getRest();
+        val entity = new RestEndpointEntity(principal.getId(), resolvedService.getId());
 
-            val headers = CollectionUtils.<String, String>wrap(HttpHeaders.CONTENT_TYPE, MediaType.APPLICATION_JSON_VALUE);
-            headers.putAll(rest.getHeaders());
+        val headers = CollectionUtils.<String, String>wrap(HttpHeaders.CONTENT_TYPE, MediaType.APPLICATION_JSON_VALUE);
+        headers.putAll(rest.getHeaders());
 
-            val exec = HttpExecutionRequest.builder()
-                .basicAuthPassword(rest.getBasicAuthPassword())
-                .basicAuthUsername(rest.getBasicAuthUsername())
-                .method(HttpMethod.valueOf(rest.getMethod().toUpperCase(Locale.ENGLISH).trim()))
-                .url(rest.getUrl())
-                .headers(headers)
-                .entity(MAPPER.writeValueAsString(entity))
-                .maximumRetryAttempts(rest.getMaximumRetryAttempts())
-                .build();
-            response = HttpUtils.execute(exec);
-            val status = HttpStatus.valueOf(response.getCode());
-            if (status.is2xxSuccessful()) {
-                try (val content = ((HttpEntityContainer) response).getEntity().getContent()) {
-                    return IOUtils.toString(content, StandardCharsets.UTF_8);
-                }
+        val exec = HttpExecutionRequest.builder()
+            .basicAuthPassword(rest.getBasicAuthPassword())
+            .basicAuthUsername(rest.getBasicAuthUsername())
+            .method(HttpMethod.valueOf(rest.getMethod().toUpperCase(Locale.ENGLISH).trim()))
+            .url(rest.getUrl())
+            .headers(headers)
+            .entity(MAPPER.writeValueAsString(entity))
+            .maximumRetryAttempts(rest.getMaximumRetryAttempts())
+            .build();
+        val response = HttpUtils.execute(exec);
+        val status = HttpStatus.valueOf(response.getCode());
+        if (status.is2xxSuccessful()) {
+            try (val content = ((HttpEntityContainer) response).getEntity().getContent()) {
+                return IOUtils.toString(content, StandardCharsets.UTF_8);
             }
-        } finally {
-            HttpUtils.close(response);
         }
         return null;
     }

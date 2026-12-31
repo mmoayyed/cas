@@ -10,7 +10,6 @@ import org.apereo.cas.util.http.HttpUtils;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import lombok.val;
-import org.apache.hc.core5.http.HttpResponse;
 import org.pac4j.core.client.BaseClient;
 import org.pac4j.core.profile.UserProfile;
 import org.springframework.http.HttpMethod;
@@ -30,7 +29,6 @@ public class RestfulDelegatedClientUserProfileProvisioner extends BaseDelegatedC
     @Override
     public void execute(final Principal principal, final UserProfile profile,
                         final BaseClient client, final Credential credential) {
-        HttpResponse response = null;
         try {
             val body = new HashMap<String, Object>();
             body.put("principalId", principal.getId());
@@ -51,15 +49,13 @@ public class RestfulDelegatedClientUserProfileProvisioner extends BaseDelegatedC
                 .build()
                 .body(body);
 
-            response = HttpUtils.execute(exec);
+            val response = HttpUtils.execute(exec);
             if (response != null) {
                 val status = HttpStatus.valueOf(response.getCode());
                 LOGGER.debug("Provisioned principal [{}] with status result [{}]", principal.getId(), status);
             }
         } catch (final Exception e) {
             LoggingUtils.error(LOGGER, e);
-        } finally {
-            HttpUtils.close(response);
         }
     }
 }

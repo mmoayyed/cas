@@ -20,7 +20,6 @@ import org.apache.commons.io.IOUtils;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.Strings;
 import org.apache.hc.core5.http.HttpEntityContainer;
-import org.apache.hc.core5.http.HttpResponse;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
@@ -93,10 +92,9 @@ public class PermifyRegisteredServiceAccessStrategy extends BaseRegisteredServic
             .entity(permifyRequest.toJson())
             .build();
 
-        HttpResponse response = null;
         try {
             LOGGER.debug("Submitting authorization request to [{}] for [{}]", permifyUrl, permifyRequest);
-            response = HttpUtils.execute(exec);
+            val response = HttpUtils.execute(exec);
             if (response != null && HttpStatus.resolve(response.getCode()).is2xxSuccessful()) {
                 try (val content = ((HttpEntityContainer) response).getEntity().getContent()) {
                     val results = IOUtils.toString(content, StandardCharsets.UTF_8);
@@ -108,8 +106,6 @@ public class PermifyRegisteredServiceAccessStrategy extends BaseRegisteredServic
             }
         } catch (final Exception e) {
             LoggingUtils.error(LOGGER, e);
-        } finally {
-            HttpUtils.close(response);
         }
         return false;
     }

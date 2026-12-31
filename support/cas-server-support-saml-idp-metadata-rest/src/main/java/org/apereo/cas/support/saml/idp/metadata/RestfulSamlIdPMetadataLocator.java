@@ -17,7 +17,6 @@ import lombok.val;
 import org.apache.commons.io.IOUtils;
 import org.apache.commons.lang3.Strings;
 import org.apache.hc.core5.http.HttpEntityContainer;
-import org.apache.hc.core5.http.HttpResponse;
 import org.hjson.JsonValue;
 import org.springframework.context.ConfigurableApplicationContext;
 import org.springframework.http.HttpMethod;
@@ -49,7 +48,6 @@ public class RestfulSamlIdPMetadataLocator extends AbstractSamlIdPMetadataLocato
     @Override
     public SamlIdPMetadataDocument fetchInternal(final Optional<SamlRegisteredService> registeredService) {
         val url = Strings.CI.appendIfMissing(properties.getUrl(), "/").concat("idp");
-        HttpResponse response = null;
         try {
             val parameters = new HashMap<String, String>();
             registeredService.ifPresent(service -> parameters.put("appliesTo", getAppliesToFor(registeredService)));
@@ -62,7 +60,7 @@ public class RestfulSamlIdPMetadataLocator extends AbstractSamlIdPMetadataLocato
                 .headers(properties.getHeaders())
                 .maximumRetryAttempts(properties.getMaximumRetryAttempts())
                 .build();
-            response = HttpUtils.execute(exec);
+            val response = HttpUtils.execute(exec);
             if (response != null) {
                 val status = HttpStatus.valueOf(response.getCode());
                 if (status.is2xxSuccessful()) {
@@ -77,8 +75,6 @@ public class RestfulSamlIdPMetadataLocator extends AbstractSamlIdPMetadataLocato
             }
         } catch (final Exception e) {
             LoggingUtils.error(LOGGER, e);
-        } finally {
-            HttpUtils.close(response);
         }
         return null;
     }

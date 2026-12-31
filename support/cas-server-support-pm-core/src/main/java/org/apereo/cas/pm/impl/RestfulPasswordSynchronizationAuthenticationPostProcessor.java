@@ -16,7 +16,6 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import lombok.val;
 import org.apache.commons.lang3.StringUtils;
-import org.apache.hc.core5.http.HttpResponse;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.MediaType;
@@ -63,7 +62,6 @@ public class RestfulPasswordSynchronizationAuthenticationPostProcessor implement
     }
 
     private void synchronize(final String username, final String password) {
-        HttpResponse response = null;
         try {
             val entity = MAPPER.writeValueAsString(Map.of("username", username, "password", password));
             val headers = CollectionUtils.<String, String>wrap(HttpHeaders.CONTENT_TYPE, MediaType.APPLICATION_JSON_VALUE);
@@ -77,11 +75,9 @@ public class RestfulPasswordSynchronizationAuthenticationPostProcessor implement
                 .entity(entity)
                 .headers(headers)
                 .build();
-            response = HttpUtils.execute(exec);
+            HttpUtils.execute(exec);
         } catch (final Exception e) {
             LoggingUtils.error(LOGGER, e);
-        } finally {
-            HttpUtils.close(response);
         }
     }
 

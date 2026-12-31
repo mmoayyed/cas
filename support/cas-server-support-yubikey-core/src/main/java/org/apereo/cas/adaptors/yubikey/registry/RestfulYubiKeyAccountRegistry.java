@@ -16,7 +16,6 @@ import lombok.val;
 import org.apache.commons.io.IOUtils;
 import org.apache.commons.lang3.Strings;
 import org.apache.hc.core5.http.HttpEntityContainer;
-import org.apache.hc.core5.http.HttpResponse;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
@@ -61,7 +60,6 @@ public class RestfulYubiKeyAccountRegistry extends BaseYubiKeyAccountRegistry {
 
     @Override
     public boolean update(final YubiKeyAccount account) {
-        HttpResponse response = null;
         try {
             val headers = CollectionUtils.<String, String>wrap(HttpHeaders.CONTENT_TYPE, MediaType.APPLICATION_JSON_VALUE);
             headers.putAll(restProperties.getHeaders());
@@ -74,78 +72,60 @@ public class RestfulYubiKeyAccountRegistry extends BaseYubiKeyAccountRegistry {
                 .entity(MAPPER.writeValueAsString(account))
                 .maximumRetryAttempts(restProperties.getMaximumRetryAttempts())
                 .build();
-            response = HttpUtils.execute(exec);
+            val response = HttpUtils.execute(exec);
             return response != null && HttpStatus.valueOf(response.getCode()).is2xxSuccessful();
         } catch (final Exception e) {
             LoggingUtils.error(LOGGER, e);
-        } finally {
-            HttpUtils.close(response);
         }
         return false;
     }
 
     @Override
     public void delete(final String username, final long deviceId) {
-        HttpResponse response = null;
-        try {
-            val url = Strings.CI.appendIfMissing(restProperties.getUrl(), "/")
-                .concat(username).concat("/").concat(String.valueOf(deviceId));
+        val url = Strings.CI.appendIfMissing(restProperties.getUrl(), "/")
+            .concat(username).concat("/").concat(String.valueOf(deviceId));
 
-            val exec = HttpExecutionRequest.builder()
-                .basicAuthPassword(restProperties.getBasicAuthPassword())
-                .basicAuthUsername(restProperties.getBasicAuthUsername())
-                .method(HttpMethod.DELETE)
-                .headers(restProperties.getHeaders())
-                .maximumRetryAttempts(restProperties.getMaximumRetryAttempts())
-                .url(url)
-                .build();
+        val exec = HttpExecutionRequest.builder()
+            .basicAuthPassword(restProperties.getBasicAuthPassword())
+            .basicAuthUsername(restProperties.getBasicAuthUsername())
+            .method(HttpMethod.DELETE)
+            .headers(restProperties.getHeaders())
+            .maximumRetryAttempts(restProperties.getMaximumRetryAttempts())
+            .url(url)
+            .build();
 
-            response = HttpUtils.execute(exec);
-        } finally {
-            HttpUtils.close(response);
-        }
+        HttpUtils.execute(exec);
     }
 
     @Override
     public void delete(final String username) {
-        HttpResponse response = null;
-        try {
-            val url = Strings.CI.appendIfMissing(restProperties.getUrl(), "/").concat(username);
-            val exec = HttpExecutionRequest.builder()
-                .basicAuthPassword(restProperties.getBasicAuthPassword())
-                .basicAuthUsername(restProperties.getBasicAuthUsername())
-                .method(HttpMethod.DELETE)
-                .headers(restProperties.getHeaders())
-                .maximumRetryAttempts(restProperties.getMaximumRetryAttempts())
-                .url(url)
-                .build();
-            response = HttpUtils.execute(exec);
-        } finally {
-            HttpUtils.close(response);
-        }
+        val url = Strings.CI.appendIfMissing(restProperties.getUrl(), "/").concat(username);
+        val exec = HttpExecutionRequest.builder()
+            .basicAuthPassword(restProperties.getBasicAuthPassword())
+            .basicAuthUsername(restProperties.getBasicAuthUsername())
+            .method(HttpMethod.DELETE)
+            .headers(restProperties.getHeaders())
+            .maximumRetryAttempts(restProperties.getMaximumRetryAttempts())
+            .url(url)
+            .build();
+        HttpUtils.execute(exec);
     }
 
     @Override
     public void deleteAll() {
-        HttpResponse response = null;
-        try {
-            val exec = HttpExecutionRequest.builder()
-                .basicAuthPassword(restProperties.getBasicAuthPassword())
-                .basicAuthUsername(restProperties.getBasicAuthUsername())
-                .method(HttpMethod.DELETE)
-                .url(restProperties.getUrl())
-                .headers(restProperties.getHeaders())
-                .maximumRetryAttempts(restProperties.getMaximumRetryAttempts())
-                .build();
-            response = HttpUtils.execute(exec);
-        } finally {
-            HttpUtils.close(response);
-        }
+        val exec = HttpExecutionRequest.builder()
+            .basicAuthPassword(restProperties.getBasicAuthPassword())
+            .basicAuthUsername(restProperties.getBasicAuthUsername())
+            .method(HttpMethod.DELETE)
+            .url(restProperties.getUrl())
+            .headers(restProperties.getHeaders())
+            .maximumRetryAttempts(restProperties.getMaximumRetryAttempts())
+            .build();
+        HttpUtils.execute(exec);
     }
 
     @Override
     protected YubiKeyAccount getAccountInternal(final String username) {
-        HttpResponse response = null;
         try {
             val url = Strings.CI.appendIfMissing(restProperties.getUrl(), "/").concat(username);
             val exec = HttpExecutionRequest.builder()
@@ -156,7 +136,7 @@ public class RestfulYubiKeyAccountRegistry extends BaseYubiKeyAccountRegistry {
                 .headers(restProperties.getHeaders())
                 .maximumRetryAttempts(restProperties.getMaximumRetryAttempts())
                 .build();
-            response = HttpUtils.execute(exec);
+            val response = HttpUtils.execute(exec);
             if (response != null) {
                 val status = HttpStatus.valueOf(response.getCode());
                 if (status.is2xxSuccessful()) {
@@ -168,15 +148,12 @@ public class RestfulYubiKeyAccountRegistry extends BaseYubiKeyAccountRegistry {
             }
         } catch (final Exception e) {
             LoggingUtils.error(LOGGER, e);
-        } finally {
-            HttpUtils.close(response);
         }
         return null;
     }
 
     @Override
     protected Collection<? extends YubiKeyAccount> getAccountsInternal() {
-        HttpResponse response = null;
         try {
             val exec = HttpExecutionRequest.builder()
                 .basicAuthPassword(restProperties.getBasicAuthPassword())
@@ -185,7 +162,7 @@ public class RestfulYubiKeyAccountRegistry extends BaseYubiKeyAccountRegistry {
                 .url(restProperties.getUrl())
                 .headers(restProperties.getHeaders())
                 .build();
-            response = HttpUtils.execute(exec);
+            val response = HttpUtils.execute(exec);
             if (response != null) {
                 val status = HttpStatus.valueOf(response.getCode());
                 if (status.is2xxSuccessful()) {
@@ -198,8 +175,6 @@ public class RestfulYubiKeyAccountRegistry extends BaseYubiKeyAccountRegistry {
             }
         } catch (final Exception e) {
             LoggingUtils.error(LOGGER, e);
-        } finally {
-            HttpUtils.close(response);
         }
         return new ArrayList<>();
     }

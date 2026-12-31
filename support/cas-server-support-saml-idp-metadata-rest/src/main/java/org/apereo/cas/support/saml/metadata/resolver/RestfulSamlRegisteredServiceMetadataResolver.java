@@ -21,7 +21,6 @@ import lombok.val;
 import net.shibboleth.shared.resolver.CriteriaSet;
 import org.apache.commons.io.IOUtils;
 import org.apache.hc.core5.http.HttpEntityContainer;
-import org.apache.hc.core5.http.HttpResponse;
 import org.apereo.inspektr.audit.annotation.Audit;
 import org.hjson.JsonValue;
 import org.opensaml.saml.metadata.resolver.MetadataResolver;
@@ -54,10 +53,9 @@ public class RestfulSamlRegisteredServiceMetadataResolver extends BaseSamlRegist
         resourceResolverName = AuditResourceResolvers.SAML2_METADATA_RESOLUTION_RESOURCE_RESOLVER)
     @Override
     public Collection<? extends MetadataResolver> resolve(final SamlRegisteredService service, final CriteriaSet criteriaSet) {
-        HttpResponse response = null;
         try {
             val exec = buildMetadataResolveRequest(service, criteriaSet);
-            response = HttpUtils.execute(exec);
+            val response = HttpUtils.execute(exec);
             if (response != null && HttpStatus.resolve(response.getCode()).is2xxSuccessful()) {
                 try (val content = ((HttpEntityContainer) response).getEntity().getContent()) {
                     val result = IOUtils.toString(content, StandardCharsets.UTF_8);
@@ -68,8 +66,6 @@ public class RestfulSamlRegisteredServiceMetadataResolver extends BaseSamlRegist
             }
         } catch (final Exception e) {
             LoggingUtils.error(LOGGER, e);
-        } finally {
-            HttpUtils.close(response);
         }
         return new ArrayList<>();
     }
@@ -131,7 +127,6 @@ public class RestfulSamlRegisteredServiceMetadataResolver extends BaseSamlRegist
      */
     @Override
     public SamlMetadataDocument store(final SamlMetadataDocument document) {
-        HttpResponse response = null;
         var status = -1;
         try {
             val rest = samlIdPProperties.getMetadata().getRest();
@@ -147,7 +142,7 @@ public class RestfulSamlRegisteredServiceMetadataResolver extends BaseSamlRegist
                 .headers(headers)
                 .entity(MAPPER.writeValueAsString(document))
                 .build();
-            response = HttpUtils.execute(exec);
+            val response = HttpUtils.execute(exec);
             if (response != null) {
                 status = response.getCode();
                 LOGGER.debug("Uploaded metadata document [{}]. Status: [{}]", document.getName(), status);
@@ -155,8 +150,6 @@ public class RestfulSamlRegisteredServiceMetadataResolver extends BaseSamlRegist
         } catch (final Exception e) {
             LoggingUtils.error(LOGGER, e);
             throw new IllegalStateException("Unable to upload metadata document %s".formatted(document.getName()), e);
-        } finally {
-            HttpUtils.close(response);
         }
         val outcome = HttpStatus.resolve(status);
         if (outcome == null || !outcome.is2xxSuccessful()) {
@@ -168,7 +161,6 @@ public class RestfulSamlRegisteredServiceMetadataResolver extends BaseSamlRegist
 
     @Override
     public List<SamlMetadataDocument> load() {
-        HttpResponse response = null;
         try {
             val rest = samlIdPProperties.getMetadata().getRest();
             val headers = CollectionUtils.<String, String>wrap(HttpHeaders.CONTENT_TYPE, MediaType.APPLICATION_XML_VALUE);
@@ -182,7 +174,7 @@ public class RestfulSamlRegisteredServiceMetadataResolver extends BaseSamlRegist
                 .maximumRetryAttempts(rest.getMaximumRetryAttempts())
                 .headers(headers)
                 .build();
-            response = HttpUtils.execute(exec);
+            val response = HttpUtils.execute(exec);
             if (response != null && HttpStatus.resolve(response.getCode()).is2xxSuccessful()) {
                 try (val content = ((HttpEntityContainer) response).getEntity().getContent()) {
                     val result = IOUtils.toString(content, StandardCharsets.UTF_8);
@@ -192,15 +184,12 @@ public class RestfulSamlRegisteredServiceMetadataResolver extends BaseSamlRegist
             }
         } catch (final Exception e) {
             LoggingUtils.error(LOGGER, e);
-        } finally {
-            HttpUtils.close(response);
         }
         return List.of();
     }
 
     @Override
     public void removeById(final long id) {
-        HttpResponse response = null;
         try {
             val rest = samlIdPProperties.getMetadata().getRest();
             val headers = CollectionUtils.<String, String>wrap(HttpHeaders.CONTENT_TYPE, MediaType.APPLICATION_XML_VALUE);
@@ -215,17 +204,14 @@ public class RestfulSamlRegisteredServiceMetadataResolver extends BaseSamlRegist
                 .maximumRetryAttempts(rest.getMaximumRetryAttempts())
                 .headers(headers)
                 .build();
-            response = HttpUtils.execute(exec);
+            HttpUtils.execute(exec);
         } catch (final Exception e) {
             LoggingUtils.error(LOGGER, e);
-        } finally {
-            HttpUtils.close(response);
         }
     }
 
     @Override
     public void removeAll() {
-        HttpResponse response = null;
         try {
             val rest = samlIdPProperties.getMetadata().getRest();
             val headers = CollectionUtils.<String, String>wrap(HttpHeaders.CONTENT_TYPE, MediaType.APPLICATION_XML_VALUE);
@@ -239,17 +225,14 @@ public class RestfulSamlRegisteredServiceMetadataResolver extends BaseSamlRegist
                 .maximumRetryAttempts(rest.getMaximumRetryAttempts())
                 .headers(headers)
                 .build();
-            response = HttpUtils.execute(exec);
+            HttpUtils.execute(exec);
         } catch (final Exception e) {
             LoggingUtils.error(LOGGER, e);
-        } finally {
-            HttpUtils.close(response);
         }
     }
 
     @Override
     public void removeByName(final String name) {
-        HttpResponse response = null;
         try {
             val rest = samlIdPProperties.getMetadata().getRest();
             val headers = CollectionUtils.<String, String>wrap(HttpHeaders.CONTENT_TYPE, MediaType.APPLICATION_XML_VALUE);
@@ -264,17 +247,14 @@ public class RestfulSamlRegisteredServiceMetadataResolver extends BaseSamlRegist
                 .maximumRetryAttempts(rest.getMaximumRetryAttempts())
                 .headers(headers)
                 .build();
-            response = HttpUtils.execute(exec);
+            HttpUtils.execute(exec);
         } catch (final Exception e) {
             LoggingUtils.error(LOGGER, e);
-        } finally {
-            HttpUtils.close(response);
         }
     }
 
     @Override
     public Optional<SamlMetadataDocument> findByName(final String name) {
-        HttpResponse response = null;
         try {
             val rest = samlIdPProperties.getMetadata().getRest();
             val headers = CollectionUtils.<String, String>wrap(HttpHeaders.CONTENT_TYPE, MediaType.APPLICATION_XML_VALUE);
@@ -289,7 +269,7 @@ public class RestfulSamlRegisteredServiceMetadataResolver extends BaseSamlRegist
                 .maximumRetryAttempts(rest.getMaximumRetryAttempts())
                 .headers(headers)
                 .build();
-            response = HttpUtils.execute(exec);
+            val response = HttpUtils.execute(exec);
             if (response != null && HttpStatus.resolve(response.getCode()).is2xxSuccessful()) {
                 try (val content = ((HttpEntityContainer) response).getEntity().getContent()) {
                     val result = IOUtils.toString(content, StandardCharsets.UTF_8);
@@ -298,15 +278,12 @@ public class RestfulSamlRegisteredServiceMetadataResolver extends BaseSamlRegist
             }
         } catch (final Exception e) {
             LoggingUtils.error(LOGGER, e);
-        } finally {
-            HttpUtils.close(response);
         }
         return Optional.empty();
     }
 
     @Override
     public Optional<SamlMetadataDocument> findById(final long id) {
-        HttpResponse response = null;
         try {
             val rest = samlIdPProperties.getMetadata().getRest();
             val headers = CollectionUtils.<String, String>wrap(HttpHeaders.CONTENT_TYPE, MediaType.APPLICATION_XML_VALUE);
@@ -321,7 +298,7 @@ public class RestfulSamlRegisteredServiceMetadataResolver extends BaseSamlRegist
                 .maximumRetryAttempts(rest.getMaximumRetryAttempts())
                 .headers(headers)
                 .build();
-            response = HttpUtils.execute(exec);
+            val response = HttpUtils.execute(exec);
             if (response != null && HttpStatus.resolve(response.getCode()).is2xxSuccessful()) {
                 try (val content = ((HttpEntityContainer) response).getEntity().getContent()) {
                     val result = IOUtils.toString(content, StandardCharsets.UTF_8);
@@ -330,8 +307,6 @@ public class RestfulSamlRegisteredServiceMetadataResolver extends BaseSamlRegist
             }
         } catch (final Exception e) {
             LoggingUtils.error(LOGGER, e);
-        } finally {
-            HttpUtils.close(response);
         }
         return Optional.empty();
     }

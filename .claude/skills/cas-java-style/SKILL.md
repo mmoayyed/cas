@@ -109,6 +109,8 @@ without Gradle is in `cas-handoff`; general conventions stay in AGENTS.md.
   mutable collection. No `new ArrayList<>(Arrays.asList(...))` chains or `Lists.newArrayList(...)`: use `List.of`/
   `Stream.of(...).collect(...)`. Zero-length arrays come from `ArrayUtils.EMPTY_*`. An empty `""` literal becomes
   `StringUtils.EMPTY`.
+- `val response = HttpUtils.execute(request)`, with no `HttpUtils.close` and no `finally`: the response is a copy that was
+  read in full and holds no connection. `close` is deprecated for removal.
 - `stream().forEach(...)` becomes `forEach(...)`. Chained stream operations go one per line, each line starting with
   `.`.
 - Never catch or throw `RuntimeException` or `Error` (`IllegalCatch`, `IllegalThrows`); catch the specific exception, or

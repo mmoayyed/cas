@@ -17,7 +17,6 @@ import lombok.ToString;
 import lombok.experimental.Accessors;
 import lombok.extern.slf4j.Slf4j;
 import lombok.val;
-import org.apache.hc.core5.http.HttpResponse;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
@@ -60,7 +59,6 @@ public class RestfulRegisteredServiceProxyPolicy implements RegisteredServicePro
 
     @Override
     public boolean isAllowedProxyCallbackUrl(final RegisteredService registeredService, final URL pgtUrl) {
-        HttpResponse response = null;
         try (val writer = new StringWriter()) {
             MAPPER.writer().with(new MinimalPrettyPrinter()).writeValue(writer, registeredService);
             val exec = HttpExecutionRequest.builder()
@@ -71,12 +69,10 @@ public class RestfulRegisteredServiceProxyPolicy implements RegisteredServicePro
                 .parameters(CollectionUtils.wrap("pgtUrl", pgtUrl.toExternalForm()))
                 .headers(CollectionUtils.wrap(HttpHeaders.CONTENT_TYPE, MediaType.APPLICATION_JSON_VALUE))
                 .build();
-            response = HttpUtils.execute(exec);
+            val response = HttpUtils.execute(exec);
             return response != null && HttpStatus.valueOf(response.getCode()).is2xxSuccessful();
         } catch (final Exception e) {
             LoggingUtils.error(LOGGER, e);
-        } finally {
-            HttpUtils.close(response);
         }
         return false;
     }

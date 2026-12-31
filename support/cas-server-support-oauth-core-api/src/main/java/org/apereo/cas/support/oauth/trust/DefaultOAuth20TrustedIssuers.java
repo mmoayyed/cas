@@ -246,17 +246,13 @@ public class DefaultOAuth20TrustedIssuers implements OAuth20TrustedIssuers {
             .maximumResponseSize(MAXIMUM_REMOTE_DOCUMENT_SIZE)
             .build();
         val response = HttpUtils.execute(execution);
-        try {
-            if (response == null || response.getCode() != HttpStatus.SC_OK || !(response instanceof final HttpEntityContainer container)
-                || container.getEntity() == null) {
-                LOGGER.debug("No document is published at [{}]", url);
-                return Optional.empty();
-            }
-            try (val content = container.getEntity().getContent()) {
-                return Optional.of(IOUtils.toString(content, StandardCharsets.UTF_8));
-            }
-        } finally {
-            HttpUtils.close(response);
+        if (response == null || response.getCode() != HttpStatus.SC_OK || !(response instanceof final HttpEntityContainer container)
+            || container.getEntity() == null) {
+            LOGGER.debug("No document is published at [{}]", url);
+            return Optional.empty();
+        }
+        try (val content = container.getEntity().getContent()) {
+            return Optional.of(IOUtils.toString(content, StandardCharsets.UTF_8));
         }
     }
 
