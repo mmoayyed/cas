@@ -28,6 +28,12 @@ OFFA_CONTAINER="offa-oidc-federation-rp"
 export DOCKER_IMAGE="oidfed/offa:0.7.1"
 export OFFA_IMAGE="${DOCKER_IMAGE}"
 OFFA_ENTITY_ID="https://localhost"
+# OFFA shares the host's network. On Linux, hosted runners can already listen on another loopback address on port 443
+# (127.0.0.2:443), and binding every address would collide with it, so OFFA binds the loopback address the scenario uses.
+OFFA_LISTEN_ADDRESS=""
+if [[ "$(uname -s)" == "Linux" ]]; then
+  OFFA_LISTEN_ADDRESS="127.0.0.1"
+fi
 TRUST_ANCHOR="https://localhost:8443/cas/oidc"
 
 offa_is_running() {
@@ -73,6 +79,7 @@ print(json.dumps({"keys": [{k: v for k, v in key.items() if k not in private} fo
   offaTrustMark=$(node "${SCENARIO_DIR}/trust-mark.js" "${SCENARIO_DIR}/metadata/ta-federation.jwks" "${OFFA_ENTITY_ID}") || return 1
   cat > "${OFFA_DIR}/config.yaml" <<YAML
 server:
+  ip_listen: "${OFFA_LISTEN_ADDRESS}"
   trusted_proxies: ["127.0.0.1", "::1"]
   tls:
     enabled: true
