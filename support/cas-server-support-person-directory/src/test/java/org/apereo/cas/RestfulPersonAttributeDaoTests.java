@@ -3,6 +3,7 @@ package org.apereo.cas;
 import module java.base;
 import org.apereo.cas.authentication.principal.PrincipalResolver;
 import org.apereo.cas.authentication.principal.attribute.PersonAttributeDao;
+import org.apereo.cas.persondir.RestfulPersonAttributeDao;
 import org.apereo.cas.test.CasTestExtension;
 import org.apereo.cas.util.MockWebServer;
 import lombok.val;
@@ -12,6 +13,8 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestInstance;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -87,5 +90,18 @@ class RestfulPersonAttributeDaoTests {
         assertEquals(3, person.getAttributeValues("messages").size());
     }
 
-
+    @ParameterizedTest
+    @CsvSource({"GET, GET", "get, GET", "'', GET", ", GET", "POST, POST", "post, POST", "PUT, PUT", "PATCH, PATCH"})
+    void verifyRequestMethod(final String method, final String expectedMethod) {
+        val requestLines = new CopyOnWriteArrayList<String>();
+        try (val server = new MockWebServer(Map.of("name", "casuser"))) {
+            server.requestLineConsumer(requestLines::add);
+            server.start();
+            val dao = new RestfulPersonAttributeDao();
+            dao.setUrl("http://localhost:%s/users".formatted(server.getPort()));
+            dao.setMethod(method);
+            assertEquals("casuser", dao.getPerson("casuser").getAttributeValue("name"));
+        }
+        assertEquals(List.of(expectedMethod + " /users?username=casuser HTTP/1.1"), requestLines);
+    }
 }

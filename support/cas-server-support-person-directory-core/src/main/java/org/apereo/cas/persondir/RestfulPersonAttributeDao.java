@@ -16,8 +16,7 @@ import lombok.val;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.hc.client5.http.auth.AuthScope;
 import org.apache.hc.client5.http.auth.UsernamePasswordCredentials;
-import org.apache.hc.client5.http.classic.methods.HttpGet;
-import org.apache.hc.client5.http.classic.methods.HttpPost;
+import org.apache.hc.client5.http.classic.methods.HttpUriRequestBase;
 import org.apache.hc.client5.http.impl.auth.BasicCredentialsProvider;
 import org.apache.hc.client5.http.impl.classic.HttpClientBuilder;
 import org.apache.hc.core5.http.HttpHost;
@@ -28,7 +27,7 @@ import tools.jackson.databind.ObjectMapper;
 
 /**
  * Provides the ability to contact a URL resource to ask for attributes.
- * Support GET/POST endpoints, and provides the username in form of a parameter.
+ * Sends the request with the configured method, {@code GET} by default, and provides the username in form of a parameter.
  * The response is expected to be a JSON map.
  *
  * @author Misagh Moayyed
@@ -69,7 +68,8 @@ public class RestfulPersonAttributeDao extends BasePersonAttributeDao {
             this.parameters.forEach(uriBuilder::addParameter);
 
             val uri = uriBuilder.build();
-            val request = method.equalsIgnoreCase(HttpMethod.GET.name()) ? new HttpGet(uri) : new HttpPost(uri);
+            val requestMethod = StringUtils.defaultIfBlank(method, HttpMethod.GET.name()).trim().toUpperCase(Locale.ENGLISH);
+            val request = new HttpUriRequestBase(requestMethod, uri);
             this.headers.forEach(request::addHeader);
             
             try (val client = builder.build(); val response = client.execute(request, HttpRequestUtils.HTTP_CLIENT_RESPONSE_HANDLER)) {
