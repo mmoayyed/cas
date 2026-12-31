@@ -25,6 +25,17 @@ description: "Review and change LDAP integration: LdapUtils, connection factorie
   of every property the branch depends on, including Spring Boot defaults CAS does not override.
 - Watch for values that are written by one path and compared by another, and for filter/template parameters
   that are silently ignored when the operator's template does not reference them.
+- A pooled connection is reset by the passivator after each use, and those the pool opens ahead of time also right after
+  they open, so it must bind the way the connection was opened (the SASL mechanism, not a simple bind). A refused reset
+  closes the connection: a fail-fast pool with a minimum size does not start, any other silently opens a new connection
+  each time, logged only at `DEBUG`; count connections on the server. The exception is a reset to anonymous: a server makes
+  the session anonymous as soon as a bind arrives, even one it refuses, so any answer counts as success. Only
+  authentication pools (`AbstractLdapAuthenticationProperties`) carry user binds; do not repeat a SASL bind on the others,
+  since Samba refuses one on a signed or sealed connection. Direct bind and Active Directory without bind credentials and SASL read
+  the user's entry on the connection the user signed in on (ldaptive's `SearchEntryResolver` without a connection factory
+  does that too, but skips the entry and search result handlers, and refuses a null factory). OpenLDAP
+  (`slapd` with `libsasl2-modules`, `password-hash {CLEARTEXT}`) accepts SCRAM, DIGEST-MD5 and CRAM-MD5 for such checks;
+  UnboundID's in-memory server does not offer SCRAM.
 - Secrets and directory internals must not reach logs or released attributes: password-reset answers, bind
   credentials, diagnostic messages and matched DNs all deserve a second look.
 - Anything that writes a lock into the directory can be triggered by an anonymous caller who knows a username (the

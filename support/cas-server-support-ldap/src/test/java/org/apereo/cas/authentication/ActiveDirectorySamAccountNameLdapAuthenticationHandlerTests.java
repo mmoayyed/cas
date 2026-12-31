@@ -9,8 +9,7 @@ import org.springframework.test.context.TestPropertySource;
  * Unit test for {@link LdapAuthenticationHandler}.
  * This test demonstrates using the AD type.
  * Login name is {@code sAMAccountName} (aka "short" windows login name), bind as DOMAIN\USERNAME.
- * Issues:
- *  - This configuration doesn't retrieve any attributes as part of the authentication.
+ * There are no bind credentials, so the attributes are read with the permissions of the user.
  * @author Hal Deadman
  * @since 6.1.0
  */
@@ -35,15 +34,6 @@ import org.springframework.test.context.TestPropertySource;
 @EnabledIfListeningOnPort(port = 10390)
 @Tag("ActiveDirectory")
 class ActiveDirectorySamAccountNameLdapAuthenticationHandlerTests extends BaseActiveDirectoryLdapAuthenticationHandlerTests {
-
-    /**
-     * This dnFormat can authenticate but it isn't bringing back any attributes.
-     */
-    @Override
-    protected String[] getPrincipalAttributes() {
-        return new String[0];
-    }
-
 }
 
 

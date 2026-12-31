@@ -11,8 +11,7 @@ import org.springframework.test.context.TestPropertySource;
  * The userPrincipalName attribute is the format UPN_PREFIX@UPN_SUFFIX where UPN_PREFIX is the "long" username
  * and UPN_SUFFIX is a domain in the Active Directory forest or a domain listed in upnSuffixes attribute.
  * UPN_PREFIX does not have to be unique but it is unique when combined with UPN_SUFFIX.
- * Issues:
- *  - This configuration doesn't retrieve any attributes as part of the authentication.
+ * There are no bind credentials, so the attributes are read with the permissions of the user.
  * @author Hal Deadman
  * @since 6.1.0
  */
@@ -36,14 +35,6 @@ import org.springframework.test.context.TestPropertySource;
 @EnabledIfListeningOnPort(port = 10390)
 @Tag("ActiveDirectory")
 class ActiveDirectoryUPNLdapAuthenticationHandlerTests extends BaseActiveDirectoryLdapAuthenticationHandlerTests {
-
-    /**
-     * This dnFormat can authenticate but it isn't bringing back any attributes.
-     */
-    @Override
-    protected String[] getPrincipalAttributes() {
-        return new String[0];
-    }
 
     @Override
     protected String getUsername() {

@@ -43,6 +43,7 @@ import org.apache.commons.lang3.Strings;
 import org.jooq.lambda.Unchecked;
 import org.jspecify.annotations.Nullable;
 import org.ldaptive.ActivePassiveConnectionStrategy;
+import org.ldaptive.AnonymousBindRequest;
 import org.ldaptive.BindConnectionInitializer;
 import org.ldaptive.CompareConnectionValidator;
 import org.ldaptive.CompareRequest;
@@ -54,6 +55,7 @@ import org.ldaptive.DerefAliases;
 import org.ldaptive.DnsSrvConnectionStrategy;
 import org.ldaptive.FilterTemplate;
 import org.ldaptive.LdapEntry;
+import org.ldaptive.LdapException;
 import org.ldaptive.PooledConnectionFactory;
 import org.ldaptive.RandomConnectionStrategy;
 import org.ldaptive.ReturnAttributes;
@@ -97,6 +99,7 @@ import org.ldaptive.handler.MergeResultHandler;
 import org.ldaptive.handler.RecursiveResultHandler;
 import org.ldaptive.handler.SearchResultHandler;
 import org.ldaptive.pool.BindConnectionPassivator;
+import org.ldaptive.pool.ConnectionPassivator;
 import org.ldaptive.pool.IdlePruneStrategy;
 import org.ldaptive.referral.FollowSearchReferralHandler;
 import org.ldaptive.referral.FollowSearchResultReferenceHandler;
@@ -531,11 +534,11 @@ public class LdapUtils {
         if (StringUtils.isNotBlank(props.getPoolPassivator())) {
             val pass = AbstractLdapProperties.LdapConnectionPoolPassivator.valueOf(props.getPoolPassivator().toUpperCase(Locale.ENGLISH));
             if (pass == AbstractLdapProperties.LdapConnectionPoolPassivator.BIND) {
-                if (StringUtils.isNotBlank(props.getBindDn()) && StringUtils.isNoneBlank(props.getBindCredential())) {
-                    val bindRequest = new SimpleBindRequest(props.getBindDn(), props.getBindCredential());
-                    pooledCf.setPassivator(new BindConnectionPassivator(bindRequest));
+                val saslBind = StringUtils.isNotBlank(props.getSaslMechanism());
+                if (props instanceof AbstractLdapAuthenticationProperties || (!saslBind && hasBindCredentials(props))) {
+                    pooledCf.setPassivator(newBindConnectionPassivator(props, connectionConfig));
                     LOGGER.debug("Created [{}] passivator for [{}]", props.getPoolPassivator(), props.getLdapUrl());
-                } else if (LOGGER.isInfoEnabled()) {
+                } else if (!saslBind && LOGGER.isInfoEnabled()) {
                     val values = Arrays.stream(AbstractLdapProperties.LdapConnectionPoolPassivator.values())
                         .filter(v -> v != AbstractLdapProperties.LdapConnectionPoolPassivator.BIND)
                         .collect(Collectors.toList());
@@ -681,7 +684,7 @@ public class LdapUtils {
      * Creates the necessary search entry resolver.
      *
      * @param properties the ldap settings
-     * @param factory    the factory
+     * @param factory    the factory to search with; without one, the search runs on the connection the user signed in on
      * @return the entry resolver
      */
     public static EntryResolver newLdaptiveSearchEntryResolver(final AbstractLdapAuthenticationProperties properties,
@@ -689,11 +692,10 @@ public class LdapUtils {
 
         var resolvers = Arrays.stream(StringUtils.split(properties.getBaseDn(), BASE_DN_DELIMITER))
             .map(baseDn -> {
-                val entryResolver = new SearchEntryResolver();
+                val entryResolver = factory == null ? new UserConnectionEntryResolver() : new SearchEntryResolver(factory);
                 entryResolver.setBaseDn(baseDn.trim());
                 entryResolver.setUserFilter(properties.getSearchFilter());
                 entryResolver.setSubtreeSearch(properties.isSubtreeSearch());
-                entryResolver.setConnectionFactory(factory);
                 entryResolver.setAllowMultipleEntries(properties.isAllowMultipleEntries());
                 entryResolver.setBinaryAttributes(properties.getBinaryAttributes().toArray(ArrayUtils.EMPTY_STRING_ARRAY));
 
@@ -836,7 +838,8 @@ public class LdapUtils {
         val authenticator = new Authenticator(resolver, getBindAuthenticationHandler(factory));
 
         if (properties.isEnhanceWithEntryResolver()) {
-            authenticator.setEntryResolver(newLdaptiveSearchEntryResolver(properties, factory));
+            val searchesAsUser = StringUtils.isBlank(properties.getSaslMechanism()) && !hasBindCredentials(properties);
+            authenticator.setEntryResolver(newLdaptiveSearchEntryResolver(properties, searchesAsUser ? null : factory));
         }
         return authenticator;
     }
@@ -853,26 +856,47 @@ public class LdapUtils {
     }
 
     private static SaslConfig getSaslConfigFrom(final AbstractLdapProperties properties) {
-        if (Mechanism.valueOf(properties.getSaslMechanism()) == Mechanism.DIGEST_MD5) {
-            val sc = new SaslConfig();
-            sc.setMechanism(Mechanism.DIGEST_MD5);
-            sc.setRealm(properties.getSaslRealm());
-            return sc;
+        val saslConfig = new SaslConfig();
+        saslConfig.setMechanism(Mechanism.valueOf(properties.getSaslMechanism()));
+        saslConfig.setRealm(properties.getSaslRealm());
+        return saslConfig;
+    }
+
+    /**
+     * Gives a pooled connection back the identity it was opened with, since a user may have signed in on it. A connection
+     * opened with a SASL mechanism repeats that bind, with or without a bind credential: its bind DN may be a plain
+     * username, and a simple bind would send its password in the clear. That is done only where users sign in; pools that
+     * only look things up keep their identity and need no second SASL bind, which a directory may refuse once a connection
+     * is signed or sealed. A connection opened without any credentials becomes
+     * anonymous again. A directory may refuse that bind, but the connection is anonymous in either case (RFC 4513, section 4),
+     * so any answer will do.
+     *
+     * @param properties       the ldap properties
+     * @param connectionConfig the connection config
+     * @return the passivator
+     */
+    private static ConnectionPassivator newBindConnectionPassivator(final AbstractLdapProperties properties,
+                                                                    final ConnectionConfig connectionConfig) {
+        val saslBind = StringUtils.isNotBlank(properties.getSaslMechanism());
+        if (!saslBind && hasBindCredentials(properties)) {
+            return new BindConnectionPassivator(new SimpleBindRequest(properties.getBindDn(), properties.getBindCredential()));
         }
-        if (Mechanism.valueOf(properties.getSaslMechanism()) == Mechanism.CRAM_MD5) {
-            val sc = new SaslConfig();
-            sc.setMechanism(Mechanism.CRAM_MD5);
-            return sc;
-        }
-        if (Mechanism.valueOf(properties.getSaslMechanism()) == Mechanism.EXTERNAL) {
-            val sc = new SaslConfig();
-            sc.setMechanism(Mechanism.EXTERNAL);
-            return sc;
-        }
-        val sc = new SaslConfig();
-        sc.setMechanism(Mechanism.GSSAPI);
-        sc.setRealm(properties.getSaslRealm());
-        return sc;
+        return connection -> {
+            try {
+                if (saslBind) {
+                    return connectionConfig.getConnectionInitializers()[0].initialize(connection).isSuccess();
+                }
+                connection.operation(new AnonymousBindRequest()).execute();
+                return true;
+            } catch (final Exception e) {
+                LOGGER.debug("Could not reset a pooled connection to [{}]", properties.getLdapUrl(), e);
+                return false;
+            }
+        };
+    }
+
+    private static boolean hasBindCredentials(final AbstractLdapProperties properties) {
+        return StringUtils.isNoneBlank(properties.getBindDn(), properties.getBindCredential());
     }
 
     /**
@@ -1207,5 +1231,22 @@ public class LdapUtils {
                 return dao;
             })
             .toList();
+    }
+
+    /**
+     * Reads the entry of a user with the permissions of that user, on the connection the user signed in on. The parent
+     * class can do that too, but leaves out the entry and search result handlers.
+     */
+    private static final class UserConnectionEntryResolver extends SearchEntryResolver {
+        @Override
+        public SearchResponse performLdapSearch(final AuthenticationCriteria criteria,
+                                                final AuthenticationHandlerResponse response)
+                throws LdapException {
+            return response.getConnection()
+                .operation(createSearchRequest(criteria))
+                .onEntry(getEntryHandlers())
+                .onSearchResult(getSearchResultHandlers())
+                .execute();
+        }
     }
 }

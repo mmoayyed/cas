@@ -1352,6 +1352,17 @@ The [MCP server](../installation/Admin-MCP-Server.html) offers more tools, promp
 - {: .fixed data-area="services"} The REST [proxy policy](../services/Configuring-Service-Proxy-Policy.html) of an application sends
   the headers it is configured with. The documentation no longer says that the endpoint receives the application's definition;
   it never did.
+- {: .fixed data-area="authentication"} [LDAP](../authentication/LDAP-Authentication.html) connections can bind with the SCRAM
+  mechanisms of SASL, which CAS used to replace with Kerberos. Pooled connections that bind with SASL and a password are now
+  reset with the same mechanism instead of a simple bind, which sent the password as it is. When the directory refused that
+  bind, the connection pool did not start or, if it may start without connections, opened a new one for each request.
+  Pooled connections that bind with SASL and no password, such as with a Kerberos ticket or a client certificate, and those that
+  authenticate users without any credentials of their own are now reset too; they used to stay with the last user who signed in,
+  and later searches ran with the permissions of that user. An anonymous search therefore no longer finds attributes that the
+  directory shows only to signed-in users, which it did by chance before, and the direct bind and Active Directory types of
+  authentication without credentials of their own now read the attributes of a user with the permissions of that user. Samba
+  refuses a second SASL bind on a connection that is signed or sealed, so CAS does not start with such a connection pool for
+  LDAP authentication; turn off its connection pooling there.
 - {: .changed data-area="project"} Custom code that sends requests with the HTTP utility of CAS no longer needs to close the
   responses, which never held a connection. The operation that closes them does nothing and is deprecated for removal.
 - {: .changed data-area="project"} Internal cleanup replaces older Java constructs with current language features, with no

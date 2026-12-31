@@ -6,6 +6,7 @@ import org.apereo.cas.config.CasCoreUtilAutoConfiguration;
 import org.apereo.cas.configuration.CasConfigurationProperties;
 import org.apereo.cas.configuration.model.support.ldap.AbstractLdapAuthenticationProperties;
 import org.apereo.cas.configuration.model.support.ldap.AbstractLdapProperties;
+import org.apereo.cas.configuration.model.support.ldap.AbstractLdapSearchProperties;
 import org.apereo.cas.configuration.model.support.ldap.LdapPasswordPolicyProperties;
 import org.apereo.cas.configuration.model.support.ldap.LdapSearchEntryHandlersProperties;
 import org.apereo.cas.test.CasTestExtension;
@@ -17,17 +18,44 @@ import org.apereo.cas.util.spring.boot.SpringBootTestAutoConfigurations;
 import com.google.common.collect.ArrayListMultimap;
 import lombok.val;
 import org.apache.commons.lang3.StringUtils;
+import org.apache.commons.lang3.Strings;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.ValueSource;
+import org.ldaptive.AnonymousBindRequest;
+import org.ldaptive.BindConnectionInitializer;
+import org.ldaptive.BindRequest;
+import org.ldaptive.BindResponse;
+import org.ldaptive.Connection;
 import org.ldaptive.ConnectionFactory;
+import org.ldaptive.Credential;
 import org.ldaptive.DerefAliases;
 import org.ldaptive.LdapAttribute;
 import org.ldaptive.LdapEntry;
+import org.ldaptive.LdapException;
+import org.ldaptive.OperationHandle;
+import org.ldaptive.ResultCode;
+import org.ldaptive.SearchOperationHandle;
+import org.ldaptive.SearchRequest;
+import org.ldaptive.SearchResponse;
+import org.ldaptive.SimpleBindRequest;
+import org.ldaptive.ad.handler.ObjectGuidHandler;
+import org.ldaptive.auth.AuthenticationCriteria;
+import org.ldaptive.auth.AuthenticationHandlerResponse;
+import org.ldaptive.auth.AuthenticationRequest;
+import org.ldaptive.auth.AuthenticationResultCode;
+import org.ldaptive.auth.SimpleBindAuthenticationHandler;
 import org.ldaptive.auth.ext.ActiveDirectoryAuthenticationResponseHandler;
+import org.ldaptive.extended.WhoAmIRequest;
+import org.ldaptive.extended.WhoAmIResponseParser;
 import org.ldaptive.handler.CaseChangeEntryHandler;
+import org.ldaptive.sasl.GssApiBindRequest;
 import org.ldaptive.sasl.Mechanism;
 import org.ldaptive.sasl.QualityOfProtection;
+import org.ldaptive.sasl.ScramBindRequest;
 import org.ldaptive.sasl.SecurityStrength;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
@@ -317,12 +345,200 @@ class LdapUtilsTests {
             ldap.setSaslSecurityStrength(SecurityStrength.MEDIUM.name());
 
             val config1 = LdapUtils.newLdaptiveConnectionConfig(ldap);
-            assertNotNull(config1);
+            val initializer = assertInstanceOf(BindConnectionInitializer.class, config1.getConnectionInitializers()[0]);
+            assertEquals(mechanism, initializer.getBindSaslConfig().getMechanism());
+            assertEquals("cas", initializer.getBindSaslConfig().getRealm());
         });
+    }
+
+    /**
+     * A pooled connection that was opened with a SASL mechanism is reset with the same mechanism, never with a simple bind.
+     */
+    @Test
+    void verifyPooledSaslConnectionRepeatsItsBind() throws Throwable {
+        val ldap = new Ldap();
+        ldap.setLdapUrl("ldap://localhost:10389");
+        ldap.setBindDn("casuser");
+        ldap.setBindCredential("password");
+        ldap.setSaslMechanism(Mechanism.SCRAM_SHA_256.name());
+        ldap.setMinPoolSize(0);
+        ldap.setFailFast(false);
+        val factory = LdapUtils.newLdaptivePooledConnectionFactory(ldap);
+        try {
+            val connection = mock(Connection.class);
+            when(connection.operation(any(ScramBindRequest.class)))
+                .thenReturn(BindResponse.builder().resultCode(ResultCode.SUCCESS).build())
+                .thenThrow(new LdapException("Connection is closed"));
+            assertTrue(factory.getPassivator().apply(connection));
+            assertFalse(factory.getPassivator().apply(connection));
+            verify(connection, never()).operation(any(BindRequest.class));
+        } finally {
+            factory.close();
+        }
+    }
+
+    /**
+     * Mechanisms that need no bind credential, such as Kerberos with a ticket, are reset too. Otherwise the connection
+     * would stay with the user who signed in on it. Nobody signs in on a connection that only searches, so it is left alone.
+     */
+    @Test
+    void verifyPooledSaslConnectionWithoutCredentialRepeatsItsBind() throws Throwable {
+        val ldap = new Ldap();
+        ldap.setLdapUrl("ldap://localhost:10389");
+        ldap.setSaslMechanism(Mechanism.GSSAPI.name());
+        ldap.setMinPoolSize(0);
+        ldap.setFailFast(false);
+        val factory = LdapUtils.newLdaptivePooledConnectionFactory(ldap);
+        try {
+            val connection = mock(Connection.class);
+            when(connection.operation(any(GssApiBindRequest.class)))
+                .thenReturn(BindResponse.builder().resultCode(ResultCode.SUCCESS).build());
+            assertTrue(factory.getPassivator().apply(connection));
+            verify(connection).operation(any(GssApiBindRequest.class));
+        } finally {
+            factory.close();
+        }
+
+        val search = new LdapSearch();
+        search.setLdapUrl(ldap.getLdapUrl());
+        search.setSaslMechanism(ldap.getSaslMechanism());
+        search.setMinPoolSize(0);
+        search.setFailFast(false);
+        val searchFactory = LdapUtils.newLdaptivePooledConnectionFactory(search);
+        try {
+            val connection = mock(Connection.class);
+            assertTrue(searchFactory.getPassivator().apply(connection));
+            verify(connection, never()).operation(any(GssApiBindRequest.class));
+        } finally {
+            searchFactory.close();
+        }
+    }
+
+    /**
+     * A pooled connection that was opened without credentials is anonymous again after a user signed in on it, also when the
+     * directory refuses the anonymous bind; one that does not answer is dropped.
+     */
+    @ParameterizedTest
+    @EnumSource(AbstractLdapAuthenticationProperties.AuthenticationTypes.class)
+    void verifyPooledAnonymousConnectionIsReset(final AbstractLdapAuthenticationProperties.AuthenticationTypes type) throws Throwable {
+        val ldap = new Ldap();
+        ldap.setLdapUrl("ldap://localhost:10389");
+        ldap.setType(type);
+        ldap.setMinPoolSize(1);
+        ldap.setMaxPoolSize(1);
+        val factory = LdapUtils.newLdaptivePooledConnectionFactory(ldap);
+        try {
+            try (val connection = factory.getConnection()) {
+                val signedIn = connection.operation(new SimpleBindRequest("cn=Directory Manager", "password")).execute();
+                assertTrue(signedIn.isSuccess());
+                assertFalse(whoAmI(connection).isBlank());
+            }
+            try (val connection = factory.getConnection()) {
+                assertTrue(whoAmI(connection).isBlank());
+            }
+
+            val connection = mock(Connection.class);
+            val handle = mock(OperationHandle.class);
+            when(connection.operation(any(AnonymousBindRequest.class))).thenReturn(handle);
+            when(handle.execute())
+                .thenReturn(BindResponse.builder().resultCode(ResultCode.INAPPROPRIATE_AUTHENTICATION).build())
+                .thenThrow(new LdapException("Connection is closed"));
+            assertTrue(factory.getPassivator().apply(connection));
+            assertFalse(factory.getPassivator().apply(connection));
+        } finally {
+            factory.close();
+        }
+    }
+
+    /**
+     * Without credentials of its own, a direct bind reads the entry of the user on the connection the user signed in on,
+     * and with the configured handlers.
+     */
+    @ParameterizedTest
+    @EnumSource(value = AbstractLdapAuthenticationProperties.AuthenticationTypes.class, names = {"AD", "DIRECT"})
+    void verifyEntryIsReadAsUser(final AbstractLdapAuthenticationProperties.AuthenticationTypes type) throws Throwable {
+        val ldap = new Ldap();
+        ldap.setLdapUrl("ldap://localhost:10389");
+        ldap.setType(type);
+        ldap.setDnFormat("cn=%s,dc=example,dc=org");
+        ldap.setBaseDn("dc=example,dc=org");
+        ldap.setSearchFilter("cn={user}");
+        ldap.setMinPoolSize(0);
+        ldap.setFailFast(false);
+        val handlers = new LdapSearchEntryHandlersProperties();
+        handlers.setType(LdapSearchEntryHandlersProperties.SearchEntryHandlerTypes.OBJECT_GUID);
+        ldap.getSearchEntryHandlers().add(handlers);
+
+        val authenticator = LdapUtils.newLdaptiveAuthenticator(ldap);
+        val factory = ((SimpleBindAuthenticationHandler) authenticator.getAuthenticationHandler()).getConnectionFactory();
+        try {
+            val handle = mock(SearchOperationHandle.class, RETURNS_SELF);
+            doReturn(SearchResponse.builder()
+                .resultCode(ResultCode.SUCCESS)
+                .entry(LdapEntry.builder().dn("cn=casuser,dc=example,dc=org").build())
+                .build()).when(handle).execute();
+            val connection = mock(Connection.class);
+            when(connection.operation(any(SearchRequest.class))).thenReturn(handle);
+
+            val criteria = new AuthenticationCriteria("cn=casuser,dc=example,dc=org",
+                new AuthenticationRequest("casuser", new Credential("password")));
+            val response = new AuthenticationHandlerResponse(BindResponse.builder().resultCode(ResultCode.SUCCESS).build(),
+                AuthenticationResultCode.AUTHENTICATION_HANDLER_SUCCESS, connection);
+            val entry = authenticator.getEntryResolver().resolve(criteria, response);
+            assertEquals("cn=casuser,dc=example,dc=org", entry.getDn());
+            verify(handle).onEntry(any(ObjectGuidHandler.class));
+        } finally {
+            factory.close();
+        }
+    }
+
+    /**
+     * With credentials of its own, by simple bind or SASL, a direct bind reads the entry with those.
+     */
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void verifyEntryIsReadWithBindCredentials(final boolean saslBind) throws Throwable {
+        val ldap = new Ldap();
+        ldap.setLdapUrl("ldap://localhost:10389");
+        ldap.setType(AbstractLdapAuthenticationProperties.AuthenticationTypes.DIRECT);
+        ldap.setDnFormat("cn=%s,dc=example,dc=org");
+        ldap.setBaseDn("dc=example,dc=org");
+        ldap.setSearchFilter("cn={user}");
+        ldap.setMinPoolSize(0);
+        ldap.setFailFast(false);
+        if (saslBind) {
+            ldap.setSaslMechanism(Mechanism.EXTERNAL.name());
+        } else {
+            ldap.setBindDn("cn=Directory Manager");
+            ldap.setBindCredential("password");
+        }
+
+        val authenticator = LdapUtils.newLdaptiveAuthenticator(ldap);
+        val factory = ((SimpleBindAuthenticationHandler) authenticator.getAuthenticationHandler()).getConnectionFactory();
+        try {
+            val connection = mock(Connection.class);
+            val criteria = new AuthenticationCriteria("cn=unknown,dc=example,dc=org",
+                new AuthenticationRequest("unknown", new Credential("password")));
+            val response = new AuthenticationHandlerResponse(BindResponse.builder().resultCode(ResultCode.SUCCESS).build(),
+                AuthenticationResultCode.AUTHENTICATION_HANDLER_SUCCESS, connection);
+            assertNull(authenticator.getEntryResolver().resolve(criteria, response));
+            verifyNoInteractions(connection);
+        } finally {
+            factory.close();
+        }
+    }
+
+    private static String whoAmI(final Connection connection) throws LdapException {
+        return Strings.CI.removeStart(WhoAmIResponseParser.parse(connection.operation(new WhoAmIRequest()).execute()), "dn:");
     }
 
     private static final class Ldap extends AbstractLdapAuthenticationProperties {
         @Serial
         private static final long serialVersionUID = 7979417317490698363L;
+    }
+
+    private static final class LdapSearch extends AbstractLdapSearchProperties {
+        @Serial
+        private static final long serialVersionUID = 2650287451392210437L;
     }
 }

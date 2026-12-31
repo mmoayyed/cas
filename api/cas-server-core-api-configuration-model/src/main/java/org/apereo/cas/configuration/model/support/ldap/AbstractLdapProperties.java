@@ -117,7 +117,9 @@ public abstract class AbstractLdapProperties implements Serializable, CasFeature
      * <ul>
      * <li>{@code NONE}: No passivation takes place.</li>
      * <li>{@code BIND}: The default behavior which passivates a connection by performing a
-     * bind operation on it. This option requires the availability of bind credentials when establishing connections to LDAP.</li>
+     * bind operation on it. This option requires the availability of bind credentials when establishing connections to LDAP.
+     * If a SASL mechanism is defined, connections that authenticate users repeat that bind instead, and all others are left as
+     * they are. Connections that authenticate users and have no bind credentials are made anonymous again.</li>
      * </ul>
      */
     private String poolPassivator = "BIND";
@@ -239,7 +241,10 @@ public abstract class AbstractLdapProperties implements Serializable, CasFeature
     private String saslRealm;
 
     /**
-     * The SASL mechanism.
+     * The SASL mechanism to use when binding to LDAP. Accepted values are {@code EXTERNAL}, {@code DIGEST_MD5},
+     * {@code CRAM_MD5}, {@code GSSAPI}, {@code SCRAM_SHA_1}, {@code SCRAM_SHA_256} and {@code SCRAM_SHA_512}.
+     * The digest, CRAM and SCRAM mechanisms expect the bind DN and the bind credential to be the username
+     * and the password.
      */
     private String saslMechanism;
 
