@@ -33,8 +33,9 @@ a regular expression that controls the format of the allowed email addresses tha
 
 {% include_cached casproperties.html properties="cas.authn.mfa.simple.mail" %}
 
-Moreover, you **MUST** define and implement the following `Bean` component in your CAS configuration that is
-ultimately tasked to receive the user's registration details and update the relevant user record.
+Moreover, unless tokens are [managed by a REST API](Simple-Multifactor-Authentication-TokenManagement-REST.html#updating-accounts),
+which then receives the registration details, you **MUST** define and implement the following `Bean` component in your CAS
+configuration that is ultimately tasked to receive the user's registration details and update the relevant user record.
 
 ```java
 @Bean

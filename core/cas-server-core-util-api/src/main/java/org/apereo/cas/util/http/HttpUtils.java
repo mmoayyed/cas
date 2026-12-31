@@ -11,10 +11,6 @@ import lombok.experimental.UtilityClass;
 import lombok.extern.slf4j.Slf4j;
 import lombok.val;
 import org.apache.commons.lang3.StringUtils;
-import org.apache.hc.client5.http.classic.methods.HttpDelete;
-import org.apache.hc.client5.http.classic.methods.HttpGet;
-import org.apache.hc.client5.http.classic.methods.HttpPatch;
-import org.apache.hc.client5.http.classic.methods.HttpPost;
 import org.apache.hc.client5.http.classic.methods.HttpUriRequest;
 import org.apache.hc.client5.http.classic.methods.HttpUriRequestBase;
 import org.apache.hc.client5.http.config.ConnectionConfig;
@@ -47,6 +43,7 @@ import org.apache.hc.core5.util.Timeout;
 import org.jspecify.annotations.Nullable;
 import org.springframework.core.retry.RetryException;
 import org.springframework.core.retry.Retryable;
+import org.springframework.http.HttpMethod;
 import org.springframework.http.MediaType;
 import java.net.Proxy;
 
@@ -76,6 +73,8 @@ public class HttpUtils {
 
     private static final int MAXIMUM_CONNECTIONS_PER_ROUTE = 50;
 
+    private static final Set<HttpMethod> METHODS_WITH_BODY = Set.of(HttpMethod.POST, HttpMethod.PUT, HttpMethod.PATCH);
+
     private static final Object DEFAULT_CLIENT_IDENTITY = new Object();
 
     private static final Map<SharedClientKey, CloseableHttpClient> SHARED_CLIENTS = new ConcurrentHashMap<>();
@@ -104,7 +103,7 @@ public class HttpUtils {
      */
     public HttpResponse execute(final HttpExecutionRequest execution) {
         val uri = buildHttpUri(execution.getUrl().trim(), execution.getParameters());
-        val request = getHttpRequestByMethod(execution.getMethod().name().toLowerCase(Locale.ENGLISH).trim(), execution.getEntity(), uri);
+        val request = getHttpRequestByMethod(execution.getMethod(), execution.getEntity(), uri);
         CloseableHttpClient bespokeClient = null;
         try {
             request.setHeaders(execution.getHeaders().entrySet().stream()
@@ -295,33 +294,22 @@ public class HttpUtils {
     }
 
     /**
-     * Create http request.
+     * Create the request with the given method. Some settings pass the method on as it was written, so it may be in any
+     * case, and a blank one means {@code GET}. The body is sent only with a method that carries one.
      *
      * @param method http request method
      * @param entity http request body
      * @param uri    http request uri
-     * @return http request with get method
+     * @return http request
      */
-    private HttpUriRequest getHttpRequestByMethod(final String method, final String entity, final URI uri) {
-        if ("post".equalsIgnoreCase(method)) {
-            val request = new HttpPost(uri);
-            if (StringUtils.isNotBlank(entity)) {
-                val stringEntity = new StringEntity(entity, StandardCharsets.UTF_8);
-                request.setEntity(stringEntity);
-            }
-            return request;
-        } else if ("patch".equalsIgnoreCase(method)) {
-            val request = new HttpPatch(uri);
-            if (StringUtils.isNotBlank(entity)) {
-                val stringEntity = new StringEntity(entity, StandardCharsets.UTF_8);
-                request.setEntity(stringEntity);
-            }
-            return request;
-        } else if ("delete".equalsIgnoreCase(method)) {
-            return new HttpDelete(uri);
+    private static HttpUriRequest getHttpRequestByMethod(final HttpMethod method, final String entity, final URI uri) {
+        val requestMethod = HttpMethod.valueOf(StringUtils.defaultIfBlank(method.name(), HttpMethod.GET.name())
+            .trim().toUpperCase(Locale.ENGLISH));
+        val request = new HttpUriRequestBase(requestMethod.name(), uri);
+        if (StringUtils.isNotBlank(entity) && METHODS_WITH_BODY.contains(requestMethod)) {
+            request.setEntity(new StringEntity(entity, StandardCharsets.UTF_8));
         }
-
-        return new HttpGet(uri);
+        return request;
     }
 
     /**

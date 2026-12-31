@@ -136,11 +136,17 @@ class RestfulCasSimpleMultifactorAuthenticationServiceTests {
 
     @Test
     void verifyUpdatePrincipal() {
+        val requestLines = new CopyOnWriteArrayList<String>();
+        val headers = new ConcurrentHashMap<String, String>();
         try (val webServer = new MockWebServer(HttpStatus.OK)) {
+            webServer.requestLineConsumer(requestLines::add);
+            webServer.headersConsumer(headers::putAll);
             webServer.start();
             val attributes = CollectionUtils.<String, Object>wrap("email", "casuser@example.org");
             assertDoesNotThrow(() -> serviceFor(webServer).update(RegisteredServiceTestUtils.getPrincipal(), attributes));
         }
+        assertEquals(List.of("PUT / HTTP/1.1"), requestLines);
+        assertTrue(Integer.parseInt(headers.getOrDefault("Content-Length", "0")) > 0);
     }
 
     @Test

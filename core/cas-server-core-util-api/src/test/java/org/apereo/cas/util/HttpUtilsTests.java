@@ -23,6 +23,7 @@ import org.apache.logging.log4j.core.layout.PatternLayout;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.core.io.ByteArrayResource;
 import org.springframework.core.io.ClassPathResource;
@@ -52,6 +53,33 @@ class HttpUtilsTests {
     private static final int UNREACHABLE_PROXY_PORT = 61080;
 
     private static final int UNREACHABLE_TARGET_PORT = 61081;
+
+    /**
+     * The request goes out with the method that was asked for, in any case, and with its body when the method carries one.
+     */
+    @ParameterizedTest
+    @CsvSource({
+        "PUT, PUT, 6", "put, PUT, 6", "POST, POST, 6", "post, POST, 6", "PATCH, PATCH, 6",
+        "GET, GET,", "get, GET,", "'', GET,", "DELETE, DELETE,", "HEAD, HEAD,", "OPTIONS, OPTIONS,"
+    })
+    void verifyRequestMethod(final String method, final String expectedMethod, final String expectedLength) {
+        val requestLines = new CopyOnWriteArrayList<String>();
+        val headers = new ConcurrentHashMap<String, String>();
+        try (val webServer = new MockWebServer(HttpStatus.OK)) {
+            webServer.requestLineConsumer(requestLines::add);
+            webServer.headersConsumer(headers::putAll);
+            webServer.start();
+            val execution = HttpExecutionRequest.builder()
+                .method(HttpMethod.valueOf(method))
+                .entity("entity")
+                .url("http://localhost:%s/endpoint".formatted(webServer.getPort()))
+                .build()
+                .withoutRetry();
+            assertEquals(HttpStatus.OK.value(), HttpUtils.execute(execution).getCode());
+        }
+        assertEquals(List.of(expectedMethod + " /endpoint HTTP/1.1"), requestLines);
+        assertEquals(expectedLength, headers.get("Content-Length"));
+    }
 
     @Test
     void verifyPerRequestResponseSizeLimit() throws Exception {
