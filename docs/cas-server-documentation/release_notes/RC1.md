@@ -1307,6 +1307,11 @@ The [MCP server](../installation/Admin-MCP-Server.html) offers more tools, promp
 
 ## Other Stuff
 
+- {: .fixed data-area="tickets"} [Server-side webflow sessions kept in the ticket registry](../webflow/Webflow-Customization-Sessions-ServerSide-TicketRegistry.html)
+  no longer lose the login form's flow execution when the page's styles and scripts load the session at the same
+  time, which made logging in fail with *a problem occurred restoring the flow execution* and show the form again.
+  Saving a session now writes only the attributes its request changed, and requests that change nothing, such as those
+  for the page's resources, no longer write the session at all.
 - {: .fixed data-area="authentication"} Logging out with a service after [delegated authentication to a SAML2 identity
   provider](../integration/Delegate-Authentication-SAML2.html) whose logout requests use the POST binding now sends the
   logout request to the identity provider and returns to the service once it answers; CAS used to skip the identity

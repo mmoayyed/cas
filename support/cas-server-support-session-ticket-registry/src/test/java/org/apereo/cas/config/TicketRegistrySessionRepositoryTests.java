@@ -2,6 +2,7 @@ package org.apereo.cas.config;
 
 import module java.base;
 import org.apereo.cas.configuration.CasConfigurationProperties;
+import org.apereo.cas.session.TicketRegistrySession;
 import org.apereo.cas.session.TicketRegistrySessionRepository;
 import org.apereo.cas.test.CasTestExtension;
 import org.apereo.cas.ticket.InvalidTicketException;
@@ -27,7 +28,6 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.context.annotation.Bean;
 import org.springframework.session.FindByIndexNameSessionRepository;
-import org.springframework.session.MapSession;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RestController;
@@ -86,7 +86,7 @@ class TicketRegistrySessionRepositoryTests {
 
     @Autowired
     @Qualifier("sessionRepository")
-    private FindByIndexNameSessionRepository<MapSession> sessionRepository;
+    private FindByIndexNameSessionRepository<TicketRegistrySession> sessionRepository;
 
     @Autowired
     @Qualifier(TicketFactory.BEAN_NAME)
@@ -117,18 +117,15 @@ class TicketRegistrySessionRepositoryTests {
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.sessions").exists());
 
-        val session = mockMvc.perform(get("/session/invalidate")
+        mockMvc.perform(get("/session/invalidate")
                 .cookie(result.getResponse().getCookie("SESSION")))
             .andExpect(status().isOk())
-            .andExpect(content().string("gone"))
-            .andReturn()
-            .getRequest()
-            .getSession();
+            .andExpect(content().string("gone"));
 
-        val mapSession = new MapSession(session.getId());
-        mapSession.setId(UUID.randomUUID().toString());
-        sessionRepository.save(mapSession);
-        mockMvc.perform(get("/actuator/sessions/" + mapSession.getId()))
+        val renamedSession = sessionRepository.createSession();
+        renamedSession.setId(UUID.randomUUID().toString());
+        sessionRepository.save(renamedSession);
+        mockMvc.perform(get("/actuator/sessions/" + renamedSession.getId()))
             .andExpect(status().isOk());
 
     }
@@ -142,7 +139,7 @@ class TicketRegistrySessionRepositoryTests {
         when(registry.addTicket(any(Ticket.class))).thenReturn(addedTicket);
         val repository = new TicketRegistrySessionRepository(new DirectObjectProvider<>(registry), new DirectObjectProvider<>(ticketFactory));
 
-        val session = new MapSession();
+        val session = repository.createSession();
         session.setAttribute("roles", new ArrayList<>(List.of("admin")));
         repository.save(session);
         assertEquals("TST-stored", session.getId());
@@ -179,10 +176,10 @@ class TicketRegistrySessionRepositoryTests {
         when(registry.addTicket(any(Ticket.class))).thenAnswer(invocation -> invocation.getArgument(0));
         val repository = new TicketRegistrySessionRepository(new DirectObjectProvider<>(registry), new DirectObjectProvider<>(ticketFactory));
 
-        val session = new MapSession();
+        val session = repository.createSession();
         session.setAttribute(FindByIndexNameSessionRepository.PRINCIPAL_NAME_INDEX_NAME, "casuser");
         repository.save(session);
-        val other = new MapSession();
+        val other = repository.createSession();
         other.setAttribute(FindByIndexNameSessionRepository.PRINCIPAL_NAME_INDEX_NAME, "someone");
         repository.save(other);
         val captor = ArgumentCaptor.forClass(Ticket.class);
@@ -197,7 +194,7 @@ class TicketRegistrySessionRepositoryTests {
 
     @Test
     void verifySaveKeepsPropertiesOfSharedTicket() throws Throwable {
-        val session = new MapSession();
+        val session = sessionRepository.createSession();
         session.setAttribute("roles", new ArrayList<>(List.of("admin")));
         session.setAttribute("locale", "en");
         sessionRepository.save(session);
@@ -215,6 +212,34 @@ class TicketRegistrySessionRepositoryTests {
         assertEquals(Set.of("roles", "theme"), foundSession.getAttributeNames());
         assertEquals(List.of("admin"), foundSession.getAttribute("roles"));
         assertEquals("dark", foundSession.getAttribute("theme"));
+    }
+
+    /**
+     * Requests that load the same session at the same time, such as a page and the resources it loads, keep what the
+     * others stored: a request that changed no attribute does not write the session, and one that did writes only those
+     * attributes. The resource requests here load the session before the page stores its flow execution and save it after.
+     */
+    @Test
+    void verifySaveKeepsAttributesStoredByOtherRequests() {
+        val session = sessionRepository.createSession();
+        session.setAttribute("webflowConversationContainer", "login form");
+        sessionRepository.save(session);
+
+        val resourceRequest = Objects.requireNonNull(sessionRepository.findById(session.getId()));
+        val themeRequest = Objects.requireNonNull(sessionRepository.findById(session.getId()));
+        val pageRequest = Objects.requireNonNull(sessionRepository.findById(session.getId()));
+        pageRequest.setAttribute("webflowConversationContainer", "login form with its flow execution");
+        sessionRepository.save(pageRequest);
+
+        resourceRequest.setLastAccessedTime(Instant.now());
+        sessionRepository.save(resourceRequest);
+        themeRequest.setAttribute("theme", "dark");
+        sessionRepository.save(themeRequest);
+
+        val foundSession = Objects.requireNonNull(sessionRepository.findById(session.getId()));
+        assertEquals("login form with its flow execution", foundSession.getAttribute("webflowConversationContainer"));
+        assertEquals("dark", foundSession.getAttribute("theme"));
+        assertTrue(pageRequest.getChangedAttributeNames().isEmpty());
     }
 
     /**
@@ -238,7 +263,7 @@ class TicketRegistrySessionRepositoryTests {
         sessionRepository.deleteById(foreign.getId());
         assertNotNull(ticketRegistry.getTicket(foreign.getId()));
 
-        val session = new MapSession();
+        val session = sessionRepository.createSession();
         session.setAttribute(FindByIndexNameSessionRepository.PRINCIPAL_NAME_INDEX_NAME, principal);
         sessionRepository.save(session);
         assertNotNull(sessionRepository.findById(session.getId()));

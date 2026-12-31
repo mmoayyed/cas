@@ -11,6 +11,8 @@ import org.apereo.cas.ticket.registry.TicketRegistryQueryCriteria;
 import org.apereo.cas.util.EncodingUtils;
 import org.apereo.cas.util.function.FunctionUtils;
 import org.apereo.cas.util.serialization.SerializationUtils;
+import lombok.RequiredArgsConstructor;
+import lombok.Setter;
 import lombok.extern.slf4j.Slf4j;
 import lombok.val;
 import org.jspecify.annotations.NonNull;
@@ -20,9 +22,10 @@ import org.springframework.session.DelegatingIndexResolver;
 import org.springframework.session.FindByIndexNameSessionRepository;
 import org.springframework.session.IndexResolver;
 import org.springframework.session.MapSession;
-import org.springframework.session.MapSessionRepository;
 import org.springframework.session.PrincipalNameIndexResolver;
 import org.springframework.session.Session;
+import org.springframework.session.SessionIdGenerator;
+import org.springframework.session.UuidSessionIdGenerator;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
@@ -37,13 +40,17 @@ import org.springframework.transaction.annotation.Transactional;
  * tickets that carry it are found, listed or deleted as sessions: the session cookie is not signed, so the id it names may be
  * that of any other transient session ticket, which must neither be read as the caller's session nor deleted when the
  * session is invalidated.
+ * Saving a session writes only the attributes its request set or removed, merged into those already stored, and a session
+ * whose attributes did not change is not written at all, so requests that load the same session at the same time, such as
+ * a page and its resources, keep what the others stored (see {@link TicketRegistrySession}).
  *
  * @author Misagh Moayyed
  * @since 7.3.0
  */
 @Slf4j
 @Transactional(transactionManager = TicketRegistry.TICKET_TRANSACTION_MANAGER)
-public class TicketRegistrySessionRepository extends MapSessionRepository implements FindByIndexNameSessionRepository<MapSession> {
+@RequiredArgsConstructor
+public class TicketRegistrySessionRepository implements FindByIndexNameSessionRepository<TicketRegistrySession> {
     private static final String ATTRIBUTES_PROPERTY = "attributes";
 
     private static final String SESSION_PROPERTY = "httpSession";
@@ -51,20 +58,38 @@ public class TicketRegistrySessionRepository extends MapSessionRepository implem
     private final IndexResolver<Session> indexResolver = new DelegatingIndexResolver<>(new PrincipalNameIndexResolver<>());
 
     private final ObjectProvider<TicketRegistry> ticketRegistry;
+
     private final ObjectProvider<TicketFactory> ticketFactory;
 
-    public TicketRegistrySessionRepository(final ObjectProvider<TicketRegistry> ticketRegistry,
-                                           final ObjectProvider<TicketFactory> ticketFactory) {
-        super(new ConcurrentHashMap<>());
-        this.ticketRegistry = ticketRegistry;
-        this.ticketFactory = ticketFactory;
-    }
+    @Setter
+    private SessionIdGenerator sessionIdGenerator = UuidSessionIdGenerator.getInstance();
+
+    @Setter
+    private Duration defaultMaxInactiveInterval = Duration.ofSeconds(MapSession.DEFAULT_MAX_INACTIVE_INTERVAL_SECONDS);
 
     @Override
-    public void save(final MapSession session) {
+    public TicketRegistrySession createSession() {
+        val session = new MapSession(sessionIdGenerator);
+        session.setMaxInactiveInterval(defaultMaxInactiveInterval);
+        return new TicketRegistrySession(session, false);
+    }
+
+    /**
+     * Save the session. A session whose id changed is stored whole under its new id. A stored session is written only
+     * when its request set or removed attributes, and then only those are merged into the attributes stored for it.
+     *
+     * @param session the session
+     */
+    @Override
+    public void save(final TicketRegistrySession session) {
         FunctionUtils.doUnchecked(_ -> {
-            if (!session.getId().equals(session.getOriginalId())) {
+            val idChanged = !session.getId().equals(session.getOriginalId());
+            if (idChanged) {
                 deleteById(session.getOriginalId());
+            }
+            if (session.isStored() && !idChanged && session.getChangedAttributeNames().isEmpty()) {
+                LOGGER.trace("Session [{}] has no changed attributes to save", session.getId());
+                return;
             }
             val ticketId = TransientSessionTicketFactory.normalizeTicketId(session.getId());
             val storedTicket = storeSession(session, ticketId);
@@ -72,25 +97,32 @@ public class TicketRegistrySessionRepository extends MapSessionRepository implem
                 LOGGER.trace("Session [{}] is stored as [{}]", ticketId, storedTicket.getId());
                 session.setId(storedTicket.getId());
             }
+            session.markStored();
         });
     }
 
-    private Ticket storeSession(final MapSession session, final String ticketId) throws Exception {
+    private Ticket storeSession(final TicketRegistrySession session, final String ticketId) throws Exception {
         try {
             val currentTicket = ticketRegistry.getObject().getTicket(ticketId, TransientSessionTicket.class);
-            currentTicket.getProperties().putAll(convertSessionAttributes(session));
-            LOGGER.trace("Updating session [{}] with properties [{}]", currentTicket.getId(), currentTicket);
+            val attributes = readAttributes(currentTicket);
+            session.getChangedAttributeNames().forEach(name -> Optional.ofNullable(session.<Serializable>getAttribute(name))
+                .ifPresentOrElse(value -> attributes.put(name, value), () -> attributes.remove(name)));
+            currentTicket.getProperties().putAll(convertSessionAttributes(session, attributes));
+            LOGGER.trace("Updating session [{}] with attributes [{}]", currentTicket.getId(), session.getChangedAttributeNames());
             return Objects.requireNonNull(ticketRegistry.getObject().updateTicket(currentTicket), () -> "Unable to update session " + ticketId);
         } catch (final InvalidTicketException e) {
             val factory = (TransientSessionTicketFactory) ticketFactory.getObject().get(TransientSessionTicket.class);
-            val ticket = factory.create(ticketId, convertSessionAttributes(session));
+            val attributes = new LinkedHashMap<String, Serializable>();
+            session.getAttributeNames().forEach(name -> Optional.ofNullable(session.<Serializable>getAttribute(name))
+                .ifPresent(value -> attributes.put(name, value)));
+            val ticket = factory.create(ticketId, convertSessionAttributes(session, attributes));
             LOGGER.trace("Saving session [{}] with properties [{}]", ticket.getId(), ticket);
             return Objects.requireNonNull(ticketRegistry.getObject().addTicket(ticket), () -> "Unable to store session " + ticketId);
         }
     }
 
     @Override
-    public @Nullable MapSession findById(final String id) {
+    public @Nullable TicketRegistrySession findById(final String id) {
         return findSessionTicket(id).map(TicketRegistrySessionRepository::convertTicketToSession).orElse(null);
     }
 
@@ -113,18 +145,23 @@ public class TicketRegistrySessionRepository extends MapSessionRepository implem
         return ticket != null && Boolean.parseBoolean(Objects.toString(ticket.getProperties().get(SESSION_PROPERTY), null));
     }
 
-    private static @NonNull MapSession convertTicketToSession(final TransientSessionTicket ticket) {
+    private static @NonNull TicketRegistrySession convertTicketToSession(final TransientSessionTicket ticket) {
         val newSession = new MapSession(ticket.getId());
         newSession.setCreationTime(toInstant(ticket.getProperties().get("creationTime")));
         newSession.setLastAccessedTime(toInstant(ticket.getProperties().get("lastAccessedTime")));
-        val attributes = ticket.getProperties().get(ATTRIBUTES_PROPERTY);
-        if (attributes != null) {
-            val decoded = EncodingUtils.decodeBase64(attributes.toString());
-            val sessionAttributes = (Map<String, Serializable>) SerializationUtils.deserialize(decoded, Map.class);
-            sessionAttributes.forEach(newSession::setAttribute);
-        }
+        readAttributes(ticket).forEach(newSession::setAttribute);
         LOGGER.trace("Found session [{}] with attributes [{}]", newSession.getId(), newSession.getAttributeNames());
-        return newSession;
+        return new TicketRegistrySession(newSession, true);
+    }
+
+    private static Map<String, Serializable> readAttributes(final TransientSessionTicket ticket) {
+        val attributes = new LinkedHashMap<String, Serializable>();
+        val encoded = ticket.getProperties().get(ATTRIBUTES_PROPERTY);
+        if (encoded != null) {
+            val decoded = EncodingUtils.decodeBase64(encoded.toString());
+            attributes.putAll((Map<String, Serializable>) SerializationUtils.deserialize(decoded, Map.class));
+        }
+        return attributes;
     }
 
     private static Instant toInstant(final @Nullable Object value) {
@@ -155,7 +192,7 @@ public class TicketRegistrySessionRepository extends MapSessionRepository implem
      * @return the sessions by id
      */
     @Override
-    public Map findByIndexNameAndIndexValue(final String indexName, final String indexValue) {
+    public Map<String, TicketRegistrySession> findByIndexNameAndIndexValue(final String indexName, final String indexValue) {
         val criteria = TicketRegistryQueryCriteria.builder()
             .type(TransientSessionTicket.PREFIX)
             .decode(true)
@@ -167,10 +204,19 @@ public class TicketRegistrySessionRepository extends MapSessionRepository implem
             .filter(TicketRegistrySessionRepository::isSessionTicket)
             .filter(ticket -> indexValue.equals(ticket.getProperty(indexName, String.class)))
             .map(TicketRegistrySessionRepository::convertTicketToSession)
-            .collect(Collectors.toMap(MapSession::getId, Function.identity()));
+            .collect(Collectors.toMap(TicketRegistrySession::getId, Function.identity()));
     }
 
-    private Map<String, Object> convertSessionAttributes(final MapSession session) {
+    /**
+     * The properties of the ticket that keeps the session: its times and identifiers, the session marker, the principal
+     * name index and the attributes to keep, serialized together as text.
+     *
+     * @param session    the session
+     * @param attributes the attributes to keep
+     * @return the ticket properties
+     */
+    private Map<String, Object> convertSessionAttributes(final TicketRegistrySession session,
+                                                         final Map<String, Serializable> attributes) {
         val properties = new LinkedHashMap<String, Object>();
         properties.put("lastAccessedTime", session.getLastAccessedTime().toString());
         properties.put("creationTime", session.getCreationTime().toString());
@@ -178,19 +224,13 @@ public class TicketRegistrySessionRepository extends MapSessionRepository implem
         properties.put("id", session.getId());
         properties.put(SESSION_PROPERTY, Boolean.TRUE.toString());
 
+        val indexedSession = new MapSession(session.getId());
+        attributes.forEach(indexedSession::setAttribute);
         val principalName = this.indexResolver
-            .resolveIndexesFor(session)
+            .resolveIndexesFor(indexedSession)
             .get(FindByIndexNameSessionRepository.PRINCIPAL_NAME_INDEX_NAME);
         properties.put(FindByIndexNameSessionRepository.PRINCIPAL_NAME_INDEX_NAME, principalName);
-
-        val sessionAttributes = new LinkedHashMap<String, Serializable>();
-        session.getAttributeNames().forEach(name -> {
-            val value = (Serializable) session.getAttribute(name);
-            if (value != null) {
-                sessionAttributes.put(name, value);
-            }
-        });
-        properties.put(ATTRIBUTES_PROPERTY, SerializationUtils.serializeBase64(sessionAttributes));
+        properties.put(ATTRIBUTES_PROPERTY, SerializationUtils.serializeBase64(new LinkedHashMap<>(attributes)));
         return properties;
     }
 }

@@ -23,6 +23,16 @@ Session stores kept on the ticket registry, and their limits with the stateless 
   an expired one (the bean passes the transient session ticket lifetime) or one that cannot be decoded, and restores
   nothing. Values must be `Serializable`; the store throws on others rather than dropping them.
 
+## HTTP sessions in the ticket registry
+
+- `TicketRegistrySessionRepository` keeps Spring Session HTTP sessions in transient session tickets. Its sessions are
+  `TicketRegistrySession`s, which record the attributes a request set or removed: saving merges only those into the
+  stored attributes and skips sessions with no changes. Writing whole sessions let the resource requests of a page,
+  which load the session before webflow stores the flow execution (after rendering), overwrite it; the login POST then
+  failed with "problem restoring the flow execution" (`http-session-ticket-registry`). A value changed in place must be
+  set again to be saved, as with Spring Session's own repositories. Session tickets expire a fixed time after creation,
+  so skipping unchanged saves does not shorten them.
+
 ## Browser storage cookie fallback
 
 - `BROWSER_STORAGE` state (Duo Universal Prompt, SAML IdP, stateless ticket registry, account profile) goes through the

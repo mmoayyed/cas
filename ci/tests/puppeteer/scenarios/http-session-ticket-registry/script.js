@@ -70,16 +70,19 @@ async function verifyOtherTransientSessionTicketsAreNotSessions(page) {
     assert.equal(JSON.stringify(kept.properties), properties);
 
     await cas.log("A session cookie that names the ticket starts a new session and leaves the ticket as it was");
+    await cas.log("Without a single sign-on session, so that the login form starts a flow and with it a session");
     const forged = Buffer.from(ticketId, "utf8").toString("base64");
+    await page.deleteCookie({name: "TGC", url: "https://localhost:8443/cas/"});
     await page.deleteCookie({name: "SESSION", url: "https://localhost:8443/cas/"});
-    await page.setCookie({name: "SESSION", value: forged, domain: "localhost", path: "/cas/", secure: true, httpOnly: true});
+    await page.setCookie({name: "SESSION", value: forged, url: "https://localhost:8443/cas/", path: "/cas/", secure: true, httpOnly: true});
     await cas.gotoLogin(page);
     await cas.sleep(1000);
-    const sessionCookie = await cas.containsCookie(page, "SESSION");
-    assert(sessionCookie !== null, "A session must be started");
+    const sessionCookies = (await page.cookies("https://localhost:8443/cas/")).filter((cookie) => cookie.name === "SESSION");
+    await cas.log(`Session cookies: ${sessionCookies.map((cookie) => cookie.value).join(", ")}`);
+    const sessionCookie = sessionCookies.find((cookie) => cookie.value !== forged);
+    assert(sessionCookie !== undefined, "A new session must be started rather than the ticket taken over");
     const sessionId = await cas.base64Decode(sessionCookie.value);
     await cas.log(`New session ${sessionId}`);
-    assert.notEqual(sessionCookie.value, forged, "The session cookie must name a new session");
     assert.notEqual(sessionId, ticketId);
     const unchanged = await findTransientSessionTicket(ticketId);
     assert(unchanged !== undefined, "The ticket must be kept");
