@@ -273,7 +273,13 @@ description: "Review and change SAML2 SP and IdP metadata handling (resolvers, M
   finish-logout state) stores the logout request in a transient ticket named by its ID, clears the logout redirect and
   records the response as complete, so the redirect end state leaves the response the logout action wrote alone. It reads
   the SAML request from the redirect address (HTTP-Redirect) or from the posted form fields kept in the logout request's
-  `data` (HTTP-POST); handle both bindings in any change there. `delegated-login-saml2-slo` covers the POST binding.
+  `data` (HTTP-POST); handle both bindings in any change there. The stored request's target is the redirect CAS was
+  about to make (an OpenID Connect client's post-logout redirect with its state, or the service), which the finalize
+  step returns to. `delegated-login-saml2-slo` and `delegated-login-oidc-slo-saml-idp` cover the POST binding.
+- pac4j's `SAML2LogoutActionBuilder` swallows every exception (a warning, or debug with the stack) and answers empty, so
+  a missing logout request in a test says nothing about why. Unit tests build the logout action from the client's
+  builder with a `JEESessionStore` call context, as `DelegatedAuthenticationClientFinishLogoutActionTests` does; running
+  the delegated logout action with the distributed session store captured nothing in a unit test.
 
 ## SAML2 SOAP profiles (ECP, attribute query, artifact resolution)
 

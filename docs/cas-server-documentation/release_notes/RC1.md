@@ -1310,7 +1310,8 @@ The [MCP server](../installation/Admin-MCP-Server.html) offers more tools, promp
 - {: .fixed data-area="authentication"} Logging out with a service after [delegated authentication to a SAML2 identity
   provider](../integration/Delegate-Authentication-SAML2.html) whose logout requests use the POST binding now sends the
   logout request to the identity provider and returns to the service once it answers; CAS used to skip the identity
-  provider and redirect to the service at once.
+  provider and redirect to the service at once. After the identity provider answers, CAS returns to the address the
+  logout was headed for, such as the post-logout redirect of an OpenID Connect client, not only to a service.
 - {: .fixed data-area="operations"} CAS no longer logs warnings at startup about java.time converters it registers for
   MongoDb; the conversions MongoDb actually uses for java.time values are unchanged.
 - {: .new data-area="authentication"} [Risk-based authentication](../authentication/Configuring-RiskBased-Authentication-Calculation.html)
@@ -1363,6 +1364,8 @@ The [MCP server](../installation/Admin-MCP-Server.html) offers more tools, promp
   authentication without credentials of their own now read the attributes of a user with the permissions of that user. Samba
   refuses a second SASL bind on a connection that is signed or sealed, so CAS does not start with such a connection pool for
   LDAP authentication; turn off its connection pooling there.
+- {: .fixed data-area="authentication"} [REST attribute repositories](../integration/Attribute-Resolution-REST.html) call their
+  endpoint with the HTTP method they are configured with; every method other than `GET` used to be sent as a `POST`.
 - {: .changed data-area="project"} Custom code that sends requests with the HTTP utility of CAS no longer needs to close the
   responses, which never held a connection. The operation that closes them does nothing and is deprecated for removal.
 - {: .changed data-area="project"} Internal cleanup replaces older Java constructs with current language features, with no

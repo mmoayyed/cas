@@ -38,6 +38,8 @@ fail_with_diagnostics() {
   echo "$1"
   docker inspect -f 'State: {{.State.Status}}, exit code: {{.State.ExitCode}}, error: {{.State.Error}}' "${OFFA_CONTAINER}" 2>&1
   docker logs --tail 200 "${OFFA_CONTAINER}" 2>&1
+  echo "Listeners on port 443 (OFFA uses host networking):"
+  ss -ltnp 2>/dev/null | grep -E ':443[[:space:]]' || echo "none found"
   return 1
 }
 

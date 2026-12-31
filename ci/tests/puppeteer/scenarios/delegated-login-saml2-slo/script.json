@@ -14,13 +14,6 @@
     
     "--cas.logout.follow-service-redirects=true",
 
-    "--logging.level.org.apereo.cas.web.flow.actions.logout=debug",
-    "--logging.level.org.apereo.cas.web.flow.logout=debug",
-    "--logging.level.org.apereo.cas.pac4j=debug",
-    "--logging.level.org.pac4j.core.profile=debug",
-    "--logging.level.org.pac4j.core.logout=debug",
-    "--logging.level.org.pac4j.saml.logout=debug",
-
     "--cas.authn.pac4j.saml[0].keystore-password=pac4j-demo-passwd",
     "--cas.authn.pac4j.saml[0].private-key-password=pac4j-demo-passwd",
     "--cas.authn.pac4j.saml[0].service-provider-entity-id=cas:apereo:pac4j:saml",

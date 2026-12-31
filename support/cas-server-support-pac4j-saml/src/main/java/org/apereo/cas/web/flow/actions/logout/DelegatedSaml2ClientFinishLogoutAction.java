@@ -109,9 +109,10 @@ public class DelegatedSaml2ClientFinishLogoutAction extends BaseCasWebflowAction
 
                                     val logoutRequestTicketId = TransientSessionTicketFactory.normalizeTicketId(logoutRequest.getID());
                                     val transientFactory = (TransientSessionTicketFactory) ticketFactory.get(TransientSessionTicket.class);
+                                    val deferredLogoutRequest = delegatedClientLogoutRequest.toBuilder().target(logoutRedirect).build();
                                     val transientSessionTicket = transientFactory.create(logoutRequestTicketId,
                                         service,
-                                        Map.of(DelegatedAuthenticationClientLogoutRequest.class.getName(), delegatedClientLogoutRequest)
+                                        Map.of(DelegatedAuthenticationClientLogoutRequest.class.getName(), deferredLogoutRequest)
                                     );
                                     val storedTicket = ticketRegistry.addTicket(transientSessionTicket);
                                     DelegationWebflowUtils.putDelegatedAuthenticationLogoutRequestTicket(requestContext, storedTicket);
@@ -130,8 +131,9 @@ public class DelegatedSaml2ClientFinishLogoutAction extends BaseCasWebflowAction
     /**
      * Find the SAML request of the logout request sent to the identity provider: a query parameter of the address the
      * browser is redirected to with the redirect binding, or a field of the form the browser posts with the POST binding.
-     * The redirect to the service after logout is put off until the identity provider answers that request, and the
-     * response that carries it is left as it is.
+     * The redirect after logout is put off until the identity provider answers that request, and the response that
+     * carries it is left as it is. The address it is kept for is the one CAS was about to redirect to, such as the post
+     * logout redirect of an OpenID Connect client, not only the service CAS logged out from.
      *
      * @param logoutRequest the logout request
      * @return the SAML request, if any

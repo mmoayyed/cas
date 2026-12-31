@@ -12,7 +12,7 @@ import lombok.ToString;
  * @author Misagh Moayyed
  * @since 7.0.0
  */
-@SuperBuilder
+@SuperBuilder(toBuilder = true)
 @Getter
 @ToString
 public class DelegatedAuthenticationClientLogoutRequest implements Serializable {
