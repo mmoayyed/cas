@@ -1368,6 +1368,8 @@ The [MCP server](../installation/Admin-MCP-Server.html) offers more tools, promp
   endpoint with the HTTP method they are configured with; every method other than `GET` used to be sent as a `POST`. They also
   authenticate to endpoints that use `https`, which never received the configured credentials, and no longer take the content of
   an error response for the attributes of the user.
+- {: .fixed data-area="authentication"} Passwords hashed with the glibc `crypt` algorithms are compared exactly. Upper and lower
+  case letters of the stored hash used to count as the same, which accepted slightly more hashes than it should.
 - {: .changed data-area="project"} Custom code that sends requests with the HTTP utility of CAS no longer needs to close the
   responses, which never held a connection. The operation that closes them does nothing and is deprecated for removal.
 - {: .changed data-area="project"} Internal cleanup replaces older Java constructs with current language features, with no

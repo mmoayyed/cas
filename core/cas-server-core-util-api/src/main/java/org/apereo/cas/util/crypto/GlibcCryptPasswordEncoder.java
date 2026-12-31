@@ -9,7 +9,6 @@ import lombok.val;
 import org.apache.commons.codec.digest.Crypt;
 import org.apache.commons.lang3.BooleanUtils;
 import org.apache.commons.lang3.StringUtils;
-import org.apache.commons.lang3.Strings;
 import org.springframework.security.crypto.password.PasswordEncoder;
 
 /**
@@ -55,6 +54,8 @@ public class GlibcCryptPasswordEncoder implements PasswordEncoder {
      * The salt is converted into a two-character string and is stored in the {@code /etc/passwd} file along with the
      * encrypted {@code "password."[10]} In this manner, when you type your password at login time, the same salt is used again.
      * UNIX stores the salt as the first two characters of the encrypted password.
+     * <p>
+     * Upper and lower case letters stand for different values in an encoded password, so the comparison is exact.
      *
      * @param rawPassword     the raw password as it was provided
      * @param encodedPassword the encoded password.
@@ -75,8 +76,8 @@ public class GlibcCryptPasswordEncoder implements PasswordEncoder {
             providedSalt = encodedPassword.substring(0, lastDollarIndex);
             LOGGER.debug("Encoded password uses algorithm [{}]", providedSalt.charAt(1));
         }
-        var encodedRawPassword = Crypt.crypt(rawPassword.toString(), providedSalt);
-        var matched = Strings.CI.equals(encodedRawPassword, encodedPassword);
+        val encodedRawPassword = Crypt.crypt(rawPassword.toString(), providedSalt);
+        val matched = MessageDigest.isEqual(encodedRawPassword.getBytes(StandardCharsets.UTF_8), encodedPassword.getBytes(StandardCharsets.UTF_8));
         val msg = String.format("Provided password does %smatch the encoded password",
             BooleanUtils.toString(matched, StringUtils.EMPTY, "not "));
         LOGGER.debug(msg);

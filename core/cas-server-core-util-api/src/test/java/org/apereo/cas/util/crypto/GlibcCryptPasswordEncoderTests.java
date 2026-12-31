@@ -3,8 +3,11 @@ package org.apereo.cas.util.crypto;
 import module java.base;
 import lombok.extern.slf4j.Slf4j;
 import lombok.val;
+import org.apache.commons.lang3.StringUtils;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import static org.junit.jupiter.api.Assertions.*;
 
 /**
@@ -102,4 +105,18 @@ class GlibcCryptPasswordEncoderTests {
         assertTrue(encoder.matches(PASSWORD_CLEAR, secondHash));
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = {
+        "$6$rounds=1000$df273de606d3609a$|GAPcq.K4jO3KkfusCM7Zr8Cci4qf.jOsWj5hkGBpwRg515bKk93afAXHy/lg.2LPr8ZItHoR3AR5X3XOXndZI0",
+        "$5$rounds=1000$e98244bb01b64f47$|2qphrK8axtGjgmCJFYwaH7czw5iK9feLl7tKjyTlDy0",
+        "$1$c4676fd0$|HOHZ2CYp45lZAAQyvF4C21",
+        "aB|4fMcNOggJoQ"
+    })
+    void verifyHashIsCaseSensitive(final String saltAndHash) {
+        val encoder = new GlibcCryptPasswordEncoder("SHA-512", 0, null);
+        val salt = StringUtils.substringBefore(saltAndHash, "|");
+        val hash = StringUtils.substringAfter(saltAndHash, "|");
+        assertTrue(encoder.matches(PASSWORD_CLEAR, salt + hash));
+        assertFalse(encoder.matches(PASSWORD_CLEAR, salt + StringUtils.swapCase(hash)));
+    }
 }
