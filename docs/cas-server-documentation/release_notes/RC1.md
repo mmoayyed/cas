@@ -1365,7 +1365,9 @@ The [MCP server](../installation/Admin-MCP-Server.html) offers more tools, promp
   refuses a second SASL bind on a connection that is signed or sealed, so CAS does not start with such a connection pool for
   LDAP authentication; turn off its connection pooling there.
 - {: .fixed data-area="authentication"} [REST attribute repositories](../integration/Attribute-Resolution-REST.html) call their
-  endpoint with the HTTP method they are configured with; every method other than `GET` used to be sent as a `POST`.
+  endpoint with the HTTP method they are configured with; every method other than `GET` used to be sent as a `POST`. They also
+  authenticate to endpoints that use `https`, which never received the configured credentials, and no longer take the content of
+  an error response for the attributes of the user.
 - {: .changed data-area="project"} Custom code that sends requests with the HTTP utility of CAS no longer needs to close the
   responses, which never held a connection. The operation that closes them does nothing and is deprecated for removal.
 - {: .changed data-area="project"} Internal cleanup replaces older Java constructs with current language features, with no

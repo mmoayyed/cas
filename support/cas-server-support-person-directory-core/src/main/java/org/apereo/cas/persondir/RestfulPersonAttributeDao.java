@@ -23,12 +23,15 @@ import org.apache.hc.core5.http.HttpHost;
 import org.apache.hc.core5.net.URIBuilder;
 import org.jspecify.annotations.Nullable;
 import org.springframework.http.HttpMethod;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.HttpStatusCode;
 import tools.jackson.databind.ObjectMapper;
 
 /**
  * Provides the ability to contact a URL resource to ask for attributes.
  * Sends the request with the configured method, {@code GET} by default, and provides the username in form of a parameter.
- * The response is expected to be a JSON map.
+ * The response is expected to be a JSON map. A {@code 404} means that the person is unknown, and any other status that is
+ * not successful is an error.
  *
  * @author Misagh Moayyed
  * @since 7.1.0
@@ -60,7 +63,7 @@ public class RestfulPersonAttributeDao extends BasePersonAttributeDao {
             if (StringUtils.isNotBlank(this.basicAuthUsername) && StringUtils.isNotBlank(this.basicAuthPassword)) {
                 val provider = new BasicCredentialsProvider();
                 val credentials = new UsernamePasswordCredentials(this.basicAuthUsername, this.basicAuthPassword.toCharArray());
-                provider.setCredentials(new AuthScope(new HttpHost(uriBuilder.getHost())), credentials);
+                provider.setCredentials(new AuthScope(new HttpHost(uriBuilder.getScheme(), uriBuilder.getHost())), credentials);
                 builder.setDefaultCredentialsProvider(provider);
             }
             
@@ -73,6 +76,13 @@ public class RestfulPersonAttributeDao extends BasePersonAttributeDao {
             this.headers.forEach(request::addHeader);
             
             try (val client = builder.build(); val response = client.execute(request, HttpRequestUtils.HTTP_CLIENT_RESPONSE_HANDLER)) {
+                val status = HttpStatusCode.valueOf(response.getCode());
+                if (status.isSameCodeAs(HttpStatus.NOT_FOUND)) {
+                    return null;
+                }
+                if (!status.is2xxSuccessful()) {
+                    throw new IllegalStateException("Attribute repository on %s responded with status %s".formatted(uri.getHost(), status.value()));
+                }
                 val attributes = MAPPER.readValue(response.getEntity().getContent(), Map.class);
                 return new SimplePersonAttributes(uid, PersonAttributeDao.stuffAttributesIntoList(attributes));
             }

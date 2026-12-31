@@ -23,6 +23,10 @@ to be a JSON map as such:
 }
 ```
 
+A `404` status code means that the user is unknown to the repository. Any other status code outside the `2xx` range is an error,
+which is logged and skipped or fails the attempt, depending on how CAS is set up to recover from failing repositories.
+Attributes are only read from a successful response.
+
 ## Multitenancy
 
 Configuration settings for REST attribute resolution can be specified in a multitenant environment.

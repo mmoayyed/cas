@@ -6,7 +6,11 @@ import org.apereo.cas.authentication.principal.attribute.PersonAttributeDao;
 import org.apereo.cas.persondir.RestfulPersonAttributeDao;
 import org.apereo.cas.test.CasTestExtension;
 import org.apereo.cas.util.MockWebServer;
+import com.sun.net.httpserver.BasicAuthenticator;
+import com.sun.net.httpserver.HttpsConfigurator;
+import com.sun.net.httpserver.HttpsServer;
 import lombok.val;
+import org.apache.hc.core5.ssl.SSLContexts;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Tag;
@@ -15,12 +19,17 @@ import org.junit.jupiter.api.TestInstance;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.core.io.ByteArrayResource;
+import org.springframework.core.io.ClassPathResource;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.Mockito.*;
 
 /**
  * This is {@link RestfulPersonAttributeDaoTests}.
@@ -103,5 +112,72 @@ class RestfulPersonAttributeDaoTests {
             assertEquals("casuser", dao.getPerson("casuser").getAttributeValue("name"));
         }
         assertEquals(List.of(expectedMethod + " /users?username=casuser HTTP/1.1"), requestLines);
+    }
+
+    @ParameterizedTest
+    @EnumSource(value = HttpStatus.class, names = {"BAD_REQUEST", "UNAUTHORIZED", "FORBIDDEN", "INTERNAL_SERVER_ERROR"})
+    void verifyErrorIsNotReadAsAttributes(final HttpStatus status) {
+        try (val server = new MockWebServer("{\"error\": \"failed\"}", status)) {
+            server.start();
+            val dao = new RestfulPersonAttributeDao();
+            dao.setUrl("http://localhost:%s".formatted(server.getPort()));
+            val error = assertThrows(IllegalArgumentException.class, () -> dao.getPerson("casuser"));
+            assertTrue(error.getMessage().contains(String.valueOf(status.value())));
+        }
+    }
+
+    @Test
+    void verifyUnknownPerson() {
+        try (val server = new MockWebServer("{\"error\": \"unknown\"}", HttpStatus.NOT_FOUND)) {
+            server.start();
+            val dao = new RestfulPersonAttributeDao();
+            dao.setUrl("http://localhost:%s".formatted(server.getPort()));
+            assertNull(dao.getPerson("casuser"));
+            assertTrue(dao.getPeople(Map.of("username", "casuser")).isEmpty());
+        }
+    }
+
+    /**
+     * The credentials answer the challenge of the server over TLS too. The test certificate has expired, so the client
+     * gets an SSL context that accepts it.
+     */
+    @Test
+    void verifyBasicAuthenticationOverTls() throws Throwable {
+        val password = "changeit".toCharArray();
+        val keystore = KeyStore.getInstance("JKS");
+        try (val input = new ClassPathResource("localhost.keystore").getInputStream()) {
+            keystore.load(input, password);
+        }
+        val keyManagers = KeyManagerFactory.getInstance(KeyManagerFactory.getDefaultAlgorithm());
+        keyManagers.init(keystore, password);
+        val serverContext = SSLContext.getInstance("TLS");
+        serverContext.init(keyManagers.getKeyManagers(), null, null);
+        val clientContext = SSLContexts.custom().loadTrustMaterial((_, _) -> true).build();
+
+        val server = HttpsServer.create(new InetSocketAddress(InetAddress.getLoopbackAddress(), 0), 0);
+        server.setHttpsConfigurator(new HttpsConfigurator(serverContext));
+        server.createContext("/", exchange -> {
+            val body = "{\"name\": \"casuser\"}".getBytes(StandardCharsets.UTF_8);
+            exchange.getResponseHeaders().set(HttpHeaders.CONTENT_TYPE, MediaType.APPLICATION_JSON_VALUE);
+            exchange.sendResponseHeaders(HttpStatus.OK.value(), body.length);
+            exchange.getResponseBody().write(body);
+            exchange.close();
+        }).setAuthenticator(new BasicAuthenticator("cas") {
+            @Override
+            public boolean checkCredentials(final String username, final String secret) {
+                return "username".equals(username) && "psw".equals(secret);
+            }
+        });
+        server.start();
+        try (val contexts = mockStatic(SSLContexts.class)) {
+            contexts.when(SSLContexts::createDefault).thenReturn(clientContext);
+            val dao = new RestfulPersonAttributeDao();
+            dao.setUrl("https://localhost:%s".formatted(server.getAddress().getPort()));
+            dao.setBasicAuthUsername("username");
+            dao.setBasicAuthPassword("psw");
+            assertEquals("casuser", dao.getPerson("casuser").getAttributeValue("name"));
+        } finally {
+            server.stop(0);
+        }
     }
 }
