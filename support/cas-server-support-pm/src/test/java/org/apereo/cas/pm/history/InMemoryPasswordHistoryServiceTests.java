@@ -18,6 +18,7 @@ import org.apereo.cas.config.CasCoreWebflowAutoConfiguration;
 import org.apereo.cas.config.CasPasswordManagementAutoConfiguration;
 import org.apereo.cas.pm.PasswordChangeRequest;
 import org.apereo.cas.pm.PasswordHistoryService;
+import org.apereo.cas.pm.impl.history.InMemoryPasswordHistoryService;
 import org.apereo.cas.test.CasTestExtension;
 import org.apereo.cas.util.spring.boot.SpringBootTestAutoConfigurations;
 import lombok.val;
@@ -78,5 +79,32 @@ class InMemoryPasswordHistoryServiceTests {
 
         passwordHistoryService.remove("casuser");
         assertTrue(passwordHistoryService.fetch("casuser").isEmpty());
+    }
+
+    @Test
+    void verifySimultaneousPasswordChanges() throws Throwable {
+        val service = new InMemoryPasswordHistoryService();
+        val users = 32;
+        val changesPerUser = 100;
+        val start = new CyclicBarrier(users);
+        try (val executor = Executors.newFixedThreadPool(users)) {
+            val results = IntStream.range(0, users)
+                .mapToObj(user -> executor.submit(() -> {
+                    start.await();
+                    for (var i = 0; i < changesPerUser; i++) {
+                        val password = "Password%d".formatted(i).toCharArray();
+                        val request = new PasswordChangeRequest("user%d".formatted(user), null, password, password);
+                        assertFalse(service.exists(request));
+                        assertTrue(service.store(request));
+                        assertTrue(service.exists(request));
+                    }
+                    return service.fetch("user%d".formatted(user)).size();
+                }))
+                .toList();
+            for (val result : results) {
+                assertEquals(changesPerUser, result.get());
+            }
+        }
+        assertEquals(users * changesPerUser, service.fetchAll().size());
     }
 }

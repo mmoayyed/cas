@@ -1376,6 +1376,8 @@ The [MCP server](../installation/Admin-MCP-Server.html) offers more tools, promp
   address in the JSON store of [password management](../password_management/Password-Management-JSON.html), or a broker
   whose name has an underscore in the cluster view of the
   [Pulsar ticket registry](../ticketing/Pulsar-Ticket-Registry.html).
+- {: .fixed data-area="authentication"} Password changes by several users at the same moment no longer fail now and then when
+  [password history](../password_management/Password-Management-History.html) is kept in memory.
 - {: .changed data-area="project"} Custom code that sends requests with the HTTP utility of CAS no longer needs to close the
   responses, which never held a connection. The operation that closes them does nothing and is deprecated for removal.
 - {: .changed data-area="project"} Internal cleanup replaces older Java constructs with current language features, with no

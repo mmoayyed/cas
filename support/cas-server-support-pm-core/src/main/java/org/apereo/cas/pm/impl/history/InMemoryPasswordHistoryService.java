@@ -7,12 +7,13 @@ import org.apache.commons.lang3.Strings;
 
 /**
  * This is {@link InMemoryPasswordHistoryService}.
+ * The history is shared by all requests, so users may read and change it at the same time.
  *
  * @author Misagh Moayyed
  * @since 6.1.0
  */
 public class InMemoryPasswordHistoryService extends BasePasswordHistoryService {
-    private final List<PasswordHistoryEntity> history = new ArrayList<>();
+    private final Collection<PasswordHistoryEntity> history = new ConcurrentLinkedQueue<>();
 
     @Override
     public boolean exists(final PasswordChangeRequest changeRequest) {
