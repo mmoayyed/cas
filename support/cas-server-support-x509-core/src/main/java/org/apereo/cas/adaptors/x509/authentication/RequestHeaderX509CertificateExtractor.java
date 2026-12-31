@@ -6,6 +6,7 @@ import org.apereo.cas.util.crypto.CertUtils;
 import lombok.extern.slf4j.Slf4j;
 import lombok.val;
 import org.apache.commons.lang3.StringUtils;
+import org.apache.commons.lang3.Strings;
 import jakarta.servlet.http.HttpServletRequest;
 import java.security.cert.X509Certificate;
 
@@ -104,7 +105,7 @@ public record RequestHeaderX509CertificateExtractor(String sslClientCertHeader) 
             return null;
         }
 
-        if ("(null)".equalsIgnoreCase(certHeaderValue)) {
+        if (Strings.CI.equals("(null)", certHeaderValue)) {
             return null;
         }
         return StringUtils.trim(certHeaderValue);

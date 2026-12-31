@@ -1812,7 +1812,7 @@ public class WebUtils {
         return parameters
             .entrySet()
             .stream()
-            .filter(param -> param.getKey().equalsIgnoreCase(BrowserStorage.PARAMETER_BROWSER_STORAGE))
+            .filter(param -> Strings.CI.equals(param.getKey(), BrowserStorage.PARAMETER_BROWSER_STORAGE))
             .map(Map.Entry::getValue)
             .filter(StringUtils::isNotBlank)
             .findFirst()

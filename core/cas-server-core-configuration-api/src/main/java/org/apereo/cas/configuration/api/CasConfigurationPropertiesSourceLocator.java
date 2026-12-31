@@ -4,6 +4,7 @@ import module java.base;
 import org.apereo.cas.configuration.loader.CasConfigurationPropertiesLoader;
 import org.apereo.cas.configuration.support.RelaxedPropertyNames;
 import lombok.val;
+import org.apache.commons.lang3.Strings;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -86,7 +87,7 @@ public interface CasConfigurationPropertiesSourceLocator {
      */
     static @Nullable File getStandaloneProfileConfigurationDirectory(final Environment environment) {
         if (environment.getActiveProfiles().length > 0
-            && Arrays.stream(environment.getActiveProfiles()).allMatch(profile -> profile.equalsIgnoreCase(PROFILE_NONE))) {
+            && Arrays.stream(environment.getActiveProfiles()).allMatch(profile -> Strings.CI.equals(profile, PROFILE_NONE))) {
             LOGGER.info("Standalone configuration directory processing is skipped for profile [{}]", PROFILE_NONE);
             return null;
         }

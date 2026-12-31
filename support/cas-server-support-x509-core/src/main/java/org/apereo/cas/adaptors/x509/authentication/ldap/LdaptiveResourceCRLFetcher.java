@@ -8,6 +8,7 @@ import org.apereo.cas.util.LoggingUtils;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import lombok.val;
+import org.apache.commons.lang3.Strings;
 import org.ldaptive.ConnectionConfig;
 import org.ldaptive.ConnectionFactory;
 import org.ldaptive.DefaultConnectionFactory;
@@ -144,7 +145,7 @@ public class LdaptiveResourceCRLFetcher extends ResourceCRLFetcher {
      */
     protected ConnectionFactory prepareConnectionFactory(final String ldapURL) {
         val config = ConnectionConfig.copy(this.connectionConfig);
-        if (!config.getLdapUrl().equalsIgnoreCase(ldapURL)) {
+        if (!Strings.CI.equals(config.getLdapUrl(), ldapURL)) {
             config.setConnectionInitializers();
         }
         config.setLdapUrl(ldapURL);

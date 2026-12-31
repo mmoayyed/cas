@@ -10,6 +10,7 @@ import lombok.NoArgsConstructor;
 import lombok.val;
 import org.apache.commons.lang3.BooleanUtils;
 import org.apache.commons.lang3.StringUtils;
+import org.apache.commons.lang3.Strings;
 import org.springframework.context.ApplicationContext;
 import org.springframework.core.env.PropertyResolver;
 
@@ -163,7 +164,7 @@ class CompoundCondition implements BeanCondition {
                 }
                 val result = resolvePropertyValue(propertyResolver, condition);
                 if (condition.getHavingValue() != null) {
-                    return condition.getHavingValue().toString().equalsIgnoreCase(result);
+                    return Strings.CI.equals(condition.getHavingValue().toString(), result);
                 }
                 if (condition.isUrl() && StringUtils.isNotBlank(result)) {
                     return RegexUtils.find("^https*:\\/\\/.+", result);

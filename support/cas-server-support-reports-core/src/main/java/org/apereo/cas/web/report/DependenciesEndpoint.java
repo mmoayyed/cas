@@ -15,6 +15,7 @@ import lombok.extern.slf4j.Slf4j;
 import lombok.val;
 import org.apache.commons.io.IOUtils;
 import org.apache.commons.lang3.StringUtils;
+import org.apache.commons.lang3.Strings;
 import org.apache.hc.core5.http.HttpEntityContainer;
 import org.jspecify.annotations.Nullable;
 import org.springframework.boot.actuate.endpoint.Access;
@@ -262,7 +263,7 @@ public class DependenciesEndpoint extends BaseCasRestActuatorEndpoint {
         val classLoader = Thread.currentThread().getContextClassLoader();
         if (classLoader instanceof URLClassLoader urlClassLoader) {
             for (val url : urlClassLoader.getURLs()) {
-                if ("file".equalsIgnoreCase(url.getProtocol())) {
+                if (Strings.CI.equals("file", url.getProtocol())) {
                     scanJarPath(Paths.get(url.getPath()), dependencies);
                 }
             }

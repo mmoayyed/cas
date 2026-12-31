@@ -8,6 +8,7 @@ import org.apereo.cas.authentication.principal.Service;
 import lombok.extern.slf4j.Slf4j;
 import lombok.val;
 import org.apache.commons.lang3.StringUtils;
+import org.apache.commons.lang3.Strings;
 
 /**
  * This is {@link PasswordlessTokenAuthenticationHandler}.
@@ -30,7 +31,7 @@ public class PasswordlessTokenAuthenticationHandler extends AbstractPreAndPostPr
     protected AuthenticationHandlerExecutionResult doAuthentication(final Credential credential, final Service service) throws Throwable {
         val otc = (PasswordlessTokenCredential) credential;
         val passed = passwordlessTokenRepository.findToken(otc.getId())
-            .filter(token -> StringUtils.isNotBlank(token.getToken()) && token.getToken().equalsIgnoreCase(otc.getPassword()))
+            .filter(token -> StringUtils.isNotBlank(token.getToken()) && Strings.CI.equals(token.getToken(), otc.getPassword()))
             .isPresent();
         if (passed) {
             val principal = principalFactory.createPrincipal(otc.getId());

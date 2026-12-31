@@ -11,6 +11,7 @@ import org.apereo.cas.web.flow.DelegatedClientIdentityProviderAuthorizer;
 import org.apereo.cas.web.support.ArgumentExtractor;
 import lombok.RequiredArgsConstructor;
 import lombok.val;
+import org.apache.commons.lang3.Strings;
 import org.jooq.lambda.Unchecked;
 import org.pac4j.core.util.InitializableObject;
 import org.pac4j.jee.context.JEEContext;
@@ -76,7 +77,7 @@ public class DefaultSamlIdentityProviderDiscoveryFeedService implements SamlIden
             .filter(SAML2Client.class::isInstance)
             .map(SAML2Client.class::cast)
             .peek(InitializableObject::init)
-            .filter(c -> c.getIdentityProviderResolvedEntityId().equalsIgnoreCase(idp.getEntityID()))
+            .filter(c -> Strings.CI.equals(c.getIdentityProviderResolvedEntityId(), idp.getEntityID()))
             .findFirst()
             .orElseThrow(() -> new IllegalArgumentException("No SAML identity provider found for entity ID: " + entityID));
 

@@ -6,6 +6,7 @@ import lombok.experimental.UtilityClass;
 import lombok.extern.slf4j.Slf4j;
 import lombok.val;
 import org.apache.commons.lang3.ClassUtils;
+import org.apache.commons.lang3.Strings;
 import java.lang.annotation.Annotation;
 import static org.springframework.util.ClassUtils.resolveClassName;
 
@@ -121,7 +122,7 @@ public class ReflectionUtils {
             return scanResult
                 .getAllClasses()
                 .stream()
-                .filter(classInfo -> classInfo.getSimpleName().equalsIgnoreCase(simpleName))
+                .filter(classInfo -> Strings.CI.equals(classInfo.getSimpleName(), simpleName))
                 .findFirst()
                 .map(info -> resolveClassName(info.getName(), Thread.currentThread().getContextClassLoader()));
         }

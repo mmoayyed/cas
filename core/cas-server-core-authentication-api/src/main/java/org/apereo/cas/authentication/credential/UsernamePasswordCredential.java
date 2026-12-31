@@ -13,6 +13,7 @@ import lombok.ToString;
 import lombok.val;
 import org.apache.commons.lang3.ArrayUtils;
 import org.apache.commons.lang3.StringUtils;
+import org.apache.commons.lang3.Strings;
 import org.jspecify.annotations.Nullable;
 import org.springframework.binding.message.MessageBuilder;
 import org.springframework.binding.validation.ValidationContext;
@@ -88,7 +89,7 @@ public class UsernamePasswordCredential extends AbstractCredential implements Mu
     @Override
     public void validate(final ValidationContext context) {
         val messageContext = context.getMessageContext();
-        if (!"submit".equalsIgnoreCase(context.getUserEvent()) || messageContext.hasErrorMessages()) {
+        if (!Strings.CI.equals("submit", context.getUserEvent()) || messageContext.hasErrorMessages()) {
             return;
         }
 

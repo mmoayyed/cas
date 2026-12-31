@@ -340,7 +340,7 @@ public class SamlRegisteredServiceCachedMetadataEndpoint extends BaseCasRestActu
             matchedServices = samlService != null ? List.of(samlService) : List.of();
         } else {
             matchedServices = servicesManager.getObject().findServiceBy(svc -> svc instanceof SamlRegisteredService
-                && (svc.getName().equalsIgnoreCase(serviceId) || svc.getServiceId().equalsIgnoreCase(serviceId)));
+                && (Strings.CI.equals(svc.getName(), serviceId) || Strings.CI.equals(svc.getServiceId(), serviceId)));
         }
         if (matchedServices.isEmpty()) {
             throw UnauthorizedServiceException.denied("Unable to locate service " + serviceId);

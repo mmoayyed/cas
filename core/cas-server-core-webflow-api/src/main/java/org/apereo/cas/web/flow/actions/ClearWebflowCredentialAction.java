@@ -6,6 +6,7 @@ import org.apereo.cas.web.flow.CasWebflowConstants;
 import org.apereo.cas.web.support.WebUtils;
 import lombok.extern.slf4j.Slf4j;
 import lombok.val;
+import org.apache.commons.lang3.Strings;
 import org.jspecify.annotations.Nullable;
 import org.springframework.webflow.execution.Event;
 import org.springframework.webflow.execution.RequestContext;
@@ -31,14 +32,14 @@ public class ClearWebflowCredentialAction extends BaseCasWebflowAction {
             return null;
         }
         val current = currentEvent.getId();
-        if (current.equalsIgnoreCase(CasWebflowConstants.TRANSITION_ID_SUCCESS)) {
+        if (Strings.CI.equals(current, CasWebflowConstants.TRANSITION_ID_SUCCESS)) {
             return null;
         }
         val credential = WebUtils.getCredential(requestContext);
         requestContext.getConversationScope().put(Credential.class.getName(), credential);
         WebUtils.removeCredential(requestContext);
-        if (current.equalsIgnoreCase(CasWebflowConstants.TRANSITION_ID_AUTHENTICATION_FAILURE)
-            || current.equalsIgnoreCase(CasWebflowConstants.TRANSITION_ID_ERROR)) {
+        if (Strings.CI.equals(current, CasWebflowConstants.TRANSITION_ID_AUTHENTICATION_FAILURE)
+            || Strings.CI.equals(current, CasWebflowConstants.TRANSITION_ID_ERROR)) {
             LOGGER.trace("Current event signaled a failure. Recreating credentials instance from the context");
             WebUtils.createCredential(requestContext);
         }

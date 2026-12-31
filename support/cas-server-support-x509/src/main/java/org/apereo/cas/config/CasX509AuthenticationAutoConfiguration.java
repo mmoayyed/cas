@@ -112,10 +112,10 @@ public class CasX509AuthenticationAutoConfiguration {
                                                               final RevocationChecker crlDistributionPointRevocationChecker,
                                                               final RevocationChecker noOpRevocationChecker) {
         val checker = x509.getRevocationChecker().trim();
-        if ("resource".equalsIgnoreCase(checker)) {
+        if (Strings.CI.equals("resource", checker)) {
             return resourceCrlRevocationChecker;
         }
-        if ("crl".equalsIgnoreCase(checker)) {
+        if (Strings.CI.equals("crl", checker)) {
             return crlDistributionPointRevocationChecker;
         }
         return noOpRevocationChecker;

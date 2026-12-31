@@ -21,6 +21,7 @@ import io.swagger.v3.oas.annotations.tags.Tag;
 import lombok.extern.slf4j.Slf4j;
 import lombok.val;
 import org.apache.commons.lang3.StringUtils;
+import org.apache.commons.lang3.Strings;
 import org.apache.commons.text.StringEscapeUtils;
 import org.jose4j.jwk.JsonWebKey;
 import org.jose4j.jwk.JsonWebKeySet;
@@ -133,8 +134,8 @@ public class OidcJwksEndpointController extends BaseOidcController {
         }
         val keys = published.keys()
             .stream()
-            .filter(key -> StringUtils.isBlank(kid) || kid.equalsIgnoreCase(key.getKeyId()))
-            .filter(key -> StringUtils.isBlank(state) || state.equalsIgnoreCase(
+            .filter(key -> StringUtils.isBlank(kid) || Strings.CI.equals(kid, key.getKeyId()))
+            .filter(key -> StringUtils.isBlank(state) || Strings.CI.equals(state,
                 OidcJsonWebKeystoreRotationService.JsonWebKeyLifecycleStates.getJsonWebKeyState(key).name()))
             .toList();
         return new JsonWebKeySet(keys).toJson(JsonWebKey.OutputControlLevel.PUBLIC_ONLY);

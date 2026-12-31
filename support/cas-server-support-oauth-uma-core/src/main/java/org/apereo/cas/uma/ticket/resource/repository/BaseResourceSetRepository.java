@@ -3,6 +3,8 @@ package org.apereo.cas.uma.ticket.resource.repository;
 import module java.base;
 import org.apereo.cas.uma.ticket.resource.ResourceSet;
 import org.apereo.cas.util.RandomUtils;
+import org.apache.commons.lang3.StringUtils;
+import org.apache.commons.lang3.Strings;
 
 /**
  * This is {@link BaseResourceSetRepository}.
@@ -23,13 +25,14 @@ public abstract class BaseResourceSetRepository implements ResourceSetRepository
     @Override
     public Collection<ResourceSet> getByOwner(final String owner) {
         return getAll().stream()
-            .filter(s -> s.getOwner().equalsIgnoreCase(owner)).collect(Collectors.toSet());
+            .filter(s -> Strings.CI.equals(s.getOwner(), owner)).collect(Collectors.toSet());
     }
 
     @Override
     public Collection<ResourceSet> getByClient(final String clientId) {
         return getAll().stream()
-            .filter(s -> s.getClientId().equalsIgnoreCase(clientId)).collect(Collectors.toSet());
+            .filter(s -> StringUtils.isNotBlank(s.getClientId()))
+            .filter(s -> Strings.CI.equals(s.getClientId(), clientId)).collect(Collectors.toSet());
     }
 
     @Override

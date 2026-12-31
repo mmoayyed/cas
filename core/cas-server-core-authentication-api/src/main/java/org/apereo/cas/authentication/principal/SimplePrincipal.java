@@ -9,6 +9,7 @@ import com.fasterxml.jackson.annotation.Nulls;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.ToString;
+import org.apache.commons.lang3.Strings;
 
 /**
  * Simple implementation of a {@link Principal} that exposes an unmodifiable
@@ -61,7 +62,7 @@ public class SimplePrincipal implements Principal {
             return true;
         }
         if (obj instanceof final SimplePrincipal rhs) {
-            return id != null && id.equalsIgnoreCase(rhs.getId());
+            return id != null && Strings.CI.equals(id, rhs.getId());
         }
         return false;
     }

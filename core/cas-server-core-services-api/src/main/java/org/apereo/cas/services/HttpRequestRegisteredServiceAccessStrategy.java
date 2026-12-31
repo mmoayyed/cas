@@ -15,6 +15,7 @@ import lombok.ToString;
 import lombok.experimental.Accessors;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.StringUtils;
+import org.apache.commons.lang3.Strings;
 import org.apereo.inspektr.common.web.ClientInfoHolder;
 import org.jspecify.annotations.Nullable;
 
@@ -71,7 +72,7 @@ public class HttpRequestRegisteredServiceAccessStrategy extends BaseRegisteredSe
                         .stream()
                         .allMatch(header -> info.getHeaders().entrySet()
                             .stream()
-                            .filter(entry -> entry.getKey().equalsIgnoreCase(header.getKey()))
+                            .filter(entry -> Strings.CI.equals(entry.getKey(), header.getKey()))
                             .anyMatch(entry -> entry.getValue() != null
                                 && matchesCompletely(header.getValue(), entry.getValue().toString())));
                 }

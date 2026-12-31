@@ -9,6 +9,7 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import lombok.val;
 import org.apache.commons.lang3.StringUtils;
+import org.apache.commons.lang3.Strings;
 
 /**
  * This is {@link ByCredentialSourceAuthenticationHandlerResolver}
@@ -34,7 +35,7 @@ public class ByCredentialSourceAuthenticationHandlerResolver implements Authenti
                 LOGGER.debug("Evaluating authentication handler [{}] for eligibility", handlerName);
                 return upcs.stream().anyMatch(c -> {
                     LOGGER.debug("Comparing credential source [{}] against authentication handler [{}]", c.getSource(), handlerName);
-                    return StringUtils.isNotBlank(c.getSource()) && c.getSource().equalsIgnoreCase(handlerName);
+                    return StringUtils.isNotBlank(c.getSource()) && Strings.CI.equals(c.getSource(), handlerName);
                 });
             })
             .forEach(finalHandlers::add);

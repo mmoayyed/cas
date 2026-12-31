@@ -158,7 +158,7 @@ public class LdapUtils {
      */
     public static Boolean getBoolean(final LdapEntry ctx, final String attribute, final Boolean nullValue) {
         val value = getString(ctx, attribute, nullValue.toString());
-        return Objects.requireNonNull(value).equalsIgnoreCase(Boolean.TRUE.toString());
+        return Strings.CI.equals(Objects.requireNonNull(value), Boolean.TRUE.toString());
     }
 
     /**
@@ -237,7 +237,7 @@ public class LdapUtils {
      * @return true/false
      */
     public static boolean isLdapConnectionUrl(final URI r) {
-        return r.getScheme().equalsIgnoreCase(LDAP_PREFIX);
+        return Strings.CI.equals(r.getScheme(), LDAP_PREFIX);
     }
 
     /**
@@ -247,7 +247,7 @@ public class LdapUtils {
      * @return true/false
      */
     public static boolean isLdapConnectionUrl(final URL r) {
-        return r.getProtocol().equalsIgnoreCase(LDAP_PREFIX);
+        return Strings.CI.equals(r.getProtocol(), LDAP_PREFIX);
     }
 
     /**

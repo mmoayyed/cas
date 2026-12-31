@@ -21,6 +21,7 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import lombok.val;
 import org.apache.commons.lang3.NotImplementedException;
+import org.apache.commons.lang3.Strings;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.web.context.SecurityContextRepository;
 import org.springframework.security.web.csrf.CsrfToken;
@@ -122,7 +123,7 @@ public class WebAuthnQRCodeController extends BaseWebAuthnController {
                     Map.of("ticketId", ticketId, "message", "WebAuthn credential not found in the ticket"));
             }
             val principal = Objects.requireNonNull(transientTicket.getProperty(Principal.class.getName(), Principal.class));
-            Assert.isTrue(principal.getId().equalsIgnoreCase(authenticatedUsername),
+            Assert.isTrue(Strings.CI.equals(principal.getId(), authenticatedUsername),
                 "WebAuthn credential does not belong to the ticket principal");
             val userHandle = webAuthnCredentialRepository.getUserHandleForUsername(authenticatedUsername)
                 .orElseThrow(() -> new IllegalStateException("Unable to locate user handle for the ticket principal"));
@@ -164,14 +165,14 @@ public class WebAuthnQRCodeController extends BaseWebAuthnController {
             val transientTicket = ticketRegistry.getTicket(ticketId, TransientSessionTicket.class);
             Assert.isTrue(transientTicket != null && !transientTicket.isExpired(), "Ticket is not found or has expired");
             val principal = Objects.requireNonNull(transientTicket.getProperty(Principal.class.getName(), Principal.class));
-            Assert.isTrue(principal.getId().equalsIgnoreCase(principalId), "Principal does not match the ticket");
+            Assert.isTrue(Strings.CI.equals(principal.getId(), principalId), "Principal does not match the ticket");
             Assert.isTrue(webAuthnCredentialRepository.userExists(principal.getId()), "Principal not found");
             val credential = new WebAuthnCredential(sessionToken);
             val session = sessionManager.consumeSession(request, WebAuthnCredential.from(credential));
             FunctionUtils.throwIf(session.isEmpty(), () -> new IllegalStateException("Session not found for the given credential"));
             val result = webAuthnCredentialRepository.getUsernameForUserHandle(session.get());
             FunctionUtils.throwIf(result.isEmpty(), () -> new IllegalStateException("Unable to locate user based on the given user handle"));
-            FunctionUtils.throwIf(!principal.getId().equalsIgnoreCase(result.orElseThrow()),
+            FunctionUtils.throwIf(!Strings.CI.equals(principal.getId(), result.orElseThrow()),
                 () -> new IllegalStateException("WebAuthn session does not belong to the ticket principal"));
             transientTicket.putProperty(PROPERTY_AUTHENTICATED_USERNAME, result.orElseThrow());
             ticketRegistry.updateTicket(transientTicket);

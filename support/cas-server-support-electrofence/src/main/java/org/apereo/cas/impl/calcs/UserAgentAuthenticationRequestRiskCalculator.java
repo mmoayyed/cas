@@ -9,6 +9,7 @@ import org.apereo.cas.support.events.dao.CasEvent;
 import lombok.extern.slf4j.Slf4j;
 import lombok.val;
 import org.apache.commons.lang3.StringUtils;
+import org.apache.commons.lang3.Strings;
 import org.apereo.inspektr.common.web.ClientInfo;
 
 /**
@@ -34,7 +35,7 @@ public class UserAgentAuthenticationRequestRiskCalculator extends BaseAuthentica
         LOGGER.debug("Filtering authentication events for user agent [{}]", agent);
         val count = events.stream()
             .filter(e -> StringUtils.isNotBlank(e.getAgent()))
-            .filter(e -> e.getAgent().equalsIgnoreCase(agent))
+            .filter(e -> Strings.CI.equals(e.getAgent(), agent))
             .count();
         LOGGER.debug("Total authentication events found for [{}]: [{}]", agent, count);
         return calculateScoreBasedOnEventsCount(authentication, events, count);

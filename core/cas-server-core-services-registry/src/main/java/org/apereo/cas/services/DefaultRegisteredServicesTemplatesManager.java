@@ -13,6 +13,7 @@ import lombok.val;
 import org.apache.commons.io.FileUtils;
 import org.apache.commons.io.FilenameUtils;
 import org.apache.commons.lang3.StringUtils;
+import org.apache.commons.lang3.Strings;
 import org.apache.commons.lang3.tuple.Pair;
 
 /**
@@ -74,7 +75,7 @@ public class DefaultRegisteredServicesTemplatesManager implements RegisteredServ
             .stream()
             .filter(_ -> CasRuntimeHintsRegistrar.notInNativeImage())
             .filter(registeredServiceSerializer::supports)
-            .filter(file -> FilenameUtils.getBaseName(file.getAbsolutePath()).equalsIgnoreCase(templateName))
+            .filter(file -> Strings.CI.equals(FilenameUtils.getBaseName(file.getAbsolutePath()), templateName))
             .map(file -> FunctionUtils.doUnchecked(() -> {
                 val templateParams = registeredService.getProperties()
                     .entrySet()
@@ -91,7 +92,7 @@ public class DefaultRegisteredServicesTemplatesManager implements RegisteredServ
             }))
             .sorted(Comparator.comparingInt(RegisteredService::getEvaluationOrder))
             .filter(templateService -> templateService.getClass().equals(registeredService.getClass())
-                                       && templateService.getTemplateName().equalsIgnoreCase(templateName))
+                                       && Strings.CI.equals(templateService.getTemplateName(), templateName))
             .findFirst();
     }
 }

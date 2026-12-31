@@ -11,6 +11,7 @@ import lombok.Getter;
 import lombok.RequiredArgsConstructor;
 import lombok.Setter;
 import lombok.val;
+import org.apache.commons.lang3.Strings;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -69,7 +70,7 @@ public abstract class BaseSimpleConsentRepository extends BaseConsentRepository 
 
     @Override
     public boolean deleteConsentDecision(final long decisionId, final String principal) throws Throwable {
-        return this.consentDecisions.removeIf(consentDecision -> consentDecision.getId() == decisionId && consentDecision.getPrincipal().equalsIgnoreCase(principal));
+        return this.consentDecisions.removeIf(consentDecision -> consentDecision.getId() == decisionId && Strings.CI.equals(consentDecision.getPrincipal(), principal));
     }
 
     @Override
@@ -79,6 +80,6 @@ public abstract class BaseSimpleConsentRepository extends BaseConsentRepository 
 
     @Override
     public boolean deleteConsentDecisions(final String principal) throws Throwable {
-        return consentDecisions.removeIf(consentDecision -> consentDecision.getPrincipal().equalsIgnoreCase(principal));
+        return consentDecisions.removeIf(consentDecision -> Strings.CI.equals(consentDecision.getPrincipal(), principal));
     }
 }

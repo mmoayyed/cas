@@ -316,7 +316,7 @@ public class OidcJsonWebKeyStoreUtils {
      */
     public static PublicJsonWebKey generateJsonWebKey(final String jwksType, final int jwksKeySize,
                                                       final OidcJsonWebKeyUsage usage) {
-        if ("ec".equalsIgnoreCase(jwksType.trim())) {
+        if (Strings.CI.equals("ec", jwksType.trim())) {
             val spec = switch (jwksKeySize) {
                 case JWK_EC_P384_SIZE -> EllipticCurves.P384;
                 case JWK_EC_P512_SIZE, JWK_EC_P521_SIZE -> EllipticCurves.P521;

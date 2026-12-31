@@ -125,7 +125,7 @@ class OidcEndpointsConfiguration {
         @Bean
         @ConditionalOnMissingBean(name = OidcPostLogoutRedirectUrlMatcher.BEAN_NAME_POST_LOGOUT_REDIRECT_URL_MATCHER)
         public OidcPostLogoutRedirectUrlMatcher postLogoutRedirectUrlMatcher() {
-            return String::equalsIgnoreCase;
+            return Strings.CI::equals;
         }
 
     }

@@ -141,7 +141,7 @@ public class RegisteredServiceAccessEndpoint extends BaseCasRestActuatorEndpoint
             service = authenticationServiceSelectionPlan.getObject().resolveService(extractService(request));
             registeredService = service == null ? null : servicesManager.getObject().findServiceBy(service);
             if (registeredService != null && namedByIdentifier(request)
-                && CasRegisteredService.FRIENDLY_NAME.equalsIgnoreCase(registeredService.getFriendlyName())) {
+                && Strings.CI.equals(CasRegisteredService.FRIENDLY_NAME, registeredService.getFriendlyName())) {
                 registeredService = null;
             }
             if (service == null || registeredService == null) {

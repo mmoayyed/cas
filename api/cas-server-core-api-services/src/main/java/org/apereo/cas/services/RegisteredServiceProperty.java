@@ -9,6 +9,7 @@ import lombok.RequiredArgsConstructor;
 import lombok.val;
 import org.apache.commons.lang3.BooleanUtils;
 import org.apache.commons.lang3.StringUtils;
+import org.apache.commons.lang3.Strings;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -652,7 +653,7 @@ public interface RegisteredServiceProperty extends Serializable {
                 val property = service.getProperties()
                     .entrySet()
                     .stream()
-                    .filter(entry -> entry.getKey().equalsIgnoreCase(getPropertyName())
+                    .filter(entry -> Strings.CI.equals(entry.getKey(), getPropertyName())
                         && StringUtils.isNotBlank(entry.getValue().value()))
                     .distinct()
                     .findFirst();
@@ -792,7 +793,7 @@ public interface RegisteredServiceProperty extends Serializable {
         public boolean isAssignedTo(@Nullable final RegisteredService service, final Predicate<String> valueFilter) {
             return service != null && service.getProperties().entrySet()
                 .stream()
-                .anyMatch(entry -> entry.getKey().equalsIgnoreCase(getPropertyName())
+                .anyMatch(entry -> Strings.CI.equals(entry.getKey(), getPropertyName())
                     && StringUtils.isNotBlank(entry.getValue().value())
                     && valueFilter.test(entry.getValue().value()));
         }

@@ -9,6 +9,7 @@ import org.apereo.cas.web.flow.CasWebflowConfigurer;
 import org.apereo.cas.web.flow.decorator.WebflowDecorator;
 import org.apereo.cas.web.support.WebUtils;
 import lombok.val;
+import org.apache.commons.lang3.Strings;
 import org.apereo.inspektr.common.web.ClientInfoHolder;
 import org.jooq.lambda.Unchecked;
 import org.jspecify.annotations.Nullable;
@@ -46,7 +47,7 @@ public abstract class BaseCasWebflowAction extends AbstractAction {
     protected static boolean isLoginFlowActive(final RequestContext requestContext) {
         val currentFlowId = Optional.ofNullable(requestContext.getActiveFlow())
             .map(FlowDefinition::getId).orElse("unknown");
-        return currentFlowId.equalsIgnoreCase(CasWebflowConfigurer.FLOW_ID_LOGIN);
+        return Strings.CI.equals(currentFlowId, CasWebflowConfigurer.FLOW_ID_LOGIN);
     }
 
     @Override

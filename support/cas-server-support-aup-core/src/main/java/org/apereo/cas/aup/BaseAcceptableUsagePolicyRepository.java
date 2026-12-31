@@ -9,6 +9,7 @@ import lombok.AccessLevel;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import lombok.val;
+import org.apache.commons.lang3.Strings;
 
 /**
  * This is {@link BaseAcceptableUsagePolicyRepository}.
@@ -65,7 +66,7 @@ public abstract class BaseAcceptableUsagePolicyRepository implements AcceptableU
         if (attributes != null && attributes.containsKey(core.getAupAttributeName())) {
             val value = CollectionUtils.toCollection(attributes.get(core.getAupAttributeName()));
             LOGGER.debug("Evaluating attribute value [{}] found for [{}]", value, core.getAupAttributeName());
-            return value.stream().anyMatch(v -> v.toString().equalsIgnoreCase(getAcceptedAttributeValue()));
+            return value.stream().anyMatch(v -> Strings.CI.equals(v.toString(), getAcceptedAttributeValue()));
         }
 
         if (core.isAupOmitIfAttributeMissing()) {

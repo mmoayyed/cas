@@ -11,6 +11,7 @@ import io.swagger.v3.oas.annotations.Parameter;
 import lombok.extern.slf4j.Slf4j;
 import lombok.val;
 import org.apache.commons.lang3.StringUtils;
+import org.apache.commons.lang3.Strings;
 import org.apereo.inspektr.audit.AuditActionContext;
 import org.apereo.inspektr.audit.AuditActionCount;
 import org.apereo.inspektr.audit.AuditSummaryQuery;
@@ -150,7 +151,7 @@ public class AuditLogEndpoint extends BaseCasRestActuatorEndpoint {
         val length = period.isNegative() || period.isZero() || period.compareTo(MAX_SUMMARY_PERIOD) > 0 ? MAX_SUMMARY_PERIOD : period;
         val now = auditActionDateProvider.getObject().get();
         val to = AuditSummaryQuery.hourOf(now).plus(AuditSummaryQuery.BUCKET);
-        val query = new AuditSummaryQuery(to.minus(length), to, new LinkedHashSet<>(actions), "target".equalsIgnoreCase(groupBy));
+        val query = new AuditSummaryQuery(to.minus(length), to, new LinkedHashSet<>(actions), Strings.CI.equals("target", groupBy));
         val expired = Instant.now().minus(SUMMARY_KEPT_FOR);
         summaries.values().removeIf(summary -> summary.generated().isBefore(expired));
         val cached = summaries.get(query);

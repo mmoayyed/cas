@@ -12,6 +12,7 @@ import com.nimbusds.jose.proc.SimpleSecurityContext;
 import com.nimbusds.jwt.proc.ConfigurableJWTProcessor;
 import lombok.val;
 import org.apache.commons.lang3.StringUtils;
+import org.apache.commons.lang3.Strings;
 import org.jspecify.annotations.Nullable;
 import software.amazon.awssdk.services.cognitoidentityprovider.CognitoIdentityProviderClient;
 import software.amazon.awssdk.services.cognitoidentityprovider.model.AdminGetUserRequest;
@@ -63,7 +64,7 @@ public class AmazonCognitoAuthenticationAuthenticationHandler extends AbstractUs
                 .authParameters(authParams).build();
             val result = cognitoIdentityProvider.adminInitiateAuth(request);
 
-            if ("NEW_PASSWORD_REQUIRED".equalsIgnoreCase(result.challengeNameAsString())) {
+            if (Strings.CI.equals("NEW_PASSWORD_REQUIRED", result.challengeNameAsString())) {
                 throw new CredentialExpiredException();
             }
             val authenticationResult = result.authenticationResult();

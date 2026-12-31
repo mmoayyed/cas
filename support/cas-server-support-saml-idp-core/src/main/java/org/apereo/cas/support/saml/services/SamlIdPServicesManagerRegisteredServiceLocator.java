@@ -10,6 +10,7 @@ import org.apereo.cas.support.saml.services.idp.metadata.cache.SamlRegisteredSer
 import lombok.extern.slf4j.Slf4j;
 import lombok.val;
 import org.apache.commons.lang3.StringUtils;
+import org.apache.commons.lang3.Strings;
 import org.apache.commons.lang3.tuple.Pair;
 import org.jspecify.annotations.Nullable;
 import org.springframework.core.Ordered;
@@ -92,7 +93,7 @@ public class SamlIdPServicesManagerRegisteredServiceLocator extends BaseServices
     @Override
     public boolean supports(final RegisteredService registeredService, final Service service) {
         val matched = SamlRegisteredService.class.isAssignableFrom(registeredService.getClass())
-            && registeredService.getFriendlyName().equalsIgnoreCase(SamlRegisteredService.FRIENDLY_NAME);
+            && Strings.CI.equals(registeredService.getFriendlyName(), SamlRegisteredService.FRIENDLY_NAME);
         return matched && SamlIdPServiceAttributeExtractor.extract(registeredService, service).isPresent();
     }
 

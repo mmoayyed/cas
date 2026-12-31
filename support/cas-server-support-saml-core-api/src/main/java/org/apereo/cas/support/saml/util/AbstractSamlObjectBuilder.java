@@ -14,6 +14,7 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import lombok.val;
 import org.apache.commons.lang3.StringUtils;
+import org.apache.commons.lang3.Strings;
 import org.jdom2.Document;
 import org.jdom2.input.DOMBuilder;
 import org.jdom2.input.SAXBuilder;
@@ -165,10 +166,10 @@ public abstract class AbstractSamlObjectBuilder {
                                                                    final XMLSignatureFactory sigFactory)
             throws Exception {
         val algorithm = pubKey.getAlgorithm();
-        if ("DSA".equalsIgnoreCase(algorithm)) {
+        if (Strings.CI.equals("DSA", algorithm)) {
             return sigFactory.newSignatureMethod(SignatureMethod.DSA_SHA1, null);
         }
-        if ("RSA".equalsIgnoreCase(algorithm)) {
+        if (Strings.CI.equals("RSA", algorithm)) {
             return sigFactory.newSignatureMethod(SignatureMethod.RSA_SHA1, null);
         }
         val format = String.format("Unsupported type of key algorithm: [%s]. Only DSA or RSA are supported", algorithm);
@@ -230,7 +231,7 @@ public abstract class AbstractSamlObjectBuilder {
             return (XMLObject) value;
         }
 
-        if (XSString.class.getSimpleName().equalsIgnoreCase(valueType)) {
+        if (Strings.CI.equals(XSString.class.getSimpleName(), valueType)) {
             val builder = new XSStringBuilder();
             val attrValueObj = builder.buildObject(elementName, XSString.TYPE_NAME);
             attrValueObj.setValue(value.toString());
@@ -238,7 +239,7 @@ public abstract class AbstractSamlObjectBuilder {
             return attrValueObj;
         }
 
-        if (XSURI.class.getSimpleName().equalsIgnoreCase(valueType)) {
+        if (Strings.CI.equals(XSURI.class.getSimpleName(), valueType)) {
             val builder = new XSURIBuilder();
             val attrValueObj = builder.buildObject(elementName, XSURI.TYPE_NAME);
             attrValueObj.setURI(value.toString());
@@ -246,7 +247,7 @@ public abstract class AbstractSamlObjectBuilder {
             return attrValueObj;
         }
 
-        if (XSBoolean.class.getSimpleName().equalsIgnoreCase(valueType)) {
+        if (Strings.CI.equals(XSBoolean.class.getSimpleName(), valueType)) {
             val builder = new XSBooleanBuilder();
             val attrValueObj = builder.buildObject(elementName, XSBoolean.TYPE_NAME);
             attrValueObj.setValue(XSBooleanValue.valueOf(value.toString().toLowerCase(Locale.ENGLISH)));
@@ -254,7 +255,7 @@ public abstract class AbstractSamlObjectBuilder {
             return attrValueObj;
         }
 
-        if (XSInteger.class.getSimpleName().equalsIgnoreCase(valueType)) {
+        if (Strings.CI.equals(XSInteger.class.getSimpleName(), valueType)) {
             val builder = new XSIntegerBuilder();
             val attrValueObj = builder.buildObject(elementName, XSInteger.TYPE_NAME);
             attrValueObj.setValue(Integer.valueOf(value.toString()));
@@ -262,7 +263,7 @@ public abstract class AbstractSamlObjectBuilder {
             return attrValueObj;
         }
 
-        if (XSDateTime.class.getSimpleName().equalsIgnoreCase(valueType)) {
+        if (Strings.CI.equals(XSDateTime.class.getSimpleName(), valueType)) {
             val builder = new XSDateTimeBuilder();
             val attrValueObj = builder.buildObject(elementName, XSDateTime.TYPE_NAME);
             attrValueObj.setValue(ZonedDateTime.parse(value.toString()).toInstant());
@@ -270,7 +271,7 @@ public abstract class AbstractSamlObjectBuilder {
             return attrValueObj;
         }
 
-        if (XSBase64Binary.class.getSimpleName().equalsIgnoreCase(valueType)) {
+        if (Strings.CI.equals(XSBase64Binary.class.getSimpleName(), valueType)) {
             val builder = new XSBase64BinaryBuilder();
             val attrValueObj = builder.buildObject(elementName, XSBase64Binary.TYPE_NAME);
             attrValueObj.setValue(value.toString());
@@ -278,7 +279,7 @@ public abstract class AbstractSamlObjectBuilder {
             return attrValueObj;
         }
 
-        if ("XSObject".equalsIgnoreCase(valueType)) {
+        if (Strings.CI.equals("XSObject", valueType)) {
             return FunctionUtils.doUnchecked(() -> {
                 val builder = new XSAnyBuilder();
                 val attrValueObj = builder.buildObject(elementName);

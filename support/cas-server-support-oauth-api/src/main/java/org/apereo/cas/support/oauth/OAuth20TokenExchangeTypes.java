@@ -3,6 +3,7 @@ package org.apereo.cas.support.oauth;
 import module java.base;
 import lombok.Getter;
 import lombok.RequiredArgsConstructor;
+import org.apache.commons.lang3.Strings;
 
 /**
  * The token type identifiers defined for OAuth token exchange.
@@ -54,7 +55,7 @@ public enum OAuth20TokenExchangeTypes {
      * @return  exchange type
      */
     public static OAuth20TokenExchangeTypes from(final String typeName) {
-        return Arrays.stream(values()).filter(type -> type.getType().equalsIgnoreCase(typeName)).findFirst()
+        return Arrays.stream(values()).filter(type -> Strings.CI.equals(type.getType(), typeName)).findFirst()
             .orElseThrow(() -> new IllegalArgumentException("Unknown token type: " + typeName));
     }
 }

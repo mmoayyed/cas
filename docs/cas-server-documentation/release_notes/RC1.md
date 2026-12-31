@@ -1370,6 +1370,12 @@ The [MCP server](../installation/Admin-MCP-Server.html) offers more tools, promp
   an error response for the attributes of the user.
 - {: .fixed data-area="authentication"} Passwords hashed with the glibc `crypt` algorithms are compared exactly. Upper and lower
   case letters of the stored hash used to count as the same, which accepted slightly more hashes than it should.
+- {: .fixed data-area="authentication"} One stored record that lacks a value no longer makes a lookup fail for everyone else:
+  a login event without an IP address or browser in
+  [risk-based authentication](../authentication/Configuring-RiskBased-Authentication.html), an account without an email
+  address in the JSON store of [password management](../password_management/Password-Management-JSON.html), or a broker
+  whose name has an underscore in the cluster view of the
+  [Pulsar ticket registry](../ticketing/Pulsar-Ticket-Registry.html).
 - {: .changed data-area="project"} Custom code that sends requests with the HTTP utility of CAS no longer needs to close the
   responses, which never held a connection. The operation that closes them does nothing and is deprecated for removal.
 - {: .changed data-area="project"} Internal cleanup replaces older Java constructs with current language features, with no

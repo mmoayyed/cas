@@ -9,6 +9,7 @@ import org.apereo.cas.web.UrlValidator;
 import lombok.extern.slf4j.Slf4j;
 import lombok.val;
 import org.apache.commons.lang3.NotImplementedException;
+import org.apache.commons.lang3.Strings;
 import org.jdom2.Element;
 import org.jdom2.Namespace;
 import org.springframework.http.HttpMethod;
@@ -38,7 +39,7 @@ public class SamlServiceFactory extends AbstractServiceFactory<SamlService> {
     public SamlService createService(final HttpServletRequest request) {
         val service = request.getParameter(SamlProtocolConstants.CONST_PARAM_TARGET);
         val requestBody = request.getRequestURI().contains(SamlProtocolConstants.ENDPOINT_SAML_VALIDATE)
-            && request.getMethod().equalsIgnoreCase(HttpMethod.POST.name()) ? getRequestBody(request) : null;
+            && Strings.CI.equals(request.getMethod(), HttpMethod.POST.name()) ? getRequestBody(request) : null;
 
         LOGGER.trace("Request Body: [{}]", requestBody);
         if (!StringUtils.hasText(service) && !StringUtils.hasText(requestBody)) {

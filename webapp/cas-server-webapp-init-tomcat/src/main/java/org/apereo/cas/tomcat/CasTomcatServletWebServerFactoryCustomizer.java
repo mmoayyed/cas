@@ -24,6 +24,7 @@ import org.apache.catalina.valves.SSLValve;
 import org.apache.catalina.valves.ValveBase;
 import org.apache.catalina.valves.rewrite.RewriteValve;
 import org.apache.commons.lang3.StringUtils;
+import org.apache.commons.lang3.Strings;
 import org.apache.coyote.ajp.AbstractAjpProtocol;
 import org.apache.coyote.ajp.AjpNio2Protocol;
 import org.apache.coyote.ajp.AjpNioProtocol;
@@ -76,7 +77,7 @@ public class CasTomcatServletWebServerFactoryCustomizer extends ServletWebServer
         val handler = ReflectionUtils.findField(connector.getClass(), "protocolHandler");
         if (handler != null) {
             ReflectionUtils.makeAccessible(handler);
-            if ("HTTP/2".equalsIgnoreCase(proxy.getProtocol())) {
+            if (Strings.CI.equals("HTTP/2", proxy.getProtocol())) {
                 connector.addUpgradeProtocol(new Http2Protocol());
             } else {
                 val protocolHandlerInstance = switch (proxy.getProtocol()) {

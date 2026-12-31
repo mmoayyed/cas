@@ -10,6 +10,7 @@ import lombok.extern.slf4j.Slf4j;
 import lombok.val;
 import org.apache.commons.codec.digest.MessageDigestAlgorithms;
 import org.apache.commons.lang3.StringUtils;
+import org.apache.commons.lang3.Strings;
 import org.jose4j.jws.AlgorithmIdentifiers;
 
 /**
@@ -35,7 +36,7 @@ public class OAuth20TokenHashGenerator {
      */
     public String generate() {
         val tokenBytes = token.getBytes(StandardCharsets.UTF_8);
-        if (AlgorithmIdentifiers.NONE.equalsIgnoreCase(this.algorithm)) {
+        if (Strings.CI.equals(AlgorithmIdentifiers.NONE, this.algorithm)) {
             LOGGER.debug("Signing algorithm specified by service [{}] is unspecified/none", registeredService.getServiceId());
             return EncodingUtils.encodeUrlSafeBase64(tokenBytes);
         }

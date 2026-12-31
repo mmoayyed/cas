@@ -316,7 +316,7 @@ public class OAuth20Utils {
      * @return whether the grant type is the expected one
      */
     public static boolean isGrantType(final String type, final OAuth20GrantTypes expectedType) {
-        return expectedType.getType().equalsIgnoreCase(type);
+        return Strings.CI.equals(expectedType.getType(), type);
     }
 
     /**
@@ -327,7 +327,7 @@ public class OAuth20Utils {
      * @return whether the response type is the expected one
      */
     public static boolean isResponseType(final String type, final OAuth20ResponseTypes expectedType) {
-        return expectedType.getType().equalsIgnoreCase(type);
+        return Strings.CI.equals(expectedType.getType(), type);
     }
 
     /**
@@ -338,7 +338,7 @@ public class OAuth20Utils {
      * @return true/false
      */
     public static boolean isResponseModeType(final String type, final OAuth20ResponseModeTypes expectedType) {
-        return expectedType.getType().equalsIgnoreCase(type);
+        return Strings.CI.equals(expectedType.getType(), type);
     }
 
     /**
@@ -1110,7 +1110,7 @@ public class OAuth20Utils {
             response.setHeader(HttpHeaders.PRAGMA, "no-cache");
             response.setHeader(HttpHeaders.EXPIRES, "0");
         }
-        if (request.isSecure() || "https".equalsIgnoreCase(request.getScheme())) {
+        if (request.isSecure() || Strings.CI.equals("https", request.getScheme())) {
             response.setHeader("Strict-Transport-Security", "max-age=" + STRICT_TRANSPORT_SECURITY_MAX_AGE + " ; includeSubDomains");
         }
         response.setHeader("X-Content-Type-Options", "nosniff");

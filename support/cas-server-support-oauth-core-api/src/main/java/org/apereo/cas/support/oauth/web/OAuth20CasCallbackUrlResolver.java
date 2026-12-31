@@ -125,7 +125,7 @@ public class OAuth20CasCallbackUrlResolver {
                 val builderContext = new URIBuilder(HttpRequestUtils.getFullRequestUrl(request));
                 return builderContext.getQueryParams()
                     .stream()
-                    .filter(p -> p.getName().equalsIgnoreCase(name))
+                    .filter(p -> Strings.CI.equals(p.getName(), name))
                     .map(NameValuePair::getValue)
                     .findFirst();
             }));

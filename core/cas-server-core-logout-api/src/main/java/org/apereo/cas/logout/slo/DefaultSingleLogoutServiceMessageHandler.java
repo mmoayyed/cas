@@ -7,6 +7,7 @@ import org.apereo.cas.services.CasRegisteredService;
 import org.apereo.cas.services.RegisteredService;
 import org.apereo.cas.services.ServicesManager;
 import org.apereo.cas.util.http.HttpClient;
+import org.apache.commons.lang3.Strings;
 
 /**
  * This is {@link DefaultSingleLogoutServiceMessageHandler} which handles the processing of logout messages
@@ -32,6 +33,6 @@ public class DefaultSingleLogoutServiceMessageHandler extends BaseSingleLogoutSe
                                        final RegisteredService registeredService,
                                        final SingleLogoutExecutionRequest context) {
         return super.supportsInternal(singleLogoutService, registeredService, context)
-               && registeredService.getFriendlyName().equalsIgnoreCase(CasRegisteredService.FRIENDLY_NAME);
+               && Strings.CI.equals(registeredService.getFriendlyName(), CasRegisteredService.FRIENDLY_NAME);
     }
 }

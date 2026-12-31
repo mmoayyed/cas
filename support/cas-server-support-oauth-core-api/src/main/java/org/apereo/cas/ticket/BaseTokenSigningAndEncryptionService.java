@@ -14,6 +14,7 @@ import lombok.NoArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import lombok.val;
 import org.apache.commons.lang3.StringUtils;
+import org.apache.commons.lang3.Strings;
 import org.jose4j.jwk.PublicJsonWebKey;
 import org.jose4j.jwt.JwtClaims;
 import org.jspecify.annotations.Nullable;
@@ -63,7 +64,7 @@ public abstract class BaseTokenSigningAndEncryptionService implements OAuth20Tok
         LOGGER.debug("Validating claims as [{}] with issuer [{}]", claims, claims.getIssuer());
         val iss = resolveIssuer(service);
         Objects.requireNonNull(iss, "Issuer cannot be null or undefined");
-        FunctionUtils.throwIf(!claims.getIssuer().equalsIgnoreCase(iss),
+        FunctionUtils.throwIf(!Strings.CI.equals(claims.getIssuer(), iss),
             () -> new IllegalArgumentException("Issuer assigned to JWT claim " + claims.getIssuer() + " does not match " + iss));
     }
 

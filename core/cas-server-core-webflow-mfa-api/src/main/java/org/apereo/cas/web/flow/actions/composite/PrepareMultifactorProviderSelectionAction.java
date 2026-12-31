@@ -12,6 +12,7 @@ import org.apereo.cas.web.flow.util.MultifactorAuthenticationWebflowUtils;
 import org.apereo.cas.web.support.WebUtils;
 import lombok.RequiredArgsConstructor;
 import lombok.val;
+import org.apache.commons.lang3.Strings;
 import org.jspecify.annotations.Nullable;
 import org.springframework.webflow.execution.Event;
 import org.springframework.webflow.execution.RequestContext;
@@ -44,7 +45,7 @@ public class PrepareMultifactorProviderSelectionAction extends BaseCasWebflowAct
         MultifactorAuthenticationWebflowUtils.putMultifactorAuthenticationOptional(requestContext,
             providerSelection.isProviderSelectionEnabled()
                 && providerSelection.isProviderSelectionOptional()
-                && !requestContext.getActiveFlow().getId().equalsIgnoreCase(CasWebflowConfigurer.FLOW_ID_PASSWORD_RESET));
+                && !Strings.CI.equals(requestContext.getActiveFlow().getId(), CasWebflowConfigurer.FLOW_ID_PASSWORD_RESET));
     }
 
     protected void prepareSelectableMultifactorProviders(final RequestContext requestContext,

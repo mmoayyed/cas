@@ -10,6 +10,7 @@ import org.apereo.cas.util.spring.SpringExpressionLanguageValueResolver;
 import com.github.benmanes.caffeine.cache.Cache;
 import lombok.extern.slf4j.Slf4j;
 import lombok.val;
+import org.apache.commons.lang3.Strings;
 import org.springframework.context.ConfigurableApplicationContext;
 import software.amazon.awssdk.services.s3.S3Client;
 import software.amazon.awssdk.services.s3.model.DeleteObjectRequest;
@@ -44,7 +45,7 @@ public class AmazonS3SamlIdPMetadataLocator extends AbstractSamlIdPMetadataLocat
         val bucketToUse = AmazonS3SamlIdPMetadataUtils.determineBucketNameFor(registeredService, this.bucketName, s3Client);
         LOGGER.debug("Locating S3 object(s) from bucket [{}]...", bucketToUse);
         if (s3Client.listBuckets(ListBucketsRequest.builder().build())
-            .buckets().stream().noneMatch(b -> b.name().equalsIgnoreCase(bucketToUse))) {
+            .buckets().stream().noneMatch(b -> Strings.CI.equals(b.name(), bucketToUse))) {
             LOGGER.debug("S3 bucket [{}] does not exist", bucketToUse);
             return null;
         }

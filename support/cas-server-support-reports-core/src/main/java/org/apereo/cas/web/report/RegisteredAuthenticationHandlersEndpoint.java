@@ -9,6 +9,7 @@ import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import lombok.Getter;
 import lombok.SuperBuilder;
+import org.apache.commons.lang3.Strings;
 import org.jspecify.annotations.Nullable;
 import org.springframework.aop.support.AopUtils;
 import org.springframework.beans.factory.ObjectProvider;
@@ -69,7 +70,7 @@ public class RegisteredAuthenticationHandlersEndpoint extends BaseCasActuatorEnd
         return authenticationEventExecutionPlan.getObject()
             .resolveAuthenticationHandlers()
             .stream()
-            .filter(authnHandler -> authnHandler.getName().equalsIgnoreCase(name))
+            .filter(authnHandler -> Strings.CI.equals(authnHandler.getName(), name))
             .findFirst()
             .map(RegisteredAuthenticationHandlersEndpoint::buildHandlerDetails)
             .orElse(null);

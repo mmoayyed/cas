@@ -25,6 +25,7 @@ import org.apereo.cas.util.http.HttpRequestUtils;
 import lombok.extern.slf4j.Slf4j;
 import lombok.val;
 import org.apache.commons.lang3.StringUtils;
+import org.apache.commons.lang3.Strings;
 import org.opensaml.core.xml.XMLObject;
 import org.opensaml.core.xml.config.XMLObjectProviderRegistrySupport;
 import org.opensaml.messaging.context.MessageContext;
@@ -100,7 +101,7 @@ public class SamlIdPProfileSingleLogoutMessageCreator extends AbstractSaml20Obje
         }
         storeLogoutRequest(samlProfileHandlerConfigurationContext.getTicketFactory(),
             samlProfileHandlerConfigurationContext.getTicketRegistry(), request.getService(), samlLogoutRequest, adaptor.getEntityId());
-        if (SAMLConstants.SAML2_SOAP11_BINDING_URI.equalsIgnoreCase(binding)) {
+        if (Strings.CI.equals(SAMLConstants.SAML2_SOAP11_BINDING_URI, binding)) {
             val envelope = envelopeBuilder.buildObject();
             val body = bodyBuilder.buildObject();
             envelope.setBody(body);
@@ -173,7 +174,7 @@ public class SamlIdPProfileSingleLogoutMessageCreator extends AbstractSaml20Obje
         LOGGER.debug("Preparing NameID attribute for SAML service [{}] with format [{}]", samlService.getName(), nameIdFormat);
         val principal = request.getExecutionRequest().getTicketGrantingTicket()
             .getAuthentication().getPrincipal();
-        if (NameIDType.TRANSIENT.equalsIgnoreCase(StringUtils.trim(nameIdFormat))) {
+        if (Strings.CI.equals(NameIDType.TRANSIENT, StringUtils.trim(nameIdFormat))) {
             val serviceId = request.getService().getId();
             val resolver = samlProfileHandlerConfigurationContext.getSamlRegisteredServiceCachingMetadataResolver();
             val adaptorRes = SamlRegisteredServiceMetadataAdaptor.get(resolver, samlService, serviceId);

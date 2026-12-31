@@ -10,6 +10,7 @@ import org.apereo.cas.util.function.FunctionUtils;
 import lombok.extern.slf4j.Slf4j;
 import lombok.val;
 import org.apache.commons.lang3.StringUtils;
+import org.apache.commons.lang3.Strings;
 import org.jspecify.annotations.Nullable;
 import org.opensaml.core.xml.ElementExtensibleXMLObject;
 import org.opensaml.core.xml.XMLObject;
@@ -416,7 +417,7 @@ public abstract class AbstractSaml20ObjectBuilder extends AbstractSamlObjectBuil
                 .stream()
                 .filter(RequesterID.class::isInstance)
                 .map(RequesterID.class::cast)
-                .noneMatch(info -> entityId.equalsIgnoreCase(info.getURI()));
+                .noneMatch(info -> Strings.CI.equals(entityId, info.getURI()));
         }
         return generateInResponseTo ? request.getID() : null;
     }

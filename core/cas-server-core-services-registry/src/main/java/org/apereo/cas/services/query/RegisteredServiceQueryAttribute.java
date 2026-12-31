@@ -8,6 +8,7 @@ import com.googlecode.cqengine.query.QueryFactory;
 import com.googlecode.cqengine.query.option.QueryOptions;
 import lombok.val;
 import org.apache.commons.lang3.StringUtils;
+import org.apache.commons.lang3.Strings;
 import org.springframework.beans.BeanWrapperImpl;
 
 /**
@@ -52,7 +53,7 @@ public class RegisteredServiceQueryAttribute extends SimpleAttribute<RegisteredS
 
     @Override
     public Object getValue(final RegisteredService service, final QueryOptions queryOptions) {
-        if ("@class".equalsIgnoreCase(getAttributeName())) {
+        if (Strings.CI.equals("@class", getAttributeName())) {
             return service.getClass();
         }
         val registeredServiceWrapper = new BeanWrapperImpl(service);

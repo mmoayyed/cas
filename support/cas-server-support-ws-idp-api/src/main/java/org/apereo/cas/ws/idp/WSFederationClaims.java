@@ -6,6 +6,7 @@ import lombok.Getter;
 import lombok.val;
 import org.apache.commons.lang3.EnumUtils;
 import org.apache.commons.lang3.StringUtils;
+import org.apache.commons.lang3.Strings;
 
 /**
  * This is {@link WSFederationClaims}.
@@ -140,7 +141,7 @@ public enum WSFederationClaims {
      * @return true/false
      */
     public static boolean containsUri(final String claimUri) {
-        return Arrays.stream(WSFederationClaims.values()).anyMatch(c -> c.getUri().equalsIgnoreCase(claimUri));
+        return Arrays.stream(WSFederationClaims.values()).anyMatch(c -> Strings.CI.equals(c.getUri(), claimUri));
     }
 
     /**

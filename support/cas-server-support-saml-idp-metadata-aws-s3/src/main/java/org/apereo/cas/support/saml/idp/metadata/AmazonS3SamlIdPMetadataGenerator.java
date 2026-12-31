@@ -8,6 +8,7 @@ import org.apereo.cas.support.saml.services.idp.metadata.SamlIdPMetadataDocument
 import org.apereo.cas.util.spring.SpringExpressionLanguageValueResolver;
 import lombok.extern.slf4j.Slf4j;
 import lombok.val;
+import org.apache.commons.lang3.Strings;
 import org.apache.commons.lang3.tuple.Pair;
 import software.amazon.awssdk.services.s3.S3Client;
 import software.amazon.awssdk.services.s3.model.CreateBucketRequest;
@@ -47,7 +48,7 @@ public class AmazonS3SamlIdPMetadataGenerator extends BaseSamlIdPMetadataGenerat
                                                                final Optional<SamlRegisteredService> registeredService) {
         val bucketNameToUse = AmazonS3SamlIdPMetadataUtils.determineBucketNameFor(registeredService, this.bucketName, s3Client);
         if (s3Client.listBuckets(ListBucketsRequest.builder().build())
-            .buckets().stream().noneMatch(b -> b.name().equalsIgnoreCase(bucketNameToUse))) {
+            .buckets().stream().noneMatch(b -> Strings.CI.equals(b.name(), bucketNameToUse))) {
             LOGGER.trace("Bucket [{}] does not exist. Creating...", bucketNameToUse);
             val bucket = s3Client.createBucket(CreateBucketRequest.builder().bucket(bucketNameToUse).build());
             LOGGER.debug("Created bucket [{}]", bucket.location());

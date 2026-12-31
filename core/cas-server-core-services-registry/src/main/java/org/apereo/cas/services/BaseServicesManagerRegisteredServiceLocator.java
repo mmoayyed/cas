@@ -11,6 +11,7 @@ import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
 import lombok.val;
+import org.apache.commons.lang3.Strings;
 import org.apache.commons.lang3.tuple.Pair;
 import org.jspecify.annotations.Nullable;
 
@@ -47,7 +48,7 @@ public abstract class BaseServicesManagerRegisteredServiceLocator implements Ser
     public boolean supports(final RegisteredService registeredService, final Service service) {
         val serviceType = getRegisteredServiceIndexedType();
         return serviceType.getValue().isAssignableFrom(registeredService.getClass())
-                && registeredService.getFriendlyName().equalsIgnoreCase(serviceType.getKey());
+                && Strings.CI.equals(registeredService.getFriendlyName(), serviceType.getKey());
     }
 
     @Override

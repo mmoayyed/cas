@@ -34,7 +34,7 @@ final class PrincipalAttributeRepositoryFilter implements PersonAttributeDaoFilt
         val repoIdsArray = activeAttributeRepositoryIdentifiers.toArray(ArrayUtils.EMPTY_STRING_ARRAY);
         LOGGER.trace("Active attribute repository identifiers [{}] to compare with [{}]",
             activeAttributeRepositoryIdentifiers, repository.getId());
-        val result = Arrays.stream(repository.getId()).anyMatch(daoId -> daoId.equalsIgnoreCase(PersonAttributeDao.WILDCARD)
+        val result = Arrays.stream(repository.getId()).anyMatch(daoId -> Strings.CI.equals(daoId, PersonAttributeDao.WILDCARD)
             || Strings.CI.equalsAny(daoId, repoIdsArray)
             || Strings.CI.equalsAny(PersonAttributeDao.WILDCARD, repoIdsArray));
         LOGGER.debug("Selecting attribute repository [{}]", ArrayUtils.toString(repository.getId()));

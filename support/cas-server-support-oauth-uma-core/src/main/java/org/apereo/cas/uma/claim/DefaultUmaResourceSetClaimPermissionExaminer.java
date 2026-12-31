@@ -6,6 +6,7 @@ import org.apereo.cas.util.CollectionUtils;
 import com.google.common.collect.Sets;
 import lombok.extern.slf4j.Slf4j;
 import lombok.val;
+import org.apache.commons.lang3.Strings;
 
 /**
  * This is {@link DefaultUmaResourceSetClaimPermissionExaminer}.
@@ -38,7 +39,7 @@ public class DefaultUmaResourceSetClaimPermissionExaminer implements UmaResource
                         val matched = ticket.getClaims()
                             .entrySet()
                             .stream()
-                            .anyMatch(entry -> entry.getKey().equalsIgnoreCase(permClaimKey)
+                            .anyMatch(entry -> Strings.CI.equals(entry.getKey(), permClaimKey)
                                                && CollectionUtils.toCollection(entry.getValue()).containsAll(claimValueToCheck));
                         if (!matched) {
                             LOGGER.warn("Policy permission [{}] does not contain all requested claims [{}] from ticket [{}]",

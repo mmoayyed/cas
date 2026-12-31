@@ -21,6 +21,7 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import lombok.val;
 import org.apache.commons.lang3.StringUtils;
+import org.apache.commons.lang3.Strings;
 import org.apache.commons.lang3.tuple.Pair;
 import org.apache.hc.core5.net.URIBuilder;
 import org.hjson.JsonValue;
@@ -54,10 +55,10 @@ public class DefaultOAuth20RequestParameterResolver implements OAuth20RequestPar
         val responseTypesSupport = getResponseTypesSupported(request);
         val responseType = resolveRequestParameter(request, OAuth20Constants.RESPONSE_TYPE)
             .map(String::valueOf)
-            .filter(typeName -> responseTypesSupport.stream().anyMatch(supported -> "*".equalsIgnoreCase(supported) || supported.equalsIgnoreCase(typeName)))
+            .filter(typeName -> responseTypesSupport.stream().anyMatch(supported -> Strings.CI.equals("*", supported) || Strings.CI.equals(supported, typeName)))
             .orElse(StringUtils.EMPTY);
         val type = Arrays.stream(OAuth20ResponseTypes.values())
-            .filter(t -> t.getType().equalsIgnoreCase(responseType))
+            .filter(t -> Strings.CI.equals(t.getType(), responseType))
             .findFirst()
             .orElse(OAuth20ResponseTypes.CODE);
         LOGGER.debug("OAuth response type is [{}]", type);
@@ -69,10 +70,10 @@ public class DefaultOAuth20RequestParameterResolver implements OAuth20RequestPar
         val grantTypesSupport = getGrantTypesSupported(request);
         val grantType = resolveRequestParameter(request, OAuth20Constants.GRANT_TYPE)
             .map(String::valueOf)
-            .filter(typeName -> grantTypesSupport.stream().anyMatch(supported -> "*".equalsIgnoreCase(supported) || supported.equalsIgnoreCase(typeName)))
+            .filter(typeName -> grantTypesSupport.stream().anyMatch(supported -> Strings.CI.equals("*", supported) || Strings.CI.equals(supported, typeName)))
             .orElse(StringUtils.EMPTY);
         val type = Arrays.stream(OAuth20GrantTypes.values())
-            .filter(t -> t.getType().equalsIgnoreCase(grantType))
+            .filter(t -> Strings.CI.equals(t.getType(), grantType))
             .findFirst()
             .orElse(OAuth20GrantTypes.NONE);
         LOGGER.debug("OAuth grant type is [{}]", type);
@@ -84,10 +85,10 @@ public class DefaultOAuth20RequestParameterResolver implements OAuth20RequestPar
         val supportedResponseModes = getResponseModesSupported(request);
         val responseType = resolveRequestParameter(request, OAuth20Constants.RESPONSE_MODE)
             .map(String::valueOf)
-            .filter(typeName -> supportedResponseModes.stream().anyMatch(supported -> "*".equalsIgnoreCase(supported) || supported.equalsIgnoreCase(typeName)))
+            .filter(typeName -> supportedResponseModes.stream().anyMatch(supported -> Strings.CI.equals("*", supported) || Strings.CI.equals(supported, typeName)))
             .orElse(StringUtils.EMPTY);
         val type = Arrays.stream(OAuth20ResponseModeTypes.values())
-            .filter(t -> t.getType().equalsIgnoreCase(responseType))
+            .filter(t -> Strings.CI.equals(t.getType(), responseType))
             .findFirst()
             .orElse(OAuth20ResponseModeTypes.NONE);
         LOGGER.debug("OAuth response type is [{}]", type);
@@ -405,7 +406,7 @@ public class DefaultOAuth20RequestParameterResolver implements OAuth20RequestPar
         if (registeredService.getSupportedResponseTypes() != null && !registeredService.getSupportedResponseTypes().isEmpty()) {
             val responseType = resolveRequestParameter(request, OAuth20Constants.RESPONSE_TYPE)
                 .map(String::valueOf).orElse(StringUtils.EMPTY);
-            if (registeredService.getSupportedResponseTypes().stream().anyMatch(s -> s.equalsIgnoreCase(responseType))) {
+            if (registeredService.getSupportedResponseTypes().stream().anyMatch(s -> Strings.CI.equals(s, responseType))) {
                 return true;
             }
             LOGGER.warn("Response type not authorized for service: [{}] not listed in supported response types: [{}]",
@@ -534,7 +535,7 @@ public class DefaultOAuth20RequestParameterResolver implements OAuth20RequestPar
         val supported = getPromptValuesSupported();
         return values
             .stream()
-            .filter(value -> supported.stream().anyMatch(supportedValue -> "*".equalsIgnoreCase(supportedValue) || supportedValue.equalsIgnoreCase(value)))
+            .filter(value -> supported.stream().anyMatch(supportedValue -> Strings.CI.equals("*", supportedValue) || Strings.CI.equals(supportedValue, value)))
             .collect(Collectors.toSet());
     }
 

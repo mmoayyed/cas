@@ -3,6 +3,7 @@ package org.apereo.cas.support.events.dao;
 import module java.base;
 import org.apereo.cas.support.events.CasEventRepositoryFilter;
 import com.github.benmanes.caffeine.cache.LoadingCache;
+import org.apache.commons.lang3.Strings;
 
 /**
  * This is {@link InMemoryCasEventRepository}.
@@ -30,7 +31,7 @@ public class InMemoryCasEventRepository extends AbstractCasEventRepository {
             .asMap()
             .values()
             .stream()
-            .filter(e -> e.getPrincipalId().equalsIgnoreCase(id));
+            .filter(e -> Strings.CI.equals(e.getPrincipalId(), id));
     }
 
     @Override

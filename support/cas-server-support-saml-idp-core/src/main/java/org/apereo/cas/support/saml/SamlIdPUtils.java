@@ -145,7 +145,7 @@ public class SamlIdPUtils {
                     ? authRequest.getAssertionConsumerServiceIndex()
                     : null;
 
-                if (StringUtils.isNotBlank(acsUrl) && locations.stream().anyMatch(acsUrl::equalsIgnoreCase)) {
+                if (StringUtils.isNotBlank(acsUrl) && locations.stream().anyMatch(location -> Strings.CI.equals(acsUrl, location))) {
                     return buildAssertionConsumerService(binding, acsUrl, acsIndex);
                 }
 
@@ -386,8 +386,8 @@ public class SamlIdPUtils {
         }
 
         entityAttributes.removeIf(attr -> query.stream()
-            .noneMatch(q -> q.getName().equalsIgnoreCase(attr.getName())
-                && (StringUtils.isBlank(q.getFormat()) || q.getFormat().equalsIgnoreCase(attr.getNameFormat()))));
+            .noneMatch(q -> Strings.CI.equals(q.getName(), attr.getName())
+                && (StringUtils.isBlank(q.getFormat()) || Strings.CI.equals(q.getFormat(), attr.getNameFormat()))));
         return entityAttributes;
     }
 }

@@ -97,7 +97,7 @@ public abstract class BaseDuoSecurityAuthenticationService implements DuoSecurit
                 throw new DuoSecurityException("Invalid response format received from Duo");
             }
 
-            if ("OK".equalsIgnoreCase(result.get(RESULT_KEY_STAT).asString())) {
+            if (Strings.CI.equals("OK", result.get(RESULT_KEY_STAT).asString())) {
                 val response = result.get(RESULT_KEY_RESPONSE);
                 val authResult = response.get(RESULT_KEY_RESULT).asString().toUpperCase(Locale.ENGLISH);
 
@@ -193,7 +193,7 @@ public abstract class BaseDuoSecurityAuthenticationService implements DuoSecurit
             .readTimeout(DEFAULT_HTTP_TIMEOUT_SECONDS, TimeUnit.SECONDS)
             .writeTimeout(DEFAULT_HTTP_TIMEOUT_SECONDS, TimeUnit.SECONDS)
             .hostnameVerifier(factory.getHostnameVerifier());
-        if ("localhost".equalsIgnoreCase(host.getHost())) {
+        if (Strings.CI.equals("localhost", host.getHost())) {
             clientInstanceBuilder
                 .certificatePinner(CertificatePinner.DEFAULT)
                 .sslSocketFactory(factory.getSslContext().getSocketFactory(), (X509TrustManager) factory.getTrustManagers()[0]);
@@ -217,7 +217,7 @@ public abstract class BaseDuoSecurityAuthenticationService implements DuoSecurit
             signHttpAuthRequest(request, principal.getId());
             val result = executeDuoApiRequest(request);
             LOGGER.debug("Duo Security authentication response: [{}]", result);
-            if ("allow".equalsIgnoreCase(result.getString("result"))) {
+            if (Strings.CI.equals("allow", result.getString("result"))) {
                 return DuoSecurityAuthenticationResult.builder().success(true).username(credential.getId()).build();
             }
         } catch (final Exception e) {
@@ -265,7 +265,7 @@ public abstract class BaseDuoSecurityAuthenticationService implements DuoSecurit
                 "factor", "passcode", "passcode", credential.getPassword().trim()));
             val result = executeDuoApiRequest(request);
             LOGGER.debug("Duo authentication response: [{}]", result);
-            if ("allow".equalsIgnoreCase(result.getString("result"))) {
+            if (Strings.CI.equals("allow", result.getString("result"))) {
                 return DuoSecurityAuthenticationResult.builder().success(true).username(credential.getId()).build();
             }
         } catch (final Exception e) {

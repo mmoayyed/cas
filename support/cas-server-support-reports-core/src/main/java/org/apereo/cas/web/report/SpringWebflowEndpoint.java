@@ -12,6 +12,7 @@ import io.swagger.v3.oas.annotations.Parameter;
 import lombok.extern.slf4j.Slf4j;
 import lombok.val;
 import org.apache.commons.lang3.StringUtils;
+import org.apache.commons.lang3.Strings;
 import org.jspecify.annotations.Nullable;
 import org.springframework.binding.expression.Expression;
 import org.springframework.boot.actuate.endpoint.Access;
@@ -216,7 +217,7 @@ public class SpringWebflowEndpoint extends BaseCasActuatorEndpoint {
         
         val map = applicationContext.getBeansOfType(FlowDefinitionRegistry.class);
         map.forEach((key, value) -> Arrays.stream(value.getFlowDefinitionIds())
-            .filter(currentId -> StringUtils.isBlank(flowId) || flowId.equalsIgnoreCase(currentId))
+            .filter(currentId -> StringUtils.isBlank(flowId) || Strings.CI.equals(flowId, currentId))
             .forEach(id -> {
                 val flowDefinition = (Flow) value.getFlowDefinition(id);
 

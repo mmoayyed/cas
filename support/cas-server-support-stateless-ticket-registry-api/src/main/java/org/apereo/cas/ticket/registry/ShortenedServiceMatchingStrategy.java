@@ -6,6 +6,7 @@ import org.apereo.cas.authentication.principal.Service;
 import org.apereo.cas.services.ServicesManager;
 import lombok.extern.slf4j.Slf4j;
 import lombok.val;
+import org.apache.commons.lang3.Strings;
 
 /**
  * This is {@link ShortenedServiceMatchingStrategy}.
@@ -24,6 +25,6 @@ public class ShortenedServiceMatchingStrategy extends DefaultServiceMatchingStra
         val originalService = service.getShortenedId();
         val matchingService = serviceToMatch.getShortenedId();
         LOGGER.trace("Decoded urls and comparing [{}] with [{}]", originalService, matchingService);
-        return originalService.equalsIgnoreCase(matchingService);
+        return Strings.CI.equals(originalService, matchingService);
     }
 }

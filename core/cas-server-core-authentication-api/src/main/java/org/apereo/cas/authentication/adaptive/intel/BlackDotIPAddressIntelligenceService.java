@@ -12,6 +12,7 @@ import lombok.extern.slf4j.Slf4j;
 import lombok.val;
 import org.apache.commons.io.IOUtils;
 import org.apache.commons.lang3.StringUtils;
+import org.apache.commons.lang3.Strings;
 import org.apache.hc.core5.http.HttpEntityContainer;
 import org.hjson.JsonValue;
 import org.springframework.http.HttpMethod;
@@ -77,7 +78,7 @@ public class BlackDotIPAddressIntelligenceService extends BaseIPAddressIntellige
 
                 val json = MAPPER.readValue(JsonValue.readHjson(result).toString(), Map.class);
                 val status = json.getOrDefault("status", "error").toString();
-                if ("success".equalsIgnoreCase(status)) {
+                if (Strings.CI.equals("success", status)) {
                     val rank = Double.parseDouble(json.getOrDefault("result", 1).toString());
                     if (rank == 1) {
                         return bannedResponse;

@@ -6,6 +6,7 @@ import org.apereo.cas.services.RegisteredService;
 import org.apereo.cas.util.CollectionUtils;
 import lombok.val;
 import org.apache.commons.lang3.BooleanUtils;
+import org.apache.commons.lang3.Strings;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -83,8 +84,8 @@ public interface OidcAttributeToScopeClaimMapper {
                     return value;
                 }
                 val valueContent = value.toString();
-                if (valueContent.equalsIgnoreCase(Boolean.FALSE.toString())
-                    || valueContent.equalsIgnoreCase(Boolean.TRUE.toString())) {
+                if (Strings.CI.equals(valueContent, Boolean.FALSE.toString())
+                    || Strings.CI.equals(valueContent, Boolean.TRUE.toString())) {
                     return BooleanUtils.toBoolean(valueContent);
                 }
                 return value;

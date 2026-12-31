@@ -10,6 +10,7 @@ import org.apereo.cas.authentication.principal.Principal;
 import org.apereo.cas.util.spring.beans.BeanSupplier;
 import org.apereo.cas.web.flow.util.MultifactorAuthenticationWebflowUtils;
 import lombok.val;
+import org.apache.commons.lang3.Strings;
 import org.springframework.beans.factory.BeanFactoryUtils;
 import org.springframework.context.ConfigurableApplicationContext;
 import org.springframework.core.annotation.AnnotationAwareOrderComparator;
@@ -43,7 +44,7 @@ public abstract class AbstractMultifactorAuthenticationAction<T extends Multifac
         val applicationContext = requestContext.getActiveFlow().getApplicationContext();
         val provider = (T) MultifactorAuthenticationUtils.getMultifactorAuthenticationProviderById(providerId, applicationContext)
             .orElseThrow(() -> new AuthenticationException("Unable to determine multifactor authentication provider for " + providerId));
-        Assert.isTrue(providerId.equalsIgnoreCase(provider.getId()),
+        Assert.isTrue(Strings.CI.equals(providerId, provider.getId()),
             "Requested provider id %s does not match the available provider id %s".formatted(providerId, provider.getId()));
         return provider;
     }

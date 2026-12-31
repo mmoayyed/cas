@@ -18,6 +18,7 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import lombok.val;
 import org.apache.commons.lang3.StringUtils;
+import org.apache.commons.lang3.Strings;
 import org.apache.commons.lang3.math.NumberUtils;
 import org.apache.hc.core5.http.message.BasicNameValuePair;
 import org.apache.hc.core5.net.URIBuilder;
@@ -134,7 +135,7 @@ public class OidcRequestSupport {
                         return param;
                     }
                     val remaining = Arrays.stream(StringUtils.split(Objects.toString(param.getValue(), StringUtils.EMPTY), ' '))
-                        .filter(value -> !value.equalsIgnoreCase(prompt))
+                        .filter(value -> !Strings.CI.equals(value, prompt))
                         .collect(Collectors.joining(" "));
                     return remaining.isEmpty() ? null : new BasicNameValuePair(param.getName(), remaining);
                 })
@@ -285,7 +286,7 @@ public class OidcRequestSupport {
     public static boolean isFreshLoginRequestedByEmbeddedRequest(final HttpServletRequest request,
                                                                  final OAuth20RequestParameterResolver parameterResolver) {
         val loginPrompt = parameterResolver.resolveEmbeddedRequestParameter(request, OAuth20Constants.PROMPT)
-            .map(value -> Arrays.stream(StringUtils.split(value, ' ')).anyMatch(OidcConstants.PROMPT_LOGIN::equalsIgnoreCase))
+            .map(value -> Arrays.stream(StringUtils.split(value, ' ')).anyMatch(prompt -> Strings.CI.equals(OidcConstants.PROMPT_LOGIN, prompt)))
             .orElse(Boolean.FALSE);
         return loginPrompt || getEmbeddedMaxAge(request, parameterResolver).filter(maxAge -> maxAge == 0).isPresent();
     }

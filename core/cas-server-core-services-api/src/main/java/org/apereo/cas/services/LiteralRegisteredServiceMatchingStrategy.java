@@ -10,6 +10,7 @@ import lombok.Setter;
 import lombok.ToString;
 import lombok.experimental.Accessors;
 import lombok.val;
+import org.apache.commons.lang3.Strings;
 
 /**
  * This is {@link LiteralRegisteredServiceMatchingStrategy}.
@@ -35,7 +36,7 @@ public class LiteralRegisteredServiceMatchingStrategy implements RegisteredServi
     public boolean matches(final RegisteredService registeredService, final String serviceId) {
         val assignedId = registeredService.getServiceId().trim();
         if (this.caseInsensitive) {
-            return assignedId.equalsIgnoreCase(serviceId);
+            return Strings.CI.equals(assignedId, serviceId);
         }
         return assignedId.equals(serviceId);
     }

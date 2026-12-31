@@ -9,6 +9,7 @@ import org.apereo.cas.util.LdapConnectionFactory;
 import org.apereo.cas.util.LdapUtils;
 import lombok.extern.slf4j.Slf4j;
 import lombok.val;
+import org.apache.commons.lang3.Strings;
 import org.apache.commons.lang3.tuple.Triple;
 import org.jooq.lambda.Unchecked;
 import org.ldaptive.ConnectionFactory;
@@ -48,7 +49,7 @@ public class LdapAcceptableUsagePolicyRepository extends BaseAcceptableUsagePoli
                     val attribute = entry.getAttribute(aupProperties.getCore().getAupAttributeName());
                     return attribute != null && attribute.getStringValues()
                         .stream()
-                        .anyMatch(value -> value.equalsIgnoreCase(getAcceptedAttributeValue()));
+                        .anyMatch(value -> Strings.CI.equals(value, getAcceptedAttributeValue()));
                 })
                 .map(result -> new AcceptableUsagePolicyStatus(TriStateBoolean.fromBoolean(result), status.getPrincipal()))
                 .orElseGet(() -> AcceptableUsagePolicyStatus.denied(status.getPrincipal()));

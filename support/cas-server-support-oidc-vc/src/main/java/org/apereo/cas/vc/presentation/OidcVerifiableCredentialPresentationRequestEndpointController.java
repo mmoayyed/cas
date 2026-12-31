@@ -736,7 +736,7 @@ public class OidcVerifiableCredentialPresentationRequestEndpointController exten
             val matched = subjectAlternativeNames != null && subjectAlternativeNames
                 .stream()
                 .filter(name -> name.size() == 2 && Integer.valueOf(SUBJECT_ALTERNATIVE_NAME_DNS).equals(name.getFirst()))
-                .anyMatch(name -> dnsName.equalsIgnoreCase(Objects.toString(name.getLast(), null)));
+                .anyMatch(name -> Strings.CI.equals(dnsName, Objects.toString(name.getLast(), null)));
             if (!matched) {
                 throw new IllegalStateException(("The leaf certificate of the OpenID Connect signing key has no "
                     + "dNSName subject alternative name matching [%s]").formatted(dnsName));

@@ -79,7 +79,7 @@ public class CloudWatchLogsEndpoint extends BaseCasRestActuatorEndpoint {
                 }
                 return new LogEvent(message, DateTimeUtils.zonedDateTimeOf(event.timestamp()), logLevel);
             })
-            .filter(event -> StringUtils.isBlank(level) || event.level().equalsIgnoreCase(level))
+            .filter(event -> StringUtils.isBlank(level) || Strings.CI.equals(event.level(), level))
             .toList();
     }
 

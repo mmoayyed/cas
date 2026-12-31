@@ -13,6 +13,7 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import lombok.val;
 import org.apache.commons.lang3.StringUtils;
+import org.apache.commons.lang3.Strings;
 import org.jose4j.jwt.JwtClaims;
 import org.springframework.core.Ordered;
 import org.springframework.core.annotation.Order;
@@ -48,7 +49,7 @@ public class OidcSimpleIdTokenClaimCollector implements OidcIdTokenClaimCollecto
             val attributeDefinition = attributeDefinitionStore.locateAttributeDefinition(name, OidcAttributeDefinition.class)
                 .or(() -> attributeDefinitionStore.locateAttributeDefinitionByName(name, OidcAttributeDefinition.class));
             val finalValue = attributeDefinition.map(definition -> definition.toAttributeValue(values))
-                .orElseGet(() -> (values.size() == 1 && !name.equalsIgnoreCase(OidcConstants.AMR)) ? values.getFirst() : values);
+                .orElseGet(() -> (values.size() == 1 && !Strings.CI.equals(name, OidcConstants.AMR)) ? values.getFirst() : values);
 
             attributeDefinition
                 .stream()

@@ -4,6 +4,7 @@ import module java.base;
 import lombok.Getter;
 import lombok.Setter;
 import lombok.val;
+import org.apache.commons.lang3.Strings;
 
 
 /**
@@ -36,7 +37,7 @@ public class MultivaluedAttributeMerger extends BaseAdditiveAttributeMerger {
             val sourceValue = sourceEntry.getValue();
             if (this.distinctValues) {
                 val temp = new TreeSet<>((o1, o2) -> {
-                    if (o1 instanceof String && o2 instanceof String && o1.toString().equalsIgnoreCase(o2.toString())) {
+                    if (o1 instanceof String && o2 instanceof String && Strings.CI.equals(o1.toString(), o2.toString())) {
                         return 0;
                     }
                     if (o1 instanceof Comparable && o2 instanceof Comparable

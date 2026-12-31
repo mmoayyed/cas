@@ -16,6 +16,7 @@ import lombok.Setter;
 import lombok.experimental.Accessors;
 import lombok.extern.slf4j.Slf4j;
 import lombok.val;
+import org.apache.commons.lang3.Strings;
 import org.bouncycastle.jce.provider.BouncyCastleProvider;
 import org.jose4j.jws.AlgorithmIdentifiers;
 import org.jose4j.keys.AesKey;
@@ -200,7 +201,7 @@ public abstract class AbstractCipherExecutor<T, R> implements CipherExecutor<T, 
      */
     protected String getSigningAlgorithmFor(final Key signingKey) {
         return Optional.ofNullable(signingAlgorithm)
-            .orElseGet(() -> "RSA".equalsIgnoreCase(signingKey.getAlgorithm())
+            .orElseGet(() -> Strings.CI.equals("RSA", signingKey.getAlgorithm())
                 ? AlgorithmIdentifiers.RSA_USING_SHA512
                 : AlgorithmIdentifiers.HMAC_SHA512);
     }

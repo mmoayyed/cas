@@ -84,7 +84,8 @@ public class JsonResourcePasswordManagementService extends BasePasswordManagemen
     public String findUsername(final PasswordManagementQuery query) {
         val result = jsonBackedAccounts.entrySet()
             .stream()
-            .filter(entry -> entry.getValue().getEmail().equalsIgnoreCase(query.getEmail()))
+            .filter(entry -> StringUtils.isNotBlank(entry.getValue().getEmail()))
+            .filter(entry -> Strings.CI.equals(entry.getValue().getEmail(), query.getEmail()))
             .findFirst();
         return result.map(Map.Entry::getKey).orElse(null);
     }
@@ -110,7 +111,7 @@ public class JsonResourcePasswordManagementService extends BasePasswordManagemen
     @Override
     public boolean unlockAccount(final Credential credential) {
         val account = jsonBackedAccounts.getOrDefault(credential.getId(), null);
-        if (account != null && "locked".equalsIgnoreCase(account.getStatus())) {
+        if (account != null && Strings.CI.equals("locked", account.getStatus())) {
             account.setStatus("OK");
             writeAccountToJsonResource();
         }

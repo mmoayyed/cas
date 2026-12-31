@@ -13,6 +13,7 @@ import com.github.benmanes.caffeine.cache.LoadingCache;
 import lombok.extern.slf4j.Slf4j;
 import lombok.val;
 import org.apache.commons.lang3.StringUtils;
+import org.apache.commons.lang3.Strings;
 import org.jose4j.jwk.JsonWebKey;
 import org.jose4j.jwk.JsonWebKeySet;
 import org.jose4j.jws.AlgorithmIdentifiers;
@@ -57,7 +58,7 @@ public class OidcIdTokenSigningAndEncryptionService extends BaseOidcJsonWebKeyTo
     @Override
     public boolean shouldSignToken(final OAuthRegisteredService registeredService) {
         if (registeredService instanceof final OidcRegisteredService service) {
-            if (AlgorithmIdentifiers.NONE.equalsIgnoreCase(service.getIdTokenSigningAlg())) {
+            if (Strings.CI.equals(AlgorithmIdentifiers.NONE, service.getIdTokenSigningAlg())) {
                 LOGGER.error("Service [{}] asks for unsigned ID tokens, which are not issued; choose an ID token signing algorithm "
                     + "other than 'none'", registeredService.getServiceId());
                 throw new IllegalArgumentException("Unsigned ID tokens are not issued");
@@ -79,7 +80,7 @@ public class OidcIdTokenSigningAndEncryptionService extends BaseOidcJsonWebKeyTo
         return registeredService instanceof final OidcRegisteredService service
             && service.isEncryptIdToken()
             && StringUtils.isNotBlank(service.getIdTokenEncryptionAlg())
-            && !AlgorithmIdentifiers.NONE.equalsIgnoreCase(service.getIdTokenEncryptionAlg())
+            && !Strings.CI.equals(AlgorithmIdentifiers.NONE, service.getIdTokenEncryptionAlg())
             && StringUtils.isNotBlank(service.getIdTokenEncryptionEncoding());
     }
 

@@ -4,6 +4,7 @@ import module java.base;
 import lombok.NoArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import lombok.val;
+import org.apache.commons.lang3.Strings;
 import org.jspecify.annotations.Nullable;
 import org.springframework.core.annotation.AnnotationAwareOrderComparator;
 
@@ -42,7 +43,7 @@ public class DefaultTicketCatalog implements TicketCatalog {
 
         val definition = ticketMetadataMap.values()
             .stream()
-            .filter(md -> prefix.equalsIgnoreCase(md.getPrefix()))
+            .filter(md -> Strings.CI.equals(prefix, md.getPrefix()))
             .findFirst()
             .orElse(null);
         if (definition == null) {

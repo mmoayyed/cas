@@ -42,7 +42,7 @@ public class EtcdPropertySource extends EnumerablePropertySource<Supplier<Client
     public MutablePropertySource setProperty(final String name, final Object value) {
         val profileName = propertyNames
             .stream()
-            .filter(property -> property.key().equalsIgnoreCase(name))
+            .filter(property -> Strings.CI.equals(property.key(), name))
             .map(EtcdProperty::source)
             .findFirst()
             .orElse("/cas/config/default");
@@ -50,7 +50,7 @@ public class EtcdPropertySource extends EnumerablePropertySource<Supplier<Client
         withClient(client -> client.getKVClient().put(ByteSequence.from(keyPath, StandardCharsets.UTF_8),
             ByteSequence.from(value.toString(), StandardCharsets.UTF_8)).join());
 
-        propertyNames.removeIf(property -> property.key().equalsIgnoreCase(name));
+        propertyNames.removeIf(property -> Strings.CI.equals(property.key(), name));
         propertyNames.add(new EtcdProperty(profileName, name, value.toString()));
 
         return this;
@@ -59,7 +59,7 @@ public class EtcdPropertySource extends EnumerablePropertySource<Supplier<Client
     @Override
     public void removeProperty(final String name) {
         withClient(client -> propertyNames.removeIf(property -> {
-            if (property.key().equalsIgnoreCase(name)) {
+            if (Strings.CI.equals(property.key(), name)) {
                 client.getKVClient().delete(ByteSequence.from(property.fullPath(), StandardCharsets.UTF_8)).join();
                 return true;
             }
@@ -86,7 +86,7 @@ public class EtcdPropertySource extends EnumerablePropertySource<Supplier<Client
     public @Nullable Object getProperty(final String name) {
         return propertyNames
             .stream()
-            .filter(property -> property.key().equalsIgnoreCase(name))
+            .filter(property -> Strings.CI.equals(property.key(), name))
             .findFirst()
             .map(EtcdProperty::value)
             .orElse(null);

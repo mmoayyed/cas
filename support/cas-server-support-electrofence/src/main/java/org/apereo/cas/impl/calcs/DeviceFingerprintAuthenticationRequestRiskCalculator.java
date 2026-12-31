@@ -9,6 +9,7 @@ import org.apereo.cas.support.events.dao.CasEvent;
 import lombok.extern.slf4j.Slf4j;
 import lombok.val;
 import org.apache.commons.lang3.StringUtils;
+import org.apache.commons.lang3.Strings;
 import org.apereo.inspektr.common.web.ClientInfo;
 
 /**
@@ -34,7 +35,7 @@ public class DeviceFingerprintAuthenticationRequestRiskCalculator extends BaseAu
         LOGGER.debug("Filtering authentication events for device fingerprint [{}]", deviceFingerprint);
         val count = events.stream()
             .filter(e -> StringUtils.isNotBlank(e.getDeviceFingerprint()))
-            .filter(e -> e.getDeviceFingerprint().equalsIgnoreCase(deviceFingerprint))
+            .filter(e -> Strings.CI.equals(e.getDeviceFingerprint(), deviceFingerprint))
             .count();
         LOGGER.debug("Total authentication events found for [{}]: [{}]", deviceFingerprint, count);
         return calculateScoreBasedOnEventsCount(authentication, events, count);

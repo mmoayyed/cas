@@ -101,7 +101,7 @@ public class PermifyRegisteredServiceAccessStrategy extends BaseRegisteredServic
                     LOGGER.debug("Received response from endpoint [{}] as [{}]", url, results);
                     val payload = MAPPER.readValue(results, Map.class);
                     val result = (String) payload.get("can");
-                    return "CHECK_RESULT_ALLOWED".equalsIgnoreCase(result);
+                    return Strings.CI.equals("CHECK_RESULT_ALLOWED", result);
                 }
             }
         } catch (final Exception e) {

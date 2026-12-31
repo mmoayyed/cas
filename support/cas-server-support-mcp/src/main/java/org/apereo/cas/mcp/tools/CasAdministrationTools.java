@@ -24,6 +24,7 @@ import io.modelcontextprotocol.spec.McpSchema;
 import lombok.RequiredArgsConstructor;
 import lombok.val;
 import org.apache.commons.lang3.StringUtils;
+import org.apache.commons.lang3.Strings;
 import org.jspecify.annotations.Nullable;
 import org.springframework.ai.mcp.annotation.McpTool;
 import org.springframework.ai.mcp.annotation.McpToolParam;
@@ -225,7 +226,7 @@ public class CasAdministrationTools {
         }
         val requested = StringUtils.trimToEmpty(level);
         val newLevel = Arrays.stream(LogLevel.values())
-            .filter(candidate -> candidate.name().equalsIgnoreCase(requested))
+            .filter(candidate -> Strings.CI.equals(candidate.name(), requested))
             .findFirst()
             .orElse(null);
         if (!requested.isEmpty() && (newLevel == null || !system.getSupportedLogLevels().contains(newLevel))) {

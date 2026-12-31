@@ -13,6 +13,7 @@ import org.apereo.cas.util.serialization.StringSerializer;
 import lombok.extern.slf4j.Slf4j;
 import lombok.val;
 import org.apache.commons.lang3.StringUtils;
+import org.apache.commons.lang3.Strings;
 import org.apereo.inspektr.common.web.ClientInfoHolder;
 import org.springframework.context.ConfigurableApplicationContext;
 import org.springframework.http.MediaType;
@@ -68,7 +69,7 @@ public class AmazonS3ServiceRegistry extends AbstractServiceRegistry {
             invokeServiceRegistryListenerPreSave(rs);
             val bucketNameToUse = determineBucketName(rs);
             val buckets = s3Client.listBuckets(ListBucketsRequest.builder().build()).buckets();
-            if (buckets.stream().noneMatch(b -> b.name().equalsIgnoreCase(bucketNameToUse))) {
+            if (buckets.stream().noneMatch(b -> Strings.CI.equals(b.name(), bucketNameToUse))) {
                 LOGGER.trace("Bucket [{}] does not exist. Creating...", bucketNameToUse);
                 val bucket = s3Client.createBucket(CreateBucketRequest.builder().bucket(bucketNameToUse).build());
                 LOGGER.debug("Created bucket [{}]", bucket.location());
@@ -92,7 +93,7 @@ public class AmazonS3ServiceRegistry extends AbstractServiceRegistry {
             buckets
                 .stream()
                 .filter(getRegisteredServiceBucketPredicate(rs.getId()))
-                .filter(bucket -> !bucket.name().equalsIgnoreCase(bucketNameToUse))
+                .filter(bucket -> !Strings.CI.equals(bucket.name(), bucketNameToUse))
                 .forEach(this::deleteBucket);
             LOGGER.trace("Saved registered service [{}]", rs);
             publishEvent(new CasRegisteredServiceSavedEvent(this, rs, clientInfo));

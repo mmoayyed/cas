@@ -131,7 +131,7 @@ public class SamlProfileSamlAttributeStatementBuilder extends AbstractSaml20Obje
             var attributeValue = entry.getValue();
             var attributeName = entry.getKey();
             
-            if (attributeName.equalsIgnoreCase(casProperties.getAuthn().getMfa().getCore().getAuthenticationContextAttribute())) {
+            if (Strings.CI.equals(attributeName, casProperties.getAuthn().getMfa().getCore().getAuthenticationContextAttribute())) {
                 attributeValue = buildAuthenticationContextClassAttribute(context).orElse(null);
             }
             if (attributeValue == null || (attributeValue instanceof final Collection col && col.isEmpty())) {
@@ -148,7 +148,7 @@ public class SamlProfileSamlAttributeStatementBuilder extends AbstractSaml20Obje
                 LOGGER.trace("Processing SAML2 attribute [{}] with value [{}], friendlyName [{}]", name, attributeValue, friendlyName);
                 val valueType = context.getRegisteredService().getAttributeValueTypes().get(name);
 
-                if (NameIDType.class.getSimpleName().equalsIgnoreCase(valueType)) {
+                if (Strings.CI.equals(NameIDType.class.getSimpleName(), valueType)) {
                     val nameIdObject = samlNameIdBuilder.build(context);
                     if (nameIdObject instanceof final NameID nameId) {
                         val nameID = newSamlObject(NameID.class);
@@ -159,7 +159,7 @@ public class SamlProfileSamlAttributeStatementBuilder extends AbstractSaml20Obje
                         attributeValue = nameID;
                     }
                 }
-                if (NameIDType.PERSISTENT.equalsIgnoreCase(valueType)) {
+                if (Strings.CI.equals(NameIDType.PERSISTENT, valueType)) {
                     val nameID = newSamlObject(NameID.class);
                     nameID.setFormat(NameIDType.PERSISTENT);
                     nameID.setNameQualifier(SamlIdPUtils.determineNameIdNameQualifier(context.getRegisteredService(), samlIdPMetadataResolver));

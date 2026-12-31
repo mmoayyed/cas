@@ -33,6 +33,7 @@ import lombok.val;
 import net.shibboleth.shared.xml.SerializeSupport;
 import org.apache.commons.io.IOUtils;
 import org.apache.commons.lang3.StringUtils;
+import org.apache.commons.lang3.Strings;
 import org.apache.hc.core5.http.HttpEntityContainer;
 import org.apache.hc.core5.http.HttpResponse;
 import org.apache.velocity.app.VelocityEngine;
@@ -113,13 +114,13 @@ public class SamlIdPSingleLogoutServiceMessageHandler extends BaseSingleLogoutSe
         val logoutRequestIssuer = request.getExecutionRequest().getHttpServletRequest()
             .map(this::getLogoutRequestIssuer)
             .orElse(StringUtils.EMPTY);
-        if (request.getService().getId().equalsIgnoreCase(logoutRequestIssuer)) {
+        if (Strings.CI.equals(request.getService().getId(), logoutRequestIssuer)) {
             LOGGER.trace("Skipping single logout request for [{}] as the request initiator", logoutRequestIssuer);
             return true;
         }
 
         val binding = request.getProperties().get(SamlIdPSingleLogoutServiceLogoutUrlBuilder.PROPERTY_NAME_SINGLE_LOGOUT_BINDING);
-        if (SAMLConstants.SAML2_SOAP11_BINDING_URI.equalsIgnoreCase(binding)) {
+        if (Strings.CI.equals(SAMLConstants.SAML2_SOAP11_BINDING_URI, binding)) {
             return super.sendMessageToEndpoint(msg, request, logoutMessage);
         }
         if (isAsynchronous()) {
@@ -140,7 +141,7 @@ public class SamlIdPSingleLogoutServiceMessageHandler extends BaseSingleLogoutSe
             HttpResponse response = null;
             val logoutRequest = (LogoutRequest) logoutMessage.getMessage();
             LOGGER.debug("Sending logout request for binding [{}]", binding);
-            if (SAMLConstants.SAML2_REDIRECT_BINDING_URI.equalsIgnoreCase(binding)) {
+            if (Strings.CI.equals(SAMLConstants.SAML2_REDIRECT_BINDING_URI, binding)) {
                 val encoder = new SamlIdPHttpRedirectDeflateEncoder(msg.getUrl().toExternalForm(), logoutRequest);
                 encoder.doEncode();
                 val redirectUrl = encoder.getRedirectUrl();
@@ -184,7 +185,7 @@ public class SamlIdPSingleLogoutServiceMessageHandler extends BaseSingleLogoutSe
     @Override
     public HttpMessage prepareLogoutHttpMessageToSend(final SingleLogoutRequestContext request, final SingleLogoutMessage logoutMessage) {
         val binding = request.getProperties().get(SamlIdPSingleLogoutServiceLogoutUrlBuilder.PROPERTY_NAME_SINGLE_LOGOUT_BINDING);
-        if (SAMLConstants.SAML2_SOAP11_BINDING_URI.equalsIgnoreCase(binding)) {
+        if (Strings.CI.equals(SAMLConstants.SAML2_SOAP11_BINDING_URI, binding)) {
             return new SamlIdPSoapLogoutHttpMessage(request.getLogoutUrl(), logoutMessage.getPayload(), isAsynchronous());
         }
         return new LogoutHttpMessage(SamlProtocolConstants.PARAMETER_SAML_REQUEST, request.getLogoutUrl(), logoutMessage.getPayload(), isAsynchronous());

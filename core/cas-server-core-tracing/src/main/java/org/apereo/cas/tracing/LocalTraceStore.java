@@ -3,6 +3,7 @@ package org.apereo.cas.tracing;
 import module java.base;
 import lombok.val;
 import org.apache.commons.lang3.StringUtils;
+import org.apache.commons.lang3.Strings;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -94,7 +95,7 @@ public class LocalTraceStore {
             .toList();
 
         val root = sorted.stream()
-            .filter(span -> "SERVER".equalsIgnoreCase(span.kind()))
+            .filter(span -> Strings.CI.equals("SERVER", span.kind()))
             .findFirst()
             .orElseGet(() -> sorted.stream()
                 .filter(span -> span.parentSpanId() == null || span.parentSpanId().isBlank())

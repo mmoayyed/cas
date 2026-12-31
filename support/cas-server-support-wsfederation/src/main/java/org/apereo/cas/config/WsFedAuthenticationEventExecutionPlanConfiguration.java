@@ -40,6 +40,7 @@ import org.apereo.cas.web.support.mgmr.DefaultCookieSameSitePolicy;
 import lombok.extern.slf4j.Slf4j;
 import lombok.val;
 import org.apache.commons.lang3.StringUtils;
+import org.apache.commons.lang3.Strings;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
@@ -199,7 +200,7 @@ class WsFedAuthenticationEventExecutionPlanConfiguration {
                         val cfg = wsFederationConfigurations.toSet().stream()
                             .filter(c -> {
                                 val resolver = SpringExpressionLanguageValueResolver.getInstance();
-                                return c.getIdentityProviderUrl().equalsIgnoreCase(resolver.resolve(wsfed.getIdentityProviderUrl()));
+                                return Strings.CI.equals(c.getIdentityProviderUrl(), resolver.resolve(wsfed.getIdentityProviderUrl()));
                             })
                             .findFirst()
                             .orElseThrow(() ->

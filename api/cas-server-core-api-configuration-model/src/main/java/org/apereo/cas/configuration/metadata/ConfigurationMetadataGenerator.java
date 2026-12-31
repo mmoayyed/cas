@@ -345,7 +345,7 @@ public class ConfigurationMetadataGenerator {
                 val groupName = StringUtils.substringBeforeLast(entry.getName(), ".");
                 val res = groups
                     .stream()
-                    .filter(g -> g.getName().equalsIgnoreCase(groupName))
+                    .filter(g -> Strings.CI.equals(g.getName(), groupName))
                     .findFirst();
                 if (res.isPresent()) {
                     var grp = res.get();

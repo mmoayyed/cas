@@ -28,6 +28,7 @@ import com.nimbusds.jwt.SignedJWT;
 import lombok.extern.slf4j.Slf4j;
 import lombok.val;
 import org.apache.commons.lang3.StringUtils;
+import org.apache.commons.lang3.Strings;
 import org.jooq.lambda.Unchecked;
 import org.jspecify.annotations.Nullable;
 import org.springframework.beans.factory.ObjectProvider;
@@ -120,7 +121,7 @@ public class OidcRequestParameterResolver extends DefaultOAuth20RequestParameter
             return super.resolveRequestedPromptValues(request);
         }
         return Arrays.stream(StringUtils.split(embedded.get(), ' '))
-            .filter(prompt -> !OidcConstants.PROMPT_LOGIN.equalsIgnoreCase(prompt))
+            .filter(prompt -> !Strings.CI.equals(OidcConstants.PROMPT_LOGIN, prompt))
             .collect(Collectors.toCollection(LinkedHashSet::new));
     }
 

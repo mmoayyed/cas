@@ -11,6 +11,7 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import lombok.val;
 import org.apache.commons.lang3.StringUtils;
+import org.apache.commons.lang3.Strings;
 import org.springframework.webflow.execution.RequestContext;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
@@ -53,7 +54,7 @@ public class WsFederationCookieManager {
         }
 
         val configuration = configurations.stream()
-            .filter(cookie -> cookie.getId().equalsIgnoreCase(contextId))
+            .filter(cookie -> Strings.CI.equals(cookie.getId(), contextId))
             .findFirst()
             .orElseThrow(() -> new IllegalArgumentException("Could not locate WsFederation configuration for " + contextId));
 

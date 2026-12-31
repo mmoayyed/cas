@@ -27,6 +27,7 @@ import io.lettuce.core.search.arguments.SearchArgs;
 import io.lettuce.core.search.arguments.TagFieldArgs;
 import lombok.RequiredArgsConstructor;
 import lombok.val;
+import org.apache.commons.lang3.Strings;
 import org.jspecify.annotations.Nullable;
 import org.springframework.util.StringUtils;
 
@@ -174,7 +175,7 @@ public class LettuceRedisModulesOperations implements RedisModulesOperations {
     }
 
     private boolean indexExists(final String indexName) {
-        return rediSearchCommands.ftList().stream().anyMatch(indexName::equalsIgnoreCase);
+        return rediSearchCommands.ftList().stream().anyMatch(index -> Strings.CI.equals(indexName, index));
     }
 
     private static FieldArgs toTagField(final TagField field) {

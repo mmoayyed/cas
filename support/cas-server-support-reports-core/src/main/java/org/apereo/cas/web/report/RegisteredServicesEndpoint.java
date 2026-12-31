@@ -145,7 +145,7 @@ public class RegisteredServicesEndpoint extends BaseCasRestActuatorEndpoint {
     public ResponseEntity<String> fetchServicesByType(
         @PathVariable final String type) {
         val services = servicesManager.getObject().findServiceBy(registeredService ->
-            registeredService.getClass().getSimpleName().equalsIgnoreCase(type));
+            Strings.CI.equals(registeredService.getClass().getSimpleName(), type));
         return ResponseEntity.ok(MAPPER.writeValueAsString(services));
     }
 

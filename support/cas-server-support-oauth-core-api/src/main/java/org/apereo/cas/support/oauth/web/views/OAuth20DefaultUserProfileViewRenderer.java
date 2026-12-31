@@ -13,6 +13,7 @@ import org.apereo.cas.util.CollectionUtils;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import lombok.val;
+import org.apache.commons.lang3.Strings;
 import org.jose4j.jwt.JwtClaims;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -74,7 +75,7 @@ public class OAuth20DefaultUserProfileViewRenderer implements OAuth20UserProfile
         }
         model.keySet()
             .stream()
-            .filter(attributeName -> !attributeName.equalsIgnoreCase(MODEL_ATTRIBUTE_ATTRIBUTES))
+            .filter(attributeName -> !Strings.CI.equals(attributeName, MODEL_ATTRIBUTE_ATTRIBUTES))
             .forEach(attributeName -> flattened.put(attributeName, model.get(attributeName)));
         LOGGER.trace("Flattened user profile attributes with the final model as [{}]", model);
         return flattened;

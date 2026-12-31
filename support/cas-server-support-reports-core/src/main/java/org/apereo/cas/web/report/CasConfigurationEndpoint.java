@@ -13,6 +13,7 @@ import io.micrometer.common.util.StringUtils;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import lombok.val;
+import org.apache.commons.lang3.Strings;
 import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
 import org.springframework.boot.actuate.endpoint.Access;
@@ -105,7 +106,7 @@ public class CasConfigurationEndpoint extends BaseCasRestActuatorEndpoint {
         val activeSources = CasCoreConfigurationUtils.getMutablePropertySources(applicationContext);
         return activeSources
             .stream()
-            .filter(source -> StringUtils.isBlank(request.propertySource()) || request.propertySource().equalsIgnoreCase(source.getName()))
+            .filter(source -> StringUtils.isBlank(request.propertySource()) || Strings.CI.equals(request.propertySource(), source.getName()))
             .map(source -> source.getPropertyNames(request.name()))
             .flatMap(List::stream)
             .toList()
@@ -114,7 +115,7 @@ public class CasConfigurationEndpoint extends BaseCasRestActuatorEndpoint {
             .filter(entry -> {
                 val property = (MutableConfigurationProperty) entry;
                 return StringUtils.isBlank(request.value())
-                    || (property.value() != null && property.value().toString().equalsIgnoreCase(request.value()));
+                    || (property.value() != null && Strings.CI.equals(property.value().toString(), request.value()));
             })
             .toList();
     }
@@ -152,7 +153,7 @@ public class CasConfigurationEndpoint extends BaseCasRestActuatorEndpoint {
             .stream()
             .map(source -> updateRequests
                 .stream()
-                .filter(request -> StringUtils.isBlank(request.propertySource()) || request.propertySource().equalsIgnoreCase(source.getName()))
+                .filter(request -> StringUtils.isBlank(request.propertySource()) || Strings.CI.equals(request.propertySource(), source.getName()))
                 .map(request -> {
                     if (request.name().contains("[]")) {
                         val group = request.name().substring(0, request.name().indexOf('['));
@@ -204,7 +205,7 @@ public class CasConfigurationEndpoint extends BaseCasRestActuatorEndpoint {
             return activeSources
                 .stream()
                 .map(source -> Stream.of(request)
-                    .filter(v -> StringUtils.isBlank(v.propertySource()) || v.propertySource().equalsIgnoreCase(source.getName()))
+                    .filter(v -> StringUtils.isBlank(v.propertySource()) || Strings.CI.equals(v.propertySource(), source.getName()))
                     .map(v -> {
                         source.removeAll();
                         return source.getName();
@@ -217,7 +218,7 @@ public class CasConfigurationEndpoint extends BaseCasRestActuatorEndpoint {
             .stream()
             .map(source -> Stream.of(request)
                 .filter(v -> StringUtils.isNotBlank(v.name()))
-                .filter(v -> StringUtils.isBlank(v.propertySource()) || v.propertySource().equalsIgnoreCase(source.getName()))
+                .filter(v -> StringUtils.isBlank(v.propertySource()) || Strings.CI.equals(v.propertySource(), source.getName()))
                 .map(v -> {
                     source.removeProperty(v.name());
                     return source.getName();

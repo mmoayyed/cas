@@ -25,6 +25,7 @@ import lombok.val;
 import net.shibboleth.shared.resolver.CriteriaSet;
 import org.apache.commons.lang3.ClassUtils;
 import org.apache.commons.lang3.StringUtils;
+import org.apache.commons.lang3.Strings;
 import org.apache.commons.lang3.time.StopWatch;
 import org.opensaml.saml.common.xml.SAMLConstants;
 import org.opensaml.saml.criterion.EntityRoleCriterion;
@@ -142,9 +143,9 @@ public class DelegatedClientSaml2Builder implements ConfigurableDelegatedClientB
 
                 Optional.ofNullable(samlMessageStoreFactory.getIfAvailable())
                     .ifPresentOrElse(configuration::setSamlMessageStoreFactory, () -> {
-                        FunctionUtils.doIf("EMPTY".equalsIgnoreCase(saml.getMessageStoreFactory()),
+                        FunctionUtils.doIf(Strings.CI.equals("EMPTY", saml.getMessageStoreFactory()),
                             ig -> configuration.setSamlMessageStoreFactory(new EmptyStoreFactory())).accept(saml);
-                        FunctionUtils.doIf("SESSION".equalsIgnoreCase(saml.getMessageStoreFactory()),
+                        FunctionUtils.doIf(Strings.CI.equals("SESSION", saml.getMessageStoreFactory()),
                             ig -> configuration.setSamlMessageStoreFactory(new HttpSessionStoreFactory())).accept(saml);
                         if (saml.getMessageStoreFactory().contains(".")) {
                             FunctionUtils.doAndHandle(_ -> {

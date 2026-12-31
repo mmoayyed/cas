@@ -17,6 +17,8 @@ import lombok.Getter;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import lombok.val;
+import org.apache.commons.lang3.StringUtils;
+import org.apache.commons.lang3.Strings;
 import org.apereo.inspektr.audit.annotation.Audit;
 import org.apereo.inspektr.common.web.ClientInfo;
 import org.springframework.transaction.annotation.Transactional;
@@ -100,8 +102,9 @@ public class DefaultAuthenticationRiskEvaluator implements AuthenticationRiskEva
                 CasRiskyAuthenticationVerifiedEvent.class.getName(),
                 authentication.getPrincipal().getId(),
                 ZonedDateTime.now(Clock.systemUTC()).minus(historyWindow))
+            .filter(event -> StringUtils.isNoneBlank(event.getClientIpAddress(), event.getAgent()))
             .anyMatch(event ->
-                event.getClientIpAddress().equalsIgnoreCase(score.getClientInfo().getClientIpAddress())
-                    && event.getAgent().equalsIgnoreCase(score.getClientInfo().getUserAgent()));
+                Strings.CI.equals(event.getClientIpAddress(), score.getClientInfo().getClientIpAddress())
+                    && Strings.CI.equals(event.getAgent(), score.getClientInfo().getUserAgent()));
     }
 }

@@ -4,6 +4,7 @@ import org.apereo.inspektr.common.web.ClientInfoHolder;
 import lombok.RequiredArgsConstructor;
 import lombok.val;
 import org.apache.commons.lang3.StringUtils;
+import org.apache.commons.lang3.Strings;
 import module java.base;
 import org.apereo.cas.support.events.CasEventRepository;
 import org.apereo.cas.support.events.dao.CasEvent;
@@ -29,7 +30,7 @@ public class DelegatingAuditEventRepository implements AuditEventRepository {
     @Override
     public void add(final AuditEvent event) {
         val eventData = event.getData();
-        if (eventData != null && !"CAS".equalsIgnoreCase(Objects.toString(eventData.get(CasEventRepository.PARAM_SOURCE), null))) {
+        if (eventData != null && !Strings.CI.equals("CAS", Objects.toString(eventData.get(CasEventRepository.PARAM_SOURCE), null))) {
 
             casEventRepository.ifAvailable(Unchecked.consumer(repo -> {
                 val clientInfo = ClientInfoHolder.getClientInfo();

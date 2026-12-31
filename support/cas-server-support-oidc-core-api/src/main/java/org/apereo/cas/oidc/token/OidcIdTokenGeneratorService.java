@@ -42,6 +42,7 @@ import lombok.extern.slf4j.Slf4j;
 import lombok.val;
 import org.apache.commons.lang3.ArrayUtils;
 import org.apache.commons.lang3.StringUtils;
+import org.apache.commons.lang3.Strings;
 import org.apereo.inspektr.audit.annotation.Audit;
 import org.jose4j.jwt.JwtClaims;
 import org.jose4j.jwt.MalformedClaimException;
@@ -355,7 +356,7 @@ public class OidcIdTokenGeneratorService extends BaseIdTokenGeneratorService<Oid
                     .map(acrValue ->
                         mappings.entrySet()
                             .stream()
-                            .filter(entry -> entry.getValue().equalsIgnoreCase(acrValue.toString()))
+                            .filter(entry -> Strings.CI.equals(entry.getValue(), acrValue.toString()))
                             .map(Map.Entry::getKey)
                             .findFirst()
                             .orElseGet(acrValue::toString))

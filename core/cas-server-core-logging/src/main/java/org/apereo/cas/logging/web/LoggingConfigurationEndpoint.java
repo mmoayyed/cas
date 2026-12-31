@@ -14,6 +14,7 @@ import lombok.Getter;
 import lombok.extern.slf4j.Slf4j;
 import lombok.val;
 import org.apache.commons.lang3.StringUtils;
+import org.apache.commons.lang3.Strings;
 import org.apache.commons.lang3.builder.ToStringBuilder;
 import org.apache.commons.lang3.builder.ToStringStyle;
 import org.apache.commons.lang3.tuple.Pair;
@@ -149,11 +150,11 @@ public class LoggingConfigurationEndpoint extends BaseCasRestActuatorEndpoint {
             .stream()
             .filter(CasAppender.class::isInstance)
             .map(CasAppender.class::cast)
-            .filter(appender -> StringUtils.isBlank(name) || appender.getName().equalsIgnoreCase(name))
+            .filter(appender -> StringUtils.isBlank(name) || Strings.CI.equals(appender.getName(), name))
             .map(appender -> {
                 val currentEvents = appender.getLogEvents()
                     .stream()
-                    .filter(logEvent -> StringUtils.isBlank(level) || logEvent.getLevel().name().equalsIgnoreCase(level))
+                    .filter(logEvent -> StringUtils.isBlank(level) || Strings.CI.equals(logEvent.getLevel().name(), level))
                     .map(logEvent -> {
                         val timestamp = DateTimeUtils.zonedDateTimeOf(logEvent.getInstant().getEpochMillisecond());
                         return new LogEvent(logEvent.getMessage().getFormattedMessage(), timestamp, logEvent.getLevel().name());

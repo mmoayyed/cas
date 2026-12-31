@@ -10,6 +10,7 @@ import com.github.benmanes.caffeine.cache.LoadingCache;
 import lombok.Getter;
 import lombok.extern.slf4j.Slf4j;
 import lombok.val;
+import org.apache.commons.lang3.Strings;
 
 /**
  * This is {@link InMemoryMultifactorAuthenticationTrustStorage}.
@@ -32,7 +33,7 @@ public class InMemoryMultifactorAuthenticationTrustStorage extends BaseMultifact
 
     @Override
     public void remove(final String key) {
-        storage.asMap().keySet().removeIf(k -> k.equalsIgnoreCase(key));
+        storage.asMap().keySet().removeIf(k -> Strings.CI.equals(k, key));
     }
 
     @Override
@@ -73,7 +74,7 @@ public class InMemoryMultifactorAuthenticationTrustStorage extends BaseMultifact
         return storage.asMap()
             .values()
             .stream()
-            .filter(entry -> entry.getPrincipal().equalsIgnoreCase(principal))
+            .filter(entry -> Strings.CI.equals(entry.getPrincipal(), principal))
             .sorted()
             .collect(Collectors.toCollection(LinkedHashSet::new));
     }

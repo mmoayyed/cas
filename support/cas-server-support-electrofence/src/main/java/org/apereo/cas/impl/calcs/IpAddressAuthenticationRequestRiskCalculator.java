@@ -8,6 +8,8 @@ import org.apereo.cas.support.events.CasEventRepository;
 import org.apereo.cas.support.events.dao.CasEvent;
 import lombok.extern.slf4j.Slf4j;
 import lombok.val;
+import org.apache.commons.lang3.StringUtils;
+import org.apache.commons.lang3.Strings;
 import org.apereo.inspektr.common.web.ClientInfo;
 
 /**
@@ -31,7 +33,10 @@ public class IpAddressAuthenticationRequestRiskCalculator extends BaseAuthentica
                                         final List<? extends CasEvent> events) {
         val remoteAddr = clientInfo.getClientIpAddress();
         LOGGER.debug("Filtering authentication events for ip address [{}]", remoteAddr);
-        val count = events.stream().filter(e -> e.getClientIpAddress().equalsIgnoreCase(remoteAddr)).count();
+        val count = events.stream()
+            .filter(e -> StringUtils.isNotBlank(e.getClientIpAddress()))
+            .filter(e -> Strings.CI.equals(e.getClientIpAddress(), remoteAddr))
+            .count();
         LOGGER.debug("Total authentication events found for [{}]: [{}]", remoteAddr, count);
         return calculateScoreBasedOnEventsCount(authentication, events, count);
     }

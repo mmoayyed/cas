@@ -8,6 +8,7 @@ import lombok.extern.slf4j.Slf4j;
 import lombok.val;
 import org.apache.commons.io.FileUtils;
 import org.apache.commons.lang3.StringUtils;
+import org.apache.commons.lang3.Strings;
 import org.jose4j.jwe.ContentEncryptionAlgorithmIdentifiers;
 import org.jose4j.jwe.KeyManagementAlgorithmIdentifiers;
 import org.jose4j.jwk.HttpsJwks;
@@ -168,8 +169,7 @@ public class JsonWebKeySetStringCipherExecutor extends BaseStringCipherExecutor 
 
     private Optional<RsaJsonWebKey> findRsaJsonWebKeyByProvidedKeyId(final List<JsonWebKey> keys) {
         val predicate = this.keyIdToUse
-            .<Predicate<JsonWebKey>>map(s -> jsonWebKey -> jsonWebKey.getKeyId()
-                .equalsIgnoreCase(s))
+            .<Predicate<JsonWebKey>>map(s -> jsonWebKey -> Strings.CI.equals(jsonWebKey.getKeyId(), s))
             .orElseGet(() -> jsonWebKey -> true);
         return findRsaJsonWebKey(keys, predicate);
     }

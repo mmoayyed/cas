@@ -45,7 +45,7 @@ public class OidcDefaultIssuerService implements OidcIssuerService {
         
         val foundMatch = endpoints.stream().anyMatch(endpoint -> {
             val issuerFromRequestUrl = Strings.CI.removeEnd(Strings.CI.remove(requestUrl, '/' + endpoint), "/");
-            return definedIssuer.equalsIgnoreCase(issuerFromRequestUrl)
+            return Strings.CI.equals(definedIssuer, issuerFromRequestUrl)
                 || issuerFromRequestUrl.startsWith(definedIssuerWithSlash)
                 || definedIssuer.startsWith(issuerFromRequestUrl)
                 || RegexUtils.find(properties.getCore().getAcceptedIssuersPattern(), issuerFromRequestUrl);

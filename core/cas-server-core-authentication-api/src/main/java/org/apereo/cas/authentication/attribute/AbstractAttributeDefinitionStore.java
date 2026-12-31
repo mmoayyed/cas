@@ -97,7 +97,7 @@ public abstract class AbstractAttributeDefinitionStore implements AttributeDefin
             .values()
             .stream()
             .filter(entry -> StringUtils.isNotBlank(entry.getName()))
-            .filter(entry -> entry.getName().equalsIgnoreCase(name))
+            .filter(entry -> Strings.CI.equals(entry.getName(), name))
             .findFirst();
     }
 

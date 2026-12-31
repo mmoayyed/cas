@@ -3,6 +3,7 @@ package org.apereo.cas.ticket.registry;
 import module java.base;
 import org.apereo.cas.authentication.CoreAuthenticationTestUtils;
 import org.apereo.cas.config.CasPulsarTicketRegistryAutoConfiguration;
+import org.apereo.cas.ha.ClusterMember;
 import org.apereo.cas.ha.ClusterTopologyManager;
 import org.apereo.cas.ticket.TicketGrantingTicketImpl;
 import org.apereo.cas.ticket.expiration.NeverExpiresExpirationPolicy;
@@ -13,16 +14,21 @@ import org.apereo.cas.util.crypto.CipherExecutor;
 import org.apereo.cas.util.junit.EnabledIfListeningOnPort;
 import lombok.Getter;
 import lombok.val;
+import org.apache.pulsar.client.admin.PulsarAdmin;
+import org.apache.pulsar.common.policies.data.BrokerInfo;
 import org.junit.jupiter.api.RepeatedTest;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.parallel.ResourceLock;
+import org.mockito.Answers;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.autoconfigure.ImportAutoConfiguration;
 import org.springframework.boot.pulsar.autoconfigure.PulsarAutoConfiguration;
+import org.springframework.pulsar.core.PulsarAdministration;
 import org.springframework.test.context.TestPropertySource;
 import static org.awaitility.Awaitility.*;
 import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.Mockito.*;
 
 /**
  * This is {@link PulsarTicketRegistryTests}.
@@ -73,6 +79,26 @@ class PulsarTicketRegistryTests extends BaseTicketRegistryTests {
     void verifyOperation() throws Exception {
         val results = ticketRegistryPulsarClusterTopologyManager.discoverMembers();
         assertFalse(results.isEmpty());
+    }
+
+    /**
+     * Brokers may go by names that are not valid host names, such as {@code pulsar_broker_1} in a container network.
+     */
+    @RepeatedTest(1)
+    void verifyLeaderAmongBrokersWithUnderscores() throws Exception {
+        val leader = mock(BrokerInfo.class);
+        when(leader.getServiceUrl()).thenReturn("http://pulsar_broker_1:8080");
+        val pulsarAdmin = mock(PulsarAdmin.class, Answers.RETURNS_DEEP_STUBS);
+        when(pulsarAdmin.brokers().getLeaderBroker()).thenReturn(leader);
+        when(pulsarAdmin.brokers().getActiveBrokers("standalone")).thenReturn(List.of("pulsar_broker_1:8080", "pulsar_broker_2:8080"));
+        when(pulsarAdmin.clusters().getClusters()).thenReturn(List.of("standalone"));
+        val administration = mock(PulsarAdministration.class);
+        when(administration.createAdminClient()).thenReturn(pulsarAdmin);
+        val members = new PulsarClusterTopologyManager(administration).discoverMembers();
+        assertEquals(List.of("LEADER_BROKER", "BROKER"),
+            members.stream().map(member -> member.getAttributes().get("role")).toList());
+        assertEquals(List.of("pulsar_broker_1:8080", "pulsar_broker_2:8080"),
+            members.stream().map(ClusterMember::getAddress).toList());
     }
 
     /**

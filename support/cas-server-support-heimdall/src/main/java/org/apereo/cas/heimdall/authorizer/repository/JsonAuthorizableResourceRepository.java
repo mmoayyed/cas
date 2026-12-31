@@ -14,6 +14,7 @@ import org.apereo.cas.util.io.WatcherService;
 import org.apereo.cas.util.serialization.JacksonObjectMapperFactory;
 import lombok.extern.slf4j.Slf4j;
 import lombok.val;
+import org.apache.commons.lang3.Strings;
 import org.hjson.JsonValue;
 import org.springframework.util.Assert;
 import tools.jackson.databind.ObjectMapper;
@@ -51,7 +52,7 @@ public class JsonAuthorizableResourceRepository implements AuthorizableResourceR
             return authorizableResources
                 .stream()
                 .filter(r -> r.getPattern() != null && RegexUtils.find(r.getPattern(), request.getUri()))
-                .filter(r -> "*".equalsIgnoreCase(r.getMethod()) || RegexUtils.find(r.getMethod(), request.getMethod()))
+                .filter(r -> Strings.CI.equals("*", r.getMethod()) || RegexUtils.find(r.getMethod(), request.getMethod()))
                 .findFirst();
         }
         return Optional.empty();

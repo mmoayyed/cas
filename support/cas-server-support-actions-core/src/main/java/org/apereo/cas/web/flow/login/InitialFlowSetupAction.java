@@ -26,6 +26,7 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import lombok.val;
 import org.apache.commons.lang3.StringUtils;
+import org.apache.commons.lang3.Strings;
 import org.apereo.inspektr.common.web.ClientInfoHolder;
 import org.jspecify.annotations.Nullable;
 import org.springframework.http.HttpMethod;
@@ -70,7 +71,7 @@ public class InitialFlowSetupAction extends BaseCasWebflowAction {
 
     protected static void configureWebflowForPostParameters(final RequestContext context) {
         val request = WebUtils.getHttpServletRequestFromExternalWebflowContext(context);
-        if (request.getMethod().equalsIgnoreCase(HttpMethod.POST.name())) {
+        if (Strings.CI.equals(request.getMethod(), HttpMethod.POST.name())) {
             WebUtils.putInitialHttpRequestPostParameters(context);
         }
     }

@@ -7,6 +7,7 @@ import org.apereo.cas.util.ssl.CompositeX509KeyManager;
 import org.apereo.cas.util.ssl.CompositeX509TrustManager;
 import lombok.Getter;
 import lombok.val;
+import org.apache.commons.lang3.Strings;
 import org.apache.hc.core5.ssl.SSLContexts;
 import org.jooq.lambda.Unchecked;
 import org.jspecify.annotations.Nullable;
@@ -42,7 +43,7 @@ public class DefaultCasSSLContext implements CasSSLContext {
                                 final HostnameVerifier hostnameVerifier)
             throws Exception {
 
-        val disabled = "none".equalsIgnoreCase(httpClientProperties.getHostNameVerifier());
+        val disabled = Strings.CI.equals("none", httpClientProperties.getHostNameVerifier());
         if (disabled) {
             this.trustManagers = CasSSLContext.disabled().getTrustManagers();
             this.keyManagerFactory = CasSSLContext.disabled().getKeyManagerFactory();

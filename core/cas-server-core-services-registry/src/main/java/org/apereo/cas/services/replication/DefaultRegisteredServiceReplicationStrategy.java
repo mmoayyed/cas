@@ -14,6 +14,7 @@ import org.apereo.cas.util.function.FunctionUtils;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import lombok.val;
+import org.apache.commons.lang3.Strings;
 import org.jspecify.annotations.Nullable;
 import org.springframework.beans.factory.DisposableBean;
 
@@ -35,7 +36,7 @@ public class DefaultRegisteredServiceReplicationStrategy implements RegisteredSe
     private static boolean isRegisteredServiceMarkedAsDeletedInCache(final DistributedCacheObject<RegisteredService> item) {
         if (item.containsProperty("event")) {
             val event = item.getProperty("event", String.class);
-            return event.equalsIgnoreCase(CasRegisteredServiceDeletedEvent.class.getSimpleName());
+            return Strings.CI.equals(event, CasRegisteredServiceDeletedEvent.class.getSimpleName());
         }
         return false;
     }

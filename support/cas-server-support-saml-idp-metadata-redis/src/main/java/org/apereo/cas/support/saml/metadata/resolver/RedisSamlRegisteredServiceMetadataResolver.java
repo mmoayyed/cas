@@ -16,6 +16,7 @@ import lombok.extern.slf4j.Slf4j;
 import lombok.val;
 import net.shibboleth.shared.resolver.CriteriaSet;
 import org.apache.commons.lang3.StringUtils;
+import org.apache.commons.lang3.Strings;
 import org.apereo.inspektr.audit.annotation.Audit;
 import org.opensaml.saml.metadata.resolver.MetadataResolver;
 
@@ -204,7 +205,7 @@ public class RedisSamlRegisteredServiceMetadataResolver extends BaseSamlRegister
             results
                 .filter(redisKey -> {
                     val document = redisTemplate.boundValueOps(redisKey).get();
-                    return document != null && name.equalsIgnoreCase(document.getName());
+                    return document != null && Strings.CI.equals(name, document.getName());
                 })
                 .forEach(this::delete);
         }
@@ -223,7 +224,7 @@ public class RedisSamlRegisteredServiceMetadataResolver extends BaseSamlRegister
             return results
                 .map(redisKey -> redisTemplate.boundValueOps(redisKey).get())
                 .filter(Objects::nonNull)
-                .filter(document -> name.equalsIgnoreCase(document.getName()))
+                .filter(document -> Strings.CI.equals(name, document.getName()))
                 .findFirst();
         }
     }

@@ -8,6 +8,7 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import lombok.val;
 import org.apache.commons.lang3.StringUtils;
+import org.apache.commons.lang3.Strings;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -50,7 +51,7 @@ public class DefaultServiceMatchingStrategy implements ServiceMatchingStrategy {
         val thisUrl = decodeQueryOf(removeFragmentFrom(service.getId()));
         val serviceUrl = decodeQueryOf(removeFragmentFrom(serviceToMatch.getId()));
         LOGGER.debug("Comparing service urls [{}] with [{}]", thisUrl, serviceUrl);
-        return thisUrl.equalsIgnoreCase(serviceUrl);
+        return Strings.CI.equals(thisUrl, serviceUrl);
     }
 
     private static String removeFragmentFrom(final String id) {

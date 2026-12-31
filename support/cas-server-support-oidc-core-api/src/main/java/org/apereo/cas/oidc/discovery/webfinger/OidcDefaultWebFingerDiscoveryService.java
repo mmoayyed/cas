@@ -55,7 +55,7 @@ public class OidcDefaultWebFingerDiscoveryService implements OidcWebFingerDiscov
 
     @Override
     public ResponseEntity<Map> handleRequest(final String resource, final String rel) throws Throwable {
-        if (StringUtils.isNotBlank(rel) && !OidcConstants.WEBFINGER_REL.equalsIgnoreCase(rel)) {
+        if (StringUtils.isNotBlank(rel) && !Strings.CI.equals(OidcConstants.WEBFINGER_REL, rel)) {
             LOGGER.warn("Handling discovery request for a non-standard OIDC relation [{}]", toLogValue(rel));
         }
 

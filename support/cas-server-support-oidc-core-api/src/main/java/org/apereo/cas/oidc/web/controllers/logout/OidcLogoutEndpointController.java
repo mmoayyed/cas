@@ -193,7 +193,7 @@ public class OidcLogoutEndpointController extends BaseOidcController {
         try {
             val clientService = Objects.requireNonNull(registeredService, "ID token hint names no registered client");
             val idTokenClaims = getConfigurationContext().getIdTokenSigningAndEncryptionService().decode(idToken, Optional.of(clientService));
-            Assert.isTrue(idTokenClaims.getClaimValueAsString(OAuth20Constants.CLIENT_ID).equalsIgnoreCase(clientService.getClientId()),
+            Assert.isTrue(Strings.CI.equals(idTokenClaims.getClaimValueAsString(OAuth20Constants.CLIENT_ID), clientService.getClientId()),
                 "Client id in ID token does not match client id in registered service");
             Assert.isTrue(idTokenClaims.hasClaim(OidcConstants.AUD), "Audience claim is not present");
             Assert.isTrue(idTokenClaims.hasClaim(OAuth20Constants.CLAIM_SUB), "Subject claim is not present");

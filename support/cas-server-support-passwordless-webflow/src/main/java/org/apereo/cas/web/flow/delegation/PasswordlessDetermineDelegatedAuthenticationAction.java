@@ -16,6 +16,7 @@ import org.apereo.cas.web.flow.PasswordlessWebflowUtils;
 import org.apereo.cas.web.support.WebUtils;
 import lombok.extern.slf4j.Slf4j;
 import lombok.val;
+import org.apache.commons.lang3.Strings;
 import org.jooq.lambda.Unchecked;
 import org.jspecify.annotations.Nullable;
 import org.pac4j.core.util.Pac4jConstants;
@@ -89,7 +90,7 @@ public class PasswordlessDetermineDelegatedAuthenticationAction extends BasePass
             val clientName = user.getAllowedDelegatedClients().getFirst();
             return clients
                 .stream()
-                .filter(client -> client.getName().equalsIgnoreCase(clientName))
+                .filter(client -> Strings.CI.equals(client.getName(), clientName))
                 .findFirst()
                 .map(DelegatedClientIdentityProviderConfiguration.class::cast);
         }

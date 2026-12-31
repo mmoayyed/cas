@@ -10,6 +10,7 @@ import lombok.extern.slf4j.Slf4j;
 import lombok.val;
 import org.apache.commons.io.IOUtils;
 import org.apache.commons.lang3.StringUtils;
+import org.apache.commons.lang3.Strings;
 import org.springframework.http.MediaType;
 import software.amazon.awssdk.core.ResponseInputStream;
 import software.amazon.awssdk.core.sync.RequestBody;
@@ -46,7 +47,7 @@ public class AmazonS3SamlIdPMetadataUtils {
         if (result.isPresent()) {
             val bucket = getBucketForService(result.get());
             if (s3Client.listBuckets(ListBucketsRequest.builder().build())
-                .buckets().stream().anyMatch(foundBucket -> foundBucket.name().equalsIgnoreCase(bucket))) {
+                .buckets().stream().anyMatch(foundBucket -> Strings.CI.equals(foundBucket.name(), bucket))) {
                 return bucket;
             }
         }

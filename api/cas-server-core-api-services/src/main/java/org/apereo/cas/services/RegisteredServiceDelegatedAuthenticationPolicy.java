@@ -3,6 +3,7 @@ package org.apereo.cas.services;
 import module java.base;
 import com.fasterxml.jackson.annotation.JsonIgnore;
 import com.fasterxml.jackson.annotation.JsonTypeInfo;
+import org.apache.commons.lang3.Strings;
 
 /**
  * This is {@link RegisteredServiceDelegatedAuthenticationPolicy}.
@@ -80,6 +81,6 @@ public interface RegisteredServiceDelegatedAuthenticationPolicy extends Serializ
         return isExclusive()
                && getAllowedProviders() != null
                && getAllowedProviders().size() == 1
-               && name.equalsIgnoreCase(getAllowedProviders().iterator().next());
+               && Strings.CI.equals(name, getAllowedProviders().iterator().next());
     }
 }

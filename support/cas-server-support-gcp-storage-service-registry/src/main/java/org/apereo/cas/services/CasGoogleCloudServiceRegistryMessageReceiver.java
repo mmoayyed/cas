@@ -41,13 +41,13 @@ public class CasGoogleCloudServiceRegistryMessageReceiver implements MessageRece
 
         if (!Strings.CI.endsWith(objectId, FILE_EXTENSION)) {
             LOGGER.debug("Ignoring object [{}] in bucket [{}] since it is not a registered service definition", objectId, bucketId);
-        } else if (EventTypes.OBJECT_FINALIZE.name().equalsIgnoreCase(eventType)) {
+        } else if (Strings.CI.equals(EventTypes.OBJECT_FINALIZE.name(), eventType)) {
             val blob = storage.get(BlobId.of(bucketId, objectId));
             if (blob != null) {
                 val content = new String(blob.getContent(), StandardCharsets.UTF_8);
                 handleUpdatedObject(bucketId, objectId, content);
             }
-        } else if (EventTypes.OBJECT_DELETE.name().equalsIgnoreCase(eventType)) {
+        } else if (Strings.CI.equals(EventTypes.OBJECT_DELETE.name(), eventType)) {
             handleDeletedObject(bucketId, objectId);
         }
         consumer.ack();

@@ -14,6 +14,7 @@ import org.apereo.cas.util.serialization.JacksonObjectMapperFactory;
 import lombok.extern.slf4j.Slf4j;
 import lombok.val;
 import org.apache.commons.lang3.StringUtils;
+import org.apache.commons.lang3.Strings;
 import org.hjson.JsonValue;
 import org.jooq.lambda.Unchecked;
 import org.springframework.beans.factory.DisposableBean;
@@ -60,7 +61,7 @@ public class JsonMultifactorAuthenticationTrustStorage extends BaseMultifactorAu
 
     @Override
     public void remove(final String key) {
-        storage.keySet().removeIf(k -> k.equalsIgnoreCase(key));
+        storage.keySet().removeIf(k -> Strings.CI.equals(k, key));
         writeTrustedRecordsToResource();
     }
 
@@ -122,7 +123,7 @@ public class JsonMultifactorAuthenticationTrustStorage extends BaseMultifactorAu
         return storage
             .values()
             .stream()
-            .filter(entry -> entry.getPrincipal().equalsIgnoreCase(principal))
+            .filter(entry -> Strings.CI.equals(entry.getPrincipal(), principal))
             .filter(entry -> StringUtils.isNotBlank(entry.getRecordKey()))
             .sorted()
             .collect(Collectors.toCollection(LinkedHashSet::new));

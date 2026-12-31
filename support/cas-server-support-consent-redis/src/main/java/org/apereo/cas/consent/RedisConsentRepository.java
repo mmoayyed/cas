@@ -11,6 +11,7 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import lombok.val;
 import org.apache.commons.lang3.BooleanUtils;
+import org.apache.commons.lang3.Strings;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -44,7 +45,7 @@ public class RedisConsentRepository extends BaseConsentRepository {
         return results
             .stream()
             .map(ConsentDecision.class::cast)
-            .filter(decision -> decision.getService().equalsIgnoreCase(service.getId()))
+            .filter(decision -> Strings.CI.equals(decision.getService(), service.getId()))
             .findFirst()
             .orElse(null);
     }

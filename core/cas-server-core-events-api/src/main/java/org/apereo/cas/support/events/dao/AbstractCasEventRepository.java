@@ -9,6 +9,7 @@ import lombok.Getter;
 import lombok.RequiredArgsConstructor;
 import lombok.Setter;
 import lombok.val;
+import org.apache.commons.lang3.Strings;
 import org.jspecify.annotations.Nullable;
 import org.springframework.boot.actuate.audit.AuditEvent;
 import org.springframework.boot.actuate.audit.listener.AuditApplicationEvent;
@@ -106,7 +107,7 @@ public abstract class AbstractCasEventRepository implements CasEventRepository, 
 
     @Override
     public Stream<? extends CasEvent> getEventsForPrincipal(final String id) {
-        return load().filter(e -> e.getPrincipalId().equalsIgnoreCase(id));
+        return load().filter(e -> Strings.CI.equals(e.getPrincipalId(), id));
     }
 
     @Override

@@ -22,6 +22,7 @@ import lombok.Setter;
 import lombok.extern.slf4j.Slf4j;
 import lombok.val;
 import org.apache.commons.lang3.StringUtils;
+import org.apache.commons.lang3.Strings;
 import org.jspecify.annotations.Nullable;
 import org.springframework.context.ApplicationContext;
 import org.springframework.core.Ordered;
@@ -83,7 +84,7 @@ public class ScriptedRegisteredServiceMultifactorAuthenticationTrigger implement
                 LOGGER.debug("No multifactor authentication is returned from trigger script");
                 return Optional.empty();
             }
-            val providerResult = providerMap.values().stream().filter(provider -> provider.getId().equalsIgnoreCase(result)).findFirst();
+            val providerResult = providerMap.values().stream().filter(provider -> Strings.CI.equals(provider.getId(), result)).findFirst();
             if (providerResult.isEmpty()) {
                 LOGGER.error("Unable to locate multifactor authentication provider [{}] in the application context", result);
                 throw new AuthenticationException(new MultifactorAuthenticationProviderAbsentException());

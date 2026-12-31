@@ -15,6 +15,7 @@ import io.swagger.v3.oas.annotations.media.Schema;
 import lombok.extern.slf4j.Slf4j;
 import lombok.val;
 import org.apache.commons.lang3.StringUtils;
+import org.apache.commons.lang3.Strings;
 import org.springframework.aop.framework.AopProxyUtils;
 import org.springframework.boot.actuate.endpoint.Access;
 import org.springframework.boot.actuate.endpoint.annotation.Endpoint;
@@ -245,8 +246,8 @@ public class SamlRegisteredServiceMetadataEndpoint extends BaseCasRestActuatorEn
      * @return true when the manager goes by the name
      */
     private static boolean isNamed(final SamlRegisteredServiceMetadataManager manager, final String name) {
-        return manager.getName().equalsIgnoreCase(name)
-            || manager.getAliases().stream().anyMatch(alias -> alias.equalsIgnoreCase(name))
+        return Strings.CI.equals(manager.getName(), name)
+            || manager.getAliases().stream().anyMatch(alias -> Strings.CI.equals(alias, name))
             || AopProxyUtils.ultimateTargetClass(manager).getSimpleName().equals(name);
     }
 

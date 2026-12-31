@@ -3,8 +3,10 @@ package org.apereo.cas.ticket.registry;
 import module java.base;
 import org.apereo.cas.ha.ClusterMember;
 import org.apereo.cas.ha.ClusterTopologyManager;
+import com.google.common.net.HostAndPort;
 import lombok.RequiredArgsConstructor;
 import lombok.val;
+import org.apache.commons.lang3.Strings;
 import org.jooq.lambda.Unchecked;
 import org.jspecify.annotations.Nullable;
 import org.springframework.pulsar.core.PulsarAdministration;
@@ -63,14 +65,25 @@ public class PulsarClusterTopologyManager implements ClusterTopologyManager {
         }
         val leader = parseAddress(leaderServiceUrl);
         val member = parseAddress(broker);
-        return leader.host().equalsIgnoreCase(member.host()) && leader.port() == member.port();
+        return Strings.CI.equals(leader.host(), member.host()) && leader.port() == member.port();
     }
 
+    /**
+     * Read the host and port of a broker. A URI has no host when the name is not a valid host name, such as one with an
+     * underscore that container networks allow, so the address is then read from its authority.
+     *
+     * @param value the broker name, or its service url
+     * @return the address
+     */
     private static BrokerAddress parseAddress(final String value) {
         try {
             val uri = value.contains("://")
                 ? URI.create(value)
                 : URI.create("http://" + value);
+            if (uri.getHost() == null) {
+                val address = HostAndPort.fromString(uri.getAuthority());
+                return new BrokerAddress(address.getHost(), address.getPortOrDefault(-1));
+            }
             return new BrokerAddress(uri.getHost(), uri.getPort());
         } catch (final Exception e) {
             return new BrokerAddress(value, -1);

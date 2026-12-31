@@ -3,6 +3,7 @@ package org.apereo.cas.pm.impl.history;
 import module java.base;
 import org.apereo.cas.pm.PasswordChangeRequest;
 import lombok.val;
+import org.apache.commons.lang3.Strings;
 
 /**
  * This is {@link InMemoryPasswordHistoryService}.
@@ -20,7 +21,7 @@ public class InMemoryPasswordHistoryService extends BasePasswordHistoryService {
         val encodedPassword = encodePassword(password);
         return history
             .stream()
-            .anyMatch(p -> p.getPassword().equalsIgnoreCase(encodedPassword) && p.getUsername().equalsIgnoreCase(username));
+            .anyMatch(p -> Strings.CI.equals(p.getPassword(), encodedPassword) && Strings.CI.equals(p.getUsername(), username));
     }
 
     @Override
@@ -32,7 +33,7 @@ public class InMemoryPasswordHistoryService extends BasePasswordHistoryService {
     public Collection<? extends PasswordHistoryEntity> fetch(final String username) {
         return history
             .stream()
-            .filter(p -> p.getUsername().equalsIgnoreCase(username))
+            .filter(p -> Strings.CI.equals(p.getUsername(), username))
             .collect(Collectors.toList());
     }
 
@@ -50,7 +51,7 @@ public class InMemoryPasswordHistoryService extends BasePasswordHistoryService {
 
     @Override
     public void remove(final String username) {
-        this.history.removeIf(p -> p.getUsername().equalsIgnoreCase(username));
+        this.history.removeIf(p -> Strings.CI.equals(p.getUsername(), username));
     }
 
     @Override

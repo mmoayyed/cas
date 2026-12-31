@@ -3,6 +3,7 @@ package org.apereo.cas.pac4j.client;
 import module java.base;
 import org.apereo.cas.authentication.principal.Service;
 import lombok.val;
+import org.apache.commons.lang3.Strings;
 import org.jspecify.annotations.Nullable;
 import org.pac4j.core.client.Client;
 import org.pac4j.core.context.WebContext;
@@ -69,7 +70,7 @@ public interface DelegatedIdentityProviders {
      */
     default Optional<? extends Client> findClient(final String name, final WebContext webContext) {
         return findAllClients(webContext).stream()
-            .filter(client -> client.getName().equalsIgnoreCase(name))
+            .filter(client -> Strings.CI.equals(client.getName(), name))
             .findFirst();
     }
 }

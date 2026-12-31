@@ -11,6 +11,7 @@ import org.apereo.cas.util.RegexUtils;
 import lombok.AccessLevel;
 import lombok.RequiredArgsConstructor;
 import lombok.val;
+import org.apache.commons.lang3.Strings;
 import org.springframework.context.ConfigurableApplicationContext;
 
 /**
@@ -31,7 +32,7 @@ public abstract class BaseSurrogateAuthenticationService implements SurrogateAut
                                         final Optional<? extends Service> service)
             throws Throwable {
         val serviceAuthorized = isServiceAuthorizedForImpersonation(principal, service);
-        return serviceAuthorized && (surrogate.equalsIgnoreCase(principal.getId())
+        return serviceAuthorized && (Strings.CI.equals(surrogate, principal.getId())
             || isPrincipalAuthorizedForImpersonation(surrogate, principal, service)
             || isWildcardedAccount(surrogate, principal, service)
             || canImpersonateInternal(surrogate, principal, service));

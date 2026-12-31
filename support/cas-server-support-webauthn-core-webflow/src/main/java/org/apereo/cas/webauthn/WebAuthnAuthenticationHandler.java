@@ -15,6 +15,7 @@ import com.yubico.core.RegistrationStorage;
 import com.yubico.core.SessionManager;
 import lombok.Getter;
 import lombok.val;
+import org.apache.commons.lang3.Strings;
 import org.springframework.beans.factory.ObjectProvider;
 
 /**
@@ -71,7 +72,7 @@ public class WebAuthnAuthenticationHandler extends AbstractPreAndPostProcessingA
             .orElseThrow(() -> new FailedLoginException("WebAuthn session token is invalid or expired"));
         val username = webAuthnCredentialRepository.getUsernameForUserHandle(userHandle)
             .orElseThrow(() -> new AccountNotFoundException("Unable to locate account for WebAuthn session token"));
-        if (!uid.equalsIgnoreCase(username)) {
+        if (!Strings.CI.equals(uid, username)) {
             throw new FailedLoginException("WebAuthn session token does not belong to the authenticated principal");
         }
         webAuthnCredential.setId(uid);

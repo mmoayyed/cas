@@ -157,7 +157,7 @@ public class OAuth20CasAuthenticationInterceptor implements HandlerInterceptor {
      * @return true or false
      */
     protected boolean isAjaxRequest(final HttpServletRequest request) {
-        return AJAX_HEADER_VALUE.equalsIgnoreCase(request.getHeader(AJAX_HEADER_NAME));
+        return Strings.CI.equals(AJAX_HEADER_VALUE, request.getHeader(AJAX_HEADER_NAME));
     }
 
     /**

@@ -21,7 +21,7 @@ public class NonWSFederationClaimsClaimsHandler extends WrappingSecurityTokenSer
     @Override
     protected String createProcessedClaimType(final Claim requestClaim, final ClaimsParameters parameters) {
         val tokenType = parameters.getTokenRequirements().getTokenType();
-        if (WSFederationConstants.WSS_SAML2_TOKEN_TYPE.equalsIgnoreCase(tokenType)) {
+        if (Strings.CI.equals(WSFederationConstants.WSS_SAML2_TOKEN_TYPE, tokenType)) {
             return Strings.CI.remove(requestClaim.getClaimType(), WSFederationConstants.HTTP_SCHEMAS_APEREO_CAS);
         }
         return requestClaim.getClaimType();

@@ -21,6 +21,7 @@ import org.apache.commons.io.FileUtils;
 import org.apache.commons.io.FilenameUtils;
 import org.apache.commons.lang3.BooleanUtils;
 import org.apache.commons.lang3.StringUtils;
+import org.apache.commons.lang3.Strings;
 import org.apache.commons.lang3.math.NumberUtils;
 import org.apereo.inspektr.audit.annotation.Audit;
 import org.jspecify.annotations.Nullable;
@@ -152,7 +153,7 @@ public class GitSamlRegisteredServiceMetadataResolver extends BaseSamlRegistered
     public Optional<SamlMetadataDocument> findByName(final String name) {
         return load()
             .stream()
-            .filter(document -> name.equalsIgnoreCase(document.getName()))
+            .filter(document -> Strings.CI.equals(name, document.getName()))
             .findFirst();
     }
 
@@ -251,7 +252,7 @@ public class GitSamlRegisteredServiceMetadataResolver extends BaseSamlRegistered
 
     private static void removeDocumentFiles(final File repoDirectory, final String name) throws IOException {
         val files = repoDirectory.listFiles((dir, fileName) ->
-            getDocumentName(FilenameUtils.removeExtension(fileName)).equalsIgnoreCase(name));
+            Strings.CI.equals(getDocumentName(FilenameUtils.removeExtension(fileName)), name));
         if (files != null) {
             for (val file : files) {
                 removeFile(file);

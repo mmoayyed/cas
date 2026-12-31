@@ -12,6 +12,7 @@ import org.apereo.cas.util.http.SimpleHttpClientFactoryBean;
 import org.apereo.cas.util.spring.boot.ConditionalOnFeatureEnabled;
 import lombok.val;
 import org.apache.commons.lang3.StringUtils;
+import org.apache.commons.lang3.Strings;
 import org.apache.hc.client5.http.socket.LayeredConnectionSocketFactory;
 import org.apache.hc.client5.http.ssl.DefaultHostnameVerifier;
 import org.apache.hc.client5.http.ssl.NoopHostnameVerifier;
@@ -62,7 +63,7 @@ class CasCoreHttpConfiguration {
         @Bean
         @RefreshScope(proxyMode = ScopedProxyMode.DEFAULT)
         public HostnameVerifier hostnameVerifier(final CasConfigurationProperties casProperties) {
-            if ("none".equalsIgnoreCase(casProperties.getHttpClient().getHostNameVerifier())) {
+            if (Strings.CI.equals("none", casProperties.getHttpClient().getHostNameVerifier())) {
                 return NoopHostnameVerifier.INSTANCE;
             }
             return new DefaultHostnameVerifier();
@@ -84,7 +85,7 @@ class CasCoreHttpConfiguration {
                 return new DefaultCasSSLContext(client.getFile(), client.getPsw(),
                     client.getType(), casProperties.getHttpClient(), hostnameVerifier);
             }
-            if ("none".equalsIgnoreCase(casProperties.getHttpClient().getHostNameVerifier())) {
+            if (Strings.CI.equals("none", casProperties.getHttpClient().getHostNameVerifier())) {
                 return CasSSLContext.disabled();
             }
             return CasSSLContext.system();

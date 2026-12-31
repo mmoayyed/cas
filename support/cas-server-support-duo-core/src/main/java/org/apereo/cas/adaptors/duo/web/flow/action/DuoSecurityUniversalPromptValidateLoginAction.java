@@ -116,13 +116,13 @@ public class DuoSecurityUniversalPromptValidateLoginAction extends DuoSecurityAu
             }
 
             sessionAttributes.forEach((key, value) -> {
-                if (key.equalsIgnoreCase(FlowScope.class.getSimpleName())) {
+                if (Strings.CI.equals(key, FlowScope.class.getSimpleName())) {
                     populateRequestContextScope(value, requestContext.getFlowScope());
-                } else if (key.equalsIgnoreCase(FlashScope.class.getSimpleName())) {
+                } else if (Strings.CI.equals(key, FlashScope.class.getSimpleName())) {
                     populateRequestContextScope(value, requestContext.getFlashScope());
-                } else if (key.equalsIgnoreCase(RequestScope.class.getSimpleName())) {
+                } else if (Strings.CI.equals(key, RequestScope.class.getSimpleName())) {
                     populateRequestContextScope(value, requestContext.getRequestScope());
-                } else if (key.equalsIgnoreCase(ConversationScope.class.getSimpleName())) {
+                } else if (Strings.CI.equals(key, ConversationScope.class.getSimpleName())) {
                     populateRequestContextScope(value, requestContext.getConversationScope());
                 } else {
                     requestContext.getFlowScope().put(key, value);

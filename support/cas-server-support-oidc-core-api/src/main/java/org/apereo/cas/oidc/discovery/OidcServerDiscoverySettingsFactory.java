@@ -216,7 +216,7 @@ public class OidcServerDiscoverySettingsFactory implements FactoryBean<OidcServe
     private static Set<String> withoutUnsignedAlgorithm(final Collection<String> algorithms) {
         return algorithms
             .stream()
-            .filter(algorithm -> !AlgorithmIdentifiers.NONE.equalsIgnoreCase(algorithm))
+            .filter(algorithm -> !Strings.CI.equals(AlgorithmIdentifiers.NONE, algorithm))
             .collect(Collectors.toCollection(LinkedHashSet::new));
     }
 

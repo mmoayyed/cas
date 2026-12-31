@@ -13,6 +13,7 @@ import lombok.val;
 import net.shibboleth.shared.resolver.CriteriaSet;
 import org.apache.commons.lang3.ObjectUtils;
 import org.apache.commons.lang3.StringUtils;
+import org.apache.commons.lang3.Strings;
 import org.opensaml.core.criterion.EntityIdCriterion;
 import org.opensaml.core.xml.schema.XSURI;
 import org.opensaml.saml.common.xml.SAMLConstants;
@@ -245,7 +246,7 @@ public class SamlRegisteredServiceMetadataAdaptor {
     public SingleLogoutService getSingleLogoutService(final String binding) {
         return getSingleLogoutServices()
             .stream()
-            .filter(acs -> binding.equalsIgnoreCase(acs.getBinding()))
+            .filter(acs -> Strings.CI.equals(binding, acs.getBinding()))
             .filter(acs -> StringUtils.isNotBlank(acs.getLocation()) || StringUtils.isNotBlank(acs.getResponseLocation()))
             .findFirst()
             .orElse(null);
@@ -261,7 +262,7 @@ public class SamlRegisteredServiceMetadataAdaptor {
         val acsList = getAssertionConsumerServices()
             .stream()
             .filter(acs -> Objects.nonNull(acs) && Objects.nonNull(acs.getBinding()))
-            .filter(acs -> acs.getBinding().equalsIgnoreCase(binding))
+            .filter(acs -> Strings.CI.equals(acs.getBinding(), binding))
             .filter(acs -> StringUtils.isNotBlank(acs.getLocation()) || StringUtils.isNotBlank(acs.getResponseLocation()))
             .collect(Collectors.toList());
         return SAML2MetadataSupport.getDefaultIndexedEndpoint(acsList);
@@ -290,7 +291,7 @@ public class SamlRegisteredServiceMetadataAdaptor {
         return getAssertionConsumerServices()
             .stream()
             .filter(acs -> Objects.nonNull(acs) && Objects.nonNull(acs.getBinding()))
-            .filter(acs -> acs.getBinding().equalsIgnoreCase(binding))
+            .filter(acs -> Strings.CI.equals(acs.getBinding(), binding))
             .map(acs -> StringUtils.defaultIfBlank(acs.getResponseLocation(), acs.getLocation()))
             .filter(StringUtils::isNotBlank)
             .collect(Collectors.toList());
@@ -307,7 +308,7 @@ public class SamlRegisteredServiceMetadataAdaptor {
         return getAssertionConsumerServices()
             .stream()
             .filter(acs -> Objects.nonNull(acs) && Objects.nonNull(acs.getBinding()))
-            .filter(acs -> acs.getBinding().equalsIgnoreCase(binding) && index != null && index.equals(acs.getIndex()))
+            .filter(acs -> Strings.CI.equals(acs.getBinding(), binding) && index != null && index.equals(acs.getIndex()))
             .map(acs -> StringUtils.defaultIfBlank(acs.getResponseLocation(), acs.getLocation()))
             .filter(StringUtils::isNotBlank)
             .findFirst();

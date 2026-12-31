@@ -127,7 +127,7 @@ public class ConfigurationMetadataPropertyCreator {
             var description = StringUtils.EMPTY;
             if (indexedName.endsWith(".location")) {
                 val groupProperty = properties.stream()
-                    .filter(p -> p.getName().equalsIgnoreCase(indexedGroup))
+                    .filter(p -> Strings.CI.equals(p.getName(), indexedGroup))
                     .findFirst();
                 if (groupProperty.isPresent()) {
                     description = groupProperty.get().getDescription() + '\n';

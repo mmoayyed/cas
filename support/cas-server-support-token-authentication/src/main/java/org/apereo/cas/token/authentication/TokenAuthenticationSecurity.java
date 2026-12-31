@@ -46,6 +46,7 @@ import lombok.extern.slf4j.Slf4j;
 import lombok.val;
 import org.apache.commons.lang3.BooleanUtils;
 import org.apache.commons.lang3.StringUtils;
+import org.apache.commons.lang3.Strings;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -302,7 +303,7 @@ public class TokenAuthenticationSecurity {
                                                                final Class<T> clazz) {
         val result = family
             .stream()
-            .filter(algorithm -> algorithm.getName().equalsIgnoreCase(alg))
+            .filter(algorithm -> Strings.CI.equals(algorithm.getName(), alg))
             .findFirst();
         if (result.isPresent()) {
             val algorithm = result.get();

@@ -4,6 +4,7 @@ import module java.base;
 import lombok.extern.slf4j.Slf4j;
 import lombok.val;
 import org.apache.commons.lang3.StringUtils;
+import org.apache.commons.lang3.Strings;
 import org.ldaptive.LdapAttribute;
 import org.ldaptive.SearchOperation;
 import org.ldaptive.SearchResponse;
@@ -63,7 +64,7 @@ public class LdapSpnegoKnownClientSystemsFilterAction extends BaseSpnegoKnownCli
 
     @Override
     protected String getRemoteHostName(final String remoteIp) {
-        if ("localhost".equalsIgnoreCase(remoteIp) || remoteIp.startsWith("127.")) {
+        if (Strings.CI.equals("localhost", remoteIp) || remoteIp.startsWith("127.")) {
             return remoteIp;
         }
         return super.getRemoteHostName(remoteIp);

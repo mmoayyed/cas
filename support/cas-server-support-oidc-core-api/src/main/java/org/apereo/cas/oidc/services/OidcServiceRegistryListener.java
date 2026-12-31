@@ -21,6 +21,7 @@ import org.apereo.cas.support.oauth.util.OAuth20Utils;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import lombok.val;
+import org.apache.commons.lang3.Strings;
 
 /**
  * This is {@link OidcServiceRegistryListener}. A client registered dynamically or from a client ID metadata document
@@ -79,7 +80,7 @@ public class OidcServiceRegistryListener implements ServiceRegistryListener {
             .stream()
             .filter(OidcRegisteredServiceAttributeReleasePolicy.class::isInstance)
             .map(OidcRegisteredServiceAttributeReleasePolicy.class::cast)
-            .filter(policy -> policy.getScopeType().equalsIgnoreCase(givenScope)
+            .filter(policy -> Strings.CI.equals(policy.getScopeType(), givenScope)
                 || (policy instanceof final OidcCustomScopeAttributeReleasePolicy customPolicy && customPolicy.getScopeName().equals(givenScope)))
             .toList();
     }
@@ -138,7 +139,7 @@ public class OidcServiceRegistryListener implements ServiceRegistryListener {
             LOGGER.trace("Reviewing scope [{}] for [{}]", givenScope, oidcService.getServiceId());
 
             val userDefinedScope = Arrays.stream(OidcConstants.StandardScopes.values())
-                .noneMatch(scope -> scope.getScope().trim().equalsIgnoreCase(givenScope.trim()));
+                .noneMatch(scope -> Strings.CI.equals(scope.getScope().trim(), givenScope.trim()));
             if (userDefinedScope) {
                 LOGGER.debug("[{}] appears to be a user-defined scope and does not match any of the predefined standard scopes. "
                     + "Checking [{}] against user-defined scopes provided as [{}]", givenScope, givenScope, userScopes);

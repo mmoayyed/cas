@@ -12,6 +12,7 @@ import org.apereo.cas.web.cookie.CasCookieBuilder;
 import lombok.extern.slf4j.Slf4j;
 import lombok.val;
 import org.apache.commons.lang3.StringUtils;
+import org.apache.commons.lang3.Strings;
 import org.apache.commons.lang3.tuple.Pair;
 import org.jspecify.annotations.Nullable;
 import org.springframework.webflow.execution.Event;
@@ -43,7 +44,7 @@ public class CompositeProviderSelectionMultifactorWebflowEventResolver extends S
 
         val composite = resolveEvents
             .stream()
-            .allMatch(event -> event.getId().equalsIgnoreCase(ChainingMultifactorAuthenticationProvider.DEFAULT_IDENTIFIER));
+            .allMatch(event -> Strings.CI.equals(event.getId(), ChainingMultifactorAuthenticationProvider.DEFAULT_IDENTIFIER));
         if (!composite) {
             return super.filterEventsByMultifactorAuthenticationProvider(resolveEvents, authentication, registeredService, request, service);
         }

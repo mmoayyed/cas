@@ -137,7 +137,7 @@ public abstract class BaseMultifactorAuthenticationProviderBypassEvaluator imple
 
     @Override
     public Optional<MultifactorAuthenticationProviderBypassEvaluator> belongsToMultifactorAuthenticationProvider(final String providerId) {
-        if (getProviderId().equalsIgnoreCase(providerId)) {
+        if (Strings.CI.equals(getProviderId(), providerId)) {
             return Optional.of(this);
         }
         return Optional.empty();

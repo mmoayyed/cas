@@ -19,6 +19,7 @@ import lombok.extern.slf4j.Slf4j;
 import lombok.val;
 import net.shibboleth.shared.resolver.CriteriaSet;
 import org.apache.commons.lang3.StringUtils;
+import org.apache.commons.lang3.Strings;
 import org.apache.commons.lang3.tuple.Pair;
 import org.jooq.lambda.Unchecked;
 import org.opensaml.saml.common.SAMLVersion;
@@ -165,7 +166,7 @@ public class SamlProfileSaml2ResponseBuilder extends BaseSamlProfileSamlResponse
                               final String relayState) {
         LOGGER.trace("Constructing encoder based on binding [{}] for [{}]",
             context.getBinding(), context.getAdaptor().getEntityId());
-        if (context.getBinding().equalsIgnoreCase(SAMLConstants.SAML2_ARTIFACT_BINDING_URI)) {
+        if (Strings.CI.equals(context.getBinding(), SAMLConstants.SAML2_ARTIFACT_BINDING_URI)) {
             val encoder = new SamlResponseArtifactEncoder(
                 getConfigurationContext().getVelocityEngineFactory(),
                 context.getAdaptor(), context.getHttpRequest(), context.getHttpResponse(),
@@ -173,7 +174,7 @@ public class SamlProfileSaml2ResponseBuilder extends BaseSamlProfileSamlResponse
             return encoder.encode(context.getSamlRequest(), samlResponse, relayState, context.getMessageContext());
         }
 
-        if (context.getBinding().equalsIgnoreCase(SAMLConstants.SAML2_POST_SIMPLE_SIGN_BINDING_URI)) {
+        if (Strings.CI.equals(context.getBinding(), SAMLConstants.SAML2_POST_SIMPLE_SIGN_BINDING_URI)) {
             val encoder = new SamlResponsePostSimpleSignEncoder(getConfigurationContext().getVelocityEngineFactory(),
                 context.getAdaptor(), context.getHttpResponse(), context.getHttpRequest());
             return encoder.encode(context.getSamlRequest(), samlResponse, relayState, context.getMessageContext());

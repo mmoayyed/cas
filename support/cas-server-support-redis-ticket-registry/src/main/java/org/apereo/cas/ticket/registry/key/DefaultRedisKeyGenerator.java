@@ -60,7 +60,7 @@ public class DefaultRedisKeyGenerator implements RedisKeyGenerator {
 
     @Override
     public boolean isTicketKeyGenerator() {
-        return REDIS_NAMESPACE_TICKETS.equalsIgnoreCase(this.namespace);
+        return Strings.CI.equals(REDIS_NAMESPACE_TICKETS, this.namespace);
     }
 
     /**

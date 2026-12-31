@@ -12,6 +12,7 @@ import org.apereo.cas.support.saml.web.idp.profile.builders.enc.SamlIdPObjectEnc
 import lombok.extern.slf4j.Slf4j;
 import lombok.val;
 import org.apache.commons.lang3.StringUtils;
+import org.apache.commons.lang3.Strings;
 import org.apache.commons.lang3.tuple.Pair;
 import org.apereo.inspektr.common.web.ClientInfoHolder;
 import org.jspecify.annotations.Nullable;
@@ -101,7 +102,7 @@ public class SamlProfileSamlSubjectBuilder extends AbstractSaml20ObjectBuilder i
                                                 final SamlProfileBuilderContext context) {
         if (!(subjectNameId instanceof EncryptedID)
             && subjectNameId instanceof final NameID nameId
-            && NameIDType.ENCRYPTED.equalsIgnoreCase(nameId.getFormat())) {
+            && Strings.CI.equals(NameIDType.ENCRYPTED, nameId.getFormat())) {
             return samlObjectEncrypter.encode(nameId, context.getRegisteredService(), context.getAdaptor());
         }
         return subjectNameId;

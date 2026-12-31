@@ -22,6 +22,7 @@ import lombok.extern.slf4j.Slf4j;
 import lombok.val;
 import net.shibboleth.shared.resolver.CriteriaSet;
 import org.apache.commons.lang3.StringUtils;
+import org.apache.commons.lang3.Strings;
 import org.jspecify.annotations.Nullable;
 import org.opensaml.core.criterion.EntityIdCriterion;
 import org.opensaml.saml.metadata.resolver.filter.MetadataFilter;
@@ -115,11 +116,11 @@ public abstract class BaseSamlRegisteredServiceMetadataResolver implements SamlR
             val roles = new ArrayList<QName>();
             val rolesSet = org.springframework.util.StringUtils.commaDelimitedListToSet(service.getMetadataCriteriaRoles());
             rolesSet.forEach(s -> {
-                if (s.equalsIgnoreCase(SPSSODescriptor.DEFAULT_ELEMENT_NAME.getLocalPart())) {
+                if (Strings.CI.equals(s, SPSSODescriptor.DEFAULT_ELEMENT_NAME.getLocalPart())) {
                     LOGGER.debug("Added entity role filter [{}]", SPSSODescriptor.DEFAULT_ELEMENT_NAME);
                     roles.add(SPSSODescriptor.DEFAULT_ELEMENT_NAME);
                 }
-                if (s.equalsIgnoreCase(IDPSSODescriptor.DEFAULT_ELEMENT_NAME.getLocalPart())) {
+                if (Strings.CI.equals(s, IDPSSODescriptor.DEFAULT_ELEMENT_NAME.getLocalPart())) {
                     LOGGER.debug("Added entity role filter [{}]", IDPSSODescriptor.DEFAULT_ELEMENT_NAME);
                     roles.add(IDPSSODescriptor.DEFAULT_ELEMENT_NAME);
                 }

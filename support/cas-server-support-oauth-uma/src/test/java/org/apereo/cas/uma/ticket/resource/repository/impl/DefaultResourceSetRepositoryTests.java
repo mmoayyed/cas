@@ -49,6 +49,18 @@ class DefaultResourceSetRepositoryTests {
         assertThrows(IllegalArgumentException.class, () -> repo.update(set1, set2));
     }
 
+    @Test
+    void verifyResourceWithoutClientBelongsToNoClient() {
+        val repo = new DefaultResourceSetRepository();
+        repo.save(buildTestResource());
+        val withoutClient = buildTestResource();
+        withoutClient.setClientId(null);
+        repo.save(withoutClient);
+        assertEquals(1, repo.getByClient("ClientId").size());
+        assertTrue(repo.getByClient(null).isEmpty());
+        assertEquals(2, repo.count());
+    }
+
     private static ResourceSet buildTestResource() {
         val r = new ResourceSet();
         r.setClientId("clientid");

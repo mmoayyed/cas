@@ -12,6 +12,7 @@ import lombok.experimental.UtilityClass;
 import lombok.extern.slf4j.Slf4j;
 import lombok.val;
 import org.apache.commons.lang3.StringUtils;
+import org.apache.commons.lang3.Strings;
 import org.jooq.lambda.Unchecked;
 import org.springframework.beans.factory.FactoryBean;
 import org.springframework.scheduling.concurrent.ThreadPoolExecutorFactoryBean;
@@ -69,7 +70,7 @@ public class Beans {
      * @return true/false
      */
     public static boolean isInfinitelyDurable(final String value) {
-        return "-1".equalsIgnoreCase(value) || StringUtils.isBlank(value) || "INFINITE".equalsIgnoreCase(value);
+        return Strings.CI.equals("-1", value) || StringUtils.isBlank(value) || Strings.CI.equals("INFINITE", value);
     }
 
     /**
@@ -79,7 +80,7 @@ public class Beans {
      * @return true/false
      */
     public static boolean isNeverDurable(final String value) {
-        return "0".equalsIgnoreCase(value) || "NEVER".equalsIgnoreCase(value) || StringUtils.isBlank(value);
+        return Strings.CI.equals("0", value) || Strings.CI.equals("NEVER", value) || StringUtils.isBlank(value);
     }
 
     /**

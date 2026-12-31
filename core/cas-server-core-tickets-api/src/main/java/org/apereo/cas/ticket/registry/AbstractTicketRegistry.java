@@ -342,7 +342,7 @@ public abstract class AbstractTicketRegistry implements TicketRegistry {
                             return queryEntry.getValue()
                                 .stream()
                                 .map(queryValue -> digestIdentifier(queryValue.toString()))
-                                .anyMatch(attributeValue::equalsIgnoreCase);
+                                .anyMatch(queryValue -> Strings.CI.equals(attributeValue, queryValue));
                         });
                     }
                     return false;
