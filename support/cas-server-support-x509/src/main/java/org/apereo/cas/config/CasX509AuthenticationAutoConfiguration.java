@@ -166,26 +166,15 @@ public class CasX509AuthenticationAutoConfiguration {
                                                           final PrincipalResolver x509SubjectAlternativeNameRFC822EmailPrincipalResolver,
                                                           final PrincipalResolver x509SubjectDNPrincipalResolver,
                                                           final PrincipalResolver x509CommonNameEDIPIPrincipalResolver) {
-        val type = casProperties.getAuthn().getX509().getPrincipalType();
-        if (type == X509Properties.PrincipalTypes.SERIAL_NO) {
-            return x509SerialNumberPrincipalResolver;
-        }
-        if (type == X509Properties.PrincipalTypes.SERIAL_NO_DN) {
-            return x509SerialNumberAndIssuerDNPrincipalResolver;
-        }
-        if (type == X509Properties.PrincipalTypes.SUBJECT) {
-            return x509SubjectPrincipalResolver;
-        }
-        if (type == X509Properties.PrincipalTypes.SUBJECT_ALT_NAME) {
-            return x509SubjectAlternativeNameUPNPrincipalResolver;
-        }
-        if (type == X509Properties.PrincipalTypes.RFC822_EMAIL) {
-            return x509SubjectAlternativeNameRFC822EmailPrincipalResolver;
-        }
-        if (type == X509Properties.PrincipalTypes.CN_EDIPI) {
-            return x509CommonNameEDIPIPrincipalResolver;
-        }
-        return x509SubjectDNPrincipalResolver;
+        return switch (casProperties.getAuthn().getX509().getPrincipalType()) {
+            case SERIAL_NO -> x509SerialNumberPrincipalResolver;
+            case SERIAL_NO_DN -> x509SerialNumberAndIssuerDNPrincipalResolver;
+            case SUBJECT -> x509SubjectPrincipalResolver;
+            case SUBJECT_ALT_NAME -> x509SubjectAlternativeNameUPNPrincipalResolver;
+            case RFC822_EMAIL -> x509SubjectAlternativeNameRFC822EmailPrincipalResolver;
+            case CN_EDIPI -> x509CommonNameEDIPIPrincipalResolver;
+            case SUBJECT_DN -> x509SubjectDNPrincipalResolver;
+        };
     }
 
     @Bean

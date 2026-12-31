@@ -32,6 +32,8 @@ import org.apache.hc.core5.http.HttpStatus;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.actuate.autoconfigure.endpoint.web.WebEndpointProperties;
@@ -342,5 +344,30 @@ class RegisteredServiceResponseHeadersEnforcementFilterTests {
         request.addParameter(CasProtocolConstants.PARAMETER_SERVICE, id);
         filter.doFilter(request, response, new MockFilterChain());
         assertNull(response.getHeader("X-XSS-Protection"));
+    }
+
+    /**
+     * The service defines none of the headers, so the settings of the filter decide.
+     */
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void verifyFilterSettingsApplyWithoutServiceDefinition(final boolean enabled) {
+        val id = UUID.randomUUID().toString();
+        val filter = getFilterForProperty(id, RegisteredServiceProperties.WILDCARDED_SERVICE_DEFINITION);
+        filter.init(new MockFilterConfig(new MockServletContext()));
+        filter.setEnableCacheControl(enabled);
+        filter.setEnableXSSProtection(enabled);
+        filter.setEnableXFrameOptions(enabled);
+        filter.setEnableXContentTypeOptions(enabled);
+        filter.setEnableStrictTransportSecurity(enabled);
+        filter.setContentSecurityPolicy(enabled ? "default-src 'self'" : null);
+        val response = new MockHttpServletResponse();
+        val request = new MockHttpServletRequest();
+        request.setSecure(true);
+        request.addParameter(CasProtocolConstants.PARAMETER_SERVICE, id);
+        filter.doFilter(request, response, new MockFilterChain());
+        Stream.of("Cache-Control", "X-XSS-Protection", "X-Frame-Options", "X-Content-Type-Options",
+                "Strict-Transport-Security", "Content-Security-Policy")
+            .forEach(header -> assertEquals(enabled, response.containsHeader(header), header));
     }
 }

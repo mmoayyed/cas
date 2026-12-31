@@ -9,6 +9,7 @@ import lombok.SuperBuilder;
 import lombok.extern.slf4j.Slf4j;
 import lombok.val;
 import org.apache.commons.codec.digest.MessageDigestAlgorithms;
+import org.apache.commons.lang3.StringUtils;
 import org.jose4j.jws.AlgorithmIdentifiers;
 
 /**
@@ -52,24 +53,20 @@ public class OAuth20TokenHashGenerator {
      */
     protected String determineSigningHashAlgorithm() {
         LOGGER.debug("Signing algorithm specified is [{}]", this.algorithm);
-        if (AlgorithmIdentifiers.HMAC_SHA512.equalsIgnoreCase(algorithm)
-            || AlgorithmIdentifiers.RSA_USING_SHA512.equalsIgnoreCase(algorithm)
-            || AlgorithmIdentifiers.RSA_PSS_USING_SHA512.equalsIgnoreCase(algorithm)
-            || AlgorithmIdentifiers.ECDSA_USING_P521_CURVE_AND_SHA512.equalsIgnoreCase(algorithm)) {
-            return MessageDigestAlgorithms.SHA_512;
-        }
-        if (AlgorithmIdentifiers.HMAC_SHA384.equalsIgnoreCase(algorithm)
-            || AlgorithmIdentifiers.RSA_USING_SHA384.equalsIgnoreCase(algorithm)
-            || AlgorithmIdentifiers.RSA_PSS_USING_SHA384.equalsIgnoreCase(algorithm)
-            || AlgorithmIdentifiers.ECDSA_USING_P384_CURVE_AND_SHA384.equalsIgnoreCase(algorithm)) {
-            return MessageDigestAlgorithms.SHA_384;
-        }
-        if (AlgorithmIdentifiers.HMAC_SHA256.equalsIgnoreCase(algorithm)
-            || AlgorithmIdentifiers.RSA_USING_SHA256.equalsIgnoreCase(algorithm)
-            || AlgorithmIdentifiers.RSA_PSS_USING_SHA256.equalsIgnoreCase(algorithm)
-            || AlgorithmIdentifiers.ECDSA_USING_P256_CURVE_AND_SHA256.equalsIgnoreCase(algorithm)) {
-            return MessageDigestAlgorithms.SHA_256;
-        }
-        throw new IllegalArgumentException("Could not determine the hash algorithm for token");
+        return switch (StringUtils.upperCase(this.algorithm, Locale.ENGLISH)) {
+            case AlgorithmIdentifiers.HMAC_SHA512,
+                 AlgorithmIdentifiers.RSA_USING_SHA512,
+                 AlgorithmIdentifiers.RSA_PSS_USING_SHA512,
+                 AlgorithmIdentifiers.ECDSA_USING_P521_CURVE_AND_SHA512 -> MessageDigestAlgorithms.SHA_512;
+            case AlgorithmIdentifiers.HMAC_SHA384,
+                 AlgorithmIdentifiers.RSA_USING_SHA384,
+                 AlgorithmIdentifiers.RSA_PSS_USING_SHA384,
+                 AlgorithmIdentifiers.ECDSA_USING_P384_CURVE_AND_SHA384 -> MessageDigestAlgorithms.SHA_384;
+            case AlgorithmIdentifiers.HMAC_SHA256,
+                 AlgorithmIdentifiers.RSA_USING_SHA256,
+                 AlgorithmIdentifiers.RSA_PSS_USING_SHA256,
+                 AlgorithmIdentifiers.ECDSA_USING_P256_CURVE_AND_SHA256 -> MessageDigestAlgorithms.SHA_256;
+            case null, default -> throw new IllegalArgumentException("Could not determine the hash algorithm for token");
+        };
     }
 }

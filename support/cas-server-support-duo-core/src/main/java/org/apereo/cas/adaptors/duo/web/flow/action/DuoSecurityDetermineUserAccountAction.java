@@ -51,26 +51,22 @@ public class DuoSecurityDetermineUserAccountAction extends AbstractMultifactorAu
         val provider = resolveMultifactorAuthenticationProvider(requestContext);
         val principal = resolvePrincipal(authentication.getPrincipal(), requestContext);
         val account = getDuoSecurityUserAccount(principal, provider);
-        val eventFactorySupport = eventFactory;
 
-        if (account.getStatus() == DuoSecurityUserAccountStatus.ENROLL
-            && StringUtils.isNotBlank(provider.getRegistration().getRegistrationUrl())) {
-            val url = buildDuoRegistrationUrlFor(requestContext, provider, principal);
-            LOGGER.info("Duo Security registration url for enrollment is [{}]", url);
-            requestContext.getFlowScope().put("duoRegistrationUrl", url);
-            return eventFactorySupport.event(this, CasWebflowConstants.TRANSITION_ID_ENROLL);
-        }
-        if (account.getStatus() == DuoSecurityUserAccountStatus.ALLOW) {
-            return eventFactorySupport.event(this, CasWebflowConstants.TRANSITION_ID_BYPASS);
-        }
-        if (account.getStatus() == DuoSecurityUserAccountStatus.DENY) {
-            return eventFactorySupport.event(this, CasWebflowConstants.TRANSITION_ID_DENY);
-        }
-        if (account.getStatus() == DuoSecurityUserAccountStatus.UNAVAILABLE) {
-            return eventFactorySupport.event(this, CasWebflowConstants.TRANSITION_ID_UNAVAILABLE);
-        }
-
-        return success();
+        return switch (account.getStatus()) {
+            case ENROLL -> {
+                if (StringUtils.isBlank(provider.getRegistration().getRegistrationUrl())) {
+                    yield success();
+                }
+                val url = buildDuoRegistrationUrlFor(requestContext, provider, principal);
+                LOGGER.info("Duo Security registration url for enrollment is [{}]", url);
+                requestContext.getFlowScope().put("duoRegistrationUrl", url);
+                yield eventFactory.event(this, CasWebflowConstants.TRANSITION_ID_ENROLL);
+            }
+            case ALLOW -> eventFactory.event(this, CasWebflowConstants.TRANSITION_ID_BYPASS);
+            case DENY -> eventFactory.event(this, CasWebflowConstants.TRANSITION_ID_DENY);
+            case UNAVAILABLE -> eventFactory.event(this, CasWebflowConstants.TRANSITION_ID_UNAVAILABLE);
+            case AUTH -> success();
+        };
     }
 
     protected DuoSecurityUserAccount getDuoSecurityUserAccount(

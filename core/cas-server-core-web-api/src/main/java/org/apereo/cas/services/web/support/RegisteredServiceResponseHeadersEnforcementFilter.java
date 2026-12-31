@@ -62,13 +62,26 @@ public class RegisteredServiceResponseHeadersEnforcementFilter extends ResponseH
         return null;
     }
 
-    private static Optional<Boolean> shouldHttpHeaderBeInjectedIntoResponse(final Optional<RegisteredService> registeredService,
-                                                                            final RegisteredServiceProperties property) {
-        val propValue = getStringProperty(registeredService, property);
-        if (propValue != null) {
-            return Optional.of(BooleanUtils.toBoolean(propValue));
+    /**
+     * The definition of the service decides whether a header is inserted; when it does not mention the header, the
+     * settings of the filter apply.
+     *
+     * @param registeredService the registered service
+     * @param property          the property that turns the header on or off
+     * @param insertHeader      inserts the header, even when the settings of the filter turn it off
+     * @param otherwise         applies the settings of the filter
+     */
+    private static void insertHeaderIfAllowed(final Optional<RegisteredService> registeredService,
+                                              final RegisteredServiceProperties property,
+                                              final Runnable insertHeader, final Runnable otherwise) {
+        val propertyValue = getStringProperty(registeredService, property);
+        if (propertyValue == null) {
+            otherwise.run();
+        } else if (BooleanUtils.toBoolean(propertyValue)) {
+            insertHeader.run();
+        } else {
+            LOGGER.trace("Response header is disabled by the service definition via [{}]", property.getPropertyName());
         }
-        return Optional.empty();
     }
 
     /**
@@ -124,111 +137,61 @@ public class RegisteredServiceResponseHeadersEnforcementFilter extends ResponseH
         }
         return Optional.empty();
     }
+
     @Override
     protected void decideInsertContentSecurityPolicyHeader(final HttpServletResponse httpServletResponse,
                                                            final HttpServletRequest httpServletRequest,
                                                            final Optional<RegisteredService> result) {
-
-        val shouldInject = shouldHttpHeaderBeInjectedIntoResponse(result,
-            RegisteredServiceProperties.HTTP_HEADER_ENABLE_CONTENT_SECURITY_POLICY);
-
-        if (shouldInject.isPresent()) {
-            if (shouldInject.get()) {
-                insertContentSecurityPolicyHeader(httpServletResponse, httpServletRequest);
-            } else {
-                LOGGER.trace("ContentSecurityPolicy header disabled by service definition");
-            }
-        } else {
-            super.decideInsertContentSecurityPolicyHeader(httpServletResponse, httpServletRequest, result);
-        }
+        insertHeaderIfAllowed(result, RegisteredServiceProperties.HTTP_HEADER_ENABLE_CONTENT_SECURITY_POLICY,
+            () -> insertContentSecurityPolicyHeader(httpServletResponse, httpServletRequest),
+            () -> super.decideInsertContentSecurityPolicyHeader(httpServletResponse, httpServletRequest, result));
     }
 
     @Override
     protected void decideInsertXSSProtectionHeader(final HttpServletResponse httpServletResponse,
                                                    final HttpServletRequest httpServletRequest,
                                                    final Optional<RegisteredService> result) {
-        val shouldInject = shouldHttpHeaderBeInjectedIntoResponse(result,
-            RegisteredServiceProperties.HTTP_HEADER_ENABLE_XSS_PROTECTION);
-        if (shouldInject.isPresent()) {
-            if (shouldInject.get()) {
-                insertXSSProtectionHeader(httpServletResponse, httpServletRequest);
-            } else {
-                LOGGER.trace("XSSProtection header disabled by service definition");
-            }
-        } else {
-            super.decideInsertXSSProtectionHeader(httpServletResponse, httpServletRequest, result);
-        }
+        insertHeaderIfAllowed(result, RegisteredServiceProperties.HTTP_HEADER_ENABLE_XSS_PROTECTION,
+            () -> insertXSSProtectionHeader(httpServletResponse, httpServletRequest),
+            () -> super.decideInsertXSSProtectionHeader(httpServletResponse, httpServletRequest, result));
     }
 
     @Override
     protected void decideInsertXFrameOptionsHeader(final HttpServletResponse httpServletResponse,
                                                    final HttpServletRequest httpServletRequest,
                                                    final Optional<RegisteredService> result) {
-        val shouldInject = shouldHttpHeaderBeInjectedIntoResponse(result,
-            RegisteredServiceProperties.HTTP_HEADER_ENABLE_XFRAME_OPTIONS);
-
-        if (shouldInject.isPresent()) {
-            if (shouldInject.get()) {
-                val xFrameOptions = getStringProperty(result, RegisteredServiceProperties.HTTP_HEADER_XFRAME_OPTIONS);
-                insertXFrameOptionsHeader(httpServletResponse, httpServletRequest, xFrameOptions);
-            } else {
-                LOGGER.trace("XFrameOptions header disabled by service definition");
-            }
-        } else {
-            super.decideInsertXFrameOptionsHeader(httpServletResponse, httpServletRequest, result);
-        }
+        insertHeaderIfAllowed(result, RegisteredServiceProperties.HTTP_HEADER_ENABLE_XFRAME_OPTIONS,
+            () -> insertXFrameOptionsHeader(httpServletResponse, httpServletRequest,
+                getStringProperty(result, RegisteredServiceProperties.HTTP_HEADER_XFRAME_OPTIONS)),
+            () -> super.decideInsertXFrameOptionsHeader(httpServletResponse, httpServletRequest, result));
     }
 
     @Override
     protected void decideInsertXContentTypeOptionsHeader(final HttpServletResponse httpServletResponse,
                                                          final HttpServletRequest httpServletRequest,
                                                          final Optional<RegisteredService> result) {
-        val shouldInject = shouldHttpHeaderBeInjectedIntoResponse(result,
-            RegisteredServiceProperties.HTTP_HEADER_ENABLE_XCONTENT_OPTIONS);
-        if (shouldInject.isPresent()) {
-            if (shouldInject.get()) {
-                insertXContentTypeOptionsHeader(httpServletResponse, httpServletRequest);
-            } else {
-                LOGGER.trace("XContentOptions header disabled by service definition");
-            }
-        } else {
-            super.decideInsertXContentTypeOptionsHeader(httpServletResponse, httpServletRequest, result);
-        }
+        insertHeaderIfAllowed(result, RegisteredServiceProperties.HTTP_HEADER_ENABLE_XCONTENT_OPTIONS,
+            () -> insertXContentTypeOptionsHeader(httpServletResponse, httpServletRequest),
+            () -> super.decideInsertXContentTypeOptionsHeader(httpServletResponse, httpServletRequest, result));
     }
 
     @Override
     protected void decideInsertCacheControlHeader(final HttpServletResponse httpServletResponse,
                                                   final HttpServletRequest httpServletRequest,
                                                   final Optional<RegisteredService> result) {
-        val shouldInject = shouldHttpHeaderBeInjectedIntoResponse(result,
-            RegisteredServiceProperties.HTTP_HEADER_ENABLE_CACHE_CONTROL);
-        if (shouldInject.isPresent()) {
-            if (shouldInject.get()) {
-                insertCacheControlHeader(httpServletResponse, httpServletRequest);
-            } else {
-                LOGGER.trace("EnableCacheControl header disabled by service definition");
-            }
-        } else {
-            super.decideInsertCacheControlHeader(httpServletResponse, httpServletRequest, result);
-        }
+        insertHeaderIfAllowed(result, RegisteredServiceProperties.HTTP_HEADER_ENABLE_CACHE_CONTROL,
+            () -> insertCacheControlHeader(httpServletResponse, httpServletRequest),
+            () -> super.decideInsertCacheControlHeader(httpServletResponse, httpServletRequest, result));
     }
 
     @Override
     protected void decideInsertStrictTransportSecurityHeader(final HttpServletResponse httpServletResponse,
                                                              final HttpServletRequest httpServletRequest,
                                                              final Optional<RegisteredService> result) {
-        val shouldInject = shouldHttpHeaderBeInjectedIntoResponse(result,
-            RegisteredServiceProperties.HTTP_HEADER_ENABLE_STRICT_TRANSPORT_SECURITY);
-        if (shouldInject.isPresent()) {
-            if (shouldInject.get()) {
-                val headerValue = StringUtils.defaultIfBlank(getStringProperty(result,
-                    RegisteredServiceProperties.HTTP_HEADER_STRICT_TRANSPORT_SECURITY), getStrictTransportSecurityHeader());
-                insertStrictTransportSecurityHeader(httpServletResponse, httpServletRequest, headerValue);
-            } else {
-                LOGGER.trace("StrictTransportSecurity header disabled by service definition");
-            }
-        } else {
-            super.decideInsertStrictTransportSecurityHeader(httpServletResponse, httpServletRequest, result);
-        }
+        insertHeaderIfAllowed(result, RegisteredServiceProperties.HTTP_HEADER_ENABLE_STRICT_TRANSPORT_SECURITY,
+            () -> insertStrictTransportSecurityHeader(httpServletResponse, httpServletRequest,
+                StringUtils.defaultIfBlank(getStringProperty(result, RegisteredServiceProperties.HTTP_HEADER_STRICT_TRANSPORT_SECURITY),
+                    getStrictTransportSecurityHeader())),
+            () -> super.decideInsertStrictTransportSecurityHeader(httpServletResponse, httpServletRequest, result));
     }
 }

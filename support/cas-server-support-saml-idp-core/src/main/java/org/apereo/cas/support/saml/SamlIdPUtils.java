@@ -207,16 +207,12 @@ public class SamlIdPUtils {
      * @return the issuer from saml object
      */
     public static @Nullable String getIssuerFromSamlObject(final SAMLObject object) {
-        if (object instanceof final RequestAbstractType instance) {
-            return Objects.requireNonNull(instance.getIssuer()).getValue();
-        }
-        if (object instanceof final StatusResponseType instance) {
-            return Objects.requireNonNull(instance.getIssuer()).getValue();
-        }
-        if (object instanceof final Assertion instance) {
-            return Objects.requireNonNull(instance.getIssuer()).getValue();
-        }
-        return null;
+        return switch (object) {
+            case final RequestAbstractType request -> Objects.requireNonNull(request.getIssuer()).getValue();
+            case final StatusResponseType response -> Objects.requireNonNull(response.getIssuer()).getValue();
+            case final Assertion assertion -> Objects.requireNonNull(assertion.getIssuer()).getValue();
+            case null, default -> null;
+        };
     }
 
     /**

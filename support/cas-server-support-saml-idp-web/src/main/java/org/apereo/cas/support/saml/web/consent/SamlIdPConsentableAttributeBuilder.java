@@ -38,17 +38,11 @@ public class SamlIdPConsentableAttributeBuilder implements ConsentableAttributeB
             attribute.setFriendlyName(samlAttr.getFriendlyName());
         }
         val attributeValues = ObjectUtils.getIfNull(attribute.getValues(), new ArrayList<>());
-        attributeValues.replaceAll(attrValue -> {
-            if (attrValue instanceof final XSString value) {
-                return value.getValue();
-            }
-            if (attrValue instanceof final XSURI value) {
-                return value.getURI();
-            }
-            if (attrValue instanceof Serializable) {
-                return attrValue;
-            }
-            return attrValue.toString();
+        attributeValues.replaceAll(attrValue -> switch (attrValue) {
+            case final XSString value -> value.getValue();
+            case final XSURI value -> value.getURI();
+            case final Serializable value -> value;
+            default -> attrValue.toString();
         });
         return attribute;
     }

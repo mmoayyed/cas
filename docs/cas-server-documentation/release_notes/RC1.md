@@ -1346,6 +1346,8 @@ The [MCP server](../installation/Admin-MCP-Server.html) offers more tools, promp
   authentication.
 - {: .changed data-area="project"} Custom code that sends requests with the HTTP utility of CAS no longer needs to close the
   responses, which never held a connection. The operation that closes them does nothing and is deprecated for removal.
+- {: .changed data-area="project"} Internal cleanup replaces older Java constructs with current language features, with no
+  intended change in behavior.
 - {: .fixed data-area="operations"} The [events](../authentication/Configuring-Authentication-Events.html) actuator endpoint
   runs its reports side by side; a long report or a slow client used to hold up every other one.
 - {: .changed data-area="project"} Pull requests to CAS carry an *AI Disclosure* block and ask the contributor to confirm,

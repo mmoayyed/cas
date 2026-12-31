@@ -55,24 +55,19 @@ public class SpringWebflowEndpoint extends BaseCasActuatorEndpoint {
     }
 
     private static String convertActionToString(final Action action) {
-        if (action instanceof final EvaluateAction evaluateAction) {
-            return convertEvaluateActionToString(evaluateAction);
-        }
-        if (action instanceof final AnnotatedAction eval) {
-            if (eval.getTargetAction() instanceof final EvaluateAction evaluateAction) {
-                return convertEvaluateActionToString(evaluateAction);
+        return switch (action) {
+            case final EvaluateAction evaluateAction -> convertEvaluateActionToString(evaluateAction);
+            case final AnnotatedAction annotatedAction -> annotatedAction.getTargetAction() instanceof final EvaluateAction evaluateAction
+                ? convertEvaluateActionToString(evaluateAction)
+                : annotatedAction.getTargetAction().toString();
+            case final SetAction setAction -> {
+                val expF = ReflectionUtils.findField(setAction.getClass(), "nameExpression");
+                val resultExpF = ReflectionUtils.findField(setAction.getClass(), "valueExpression");
+                yield "set " + stringifyActionField(setAction, expF) + " = " + stringifyActionField(setAction, resultExpF);
             }
-            return eval.getTargetAction().toString();
-        }
-        if (action instanceof SetAction) {
-            val expF = ReflectionUtils.findField(action.getClass(), "nameExpression");
-            val resultExpF = ReflectionUtils.findField(action.getClass(), "valueExpression");
-            return "set " + stringifyActionField(action, expF) + " = " + stringifyActionField(action, resultExpF);
-        }
-        if (action instanceof final NamedObject namedObject) {
-            return namedObject.getName();
-        }
-        return action.toString();
+            case final NamedObject namedObject -> namedObject.getName();
+            default -> action.toString();
+        };
     }
 
     private static String convertEvaluateActionToString(final EvaluateAction eval) {

@@ -145,32 +145,34 @@ public class CollectionUtils {
     @SuppressWarnings("JdkObsolete")
     public static Set<Object> toCollection(final Object obj) {
         val resultingSet = new LinkedHashSet<>();
-        if (obj == null) {
-            LOGGER.trace("Converting null obj to empty collection");
-        } else if (obj instanceof final Collection values) {
-            resultingSet.addAll(values);
-            LOGGER.trace("Converting multi-valued element [{}]", obj);
-        } else if (obj instanceof final Map map) {
-            val set = (Set<Map.Entry>) map.entrySet();
-            resultingSet.addAll(set.stream().map(e -> Couplet.of(e.getKey(), e.getValue())).collect(Collectors.toSet()));
-        } else if (obj.getClass().isArray()) {
-            if (obj instanceof byte[]) {
+        switch (obj) {
+            case null -> LOGGER.trace("Converting null obj to empty collection");
+            case final Collection values -> {
+                resultingSet.addAll(values);
+                LOGGER.trace("Converting multi-valued element [{}]", obj);
+            }
+            case final Map map -> {
+                val set = (Set<Map.Entry>) map.entrySet();
+                resultingSet.addAll(set.stream().map(e -> Couplet.of(e.getKey(), e.getValue())).collect(Collectors.toSet()));
+            }
+            case final Object[] values -> {
+                resultingSet.addAll(Arrays.stream(values).collect(Collectors.toSet()));
+                LOGGER.trace("Converting array element [{}]", obj);
+            }
+            case final Iterator it -> {
+                while (it.hasNext()) {
+                    resultingSet.add(it.next());
+                }
+            }
+            case final Enumeration it -> {
+                while (it.hasMoreElements()) {
+                    resultingSet.add(it.nextElement());
+                }
+            }
+            default -> {
                 resultingSet.add(obj);
-            } else {
-                resultingSet.addAll(Arrays.stream((Object[]) obj).collect(Collectors.toSet()));
+                LOGGER.trace("Converting element [{}]", obj);
             }
-            LOGGER.trace("Converting array element [{}]", obj);
-        } else if (obj instanceof final Iterator it) {
-            while (it.hasNext()) {
-                resultingSet.add(it.next());
-            }
-        } else if (obj instanceof final Enumeration it) {
-            while (it.hasMoreElements()) {
-                resultingSet.add(it.nextElement());
-            }
-        } else {
-            resultingSet.add(obj);
-            LOGGER.trace("Converting element [{}]", obj);
         }
         return resultingSet.stream().filter(Objects::nonNull).collect(Collectors.toCollection(LinkedHashSet::new));
     }

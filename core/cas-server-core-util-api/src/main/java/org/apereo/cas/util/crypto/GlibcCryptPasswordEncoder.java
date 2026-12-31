@@ -86,20 +86,25 @@ public class GlibcCryptPasswordEncoder implements PasswordEncoder {
     private String generateCryptSalt() {
         val cryptSalt = new StringBuilder();
         var saltLength = MD5_SALT_LENGTH;
-        if ("1".equals(this.encodingAlgorithm) || "MD5".equalsIgnoreCase(this.encodingAlgorithm)) {
-            cryptSalt.append("$1$");
-            LOGGER.debug("Encoding with MD5 algorithm");
-        } else if ("5".equals(this.encodingAlgorithm) || "SHA-256".equalsIgnoreCase(this.encodingAlgorithm)) {
-            cryptSalt.append("$5$rounds=").append(this.strength).append('$');
-            saltLength = SHA_SALT_LENGTH;
-            LOGGER.debug("Encoding with SHA-256 algorithm and [{}] rounds", this.strength);
-        } else if ("6".equals(this.encodingAlgorithm) || "SHA-512".equalsIgnoreCase(this.encodingAlgorithm)) {
-            cryptSalt.append("$6$rounds=").append(this.strength).append('$');
-            saltLength = SHA_SALT_LENGTH;
-            LOGGER.debug("Encoding with SHA-512 algorithm and [{}] rounds", this.strength);
-        } else {
-            cryptSalt.append(this.encodingAlgorithm);
-            LOGGER.debug("Encoding with DES UnixCrypt algorithm as no indicator for another algorithm was found.");
+        switch (this.encodingAlgorithm.toUpperCase(Locale.ENGLISH)) {
+            case "1", "MD5" -> {
+                cryptSalt.append("$1$");
+                LOGGER.debug("Encoding with MD5 algorithm");
+            }
+            case "5", "SHA-256" -> {
+                cryptSalt.append("$5$rounds=").append(this.strength).append('$');
+                saltLength = SHA_SALT_LENGTH;
+                LOGGER.debug("Encoding with SHA-256 algorithm and [{}] rounds", this.strength);
+            }
+            case "6", "SHA-512" -> {
+                cryptSalt.append("$6$rounds=").append(this.strength).append('$');
+                saltLength = SHA_SALT_LENGTH;
+                LOGGER.debug("Encoding with SHA-512 algorithm and [{}] rounds", this.strength);
+            }
+            default -> {
+                cryptSalt.append(this.encodingAlgorithm);
+                LOGGER.debug("Encoding with DES UnixCrypt algorithm as no indicator for another algorithm was found.");
+            }
         }
         return cryptSalt.append(resolveSaltValue(saltLength)).toString();
     }

@@ -52,6 +52,9 @@ without Gradle is in `cas-handoff`; general conventions stay in AGENTS.md.
   The consumer forms of `doIfNotNull` and `doIfNotBlank` handle checked exceptions themselves and are safe anywhere.
 - Error Prone treats `x.get() instanceof final Type t` as a null check when `get()` already returns `Type`
   (`BadInstanceof`, an error under `-Werror`): use a local and `!= null`.
+- Turning an `if` chain into a `switch`: a `switch` throws on null where the chain fell through, so check that the value
+  cannot be null or add `case null, default`. Leave out `default` when an enum `switch` covers every constant, so a new
+  constant fails the build. Java 25 cannot switch on a `long` or `boolean`.
 - Error Prone also compiles tests: compare objects with `Objects.equals` (or their ids), never `==`
   (`ReferenceEquality`); `==` stays for enums, primitives and `null`.
 - With Error Prone on (CI), return types must not mix mutable and immutable collections across branches

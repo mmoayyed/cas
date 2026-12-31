@@ -3,7 +3,6 @@ package org.apereo.cas.authentication.principal;
 import module java.base;
 import org.apereo.cas.CasProtocolConstants;
 import org.apereo.cas.authentication.Authentication;
-import org.apereo.cas.authentication.principal.Response.ResponseType;
 import org.apereo.cas.services.ServicesManager;
 import org.apereo.cas.web.UrlValidator;
 import lombok.EqualsAndHashCode;
@@ -43,18 +42,11 @@ public class WebApplicationServiceResponseBuilder extends AbstractWebApplication
         }
 
         val finalService = buildInternal(service, parameters);
-        val responseType = getWebApplicationServiceResponseType(finalService);
-        if (responseType == ResponseType.POST) {
-            return buildPost(finalService, parameters);
-        }
-        if (responseType == ResponseType.REDIRECT) {
-            return buildRedirect(finalService, parameters);
-        }
-        if (responseType == ResponseType.HEADER) {
-            return buildHeader(finalService, parameters);
-        }
-
-        throw new IllegalArgumentException("Response type is invalid. Only " + Arrays.toString(ResponseType.values()) + " are supported");
+        return switch (getWebApplicationServiceResponseType(finalService)) {
+            case POST -> buildPost(finalService, parameters);
+            case REDIRECT -> buildRedirect(finalService, parameters);
+            case HEADER -> buildHeader(finalService, parameters);
+        };
     }
 
     protected WebApplicationService buildInternal(final WebApplicationService service,
