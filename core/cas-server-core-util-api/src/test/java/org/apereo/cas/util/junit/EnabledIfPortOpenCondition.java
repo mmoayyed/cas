@@ -3,6 +3,7 @@ package org.apereo.cas.util.junit;
 import module java.base;
 import org.apereo.cas.util.SocketUtils;
 import lombok.val;
+import org.apache.commons.lang3.Strings;
 import org.junit.jupiter.api.extension.ConditionEvaluationResult;
 import org.junit.jupiter.api.extension.ExecutionCondition;
 import org.junit.jupiter.api.extension.ExtensionContext;
@@ -44,7 +45,7 @@ public class EnabledIfPortOpenCondition implements ExecutionCondition {
      */
     private static boolean ignorePortCheck() {
         val ignorePortCheck = System.getenv(IGNORE_PORT_CHECK);
-        return "true".equalsIgnoreCase(ignorePortCheck);
+        return Strings.CI.equals("true", ignorePortCheck);
     }
 
     @Override

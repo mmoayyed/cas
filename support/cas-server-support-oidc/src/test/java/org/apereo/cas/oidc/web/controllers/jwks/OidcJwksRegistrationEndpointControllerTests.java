@@ -27,6 +27,7 @@ import com.nimbusds.jose.jwk.ECKey;
 import com.nimbusds.jose.jwk.RSAKey;
 import lombok.val;
 import org.apache.commons.lang3.StringUtils;
+import org.apache.commons.lang3.Strings;
 import org.jose4j.jwk.PublicJsonWebKey;
 import org.jose4j.jws.AlgorithmIdentifiers;
 import org.jose4j.jws.JsonWebSignature;
@@ -169,7 +170,7 @@ class OidcJwksRegistrationEndpointControllerTests extends AbstractOidcTests {
     }
 
     private static Proof buildProof(final String algorithm) throws Throwable {
-        if ("EC".equalsIgnoreCase(algorithm)) {
+        if (Strings.CI.equals("EC", algorithm)) {
             val gen = KeyPairGenerator.getInstance(algorithm);
             gen.initialize(new ECGenParameterSpec("secp256r1"));
             val keyPair = gen.generateKeyPair();
@@ -184,7 +185,7 @@ class OidcJwksRegistrationEndpointControllerTests extends AbstractOidcTests {
             return new Proof(jws.serialize(), keyPair.getPublic(), keyPair.getPrivate());
         }
 
-        if ("RSA".equalsIgnoreCase(algorithm)) {
+        if (Strings.CI.equals("RSA", algorithm)) {
             val gen = KeyPairGenerator.getInstance(algorithm);
             gen.initialize(2048);
             val keyPair = gen.generateKeyPair();
@@ -198,7 +199,7 @@ class OidcJwksRegistrationEndpointControllerTests extends AbstractOidcTests {
             jws.sign(signer);
             return new Proof(jws.serialize(), keyPair.getPublic(), keyPair.getPrivate());
         }
-        if ("Ed25519".equalsIgnoreCase(algorithm)) {
+        if (Strings.CI.equals("Ed25519", algorithm)) {
             val keyPair = KeyPairGenerator.getInstance(algorithm).generateKeyPair();
             return new Proof(buildEdDsaRegistrationProof(keyPair.getPublic(), keyPair.getPrivate()), keyPair.getPublic(), keyPair.getPrivate());
         }

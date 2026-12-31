@@ -20,6 +20,7 @@ import org.apereo.cas.util.CollectionUtils;
 import org.apereo.cas.util.serialization.JacksonObjectMapperFactory;
 import lombok.val;
 import org.apache.commons.io.FileUtils;
+import org.apache.commons.lang3.Strings;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -187,7 +188,7 @@ class JsonAttributeDefinitionStoreTests {
             assertTrue(attrs.containsKey("cn"));
             val values = CollectionUtils.toCollection(attrs.get("cn"));
             assertFalse(values.stream()
-                .anyMatch(value -> value.toString().equalsIgnoreCase(CoreAuthenticationTestUtils.CONST_USERNAME)));
+                .anyMatch(value -> Strings.CI.equals(value.toString(), CoreAuthenticationTestUtils.CONST_USERNAME)));
         }
     }
 

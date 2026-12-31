@@ -6,6 +6,7 @@ import org.apereo.cas.util.MockRequestContext;
 import org.apereo.cas.util.junit.EnabledIfListeningOnPort;
 import org.apereo.cas.web.support.WebUtils;
 import lombok.val;
+import org.apache.commons.lang3.Strings;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -88,9 +89,9 @@ class PrincipalScimProvisionerActionTests {
             assertTrue(userGroupsResponse.isSuccess());
             var userGroups = userGroupsResponse.getResource().getListedResources();
             assertEquals(3, userGroups.size());
-            assertTrue(userGroups.stream().anyMatch(group -> "Engineering".equalsIgnoreCase(group.getDisplayName().orElseThrow())));
-            assertTrue(userGroups.stream().anyMatch(group -> "Admins".equalsIgnoreCase(group.getDisplayName().orElseThrow())));
-            assertTrue(userGroups.stream().anyMatch(group -> "Operations".equalsIgnoreCase(group.getDisplayName().orElseThrow())));
+            assertTrue(userGroups.stream().anyMatch(group -> Strings.CI.equals("Engineering", group.getDisplayName().orElseThrow())));
+            assertTrue(userGroups.stream().anyMatch(group -> Strings.CI.equals("Admins", group.getDisplayName().orElseThrow())));
+            assertTrue(userGroups.stream().anyMatch(group -> Strings.CI.equals("Operations", group.getDisplayName().orElseThrow())));
 
             /*
              * Now execute an update operation.

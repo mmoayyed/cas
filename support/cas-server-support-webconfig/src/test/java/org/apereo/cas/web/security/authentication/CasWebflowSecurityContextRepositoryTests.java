@@ -14,6 +14,7 @@ import org.apereo.cas.web.security.BaseWebSecurityTests;
 import org.apereo.cas.web.security.CasWebflowSecurityContextRepository;
 import org.apereo.cas.web.support.WebUtils;
 import lombok.val;
+import org.apache.commons.lang3.Strings;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -84,7 +85,7 @@ class CasWebflowSecurityContextRepositoryTests {
         assertEquals(USERNAME, secContext.getAuthentication().getName());
         assertTrue(secContext.getAuthentication().getAuthorities().size() > 1);
         assertTrue(secContext.getAuthentication().getAuthorities().stream()
-            .anyMatch(auth -> "ROLE_USER".equalsIgnoreCase(auth.getAuthority())));
+            .anyMatch(auth -> Strings.CI.equals("ROLE_USER", auth.getAuthority())));
     }
 
     /**

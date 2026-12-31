@@ -7,6 +7,7 @@ import org.apereo.cas.support.saml.services.idp.metadata.SamlRegisteredServiceMe
 import org.apereo.cas.support.saml.web.idp.profile.builders.SamlProfileBuilderContext;
 import org.apereo.cas.support.saml.web.idp.profile.builders.SamlProfileObjectBuilder;
 import lombok.val;
+import org.apache.commons.lang3.Strings;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.opensaml.core.xml.schema.XSAny;
@@ -141,16 +142,16 @@ class SamlProfileSamlAttributeStatementBuilderTests extends BaseSamlIdPConfigura
 
         assertTrue(attributes.stream()
             .anyMatch(a -> "urn:oid:0.9.2342.19200300.100.1.1".equals(a.getName())
-                && "uid".equalsIgnoreCase(a.getFriendlyName())));
+                && Strings.CI.equals("uid", a.getFriendlyName())));
         assertTrue(attributes.stream()
             .anyMatch(a -> "urn:oid:2.5.4.20".equals(a.getName())
-                && "telephoneNumber".equalsIgnoreCase(a.getFriendlyName())));
+                && Strings.CI.equals("telephoneNumber", a.getFriendlyName())));
         assertTrue(attributes.stream()
             .anyMatch(a -> "urn:oid:1.3.6.1.4.1.5923.1.1.1.6".equals(a.getName())
-                && "eduPersonPrincipalName-FriendlyName".equalsIgnoreCase(a.getFriendlyName())));
+                && Strings.CI.equals("eduPersonPrincipalName-FriendlyName", a.getFriendlyName())));
         assertTrue(attributes.stream()
             .anyMatch(a -> "urn:oid:0.9.2342.19200300.100.1.3".equals(a.getName())
-                && "email".equalsIgnoreCase(a.getFriendlyName())));
+                && Strings.CI.equals("email", a.getFriendlyName())));
     }
 
     @Test

@@ -7,6 +7,7 @@ import org.apereo.cas.support.oauth.OAuth20ResponseModeTypes;
 import org.apereo.cas.support.oauth.authenticator.Authenticators;
 import org.apereo.cas.support.oauth.util.OAuth20Utils;
 import lombok.val;
+import org.apache.commons.lang3.Strings;
 import org.apache.hc.core5.net.URIBuilder;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -44,12 +45,12 @@ class OAuth20CasCallbackUrlResolverTests extends AbstractOAuth20Tests {
 
         val uri = new URIBuilder(output);
         val queryParams = uri.getQueryParams();
-        assertTrue(queryParams.stream().anyMatch(p -> p.getName().equalsIgnoreCase(OAuth20Constants.STATE)));
-        assertTrue(queryParams.stream().anyMatch(p -> p.getName().equalsIgnoreCase(OAuth20Constants.RESPONSE_MODE)));
-        assertTrue(queryParams.stream().anyMatch(p -> p.getName().equalsIgnoreCase(OAuth20Constants.CLIENT_ID)));
-        assertTrue(queryParams.stream().anyMatch(p -> p.getName().equalsIgnoreCase(OAuth20Constants.NONCE)));
-        assertTrue(queryParams.stream().anyMatch(p -> "c1".equalsIgnoreCase(p.getName())));
-        assertTrue(queryParams.stream().anyMatch(p -> "c2".equalsIgnoreCase(p.getName())));
+        assertTrue(queryParams.stream().anyMatch(p -> Strings.CI.equals(p.getName(), OAuth20Constants.STATE)));
+        assertTrue(queryParams.stream().anyMatch(p -> Strings.CI.equals(p.getName(), OAuth20Constants.RESPONSE_MODE)));
+        assertTrue(queryParams.stream().anyMatch(p -> Strings.CI.equals(p.getName(), OAuth20Constants.CLIENT_ID)));
+        assertTrue(queryParams.stream().anyMatch(p -> Strings.CI.equals(p.getName(), OAuth20Constants.NONCE)));
+        assertTrue(queryParams.stream().anyMatch(p -> Strings.CI.equals("c1", p.getName())));
+        assertTrue(queryParams.stream().anyMatch(p -> Strings.CI.equals("c2", p.getName())));
     }
 
     @Test

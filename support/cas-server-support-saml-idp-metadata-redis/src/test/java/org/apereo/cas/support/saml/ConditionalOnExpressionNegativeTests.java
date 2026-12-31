@@ -6,6 +6,7 @@ import org.apereo.cas.configuration.CasConfigurationProperties;
 import org.apereo.cas.test.CasTestExtension;
 import org.apereo.cas.util.junit.EnabledIfListeningOnPort;
 import lombok.val;
+import org.apache.commons.lang3.Strings;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -39,7 +40,7 @@ class ConditionalOnExpressionNegativeTests {
     @Test
     void verifyConfigClassNotLoaded() {
         val beans = applicationContext.getBeanDefinitionNames();
-        assertFalse(Arrays.stream(beans).anyMatch("redisSamlIdPMetadataConnectionFactory"::equalsIgnoreCase));
+        assertFalse(Arrays.stream(beans).anyMatch(name -> Strings.CI.equals("redisSamlIdPMetadataConnectionFactory", name)));
     }
 
 }

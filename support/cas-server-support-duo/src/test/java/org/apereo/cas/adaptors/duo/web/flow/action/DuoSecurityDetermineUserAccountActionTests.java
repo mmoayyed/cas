@@ -18,6 +18,7 @@ import org.apereo.cas.web.flow.CasWebflowConstants;
 import org.apereo.cas.web.flow.util.MultifactorAuthenticationWebflowUtils;
 import org.apereo.cas.web.support.WebUtils;
 import lombok.val;
+import org.apache.commons.lang3.Strings;
 import org.apache.hc.core5.net.URIBuilder;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -97,7 +98,7 @@ class DuoSecurityDetermineUserAccountActionTests extends BaseCasWebflowMultifact
         val context = verifyOperation(enrollProvider, CasWebflowConstants.TRANSITION_ID_ENROLL);
         val url = context.getFlowScope().get("duoRegistrationUrl", String.class);
         assertNotNull(url);
-        assertTrue("principal".equalsIgnoreCase(new URIBuilder(url).getQueryParams().getFirst().getName()));
+        assertTrue(Strings.CI.equals("principal", new URIBuilder(url).getQueryParams().getFirst().getName()));
     }
 
     @Test
@@ -161,7 +162,7 @@ class DuoSecurityDetermineUserAccountActionTests extends BaseCasWebflowMultifact
             registration.getCrypto().setEnabled(true);
             when(provider.getRegistration()).thenReturn(registration);
 
-            when(provider.matches(anyString())).thenAnswer(answer -> answer.getArgument(0, String.class).equalsIgnoreCase(id));
+            when(provider.matches(anyString())).thenAnswer(answer -> Strings.CI.equals(answer.getArgument(0, String.class), id));
             val duoService = mock(DuoSecurityAuthenticationService.class);
             when(duoService.getUserAccount(anyString())).thenReturn(account);
             when(duoService.getProperties()).thenReturn(casProperties.getAuthn().getMfa().getDuo().getFirst());

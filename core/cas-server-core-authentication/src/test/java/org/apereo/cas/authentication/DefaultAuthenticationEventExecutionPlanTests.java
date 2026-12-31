@@ -29,6 +29,7 @@ import org.apereo.cas.test.CasTestExtension;
 import org.apereo.cas.util.CollectionUtils;
 import org.apereo.cas.util.spring.boot.SpringBootTestAutoConfigurations;
 import lombok.val;
+import org.apache.commons.lang3.Strings;
 import org.apereo.inspektr.common.web.ClientInfo;
 import org.apereo.inspektr.common.web.ClientInfoHolder;
 import org.junit.jupiter.api.BeforeEach;
@@ -312,8 +313,8 @@ class DefaultAuthenticationEventExecutionPlanTests {
             when(servicesManager.findServiceBy(any(Service.class))).thenReturn(registeredService);
             val handlers = authenticationEventExecutionPlan.resolveAuthenticationHandlers(transaction);
             assertEquals(2, handlers.size());
-            assertTrue(handlers.stream().anyMatch(h -> "Handler1".equalsIgnoreCase(h.getName())));
-            assertTrue(handlers.stream().anyMatch(h -> "Handler3".equalsIgnoreCase(h.getName())));
+            assertTrue(handlers.stream().anyMatch(h -> Strings.CI.equals("Handler1", h.getName())));
+            assertTrue(handlers.stream().anyMatch(h -> Strings.CI.equals("Handler3", h.getName())));
         }
     }
 

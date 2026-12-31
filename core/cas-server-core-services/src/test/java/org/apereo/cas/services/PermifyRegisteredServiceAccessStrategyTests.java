@@ -7,6 +7,7 @@ import org.apereo.cas.util.MockWebServer;
 import org.apereo.cas.util.RandomUtils;
 import org.apereo.cas.util.serialization.JacksonObjectMapperFactory;
 import lombok.val;
+import org.apache.commons.lang3.Strings;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -83,7 +84,7 @@ class PermifyRegisteredServiceAccessStrategyTests {
             assertTrue(strategy.authorizeRequest(request));
         }
         assertFalse(received.isEmpty());
-        assertTrue(received.keySet().stream().noneMatch(HttpHeaders.AUTHORIZATION::equalsIgnoreCase));
+        assertTrue(received.keySet().stream().noneMatch(name -> Strings.CI.equals(HttpHeaders.AUTHORIZATION, name)));
 
         received.clear();
         strategy.setToken("my-token");
@@ -94,7 +95,7 @@ class PermifyRegisteredServiceAccessStrategyTests {
             assertTrue(strategy.authorizeRequest(request));
         }
         assertTrue(received.entrySet().stream().anyMatch(entry ->
-            HttpHeaders.AUTHORIZATION.equalsIgnoreCase(entry.getKey()) && "Bearer my-token".equals(entry.getValue())));
+            Strings.CI.equals(HttpHeaders.AUTHORIZATION, entry.getKey()) && "Bearer my-token".equals(entry.getValue())));
     }
 
     @Test

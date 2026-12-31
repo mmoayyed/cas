@@ -12,6 +12,7 @@ import org.apereo.cas.services.util.RegisteredServiceJsonSerializer;
 import org.apereo.cas.util.EncodingUtils;
 import lombok.val;
 import org.apache.commons.lang3.StringUtils;
+import org.apache.commons.lang3.Strings;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -128,7 +129,7 @@ class RegisteredServiceResourceTests {
     private record AuthenticationCredentialMatcher(String id) implements ArgumentMatcher<AuthenticationTransaction> {
         @Override
         public boolean matches(final AuthenticationTransaction t) {
-            return t != null && t.getPrimaryCredential().get().getId().equalsIgnoreCase(this.id);
+            return t != null && Strings.CI.equals(t.getPrimaryCredential().get().getId(), this.id);
         }
     }
 }

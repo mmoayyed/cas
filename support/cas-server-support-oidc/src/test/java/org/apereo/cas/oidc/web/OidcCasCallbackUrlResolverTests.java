@@ -7,6 +7,7 @@ import org.apereo.cas.support.oauth.OAuth20Constants;
 import org.apereo.cas.support.oauth.util.OAuth20Utils;
 import org.apereo.cas.support.oauth.web.OAuth20CasCallbackUrlResolver;
 import lombok.val;
+import org.apache.commons.lang3.Strings;
 import org.apache.hc.core5.net.URIBuilder;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -41,11 +42,11 @@ class OidcCasCallbackUrlResolverTests extends AbstractOidcTests {
         assertNotNull(output);
 
         val uri = new URIBuilder(output);
-        assertTrue(uri.getQueryParams().stream().anyMatch(p -> p.getName().equalsIgnoreCase(OAuth20Constants.CLIENT_ID)));
-        assertTrue(uri.getQueryParams().stream().anyMatch(p -> p.getName().equalsIgnoreCase(OAuth20Constants.STATE)));
-        assertTrue(uri.getQueryParams().stream().anyMatch(p -> p.getName().equalsIgnoreCase(OidcConstants.UI_LOCALES)));
-        assertTrue(uri.getQueryParams().stream().anyMatch(p -> p.getName().equalsIgnoreCase(OidcConstants.MAX_AGE)));
-        assertTrue(uri.getQueryParams().stream().anyMatch(p -> p.getName().equalsIgnoreCase(OidcConstants.REQUEST_URI)));
+        assertTrue(uri.getQueryParams().stream().anyMatch(p -> Strings.CI.equals(p.getName(), OAuth20Constants.CLIENT_ID)));
+        assertTrue(uri.getQueryParams().stream().anyMatch(p -> Strings.CI.equals(p.getName(), OAuth20Constants.STATE)));
+        assertTrue(uri.getQueryParams().stream().anyMatch(p -> Strings.CI.equals(p.getName(), OidcConstants.UI_LOCALES)));
+        assertTrue(uri.getQueryParams().stream().anyMatch(p -> Strings.CI.equals(p.getName(), OidcConstants.MAX_AGE)));
+        assertTrue(uri.getQueryParams().stream().anyMatch(p -> Strings.CI.equals(p.getName(), OidcConstants.REQUEST_URI)));
     }
 
 }

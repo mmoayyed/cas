@@ -10,6 +10,7 @@ import org.apereo.cas.ticket.UnsatisfiedAuthenticationContextTicketValidationExc
 import org.apereo.cas.util.CollectionUtils;
 import org.apereo.cas.util.MockRequestContext;
 import lombok.val;
+import org.apache.commons.lang3.Strings;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -124,7 +125,7 @@ class DefaultMultifactorAuthenticationProviderResolverTests {
             val results = resolver.resolveEventViaAuthenticationAttribute(authentication,
                 List.of("authlevel"), CoreAuthenticationTestUtils.getRegisteredService(),
                 CoreAuthenticationTestUtils.getService(),
-                Optional.of(context), List.of(provider), (input, __) -> input.equalsIgnoreCase(provider.getId()));
+                Optional.of(context), List.of(provider), (input, __) -> Strings.CI.equals(input, provider.getId()));
             assertNotNull(results);
             assertEquals(provider.getId(), results.iterator().next().getId());
         }
@@ -143,20 +144,20 @@ class DefaultMultifactorAuthenticationProviderResolverTests {
             var results = resolver.resolveEventViaPrincipalAttribute(principal,
                 List.of("authlevel"), CoreAuthenticationTestUtils.getRegisteredService(),
                 CoreAuthenticationTestUtils.getService(),
-                Optional.of(context), List.of(provider), (input, __) -> input.equalsIgnoreCase(provider.getId()));
+                Optional.of(context), List.of(provider), (input, __) -> Strings.CI.equals(input, provider.getId()));
             assertNotNull(results);
             assertEquals(provider.getId(), results.iterator().next().getId());
 
             results = resolver.resolveEventViaPrincipalAttribute(principal,
                 List.of("authlevel"), CoreAuthenticationTestUtils.getRegisteredService(),
                 CoreAuthenticationTestUtils.getService(),
-                Optional.of(context), List.of(), (input, __) -> input.equalsIgnoreCase(provider.getId()));
+                Optional.of(context), List.of(), (input, __) -> Strings.CI.equals(input, provider.getId()));
             assertNull(results);
 
             results = resolver.resolveEventViaPrincipalAttribute(principal,
                 List.of(), CoreAuthenticationTestUtils.getRegisteredService(),
                 CoreAuthenticationTestUtils.getService(),
-                Optional.of(context), List.of(), (input, __) -> input.equalsIgnoreCase(provider.getId()));
+                Optional.of(context), List.of(), (input, __) -> Strings.CI.equals(input, provider.getId()));
             assertNull(results);
         }
 

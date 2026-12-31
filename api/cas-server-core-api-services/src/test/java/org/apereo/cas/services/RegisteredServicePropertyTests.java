@@ -3,6 +3,7 @@ package org.apereo.cas.services;
 import module java.base;
 import org.apereo.cas.services.RegisteredServiceProperty.RegisteredServiceProperties;
 import lombok.val;
+import org.apache.commons.lang3.Strings;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
@@ -40,8 +41,8 @@ class RegisteredServicePropertyTests {
         );
         when(service.getProperties()).thenReturn(properties);
         assertTrue(RegisteredServiceProperties.INTERNAL_SERVICE_DEFINITION.isNotAssignedTo(service));
-        assertFalse(RegisteredServiceProperties.CORS_MAX_AGE.isNotAssignedTo(service, "100"::equalsIgnoreCase));
-        assertTrue(RegisteredServiceProperties.CORS_MAX_AGE.isNotAssignedTo(service, "600"::equalsIgnoreCase));
+        assertFalse(RegisteredServiceProperties.CORS_MAX_AGE.isNotAssignedTo(service, value -> Strings.CI.equals("100", value)));
+        assertTrue(RegisteredServiceProperties.CORS_MAX_AGE.isNotAssignedTo(service, value -> Strings.CI.equals("600", value)));
     }
 
 

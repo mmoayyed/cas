@@ -14,6 +14,7 @@ import org.apereo.cas.support.oauth.validator.token.OAuth20ExpiredTokenException
 import org.apereo.cas.support.oauth.web.response.accesstoken.ext.AccessTokenGrantRequestExtractor;
 import lombok.val;
 import org.apache.commons.lang3.StringUtils;
+import org.apache.commons.lang3.Strings;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
@@ -73,8 +74,8 @@ class AccessTokenCibaGrantRequestExtractorTests extends AbstractOidcTests {
         storeProfileIntoSession(request, profile);
 
         assertTrue(oidcCibaAccessTokenGrantRequestExtractor.supports(request));
-        val canGrantTokens = mode.equalsIgnoreCase(OidcBackchannelTokenDeliveryModes.POLL.name())
-            || mode.equalsIgnoreCase(OidcBackchannelTokenDeliveryModes.PING.name());
+        val canGrantTokens = Strings.CI.equals(mode, OidcBackchannelTokenDeliveryModes.POLL.name())
+            || Strings.CI.equals(mode, OidcBackchannelTokenDeliveryModes.PING.name());
         if (canGrantTokens) {
             assertThrows(OAuth20AuthorizationPendingException.class, () -> oidcCibaAccessTokenGrantRequestExtractor.extract(request, response));
             ticketRegistry.updateTicket(cibaRequest.markTicketReady());

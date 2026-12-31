@@ -14,6 +14,7 @@ import lombok.Getter;
 import lombok.Setter;
 import lombok.experimental.Accessors;
 import lombok.val;
+import org.apache.commons.lang3.Strings;
 import org.springframework.context.ConfigurableApplicationContext;
 import static org.mockito.Mockito.*;
 
@@ -81,7 +82,7 @@ public class TestMultifactorAuthenticationProvider extends AbstractMultifactorAu
                 .type("Test")
                 .source("TestMfaProvider")
                 .build());
-        when(manager.findRegisteredDevices(argThat(principal -> !"user-without-devices".equalsIgnoreCase(principal.getId())))).thenReturn(listOfDevices);
+        when(manager.findRegisteredDevices(argThat(principal -> !Strings.CI.equals("user-without-devices", principal.getId())))).thenReturn(listOfDevices);
         doAnswer(r -> {
             val deviceId = r.getArgument(1, String.class);
             listOfDevices.removeIf(device -> device.getId().equals(deviceId));

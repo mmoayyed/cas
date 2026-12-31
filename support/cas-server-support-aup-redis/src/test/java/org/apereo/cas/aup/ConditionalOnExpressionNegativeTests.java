@@ -5,6 +5,7 @@ import org.apereo.cas.config.CasAcceptableUsagePolicyRedisAutoConfiguration;
 import org.apereo.cas.configuration.CasConfigurationProperties;
 import org.apereo.cas.test.CasTestExtension;
 import lombok.val;
+import org.apache.commons.lang3.Strings;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -39,8 +40,8 @@ class ConditionalOnExpressionNegativeTests {
     @Test
     void verifyConfigClassLoaded() {
         val beans = applicationContext.getBeanDefinitionNames();
-        assertFalse(Arrays.stream(beans).anyMatch("redisAcceptableUsagePolicyTemplate"::equalsIgnoreCase));
-        assertFalse(Arrays.stream(beans).anyMatch("redisAcceptableUsagePolicyConnectionFactory"::equalsIgnoreCase));
+        assertFalse(Arrays.stream(beans).anyMatch(name -> Strings.CI.equals("redisAcceptableUsagePolicyTemplate", name)));
+        assertFalse(Arrays.stream(beans).anyMatch(name -> Strings.CI.equals("redisAcceptableUsagePolicyConnectionFactory", name)));
     }
 
 }

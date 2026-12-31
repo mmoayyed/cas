@@ -3,6 +3,7 @@ package org.apereo.cas.support.wsfederation;
 import module java.base;
 import org.apereo.cas.support.wsfederation.attributes.WsFederationAttributeMutator;
 import lombok.val;
+import org.apache.commons.lang3.Strings;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
@@ -30,9 +31,9 @@ class WsFederationAttributeMutatorTests extends AbstractWsFederationTests {
         instance.modifyAttributes(attributes);
 
         assertTrue(attributes.containsKey("test"));
-        assertTrue("newtest".equalsIgnoreCase(attributes.get("test").getFirst().toString()));
+        assertTrue(Strings.CI.equals("newtest", attributes.get("test").getFirst().toString()));
         assertTrue(attributes.containsKey(UPN_PARAM));
-        assertTrue("testing".equalsIgnoreCase(attributes.get(UPN_PARAM).getFirst().toString()));
+        assertTrue(Strings.CI.equals("testing", attributes.get(UPN_PARAM).getFirst().toString()));
     }
 
     private static final class TestWsFederationAttributeMutator implements WsFederationAttributeMutator {
