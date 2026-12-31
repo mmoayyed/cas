@@ -8,7 +8,9 @@ import org.apereo.cas.util.serialization.JacksonObjectMapperFactory;
 import lombok.val;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
 import tools.jackson.databind.ObjectMapper;
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -37,7 +39,11 @@ class RestfulRegisteredServiceProxyPolicyTests {
 
     @Test
     void verifyOperationPasses() throws Throwable {
+        val requestLines = new CopyOnWriteArrayList<String>();
+        val headers = new ConcurrentHashMap<String, String>();
         try (val webServer = new MockWebServer(HttpStatus.OK)) {
+            webServer.requestLineConsumer(requestLines::add);
+            webServer.headersConsumer(headers::putAll);
             webServer.start();
             val service = RegisteredServiceTestUtils.getRegisteredService();
             val policy = new RestfulRegisteredServiceProxyPolicy();
@@ -45,6 +51,11 @@ class RestfulRegisteredServiceProxyPolicyTests {
             policy.setHeaders(CollectionUtils.wrap("header", "value"));
             assertTrue(policy.isAllowedProxyCallbackUrl(service, new URI("https://proxy.example.org").toURL()));
         }
+        assertEquals(1, requestLines.size());
+        assertTrue(requestLines.getFirst().startsWith("GET /?pgtUrl="));
+        assertEquals("value", headers.get("header"));
+        assertEquals(MediaType.APPLICATION_JSON_VALUE, headers.get(HttpHeaders.CONTENT_TYPE));
+        assertFalse(headers.containsKey(HttpHeaders.CONTENT_LENGTH));
     }
 
     @Test

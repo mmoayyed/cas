@@ -1349,6 +1349,9 @@ The [MCP server](../installation/Admin-MCP-Server.html) offers more tools, promp
   reaches the REST service that manages the tokens. The HTTP utility of CAS sent any method other than `GET`, `POST`, `PATCH`
   and `DELETE`, such as `PUT`, as a `GET` without its body. If a REST integration is configured with such a method, make sure
   that its service accepts it and still answers with the content that CAS reads, which `HEAD` never does.
+- {: .fixed data-area="services"} The REST [proxy policy](../services/Configuring-Service-Proxy-Policy.html) of an application sends
+  the headers it is configured with. The documentation no longer says that the endpoint receives the application's definition;
+  it never did.
 - {: .changed data-area="project"} Custom code that sends requests with the HTTP utility of CAS no longer needs to close the
   responses, which never held a connection. The operation that closes them does nothing and is deprecated for removal.
 - {: .changed data-area="project"} Internal cleanup replaces older Java constructs with current language features, with no

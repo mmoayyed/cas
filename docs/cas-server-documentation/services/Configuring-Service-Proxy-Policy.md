@@ -88,9 +88,9 @@ A proxy policy that reaches out to an external REST endpoint to determine proxy 
 }
 ```
 
-Endpoints must be designed to accept/process `application/json`, where the request body will contain
-the contents of the registered service definition, and the requesting PGT url is passed as `pgtUrl` request parameter.
-A successful `200` status code will allow proxy authentication to proceed.
+The endpoint is called with a `GET` that carries the headers of the policy and passes the requesting PGT url as the `pgtUrl`
+request parameter. The registered service definition is not sent, since it may contain secrets; to tell applications apart, give
+each policy its own endpoint or header. Any `2xx` status code will allow proxy authentication to proceed.
 
 {% endtab %}
 
