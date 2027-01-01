@@ -64,7 +64,7 @@ class TicketGrantingTicketResourceTests {
     private static final String TICKETS_RESOURCE_URL = "/cas/v1/tickets";
 
     private static final String TICKET_CREATED_PAGE = """
-        <!DOCTYPE HTML PUBLIC \\"-//IETF//DTD HTML 2.0//EN\\">\
+        <!DOCTYPE HTML PUBLIC "-//IETF//DTD HTML 2.0//EN">\
         <html><head><title>201 CREATED</title></head><body><h1>TGT Created</h1>\
         <form action="http://localhost/cas/v1/tickets/TGT-1" \
         method="POST">Service:<input type="text" name="service" value=\"\">\
