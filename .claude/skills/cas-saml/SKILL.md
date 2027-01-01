@@ -151,6 +151,10 @@ description: "Review and change SAML2 SP and IdP metadata handling (resolvers, M
 - The file-system generator writes the IdP signing and encryption private keys in the clear
   with default permissions; the other backends run the key through `metadataCipherExecutor`.
   Do not describe key-at-rest handling as uniform across backends.
+- `generate` skips metadata that exists, so generating it again means moving `idp-metadata.xml` away first, as the shell
+  command does with `--force`. Certificates and keys still in the directory are read, not replaced: the locator answers
+  an existing file with its content, for which `isFile()` is false. A certificate and key pair is written only when both
+  are missing; with one of the two missing, generation fails.
 - `/idp/metadata` is public and calls `generate(...)` on every request, including with a
   caller-supplied `service` parameter. Read that together with the two bullets above before
   calling it a resource-exhaustion vector, which is the mistake made once in this repo: generation

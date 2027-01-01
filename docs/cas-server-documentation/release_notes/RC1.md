@@ -1447,6 +1447,10 @@ The [MCP server](../installation/Admin-MCP-Server.html) offers more tools, promp
   [JSON file](../integration/Attribute-Release-Consent-Storage-JSON.html) are remembered again. Since 8.0.0, CAS could not
   read the decisions it had saved, so users were asked for consent again and the next decision erased all others. A file
   that cannot be read is now reported as an error, and decisions saved at the same time no longer replace each other.
+- {: .fixed data-area="saml"} The [command-line shell](../installation/Configuring-Commandline-Shell.html) generates
+  SAML2 identity provider metadata in an empty directory without `--force`. With `--force`, it now generates metadata that
+  already exists again, with the same certificates and keys, and keeps the previous file as a backup; it used to leave
+  the metadata unchanged and report success.
 - {: .changed data-area="project"} Internal cleanup replaces older Java constructs with current language features, with no
   intended change in behavior. Several small request and result types that
   [custom extensions](../configuration/Configuration-Management-Extensions.html) may receive, such as the one given to a

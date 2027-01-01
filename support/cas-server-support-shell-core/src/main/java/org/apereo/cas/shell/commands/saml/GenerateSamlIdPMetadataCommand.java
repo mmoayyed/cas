@@ -9,7 +9,6 @@ import org.apereo.cas.support.saml.idp.metadata.generator.SamlIdPMetadataGenerat
 import org.apereo.cas.support.saml.idp.metadata.locator.FileSystemSamlIdPMetadataLocator;
 import org.apereo.cas.support.saml.idp.metadata.writer.DefaultSamlIdPCertificateAndKeyWriter;
 import org.apereo.cas.util.crypto.CipherExecutor;
-import org.apereo.cas.util.function.FunctionUtils;
 import com.github.benmanes.caffeine.cache.Caffeine;
 import lombok.extern.slf4j.Slf4j;
 import lombok.val;
@@ -41,7 +40,9 @@ public class GenerateSamlIdPMetadataCommand implements CasShellCommand {
     private OpenSamlConfigBean openSamlConfigBean;
 
     /**
-     * Generate saml2 idp metadata at the specified location.
+     * Generate saml2 idp metadata at the specified location. Metadata that already exists is left as it is, unless
+     * forced: it is then generated again with the certificates and keys found there, and the previous metadata file is
+     * kept as a backup next to it.
      *
      * @param metadataLocation the metadata location
      * @param entityId         the entity id
@@ -83,7 +84,7 @@ public class GenerateSamlIdPMetadataCommand implements CasShellCommand {
 
         @Option(
             longName = "force",
-            description = "Force metadata generation (XML only, not certs), overwriting anything at the specified location"
+            description = "Generate metadata again if it exists (XML only, not certs), keeping the previous file as idp-metadata.xml.bak"
         )
         final boolean force,
 
@@ -105,14 +106,12 @@ public class GenerateSamlIdPMetadataCommand implements CasShellCommand {
             writer.setUriSubjectAltNames(List.of(StringUtils.split(subjectAltNames, ",")));
         }
 
-        val generateMetadata = FunctionUtils.doIf(locator.exists(Optional.empty()),
-            () -> Boolean.TRUE,
-            () -> {
-                LOGGER.warn("Metadata artifacts are available at the specified location [{}]", metadataLocation);
-                return force;
-            }).get();
-
-        if (generateMetadata) {
+        val metadataExists = locator.exists(Optional.empty());
+        if (force || !metadataExists) {
+            if (metadataExists) {
+                val metadataFile = Path.of(metadataLocation, "idp-metadata.xml");
+                Files.move(metadataFile, metadataFile.resolveSibling("idp-metadata.xml.bak"), StandardCopyOption.REPLACE_EXISTING);
+            }
             val props = new CasConfigurationProperties();
             props.getAuthn().getSamlIdp().getCore().setEntityId(entityId);
             props.getServer().setScope(scope);
@@ -133,7 +132,7 @@ public class GenerateSamlIdPMetadataCommand implements CasShellCommand {
             generator.generate(Optional.empty());
             LOGGER.info("Generated metadata is available at [{}]", metadataLocation);
         } else {
-            LOGGER.info("No metadata was generated; it might already exist at the specified path");
+            LOGGER.warn("No metadata was generated, because it already exists at [{}]. Use --force to generate it again", metadataLocation);
         }
     }
 }
