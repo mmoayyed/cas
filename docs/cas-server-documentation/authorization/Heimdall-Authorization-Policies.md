@@ -70,8 +70,10 @@ An authorization policy that fetches group memberships for the principal from
 
 An authorization policy that fetches permissions for the principal from
 [Grouper](https://github.com/Internet2/grouper) using attribute definitions or roles
-and allows or denies access based on whether permissions are found. When both an attribute definition
-and a role are given, only permissions of that definition that are assigned through that role count:
+and allows access when at least one permission is found that Grouper allows. Permissions that are disallowed for
+the principal do not count, and where assignments conflict, Grouper decides which one wins. Limits attached to
+a permission in Grouper are not evaluated. When both an attribute definition and a role are given, only
+permissions of that definition that are assigned through that role count:
 
 ```json
 {

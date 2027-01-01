@@ -5,11 +5,15 @@ import module java.sql;
 import org.apereo.cas.heimdall.authorizer.AuthorizationResult;
 import org.apereo.cas.heimdall.authorizer.DefaultResourceAuthorizer;
 import org.apereo.cas.heimdall.authorizer.resource.AuthorizableResource;
+import org.apereo.cas.heimdall.authorizer.resource.policy.RequiredGrouperPermissionsAuthorizationPolicy;
 import org.apereo.cas.heimdall.authorizer.resource.policy.ResourceAuthorizationPolicy;
 import org.apereo.cas.services.RegisteredServiceTestUtils;
+import org.apereo.cas.util.MockWebServer;
 import lombok.val;
+import org.apache.commons.lang3.ArrayUtils;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.springframework.core.io.ByteArrayResource;
 import static org.junit.jupiter.api.Assertions.*;
 
 /**
@@ -61,5 +65,28 @@ class DefaultResourceAuthorizerTests {
     void verifyAllPoliciesFailOnFirstError() {
         assertThrows(RuntimeException.class, () -> authorizer.evaluate(request(), resource(true, GRANT, FAIL)));
         assertFalse(authorizer.evaluate(request(), resource(true, DENY, FAIL)).authorized());
+    }
+
+    @Test
+    void verifyGrouperPermissionsMustBeAllowed() throws Throwable {
+        val allowed = "{\"allowedOverall\": \"T\", \"disallowed\": \"F\", \"action\": \"read\"}";
+        val disallowed = "{\"allowedOverall\": \"F\", \"disallowed\": \"T\", \"action\": \"write\"}";
+        val policy = new RequiredGrouperPermissionsAuthorizationPolicy("app:permissions", "app:administrators");
+        try (val webServer = new MockWebServer(true, 9443, new ByteArrayResource(ArrayUtils.EMPTY_BYTE_ARRAY))) {
+            webServer.headers(Map.of("X-Grouper-success", "T", "X-Grouper-resultCode", "SUCCESS"));
+            webServer.start();
+            webServer.responseBody(permissions(allowed));
+            assertTrue(authorizer.evaluate(request(), resource(true, policy)).authorized());
+            webServer.responseBody(permissions(disallowed));
+            assertFalse(authorizer.evaluate(request(), resource(true, policy)).authorized());
+            webServer.responseBody(permissions(disallowed, allowed));
+            assertTrue(authorizer.evaluate(request(), resource(true, policy)).authorized());
+            webServer.responseBody(permissions());
+            assertFalse(authorizer.evaluate(request(), resource(true, policy)).authorized());
+        }
+    }
+
+    private static String permissions(final String... assignments) {
+        return "{\"WsGetPermissionAssignmentsResults\": {\"wsPermissionAssigns\": [%s]}}".formatted(String.join(",", assignments));
     }
 }

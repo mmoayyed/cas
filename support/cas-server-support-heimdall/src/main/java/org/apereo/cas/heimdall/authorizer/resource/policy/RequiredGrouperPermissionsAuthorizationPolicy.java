@@ -16,9 +16,12 @@ import lombok.ToString;
 import lombok.experimental.Accessors;
 import lombok.extern.slf4j.Slf4j;
 import lombok.val;
+import org.apache.commons.lang3.Strings;
 
 /**
  * This is {@link RequiredGrouperPermissionsAuthorizationPolicy}.
+ * Grouper also answers with the permissions that are disallowed for the subject,
+ * so access is granted only when at least one of them is allowed overall.
  *
  * @author Misagh Moayyed
  * @since 7.2.0
@@ -48,7 +51,8 @@ public class RequiredGrouperPermissionsAuthorizationPolicy implements ResourceAu
             .subjectId(request.getPrincipal().getId())
             .build());
         return assignments != null && assignments.getWsPermissionAssigns() != null
-            && assignments.getWsPermissionAssigns().length > 0
+            && Arrays.stream(assignments.getWsPermissionAssigns())
+                .anyMatch(assignment -> Strings.CI.equals("T", assignment.getAllowedOverall()))
             ? AuthorizationResult.granted("OK") : AuthorizationResult.denied("Denied");
     }
 }

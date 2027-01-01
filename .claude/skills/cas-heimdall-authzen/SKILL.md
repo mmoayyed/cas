@@ -56,6 +56,10 @@ description: "Review and change Heimdall authorization and its AuthZEN PDP endpo
   Spring gives registered singletons no destruction callbacks. The pool key ignores the password (a rotated password
   needs a new `dataSourceName` or a restart; documented). `queryTimeout` (default `PT5S`) is set on the `JdbcTemplate`. Tests override `resolveApplicationContext()` with a
   local context rather than relying on the static `ApplicationContextProvider`, which parallel tests share.
+- Grouper returns disallowed permissions along with allowed ones, and without a permission processor it returns both sides
+  of a conflict. Ask for `FILTER_REDUNDANT_PERMISSIONS` and grant only on `allowedOverall` `T`; a non-empty answer is not a
+  grant. An unknown definition or role name makes Grouper refuse the whole query, which the client turns into an exception.
+  The Grouper client reads its `X-Grouper-*` response headers case-sensitively: test with `MockWebServer`, not the JDK server.
 - `JsonAuthorizableResourceRepository` publishes one immutable `ResourceIndex` (by namespace and by AuthZEN
   `resourceType`) per reload; AuthZEN lookups use the type index, so keep both maps in the same snapshot.
 - Policies evaluate sequentially; do not reintroduce `parallelStream()` (blocking policies starve `commonPool`).

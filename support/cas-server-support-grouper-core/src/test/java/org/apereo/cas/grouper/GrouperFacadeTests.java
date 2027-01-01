@@ -107,6 +107,7 @@ class GrouperFacadeTests {
             .map(node -> node.get("WsRestGetPermissionAssignmentsRequest"))
             .findFirst()
             .orElseThrow();
+        assertEquals("FILTER_REDUNDANT_PERMISSIONS", request.get("permissionProcessor").asString());
         val definitions = request.get("wsAttributeDefLookups");
         assertEquals(1, definitions.size());
         assertEquals("app:permissions", definitions.get(0).get("name").asString());

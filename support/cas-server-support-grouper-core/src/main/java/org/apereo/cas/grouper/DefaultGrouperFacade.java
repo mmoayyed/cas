@@ -46,7 +46,8 @@ public class DefaultGrouperFacade implements GrouperFacade {
 
     @Override
     public WsGetPermissionAssignmentsResults getPermissionAssignments(final GrouperPermissionAssignmentsQuery query) {
-        val gcGetPermissionAssignments = new GcGetPermissionAssignments();
+        val gcGetPermissionAssignments = new GcGetPermissionAssignments()
+            .assignPermissionProcessor("FILTER_REDUNDANT_PERMISSIONS");
         FunctionUtils.doIfNotBlank(query.attributeDefinitionName(), gcGetPermissionAssignments::addAttributeDefName);
         FunctionUtils.doIfNotBlank(query.roleName(), gcGetPermissionAssignments::addRoleName);
         FunctionUtils.doIfNotBlank(query.roleUuid(), gcGetPermissionAssignments::addRoleUuid);

@@ -15,7 +15,9 @@ import edu.internet2.middleware.grouperClient.ws.beans.WsGroup;
 public interface GrouperFacade {
 
     /**
-     * Gets permission assignments.
+     * Gets permission assignments. When a role both allows and disallows the same permission and action
+     * for a subject, Grouper decides which assignment wins and only that one is returned. It may be
+     * a disallowed permission, which its {@code allowedOverall} flag tells.
      *
      * @param query the query
      * @return the permission assignments

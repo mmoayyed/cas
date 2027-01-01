@@ -1422,9 +1422,10 @@ The [MCP server](../installation/Admin-MCP-Server.html) offers more tools, promp
   whose name has an underscore in the cluster view of the
   [Pulsar ticket registry](../ticketing/Pulsar-Ticket-Registry.html).
 - {: .fixed data-area="services"} The Grouper permissions policy of
-  [Heimdall](../authorization/Heimdall-Authorization-Policies.html) applies its role. The role name went to Grouper as
-  another attribute definition, so it never limited which permissions count. Check that the configured role is the full
-  name of a Grouper role before you upgrade.
+  [Heimdall](../authorization/Heimdall-Authorization-Policies.html) grants access only for permissions that Grouper
+  allows; a permission that is disallowed for the user counted as well. The policy also sends its role as a role. It went
+  to Grouper as another attribute definition, which Grouper refuses unless one has that name. Check that the configured
+  role is the full name of a Grouper role before you upgrade.
 - {: .changed data-area="project"} Internal cleanup replaces older Java constructs with current language features, with no
   intended change in behavior. Several small request and result types that
   [custom extensions](../configuration/Configuration-Management-Extensions.html) may receive, such as the one given to a
