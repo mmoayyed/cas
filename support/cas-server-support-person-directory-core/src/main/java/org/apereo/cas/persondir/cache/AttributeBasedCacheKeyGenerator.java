@@ -185,7 +185,7 @@ public class AttributeBasedCacheKeyGenerator implements CacheKeyGenerator {
                 cacheableMethod = targetClass.getMethod(method.getName(), method.getArgs());
             } catch (final SecurityException e) {
                 LOGGER.warn("Security exception while attempting to if the target class [{}] implements the cacheable method [{}]", targetClass, cacheableMethod, e);
-            } catch (final NoSuchMethodException e) {
+            } catch (NoSuchMethodException _) {
                 LOGGER.warn("Target class [{}] does not implement possible cacheable method [{}].", targetClass, cacheableMethod);
             }
             if (targetMethod.equals(cacheableMethod)) {

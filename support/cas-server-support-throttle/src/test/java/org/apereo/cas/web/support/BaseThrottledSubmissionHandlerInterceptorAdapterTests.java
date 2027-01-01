@@ -620,7 +620,7 @@ public abstract class BaseThrottledSubmissionHandlerInterceptorAdapterTests {
                 .newTransaction(CoreAuthenticationTestUtils.getService(), credentials(username, password));
             response.setStatus(HttpServletResponse.SC_OK);
             authenticationManager.authenticate(transaction);
-        } catch (final Throwable e) {
+        } catch (Throwable _) {
             response.setStatus(HttpServletResponse.SC_UNAUTHORIZED);
             getThrottle().postHandle(request, response, getThrottle(), null);
         } finally {

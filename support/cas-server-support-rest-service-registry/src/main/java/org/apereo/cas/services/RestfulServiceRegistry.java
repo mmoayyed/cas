@@ -52,7 +52,7 @@ public class RestfulServiceRegistry extends AbstractServiceRegistry {
         try {
             val uri = new URI(url);
             return new URI(uri.getScheme(), null, uri.getHost(), uri.getPort(), uri.getPath(), null, null).toString();
-        } catch (final Exception e) {
+        } catch (Exception _) {
             return "[unparsable url]";
         }
     }

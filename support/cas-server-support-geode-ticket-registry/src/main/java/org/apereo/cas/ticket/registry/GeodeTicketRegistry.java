@@ -102,7 +102,7 @@ public class GeodeTicketRegistry extends AbstractTicketRegistry implements Dispo
             val encTicketId = digestIdentifier(ticketId);
             try {
                 cache.region().destroy(encTicketId);
-            } catch (final EntryNotFoundException e) {
+            } catch (EntryNotFoundException _) {
                 LOGGER.debug("Ticket [{}] is already removed from [{}]", encTicketId, cache.region().getName());
                 return 0;
             }

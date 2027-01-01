@@ -90,7 +90,7 @@ public class CasMcpDeadlineInterceptor implements MethodInterceptor {
         });
         try {
             return call.get(timeout.toMillis(), TimeUnit.MILLISECONDS);
-        } catch (final TimeoutException e) {
+        } catch (TimeoutException _) {
             call.cancel(true);
             LOGGER.warn("MCP tool [{}] did not answer within [{}]", invocation.getMethod().getName(), timeout);
             throw new IllegalStateException("The tool did not answer within %s; a system it calls may be slow or unreachable"

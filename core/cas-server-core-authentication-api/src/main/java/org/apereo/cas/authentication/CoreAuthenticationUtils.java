@@ -238,7 +238,7 @@ public class CoreAuthenticationUtils {
             }
             val predicateClazz = ClassUtils.getClass(selectionCriteria);
             return (Predicate<Credential>) predicateClazz.getDeclaredConstructor().newInstance();
-        } catch (final Exception e) {
+        } catch (Exception _) {
             val predicate = RegexUtils.createPattern(selectionCriteria).asPredicate();
             return credential -> predicate.test(credential.getId());
         }

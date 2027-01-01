@@ -104,7 +104,7 @@ public class JsonUtils {
         try {
             val jsonNode = MAPPER.readTree(json);
             return !jsonNode.isEmpty() && jsonNode.isObject();
-        } catch (final Exception e) {
+        } catch (Exception _) {
             return false;
         }
     }

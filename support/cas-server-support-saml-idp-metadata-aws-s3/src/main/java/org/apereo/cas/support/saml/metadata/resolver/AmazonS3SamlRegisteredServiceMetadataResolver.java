@@ -85,7 +85,7 @@ public class AmazonS3SamlRegisteredServiceMetadataResolver extends BaseSamlRegis
                 .map(document -> buildMetadataResolverFrom(service, document))
                 .filter(Objects::nonNull)
                 .collect(Collectors.toList());
-        } catch (final NoSuchBucketException e) {
+        } catch (NoSuchBucketException _) {
             LOGGER.debug("S3 bucket [{}] does not exist", bucketName);
             return new ArrayList<>();
         }

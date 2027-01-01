@@ -206,7 +206,7 @@ public class SimpleHttpClientFactoryBean implements HttpClientFactory {
                 if (!service.awaitTermination(TERMINATION_TIMEOUT_SECONDS, TimeUnit.SECONDS)) {
                     service.shutdownNow();
                 }
-            } catch (final InterruptedException e) {
+            } catch (InterruptedException _) {
                 service.shutdownNow();
                 Thread.currentThread().interrupt();
             } catch (final Exception e) {

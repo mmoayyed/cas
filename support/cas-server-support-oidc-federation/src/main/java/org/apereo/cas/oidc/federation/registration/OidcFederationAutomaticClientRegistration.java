@@ -267,7 +267,7 @@ public class OidcFederationAutomaticClientRegistration {
         }
         try {
             return StringUtils.isNotBlank(new URI(clientId).getHost());
-        } catch (final URISyntaxException e) {
+        } catch (URISyntaxException _) {
             LOGGER.trace("Client id [{}] is not a valid URI", clientId);
             return false;
         }

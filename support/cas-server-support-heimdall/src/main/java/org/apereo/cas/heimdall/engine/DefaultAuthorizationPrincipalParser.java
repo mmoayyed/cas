@@ -293,7 +293,7 @@ public class DefaultAuthorizationPrincipalParser implements AuthorizationPrincip
     private boolean isAssertionRecorded(final String ticketId) {
         try {
             return ticketRegistry.getTicket(ticketId, TransientSessionTicket.class) != null;
-        } catch (final InvalidTicketException e) {
+        } catch (InvalidTicketException _) {
             return false;
         }
     }

@@ -195,7 +195,7 @@ public class JsonAuthorizableResourceRepository implements AuthorizableResourceR
             Files.writeString(temporary, MAPPER.writeValueAsString(resources), StandardCharsets.UTF_8);
             try {
                 Files.move(temporary, target, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
-            } catch (final AtomicMoveNotSupportedException e) {
+            } catch (AtomicMoveNotSupportedException _) {
                 Files.move(temporary, target, StandardCopyOption.REPLACE_EXISTING);
             }
             loadJsonResourceFrom(target);

@@ -140,12 +140,8 @@ class DynamoDbTableUtilsTests {
         val keySchema = List.of(KeySchemaElement.builder()
             .attributeName(attributeName)
             .keyType(KeyType.HASH).build());
-        try {
-            DynamoDbTableUtils.createTable(client, props, "test-table",
-                false, attributeDefinitions, keySchema);
-        } catch (final Exception ex) {
-            fail("Failed to create table");
-        }
+        assertDoesNotThrow(() -> DynamoDbTableUtils.createTable(client, props, "test-table",
+            false, attributeDefinitions, keySchema));
 
         verify(client).createTable(argThat(createTableArgMatcher));
     }
@@ -167,12 +163,8 @@ class DynamoDbTableUtilsTests {
         val keySchema = List.of(KeySchemaElement.builder().attributeName(attributeName)
             .keyType(KeyType.HASH).build());
 
-        try {
-            DynamoDbTableUtils.createTable(client, props, "test-table",
-                false, attributeDefinitions, keySchema);
-        } catch (final Exception ex) {
-            fail("Failed to create table");
-        }
+        assertDoesNotThrow(() -> DynamoDbTableUtils.createTable(client, props, "test-table",
+            false, attributeDefinitions, keySchema));
 
         verify(client).createTable(argThat(createTableArgMatcher));
     }

@@ -116,7 +116,7 @@ public class CasWebflowTools {
     private static @Nullable String startStateOf(final Flow flow) {
         try {
             return flow.getStartState().getId();
-        } catch (final IllegalStateException e) {
+        } catch (IllegalStateException _) {
             return null;
         }
     }

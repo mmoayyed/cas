@@ -59,7 +59,7 @@ public class LoggingUtils {
 
         try {
             newLogEventBuilder.setSource(logEvent.getSource());
-        } catch (final Exception e) {
+        } catch (Exception _) {
             newLogEventBuilder.setSource(null);
         }
         return newLogEventBuilder;

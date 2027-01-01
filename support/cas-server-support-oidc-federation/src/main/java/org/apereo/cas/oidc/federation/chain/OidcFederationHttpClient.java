@@ -108,12 +108,12 @@ public class OidcFederationHttpClient {
         val exchange = submit(request, deadline, connection, claimed);
         try {
             return exchange.get(remaining, TimeUnit.MILLISECONDS);
-        } catch (final TimeoutException e) {
+        } catch (TimeoutException _) {
             abandon(exchange, connection, claimed);
             throw remaining >= READ_TIMEOUT_MILLIS
                 ? new SocketTimeoutException("Federation request to %s did not complete in time".formatted(request.getURL()))
                 : indeterminate(new OutOfTimeException());
-        } catch (final InterruptedException e) {
+        } catch (InterruptedException _) {
             abandon(exchange, connection, claimed);
             Thread.currentThread().interrupt();
             throw new InterruptedIOException("Federation request to %s is interrupted".formatted(request.getURL()));

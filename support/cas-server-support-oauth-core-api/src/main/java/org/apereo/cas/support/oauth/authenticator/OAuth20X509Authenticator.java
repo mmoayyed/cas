@@ -178,7 +178,7 @@ public class OAuth20X509Authenticator implements OAuth20ClientCredentialsAuthent
     private static boolean isSubjectDistinguishedName(final X509Certificate certificate, final String subjectPattern) {
         try {
             return new X500Principal(subjectPattern).equals(certificate.getSubjectX500Principal());
-        } catch (final IllegalArgumentException e) {
+        } catch (IllegalArgumentException _) {
             LOGGER.debug("Subject [{}] is not a distinguished name", subjectPattern);
             return false;
         }
@@ -257,7 +257,7 @@ public class OAuth20X509Authenticator implements OAuth20ClientCredentialsAuthent
     private static boolean isSameAddress(final String address, final String expected) {
         try {
             return InetAddress.ofLiteral(address).equals(InetAddress.ofLiteral(expected));
-        } catch (final IllegalArgumentException e) {
+        } catch (IllegalArgumentException _) {
             LOGGER.debug("Subject alternative name [{}] or [{}] is not an IP address", address, expected);
             return address.equals(expected);
         }

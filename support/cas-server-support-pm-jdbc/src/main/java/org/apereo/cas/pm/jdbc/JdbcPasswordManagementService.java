@@ -77,7 +77,7 @@ public class JdbcPasswordManagementService extends BasePasswordManagementService
                 return null;
             });
             return StringUtils.isNotBlank(email) ? Set.of(email) : Set.of();
-        } catch (final EmptyResultDataAccessException e) {
+        } catch (EmptyResultDataAccessException _) {
             LOGGER.debug("Username [{}] not found when searching for email", query.getUsername());
             return Set.of();
         }
@@ -99,7 +99,7 @@ public class JdbcPasswordManagementService extends BasePasswordManagementService
                 LOGGER.debug("Username [{}] not found when searching for phone", query.getUsername());
                 return null;
             });
-        } catch (final EmptyResultDataAccessException e) {
+        } catch (EmptyResultDataAccessException _) {
             LOGGER.debug("Username [{}] not found when searching for phone", query.getUsername());
             return null;
         }
@@ -110,7 +110,7 @@ public class JdbcPasswordManagementService extends BasePasswordManagementService
         try {
             return transactionTemplate.execute(_ ->
                 jdbcTemplate.queryForObject(casProperties.getAuthn().getPm().getJdbc().getSqlFindUser(), String.class, query.getEmail()));
-        } catch (final EmptyResultDataAccessException e) {
+        } catch (EmptyResultDataAccessException _) {
             LOGGER.debug("Email [{}] not found when searching for user", query.getEmail());
             return null;
         }

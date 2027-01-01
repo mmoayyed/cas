@@ -69,7 +69,7 @@ public class ConfirmConsentAction extends AbstractConsentAction {
         val parameter = request.getParameter("option");
         try {
             return ConsentReminderOptions.valueOf(Integer.parseInt(parameter));
-        } catch (final Exception e) {
+        } catch (Exception _) {
             LOGGER.warn("Unable to determine consent reminder options from [{}]; falling back on [{}]",
                 parameter, ConsentReminderOptions.ATTRIBUTE_NAME);
             return ConsentReminderOptions.ATTRIBUTE_NAME;
@@ -88,7 +88,7 @@ public class ConfirmConsentAction extends AbstractConsentAction {
         val parameter = request.getParameter("reminderTimeUnit");
         try {
             return ChronoUnit.valueOf(parameter.toUpperCase(Locale.ENGLISH));
-        } catch (final Exception e) {
+        } catch (Exception _) {
             val configured = casProperties.getConsent().getCore().getReminderTimeUnit();
             LOGGER.warn("Unable to determine consent reminder time unit from [{}]; falling back on [{}]", parameter, configured);
             return configured;
@@ -107,7 +107,7 @@ public class ConfirmConsentAction extends AbstractConsentAction {
         val parameter = request.getParameter("reminder");
         try {
             return Long.parseLong(parameter);
-        } catch (final Exception e) {
+        } catch (Exception _) {
             val configured = casProperties.getConsent().getCore().getReminder();
             LOGGER.warn("Unable to determine consent reminder from [{}]; falling back on [{}]", parameter, configured);
             return configured;
@@ -130,7 +130,7 @@ public class ConfirmConsentAction extends AbstractConsentAction {
         }
         try {
             return LocalDateTime.now(ZoneOffset.UTC).plus(reminder, unit) != null;
-        } catch (final Exception e) {
+        } catch (Exception _) {
             return false;
         }
     }

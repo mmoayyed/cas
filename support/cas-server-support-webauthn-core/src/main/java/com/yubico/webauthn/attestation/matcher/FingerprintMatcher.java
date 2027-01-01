@@ -30,7 +30,7 @@ public final class FingerprintMatcher implements DeviceMatcher {
                         return true;
                     }
                 }
-            } catch (final CertificateEncodingException e) {
+            } catch (CertificateEncodingException _) {
                 // Fall through to return false.
             }
         }

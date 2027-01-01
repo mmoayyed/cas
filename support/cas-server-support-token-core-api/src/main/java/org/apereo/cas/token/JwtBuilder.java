@@ -87,7 +87,7 @@ public class JwtBuilder {
             return StringUtils.isNotBlank(jwt)
                 ? Optional.ofNullable(JWTParser.parse(jwt).getJWTClaimsSet())
                 : Optional.empty();
-        } catch (final Exception e) {
+        } catch (Exception _) {
             LOGGER.trace("Unable to parse value as a JWT; trying JWT claim set...");
             try {
                 return Optional.ofNullable(JWTClaimsSet.parse(jwt));
@@ -120,7 +120,7 @@ public class JwtBuilder {
         try {
             val signedJWT = SignedJWT.parse(jwt);
             return signedJWT.getHeader();
-        } catch (final Exception e) {
+        } catch (Exception _) {
             val encryptedJWT = EncryptedJWT.parse(jwt);
             return encryptedJWT.getHeader();
         }
@@ -136,7 +136,7 @@ public class JwtBuilder {
     public static boolean isUnsigned(@Nullable final String jwt) {
         try {
             return StringUtils.isNotBlank(jwt) && JWTParser.parse(jwt) instanceof PlainJWT;
-        } catch (final Exception e) {
+        } catch (Exception _) {
             LOGGER.trace("Unable to parse value as a JWT");
             return false;
         }

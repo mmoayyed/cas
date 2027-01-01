@@ -108,7 +108,7 @@ public class InMemoryTestLdapDirectoryServer implements AutoCloseable, Disposabl
                         populateDefaultEntries(c);
                     }
                     retryCount = 0;
-                } catch (final Exception e) {
+                } catch (Exception _) {
                     retryCount--;
                 }
             }
@@ -160,7 +160,7 @@ public class InMemoryTestLdapDirectoryServer implements AutoCloseable, Disposabl
     public boolean isAlive() {
         try {
             return getConnection() != null;
-        } catch (final Exception e) {
+        } catch (Exception _) {
             return false;
         }
     }

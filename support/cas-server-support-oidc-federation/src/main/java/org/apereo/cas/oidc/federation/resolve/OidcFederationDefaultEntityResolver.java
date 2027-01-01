@@ -343,7 +343,7 @@ public class OidcFederationDefaultEntityResolver implements OidcFederationEntity
             val uri = new URI(value);
             return Strings.CI.equals(uri.getScheme(), "https") && StringUtils.isNotBlank(uri.getHost())
                 && uri.getRawQuery() == null && uri.getRawFragment() == null;
-        } catch (final URISyntaxException e) {
+        } catch (URISyntaxException _) {
             return false;
         }
     }

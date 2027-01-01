@@ -288,7 +288,7 @@ public class DashboardController extends AbstractController {
                 .map(file -> {
                     try {
                         return file.getFileName() + ":" + Files.size(file) + ":" + Files.getLastModifiedTime(file).toMillis();
-                    } catch (final IOException e) {
+                    } catch (IOException _) {
                         return file.getFileName() + ":unreadable";
                     }
                 })

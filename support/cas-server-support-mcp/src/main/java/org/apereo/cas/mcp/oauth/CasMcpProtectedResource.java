@@ -112,7 +112,7 @@ public record CasMcpProtectedResource(String resource, String metadataUrl) {
                 builder.append('?').append(parsed.getRawQuery());
             }
             return builder.toString();
-        } catch (final URISyntaxException e) {
+        } catch (URISyntaxException _) {
             return uri;
         }
     }

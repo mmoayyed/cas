@@ -170,7 +170,7 @@ public class CasEventsReportEndpoint extends BaseCasRestActuatorEndpoint {
         }
         try {
             return Optional.of(Instant.parse(since.trim()).atZone(ZoneOffset.UTC));
-        } catch (final DateTimeParseException e) {
+        } catch (DateTimeParseException _) {
             return Optional.empty();
         }
     }

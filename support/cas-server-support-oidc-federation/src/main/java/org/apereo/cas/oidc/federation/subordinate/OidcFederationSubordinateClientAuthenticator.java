@@ -156,7 +156,7 @@ public class OidcFederationSubordinateClientAuthenticator {
             if (ticket != null && !ticket.isExpired()) {
                 return false;
             }
-        } catch (final InvalidTicketException e) {
+        } catch (InvalidTicketException _) {
             LOGGER.trace("Client assertion [{}] has not been used", ticketId);
         }
         val acceptedUntil = claims.getExpirationTime().toInstant().plusSeconds(MAX_CLOCK_SKEW_SECONDS);

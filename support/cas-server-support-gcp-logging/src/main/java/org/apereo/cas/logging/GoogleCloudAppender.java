@@ -211,7 +211,7 @@ public class GoogleCloudAppender extends AbstractAppender {
                     try {
                         val parameters = MAPPER.convertValue(objectMessage.getParameter(), Map.class);
                         collectMessageParameters(messagePayload, messageSanitizer, parameters);
-                    } catch (final Exception e) {
+                    } catch (Exception _) {
                         val parameters = Map.of("payload", objectMessage.getParameter().toString());
                         collectMessageParameters(messagePayload, messageSanitizer, parameters);
                     }

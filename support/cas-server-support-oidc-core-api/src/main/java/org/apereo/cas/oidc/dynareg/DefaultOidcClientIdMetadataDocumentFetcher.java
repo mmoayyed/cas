@@ -83,7 +83,7 @@ public class DefaultOidcClientIdMetadataDocumentFetcher implements OidcClientIdM
             host -> {
                 try {
                     return InetAddress.getAllByName(host);
-                } catch (final UnknownHostException e) {
+                } catch (UnknownHostException _) {
                     return new InetAddress[0];
                 }
             }, maximumDocumentSize, jsonContentTypeRequired);

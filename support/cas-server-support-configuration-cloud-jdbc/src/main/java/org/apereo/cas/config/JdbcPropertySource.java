@@ -65,7 +65,7 @@ public class JdbcPropertySource extends EnumerablePropertySource<JdbcTemplate> i
         if (propertyNames.contains(name)) {
             try {
                 return getSource().queryForObject("SELECT value FROM CAS_SETTINGS_TABLE WHERE name = ?", Object.class, name);
-            } catch (final EmptyResultDataAccessException e) {
+            } catch (EmptyResultDataAccessException _) {
                 LOGGER.trace("No value could be found in the database for property name [{}]", name);
             }
         }

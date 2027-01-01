@@ -122,7 +122,7 @@ public class JpaMultifactorAuthenticationTrustStorage extends BaseMultifactorAut
                     .setMaxResults(1);
                 return query.getSingleResult();
             });
-        } catch (final NoResultException e) {
+        } catch (NoResultException _) {
             LOGGER.debug("No trusted authentication records could be found for [{}]", id);
         }
         return null;

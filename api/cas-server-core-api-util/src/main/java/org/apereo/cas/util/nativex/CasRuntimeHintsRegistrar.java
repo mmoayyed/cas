@@ -375,7 +375,7 @@ public interface CasRuntimeHintsRegistrar extends RuntimeHintsRegistrar {
                 host = entry.getCanonicalName();
             }
             return StringUtils.isNotBlank(host) && !host.endsWith("Tests");
-        } catch (final LinkageError e) {
+        } catch (LinkageError _) {
             return false;
         }
     }

@@ -122,7 +122,7 @@ public class MongoDbYubiKeyAccountRegistry extends BaseYubiKeyAccountRegistry {
             try {
                 account.setId(id);
                 return mongoTemplate.insert(account, this.collectionName);
-            } catch (final DuplicateKeyException e) {
+            } catch (DuplicateKeyException _) {
                 val current = getAccountInternal(account.getUsername());
                 if (current != null && addToCurrent) {
                     LOGGER.debug("YubiKey account of [{}] was stored meanwhile; adding the devices to it", account.getUsername());

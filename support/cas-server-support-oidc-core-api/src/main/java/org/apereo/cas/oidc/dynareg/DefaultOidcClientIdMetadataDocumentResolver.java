@@ -208,7 +208,7 @@ public class DefaultOidcClientIdMetadataDocumentResolver implements OidcClientId
         }
         try {
             return !Instant.now(Clock.systemUTC()).isBefore(Instant.parse(refresh.value()));
-        } catch (final DateTimeParseException e) {
+        } catch (DateTimeParseException _) {
             return true;
         }
     }

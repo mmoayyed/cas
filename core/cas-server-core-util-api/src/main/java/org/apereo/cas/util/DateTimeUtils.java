@@ -26,14 +26,14 @@ public class DateTimeUtils {
 
         try {
             result = LocalDateTime.parse(value, DateTimeFormatter.ISO_LOCAL_DATE_TIME);
-        } catch (final Exception e) {
+        } catch (Exception _) {
             result = null;
         }
 
         if (result == null) {
             try {
                 result = LocalDateTime.parse(value, DateTimeFormatter.ISO_ZONED_DATE_TIME);
-            } catch (final Exception e) {
+            } catch (Exception _) {
                 result = null;
             }
         }
@@ -41,7 +41,7 @@ public class DateTimeUtils {
         if (result == null) {
             try {
                 result = LocalDateTime.parse(value);
-            } catch (final Exception e) {
+            } catch (Exception _) {
                 result = null;
             }
         }
@@ -50,7 +50,7 @@ public class DateTimeUtils {
             try {
                 result = LocalDateTime.parse(value.toUpperCase(Locale.ENGLISH),
                     DateTimeFormatter.ofPattern("MM/dd/yyyy hh:mm a", Locale.ENGLISH));
-            } catch (final Exception e) {
+            } catch (Exception _) {
                 result = null;
             }
         }
@@ -59,7 +59,7 @@ public class DateTimeUtils {
             try {
                 result = LocalDateTime.parse(value.toUpperCase(Locale.ENGLISH),
                     DateTimeFormatter.ofPattern("MM/dd/yyyy h:mm a", Locale.ENGLISH));
-            } catch (final Exception e) {
+            } catch (Exception _) {
                 result = null;
             }
         }
@@ -68,7 +68,7 @@ public class DateTimeUtils {
             try {
                 result = LocalDateTime.parse(value,
                     DateTimeFormatter.ofPattern("MM/dd/yyyy HH:mm", Locale.ENGLISH));
-            } catch (final Exception e) {
+            } catch (Exception _) {
                 result = null;
             }
         }
@@ -78,7 +78,7 @@ public class DateTimeUtils {
                 val ld = LocalDate.parse(value,
                     DateTimeFormatter.ofPattern("MM/dd/yyyy", Locale.ENGLISH));
                 result = LocalDateTime.of(ld, LocalTime.now(ZoneId.systemDefault()));
-            } catch (final Exception e) {
+            } catch (Exception _) {
                 result = null;
             }
         }
@@ -87,7 +87,7 @@ public class DateTimeUtils {
             try {
                 val ld = LocalDate.parse(value);
                 result = LocalDateTime.of(ld, LocalTime.now(ZoneId.systemDefault()));
-            } catch (final Exception e) {
+            } catch (Exception _) {
                 result = null;
             }
         }

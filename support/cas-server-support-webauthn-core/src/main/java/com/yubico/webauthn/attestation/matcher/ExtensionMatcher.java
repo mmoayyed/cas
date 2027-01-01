@@ -91,7 +91,7 @@ public class ExtensionMatcher implements DeviceMatcher {
         if (value instanceof final DEROctetString instance) {
             try {
                 innerValue = ASN1Primitive.fromByteArray(instance.getOctets());
-            } catch (final IOException e) {
+            } catch (IOException _) {
                 LOGGER.debug("Failed to parse {} extension value as ASN1: {}", matchKey, value);
                 return false;
             }

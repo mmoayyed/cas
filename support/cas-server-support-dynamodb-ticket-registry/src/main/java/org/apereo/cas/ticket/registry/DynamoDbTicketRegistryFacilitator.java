@@ -140,7 +140,7 @@ public class DynamoDbTicketRegistryFacilitator {
                 val res = amazonDynamoDBClient.deleteItem(del);
                 LOGGER.debug("Delete request came back with result [{}]", res);
                 return res != null;
-            } catch (final ConditionalCheckFailedException e) {
+            } catch (ConditionalCheckFailedException _) {
                 LOGGER.debug("Ticket [{}] is already removed", ticketId);
                 return false;
             }

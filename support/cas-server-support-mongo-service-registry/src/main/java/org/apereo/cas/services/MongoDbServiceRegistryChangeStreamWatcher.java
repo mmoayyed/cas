@@ -109,7 +109,7 @@ public class MongoDbServiceRegistryChangeStreamWatcher implements SmartLifecycle
             thread.interrupt();
             try {
                 thread.join(RETRY_DELAY);
-            } catch (final InterruptedException e) {
+            } catch (InterruptedException _) {
                 Thread.currentThread().interrupt();
             }
         }

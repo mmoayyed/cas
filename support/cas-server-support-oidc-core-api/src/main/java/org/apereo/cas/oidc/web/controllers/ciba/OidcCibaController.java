@@ -719,7 +719,7 @@ public class OidcCibaController extends BaseOidcController {
             if (used != null && !used.isExpired()) {
                 return false;
             }
-        } catch (final InvalidTicketException e) {
+        } catch (InvalidTicketException _) {
             LOGGER.trace("Request object [{}] has not been used", ticketId);
         }
         val factory = (TransientSessionTicketFactory) getConfigurationContext().getTicketFactory().get(TransientSessionTicket.class);

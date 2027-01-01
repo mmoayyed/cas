@@ -86,7 +86,7 @@ public class RemoteAddressAuthenticationHandler extends AbstractAuthenticationHa
                     return new DefaultAuthenticationHandlerExecutionResult(this, addressCredential,
                         principalFactory.createPrincipal(addressCredential.getId()));
                 }
-            } catch (final UnknownHostException e) {
+            } catch (UnknownHostException _) {
                 LOGGER.debug("Unknown host [{}]", addressCredential.getRemoteAddress());
             }
         }

@@ -61,7 +61,7 @@ public class GoogleAuthenticatorJpaTokenRepository extends BaseOneTimeTokenRepos
                 .setParameter("userId", uid.trim().toLowerCase(Locale.ENGLISH))
                 .setParameter("token", otp)
                 .getSingleResult();
-        } catch (final NoResultException e) {
+        } catch (NoResultException _) {
             LOGGER.debug("No record could be found for google authenticator id [{}]", uid);
         }
         return null;

@@ -55,7 +55,7 @@ public class RadiusMultifactorAuthenticationProvider extends AbstractMultifactor
                 + "successfully, mock authentication will fail correctly.", server);
             try {
                 server.authenticate(uidPsw, uidPsw);
-            } catch (final TimeoutException | SocketTimeoutException e) {
+            } catch (TimeoutException | SocketTimeoutException _) {
                 LOGGER.debug("Server [{}] is not available", server);
                 continue;
             } catch (final Exception e) {

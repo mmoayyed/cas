@@ -141,7 +141,7 @@ public class CasOAuthAdministrationTools {
     private static @Nullable Duration toDuration(final String value) {
         try {
             return Beans.newDuration(value);
-        } catch (final Exception e) {
+        } catch (Exception _) {
             return null;
         }
     }

@@ -745,7 +745,7 @@ class OAuth20DefaultTokenGeneratorTests {
                     try {
                         issuedResult.set(oauthTokenGenerator.generate(tokenRequestContext));
                         issued.incrementAndGet();
-                    } catch (final InvalidOAuth20DeviceTokenException e) {
+                    } catch (InvalidOAuth20DeviceTokenException _) {
                         rejected.incrementAndGet();
                     }
                     return null;
@@ -791,7 +791,7 @@ class OAuth20DefaultTokenGeneratorTests {
                     try {
                         val result = oauthTokenGenerator.generate(tokenRequestContext);
                         issued.add(result.getRefreshToken().orElseThrow().getId());
-                    } catch (final InvalidTicketException e) {
+                    } catch (InvalidTicketException _) {
                         rejected.incrementAndGet();
                     }
                     return null;

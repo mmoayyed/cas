@@ -71,7 +71,7 @@ public class GoogleAuthenticatorOneTimeTokenCredentialValidator implements
                 ? decimal
                 : new BigDecimal(scratchCode.toString());
             return value.compareTo(BigDecimal.valueOf(token)) == 0;
-        } catch (final NumberFormatException e) {
+        } catch (NumberFormatException _) {
             return false;
         }
     }

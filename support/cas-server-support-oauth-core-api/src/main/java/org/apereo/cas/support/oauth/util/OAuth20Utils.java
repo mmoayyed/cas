@@ -1236,7 +1236,7 @@ public class OAuth20Utils {
         try {
             validator.validateProtectedResourceRequest(request, response, presentedAccessToken, accessToken);
             return null;
-        } catch (final InvalidDPoPNonceException e) {
+        } catch (InvalidDPoPNonceException _) {
             LOGGER.info("DPoP proof of the request to [{}] carries no valid nonce; a fresh nonce is provided", request.getRequestURL());
             return useDPoPNonceResponse(algorithms);
         } catch (final DPoPBoundAccessTokenDowngradeException e) {

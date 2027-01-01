@@ -92,7 +92,7 @@ public class ProxyController extends AbstractDelegateController {
             return new ModelAndView(this.successView, (Map) model);
         } catch (final AbstractTicketException e) {
             return generateErrorView(e.getCode(), new Object[]{proxyGrantingTicket}, request);
-        } catch (final UnauthorizedServiceException e) {
+        } catch (UnauthorizedServiceException _) {
             return generateErrorView(CasProtocolConstants.ERROR_CODE_UNAUTHORIZED_SERVICE_PROXY, new Object[]{targetService.getId()}, request);
         }
     }

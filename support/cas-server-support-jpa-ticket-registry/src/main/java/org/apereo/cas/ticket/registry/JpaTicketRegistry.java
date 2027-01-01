@@ -148,7 +148,7 @@ public class JpaTicketRegistry extends AbstractTicketRegistry {
                     val result = decodeTicket(entity);
                     return predicate.test(result) ? result : null;
                 }
-            } catch (final NoResultException e) {
+            } catch (NoResultException _) {
                 LOGGER.debug("No record could be found for ticket [{}]", ticketId);
             }
             return null;

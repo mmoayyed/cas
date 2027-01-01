@@ -120,7 +120,7 @@ public class CasX509Tools {
         try {
             val principal = applicationContext.getBean(beanName, PrincipalResolver.class).resolve(credential);
             return principal != null ? principal.getId() : null;
-        } catch (final Throwable e) {
+        } catch (Throwable _) {
             return null;
         }
     }
@@ -152,7 +152,7 @@ public class CasX509Tools {
                 .filter(name -> name.size() > 1)
                 .map(name -> name.get(0) + ":" + name.get(1))
                 .toList();
-        } catch (final CertificateParsingException e) {
+        } catch (CertificateParsingException _) {
             return List.of();
         }
     }
@@ -160,7 +160,7 @@ public class CasX509Tools {
     private static List<String> extendedKeyUsages(final X509Certificate certificate) {
         try {
             return Objects.requireNonNullElseGet(certificate.getExtendedKeyUsage(), List::<String>of);
-        } catch (final CertificateParsingException e) {
+        } catch (CertificateParsingException _) {
             return List.of();
         }
     }
@@ -168,7 +168,7 @@ public class CasX509Tools {
     private static @Nullable String fingerprint(final X509Certificate certificate) {
         try {
             return DigestUtils.sha256(certificate.getEncoded());
-        } catch (final CertificateEncodingException e) {
+        } catch (CertificateEncodingException _) {
             return null;
         }
     }

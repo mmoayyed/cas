@@ -53,7 +53,7 @@ public abstract class BaseCasSimpleMultifactorAuthenticationService implements C
     private @Nullable CasSimpleMultifactorAuthenticationTicket findStoredTicket(final String ticketId) {
         try {
             return ticketRegistry.getTicket(ticketId, CasSimpleMultifactorAuthenticationTicket.class);
-        } catch (final InvalidTicketException e) {
+        } catch (InvalidTicketException _) {
             LOGGER.debug("Token stored for this attempt cannot be found");
             return null;
         }

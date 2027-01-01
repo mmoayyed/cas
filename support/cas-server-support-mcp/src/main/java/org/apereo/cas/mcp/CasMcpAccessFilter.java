@@ -232,7 +232,7 @@ public class CasMcpAccessFilter extends OncePerRequestFilter {
             val defaultPort = Strings.CI.equals(uri.getScheme(), "https") ? HTTPS_PORT : HTTP_PORT;
             val port = uri.getPort() > 0 && uri.getPort() != defaultPort ? ":" + uri.getPort() : StringUtils.EMPTY;
             return uri.getScheme() + "://" + uri.getHost() + port;
-        } catch (final IllegalArgumentException e) {
+        } catch (IllegalArgumentException _) {
             return null;
         }
     }

@@ -529,7 +529,7 @@ public class RegisteredServiceAccessEndpoint extends BaseCasRestActuatorEndpoint
                 val decider = strategy.getClass().getMethod("isServiceAccessAllowed", RegisteredService.class, Service.class).getDeclaringClass();
                 return !Set.of(RegisteredServiceAccessStrategy.class, DefaultRegisteredServiceAccessStrategy.class,
                     TimeBasedRegisteredServiceAccessStrategy.class, HttpRequestRegisteredServiceAccessStrategy.class).contains(decider);
-            } catch (final NoSuchMethodException e) {
+            } catch (NoSuchMethodException _) {
                 return true;
             }
         }
@@ -690,7 +690,7 @@ public class RegisteredServiceAccessEndpoint extends BaseCasRestActuatorEndpoint
         private static Class<?> deciderOf(final RegisteredServiceAccessStrategy strategy) {
             try {
                 return strategy.getClass().getMethod("authorizeRequest", RegisteredServiceAccessStrategyRequest.class).getDeclaringClass();
-            } catch (final NoSuchMethodException e) {
+            } catch (NoSuchMethodException _) {
                 return strategy.getClass();
             }
         }

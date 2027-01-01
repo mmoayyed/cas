@@ -182,7 +182,7 @@ public abstract class AbstractStringAuditTrailManager implements AuditTrailManag
     private static Object readResourceValue(final String value) {
         try {
             return MAPPER.readValue(value, Map.class);
-        } catch (final Exception e) {
+        } catch (Exception _) {
             return value;
         }
     }

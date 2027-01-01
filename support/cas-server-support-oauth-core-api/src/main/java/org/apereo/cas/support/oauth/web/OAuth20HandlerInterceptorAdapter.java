@@ -95,7 +95,7 @@ public class OAuth20HandlerInterceptorAdapter implements AsyncHandlerInterceptor
             }
             val registeredService = OAuth20Utils.getRegisteredOAuthServiceByClientId(servicesManager.getObject(), clientId);
             return registeredService == null || !OAuth20Utils.isPublicClient(registeredService);
-        } catch (final BadCredentialsException e) {
+        } catch (BadCredentialsException _) {
             return true;
         }
     }

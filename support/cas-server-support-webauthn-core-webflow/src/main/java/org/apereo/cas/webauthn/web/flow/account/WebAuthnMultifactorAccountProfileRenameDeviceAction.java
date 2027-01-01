@@ -49,7 +49,7 @@ public class WebAuthnMultifactorAccountProfileRenameDeviceAction extends BaseCas
     private static Optional<ByteArray> parseCredentialId(final String id) {
         try {
             return Optional.of(ByteArray.fromBase64Url(id));
-        } catch (final Exception e) {
+        } catch (Exception _) {
             LOGGER.debug("Invalid credential id [{}]", id);
             return Optional.empty();
         }

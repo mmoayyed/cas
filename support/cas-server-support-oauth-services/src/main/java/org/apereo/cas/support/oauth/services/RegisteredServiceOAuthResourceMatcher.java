@@ -26,7 +26,7 @@ public class RegisteredServiceOAuthResourceMatcher {
         try {
             val uri = new URI(resource);
             return uri.isAbsolute() && uri.getFragment() == null;
-        } catch (final URISyntaxException e) {
+        } catch (URISyntaxException _) {
             return false;
         }
     }

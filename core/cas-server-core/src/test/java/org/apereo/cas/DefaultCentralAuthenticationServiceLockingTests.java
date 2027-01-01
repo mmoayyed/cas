@@ -47,7 +47,7 @@ class DefaultCentralAuthenticationServiceLockingTests {
                         start.await();
                         cas.validateServiceTicket(serviceTicket.getId(), service);
                         validated.incrementAndGet();
-                    } catch (final InvalidTicketException e) {
+                    } catch (InvalidTicketException _) {
                         rejected.incrementAndGet();
                     } catch (final Throwable e) {
                         failures.add(e);

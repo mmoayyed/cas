@@ -198,7 +198,7 @@ public class SamlIdPSingleLogoutServiceMessageHandler extends BaseSingleLogoutSe
             if (!logoutRequestExecutor.awaitTermination(TERMINATION_TIMEOUT_SECONDS, TimeUnit.SECONDS)) {
                 logoutRequestExecutor.shutdownNow();
             }
-        } catch (final InterruptedException e) {
+        } catch (InterruptedException _) {
             logoutRequestExecutor.shutdownNow();
             Thread.currentThread().interrupt();
         }

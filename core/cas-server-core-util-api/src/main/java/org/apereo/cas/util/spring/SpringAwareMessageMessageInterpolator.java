@@ -33,7 +33,7 @@ public class SpringAwareMessageMessageInterpolator implements MessageInterpolato
         try {
             return this.messageSource.getMessage(s, context.getConstraintDescriptor()
                 .getAttributes().values().toArray(ArrayUtils.EMPTY_OBJECT_ARRAY), locale);
-        } catch (final NoSuchMessageException e) {
+        } catch (NoSuchMessageException _) {
             return this.defaultMessageInterpolator.interpolate(s, context, locale);
         }
     }

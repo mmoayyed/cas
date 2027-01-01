@@ -76,11 +76,7 @@ class RequestParameterPolicyEnforcementFilterTests {
         val filter = new RequestParameterPolicyEnforcementFilter();
         val filterConfig = new MockFilterConfig();
 
-        try {
-            filter.init(filterConfig);
-        } catch (final Exception e) {
-            fail("Should not have failed filter init.");
-        }
+        assertDoesNotThrow(() -> filter.init(filterConfig));
 
         val requestParameterMap = new HashMap<String, String[]>();
         requestParameterMap.put("someName", new String[]{"someValue", "someOtherValue"});
@@ -98,11 +94,7 @@ class RequestParameterPolicyEnforcementFilterTests {
         val filter = new RequestParameterPolicyEnforcementFilter();
         val filterConfig = new MockFilterConfig();
         filterConfig.addInitParameter(RequestParameterPolicyEnforcementFilter.ALLOW_MULTI_VALUED_PARAMETERS, "true");
-        try {
-            filter.init(filterConfig);
-        } catch (final Exception e) {
-            fail("Should not have failed filter init.");
-        }
+        assertDoesNotThrow(() -> filter.init(filterConfig));
 
         val requestParameterMap = new HashMap<String, String[]>();
         requestParameterMap.put("someName", new String[]{"someValue", "someOtherValue"});
@@ -120,11 +112,7 @@ class RequestParameterPolicyEnforcementFilterTests {
         val filter = new RequestParameterPolicyEnforcementFilter();
         val filterConfig = new MockFilterConfig();
         
-        try {
-            filter.init(filterConfig);
-        } catch (final Exception e) {
-            fail("Should not have failed filter init.");
-        }
+        assertDoesNotThrow(() -> filter.init(filterConfig));
 
         val requestParameterMap = new HashMap<String, String[]>();
         requestParameterMap.put("someName", new String[]{"someValue%40gmail.com"});
@@ -143,11 +131,7 @@ class RequestParameterPolicyEnforcementFilterTests {
         val filterConfig = new MockFilterConfig();
         filterConfig.addInitParameter(RequestParameterPolicyEnforcementFilter.PARAMETERS_TO_CHECK, "ticket");
         
-        try {
-            filter.init(filterConfig);
-        } catch (final Exception e) {
-            fail("Should not have failed filter init.");
-        }
+        assertDoesNotThrow(() -> filter.init(filterConfig));
 
 
         val requestParameterMap = new HashMap<String, String[]>();

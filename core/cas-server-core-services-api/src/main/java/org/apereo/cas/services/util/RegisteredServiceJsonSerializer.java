@@ -29,7 +29,7 @@ public class RegisteredServiceJsonSerializer extends BaseJacksonSerializer<Regis
         try {
             val content = FileUtils.readFileToString(file, StandardCharsets.UTF_8);
             return supports(content);
-        } catch (final Exception e) {
+        } catch (Exception _) {
             return false;
         }
     }

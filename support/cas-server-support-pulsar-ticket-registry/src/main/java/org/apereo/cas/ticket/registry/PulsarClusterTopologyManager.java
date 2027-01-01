@@ -85,7 +85,7 @@ public class PulsarClusterTopologyManager implements ClusterTopologyManager {
                 return new BrokerAddress(address.getHost(), address.getPortOrDefault(-1));
             }
             return new BrokerAddress(uri.getHost(), uri.getPort());
-        } catch (final Exception e) {
+        } catch (Exception _) {
             return new BrokerAddress(value, -1);
         }
     }

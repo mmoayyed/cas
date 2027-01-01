@@ -117,7 +117,7 @@ public class CasMcpRedaction {
                 val document = MAPPER.readTree(text);
                 redact(document);
                 return MAPPER.writeValueAsString(document);
-            } catch (final JacksonException e) {
+            } catch (JacksonException _) {
                 return redactText(text);
             }
         }

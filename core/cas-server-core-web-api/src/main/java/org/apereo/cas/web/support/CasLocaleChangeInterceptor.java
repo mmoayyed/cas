@@ -64,7 +64,7 @@ public class CasLocaleChangeInterceptor extends LocaleChangeInterceptor {
     private @Nullable WebApplicationService extractService(final HttpServletRequest request) {
         try {
             return argumentExtractor.getObject().extractService(request);
-        } catch (final UnauthorizedServiceException e) {
+        } catch (UnauthorizedServiceException _) {
             return null;
         }
     }

@@ -24,7 +24,7 @@ public class SocketUtils {
         try (val socket = new Socket()) {
             socket.connect(new InetSocketAddress(InetAddress.getByName("localhost"), port), CONNECT_TIMEOUT_MILLIS);
             return false;
-        } catch (final Exception ex) {
+        } catch (Exception _) {
             return true;
         }
     }

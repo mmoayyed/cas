@@ -302,7 +302,7 @@ public class CasMcpBearerTokenAuthenticationFilter extends OncePerRequestFilter 
         }
         try {
             RegisteredServiceAccessStrategyUtils.ensureServiceAccessIsAllowed(registeredService);
-        } catch (final UnauthorizedServiceException e) {
+        } catch (UnauthorizedServiceException _) {
             return "The application of the access token is not allowed";
         }
         return null;
@@ -401,7 +401,7 @@ public class CasMcpBearerTokenAuthenticationFilter extends OncePerRequestFilter 
                 if (accessToken != null) {
                     return accessToken;
                 }
-            } catch (final Exception e) {
+            } catch (Exception _) {
                 LOGGER.debug("Unable to decode the access token as a JWT");
             }
         }
@@ -421,7 +421,7 @@ public class CasMcpBearerTokenAuthenticationFilter extends OncePerRequestFilter 
     private @Nullable OAuth20AccessToken findAccessToken(final String id) {
         try {
             return ticketRegistry.getTicket(id, OAuth20AccessToken.class);
-        } catch (final InvalidTicketException | ClassCastException e) {
+        } catch (InvalidTicketException | ClassCastException _) {
             LOGGER.debug("Access token cannot be found in the ticket registry");
             return null;
         }

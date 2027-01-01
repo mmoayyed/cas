@@ -468,7 +468,7 @@ public class OidcFederationDefaultJsonWebKeystoreService implements OidcFederati
             }
             try {
                 Files.move(written, keystore, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
-            } catch (final AtomicMoveNotSupportedException e) {
+            } catch (AtomicMoveNotSupportedException _) {
                 Files.move(written, keystore, StandardCopyOption.REPLACE_EXISTING);
             }
         } finally {

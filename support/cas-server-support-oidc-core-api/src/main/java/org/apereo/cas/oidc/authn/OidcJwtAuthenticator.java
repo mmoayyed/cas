@@ -278,7 +278,7 @@ public class OidcJwtAuthenticator implements OAuth20ClientCredentialsAuthenticat
             if (ticket != null && !ticket.isExpired()) {
                 return false;
             }
-        } catch (final InvalidTicketException e) {
+        } catch (InvalidTicketException _) {
             LOGGER.trace("Client assertion JWT identifier [{}] has not been used", jwtId);
         }
         val expirationTime = Objects.requireNonNull(claims.getExpirationTime()).toInstant();

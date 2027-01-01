@@ -100,7 +100,7 @@ public class CRLDistributionPointRevocationChecker extends AbstractCRLRevocation
             try {
                 val url = new URL(URLDecoder.decode(uriString, StandardCharsets.UTF_8));
                 list.add(new URI(url.getProtocol(), url.getAuthority(), url.getPath(), url.getQuery(), null));
-            } catch (final MalformedURLException e) {
+            } catch (MalformedURLException _) {
                 list.add(new URI(uriString));
             }
         });

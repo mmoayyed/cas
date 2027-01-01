@@ -138,7 +138,7 @@ public class CasOAuthTools {
         }
         try {
             return token.getCreationTime().plusSeconds(timeToLive).toString();
-        } catch (final DateTimeException e) {
+        } catch (DateTimeException _) {
             return null;
         }
     }

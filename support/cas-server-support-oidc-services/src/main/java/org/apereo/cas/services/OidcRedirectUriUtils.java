@@ -108,7 +108,7 @@ public class OidcRedirectUriUtils {
         }
         try {
             return Optional.ofNullable(UriComponentsBuilder.fromUriString(redirectUri).build().getHost()).filter(StringUtils::isNotBlank);
-        } catch (final IllegalArgumentException e) {
+        } catch (IllegalArgumentException _) {
             return Optional.empty();
         }
     }

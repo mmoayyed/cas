@@ -74,7 +74,7 @@ public class CasPasswordManagementTools {
     private static <T> T orElse(final Lookup<T> supplier, final T fallback) {
         try {
             return supplier.get();
-        } catch (final Throwable e) {
+        } catch (Throwable _) {
             return fallback;
         }
     }
@@ -82,7 +82,7 @@ public class CasPasswordManagementTools {
     private static @Nullable String findPhone(final PasswordManagementService service, final PasswordManagementQuery query) {
         try {
             return service.findPhone(query);
-        } catch (final Throwable e) {
+        } catch (Throwable _) {
             return null;
         }
     }

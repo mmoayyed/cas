@@ -133,7 +133,7 @@ class OidcDefaultTokenGeneratorTests extends AbstractOidcTests {
                     try {
                         oauthTokenGenerator.generate(accessTokenContext);
                         issued.incrementAndGet();
-                    } catch (final InvalidTicketException e) {
+                    } catch (InvalidTicketException _) {
                         rejected.incrementAndGet();
                     }
                     return null;

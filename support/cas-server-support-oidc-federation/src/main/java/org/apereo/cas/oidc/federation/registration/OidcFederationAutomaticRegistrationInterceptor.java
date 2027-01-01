@@ -410,7 +410,7 @@ public class OidcFederationAutomaticRegistrationInterceptor implements HandlerIn
         try {
             val ticket = ticketRegistry.getTicket(ticketId, TransientSessionTicket.class);
             return ticket != null && !ticket.isExpired() ? ticket : null;
-        } catch (final InvalidTicketException e) {
+        } catch (InvalidTicketException _) {
             LOGGER.trace("Request object [{}] has not been used", ticketId);
             return null;
         }

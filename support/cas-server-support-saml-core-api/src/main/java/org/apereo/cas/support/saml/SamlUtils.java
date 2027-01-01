@@ -420,7 +420,7 @@ public class SamlUtils {
                 val xmlObject = XMLObjectSupport.unmarshallFromInputStream(openSamlConfigBean.getParserPool(), is);
                 return clazz.cast(xmlObject);
             }
-        } catch (final Throwable e) {
+        } catch (Throwable _) {
             return FunctionUtils.doAndHandle(() -> {
                 val encodedRequest = EncodingUtils.decodeBase64(requestValue.getBytes(StandardCharsets.UTF_8));
                 try (val is = new ByteArrayInputStream(encodedRequest)) {

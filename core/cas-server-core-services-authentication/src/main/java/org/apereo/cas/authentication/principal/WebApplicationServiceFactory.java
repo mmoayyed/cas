@@ -39,7 +39,7 @@ public class WebApplicationServiceFactory extends AbstractServiceFactory<WebAppl
                 val formatType = ValidationResponseType.valueOf(Objects.requireNonNull(format).toUpperCase(Locale.ENGLISH));
                 webApplicationService.setFormat(formatType);
             }
-        } catch (final Exception e) {
+        } catch (Exception _) {
             LOGGER.error("Format specified in the request [{}] is not recognized", format);
         }
         return webApplicationService;

@@ -318,7 +318,7 @@ public class DefaultOAuth20ProofOfPossessionValidator implements OAuth20ProofOfP
             try {
                 ticketRegistry.getTicket(ticketId, TransientSessionTicket.class);
                 throw new AlreadyUsedException("DPoP proof has already been used: " + dPoPProofUse.getJWTID().getValue());
-            } catch (final InvalidTicketException e) {
+            } catch (InvalidTicketException _) {
                 val factory = (TransientSessionTicketFactory) ticketFactory.get(TransientSessionTicket.class);
                 val transientLifetime = Objects.requireNonNullElse(
                     factory.getExpirationPolicyBuilder().buildTicketExpirationPolicy().getTimeToLive(), 0L);

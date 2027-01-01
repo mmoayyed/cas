@@ -56,7 +56,7 @@ public interface DecodableCipher<I, O> {
                     LOGGER.trace("Decrypted key [{}] successfully", key);
                     decrypted.put(key, result);
                 }
-            } catch (final ClassCastException e) {
+            } catch (ClassCastException _) {
                 LOGGER.debug("Value of key [{}], is not the correct type, not decrypting, but using value as-is.", key);
                 decrypted.put(key, value);
             }

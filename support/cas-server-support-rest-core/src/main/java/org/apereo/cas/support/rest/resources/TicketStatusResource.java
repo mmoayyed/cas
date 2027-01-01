@@ -48,7 +48,7 @@ public class TicketStatusResource {
         try {
             val ticket = ticketRegistry.getTicket(id, Ticket.class);
             return new ResponseEntity<>(Objects.requireNonNull(ticket).getId(), HttpStatus.OK);
-        } catch (final InvalidTicketException e) {
+        } catch (InvalidTicketException _) {
             return new ResponseEntity<>("Ticket could not be found", HttpStatus.NOT_FOUND);
         } catch (final Exception e) {
             LoggingUtils.error(LOGGER, e);

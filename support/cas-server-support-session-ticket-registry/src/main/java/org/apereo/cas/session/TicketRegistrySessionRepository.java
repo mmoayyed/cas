@@ -110,7 +110,7 @@ public class TicketRegistrySessionRepository implements FindByIndexNameSessionRe
             currentTicket.getProperties().putAll(convertSessionAttributes(session, attributes));
             LOGGER.trace("Updating session [{}] with attributes [{}]", currentTicket.getId(), session.getChangedAttributeNames());
             return Objects.requireNonNull(ticketRegistry.getObject().updateTicket(currentTicket), () -> "Unable to update session " + ticketId);
-        } catch (final InvalidTicketException e) {
+        } catch (InvalidTicketException _) {
             val factory = (TransientSessionTicketFactory) ticketFactory.getObject().get(TransientSessionTicket.class);
             val attributes = new LinkedHashMap<String, Serializable>();
             session.getAttributeNames().forEach(name -> Optional.ofNullable(session.<Serializable>getAttribute(name))
