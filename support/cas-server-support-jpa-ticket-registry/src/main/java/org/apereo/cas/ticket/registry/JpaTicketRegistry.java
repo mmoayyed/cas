@@ -393,7 +393,7 @@ public class JpaTicketRegistry extends AbstractTicketRegistry {
                 .map(this::toDetachedTicket)
                 .map(this::decodeTicket)
                 .filter(Objects::nonNull)
-                .filter(ticket -> !ticket.isExpired());
+                .filter(Predicate.not(Ticket::isExpired));
         });
     }
 
@@ -424,7 +424,7 @@ public class JpaTicketRegistry extends AbstractTicketRegistry {
                 .map(this::toDetachedTicket)
                 .map(this::decodeTicket)
                 .filter(Objects::nonNull)
-                .filter(ticket -> !ticket.isExpired());
+                .filter(Predicate.not(Ticket::isExpired));
         });
     }
 
@@ -473,7 +473,7 @@ public class JpaTicketRegistry extends AbstractTicketRegistry {
                     .map(this::toDetachedTicket)
                     .map(ticket -> criteria.isDecode() ? decodeTicket(ticket) : ticket)
                     .filter(Objects::nonNull)
-                    .filter(ticket -> !ticket.isExpired())
+                    .filter(Predicate.not(Ticket::isExpired))
                     .filter(ticket -> !criteria.isDecode() || criteria.matches(ticket))
                     .filter(ticket -> !isCipherExecutorEnabled() || criteria.getType().equals(ticket.getPrefix()))
                     .limit(criteria.getCount() > 0 ? criteria.getCount() : Long.MAX_VALUE)
@@ -533,7 +533,7 @@ public class JpaTicketRegistry extends AbstractTicketRegistry {
                     .map(this::toDetachedTicket)
                     .map(this::decodeTicket)
                     .filter(Objects::nonNull)
-                    .filter(ticket -> !ticket.isExpired())
+                    .filter(Predicate.not(Ticket::isExpired))
                     .toList();
             }
         });

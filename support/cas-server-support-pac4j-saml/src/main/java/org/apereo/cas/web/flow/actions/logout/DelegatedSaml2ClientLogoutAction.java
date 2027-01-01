@@ -7,6 +7,7 @@ import org.apereo.cas.logout.slo.SingleLogoutRequestExecutor;
 import org.apereo.cas.support.pac4j.authentication.DelegatedAuthenticationClientLogoutRequest;
 import org.apereo.cas.support.saml.SamlProtocolConstants;
 import org.apereo.cas.ticket.InvalidTicketException;
+import org.apereo.cas.ticket.Ticket;
 import org.apereo.cas.ticket.TicketGrantingTicket;
 import org.apereo.cas.ticket.TransientSessionTicket;
 import org.apereo.cas.ticket.TransientSessionTicketFactory;
@@ -51,7 +52,7 @@ public class DelegatedSaml2ClientLogoutAction extends BaseCasWebflowAction {
                                                     final LogoutRequest logoutRequest) {
         logoutRequest.getSessionIndexes().forEach(sessionIndex -> ticketRegistry
             .getSessionsWithAttributes(Map.of("sessionindex", List.of(Objects.requireNonNull(sessionIndex.getValue()))))
-            .filter(ticket -> !ticket.isExpired())
+            .filter(Predicate.not(Ticket::isExpired))
             .map(TicketGrantingTicket.class::cast)
             .findFirst()
             .ifPresent(ticket -> singleLogoutRequestExecutor.execute(ticket.getId(), request, response)));

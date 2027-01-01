@@ -24,7 +24,7 @@ public class PrincipalResolverUtils {
         return Arrays.stream(personDirectory)
             .filter(p -> StringUtils.isNotBlank(p.getActiveAttributeRepositoryIds()))
             .map(p -> org.springframework.util.StringUtils.commaDelimitedListToSet(p.getActiveAttributeRepositoryIds()))
-            .filter(p -> !p.isEmpty())
+            .filter(Predicate.not(Set::isEmpty))
             .flatMap(Set::stream)
             .collect(Collectors.toSet());
     }

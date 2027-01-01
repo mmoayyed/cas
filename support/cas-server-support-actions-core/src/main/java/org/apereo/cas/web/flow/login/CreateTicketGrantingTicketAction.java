@@ -143,7 +143,7 @@ public class CreateTicketGrantingTicketAction extends BaseCasWebflowAction {
                 val warnings = messages
                     .stream()
                     .map(entry -> entry.getValue().getWarnings())
-                    .filter(entry -> !entry.isEmpty())
+                    .filter(Predicate.not(List::isEmpty))
                     .collect(Collectors.toList());
                 warnings.add(authentication.getWarnings());
                 return warnings

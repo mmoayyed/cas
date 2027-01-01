@@ -317,7 +317,7 @@ public abstract class AbstractTicketRegistry implements TicketRegistry {
         return stream()
             .map(this::decodeTicket)
             .filter(ServiceAwareTicket.class::isInstance)
-            .filter(ticket -> !ticket.isExpired())
+            .filter(Predicate.not(Ticket::isExpired))
             .map(ServiceAwareTicket.class::cast)
             .filter(ticket -> Objects.nonNull(ticket.getService()))
             .filter(ticket -> ticket.getService().getId().equals(service.getId()));
@@ -396,7 +396,7 @@ public abstract class AbstractTicketRegistry implements TicketRegistry {
                 .filter(Objects::nonNull)
                 .map(Ticket.class::cast)
                 .filter(ticket -> Objects.equals(criteria.getType(), ticket.getPrefix()))
-                .filter(ticket -> !ticket.isExpired())
+                .filter(Predicate.not(Ticket::isExpired))
                 .filter(criteria::matches)
                 .limit(criteria.getCount() > 0 ? criteria.getCount() : Long.MAX_VALUE)
                 .collect(Collectors.toList());

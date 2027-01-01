@@ -349,7 +349,7 @@ public class CasSimpleMultifactorSendTokenAction extends AbstractMultifactorAuth
     protected CasSimpleMultifactorAuthenticationTicket getOrCreateToken(final RequestContext requestContext, final Principal principal) {
         val currentToken = MultifactorAuthenticationWebflowUtils.getSimpleMultifactorAuthenticationToken(requestContext, CasSimpleMultifactorAuthenticationTicket.class);
         return Optional.ofNullable(currentToken)
-            .filter(token -> !token.isExpired())
+            .filter(Predicate.not(CasSimpleMultifactorAuthenticationTicket::isExpired))
             .orElseGet(Unchecked.supplier(() -> {
                 MultifactorAuthenticationWebflowUtils.removeSimpleMultifactorAuthenticationToken(requestContext);
                 val service = WebUtils.getService(requestContext);

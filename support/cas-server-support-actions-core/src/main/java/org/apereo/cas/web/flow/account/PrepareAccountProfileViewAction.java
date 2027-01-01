@@ -7,6 +7,7 @@ import org.apereo.cas.authentication.adaptive.geo.GeoLocationService;
 import org.apereo.cas.authentication.principal.WebApplicationService;
 import org.apereo.cas.authentication.support.password.PasswordExpiringWarningMessageDescriptor;
 import org.apereo.cas.configuration.CasConfigurationProperties;
+import org.apereo.cas.services.RegisteredService;
 import org.apereo.cas.services.RegisteredServicePrincipalAccessStrategyEnforcer;
 import org.apereo.cas.services.ServicesManager;
 import org.apereo.cas.support.events.CasEventRepository;
@@ -102,7 +103,7 @@ public class PrepareAccountProfileViewAction extends BaseCasWebflowAction {
             ticket.getAuthentication().getPrincipal().getAttributes());
         val authorizedServices = servicesManager.getAllServices()
             .stream()
-            .filter(registeredService -> !registeredService.isInternal())
+            .filter(Predicate.not(RegisteredService::isInternal))
             .filter(registeredService -> FunctionUtils.doAndHandle(
                 () -> principalAccessStrategyEnforcer.authorize(
                     RegisteredServicePrincipalAccessStrategyEnforcer.PrincipalAccessStrategyContext.builder()

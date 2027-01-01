@@ -163,7 +163,7 @@ public class LoggingConfigurationEndpoint extends BaseCasRestActuatorEndpoint {
                 val start = Math.max(0, currentEvents.size() - count);
                 return currentEvents.subList(start, currentEvents.size());
             })
-            .filter(events -> !events.isEmpty())
+            .filter(Predicate.not(List::isEmpty))
             .flatMap(List::stream)
             .toList();
     }

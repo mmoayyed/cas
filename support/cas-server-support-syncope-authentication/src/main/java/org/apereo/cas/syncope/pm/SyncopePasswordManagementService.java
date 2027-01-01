@@ -87,7 +87,7 @@ public class SyncopePasswordManagementService extends BasePasswordManagementServ
             .findFirst()
             .map(syncopeUser -> syncopeUser.getOrDefault("securityQuestion", syncopeUser.get("syncopeUserSecurityQuestion")))
             .filter(Objects::nonNull)
-            .filter(values -> !values.isEmpty())
+            .filter(Predicate.not(List::isEmpty))
             .map(values -> values.getFirst().toString())
             .map(Unchecked.function(questionKey -> {
                 val securityQuestionUrl = Strings.CI.appendIfMissing(
@@ -176,7 +176,7 @@ public class SyncopePasswordManagementService extends BasePasswordManagementServ
             .findFirst()
             .map(syncopeUser -> syncopeUser.getOrDefault("key", syncopeUser.get("syncopeUserKey")))
             .filter(Objects::nonNull)
-            .filter(values -> !values.isEmpty())
+            .filter(Predicate.not(List::isEmpty))
             .map(values -> values.getFirst().toString())
             .orElseThrow(() -> new IllegalArgumentException("No user or its key can be found for username: " + username));
     }
@@ -188,7 +188,7 @@ public class SyncopePasswordManagementService extends BasePasswordManagementServ
                    .findFirst()
                    .map(syncopeUser -> syncopeUser.getOrDefault("mustChangePassword", syncopeUser.get("syncopeUserMustChangePassword")))
                    .filter(Objects::nonNull)
-                   .filter(values -> !values.isEmpty())
+                   .filter(Predicate.not(List::isEmpty))
                    .map(values -> Boolean.valueOf(values.getFirst().toString()))
                    .orElseThrow(() -> new IllegalArgumentException("No user can be found for username: " + username));
     }
@@ -202,7 +202,7 @@ public class SyncopePasswordManagementService extends BasePasswordManagementServ
                 return syncopeUser.getOrDefault(attributeName, syncopeUser.get(prefix));
             })
             .filter(Objects::nonNull)
-            .filter(values -> !values.isEmpty())
+            .filter(Predicate.not(List::isEmpty))
             .map(values -> values.getFirst().toString());
     }
 

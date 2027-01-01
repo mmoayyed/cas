@@ -50,7 +50,7 @@ public class MongoDbPasswordlessTokenRepository extends BasePasswordlessTokenRep
         val authnToken = mongoTemplate.findOne(query, MongoDbPasswordlessAuthenticationEntity.class, properties.getCollection());
         return Optional.ofNullable(authnToken)
             .map(token -> decodePasswordlessAuthenticationToken(token.getRecord()).withId(token.getId()))
-            .filter(token -> !token.isExpired());
+            .filter(Predicate.not(PasswordlessAuthenticationToken::isExpired));
     }
 
     private static String hashUsername(final String username) {

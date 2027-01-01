@@ -44,7 +44,7 @@ public class DefaultAttributeRepositoryResolver implements AttributeRepositoryRe
             .map(RegisteredService::getAttributeReleasePolicy)
             .map(RegisteredServiceAttributeReleasePolicy::getPrincipalAttributesRepository)
             .map(RegisteredServicePrincipalAttributesRepository::getAttributeRepositoryIds)
-            .filter(identifiers -> !identifiers.isEmpty())
+            .filter(Predicate.not(Set::isEmpty))
             .ifPresentOrElse(repositoryIds::addAll,
                 () -> {
                     val selectionMap = casProperties.getPersonDirectory().getAttributeRepositorySelection();

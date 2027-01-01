@@ -531,7 +531,7 @@ public class SingleSignOnSessionsEndpoint extends BaseCasRestActuatorEndpoint {
                 .stream())
             .filter(TicketGrantingTicket.class::isInstance)
             .map(TicketGrantingTicket.class::cast)
-            .filter(ticket -> !ticket.isExpired())
+            .filter(Predicate.not(Ticket::isExpired))
             .filter(ticket -> switch (option) {
                 case PROXIED -> ticket.getProxiedBy() != null;
                 case DIRECT -> ticket.getProxiedBy() == null;

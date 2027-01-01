@@ -299,7 +299,7 @@ public class RedisTicketRegistry extends AbstractTicketRegistry implements Clean
         }
         return redisModulesOperations
             .map(operations -> searchTickets(operations, toServiceQuery(service))
-                .filter(ticket -> !ticket.isExpired())
+                .filter(Predicate.not(Ticket::isExpired))
                 .filter(ticket -> isTicketForService(ticket, service)))
             .orElseGet(() -> (Stream<Ticket>) super.getTicketsFor(service));
     }
@@ -506,7 +506,7 @@ public class RedisTicketRegistry extends AbstractTicketRegistry implements Clean
                 }
                 val query = toTagQuery(RedisTicketDocument.FIELD_NAME_ATTRIBUTES, tags)
                     + ' ' + toTagQuery(RedisTicketDocument.FIELD_NAME_PREFIX, List.of(TicketGrantingTicket.PREFIX));
-                return searchTickets(operations, query).filter(ticket -> !ticket.isExpired());
+                return searchTickets(operations, query).filter(Predicate.not(Ticket::isExpired));
             })
             .orElseGet(() -> (Stream<Ticket>) super.getSessionsWithAttributes(queryAttributes));
     }
@@ -590,7 +590,7 @@ public class RedisTicketRegistry extends AbstractTicketRegistry implements Clean
             try (val tickets = readTickets(keys)) {
                 return tickets
                     .filter(queryCriteria::matches)
-                    .filter(ticket -> !ticket.isExpired())
+                    .filter(Predicate.not(Ticket::isExpired))
                     .limit(limit)
                     .collect(Collectors.toList());
             }
@@ -642,7 +642,7 @@ public class RedisTicketRegistry extends AbstractTicketRegistry implements Clean
         try (val tickets = readTickets(ticketKeysOfPrincipal(principal, queryCriteria.getType(), redisKeyGenerator))) {
             return tickets
                 .filter(queryCriteria::matches)
-                .filter(ticket -> !ticket.isExpired())
+                .filter(Predicate.not(Ticket::isExpired))
                 .limit(queryCriteria.getCount() > 0 ? queryCriteria.getCount() : Long.MAX_VALUE)
                 .collect(Collectors.toList());
         }

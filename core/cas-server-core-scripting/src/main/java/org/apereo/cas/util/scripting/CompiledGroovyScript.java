@@ -86,7 +86,7 @@ public record CompiledGroovyScript<T extends GroovyObject>(Class<? extends T> ty
                                        final Object prototype) {
         val compiled = Set.copyOf(Arrays.asList(compiledClasses));
         val instanceFieldsAreImmutable = hierarchyOf(type).allMatch(clazz -> Arrays.stream(clazz.getDeclaredFields())
-            .filter(field -> !field.isSynthetic())
+            .filter(Predicate.not(Field::isSynthetic))
             .allMatch(field -> isImmutable(field, Modifier.isStatic(field.getModifiers()) ? null : prototype, compiled)));
         return instanceFieldsAreImmutable && compiled.stream()
             .flatMap(clazz -> Arrays.stream(clazz.getDeclaredFields()))

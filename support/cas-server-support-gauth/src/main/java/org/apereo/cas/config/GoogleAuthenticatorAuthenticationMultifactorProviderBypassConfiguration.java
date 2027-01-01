@@ -52,7 +52,7 @@ class GoogleAuthenticatorAuthenticationMultifactorProviderBypassConfiguration {
             .stream()
             .filter(BeanSupplier::isNotProxy)
             .map(MultifactorAuthenticationProviderBypassEvaluator.class::cast)
-            .filter(evaluator -> !evaluator.isEmpty())
+            .filter(Predicate.not(MultifactorAuthenticationProviderBypassEvaluator::isEmpty))
             .map(evaluator -> evaluator.belongsToMultifactorAuthenticationProvider(gauth.getId()))
             .filter(Optional::isPresent)
             .map(Optional::get)

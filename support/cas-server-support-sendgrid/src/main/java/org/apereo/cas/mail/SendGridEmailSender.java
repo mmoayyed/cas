@@ -51,7 +51,7 @@ public class SendGridEmailSender implements EmailSender {
 
         return results
             .stream()
-            .filter(r -> !r.isSuccess())
+            .filter(Predicate.not(EmailCommunicationResult::isSuccess))
             .findFirst()
             .orElseGet(() -> EmailCommunicationResult.builder().success(true).build());
     }

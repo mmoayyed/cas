@@ -203,8 +203,8 @@ public class RestGoogleAuthenticatorTokenCredentialRepository extends BaseGoogle
             headers.put("name", account.getName());
             headers.put("id", String.valueOf(account.getId()));
             headers.put("properties", String.join(",", account.getProperties()));
-            Optional.ofNullable(account.getTenant()).filter(tenant -> !tenant.isBlank()).ifPresent(tenant -> headers.put("tenant", tenant));
-            Optional.ofNullable(account.getLastUsedDateTime()).filter(time -> !time.isBlank()).ifPresent(time -> headers.put("lastUsedDateTime", time));
+            Optional.ofNullable(account.getTenant()).filter(Predicate.not(String::isBlank)).ifPresent(tenant -> headers.put("tenant", tenant));
+            Optional.ofNullable(account.getLastUsedDateTime()).filter(Predicate.not(String::isBlank)).ifPresent(time -> headers.put("lastUsedDateTime", time));
             val codes = account.getScratchCodes()
                 .stream()
                 .map(Number::toString)

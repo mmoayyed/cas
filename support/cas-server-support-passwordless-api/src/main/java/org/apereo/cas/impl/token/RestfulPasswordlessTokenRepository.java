@@ -52,7 +52,7 @@ public class RestfulPasswordlessTokenRepository extends BasePasswordlessTokenRep
                 try (val content = ((HttpEntityContainer) response).getEntity().getContent()) {
                     val token = IOUtils.toString(content, StandardCharsets.UTF_8);
                     val result = decodePasswordlessAuthenticationToken(token);
-                    return Optional.of(result).filter(tk -> !tk.isExpired());
+                    return Optional.of(result).filter(Predicate.not(PasswordlessAuthenticationToken::isExpired));
                 }
             }
         } catch (final Exception e) {

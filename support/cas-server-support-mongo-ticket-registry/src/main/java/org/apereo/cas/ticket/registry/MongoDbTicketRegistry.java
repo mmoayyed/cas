@@ -141,7 +141,7 @@ public class MongoDbTicketRegistry extends AbstractTicketRegistry {
     public Collection<? extends Ticket> getTickets() {
         try (val ticketStream = stream()) {
             return ticketStream
-                .filter(ticket -> !ticket.isExpired())
+                .filter(Predicate.not(Ticket::isExpired))
                 .collect(Collectors.toSet());
         }
     }
@@ -212,7 +212,7 @@ public class MongoDbTicketRegistry extends AbstractTicketRegistry {
                 buildUnexpiredTicketCriteria())))
             .map(this::decodeTicketFromDocument)
             .filter(Objects::nonNull)
-            .filter(ticket -> !ticket.isExpired());
+            .filter(Predicate.not(Ticket::isExpired));
     }
 
     /**
@@ -230,7 +230,7 @@ public class MongoDbTicketRegistry extends AbstractTicketRegistry {
             () -> includeTicketContent(buildTicketQuery(buildPrincipalCriteria(principalId), buildUnexpiredTicketCriteria())))
             .map(this::decodeTicketFromDocument)
             .filter(Objects::nonNull)
-            .filter(ticket -> !ticket.isExpired())
+            .filter(Predicate.not(Ticket::isExpired))
             .filter(ticket -> isTicketIssuedTo(ticket, principalId));
     }
 
@@ -263,7 +263,7 @@ public class MongoDbTicketRegistry extends AbstractTicketRegistry {
             })
             .map(this::decodeTicketFromDocument)
             .filter(Objects::nonNull)
-            .filter(ticket -> !ticket.isExpired());
+            .filter(Predicate.not(Ticket::isExpired));
     }
 
     /**

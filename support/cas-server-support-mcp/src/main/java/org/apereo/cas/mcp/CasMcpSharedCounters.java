@@ -226,7 +226,7 @@ public class CasMcpSharedCounters {
     private Optional<TransientSessionTicket> find(final String id) {
         try {
             return Optional.ofNullable(ticketRegistry.getObject().getTicket(id, TransientSessionTicket.class))
-                .filter(ticket -> !ticket.isExpired());
+                .filter(Predicate.not(Ticket::isExpired));
         } catch (final Throwable e) {
             LOGGER.debug("Unable to read [{}] from the ticket registry: [{}]", id, e.getMessage());
             return Optional.empty();

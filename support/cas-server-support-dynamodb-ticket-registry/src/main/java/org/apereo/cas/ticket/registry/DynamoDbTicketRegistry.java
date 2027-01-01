@@ -52,7 +52,7 @@ public class DynamoDbTicketRegistry extends AbstractTicketRegistry {
         return dbTableService.getSessionsFor(digestPrincipalIdentifier(principalId))
             .map(this::decodeTicket)
             .filter(Objects::nonNull)
-            .filter(ticket -> !ticket.isExpired())
+            .filter(Predicate.not(Ticket::isExpired))
             .filter(ticket -> isTicketIssuedTo(ticket, principalId));
     }
 
@@ -250,7 +250,7 @@ public class DynamoDbTicketRegistry extends AbstractTicketRegistry {
             return tickets
                 .map(ticket -> criteria.isDecode() ? decodeTicket(ticket) : ticket)
                 .filter(Objects::nonNull)
-                .filter(ticket -> !ticket.isExpired())
+                .filter(Predicate.not(Ticket::isExpired))
                 .filter(ticket -> !criteria.isDecode() || criteria.matches(ticket))
                 .limit(criteria.getCount() > 0 ? criteria.getCount() : Long.MAX_VALUE)
                 .collect(Collectors.toList());

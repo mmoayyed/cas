@@ -506,7 +506,7 @@ public class ConfigurationMetadataGenerator {
                             val typeName = member.asClassOrInterfaceDeclaration();
                             typeName.getFields()
                                 .stream()
-                                .filter(field -> !field.isStatic())
+                                .filter(Predicate.not(FieldDeclaration::isStatic))
                                 .forEach(field -> {
                                     val resultProps = new HashSet<ConfigurationMetadataProperty>();
                                     val resultGroups = new HashSet<ConfigurationMetadataProperty>();

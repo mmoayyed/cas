@@ -252,7 +252,7 @@ public class IgniteTicketRegistry extends AbstractTicketRegistry implements Disp
         try (val resultSet = ignite.sql().execute(null, sql, digestPrincipalIdentifier(principalId))) {
             val payloads = new ArrayList<byte[]>();
             resultSet.forEachRemaining(row -> payloads.add(row.bytesValue("ticket")));
-            return decodeTickets(payloads).filter(ticket -> !ticket.isExpired());
+            return decodeTickets(payloads).filter(Predicate.not(Ticket::isExpired));
         }
     }
 
@@ -289,7 +289,7 @@ public class IgniteTicketRegistry extends AbstractTicketRegistry implements Disp
             return tickets
                 .map(Ticket.class::cast)
                 .filter(Objects::nonNull)
-                .filter(ticket -> !ticket.isExpired())
+                .filter(Predicate.not(Ticket::isExpired))
                 .filter(criteria::matches)
                 .limit(criteria.getCount() > 0 ? criteria.getCount() : Long.MAX_VALUE)
                 .collect(Collectors.toList());

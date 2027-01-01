@@ -157,7 +157,7 @@ public class CasPolymorphicTypeValidator extends PolymorphicTypeValidator.Base {
     private final List<String> allowedPackages;
 
     public CasPolymorphicTypeValidator(final Collection<String> allowedTypes) {
-        val entries = allowedTypes.stream().filter(Objects::nonNull).map(String::strip).filter(entry -> !entry.isEmpty()).toList();
+        val entries = allowedTypes.stream().filter(Objects::nonNull).map(String::strip).filter(Predicate.not(String::isEmpty)).toList();
         this.allowedClasses = entries.stream().filter(entry -> !(!entry.isEmpty() && entry.charAt(entry.length() - 1) == '.')).collect(Collectors.toUnmodifiableSet());
         this.allowedPackages = entries.stream()
             .filter(entry -> !entry.isEmpty() && entry.charAt(entry.length() - 1) == '.')

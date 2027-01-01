@@ -108,7 +108,7 @@ public class GoogleCloudFirestoreTicketRegistry extends AbstractTicketRegistry {
                 return decodeTicket(ticket);
             })
             .filter(Objects::nonNull)
-            .filter(ticket -> !ticket.isExpired())
+            .filter(Predicate.not(Ticket::isExpired))
             .collect(Collectors.toSet());
     }
 
@@ -290,7 +290,7 @@ public class GoogleCloudFirestoreTicketRegistry extends AbstractTicketRegistry {
             .map(document -> deserializeTicket(document.getJson(), document.getType()))
             .map(this::decodeTicket)
             .filter(Objects::nonNull)
-            .filter(ticket -> !ticket.isExpired());
+            .filter(Predicate.not(Ticket::isExpired));
     }
 
     /**
@@ -336,7 +336,7 @@ public class GoogleCloudFirestoreTicketRegistry extends AbstractTicketRegistry {
                 .filter(Objects::nonNull)
                 .map(document -> decodeTicket(deserializeTicket(document.getJson(), document.getType())))
                 .filter(Objects::nonNull)
-                .filter(ticket -> !ticket.isExpired())
+                .filter(Predicate.not(Ticket::isExpired))
                 .filter(criteria::matches)
                 .limit(criteria.getCount() > 0 ? criteria.getCount() : Long.MAX_VALUE)
                 .collect(Collectors.toList());
@@ -392,7 +392,7 @@ public class GoogleCloudFirestoreTicketRegistry extends AbstractTicketRegistry {
             .map(document -> deserializeTicket(document.getJson(), document.getType()))
             .map(this::decodeTicket)
             .filter(Objects::nonNull)
-            .filter(ticket -> !ticket.isExpired());
+            .filter(Predicate.not(Ticket::isExpired));
     }
 
     protected long countTicketsByTicketType(final Class<? extends Ticket> ticketType) {

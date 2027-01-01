@@ -5,6 +5,7 @@ import org.apereo.cas.authentication.Authentication;
 import org.apereo.cas.authentication.principal.ServiceFactory;
 import org.apereo.cas.authentication.principal.WebApplicationService;
 import org.apereo.cas.configuration.CasConfigurationProperties;
+import org.apereo.cas.services.RegisteredService;
 import org.apereo.cas.services.RegisteredServicePrincipalAccessStrategyEnforcer;
 import org.apereo.cas.services.ServicesManager;
 import org.apereo.cas.ticket.InvalidTicketException;
@@ -66,7 +67,7 @@ public class GenericSuccessViewAction extends BaseCasWebflowAction {
                 if (casProperties.getView().isAuthorizedServicesOnSuccessfulLogin()) {
                     val authorizedServices = servicesManager.getAllServices()
                         .stream()
-                        .filter(registeredService -> !registeredService.isInternal())
+                        .filter(Predicate.not(RegisteredService::isInternal))
                         .filter(registeredService -> {
                             try {
                                 return principalAccessStrategyEnforcer.authorize(

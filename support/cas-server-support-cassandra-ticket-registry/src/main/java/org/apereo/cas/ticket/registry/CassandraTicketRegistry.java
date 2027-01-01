@@ -121,7 +121,7 @@ public class CassandraTicketRegistry extends AbstractTicketRegistry implements D
             })
             .flatMap(Set::stream)
             .filter(Objects::nonNull)
-            .filter(ticket -> !ticket.isExpired())
+            .filter(Predicate.not(Ticket::isExpired))
             .collect(Collectors.toSet());
     }
 
@@ -244,7 +244,7 @@ public class CassandraTicketRegistry extends AbstractTicketRegistry implements D
                 return decodeTicket(result);
             })
             .filter(Objects::nonNull)
-            .filter(ticket -> !ticket.isExpired());
+            .filter(Predicate.not(Ticket::isExpired));
     }
 
     /**
@@ -280,7 +280,7 @@ public class CassandraTicketRegistry extends AbstractTicketRegistry implements D
             return holders
                 .map(holder -> decodeTicket(deserializeTicket(holder.getData(), holder.getType())))
                 .filter(Objects::nonNull)
-                .filter(ticket -> !ticket.isExpired())
+                .filter(Predicate.not(Ticket::isExpired))
                 .filter(criteria::matches)
                 .limit(criteria.getCount() > 0 ? criteria.getCount() : Long.MAX_VALUE)
                 .collect(Collectors.toList());
@@ -313,7 +313,7 @@ public class CassandraTicketRegistry extends AbstractTicketRegistry implements D
                 val result = deserializeTicket(holder.getData(), holder.getType());
                 return decodeTicket(result);
             })
-            .filter(ticket -> !ticket.isExpired());
+            .filter(Predicate.not(Ticket::isExpired));
     }
 
     @Override

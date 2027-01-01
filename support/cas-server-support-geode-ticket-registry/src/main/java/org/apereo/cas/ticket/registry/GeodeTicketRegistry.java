@@ -237,7 +237,7 @@ public class GeodeTicketRegistry extends AbstractTicketRegistry implements Dispo
                 .stream()
                 .map(object -> decodeTicket(object.getTicket()))
                 .filter(Objects::nonNull)
-                .filter(ticket -> !ticket.isExpired())
+                .filter(Predicate.not(Ticket::isExpired))
                 .filter(ticket -> isTicketIssuedTo(ticket, principalId));
         });
     }
@@ -275,7 +275,7 @@ public class GeodeTicketRegistry extends AbstractTicketRegistry implements Dispo
                 .stream()
                 .map(document -> decodeTicket(document.getTicket()))
                 .filter(Objects::nonNull)
-                .filter(ticket -> !ticket.isExpired())
+                .filter(Predicate.not(Ticket::isExpired))
                 .filter(criteria::matches)
                 .limit(criteria.getCount() > 0 ? criteria.getCount() : Long.MAX_VALUE)
                 .collect(Collectors.toList());
@@ -309,7 +309,7 @@ public class GeodeTicketRegistry extends AbstractTicketRegistry implements Dispo
                 .stream()
                 .map(object -> decodeTicket(object.getTicket()))
                 .filter(Objects::nonNull)
-                .filter(ticket -> !ticket.isExpired());
+                .filter(Predicate.not(Ticket::isExpired));
         });
     }
 

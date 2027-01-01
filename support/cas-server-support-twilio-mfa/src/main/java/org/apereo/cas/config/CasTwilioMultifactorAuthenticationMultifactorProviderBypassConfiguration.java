@@ -51,7 +51,7 @@ class CasTwilioMultifactorAuthenticationMultifactorProviderBypassConfiguration {
             .stream()
             .filter(BeanSupplier::isNotProxy)
             .map(MultifactorAuthenticationProviderBypassEvaluator.class::cast)
-            .filter(evaluator -> !evaluator.isEmpty())
+            .filter(Predicate.not(MultifactorAuthenticationProviderBypassEvaluator::isEmpty))
             .map(evaluator -> evaluator.belongsToMultifactorAuthenticationProvider(twilio.getId()))
             .filter(Optional::isPresent)
             .map(Optional::get)

@@ -445,7 +445,7 @@ public class OidcIdTokenGeneratorService extends BaseIdTokenGeneratorService<Oid
                 .stream()
                 .filter(OidcScopeFreeAttributeReleasePolicy.class::isInstance)
                 .map(OidcScopeFreeAttributeReleasePolicy.class::cast)
-                .filter(policy -> !policy.claimsMustBeDefinedViaDiscovery())
+                .filter(Predicate.not(OidcScopeFreeAttributeReleasePolicy::claimsMustBeDefinedViaDiscovery))
                 .anyMatch(policy -> policy.getAllowedAttributes().contains(claimName));
         }
         return false;

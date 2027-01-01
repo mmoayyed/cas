@@ -239,7 +239,7 @@ public class DynamoDbTicketRegistryFacilitator {
                 .flatMap(result -> result.items().stream())
                 .map(DynamoDbTicketRegistryFacilitator::deserializeTicket)
                 .filter(Objects::nonNull)
-                .filter(ticket -> !ticket.isExpired())
+                .filter(Predicate.not(Ticket::isExpired))
                 .toList());
         });
         return tickets;
@@ -349,7 +349,7 @@ public class DynamoDbTicketRegistryFacilitator {
                 expressionAttributeValues,
                 DEFAULT_QUERY_PAGE_SIZE,
                 DynamoDbTicketRegistryFacilitator::deserializeTicket)
-            .filter(ticket -> !ticket.isExpired());
+            .filter(Predicate.not(Ticket::isExpired));
     }
 
     private PutRequest buildPutRequest(final TicketPayload payload) {
@@ -480,7 +480,7 @@ public class DynamoDbTicketRegistryFacilitator {
     public Stream<? extends Ticket> getSessionsFor(final String principal) {
         return queryTicketsByIndex(dynamoDbProperties.getTicketGrantingTicketsTableName(),
                 PRINCIPAL_INDEX_NAME, ColumnNames.PRINCIPAL, principal, 0, true)
-            .filter(ticket -> !ticket.isExpired());
+            .filter(Predicate.not(Ticket::isExpired));
     }
 
     /**
@@ -504,7 +504,7 @@ public class DynamoDbTicketRegistryFacilitator {
             .stream()
             .flatMap(definition -> queryTicketsByIndex(definition.getProperties().getStorageName(),
                 SERVICE_INDEX_NAME, ColumnNames.SERVICE, service.getId(), 0, true))
-            .filter(ticket -> !ticket.isExpired());
+            .filter(Predicate.not(Ticket::isExpired));
     }
 
     /**

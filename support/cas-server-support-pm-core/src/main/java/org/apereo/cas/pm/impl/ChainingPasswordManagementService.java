@@ -44,7 +44,7 @@ public class ChainingPasswordManagementService implements PasswordManagementServ
             .map(emails -> emails.stream()
                 .filter(StringUtils::isNotBlank)
                 .collect(Collectors.toCollection(LinkedHashSet::new)))
-            .filter(emails -> !emails.isEmpty())
+            .filter(Predicate.not(Set::isEmpty))
             .findFirst()
             .orElseGet(LinkedHashSet::new);
     }

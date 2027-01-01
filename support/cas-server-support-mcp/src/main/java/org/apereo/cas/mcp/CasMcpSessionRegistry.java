@@ -418,7 +418,7 @@ public class CasMcpSessionRegistry implements DisposableBean {
     private Optional<TransientSessionTicket> find(final String ticketId) {
         try {
             return Optional.ofNullable(ticketRegistry.getObject().getTicket(ticketId, TransientSessionTicket.class))
-                .filter(ticket -> !ticket.isExpired());
+                .filter(Predicate.not(TransientSessionTicket::isExpired));
         } catch (final Throwable e) {
             LOGGER.debug("Unable to read MCP session [{}] from the ticket registry: [{}]", ticketId, e.getMessage());
             return Optional.empty();

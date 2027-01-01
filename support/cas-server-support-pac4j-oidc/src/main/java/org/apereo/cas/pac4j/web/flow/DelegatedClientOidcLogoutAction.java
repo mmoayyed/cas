@@ -3,6 +3,7 @@ package org.apereo.cas.pac4j.web.flow;
 import module java.base;
 import org.apereo.cas.authentication.principal.ClientCredential;
 import org.apereo.cas.logout.slo.SingleLogoutRequestExecutor;
+import org.apereo.cas.ticket.Ticket;
 import org.apereo.cas.ticket.TicketGrantingTicket;
 import org.apereo.cas.ticket.registry.TicketRegistry;
 import org.apereo.cas.web.flow.actions.BaseCasWebflowAction;
@@ -43,7 +44,7 @@ public class DelegatedClientOidcLogoutAction extends BaseCasWebflowAction {
         LOGGER.debug("Destroying SSO session for OIDC authn delegation for session key: [{}]", sessionKey);
         ticketRegistry
             .getSessionsWithAttributes(Map.of("sid", List.of(Objects.requireNonNull(sessionKey))))
-            .filter(ticket -> !ticket.isExpired())
+            .filter(Predicate.not(Ticket::isExpired))
             .map(TicketGrantingTicket.class::cast)
             .findFirst()
             .ifPresent(ticket -> singleLogoutRequestExecutor.execute(ticket.getId(), request, response));

@@ -287,7 +287,7 @@ public class HazelcastTicketRegistry extends AbstractTicketRegistry {
             .stream()
             .map(this::toTicket)
             .filter(Objects::nonNull)
-            .filter(ticket -> !ticket.isExpired());
+            .filter(Predicate.not(Ticket::isExpired));
     }
 
     /**
@@ -308,7 +308,7 @@ public class HazelcastTicketRegistry extends AbstractTicketRegistry {
             .stream()
             .map(this::toTicket)
             .filter(Objects::nonNull)
-            .filter(ticket -> !ticket.isExpired())
+            .filter(Predicate.not(Ticket::isExpired))
             .filter(ticket -> isTicketIssuedTo(ticket, principalId));
     }
 

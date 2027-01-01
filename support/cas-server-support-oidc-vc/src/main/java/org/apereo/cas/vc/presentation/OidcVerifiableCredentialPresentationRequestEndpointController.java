@@ -603,7 +603,7 @@ public class OidcVerifiableCredentialPresentationRequestEndpointController exten
         final OidcVerifiableCredentialPresentationRequest.CredentialRequest credential) {
         final List<OidcVerifiableCredentialPresentationRequest.ClaimRequest> claims =
             credential.getClaims() == null ? List.of() : credential.getClaims();
-        val optionalClaims = claims.stream().anyMatch(claim -> !claim.isRequired());
+        val optionalClaims = claims.stream().anyMatch(Predicate.not(OidcVerifiableCredentialPresentationRequest.ClaimRequest::isRequired));
         val claimQueries = IntStream.range(0, claims.size())
             .<OidcVerifiableCredentialDCQL.DCQLCredentialClaimRequest>mapToObj(index -> OidcVerifiableCredentialDCQL.DCQLCredentialClaimRequest.builder()
                 .id(optionalClaims ? CLAIM_ID_PREFIX + index : null)

@@ -59,7 +59,7 @@ class DuoSecurityMultifactorProviderBypassConfiguration {
             .stream()
             .filter(BeanSupplier::isNotProxy)
             .map(MultifactorAuthenticationProviderBypassEvaluator.class::cast)
-            .filter(evaluator -> !evaluator.isEmpty())
+            .filter(Predicate.not(MultifactorAuthenticationProviderBypassEvaluator::isEmpty))
             .filter(evaluator -> duoProviderIds.stream().anyMatch(id -> evaluator.belongsToMultifactorAuthenticationProvider(id).isPresent()))
             .sorted(AnnotationAwareOrderComparator.INSTANCE)
             .forEach(bypass::addMultifactorAuthenticationProviderBypassEvaluator);

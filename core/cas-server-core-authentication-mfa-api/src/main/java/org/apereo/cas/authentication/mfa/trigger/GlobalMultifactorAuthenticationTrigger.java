@@ -100,7 +100,7 @@ public class GlobalMultifactorAuthenticationTrigger implements MultifactorAuthen
                 val globalProviderId = properties.getAuthn().getMfa().getTriggers().getGlobal().getGlobalProviderId();
                 return StringUtils.commaDelimitedListToSet(globalProviderId);
             })
-            .filter(providers -> !providers.isEmpty())
+            .filter(Predicate.not(Set::isEmpty))
             .orElseGet(() -> {
                 val globalProviderId = casProperties.getAuthn().getMfa().getTriggers().getGlobal().getGlobalProviderId();
                 return StringUtils.commaDelimitedListToSet(globalProviderId);
