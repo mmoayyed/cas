@@ -29,7 +29,6 @@ import org.apereo.cas.persondir.LdapPersonAttributeDao;
 import org.apereo.cas.services.ServicesManager;
 import org.apereo.cas.util.function.FunctionUtils;
 import org.apereo.cas.util.nativex.CasRuntimeHintsRegistrar;
-import org.apereo.cas.util.scripting.ExecutableCompiledScript;
 import org.apereo.cas.util.scripting.ExecutableCompiledScriptFactory;
 import org.apereo.cas.util.spring.ApplicationContextProvider;
 import org.apereo.cas.util.spring.SpringExpressionLanguageValueResolver;
@@ -354,9 +353,8 @@ public class LdapUtils {
                 .ifPresentOrElse(cacheMgr ->
                         FunctionUtils.doUnchecked(_ -> {
                             val cacheKey = cacheMgr.computeKey(filterQuery);
-                            var script = (ExecutableCompiledScript) null;
-                            if (cacheMgr.containsKey(cacheKey)) {
-                                script = cacheMgr.get(cacheKey);
+                            var script = cacheMgr.get(cacheKey);
+                            if (script != null) {
                                 LOGGER.trace("Located cached groovy script [{}] for key [{}]", script, cacheKey);
                             } else {
                                 val resource = Unchecked.supplier(() -> ResourceUtils.getRawResourceFrom(filterQuery)).get();

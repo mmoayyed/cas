@@ -1459,6 +1459,9 @@ The [MCP server](../installation/Admin-MCP-Server.html) offers more tools, promp
 - {: .fixed data-area="operations"} The [command-line shell](../installation/Configuring-Commandline-Shell.html) command
   that tests connections to an endpoint refuses a malformed proxy address, rather than connecting without the proxy and
   reporting success.
+- {: .fixed data-area="authentication"} A request no longer fails at random when a cached entry expires while it is being
+  read: the Duo Security account of a user, a compiled Groovy script (which was skipped), or the used one-time tokens of a
+  user. The same applies to a YubiKey account that is removed at that moment.
 - {: .changed data-area="project"} Internal cleanup replaces older Java constructs with current language features, with no
   intended change in behavior. Several small request and result types that
   [custom extensions](../configuration/Configuration-Management-Extensions.html) may receive, such as the one given to a

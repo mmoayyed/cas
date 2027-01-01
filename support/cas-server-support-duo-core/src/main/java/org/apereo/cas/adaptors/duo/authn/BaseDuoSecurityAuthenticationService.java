@@ -73,11 +73,10 @@ public abstract class BaseDuoSecurityAuthenticationService implements DuoSecurit
 
     @Override
     public DuoSecurityUserAccount getUserAccount(final String username) {
-        val userAccountCachedMap = userAccountCache.asMap();
-        if (userAccountCachedMap.containsKey(username)) {
-            val account = userAccountCachedMap.get(username);
-            LOGGER.debug("Found cached duo user account [{}]", account);
-            return account;
+        val cachedAccount = userAccountCache.getIfPresent(username);
+        if (cachedAccount != null) {
+            LOGGER.debug("Found cached duo user account [{}]", cachedAccount);
+            return cachedAccount;
         }
 
         val account = new DuoSecurityUserAccount(username);
@@ -127,7 +126,7 @@ public abstract class BaseDuoSecurityAuthenticationService implements DuoSecurit
             account.setStatus(DuoSecurityUserAccountStatus.UNAVAILABLE);
         }
 
-        userAccountCachedMap.put(account.getUsername(), account);
+        userAccountCache.put(account.getUsername(), account);
         LOGGER.debug("Fetched and cached duo user account [{}]", account);
         return account;
     }

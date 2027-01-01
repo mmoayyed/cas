@@ -127,6 +127,24 @@ class DuoSecurityAuthenticationServiceTests {
     }
 
     @Test
+    void verifyUserAccountExpiringFromCache() {
+        val payload = Map.of(DuoSecurityAuthenticationService.RESULT_KEY_RESPONSE,
+            Map.of(
+                DuoSecurityAuthenticationService.RESULT_KEY_RESULT, "allow",
+                DuoSecurityAuthenticationService.RESULT_KEY_STATUS_MESSAGE, "the message"),
+            DuoSecurityAuthenticationService.RESULT_KEY_STAT, "OK");
+        try (val webServer = new MockWebServer(true, MAPPER.writeValueAsString(payload))) {
+            webServer.start();
+            val expiringAccounts = mock(ConcurrentMap.class);
+            when(expiringAccounts.containsKey(any())).thenReturn(Boolean.TRUE);
+            val userCache = mock(Cache.class);
+            when(userCache.asMap()).thenReturn(expiringAccounts);
+            val service = getAuthenticationService(webServer.getPort(), userCache);
+            assertEquals(DuoSecurityUserAccountStatus.ALLOW, service.getUserAccount(UUID.randomUUID().toString()).getStatus());
+        }
+    }
+
+    @Test
     void verifyUserAccountStatusEnrolled() {
         val payload = Map.of(DuoSecurityAuthenticationService.RESULT_KEY_RESPONSE,
             Map.of(
@@ -191,11 +209,15 @@ class DuoSecurityAuthenticationServiceTests {
     }
 
     private MockDuoSecurityAuthenticationService getAuthenticationService(final int port) {
+        return getAuthenticationService(port, Caffeine.newBuilder().<String, DuoSecurityUserAccount>build());
+    }
+
+    private MockDuoSecurityAuthenticationService getAuthenticationService(final int port,
+                                                                          final Cache<String, DuoSecurityUserAccount> userCache) {
         val properties = new DuoSecurityMultifactorAuthenticationProperties()
             .setDuoApiHost("localhost:" + port)
             .setDuoSecretKey("0K4VewoOPTar47vFwdUfg9SvAm8GF6yyyaBWCk61")
             .setDuoIntegrationKey("DICLHRWL1KQK5EUAQP46");
-        val userCache = Caffeine.newBuilder().<String, DuoSecurityUserAccount>build();
         return new MockDuoSecurityAuthenticationService(properties, httpClient,
             List.of(MultifactorAuthenticationPrincipalResolver.identical()), userCache, mock(TenantExtractor.class));
     }

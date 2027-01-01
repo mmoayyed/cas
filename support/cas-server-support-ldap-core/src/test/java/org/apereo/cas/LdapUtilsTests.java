@@ -13,6 +13,7 @@ import org.apereo.cas.test.CasTestExtension;
 import org.apereo.cas.util.LdapConnectionFactory;
 import org.apereo.cas.util.LdapUtils;
 import org.apereo.cas.util.junit.EnabledIfListeningOnPort;
+import org.apereo.cas.util.scripting.ScriptResourceCacheManager;
 import org.apereo.cas.util.spring.ApplicationContextProvider;
 import org.apereo.cas.util.spring.boot.SpringBootTestAutoConfigurations;
 import com.google.common.collect.ArrayListMultimap;
@@ -148,6 +149,22 @@ class LdapUtilsTests {
             List.of("p1", "p2"), List.of("v1", "v2"));
         assertNotNull(filter);
         assertNotNull(filter.getFilter());
+    }
+
+    @Test
+    void verifyScriptedFilterExpiringFromCache() {
+        val cacheManager = mock(ScriptResourceCacheManager.class);
+        when(cacheManager.containsKey(any())).thenReturn(Boolean.TRUE);
+        val appCtx = new StaticApplicationContext();
+        appCtx.getBeanFactory().registerSingleton(ScriptResourceCacheManager.BEAN_NAME, cacheManager);
+        appCtx.refresh();
+        try {
+            ApplicationContextProvider.holdApplicationContext(appCtx);
+            val filter = LdapUtils.newLdaptiveSearchFilter("classpath:LdapFilterQuery.groovy", List.of("p1"), List.of("v1"));
+            assertEquals("uid=something", filter.getFilter());
+        } finally {
+            ApplicationContextProvider.holdApplicationContext(applicationContext);
+        }
     }
 
     @Test

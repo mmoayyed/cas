@@ -69,10 +69,9 @@ public class CachingOneTimeTokenRepository extends BaseOneTimeTokenRepository<On
     @Override
     public void remove(final String uid, final Integer otp) {
         lock.tryLock(_ -> {
-            val dataset = this.storage.asMap();
             LOGGER.debug("Locating user [{}] to remove token", uid);
-            if (dataset.containsKey(uid)) {
-                val tokens = dataset.get(uid);
+            val tokens = this.storage.getIfPresent(uid);
+            if (tokens != null) {
                 tokens.removeIf(t -> otp.equals(t.getToken()));
                 LOGGER.debug("Final collection of tokens for [{}] after removal are [{}]", uid, tokens);
                 this.storage.put(uid, tokens);

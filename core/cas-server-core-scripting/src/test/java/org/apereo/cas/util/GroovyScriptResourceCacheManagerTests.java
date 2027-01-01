@@ -3,9 +3,11 @@ package org.apereo.cas.util;
 import module java.base;
 import org.apereo.cas.config.CasCoreScriptingAutoConfiguration;
 import org.apereo.cas.configuration.CasConfigurationProperties;
+import org.apereo.cas.configuration.model.core.cache.ExpiringSimpleCacheProperties;
 import org.apereo.cas.test.CasTestExtension;
 import org.apereo.cas.util.scripting.ExecutableCompiledScript;
 import org.apereo.cas.util.scripting.ExecutableCompiledScriptFactory;
+import org.apereo.cas.util.scripting.GroovyScriptResourceCacheManager;
 import org.apereo.cas.util.scripting.ScriptResourceCacheManager;
 import org.apereo.cas.util.spring.boot.SpringBootTestAutoConfigurations;
 import lombok.val;
@@ -61,6 +63,18 @@ class GroovyScriptResourceCacheManagerTests {
         cacheManager.clear();
         assertTrue(cacheManager.isEmpty());
         cacheManager.destroy();
+    }
+
+    @Test
+    void verifyScriptExpiringFromCache() throws Throwable {
+        try (val expiringManager = new GroovyScriptResourceCacheManager(new ExpiringSimpleCacheProperties()) {
+            @Override
+            public boolean containsKey(final String key) {
+                return true;
+            }
+        }) {
+            assertNotNull(expiringManager.resolveScriptableResource("groovy { return 'hello' }"));
+        }
     }
 
 }

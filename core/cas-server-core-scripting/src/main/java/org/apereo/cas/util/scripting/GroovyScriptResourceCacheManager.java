@@ -82,10 +82,10 @@ public class GroovyScriptResourceCacheManager implements ScriptResourceCacheMana
         val keysToCompute = keys.length == 0 ? new String[]{scriptResource} : keys;
         val cacheKey = computeKey(keysToCompute);
         LOGGER.trace("Constructed cache key [{}] for keys [{}] mapped as groovy script", cacheKey, keys);
-        if (containsKey(cacheKey)) {
-            val script = get(cacheKey);
-            LOGGER.trace("Located cached groovy script [{}] for key [{}]", script, cacheKey);
-            return script;
+        val cachedScript = get(cacheKey);
+        if (cachedScript != null) {
+            LOGGER.trace("Located cached groovy script [{}] for key [{}]", cachedScript, cacheKey);
+            return cachedScript;
         }
         return cacheScriptableResource(scriptResource, cacheKey);
     }

@@ -81,6 +81,15 @@ class YubiKeyAccountRegistryTests {
         assertNull(registry.getAccountInternal("unknown"));
     }
 
+    @Test
+    void verifyAccountRemovedWhileRead() {
+        val accounts = mock(ConcurrentMap.class);
+        when(accounts.containsKey(any())).thenReturn(Boolean.TRUE);
+        val registry = new PermissiveYubiKeyAccountRegistry(accounts, mock(YubiKeyAccountValidator.class));
+        assertNull(registry.getAccountInternal("casuser"));
+        assertFalse(registry.isYubiKeyRegisteredFor("casuser", "public-id"));
+    }
+
     private static YubiKeyRegisteredDevice newDevice(final long id) {
         return YubiKeyRegisteredDevice.builder()
             .id(id)

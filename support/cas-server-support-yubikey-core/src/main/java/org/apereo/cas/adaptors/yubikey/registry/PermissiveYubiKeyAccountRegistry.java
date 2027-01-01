@@ -34,15 +34,12 @@ public class PermissiveYubiKeyAccountRegistry extends BaseYubiKeyAccountRegistry
 
     @Override
     public boolean isYubiKeyRegisteredFor(final String uid, final String yubikeyPublicId) {
-        if (devices.containsKey(uid)) {
-            val account = devices.get(uid);
-            return account.getDevices()
-                .stream()
-                .map(device -> decodeYubikeyRegisteredDevice(device.getPublicId()))
-                .filter(Objects::nonNull)
-                .anyMatch(publicId -> publicId.equals(yubikeyPublicId));
-        }
-        return false;
+        val account = devices.get(uid);
+        return account != null && account.getDevices()
+            .stream()
+            .map(device -> decodeYubikeyRegisteredDevice(device.getPublicId()))
+            .filter(Objects::nonNull)
+            .anyMatch(publicId -> publicId.equals(yubikeyPublicId));
     }
 
     @Override
@@ -103,10 +100,7 @@ public class PermissiveYubiKeyAccountRegistry extends BaseYubiKeyAccountRegistry
 
     @Override
     protected YubiKeyAccount getAccountInternal(final String username) {
-        if (devices.containsKey(username)) {
-            val account = devices.get(username);
-            return account.clone();
-        }
-        return null;
+        val account = devices.get(username);
+        return account != null ? account.clone() : null;
     }
 }

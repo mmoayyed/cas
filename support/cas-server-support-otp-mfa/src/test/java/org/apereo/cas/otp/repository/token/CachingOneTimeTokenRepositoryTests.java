@@ -4,6 +4,7 @@ import module java.base;
 import org.apereo.cas.authentication.OneTimeToken;
 import org.apereo.cas.test.CasTestExtension;
 import org.apereo.cas.util.RandomUtils;
+import com.github.benmanes.caffeine.cache.Cache;
 import lombok.Getter;
 import lombok.val;
 import org.junit.jupiter.api.Tag;
@@ -13,6 +14,8 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.test.context.SpringBootTest;
 import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.ArgumentMatchers.*;
+import static org.mockito.Mockito.*;
 
 /**
  * This is {@link CachingOneTimeTokenRepositoryTests}.
@@ -81,6 +84,16 @@ class CachingOneTimeTokenRepositoryTests extends BaseOneTimeTokenRepositoryTests
         repository.remove(token.getUserId(), token.getToken());
         assertFalse(repository.exists(token.getUserId(), token.getToken()));
         assertEquals(0, repository.count(id));
+    }
+
+    @Test
+    void verifyRemovalOfTokensExpiringFromCache() {
+        val expiringTokens = mock(ConcurrentMap.class);
+        when(expiringTokens.containsKey(any())).thenReturn(Boolean.TRUE);
+        val storage = mock(Cache.class);
+        when(storage.asMap()).thenReturn(expiringTokens);
+        val expiringRepository = new CachingOneTimeTokenRepository(storage);
+        assertDoesNotThrow(() -> expiringRepository.remove("casuser", 123456));
     }
 
 }
