@@ -87,6 +87,17 @@
         "--cas.consent.dynamo-db.credential-secret-key=UpigXEQDU1tnxolpXBM8OK8G7/a+goMDTJkQPvxQ",
         "--cas.consent.dynamo-db.drop-tables-on-startup=true"
       ]
+    },
+    {
+      "name": "json",
+      "properties": [
+        "--CasFeatureModule.Consent.ldap.enabled=false",
+        "--CasFeatureModule.Consent.mongo.enabled=false",
+        "--CasFeatureModule.Consent.redis.enabled=false",
+        "--CasFeatureModule.Consent.rest.enabled=false",
+        "--CasFeatureModule.Consent.dynamodb.enabled=false",
+        "--cas.consent.json.location=file:${TMPDIR}/${SCENARIO}-decisions.json"
+      ]
     }
   ],
   "initScript": "${PWD}/ci/tests/httpbin/run-httpbin-server.sh,${PWD}/ci/tests/mongodb/run-mongodb-server.sh,${PWD}/ci/tests/redis/run-redis-server.sh,${PWD}/ci/tests/dynamodb/run-dynamodb-server.sh,${PWD}/ci/tests/puppeteer/scenarios/${SCENARIO}/init.sh"

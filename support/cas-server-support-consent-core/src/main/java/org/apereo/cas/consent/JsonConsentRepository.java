@@ -2,6 +2,7 @@ package org.apereo.cas.consent;
 
 import module java.base;
 import org.apereo.cas.util.ResourceUtils;
+import org.apereo.cas.util.concurrent.CasReentrantLock;
 import org.apereo.cas.util.function.FunctionUtils;
 import org.apereo.cas.util.io.FileWatcherService;
 import org.apereo.cas.util.io.WatcherService;
@@ -9,16 +10,15 @@ import org.apereo.cas.util.serialization.JacksonObjectMapperFactory;
 import lombok.Getter;
 import lombok.val;
 import org.hjson.JsonValue;
-import org.jooq.lambda.Unchecked;
-import org.jooq.lambda.fi.util.function.CheckedConsumer;
-import org.jooq.lambda.fi.util.function.CheckedSupplier;
 import org.springframework.beans.factory.DisposableBean;
 import org.springframework.core.io.Resource;
 import tools.jackson.core.type.TypeReference;
+import tools.jackson.databind.MapperFeature;
 import tools.jackson.databind.ObjectMapper;
 
 /**
- * This is {@link JsonConsentRepository}.
+ * This is {@link JsonConsentRepository}. Decisions change and are written, or are read again, one at a time: the
+ * repository watches the resource it writes, and must not take a half-written resource for the decisions it holds.
  *
  * @author Misagh Moayyed
  * @since 5.2.0
@@ -28,8 +28,14 @@ public class JsonConsentRepository extends BaseSimpleConsentRepository implement
     @Serial
     private static final long serialVersionUID = -402728417464783825L;
 
+    /**
+     * Decisions are written without their type, as the documented records are, and must be readable without it.
+     */
     private static final ObjectMapper MAPPER = JacksonObjectMapperFactory.builder()
-        .defaultTypingEnabled(false).build().toObjectMapper();
+        .defaultTypingEnabled(false).build().toObjectMapper()
+        .rebuild().enable(MapperFeature.USE_BASE_TYPE_AS_DEFAULT_IMPL).build();
+
+    private final CasReentrantLock lock = new CasReentrantLock();
 
     private final Resource jsonResource;
 
@@ -41,7 +47,7 @@ public class JsonConsentRepository extends BaseSimpleConsentRepository implement
         if (ResourceUtils.isFile(this.jsonResource)) {
             FunctionUtils.doUnchecked(_ -> {
                 this.watcherService = new FileWatcherService(resource.getFile(),
-                    _ -> setConsentDecisions(readDecisionsFromJsonResource()));
+                    _ -> lock.execute(() -> setConsentDecisions(readDecisionsFromJsonResource())));
                 this.watcherService.start(getClass().getSimpleName());
             });
         }
@@ -54,48 +60,63 @@ public class JsonConsentRepository extends BaseSimpleConsentRepository implement
 
     @Override
     public ConsentDecision storeConsentDecision(final ConsentDecision decision) throws Throwable {
-        val result = super.storeConsentDecision(decision);
-        writeAccountToJsonResource();
-        return result;
+        return lock.executeAndThrow(() -> {
+            val result = super.storeConsentDecision(decision);
+            writeAccountToJsonResource();
+            return result;
+        });
     }
 
     @Override
     public boolean deleteConsentDecision(final long decisionId, final String principal) throws Throwable {
-        val result = super.deleteConsentDecision(decisionId, principal);
-        writeAccountToJsonResource();
-        return result;
+        return lock.executeAndThrow(() -> {
+            val result = super.deleteConsentDecision(decisionId, principal);
+            writeAccountToJsonResource();
+            return result;
+        });
     }
 
     @Override
     public boolean deleteConsentDecisions(final String principal) throws Throwable {
-        val result = super.deleteConsentDecisions(principal);
-        writeAccountToJsonResource();
-        return result;
+        return lock.executeAndThrow(() -> {
+            val result = super.deleteConsentDecisions(principal);
+            writeAccountToJsonResource();
+            return result;
+        });
     }
 
     @Override
     public void deleteAll() throws Throwable {
-        super.deleteAll();
-        writeAccountToJsonResource();
+        lock.executeAndThrow(() -> {
+            super.deleteAll();
+            writeAccountToJsonResource();
+            return null;
+        });
     }
 
+    /**
+     * Reads the decisions from the resource. A resource that exists but cannot be read is an error and never reads as
+     * having no decisions, or else the next decision stored would overwrite every other decision in the resource.
+     *
+     * @return the decisions, or an empty set if the resource does not exist or is empty.
+     */
     private Set<ConsentDecision> readDecisionsFromJsonResource() {
-        return FunctionUtils.doAndHandle((CheckedSupplier<Set<ConsentDecision>>) () -> {
-            if (ResourceUtils.doesResourceExist(jsonResource)) {
+        if (jsonResource.exists() && !jsonResource.isReadable()) {
+            throw new IllegalArgumentException("Consent decisions cannot be read from " + jsonResource);
+        }
+        return ResourceUtils.doesResourceExist(jsonResource)
+            ? FunctionUtils.doUnchecked(() -> {
                 try (val reader = new InputStreamReader(jsonResource.getInputStream(), StandardCharsets.UTF_8)) {
-                    val personList = new TypeReference<Set<ConsentDecision>>() {
+                    val decisions = new TypeReference<Set<ConsentDecision>>() {
                     };
-                    return MAPPER.readValue(JsonValue.readHjson(reader).toString(), personList);
+                    return MAPPER.readValue(JsonValue.readHjson(reader).toString(), decisions);
                 }
-            }
-            return new LinkedHashSet<>();
-        }, throwable -> new LinkedHashSet<>()).get();
+            })
+            : new LinkedHashSet<>();
     }
 
     private void writeAccountToJsonResource() {
-        Unchecked.consumer((CheckedConsumer<Resource>) resource -> {
-            MAPPER.writerWithDefaultPrettyPrinter().writeValue(resource.getFile(), getConsentDecisions());
-            readDecisionsFromJsonResource();
-        }).accept(this.jsonResource);
+        FunctionUtils.doUnchecked(_ ->
+            MAPPER.writerWithDefaultPrettyPrinter().writeValue(jsonResource.getFile(), getConsentDecisions()));
     }
 }

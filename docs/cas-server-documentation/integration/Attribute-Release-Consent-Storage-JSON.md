@@ -47,6 +47,10 @@ Valid values for `options` include:
 | `ATTRIBUTE_VALUE` | Same as above, except that attributes values are also accounted for and trigger consent, if changed.                                                                                                              |
 | `ALWAYS`          | Always ask for consent, regardless of change or context.                                                                                                                                                          |
 
+The file holds a JSON array of such records, and CAS creates it with the first decision. A file that exists but cannot be
+read or parsed is an error, and CAS does not treat it as having no decisions. If the file is damaged while CAS is
+running, CAS logs the error and carries on with the decisions it has already read.
+
 ## Configuration
 
 {% include_cached casproperties.html properties="cas.consent.json" %}

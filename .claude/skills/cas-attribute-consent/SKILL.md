@@ -102,5 +102,9 @@ description: "Review and change attribute consent: ConsentDecision, the consent 
   the SD-JWT encoder but the holder never chooses what is disclosed at issuance time.
 - Puppeteer coverage: `attribute-consent` (in-memory repository, one user, one service),
   `multitenancy-consent-jdbc`, `saml2-idp-login-consent`, `saml2-idp-login-consent-with-sso`.
-  No scenario exercises LDAP, Redis, Mongo, DynamoDB or REST consent, and none stores two
+  `attribute-consent-storage` runs one variation per storage backend, JSON included. None stores two
   decisions for the same user, which is exactly the shape every storage defect above needs.
+- `JsonConsentRepository` watches the file it writes. `ConsentDecision` carries `@JsonTypeInfo`, but Jackson writes no
+  `@class` for the elements of a collection written without its generic type, so its mapper reads records without one.
+  Test a file store by reading the file back with a second repository, never only from the one that wrote it, and change
+  and write, or read again, under its lock: the watcher otherwise reads a file CAS is still writing.

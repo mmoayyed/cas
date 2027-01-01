@@ -1,6 +1,9 @@
 const assert = require("assert");
 const cas = require("../../cas.js");
 const express = require("express");
+const fs = require("fs");
+const os = require("os");
+const path = require("path");
 
 const SERVICE = "https://localhost:9859/anything/consent";
 const ENDPOINT = "https://localhost:8443/cas/actuator/attributeConsent";
@@ -89,6 +92,10 @@ async function storedDecisions() {
         return restDecisionsOf("casuser").length;
     case "dynamodb":
         return (await cas.dynamoDbScan("DynamoDbConsentRecords")).filter((item) => item.principal.S === "casuser").length;
+    case "json": {
+        const file = path.join(os.tmpdir(), `${process.env.SCENARIO}-decisions.json`);
+        return JSON.parse(fs.readFileSync(file, "utf8")).filter((item) => item.principal === "casuser").length;
+    }
     default:
         throw new Error(`Unknown variation ${process.env.SCENARIO_VARIATION}`);
     }
