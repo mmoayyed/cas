@@ -132,8 +132,8 @@ class WebAuthnServerTests {
 
         val result = server.finishRegistration(new MockHttpServletRequest(), responseJson);
         assertTrue(result.isRight(), () -> String.join(",", result.left().orElseThrow()));
-        assertTrue(result.right().orElseThrow().isAttestationTrusted());
-        val passkeyProvider = result.right().orElseThrow().getPasskeyProvider();
+        assertTrue(result.right().orElseThrow().attestationTrusted());
+        val passkeyProvider = result.right().orElseThrow().passkeyProvider();
         assertEquals("Google Password Manager", passkeyProvider.name());
         assertTrue(passkeyProvider.icon().startsWith("data:image/svg+xml;base64,"));
         verify(storage).addRegistrationByUsername(eq("casuser"),

@@ -28,7 +28,6 @@ import lombok.Builder;
 import lombok.Getter;
 import lombok.RequiredArgsConstructor;
 import lombok.Setter;
-import lombok.SuperBuilder;
 import lombok.ToString;
 import lombok.extern.slf4j.Slf4j;
 import lombok.val;
@@ -87,12 +86,12 @@ public class PersonDirectoryPrincipalResolver implements PrincipalResolver {
             }
             LOGGER.debug("Retrieved [{}] attribute(s) from the repository", attributes.size());
             val result = convertPersonAttributesToPrincipal(principalId, currentPrincipal, attributes);
-            if (!result.isSuccess() && context.isReturnNullIfNoAttributes()) {
+            if (!result.success() && context.isReturnNullIfNoAttributes()) {
                 LOGGER.warn("Principal resolution is unable to produce a result and will return null");
                 return null;
             }
 
-            val principal = buildResolvedPrincipal(result.getPrincipalId(), result.getAttributes(),
+            val principal = buildResolvedPrincipal(result.principalId(), result.attributes(),
                 credential, currentPrincipal, handler);
             LOGGER.debug("Final resolved principal by [{}] is [{}]", getName(), principal);
             return principal;
@@ -128,7 +127,7 @@ public class PersonDirectoryPrincipalResolver implements PrincipalResolver {
             convertedAttributes.put(key, values);
         });
 
-        val builder = PrincipalResolutionResult.builder();
+        val builder = PrincipalResolutionResult.builder().success(true);
         var principalId = extractedPrincipalId;
 
         if (StringUtils.isNotBlank(context.getPrincipalAttributeNames())) {
@@ -273,16 +272,8 @@ public class PersonDirectoryPrincipalResolver implements PrincipalResolver {
         return StringUtils.isNotBlank(id) ? id.trim() : null;
     }
 
-    @SuperBuilder
-    @Getter
-    static class PrincipalResolutionResult {
-        private final String principalId;
-
-        @Builder.Default
-        private final Map<String, List<Object>> attributes = new HashMap<>();
-
-        @Builder.Default
-        private final boolean success = true;
+    @Builder
+    record PrincipalResolutionResult(String principalId, Map<String, List<Object>> attributes, boolean success) {
     }
 
     /**

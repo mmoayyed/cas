@@ -7,8 +7,7 @@ import org.apereo.cas.configuration.CasConfigurationProperties;
 import org.apereo.cas.web.BaseCasActuatorEndpoint;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
-import lombok.Getter;
-import lombok.SuperBuilder;
+import lombok.Builder;
 import org.apache.commons.lang3.Strings;
 import org.jspecify.annotations.Nullable;
 import org.springframework.aop.support.AopUtils;
@@ -50,7 +49,7 @@ public class RegisteredAuthenticationHandlersEndpoint extends BaseCasActuatorEnd
         return authenticationEventExecutionPlan.getObject().resolveAuthenticationHandlers()
             .stream()
             .map(RegisteredAuthenticationHandlersEndpoint::buildHandlerDetails)
-            .sorted(Comparator.comparingInt(AuthenticationHandlerDetails::getOrder))
+            .sorted(Comparator.comparingInt(AuthenticationHandlerDetails::order))
             .collect(Collectors.toList());
     }
 
@@ -87,20 +86,10 @@ public class RegisteredAuthenticationHandlersEndpoint extends BaseCasActuatorEnd
             .build();
     }
 
-    @SuperBuilder
-    @Getter
-    @SuppressWarnings("UnusedMethod")
-    public static final class AuthenticationHandlerDetails implements Serializable {
+    @Builder
+    public record AuthenticationHandlerDetails(String name, String type, Integer order, String state) implements Serializable {
         @Serial
         private static final long serialVersionUID = 6755362844006190415L;
-
-        private final String name;
-
-        private final String type;
-
-        private final Integer order;
-
-        private final String state;
     }
 
 }

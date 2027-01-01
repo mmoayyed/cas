@@ -39,7 +39,6 @@ import com.yubico.webauthn.data.UserIdentity;
 import com.yubico.webauthn.data.UserVerificationRequirement;
 import com.yubico.webauthn.exception.AssertionFailedException;
 import com.yubico.webauthn.exception.RegistrationFailedException;
-import lombok.AllArgsConstructor;
 import lombok.Getter;
 import lombok.RequiredArgsConstructor;
 import lombok.Setter;
@@ -52,7 +51,6 @@ import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
 import jakarta.servlet.http.HttpServletRequest;
 import java.security.cert.CertificateException;
-import java.security.cert.X509Certificate;
 
 @Setter
 @Slf4j
@@ -409,98 +407,64 @@ public class WebAuthnServer {
         }
     }
 
-    @Value
-    public static class SuccessfulRegistrationResult {
-        boolean success;
-
-        RegistrationRequest request;
-
-        RegistrationResponse response;
-
-        CredentialRegistration registration;
-
-        boolean attestationTrusted;
-
-        Optional<AttestationCertInfo> attestationCert;
-
-        @JsonSerialize(using = AuthDataSerializer.class)
-        AuthenticatorData authData;
-
-        String username;
-
-        ByteArray sessionToken;
-
-        @Nullable PasskeyProvider passkeyProvider;
+    public record SuccessfulRegistrationResult(boolean success, RegistrationRequest request, RegistrationResponse response,
+        CredentialRegistration registration, boolean attestationTrusted, Optional<AttestationCertInfo> attestationCert,
+        @JsonSerialize(using = AuthDataSerializer.class) AuthenticatorData authData, String username,
+        ByteArray sessionToken, @Nullable PasskeyProvider passkeyProvider) {
 
         public SuccessfulRegistrationResult(final RegistrationRequest request,
                                             final RegistrationResponse response,
                                             final CredentialRegistration registration,
                                             final boolean attestationTrusted,
                                             final ByteArray sessionToken) {
-            this.request = request;
-            this.response = response;
-            this.registration = registration;
-            this.attestationTrusted = attestationTrusted;
-            attestationCert = Optional.ofNullable(
+            this(
+                true,
+                request,
+                response,
+                registration,
+                attestationTrusted,
+                findAttestationCertificate(response),
+                response.credential().getResponse().getParsedAuthenticatorData(),
+                request.username(),
+                sessionToken,
+                WebAuthnUtils.getPasskeyProvider(registration.getAaguid()).orElse(null)
+            );
+        }
+
+        private static Optional<AttestationCertInfo> findAttestationCertificate(final RegistrationResponse response) {
+            return Optional.ofNullable(
                     response.credential().getResponse().getAttestation().getAttestationStatement().get("x5c")
                 ).map(certs -> certs.get(0))
                 .flatMap(Unchecked.function(certDer -> Optional.of(new ByteArray(certDer.binaryValue()))))
                 .map(AttestationCertInfo::new);
-            this.authData = response.credential().getResponse().getParsedAuthenticatorData();
-            this.username = request.username();
-            this.sessionToken = sessionToken;
-            this.passkeyProvider = WebAuthnUtils.getPasskeyProvider(registration.getAaguid()).orElse(null);
-            this.success = true;
         }
-
     }
 
-    @Value
-    public static class AttestationCertInfo {
-        ByteArray der;
-
-        String text;
-
+    public record AttestationCertInfo(ByteArray der, @Nullable String text) {
         public AttestationCertInfo(final ByteArray certDer) {
-            der = certDer;
-            X509Certificate cert = null;
+            this(certDer, describeCertificate(certDer));
+        }
+
+        private static @Nullable String describeCertificate(final ByteArray certDer) {
             try {
-                cert = CertificateParser.parseDer(certDer.getBytes());
+                return CertificateParser.parseDer(certDer.getBytes()).toString();
             } catch (final CertificateException e) {
                 LOGGER.error("Failed to parse attestation certificate");
-            }
-            if (cert == null) {
-                text = null;
-            } else {
-                text = cert.toString();
+                return null;
             }
         }
     }
 
-    @Value
-    @AllArgsConstructor
-    public static class SuccessfulAuthenticationResult {
-        boolean success = true;
-
-        AssertionRequestWrapper request;
-
-        AssertionResponse response;
-
-        Collection<CredentialRegistration> registrations;
-
-        @JsonSerialize(using = AuthDataSerializer.class)
-        AuthenticatorData authData;
-
-        String username;
-
-        ByteArray sessionToken;
-
-        @Nullable PasskeyProvider passkeyProvider;
+    public record SuccessfulAuthenticationResult(boolean success, AssertionRequestWrapper request, AssertionResponse response,
+        Collection<CredentialRegistration> registrations,
+        @JsonSerialize(using = AuthDataSerializer.class) AuthenticatorData authData, String username,
+        ByteArray sessionToken, @Nullable PasskeyProvider passkeyProvider) {
 
         public SuccessfulAuthenticationResult(final AssertionRequestWrapper request, final AssertionResponse response,
                                               final Collection<CredentialRegistration> registrations,
                                               final String username, final ByteArray sessionToken) {
             this(
+                true,
                 request,
                 response,
                 registrations,

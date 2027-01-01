@@ -13,7 +13,6 @@ import io.swagger.v3.oas.annotations.enums.ParameterIn;
 import io.swagger.v3.oas.annotations.media.Content;
 import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.tags.Tag;
-import lombok.Getter;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import lombok.val;
@@ -216,7 +215,7 @@ public class WebAuthnController extends BaseWebAuthnController {
             return ResponseEntity.badRequest().body(result.left().orElseThrow());
         }
         val authentication = result.right().orElseThrow();
-        val session = server.getSessionManager().getSession(request, authentication.getSessionToken())
+        val session = server.getSessionManager().getSession(request, authentication.sessionToken())
             .orElseThrow(() -> new IllegalStateException("Session not found for the given session token"));
         LOGGER.debug("Found valid session token [{}] to finish off authentication", session.getBase64());
         return finishResponse(Either.right(authentication), responseJson);
@@ -256,37 +255,18 @@ public class WebAuthnController extends BaseWebAuthnController {
         return BASE_ENDPOINT_WEBAUTHN + WEBAUTHN_ENDPOINT_PASSKEY_PROVIDER_ICON.replace("{aaguid}", aaguid);
     }
 
-    @RequiredArgsConstructor
-    @Getter
-    @SuppressWarnings("UnusedMethod")
-    private static final class StartAuthenticationResponse {
-        private final boolean success = true;
-
-        private final AssertionRequestWrapper request;
-
-        private final StartAuthenticationActions actions = new StartAuthenticationActions();
+    private record StartAuthenticationResponse(boolean success, AssertionRequestWrapper request, StartActions actions) {
+        private StartAuthenticationResponse(final AssertionRequestWrapper request) {
+            this(true, request, new StartActions(BASE_ENDPOINT_WEBAUTHN + WEBAUTHN_ENDPOINT_AUTHENTICATE + WEBAUTHN_ENDPOINT_FINISH));
+        }
     }
 
-    @RequiredArgsConstructor
-    @Getter
-    @SuppressWarnings("UnusedMethod")
-    private static final class StartRegistrationResponse {
-        private final boolean success = true;
-
-        private final RegistrationRequest request;
-
-        private final StartRegistrationActions actions = new StartRegistrationActions();
+    private record StartRegistrationResponse(boolean success, RegistrationRequest request, StartActions actions) {
+        private StartRegistrationResponse(final RegistrationRequest request) {
+            this(true, request, new StartActions(BASE_ENDPOINT_WEBAUTHN + WEBAUTHN_ENDPOINT_REGISTER + WEBAUTHN_ENDPOINT_FINISH));
+        }
     }
 
-    @Getter
-    @SuppressWarnings("UnusedMethod")
-    private static final class StartRegistrationActions {
-        private final String finish = BASE_ENDPOINT_WEBAUTHN + WEBAUTHN_ENDPOINT_REGISTER + WEBAUTHN_ENDPOINT_FINISH;
-    }
-
-    @Getter
-    @SuppressWarnings("UnusedMethod")
-    private static final class StartAuthenticationActions {
-        private final String finish = BASE_ENDPOINT_WEBAUTHN + WEBAUTHN_ENDPOINT_AUTHENTICATE + WEBAUTHN_ENDPOINT_FINISH;
+    private record StartActions(String finish) {
     }
 }

@@ -112,6 +112,7 @@ public class CerbosRegisteredServiceAccessStrategy extends BaseRegisteredService
                     .actions(this.actions.toArray(ArrayUtils.EMPTY_STRING_ARRAY))
                     .build()))
                 .auxData(this.auxData)
+                .includeMeta(true)
                 .build();
             val headers = new HashMap<String, String>();
             headers.put(HttpHeaders.CONTENT_TYPE, MediaType.APPLICATION_JSON_VALUE);
@@ -136,7 +137,7 @@ public class CerbosRegisteredServiceAccessStrategy extends BaseRegisteredService
                 LOGGER.trace("Received response from endpoint [{}] as [{}]", url, results);
                 val payload = MAPPER.readValue(results, CerboseResponse.class);
                 if (HttpStatus.resolve(response.getCode()).is2xxSuccessful()
-                    && Strings.CI.equals(cerbosRequest.getRequestId(), payload.getRequestId())) {
+                    && Strings.CI.equals(cerbosRequest.requestId(), payload.getRequestId())) {
                     return payload.getResults() != null && !payload.getResults().isEmpty()
                         && payload.getResults().stream().allMatch(result ->
                             (result.getValidationErrors() == null || result.getValidationErrors().isEmpty())
@@ -150,18 +151,9 @@ public class CerbosRegisteredServiceAccessStrategy extends BaseRegisteredService
         return false;
     }
 
-    @SuperBuilder
-    @Getter
-    private static final class CerbosRequest {
-        private final String requestId;
-
-        private final CerbosPrincipal principal;
-        private final List<CerbosResources> resources;
-        private final Map<String, Object> auxData;
-
-        @Builder.Default
-        private final boolean includeMeta = true;
-
+    @Builder
+    private record CerbosRequest(String requestId, CerbosPrincipal principal, List<CerbosResources> resources,
+        Map<String, Object> auxData, boolean includeMeta) {
         @JsonIgnore
         String toJson() {
             return MAPPER.writeValueAsString(this);

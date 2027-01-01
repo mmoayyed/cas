@@ -17,7 +17,6 @@ import lombok.AccessLevel;
 import lombok.Builder;
 import lombok.Getter;
 import lombok.Setter;
-import lombok.SuperBuilder;
 import lombok.extern.slf4j.Slf4j;
 import lombok.val;
 import net.shibboleth.shared.resolver.CriteriaSet;
@@ -124,21 +123,21 @@ public class SamlRegisteredServiceDefaultCachingMetadataResolver implements Saml
         }
         var queryResult = locateAndCacheMetadataResolver(service, criteriaSet, cacheKey);
         var result = isMetadataResolverAcceptable(queryResult, criteriaSet);
-        if (!result.isValid() && shouldReloadMetadata(result)) {
+        if (!result.valid() && shouldReloadMetadata(result)) {
             LOGGER.info("Metadata for [{}] from [{}] holds a single service provider, which is not [{}]; reloading it",
                 service.getName(), metadataLocation, criteriaSet);
             cache.invalidate(cacheKey);
             queryResult = locateAndCacheMetadataResolver(service, criteriaSet, cacheKey);
             result = isMetadataResolverAcceptable(queryResult, criteriaSet);
         }
-        if (!result.isValid()) {
+        if (!result.valid()) {
             LOGGER.warn("SAML metadata resolver [{}] for service [{}] is unable to produce valid metadata from [{}] for [{}]",
-                queryResult.getResult().getMetadataResolver().getId(), service.getName(), metadataLocation, criteriaSet);
+                queryResult.result().getMetadataResolver().getId(), service.getName(), metadataLocation, criteriaSet);
             throw new SamlException("Unable to locate a valid SAML metadata resolver for "
                 + metadataLocation + " to locate " + criteriaSet);
         }
-        val cachedResult = queryResult.getResult();
-        return result.getEntityDescriptor()
+        val cachedResult = queryResult.result();
+        return result.entityDescriptor()
             .<CachedMetadataResolverResult>map(entityDescriptor -> CachedMetadataResolverResult.builder()
                 .cachedInstant(cachedResult.getCachedInstant())
                 .metadataResolver(cachedResult.getMetadataResolver())
@@ -178,14 +177,14 @@ public class SamlRegisteredServiceDefaultCachingMetadataResolver implements Saml
                 .valid(true)
                 .build();
         }
-        val entityDescriptor = queryResult.getEntityDescriptor()
-            .orElseGet(Unchecked.supplier(() -> queryResult.getResult().getMetadataResolver().resolveSingle(criteriaSet)));
+        val entityDescriptor = queryResult.entityDescriptor()
+            .orElseGet(Unchecked.supplier(() -> queryResult.result().getMetadataResolver().resolveSingle(criteriaSet)));
 
         return MetadataResolutionResult
             .builder()
             .valid(entityDescriptor != null && entityDescriptor.isValid())
             .entityDescriptor(Optional.ofNullable(entityDescriptor))
-            .result(queryResult.getResult())
+            .result(queryResult.result())
             .build();
     }
 
@@ -249,7 +248,7 @@ public class SamlRegisteredServiceDefaultCachingMetadataResolver implements Saml
      * @return true if the entry should be reloaded
      */
     private boolean shouldReloadMetadata(final MetadataResolutionResult result) {
-        val cachedResult = result.getResult();
+        val cachedResult = result.result();
         val age = Duration.between(cachedResult.getCachedInstant(), Instant.now(Clock.systemUTC()));
         if (age.compareTo(failureCacheExpiration) < 0) {
             return false;
@@ -278,15 +277,9 @@ public class SamlRegisteredServiceDefaultCachingMetadataResolver implements Saml
             });
     }
 
-    @SuperBuilder
-    @Getter
-    @SuppressWarnings("UnusedMethod")
-    static final class MetadataResolutionResult {
-        private final boolean valid;
-
-        private final Optional<EntityDescriptor> entityDescriptor;
-
-        private final CachedMetadataResolverResult result;
+    @Builder
+    record MetadataResolutionResult(boolean valid, Optional<EntityDescriptor> entityDescriptor,
+        @Nullable CachedMetadataResolverResult result) {
     }
 
     /**
@@ -422,16 +415,7 @@ public class SamlRegisteredServiceDefaultCachingMetadataResolver implements Saml
         return entry;
     }
 
-    @SuperBuilder
-    @Getter
-    static final class MetadataResolverCacheQueryResult {
-        private final CachedMetadataResolverResult result;
-
-        @Builder.Default
-        private final Optional<EntityDescriptor> entityDescriptor = Optional.empty();
-
-        public boolean isValid() {
-            return result != null && result.isResolved();
-        }
+    @Builder
+    record MetadataResolverCacheQueryResult(CachedMetadataResolverResult result, Optional<EntityDescriptor> entityDescriptor) {
     }
 }
