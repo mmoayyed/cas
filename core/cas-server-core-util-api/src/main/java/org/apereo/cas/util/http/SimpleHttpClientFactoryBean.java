@@ -183,7 +183,7 @@ public class SimpleHttpClientFactoryBean implements HttpClientFactory {
     public SimpleHttpClient getObject() {
         val httpClient = buildHttpClient();
         val requestExecutorService = buildRequestExecutorService(httpClient);
-        val codes = this.acceptableCodes.stream().sorted().collect(Collectors.toList());
+        val codes = this.acceptableCodes.stream().sorted().toList();
         return new SimpleHttpClient(codes, httpClient, requestExecutorService, this);
     }
 

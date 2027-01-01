@@ -665,13 +665,13 @@ class DelegatedAuthenticationWebflowConfiguration {
                 .orElseGet(ArrayList::new)
                 .stream()
                 .filter(BeanSupplier::isNotProxy)
-                .collect(Collectors.toList());
+                .toList();
 
             val authorizers = Optional.ofNullable(delegatedClientAuthorizers.getIfAvailable())
                 .orElseGet(ArrayList::new)
                 .stream()
                 .filter(BeanSupplier::isNotProxy)
-                .collect(Collectors.toList());
+                .toList();
 
             val extractors = delegatedAuthenticationCredentialExtractors.getObject()
                 .stream()

@@ -100,7 +100,7 @@ public class AddPropertiesToConfigurationCommand implements CasShellCommand {
         putResultsIntoProperties(results, p);
         val lines = p.keySet().stream().map(s -> s + '=' + p.get(s))
             .sorted(Comparator.naturalOrder())
-            .collect(Collectors.toList());
+            .toList();
         FileUtils.writeLines(filePath, lines);
     }
 

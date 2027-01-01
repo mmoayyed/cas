@@ -80,7 +80,7 @@ class SpnegoWebflowActionsConfiguration {
             .withProperties(casProperties)
             .withAction(() -> {
                 val spnegoProperties = casProperties.getAuthn().getSpnego();
-                val supportedBrowsers = Stream.of(spnegoProperties.getSupportedBrowsers().split(",")).collect(Collectors.toList());
+                val supportedBrowsers = Stream.of(spnegoProperties.getSupportedBrowsers().split(",")).toList();
                 return new SpnegoNegotiateCredentialsAction(supportedBrowsers,
                     spnegoProperties.isMixedModeAuthentication());
             })

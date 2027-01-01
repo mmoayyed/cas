@@ -69,7 +69,7 @@ class CasPersonDirectoryGrouperConfiguration {
                 val results = grouperAttributeRepositories.toList()
                     .stream()
                     .filter(PersonAttributeDao::isEnabled)
-                    .collect(Collectors.toList());
+                    .toList();
                 plan.registerAttributeRepositories(results);
             };
         }

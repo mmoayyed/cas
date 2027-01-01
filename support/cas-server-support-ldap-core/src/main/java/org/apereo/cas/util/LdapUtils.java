@@ -539,7 +539,7 @@ public class LdapUtils {
                 } else if (!saslBind && LOGGER.isInfoEnabled()) {
                     val values = Arrays.stream(AbstractLdapProperties.LdapConnectionPoolPassivator.values())
                         .filter(v -> v != AbstractLdapProperties.LdapConnectionPoolPassivator.BIND)
-                        .collect(Collectors.toList());
+                        .toList();
                     LOGGER.info("[{}] pool passivator could not be created for [{}] given bind credentials are not specified. "
                             + "If you are dealing with LDAP in such a way that does not require bind credentials, you may need to "
                             + "set the pool passivator setting to one of [{}]",

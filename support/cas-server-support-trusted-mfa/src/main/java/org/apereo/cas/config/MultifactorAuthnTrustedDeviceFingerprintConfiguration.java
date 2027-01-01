@@ -148,7 +148,7 @@ class MultifactorAuthnTrustedDeviceFingerprintConfiguration {
         public DeviceFingerprintStrategy deviceFingerprintStrategy(final List<DeviceFingerprintExtractor> extractors,
                                                                    final CasConfigurationProperties casProperties) {
             val properties = casProperties.getAuthn().getMfa().getTrusted().getDeviceFingerprint();
-            val activeExtractors = extractors.stream().filter(BeanSupplier::isNotProxy).collect(Collectors.toList());
+            val activeExtractors = extractors.stream().filter(BeanSupplier::isNotProxy).toList();
             return new DefaultDeviceFingerprintStrategy(activeExtractors, properties.getCore().getComponentSeparator());
         }
 

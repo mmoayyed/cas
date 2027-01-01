@@ -251,7 +251,7 @@ class DelegatedAuthenticationEventExecutionPlanConfiguration {
                 .stream()
                 .filter(BeanSupplier::isNotProxy)
                 .map(Supplier::get)
-                .collect(Collectors.toList());
+                .toList();
             return new ChainingDelegatedClientUserProfileProvisioner(results);
         }
     }

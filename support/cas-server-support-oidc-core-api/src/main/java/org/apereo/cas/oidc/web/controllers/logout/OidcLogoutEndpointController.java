@@ -129,7 +129,7 @@ public class OidcLogoutEndpointController extends BaseOidcController {
             WebUtils.putRegisteredService(request, Objects.requireNonNull(registeredService));
             val urls = getConfigurationContext().getSingleLogoutServiceLogoutUrlBuilder()
                 .determineLogoutUrl(registeredService, service, Optional.of(request))
-                .stream().map(SingleLogoutUrl::getUrl).collect(Collectors.toList());
+                .stream().map(SingleLogoutUrl::getUrl).toList();
             LOGGER.debug("Logout urls assigned to registered service are [{}]", urls);
             if (StringUtils.isNotBlank(postLogoutRedirectUrl) && registeredService.getMatchingStrategy() != null) {
                 val postLogoutService = getConfigurationContext().getWebApplicationServiceServiceFactory().createService(postLogoutRedirectUrl);

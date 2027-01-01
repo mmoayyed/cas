@@ -92,7 +92,7 @@ public class OidcMultifactorAuthenticationTrigger implements MultifactorAuthenti
         val mappedAcrValues = values
             .stream()
             .map(acrValue -> mappings.getOrDefault(acrValue, acrValue))
-            .collect(Collectors.toList());
+            .toList();
         LOGGER.debug("Mapped ACR values are [{}] to compare against [{}]", mappedAcrValues, providerMap.values());
         return providerMap.values()
             .stream()

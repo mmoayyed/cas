@@ -71,7 +71,7 @@ class CasPersonDirectoryStubConfiguration {
                 val results = stubAttributeRepositories.toList()
                     .stream()
                     .filter(PersonAttributeDao::isEnabled)
-                    .collect(Collectors.toList());
+                    .toList();
                 plan.registerAttributeRepositories(results);
             };
         }

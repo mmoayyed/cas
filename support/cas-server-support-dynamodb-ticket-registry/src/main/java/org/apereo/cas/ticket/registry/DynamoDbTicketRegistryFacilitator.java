@@ -458,7 +458,7 @@ public class DynamoDbTicketRegistryFacilitator {
             .stream()
             .filter(entry -> !entry.getValue().isEmpty())
             .forEach(entry -> {
-                val allValues = entry.getValue().stream().map(Object::toString).collect(Collectors.toList());
+                val allValues = entry.getValue().stream().map(Object::toString).toList();
                 if (!allValues.isEmpty()) {
                     val attributeValues = AttributeValue.builder().ss(allValues).build();
                     attributes.put(entry.getKey(), attributeValues);

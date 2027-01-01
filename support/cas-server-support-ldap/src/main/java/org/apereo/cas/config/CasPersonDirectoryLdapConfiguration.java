@@ -76,7 +76,7 @@ class CasPersonDirectoryLdapConfiguration {
                     val results = ldapAttributeRepositories.toList()
                         .stream()
                         .filter(PersonAttributeDao::isEnabled)
-                        .collect(Collectors.toList());
+                        .toList();
                     plan.registerAttributeRepositories(results);
                 })
                 .otherwiseProxy()

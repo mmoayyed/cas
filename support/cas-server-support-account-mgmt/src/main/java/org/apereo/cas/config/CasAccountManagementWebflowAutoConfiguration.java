@@ -152,7 +152,7 @@ public class CasAccountManagementWebflowAutoConfiguration {
                 .filter(BeanSupplier::isNotProxy)
                 .map(AccountRegistrationProvisionerConfigurer::configure)
                 .sorted()
-                .collect(Collectors.toList());
+                .toList();
             return new ChainingAccountRegistrationProvisioner(configurers);
         }
 

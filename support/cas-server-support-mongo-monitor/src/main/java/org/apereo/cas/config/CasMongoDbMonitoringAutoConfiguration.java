@@ -63,7 +63,7 @@ public class CasMongoDbMonitoringAutoConfiguration {
             .stream()
             .map(template -> new MongoDbHealthIndicator(template,
                 warn.getEvictionThreshold(), warn.getThreshold()))
-            .collect(Collectors.toList());
+            .toList();
         return new CompositeHealthIndicator(results);
     }
 }

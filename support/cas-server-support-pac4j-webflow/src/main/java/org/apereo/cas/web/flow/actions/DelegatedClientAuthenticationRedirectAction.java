@@ -120,17 +120,17 @@ public class DelegatedClientAuthenticationRedirectAction extends BaseCasWebflowA
         if (!Objects.requireNonNull(registeredService).getProperties().isEmpty()) {
             val delegatedAuthnProperties = Arrays.stream(RegisteredServiceProperties.values())
                 .filter(prop -> prop.isMemberOf(RegisteredServicePropertyGroups.DELEGATED_AUTHN))
-                .collect(Collectors.toList());
+                .toList();
             configureWebContextForRegisteredServiceProperties(registeredService, webContext, delegatedAuthnProperties);
 
             val saml2ServiceProperties = Arrays.stream(RegisteredServiceProperties.values())
                 .filter(prop -> prop.isMemberOf(RegisteredServicePropertyGroups.DELEGATED_AUTHN_SAML2))
-                .collect(Collectors.toList());
+                .toList();
             configureWebContextForRegisteredServiceProperties(registeredService, webContext, saml2ServiceProperties);
 
             val oidcProperties = Arrays.stream(RegisteredServiceProperties.values())
                 .filter(prop -> prop.isMemberOf(RegisteredServicePropertyGroups.DELEGATED_AUTHN_OIDC))
-                .collect(Collectors.toList());
+                .toList();
             configureWebContextForRegisteredServiceProperties(registeredService, webContext, oidcProperties);
         }
     }

@@ -96,7 +96,7 @@ public class CasSamlIdentityProviderDiscoveryAutoConfiguration {
             .orElseGet(ArrayList::new)
             .stream()
             .filter(BeanSupplier::isNotProxy)
-            .collect(Collectors.toList());
+            .toList();
         return new DefaultSamlIdentityProviderDiscoveryFeedService(casProperties,
             samlIdentityProviderEntityParser.toList(),
             identityProviders, argumentExtractor, authorizers);

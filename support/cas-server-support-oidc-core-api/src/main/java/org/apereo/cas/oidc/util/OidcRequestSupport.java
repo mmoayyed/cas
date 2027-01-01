@@ -184,7 +184,7 @@ public class OidcRequestSupport {
             val newParams = uriBuilder.getQueryParams()
                 .stream()
                 .filter(param -> !OidcConstants.MAX_AGE.equals(param.getName()) || !"0".equals(StringUtils.trim(param.getValue())))
-                .collect(Collectors.toList());
+                .toList();
             return uriBuilder
                 .removeQuery()
                 .addParameters(newParams)

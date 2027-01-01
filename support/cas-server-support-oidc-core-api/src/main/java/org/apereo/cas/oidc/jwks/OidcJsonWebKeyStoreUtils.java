@@ -112,7 +112,7 @@ public class OidcJsonWebKeyStoreUtils {
             .getJsonWebKeys()
             .stream()
             .filter(key -> key.getKey() != null)
-            .collect(Collectors.toList());
+            .toList();
         if (keyResult.isEmpty()) {
             LOGGER.warn("Unable to locate JSON web key for [{}]", requestedKey.map(Object::toString));
             return Optional.empty();

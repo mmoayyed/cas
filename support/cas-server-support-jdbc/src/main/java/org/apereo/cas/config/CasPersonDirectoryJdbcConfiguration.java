@@ -76,7 +76,7 @@ class CasPersonDirectoryJdbcConfiguration {
                     val results = jdbcAttributeRepositories.toList()
                         .stream()
                         .filter(PersonAttributeDao::isEnabled)
-                        .collect(Collectors.toList());
+                        .toList();
                     plan.registerAttributeRepositories(results);
                 })
                 .otherwiseProxy()

@@ -91,7 +91,7 @@ public class CasScimPersonDirectoryAutoConfiguration {
                     val results = scimAttributeRepositories.toList()
                         .stream()
                         .filter(PersonAttributeDao::isEnabled)
-                        .collect(Collectors.toList());
+                        .toList();
                     plan.registerAttributeRepositories(results);
                 })
                 .otherwiseProxy()

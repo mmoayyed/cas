@@ -81,7 +81,7 @@ public class EndpointLdapAuthenticationProvider implements AuthenticationProvide
                     .stream()
                     .map(role -> Strings.CI.prependIfMissing(role, ldapProperties.getLdapAuthz().getRolePrefix()))
                     .map(String::toUpperCase)
-                    .collect(Collectors.toList());
+                    .toList();
 
                 LOGGER.debug("Required roles are [{}]", requiredRoles);
                 if (requiredRoles.isEmpty()) {

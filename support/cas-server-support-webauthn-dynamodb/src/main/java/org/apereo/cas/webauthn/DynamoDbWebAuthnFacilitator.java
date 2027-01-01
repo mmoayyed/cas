@@ -47,7 +47,7 @@ public class DynamoDbWebAuthnFacilitator {
         val records = record.getRecords()
             .stream()
             .map(value -> AttributeValue.builder().s(value).build())
-            .collect(Collectors.toList());
+            .toList();
         values.put(ColumnNames.RECORDS.getColumnName(), AttributeValue.builder().l(records).build());
         LOGGER.debug("Created attribute values [{}] based on [{}]", values, record);
         return values;

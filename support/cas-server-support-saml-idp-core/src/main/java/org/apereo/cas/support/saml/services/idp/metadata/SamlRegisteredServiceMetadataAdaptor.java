@@ -264,7 +264,7 @@ public class SamlRegisteredServiceMetadataAdaptor {
             .filter(acs -> Objects.nonNull(acs) && Objects.nonNull(acs.getBinding()))
             .filter(acs -> Strings.CI.equals(acs.getBinding(), binding))
             .filter(acs -> StringUtils.isNotBlank(acs.getLocation()) || StringUtils.isNotBlank(acs.getResponseLocation()))
-            .collect(Collectors.toList());
+            .toList();
         return SAML2MetadataSupport.getDefaultIndexedEndpoint(acsList);
     }
 

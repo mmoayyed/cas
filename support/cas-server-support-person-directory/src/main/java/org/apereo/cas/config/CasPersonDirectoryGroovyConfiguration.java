@@ -87,7 +87,7 @@ class CasPersonDirectoryGroovyConfiguration {
                     val results = groovyAttributeRepositories.toList()
                         .stream()
                         .filter(PersonAttributeDao::isEnabled)
-                        .collect(Collectors.toList());
+                        .toList();
                     plan.registerAttributeRepositories(results);
                 })
                 .otherwiseProxy()
