@@ -2,6 +2,7 @@ package org.apereo.inspektr.audit;
 
 import org.apereo.inspektr.common.web.ClientInfo;
 import com.fasterxml.jackson.annotation.JsonProperty;
+import lombok.AllArgsConstructor;
 import lombok.EqualsAndHashCode;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
@@ -19,6 +20,7 @@ import org.jspecify.annotations.Nullable;
 @Getter
 @With
 @NoArgsConstructor(force = true)
+@AllArgsConstructor
 @EqualsAndHashCode
 public class AuditActionContext implements Serializable {
 
@@ -49,18 +51,6 @@ public class AuditActionContext implements Serializable {
      */
     @JsonProperty("target")
     private final @Nullable String target;
-
-    public AuditActionContext(final String principal, final String resourceOperatedUpon, final String actionPerformed,
-                              final String applicationCode, final LocalDateTime whenActionWasPerformed,
-                              final ClientInfo clientInfo, @Nullable final String target) {
-        this.principal = principal;
-        this.resourceOperatedUpon = resourceOperatedUpon;
-        this.actionPerformed = actionPerformed;
-        this.applicationCode = applicationCode;
-        this.whenActionWasPerformed = whenActionWasPerformed;
-        this.clientInfo = clientInfo;
-        this.target = target;
-    }
 
     public AuditActionContext(final String principal, final String resourceOperatedUpon, final String actionPerformed,
                               final String applicationCode, final LocalDateTime whenActionWasPerformed,

@@ -19,6 +19,7 @@ import org.apereo.cas.util.function.FunctionUtils;
 import lombok.RequiredArgsConstructor;
 import lombok.val;
 import org.apache.commons.lang3.StringUtils;
+import org.apache.commons.lang3.tuple.Pair;
 import org.opensaml.messaging.context.MessageContext;
 import org.opensaml.saml.common.binding.SAMLBindingSupport;
 import org.opensaml.saml.common.messaging.context.SAMLPeerEntityContext;
@@ -51,15 +52,19 @@ public class SamlIdPMultifactorAuthenticationTrigger implements MultifactorAuthe
 
     protected Optional<MultifactorAuthenticationProvider> isMulifactorAuthenticationActivatedForMetadata(
         final RegisteredService registeredService, final HttpServletRequest request, final HttpServletResponse response) {
+        if (!(registeredService instanceof final SamlRegisteredService samlService)) {
+            return Optional.empty();
+        }
         val mappings = getAuthenticationContextMappings();
         val context = contextProvider.getObject();
         val result = SamlIdPSessionManager.of(context.getOpenSamlConfigBean(), context.getSessionStore()).fetch(request, AuthnRequest.class);
         return result
             .filter(_ -> !mappings.isEmpty())
-            .filter(pair -> registeredService instanceof SamlRegisteredService && pair.getLeft() instanceof AuthnRequest)
-            .map(pair -> (AuthnRequest) pair.getLeft())
+            .map(Pair::getLeft)
+            .filter(AuthnRequest.class::isInstance)
+            .map(AuthnRequest.class::cast)
             .flatMap(authnRequest -> SamlRegisteredServiceMetadataAdaptor.get(
-                context.getSamlRegisteredServiceCachingMetadataResolver(), (SamlRegisteredService) registeredService, authnRequest))
+                context.getSamlRegisteredServiceCachingMetadataResolver(), samlService, authnRequest))
             .flatMap(adaptor -> {
                 val query = List.of(MetadataEntityAttributeQuery.of(
                     SamlIdPConstants.KnownEntityAttributes.SHIBBOLETH_DEFAULT_AUTHENTICATION_METHODS,
@@ -93,12 +98,15 @@ public class SamlIdPMultifactorAuthenticationTrigger implements MultifactorAuthe
 
     private Optional<MultifactorAuthenticationProvider> isMulifactorAuthenticationActivatedForAuthnRequest(
         final RegisteredService registeredService, final HttpServletRequest request) {
+        if (!(registeredService instanceof final SamlRegisteredService samlService)) {
+            return Optional.empty();
+        }
         val context = contextProvider.getObject();
         val result = SamlIdPSessionManager.of(context.getOpenSamlConfigBean(), context.getSessionStore()).fetch(request, AuthnRequest.class);
         val mappings = getAuthenticationContextMappings();
         return result
-            .filter(pair -> registeredService instanceof SamlRegisteredService && pair.getLeft() instanceof AuthnRequest)
-            .filter(pair -> isAuthnRequestSigned((SamlRegisteredService) registeredService, request, (AuthnRequest) pair.getLeft(), pair.getRight(), context))
+            .filter(pair -> pair.getLeft() instanceof final AuthnRequest authnRequest
+                && isAuthnRequestSigned(samlService, request, authnRequest, pair.getRight(), context))
             .map(pair -> (AuthnRequest) pair.getLeft())
             .filter(authnRequest -> Objects.nonNull(authnRequest.getRequestedAuthnContext()))
             .flatMap(authnRequest -> authnRequest.getRequestedAuthnContext().getAuthnContextClassRefs()

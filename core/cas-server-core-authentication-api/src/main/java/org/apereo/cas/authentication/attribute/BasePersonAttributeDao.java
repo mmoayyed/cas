@@ -137,9 +137,8 @@ public abstract class BasePersonAttributeDao implements PersonAttributeDao {
     protected <T> Collection<T> flattenCollection(final Collection<?> source) {
         val result = new ArrayList<T>();
         for (val value : source) {
-            if (value instanceof Collection) {
-                val flatCollection = flattenCollection((Collection<Object>) value);
-                result.addAll((Collection<T>) flatCollection);
+            if (value instanceof final Collection<?> nested) {
+                result.addAll(flattenCollection(nested));
             } else {
                 result.add((T) value);
             }

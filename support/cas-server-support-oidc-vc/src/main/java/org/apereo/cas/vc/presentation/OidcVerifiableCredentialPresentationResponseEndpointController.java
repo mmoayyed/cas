@@ -521,15 +521,14 @@ public class OidcVerifiableCredentialPresentationResponseEndpointController exte
             "Presentation results do not satisfy the credential query");
 
         for (val entry : credentialQueries.entrySet()) {
-            val presentations = presentationResults.get(entry.getKey());
-            require(presentations instanceof final List<?> values && values.size() == 1,
+            val presentations = requireType(List.class, presentationResults.get(entry.getKey()),
                 "Credential query must produce exactly one presentation");
-            val presentation = ((SequencedCollection<?>) presentations).getFirst();
-            require(presentation instanceof final String value && !value.isBlank(),
-                "Credential presentation is invalid");
+            require(presentations.size() == 1, "Credential query must produce exactly one presentation");
+            val presentation = requireType(String.class, presentations.getFirst(), "Credential presentation is invalid");
+            require(!presentation.isBlank(), "Credential presentation is invalid");
             disclosedClaims.put(entry.getKey(), isMdocQuery(entry.getValue())
-                ? validateMdocPresentation((String) presentation, entry.getValue(), nonce, transientSessionTicket, responseEncryptionKey)
-                : validateSdJwtPresentation((String) presentation, entry.getValue(), nonce, transientSessionTicket));
+                ? validateMdocPresentation(presentation, entry.getValue(), nonce, transientSessionTicket, responseEncryptionKey)
+                : validateSdJwtPresentation(presentation, entry.getValue(), nonce, transientSessionTicket));
         }
         return disclosedClaims;
     }
@@ -607,11 +606,8 @@ public class OidcVerifiableCredentialPresentationResponseEndpointController exte
         validateTimeClaims(encodedClaims, true, null);
         validateCredentialStatus(encodedClaims.get("status"));
 
-        val cnf = encodedClaims.get("cnf");
-        require(cnf instanceof Map<?, ?>, "Credential has no holder binding key");
-        val holderJwkValue = ((Map<?, ?>) cnf).get("jwk");
-        require(holderJwkValue instanceof Map<?, ?>, "Credential holder binding key is invalid");
-        val holderJwk = parsePublicJwk((Map<?, ?>) holderJwkValue);
+        val cnf = requireType(Map.class, encodedClaims.get("cnf"), "Credential has no holder binding key");
+        val holderJwk = parsePublicJwk(requireType(Map.class, cnf.get("jwk"), "Credential holder binding key is invalid"));
 
         val disclosedClaims = decodeDisclosures(encodedClaims, sdJwt.getDisclosures(), sdJwt.getHashAlgorithm());
         validateRequestedClaims(disclosedClaims, credentialQuery.getClaims());
@@ -715,15 +711,12 @@ public class OidcVerifiableCredentialPresentationResponseEndpointController exte
         require(depth <= MAX_DISCLOSURE_DEPTH, "SD-JWT disclosure nesting is too deep");
         val decoded = new LinkedHashMap<String, Object>();
         for (val entry : encoded.entrySet()) {
-            require(entry.getKey() instanceof String, "SD-JWT object key is invalid");
-            val key = (String) entry.getKey();
+            val key = requireType(String.class, entry.getKey(), "SD-JWT object key is invalid");
             if ("_sd_alg".equals(key)) {
                 require(root && "sha-256".equals(entry.getValue()), "SD-JWT hash algorithm is invalid");
             } else if ("_sd".equals(key)) {
-                require(entry.getValue() instanceof List<?>, "SD-JWT disclosure digest list is invalid");
-                for (val value : (Iterable<?>) entry.getValue()) {
-                    require(value instanceof String, "SD-JWT disclosure digest is invalid");
-                    val digest = (String) value;
+                for (val value : requireType(List.class, entry.getValue(), "SD-JWT disclosure digest list is invalid")) {
+                    val digest = requireType(String.class, value, "SD-JWT disclosure digest is invalid");
                     require(encounteredDigests.add(digest), "SD-JWT disclosure digest is duplicated");
                     val disclosure = disclosures.get(digest);
                     if (disclosure != null) {
@@ -753,8 +746,8 @@ public class OidcVerifiableCredentialPresentationResponseEndpointController exte
         val decoded = new ArrayList<>();
         for (val value : encoded) {
             if (value instanceof final Map<?, ?> map && map.containsKey("...")) {
-                require(map.size() == 1 && map.get("...") instanceof String, "SD-JWT array digest is invalid");
-                val digest = (String) map.get("...");
+                require(map.size() == 1, "SD-JWT array digest is invalid");
+                val digest = requireType(String.class, map.get("..."), "SD-JWT array digest is invalid");
                 require(encounteredDigests.add(digest), "SD-JWT disclosure digest is duplicated");
                 val disclosure = disclosures.get(digest);
                 if (disclosure != null) {
@@ -854,10 +847,7 @@ public class OidcVerifiableCredentialPresentationResponseEndpointController exte
 
     private static JWK parsePublicJwk(final Map<?, ?> value) throws Exception {
         val jwkValues = new LinkedHashMap<String, Object>();
-        value.forEach((key, entryValue) -> {
-            require(key instanceof String, "JWK member name is invalid");
-            jwkValues.put((String) key, entryValue);
-        });
+        value.forEach((key, entryValue) -> jwkValues.put(requireType(String.class, key, "JWK member name is invalid"), entryValue));
         val jwk = JWK.parse(jwkValues);
         require(!jwk.isPrivate(), "Holder JWK must not contain private key material");
         require(jwk instanceof ECKey || jwk instanceof RSAKey || jwk instanceof OctetKeyPair,
@@ -973,14 +963,19 @@ public class OidcVerifiableCredentialPresentationResponseEndpointController exte
         if (status == null) {
             return;
         }
-        require(status instanceof final Map<?, ?> statusClaim && statusClaim.get("status_list") instanceof Map<?, ?>,
-            "Credential status is not a status list reference");
-        val statusList = (Map<?, ?>) ((Map<?, ?>) status).get("status_list");
-        require(statusList.get("uri") instanceof String && statusList.get("idx") instanceof final Number index
-            && index.longValue() >= 0, "Credential status list reference is invalid");
-        val credentialStatus = statusListService.getStatus((String) statusList.get("uri"), ((Number) statusList.get("idx")).longValue());
+        val statusClaim = requireType(Map.class, status, "Credential status is not a status list reference");
+        val statusList = requireType(Map.class, statusClaim.get("status_list"), "Credential status is not a status list reference");
+        val uri = requireType(String.class, statusList.get("uri"), "Credential status list reference is invalid");
+        val index = requireType(Number.class, statusList.get("idx"), "Credential status list reference is invalid").longValue();
+        require(index >= 0, "Credential status list reference is invalid");
+        val credentialStatus = statusListService.getStatus(uri, index);
         require(credentialStatus.isPresent() && credentialStatus.get() == OidcVerifiableCredentialStatusListService.StatusType.VALID,
             "Credential is revoked, suspended or its status is unknown");
+    }
+
+    private static <T> T requireType(final Class<T> type, final @Nullable Object value, final String message) {
+        require(type.isInstance(value), message);
+        return type.cast(value);
     }
 
     private static void require(final boolean condition, final String message) {

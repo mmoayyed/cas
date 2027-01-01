@@ -1,6 +1,8 @@
 package org.apereo.cas.util.lock;
 
 import module java.base;
+import lombok.AccessLevel;
+import lombok.NoArgsConstructor;
 
 /**
  * A {@link Lock} that never blocks: every attempt to acquire it succeeds and releasing it does nothing.
@@ -9,14 +11,12 @@ import module java.base;
  * @author Misagh Moayyed
  * @since 8.1.0
  */
+@NoArgsConstructor(access = AccessLevel.PRIVATE)
 public final class PassThroughLock implements Lock {
     /**
      * The shared instance.
      */
     public static final Lock INSTANCE = new PassThroughLock();
-
-    private PassThroughLock() {
-    }
 
     @Override
     public void lock() {

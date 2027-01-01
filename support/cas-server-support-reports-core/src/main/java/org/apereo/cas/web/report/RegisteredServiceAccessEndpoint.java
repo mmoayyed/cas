@@ -43,6 +43,8 @@ import org.apereo.cas.web.support.ArgumentExtractor;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.enums.ParameterIn;
+import lombok.AccessLevel;
+import lombok.NoArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import lombok.val;
 import org.apache.commons.lang3.StringUtils;
@@ -483,10 +485,8 @@ public class RegisteredServiceAccessEndpoint extends BaseCasRestActuatorEndpoint
      * means, such as an external authorization service or a script, are not asked again: they are reported with the
      * decision CAS made, and a chain of strategies as a step made of the steps of each.
      */
+    @NoArgsConstructor(access = AccessLevel.PRIVATE)
     private static final class AccessExplainer {
-        private AccessExplainer() {
-        }
-
         /**
          * The steps that do not depend on the user: whether the application takes sign-ins, or does so within its
          * window, whether it has expired, and whether it joins single sign-on.

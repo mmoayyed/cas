@@ -145,16 +145,16 @@ public class OidcVerifiableCredentialMdocPresentationVerifier {
     protected CBORPairList verifyIssuerAuth(final COSESign1 issuerAuth,
                                             final OidcVerifiableCredentialConfigurationProperties configuration)
             throws Throwable {
-        val algorithm = issuerAuth.getProtectedHeader().getAlg();
-        require(algorithm instanceof Number, "Issuer signature names no algorithm in its protected header");
-        val algorithmName = COSEAlgorithms.getNameByValue(((Number) algorithm).intValue());
+        val algorithm = requireType(Number.class, issuerAuth.getProtectedHeader().getAlg(),
+            "Issuer signature names no algorithm in its protected header");
+        val algorithmName = COSEAlgorithms.getNameByValue(algorithm.intValue());
         require(ISSUER_SIGNING_ALGORITHMS.contains(algorithmName)
             && configuration.getCredentialSigningAlgValuesSupported().contains(algorithmName), "Issuer signature algorithm is not allowed");
         val certificateChain = issuerAuth.getUnprotectedHeader().getX5Chain();
         require(certificateChain != null && !certificateChain.isEmpty(), "Issuer signature carries no certificate chain");
         require(new COSEVerifier(resolveIssuerKey(certificateChain.getFirst())).verify(issuerAuth), "Issuer signature is invalid");
-        require(issuerAuth.getPayload() instanceof CBORByteArray, "Issuer signature carries no mobile security object");
-        return asMap(decodeEmbedded(decode(((CBORValue<byte[]>) issuerAuth.getPayload()).getValue())), "MobileSecurityObject");
+        val payload = requireType(CBORByteArray.class, issuerAuth.getPayload(), "Issuer signature carries no mobile security object");
+        return asMap(decodeEmbedded(decode(payload.getValue())), "MobileSecurityObject");
     }
 
     protected PublicKey resolveIssuerKey(final X509Certificate certificate) throws Throwable {
@@ -205,9 +205,8 @@ public class OidcVerifiableCredentialMdocPresentationVerifier {
             val elements = new LinkedHashMap<String, Object>();
             for (val itemBytes : asList(nameSpace.getValue(), nameSpaceName)) {
                 val item = (Map<?, ?>) decodeEmbedded(itemBytes).parse();
-                require(item.get("digestID") instanceof Number && item.get("elementIdentifier") instanceof String,
-                    "Issuer-signed item is invalid");
-                val digestId = ((Number) item.get("digestID")).intValue();
+                val digestId = requireType(Number.class, item.get("digestID"), "Issuer-signed item is invalid").intValue();
+                val elementIdentifier = requireType(String.class, item.get("elementIdentifier"), "Issuer-signed item is invalid");
                 val expectedDigest = digests.entrySet()
                     .stream()
                     .filter(entry -> entry.getKey() instanceof final Number key && key.intValue() == digestId)
@@ -216,7 +215,7 @@ public class OidcVerifiableCredentialMdocPresentationVerifier {
                     .orElse(null);
                 require(expectedDigest instanceof final byte[] digest && MessageDigest.isEqual(digest,
                     MessageDigest.getInstance("SHA-256").digest(itemBytes.encode())), "Issuer-signed item does not match its digest");
-                require(elements.putIfAbsent(item.get("elementIdentifier").toString(), item.get("elementValue")) == null,
+                require(elements.putIfAbsent(elementIdentifier, item.get("elementValue")) == null,
                     "Issuer-signed items must not repeat an element");
             }
             claims.put(nameSpaceName, elements);
@@ -308,18 +307,20 @@ public class OidcVerifiableCredentialMdocPresentationVerifier {
     }
 
     private static String keyOf(final CBORPair pair) {
-        require(pair.getKey() instanceof CBORString, "CBOR map key is not text");
-        return ((CBORValue<String>) pair.getKey()).getValue();
+        return requireType(CBORString.class, pair.getKey(), "CBOR map key is not text").getValue();
     }
 
     private static CBORPairList asMap(final CBORItem item, final String name) {
-        require(item instanceof CBORPairList, name + " is not a CBOR map");
-        return (CBORPairList) item;
+        return requireType(CBORPairList.class, item, name + " is not a CBOR map");
     }
 
     private static List<? extends CBORItem> asList(final CBORItem item, final String name) {
-        require(item instanceof CBORItemList, name + " is not a CBOR array");
-        return ((CBORItemList) item).getItems();
+        return requireType(CBORItemList.class, item, name + " is not a CBOR array").getItems();
+    }
+
+    private static <T> T requireType(final Class<T> type, final @Nullable Object value, final String message) {
+        require(type.isInstance(value), message);
+        return type.cast(value);
     }
 
     private static void require(final boolean condition, final String message) {

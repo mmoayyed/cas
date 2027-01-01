@@ -3,6 +3,7 @@ package org.apereo.cas.ws.idp;
 import module java.base;
 import org.apereo.cas.util.CollectionUtils;
 import lombok.Getter;
+import lombok.RequiredArgsConstructor;
 import lombok.val;
 import org.apache.commons.lang3.EnumUtils;
 import org.apache.commons.lang3.StringUtils;
@@ -15,6 +16,7 @@ import org.apache.commons.lang3.Strings;
  * @since 5.1.0
  */
 @Getter
+@RequiredArgsConstructor
 public enum WSFederationClaims {
 
     /**
@@ -119,10 +121,6 @@ public enum WSFederationClaims {
      * The Uri.
      */
     private final String uri;
-
-    WSFederationClaims(final String str) {
-        this.uri = str;
-    }
 
     /**
      * Contains claim.

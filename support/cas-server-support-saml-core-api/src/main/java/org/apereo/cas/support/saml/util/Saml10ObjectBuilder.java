@@ -247,7 +247,7 @@ public class Saml10ObjectBuilder extends AbstractSamlObjectBuilder {
         val attrStatement = SamlUtils.newSamlObject(AttributeStatement.class);
         attrStatement.setSubject(subject);
         for (val e : attributes.entrySet()) {
-            if (e.getValue() instanceof Collection<?> && ((Collection<?>) e.getValue()).isEmpty()) {
+            if (e.getValue() instanceof final Collection<?> values && values.isEmpty()) {
                 LOGGER.info("Skipping attribute [{}] because it does not have any values.", e.getKey());
                 continue;
             }

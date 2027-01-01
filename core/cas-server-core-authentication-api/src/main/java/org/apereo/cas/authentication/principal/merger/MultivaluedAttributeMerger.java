@@ -37,7 +37,7 @@ public class MultivaluedAttributeMerger extends BaseAdditiveAttributeMerger {
             val sourceValue = sourceEntry.getValue();
             if (this.distinctValues) {
                 val temp = new TreeSet<>((o1, o2) -> {
-                    if (o1 instanceof String && o2 instanceof String && Strings.CI.equals(o1.toString(), o2.toString())) {
+                    if (o1 instanceof final String s1 && o2 instanceof final String s2 && Strings.CI.equals(s1, s2)) {
                         return 0;
                     }
                     if (o1 instanceof Comparable && o2 instanceof Comparable

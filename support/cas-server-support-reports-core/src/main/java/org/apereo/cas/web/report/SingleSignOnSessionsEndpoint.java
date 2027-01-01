@@ -277,6 +277,7 @@ public class SingleSignOnSessionsEndpoint extends BaseCasRestActuatorEndpoint {
      * The enum Sso session attribute keys.
      */
     @Getter
+    @RequiredArgsConstructor
     enum SsoSessionAttributeKeys {
         /**
          * Authenticated principal sso session attribute keys.
@@ -336,15 +337,6 @@ public class SingleSignOnSessionsEndpoint extends BaseCasRestActuatorEndpoint {
         NUMBER_OF_USES("number_of_uses");
 
         private final String attributeKey;
-
-        /**
-         * Instantiates a new Sso session attribute keys.
-         *
-         * @param attributeKey the attribute key
-         */
-        SsoSessionAttributeKeys(final String attributeKey) {
-            this.attributeKey = attributeKey;
-        }
     }
 
     /**
