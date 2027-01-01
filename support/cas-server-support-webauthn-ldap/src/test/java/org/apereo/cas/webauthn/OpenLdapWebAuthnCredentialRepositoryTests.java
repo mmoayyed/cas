@@ -54,14 +54,16 @@ class OpenLdapWebAuthnCredentialRepositoryTests extends BaseWebAuthnCredentialRe
 
     protected String getLdif(final String user) {
         val baseDn = casProperties.getAuthn().getMfa().getWebAuthn().getLdap().getBaseDn();
-        return String.format("dn: cn=%s,%s%n"
-            + "objectClass: top%n"
-            + "objectClass: person%n"
-            + "objectClass: organizationalPerson%n"
-            + "objectClass: inetOrgPerson%n"
-            + "cn: %s%n"
-            + "userPassword: 123456%n"
-            + "sn: %s%n"
-            + "uid: %s%n", user, baseDn, user, user, user);
+        return """
+            dn: cn=%s,%s
+            objectClass: top
+            objectClass: person
+            objectClass: organizationalPerson
+            objectClass: inetOrgPerson
+            cn: %s
+            userPassword: 123456
+            sn: %s
+            uid: %s
+            """.formatted(user, baseDn, user, user, user);
     }
 }

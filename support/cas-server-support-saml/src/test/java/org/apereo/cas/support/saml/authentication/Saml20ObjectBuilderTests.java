@@ -26,12 +26,13 @@ class Saml20ObjectBuilderTests extends AbstractOpenSamlTests {
             + "phc3NlcnRpb24iPmh0dHA6Ly9sb2NhbGhvc3Q6ODA4MS9jYWxsYmFjazwvc2FtbDI6SXNzdWVyPjxzYW1sMnA6TmFtZUlEUG9saWN5IEFsbG93Q3J"
             + "lYXRlPSJ0cnVlIi8+PC9zYW1sMnA6QXV0aG5SZXF1ZXN0Pg==";
 
-    private static final String SAML_AUTHN_REQUEST = "<?xml version=\"1.0\" encoding=\"UTF-8\"?><saml2p:AuthnRequest "
-            + "xmlns:saml2p=\"urn:oasis:names:tc:SAML:2.0:protocol\" AssertionConsumerServiceURL=\"http://localhost:8081/callback"
-            + "?client_name=SAML2Client\" ForceAuthn=\"false\" IssueInstant=\"2018-10-05T14:52:47.084Z\" "
-            + "ProtocolBinding=\"urn:oasis:names:tc:SAML:2.0:bindings:HTTP-POST\" Version=\"2.0\"><saml2:Issuer "
-            + "xmlns:saml2=\"urn:oasis:names:tc:SAML:2.0:assertion\">http://localhost:8081/callback</saml2:Issuer><saml2p:NameIDPolicy "
-            + "AllowCreate=\"true\"/></saml2p:AuthnRequest>";
+    private static final String SAML_AUTHN_REQUEST = """
+        <?xml version="1.0" encoding="UTF-8"?><saml2p:AuthnRequest \
+        xmlns:saml2p="urn:oasis:names:tc:SAML:2.0:protocol" AssertionConsumerServiceURL="http://localhost:8081/callback\
+        ?client_name=SAML2Client" ForceAuthn="false" IssueInstant="2018-10-05T14:52:47.084Z" \
+        ProtocolBinding="urn:oasis:names:tc:SAML:2.0:bindings:HTTP-POST" Version="2.0"><saml2:Issuer \
+        xmlns:saml2="urn:oasis:names:tc:SAML:2.0:assertion">http://localhost:8081/callback</saml2:Issuer><saml2p:NameIDPolicy \
+        AllowCreate="true"/></saml2p:AuthnRequest>""";
 
     @Test
     void decodeNonInflatedSamlAuthnRequest() {

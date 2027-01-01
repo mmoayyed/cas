@@ -104,9 +104,9 @@ class OidcDefaultJsonWebKeystoreCacheLoaderTests extends AbstractOidcTests {
     @Test
     void verifyBadKeys() throws Throwable {
         val gen = mock(OidcJsonWebKeystoreGeneratorService.class);
-        val keys = "{ \"keys\": [ {\"kty\":\"EC\","
-                   + "\"x\":\"sPlKwAgSxxOE\",\"y\":\"6AyisnUKM"
-                   + "9H8\",\"crv\":\"P-256\"} ]}";
+        val keys = """
+            {"keys": [{"kty": "EC", "x": "sPlKwAgSxxOE", "y": "6AyisnUKM9H8", "crv": "P-256"}]}
+            """;
         when(gen.generate()).thenReturn(new ByteArrayResource(keys.getBytes(StandardCharsets.UTF_8)));
         val loader = new OidcDefaultJsonWebKeystoreCacheLoader(gen);
         assertNull(loader.load(new OidcJsonWebKeyCacheKey("https://cas.example.org", OidcJsonWebKeyUsage.SIGNING)));

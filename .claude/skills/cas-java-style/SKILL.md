@@ -67,6 +67,11 @@ without Gradle is in `cas-handoff`; general conventions stay in AGENTS.md.
 - `lombok.config` adds `@lombok.Generated` to generated code, which keeps it out of coverage reports; do not hand-write
   generated-looking code to "help" coverage.
 
+- `@Delegate` (`lombok.experimental`) takes `types`/`excludes` interfaces that only list methods; declare them
+  package-private, never `private`: Error Prone's `UnusedMethod` treats the methods of a private nested interface as
+  unused and `-Werror` fails the build (`TicketRegistrySession`). Builds that skip Error Prone, such as the puppeteer war
+  build, do not show it.
+
 ## Declarations and parameters
 
 - Method, constructor and catch parameters are `final` (`FinalParameters`); unused ones are named `_`.

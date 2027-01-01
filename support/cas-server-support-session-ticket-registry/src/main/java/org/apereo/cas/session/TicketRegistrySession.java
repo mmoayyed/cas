@@ -56,13 +56,19 @@ public class TicketRegistrySession implements Session {
         changedAttributeNames.clear();
     }
 
-    private interface AttributeChanges {
+    /**
+     * The attribute changes this session records itself rather than leave to the delegate.
+     */
+    interface AttributeChanges {
         void setAttribute(String attributeName, Object attributeValue);
 
         void removeAttribute(String attributeName);
     }
 
-    private interface StoredIdentity {
+    /**
+     * The identifiers of the delegate that the repository reads and sets when it stores the session.
+     */
+    interface StoredIdentity {
         String getOriginalId();
 
         void setId(String id);

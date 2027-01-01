@@ -240,7 +240,7 @@ class CoreAuthenticationUtilsTests {
         mapValue.put("key", "value");
         originalMap = CollectionUtils.wrap(PROPERTY, List.of(mapValue));
         newMap = CoreAuthenticationUtils.convertAttributeValuesToObjects(originalMap);
-        assertTrue(newMap.get(PROPERTY) instanceof Collection);
+        assertInstanceOf(Collection.class, newMap.get(PROPERTY));
         assertEquals(mapValue, ((Collection<?>) newMap.get(PROPERTY)).iterator().next());
     }
 }

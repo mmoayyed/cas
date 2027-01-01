@@ -117,11 +117,12 @@ class CompressionUtilsTests {
 
     @Test
     void verifyInflation() {
-        val source = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>"
-                     + "<samlp:AuthnRequest xmlns:samlp=\"urn:oasis:names:tc:SAML:2.0:protocol\" "
-                     + "ID=\"5545454455\" Version=\"2.0\" IssueInstant=\"Value\" "
-                     + "ProtocolBinding=\"urn:oasis:names.tc:SAML:2.0:bindings:HTTP-Redirect\" "
-                     + "ProviderName=\"https://localhost:8443/myRutgers\" AssertionConsumerServiceURL=\"https://localhost:8443/myRutgers\"/>";
+        val source = """
+            <?xml version="1.0" encoding="UTF-8"?>\
+            <samlp:AuthnRequest xmlns:samlp="urn:oasis:names:tc:SAML:2.0:protocol" \
+            ID="5545454455" Version="2.0" IssueInstant="Value" \
+            ProtocolBinding="urn:oasis:names.tc:SAML:2.0:bindings:HTTP-Redirect" \
+            ProviderName="https://localhost:8443/myRutgers" AssertionConsumerServiceURL="https://localhost:8443/myRutgers"/>""";
         val deflated = CompressionUtils.deflate(source);
         val decoded = EncodingUtils.decodeBase64(deflated);
         val results = CompressionUtils.inflateToString(decoded);

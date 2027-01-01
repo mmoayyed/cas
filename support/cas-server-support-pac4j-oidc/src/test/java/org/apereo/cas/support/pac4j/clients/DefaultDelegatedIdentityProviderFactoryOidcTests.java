@@ -185,9 +185,8 @@ class DefaultDelegatedIdentityProviderFactoryOidcTests {
             assertEquals(ClientAuthenticationMethod.PRIVATE_KEY_JWT, config.getClientAuthenticationMethod());
             assertNotNull(config.getPrivateKeyJwtClientAuthnMethodConfig());
             val privateKeyJwtConfig = config.getPrivateKeyJwtClientAuthnMethodConfig();
-            assertTrue(privateKeyJwtConfig instanceof PrivateKeyJwtClientAuthnMethodConfig);
-            val castedPrivateKeyJwtClient = (PrivateKeyJwtClientAuthnMethodConfig) privateKeyJwtConfig;
-            assertEquals("class path resource [private-key-jwt.jwks]", castedPrivateKeyJwtClient.getJwks().getResource().toString());
+            val privateKeyJwtClient = assertInstanceOf(PrivateKeyJwtClientAuthnMethodConfig.class, privateKeyJwtConfig);
+            assertEquals("class path resource [private-key-jwt.jwks]", privateKeyJwtClient.getJwks().getResource().toString());
         }
     }
 

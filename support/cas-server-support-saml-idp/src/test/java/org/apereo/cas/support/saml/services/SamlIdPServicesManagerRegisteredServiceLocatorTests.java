@@ -37,27 +37,30 @@ import static org.mockito.Mockito.*;
 @TestPropertySource(properties =
     "cas.authn.saml-idp.metadata.file-system.location=${#systemProperties['java.io.tmpdir']}/idp-metadata-locator")
 class SamlIdPServicesManagerRegisteredServiceLocatorTests extends BaseSamlIdPConfigurationTests {
-    private static final String SAML_AUTHN_REQUEST1 = "<?xml version=\"1.0\" encoding=\"UTF-8\"?><saml2p:AuthnRequest "
-                                                      + "xmlns:saml2p=\"urn:oasis:names:tc:SAML:2.0:protocol\" AssertionConsumerServiceURL=\"http://localhost:8081/callback"
-                                                      + "?client_name=SAML2Client\" ForceAuthn=\"false\" IssueInstant=\"2018-10-05T14:52:47.084Z\" "
-                                                      + "ProtocolBinding=\"urn:oasis:names:tc:SAML:2.0:bindings:HTTP-POST\" Version=\"2.0\"><saml2:Issuer "
-                                                      + "xmlns:saml2=\"urn:oasis:names:tc:SAML:2.0:assertion\">%s</saml2:Issuer><saml2p:NameIDPolicy "
-                                                      + "AllowCreate=\"true\"/></saml2p:AuthnRequest>";
+    private static final String SAML_AUTHN_REQUEST1 = """
+        <?xml version="1.0" encoding="UTF-8"?><saml2p:AuthnRequest \
+        xmlns:saml2p="urn:oasis:names:tc:SAML:2.0:protocol" AssertionConsumerServiceURL="http://localhost:8081/callback\
+        ?client_name=SAML2Client" ForceAuthn="false" IssueInstant="2018-10-05T14:52:47.084Z" \
+        ProtocolBinding="urn:oasis:names:tc:SAML:2.0:bindings:HTTP-POST" Version="2.0"><saml2:Issuer \
+        xmlns:saml2="urn:oasis:names:tc:SAML:2.0:assertion">%s</saml2:Issuer><saml2p:NameIDPolicy \
+        AllowCreate="true"/></saml2p:AuthnRequest>""";
 
-    private static final String SAML_LOGOUT_REQUEST1 = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>"
-                                                       + "<saml2p:LogoutRequest xmlns:saml2p=\"urn:oasis:names:tc:SAML:2.0:protocol\""
-                                                       + " Destination=\"http://localhost:8081/callback?client_name=SAML2Client\" ID=\"_81838f9e55714ae79732d8525266bc230c53dbe\""
-                                                       + " IssueInstant=\"2021-04-06T12:22:57.210Z\" Version=\"2.0\"><saml2:Issuer xmlns:saml2=\"urn:oasis:names:tc:SAML:2"
-                                                       + ".0:assertion\">%s</saml2:Issuer><saml2:NameID xmlns:saml2=\"urn:oasis:names:tc:SAML:2.0:assertion\""
-                                                       + " Format=\"urn:oasis:names:tc:SAML:2.0:nameid-format:persistent\">bellini</saml2:NameID><saml2p:SessionIndex>ST-1-7EEGV0DEBGW5I"
-                                                       + "-FhzInvmTzVG8o</saml2p:SessionIndex></saml2p:LogoutRequest>";
+    private static final String SAML_LOGOUT_REQUEST1 = """
+        <?xml version="1.0" encoding="UTF-8"?>\
+        <saml2p:LogoutRequest xmlns:saml2p="urn:oasis:names:tc:SAML:2.0:protocol"\
+         Destination="http://localhost:8081/callback?client_name=SAML2Client" ID="_81838f9e55714ae79732d8525266bc230c53dbe"\
+         IssueInstant="2021-04-06T12:22:57.210Z" Version="2.0"><saml2:Issuer xmlns:saml2="urn:oasis:names:tc:SAML:2\
+        .0:assertion">%s</saml2:Issuer><saml2:NameID xmlns:saml2="urn:oasis:names:tc:SAML:2.0:assertion"\
+         Format="urn:oasis:names:tc:SAML:2.0:nameid-format:persistent">bellini</saml2:NameID><saml2p:SessionIndex>ST-1-7EEGV0DEBGW5I\
+        -FhzInvmTzVG8o</saml2p:SessionIndex></saml2p:LogoutRequest>""";
 
-    private static final String SAML_LOGOUT_RESPONSE1 = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>"
-                                                        + "<saml2p:LogoutResponse xmlns:saml2p=\"urn:oasis:names:tc:SAML:2.0:protocol\""
-                                                        + " ID=\"_5f1c9a0e7b2d4c8a9e3f6b1d0a7c2e4f\" IssueInstant=\"2021-04-06T12:22:57.210Z\" Version=\"2.0\">"
-                                                        + "<saml2:Issuer xmlns:saml2=\"urn:oasis:names:tc:SAML:2.0:assertion\">%s</saml2:Issuer>"
-                                                        + "<saml2p:Status><saml2p:StatusCode Value=\"urn:oasis:names:tc:SAML:2.0:status:Success\"/>"
-                                                        + "</saml2p:Status></saml2p:LogoutResponse>";
+    private static final String SAML_LOGOUT_RESPONSE1 = """
+        <?xml version="1.0" encoding="UTF-8"?>\
+        <saml2p:LogoutResponse xmlns:saml2p="urn:oasis:names:tc:SAML:2.0:protocol"\
+         ID="_5f1c9a0e7b2d4c8a9e3f6b1d0a7c2e4f" IssueInstant="2021-04-06T12:22:57.210Z" Version="2.0">\
+        <saml2:Issuer xmlns:saml2="urn:oasis:names:tc:SAML:2.0:assertion">%s</saml2:Issuer>\
+        <saml2p:Status><saml2p:StatusCode Value="urn:oasis:names:tc:SAML:2.0:status:Success"/>\
+        </saml2p:Status></saml2p:LogoutResponse>""";
 
     private static final String SAML_AUTHN_REQUEST2 = "fVNdj9owEHyv1P9g+Z3E5OAoFlBR6AcShYjQPvSlMvbmsJTYrte5o/++ToATlVqeYtkzszO7mwmKunJ83"
                                                       + "oSj2cGvBjCQU10Z5N3DlDbecCtQIzeiBuRB8mL+dc2zhHHnbbDSVvSGcp8hEMEHbQ0lq+WUbjcf19vPq83Pd2w8YqOSsQcmhoqxx4z"

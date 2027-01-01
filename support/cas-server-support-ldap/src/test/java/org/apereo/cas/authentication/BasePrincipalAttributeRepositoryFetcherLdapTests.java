@@ -46,17 +46,19 @@ class BasePrincipalAttributeRepositoryFetcherLdapTests {
         val connection = new LDAPConnection("localhost", 10389,
             bindInit.getBindDn(), bindInit.getBindCredential().getString());
 
-        val ldif = String.format("dn: cn=%s,%s%n"
-            + "objectClass: top%n"
-            + "objectClass: person%n"
-            + "objectClass: organizationalPerson%n"
-            + "objectClass: inetOrgPerson%n"
-            + "cn: %s%n"
-            + "givenName: %s%n"
-            + "title: %s%n"
-            + "userPassword: password%n"
-            + "sn: %s%n"
-            + "uid: %s%n", UID, "ou=people,dc=example,dc=org", UID, UID, UID, UID, UID);
+        val ldif = """
+            dn: cn=%s,%s
+            objectClass: top
+            objectClass: person
+            objectClass: organizationalPerson
+            objectClass: inetOrgPerson
+            cn: %s
+            givenName: %s
+            title: %s
+            userPassword: password
+            sn: %s
+            uid: %s
+            """.formatted(UID, "ou=people,dc=example,dc=org", UID, UID, UID, UID, UID);
 
         val rs = new ByteArrayInputStream(ldif.getBytes(StandardCharsets.UTF_8));
         LdapIntegrationTestsOperations.populateEntries(connection,

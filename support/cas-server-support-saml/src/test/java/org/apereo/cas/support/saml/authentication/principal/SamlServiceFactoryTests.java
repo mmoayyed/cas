@@ -32,15 +32,16 @@ import static org.junit.jupiter.api.Assertions.*;
 @ExtendWith(CasTestExtension.class)
 class SamlServiceFactoryTests extends AbstractOpenSamlTests {
 
-    private static final String BODY = "<!--    Licensed to Jasig under one or more contributor license    agreements. See the NOTICE file distributed with this work"
-        + "for additional information regarding copyright ownership.    Jasig licenses this file to you under the Apache License,    "
-        + "Version 2.0 (the \"License\"); you may not use this file    except in compliance with the License.  You may obtain a    "
-        + "copy of the License at the following location:      http://www.apache.org/licenses/LICENSE-2.0    Unless required by applicable law or agreed to in writing,"
-        + "software distributed under the License is distributed on an    \"AS IS\" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY    KIND, either express or implied."
-        + "See the License for the    specific language governing permissions and limitations    under the License.-->"
-        + "<soap:Envelope xmlns:soap=\"http://schemas.xmlsoap.org/soap/envelope/\" xmlns=\"urn:oasis:names:tc:SAML:1.0:protocol\">    <soap:Header/>   "
-        + "<soap:Body>        <Request MajorVersion=\"1\" MinorVersion=\"1\" RequestID=\"_e444ee1af9a7f6d656d76e8810299544\" IssueInstant=\"2018-05-10T16:39:46Z\">"
-        + "<AssertionArtifact>ST-AAHJJ4pD5ZyoQkY9i08GsvYRVOyKeWws4SA4xwv+5HX9UgL7fCRBp2Ad</AssertionArtifact>        </Request>    </soap:Body></soap:Envelope>";
+    private static final String BODY = """
+        <!--    Licensed to Jasig under one or more contributor license    agreements. See the NOTICE file distributed with this work\
+        for additional information regarding copyright ownership.    Jasig licenses this file to you under the Apache License,    \
+        Version 2.0 (the "License"); you may not use this file    except in compliance with the License.  You may obtain a    \
+        copy of the License at the following location:      http://www.apache.org/licenses/LICENSE-2.0    Unless required by applicable law or agreed to in writing,\
+        software distributed under the License is distributed on an    "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY    KIND, either express or implied.\
+        See the License for the    specific language governing permissions and limitations    under the License.-->\
+        <soap:Envelope xmlns:soap="http://schemas.xmlsoap.org/soap/envelope/" xmlns="urn:oasis:names:tc:SAML:1.0:protocol">    <soap:Header/>   \
+        <soap:Body>        <Request MajorVersion="1" MinorVersion="1" RequestID="_e444ee1af9a7f6d656d76e8810299544" IssueInstant="2018-05-10T16:39:46Z">\
+        <AssertionArtifact>ST-AAHJJ4pD5ZyoQkY9i08GsvYRVOyKeWws4SA4xwv+5HX9UgL7fCRBp2Ad</AssertionArtifact>        </Request>    </soap:Body></soap:Envelope>""";
 
     @Autowired
     @Qualifier("samlServiceFactory")
@@ -86,8 +87,9 @@ class SamlServiceFactoryTests extends AbstractOpenSamlTests {
 
     @Test
     void verifyEmptyBody() {
-        val body = "<soap:Envelope xmlns:soap=\"http://schemas.xmlsoap.org/soap/envelope/\" "
-            + "xmlns=\"urn:oasis:names:tc:SAML:1.0:protocol\"><soap:Header/></soap:Envelope>";
+        val body = """
+            <soap:Envelope xmlns:soap="http://schemas.xmlsoap.org/soap/envelope/" \
+            xmlns="urn:oasis:names:tc:SAML:1.0:protocol"><soap:Header/></soap:Envelope>""";
         val request = new MockHttpServletRequest();
         request.setMethod(HttpMethod.POST.name());
         request.setParameter(SamlProtocolConstants.CONST_PARAM_TARGET, "test");
@@ -100,11 +102,12 @@ class SamlServiceFactoryTests extends AbstractOpenSamlTests {
 
     @Test
     void verifyNoReqIdBody() {
-        val body = "<soap:Envelope xmlns:soap=\"http://schemas.xmlsoap.org/soap/envelope/\" "
-            + "xmlns=\"urn:oasis:names:tc:SAML:1.0:protocol\"><soap:Header/><soap:Body>"
-            + "<Request MajorVersion=\"1\" MinorVersion=\"1\" IssueInstant=\"2018-05-10T16:39:46Z\">"
-            + "<AssertionArtifact>ST-AAHJJ4pD5ZyoQkY9i08GsvYRVOyKeWws4SA4xwv+5HX9UgL7fCRBp2Ad</AssertionArtifact></Request>"
-            + "</soap:Body></soap:Envelope>";
+        val body = """
+            <soap:Envelope xmlns:soap="http://schemas.xmlsoap.org/soap/envelope/" \
+            xmlns="urn:oasis:names:tc:SAML:1.0:protocol"><soap:Header/><soap:Body>\
+            <Request MajorVersion="1" MinorVersion="1" IssueInstant="2018-05-10T16:39:46Z">\
+            <AssertionArtifact>ST-AAHJJ4pD5ZyoQkY9i08GsvYRVOyKeWws4SA4xwv+5HX9UgL7fCRBp2Ad</AssertionArtifact></Request>\
+            </soap:Body></soap:Envelope>""";
         val request = new MockHttpServletRequest();
         request.setMethod(HttpMethod.POST.name());
         request.setParameter(SamlProtocolConstants.CONST_PARAM_TARGET, "test");
@@ -117,10 +120,11 @@ class SamlServiceFactoryTests extends AbstractOpenSamlTests {
 
     @Test
     void verifyArtifactInBody() {
-        val body = "<soap:Envelope xmlns:soap=\"http://schemas.xmlsoap.org/soap/envelope/\" "
-            + "xmlns=\"urn:oasis:names:tc:SAML:1.0:protocol\"><soap:Header/><soap:Body>"
-            + "<Request MajorVersion=\"1\" MinorVersion=\"1\" IssueInstant=\"2018-05-10T16:39:46Z\">"
-            + "</Request></soap:Body></soap:Envelope>";
+        val body = """
+            <soap:Envelope xmlns:soap="http://schemas.xmlsoap.org/soap/envelope/" \
+            xmlns="urn:oasis:names:tc:SAML:1.0:protocol"><soap:Header/><soap:Body>\
+            <Request MajorVersion="1" MinorVersion="1" IssueInstant="2018-05-10T16:39:46Z">\
+            </Request></soap:Body></soap:Envelope>""";
         val request = new MockHttpServletRequest();
         request.setMethod(HttpMethod.POST.name());
         request.setParameter(SamlProtocolConstants.CONST_PARAM_TARGET, "test");
@@ -150,9 +154,10 @@ class SamlServiceFactoryTests extends AbstractOpenSamlTests {
 
     @Test
     void verifyBadBody() {
-        val body = "<soap:Envelope xmlns:soap=\"http://schemas.xmlsoap.org/soap/envelope/\" "
-            + "xmlns=\"urn:oasis:names:tc:SAML:1.0:protocol\"><soap:Header/><soap:Body>"
-            + "</Request></soap:Envelope>";
+        val body = """
+            <soap:Envelope xmlns:soap="http://schemas.xmlsoap.org/soap/envelope/" \
+            xmlns="urn:oasis:names:tc:SAML:1.0:protocol"><soap:Header/><soap:Body>\
+            </Request></soap:Envelope>""";
         val request = new MockHttpServletRequest();
         request.setMethod(HttpMethod.POST.name());
         request.setParameter(SamlProtocolConstants.CONST_PARAM_TARGET, "test");

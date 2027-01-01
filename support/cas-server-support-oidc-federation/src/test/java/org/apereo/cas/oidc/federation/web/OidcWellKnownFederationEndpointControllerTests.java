@@ -832,7 +832,7 @@ class OidcWellKnownFederationEndpointControllerTests {
                 mockMvc.perform(get(FEDERATION_ENDPOINT_URL)
                         .with(withHttpRequestProcessor()));
             });
-            assertTrue(thrown.getCause() instanceof IllegalArgumentException);
+            assertInstanceOf(IllegalArgumentException.class, thrown.getCause());
             assertEquals("Federation role [TRUST_ANCHOR] is not supported for OpenID Provider", thrown.getCause().getMessage());
         }
     }
@@ -856,7 +856,7 @@ class OidcWellKnownFederationEndpointControllerTests {
                 mockMvc.perform(get(FEDERATION_ENDPOINT_URL)
                         .with(withHttpRequestProcessor()));
             });
-            assertTrue(thrown.getCause() instanceof IllegalArgumentException);
+            assertInstanceOf(IllegalArgumentException.class, thrown.getCause());
             assertEquals("Federation role [INTERMEDIATE] is not supported for OpenID Provider", thrown.getCause().getMessage());
         }
     }
@@ -878,7 +878,7 @@ class OidcWellKnownFederationEndpointControllerTests {
                 mockMvc.perform(get(FEDERATION_ENDPOINT_URL)
                         .with(withHttpRequestProcessor()));
             });
-            assertTrue(thrown.getCause() instanceof IllegalArgumentException);
+            assertInstanceOf(IllegalArgumentException.class, thrown.getCause());
             assertEquals("Federation role [OPENID_PROVIDER] is not supported for Trust Anchor/Intermediate", thrown.getCause().getMessage());
         }
     }
@@ -902,7 +902,7 @@ class OidcWellKnownFederationEndpointControllerTests {
                 mockMvc.perform(get(FEDERATION_ENDPOINT_URL)
                         .with(withHttpRequestProcessor()));
             });
-            assertTrue(thrown.getCause() instanceof IllegalArgumentException);
+            assertInstanceOf(IllegalArgumentException.class, thrown.getCause());
             assertEquals("OpenID provider requires authority hint(s)", thrown.getCause().getMessage());
         }
     }
@@ -926,7 +926,7 @@ class OidcWellKnownFederationEndpointControllerTests {
                 mockMvc.perform(get(FEDERATION_ENDPOINT_URL)
                         .with(withHttpRequestProcessor()));
             });
-            assertTrue(thrown.getCause() instanceof IllegalArgumentException);
+            assertInstanceOf(IllegalArgumentException.class, thrown.getCause());
             assertEquals("Intermediate requires authority hint(s)", thrown.getCause().getMessage());
         }
     }
@@ -951,7 +951,7 @@ class OidcWellKnownFederationEndpointControllerTests {
                 mockMvc.perform(get(FEDERATION_ENDPOINT_URL)
                         .with(withHttpRequestProcessor()));
             });
-            assertTrue(thrown.getCause() instanceof IllegalArgumentException);
+            assertInstanceOf(IllegalArgumentException.class, thrown.getCause());
             assertEquals("Trust anchor requires no authority hints", thrown.getCause().getMessage());
         }
     }

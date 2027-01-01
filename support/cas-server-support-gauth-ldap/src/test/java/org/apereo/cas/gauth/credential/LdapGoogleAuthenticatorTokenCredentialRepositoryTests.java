@@ -53,13 +53,15 @@ class LdapGoogleAuthenticatorTokenCredentialRepositoryTests extends BaseLdapGoog
 
     protected String getLdif(final String user) {
         val baseDn = getCasProperties().getAuthn().getMfa().getGauth().getLdap().getBaseDn();
-        return String.format("dn: cn=%s,%s%n"
-            + "objectClass: organizationalRole%n"
-            + "objectClass: person%n"
-            + "objectClass: account%n"
-            + "cn: %s%n"
-            + "userPassword: 123456%n"
-            + "sn: %s%n"
-            + "uid: %s%n", user, baseDn, user, user, user);
+        return """
+            dn: cn=%s,%s
+            objectClass: organizationalRole
+            objectClass: person
+            objectClass: account
+            cn: %s
+            userPassword: 123456
+            sn: %s
+            uid: %s
+            """.formatted(user, baseDn, user, user, user);
     }
 }

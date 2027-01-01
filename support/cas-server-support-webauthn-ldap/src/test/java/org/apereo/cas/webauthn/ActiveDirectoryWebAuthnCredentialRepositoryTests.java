@@ -69,14 +69,16 @@ class ActiveDirectoryWebAuthnCredentialRepositoryTests extends BaseWebAuthnCrede
 
     protected String[] getLdif(final String user) {
         val baseDn = casProperties.getAuthn().getMfa().getWebAuthn().getLdap().getBaseDn();
-        return String.format("dn: cn=%s,%s;"
-            + "objectClass: top;"
-            + "objectClass: person;"
-            + "objectClass: organizationalPerson;"
-            + "objectClass: inetOrgPerson;"
-            + "cn: %s;"
-            + "userPassword: 123456;"
-            + "sn: %s;"
-            + "uid: %s", user, baseDn, user, user, user).split(";");
+        return """
+            dn: cn=%s,%s
+            objectClass: top
+            objectClass: person
+            objectClass: organizationalPerson
+            objectClass: inetOrgPerson
+            cn: %s
+            userPassword: 123456
+            sn: %s
+            uid: %s
+            """.formatted(user, baseDn, user, user, user).split("\n");
     }
 }

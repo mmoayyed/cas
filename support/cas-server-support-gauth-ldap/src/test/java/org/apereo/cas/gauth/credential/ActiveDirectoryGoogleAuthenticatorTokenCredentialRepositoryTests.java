@@ -78,14 +78,16 @@ class ActiveDirectoryGoogleAuthenticatorTokenCredentialRepositoryTests extends B
     }
 
     protected String[] getLdif(final String user) {
-        return String.format("dn: cn=%s,%s;"
-            + "objectClass: top;"
-            + "objectClass: person;"
-            + "objectClass: organizationalPerson;"
-            + "objectClass: inetOrgPerson;"
-            + "cn: %s;"
-            + "userPassword: 123456;"
-            + "sn: %s;"
-            + "uid: %s", user, BASE_DN, user, user, user).split(";");
+        return """
+            dn: cn=%s,%s
+            objectClass: top
+            objectClass: person
+            objectClass: organizationalPerson
+            objectClass: inetOrgPerson
+            cn: %s
+            userPassword: 123456
+            sn: %s
+            uid: %s
+            """.formatted(user, BASE_DN, user, user, user).split("\n");
     }
 }

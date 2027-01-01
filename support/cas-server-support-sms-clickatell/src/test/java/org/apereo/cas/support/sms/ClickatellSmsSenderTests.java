@@ -52,23 +52,25 @@ class ClickatellSmsSenderTests {
 
     @Test
     void verifySmsSender() throws Throwable {
-        val data = '{'
-            + "\"messages\": ["
-            + '{'
-            + "\"apiMessageId\": \"77fb29998253415fa5d66971d519d362\","
-            + "\"accepted\": true,"
-            + "\"to\": \"380976543211\","
-            + "\"error\": null"
-            + "},"
-            + '{'
-            + "\"apiMessageId\": \"d2a7b3f2a72a4c798f3f385ee92ee5ce\","
-            + "\"accepted\": true,"
-            + "\"to\": \"380976543212\","
-            + "\"error\": null"
-            + '}'
-            + "],"
-            + "\"error\": null"
-            + '}';
+        val data = """
+            {
+                "messages": [
+                    {
+                        "apiMessageId": "77fb29998253415fa5d66971d519d362",
+                        "accepted": true,
+                        "to": "380976543211",
+                        "error": null
+                    },
+                    {
+                        "apiMessageId": "d2a7b3f2a72a4c798f3f385ee92ee5ce",
+                        "accepted": true,
+                        "to": "380976543212",
+                        "error": null
+                    }
+                ],
+                "error": null
+            }
+            """;
 
         val props = casProperties.getSmsProvider().getClickatell();
         val port = URI.create(props.getServerUrl()).getPort();
@@ -81,12 +83,13 @@ class ClickatellSmsSenderTests {
 
     @Test
     void verifyError() throws Throwable {
-        val data = '{'
-            + "\"messages\": ["
-            + "],"
-            + "\"error\": \"error message\","
-            + "\"accepted\": \"false\""
-            + '}';
+        val data = """
+            {
+                "messages": [],
+                "error": "error message",
+                "accepted": "false"
+            }
+            """;
 
         try (val webServer = new MockWebServer(new ByteArrayResource(data.getBytes(UTF_8), "Output"), OK)) {
             webServer.start();
@@ -97,11 +100,11 @@ class ClickatellSmsSenderTests {
 
     @Test
     void verifyUnacceptable() throws Throwable {
-        val data = '{'
-            + "\"messages\": ["
-            + "{\"accepted\": \"false\", \"error\": \"fails\"}"
-            + ']'
-            + '}';
+        val data = """
+            {
+                "messages": [{"accepted": "false", "error": "fails"}]
+            }
+            """;
 
         try (val webServer = new MockWebServer(new ByteArrayResource(data.getBytes(UTF_8), "Output"), OK)) {
             webServer.start();
@@ -112,11 +115,11 @@ class ClickatellSmsSenderTests {
 
     @Test
     void verifyBadPayload() throws Throwable {
-        val data = '{'
-            + "\"messages\": ["
-            + "{\"accepted\":..."
-            + ']'
-            + '}';
+        val data = """
+            {
+                "messages": [{"accepted":...]
+            }
+            """;
 
         try (val webServer = new MockWebServer(new ByteArrayResource(data.getBytes(UTF_8), "Output"), OK)) {
             webServer.start();

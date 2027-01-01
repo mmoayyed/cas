@@ -135,10 +135,12 @@ public abstract class BaseLdapGoogleAuthenticatorTokenCredentialRepositoryTests 
 
     protected static String getOrganizationalUnitLdif(final String baseDn) {
         val ou = baseDn.substring("ou=".length(), baseDn.indexOf(','));
-        return String.format("dn: %s%n"
-            + "objectClass: top%n"
-            + "objectClass: organizationalUnit%n"
-            + "ou: %s%n", baseDn, ou);
+        return """
+            dn: %s
+            objectClass: top
+            objectClass: organizationalUnit
+            ou: %s
+            """.formatted(baseDn, ou);
     }
 
     @SpringBootTestAutoConfigurations

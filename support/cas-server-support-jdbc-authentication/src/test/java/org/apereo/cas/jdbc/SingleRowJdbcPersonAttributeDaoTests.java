@@ -27,11 +27,12 @@ class SingleRowJdbcPersonAttributeDaoTests {
 
     private void setUpSchema() throws Exception {
         try (val con = testDataSource.getConnection()) {
-            con.prepareStatement("CREATE TABLE user_table "
-                + "(netid VARCHAR(100), "
-                + "name VARCHAR(100), "
-                + "email VARCHAR(100), "
-                + "shirt_color VARCHAR(100))").execute();
+            con.prepareStatement("""
+                CREATE TABLE user_table
+                (netid VARCHAR(100),
+                name VARCHAR(100),
+                email VARCHAR(100),
+                shirt_color VARCHAR(100))""").execute();
 
             con.prepareStatement("INSERT INTO user_table "
                 + "(netid, name, email, shirt_color) "

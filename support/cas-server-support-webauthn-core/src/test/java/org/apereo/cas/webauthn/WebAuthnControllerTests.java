@@ -133,12 +133,13 @@ class WebAuthnControllerTests {
             ByteArray.fromBase64Url(RandomUtils.randomAlphabetic(8)),
             assertionRequest);
 
-        val assertionJson = "{\"id\":\"ibE9wQddsF806g8uL9hDzgwLJipKhS9esD07Jmj0N98\","
-            + "\"response\":{\"authenticatorData\":\"SZYN5YgOjGh0NBcPZHZgW4_krrmihjLHmVzzuoMdl2MBAAAFOQ\","
-            + "\"clientDataJSON\":\"eyJjaGFsbGVuZ2UiOiJOM0xqSTJKNXlseVdlM0VENU9UNFhITFJxSHdtX0o0OF9EX2hvSk9GZjMwIiwib3JpZ2"
-            + "luIjoiaHR0cHM6Ly9sb2NhbGhvc3QiLCJ0eXBlIjoid2ViYXV0aG4uZ2V0IiwidG9rZW5CaW5kaW5nIjp7InN0YXR1cyI6InN1cHBvcnRlZCJ9LCJjbGllbnRFeHRlbnNpb25zIjp7fX0\","
-            + "\"signature\":\"-8AKZkFZSNUemUihJhsUp8LqXFHgVTjfCuKVvf1kbIkuwz5ClZK2u562C8rkUnIorxtzD7ujYh1z4FstXKyRDg\"},"
-            + "\"clientExtensionResults\":{},\"type\":\"public-key\"}";
+        val assertionJson = """
+            {"id":"ibE9wQddsF806g8uL9hDzgwLJipKhS9esD07Jmj0N98",\
+            "response":{"authenticatorData":"SZYN5YgOjGh0NBcPZHZgW4_krrmihjLHmVzzuoMdl2MBAAAFOQ",\
+            "clientDataJSON":"eyJjaGFsbGVuZ2UiOiJOM0xqSTJKNXlseVdlM0VENU9UNFhITFJxSHdtX0o0OF9EX2hvSk9GZjMwIiwib3JpZ2\
+            luIjoiaHR0cHM6Ly9sb2NhbGhvc3QiLCJ0eXBlIjoid2ViYXV0aG4uZ2V0IiwidG9rZW5CaW5kaW5nIjp7InN0YXR1cyI6InN1cHBvcnRlZCJ9LCJjbGllbnRFeHRlbnNpb25zIjp7fX0",\
+            "signature":"-8AKZkFZSNUemUihJhsUp8LqXFHgVTjfCuKVvf1kbIkuwz5ClZK2u562C8rkUnIorxtzD7ujYh1z4FstXKyRDg"},\
+            "clientExtensionResults":{},"type":"public-key"}""";
         val publicKeyCredential = PublicKeyCredential.parseAssertionResponseJson(assertionJson);
         val response = new AssertionResponse(
             ByteArray.fromBase64Url(RandomUtils.randomAlphabetic(8)),
@@ -276,14 +277,15 @@ class WebAuthnControllerTests {
         val tokenBindingStatus = TokenBindingStatus.PRESENT;
         val tokenBindingId = ByteArray.fromBase64Url("IgqNmDkOp68Edjd8-uwxmh");
         val challenge = ByteArray.fromBase64Url("HfpNmDkOp66Edjd5-uvwlg");
-        val clientJson = '{'
-            + "\"authenticatorExtensions\":{\"boo\":\"far\"},"
-            + "\"challenge\":\"" + challenge.getBase64Url() + "\","
-            + "\"origin\":\"localhost\","
-            + "\"tokenBinding\":{\"status\":\"" + tokenBindingStatus.getValue()
-            + "\",\"id\":\"" + tokenBindingId.getBase64Url() + "\"},"
-            + "\"type\":\"webauthn.get\""
-            + '}';
+        val clientJson = """
+            {
+                "authenticatorExtensions": {"boo": "far"},
+                "challenge": "%s",
+                "origin": "localhost",
+                "tokenBinding": {"status": "%s", "id": "%s"},
+                "type": "webauthn.get"
+            }
+            """.formatted(challenge.getBase64Url(), tokenBindingStatus.getValue(), tokenBindingId.getBase64Url());
         val response = AuthenticatorAttestationResponse.builder()
             .attestationObject(exampleAttestation)
             .clientDataJSON(new ByteArray(clientJson.getBytes(StandardCharsets.UTF_8)))

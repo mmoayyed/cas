@@ -93,9 +93,10 @@ class WsFederationHelperTests extends AbstractWsFederationTests {
 
     @Test
     void verifyWsTrustTokenResponseWithoutToken() {
-        val wresult = "<RequestSecurityTokenResponseCollection xmlns=\"http://docs.oasis-open.org/ws-sx/ws-trust/200512\">"
-            + "<RequestSecurityTokenResponse><RequestedSecurityToken/></RequestSecurityTokenResponse>"
-            + "</RequestSecurityTokenResponseCollection>";
+        val wresult = """
+            <RequestSecurityTokenResponseCollection xmlns="http://docs.oasis-open.org/ws-sx/ws-trust/200512">\
+            <RequestSecurityTokenResponse><RequestedSecurityToken/></RequestSecurityTokenResponse>\
+            </RequestSecurityTokenResponseCollection>""";
         assertNull(wsFederationHelper.getRequestSecurityTokenFromResult(wresult));
     }
 

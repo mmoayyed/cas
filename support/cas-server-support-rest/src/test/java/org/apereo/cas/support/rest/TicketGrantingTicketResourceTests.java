@@ -63,6 +63,13 @@ class TicketGrantingTicketResourceTests {
 
     private static final String TICKETS_RESOURCE_URL = "/cas/v1/tickets";
 
+    private static final String TICKET_CREATED_PAGE = """
+        <!DOCTYPE HTML PUBLIC \\"-//IETF//DTD HTML 2.0//EN\\">\
+        <html><head><title>201 CREATED</title></head><body><h1>TGT Created</h1>\
+        <form action="http://localhost/cas/v1/tickets/TGT-1" \
+        method="POST">Service:<input type="text" name="service" value=\"\">\
+        <br><input type="submit" value="Submit"></form></body></html>""";
+
     private static final String USERNAME = "username";
 
     private static final String OTHER_EXCEPTION = "Other exception";
@@ -146,12 +153,6 @@ class TicketGrantingTicketResourceTests {
 
     @Test
     void verifyNormalCreationOfTGT() throws Throwable {
-        val expectedReturnEntityBody = "<!DOCTYPE HTML PUBLIC \\\"-//IETF//DTD HTML 2.0//EN\\\">"
-            + "<html><head><title>201 CREATED</title></head><body><h1>TGT Created</h1>"
-            + "<form action=\"http://localhost/cas/v1/tickets/TGT-1\" "
-            + "method=\"POST\">Service:<input type=\"text\" name=\"service\" value=\"\">"
-            + "<br><input type=\"submit\" value=\"Submit\"></form></body></html>";
-
         configureCasMockToCreateValidTGT();
 
         this.mockMvc.perform(post(TICKETS_RESOURCE_URL)
@@ -160,17 +161,11 @@ class TicketGrantingTicketResourceTests {
             .andExpect(status().isCreated())
             .andExpect(header().string("Location", "http://localhost/cas/v1/tickets/TGT-1"))
             .andExpect(content().contentType(MediaType.TEXT_HTML))
-            .andExpect(content().string(expectedReturnEntityBody));
+            .andExpect(content().string(TICKET_CREATED_PAGE));
     }
 
     @Test
     void defaultCreationOfTGT() throws Throwable {
-        val expectedReturnEntityBody = "<!DOCTYPE HTML PUBLIC \\\"-//IETF//DTD HTML 2.0//EN\\\">"
-            + "<html><head><title>201 CREATED</title></head><body><h1>TGT Created</h1>"
-            + "<form action=\"http://localhost/cas/v1/tickets/TGT-1\" "
-            + "method=\"POST\">Service:<input type=\"text\" name=\"service\" value=\"\">"
-            + "<br><input type=\"submit\" value=\"Submit\"></form></body></html>";
-
         configureCasMockToCreateValidTGT();
         mockMvc.perform(post(TICKETS_RESOURCE_URL)
                 .param(USERNAME, TEST_VALUE)
@@ -179,17 +174,11 @@ class TicketGrantingTicketResourceTests {
             .andExpect(status().isCreated())
             .andExpect(header().string("Location", "http://localhost/cas/v1/tickets/TGT-1"))
             .andExpect(content().contentType(MediaType.TEXT_HTML))
-            .andExpect(content().string(expectedReturnEntityBody));
+            .andExpect(content().string(TICKET_CREATED_PAGE));
     }
 
     @Test
     void verifyHtmlCreationOfTGT() throws Throwable {
-        val expectedReturnEntityBody = "<!DOCTYPE HTML PUBLIC \\\"-//IETF//DTD HTML 2.0//EN\\\">"
-            + "<html><head><title>201 CREATED</title></head><body><h1>TGT Created</h1>"
-            + "<form action=\"http://localhost/cas/v1/tickets/TGT-1\" "
-            + "method=\"POST\">Service:<input type=\"text\" name=\"service\" value=\"\">"
-            + "<br><input type=\"submit\" value=\"Submit\"></form></body></html>";
-
         configureCasMockToCreateValidTGT();
         this.mockMvc.perform(post(TICKETS_RESOURCE_URL)
                 .param(USERNAME, TEST_VALUE)
@@ -198,7 +187,7 @@ class TicketGrantingTicketResourceTests {
             .andExpect(status().isCreated())
             .andExpect(header().string("Location", "http://localhost/cas/v1/tickets/TGT-1"))
             .andExpect(content().contentType(MediaType.TEXT_HTML))
-            .andExpect(content().string(expectedReturnEntityBody));
+            .andExpect(content().string(TICKET_CREATED_PAGE));
     }
 
     @Test

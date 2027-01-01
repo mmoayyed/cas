@@ -27,10 +27,11 @@ class MultiRowJdbcPersonAttributeDaoTests {
 
     private void setUpSchema() throws Exception {
         try (val con = testDataSource.getConnection()) {
-            con.prepareStatement("CREATE TABLE user_table "
-                + "(netid VARCHAR(50), "
-                + "attr_name VARCHAR(50), "
-                + "attr_val VARCHAR(50))").execute();
+            con.prepareStatement("""
+                CREATE TABLE user_table
+                (netid VARCHAR(50),
+                attr_name VARCHAR(50),
+                attr_val VARCHAR(50))""").execute();
             con.prepareStatement("INSERT INTO user_table "
                 + "(netid, attr_name, attr_val) "
                 + "VALUES ('awp9', 'name', 'Andrew')").execute();

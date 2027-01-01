@@ -60,12 +60,13 @@ import static org.junit.jupiter.api.Assertions.*;
 @SpringBootTest(classes = AbstractOpenSamlTests.SharedTestConfiguration.class)
 @AutoConfigureMockMvc
 public abstract class AbstractOpenSamlTests {
-    protected static final String SAML_REQUEST = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>"
-        + "<samlp:AuthnRequest xmlns:samlp=\"urn:oasis:names:tc:SAML:2.0:protocol\" "
-        + "ID=\"5545454455\" Version=\"2.0\" IssueInstant=\"Value\" "
-        + "ProtocolBinding=\"urn:oasis:names.tc:SAML:2.0:bindings:HTTP-Redirect\" "
-        + "ProviderName=\"https://localhost:8443/myRutgers\" "
-        + "AssertionConsumerServiceURL=\"https://localhost:8443/myRutgers\"/>";
+    protected static final String SAML_REQUEST = """
+        <?xml version="1.0" encoding="UTF-8"?>\
+        <samlp:AuthnRequest xmlns:samlp="urn:oasis:names:tc:SAML:2.0:protocol" \
+        ID="5545454455" Version="2.0" IssueInstant="Value" \
+        ProtocolBinding="urn:oasis:names.tc:SAML:2.0:bindings:HTTP-Redirect" \
+        ProviderName="https://localhost:8443/myRutgers" \
+        AssertionConsumerServiceURL="https://localhost:8443/myRutgers"/>""";
 
     @Autowired
     protected ConfigurableApplicationContext applicationContext;
