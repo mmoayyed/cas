@@ -2,6 +2,7 @@ package org.apereo.cas.grouper;
 
 import module java.base;
 import org.apereo.cas.util.MockWebServer;
+import org.apereo.cas.util.serialization.JacksonObjectMapperFactory;
 import edu.internet2.middleware.grouperClient.ws.beans.WsGetGroupsResult;
 import edu.internet2.middleware.grouperClient.ws.beans.WsGetPermissionAssignmentsResults;
 import edu.internet2.middleware.grouperClient.ws.beans.WsGroup;
@@ -86,16 +87,33 @@ class GrouperFacadeTests {
     @Test
     void verifyPermissionAssignments() {
         val facade = new DefaultGrouperFacade();
+        val requests = new ConcurrentLinkedQueue<String>();
         var body = "{ \"" + WsGetPermissionAssignmentsResults.class.getSimpleName() + "\": {}}";
         try (val webServer = new MockWebServer(8080,
             body, Map.of("X-Grouper-success", "T", "X-Grouper-resultCode", "200"), HttpStatus.OK)) {
+            webServer.requestBodyConsumer(requests::add);
             webServer.start();
             val assignments = facade.getPermissionAssignments(GrouperPermissionAssignmentsQuery.builder()
+                .attributeDefinitionName("app:permissions")
+                .roleName("app:administrators")
                 .subjectId("casuser")
                 .build());
             assertNotNull(assignments);
             assertNull(assignments.getWsPermissionAssigns());
         }
+        val request = requests.stream()
+            .map(JacksonObjectMapperFactory.builder().build().toObjectMapper()::readTree)
+            .filter(node -> node.has("WsRestGetPermissionAssignmentsRequest"))
+            .map(node -> node.get("WsRestGetPermissionAssignmentsRequest"))
+            .findFirst()
+            .orElseThrow();
+        val definitions = request.get("wsAttributeDefLookups");
+        assertEquals(1, definitions.size());
+        assertEquals("app:permissions", definitions.get(0).get("name").asString());
+        val roles = request.get("roleLookups");
+        assertNotNull(roles);
+        assertEquals(1, roles.size());
+        assertEquals("app:administrators", roles.get(0).get("groupName").asString());
     }
 }
 

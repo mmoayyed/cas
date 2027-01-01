@@ -7,6 +7,7 @@ import lombok.Getter;
 import lombok.Setter;
 import lombok.extern.slf4j.Slf4j;
 import lombok.val;
+import org.apache.commons.io.IOUtils;
 import org.apache.commons.lang3.StringUtils;
 import org.jooq.lambda.Unchecked;
 import org.springframework.core.io.ByteArrayResource;
@@ -261,6 +262,15 @@ public class MockWebServer implements Closeable {
         this.worker.setRequestLineConsumer(consumer);
     }
 
+    /**
+     * Receives the body of each request, as long as the request announces its length.
+     *
+     * @param consumer the consumer of the request body
+     */
+    public void requestBodyConsumer(final Consumer<String> consumer) {
+        this.worker.setRequestBodyConsumer(consumer);
+    }
+
     public int getRequestCount() {
         return this.worker.getRequestCounter().get();
     }
@@ -344,6 +354,9 @@ public class MockWebServer implements Closeable {
         @Setter
         private Consumer<String> requestLineConsumer;
 
+        @Setter
+        private Consumer<String> requestBodyConsumer;
+
         @Getter
         private final AtomicInteger requestCounter = new AtomicInteger(0);
 
@@ -420,6 +433,10 @@ public class MockWebServer implements Closeable {
                     LOGGER.debug("Headers are [{}]", givenHeaders);
                     if (headersConsumer != null) {
                         headersConsumer.accept(givenHeaders);
+                    }
+                    if (requestBodyConsumer != null) {
+                        val content = new char[Integer.parseInt(givenHeaders.getOrDefault(HttpHeaders.CONTENT_LENGTH, "0"))];
+                        requestBodyConsumer.accept(new String(content, 0, IOUtils.read(in, content)));
                     }
 
                     requestCounter.incrementAndGet();
