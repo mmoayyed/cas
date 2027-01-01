@@ -58,11 +58,11 @@ public class LogoutAction extends AbstractLogoutAction {
             .filter(Objects::nonNull)
             .ifPresent(logoutResponse -> {
                 LOGGER.debug("Logout response is [{}]", logoutResponse);
-                logoutResponse.getService().ifPresent(service -> WebUtils.putServiceIntoFlowScope(requestContext, service));
-                logoutResponse.getLogoutRedirectUrl().ifPresent(url -> WebUtils.putLogoutRedirectUrl(requestContext, url));
-                logoutResponse.getLogoutPostUrl().ifPresent(url -> WebUtils.putLogoutPostUrl(requestContext, url));
-                if (!logoutResponse.getLogoutPostData().isEmpty()) {
-                    WebUtils.putLogoutPostData(requestContext, logoutResponse.getLogoutPostData());
+                logoutResponse.service().ifPresent(service -> WebUtils.putServiceIntoFlowScope(requestContext, service));
+                logoutResponse.logoutRedirectUrl().ifPresent(url -> WebUtils.putLogoutRedirectUrl(requestContext, url));
+                logoutResponse.logoutPostUrl().ifPresent(url -> WebUtils.putLogoutPostUrl(requestContext, url));
+                if (!logoutResponse.logoutPostData().isEmpty()) {
+                    WebUtils.putLogoutPostData(requestContext, logoutResponse.logoutPostData());
                 }
             });
         

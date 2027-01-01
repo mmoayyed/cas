@@ -164,8 +164,8 @@ public class GitServiceRegistry extends AbstractServiceRegistry {
     private List<RegisteredService> parseGitObjectContentIntoRegisteredService(final GitRepository.GitObject obj) {
         return this.registeredServiceSerializers
             .stream()
-            .filter(s -> s.supports(obj.getContent()))
-            .map(s -> s.load(new StringReader(obj.getContent())))
+            .filter(s -> s.supports(obj.content()))
+            .map(s -> s.load(new StringReader(obj.content())))
             .filter(Objects::nonNull)
             .flatMap(Collection::stream)
             .collect(Collectors.toList());

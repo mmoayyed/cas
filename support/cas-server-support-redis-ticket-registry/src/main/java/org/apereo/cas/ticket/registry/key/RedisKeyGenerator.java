@@ -6,8 +6,7 @@ import org.apereo.cas.ticket.TicketCatalog;
 import org.apereo.cas.util.DigestUtils;
 import org.apereo.cas.util.EncodingUtils;
 import com.google.common.base.Splitter;
-import lombok.Getter;
-import lombok.SuperBuilder;
+import lombok.Builder;
 import lombok.val;
 import org.apache.commons.lang3.StringUtils;
 import org.springframework.util.Assert;
@@ -176,15 +175,8 @@ public interface RedisKeyGenerator {
         return forPrefixAndId("*", "*");
     }
     
-    @SuperBuilder
-    @Getter
-    class RedisCompositeKey {
-        private final String namespace;
-
-        private final String prefix;
-
-        private final String id;
-
+    @Builder
+    record RedisCompositeKey(String namespace, String prefix, String id) {
         @Override
         public String toString() {
             var pattern = StringUtils.EMPTY;

@@ -38,7 +38,7 @@ class DefaultMultifactorAuthenticationContextValidatorTests {
         val result = v.validate(
             MultifactorAuthenticationTestUtils.getAuthentication("casuser"),
             "invalid-context", Optional.of(MultifactorAuthenticationTestUtils.getRegisteredService()));
-        assertFalse(result.isSuccess());
+        assertFalse(result.success());
     }
 
     @Test
@@ -50,7 +50,7 @@ class DefaultMultifactorAuthenticationContextValidatorTests {
             MultifactorAuthenticationTestUtils.getAuthentication("casuser"),
             "invalid-context",
             Optional.of(MultifactorAuthenticationTestUtils.getRegisteredService()));
-        assertFalse(result.isSuccess());
+        assertFalse(result.success());
     }
 
     @Test
@@ -63,7 +63,7 @@ class DefaultMultifactorAuthenticationContextValidatorTests {
             CollectionUtils.wrap("authn_method", List.of("mfa-dummy")));
         val result = v.validate(authentication,
             "mfa-dummy", Optional.of(MultifactorAuthenticationTestUtils.getRegisteredService()));
-        assertTrue(result.isSuccess());
+        assertTrue(result.success());
     }
 
     @Test
@@ -95,7 +95,7 @@ class DefaultMultifactorAuthenticationContextValidatorTests {
             CollectionUtils.wrap("authn_method", List.of(provider2.getId())));
         val result = v.validate(authentication, provider2.getId(),
             Optional.of(MultifactorAuthenticationTestUtils.getRegisteredService()));
-        assertTrue(result.isSuccess());
+        assertTrue(result.success());
     }
 
     @Test
@@ -108,7 +108,7 @@ class DefaultMultifactorAuthenticationContextValidatorTests {
             CollectionUtils.wrap("authn_method", List.of("mfa-other"), "trusted_authn", List.of("mfa-dummy")));
         val result = v.validate(authentication,
             "mfa-dummy", Optional.of(MultifactorAuthenticationTestUtils.getRegisteredService()));
-        assertTrue(result.isSuccess());
+        assertTrue(result.success());
     }
 
     @Test
@@ -121,13 +121,13 @@ class DefaultMultifactorAuthenticationContextValidatorTests {
             CollectionUtils.wrap("authn_method", List.of("mfa-other")));
         var result = v.validate(authentication,
             "mfa-dummy", Optional.of(MultifactorAuthenticationTestUtils.getRegisteredService()));
-        assertFalse(result.isSuccess());
+        assertFalse(result.success());
 
         val otherProvider = new TestMultifactorAuthenticationProvider();
         otherProvider.setId("mfa-other");
         TestMultifactorAuthenticationProvider.registerProviderIntoApplicationContext(applicationContext, otherProvider);
         result = v.validate(authentication,
             "mfa-dummy", Optional.of(MultifactorAuthenticationTestUtils.getRegisteredService()));
-        assertTrue(result.isSuccess());
+        assertTrue(result.success());
     }
 }

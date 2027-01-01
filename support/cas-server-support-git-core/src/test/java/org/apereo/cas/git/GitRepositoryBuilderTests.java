@@ -119,7 +119,7 @@ class GitRepositoryBuilderTests {
         try (val git = Git.open(clone.toFile())) {
             assertEquals(Constants.R_HEADS + "main", git.getRepository().getFullBranch());
             git.checkout().setName(Constants.R_TAGS + "main").call();
-            val paths = repository.getObjectsInRepository().stream().map(GitRepository.GitObject::getPath).toList();
+            val paths = repository.getObjectsInRepository().stream().map(GitRepository.GitObject::path).toList();
             assertEquals(List.of("branch.txt"), paths);
         } finally {
             repository.destroy();
@@ -130,7 +130,7 @@ class GitRepositoryBuilderTests {
         try (val git = Git.open(clone.toFile())) {
             assertEquals(Constants.R_HEADS + "other", git.getRepository().getFullBranch());
             assertEquals(Constants.R_HEADS + "other", git.getRepository().getConfig().getString("branch", "other", "merge"));
-            val paths = otherRepository.getObjectsInRepository().stream().map(GitRepository.GitObject::getPath).toList();
+            val paths = otherRepository.getObjectsInRepository().stream().map(GitRepository.GitObject::path).toList();
             assertEquals(List.of("branch.txt"), paths);
         } finally {
             otherRepository.destroy();
@@ -159,7 +159,7 @@ class GitRepositoryBuilderTests {
         }
         val reopened = GitRepositoryBuilder.newInstance(props).build();
         try {
-            val paths = reopened.getObjectsInRepository().stream().map(GitRepository.GitObject::getPath).toList();
+            val paths = reopened.getObjectsInRepository().stream().map(GitRepository.GitObject::path).toList();
             assertEquals(List.of("service.json"), paths);
         } finally {
             reopened.destroy();
@@ -216,7 +216,7 @@ class GitRepositoryBuilderTests {
         val repository = GitRepositoryBuilder.newInstance(props).build();
         try (val git = Git.open(clone.toFile())) {
             assertEquals(Constants.R_HEADS + "main", git.getRepository().getFullBranch());
-            assertTrue(repository.getObjectsInRepository().stream().noneMatch(object -> "tagged.json".equals(object.getPath())));
+            assertTrue(repository.getObjectsInRepository().stream().noneMatch(object -> "tagged.json".equals(object.path())));
             assertFalse(Files.exists(clone.resolve("tagged.json")));
         } finally {
             repository.destroy();

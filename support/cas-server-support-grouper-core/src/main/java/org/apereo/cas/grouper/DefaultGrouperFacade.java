@@ -47,16 +47,16 @@ public class DefaultGrouperFacade implements GrouperFacade {
     @Override
     public WsGetPermissionAssignmentsResults getPermissionAssignments(final GrouperPermissionAssignmentsQuery query) {
         val gcGetPermissionAssignments = new GcGetPermissionAssignments();
-        FunctionUtils.doIfNotBlank(query.getAttributeDefinitionName(), gcGetPermissionAssignments::addAttributeDefName);
-        FunctionUtils.doIfNotBlank(query.getRoleName(), gcGetPermissionAssignments::addAttributeDefName);
-        FunctionUtils.doIfNotBlank(query.getRoleUuid(), gcGetPermissionAssignments::addRoleUuid);
-        FunctionUtils.doIfNotBlank(query.getSubjectAttributeName(), gcGetPermissionAssignments::addSubjectAttributeName);
+        FunctionUtils.doIfNotBlank(query.attributeDefinitionName(), gcGetPermissionAssignments::addAttributeDefName);
+        FunctionUtils.doIfNotBlank(query.roleName(), gcGetPermissionAssignments::addAttributeDefName);
+        FunctionUtils.doIfNotBlank(query.roleUuid(), gcGetPermissionAssignments::addRoleUuid);
+        FunctionUtils.doIfNotBlank(query.subjectAttributeName(), gcGetPermissionAssignments::addSubjectAttributeName);
 
-        if (StringUtils.isNotBlank(query.getSubjectId()) || StringUtils.isNotBlank(query.getSubjectIdentifier())) {
+        if (StringUtils.isNotBlank(query.subjectId()) || StringUtils.isNotBlank(query.subjectIdentifier())) {
             val wsSubjectLookup = new WsSubjectLookup();
-            wsSubjectLookup.setSubjectId(query.getSubjectId());
-            wsSubjectLookup.setSubjectIdentifier(query.getSubjectIdentifier());
-            wsSubjectLookup.setSubjectSourceId(query.getSubjectSourceId());
+            wsSubjectLookup.setSubjectId(query.subjectId());
+            wsSubjectLookup.setSubjectIdentifier(query.subjectIdentifier());
+            wsSubjectLookup.setSubjectSourceId(query.subjectSourceId());
             gcGetPermissionAssignments.addSubjectLookup(wsSubjectLookup);
         }
 

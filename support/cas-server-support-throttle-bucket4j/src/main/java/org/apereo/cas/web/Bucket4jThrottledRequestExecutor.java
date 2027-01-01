@@ -35,11 +35,11 @@ public class Bucket4jThrottledRequestExecutor implements ThrottledRequestExecuto
         if (clientInfo != null) {
             val remoteAddress = clientInfo.getClientIpAddress();
             val result = bucketConsumer.consume(remoteAddress);
-            result.getHeaders().forEach(response::addHeader);
-            if (!result.isConsumed()) {
-                response.setHeader(HttpHeaders.RETRY_AFTER, String.valueOf(Math.max(1L, result.getRetryAfterSeconds())));
+            result.headers().forEach(response::addHeader);
+            if (!result.consumed()) {
+                response.setHeader(HttpHeaders.RETRY_AFTER, String.valueOf(Math.max(1L, result.retryAfterSeconds())));
             }
-            return !result.isConsumed();
+            return !result.consumed();
         }
         return false;
     }

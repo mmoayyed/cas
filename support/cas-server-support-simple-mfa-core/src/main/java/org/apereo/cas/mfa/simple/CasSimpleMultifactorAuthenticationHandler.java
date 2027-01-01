@@ -94,7 +94,7 @@ public class CasSimpleMultifactorAuthenticationHandler extends AbstractPreAndPos
      * @throws FailedLoginException when the user has no attempts left for now
      */
     private void ensureAttemptIsAllowed(final Principal principal) throws FailedLoginException {
-        if (!bucketConsumer.consume(principal.getId()).isConsumed()) {
+        if (!bucketConsumer.consume(principal.getId()).consumed()) {
             throw new FailedLoginException("Validation attempt for principal " + principal.getId() + " is throttled");
         }
     }

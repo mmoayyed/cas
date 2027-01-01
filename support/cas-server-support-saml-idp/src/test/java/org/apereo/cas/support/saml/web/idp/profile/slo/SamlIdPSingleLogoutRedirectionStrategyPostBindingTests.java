@@ -68,7 +68,7 @@ class SamlIdPSingleLogoutRedirectionStrategyPostBindingTests extends BaseSamlIdP
 
         val logoutResponse = samlIdPSingleLogoutRedirectionStrategy.handle(request, response);
         assertNull(WebUtils.getLogoutRedirectUrl(request, String.class));
-        assertFalse(logoutResponse.getLogoutPostData().isEmpty());
-        assertTrue(logoutResponse.getLogoutPostUrl().isPresent());
+        assertFalse(logoutResponse.logoutPostData().isEmpty());
+        assertTrue(logoutResponse.logoutPostUrl().isPresent());
     }
 }

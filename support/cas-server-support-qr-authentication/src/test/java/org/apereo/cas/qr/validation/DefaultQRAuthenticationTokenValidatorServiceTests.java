@@ -214,7 +214,7 @@ class DefaultQRAuthenticationTokenValidatorServiceTests {
             .deviceId(deviceId)
             .build();
         val res = qrAuthenticationTokenValidatorService.validate(request);
-        assertNotNull(res.getAuthentication());
+        assertNotNull(res.authentication());
     }
 
     @Test

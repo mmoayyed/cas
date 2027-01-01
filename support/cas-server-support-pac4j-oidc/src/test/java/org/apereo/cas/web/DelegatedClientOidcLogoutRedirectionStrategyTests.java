@@ -76,8 +76,8 @@ class DelegatedClientOidcLogoutRedirectionStrategyTests {
         DelegationWebflowUtils.putDelegatedAuthenticationLogoutRequest(request, logoutRequest);
         val result = delegatedOidcLogoutRedirectionStrategy.handle(request, response);
         assertNotNull(result);
-        assertTrue(result.getLogoutRedirectUrl().isPresent());
-        assertEquals(location, result.getLogoutRedirectUrl().get());
+        assertTrue(result.logoutRedirectUrl().isPresent());
+        assertEquals(location, result.logoutRedirectUrl().get());
     }
 
     @Test
@@ -93,7 +93,7 @@ class DelegatedClientOidcLogoutRedirectionStrategyTests {
         DelegationWebflowUtils.putDelegatedAuthenticationLogoutRequest(request, logoutRequest);
         val result = delegatedOidcLogoutRedirectionStrategy.handle(request, response);
         assertNotNull(result);
-        assertTrue(result.getLogoutRedirectUrl().isEmpty());
+        assertTrue(result.logoutRedirectUrl().isEmpty());
     }
 
     @Test
@@ -110,7 +110,7 @@ class DelegatedClientOidcLogoutRedirectionStrategyTests {
         
         val result = delegatedOidcLogoutRedirectionStrategy.handle(request, response);
         assertNotNull(result);
-        assertTrue(result.getLogoutRedirectUrl().isEmpty());
+        assertTrue(result.logoutRedirectUrl().isEmpty());
     }
 
     @Test
@@ -126,8 +126,8 @@ class DelegatedClientOidcLogoutRedirectionStrategyTests {
         DelegationWebflowUtils.putDelegatedAuthenticationLogoutRequest(request, logoutRequest);
         val result = delegatedOidcLogoutRedirectionStrategy.handle(request, response);
         assertNotNull(result);
-        assertTrue(result.getService().isPresent());
-        assertEquals("https://app.example.org", result.getService().get().getId());
+        assertTrue(result.service().isPresent());
+        assertEquals("https://app.example.org", result.service().get().getId());
     }
 
     @Test
@@ -141,7 +141,7 @@ class DelegatedClientOidcLogoutRedirectionStrategyTests {
         DelegationWebflowUtils.putDelegatedAuthenticationLogoutRequest(request, logoutRequest);
         val result = delegatedOidcLogoutRedirectionStrategy.handle(request, response);
         assertNotNull(result);
-        assertTrue(result.getService().isEmpty());
-        assertTrue(result.getLogoutRedirectUrl().isEmpty());
+        assertTrue(result.service().isEmpty());
+        assertTrue(result.logoutRedirectUrl().isEmpty());
     }
 }

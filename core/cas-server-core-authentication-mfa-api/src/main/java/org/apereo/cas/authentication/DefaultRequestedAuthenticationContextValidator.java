@@ -127,12 +127,12 @@ public class DefaultRequestedAuthenticationContextValidator implements Requested
             .sorted(Comparator.comparingInt(MultifactorAuthenticationProvider::getOrder))
             .map(provider -> authenticationContextValidator.validate(authentication, provider.getId(),
                 Optional.ofNullable(registeredService)))
-            .filter(MultifactorAuthenticationContextValidationResult::isSuccess)
+            .filter(MultifactorAuthenticationContextValidationResult::success)
             .findAny()
             .map(result -> AuthenticationContextValidationResult
                 .builder()
-                .success(result.isSuccess())
-                .contextId(result.getProvider().map(MultifactorAuthenticationProvider::getId))
+                .success(result.success())
+                .contextId(result.provider().map(MultifactorAuthenticationProvider::getId))
                 .build())
             .map(AuthenticationContextValidationResult.class::cast)
             .orElseGet(() -> {

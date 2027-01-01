@@ -1422,7 +1422,11 @@ The [MCP server](../installation/Admin-MCP-Server.html) offers more tools, promp
   whose name has an underscore in the cluster view of the
   [Pulsar ticket registry](../ticketing/Pulsar-Ticket-Registry.html).
 - {: .changed data-area="project"} Internal cleanup replaces older Java constructs with current language features, with no
-  intended change in behavior.
+  intended change in behavior. Several small request and result types that
+  [custom extensions](../configuration/Configuration-Management-Extensions.html) may receive, such as the one given to a
+  custom identity provider [discovery](../integration/Delegate-Authentication-DiscoverySelection.html) strategy or returned
+  by a logout redirect strategy, are now Java records: such code must call `userId()` rather than `getUserId()`, for
+  example, and be compiled again.
 - {: .changed data-area="project"} Pull requests to CAS carry an *AI Disclosure* block and ask the contributor to confirm,
   as a person, that they built, tested and read the change. Pull requests that look like unverified agent output are
   labeled for human verification with one explanatory comment. See

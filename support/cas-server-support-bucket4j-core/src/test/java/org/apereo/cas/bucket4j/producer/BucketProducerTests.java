@@ -33,7 +33,7 @@ class BucketProducerTests {
             .setRefillStrategy(Bucket4jBandwidthLimitProperties.BandwidthRefillStrategies.INTERVALLY);
         val props = new Bucket4jThrottleProperties().setBandwidth(List.of(limit1, limit2));
         val producer = new DefaultBucketConsumer(new InMemoryBucketStore(props), props);
-        assertTrue(producer.consume(UUID.randomUUID().toString()).isConsumed());
+        assertTrue(producer.consume(UUID.randomUUID().toString()).consumed());
     }
 
     @Test
@@ -46,7 +46,7 @@ class BucketProducerTests {
         val store = mock(BucketStore.class);
         when(store.obtainBucket(anyString())).thenReturn(null);
         val producer = new DefaultBucketConsumer(store, props);
-        assertFalse(producer.consume(UUID.randomUUID().toString()).isConsumed());
+        assertFalse(producer.consume(UUID.randomUUID().toString()).consumed());
     }
 
     /**

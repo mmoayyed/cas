@@ -114,7 +114,7 @@ class SamlIdPSingleLogoutRedirectionStrategyTests {
             }
             val logoutResponse = samlIdPSingleLogoutRedirectionStrategy.handle(context.getHttpServletRequest(), context.getHttpServletResponse());
             assertNotNull(WebUtils.getLogoutRedirectUrl(context.getHttpServletRequest(), String.class));
-            assertTrue(logoutResponse.getLogoutRedirectUrl().isPresent());
+            assertTrue(logoutResponse.logoutRedirectUrl().isPresent());
         }
 
         @Test
@@ -174,7 +174,7 @@ class SamlIdPSingleLogoutRedirectionStrategyTests {
             assertNotNull(samlIdPSingleLogoutRedirectionStrategy.getName());
             val logoutResponse = samlIdPSingleLogoutRedirectionStrategy.handle(context.getHttpServletRequest(), context.getHttpServletResponse());
             assertNull(WebUtils.getLogoutRedirectUrl(context.getHttpServletRequest(), String.class));
-            assertTrue(logoutResponse.getLogoutRedirectUrl().isEmpty());
+            assertTrue(logoutResponse.logoutRedirectUrl().isEmpty());
         }
     }
 }

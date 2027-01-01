@@ -42,7 +42,7 @@ public class DefaultRedisTicketRegistryMessagePublisher implements RedisTicketRe
     public void deleteByKey(final String redisKey) {
         if (redisKey != null) {
             val compositeKey = RedisKeyGenerator.parse(redisKey);
-            val redisKeyGenerator = redisKeyGeneratorFactory.getRedisKeyGenerator(compositeKey.getPrefix()).orElseThrow();
+            val redisKeyGenerator = redisKeyGeneratorFactory.getRedisKeyGenerator(compositeKey.prefix()).orElseThrow();
             val rawKey = redisKeyGenerator.rawKey(redisKey);
             val payload = getRedisMessagePayload(RedisMessagePayload.RedisMessageTypes.DELETE)
                 .withRedisKey(redisKey).withCacheKey(rawKey);

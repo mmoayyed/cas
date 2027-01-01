@@ -2,20 +2,17 @@ package org.apereo.cas.qr.validation;
 
 import module java.base;
 import org.apereo.cas.authentication.Authentication;
-import lombok.Getter;
-import lombok.SuperBuilder;
+import lombok.Builder;
 
 /**
  * This is {@link QRAuthenticationTokenValidationResult}.
  *
  * @author Misagh Moayyed
+ * @param authentication the authentication linked to the token
  * @since 6.3.0
  */
-@Getter
-@SuperBuilder
-public class QRAuthenticationTokenValidationResult implements Serializable {
+@Builder
+public record QRAuthenticationTokenValidationResult(Authentication authentication) implements Serializable {
     @Serial
     private static final long serialVersionUID = -2010576443419962855L;
-
-    private final Authentication authentication;
 }

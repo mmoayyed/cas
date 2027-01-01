@@ -51,8 +51,8 @@ public class CasSimpleMultifactorUpdateEmailAction extends AbstractMultifactorAu
         val response = WebUtils.getHttpServletResponseFromExternalWebflowContext(requestContext);
         val authentication = WebUtils.getAuthentication(requestContext);
         val result = bucketConsumer.consume(getThrottledRequestKeyFor(authentication, requestContext));
-        result.getHeaders().forEach(response::addHeader);
-        return result.isConsumed() ? super.doPreExecute(requestContext) : error();
+        result.headers().forEach(response::addHeader);
+        return result.consumed() ? super.doPreExecute(requestContext) : error();
     }
 
     @Override

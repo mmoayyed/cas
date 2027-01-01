@@ -72,9 +72,9 @@ class DefaultRedisKeyGeneratorTests {
         assertThrows(IllegalArgumentException.class, () -> RedisKeyGenerator.parse(id));
 
         val parsed = RedisKeyGenerator.parse(ticketKey);
-        assertEquals(generator.getNamespace(), parsed.getNamespace());
-        assertEquals(generator.getPrefix(), parsed.getPrefix());
-        assertEquals(id, parsed.getId());
+        assertEquals(generator.getNamespace(), parsed.namespace());
+        assertEquals(generator.getPrefix(), parsed.prefix());
+        assertEquals(id, parsed.id());
     }
 
     @Test
@@ -87,7 +87,7 @@ class DefaultRedisKeyGeneratorTests {
         assertTrue(principalKey.startsWith(generator.getNamespace()));
         assertTrue(principalKey.endsWith(id));
         val parsed = RedisKeyGenerator.parse(principalKey);
-        assertEquals(generator.getNamespace(), parsed.getNamespace());
-        assertEquals(id, parsed.getId());
+        assertEquals(generator.getNamespace(), parsed.namespace());
+        assertEquals(id, parsed.id());
     }
 }

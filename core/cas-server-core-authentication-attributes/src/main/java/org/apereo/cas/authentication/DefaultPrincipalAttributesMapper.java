@@ -43,21 +43,21 @@ public class DefaultPrincipalAttributesMapper implements PrincipalAttributesMapp
 
     private static Map<String, List<Object>> mapSimpleSingleAttributeDefinition(final AttributeMappingRequest request) {
         val attributesToRelease = new TreeMap<String, List<Object>>(String.CASE_INSENSITIVE_ORDER);
-        if (request.getAttributeValue() != null && !request.getAttributeValue().isEmpty()) {
+        if (!request.attributeValue().isEmpty()) {
             LOGGER.debug("Found attribute [{}] in the list of allowed attributes, mapped to the name [{}]",
-                request.getAttributeName(), request.getMappedAttributeName());
-            val values = CollectionUtils.toCollection(request.getAttributeValue(), ArrayList.class);
-            attributesToRelease.put(request.getMappedAttributeName(), values);
-        } else if (request.getResolvedAttributes().containsKey(request.getMappedAttributeName())) {
-            val mappedValue = request.getResolvedAttributes().get(request.getMappedAttributeName());
-            LOGGER.debug("Reusing existing already-remapped attribute [{}] with value [{}]", request.getMappedAttributeName(), mappedValue);
-            attributesToRelease.put(request.getMappedAttributeName(), mappedValue);
+                request.attributeName(), request.mappedAttributeName());
+            val values = CollectionUtils.toCollection(request.attributeValue(), ArrayList.class);
+            attributesToRelease.put(request.mappedAttributeName(), values);
+        } else if (request.resolvedAttributes().containsKey(request.mappedAttributeName())) {
+            val mappedValue = request.resolvedAttributes().get(request.mappedAttributeName());
+            LOGGER.debug("Reusing existing already-remapped attribute [{}] with value [{}]", request.mappedAttributeName(), mappedValue);
+            attributesToRelease.put(request.mappedAttributeName(), mappedValue);
         } else {
             LOGGER.warn("Could not find value for mapped attribute [{}] that is based off of [{}] in the allowed attributes list. "
                         + "Ensure the original attribute [{}] is retrieved and contains at least a single value. Attribute [{}] "
                         + "will and can not be released without the presence of a value.",
-                request.getMappedAttributeName(), request.getAttributeName(),
-                request.getAttributeName(), request.getMappedAttributeName());
+                request.mappedAttributeName(), request.attributeName(),
+                request.attributeName(), request.mappedAttributeName());
         }
         return attributesToRelease;
     }
@@ -84,13 +84,13 @@ public class DefaultPrincipalAttributesMapper implements PrincipalAttributesMapp
         val scriptFactoryInstance = ExecutableCompiledScriptFactory.findExecutableCompiledScriptFactory();
         if (scriptFactoryInstance.isPresent()) {
             val scriptFactory = scriptFactoryInstance.get();
-            if (scriptFactory.isInlineScript(request.getMappedAttributeName())) {
-                val inlineGroovy = scriptFactory.getInlineScript(request.getMappedAttributeName()).orElseThrow();
-                return fetchAttributeValueAsInlineGroovyScript(request.getAttributeName(), request.getResolvedAttributes(), inlineGroovy);
+            if (scriptFactory.isInlineScript(request.mappedAttributeName())) {
+                val inlineGroovy = scriptFactory.getInlineScript(request.mappedAttributeName()).orElseThrow();
+                return fetchAttributeValueAsInlineGroovyScript(request.attributeName(), request.resolvedAttributes(), inlineGroovy);
             }
-            if (scriptFactory.isExternalScript(request.getMappedAttributeName())) {
-                val file = scriptFactory.getExternalScript(request.getMappedAttributeName()).orElseThrow();
-                return fetchAttributeValueFromExternalGroovyScript(request.getAttributeName(), request.getResolvedAttributes(), file);
+            if (scriptFactory.isExternalScript(request.mappedAttributeName())) {
+                val file = scriptFactory.getExternalScript(request.mappedAttributeName()).orElseThrow();
+                return fetchAttributeValueFromExternalGroovyScript(request.attributeName(), request.resolvedAttributes(), file);
             }
         }
         return mapSimpleSingleAttributeDefinition(request);

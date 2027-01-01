@@ -13,11 +13,11 @@ import org.apereo.cas.util.spring.SpringExpressionLanguageValueResolver;
 import com.fasterxml.jackson.annotation.JsonIgnore;
 import com.fasterxml.jackson.annotation.JsonTypeInfo;
 import lombok.AllArgsConstructor;
+import lombok.Builder;
 import lombok.EqualsAndHashCode;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
-import lombok.SuperBuilder;
 import lombok.ToString;
 import lombok.experimental.Accessors;
 import lombok.extern.slf4j.Slf4j;
@@ -123,15 +123,8 @@ public class OpenFGAAuthorizationPolicy implements ResourceAuthorizationPolicy {
             .build();
     }
 
-    @SuperBuilder
-    @Getter
-    private static final class AuthorizationRequestEntity {
-        private final String user;
-
-        private final String relation;
-
-        private final String object;
-
+    @Builder
+    private record AuthorizationRequestEntity(String user, String relation, String object) {
         @JsonIgnore
         String toJson() {
             return MAPPER.writeValueAsString(Map.of("tuple_key", this));

@@ -137,9 +137,9 @@ public class RankedMultifactorAuthenticationProviderWebflowEventResolver extends
 
         LOGGER.trace("Validating authentication context for event [{}] and service [{}]", id, registeredService);
         val result = authenticationContextValidator.validate(authentication, id, Optional.of(registeredService));
-        val validatedProvider = result.getProvider();
+        val validatedProvider = result.provider();
 
-        if (result.isSuccess()) {
+        if (result.success()) {
             if (registeredService.getMultifactorAuthenticationPolicy().isForceExecution() && validatedProvider.isPresent()) {
                 val provider = validatedProvider.get();
                 LOGGER.trace("Multifactor authentication policy for [{}] is set to force execution for [{}]", registeredService, provider);

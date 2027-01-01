@@ -67,7 +67,7 @@ public class DefaultDelegatedAuthenticationDynamicDiscoveryProviderLocator imple
     }
 
     protected Principal resolvePrincipal(final DynamicDiscoveryProviderRequest request) throws Throwable {
-        val userId = request.getUserId();
+        val userId = request.userId();
         val resolvedPrincipal = principalResolver.resolve(new BasicIdentifiableCredential(userId));
 
         if (resolvedPrincipal instanceof NullPrincipal) {

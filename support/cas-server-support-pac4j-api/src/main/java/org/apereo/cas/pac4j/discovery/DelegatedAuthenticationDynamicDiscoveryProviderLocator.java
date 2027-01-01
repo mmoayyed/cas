@@ -1,8 +1,7 @@
 package org.apereo.cas.pac4j.discovery;
 
 import module java.base;
-import lombok.Getter;
-import lombok.SuperBuilder;
+import lombok.Builder;
 import org.pac4j.core.client.IndirectClient;
 import org.pac4j.core.context.WebContext;
 
@@ -31,9 +30,7 @@ public interface DelegatedAuthenticationDynamicDiscoveryProviderLocator {
      */
     Optional<IndirectClient> locate(DynamicDiscoveryProviderRequest request, WebContext webContext) throws Throwable;
 
-    @SuperBuilder
-    @Getter
-    class DynamicDiscoveryProviderRequest {
-        private final String userId;
+    @Builder
+    record DynamicDiscoveryProviderRequest(String userId) {
     }
 }

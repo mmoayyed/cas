@@ -20,7 +20,7 @@ class QRAuthenticationTokenValidationResultTests {
         val result = QRAuthenticationTokenValidationResult.builder()
             .authentication(RegisteredServiceTestUtils.getAuthentication())
             .build();
-        assertNotNull(result.getAuthentication());
+        assertNotNull(result.authentication());
     }
 
 }

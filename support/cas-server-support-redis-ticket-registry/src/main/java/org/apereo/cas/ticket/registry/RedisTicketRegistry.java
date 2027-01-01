@@ -378,7 +378,7 @@ public class RedisTicketRegistry extends AbstractTicketRegistry implements Clean
                 .stream()
                 .map(redisKey -> {
                     val compositeKey = RedisKeyGenerator.parse(redisKey);
-                    val redisKeyGenerator = redisKeyGeneratorFactory.getRedisKeyGenerator(compositeKey.getPrefix()).orElseThrow();
+                    val redisKeyGenerator = redisKeyGeneratorFactory.getRedisKeyGenerator(compositeKey.prefix()).orElseThrow();
                     return new RedisTicketToDelete(redisKey, redisKeyGenerator.rawKey(redisKey));
                 })
                 .toList();
@@ -729,7 +729,7 @@ public class RedisTicketRegistry extends AbstractTicketRegistry implements Clean
 
     private static String ticketPrefixOf(final String redisKey) {
         try {
-            return StringUtils.defaultIfBlank(RedisKeyGenerator.parse(redisKey).getPrefix(), "UNKNOWN");
+            return StringUtils.defaultIfBlank(RedisKeyGenerator.parse(redisKey).prefix(), "UNKNOWN");
         } catch (final IllegalArgumentException e) {
             LOGGER.trace("Ticket key [{}] has no prefix: [{}]", redisKey, e.getMessage());
             return "UNKNOWN";
@@ -786,7 +786,7 @@ public class RedisTicketRegistry extends AbstractTicketRegistry implements Clean
         IntStream.range(0, redisKeys.size()).forEach(index -> {
             val redisKey = redisKeys.get(index);
             val compositeKey = RedisKeyGenerator.parse(redisKey);
-            val cacheKey = redisKeyGeneratorFactory.getRedisKeyGenerator(compositeKey.getPrefix()).orElseThrow().rawKey(redisKey);
+            val cacheKey = redisKeyGeneratorFactory.getRedisKeyGenerator(compositeKey.prefix()).orElseThrow().rawKey(redisKey);
             Optional.ofNullable(cache)
                 .map(localCache -> localCache.getIfPresent(cacheKey))
                 .ifPresentOrElse(ticket -> tickets[index] = ticket, () -> missing.add(index));

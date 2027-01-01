@@ -41,7 +41,7 @@ public class DefaultQRAuthenticationTokenValidatorService implements QRAuthentic
      */
     @Override
     public QRAuthenticationTokenValidationResult validate(final QRAuthenticationTokenValidationRequest request) {
-        val claims = Optional.ofNullable(jwtBuilder.unpack(request.getRegisteredService(), request.getToken()))
+        val claims = Optional.ofNullable(jwtBuilder.unpack(request.registeredService(), request.token()))
             .orElseThrow(() -> new AuthenticationException("QR token cannot be verified"));
         LOGGER.trace("Unpacked QR token for [{}]", claims.getSubject());
 
@@ -69,13 +69,13 @@ public class DefaultQRAuthenticationTokenValidatorService implements QRAuthentic
         }
 
         val tokenDeviceId = FunctionUtils.doUnchecked(() -> claims.getStringClaim(QRAuthenticationConstants.QR_AUTHENTICATION_DEVICE_ID));
-        if (!Strings.CI.equals(tokenDeviceId, request.getDeviceId())) {
-            LOGGER.warn("Request device identifier [{}] does not match the token's identifier: [{}]", request.getDeviceId(), tokenDeviceId);
+        if (!Strings.CI.equals(tokenDeviceId, request.deviceId())) {
+            LOGGER.warn("Request device identifier [{}] does not match the token's identifier: [{}]", request.deviceId(), tokenDeviceId);
             throw new AuthenticationException("Request is assigned an invalid device identifier");
         }
 
-        if (!deviceRepository.isAuthorizedDeviceFor(request.getDeviceId(), claims.getSubject())) {
-            val message = "Token is not authorized for device identifier [%s]".formatted(request.getDeviceId());
+        if (!deviceRepository.isAuthorizedDeviceFor(request.deviceId(), claims.getSubject())) {
+            val message = "Token is not authorized for device identifier [%s]".formatted(request.deviceId());
             throw new AuthenticationException(message);
         }
 

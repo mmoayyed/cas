@@ -16,7 +16,6 @@ import lombok.EqualsAndHashCode;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
-import lombok.SuperBuilder;
 import lombok.ToString;
 import lombok.experimental.Accessors;
 import lombok.extern.slf4j.Slf4j;
@@ -105,19 +104,9 @@ public class OpenPolicyAgentRegisteredServiceAccessStrategy extends BaseRegister
         return false;
     }
 
-    @SuperBuilder
-    @Getter
-    private static final class AuthorizationRequestEntity {
-        private final String principal;
-
-        private final String service;
-
-        @Builder.Default
-        private final Map<String, List<Object>> attributes = new HashMap<>();
-
-        @Builder.Default
-        private final Map<String, Object> context = new HashMap<>();
-
+    @Builder
+    private record AuthorizationRequestEntity(String principal, String service, Map<String, List<Object>> attributes,
+        Map<String, Object> context) {
         @JsonIgnore
         String toJson() {
             return MAPPER.writeValueAsString(Map.of("input", this));

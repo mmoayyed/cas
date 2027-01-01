@@ -16,7 +16,6 @@ import com.google.common.collect.Streams;
 import lombok.Builder;
 import lombok.Getter;
 import lombok.RequiredArgsConstructor;
-import lombok.SuperBuilder;
 import lombok.extern.slf4j.Slf4j;
 import lombok.val;
 import org.apache.commons.lang3.SerializationUtils;
@@ -277,7 +276,7 @@ public class DynamoDbTicketRegistryFacilitator {
         val queue = new HashMap<String, List<WriteRequest>>();
         val count = new AtomicLong(0);
         toSave.forEach(entry -> {
-            val metadata = ticketCatalog.find(entry.getOriginalTicket());
+            val metadata = ticketCatalog.find(entry.originalTicket());
             val entries = queue.computeIfAbsent(metadata.getProperties().getStorageName(), __ -> new ArrayList<>());
             entries.add(WriteRequest.builder().putRequest(buildPutRequest(entry)).build());
             count.getAndIncrement();
@@ -299,7 +298,7 @@ public class DynamoDbTicketRegistryFacilitator {
      */
     public void put(final TicketPayload payload) {
         val putItemRequest = buildPutItemRequest(payload);
-        LOGGER.debug("Submitting put request [{}] for ticket id [{}]", putItemRequest, payload.getEncodedTicket().getId());
+        LOGGER.debug("Submitting put request [{}] for ticket id [{}]", putItemRequest, payload.encodedTicket().getId());
         val putItemResult = amazonDynamoDBClient.putItem(putItemRequest);
         LOGGER.debug("Ticket added with result [{}]", putItemResult);
     }
@@ -351,14 +350,14 @@ public class DynamoDbTicketRegistryFacilitator {
 
     private PutRequest buildPutRequest(final TicketPayload payload) {
         val values = buildTableAttributeValuesMapFromTicket(payload);
-        LOGGER.debug("Adding ticket id [{}] with attribute values [{}]", payload.getEncodedTicket().getId(), values);
+        LOGGER.debug("Adding ticket id [{}] with attribute values [{}]", payload.encodedTicket().getId(), values);
         return PutRequest.builder().item(values).build();
     }
 
     private PutItemRequest buildPutItemRequest(final TicketPayload payload) {
-        val metadata = this.ticketCatalog.find(payload.getOriginalTicket());
+        val metadata = this.ticketCatalog.find(payload.originalTicket());
         val values = buildTableAttributeValuesMapFromTicket(payload);
-        LOGGER.debug("Building a put request for ticket id [{}] with attribute values [{}]", payload.getEncodedTicket().getId(), values);
+        LOGGER.debug("Building a put request for ticket id [{}] with attribute values [{}]", payload.encodedTicket().getId(), values);
         return PutItemRequest.builder().tableName(metadata.getProperties().getStorageName()).item(values).build();
     }
 
@@ -418,43 +417,43 @@ public class DynamoDbTicketRegistryFacilitator {
     public Map<String, AttributeValue> buildTableAttributeValuesMapFromTicket(
         final TicketPayload payload) {
         val values = new HashMap<String, AttributeValue>();
-        val ttl = AbstractTicketRegistry.getEarliestExpirationTime(payload.getOriginalTicket()).toEpochSecond();
+        val ttl = AbstractTicketRegistry.getEarliestExpirationTime(payload.originalTicket()).toEpochSecond();
 
         values.put(ColumnNames.ATTRIBUTES.getColumnName(),
             AttributeValue.builder().m(convertAttributes(payload)).build());
         values.put(ColumnNames.EXPIRATION.getColumnName(),
             AttributeValue.builder().n(String.valueOf(ttl)).build());
         values.put(ColumnNames.ID.getColumnName(),
-            AttributeValue.builder().s(payload.getEncodedTicket().getId()).build());
-        if (StringUtils.isNotBlank(payload.getPrincipal())) {
+            AttributeValue.builder().s(payload.encodedTicket().getId()).build());
+        if (StringUtils.isNotBlank(payload.principal())) {
             values.put(ColumnNames.PRINCIPAL.getColumnName(),
-                AttributeValue.builder().s(payload.getPrincipal()).build());
+                AttributeValue.builder().s(payload.principal()).build());
         }
-        if (StringUtils.isNotBlank(payload.getService())) {
+        if (StringUtils.isNotBlank(payload.service())) {
             values.put(ColumnNames.SERVICE.getColumnName(),
-                AttributeValue.builder().s(payload.getService()).build());
+                AttributeValue.builder().s(payload.service()).build());
         }
         values.put(ColumnNames.PREFIX.getColumnName(),
-            AttributeValue.builder().s(payload.getOriginalTicket().getPrefix()).build());
+            AttributeValue.builder().s(payload.originalTicket().getPrefix()).build());
         values.put(ColumnNames.CREATION_TIME.getColumnName(), AttributeValue.builder().
-            s(payload.getOriginalTicket().getCreationTime().toString()).build());
+            s(payload.originalTicket().getCreationTime().toString()).build());
         values.put(ColumnNames.COUNT_OF_USES.getColumnName(),
-            AttributeValue.builder().n(Integer.toString(payload.getOriginalTicket().getCountOfUses())).build());
+            AttributeValue.builder().n(Integer.toString(payload.originalTicket().getCountOfUses())).build());
         values.put(ColumnNames.TIME_TO_LIVE.getColumnName(),
-            AttributeValue.builder().n(Long.toString(payload.getOriginalTicket().getExpirationPolicy().getTimeToLive())).build());
+            AttributeValue.builder().n(Long.toString(payload.originalTicket().getExpirationPolicy().getTimeToLive())).build());
 
-        val idleTimeout = payload.getOriginalTicket().getExpirationPolicy() instanceof final IdleExpirationPolicy iep ? Long.toString(iep.getTimeToIdle()) : "0";
+        val idleTimeout = payload.originalTicket().getExpirationPolicy() instanceof final IdleExpirationPolicy iep ? Long.toString(iep.getTimeToIdle()) : "0";
         values.put(ColumnNames.TIME_TO_IDLE.getColumnName(), AttributeValue.builder().n(idleTimeout).build());
 
         values.put(ColumnNames.ENCODED.getColumnName(),
-            AttributeValue.builder().b(SdkBytes.fromByteBuffer(ByteBuffer.wrap(SerializationUtils.serialize(payload.getEncodedTicket())))).build());
-        LOGGER.debug("Created attribute values [{}] based on provided ticket [{}]", values, payload.getEncodedTicket().getId());
+            AttributeValue.builder().b(SdkBytes.fromByteBuffer(ByteBuffer.wrap(SerializationUtils.serialize(payload.encodedTicket())))).build());
+        LOGGER.debug("Created attribute values [{}] based on provided ticket [{}]", values, payload.encodedTicket().getId());
         return values;
     }
 
     private static Map<String, AttributeValue> convertAttributes(final TicketPayload payload) {
         val attributes = new HashMap<String, AttributeValue>();
-        payload.getAttributes()
+        payload.attributes()
             .entrySet()
             .stream()
             .filter(entry -> !entry.getValue().isEmpty())
@@ -797,18 +796,11 @@ public class DynamoDbTicketRegistryFacilitator {
         private final String columnName;
     }
 
-    @SuperBuilder
-    @Getter
-    public static class TicketPayload {
-        private final Ticket originalTicket;
-
-        private final Ticket encodedTicket;
-
-        private final String principal;
-
-        private final String service;
-
-        @Builder.Default
-        private final Map<String, List<Object>> attributes = new HashMap<>();
+    @Builder
+    public record TicketPayload(Ticket originalTicket, Ticket encodedTicket, String principal, String service,
+        Map<String, List<Object>> attributes) {
+        public TicketPayload {
+            attributes = Objects.requireNonNullElseGet(attributes, HashMap::new);
+        }
     }
 }

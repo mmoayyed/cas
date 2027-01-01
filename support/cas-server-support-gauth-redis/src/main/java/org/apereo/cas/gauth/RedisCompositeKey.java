@@ -2,10 +2,7 @@ package org.apereo.cas.gauth;
 
 import module java.base;
 import org.apereo.cas.authentication.OneTimeTokenAccount;
-import lombok.AllArgsConstructor;
 import lombok.Builder;
-import lombok.Getter;
-import lombok.SuperBuilder;
 import lombok.With;
 import lombok.val;
 
@@ -13,21 +10,20 @@ import lombok.val;
  * This is {@link RedisCompositeKey}.
  *
  * @author Misagh Moayyed
+ * @param query the pattern to look for; everything when left out
+ * @param prefix the key prefix
  * @since 7.0.0
  */
-@SuperBuilder
-@Getter
-@AllArgsConstructor
+@Builder
 @With
-public class RedisCompositeKey {
+public record RedisCompositeKey(String query, String prefix) {
     private static final String CAS_PREFIX_TOKEN_ACCOUNT = "CAS_TOKEN_ACCOUNT";
 
     private static final String CAS_PREFIX_TOKEN_PRINCIPAL = "CAS_TOKEN_PRINCIPAL";
 
-    @Builder.Default
-    private final String query = "*";
-
-    private final String prefix;
+    public RedisCompositeKey {
+        query = Objects.requireNonNullElse(query, "*");
+    }
 
     /**
      * To key pattern string.

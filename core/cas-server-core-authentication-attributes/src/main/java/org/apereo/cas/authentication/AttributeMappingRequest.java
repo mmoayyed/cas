@@ -1,30 +1,25 @@
 package org.apereo.cas.authentication;
 
 import module java.base;
-import lombok.AllArgsConstructor;
 import lombok.Builder;
-import lombok.Getter;
-import lombok.SuperBuilder;
 import lombok.With;
 
 /**
  * This is {@link AttributeMappingRequest}.
  *
  * @author Misagh Moayyed
+ * @param attributeName the attribute allowed for release
+ * @param mappedAttributeName the name, or script, it is mapped to
+ * @param resolvedAttributes the attributes resolved so far; none when left out
+ * @param attributeValue the values of the attribute; none when left out
  * @since 6.6.0
  */
-@SuperBuilder
-@Getter
+@Builder
 @With
-@AllArgsConstructor
-public class AttributeMappingRequest {
-    private final String attributeName;
-
-    private final String mappedAttributeName;
-
-    @Builder.Default
-    private final Map<String, List<Object>> resolvedAttributes = new TreeMap<>();
-
-    @Builder.Default
-    private final List<Object> attributeValue = new ArrayList<>();
+public record AttributeMappingRequest(String attributeName, String mappedAttributeName,
+    Map<String, List<Object>> resolvedAttributes, List<Object> attributeValue) {
+    public AttributeMappingRequest {
+        resolvedAttributes = Objects.requireNonNullElseGet(resolvedAttributes, TreeMap::new);
+        attributeValue = Objects.requireNonNullElseGet(attributeValue, ArrayList::new);
+    }
 }

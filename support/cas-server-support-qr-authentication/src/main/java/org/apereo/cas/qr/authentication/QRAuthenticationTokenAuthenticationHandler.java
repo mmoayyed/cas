@@ -65,7 +65,7 @@ public class QRAuthenticationTokenAuthenticationHandler extends AbstractPreAndPo
                 .build();
 
             val result = tokenValidatorService.validate(request);
-            val principal = result.getAuthentication().getPrincipal();
+            val principal = result.authentication().getPrincipal();
             tokenCredential.setId(principal.getId());
             return createHandlerResult(tokenCredential, principal);
         } catch (final Exception e) {

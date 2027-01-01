@@ -62,8 +62,8 @@ public class SamlIdPSingleSignOnParticipationStrategy extends BaseSingleSignOnPa
                     LOGGER.trace("Validating authentication context for event [{}] and service [{}]", requestedContext.getId(), registeredService);
                     val result = authenticationContextValidator.validate(authentication,
                         requestedContext.getId(), Optional.ofNullable(registeredService));
-                    val validatedProvider = result.getProvider();
-                    return initialResult && result.isSuccess() && validatedProvider.isPresent()
+                    val validatedProvider = result.provider();
+                    return initialResult && result.success() && validatedProvider.isPresent()
                            && !registeredService.getMultifactorAuthenticationPolicy().isForceExecution();
                 })
             .orElse(initialResult), throwable -> false).get();

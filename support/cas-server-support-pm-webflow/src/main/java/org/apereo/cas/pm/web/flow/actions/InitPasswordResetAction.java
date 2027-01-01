@@ -106,7 +106,7 @@ public class InitPasswordResetAction extends BaseCasWebflowAction {
         val registeredService = WebUtils.getRegisteredService(requestContext);
         return authResultBuilder != null && authResultBuilder.getAuthentications().stream().anyMatch(authentication -> {
             val result = multifactorAuthenticationContextValidator.validate(authentication, provider.getId(), Optional.ofNullable(registeredService));
-            return result.isSuccess() && result.getProvider().isPresent();
+            return result.success() && result.provider().isPresent();
         });
     }
 

@@ -2,21 +2,18 @@ package org.apereo.cas.authentication;
 
 import module java.base;
 import lombok.Builder;
-import lombok.Getter;
-import lombok.SuperBuilder;
 
 /**
  * This is {@link MultifactorAuthenticationContextValidationResult}.
  *
  * @author Misagh Moayyed
+ * @param success whether the authentication satisfies the requested context
+ * @param provider the multifactor provider that was requested; none when it is not recognized
  * @since 6.4.0
  */
-@SuperBuilder
-@Getter
-public class MultifactorAuthenticationContextValidationResult {
-    private final boolean success;
-
-    @Builder.Default
-    private final Optional<MultifactorAuthenticationProvider> provider = Optional.empty();
-
+@Builder
+public record MultifactorAuthenticationContextValidationResult(boolean success, Optional<MultifactorAuthenticationProvider> provider) {
+    public MultifactorAuthenticationContextValidationResult {
+        provider = Objects.requireNonNullElseGet(provider, Optional::empty);
+    }
 }

@@ -105,13 +105,13 @@ class DefaultLogoutRedirectionStrategyTests {
             context.setParameter(CasProtocolConstants.PARAMETER_SERVICE, serviceId);
 
             val response = defaultLogoutRedirectionStrategy.handle(context.getHttpServletRequest(), context.getHttpServletResponse());
-            assertTrue(response.getService().isEmpty());
-            assertTrue(response.getLogoutRedirectUrl().isEmpty());
+            assertTrue(response.service().isEmpty());
+            assertTrue(response.logoutRedirectUrl().isEmpty());
 
             val mockServicesManager = mock(ServicesManager.class);
             val strategy = new DefaultLogoutRedirectionStrategy(argumentExtractor, casProperties,
                 singleLogoutServiceLogoutUrlBuilder, webApplicationServiceFactory, mockServicesManager);
-            assertTrue(strategy.handle(context.getHttpServletRequest(), context.getHttpServletResponse()).getService().isEmpty());
+            assertTrue(strategy.handle(context.getHttpServletRequest(), context.getHttpServletResponse()).service().isEmpty());
             verifyNoInteractions(mockServicesManager);
         }
     }
@@ -124,12 +124,12 @@ class DefaultLogoutRedirectionStrategyTests {
             val context = getMockRequestContext();
             assertTrue(defaultLogoutRedirectionStrategy.supports(context.getHttpServletRequest(), context.getHttpServletResponse()));
             var response = defaultLogoutRedirectionStrategy.handle(context.getHttpServletRequest(), context.getHttpServletResponse());
-            assertTrue(response.getLogoutRedirectUrl().isEmpty());
+            assertTrue(response.logoutRedirectUrl().isEmpty());
 
             WebUtils.putLogoutRedirectUrl(context.getHttpServletRequest(), "https://github.com/apereo/cas");
             response = defaultLogoutRedirectionStrategy.handle(context.getHttpServletRequest(), context.getHttpServletResponse());
-            assertFalse(response.getLogoutRedirectUrl().isEmpty());
-            assertEquals("https://github.com/apereo/cas", response.getLogoutRedirectUrl().get());
+            assertFalse(response.logoutRedirectUrl().isEmpty());
+            assertEquals("https://github.com/apereo/cas", response.logoutRedirectUrl().get());
         }
     }
 
@@ -141,8 +141,8 @@ class DefaultLogoutRedirectionStrategyTests {
             val context = getMockRequestContext();
             WebUtils.putLogoutRedirectUrl(context.getHttpServletRequest(), "https://github.com/apereo/cas");
             var response = defaultLogoutRedirectionStrategy.handle(context.getHttpServletRequest(), context.getHttpServletResponse());
-            assertFalse(response.getLogoutRedirectUrl().isEmpty());
-            assertEquals("https://github.com/apereo/cas", response.getLogoutRedirectUrl().get());
+            assertFalse(response.logoutRedirectUrl().isEmpty());
+            assertEquals("https://github.com/apereo/cas", response.logoutRedirectUrl().get());
         }
     }
 
@@ -158,12 +158,12 @@ class DefaultLogoutRedirectionStrategyTests {
             context.setParameter("targetParam", "https://github.com/apereo/cas");
 
             var response = defaultLogoutRedirectionStrategy.handle(context.getHttpServletRequest(), context.getHttpServletResponse());
-            assertTrue(response.getLogoutRedirectUrl().isEmpty());
+            assertTrue(response.logoutRedirectUrl().isEmpty());
 
             servicesManager.save(RegisteredServiceTestUtils.getRegisteredService("https://github.com/apereo/cas"));
             response = defaultLogoutRedirectionStrategy.handle(context.getHttpServletRequest(), context.getHttpServletResponse());
-            assertFalse(response.getLogoutRedirectUrl().isEmpty());
-            assertEquals("https://github.com/apereo/cas", response.getLogoutRedirectUrl().get());
+            assertFalse(response.logoutRedirectUrl().isEmpty());
+            assertEquals("https://github.com/apereo/cas", response.logoutRedirectUrl().get());
         }
 
         @Test
@@ -179,8 +179,8 @@ class DefaultLogoutRedirectionStrategyTests {
             val context = getMockRequestContext();
             context.setParameter("targetParam", serviceId);
             val response = strategy.handle(context.getHttpServletRequest(), context.getHttpServletResponse());
-            assertEquals(serviceId, response.getLogoutRedirectUrl().orElseThrow());
-            assertEquals(serviceId, response.getService().orElseThrow().getId());
+            assertEquals(serviceId, response.logoutRedirectUrl().orElseThrow());
+            assertEquals(serviceId, response.service().orElseThrow().getId());
             verify(mockServicesManager).findServiceBy(any(Service.class));
         }
 
@@ -208,8 +208,8 @@ class DefaultLogoutRedirectionStrategyTests {
                 val context = getMockRequestContext();
                 context.setParameter("targetParam", serviceId);
                 val response = strategy.handle(context.getHttpServletRequest(), context.getHttpServletResponse());
-                assertTrue(response.getLogoutRedirectUrl().isEmpty(), serviceId);
-                assertTrue(response.getService().isEmpty(), serviceId);
+                assertTrue(response.logoutRedirectUrl().isEmpty(), serviceId);
+                assertTrue(response.service().isEmpty(), serviceId);
                 assertFalse(HttpRequestUtils.isNavigableUrl(serviceId), serviceId);
             }
             verifyNoInteractions(mockServicesManager);
@@ -220,8 +220,8 @@ class DefaultLogoutRedirectionStrategyTests {
                 val context = getMockRequestContext();
                 context.setParameter("targetParam", serviceId);
                 val response = strategy.handle(context.getHttpServletRequest(), context.getHttpServletResponse());
-                assertEquals(serviceId, response.getLogoutRedirectUrl().orElseThrow(), serviceId);
-                assertEquals(serviceId, response.getService().orElseThrow().getOriginalUrl(), serviceId);
+                assertEquals(serviceId, response.logoutRedirectUrl().orElseThrow(), serviceId);
+                assertEquals(serviceId, response.service().orElseThrow().getOriginalUrl(), serviceId);
             }
         }
 
@@ -234,11 +234,11 @@ class DefaultLogoutRedirectionStrategyTests {
             val context = getMockRequestContext();
             context.setParameter("targetParam", serviceId);
             assertTrue(defaultLogoutRedirectionStrategy.handle(context.getHttpServletRequest(), context.getHttpServletResponse())
-                .getLogoutRedirectUrl().isEmpty());
+                .logoutRedirectUrl().isEmpty());
 
             servicesManager.save(RegisteredServiceTestUtils.getRegisteredService(serviceId));
             assertEquals(serviceId, defaultLogoutRedirectionStrategy.handle(context.getHttpServletRequest(), context.getHttpServletResponse())
-                .getLogoutRedirectUrl().orElseThrow());
+                .logoutRedirectUrl().orElseThrow());
         }
     }
 
@@ -253,8 +253,8 @@ class DefaultLogoutRedirectionStrategyTests {
             val context = getMockRequestContext();
             servicesManager.save(RegisteredServiceTestUtils.getRegisteredService("https://google.com"));
             val response = defaultLogoutRedirectionStrategy.handle(context.getHttpServletRequest(), context.getHttpServletResponse());
-            assertFalse(response.getLogoutRedirectUrl().isEmpty());
-            assertEquals("https://google.com", response.getLogoutRedirectUrl().get());
+            assertFalse(response.logoutRedirectUrl().isEmpty());
+            assertEquals("https://google.com", response.logoutRedirectUrl().get());
         }
 
         @Test
@@ -264,8 +264,8 @@ class DefaultLogoutRedirectionStrategyTests {
             WebUtils.putLogoutRedirectUrl(context.getHttpServletRequest(), "https://google.com/search");
             val response = defaultLogoutRedirectionStrategy.handle(context.getHttpServletRequest(),
                     context.getHttpServletResponse());
-            assertFalse(response.getLogoutRedirectUrl().isEmpty());
-            assertEquals("https://google.com/search", response.getLogoutRedirectUrl().get());
+            assertFalse(response.logoutRedirectUrl().isEmpty());
+            assertEquals("https://google.com/search", response.logoutRedirectUrl().get());
         }
     }
 }

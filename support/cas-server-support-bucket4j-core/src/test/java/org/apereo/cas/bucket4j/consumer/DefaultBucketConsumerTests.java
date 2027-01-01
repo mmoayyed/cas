@@ -27,10 +27,10 @@ class DefaultBucketConsumerTests {
         val producer = new DefaultBucketConsumer(new InMemoryBucketStore(props), props);
         val key = UUID.randomUUID().toString();
         var result = producer.consume(key);
-        assertTrue(result.isConsumed());
+        assertTrue(result.consumed());
         result = producer.consume(key);
-        assertFalse(result.isConsumed());
-        assertTrue(result.getHeaders().containsKey(BucketConsumer.HEADER_NAME_X_RATE_LIMIT_RETRY_AFTER_SECONDS));
+        assertFalse(result.consumed());
+        assertTrue(result.headers().containsKey(BucketConsumer.HEADER_NAME_X_RATE_LIMIT_RETRY_AFTER_SECONDS));
     }
 
     /**
@@ -47,7 +47,7 @@ class DefaultBucketConsumerTests {
         props.getBandwidth().add(new Bucket4jBandwidthLimitProperties().setCapacity(1).setDuration("PT5S"));
         val consumer = new DefaultBucketConsumer(new InMemoryBucketStore(props), props);
         val drained = UUID.randomUUID().toString();
-        assertTrue(consumer.consume(drained).isConsumed());
+        assertTrue(consumer.consume(drained).consumed());
         val parked = new AtomicReference<Thread>();
         try (val executor = Executors.newVirtualThreadPerTaskExecutor()) {
             val waiting = executor.submit(() -> {
@@ -58,8 +58,8 @@ class DefaultBucketConsumerTests {
                 && parked.get().getState() == Thread.State.TIMED_WAITING);
             val other = assertTimeout(Duration.ofSeconds(1), () -> consumer.consume(UUID.randomUUID().toString()));
             assertNotNull(other);
-            assertTrue(other.isConsumed());
-            assertTrue(waiting.get(10, TimeUnit.SECONDS).isConsumed());
+            assertTrue(other.consumed());
+            assertTrue(waiting.get(10, TimeUnit.SECONDS).consumed());
         }
     }
 }

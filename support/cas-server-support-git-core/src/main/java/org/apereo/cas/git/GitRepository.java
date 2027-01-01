@@ -1,8 +1,7 @@
 package org.apereo.cas.git;
 
 import module java.base;
-import lombok.Getter;
-import lombok.SuperBuilder;
+import lombok.Builder;
 import org.eclipse.jgit.lib.ObjectId;
 import org.eclipse.jgit.transport.CredentialsProvider;
 import org.eclipse.jgit.treewalk.TreeWalk;
@@ -91,13 +90,7 @@ public interface GitRepository extends DisposableBean {
     /**
      * The type Git object.
      */
-    @SuperBuilder
-    @Getter
-    class GitObject {
-        private final String content;
-
-        private final ObjectId objectId;
-
-        private final String path;
+    @Builder
+    record GitObject(String content, ObjectId objectId, String path) {
     }
 }

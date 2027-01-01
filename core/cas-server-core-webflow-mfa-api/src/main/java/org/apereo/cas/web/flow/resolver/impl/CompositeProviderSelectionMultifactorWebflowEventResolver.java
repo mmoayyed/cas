@@ -67,9 +67,9 @@ public class CompositeProviderSelectionMultifactorWebflowEventResolver extends S
             .filter(provider -> StringUtils.isBlank(selectedMfaProvider) || provider.matches(selectedMfaProvider))
             .map(provider -> getConfigurationContext().getAuthenticationContextValidator()
                 .validate(authentication, provider.getId(), Optional.ofNullable(registeredService)))
-            .filter(MultifactorAuthenticationContextValidationResult::isSuccess)
+            .filter(MultifactorAuthenticationContextValidationResult::success)
             .map(result -> {
-                val validatedProvider = result.getProvider().orElseThrow();
+                val validatedProvider = result.provider().orElseThrow();
                 val validatedEvent = CollectionUtils.wrapCollection(new Event(this,
                     validatedProvider.getId(), event.getAttributes()));
                 val validatedProviders = CollectionUtils.wrapCollection(validatedProvider);
