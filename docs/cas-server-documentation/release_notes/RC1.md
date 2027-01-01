@@ -1429,6 +1429,10 @@ The [MCP server](../installation/Admin-MCP-Server.html) offers more tools, promp
 - {: .fixed data-area="authentication"} The login page shows every external identity provider a user may choose
   ([delegated authentication](../integration/Delegate-Authentication.html)) for an application whose access rules look at
   the address, browser or headers of the request. Some were missing at random when several providers were configured.
+- {: .changed data-area="operations"} Calls to other systems that run side by side, such as
+  [SCIM provisioning](../integration/SCIM-Provisioning.html) of groups and removing the tickets of a user from a
+  [Cassandra ticket registry](../ticketing/Cassandra-Ticket-Registry.html), use a few threads of their own rather than the
+  one pool the whole application shares, so that a slow system does not hold up unrelated work.
 - {: .changed data-area="project"} Internal cleanup replaces older Java constructs with current language features, with no
   intended change in behavior. Several small request and result types that
   [custom extensions](../configuration/Configuration-Management-Extensions.html) may receive, such as the one given to a

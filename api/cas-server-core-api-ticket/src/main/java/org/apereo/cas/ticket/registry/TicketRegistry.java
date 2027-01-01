@@ -41,12 +41,16 @@ public interface TicketRegistry {
     @Nullable Ticket addTicket(Ticket ticket) throws Exception;
 
     /**
-     * Save.
+     * Adds tickets to the registry, a few at a time, each on a virtual thread of its own.
      *
-     * @param toSave the to save
+     * @param toSave the tickets to add
+     * @return the tickets added, in the order given
      */
     default @Nullable List<? extends Ticket> addTicket(final Stream<? extends Ticket> toSave) {
-        return toSave.parallel().map(Unchecked.function(this::addTicket)).filter(Objects::nonNull).collect(Collectors.toList());
+        return toSave
+            .<Ticket>gather(Gatherers.mapConcurrent(8, Unchecked.function(this::addTicket)))
+            .filter(Objects::nonNull)
+            .collect(Collectors.toList());
     }
 
     /**

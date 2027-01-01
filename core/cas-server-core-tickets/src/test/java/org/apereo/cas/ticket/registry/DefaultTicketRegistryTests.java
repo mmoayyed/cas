@@ -72,6 +72,18 @@ class DefaultTicketRegistryTests {
         }
 
         /**
+         * Tickets given as a stream are all added, and handed back in the order they were given.
+         */
+        @RepeatedTest(1)
+        void verifyAddStreamOfTickets() {
+            val registry = new DefaultTicketRegistry(mock(TicketSerializationManager.class), new DefaultTicketCatalog(),
+                mock(ConfigurableApplicationContext.class));
+            val tickets = IntStream.range(0, 50).mapToObj(_ -> new MockTicketGrantingTicket("casuser")).toList();
+            assertEquals(tickets, registry.addTicket(tickets.stream()));
+            assertEquals(tickets.size(), registry.countTickets());
+        }
+
+        /**
          * Tickets, sessions, service tickets and tickets per type are counted without reading the tickets, whether they
          * are kept as is or encoded.
          */

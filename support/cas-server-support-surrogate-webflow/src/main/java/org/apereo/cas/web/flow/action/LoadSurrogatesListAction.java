@@ -39,7 +39,7 @@ public class LoadSurrogatesListAction extends BaseCasWebflowAction {
             LOGGER.debug("Loading eligible accounts for [{}] to proxy", username);
             val service = Optional.ofNullable(WebUtils.getService(requestContext));
             val surrogates = surrogateService.getImpersonationAccounts(username, service)
-                .parallelStream()
+                .stream()
                 .filter(StringUtils::isNotBlank)
                 .sorted()
                 .distinct()

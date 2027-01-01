@@ -18,6 +18,8 @@ import lombok.val;
 @RequiredArgsConstructor
 @Slf4j
 public class HazelcastClusterTopologyManager implements ClusterTopologyManager {
+    private static final int MAXIMUM_CONCURRENT_PINGS = 8;
+
     private final HazelcastInstance hazelcastInstance;
 
     @Override
@@ -25,8 +27,8 @@ public class HazelcastClusterTopologyManager implements ClusterTopologyManager {
         val executor = hazelcastInstance.getExecutorService("hazelcast-cluster-" + hazelcastInstance.getName());
         return hazelcastInstance.getCluster()
             .getMembers()
-            .parallelStream()
-            .map(member -> {
+            .stream()
+            .<ClusterMember>gather(Gatherers.mapConcurrent(MAXIMUM_CONCURRENT_PINGS, member -> {
                 val startedAt = System.nanoTime();
                 return FunctionUtils.doAndHandle(
                         () -> {
@@ -53,7 +55,7 @@ public class HazelcastClusterTopologyManager implements ClusterTopologyManager {
                             .attributes(Map.of("instanceName", hazelcastInstance.getName(), "local", member.localMember()))
                             .build())
                     .get();
-            })
+            }))
             .toList();
     }
 

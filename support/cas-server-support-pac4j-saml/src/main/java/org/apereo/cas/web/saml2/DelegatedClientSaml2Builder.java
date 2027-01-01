@@ -239,7 +239,6 @@ public class DelegatedClientSaml2Builder implements ConfigurableDelegatedClientB
                 val results = new ArrayList<SAML2Client>();
                 try (val executor = Executors.newVirtualThreadPerTaskExecutor()) {
                     val futures = Arrays.stream(Iterables.toArray(providers, EntityDescriptor.class))
-                        .parallel()
                         .filter(entityDescriptor -> StringUtils.isNotBlank(entityDescriptor.getEntityID()))
                         .map(entityDescriptor -> executor.submit(
                             () -> buildSaml2ClientFromAggregate(saml2Client, entityDescriptor, saml2Properties, properties)))
@@ -248,7 +247,6 @@ public class DelegatedClientSaml2Builder implements ConfigurableDelegatedClientB
                     for (val future : futures) {
                         results.add(future.get());
                     }
-                    executor.shutdown();
                 }
                 stopWatch.stop();
                 LOGGER.info("Loaded [{}] SAML2 identity provider metadata in [{}]",

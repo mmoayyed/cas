@@ -136,6 +136,10 @@ subagents' shell is limited as described above. Hooks run with `python3`.
   `BinaryOperator.<String>maxBy(...)`.
 - Never cache an expensive object in a `ThreadLocal`: each request runs on a new virtual thread, so nothing is ever
   reused. Share a thread-safe object, or build one per call.
+- Never call another system, or read `ClientInfoHolder` or `AuthenticationHolder`, in a parallel stream: it runs on the JVM's
+  common pool, whose threads the whole application shares and which see neither holder (access rules then refuse).
+  Use `.gather(Gatherers.mapConcurrent(limit, ...))`: its virtual threads inherit both. Other thread-locals, such as
+  Spring's `RequestContextHolder`, reach neither; pass the request along.
 - Keep overloaded methods (same name, any parameters or visibility) next to each other, with no other method between
   them; Checkstyle's `OverloadMethodsDeclarationOrder` fails the build otherwise. Check this when adding a method whose
   name already exists in the class or interface, including private helpers.

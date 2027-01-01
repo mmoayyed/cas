@@ -9,11 +9,14 @@ import org.apereo.cas.configuration.model.support.scim.ScimProvisioningPropertie
 import org.apereo.cas.scim.v2.BaseScimService;
 import org.apereo.cas.services.RegisteredService;
 import org.apereo.cas.util.LoggingUtils;
+import de.captaingoldfish.scim.sdk.client.ScimRequestBuilder;
 import de.captaingoldfish.scim.sdk.client.response.ServerResponse;
+import de.captaingoldfish.scim.sdk.common.resources.Group;
 import de.captaingoldfish.scim.sdk.common.resources.User;
 import de.captaingoldfish.scim.sdk.common.response.ListResponse;
 import lombok.extern.slf4j.Slf4j;
 import lombok.val;
+import org.apache.commons.lang3.tuple.Pair;
 
 /**
  * This is {@link ScimPrincipalProvisioner}.
@@ -23,6 +26,7 @@ import lombok.val;
  */
 @Slf4j
 public class ScimPrincipalProvisioner extends BaseScimService<ScimProvisioningProperties> implements PrincipalProvisioner {
+    private static final int MAXIMUM_CONCURRENT_GROUPS = 8;
 
     private final ScimPrincipalAttributeMapper mapper;
 
@@ -99,12 +103,15 @@ public class ScimPrincipalProvisioner extends BaseScimService<ScimProvisioningPr
             val updatedUser = updatedResult.get();
             val groupsToCreateOrUpdate = mapper.forGroups(principal, updatedUser);
             val currentGroups = findUserGroups(scimService, updatedUser.getId().orElseThrow()).getResource().getListedResources();
-            groupsToCreateOrUpdate.stream().parallel().forEach(group -> createOrUpdateGroups(scimService, group));
+            createOrUpdateGroups(scimService, groupsToCreateOrUpdate);
             currentGroups
                 .stream()
-                .parallel()
                 .filter(group -> groupsToCreateOrUpdate.stream().noneMatch(g -> g.getDisplayName().equals(group.getDisplayName())))
-                .forEach(group -> removeUserFromGroup(scimService, group, updatedUser));
+                .gather(Gatherers.mapConcurrent(MAXIMUM_CONCURRENT_GROUPS, group -> {
+                    removeUserFromGroup(scimService, group, updatedUser);
+                    return group;
+                }))
+                .forEach(group -> LOGGER.trace("Removed user [{}] from group [{}]", principal.getId(), group.getDisplayName()));
         }
         return updatedResult.isPresent();
     }
@@ -117,12 +124,16 @@ public class ScimPrincipalProvisioner extends BaseScimService<ScimProvisioningPr
         val createdResult = createUser(scimRequestBuilder, user);
         if (createdResult.isPresent()) {
             val createdUser = createdResult.get();
-            val groupsToCreateOrUpdate = mapper.forGroups(principal, createdUser);
-            groupsToCreateOrUpdate
-                .stream()
-                .parallel()
-                .forEach(group -> createOrUpdateGroups(scimRequestBuilder, group));
+            createOrUpdateGroups(scimRequestBuilder, mapper.forGroups(principal, createdUser));
         }
         return createdResult.isPresent();
+    }
+
+    private void createOrUpdateGroups(final ScimRequestBuilder scimService, final List<Group> groups) {
+        groups
+            .stream()
+            .gather(Gatherers.mapConcurrent(MAXIMUM_CONCURRENT_GROUPS,
+                group -> Pair.of(group.getDisplayName(), createOrUpdateGroups(scimService, group))))
+            .forEach(result -> LOGGER.trace("Group [{}] is created or updated: [{}]", result.getKey(), result.getValue()));
     }
 }

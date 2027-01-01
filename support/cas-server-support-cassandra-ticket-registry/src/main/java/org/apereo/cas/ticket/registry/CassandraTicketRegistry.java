@@ -39,6 +39,8 @@ public class CassandraTicketRegistry extends AbstractTicketRegistry implements D
     private static final ObjectMapper MAPPER = JacksonObjectMapperFactory.builder()
         .defaultTypingEnabled(false).build().toObjectMapper();
 
+    private static final int MAXIMUM_CONCURRENT_REMOVALS = 8;
+
     private final CassandraSessionFactory cassandraSessionFactory;
 
     private final CassandraTicketRegistryProperties properties;
@@ -150,8 +152,8 @@ public class CassandraTicketRegistry extends AbstractTicketRegistry implements D
     public long deleteTicketsFor(final String principalId) {
         return ticketCatalog
             .findAll()
-            .parallelStream()
-            .mapToLong(definition -> {
+            .stream()
+            .gather(Gatherers.mapConcurrent(MAXIMUM_CONCURRENT_REMOVALS, definition -> {
                 val builder = QueryBuilder.selectFrom(properties.getKeyspace(), definition.getProperties().getStorageName())
                     .column("id")
                     .whereColumn("principal").isEqualTo(QueryBuilder.literal(digestPrincipalIdentifier(principalId)));
@@ -162,7 +164,7 @@ public class CassandraTicketRegistry extends AbstractTicketRegistry implements D
                     .setTimeout(Beans.newDuration(properties.getTimeout()));
                 val matchingTickets = cassandraSessionFactory.getCqlTemplate()
                     .queryForList(select)
-                    .parallelStream()
+                    .stream()
                     .map(row -> row.get("id").toString())
                     .map(QueryBuilder::literal)
                     .toArray(Term[]::new);
@@ -178,24 +180,27 @@ public class CassandraTicketRegistry extends AbstractTicketRegistry implements D
                     cassandraSessionFactory.getCqlTemplate().execute(delete);
                 }
                 return matchingTickets.length;
-            })
+            }))
+            .mapToLong(Integer::longValue)
             .sum();
     }
 
     @Override
     public long deleteAll() {
         ticketCatalog.findAll()
-            .parallelStream()
-            .map(definition -> QueryBuilder
-                .truncate(properties.getKeyspace(), definition.getProperties().getStorageName())
-                .build()
-                .setConsistencyLevel(DefaultConsistencyLevel.valueOf(properties.getConsistencyLevel()))
-                .setSerialConsistencyLevel(DefaultConsistencyLevel.valueOf(properties.getSerialConsistencyLevel()))
-                .setTimeout(Beans.newDuration(properties.getTimeout())))
-            .forEach(delete -> {
+            .stream()
+            .gather(Gatherers.mapConcurrent(MAXIMUM_CONCURRENT_REMOVALS, definition -> {
+                val delete = QueryBuilder
+                    .truncate(properties.getKeyspace(), definition.getProperties().getStorageName())
+                    .build()
+                    .setConsistencyLevel(DefaultConsistencyLevel.valueOf(properties.getConsistencyLevel()))
+                    .setSerialConsistencyLevel(DefaultConsistencyLevel.valueOf(properties.getSerialConsistencyLevel()))
+                    .setTimeout(Beans.newDuration(properties.getTimeout()));
                 LOGGER.trace("Attempting to delete all via query [{}]", delete);
                 cassandraSessionFactory.getCqlTemplate().execute(delete);
-            });
+                return definition;
+            }))
+            .forEach(definition -> LOGGER.trace("Deleted all tickets of type [{}]", definition.getPrefix()));
         return -1;
     }
 

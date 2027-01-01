@@ -60,7 +60,7 @@ public class DefaultDelegatedClientAuthenticationWebflowManager implements Deleg
             trackSessionIdForCasClient(webContext, storedTicket, instance);
         } else {
             val builders = getDelegatedClientSessionManagers(client);
-            builders.parallelStream().forEach(builder -> builder.trackIdentifier(webContext, storedTicket, client));
+            builders.forEach(builder -> builder.trackIdentifier(webContext, storedTicket, client));
         }
         return ticket;
     }

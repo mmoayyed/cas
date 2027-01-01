@@ -53,7 +53,7 @@ public class SurrogateJdbcAuthenticationService extends BaseSurrogateAuthenticat
         val surrogateAccountQuery = SpringExpressionLanguageValueResolver.getInstance()
             .resolve(casProperties.getAuthn().getSurrogate().getJdbc().getSurrogateAccountQuery());
         val results = jdbcTemplate.query(surrogateAccountQuery, new BeanPropertyRowMapper<>(SurrogateAccount.class), username);
-        return results.parallelStream().map(SurrogateAccount::getSurrogateAccount).collect(Collectors.toList());
+        return results.stream().map(SurrogateAccount::getSurrogateAccount).collect(Collectors.toList());
     }
 
     /**
