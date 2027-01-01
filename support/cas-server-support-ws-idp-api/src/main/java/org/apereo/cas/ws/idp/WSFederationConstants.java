@@ -167,6 +167,6 @@ public interface WSFederationConstants {
      * @return the claim in cas namespace
      */
     static String getClaimInCasNamespace(final String claim) {
-        return String.format("%s%s", HTTP_SCHEMAS_APEREO_CAS, claim);
+        return "%s%s".formatted(HTTP_SCHEMAS_APEREO_CAS, claim);
     }
 }

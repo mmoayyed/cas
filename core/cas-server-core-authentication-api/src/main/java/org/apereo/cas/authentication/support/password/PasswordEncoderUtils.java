@@ -126,7 +126,7 @@ public class PasswordEncoderUtils {
             }
             case GLIBC_CRYPT -> {
                 val hasSecret = StringUtils.isNotBlank(properties.getSecret());
-                val msg = String.format("Creating glibc CRYPT encoder with encoding alg [%s], strength [%s] and %ssecret",
+                val msg = "Creating glibc CRYPT encoder with encoding alg [%s], strength [%s] and %ssecret".formatted(
                     properties.getEncodingAlgorithm(), properties.getStrength(),
                     BooleanUtils.toString(hasSecret, StringUtils.EMPTY, "without "));
                 LOGGER.debug(msg);

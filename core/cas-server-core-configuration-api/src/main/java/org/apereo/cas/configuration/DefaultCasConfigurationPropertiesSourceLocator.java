@@ -106,7 +106,7 @@ public class DefaultCasConfigurationPropertiesSourceLocator implements CasConfig
             .distinct()
             .flatMap(appName -> EXTENSIONS
                 .stream()
-                .map(ext -> new File(configDirectory, String.format("%s.%s", appName, ext))))
+                .map(ext -> new File(configDirectory, "%s.%s".formatted(appName, ext))))
             .filter(File::exists)
             .collect(Collectors.toList());
 
@@ -124,7 +124,7 @@ public class DefaultCasConfigurationPropertiesSourceLocator implements CasConfig
                 .stream()
                 .map(ext -> appConfigNames
                     .stream()
-                    .map(appName -> new File(configDirectory, String.format("%s-%s.%s", appName, profile, ext)))
+                    .map(appName -> new File(configDirectory, "%s-%s.%s".formatted(appName, profile, ext)))
                     .filter(File::exists)
                     .collect(Collectors.toList()))
                 .flatMap(List::stream)
@@ -191,14 +191,14 @@ public class DefaultCasConfigurationPropertiesSourceLocator implements CasConfig
         val configFiles = profiles
             .stream()
             .map(profile -> EXTENSIONS.stream()
-                .map(ext -> String.format("classpath:/application-%s.%s", profile, ext))
+                .map(ext -> "classpath:/application-%s.%s".formatted(profile, ext))
                 .collect(Collectors.toList()))
             .flatMap(List::stream)
             .map(resourceLoader::getResource)
             .collect(Collectors.toList());
 
         configFiles.addAll(EXTENSIONS.stream()
-            .map(ext -> String.format("classpath:/application.%s", ext))
+            .map(ext -> "classpath:/application.%s".formatted(ext))
             .map(resourceLoader::getResource).toList());
 
         LOGGER.debug("Loading embedded configuration files [{}]", configFiles);
@@ -216,7 +216,7 @@ public class DefaultCasConfigurationPropertiesSourceLocator implements CasConfig
                     .filter(loader -> loader.supports(resource))
                     .findFirst()
                     .orElseThrow(() -> new IllegalArgumentException("No configuration loader is found to support " + resource));
-                val sourceName = String.format("embeddedProperties-%s", resource.getFilename());
+                val sourceName = "embeddedProperties-%s".formatted(resource.getFilename());
                 val source = foundLoader.load(resource, environment, sourceName, casConfigurationCipherExecutor);
                 composite.addPropertySource(source);
             });

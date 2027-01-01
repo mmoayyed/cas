@@ -46,12 +46,12 @@ public class RegisteredServiceAccessStrategyUtils {
             throw UnauthorizedServiceException.denied("Service " + id + " is not found or is disabled in the service registry.");
         }
         if (!registeredService.getAccessStrategy().isServiceAccessAllowed(registeredService, service)) {
-            val msg = String.format("Unauthorized Service Access. Service [%s] is not enabled in service registry. You should "
-                + "review the service access strategy to evaluate the conditions and policies required for service access.", id);
+            val msg = ("Unauthorized Service Access. Service [%s] is not enabled in service registry. You should "
+                + "review the service access strategy to evaluate the conditions and policies required for service access.").formatted(id);
             throw UnauthorizedServiceException.denied(msg);
         }
         if (!ensureServiceIsNotExpired(registeredService)) {
-            val msg = String.format("Expired service access is denied. Service [%s] has been expired", id);
+            val msg = "Expired service access is denied. Service [%s] has been expired".formatted(id);
             throw UnauthorizedServiceException.expired(msg);
         }
     }

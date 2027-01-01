@@ -167,7 +167,7 @@ public class CasThymeleafAutoConfiguration {
                 chain.addResolver(template);
             } catch (final Exception e) {
                 LoggingUtils.warn(LOGGER,
-                    String.format("Could not add template prefix '%s' to resolver: [%s]", prefix, e.getMessage()), e);
+                    "Could not add template prefix '%s' to resolver: [%s]".formatted(prefix, e.getMessage()), e);
             }
         });
 

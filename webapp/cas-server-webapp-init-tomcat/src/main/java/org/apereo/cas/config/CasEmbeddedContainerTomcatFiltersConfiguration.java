@@ -122,7 +122,7 @@ class CasEmbeddedContainerTomcatFiltersConfiguration {
             val remoteAddress = Optional.ofNullable(ClientInfoHolder.getClientInfo())
                 .map(ClientInfo::getClientIpAddress)
                 .orElseGet(request::getRemoteAddr);
-            val message = String.format("Remote address to process is [%s]", remoteAddress);
+            val message = "Remote address to process is [%s]".formatted(remoteAddress);
             logger.trace(message);
             process(remoteAddress, request, response, filterChain);
         }

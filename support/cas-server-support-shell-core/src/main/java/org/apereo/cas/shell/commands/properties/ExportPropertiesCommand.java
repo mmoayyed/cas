@@ -24,8 +24,8 @@ public class ExportPropertiesCommand implements CasShellCommand {
     private static final int WRAP_LENGTH = 80;
 
     private static void writeProperty(final Writer allPropsFile, final CasReferenceProperty prop) throws Exception {
-        allPropsFile.write(String.format("# Owner: %s%n", prop.getOwner()));
-        allPropsFile.write(String.format("# Type: %s%n", prop.getType()));
+        allPropsFile.write("# Owner: %s%n".formatted(prop.getOwner()));
+        allPropsFile.write("# Type: %s%n".formatted(prop.getType()));
         var description = cleanDescription(prop);
         if (StringUtils.isNotBlank(description)) {
             if (prop.isDuration()) {
@@ -34,17 +34,17 @@ public class ExportPropertiesCommand implements CasShellCommand {
             if (prop.isExpressionLanguage()) {
                 description += " This settings supports the Spring Expression Language.";
             }
-            allPropsFile.write(String.format("# Description: %s%n", description));
+            allPropsFile.write("# Description: %s%n".formatted(description));
         }
-        allPropsFile.write(String.format("# %s = %s%n", prop.getName(), prop.getDefaultValue()));
+        allPropsFile.write("# %s = %s%n".formatted(prop.getName(), prop.getDefaultValue()));
         if (StringUtils.isNotBlank(prop.getDeprecationLevel())) {
-            allPropsFile.write(String.format("# Deprecation Level: %s%n", prop.getDeprecationLevel()));
+            allPropsFile.write("# Deprecation Level: %s%n".formatted(prop.getDeprecationLevel()));
         }
         if (StringUtils.isNotBlank(prop.getDeprecationReason())) {
-            allPropsFile.write(String.format("# Deprecation Reason: %s%n", prop.getDeprecationReason()));
+            allPropsFile.write("# Deprecation Reason: %s%n".formatted(prop.getDeprecationReason()));
         }
         if (StringUtils.isNotBlank(prop.getDeprecationReplacement())) {
-            allPropsFile.write(String.format("# Deprecation Replacement: %s%n", prop.getDeprecationReplacement()));
+            allPropsFile.write("# Deprecation Replacement: %s%n".formatted(prop.getDeprecationReplacement()));
         }
         allPropsFile.write("#############################################\n");
     }

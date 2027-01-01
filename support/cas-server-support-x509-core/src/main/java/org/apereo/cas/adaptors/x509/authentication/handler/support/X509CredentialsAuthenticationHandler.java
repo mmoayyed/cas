@@ -250,7 +250,7 @@ public class X509CredentialsAuthenticationHandler extends AbstractPreAndPostProc
                 throw new FailedLoginException(msg);
             }
             if (pathLength > this.maxPathLength && pathLength < Integer.MAX_VALUE) {
-                val msg = String.format("Certificate path length %s exceeds maximum value %s.", pathLength, this.maxPathLength);
+                val msg = "Certificate path length %s exceeds maximum value %s.".formatted(pathLength, this.maxPathLength);
                 LOGGER.error(msg);
                 throw new FailedLoginException(msg);
             }

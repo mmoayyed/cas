@@ -359,7 +359,7 @@ public class RegisteredServicesEndpoint extends BaseCasRestActuatorEndpoint {
         val resource = CompressionUtils.toZipFile(selected == null ? servicesManager.getObject().stream() : selected.stream(),
             Unchecked.function(entry -> {
                 val service = (RegisteredService) entry;
-                val fileName = String.format("%s-%s", service.getName(), service.getId());
+                val fileName = "%s-%s".formatted(service.getName(), service.getId());
                 val sourceFile = Files.createTempFile(fileName, ".json").toFile();
                 serializer.to(sourceFile, service);
                 return sourceFile;
@@ -389,7 +389,7 @@ public class RegisteredServicesEndpoint extends BaseCasRestActuatorEndpoint {
         if (registeredService == null) {
             return ResponseEntity.notFound().build();
         }
-        val fileName = String.format("%s-%s", registeredService.getName(), registeredService.getId());
+        val fileName = "%s-%s".formatted(registeredService.getName(), registeredService.getId());
         val serviceFile = Files.createTempFile(fileName, ".json").toFile();
         registeredServiceSerializer.to(serviceFile, registeredService);
         val headers = new HttpHeaders();

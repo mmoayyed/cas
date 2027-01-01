@@ -85,7 +85,7 @@ public class DefaultAttributeDefinition implements AttributeDefinition {
     private static List<Object> formatValuesWithScope(final String scope, final List<Object> currentValues) {
         return currentValues
             .stream()
-            .map(value -> String.format("%s@%s", value, scope))
+            .map(value -> "%s@%s".formatted(value, scope))
             .collect(Collectors.toList());
     }
 

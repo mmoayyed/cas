@@ -45,8 +45,8 @@ public class ExpiredCRLException extends GeneralSecurityException {
     @Override
     public String getMessage() {
         if (this.leniency > 0) {
-            return String.format("CRL %s expired on %s and is beyond the leniency period of %s seconds.", this.id, this.expirationDate, this.leniency);
+            return "CRL %s expired on %s and is beyond the leniency period of %s seconds.".formatted(this.id, this.expirationDate, this.leniency);
         }
-        return String.format("CRL %s expired on %s", this.id, this.expirationDate);
+        return "CRL %s expired on %s".formatted(this.id, this.expirationDate);
     }
 }

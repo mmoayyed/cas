@@ -68,7 +68,7 @@ public class MultifactorAuthenticationUtils {
                 ctx.getCurrentState(), ctx.getCurrentEvent(), ctx.getCurrentTransition());
             val def = ctx.getMatchingTransition(event.getId());
             if (def == null) {
-                val msg = String.format("State [%s:%s:%s] does not have a matching transition for %s",
+                val msg = "State [%s:%s:%s] does not have a matching transition for %s".formatted(
                     ctx.getCurrentState().getId(),
                     ctx.getCurrentEvent() != null ? ctx.getCurrentEvent().getId() : "N/A",
                     ctx.getCurrentTransition() != null ? ctx.getCurrentTransition().getId() : "N/A",

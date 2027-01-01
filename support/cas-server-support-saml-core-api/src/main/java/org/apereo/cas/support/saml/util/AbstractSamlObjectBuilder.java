@@ -172,7 +172,7 @@ public abstract class AbstractSamlObjectBuilder {
         if (Strings.CI.equals("RSA", algorithm)) {
             return sigFactory.newSignatureMethod(SignatureMethod.RSA_SHA1, null);
         }
-        val format = String.format("Unsupported type of key algorithm: [%s]. Only DSA or RSA are supported", algorithm);
+        val format = "Unsupported type of key algorithm: [%s]. Only DSA or RSA are supported".formatted(algorithm);
         throw new IllegalArgumentException(format);
     }
 

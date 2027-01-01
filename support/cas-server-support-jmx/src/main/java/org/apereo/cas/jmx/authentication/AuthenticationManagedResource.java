@@ -32,7 +32,7 @@ public class AuthenticationManagedResource {
     @ManagedOperation(description = "List registered authentication handlers as name:order")
     public String[] getAuthenticationHandlers() {
         return authenticationEventExecutionPlan.getObject().getAuthenticationHandlers().stream()
-            .map(handler -> String.format("%s:%s", handler.getName(), handler.getOrder()))
+            .map(handler -> "%s:%s".formatted(handler.getName(), handler.getOrder()))
             .sorted()
             .toArray(String[]::new);
     }
@@ -41,7 +41,7 @@ public class AuthenticationManagedResource {
     public String[] getMultifactorAuthenticationProviders() {
         return MultifactorAuthenticationUtils.getAvailableMultifactorAuthenticationProviders(applicationContext)
             .values().stream()
-            .map(provider -> String.format("%s:%s:%s:%s", provider.getId(), provider.getFriendlyName(),
+            .map(provider -> "%s:%s:%s:%s".formatted(provider.getId(), provider.getFriendlyName(),
                 provider.getOrder(), provider.getFailureMode()))
             .sorted()
             .toArray(String[]::new);

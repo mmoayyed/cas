@@ -161,7 +161,7 @@ public class SamlIdPUtils {
                         acsUrl, adaptor.getEntityId(), binding);
                     return buildAssertionConsumerService(binding, acsUrl, acsIndex);
                 }
-                val message = String.format("Assertion consumer service [%s] cannot be located in metadata [%s]", acsUrl, locations);
+                val message = "Assertion consumer service [%s] cannot be located in metadata [%s]".formatted(acsUrl, locations);
                 throw new SamlException(message);
             }
             return acsFromRequest;

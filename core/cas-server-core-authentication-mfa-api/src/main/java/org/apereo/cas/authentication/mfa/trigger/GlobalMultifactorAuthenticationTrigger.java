@@ -113,8 +113,8 @@ public class GlobalMultifactorAuthenticationTrigger implements MultifactorAuthen
             .stream()
             .map(MultifactorAuthenticationProvider::getId)
             .collect(Collectors.joining(","));
-        val message = String.format("Not all requested multifactor providers could be found. "
-            + "Requested providers are [%s] and resolved providers are [%s]", globalProviderIds, providerIds);
+        val message = ("Not all requested multifactor providers could be found. "
+            + "Requested providers are [%s] and resolved providers are [%s]").formatted(globalProviderIds, providerIds);
         LOGGER.warn(message, globalProviderIds);
         throw new MultifactorAuthenticationProviderAbsentException(message);
     }

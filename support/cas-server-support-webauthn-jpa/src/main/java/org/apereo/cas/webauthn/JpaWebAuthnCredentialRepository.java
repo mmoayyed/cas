@@ -20,9 +20,9 @@ import jakarta.persistence.PersistenceContext;
  * @since 6.3.0
  */
 public class JpaWebAuthnCredentialRepository extends BaseWebAuthnCredentialRepository {
-    private static final String UPDATE_QUERY = String.format("UPDATE %s r ", JpaWebAuthnCredentialRegistration.ENTITY_NAME);
+    private static final String UPDATE_QUERY = "UPDATE %s r ".formatted(JpaWebAuthnCredentialRegistration.ENTITY_NAME);
 
-    private static final String SELECT_QUERY = String.format("SELECT r from %s r ", JpaWebAuthnCredentialRegistration.ENTITY_NAME);
+    private static final String SELECT_QUERY = "SELECT r from %s r ".formatted(JpaWebAuthnCredentialRegistration.ENTITY_NAME);
 
     private final TransactionOperations transactionTemplate;
 

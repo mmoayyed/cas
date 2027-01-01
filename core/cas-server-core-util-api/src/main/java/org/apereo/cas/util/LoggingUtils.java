@@ -69,13 +69,13 @@ public class LoggingUtils {
             val builder = new StringBuilder();
             builder.append('\n');
             builder.append(StringUtils.repeat('=', CHAR_REPEAT_ACCOUNT));
-            builder.append(String.format("\n%s\n", title));
+            builder.append("\n%s\n".formatted(title));
             builder.append(StringUtils.repeat('=', CHAR_REPEAT_ACCOUNT));
             builder.append('\n');
             context.forEach((key, value) -> {
                 val toLog = DigestUtils.abbreviate(value.toString());
                 if (StringUtils.isNotBlank(toLog)) {
-                    builder.append(String.format("%s: %s\n", key, toLog));
+                    builder.append("%s: %s\n".formatted(key, toLog));
                 }
             });
             if (!context.isEmpty()) {
@@ -83,7 +83,7 @@ public class LoggingUtils {
                 builder.append('\n');
             }
             if (message != null && StringUtils.isNotBlank(message.toString())) {
-                builder.append(String.format("%s\n", message));
+                builder.append("%s\n".formatted(message));
                 builder.append(StringUtils.repeat('=', CHAR_REPEAT_ACCOUNT));
             }
             val result = builder.toString();

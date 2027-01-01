@@ -181,7 +181,7 @@ public class PatternMatchingAttributeReleasePolicy extends AbstractRegisteredSer
                 var transformedValue = rule.getTransform();
                 while (transformPattern.find()) {
                     val group = Integer.parseInt(transformPattern.group(1));
-                    val target = String.format("${%s}", group);
+                    val target = "${%s}".formatted(group);
                     transformedValue = transformedValue.replace(target, matcher.group(group));
                 }
                 transformPattern.reset();

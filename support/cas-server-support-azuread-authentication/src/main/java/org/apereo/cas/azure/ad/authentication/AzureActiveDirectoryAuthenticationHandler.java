@@ -62,7 +62,7 @@ public class AzureActiveDirectoryAuthenticationHandler extends AbstractUsernameP
                     return IOUtils.toString(in, StandardCharsets.UTF_8);
                 }
             }
-            val msg = String.format("Failed: status %s with message: %s", httpResponseCode, conn.getResponseMessage());
+            val msg = "Failed: status %s with message: %s".formatted(httpResponseCode, conn.getResponseMessage());
             throw new FailedLoginException(msg);
         } finally {
             conn.disconnect();

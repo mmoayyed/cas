@@ -40,7 +40,7 @@ public class LogoutHttpMessage extends HttpMessage {
     protected String formatOutputMessageInternal(final String message) {
         var formatted = super.formatOutputMessageInternal(message);
         if (logoutRequestParameter != null) {
-            formatted = String.format("%s=%s", this.logoutRequestParameter, formatted);
+            formatted = "%s=%s".formatted(this.logoutRequestParameter, formatted);
         }
         return formatted;
     }

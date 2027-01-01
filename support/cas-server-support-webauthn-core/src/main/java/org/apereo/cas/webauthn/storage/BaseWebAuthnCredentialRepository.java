@@ -116,7 +116,7 @@ public abstract class BaseWebAuthnCredentialRepository implements WebAuthnCreden
     public void updateSignatureCount(final AssertionResult result) {
         val username = result.getUsername();
         val registration = getRegistrationByUsernameAndCredentialId(username, result.getCredential().getCredentialId())
-            .orElseThrow(() -> new NoSuchElementException(String.format("Credential \"%s\" is not registered to user \"%s\"",
+            .orElseThrow(() -> new NoSuchElementException("Credential \"%s\" is not registered to user \"%s\"".formatted(
                 result.getCredential().getCredentialId(), username)));
         val registrations = getRegistrationsByUsername(username);
         registrations.remove(registration);

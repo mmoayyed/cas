@@ -77,7 +77,7 @@ public class PermifyRegisteredServiceAccessStrategy extends BaseRegisteredServic
         
         val url = Strings.CI.removeEnd(expressionResolver.resolve(this.apiUrl), "/");
         val tenant = Strings.CI.removeEnd(expressionResolver.resolve(this.tenantId), "/");
-        val permifyUrl = String.format("%s/v1/tenants/%s/permissions/check", url, tenant);
+        val permifyUrl = "%s/v1/tenants/%s/permissions/check".formatted(url, tenant);
 
         val headers = new HashMap<String, String>();
         if (StringUtils.isNotBlank(this.token)) {

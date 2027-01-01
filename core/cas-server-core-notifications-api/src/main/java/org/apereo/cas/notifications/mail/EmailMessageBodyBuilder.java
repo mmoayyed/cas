@@ -98,7 +98,7 @@ public class EmailMessageBodyBuilder implements Supplier<String> {
     protected Resource determineEmailTemplate() {
         return locale.map(Unchecked.function(loc -> {
             val originalFile = new File(properties.getText());
-            val localizedName = String.format("%s_%s.%s", FilenameUtils.getBaseName(originalFile.getName()),
+            val localizedName = "%s_%s.%s".formatted(FilenameUtils.getBaseName(originalFile.getName()),
                 loc.getLanguage(), FilenameUtils.getExtension(originalFile.getName()));
             val localizedFile = new File(originalFile.getParentFile(), localizedName);
             LOGGER.trace("Checking for localized email template file at [{}]", localizedFile.getPath());

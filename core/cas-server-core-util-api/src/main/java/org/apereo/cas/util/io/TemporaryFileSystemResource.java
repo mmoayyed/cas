@@ -72,7 +72,7 @@ public class TemporaryFileSystemResource extends FileSystemResource {
         try {
             Files.delete(getFile().toPath());
         } catch (final IOException ex) {
-            val msg = String.format("Failed to delete temporary heap dump file %s", getFile());
+            val msg = "Failed to delete temporary heap dump file %s".formatted(getFile());
             LOGGER.warn(msg, ex);
         }
     }

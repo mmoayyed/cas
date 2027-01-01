@@ -69,7 +69,7 @@ public class QRAuthenticationChannelController {
         }
 
         val channelId = Objects.requireNonNull(nativeHeaders.get(QRAuthenticationConstants.QR_AUTHENTICATION_CHANNEL_ID)).getFirst();
-        val endpoint = String.format("%s/%s/verify", QRAuthenticationConstants.QR_SIMPLE_BROKER_DESTINATION_PREFIX, channelId);
+        val endpoint = "%s/%s/verify".formatted(QRAuthenticationConstants.QR_SIMPLE_BROKER_DESTINATION_PREFIX, channelId);
         try {
             LOGGER.debug("Current channel id is [{}]", channelId);
             val resultMap = MAPPER.readValue(payload, new TypeReference<Map<String, String>>() {

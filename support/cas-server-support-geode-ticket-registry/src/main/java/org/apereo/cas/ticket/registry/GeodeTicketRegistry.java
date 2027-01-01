@@ -59,7 +59,7 @@ public class GeodeTicketRegistry extends AbstractTicketRegistry implements Dispo
             .map(entry -> {
                 val entryValues = entry.getValue();
                 val valueList = entryValues.stream().map(Object::toString).collect(Collectors.joining(","));
-                return String.format("[%s:{%s}]", entry.getKey(), valueList);
+                return "[%s:{%s}]".formatted(entry.getKey(), valueList);
             })
             .collect(Collectors.joining(","));
 
@@ -287,7 +287,7 @@ public class GeodeTicketRegistry extends AbstractTicketRegistry implements Dispo
         val metadata = ticketCatalog.findTicketDefinition(TicketGrantingTicket.class).orElseThrow();
         val cache = getCacheFromMetadata(metadata);
 
-        val sqlBuilder = new StringBuilder(String.format("SELECT * FROM /%s t WHERE t.prefix='%s' AND (",
+        val sqlBuilder = new StringBuilder("SELECT * FROM /%s t WHERE t.prefix='%s' AND (".formatted(
             cache.region().getName(), metadata.getPrefix()));
 
         queryAttributes.forEach((key, values) ->

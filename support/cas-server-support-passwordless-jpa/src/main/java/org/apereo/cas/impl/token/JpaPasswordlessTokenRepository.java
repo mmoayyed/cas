@@ -23,9 +23,9 @@ import jakarta.persistence.PersistenceContext;
 @Slf4j
 public class JpaPasswordlessTokenRepository extends BasePasswordlessTokenRepository {
 
-    private static final String SELECT_QUERY = String.format("SELECT t FROM %s t ", JpaPasswordlessAuthenticationEntity.class.getSimpleName());
+    private static final String SELECT_QUERY = "SELECT t FROM %s t ".formatted(JpaPasswordlessAuthenticationEntity.class.getSimpleName());
 
-    private static final String DELETE_QUERY = String.format("DELETE FROM %s t ", JpaPasswordlessAuthenticationEntity.class.getSimpleName());
+    private static final String DELETE_QUERY = "DELETE FROM %s t ".formatted(JpaPasswordlessAuthenticationEntity.class.getSimpleName());
 
     private static final String QUERY_PARAM_USERNAME = "username";
 

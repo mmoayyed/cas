@@ -110,7 +110,7 @@ public class CasAmazonCognitoAuthenticationAutoConfiguration {
             (int) Beans.newDuration(cognito.getConnectionTimeout()).toMillis(),
             (int) Beans.newDuration(cognito.getSocketTimeout()).toMillis());
         val region = StringUtils.defaultIfBlank(cognito.getRegion(), Region.AWS_GLOBAL.id());
-        val url = String.format("https://cognito-idp.%s.amazonaws.com/%s/.well-known/jwks.json", region, cognito.getUserPoolId());
+        val url = "https://cognito-idp.%s.amazonaws.com/%s/.well-known/jwks.json".formatted(region, cognito.getUserPoolId());
         val jwkSetURL = new URI(url).toURL();
         val keySource = JWKSourceBuilder.create(jwkSetURL, resourceRetriever).build();
         val jwtProcessor = new DefaultJWTProcessor();

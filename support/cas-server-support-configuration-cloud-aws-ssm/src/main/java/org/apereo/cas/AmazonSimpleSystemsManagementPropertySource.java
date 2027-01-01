@@ -55,7 +55,7 @@ public class AmazonSimpleSystemsManagementPropertySource extends EnumerablePrope
         withClient(client -> profiles.forEach(profile -> {
             var nextToken = (String) null;
             do {
-                val prefix = String.format("/cas/%s", profile);
+                val prefix = "/cas/%s".formatted(profile);
                 val request = GetParametersByPathRequest.builder()
                     .path(prefix)
                     .withDecryption(Boolean.TRUE)

@@ -49,7 +49,7 @@ public abstract class AbstractPoolHealthIndicator extends AbstractHealthIndicato
             message = "OK";
         } catch (final TimeoutException e) {
             poolBuilder.down();
-            message = String.format("Pool validation timed out. Max wait is %s ms.", this.maxWait);
+            message = "Pool validation timed out. Max wait is %s ms.".formatted(this.maxWait);
             LOGGER.trace(e.getMessage(), e);
         } catch (final Exception e) {
             poolBuilder.outOfService();

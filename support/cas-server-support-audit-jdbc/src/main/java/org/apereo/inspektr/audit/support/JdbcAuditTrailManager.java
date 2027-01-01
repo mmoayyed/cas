@@ -176,7 +176,7 @@ public class JdbcAuditTrailManager extends AbstractAuditTrailManager {
                 ? actionPerformed
                 : actionPerformed.substring(0, columnLength);
 
-            val sql = String.format(INSERT_SQL_TEMPLATE, tableName);
+            val sql = INSERT_SQL_TEMPLATE.formatted(tableName);
             val clientInfo = auditActionContext.getClientInfo();
             val locale = Optional.ofNullable(clientInfo.getLocale())
                 .map(Locale::toLanguageTag)
@@ -211,7 +211,7 @@ public class JdbcAuditTrailManager extends AbstractAuditTrailManager {
     @Override
     public void clean() {
         transactionTemplate.executeWithoutResult(_ -> {
-            val sql = String.format(DELETE_SQL_TEMPLATE, tableName, cleanupCriteria);
+            val sql = DELETE_SQL_TEMPLATE.formatted(tableName, cleanupCriteria);
             val params = cleanupCriteria.getParameterValues();
             LOGGER.info("Cleaning audit records with query [{}]", sql);
             LOGGER.debug("Query parameters: [{}]", params);
@@ -223,7 +223,7 @@ public class JdbcAuditTrailManager extends AbstractAuditTrailManager {
     @Override
     public void removeAll() {
         transactionTemplate.executeWithoutResult(_ -> {
-            val sql = String.format(DELETE_SQL_TEMPLATE, tableName, StringUtils.EMPTY);
+            val sql = DELETE_SQL_TEMPLATE.formatted(tableName, StringUtils.EMPTY);
             val count = jdbcTemplate.update(sql);
             LOGGER.info("[{}] records deleted.", count);
         });

@@ -69,7 +69,7 @@ public class JpaServiceRegistry extends AbstractServiceRegistry implements JpaPe
     @Override
     public boolean delete(final RegisteredService registeredService) {
         transactionTemplate.executeWithoutResult(_ -> {
-            val query = String.format("DELETE FROM %s r WHERE r.id = :id", JpaRegisteredServiceEntity.ENTITY_NAME);
+            val query = "DELETE FROM %s r WHERE r.id = :id".formatted(JpaRegisteredServiceEntity.ENTITY_NAME);
             entityManager.createQuery(query).setParameter("id", registeredService.getId()).executeUpdate();
         });
         loadedServices.remove(registeredService.getId());
@@ -79,7 +79,7 @@ public class JpaServiceRegistry extends AbstractServiceRegistry implements JpaPe
     @Override
     public void deleteAll() {
         transactionTemplate.executeWithoutResult(_ -> {
-            val query = String.format("DELETE FROM %s s", JpaRegisteredServiceEntity.ENTITY_NAME);
+            val query = "DELETE FROM %s s".formatted(JpaRegisteredServiceEntity.ENTITY_NAME);
             entityManager.createQuery(query).executeUpdate();
         });
         loadedServices.clear();
@@ -138,7 +138,7 @@ public class JpaServiceRegistry extends AbstractServiceRegistry implements JpaPe
     @Override
     public RegisteredService findServiceById(final long id) {
         return transactionTemplate.execute(_ -> {
-            val query = String.format("SELECT r.id, r.body FROM %s r WHERE r.id = :id", JpaRegisteredServiceEntity.ENTITY_NAME);
+            val query = "SELECT r.id, r.body FROM %s r WHERE r.id = :id".formatted(JpaRegisteredServiceEntity.ENTITY_NAME);
             return entityManager.createQuery(query, Object[].class)
                 .setParameter("id", id)
                 .getResultList()
@@ -163,7 +163,7 @@ public class JpaServiceRegistry extends AbstractServiceRegistry implements JpaPe
     @Override
     public long size() {
         return transactionTemplate.execute(status -> {
-            val query = String.format("SELECT COUNT(r.id) FROM %s r", JpaRegisteredServiceEntity.ENTITY_NAME);
+            val query = "SELECT COUNT(r.id) FROM %s r".formatted(JpaRegisteredServiceEntity.ENTITY_NAME);
             return entityManager.createQuery(query, Long.class).getSingleResult();
         });
     }
@@ -177,7 +177,7 @@ public class JpaServiceRegistry extends AbstractServiceRegistry implements JpaPe
      */
     private List<RegisteredService> loadServices() {
         val services = transactionTemplate.execute(_ -> {
-            val query = String.format("SELECT r.id, r.body FROM %s r", JpaRegisteredServiceEntity.ENTITY_NAME);
+            val query = "SELECT r.id, r.body FROM %s r".formatted(JpaRegisteredServiceEntity.ENTITY_NAME);
             return entityManager.createQuery(query, Object[].class)
                 .getResultList()
                 .stream()
@@ -209,8 +209,7 @@ public class JpaServiceRegistry extends AbstractServiceRegistry implements JpaPe
 
     private RegisteredService findServiceByColumn(final String column, final String value) {
         return transactionTemplate.execute(_ -> {
-            val query = String.format("SELECT r.id, r.body FROM %s r WHERE r.%s = :value",
-                JpaRegisteredServiceEntity.ENTITY_NAME, column);
+            val query = "SELECT r.id, r.body FROM %s r WHERE r.%s = :value".formatted(JpaRegisteredServiceEntity.ENTITY_NAME, column);
             return entityManager.createQuery(query, Object[].class)
                 .setParameter("value", value)
                 .getResultList()

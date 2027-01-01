@@ -75,7 +75,7 @@ public class OpenFGARegisteredServiceAccessStrategy extends BaseRegisteredServic
             }
             val url = Strings.CI.removeEnd(SpringExpressionLanguageValueResolver.getInstance().resolve(this.apiUrl), "/");
             val store = Strings.CI.removeEnd(SpringExpressionLanguageValueResolver.getInstance().resolve(this.storeId), "/");
-            val fgaApiUrl = String.format("%s/stores/%s/check", url, store);
+            val fgaApiUrl = "%s/stores/%s/check".formatted(url, store);
 
             val checkEntity = AuthorizationRequestEntity.builder()
                 .object(StringUtils.defaultIfBlank(this.object, request.getService().getId()))

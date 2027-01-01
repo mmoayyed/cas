@@ -25,7 +25,7 @@ public class AllServicesSessionTrackingPolicy implements TicketTrackingPolicy {
     public String trackTicket(final Ticket ownerTicket, final Ticket ticket) {
         val serviceTicket = (ServiceTicket) ticket;
         val ticketGrantingTicket = (TicketGrantingTicket) ownerTicket;
-        val trackedEntry = String.format("%s,%s", serviceTicket.getId(), serviceTicket.getService());
+        val trackedEntry = "%s,%s".formatted(serviceTicket.getId(), serviceTicket.getService());
         lock.tryLock(_ -> {
             ticketGrantingTicket.update();
             serviceTicket.getService().setPrincipal(ticketGrantingTicket.getRoot().getAuthentication().getPrincipal().getId());

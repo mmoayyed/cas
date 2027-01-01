@@ -63,7 +63,7 @@ public abstract class AbstractDelegatingCasView extends AbstractCasView {
             } finally {
                 val responseArray = responseWrapper.getContentAsByteArray();
                 val output = new String(responseArray, Charset.forName(responseWrapper.getCharacterEncoding()));
-                val message = String.format("Final CAS response for [%s] is:%n%s%n", getView().toString(), output);
+                val message = "Final CAS response for [%s] is:%n%s%n".formatted(getView().toString(), output);
                 LOGGER.debug(message);
                 responseWrapper.copyBodyToResponse();
             }

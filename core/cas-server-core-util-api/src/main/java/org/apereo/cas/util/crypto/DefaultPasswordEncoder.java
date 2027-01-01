@@ -57,8 +57,7 @@ public class DefaultPasswordEncoder implements PasswordEncoder {
     public boolean matches(final CharSequence rawPassword, final String encodedPassword) {
         val encodedRawPassword = StringUtils.isNotBlank(rawPassword) ? encode(rawPassword.toString()) : null;
         val matched = Strings.CS.equals(encodedRawPassword, encodedPassword);
-        val msg = String.format("Provided password does%smatch the encoded password",
-            BooleanUtils.toString(matched, StringUtils.EMPTY, " not "));
+        val msg = "Provided password does%smatch the encoded password".formatted(BooleanUtils.toString(matched, StringUtils.EMPTY, " not "));
         LOGGER.debug(msg);
         return matched;
     }

@@ -137,7 +137,7 @@ public class GoogleAuthenticatorTokenCredentialRepositoryEndpoint extends BaseCa
         val resource = CompressionUtils.toZipFile(accounts.stream(),
             Unchecked.function(entry -> {
                 val acct = (GoogleAuthenticatorAccount) entry;
-                val fileName = String.format("%s-%s", acct.getName(), acct.getId());
+                val fileName = "%s-%s".formatted(acct.getName(), acct.getId());
                 val sourceFile = Files.createTempFile(fileName, ".json").toFile();
                 serializer.to(sourceFile, acct);
                 return sourceFile;

@@ -757,7 +757,7 @@ public class CasDocumentationApplication {
                     }
 
                     path = Strings.CI.appendIfMissing(path, "/")
-                        .concat(String.format("{%s}", paramName));
+                        .concat("{%s}".formatted(paramName));
                     map.put("path", path);
                 }
             }
@@ -862,7 +862,7 @@ public class CasDocumentationApplication {
                 parameters.add(paramData);
             }
         } else {
-            var name = String.format("actuator.endpoint.%s.description", endpointId);
+            var name = "actuator.endpoint.%s.description".formatted(endpointId);
             var summary = actuatorProperties.getProperty(name);
             if (StringUtils.isBlank(summary)) {
                 throw new RuntimeException("Unable to locate undocumented endpoint summary for: " + endpointId + " found in " + clazz.getName());

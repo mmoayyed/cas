@@ -409,7 +409,7 @@ public class OAuth20AuthorizeEndpointController<T extends OAuth20ConfigurationCo
             .map(Unchecked.function(builder -> {
                 if (authzRequest.isSingleSignOnSessionRequired() && payload.getTicketGrantingTicket() == null
                     && !OAuth20Utils.isStatelessAuthentication(payload.getUserProfile())) {
-                    val message = String.format("Missing ticket-granting-ticket for client id [%s] and service [%s]",
+                    val message = "Missing ticket-granting-ticket for client id [%s] and service [%s]".formatted(
                         authzRequest.getClientId(), registeredService.getName());
                     LOGGER.error(message);
                     return OAuth20Utils.produceErrorView(new PreventedException(message));

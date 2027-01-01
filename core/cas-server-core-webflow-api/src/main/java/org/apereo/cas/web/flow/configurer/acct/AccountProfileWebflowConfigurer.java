@@ -62,8 +62,7 @@ public class AccountProfileWebflowConfigurer extends AbstractCasWebflowConfigure
 
         val loginFlow = getLoginFlow();
         val serviceUrl = Strings.CI.appendIfMissing(casProperties.getServer().getPrefix(), "/").concat(accountFlow.getId());
-        val view = createExternalRedirectViewFactory(String.format("'%s?%s=%s'",
-            loginFlow.getId(), CasProtocolConstants.PARAMETER_SERVICE, serviceUrl));
+        val view = createExternalRedirectViewFactory("'%s?%s=%s'".formatted(loginFlow.getId(), CasProtocolConstants.PARAMETER_SERVICE, serviceUrl));
         createEndState(accountFlow, CasWebflowConstants.STATE_ID_REDIRECT_TO_LOGIN, view);
 
         accountFlow.setStartState(validate);
@@ -76,7 +75,7 @@ public class AccountProfileWebflowConfigurer extends AbstractCasWebflowConfigure
         createTransitionForState(removeSession, CasWebflowConstants.TRANSITION_ID_ERROR, CasWebflowConstants.STATE_ID_MY_ACCOUNT_PROFILE_VIEW);
 
         val successView = getState(loginFlow, CasWebflowConstants.STATE_ID_VIEW_GENERIC_LOGIN_SUCCESS, EndState.class);
-        val expression = createExpression(String.format("'%s'", accountFlow.getId()));
+        val expression = createExpression("'%s'".formatted(accountFlow.getId()));
         successView.getEntryActionList().add(new ExternalRedirectAction(expression));
 
         val readStorage = createViewState(accountFlow, CasWebflowConstants.STATE_ID_BROWSER_STORAGE_READ, CasWebflowConstants.VIEW_ID_BROWSER_STORAGE_READ);

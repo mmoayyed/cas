@@ -114,7 +114,7 @@ public class AttributeConsentReportEndpoint extends BaseCasRestActuatorEndpoint 
         val resource = CompressionUtils.toZipFile(accounts.stream(),
             Unchecked.function(entry -> {
                 val acct = (ConsentDecision) entry;
-                val fileName = String.format("%s-%s", acct.getPrincipal(), acct.getId());
+                val fileName = "%s-%s".formatted(acct.getPrincipal(), acct.getId());
                 val sourceFile = Files.createTempFile(fileName, ".json").toFile();
                 MAPPER.writeValue(sourceFile, acct);
                 return sourceFile;

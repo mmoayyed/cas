@@ -168,6 +168,6 @@ public interface AcceptableUsagePolicyRepository extends Serializable {
             return null;
         }
         val value = CollectionUtils.firstElement(attributes.get(aupProperties.getAupPolicyTermsAttributeName()));
-        return value.map(v -> String.format("%s.%s", AcceptableUsagePolicyTerms.CODE, value.get())).orElse(null);
+        return value.map(v -> "%s.%s".formatted(AcceptableUsagePolicyTerms.CODE, value.get())).orElse(null);
     }
 }

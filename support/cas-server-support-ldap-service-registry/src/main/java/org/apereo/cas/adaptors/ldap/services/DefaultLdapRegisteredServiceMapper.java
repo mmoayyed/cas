@@ -83,6 +83,6 @@ public class DefaultLdapRegisteredServiceMapper implements LdapRegisteredService
 
     @Override
     public String getDnForRegisteredService(final String parentDn, final RegisteredService svc) {
-        return String.format("%s=%s,%s", ldap.getIdAttribute(), svc.getId(), parentDn);
+        return "%s=%s,%s".formatted(ldap.getIdAttribute(), svc.getId(), parentDn);
     }
 }

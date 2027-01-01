@@ -66,7 +66,7 @@ public class HttpMessage implements Serializable {
         try {
             return URLEncoder.encode(message, StandardCharsets.UTF_8);
         } catch (final Exception e) {
-            val msg = String.format("Unable to encode URL %s", message);
+            val msg = "Unable to encode URL %s".formatted(message);
             LOGGER.warn(msg, e);
         }
         return message;

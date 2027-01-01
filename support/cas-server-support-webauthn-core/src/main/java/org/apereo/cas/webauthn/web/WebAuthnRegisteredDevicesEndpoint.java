@@ -169,7 +169,7 @@ public class WebAuthnRegisteredDevicesEndpoint extends BaseCasRestActuatorEndpoi
             Unchecked.function(entry -> {
                 val acct = (CredentialRegistration) entry;
                 val ba = acct.getCredential().getCredentialId().getBase64Url();
-                val fileName = String.format("%s-%s", acct.getUsername(), ba);
+                val fileName = "%s-%s".formatted(acct.getUsername(), ba);
                 val sourceFile = Files.createTempFile(fileName, ".json").toFile();
                 WebAuthnUtils.getObjectMapper().writeValue(sourceFile, acct);
                 return sourceFile;

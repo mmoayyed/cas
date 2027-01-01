@@ -59,20 +59,20 @@ public class TicketRegistryHealthIndicator extends AbstractHealthIndicator {
             val ticketCount = current.serviceTickets();
 
             if (sessionCount < 0 || ticketCount < 0) {
-                val msg = String.format("Ticket registry %s reports unknown session and/or ticket counts.",
+                val msg = "Ticket registry %s reports unknown session and/or ticket counts.".formatted(
                     this.ticketRegistryProvider.getClass().getName());
                 buildHealthCheckStatus(builder.unknown(), sessionCount, ticketCount, msg);
                 return;
             }
 
             if (this.sessionCountWarnThreshold > -1 && sessionCount > this.sessionCountWarnThreshold) {
-                val msg = String.format("Session count (%s) is above threshold %s. ", sessionCount, this.sessionCountWarnThreshold);
+                val msg = "Session count (%s) is above threshold %s. ".formatted(sessionCount, this.sessionCountWarnThreshold);
                 buildHealthCheckStatus(builder.status("WARN"), sessionCount, ticketCount, msg);
                 return;
             }
 
             if (this.serviceTicketCountWarnThreshold > -1 && ticketCount > this.serviceTicketCountWarnThreshold) {
-                val msg = String.format("Service ticket count (%s) is above threshold %s.", ticketCount, this.serviceTicketCountWarnThreshold);
+                val msg = "Service ticket count (%s) is above threshold %s.".formatted(ticketCount, this.serviceTicketCountWarnThreshold);
                 buildHealthCheckStatus(builder.status("WARN"), sessionCount, ticketCount, msg);
                 return;
             }

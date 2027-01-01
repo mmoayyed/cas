@@ -140,7 +140,7 @@ public class JpaTicketRegistry extends AbstractTicketRegistry {
                 val encTicketId = digestIdentifier(ticketId);
                 if (StringUtils.isNotBlank(encTicketId)) {
 
-                    val sql = String.format("SELECT t FROM %s t WHERE t.id = :id", ticketEntityFactory.getEntityName());
+                    val sql = "SELECT t FROM %s t WHERE t.id = :id".formatted(ticketEntityFactory.getEntityName());
                     val query = readOnly(entityManager.createQuery(sql, ticketEntityFactory.getType()));
                     query.setParameter("id", encTicketId);
                     query.setLockMode(getConfiguredLockModeType());
@@ -163,7 +163,7 @@ public class JpaTicketRegistry extends AbstractTicketRegistry {
     @Override
     public long deleteAll() {
         return transactionTemplate.execute(_ -> {
-            val query = entityManager.createQuery(String.format("DELETE FROM %s", ticketEntityFactory.getEntityName()));
+            val query = entityManager.createQuery("DELETE FROM %s".formatted(ticketEntityFactory.getEntityName()));
             return Long.valueOf(query.executeUpdate());
         });
     }
@@ -171,7 +171,7 @@ public class JpaTicketRegistry extends AbstractTicketRegistry {
     @Override
     public long deleteTicketsFor(final String principalId) {
         return transactionTemplate.execute(_ -> {
-            val sql = String.format("DELETE FROM %s t WHERE t.principalId=:principalId", ticketEntityFactory.getEntityName());
+            val sql = "DELETE FROM %s t WHERE t.principalId=:principalId".formatted(ticketEntityFactory.getEntityName());
             val query = entityManager.createQuery(sql)
                 .setParameter("principalId", digestPrincipalIdentifier(principalId));
             query.setLockMode(LockModeType.NONE);
@@ -182,7 +182,7 @@ public class JpaTicketRegistry extends AbstractTicketRegistry {
     @Override
     public Collection<? extends Ticket> getTickets() {
         return transactionTemplate.execute(_ -> {
-            val sql = String.format("SELECT t FROM %s t", ticketEntityFactory.getEntityName());
+            val sql = "SELECT t FROM %s t".formatted(ticketEntityFactory.getEntityName());
             val query = streaming(entityManager.createQuery(sql, ticketEntityFactory.getType()));
             query.setLockMode(getConfiguredLockModeType());
 
@@ -208,10 +208,10 @@ public class JpaTicketRegistry extends AbstractTicketRegistry {
             LOGGER.trace("Updating ticket [{}]", ticket);
             val encodedTicket = encodeTicket(ticket);
             val ticketEntity = getTicketEntityFrom(encodedTicket, ticket);
-            val sql = String.format("UPDATE %s t SET t.body = :body, t.type = :type, t.parentId = :parentId, "
+            val sql = ("UPDATE %s t SET t.body = :body, t.type = :type, t.parentId = :parentId, "
                 + "t.principalId = :principalId, t.service = :service, t.attributes = :attributes, "
                 + "t.creationTime = :creationTime, t.expirationTime = :expirationTime, t.lastUsedTime = :lastUsedTime "
-                + "WHERE t.id = :id", ticketEntityFactory.getEntityName());
+                + "WHERE t.id = :id").formatted(ticketEntityFactory.getEntityName());
             val updated = entityManager.createQuery(sql)
                 .setParameter("body", ticketEntity.getBody())
                 .setParameter("type", ticketEntity.getType())
@@ -245,8 +245,8 @@ public class JpaTicketRegistry extends AbstractTicketRegistry {
     public Stream<? extends Ticket> stream(final TicketRegistryStreamCriteria criteria) {
         val expiringBefore = criteria.getExpiringBefore();
         val sql = expiringBefore == null
-            ? String.format("SELECT t FROM %s t", ticketEntityFactory.getEntityName())
-            : String.format("SELECT t FROM %s t WHERE t.expirationTime <= :expiringBefore ORDER BY t.expirationTime",
+            ? "SELECT t FROM %s t".formatted(ticketEntityFactory.getEntityName())
+            : "SELECT t FROM %s t WHERE t.expirationTime <= :expiringBefore ORDER BY t.expirationTime".formatted(
                 ticketEntityFactory.getEntityName());
         return streamTickets(() -> {
             val query = streaming(entityManager.createQuery(sql, ticketEntityFactory.getType()));
@@ -310,7 +310,7 @@ public class JpaTicketRegistry extends AbstractTicketRegistry {
     @Override
     public long sessionCount() {
         return transactionTemplate.execute(_ -> {
-            val sql = String.format("SELECT COUNT(t.id) FROM %s t WHERE t.type=:type", ticketEntityFactory.getEntityName());
+            val sql = "SELECT COUNT(t.id) FROM %s t WHERE t.type=:type".formatted(ticketEntityFactory.getEntityName());
             val query = entityManager.createQuery(sql).setParameter("type", getTicketTypeName(TicketGrantingTicket.class));
             return countToLong(query.getSingleResult());
         });
@@ -333,7 +333,7 @@ public class JpaTicketRegistry extends AbstractTicketRegistry {
             .collect(Collectors.toMap(definition -> definition.getImplementationClass().getName(),
                 TicketDefinition::getPrefix, (first, second) -> first));
         val rows = transactionTemplate.execute(_ -> {
-            val sql = String.format("SELECT t.type, COUNT(t.id) FROM %s t GROUP BY t.type", ticketEntityFactory.getEntityName());
+            val sql = "SELECT t.type, COUNT(t.id) FROM %s t GROUP BY t.type".formatted(ticketEntityFactory.getEntityName());
             return entityManager.createQuery(sql, Object[].class).getResultList();
         });
         val counts = new TreeMap<String, Long>();
@@ -347,7 +347,7 @@ public class JpaTicketRegistry extends AbstractTicketRegistry {
     @Override
     public long countTickets() {
         return transactionTemplate.execute(_ -> {
-            val sql = String.format("SELECT COUNT(t.id) FROM %s t", ticketEntityFactory.getEntityName());
+            val sql = "SELECT COUNT(t.id) FROM %s t".formatted(ticketEntityFactory.getEntityName());
             val query = entityManager.createQuery(sql);
             return countToLong(query.getSingleResult());
         });
@@ -383,7 +383,7 @@ public class JpaTicketRegistry extends AbstractTicketRegistry {
      */
     @Override
     public Stream<? extends Ticket> getTicketsFor(final Service service) {
-        val sql = String.format("SELECT t FROM %s t WHERE t.service=:service", ticketEntityFactory.getEntityName());
+        val sql = "SELECT t FROM %s t WHERE t.service=:service".formatted(ticketEntityFactory.getEntityName());
         return streamTickets(() -> {
             val query = streaming(entityManager.createQuery(sql, ticketEntityFactory.getType())).setParameter("service", service.getId());
             query.setLockMode(LockModeType.NONE);
@@ -412,7 +412,7 @@ public class JpaTicketRegistry extends AbstractTicketRegistry {
     }
 
     private Stream<? extends Ticket> streamSessionsOf(final String principalId) {
-        val sql = String.format("SELECT t FROM %s t WHERE t.type=:type AND t.principalId=:principalId", ticketEntityFactory.getEntityName());
+        val sql = "SELECT t FROM %s t WHERE t.type=:type AND t.principalId=:principalId".formatted(ticketEntityFactory.getEntityName());
         return streamTickets(() -> {
             val query = streaming(entityManager.createQuery(sql, ticketEntityFactory.getType()))
                 .setParameter("principalId", digestPrincipalIdentifier(principalId))
@@ -444,7 +444,7 @@ public class JpaTicketRegistry extends AbstractTicketRegistry {
      */
     @Override
     public List<? extends Serializable> query(final TicketRegistryQueryCriteria criteria) {
-        var sql = String.format("SELECT t FROM %s t WHERE t.type=:type AND t.expirationTime > :now", ticketEntityFactory.getEntityName());
+        var sql = "SELECT t FROM %s t WHERE t.type=:type AND t.expirationTime > :now".formatted(ticketEntityFactory.getEntityName());
         if (StringUtils.isNotBlank(criteria.getId())) {
             sql = sql.concat(" AND t.id = :id");
         }
@@ -514,15 +514,15 @@ public class JpaTicketRegistry extends AbstractTicketRegistry {
             })
             .collect(Collectors.joining(" AND "));
 
-        val selectClause = new StringBuilder(String.format("SELECT t.* FROM %s t ", ticketEntityFactory.getTableName()));
+        val selectClause = new StringBuilder("SELECT t.* FROM %s t ".formatted(ticketEntityFactory.getTableName()));
         if (ticketEntityFactory.isMsSqlServer()) {
             for (var index = 0; index < attributes.size(); index++) {
                 val name = quoteLiteral(digestIdentifier(attributes.get(index).getKey()));
-                selectClause.append(String.format("CROSS APPLY OPENJSON(t.attributes, '$.\"%s\"') a%d ", name, index));
+                selectClause.append("CROSS APPLY OPENJSON(t.attributes, '$.\"%s\"') a%d ".formatted(name, index));
             }
         }
 
-        val sql = String.format("%s WHERE t.type = :type AND %s", selectClause, criteria);
+        val sql = "%s WHERE t.type = :type AND %s".formatted(selectClause, criteria);
         LOGGER.debug("Executing SQL query [{}]", sql);
         val sessions = transactionTemplate.execute(_ -> {
             val query = streaming(entityManager.createNativeQuery(sql, ticketEntityFactory.getType()));
@@ -553,26 +553,26 @@ public class JpaTicketRegistry extends AbstractTicketRegistry {
     private String toAttributeCriterion(final int index, final String name, final String valueParameter,
                                         final Map<String, Object> parameters) {
         if (ticketEntityFactory.isOracle()) {
-            return String.format("JSON_EXISTS(t.attributes, '$?(@.\"%s\" == $%s)' PASSING :%s AS \"%s\")",
+            return "JSON_EXISTS(t.attributes, '$?(@.\"%s\" == $%s)' PASSING :%s AS \"%s\")".formatted(
                 quoteLiteral(digestIdentifier(name)), valueParameter, valueParameter, valueParameter);
         }
         if (ticketEntityFactory.isPostgres()) {
             val nameParameter = "k" + index;
             parameters.put(nameParameter, digestIdentifier(name));
-            return String.format("t.attributes @> jsonb_build_object(CAST(:%s AS text), jsonb_build_array(CAST(:%s AS text)))",
+            return "t.attributes @> jsonb_build_object(CAST(:%s AS text), jsonb_build_array(CAST(:%s AS text)))".formatted(
                 nameParameter, valueParameter);
         }
         if (ticketEntityFactory.isMariaDb()) {
             val attributeKey = isCipherExecutorEnabled() ? name : name.replace("-", "\\\\-");
-            return String.format("JSON_SEARCH(JSON_QUERY(t.attributes, '$.\"%s\"'), 'one', :%s) is not null",
+            return "JSON_SEARCH(JSON_QUERY(t.attributes, '$.\"%s\"'), 'one', :%s) is not null".formatted(
                 quoteLiteral(digestIdentifier(attributeKey)), valueParameter);
         }
         if (ticketEntityFactory.isMySql()) {
-            return String.format("JSON_SEARCH(JSON_EXTRACT(t.attributes, '$.\"%s\"'), 'one', :%s) is not null",
+            return "JSON_SEARCH(JSON_EXTRACT(t.attributes, '$.\"%s\"'), 'one', :%s) is not null".formatted(
                 quoteLiteral(digestIdentifier(name)), valueParameter);
         }
         if (ticketEntityFactory.isMsSqlServer()) {
-            return String.format("a%d.value = :%s", index, valueParameter);
+            return "a%d.value = :%s".formatted(index, valueParameter);
         }
         return "1=2";
     }
@@ -580,7 +580,7 @@ public class JpaTicketRegistry extends AbstractTicketRegistry {
     @Override
     public long countTicketsFor(final Service service) {
         return transactionTemplate.execute(_ -> {
-            val sql = String.format("SELECT COUNT(t.id) FROM %s t WHERE t.service = :service", ticketEntityFactory.getEntityName());
+            val sql = "SELECT COUNT(t.id) FROM %s t WHERE t.service = :service".formatted(ticketEntityFactory.getEntityName());
             val query = entityManager.createQuery(sql).setParameter("service", service.getId());
             return countToLong(query.getSingleResult());
         });
@@ -595,7 +595,7 @@ public class JpaTicketRegistry extends AbstractTicketRegistry {
     @Override
     public long serviceTicketCount() {
         return transactionTemplate.execute(_ -> {
-            val sql = String.format("SELECT COUNT(t.id) FROM %s t WHERE t.type=:type", ticketEntityFactory.getEntityName());
+            val sql = "SELECT COUNT(t.id) FROM %s t WHERE t.type=:type".formatted(ticketEntityFactory.getEntityName());
             val query = entityManager.createQuery(sql)
                 .setParameter("type", getTicketTypeName(ServiceTicket.class));
             return countToLong(query.getSingleResult());
@@ -610,7 +610,7 @@ public class JpaTicketRegistry extends AbstractTicketRegistry {
             if (isCascadeRemovals(ticketToDelete)) {
                 totalCount = deleteTicketGrantingTickets(encTicketId);
             } else {
-                val sql = String.format("DELETE FROM %s o WHERE o.id = :id", ticketEntityFactory.getEntityName());
+                val sql = "DELETE FROM %s o WHERE o.id = :id".formatted(ticketEntityFactory.getEntityName());
                 val query = entityManager.createQuery(sql);
                 query.setParameter("id", encTicketId);
                 totalCount = query.executeUpdate();
@@ -663,7 +663,7 @@ public class JpaTicketRegistry extends AbstractTicketRegistry {
             return 0;
         }
         val ticketIds = services.keySet().stream().map(this::digestIdentifier).toList();
-        val sql = String.format("DELETE FROM %s t WHERE t.id IN :ids", ticketEntityFactory.getEntityName());
+        val sql = "DELETE FROM %s t WHERE t.id IN :ids".formatted(ticketEntityFactory.getEntityName());
         val result = transactionTemplate.execute(_ -> {
             var count = 0;
             for (var i = 0; i < ticketIds.size(); i += DELETE_BATCH_SIZE) {
@@ -690,7 +690,7 @@ public class JpaTicketRegistry extends AbstractTicketRegistry {
     }
 
     private int deleteTicketsBy(final String column, final String ticketId) {
-        val sql = String.format("DELETE FROM %s t WHERE %s = :id", ticketEntityFactory.getEntityName(), column);
+        val sql = "DELETE FROM %s t WHERE %s = :id".formatted(ticketEntityFactory.getEntityName(), column);
         LOGGER.trace("Creating delete query [{}] for ticket id [{}]", sql, ticketId);
         val query = entityManager.createQuery(sql);
         query.setParameter("id", ticketId);

@@ -157,7 +157,7 @@ public class MultifactorAuthenticationTrustedDevicesReportEndpoint extends BaseC
         val resource = CompressionUtils.toZipFile(accounts.stream(),
             Unchecked.function(entry -> {
                 val acct = (MultifactorAuthenticationTrustRecord) entry;
-                val fileName = String.format("%s-%s", acct.getPrincipal(), acct.getName());
+                val fileName = "%s-%s".formatted(acct.getPrincipal(), acct.getName());
                 val sourceFile = Files.createTempFile(fileName, ".json").toFile();
                 MAPPER.writeValue(sourceFile, acct);
                 return sourceFile;
@@ -181,7 +181,7 @@ public class MultifactorAuthenticationTrustedDevicesReportEndpoint extends BaseC
         val resource = CompressionUtils.toZipFile(accounts.stream(),
             Unchecked.function(entry -> {
                 val acct = (MultifactorAuthenticationTrustRecord) entry;
-                val fileName = String.format("%s-%s", acct.getPrincipal(), acct.getName());
+                val fileName = "%s-%s".formatted(acct.getPrincipal(), acct.getName());
                 val sourceFile = Files.createTempFile(fileName, ".json").toFile();
                 MAPPER.writeValue(sourceFile, acct);
                 return sourceFile;

@@ -164,7 +164,7 @@ public abstract class BaseBinaryCipherExecutor extends AbstractCipherExecutor<by
 
             if (encryptionKeySize <= MINIMUM_ENCRYPTION_KEY_LENGTH) {
                 val key = new Base64RandomStringGenerator(encryptionKeySize).getNewString();
-                val prop = String.format("%s=%s", getEncryptionKeySetting(), key);
+                val prop = "%s=%s".formatted(getEncryptionKeySetting(), key);
                 issueWarningToAddKeyToSettings("encryption", encryptionKeySize, key, prop);
                 genEncryptionKey = EncodingUtils.decodeBase64(key);
             } else {
@@ -173,7 +173,7 @@ public abstract class BaseBinaryCipherExecutor extends AbstractCipherExecutor<by
                 val secretKey = keyGenerator.generateKey();
                 genEncryptionKey = secretKey.getEncoded();
                 val encodedKey = EncodingUtils.encodeBase64(genEncryptionKey);
-                val prop = String.format("%s=%s", getEncryptionKeySetting(), encodedKey);
+                val prop = "%s=%s".formatted(getEncryptionKeySetting(), encodedKey);
                 issueWarningToAddKeyToSettings("encryption", encryptionKeySize, encodedKey, prop);
             }
         } else if (isKeyLocation(encryptionSecretKey)) {
@@ -206,7 +206,7 @@ public abstract class BaseBinaryCipherExecutor extends AbstractCipherExecutor<by
             LOGGER.warn("Secret key for signing is not defined under [{}]. CAS will attempt to auto-generate the signing key",
                 getSigningKeySetting());
             signingKeyToUse = generateOctetJsonWebKeyOfSize(signingKeySize);
-            val prop = String.format("%s=%s", getSigningKeySetting(), signingKeyToUse);
+            val prop = "%s=%s".formatted(getSigningKeySetting(), signingKeyToUse);
             issueWarningToAddKeyToSettings("signing", signingKeySize, signingKeyToUse, prop);
         }
         configureSigningKey(signingKeyToUse);

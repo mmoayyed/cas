@@ -79,7 +79,7 @@ public class OpenFGAAuthorizationPolicy implements ResourceAuthorizationPolicy {
             }
             val url = Strings.CI.removeEnd(SpringExpressionLanguageValueResolver.getInstance().resolve(this.apiUrl), "/");
             val store = Strings.CI.removeEnd(SpringExpressionLanguageValueResolver.getInstance().resolve(this.storeId), "/");
-            val fgaApiUrl = String.format("%s/stores/%s/check", url, store);
+            val fgaApiUrl = "%s/stores/%s/check".formatted(url, store);
 
             val checkEntity = buildAuthorizationRequestEntity(request).toJson();
             val exec = HttpExecutionRequest.builder()

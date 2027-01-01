@@ -34,7 +34,7 @@ public class DefaultLogMessageSummarizer implements LogMessageSummarizer {
     public String summarizeStackTrace(final String message, final Throwable throwable) {
         val builder = new StringBuilder(StringUtils.defaultIfBlank(message, throwable.getClass().getName())).append('\n');
         Arrays.stream(throwable.getStackTrace()).limit(LINES_TO_SUMMARIZE).forEach(trace -> {
-            val error = String.format("\t%s:%s:%s%n", trace.getFileName(), trace.getMethodName(), trace.getLineNumber());
+            val error = "\t%s:%s:%s%n".formatted(trace.getFileName(), trace.getMethodName(), trace.getLineNumber());
             builder.append(error);
         });
         return builder.toString();

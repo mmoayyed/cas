@@ -44,7 +44,7 @@ public class ThemeViewResolver extends AbstractCachingViewResolver {
     protected Object getCacheKey(
         final String viewName,
         final Locale locale) {
-        return String.format("%s#%s", theme, super.getCacheKey(viewName, locale));
+        return "%s#%s".formatted(theme, super.getCacheKey(viewName, locale));
     }
 
     /**

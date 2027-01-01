@@ -45,18 +45,15 @@ public class CasIgniteTicketRegistryAutoConfiguration {
     @ConditionalOnMissingBean(name = "igniteServerInstance")
     public IgniteServer igniteServerInstance(final CasConfigurationProperties casProperties) throws Exception {
         val igniteProperties = casProperties.getTicket().getRegistry().getIgnite();
-        val configContent = String.format(
-            """
+        val configContent = """
                     ignite {
                         network {
                             port: %d,
                             nodeFinder { netClusterNodes: [ "%s" ] }
                         }
                     }
-                """,
-            igniteProperties.getPort(),
-            String.join(",", igniteProperties.getIgniteServers())
-        ).stripIndent().trim();
+                """.formatted(igniteProperties.getPort(), String.join(",", igniteProperties.getIgniteServers()))
+            .stripIndent().trim();
 
         val workDir = new File(FileUtils.getTempDirectory(), "ignite-work-" + igniteProperties.getNodeName()).toPath();
         Files.createDirectories(workDir);

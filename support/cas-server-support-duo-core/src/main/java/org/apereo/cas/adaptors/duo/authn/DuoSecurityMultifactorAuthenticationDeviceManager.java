@@ -58,7 +58,7 @@ public class DuoSecurityMultifactorAuthenticationDeviceManager implements Multif
             .getDevices()
             .stream()
             .map(device -> {
-                val model = String.format("%s %s", StringUtils.defaultString(device.getModel()),
+                val model = "%s %s".formatted(StringUtils.defaultString(device.getModel()),
                     StringUtils.defaultString(device.getPlatform())).trim();
                 return MultifactorAuthenticationRegisteredDevice.builder()
                     .id(device.getId())

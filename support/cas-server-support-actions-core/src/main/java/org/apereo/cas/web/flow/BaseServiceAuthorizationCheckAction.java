@@ -37,13 +37,13 @@ public abstract class BaseServiceAuthorizationCheckAction extends BaseCasWebflow
         }
         val registeredService = servicesManager.findServiceBy(service);
         if (registeredService == null) {
-            val msg = String.format("Service [%s] is not found in service registry.", service.getId());
+            val msg = "Service [%s] is not found in service registry.".formatted(service.getId());
             LOGGER.warn(msg);
             throw UnauthorizedServiceException.denied(msg);
         }
         if (!registeredService.getAccessStrategy().isServiceAccessAllowed(registeredService, service)) {
-            val msg = String.format("Service Management: Unauthorized Service Access. "
-                + "Service [%s] is not allowed access via the service registry.", service.getId());
+            val msg = ("Service Management: Unauthorized Service Access. "
+                + "Service [%s] is not allowed access via the service registry.").formatted(service.getId());
             LOGGER.warn(msg);
             WebUtils.putUnauthorizedRedirectUrlIntoFlowScope(context,
                 registeredService.getAccessStrategy().getUnauthorizedRedirectUrl());

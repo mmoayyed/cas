@@ -36,7 +36,7 @@ public class SurrogateAuditPrincipalIdProvider extends DefaultAuditPrincipalIdPr
                 .getFirst().toString();
             val principalId = Objects.requireNonNull(attributes.get(SurrogateAuthenticationService.AUTHENTICATION_ATTR_SURROGATE_PRINCIPAL))
                 .getFirst().toString();
-            return String.format("(Primary User: [%s], Surrogate User: [%s])", principalId, surrogateUser);
+            return "(Primary User: [%s], Surrogate User: [%s])".formatted(principalId, surrogateUser);
         }
         return super.getPrincipalIdFrom(auditTarget, authentication, returnValue, exception);
     }

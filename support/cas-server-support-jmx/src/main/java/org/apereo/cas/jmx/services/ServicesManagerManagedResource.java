@@ -30,7 +30,7 @@ public class ServicesManagerManagedResource {
     public Collection<String> getServices() {
         try (val stream = servicesManager.stream()) {
             return stream
-                .map(service -> String.format("%s-%s:%s", service.getId(), service.getName(), service.getServiceId()))
+                .map(service -> "%s-%s:%s".formatted(service.getId(), service.getName(), service.getServiceId()))
                 .collect(Collectors.toCollection(TreeSet::new));
         }
     }
@@ -58,7 +58,7 @@ public class ServicesManagerManagedResource {
     public String getService(final long id) {
         val service = servicesManager.findServiceBy(id);
         return service == null ? StringUtils.EMPTY
-            : String.format("%s-%s:%s", service.getId(), service.getName(), service.getServiceId());
+            : "%s-%s:%s".formatted(service.getId(), service.getName(), service.getServiceId());
     }
 
     /**

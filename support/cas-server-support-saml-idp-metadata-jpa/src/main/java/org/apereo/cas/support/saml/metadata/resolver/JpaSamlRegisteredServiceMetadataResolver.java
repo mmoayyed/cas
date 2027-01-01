@@ -37,7 +37,7 @@ public class JpaSamlRegisteredServiceMetadataResolver extends BaseSamlRegistered
     implements SamlRegisteredServiceMetadataManager {
     private static final int DATA_SOURCE_VALIDITY_TIMEOUT_SECONDS = 5;
 
-    private static final String SELECT_QUERY = String.format("SELECT r from %s r ", SamlMetadataDocument.class.getSimpleName());
+    private static final String SELECT_QUERY = "SELECT r from %s r ".formatted(SamlMetadataDocument.class.getSimpleName());
 
     @PersistenceContext(unitName = "jpaSamlMetadataContext")
     private EntityManager entityManager;
@@ -126,7 +126,7 @@ public class JpaSamlRegisteredServiceMetadataResolver extends BaseSamlRegistered
 
     @Override
     public void removeAll() {
-        val query = String.format("DELETE FROM %s", SamlMetadataDocument.class.getSimpleName());
+        val query = "DELETE FROM %s".formatted(SamlMetadataDocument.class.getSimpleName());
         this.entityManager.createQuery(query).executeUpdate();
     }
 

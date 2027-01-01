@@ -58,7 +58,7 @@ public class DefaultSingleLogoutRequestExecutor implements SingleLogoutRequestEx
             }
             return logoutRequests;
         } catch (final Exception e) {
-            val msg = String.format("Ticket-granting ticket [%s] cannot be found in the ticket registry.", ticketId);
+            val msg = "Ticket-granting ticket [%s] cannot be found in the ticket registry.".formatted(ticketId);
             LOGGER.debug(msg, e);
         }
         return new ArrayList<>();

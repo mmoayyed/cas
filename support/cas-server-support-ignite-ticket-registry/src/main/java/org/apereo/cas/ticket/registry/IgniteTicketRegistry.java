@@ -62,7 +62,7 @@ public class IgniteTicketRegistry extends AbstractTicketRegistry implements Disp
             .map(entry -> {
                 val entryValues = entry.getValue();
                 val valueList = entryValues.stream().map(Object::toString).collect(Collectors.joining(","));
-                return String.format("[%s:{%s}]", entry.getKey(), valueList);
+                return "[%s:{%s}]".formatted(entry.getKey(), valueList);
             })
             .collect(Collectors.joining(","));
 
@@ -319,7 +319,7 @@ public class IgniteTicketRegistry extends AbstractTicketRegistry implements Disp
     @Override
     public Stream<? extends Ticket> getSessionsWithAttributes(final Map<String, List<Object>> queryAttributes) {
         val metadata = ticketCatalog.findTicketDefinition(TicketGrantingTicket.class).orElseThrow();
-        val sql = new StringBuilder(String.format("SELECT * FROM %s WHERE prefix='%s' AND (",
+        val sql = new StringBuilder("SELECT * FROM %s WHERE prefix='%s' AND (".formatted(
             metadata.getProperties().getStorageName(), metadata.getPrefix()));
         queryAttributes.forEach((key, values) ->
             values.forEach(queryValue ->

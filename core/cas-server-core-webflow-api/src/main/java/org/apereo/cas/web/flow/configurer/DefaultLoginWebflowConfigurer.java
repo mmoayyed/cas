@@ -82,7 +82,7 @@ public class DefaultLoginWebflowConfigurer extends AbstractCasWebflowConfigurer 
         val binder = createStateBinderConfiguration(propertiesToBind);
         casProperties.getView().getCustomLoginFormFields()
             .forEach((field, props) -> {
-                val fieldName = String.format("customFields[%s]", field);
+                val fieldName = "customFields[%s]".formatted(field);
                 binder.addBinding(new BinderConfiguration.Binding(fieldName, props.getConverter(), props.isRequired()));
             });
 

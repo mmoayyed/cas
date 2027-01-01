@@ -62,7 +62,7 @@ public class AmazonSecurityTokenServiceEndpoint extends BaseCasRestActuatorEndpo
         properties.put(ProfileProperty.REGION, StringUtils.isBlank(amz.getRegion()) ? Region.AWS_GLOBAL.id() : Region.of(amz.getRegion()).id());
 
         val output = new StringBuilder("[default]\n");
-        properties.forEach((key, value) -> output.append(String.format("%s=%s%n", key, value)));
+        properties.forEach((key, value) -> output.append("%s=%s%n".formatted(key, value)));
         return ResponseEntity.ok(output.toString());
     }
 

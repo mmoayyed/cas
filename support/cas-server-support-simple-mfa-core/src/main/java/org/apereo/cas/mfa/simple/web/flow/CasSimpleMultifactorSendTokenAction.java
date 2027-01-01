@@ -77,7 +77,7 @@ public class CasSimpleMultifactorSendTokenAction extends AbstractMultifactorAuth
 
     protected boolean isNotificationSent(final Principal principal, final Ticket token) {
         return communicationsManager.isNotificationSenderDefined()
-            && communicationsManager.notify(principal, "Apereo CAS Token", String.format("Token: %s", token.getId()));
+            && communicationsManager.notify(principal, "Apereo CAS Token", "Token: %s".formatted(token.getId()));
     }
 
     @Override

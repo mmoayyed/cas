@@ -38,7 +38,7 @@ public class CasConfigurationPropertiesEnvironmentManager {
         final ConfigurationPropertiesBindingPostProcessor binder,
         final ApplicationContext applicationContext) {
         val config = applicationContext.getBean(CasConfigurationProperties.class);
-        val name = String.format("%s-%s", CasConfigurationProperties.PREFIX, config.getClass().getName());
+        val name = "%s-%s".formatted(CasConfigurationProperties.PREFIX, config.getClass().getName());
         binder.postProcessBeforeInitialization(config, name);
         val bean = applicationContext.getAutowireCapableBeanFactory().initializeBean(config, name);
         applicationContext.getAutowireCapableBeanFactory().autowireBean(bean);

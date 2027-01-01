@@ -35,7 +35,7 @@ public class RedisCompositeKey {
      * @return the string
      */
     public String toKeyPattern() {
-        return String.format("%s:%s", prefix, query);
+        return "%s:%s".formatted(prefix, query);
     }
 
     /**

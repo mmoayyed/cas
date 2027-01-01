@@ -78,8 +78,7 @@ public class GlibcCryptPasswordEncoder implements PasswordEncoder {
         }
         val encodedRawPassword = Crypt.crypt(rawPassword.toString(), providedSalt);
         val matched = MessageDigest.isEqual(encodedRawPassword.getBytes(StandardCharsets.UTF_8), encodedPassword.getBytes(StandardCharsets.UTF_8));
-        val msg = String.format("Provided password does %smatch the encoded password",
-            BooleanUtils.toString(matched, StringUtils.EMPTY, "not "));
+        val msg = "Provided password does %smatch the encoded password".formatted(BooleanUtils.toString(matched, StringUtils.EMPTY, "not "));
         LOGGER.debug(msg);
         return matched;
     }

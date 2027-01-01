@@ -63,7 +63,7 @@ public class ConfigurationMetadataPropertyCreator {
             .forEach(entry -> {
                 var text = entry.getJavadoc().get().getDescription().toText();
                 text = Strings.CI.appendIfMissing(text, ".");
-                val member = String.format("<li>{@code %s}: %s</li>", entry.getNameAsString(), text);
+                val member = "<li>{@code %s}: %s</li>".formatted(entry.getNameAsString(), text);
                 builder.append(member);
             });
         builder.append("</ul>");

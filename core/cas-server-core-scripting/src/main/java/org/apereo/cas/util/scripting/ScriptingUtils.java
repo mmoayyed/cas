@@ -45,13 +45,13 @@ public class ScriptingUtils {
     /**
      * Pattern indicating groovy script is inlined.
      */
-    private static final Pattern INLINE_GROOVY_PATTERN = RegexUtils.createPattern(String.format(INLINE_PATTERN, "groovy"),
+    private static final Pattern INLINE_GROOVY_PATTERN = RegexUtils.createPattern(INLINE_PATTERN.formatted("groovy"),
         Pattern.DOTALL | Pattern.MULTILINE);
 
     /**
      * Pattern indicating groovy script is a file/resource.
      */
-    private static final Pattern FILE_GROOVY_PATTERN = RegexUtils.createPattern(String.format(FILE_PATTERN, "groovy"));
+    private static final Pattern FILE_GROOVY_PATTERN = RegexUtils.createPattern(FILE_PATTERN.formatted("groovy"));
 
     private static final Map<String, CompiledGroovyClass> OBJECT_CLASSES = new ConcurrentHashMap<>();
 

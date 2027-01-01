@@ -54,7 +54,7 @@ public class PrincipalProvisionerAction extends BaseCasWebflowAction {
 
         LOGGER.debug("Starting to provision principal [{}] with registered service [{}]", principal, registeredService);
         val res = principalProvisioner.provision(authentication, credential, registeredService);
-        val msg = String.format("Provisioning of principal %s is%s done successfully", principal,
+        val msg = "Provisioning of principal %s is%s done successfully".formatted(principal,
             BooleanUtils.toString(res, StringUtils.EMPTY, " not"));
         LOGGER.debug(msg);
         return res;

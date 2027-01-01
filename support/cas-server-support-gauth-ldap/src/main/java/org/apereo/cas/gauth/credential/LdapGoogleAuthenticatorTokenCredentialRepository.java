@@ -136,7 +136,7 @@ public class LdapGoogleAuthenticatorTokenCredentialRepository
         }
         LOGGER.debug("Storing account [{}]", account);
         val entry = Objects.requireNonNull(locateLdapEntryFor(account.getUsername()),
-            () -> String.format("Unable to locate LDAP entry for %s", account.getUsername()));
+            () -> "Unable to locate LDAP entry for %s".formatted(account.getUsername()));
         val accounts = readStoredAccounts(entry);
         accounts.removeIf(stored -> stored.getId() == account.getId());
         accounts.add(encode(account));
@@ -284,8 +284,8 @@ public class LdapGoogleAuthenticatorTokenCredentialRepository
 
     private @Nullable LdapEntry searchLdapAccountsBy(final long id) {
         return FunctionUtils.doUnchecked(() -> {
-            val searchFilterWithoutSpaces = String.format("(%s=*\"id\":%s*)", ldapProperties.getAccountAttributeName(), id);
-            val searchFilterWithSpaces = String.format("(%s=*\"id\" : %s*)", ldapProperties.getAccountAttributeName(), id);
+            val searchFilterWithoutSpaces = "(%s=*\"id\":%s*)".formatted(ldapProperties.getAccountAttributeName(), id);
+            val searchFilterWithSpaces = "(%s=*\"id\" : %s*)".formatted(ldapProperties.getAccountAttributeName(), id);
             val filterQuery = "(|" + searchFilterWithoutSpaces + searchFilterWithSpaces + ')';
             val filter = LdapUtils.newLdaptiveSearchFilter(filterQuery);
             LOGGER.debug("Locating LDAP entry via filter [{}] based on attribute [{}]", filter,

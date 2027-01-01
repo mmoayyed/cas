@@ -53,10 +53,9 @@ public class RevokedCertificateException extends GeneralSecurityException {
     @Override
     public String getMessage() {
         if (this.reason != null) {
-            return String.format("Certificate %s revoked on %s for reason %s",
-                this.serial, this.revocationDate, this.reason);
+            return "Certificate %s revoked on %s for reason %s".formatted(this.serial, this.revocationDate, this.reason);
         }
-        return String.format("Certificate %s revoked on %s", this.serial, this.revocationDate);
+        return "Certificate %s revoked on %s".formatted(this.serial, this.revocationDate);
     }
 
     /**

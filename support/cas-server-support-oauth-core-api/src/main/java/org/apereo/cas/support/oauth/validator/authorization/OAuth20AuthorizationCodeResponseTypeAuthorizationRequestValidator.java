@@ -63,7 +63,7 @@ public class OAuth20AuthorizationCodeResponseTypeAuthorizationRequestValidator e
             .map(registeredService -> {
                 if (!requestParameterResolver.isAuthorizedResponseTypeForService(request, registeredService)) {
                     val responseTypeResult = requestParameterResolver.resolveRequestParameter(request, OAuth20Constants.RESPONSE_TYPE);
-                    val msg = String.format("Client is not allowed to use the [%s] response type", responseTypeResult.orElse("unknown"));
+                    val msg = "Client is not allowed to use the [%s] response type".formatted(responseTypeResult.orElse("unknown"));
                     LOGGER.warn(msg);
                     setErrorDetails(request, OAuth20Constants.UNAUTHORIZED_CLIENT, msg, true);
                     return false;

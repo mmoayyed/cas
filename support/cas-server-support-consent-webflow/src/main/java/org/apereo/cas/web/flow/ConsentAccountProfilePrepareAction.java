@@ -51,7 +51,7 @@ public class ConsentAccountProfilePrepareAction extends BaseCasWebflowAction {
                     .createdDateTime(consentDecision.getCreatedDate())
                     .attributes(consentEngine.resolveConsentableAttributesFrom(consentDecision))
                     .options("screen.account.consent." + consentDecision.getOptions().name().toLowerCase(Locale.ENGLISH))
-                    .reminder(String.format("%s - %s", consentDecision.getReminder(), consentDecision.getReminderTimeUnit()))
+                    .reminder("%s - %s".formatted(consentDecision.getReminder(), consentDecision.getReminderTimeUnit()))
                     .build();
                 decision.setJson(MAPPER.writerWithDefaultPrettyPrinter().writeValueAsString(decision));
                 return decision;

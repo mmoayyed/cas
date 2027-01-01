@@ -34,7 +34,7 @@ public class DefaultRegisteredServicePrincipalAccessStrategyEnforcer implements 
         if (Unchecked.supplier(() -> !context.getRegisteredService().getAccessStrategy().authorizeRequest(accessRequest)).get()) {
             LOGGER.warn("Cannot grant access to service [{}]; it is not authorized for use by [{}].", serviceId, context.getPrincipalId());
             val handlerErrors = new HashMap<String, Throwable>();
-            val message = String.format("Cannot authorize principal %s to access service %s, likely due to insufficient permissions", context.getPrincipalId(), serviceId);
+            val message = "Cannot authorize principal %s to access service %s, likely due to insufficient permissions".formatted(context.getPrincipalId(), serviceId);
             val exception = new UnauthorizedServiceForPrincipalException(message, context.getRegisteredService(), context.getPrincipalId(), context.getPrincipalAttributes());
             handlerErrors.put(UnauthorizedServiceForPrincipalException.class.getSimpleName(), exception);
             throw new PrincipalException(message, handlerErrors, new HashMap<>());

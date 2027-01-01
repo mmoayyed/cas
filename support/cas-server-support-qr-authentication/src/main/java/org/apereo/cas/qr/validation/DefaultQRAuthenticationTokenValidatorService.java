@@ -58,12 +58,12 @@ public class DefaultQRAuthenticationTokenValidatorService implements QRAuthentic
         LOGGER.trace("Authentication attempt linked to the QR token is [{}]", authentication);
 
         if (!authentication.getPrincipal().getId().equals(claims.getSubject())) {
-            val message = String.format("Token %s does not belong to the assigned principal", claims.getSubject());
+            val message = "Token %s does not belong to the assigned principal".formatted(claims.getSubject());
             throw new AuthenticationException(message);
         }
 
         if (!claims.getIssuer().equals(casProperties.getServer().getPrefix())) {
-            val message = String.format("QR token has an invalid issuer %s that does not match %s",
+            val message = "QR token has an invalid issuer %s that does not match %s".formatted(
                 claims.getIssuer(), casProperties.getServer().getPrefix());
             throw new AuthenticationException(message);
         }
@@ -75,7 +75,7 @@ public class DefaultQRAuthenticationTokenValidatorService implements QRAuthentic
         }
 
         if (!deviceRepository.isAuthorizedDeviceFor(request.getDeviceId(), claims.getSubject())) {
-            val message = String.format("Token is not authorized for device identifier [%s]", request.getDeviceId());
+            val message = "Token is not authorized for device identifier [%s]".formatted(request.getDeviceId());
             throw new AuthenticationException(message);
         }
 

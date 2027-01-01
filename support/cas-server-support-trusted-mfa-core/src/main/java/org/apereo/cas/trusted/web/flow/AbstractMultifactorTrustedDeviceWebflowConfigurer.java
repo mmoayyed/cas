@@ -58,13 +58,13 @@ public abstract class AbstractMultifactorTrustedDeviceWebflowConfigurer extends 
         LOGGER.trace("Processing flow definition [{}]", flowId);
 
         val flow = (Flow) registry.getFlowDefinition(flowId);
-        Assert.notNull(flow, String.format("%s flow cannot be null or undefined", flowId));
+        Assert.notNull(flow, "%s flow cannot be null or undefined".formatted(flowId));
 
         val state = getState(flow, CasWebflowConstants.STATE_ID_INIT_LOGIN_FORM, ActionState.class);
-        Assert.notNull(state, String.format("%s state cannot be null or undefined", CasWebflowConstants.STATE_ID_INIT_LOGIN_FORM));
+        Assert.notNull(state, "%s state cannot be null or undefined".formatted(CasWebflowConstants.STATE_ID_INIT_LOGIN_FORM));
 
         val transition = (Transition) state.getTransition(CasWebflowConstants.TRANSITION_ID_SUCCESS);
-        Assert.notNull(state, String.format("%s transition cannot be null or undefined", CasWebflowConstants.TRANSITION_ID_SUCCESS));
+        Assert.notNull(state, "%s transition cannot be null or undefined".formatted(CasWebflowConstants.TRANSITION_ID_SUCCESS));
 
         val targetStateId = transition.getTargetStateId();
         transition.setTargetStateResolver(new DefaultTargetStateResolver(CasWebflowConstants.STATE_ID_VERIFY_TRUSTED_DEVICE));
@@ -84,7 +84,7 @@ public abstract class AbstractMultifactorTrustedDeviceWebflowConfigurer extends 
         val submit = getState(flow, CasWebflowConstants.STATE_ID_REAL_SUBMIT, ActionState.class);
 
         val success = (Transition) submit.getTransition(CasWebflowConstants.TRANSITION_ID_SUCCESS);
-        Assert.notNull(state, String.format("%s transition cannot be null or undefined", CasWebflowConstants.TRANSITION_ID_SUCCESS));
+        Assert.notNull(state, "%s transition cannot be null or undefined".formatted(CasWebflowConstants.TRANSITION_ID_SUCCESS));
         if (enableDeviceRegistration) {
             success.setTargetStateResolver(new DefaultTargetStateResolver(CasWebflowConstants.STATE_ID_PREPARE_REGISTER_TRUSTED_DEVICE));
         } else {

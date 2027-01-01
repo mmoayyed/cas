@@ -104,7 +104,7 @@ public class SecurityTokenServiceClientBuilder {
         if (StringUtils.isNotBlank(service.getWsdlLocation())) {
             return service.getWsdlLocation();
         }
-        val wsdl = String.format(WSFederationConstants.ENDPOINT_STS_REALM_WSDL, wsFederationProperties.getIdp().getRealmName());
+        val wsdl = WSFederationConstants.ENDPOINT_STS_REALM_WSDL.formatted(wsFederationProperties.getIdp().getRealmName());
         return this.prefix.concat(wsdl);
     }
 }

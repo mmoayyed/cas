@@ -46,14 +46,14 @@ public class JpaResourceSetRepository extends BaseResourceSetRepository {
 
     @Override
     public Collection<? extends ResourceSet> getAll() {
-        val query = String.format("SELECT r FROM %s r", ENTITY_NAME);
+        val query = "SELECT r FROM %s r".formatted(ENTITY_NAME);
         return entityManager.createQuery(query, JpaResourceSet.class).getResultList();
     }
 
     @Override
     public Optional<ResourceSet> getById(final long id) {
         try {
-            val query = String.format("SELECT r FROM %s r WHERE r.id = :id", ENTITY_NAME);
+            val query = "SELECT r FROM %s r WHERE r.id = :id".formatted(ENTITY_NAME);
             val resourceSet = entityManager.createQuery(query, JpaResourceSet.class)
                 .setParameter("id", id)
                 .getSingleResult();
@@ -67,7 +67,7 @@ public class JpaResourceSetRepository extends BaseResourceSetRepository {
     @Override
     public Optional<ResourceSet> getById(final long id, final String clientId, final String owner) {
         try {
-            val query = String.format("SELECT r FROM %s r WHERE r.id = :id AND r.clientId = :clientId AND r.owner = :owner", ENTITY_NAME);
+            val query = "SELECT r FROM %s r WHERE r.id = :id AND r.clientId = :clientId AND r.owner = :owner".formatted(ENTITY_NAME);
             val resourceSet = entityManager.createQuery(query, JpaResourceSet.class)
                 .setParameter("id", id)
                 .setParameter("clientId", clientId)
@@ -91,7 +91,7 @@ public class JpaResourceSetRepository extends BaseResourceSetRepository {
 
     @Override
     public void removeAll() {
-        val query = String.format("DELETE FROM %s", ENTITY_NAME);
+        val query = "DELETE FROM %s".formatted(ENTITY_NAME);
         entityManager.createQuery(query).executeUpdate();
     }
 }

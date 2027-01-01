@@ -73,9 +73,7 @@ public class ExtensionMatcher implements DeviceMatcher {
         return switch (extensionValueType) {
             case EXTENSION_VALUE_TYPE_HEX -> matchHex(matchKey, matchValue, value);
             default -> throw new IllegalArgumentException(
-                String.format(
-                    "Unknown extension value type \"%s\" for extension \"%s\"",
-                    extensionValueType, matchKey));
+                "Unknown extension value type \"%s\" for extension \"%s\"".formatted(extensionValueType, matchKey));
         };
     }
 
@@ -86,7 +84,7 @@ public class ExtensionMatcher implements DeviceMatcher {
             matchBytes = ByteArray.fromHex(matchValueString);
         } catch (final HexException e) {
             throw new IllegalArgumentException(
-                String.format("Bad hex value in extension %s: %s", matchKey, matchValueString), e);
+                "Bad hex value in extension %s: %s".formatted(matchKey, matchValueString), e);
         }
 
         final ASN1Primitive innerValue;

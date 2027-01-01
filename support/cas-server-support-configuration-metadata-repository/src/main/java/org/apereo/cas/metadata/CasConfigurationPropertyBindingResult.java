@@ -17,8 +17,7 @@ public record CasConfigurationPropertyBindingResult(ConfigurationProperty proper
     @NonNull
     @Override
     public String toString() {
-        return String.format("\t%s = %s (Origin: %s) (Status: %s)%n",
-            property.getName(), property.getValue(), property.getOrigin(), status);
+        return "\t%s = %s (Origin: %s) (Status: %s)%n".formatted(property.getName(), property.getValue(), property.getOrigin(), status);
     }
 
     @RequiredArgsConstructor

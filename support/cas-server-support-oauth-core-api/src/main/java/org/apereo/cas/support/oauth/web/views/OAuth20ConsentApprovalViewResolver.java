@@ -206,13 +206,10 @@ public class OAuth20ConsentApprovalViewResolver implements ConsentApprovalViewRe
         val secretKey = StringUtils.defaultIfBlank(crypto.getSigning().getKey(), APPROVAL_KEY_SALT)
             + StringUtils.defaultIfBlank(crypto.getEncryption().getKey(), APPROVAL_KEY_SALT);
 
-        val scopesKey = String.format("%s/%s/%s",
-            service.getClientId(),
-            profile.getId(),
-            String.join(",", supportedScopes));
+        val scopesKey = "%s/%s/%s".formatted(service.getClientId(), profile.getId(), String.join(",", supportedScopes));
         val approvalKey = resources.isEmpty() ? scopesKey : scopesKey + '/' + String.join(",", resources);
         val encodedApprovalKey = DigestUtils.sha512Hmac(secretKey, approvalKey);
-        val recordKey = String.format("%s/%s", service.getClientId(), profile.getId());
+        val recordKey = "%s/%s".formatted(service.getClientId(), profile.getId());
         val encodedDenialKey = DigestUtils.sha512Hmac(secretKey, DENIAL_KEY_PREFIX + approvalKey);
         return new ApprovalEntry(DigestUtils.sha512(recordKey), encodedApprovalKey, encodedDenialKey);
     }

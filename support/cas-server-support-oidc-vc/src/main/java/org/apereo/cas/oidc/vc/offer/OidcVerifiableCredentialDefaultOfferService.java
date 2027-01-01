@@ -43,7 +43,7 @@ public class OidcVerifiableCredentialDefaultOfferService implements OidcVerifiab
     public OidcVerifiableCredentialOffer fetch(final String transactionId) {
         val transaction = (TransientSessionTicket) transactionService.fetch(transactionId);
         if (transaction == null) {
-            throw new IllegalArgumentException(String.format("No transaction found for [%s]", transactionId));
+            throw new IllegalArgumentException("No transaction found for [%s]".formatted(transactionId));
         }
         return buildCredentialOffer(transaction);
     }

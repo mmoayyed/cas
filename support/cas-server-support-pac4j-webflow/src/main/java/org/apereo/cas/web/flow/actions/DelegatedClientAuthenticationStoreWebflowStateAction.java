@@ -77,7 +77,7 @@ public class DelegatedClientAuthenticationStoreWebflowStateAction extends BaseCa
                     .findFirst()
                     .orElseThrow(() -> UnauthorizedServiceException.denied("Unable to locate client identity provider %s".formatted(clientName))),
                 throwable -> {
-                    val message = String.format("Authentication request was denied from the provider %s", clientName);
+                    val message = "Authentication request was denied from the provider %s".formatted(clientName);
                     LoggingUtils.warn(LOGGER, message, throwable);
                     throw UnauthorizedServiceException.wrap(throwable);
                 })

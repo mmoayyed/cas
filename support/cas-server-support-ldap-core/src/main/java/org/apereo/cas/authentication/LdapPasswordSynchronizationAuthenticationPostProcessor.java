@@ -61,13 +61,13 @@ public class LdapPasswordSynchronizationAuthenticationPostProcessor implements A
                 LOGGER.trace("Result code [{}], message: [{}]", response.getResultCode(), response.getDiagnosticMessage());
                 val result = updateResponse.getResultCode() == ResultCode.SUCCESS;
                 if (!result) {
-                    val message = String.format("Could not update the LDAP entry's password for %s and base DN %s: %s",
+                    val message = "Could not update the LDAP entry's password for %s and base DN %s: %s".formatted(
                         filter.format(), ldapProperties.getBaseDn(), updateResponse.getDiagnosticMessage());
                     throw new IllegalStateException(message);
                 }
                 LOGGER.info("Updated the LDAP entry's password for [{}] and base DN [{}]", filter.format(), ldapProperties.getBaseDn());
             } else {
-                val message = String.format("Could not locate an LDAP entry for %s and base DN %s", filter.format(), ldapProperties.getBaseDn());
+                val message = "Could not locate an LDAP entry for %s and base DN %s".formatted(filter.format(), ldapProperties.getBaseDn());
                 throw new IllegalStateException(message);
             }
         } catch (final Exception e) {

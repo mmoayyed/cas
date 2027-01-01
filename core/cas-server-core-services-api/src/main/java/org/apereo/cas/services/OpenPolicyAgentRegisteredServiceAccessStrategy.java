@@ -74,7 +74,7 @@ public class OpenPolicyAgentRegisteredServiceAccessStrategy extends BaseRegister
             }
             val url = Strings.CI.removeEnd(SpringExpressionLanguageValueResolver.getInstance().resolve(this.apiUrl), "/");
             val rule = Strings.CI.removeEnd(SpringExpressionLanguageValueResolver.getInstance().resolve(this.decision), "/");
-            val opaUrl = String.format("%s/v1/data/%s", url, rule);
+            val opaUrl = "%s/v1/data/%s".formatted(url, rule);
 
             val checkEntity = AuthorizationRequestEntity.builder()
                 .attributes(request.getAttributes())

@@ -98,7 +98,7 @@ public class DefaultRegisteredServicesEventListener implements RegisteredService
             return;
         }
 
-        val logMessage = String.format("Sending notification to [{}] as service [{}] is %s from registry", event.isDeleted() ? "deleted" : "expired");
+        val logMessage = "Sending notification to [{}] as service [{}] is %s from registry".formatted(event.isDeleted() ? "deleted" : "expired");
         LOGGER.info(logMessage, contacts, serviceName);
 
         communicationsManager.validate();

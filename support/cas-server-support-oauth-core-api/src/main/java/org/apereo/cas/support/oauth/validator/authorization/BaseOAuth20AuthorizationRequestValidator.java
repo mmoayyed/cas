@@ -119,7 +119,7 @@ public abstract class BaseOAuth20AuthorizationRequestValidator implements OAuth2
     protected OAuthRegisteredService verifyRegisteredServiceByClientId(final HttpServletRequest request, final String clientId) throws Throwable {
         if (StringUtils.isBlank(clientId)) {
             LOGGER.warn("Missing required parameter [{}]", OAuth20Constants.CLIENT_ID);
-            setErrorDetails(request, OAuth20Constants.INVALID_REQUEST, String.format("Missing required parameter: [%s]", OAuth20Constants.CLIENT_ID), false);
+            setErrorDetails(request, OAuth20Constants.INVALID_REQUEST, "Missing required parameter: [%s]".formatted(OAuth20Constants.CLIENT_ID), false);
             return null;
         }
 
@@ -134,7 +134,7 @@ public abstract class BaseOAuth20AuthorizationRequestValidator implements OAuth2
             LOGGER.warn("Registered service [{}] is not found or is not authorized for access.",
                 ObjectUtils.getIfNull(registeredService, clientId));
             setErrorDetails(request, OAuth20Constants.INVALID_REQUEST,
-                String.format("Service [%s] is not found or is not authorized for access", clientId), false);
+                "Service [%s] is not found or is not authorized for access".formatted(clientId), false);
             return null;
         }
         return registeredService;
@@ -179,7 +179,7 @@ public abstract class BaseOAuth20AuthorizationRequestValidator implements OAuth2
         if (StringUtils.isBlank(redirectUri)) {
             LOGGER.warn("Missing required parameter [{}]", OAuth20Constants.REDIRECT_URI);
             setErrorDetails(request, OAuth20Constants.INVALID_REQUEST,
-                String.format("Missing required parameter: [%s]", OAuth20Constants.REDIRECT_URI), false);
+                "Missing required parameter: [%s]".formatted(OAuth20Constants.REDIRECT_URI), false);
             return false;
         }
 
@@ -187,7 +187,7 @@ public abstract class BaseOAuth20AuthorizationRequestValidator implements OAuth2
             LOGGER.warn("Redirect URI [{}] found in the request is not authorized for registered service [{}].",
                 redirectUri, registeredService.getServiceId());
             setErrorDetails(request, OAuth20Constants.INVALID_REQUEST,
-                String.format("Redirect URI [%s] found in the request is not authorized for this service", redirectUri), false);
+                "Redirect URI [%s] found in the request is not authorized for this service".formatted(redirectUri), false);
             return false;
         }
         return true;
@@ -196,7 +196,7 @@ public abstract class BaseOAuth20AuthorizationRequestValidator implements OAuth2
     private boolean verifyResponseType(final HttpServletRequest request, final String responseType) {
         if (StringUtils.isBlank(responseType)) {
             setErrorDetails(request, OAuth20Constants.UNSUPPORTED_RESPONSE_TYPE,
-                String.format("Missing required parameter: [%s]", OAuth20Constants.RESPONSE_TYPE), true);
+                "Missing required parameter: [%s]".formatted(OAuth20Constants.RESPONSE_TYPE), true);
             return false;
         }
 
@@ -204,7 +204,7 @@ public abstract class BaseOAuth20AuthorizationRequestValidator implements OAuth2
             LOGGER.warn("Response type [{}] is not found in the list of supported values [{}].",
                 responseType, OAuth20ResponseTypes.values());
             setErrorDetails(request, OAuth20Constants.UNSUPPORTED_RESPONSE_TYPE,
-                String.format("Unsupported response_type: [%s]", responseType), true);
+                "Unsupported response_type: [%s]".formatted(responseType), true);
 
             return false;
         }

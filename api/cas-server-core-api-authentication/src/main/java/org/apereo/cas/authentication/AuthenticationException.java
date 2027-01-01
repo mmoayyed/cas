@@ -49,7 +49,7 @@ public class AuthenticationException extends RootCasException {
 
     public AuthenticationException(final Map<String, Throwable> handlerErrors,
                                    final Map<String, AuthenticationHandlerExecutionResult> handlerSuccesses) {
-        this(String.format("%s errors, %s successes", handlerErrors.size(), handlerSuccesses.size()), handlerErrors, handlerSuccesses);
+        this("%s errors, %s successes".formatted(handlerErrors.size(), handlerSuccesses.size()), handlerErrors, handlerSuccesses);
     }
 
     public AuthenticationException(@Nullable final String message, final Map<String, Throwable> handlerErrors,

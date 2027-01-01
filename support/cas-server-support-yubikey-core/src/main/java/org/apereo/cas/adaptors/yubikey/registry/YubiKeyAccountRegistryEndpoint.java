@@ -121,7 +121,7 @@ public class YubiKeyAccountRegistryEndpoint extends BaseCasRestActuatorEndpoint 
         val resource = CompressionUtils.toZipFile(accounts.stream(),
             Unchecked.function(entry -> {
                 val acct = (YubiKeyAccount) entry;
-                val fileName = String.format("%s-%s", acct.getUsername(), acct.getId());
+                val fileName = "%s-%s".formatted(acct.getUsername(), acct.getId());
                 val sourceFile = Files.createTempFile(fileName, ".json").toFile();
                 MAPPER.writeValue(sourceFile, acct);
                 return sourceFile;

@@ -255,7 +255,7 @@ public class CompressionUtils {
                                              final String prefix) {
         return Unchecked.supplier(() -> {
             val date = LocalDateTime.now(ZoneOffset.UTC).format(DateTimeFormatter.ofPattern("yyyy-MM-dd-HH-mm", Locale.ENGLISH));
-            val file = Files.createTempFile(String.format("%s-%s", prefix, date), ".zip").toFile();
+            val file = Files.createTempFile("%s-%s".formatted(prefix, date), ".zip").toFile();
             Files.deleteIfExists(file.toPath());
             val env = new HashMap<String, Object>();
             env.put("create", "true");

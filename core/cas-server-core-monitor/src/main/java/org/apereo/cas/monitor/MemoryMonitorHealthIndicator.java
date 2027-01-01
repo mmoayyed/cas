@@ -33,7 +33,7 @@ public class MemoryMonitorHealthIndicator extends AbstractHealthIndicator {
         val maxMemory = runtime.maxMemory();
         val availableMemory = maxMemory - usedMemory;
         val availableMemoryPercentage = (double) availableMemory * PERCENTAGE_VALUE / maxMemory;
-        val freeMemoryPercentage = String.format("%.2f%%", availableMemoryPercentage);
+        val freeMemoryPercentage = "%.2f%%".formatted(availableMemoryPercentage);
         builder
             .withDetail("availableMemory", FileUtils.byteCountToDisplaySize(availableMemory))
             .withDetail("maxMemory", FileUtils.byteCountToDisplaySize(maxMemory))

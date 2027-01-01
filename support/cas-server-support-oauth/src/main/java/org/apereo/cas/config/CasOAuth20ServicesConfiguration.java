@@ -48,7 +48,7 @@ class CasOAuth20ServicesConfiguration {
             service.setEvaluationOrder(Ordered.HIGHEST_PRECEDENCE);
             service.setName(service.getClass().getSimpleName());
             service.setDescription("OAuth Authentication Callback Request URL");
-            service.setServiceId(String.format("^%s.*", callbackUrl));
+            service.setServiceId("^%s.*".formatted(callbackUrl));
             service.setAttributeReleasePolicy(new DenyAllAttributeReleasePolicy());
             val matchingStrategy = new StartsWithRegisteredServiceMatchingStrategy().setExpectedUrl(callbackUrl);
             service.setMatchingStrategy(matchingStrategy);

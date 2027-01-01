@@ -123,7 +123,7 @@ class CasServiceRegistryInitializationConfiguration {
             }
             val baseName = FilenameUtils.getBaseName(registry.getLocation().getFilename());
             val patterns = Arrays.stream(applicationContext.getEnvironment().getActiveProfiles())
-                .map(profile -> String.format("classpath*:/%s/%s/*.json", baseName, profile))
+                .map(profile -> "classpath*:/%s/%s/*.json".formatted(baseName, profile))
                 .collect(Collectors.toList());
 
             if (casProperties.getServiceRegistry().getCore().isInitDefaultServices()) {

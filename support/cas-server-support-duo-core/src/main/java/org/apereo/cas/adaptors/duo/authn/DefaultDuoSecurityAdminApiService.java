@@ -95,14 +95,14 @@ public class DefaultDuoSecurityAdminApiService implements DuoSecurityAdminApiSer
     @Override
     public void deleteDuoSecurityUserDevice(final String username, final String deviceId) throws Exception {
         val userIdentifier = getDuoSecurityUserAccount(username, false).map(DuoSecurityUserAccount::getUserId).orElseThrow();
-        val params = CollectionUtils.<String, String>wrap("uri", String.format("users/%s/phones/%s", userIdentifier, deviceId));
+        val params = CollectionUtils.<String, String>wrap("uri", "users/%s/phones/%s".formatted(userIdentifier, deviceId));
         params.put("method", HttpMethod.DELETE.name());
         executeAdminEndpoint(params);
     }
 
     @Override
     public List<Long> createDuoSecurityBypassCodesFor(final String userIdentifier) throws Exception {
-        val params = CollectionUtils.<String, String>wrap("uri", String.format("users/%s/bypass_codes", userIdentifier));
+        val params = CollectionUtils.<String, String>wrap("uri", "users/%s/bypass_codes".formatted(userIdentifier));
         params.put("method", HttpMethod.POST.name());
         val bypassResponse = (JSONArray) executeAdminEndpoint(params);
         if (bypassResponse != null) {
@@ -118,7 +118,7 @@ public class DefaultDuoSecurityAdminApiService implements DuoSecurityAdminApiSer
     public List<DuoSecurityBypassCode> getDuoSecurityBypassCodesFor(final String userIdentifier) throws Exception {
         val codes = new ArrayList<DuoSecurityBypassCode>();
 
-        val bypassResponse = (JSONArray) executeAdminEndpoint(CollectionUtils.wrap("uri", String.format("users/%s/bypass_codes", userIdentifier)));
+        val bypassResponse = (JSONArray) executeAdminEndpoint(CollectionUtils.wrap("uri", "users/%s/bypass_codes".formatted(userIdentifier)));
         for (var i = 0; bypassResponse != null && i < bypassResponse.length(); i++) {
             val bypassJson = bypassResponse.getJSONObject(i);
             if (bypassJson.has("bypass_code_id")) {
