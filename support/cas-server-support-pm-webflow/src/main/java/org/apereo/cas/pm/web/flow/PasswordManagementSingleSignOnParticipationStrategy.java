@@ -37,7 +37,7 @@ public class PasswordManagementSingleSignOnParticipationStrategy extends BaseSin
                 return false;
             }
         } catch (final Exception e) {
-            LOGGER.trace("Token ticket [{}] is not found or has expired. SSO will not be disabled", token);
+            LOGGER.trace("Token ticket [{}] is not found or has expired. SSO will not be disabled", token, e);
         }
         return true;
     }

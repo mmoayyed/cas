@@ -75,12 +75,13 @@ public class SamlIdPObjectEncrypter {
     private final SamlIdPMetadataLocator samlIdPMetadataLocator;
 
     private static void handleEncryptionFailure(final SamlRegisteredService service,
-                                                final SamlRegisteredServiceMetadataAdaptor adaptor) {
+                                                final SamlRegisteredServiceMetadataAdaptor adaptor,
+                                                final Exception exception) {
         val entityId = adaptor.getEntityId();
         if (!service.isEncryptionOptional()) {
-            throw new SamlException("Unable to encrypt assertion for " + entityId);
+            throw new SamlException("Unable to encrypt assertion for " + entityId, exception);
         }
-        LOGGER.debug("Skipping to encrypt; No encrypter can be determined and encryption is optional for [{}]", entityId);
+        LOGGER.debug("Skipping to encrypt; No encrypter can be determined and encryption is optional for [{}]", entityId, exception);
     }
 
     /**
@@ -101,7 +102,7 @@ public class SamlIdPObjectEncrypter {
                 return encrypter.encrypt(samlObject);
             }
         } catch (final Exception e) {
-            handleEncryptionFailure(service, adaptor);
+            handleEncryptionFailure(service, adaptor, e);
         }
         return null;
     }
@@ -124,7 +125,7 @@ public class SamlIdPObjectEncrypter {
                 return encrypter.encrypt(samlObject);
             }
         } catch (final Exception e) {
-            handleEncryptionFailure(service, adaptor);
+            handleEncryptionFailure(service, adaptor, e);
         }
         return null;
     }
@@ -147,7 +148,7 @@ public class SamlIdPObjectEncrypter {
                 return encrypter.encrypt(samlObject);
             }
         } catch (final Exception e) {
-            handleEncryptionFailure(service, adaptor);
+            handleEncryptionFailure(service, adaptor, e);
         }
         return null;
     }

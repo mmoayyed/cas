@@ -223,7 +223,7 @@ public class PalantirOverview implements DisposableBean {
         try {
             val remaining = Math.max(0, deadline - System.nanoTime());
             return future.get(remaining, TimeUnit.NANOSECONDS);
-        } catch (final TimeoutException e) {
+        } catch (TimeoutException _) {
             val cached = cache.get(name);
             if (cached != null) {
                 val stale = new LinkedHashMap<>(cached.value());
@@ -232,7 +232,7 @@ public class PalantirOverview implements DisposableBean {
                 return stale;
             }
             return flagged("pending");
-        } catch (final InterruptedException e) {
+        } catch (InterruptedException _) {
             Thread.currentThread().interrupt();
             return flagged("unavailable");
         } catch (final Exception e) {
@@ -273,12 +273,13 @@ public class PalantirOverview implements DisposableBean {
                 val result = check.result().get(Math.max(0, deadline - System.nanoTime()), TimeUnit.NANOSECONDS);
                 status = result.status();
                 millis = result.millis();
-            } catch (final TimeoutException e) {
+            } catch (TimeoutException _) {
                 status = "SLOW";
                 millis = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - check.started());
-            } catch (final InterruptedException e) {
+            } catch (InterruptedException _) {
                 Thread.currentThread().interrupt();
             } catch (final Exception e) {
+                LOGGER.debug("Health check [{}] failed: [{}]", name, e.getMessage());
                 status = "DOWN";
             }
             val component = new LinkedHashMap<String, Object>();

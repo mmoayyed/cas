@@ -29,4 +29,13 @@ class SamlExceptionTests {
         assertNotNull(ex.getCode());
         assertNotNull(ex.getArgs());
     }
+
+    @Test
+    void verifyMessageAndCause() {
+        val cause = new IllegalStateException("cause");
+        val ex = new SamlException("message", cause);
+        assertEquals("message", ex.getMessage());
+        assertEquals(SamlException.CODE, ex.getCode());
+        assertSame(cause, ex.getCause());
+    }
 }

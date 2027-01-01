@@ -495,7 +495,7 @@ public class ScriptingUtils {
         try {
             lastModified = resource.lastModified();
         } catch (final Exception e) {
-            LOGGER.trace("Unable to determine the last modified date of [{}]", cacheKey);
+            LOGGER.trace("Unable to determine the last modified date of [{}]", cacheKey, e);
         }
         val cached = OBJECT_CLASSES.get(cacheKey);
         if (cached != null && cached.lastModified() == lastModified) {

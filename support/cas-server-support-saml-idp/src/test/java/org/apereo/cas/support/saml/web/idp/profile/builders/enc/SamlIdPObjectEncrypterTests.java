@@ -70,8 +70,9 @@ class SamlIdPObjectEncrypterTests extends BaseSamlIdPConfigurationTests {
         val adaptor = SamlRegisteredServiceMetadataAdaptor
             .get(samlRegisteredServiceCachingMetadataResolver, registeredService,
                 registeredService.getServiceId()).orElseThrow();
-        assertThrows(SamlException.class,
+        val exception = assertThrows(SamlException.class,
             () -> samlIdPObjectEncrypter.encode(mock(Assertion.class), registeredService, adaptor));
+        assertNotNull(exception.getCause());
     }
 
     @Test

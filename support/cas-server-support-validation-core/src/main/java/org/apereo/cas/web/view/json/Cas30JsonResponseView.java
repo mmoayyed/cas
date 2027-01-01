@@ -1,6 +1,7 @@
 package org.apereo.cas.web.view.json;
 
 import module java.base;
+import org.apereo.cas.CasProtocolConstants;
 import org.apereo.cas.CasViewConstants;
 import org.apereo.cas.authentication.AuthenticationServiceSelectionPlan;
 import org.apereo.cas.authentication.ProtocolAttributeEncoder;
@@ -14,6 +15,7 @@ import com.fasterxml.jackson.annotation.JsonInclude;
 import lombok.Getter;
 import lombok.Setter;
 import lombok.ToString;
+import lombok.extern.slf4j.Slf4j;
 import lombok.val;
 import org.springframework.web.servlet.View;
 import org.springframework.web.servlet.view.json.JacksonJsonView;
@@ -35,6 +37,7 @@ import jakarta.servlet.http.HttpServletResponse;
  * @author Misagh Moayyed
  * @since 4.2
  */
+@Slf4j
 @ToString
 @Getter
 @Setter
@@ -88,8 +91,8 @@ public class Cas30JsonResponseView extends Cas30ResponseView {
                                             final HttpServletResponse response) {
         val casResponse = new CasJsonServiceResponse();
         try {
-            super.prepareMergedOutputModel(model, request, response);
             if (getAssertionFrom(model) != null) {
+                super.prepareMergedOutputModel(model, request, response);
                 val success = createAuthenticationSuccess(model);
                 casResponse.setAuthenticationSuccess(success);
             } else {
@@ -97,7 +100,10 @@ public class Cas30JsonResponseView extends Cas30ResponseView {
                 casResponse.setAuthenticationFailure(failure);
             }
         } catch (final Exception e) {
-            val failure = createAuthenticationFailure(model);
+            LoggingUtils.error(LOGGER, "Unable to prepare the JSON validation response", e);
+            val failure = new CasJsonServiceResponseAuthenticationFailure();
+            failure.setCode(CasProtocolConstants.ERROR_CODE_INTERNAL_ERROR);
+            failure.setDescription("An internal error occurred while preparing the validation response");
             casResponse.setAuthenticationFailure(failure);
         } finally {
             val casModel = new HashMap<String, Object>();

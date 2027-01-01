@@ -117,7 +117,7 @@ public class MultifactorAuthenticationUtils {
                         events.add(event);
                     }
                 } catch (final Exception e) {
-                    LOGGER.debug("Ignoring [{}] since no matching transition could be found for provider [{}]", value, providerId);
+                    LOGGER.debug("Ignoring [{}] since no matching transition could be found for provider [{}]", value, providerId, e);
                 }
             });
             return events

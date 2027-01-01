@@ -23,7 +23,7 @@ public class SamlException extends RootCasException {
     }
 
     public SamlException(final String msg, final Throwable throwable) {
-        super(msg, throwable);
+        super(CODE, msg, throwable);
     }
 
     public SamlException(final String code, final String msg, final List<Object> args) {

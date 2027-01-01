@@ -66,7 +66,7 @@ public class RegexUtils {
                 return true;
             }
         } catch (final PatternSyntaxException exception) {
-            LOGGER.debug("Pattern [{}] is not a valid regular expression pattern.", pattern);
+            LOGGER.debug("Pattern [{}] is not a valid regular expression pattern: [{}]", pattern, exception.getDescription());
         }
         return false;
     }
@@ -113,7 +113,7 @@ public class RegexUtils {
         try {
             return computePattern(pattern, flags);
         } catch (final PatternSyntaxException exception) {
-            LOGGER.debug("Pattern [{}] is not a valid regex.", pattern);
+            LOGGER.debug("Pattern [{}] is not a valid regex: [{}]", pattern, exception.getDescription());
             return MATCH_NOTHING_PATTERN;
         }
     }

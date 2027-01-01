@@ -103,11 +103,11 @@ public abstract class AbstractServiceValidateController extends AbstractDelegate
         } catch (final AbstractTicketException e) {
             val description = getTicketValidationErrorDescription(e.getCode(), new Object[]{serviceTicketId}, request);
             return generateErrorView(e.getCode(), description, request, service);
-        } catch (final UnauthorizedProxyingException e) {
+        } catch (UnauthorizedProxyingException _) {
             val description = getTicketValidationErrorDescription(
                 CasProtocolConstants.ERROR_CODE_UNAUTHORIZED_SERVICE_PROXY, new Object[]{service.getId()}, request);
             return generateErrorView(CasProtocolConstants.ERROR_CODE_UNAUTHORIZED_SERVICE_PROXY, description, request, service);
-        } catch (final UnauthorizedServiceException | PrincipalException e) {
+        } catch (UnauthorizedServiceException | PrincipalException _) {
             return generateErrorView(CasProtocolConstants.ERROR_CODE_UNAUTHORIZED_SERVICE, null, request, service);
         } catch (final Throwable e) {
             LoggingUtils.warn(LOGGER, e);
@@ -193,7 +193,7 @@ public abstract class AbstractServiceValidateController extends AbstractDelegate
         if (serviceCredential != null && proxyGrantingTicketIssuer != null) {
             try {
                 proxyGrantingTicket = handleProxyGrantingTicketDelivery(proxyGrantingTicketIssuer, serviceCredential);
-            } catch (final AuthenticationException e) {
+            } catch (AuthenticationException _) {
                 LOGGER.warn("Failed to authenticate service credential [{}]", serviceCredential);
                 val description = getTicketValidationErrorDescription(CasProtocolConstants.ERROR_CODE_INVALID_PROXY_CALLBACK,
                     new Object[]{serviceCredential.getId()}, request);
@@ -248,6 +248,7 @@ public abstract class AbstractServiceValidateController extends AbstractDelegate
             try {
                 authorizer.authorize(request, service, assertion);
             } catch (final Exception e) {
+                LoggingUtils.warn(LOGGER, "Service ticket validation is not authorized for service [%s]".formatted(service.getId()), e);
                 throw new UnauthorizedServiceTicketValidationException(service);
             }
         }

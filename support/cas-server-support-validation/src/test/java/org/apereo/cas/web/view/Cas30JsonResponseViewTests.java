@@ -1,6 +1,7 @@
 package org.apereo.cas.web.view;
 
 import module java.base;
+import org.apereo.cas.CasProtocolConstants;
 import org.apereo.cas.CasViewConstants;
 import org.apereo.cas.authentication.DefaultAuthenticationAttributeReleasePolicy;
 import org.apereo.cas.authentication.DefaultAuthenticationServiceSelectionPlan;
@@ -9,6 +10,8 @@ import org.apereo.cas.authentication.ProtocolAttributeEncoder;
 import org.apereo.cas.authentication.support.NoOpProtocolAttributeEncoder;
 import org.apereo.cas.services.web.view.AbstractCasView;
 import org.apereo.cas.test.CasTestExtension;
+import org.apereo.cas.util.LoggingUtils;
+import org.apereo.cas.validation.Assertion;
 import org.apereo.cas.web.view.attributes.DefaultCas30ProtocolAttributesRenderer;
 import org.apereo.cas.web.view.json.Cas30JsonResponseView;
 import org.apereo.cas.web.view.json.CasJsonServiceResponse;
@@ -20,6 +23,7 @@ import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.web.servlet.View;
 import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.Mockito.*;
 
 /**
  * Unit tests for {@link Cas30ResponseView}.
@@ -63,9 +67,31 @@ class Cas30JsonResponseViewTests extends Cas30ResponseViewTests {
         model.put(CasViewConstants.MODEL_ATTRIBUTE_NAME_ERROR_CODE, "code");
         model.put(CasViewConstants.MODEL_ATTRIBUTE_NAME_ERROR_DESCRIPTION, "description");
         val request = new MockHttpServletRequest();
-        view.render(model, request, response);
+        try (val logging = mockStatic(LoggingUtils.class)) {
+            view.render(model, request, response);
+            logging.verify(() -> LoggingUtils.error(any(), anyString(), any()), never());
+        }
         val casResponse = (CasJsonServiceResponse) request.getAttribute(Cas30JsonResponseView.ATTRIBUTE_NAME_MODEL_SERVICE_RESPONSE);
         assertNotNull(casResponse.getAuthenticationFailure().getCode());
+        assertNotNull(casResponse.getAuthenticationFailure().getDescription());
+    }
+
+    @Test
+    void verifyFailureToBuildResponseIsLogged() throws Throwable {
+        val failure = new IllegalStateException("Attributes cannot be released");
+        val assertion = mock(Assertion.class);
+        when(assertion.getPrimaryAuthentication()).thenThrow(failure);
+        val model = new HashMap<String, Object>();
+        model.put(CasViewConstants.MODEL_ATTRIBUTE_NAME_ASSERTION, assertion);
+        val request = new MockHttpServletRequest();
+        val view = getCasView(true, new NoOpProtocolAttributeEncoder(), getDelegatedView());
+        try (val logging = mockStatic(LoggingUtils.class)) {
+            view.render(model, request, new MockHttpServletResponse());
+            logging.verify(() -> LoggingUtils.error(any(), anyString(), same(failure)));
+        }
+        val casResponse = (CasJsonServiceResponse) request.getAttribute(Cas30JsonResponseView.ATTRIBUTE_NAME_MODEL_SERVICE_RESPONSE);
+        assertNull(casResponse.getAuthenticationSuccess());
+        assertEquals(CasProtocolConstants.ERROR_CODE_INTERNAL_ERROR, casResponse.getAuthenticationFailure().getCode());
         assertNotNull(casResponse.getAuthenticationFailure().getDescription());
     }
 }

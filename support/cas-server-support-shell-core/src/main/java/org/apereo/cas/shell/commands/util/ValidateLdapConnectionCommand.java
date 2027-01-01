@@ -174,7 +174,7 @@ public class ValidateLdapConnectionCommand implements CasShellCommand {
                 try {
                     return Pair.of(ldapUrl, new InitialDirContext(env));
                 } catch (final Exception e) {
-                    LOGGER.error("Failed to connect to ldap instance [{}]", ldapUrl);
+                    LoggingUtils.error(LOGGER, "Failed to connect to ldap instance [%s]".formatted(url), e);
                 }
             }
         }

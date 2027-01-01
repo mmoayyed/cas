@@ -1,13 +1,17 @@
 package org.apereo.cas.shell.commands.util;
 
 import module java.base;
+import module java.naming;
 import org.apereo.cas.shell.commands.BaseCasShellCommandTests;
+import org.apereo.cas.util.LoggingUtils;
 import org.apereo.cas.util.junit.EnabledIfListeningOnPort;
 import lombok.val;
+import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.Strings;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.Mockito.*;
 
 /**
  * This is {@link ValidateLdapConnectionCommandTests}.
@@ -48,6 +52,16 @@ class ValidateLdapConnectionCommandTests extends BaseCasShellCommandTests {
 
         val input = getUnderscoreToSpaceInput(cmd);
         assertDoesNotThrow(() -> runShellCommand(input));
+    }
+
+    @Test
+    void verifyConnectionFailureIsExplained() {
+        val url = "ldap://localhost:1";
+        try (val logging = mockStatic(LoggingUtils.class)) {
+            assertFalse(new ValidateLdapConnectionCommand().validateLdap(url, "cn=admin", "password",
+                "dc=example,dc=org", StringUtils.EMPTY, StringUtils.EMPTY, StringUtils.EMPTY));
+            logging.verify(() -> LoggingUtils.error(any(), contains(url), any(CommunicationException.class)));
+        }
     }
 
     @Test

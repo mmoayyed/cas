@@ -449,7 +449,7 @@ public class WebAuthnServer {
             try {
                 return CertificateParser.parseDer(certDer.getBytes()).toString();
             } catch (final CertificateException e) {
-                LOGGER.error("Failed to parse attestation certificate");
+                LOGGER.error("Failed to parse attestation certificate", e);
                 return null;
             }
         }

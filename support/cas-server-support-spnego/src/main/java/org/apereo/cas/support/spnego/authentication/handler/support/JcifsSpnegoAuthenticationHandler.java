@@ -70,7 +70,8 @@ public class JcifsSpnegoAuthenticationHandler extends AbstractPreAndPostProcessi
                 }
             }
             throw new FailedLoginException("Cannot get connection from pool to validate SPNEGO Token");
-        } catch (final InterruptedException e) {
+        } catch (InterruptedException _) {
+            Thread.currentThread().interrupt();
             throw new FailedLoginException("Thread interrupted while waiting for connection to validate SPNEGO Token");
         }
     }

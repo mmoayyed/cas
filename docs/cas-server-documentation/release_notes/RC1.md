@@ -1464,6 +1464,16 @@ The [MCP server](../installation/Admin-MCP-Server.html) offers more tools, promp
   user. The same applies to a YubiKey account that is removed at that moment.
 - {: .fixed data-area="protocols"} The HTML page with which the [REST protocol](../protocol/REST-Protocol-Request-TicketGrantingTicket.html)
   answers a request for a ticket-granting ticket no longer has stray backslashes in its document type.
+- {: .fixed data-area="protocols"} When CAS cannot prepare the JSON response of a
+  [ticket validation](../protocol/CAS-Protocol.html), the application receives an `INTERNAL_ERROR` failure and the cause is
+  logged. It used to receive an empty response, and the log named an unrelated error.
+- {: .fixed data-area="saml"} The error page for a [SAML2](../authentication/Configuring-SAML2-Authentication.html) request
+  shows its usual message when the failure has an underlying cause, rather than the text of the failure as an unknown
+  message key.
+- {: .fixed data-area="operations"} Several failures now log their cause: an LDAP server that the
+  [command-line shell](../installation/Configuring-Commandline-Shell.html) cannot reach, a service ticket that is refused
+  by an authentication or access policy, a SAML2 assertion that cannot be encrypted and a WebAuthn attestation certificate
+  that cannot be read.
 - {: .changed data-area="project"} Internal cleanup replaces older Java constructs with current language features, with no
   intended change in behavior. Several small request and result types that
   [custom extensions](../configuration/Configuration-Management-Extensions.html) may receive, such as the one given to a

@@ -67,12 +67,20 @@ class JcifsSpnegoAuthenticationHandlerTests {
     }
 
     private static void authenticate(final SpnegoCredential credentials, final JcifsSpnegoAuthenticationHandler authenticationHandler) {
+        assertThrows(FailedLoginException.class, () -> authenticationHandler.authenticate(credentials, mock(Service.class)));
+        assertNull(credentials.getNextToken());
+        assertNull(credentials.getPrincipal());
+    }
+
+    @Test
+    void verifyInterruptedWaitKeepsThreadInterrupted() {
+        val authenticationHandler = new JcifsSpnegoAuthenticationHandler(getProperties(true, true), null,
+            new ArrayBlockingQueue<>(POOL_SIZE));
         try {
-            authenticationHandler.authenticate(credentials, mock(Service.class));
-            throw new AssertionError("An AbstractAuthenticationException should have been thrown");
-        } catch (final Throwable e) {
-            assertNull(credentials.getNextToken());
-            assertNull(credentials.getPrincipal());
+            Thread.currentThread().interrupt();
+            authenticate(new SpnegoCredential(new byte[]{0, 1, 2}), authenticationHandler);
+        } finally {
+            assertTrue(Thread.interrupted());
         }
     }
 
