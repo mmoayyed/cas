@@ -4,13 +4,11 @@ import module java.base;
 import org.apereo.cas.aws.ChainingAWSCredentialsProvider;
 import org.apereo.cas.configuration.features.CasFeatureModule;
 import org.apereo.cas.util.spring.boot.ConditionalOnFeatureEnabled;
-import io.micrometer.cloudwatch2.CloudWatchConfig;
 import io.micrometer.cloudwatch2.CloudWatchMeterRegistry;
 import io.micrometer.core.instrument.Clock;
 import io.micrometer.core.instrument.MeterRegistry;
 import lombok.val;
 import org.apache.commons.lang3.StringUtils;
-import org.jspecify.annotations.NonNull;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
 import org.springframework.boot.micrometer.metrics.autoconfigure.export.ConditionalOnEnabledMetricsExport;
@@ -65,14 +63,7 @@ class CasAmazonCloudWatchMetricsConfiguration {
     public MeterRegistry cloudWatchMeterRegistry(
         final Clock clock,
         @Qualifier("cloudWatchClient") final CloudWatchAsyncClient cloudWatchClient) {
-        val cloudWatchConfig = new CloudWatchConfig() {
-            @Override
-            public String get(final @NonNull String key) {
-                return CLOUDWATCH_CONFIGURATION.get(key);
-            }
-        };
-
-        return new CloudWatchMeterRegistry(cloudWatchConfig, clock,
+        return new CloudWatchMeterRegistry(CLOUDWATCH_CONFIGURATION::get, clock,
             cloudWatchClient, Thread.ofVirtual().factory());
     }
 }

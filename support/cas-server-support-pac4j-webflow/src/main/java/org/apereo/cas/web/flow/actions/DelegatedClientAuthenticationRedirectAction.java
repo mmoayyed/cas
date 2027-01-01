@@ -154,8 +154,6 @@ public class DelegatedClientAuthenticationRedirectAction extends BaseCasWebflowA
         val clientName = ticket.getProperty(Client.class.getName(), String.class);
         return configContext.getIdentityProviders().findClient(clientName, webContext)
             .map(IndirectClient.class::cast)
-            .stream()
-            .findFirst()
             .orElseThrow();
     }
 

@@ -58,8 +58,6 @@ public class DelegatedClientAuthenticationStoreWebflowStateAction extends BaseCa
                     .filter(StringUtils::isNotBlank)
                     .flatMap(name -> configContext.getIdentityProviders().findClient(name, webContext))
                     .filter(client -> isDelegatedClientAuthorizedForService(client, service, requestContext))
-                    .stream()
-                    .findFirst()
                     .map(IndirectClient.class::cast)
                     .stream()
                     .peek(InitializableObject::init)
@@ -71,8 +69,6 @@ public class DelegatedClientAuthenticationStoreWebflowStateAction extends BaseCa
                     }))
                     .map(ticket -> eventFactory.event(this,
                         CasWebflowConstants.TRANSITION_ID_REDIRECT, ticket.getClass().getName(), ticket))
-                    .stream()
-                    .findFirst()
                     .orElseThrow(() -> UnauthorizedServiceException.denied("Unable to locate client identity provider %s".formatted(clientName))),
                 throwable -> {
                     val message = "Authentication request was denied from the provider %s".formatted(clientName);

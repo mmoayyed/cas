@@ -769,7 +769,7 @@ The [MCP server](../installation/Admin-MCP-Server.html) offers more tools, promp
   with an internal error.
 
 ### Tickets & Sessions
-{: .changed data-area="tickets"}
+{: data-area="tickets"}
 
 - {: .changed data-area="tickets"} The [Hazelcast ticket registry](../ticketing/Hazelcast-Ticket-Registry.html) removes a single
   ticket, such as a service ticket once it is validated, without sending the removed ticket back over the network, and counts
@@ -812,6 +812,24 @@ The [MCP server](../installation/Admin-MCP-Server.html) offers more tools, promp
 - {: .fixed data-area="tickets"} With the [stateless ticket registry](../ticketing/Stateless-Ticket-Registry.html),
   proxy tickets are refused by `/validate`, `/serviceValidate`, `/p3/serviceValidate` and `/samlValidate`, as the CAS
   protocol requires; validate them at `/proxyValidate`.
+- {: .fixed data-area="tickets"} [Server-side webflow sessions kept in the ticket registry](../webflow/Webflow-Customization-Sessions-ServerSide-TicketRegistry.html)
+  no longer lose the login form's flow execution when the page's styles and scripts load the session at the same
+  time, which made logging in fail with *a problem occurred restoring the flow execution* and show the form again.
+  Saving a session now writes only the attributes its request changed, and requests that change nothing, such as those
+  for the page's resources, no longer write the session at all.
+
+### Single Logout
+{: .fixed data-area="tickets"}
+
+- {: .fixed data-area="authentication"} Logging out with a service after [delegated authentication to a SAML2 identity
+  provider](../integration/Delegate-Authentication-SAML2.html) whose logout requests use the POST binding now sends the
+  logout request to the identity provider and returns to the service once it answers; CAS used to skip the identity
+  provider and redirect to the service at once. After the identity provider answers, CAS returns to the address the
+  logout was headed for, such as the post-logout redirect of an OpenID Connect client, not only to a service.
+- {: .fixed data-area="operations"} [Single logout](../installation/Logout-Single-Signout.html) messages sent to a
+  service's own URL go only to `http` and `https` URLs, and logout follows a `service` redirect to `http`, `https` or a
+  custom application scheme such as `myapp://callback`, never to `javascript`, `data`, `vbscript`, `blob`, `file` or
+  `about`.
 
 ### Themed Views
 {: .fixed data-area="ui"}
@@ -1012,6 +1030,20 @@ The [MCP server](../installation/Admin-MCP-Server.html) offers more tools, promp
   reads the submitted definition after it has authenticated and authorized the caller, and no longer changes how the
   other endpoints of CAS read JSON.
 
+### Risk-Based Authentication
+{: .new data-area="authentication"}
+
+- {: .new data-area="authentication"} [Risk-based authentication](../authentication/Configuring-RiskBased-Authentication-Calculation.html)
+  can detect impossible travel (`cas.authn.adaptive.risk.impossible-travel.enabled`{: .cas-setting}): a login whose
+  location is too far from the user's previous login for the time between them, faster than a maximum speed and beyond a
+  minimum distance that absorbs imprecise IP locations. Impossible travel makes the login risky on its own instead of
+  being averaged with the other risk calculators, unless configured otherwise.
+- {: .new data-area="authentication"} [Risk calculators](../authentication/Configuring-RiskBased-Authentication-Calculation.html#weights)
+  can carry weights (such as `cas.authn.adaptive.risk.ip.weight`{: .cas-setting}), so the overall risk score is their
+  weighted average. The score and weight of each calculator are recorded with every risky login and its audit record, so
+  that the [Palantir](../installation/Admin-Dashboard.html) *Users* page and the [MCP server](../installation/Admin-MCP-Server.html)
+  can show why a login was risky. The MCP tools now name calculators by short names, such as `ipAddress`.
+
 ### Authentication Throttling
 {: data-area="authentication"}
 
@@ -1194,6 +1226,39 @@ The [MCP server](../installation/Admin-MCP-Server.html) offers more tools, promp
   `ATTEMPTED_USERNAME`, `PREVIOUS_PENDING` and `RESERVATION_BUCKET_DATE`; databases that are not updated automatically
   need them added.
 
+### Password Management & Encoding
+{: .fixed data-area="authentication"}
+
+- {: .fixed data-area="authentication"} Passwords hashed with the glibc `crypt` algorithms are compared exactly. Upper and lower
+  case letters of the stored hash used to count as the same, which accepted slightly more hashes than it should.
+- {: .fixed data-area="authentication"} Password changes by several users at the same moment no longer fail now and then when
+  [password history](../password_management/Password-Management-History.html) is kept in memory.
+- {: .fixed data-area="authentication"} CAS refuses to start when a custom password encoder class configured for
+  authentication, such as [database authentication](../authentication/Database-Authentication.html), or for
+  [password management](../password_management/Password-Management-JDBC.html) cannot be created; it used to fall back to
+  no encoding, which compared submitted passwords with stored hashes as plain text and stored changed passwords
+  unencoded. Groovy password encoders are refused the same way in native images, where they cannot run.
+
+### LDAP & Active Directory
+{: .fixed data-area="authentication"}
+
+- {: .fixed data-area="authentication"} [LDAP](../authentication/LDAP-Authentication.html) connections can bind with the SCRAM
+  mechanisms of SASL, which CAS used to replace with Kerberos. Pooled connections that bind with SASL and a password are now
+  reset with the same mechanism instead of a simple bind, which sent the password as it is. When the directory refused that
+  bind, the connection pool did not start or, if it may start without connections, opened a new one for each request.
+  Pooled connections that bind with SASL and no password, such as with a Kerberos ticket or a client certificate, and those that
+  authenticate users without any credentials of their own are now reset too; they used to stay with the last user who signed in,
+  and later searches ran with the permissions of that user. An anonymous search therefore no longer finds attributes that the
+  directory shows only to signed-in users, which it did by chance before, and the direct bind and Active Directory types of
+  authentication without credentials of their own now read the attributes of a user with the permissions of that user. Samba
+  refuses a second SASL bind on a connection that is signed or sealed, so CAS does not start with such a connection pool for
+  LDAP authentication; turn off its connection pooling there.
+- {: .fixed data-area="authentication"} The expiration date of Active Directory accounts is read in UTC. When
+  [LDAP](../integration/Attribute-Resolution-LDAP.html) searches check the status of Active Directory accounts, CAS used
+  to treat accounts as expired hours too late west of UTC and too early east of it. The logon hours of these accounts are
+  also checked against the right day and hour; CAS used to read those of the previous day. Warnings about locked and
+  disabled accounts name the account only, no longer with all its attributes.
+
 ### SPNEGO
 {: data-area="authentication"}
 
@@ -1288,6 +1353,30 @@ The [MCP server](../installation/Admin-MCP-Server.html) offers more tools, promp
   deployment: replica set members, standalone servers and the routers of sharded deployments. Each server is listed once
   with the features that use it, and a deployment that cannot be reached is shown as unavailable with the reason. Server-side HTTP sessions and the MongoDb configuration source, which keep their own connections, are not
   included.
+- {: .fixed data-area="operations"} The [events](../authentication/Configuring-Authentication-Events.html) actuator endpoint
+  runs its reports side by side; a long report or a slow client used to hold up every other one.
+
+### HTTP Client & REST Integrations
+{: data-area="operations"}
+
+- {: .fixed data-area="operations"} A failed outgoing HTTP request is logged with its actual error, such as a timeout or a refused
+  connection, instead of only a message that the retry attempts were used up. The
+  [REST protocol](../protocol/REST-Protocol.html) also logs the actual error when it cannot write its response to a failed
+  authentication.
+- {: .fixed data-area="authentication"} An email address that a user registers for
+  [simple multifactor authentication](../mfa/Simple-Multifactor-Authentication-TokenManagement-REST.html#updating-accounts)
+  reaches the REST service that manages the tokens. The HTTP utility of CAS sent any method other than `GET`, `POST`, `PATCH`
+  and `DELETE`, such as `PUT`, as a `GET` without its body. If a REST integration is configured with such a method, make sure
+  that its service accepts it and still answers with the content that CAS reads, which `HEAD` never does.
+- {: .fixed data-area="services"} The REST [proxy policy](../services/Configuring-Service-Proxy-Policy.html) of an application sends
+  the headers it is configured with. The documentation no longer says that the endpoint receives the application's definition;
+  it never did.
+- {: .fixed data-area="authentication"} [REST attribute repositories](../integration/Attribute-Resolution-REST.html) call their
+  endpoint with the HTTP method they are configured with; every method other than `GET` used to be sent as a `POST`. They also
+  authenticate to endpoints that use `https`, which never received the configured credentials, and no longer take the content of
+  an error response for the attributes of the user.
+- {: .changed data-area="project"} Custom code that sends requests with the HTTP utility of CAS no longer needs to close the
+  responses, which never held a connection. The operation that closes them does nothing and is deprecated for removal.
 
 ### JSON Processing
 {: data-area="operations"}
@@ -1307,28 +1396,8 @@ The [MCP server](../installation/Admin-MCP-Server.html) offers more tools, promp
 
 ## Other Stuff
 
-- {: .fixed data-area="tickets"} [Server-side webflow sessions kept in the ticket registry](../webflow/Webflow-Customization-Sessions-ServerSide-TicketRegistry.html)
-  no longer lose the login form's flow execution when the page's styles and scripts load the session at the same
-  time, which made logging in fail with *a problem occurred restoring the flow execution* and show the form again.
-  Saving a session now writes only the attributes its request changed, and requests that change nothing, such as those
-  for the page's resources, no longer write the session at all.
-- {: .fixed data-area="authentication"} Logging out with a service after [delegated authentication to a SAML2 identity
-  provider](../integration/Delegate-Authentication-SAML2.html) whose logout requests use the POST binding now sends the
-  logout request to the identity provider and returns to the service once it answers; CAS used to skip the identity
-  provider and redirect to the service at once. After the identity provider answers, CAS returns to the address the
-  logout was headed for, such as the post-logout redirect of an OpenID Connect client, not only to a service.
 - {: .fixed data-area="operations"} CAS no longer logs warnings at startup about java.time converters it registers for
   MongoDb; the conversions MongoDb actually uses for java.time values are unchanged.
-- {: .new data-area="authentication"} [Risk-based authentication](../authentication/Configuring-RiskBased-Authentication-Calculation.html)
-  can detect impossible travel (`cas.authn.adaptive.risk.impossible-travel.enabled`{: .cas-setting}): a login whose
-  location is too far from the user's previous login for the time between them, faster than a maximum speed and beyond a
-  minimum distance that absorbs imprecise IP locations. Impossible travel makes the login risky on its own instead of
-  being averaged with the other risk calculators, unless configured otherwise.
-- {: .new data-area="authentication"} [Risk calculators](../authentication/Configuring-RiskBased-Authentication-Calculation.html#weights)
-  can carry weights (such as `cas.authn.adaptive.risk.ip.weight`{: .cas-setting}), so the overall risk score is their
-  weighted average. The score and weight of each calculator are recorded with every risky login and its audit record, so
-  that the [Palantir](../installation/Admin-Dashboard.html) *Users* page and the [MCP server](../installation/Admin-MCP-Server.html)
-  can show why a login was risky. The MCP tools now name calculators by short names, such as `ipAddress`.
 - {: .fixed data-area="operations"} Email and text messages insert the values of their placeholders as they are. A value that
   itself looks like a placeholder or an expression is no longer evaluated.
 - {: .fixed data-area="operations"} Scheduled jobs, such as the ticket registry cleaner, the reload of the service
@@ -1346,67 +1415,22 @@ The [MCP server](../installation/Admin-MCP-Server.html) offers more tools, promp
   never dropped.
 - {: .fixed} [Interrupt notifications](../webflow/Webflow-Customization-Interrupt.html) no longer fail a login or a
   request to the interrupts endpoint that runs while another one is asking the same interrupt sources.
-- {: .fixed data-area="operations"} A failed outgoing HTTP request is logged with its actual error, such as a timeout or a refused
-  connection, instead of only a message that the retry attempts were used up. The
-  [REST protocol](../protocol/REST-Protocol.html) also logs the actual error when it cannot write its response to a failed
-  authentication.
-- {: .fixed data-area="authentication"} An email address that a user registers for
-  [simple multifactor authentication](../mfa/Simple-Multifactor-Authentication-TokenManagement-REST.html#updating-accounts)
-  reaches the REST service that manages the tokens. The HTTP utility of CAS sent any method other than `GET`, `POST`, `PATCH`
-  and `DELETE`, such as `PUT`, as a `GET` without its body. If a REST integration is configured with such a method, make sure
-  that its service accepts it and still answers with the content that CAS reads, which `HEAD` never does.
-- {: .fixed data-area="services"} The REST [proxy policy](../services/Configuring-Service-Proxy-Policy.html) of an application sends
-  the headers it is configured with. The documentation no longer says that the endpoint receives the application's definition;
-  it never did.
-- {: .fixed data-area="authentication"} [LDAP](../authentication/LDAP-Authentication.html) connections can bind with the SCRAM
-  mechanisms of SASL, which CAS used to replace with Kerberos. Pooled connections that bind with SASL and a password are now
-  reset with the same mechanism instead of a simple bind, which sent the password as it is. When the directory refused that
-  bind, the connection pool did not start or, if it may start without connections, opened a new one for each request.
-  Pooled connections that bind with SASL and no password, such as with a Kerberos ticket or a client certificate, and those that
-  authenticate users without any credentials of their own are now reset too; they used to stay with the last user who signed in,
-  and later searches ran with the permissions of that user. An anonymous search therefore no longer finds attributes that the
-  directory shows only to signed-in users, which it did by chance before, and the direct bind and Active Directory types of
-  authentication without credentials of their own now read the attributes of a user with the permissions of that user. Samba
-  refuses a second SASL bind on a connection that is signed or sealed, so CAS does not start with such a connection pool for
-  LDAP authentication; turn off its connection pooling there.
-- {: .fixed data-area="authentication"} [REST attribute repositories](../integration/Attribute-Resolution-REST.html) call their
-  endpoint with the HTTP method they are configured with; every method other than `GET` used to be sent as a `POST`. They also
-  authenticate to endpoints that use `https`, which never received the configured credentials, and no longer take the content of
-  an error response for the attributes of the user.
-- {: .fixed data-area="authentication"} Passwords hashed with the glibc `crypt` algorithms are compared exactly. Upper and lower
-  case letters of the stored hash used to count as the same, which accepted slightly more hashes than it should.
 - {: .fixed data-area="authentication"} One stored record that lacks a value no longer makes a lookup fail for everyone else:
   a login event without an IP address or browser in
   [risk-based authentication](../authentication/Configuring-RiskBased-Authentication.html), an account without an email
   address in the JSON store of [password management](../password_management/Password-Management-JSON.html), or a broker
   whose name has an underscore in the cluster view of the
   [Pulsar ticket registry](../ticketing/Pulsar-Ticket-Registry.html).
-- {: .fixed data-area="authentication"} Password changes by several users at the same moment no longer fail now and then when
-  [password history](../password_management/Password-Management-History.html) is kept in memory.
-- {: .changed data-area="project"} Custom code that sends requests with the HTTP utility of CAS no longer needs to close the
-  responses, which never held a connection. The operation that closes them does nothing and is deprecated for removal.
 - {: .changed data-area="project"} Internal cleanup replaces older Java constructs with current language features, with no
   intended change in behavior.
-- {: .fixed data-area="operations"} The [events](../authentication/Configuring-Authentication-Events.html) actuator endpoint
-  runs its reports side by side; a long report or a slow client used to hold up every other one.
 - {: .changed data-area="project"} Pull requests to CAS carry an *AI Disclosure* block and ask the contributor to confirm,
   as a person, that they built, tested and read the change. Pull requests that look like unverified agent output are
   labeled for human verification with one explanatory comment. See
   [Can I use AI tools?](../../developer/Contributor-Guidelines.html#can-i-use-ai-tools).
-- {: .fixed data-area="authentication"} CAS refuses to start when a custom password encoder class configured for
-  authentication, such as [database authentication](../authentication/Database-Authentication.html), or for
-  [password management](../password_management/Password-Management-JDBC.html) cannot be created; it used to fall back to
-  no encoding, which compared submitted passwords with stored hashes as plain text and stored changed passwords
-  unencoded. Groovy password encoders are refused the same way in native images, where they cannot run.
 - {: .fixed data-area="operations"} A signing or encryption key, such as the
   [JWT service ticket](../installation/Configure-ServiceTicket-JWT.html) keys or those of a single application, is refused
   at startup or when first needed if it names a file or address that no key can be read from, or if an encryption key
   cannot be decoded; CAS used to carry on without the intended key.
-- {: .fixed data-area="authentication"} The expiration date of Active Directory accounts is read in UTC. When
-  [LDAP](../integration/Attribute-Resolution-LDAP.html) searches check the status of Active Directory accounts, CAS used
-  to treat accounts as expired hours too late west of UTC and too early east of it. The logon hours of these accounts are
-  also checked against the right day and hour; CAS used to read those of the previous day. Warnings about locked and
-  disabled accounts name the account only, no longer with all its attributes.
 - {: .changed} [SAML2](../authentication/Configuring-SAML2-Authentication.html) objects that CAS stores, logs or publishes,
   such as pending authentication requests and metadata, are written with the XML transformer of the JDK, without searching
   the class path for one each time. An XML transformer that a deployment adds is no longer used for this.
@@ -1416,9 +1440,5 @@ The [MCP server](../installation/Admin-MCP-Server.html) offers more tools, promp
 - {: .changed data-area="configuration"} [Spring Cloud Kubernetes](../configuration/Configuration-Server-Management-SpringCloud-Kubernetes.html)
   reads `ConfigMap`s and `Secret`s through the Kubernetes client's built-in Java HTTP client rather than Vert.x, and no
   longer carries a second Kubernetes client for service discovery, which CAS did not use.
-- {: .fixed data-area="operations"} [Single logout](../installation/Logout-Single-Signout.html) messages sent to a
-  service's own URL go only to `http` and `https` URLs, and logout follows a `service` redirect to `http`, `https` or a
-  custom application scheme such as `myapp://callback`, never to `javascript`, `data`, `vbscript`, `blob`, `file` or
-  `about`.
 
 {% include release-footer.html %}

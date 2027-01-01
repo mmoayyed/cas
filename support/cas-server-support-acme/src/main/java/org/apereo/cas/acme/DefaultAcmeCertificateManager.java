@@ -102,7 +102,7 @@ public class DefaultAcmeCertificateManager implements AcmeCertificateManager {
             throws Exception {
         val acme = casProperties.getAcme();
         var attempts = acme.getRetryAttempts();
-        val timeout = Beans.newDuration(acme.getRetryInternal()).toMillis();
+        val timeout = Beans.newDuration(acme.getRetryInternal());
 
         while (statusSupplier.get() != Status.VALID && attempts-- > 0) {
             if (statusSupplier.get() == Status.INVALID) {

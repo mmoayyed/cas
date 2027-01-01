@@ -92,14 +92,10 @@ class CasEmbeddedContainerTomcatFiltersConfiguration {
     @ConditionalOnMissingBean(name = "tomcatAsyncRequestsFilter")
     public FilterRegistrationBean<Filter> tomcatAsyncRequestsFilter(final CasConfigurationProperties casProperties) {
         val bean = new FilterRegistrationBean();
-        val filter = new Filter() {
-            @Override
-            public void doFilter(final ServletRequest request, final ServletResponse response, final FilterChain chain) throws IOException, ServletException {
-                request.setAttribute(Globals.ASYNC_SUPPORTED_ATTR, true);
-                chain.doFilter(request, response);
-            }
-        };
-        bean.setFilter(filter);
+        bean.setFilter((request, response, chain) -> {
+            request.setAttribute(Globals.ASYNC_SUPPORTED_ATTR, true);
+            chain.doFilter(request, response);
+        });
         bean.setUrlPatterns(CollectionUtils.wrap("/*"));
         bean.setName("tomcatAsyncRequestsFilter");
         bean.setEnabled(true);

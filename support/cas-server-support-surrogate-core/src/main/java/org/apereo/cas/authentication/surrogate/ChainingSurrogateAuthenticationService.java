@@ -62,9 +62,7 @@ public class ChainingSurrogateAuthenticationService implements SurrogateAuthenti
             .filter(WebBasedRegisteredService.class::isInstance)
             .map(WebBasedRegisteredService.class::cast)
             .filter(service -> Objects.nonNull(service.getSurrogatePolicy()))
-            .map(WebBasedRegisteredService::getSurrogatePolicy)
-            .stream()
-            .findFirst();
+            .map(WebBasedRegisteredService::getSurrogatePolicy);
         return surrogatePolicyResult
             .map(RegisteredServiceSurrogatePolicy::isEnabled)
             .orElse(Boolean.TRUE);

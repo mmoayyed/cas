@@ -5,7 +5,6 @@ import org.apereo.cas.util.LoggingUtils;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import lombok.val;
-import org.apache.commons.codec.binary.Hex;
 import org.apache.commons.codec.digest.DigestUtils;
 import org.apache.commons.lang3.BooleanUtils;
 import org.apache.commons.lang3.StringUtils;
@@ -43,7 +42,7 @@ public class DefaultPasswordEncoder implements PasswordEncoder {
 
             LOGGER.debug("Using [{}] as the character encoding algorithm to update the digest", encodingCharToUse);
             val pswBytes = password.toString().getBytes(encodingCharToUse);
-            val encoded = Hex.encodeHexString(DigestUtils.getDigest(this.encodingAlgorithm).digest(pswBytes));
+            val encoded = HexFormat.of().formatHex(DigestUtils.getDigest(this.encodingAlgorithm).digest(pswBytes));
             LOGGER.debug("Encoded password via algorithm [{}] and character-encoding [{}] is [{}]", this.encodingAlgorithm,
                 encodingCharToUse, encoded);
             return encoded;

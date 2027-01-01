@@ -44,7 +44,7 @@ public class DockerSecretsPropertySourceLocator implements CasConfigurationPrope
     protected Map<String, Object> loadSecrets() {
         return FunctionUtils.doUnchecked(() -> {
             val secrets = new HashMap<String, Object>();
-            val secretsDir = Paths.get(SECRETS_DIR);
+            val secretsDir = Path.of(SECRETS_DIR);
             LOGGER.debug("Looking for Docker secrets in [{}]", secretsDir);
             if (Files.exists(secretsDir) && Files.isDirectory(secretsDir)) {
                 try (val stream = Files.newDirectoryStream(secretsDir)) {

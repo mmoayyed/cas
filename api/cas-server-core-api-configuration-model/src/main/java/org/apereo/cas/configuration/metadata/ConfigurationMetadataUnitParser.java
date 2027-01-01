@@ -34,7 +34,7 @@ public class ConfigurationMetadataUnitParser {
                                      final String typePath,
                                      final String typeName,
                                      final boolean indexNameWithBrackets) {
-        try (val is = Files.newInputStream(Paths.get(typePath))) {
+        try (val is = Files.newInputStream(Path.of(typePath))) {
             val cu = StaticJavaParser.parse(is);
             val separatorIndex = Math.max(typeName.lastIndexOf('.'), typeName.lastIndexOf('$'));
             val simpleTypeName = typeName.substring(separatorIndex + 1);

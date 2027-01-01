@@ -11,7 +11,7 @@ import tools.jackson.databind.ObjectMapper;
 
 import java.io.IOException;
 import java.nio.file.Files;
-import java.nio.file.Paths;
+import java.nio.file.Path;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 
@@ -40,7 +40,7 @@ public class OidcFederationSubordinateRepository {
     protected void loadSubordinates(final String subordinateDirectory) {
         if (StringUtils.isNotBlank(subordinateDirectory)) {
             LOGGER.debug("Loading subordinates...");
-            val dir = Paths.get(subordinateDirectory);
+            val dir = Path.of(subordinateDirectory);
             if (!Files.exists(dir)) {
                 throw new IllegalArgumentException("subordinate directory [%s] does not exist".formatted(subordinateDirectory));
             }

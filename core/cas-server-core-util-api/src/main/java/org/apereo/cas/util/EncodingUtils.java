@@ -11,7 +11,6 @@ import lombok.extern.slf4j.Slf4j;
 import lombok.val;
 import org.apache.commons.codec.binary.Base32;
 import org.apache.commons.codec.binary.Base64;
-import org.apache.commons.codec.binary.Hex;
 import org.apache.commons.lang3.StringUtils;
 import org.bouncycastle.crypto.params.ECDomainParameters;
 import org.bouncycastle.crypto.params.Ed25519PrivateKeyParameters;
@@ -77,7 +76,7 @@ public class EncodingUtils {
      */
     public static @Nullable String hexDecode(final char[] data) {
         try {
-            val result = Hex.decodeHex(data);
+            val result = HexFormat.of().parseHex(data, 0, data.length);
             return new String(result, StandardCharsets.UTF_8);
         } catch (final Exception e) {
             LOGGER.trace(e.getMessage(), e);
@@ -93,8 +92,7 @@ public class EncodingUtils {
      */
     public static @Nullable String hexEncode(final String data) {
         try {
-            val result = Hex.encodeHex(data.getBytes(StandardCharsets.UTF_8));
-            return new String(result);
+            return HexFormat.of().formatHex(data.getBytes(StandardCharsets.UTF_8));
         } catch (final Exception e) {
             LOGGER.trace(e.getMessage(), e);
             return null;
@@ -109,8 +107,7 @@ public class EncodingUtils {
      */
     public static @Nullable String hexEncode(final byte[] data) {
         try {
-            val result = Hex.encodeHex(data);
-            return new String(result);
+            return HexFormat.of().formatHex(data);
         } catch (final Exception e) {
             LOGGER.trace(e.getMessage(), e);
             return null;

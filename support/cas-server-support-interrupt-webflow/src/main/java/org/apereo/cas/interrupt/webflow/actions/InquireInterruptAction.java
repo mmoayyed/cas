@@ -138,8 +138,6 @@ public class InquireInterruptAction extends BaseCasWebflowAction {
             .filter(attributes::containsKey)
             .map(attributes::get)
             .flatMap(values -> RegexUtils.findFirst(attributeValue, values))
-            .stream()
-            .findFirst()
             .isEmpty();
     }
 

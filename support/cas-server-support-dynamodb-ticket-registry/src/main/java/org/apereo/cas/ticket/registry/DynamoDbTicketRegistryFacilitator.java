@@ -155,17 +155,14 @@ public class DynamoDbTicketRegistryFacilitator {
      * @return the int
      */
     public int deleteAll() {
-        val deletor = new Supplier<Integer>() {
-            @Override
-            public Integer get() {
-                val count = new AtomicInteger();
-                val metadata = ticketCatalog.findAll();
-                metadata.forEach(definition -> {
-                    val tableName = definition.getProperties().getStorageName();
-                    count.addAndGet(Math.toIntExact(deleteTickets(tableName, scanTicketIds(tableName))));
-                });
-                return count.get();
-            }
+        final Supplier<Integer> deletor = () -> {
+            val count = new AtomicInteger();
+            val metadata = ticketCatalog.findAll();
+            metadata.forEach(definition -> {
+                val tableName = definition.getProperties().getStorageName();
+                count.addAndGet(Math.toIntExact(deleteTickets(tableName, scanTicketIds(tableName))));
+            });
+            return count.get();
         };
         try {
             return deletor.get();

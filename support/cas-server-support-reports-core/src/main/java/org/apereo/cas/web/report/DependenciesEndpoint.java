@@ -35,7 +35,6 @@ import java.net.URLClassLoader;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.nio.file.Paths;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.LinkedHashMap;
@@ -255,7 +254,7 @@ public class DependenciesEndpoint extends BaseCasRestActuatorEndpoint {
             if (StringUtils.isBlank(entry)) {
                 continue;
             }
-            scanJarPath(Paths.get(entry), dependencies);
+            scanJarPath(Path.of(entry), dependencies);
         }
     }
 
@@ -264,7 +263,7 @@ public class DependenciesEndpoint extends BaseCasRestActuatorEndpoint {
         if (classLoader instanceof URLClassLoader urlClassLoader) {
             for (val url : urlClassLoader.getURLs()) {
                 if (Strings.CI.equals("file", url.getProtocol())) {
-                    scanJarPath(Paths.get(url.getPath()), dependencies);
+                    scanJarPath(Path.of(url.getPath()), dependencies);
                 }
             }
         }

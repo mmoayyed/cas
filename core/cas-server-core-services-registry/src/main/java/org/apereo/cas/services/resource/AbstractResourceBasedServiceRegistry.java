@@ -135,7 +135,7 @@ public abstract class AbstractResourceBasedServiceRegistry extends AbstractServi
             val file = servicesDirectory.getFile();
             LOGGER.trace("Prepared service registry directory is specified at [{}]", file);
 
-            initializeRegistry(Paths.get(file.getCanonicalPath()), serializers,
+            initializeRegistry(Path.of(file.getCanonicalPath()), serializers,
                 registeredServiceReplicationStrategy, resourceNamingStrategy, serviceRegistryConfigWatcher);
         });
     }

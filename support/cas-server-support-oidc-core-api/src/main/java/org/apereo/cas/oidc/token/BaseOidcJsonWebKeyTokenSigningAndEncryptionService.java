@@ -77,9 +77,7 @@ public abstract class BaseOidcJsonWebKeyTokenSigningAndEncryptionService extends
     public String resolveIssuer(final Optional<OAuthRegisteredService> registeredService) {
         val filter = registeredService
             .filter(OidcRegisteredService.class::isInstance)
-            .map(OidcRegisteredService.class::cast)
-            .stream()
-            .findFirst();
+            .map(OidcRegisteredService.class::cast);
         return issuerService.determineIssuer(filter);
     }
 
@@ -89,9 +87,7 @@ public abstract class BaseOidcJsonWebKeyTokenSigningAndEncryptionService extends
     public PublicJsonWebKey getJsonWebKeySigningKey(final Optional<OAuthRegisteredService> registeredService) throws Throwable {
         val servicePassed = registeredService
             .filter(OidcRegisteredService.class::isInstance)
-            .map(OidcRegisteredService.class::cast)
-            .stream()
-            .findFirst();
+            .map(OidcRegisteredService.class::cast);
         val iss = issuerService.determineIssuer(servicePassed);
         LOGGER.trace("Using issuer [{}] to locate JWK signing key", iss);
         val jwks = defaultJsonWebKeystoreCache.get(new OidcJsonWebKeyCacheKey(iss, OidcJsonWebKeyUsage.SIGNING));

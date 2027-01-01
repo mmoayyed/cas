@@ -125,20 +125,15 @@ public class ResourceCRLRevocationChecker extends AbstractCRLRevocationChecker i
         val results = FunctionUtils.doUnchecked(() -> this.fetcher.fetch(getResources()));
         this.addCrls(results);
 
-        val scheduledFetcher = new Runnable() {
-            @Override
-            public void run() {
+        scheduler.scheduleAtFixedRate(
+            () -> {
                 try {
                     val fetchedResults = getFetcher().fetch(getResources());
                     addCrls(fetchedResults);
                 } catch (final Exception e) {
                     LOGGER.debug(e.getMessage(), e);
                 }
-            }
-        };
-
-        scheduler.scheduleAtFixedRate(
-            scheduledFetcher,
+            },
             this.refreshInterval,
             this.refreshInterval,
             TimeUnit.SECONDS);

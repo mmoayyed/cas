@@ -85,15 +85,14 @@ public class RegisteredServiceAuthenticationHandlerResolver implements Authentic
         LOGGER.debug("Candidate authentication handlers examined for exclusion in this transaction are [{}]", handlerSet);
 
         if (!excludedHandlers.isEmpty()) {
-            val it = handlerSet.iterator();
-            while (it.hasNext()) {
-                val handler = it.next();
+            handlerSet.removeIf(handler -> {
                 val handlerName = handler.getName();
-                if (excludedHandlers.contains(handlerName)) {
+                val removeHandler = excludedHandlers.contains(handlerName);
+                if (removeHandler) {
                     LOGGER.debug("Authentication handler [{}] is excluded for this transaction and is removed", handlerName);
-                    it.remove();
                 }
-            }
+                return removeHandler;
+            });
         }
         LOGGER.info("Final authentication handlers after exclusion rules are [{}]", handlerSet);
         return handlerSet;
@@ -111,18 +110,16 @@ public class RegisteredServiceAuthenticationHandlerResolver implements Authentic
         LOGGER.debug("Candidate authentication handlers examined for this transaction are [{}]", handlerSet);
 
         if (!requiredHandlers.isEmpty()) {
-            val it = handlerSet.iterator();
-            while (it.hasNext()) {
-                val handler = it.next();
+            handlerSet.removeIf(handler -> {
                 val handlerName = handler.getName();
                 val removeHandler = !(handler instanceof MultifactorAuthenticationHandler)
                     && !(handler instanceof ProxyAuthenticationHandler)
                     && !requiredHandlers.contains(handlerName);
                 if (removeHandler) {
-                    it.remove();
                     LOGGER.debug("Authentication handler [{}] is removed", handlerName);
                 }
-            }
+                return removeHandler;
+            });
         }
         LOGGER.info("Final authentication handlers after inclusion rules are [{}]", handlerSet);
         return handlerSet;

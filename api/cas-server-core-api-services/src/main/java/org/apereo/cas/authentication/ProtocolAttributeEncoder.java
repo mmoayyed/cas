@@ -5,7 +5,6 @@ import org.apereo.cas.authentication.principal.Service;
 import org.apereo.cas.authentication.principal.WebApplicationService;
 import org.apereo.cas.services.RegisteredService;
 import lombok.val;
-import org.apache.commons.codec.binary.Hex;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -49,7 +48,7 @@ public interface ProtocolAttributeEncoder {
      * @return the string
      */
     static String encodeAttribute(final String s) {
-        return ENCODED_ATTRIBUTE_PREFIX + new String(Hex.encodeHex(s.getBytes(StandardCharsets.UTF_8)));
+        return ENCODED_ATTRIBUTE_PREFIX + HexFormat.of().formatHex(s.getBytes(StandardCharsets.UTF_8));
     }
 
     /**
@@ -61,7 +60,7 @@ public interface ProtocolAttributeEncoder {
     static String decodeAttribute(final String s) {
         try {
             if (isAttributeNameEncoded(s)) {
-                return new String(Hex.decodeHex(s.substring(1)), StandardCharsets.UTF_8);
+                return new String(HexFormat.of().parseHex(s.substring(1)), StandardCharsets.UTF_8);
             }
         } catch (final Exception e) {
             LOGGER.trace("Unable to decode attribute [{}]: [{}]", s, e.getMessage());
