@@ -18,7 +18,6 @@ import org.apereo.cas.ticket.expiration.MultiTimeUseOrTimeoutExpirationPolicy;
 import org.apereo.cas.ticket.tracking.TicketTrackingPolicy;
 import org.apereo.cas.util.HostNameBasedUniqueTicketIdGenerator;
 import org.apereo.cas.util.crypto.CipherExecutor;
-import org.apereo.cas.util.function.FunctionUtils;
 import lombok.Getter;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -70,14 +69,13 @@ public class DefaultServiceTicketFactory implements ServiceTicketFactory {
                                        final boolean credentialProvided,
                                        final Class<T> clazz)
             throws Throwable {
-        val ticketId = produceTicketIdentifier(service, ticketGrantingTicket, credentialProvided);
-        var result = FunctionUtils.doIf(cipherExecutor.isEnabled(), () -> {
+        var ticketId = produceTicketIdentifier(service, ticketGrantingTicket, credentialProvided);
+        if (cipherExecutor.isEnabled()) {
             LOGGER.trace("Attempting to encode service ticket [{}]", ticketId);
-            val encoded = cipherExecutor.encode(ticketId);
-            LOGGER.debug("Encoded service ticket id [{}]", encoded);
-            return encoded;
-        }, () -> ticketId).get();
-        return produceTicket(ticketGrantingTicket, service, credentialProvided, result, clazz);
+            ticketId = cipherExecutor.encode(ticketId);
+            LOGGER.debug("Encoded service ticket id [{}]", ticketId);
+        }
+        return produceTicket(ticketGrantingTicket, service, credentialProvided, ticketId, clazz);
     }
 
     @Override

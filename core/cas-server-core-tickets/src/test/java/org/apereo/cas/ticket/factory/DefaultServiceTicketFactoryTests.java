@@ -12,10 +12,13 @@ import org.apereo.cas.ticket.ServiceTicketFactory;
 import org.apereo.cas.ticket.TicketGrantingTicket;
 import org.apereo.cas.ticket.expiration.NeverExpiresExpirationPolicy;
 import org.apereo.cas.ticket.proxy.ProxyTicket;
+import org.apereo.cas.util.crypto.CipherExecutor;
 import lombok.val;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.ArgumentMatchers.*;
+import static org.mockito.Mockito.*;
 
 /**
  * This is {@link DefaultServiceTicketFactoryTests}.
@@ -79,6 +82,20 @@ class DefaultServiceTicketFactoryTests extends BaseTicketFactoryTests {
             NeverExpiresExpirationPolicy.INSTANCE, proxyGrantingTicketTrackingPolicy);
         assertNotNull(pgt);
         assertNotNull(pgt.getAuthentication());
+    }
+
+    @Test
+    void verifyTicketIsNeverIssuedWithoutItsCipher() throws Throwable {
+        val service = RegisteredServiceTestUtils.getService("defaultExpirationPolicy");
+        val cipher = mock(CipherExecutor.class);
+        when(cipher.isEnabled()).thenReturn(Boolean.TRUE);
+        when(cipher.encode(anyString())).thenReturn("encoded").thenThrow(new IllegalArgumentException("Bad key"));
+        val factory = new DefaultServiceTicketFactory(ticketFactory.get(ServiceTicket.class).getExpirationPolicyBuilder(),
+            Map.of(), serviceTicketSessionTrackingPolicy, cipher, servicesManager);
+
+        val tgt = new MockTicketGrantingTicket("casuser");
+        assertEquals("encoded", factory.create(tgt, service, true, ServiceTicket.class).getId());
+        assertThrows(IllegalArgumentException.class, () -> factory.create(tgt, service, true, ServiceTicket.class));
     }
 
     abstract static class BaseMockTicketServiceTicket implements TicketGrantingTicket {

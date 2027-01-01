@@ -1451,6 +1451,9 @@ The [MCP server](../installation/Admin-MCP-Server.html) offers more tools, promp
   SAML2 identity provider metadata in an empty directory without `--force`. With `--force`, it now generates metadata that
   already exists again, with the same certificates and keys, and keeps the previous file as a backup; it used to leave
   the metadata unchanged and report success.
+- {: .fixed data-area="tickets"} When tickets are signed and encrypted, a [service ticket](../ticketing/Configuring-Ticketing-Components.html)
+  or OAuth authorization code that cannot be protected is an error. CAS used to log a warning and issue it in plain form;
+  ticket-granting and proxy tickets already failed.
 - {: .changed data-area="project"} Internal cleanup replaces older Java constructs with current language features, with no
   intended change in behavior. Several small request and result types that
   [custom extensions](../configuration/Configuration-Management-Extensions.html) may receive, such as the one given to a

@@ -66,16 +66,14 @@ public class OAuth20DefaultOAuthCodeFactory implements OAuth20CodeFactory {
             throws Throwable {
 
         val expirationPolicyToUse = determineExpirationPolicyForService(clientId);
-        val codeId = ticketIdGenerator.getNewTicketId(OAuth20Code.PREFIX);
-
-        val codeIdToUse = FunctionUtils.doIf(cipherExecutor.isEnabled(), () -> {
+        var codeId = ticketIdGenerator.getNewTicketId(OAuth20Code.PREFIX);
+        if (cipherExecutor.isEnabled()) {
             LOGGER.trace("Attempting to encode OAuth code [{}]", codeId);
-            val encoded = cipherExecutor.encode(codeId);
-            LOGGER.debug("Encoded OAuth code [{}]", encoded);
-            return encoded;
-        }, () -> codeId).get();
+            codeId = cipherExecutor.encode(codeId);
+            LOGGER.debug("Encoded OAuth code [{}]", codeId);
+        }
 
-        val oauthCode = new OAuth20DefaultCode(codeIdToUse, service, authentication,
+        val oauthCode = new OAuth20DefaultCode(codeId, service, authentication,
             expirationPolicyToUse, ticketGrantingTicket, scopes,
             codeChallenge, codeChallengeMethod, clientId,
             requestClaims, responseType, grantType);

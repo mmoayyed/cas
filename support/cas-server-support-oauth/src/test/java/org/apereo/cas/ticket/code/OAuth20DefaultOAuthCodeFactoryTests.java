@@ -11,6 +11,7 @@ import org.apereo.cas.ticket.ExpirationPolicyBuilder;
 import org.apereo.cas.ticket.UniqueTicketIdGenerator;
 import org.apereo.cas.ticket.tracking.DefaultDescendantTicketsTrackingPolicy;
 import org.apereo.cas.util.crypto.CipherExecutor;
+import org.apereo.cas.util.function.FunctionUtils;
 import lombok.val;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -18,6 +19,8 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.test.context.TestPropertySource;
 import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.ArgumentMatchers.*;
+import static org.mockito.Mockito.*;
 
 /**
  * This is {@link OAuth20DefaultOAuthCodeFactoryTests}.
@@ -93,4 +96,23 @@ class OAuth20DefaultOAuthCodeFactoryTests extends AbstractOAuth20Tests {
         assertEquals(0, tgt.getDescendantTickets().size());
     }
 
+    @Test
+    void verifyCodeIsNeverIssuedWithoutItsCipher() throws Throwable {
+        val service = RegisteredServiceTestUtils.getService("https://cipher.oauth.org");
+        servicesManager.save(getRegisteredService(service.getId(), "clientid-code-cipher", "secret-at"));
+        val cipher = mock(CipherExecutor.class);
+        when(cipher.isEnabled()).thenReturn(Boolean.TRUE);
+        when(cipher.encode(anyString())).thenReturn("encoded").thenThrow(new IllegalArgumentException("Bad key"));
+        val trackingPolicy = new DefaultDescendantTicketsTrackingPolicy();
+        val factory = new OAuth20DefaultOAuthCodeFactory(oAuthCodeIdGenerator, oAuthCodeExpirationPolicy,
+            servicesManager, cipher, trackingPolicy);
+
+        val tgt = new MockTicketGrantingTicket("casuser");
+        val create = (Callable<OAuth20Code>) () -> FunctionUtils.doUnchecked(() -> factory.create(service,
+            RegisteredServiceTestUtils.getAuthentication(), tgt, Set.of("Scope1"), "code-challenge", "plain",
+            "clientid-code-cipher", Map.of(), OAuth20ResponseTypes.CODE, OAuth20GrantTypes.AUTHORIZATION_CODE));
+        assertEquals("encoded", create.call().getId());
+        assertThrows(IllegalArgumentException.class, create::call);
+        assertEquals(1, tgt.getDescendantTickets().size());
+    }
 }
