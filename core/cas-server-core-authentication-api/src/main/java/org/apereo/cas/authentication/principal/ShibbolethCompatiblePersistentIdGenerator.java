@@ -87,7 +87,8 @@ public class ShibbolethCompatiblePersistentIdGenerator implements PersistentIdGe
     }
 
     /**
-     * Determine principal id from attributes string.
+     * Determine principal id from attributes string. An attribute that is present without a value is an error:
+     * the persistent id would otherwise change once the attribute has a value.
      *
      * @param defaultId  the default id
      * @param attributes the attributes
@@ -96,7 +97,9 @@ public class ShibbolethCompatiblePersistentIdGenerator implements PersistentIdGe
     public String determinePrincipalIdFromAttributes(final String defaultId, final Map<String, List<Object>> attributes) {
         if (StringUtils.isNotBlank(this.attribute) && attributes.containsKey(this.attribute)) {
             LOGGER.debug("Using attribute [{}] to establish principal id", this.attribute);
-            return CollectionUtils.firstElement(attributes.get(this.attribute)).map(Object::toString).orElse(null);
+            return CollectionUtils.firstElement(attributes.get(this.attribute))
+                .map(Object::toString)
+                .orElseThrow(() -> new IllegalArgumentException("No value is found for attribute " + this.attribute));
         }
         LOGGER.debug("Using principal id [{}] to generate persistent identifier", defaultId);
         return defaultId;

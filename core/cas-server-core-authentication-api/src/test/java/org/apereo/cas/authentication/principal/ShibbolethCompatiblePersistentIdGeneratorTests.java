@@ -46,6 +46,17 @@ class ShibbolethCompatiblePersistentIdGeneratorTests {
     }
 
     @Test
+    void verifyAttributeWithoutValue() {
+        val generator = new ShibbolethCompatiblePersistentIdGenerator("scottssalt");
+        generator.setAttribute("uid");
+        val principal = mock(Principal.class);
+        when(principal.getAttributes()).thenReturn(Map.of("uid", List.of()));
+        when(principal.getId()).thenReturn("testuser");
+        assertThrows(IllegalArgumentException.class,
+            () -> generator.generate(principal, CoreAuthenticationTestUtils.getService()));
+    }
+
+    @Test
     void realTestOfGeneratorThatVerifiesValueReturned() {
         val generator = new ShibbolethCompatiblePersistentIdGenerator("thisisasalt");
         val principal = mock(Principal.class);
