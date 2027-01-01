@@ -1433,6 +1433,12 @@ The [MCP server](../installation/Admin-MCP-Server.html) offers more tools, promp
   [SCIM provisioning](../integration/SCIM-Provisioning.html) of groups and removing the tickets of a user from a
   [Cassandra ticket registry](../ticketing/Cassandra-Ticket-Registry.html), use a few threads of their own rather than the
   one pool the whole application shares, so that a slow system does not hold up unrelated work.
+- {: .fixed data-area="oidc"} A strategy for signing and encrypting
+  [JWT access tokens](../authentication/OAuth-Authentication-JWT-AccessTokens.html) or
+  [JWT authorization responses](../authentication/OIDC-Authentication-JARM.html) that CAS does not know is now an
+  error, at startup or when first needed. CAS used to log a warning and turn off signing and encryption. Check
+  `cas.authn.oauth.access-token.crypto.strategy-type`{: .cas-setting} and
+  `cas.authn.oidc.response.crypto.strategy-type`{: .cas-setting} before you upgrade.
 - {: .changed data-area="project"} Internal cleanup replaces older Java constructs with current language features, with no
   intended change in behavior. Several small request and result types that
   [custom extensions](../configuration/Configuration-Management-Extensions.html) may receive, such as the one given to a

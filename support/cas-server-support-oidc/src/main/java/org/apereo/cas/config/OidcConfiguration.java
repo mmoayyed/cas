@@ -605,15 +605,14 @@ class OidcConfiguration {
             final LoadingCache<OidcJsonWebKeyCacheKey, JsonWebKeySet> oidcDefaultJsonWebKeystoreCache) {
 
             val crypto = casProperties.getAuthn().getOauth().getAccessToken().getCrypto();
-            return FunctionUtils.doIf(crypto.isEnabled(),
-                () -> {
-                    val cipher = new OidcJwtAccessTokenCipherExecutor(oidcDefaultJsonWebKeystoreCache, oidcIssuerService);
-                    cipher.setStrategyType(BaseStringCipherExecutor.CipherOperationsStrategyType.valueOf(crypto.getStrategyType()));
-                    cipher.setSigningEnabled(crypto.isSigningEnabled());
-                    cipher.setEncryptionEnabled(crypto.isEncryptionEnabled());
-                    return cipher;
-                },
-                CipherExecutor::noOpOfSerializableToString).get();
+            if (!crypto.isEnabled()) {
+                return CipherExecutor.noOpOfSerializableToString();
+            }
+            val cipher = new OidcJwtAccessTokenCipherExecutor(oidcDefaultJsonWebKeystoreCache, oidcIssuerService);
+            cipher.setStrategyType(BaseStringCipherExecutor.CipherOperationsStrategyType.valueOf(crypto.getStrategyType()));
+            cipher.setSigningEnabled(crypto.isSigningEnabled());
+            cipher.setEncryptionEnabled(crypto.isEncryptionEnabled());
+            return cipher;
         }
 
     }
@@ -1275,15 +1274,14 @@ class OidcConfiguration {
             @Qualifier("oidcDefaultJsonWebKeystoreCache")
             final LoadingCache<OidcJsonWebKeyCacheKey, JsonWebKeySet> oidcDefaultJsonWebKeystoreCache) {
             val crypto = casProperties.getAuthn().getOidc().getResponse().getCrypto();
-            return FunctionUtils.doIf(crypto.isEnabled(),
-                () -> {
-                    val cipher = new OidcJwtResponseModeCipherExecutor(oidcDefaultJsonWebKeystoreCache, oidcIssuerService);
-                    cipher.setStrategyType(BaseStringCipherExecutor.CipherOperationsStrategyType.valueOf(crypto.getStrategyType()));
-                    cipher.setSigningEnabled(crypto.isSigningEnabled());
-                    cipher.setEncryptionEnabled(crypto.isEncryptionEnabled());
-                    return cipher;
-                },
-                CipherExecutor::noOpOfSerializableToString).get();
+            if (!crypto.isEnabled()) {
+                return CipherExecutor.noOpOfSerializableToString();
+            }
+            val cipher = new OidcJwtResponseModeCipherExecutor(oidcDefaultJsonWebKeystoreCache, oidcIssuerService);
+            cipher.setStrategyType(BaseStringCipherExecutor.CipherOperationsStrategyType.valueOf(crypto.getStrategyType()));
+            cipher.setSigningEnabled(crypto.isSigningEnabled());
+            cipher.setEncryptionEnabled(crypto.isEncryptionEnabled());
+            return cipher;
         }
 
         @Bean
