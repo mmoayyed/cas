@@ -34,8 +34,7 @@ public class ChainingDelegatedClientIdentityProviderRedirectionStrategy implemen
         return strategies
             .stream()
             .map(Unchecked.function(strategy -> strategy.select(context, service, providers)))
-            .filter(Optional::isPresent)
-            .map(Optional::get)
+            .flatMap(Optional::stream)
             .findFirst();
     }
 }

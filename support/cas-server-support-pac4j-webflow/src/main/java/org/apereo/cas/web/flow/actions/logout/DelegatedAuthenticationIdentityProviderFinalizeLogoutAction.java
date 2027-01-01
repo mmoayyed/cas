@@ -40,7 +40,6 @@ public class DelegatedAuthenticationIdentityProviderFinalizeLogoutAction extends
         var redirectUrl = configContext.getCasProperties().getLogout().getRedirectParameter()
             .stream()
             .map(webContext::getRequestParameter)
-            .filter(Optional::isPresent)
             .flatMap(Optional::stream)
             .filter(StringUtils::isNotBlank)
             .findFirst()

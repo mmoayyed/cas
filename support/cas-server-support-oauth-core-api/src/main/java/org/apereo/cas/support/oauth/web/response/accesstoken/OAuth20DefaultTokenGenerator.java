@@ -764,7 +764,7 @@ public class OAuth20DefaultTokenGenerator implements OAuth20TokenGenerator {
             .map(RegisteredServiceOAuthTokenExchangePolicy::getMaxTimeToLive)
             .filter(StringUtils::isNotBlank)
             .map(Beans::newDuration)
-            .filter(maxTimeToLive -> maxTimeToLive.isPositive())
+            .filter(Duration::isPositive)
             .ifPresent(maxTimeToLive -> limitExpiration(token, token.getCreationTime().plus(maxTimeToLive)));
     }
 

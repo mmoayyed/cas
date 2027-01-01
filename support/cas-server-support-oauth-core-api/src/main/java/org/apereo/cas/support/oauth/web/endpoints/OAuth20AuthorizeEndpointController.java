@@ -505,10 +505,9 @@ public class OAuth20AuthorizeEndpointController<T extends OAuth20ConfigurationCo
             .stream()
             .map(builder -> toAuthorizationRequest(registeredService, request, response, service, authentication, builder))
             .filter(Objects::nonNull)
-            .filter(Optional::isPresent)
+            .flatMap(Optional::stream)
             .findFirst()
             .orElseThrow(() -> new IllegalArgumentException("Unable to build authorization request"))
-            .orElseThrow()
             .build();
     }
 

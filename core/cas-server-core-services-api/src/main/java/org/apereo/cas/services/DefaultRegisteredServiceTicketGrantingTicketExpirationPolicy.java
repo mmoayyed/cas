@@ -57,7 +57,7 @@ public class DefaultRegisteredServiceTicketGrantingTicketExpirationPolicy implem
                 .stream()
                 .filter(u -> RegexUtils.find(u, clientInfo.getUserAgent()))
                 .findFirst()
-                .map(u -> userAgents.get(u))
+                .map(userAgents::get)
                 .orElse(-1L);
             if (timeToLive >= 0) {
                 return Optional.of(new HardTimeoutExpirationPolicy(timeToLive));
@@ -71,7 +71,7 @@ public class DefaultRegisteredServiceTicketGrantingTicketExpirationPolicy implem
                 .stream()
                 .filter(u -> RegexUtils.matchesIpAddress(u, clientInfo.getClientIpAddress()))
                 .findFirst()
-                .map(u -> ipAddresses.get(u))
+                .map(ipAddresses::get)
                 .orElse(-1L);
             if (timeToLive >= 0) {
                 return Optional.of(new HardTimeoutExpirationPolicy(timeToLive));

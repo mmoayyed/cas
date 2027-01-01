@@ -86,8 +86,7 @@ public class RegisteredServiceMappedPrincipalAttributeToMultifactorAuthenticatio
         val mappedProviders = providerMappings.keySet()
             .stream()
             .map(p -> MultifactorAuthenticationUtils.getMultifactorAuthenticationProviderById(p, applicationContext))
-            .filter(Optional::isPresent)
-            .map(Optional::get)
+            .flatMap(Optional::stream)
             .toList();
 
         val principal = multifactorAuthenticationProviderResolver.resolvePrincipal(authentication.getPrincipal());

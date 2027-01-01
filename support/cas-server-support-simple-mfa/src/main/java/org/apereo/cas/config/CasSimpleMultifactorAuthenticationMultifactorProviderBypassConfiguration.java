@@ -53,8 +53,7 @@ class CasSimpleMultifactorAuthenticationMultifactorProviderBypassConfiguration {
             .map(MultifactorAuthenticationProviderBypassEvaluator.class::cast)
             .filter(Predicate.not(MultifactorAuthenticationProviderBypassEvaluator::isEmpty))
             .map(evaluator -> evaluator.belongsToMultifactorAuthenticationProvider(simple.getId()))
-            .filter(Optional::isPresent)
-            .map(Optional::get)
+            .flatMap(Optional::stream)
             .sorted(AnnotationAwareOrderComparator.INSTANCE)
             .forEach(bypass::addMultifactorAuthenticationProviderBypassEvaluator);
         return bypass;

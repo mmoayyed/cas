@@ -56,9 +56,7 @@ public class DelegatedClientAuthenticationStoreWebflowStateAction extends BaseCa
         return FunctionUtils.doAndHandle(
                 () -> Optional.ofNullable(clientName)
                     .filter(StringUtils::isNotBlank)
-                    .map(name -> configContext.getIdentityProviders().findClient(name, webContext))
-                    .filter(Optional::isPresent)
-                    .map(Optional::get)
+                    .flatMap(name -> configContext.getIdentityProviders().findClient(name, webContext))
                     .filter(client -> isDelegatedClientAuthorizedForService(client, service, requestContext))
                     .stream()
                     .findFirst()

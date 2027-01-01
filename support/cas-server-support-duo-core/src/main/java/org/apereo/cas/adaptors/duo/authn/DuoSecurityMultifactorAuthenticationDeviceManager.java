@@ -27,11 +27,9 @@ public class DuoSecurityMultifactorAuthenticationDeviceManager implements Multif
             .filter(Objects::nonNull)
             .filter(BeanSupplier::isNotProxy)
             .map(provider -> provider.getDuoAuthenticationService().getAdminApiService())
-            .filter(Optional::isPresent)
-            .map(Optional::get)
+            .flatMap(Optional::stream)
             .map(Unchecked.function(service -> service.getDuoSecurityUserAccount(principal.getId())))
-            .filter(Optional::isPresent)
-            .map(Optional::get)
+            .flatMap(Optional::stream)
             .map(this::mapDuoSecurityDevice)
             .flatMap(List::stream)
             .collect(Collectors.toList());
@@ -43,8 +41,7 @@ public class DuoSecurityMultifactorAuthenticationDeviceManager implements Multif
             .filter(Objects::nonNull)
             .filter(BeanSupplier::isNotProxy)
             .map(provider -> provider.getDuoAuthenticationService().getAdminApiService())
-            .filter(Optional::isPresent)
-            .map(Optional::get)
+            .flatMap(Optional::stream)
             .forEach(Unchecked.consumer(service -> service.deleteDuoSecurityUserDevice(principal.getId(), deviceId)));
     }
 

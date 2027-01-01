@@ -54,8 +54,7 @@ class CasCoreBaseStandaloneConfiguration {
                 locatorList
                     .stream()
                     .map(locator -> locator.locate(environment, resourceLoader))
-                    .filter(Optional::isPresent)
-                    .map(Optional::get)
+                    .flatMap(Optional::stream)
                     .forEach(composite::addPropertySource);
                 return composite;
             };

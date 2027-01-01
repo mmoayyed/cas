@@ -80,9 +80,7 @@ public class TicketExpirationPoliciesEndpoint extends BaseCasActuatorEndpoint {
         Optional.ofNullable(registeredService)
             .map(CasModelRegisteredService.class::cast)
             .map(RegisteredService::getTicketGrantingTicketExpirationPolicy)
-            .map(RegisteredServiceTicketGrantingTicketExpirationPolicy::toExpirationPolicy)
-            .filter(Optional::isPresent)
-            .map(Optional::get)
+            .flatMap(RegisteredServiceTicketGrantingTicketExpirationPolicy::toExpirationPolicy)
             .ifPresent(Unchecked.consumer(policy -> model.put(TicketGrantingTicket.class.getName().concat(registeredService.getName()), policy)));
 
         Optional.ofNullable(registeredService)

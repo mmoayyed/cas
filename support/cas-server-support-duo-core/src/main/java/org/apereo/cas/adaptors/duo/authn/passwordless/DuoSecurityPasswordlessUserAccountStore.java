@@ -47,8 +47,7 @@ public class DuoSecurityPasswordlessUserAccountStore implements PasswordlessUser
                     .getAdminApiService()
                     .flatMap(admin -> FunctionUtils.doUnchecked(() -> admin.getDuoSecurityUserAccount(request.getUsername(), false)));
             })
-            .filter(Optional::isPresent)
-            .map(Optional::get)
+            .flatMap(Optional::stream)
             .filter(account -> account.getStatus() != DuoSecurityUserAccountStatus.ENROLL)
             .map(duoAccount -> PasswordlessUserAccount
                 .builder()

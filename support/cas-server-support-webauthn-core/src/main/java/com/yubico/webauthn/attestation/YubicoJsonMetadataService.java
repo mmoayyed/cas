@@ -105,8 +105,7 @@ public class YubicoJsonMetadataService implements AttestationMetadataSource {
                                 .deviceProperties(deviceProps)
                                 .build());
             })
-            .filter(Optional::isPresent)
-            .map(Optional::get)
+            .flatMap(Optional::stream)
             .findAny();
     }
 

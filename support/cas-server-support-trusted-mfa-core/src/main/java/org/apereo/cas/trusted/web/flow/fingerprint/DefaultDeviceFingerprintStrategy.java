@@ -32,8 +32,7 @@ public class DefaultDeviceFingerprintStrategy implements DeviceFingerprintStrate
             .filter(BeanSupplier::isNotProxy)
             .sorted(AnnotationAwareOrderComparator.INSTANCE)
             .map(Unchecked.function(component -> component.extract(authentication, request, response)))
-            .filter(Optional::isPresent)
-            .map(Optional::get)
+            .flatMap(Optional::stream)
             .collect(Collectors.joining(componentSeparator));
     }
 }

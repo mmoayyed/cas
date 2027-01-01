@@ -74,8 +74,7 @@ public class GlobalMultifactorAuthenticationTrigger implements MultifactorAuthen
 
         val resolvedProviders = globalProviderIds.stream()
             .map(provider -> MultifactorAuthenticationUtils.resolveProvider(providerMap, provider))
-            .filter(Optional::isPresent)
-            .map(Optional::get)
+            .flatMap(Optional::stream)
             .sorted(Comparator.comparingInt(MultifactorAuthenticationProvider::getOrder))
             .collect(Collectors.toList());
 

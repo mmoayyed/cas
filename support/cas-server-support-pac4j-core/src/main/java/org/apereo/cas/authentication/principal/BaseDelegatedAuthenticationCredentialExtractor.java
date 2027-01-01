@@ -36,9 +36,7 @@ public abstract class BaseDelegatedAuthenticationCredentialExtractor implements 
             val webContext = new JEEContext(request, response);
             val callContext = new CallContext(webContext, this.sessionStore);
             return client.getCredentials(callContext)
-                .map(clientCredentials -> client.validateCredentials(callContext, clientCredentials))
-                .filter(Optional::isPresent)
-                .map(Optional::get);
+                .flatMap(clientCredentials -> client.validateCredentials(callContext, clientCredentials));
         }, e -> Optional.<Credentials>empty()).get();
 
     }

@@ -210,8 +210,7 @@ public class MultifactorAuthenticationUtils {
             .map(policy -> policy.getMultifactorAuthenticationProviders()
                 .stream()
                 .map(provider -> getMultifactorAuthenticationProviderFromApplicationContext(provider, applicationContext))
-                .filter(Optional::isPresent)
-                .map(Optional::get)
+                .flatMap(Optional::stream)
                 .collect(Collectors.toCollection(LinkedHashSet::new)))
             .orElseGet(LinkedHashSet::new);
     }

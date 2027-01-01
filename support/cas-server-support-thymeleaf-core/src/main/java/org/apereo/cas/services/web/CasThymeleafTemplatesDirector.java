@@ -163,8 +163,7 @@ public class CasThymeleafTemplatesDirector {
             return webflowExecutionPlan.getObject().getWebflowLoginContextProviders()
                 .stream()
                 .map(provider -> provider.getCandidateUsername(context))
-                .filter(Optional::isPresent)
-                .map(Optional::get)
+                .flatMap(Optional::stream)
                 .findFirst()
                 .orElse(StringUtils.EMPTY);
         }

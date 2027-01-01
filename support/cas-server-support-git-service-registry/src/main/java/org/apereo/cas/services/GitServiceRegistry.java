@@ -99,8 +99,7 @@ public class GitServiceRegistry extends AbstractServiceRegistry {
             val currentServices = load();
             currentServices.stream()
                 .map(this::locateExistingRegisteredServiceFile)
-                .filter(Optional::isPresent)
-                .map(Optional::get)
+                .flatMap(Optional::stream)
                 .forEach(Unchecked.consumer(FileUtils::forceDelete));
             val message = "Deleted registered services from repository";
             commitAndPush(message);
@@ -151,8 +150,7 @@ public class GitServiceRegistry extends AbstractServiceRegistry {
     private Optional<File> locateExistingRegisteredServiceFile(final RegisteredService registeredService) {
         return registeredServiceLocators.stream()
             .map(locator -> locator.locate(registeredService))
-            .filter(Optional::isPresent)
-            .map(Optional::get)
+            .flatMap(Optional::stream)
             .findFirst();
     }
 

@@ -52,8 +52,7 @@ public class DefaultDelegatedClientIdentityProviderConfigurationProducer impleme
                 && isDelegatedClientAuthorizedForService(client, service, context))
             .map(IndirectClient.class::cast)
             .map(Unchecked.function(client -> produce(context, client)))
-            .filter(Optional::isPresent)
-            .map(Optional::get)
+            .flatMap(Optional::stream)
             .sorted(Comparator.comparing(DelegatedClientIdentityProviderConfiguration::getName))
             .collect(Collectors.toCollection(LinkedHashSet::new));
 

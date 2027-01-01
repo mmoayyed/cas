@@ -39,7 +39,7 @@ public class AmazonS3BucketPropertySource extends EnumerablePropertySource<Suppl
 
     @Override
     public void refresh() {
-        withClient(client -> refresh(client));
+        withClient(this::refresh);
     }
 
     private void refresh(final S3Client client) {

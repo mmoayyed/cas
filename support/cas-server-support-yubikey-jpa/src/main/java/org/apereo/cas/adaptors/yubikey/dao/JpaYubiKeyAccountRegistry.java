@@ -76,7 +76,7 @@ public class JpaYubiKeyAccountRegistry extends BaseYubiKeyAccountRegistry {
 
     @Override
     public void deleteAll() {
-        this.entityManager.createQuery(SELECT_QUERY).getResultList().forEach(r -> entityManager.remove(r));
+        this.entityManager.createQuery(SELECT_QUERY).getResultList().forEach(entityManager::remove);
     }
 
     @Override
