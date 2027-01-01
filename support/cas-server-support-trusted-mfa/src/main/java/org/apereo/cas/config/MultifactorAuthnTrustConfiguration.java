@@ -18,7 +18,6 @@ import org.apereo.cas.trusted.authentication.storage.MultifactorAuthenticationTr
 import org.apereo.cas.trusted.web.MultifactorAuthenticationTrustedDevicesReportEndpoint;
 import org.apereo.cas.util.cipher.CipherExecutorUtils;
 import org.apereo.cas.util.crypto.CipherExecutor;
-import org.apereo.cas.util.function.FunctionUtils;
 import org.apereo.cas.util.spring.PseudoPlatformTransactionManager;
 import org.apereo.cas.util.spring.beans.BeanCondition;
 import org.apereo.cas.util.spring.beans.BeanSupplier;
@@ -91,22 +90,20 @@ class MultifactorAuthnTrustConfiguration {
             @Qualifier("mfaTrustRecordKeyGenerator")
             final MultifactorAuthenticationTrustRecordKeyGenerator mfaTrustRecordKeyGenerator) {
             val trusted = casProperties.getAuthn().getMfa().getTrusted();
+            if (trusted.getJson().getLocation() != null) {
+                LOGGER.debug("Storing trusted device records inside the JSON resource [{}]", trusted.getJson().getLocation());
+                return new JsonMultifactorAuthenticationTrustStorage(trusted,
+                    mfaTrustCipherExecutor, trusted.getJson().getLocation(),
+                    mfaTrustRecordKeyGenerator);
+            }
             val storage = Caffeine.newBuilder().initialCapacity(INITIAL_CACHE_SIZE)
                 .maximumSize(MAX_CACHE_SIZE).expireAfter(new MultifactorAuthenticationTrustRecordExpiry()).build(s -> {
                     LOGGER.error("Load operation of the cache is not supported.");
                     return null;
                 });
-            return FunctionUtils.doIf(trusted.getJson().getLocation() != null, () -> {
-                LOGGER.debug("Storing trusted device records inside the JSON resource [{}]", trusted.getJson().getLocation());
-                return new JsonMultifactorAuthenticationTrustStorage(casProperties.getAuthn().getMfa().getTrusted(),
-                    mfaTrustCipherExecutor, trusted.getJson().getLocation(),
-                    mfaTrustRecordKeyGenerator);
-            }, () -> {
-                LOGGER.warn("Storing trusted device records in runtime memory. Changes and records will be lost upon CAS restarts");
-                return new InMemoryMultifactorAuthenticationTrustStorage(
-                    casProperties.getAuthn().getMfa().getTrusted(),
-                    mfaTrustCipherExecutor, storage, mfaTrustRecordKeyGenerator);
-            }).get();
+            LOGGER.warn("Storing trusted device records in runtime memory. Changes and records will be lost upon CAS restarts");
+            return new InMemoryMultifactorAuthenticationTrustStorage(trusted,
+                mfaTrustCipherExecutor, storage, mfaTrustRecordKeyGenerator);
         }
 
         @ConditionalOnMissingBean(name = "transactionManagerMfaAuthnTrust")

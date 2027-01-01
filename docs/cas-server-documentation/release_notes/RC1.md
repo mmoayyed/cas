@@ -1439,6 +1439,10 @@ The [MCP server](../installation/Admin-MCP-Server.html) offers more tools, promp
   error, at startup or when first needed. CAS used to log a warning and turn off signing and encryption. Check
   `cas.authn.oauth.access-token.crypto.strategy-type`{: .cas-setting} and
   `cas.authn.oidc.response.crypto.strategy-type`{: .cas-setting} before you upgrade.
+- {: .fixed data-area="authentication"} Trusted devices kept in a
+  [JSON file](../mfa/Multifactor-TrustedDevice-Authentication-Storage-JSON.html) are no longer lost when the file cannot
+  be read. At startup, CAS used to keep new devices in memory until the next restart; it now reports the file as an
+  error. While running, a damaged file used to empty the list, and the next device saved erased all others.
 - {: .changed data-area="project"} Internal cleanup replaces older Java constructs with current language features, with no
   intended change in behavior. Several small request and result types that
   [custom extensions](../configuration/Configuration-Management-Extensions.html) may receive, such as the one given to a

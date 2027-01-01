@@ -137,17 +137,24 @@ public class JsonMultifactorAuthenticationTrustStorage extends BaseMultifactorAu
         return record;
     }
 
+    /**
+     * Reads the records from the resource. Records already held are replaced only once the resource is read: a resource
+     * that cannot be read is an error and leaves them as they are, or else the next record saved would overwrite
+     * every other record in the resource.
+     */
     private void readTrustedRecordsFromResource() {
-        this.storage = new LinkedHashMap<>();
-        if (ResourceUtils.doesResourceExist(location)) {
-            FunctionUtils.doUnchecked(_ -> {
-                try (val reader = new InputStreamReader(location.getInputStream(), StandardCharsets.UTF_8)) {
-                    val personList = new TypeReference<Map<String, MultifactorAuthenticationTrustRecord>>() {
-                    };
-                    this.storage = MAPPER.readValue(JsonValue.readHjson(reader).toString(), personList);
-                }
-            });
+        if (location.exists() && !location.isReadable()) {
+            throw new IllegalArgumentException("Trusted device records cannot be read from " + location);
         }
+        this.storage = ResourceUtils.doesResourceExist(location)
+            ? FunctionUtils.doUnchecked(() -> {
+                try (val reader = new InputStreamReader(location.getInputStream(), StandardCharsets.UTF_8)) {
+                    val records = new TypeReference<Map<String, MultifactorAuthenticationTrustRecord>>() {
+                    };
+                    return MAPPER.readValue(JsonValue.readHjson(reader).toString(), records);
+                }
+            })
+            : new LinkedHashMap<>();
     }
 
     private void writeTrustedRecordsToResource() {

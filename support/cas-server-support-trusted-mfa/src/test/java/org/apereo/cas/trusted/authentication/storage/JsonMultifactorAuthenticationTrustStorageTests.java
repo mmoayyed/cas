@@ -1,16 +1,29 @@
 package org.apereo.cas.trusted.authentication.storage;
 
 import module java.base;
+import org.apereo.cas.configuration.model.support.mfa.trusteddevice.TrustedDevicesMultifactorProperties;
 import org.apereo.cas.test.CasTestExtension;
 import org.apereo.cas.trusted.AbstractMultifactorAuthenticationTrustStorageTests;
+import org.apereo.cas.trusted.authentication.api.MultifactorAuthenticationTrustRecordKeyGenerator;
+import org.apereo.cas.trusted.authentication.api.MultifactorAuthenticationTrustStorage;
+import org.apereo.cas.util.crypto.CipherExecutor;
 import lombok.val;
 import org.apache.commons.io.FileUtils;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Tag;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.api.io.TempDir;
+import org.springframework.beans.factory.BeanCreationException;
+import org.springframework.boot.LazyInitializationBeanFactoryPostProcessor;
+import org.springframework.boot.autoconfigure.AutoConfigurations;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.context.runner.ApplicationContextRunner;
+import org.springframework.cloud.autoconfigure.RefreshAutoConfiguration;
+import org.springframework.core.io.FileSystemResource;
 import org.springframework.test.context.TestPropertySource;
+import static org.junit.jupiter.api.Assertions.*;
 
 /**
  * This is {@link JsonMultifactorAuthenticationTrustStorageTests}.
@@ -32,6 +45,60 @@ class JsonMultifactorAuthenticationTrustStorageTests extends AbstractMultifactor
     @AfterAll
     public static void afterClass() {
         deleteJsonFile();
+    }
+
+    /**
+     * A file that cannot be read is reported. Keeping the records in memory instead would lose them on a restart.
+     *
+     * @param directory the directory of the file
+     * @throws Exception in case of failure
+     */
+    @Test
+    void verifyDamagedFileIsReported(@TempDir final Path directory) throws Exception {
+        val file = Files.writeString(directory.resolve("devices.json"), "{");
+        new ApplicationContextRunner()
+            .withInitializer(context -> context.addBeanFactoryPostProcessor(new LazyInitializationBeanFactoryPostProcessor()))
+            .withConfiguration(AutoConfigurations.of(RefreshAutoConfiguration.class))
+            .withUserConfiguration(Class.forName("org.apereo.cas.config.MultifactorAuthnTrustConfiguration$MultifactorAuthnTrustCoreConfiguration"))
+            .withBean("mfaTrustCipherExecutor", CipherExecutor.class, CipherExecutor::noOp)
+            .withBean("mfaTrustRecordKeyGenerator", MultifactorAuthenticationTrustRecordKeyGenerator.class, () -> keyGenerationStrategy)
+            .withPropertyValues("cas.authn.mfa.trusted.json.location=" + file.toUri())
+            .run(context -> assertThrows(BeanCreationException.class,
+                () -> context.getBean(MultifactorAuthenticationTrustStorage.BEAN_NAME, MultifactorAuthenticationTrustStorage.class).getAll()));
+        assertEquals("{", Files.readString(file));
+    }
+
+    /**
+     * Records already read outlive a file that is damaged for a while, so a record saved later does not erase them.
+     *
+     * @param directory the directory of the file
+     */
+    @Test
+    void verifyRecordsOutliveDamagedFile(@TempDir final Path directory) {
+        val damaged = new AtomicBoolean();
+        val file = directory.resolve("devices.json").toFile();
+        val location = new FileSystemResource(file) {
+            @Override
+            public boolean isFile() {
+                return false;
+            }
+
+            @Override
+            public InputStream getInputStream() throws IOException {
+                return damaged.get() ? new ByteArrayInputStream("{".getBytes(StandardCharsets.UTF_8)) : super.getInputStream();
+            }
+        };
+        val properties = new TrustedDevicesMultifactorProperties();
+        val storage = new JsonMultifactorAuthenticationTrustStorage(properties, CipherExecutor.noOpOfSerializableToString(), location, keyGenerationStrategy);
+        val first = storage.save(getMultifactorAuthenticationTrustRecord());
+        damaged.set(true);
+        assertThrows(RuntimeException.class, () -> storage.save(getMultifactorAuthenticationTrustRecord()));
+        damaged.set(false);
+        val last = storage.save(getMultifactorAuthenticationTrustRecord());
+
+        val reopened = new JsonMultifactorAuthenticationTrustStorage(properties, CipherExecutor.noOpOfSerializableToString(), location, keyGenerationStrategy);
+        assertEquals(1, reopened.get(first.getPrincipal()).size());
+        assertEquals(1, reopened.get(last.getPrincipal()).size());
     }
 
     /**
